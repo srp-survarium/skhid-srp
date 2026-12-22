@@ -213,7 +213,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let run = charts[chart..].iter().take_while(|one| surfaces.contains(&(one.surface as usize))).count();
                 if let Some(block) = ao_bake::blocks::of_visual(visual, &scene.placed, surfaces.clone(), &charts[chart..chart + run], chart, &values)? {
                     store.put(&block)?;
-                    blocks.push((block.visual, block.id, block.fine, block.coarse));
+                    blocks.push((block.visual, block.id, block.fine, block.coarse, block.counts));
                 }
                 (surface, chart) = (surfaces.end, chart + run);
             }
@@ -222,7 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (coarse_places, coarse_pages) = ao_bake::charts::pack(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
             let mut bundles: Vec<ao_grid::surface::BundleEntry> = Vec::new();
             let mut entries = Vec::new();
-            for (at, (visual, id, _, _)) in blocks.iter().enumerate() {
+            for (at, (visual, id, _, _, counts)) in blocks.iter().enumerate() {
                 let ((bundle, len), offset) = store.find(id).ok_or("a block that was put is not in the store")?;
                 let index = bundles.iter().position(|entry| entry.id == bundle).unwrap_or_else(|| {
                     bundles.push(ao_grid::surface::BundleEntry { id: bundle, len });
@@ -236,6 +236,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     offset,
                     fine: place(fine_places[at]),
                     coarse: place(coarse_places[at]),
+                    counts: *counts,
                 });
             }
             let header = ao_grid::surface::IndexHeader {

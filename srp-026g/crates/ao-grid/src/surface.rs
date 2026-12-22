@@ -22,6 +22,7 @@
 //!          u32 the render visual's index; f32 x 3 its position
 //!          u32 its bundle's index; u32 where the block starts in the bundle
 //!          u32 the fine image's place in the pages; u32 the coarse images' place ([`Place`])
+//!          u32 its surfaces; u32 its triangles; u32 its charts; u32 its tiles (the block's own header's)
 //!
 //! bundle
 //! 0    "SRPAOBND"
@@ -55,7 +56,7 @@ pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
 pub const VERSION: u32 = 1;
 pub const INDEX_HEADER_LEN: usize = 80;
 pub const BUNDLE_ENTRY_LEN: usize = 20;
-pub const BLOCK_ENTRY_LEN: usize = 32;
+pub const BLOCK_ENTRY_LEN: usize = 48;
 pub const BUNDLE_HEADER_LEN: usize = 16;
 pub const BLOCK_HEADER_LEN: usize = 44;
 pub const SURFACE_LEN: usize = 8;
@@ -230,6 +231,29 @@ pub struct BlockEntry {
     pub offset: u32,
     pub fine: Place,
     pub coarse: Place,
+    /// How many surfaces, triangles, charts and tiles it has: the map's tables hold the blocks' one after another.
+    pub counts: Counts,
+}
+
+/// How many records of each kind a block has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub surfaces: u32,
+    pub triangles: u32,
+    pub charts: u32,
+    pub tiles: u32,
+}
+
+impl Counts {
+    /// The sum with `other`; `None` past what a table's index holds.
+    pub fn and(self, other: Counts) -> Option<Counts> {
+        Some(Counts {
+            surfaces: self.surfaces.checked_add(other.surfaces)?,
+            triangles: self.triangles.checked_add(other.triangles)?,
+            charts: self.charts.checked_add(other.charts)?,
+            tiles: self.tiles.checked_add(other.tiles)?,
+        })
+    }
 }
 
 /// An index's fixed part, for `ao-bake` to write.
@@ -279,7 +303,8 @@ impl BlockEntry {
         for axis in 0..3 {
             out[4 + 4 * axis..8 + 4 * axis].copy_from_slice(&self.position[axis].to_le_bytes());
         }
-        for (at, value) in [self.bundle, self.offset, self.fine.word(), self.coarse.word()].into_iter().enumerate() {
+        let counts = [self.counts.surfaces, self.counts.triangles, self.counts.charts, self.counts.tiles];
+        for (at, value) in [self.bundle, self.offset, self.fine.word(), self.coarse.word()].into_iter().chain(counts).enumerate() {
             out[16 + 4 * at..20 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
         out
@@ -323,7 +348,9 @@ impl<'a> Index<'a> {
                 && block.coarse.page < coarse_pages.max(1)
                 && block.position.iter().all(|value| value.is_finite())
         });
-        if sound { Ok(index) } else { Err(Error::Layout) }
+        // The tables' sizes are sums a u32 holds.
+        let sums = index.blocks().try_fold(Counts::default(), |sum, block| sum.and(block.counts)).is_some();
+        if sound && sums { Ok(index) } else { Err(Error::Layout) }
     }
 
     pub fn bundles(&self) -> impl ExactSizeIterator<Item = BundleEntry> + 'a {
@@ -342,7 +369,14 @@ impl<'a> Index<'a> {
             offset: word(entry, 20),
             fine: Place::of_word(word(entry, 24)),
             coarse: Place::of_word(word(entry, 28)),
+            counts: Counts { surfaces: word(entry, 32), triangles: word(entry, 36), charts: word(entry, 40), tiles: word(entry, 44) },
         })
+    }
+
+    /// The sizes of the map's tables: every block's records.
+    pub fn totals(&self) -> Counts {
+        // `parse` summed them.
+        self.blocks().fold(Counts::default(), |sum, block| sum.and(block.counts).unwrap_or(sum))
     }
 }
 
@@ -363,6 +397,12 @@ impl Surface {
         out[2..4].copy_from_slice(&self.place.to_le_bytes());
         out[4..].copy_from_slice(&self.triangles.to_le_bytes());
         out
+    }
+}
+
+impl BlockSizes {
+    pub fn counts(&self) -> Counts {
+        Counts { surfaces: self.surfaces, triangles: self.triangles, charts: self.charts, tiles: self.tiles }
     }
 }
 
@@ -606,7 +646,8 @@ mod tests {
     #[test]
     fn an_index_reads_back_and_names_only_what_it_has() {
         let header = IndexHeader { geometry: [3; 16], spacing: 0.05, step: 8.0, near: [[-1.0, 0.0, -2.0], [5.0, 6.0, 7.0]], fine_pages: 6, coarse_pages: 1, visuals: 10, bundles: 1, blocks: 1 };
-        let entry = BlockEntry { visual: 9, position: [1.0, 2.0, 3.0], bundle: 0, offset: 16, fine: Place { page: 5, at: [4, 8] }, coarse: Place { page: 0, at: [0, 4] } };
+        let counts = Counts { surfaces: 2, triangles: 300, charts: 20, tiles: 4 };
+        let entry = BlockEntry { visual: 9, position: [1.0, 2.0, 3.0], bundle: 0, offset: 16, fine: Place { page: 5, at: [4, 8] }, coarse: Place { page: 0, at: [0, 4] }, counts };
         let file = |entry: BlockEntry| {
             let mut bytes = header.bytes().to_vec();
             bytes.extend_from_slice(&BundleEntry { id: [1; 16], len: 4000 }.bytes());
@@ -618,6 +659,7 @@ mod tests {
         assert_eq!((index.spacing, index.near[1], index.fine_pages, index.visuals), (0.05, [5.0, 6.0, 7.0], 6, 10));
         assert_eq!(index.bundles().collect::<Vec<_>>(), [BundleEntry { id: [1; 16], len: 4000 }]);
         assert_eq!(index.blocks().collect::<Vec<_>>(), [entry]);
+        assert_eq!(index.totals(), counts);
         assert_eq!(Index::parse(&file(BlockEntry { visual: 10, ..entry })), Err(Error::Layout));
         assert_eq!(Index::parse(&file(BlockEntry { bundle: 1, ..entry })), Err(Error::Layout));
         assert_eq!(Index::parse(&file(BlockEntry { fine: Place { page: 6, at: [0, 0] }, ..entry })), Err(Error::Layout));

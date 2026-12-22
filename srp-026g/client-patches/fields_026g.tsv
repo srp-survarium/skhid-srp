@@ -3243,3 +3243,16 @@ vostok::render::backend	pixel_program_stamp	0x2A3C	u32	matched against the host'
 survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h used for the blast's particle transform (0x248765, 0x248795 and 0x2488E4..0x2488EF)
 vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)
 vostok::render::stage_lights	shadow_width	0x220	f32	shadow_map_size after scaling the 1024 texel map (0x1937EF..0x193808 and 0x193EFB..0x193F01), supplied to the host at +180h
+vostok::render::render_surface	triangles	0x18	u32	its mesh's triangles: stage_gbuffer::render_models draws three indices for each from the first (0x1777E9..0x1777F9, render_indexed 0x177800 with first index 0 and base vertex 0)
+vostok::render::render_surface_instance	size	0x64	size	a surface record: an instance's records step 64h (assign_original 0x16EE0B: imul eax,eax,64h)
+vostok::render::model_instance	vtable	0x0	u32	its vtable: static_instance_vtable for a static instance (renderer-026g.md 2.1)
+vostok::render::model_instance	static_render	0x0	obj<vostok::render::static_render_model_instance>	only for an instance whose vtable is static_instance_vtable
+vostok::render::static_render_model_instance	original	0x290	ptr<vostok::render::static_render_model>	the model it is an instance of (assign_original 0x16ED9F..0x16EDA5)
+vostok::render::static_render_model_instance	surface_count	0x294	u8	its surface records' count, the original's (0x16EDDC)
+vostok::render::static_render_model_instance	surfaces	0x298	ptr<vostok::render::render_surface_instance>	its surface records, one for each of the original's surfaces in their order, every level of detail (0x16EDEC..0x16EE28: record k's surface is original->surfaces[k])
+vostok::render::static_render_model	lods	0x128	ptr<vostok::render::model_lods>	its levels of detail (get_surfaces 0x16F472..0x16F478)
+vostok::render::model_lods	counts	0x0	u8	how many surfaces each of its levels 0 to 3 has, a byte each (get_surfaces 0x16F486: mov cl,[edx+ecx])
+vostok::render::model_lods	list0	0x4	ptr<u8>	level 0's surface record indices, a byte each (get_surfaces 0x16F482: mov ebp,[ecx+edx*4+4])
+vostok::render::model_lods	list1	0x8	ptr<u8>	level 1's (as list0)
+vostok::render::model_lods	list2	0xC	ptr<u8>	level 2's (as list0)
+vostok::render::image	static_instance_vtable	0x9F2B24	u32	static_render_model_instance's vtable (renderer-026g.md 2.1)

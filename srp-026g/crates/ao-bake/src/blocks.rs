@@ -177,6 +177,7 @@ pub struct Block {
     pub bytes: Vec<u8>,
     pub fine: [u32; 2],
     pub coarse: [u32; 2],
+    pub counts: surface::Counts,
 }
 
 /// The block of render visual `visual`, whose solid surfaces are `placed[surfaces]` and whose charts are
@@ -289,7 +290,7 @@ pub fn of_visual(visual: u32, placed: &[Placed], surfaces: std::ops::Range<usize
     let mut bytes = sizes.header(id).expect("images within a page").to_vec();
     bytes.extend_from_slice(&body);
     debug_assert_eq!(bytes.len(), sizes.len().unwrap());
-    Ok(Some(Block { visual, id, bytes, fine: fine_size, coarse: coarse_size }))
+    Ok(Some(Block { visual, id, bytes, fine: fine_size, coarse: coarse_size, counts: sizes.counts() }))
 }
 
 fn hex(id: &Id) -> String {

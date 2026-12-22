@@ -48,7 +48,7 @@ const R8G8B8A8_UNORM: u32 = 28;
 const SHADER_RESOURCE: u32 = 8;
 
 /// Bytes of the multithreaded allocator, freed when dropped.
-struct Bytes {
+pub(super) struct Bytes {
     at: NonNull<u8>,
     len: usize,
 }
@@ -58,7 +58,7 @@ struct Bytes {
 unsafe impl Send for Bytes {}
 
 impl Bytes {
-    fn allocate(len: usize) -> Option<Bytes> {
+    pub(super) fn allocate(len: usize) -> Option<Bytes> {
         let size = u32::try_from(len).ok().filter(|&size| size != 0)?;
         // SAFETY: the game's MT allocation (ESI the size, the allocator object as make_save_descriptor gives it),
         // from any thread.
@@ -66,12 +66,28 @@ impl Bytes {
         NonNull::new(at).map(|at| Bytes { at, len })
     }
 
-    fn get(&self) -> &[u8] {
+    /// A copy of `bytes`.
+    pub(super) fn copy_of(bytes: &[u8]) -> Option<Bytes> {
+        let mut own = Bytes::allocate(bytes.len())?;
+        own.get_mut().copy_from_slice(bytes);
+        Some(own)
+    }
+
+    /// The bytes with no borrow of this.
+    ///
+    /// # Safety
+    /// The slice is not used after this is dropped (the allocation does not move when this does).
+    pub(super) unsafe fn forever(&self) -> &'static [u8] {
+        // SAFETY: the `len` bytes allocated; the caller keeps to their life.
+        unsafe { core::slice::from_raw_parts(self.at.as_ptr(), self.len) }
+    }
+
+    pub(super) fn get(&self) -> &[u8] {
         // SAFETY: the `len` bytes allocated, alive until this is dropped.
         unsafe { core::slice::from_raw_parts(self.at.as_ptr(), self.len) }
     }
 
-    fn get_mut(&mut self) -> &mut [u8] {
+    pub(super) fn get_mut(&mut self) -> &mut [u8] {
         // SAFETY: as `get`, and ours alone by the borrow.
         unsafe { core::slice::from_raw_parts_mut(self.at.as_ptr(), self.len) }
     }
@@ -105,11 +121,10 @@ pub struct GridFile {
 impl GridFile {
     /// A copy of the file `bytes` (the resources' own, pinned for the caller's call only), when it is a map's grids.
     pub fn copy_of(bytes: &[u8]) -> Result<GridFile, Refused> {
-        let mut own = Bytes::allocate(bytes.len()).ok_or(Refused::Memory)?;
-        own.get_mut().copy_from_slice(bytes);
+        let own = Bytes::copy_of(bytes).ok_or(Refused::Memory)?;
         // SAFETY: the slice is the allocation `own` holds, which does not move when `own` does and lives until
         // this GridFile is dropped; `map` is never handed out with a lifetime longer than a borrow of this.
-        let kept: &'static [u8] = unsafe { core::slice::from_raw_parts(own.at.as_ptr(), own.len) };
+        let kept: &'static [u8] = unsafe { own.forever() };
         let map = Map::parse(kept).map_err(Refused::File)?;
         Ok(GridFile { map, bytes: own })
     }
@@ -131,7 +146,7 @@ impl GridFile {
 }
 
 /// One reference to a COM object, let go when dropped.
-struct Com(NonNull<c_void>);
+pub(super) struct Com(pub(super) NonNull<c_void>);
 
 impl Drop for Com {
     fn drop(&mut self) {
@@ -185,7 +200,7 @@ impl Textures {
 }
 
 /// The render device's ID3D11Device and immediate context, on the render thread.
-fn device() -> Option<(NonNull<u8>, raw::ImmediateContext)> {
+pub(super) fn device() -> Option<(NonNull<u8>, raw::ImmediateContext)> {
     // SAFETY: the render device's global, alive for the game; read on the render thread, which alone uses the
     // immediate context.
     unsafe {
