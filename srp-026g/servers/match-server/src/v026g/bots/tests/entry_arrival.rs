@@ -104,7 +104,7 @@ fn walk_thinking(
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
-            crate::v026g::bots::search::living(&bots.bots, &view),
+            &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view),
         );
         bots.go_on_searching();
         let feet = game.bodies[0].feet;

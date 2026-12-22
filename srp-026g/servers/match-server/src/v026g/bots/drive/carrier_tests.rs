@@ -3,6 +3,7 @@ use super::lip_keys::guard_keys;
 use super::route_rules::OFF_SPIN_AGE_MS;
 use super::*;
 use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side_states::SideState;
 
 /// [A331] A battery carrier's keys lose SPRINT and nothing else; a body that carries nothing keeps them.
 #[test]
@@ -381,7 +382,7 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
         &mut bot,
         DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 10_000 },
         &view,
-        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+        &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -437,6 +438,8 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
         ..MatchView::for_test(2_050, vec![me.clone(), close_mate])
     };
     let mut searching = Searching::default();
+    // What `Searching::default()` was before its lanes were made by a poll: two teams' lanes, no floors.
+    searching.new_poll(0, &[1, 0]);
     let mut press = body::PressMatch::default();
     let mut lanes = lane_draw::TeamLanes::default();
     let mut route_prog = RouteProgressCache::default();
@@ -444,7 +447,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
         &mut bot,
         DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 2_050 },
         &view,
-        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+        &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -479,7 +482,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
             &mut bot2,
             DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: t },
             &threat_view,
-            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
             &threat::Picture::default(),
             &mut route_prog,
         );

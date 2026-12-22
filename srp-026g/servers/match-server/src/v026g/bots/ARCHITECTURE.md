@@ -162,7 +162,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `think.rs`: `impl Bots`: a bot's think when due (`think`) and its ticks (`ticks`).
 - `think/`: the stages of a tick (`think/tick.rs` their shared types, `think/tick_*.rs`); `think/smoke_uses.rs`, the think's smoke uses (`smoke_uses`: against an outranging sniper, across a held
   lane). Under `think/`, not `plays/`: it uses the think's `Due` and `share`, and a play naming `think` is a back-edge.
-- `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll.
+- `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll, shared by crew (a lane a crew; the lanes never hold more searches under way than a poll goes on with).
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
 - `drive/`: the stages of `drive_tick`, one file each, run in the order of `STAGES` in `drive.rs` (`drive/ctx.rs` holds what they share); what the stages call, by subject: `drive/gait.rs` (how fast the keys may go), `drive/jumps.rs` (a route jump's tick), `drive/lip.rs` and `drive/lip_keys.rs` (the lip guard), `drive/pincer_tick.rs`, `drive/riser.rs` (a riser the body is held by), `drive/route_rules.rs` (what a route is asked with, and what is done with the answer), `drive/side_steps.rs` (the fight's side step), `drive/unstick_keys.rs`, `drive/walk_end.rs` (where a walk ends), `drive/watches.rs` (creep, held walk, crouched climb), `drive/ways_out.rs` (out of a zone or a blast); `drive/bench_hooks.rs` (the bench's hooks); `drive/route_search/`: the stages of a granted route search, run in the order of `SEARCH_STAGES` in `drive/route_search.rs` (`drive/route_search/ctx.rs` holds what they share); the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
 - `tuning/`: every number the bots go by: one section per area file, `all_off/` (the all-off patch, one file a section) and `report_golden.txt` (the switch report, one entry a line).
@@ -227,8 +227,8 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 ## Each side's state
 
 `SideStates` (`side_states.rs`) is the one owner of what a side's bots share and what a crew's share. A side's state is found by
-its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. (The search's two shares and the two-column counts
-are still kept by team; the bridge `side::two_teams` reaches them until their PRs.)
+its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. (The two-column counts are still kept by team; the
+bridge `side::two_teams` reaches them until their PRs. The route searches are shared by crew.)
 
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Every player alone: a slot a bot, in
   place order, and none for a human (his side has nobody to share with).

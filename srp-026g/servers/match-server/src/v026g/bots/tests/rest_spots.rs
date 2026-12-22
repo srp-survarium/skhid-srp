@@ -74,7 +74,7 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, landing: Vec3, goal: Vec3, 
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
-            crate::v026g::bots::search::living(&bots.bots, &view),
+            &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view),
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {

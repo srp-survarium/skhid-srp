@@ -905,35 +905,36 @@ impl Bots {
     }
 
     /// A poll's bots, each given to `each` in the route-search queue's order
-    /// (`search::Searching`): the poll's searches and floors first, the
-    /// searches under way going on, each team done once its last bot went
-    /// (its rest the other's), and the searches under way going on again at
-    /// the poll's end on what both teams left (`SearchQueue::Fair`). The one
-    /// loop of [`Self::poll`] and of the bench's timed copy of it.
+    /// (`search::Searching`, a lane a crew): the poll's searches and floors
+    /// first, the searches under way going on, each crew done once its last bot
+    /// went (its rest the other lanes'), and the searches under way going on
+    /// again at the poll's end on what the lanes left. The one loop of
+    /// [`Self::poll`] and of the bench's timed copy of it.
     fn each_bot(&mut self, view: &MatchView, mut each: impl FnMut(&mut Bots, usize)) {
         let floors = self.sides.match_wide().think.search_floors_per_poll as usize;
-        self.features.searching.new_poll(floors, search::living(&self.bots, view));
+        self.features.searching.new_poll(floors, &search::living(&self.bots, &self.sides, view));
         // [CPU] The bench's split of a poll (`bench_cpu`): the queue's slices. Timing only.
         #[cfg(test)]
         let queue_span = bench_cpu::Span::begin();
         self.go_on_searching();
         #[cfg(test)]
         queue_span.end(bench_cpu::Part::Queue);
-        let crew = |bots: &Bots, side: Side| bots.sides.of(side).crew.index();
+        let crew_of = |bots: &Bots, side: Side| bots.sides.of(side).crew;
         let mut to_go = [0usize; Crew::MOST];
         for bot in self.bots.iter().flatten() {
-            to_go[crew(self, bot.side)] += 1;
+            to_go[crew_of(self, bot.side).index()] += 1;
         }
-        for index in self.features.searching.order(&self.bots) {
+        for index in self.features.searching.order(&self.bots, &self.sides) {
             let Some(side) = self.bots[index].as_ref().map(|b| b.side) else {
                 continue;
             };
             bench!(bench_work::set(bench_work::Who::Side(side)));
             each(self, index);
-            let left = &mut to_go[crew(self, side)];
+            let crew = crew_of(self, side);
+            let left = &mut to_go[crew.index()];
             *left = left.saturating_sub(1);
             if *left == 0 {
-                self.features.searching.team_done(side);
+                self.features.searching.crew_done(crew);
             }
         }
         bench!(bench_work::set(bench_work::Who::Shared));
