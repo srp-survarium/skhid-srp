@@ -641,15 +641,12 @@ impl Core<'_> {
             let plays = menu_plays(map, max_level)?;
             Some(PvbMap { map_id: id, level, weather, free, plays })
         };
-        // The modes of two teams first, in the menu's order of before the free-for-all, whose maps are offered only with
-        // a size to choose (none in game data made before Free for All's sizes).
+        // The modes of two teams first, in the menu's order of before the free-for-all.
         let (mut maps, lone): (Vec<PvbMap>, Vec<PvbMap>) = menu_maps()
             .filter(|map| self.settings.pvb.map_files.ready(map.map()).is_ok())
             .filter_map(row)
             .partition(|map| matches!(map.plays, PvbPlays::Teams(_)));
-        if sizes.ffa.is_some() {
-            maps.extend(lone);
-        }
+        maps.extend(lone);
         let status = PvbStatus { code, numbers, sizes, default_map: DEFAULT_MAP };
         log::debug!(
             "{}: vs bots status: code {} ({}), gear {} of {}, {} of {} bot matches",
