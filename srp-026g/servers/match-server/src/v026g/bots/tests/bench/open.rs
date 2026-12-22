@@ -75,7 +75,7 @@ impl<'a> MatchBench<'a> {
         set_speed_levels(&roster, &mut bots, &mut game);
         let camper_start_spot = set_camper(run, map, size, &mut bots, &mut game, &mut owner);
         let stood = Stood::start(seats.len());
-        let lone = game.lone.is_some().then(|| LoneTally::start(seats.len(), bots.bench_human));
+        let lone = game.lone.is_some().then(|| LoneTally::start(seats.len(), bench_tier(), bots.bench_human));
         let zones = start_zones(world, &mut game);
         Self {
             run,

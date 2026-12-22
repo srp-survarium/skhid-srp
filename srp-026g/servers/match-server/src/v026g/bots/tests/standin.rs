@@ -400,6 +400,9 @@ pub(crate) struct Body {
     /// which wears nothing against them.
     pub(crate) zone_armour: Vec<Arc<crate::v026g::bots::zone_cost::ZoneArmour>>,
     pub(crate) carrying: Option<usize>,
+    /// Arms Race: whether it holds up the battery of the last rung, its own and never a lying one (`standin_race.rs`), as of the tick's
+    /// start. None in a match of another rule.
+    pub(crate) rung_battery: Option<bool>,
     /// No shot before this tick: the weapon coming up after a drop
     /// ([`draw_ms`]).
     pub(crate) drawn_at: u32,
@@ -485,6 +488,17 @@ impl Body {
     /// Who it is.
     pub(crate) fn seat(&self) -> Seat {
         Seat { side: self.side, crew: self.crew }
+    }
+
+    /// Whether it has a battery in its hands: one it carries, or Arms Race's last. It cannot sprint then, and goes at
+    /// [`Self::carrier_factor`].
+    pub(crate) fn holds_battery(&self) -> bool {
+        self.carrying.is_some() || self.rung_battery == Some(true)
+    }
+
+    /// The share of its speed a battery in its hands leaves it.
+    fn carrier_factor(&self) -> f32 {
+        if self.holds_battery() { 0.95 } else { 1.0 }
     }
 
     /// [legs] The legs' `leg_damage` wounds at `now` as the client counts them, by the bots' own port of the rule
@@ -1068,6 +1082,7 @@ impl Game {
             radio: [true; 3],
             zone_armour: Vec::new(),
             carrying: None,
+            rung_battery: None,
             drawn_at: 0,
             moved: 0.0,
             air_until: 0,
@@ -1481,12 +1496,12 @@ impl Game {
                     let staggered = body.last_hit != 0 && tick < body.last_hit + STAND_IN_STAGGER_MS;
                     // [2e] With the client's sprint gates, a busy weapon or the sights coming down take the sprint jump too.
                     let gated = self.sprint_gates && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
-                    body.jump_due = Some((tick, keys, body.yaw, body.step_m / TICK_S, body.carrying.is_none() && !staggered && !gated));
+                    body.jump_due = Some((tick, keys, body.yaw, body.step_m / TICK_S, !body.holds_battery() && !staggered && !gated));
                 } else if jump && body.alive && body.node.is_some() && body.flight.is_none() {
                     let staggered =
                         body.last_hit != 0 && tick < body.last_hit + STAND_IN_STAGGER_MS;
                     let gated = self.sprint_gates && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
-                    let may_sprint = body.carrying.is_none() && !staggered && !gated;
+                    let may_sprint = !body.holds_battery() && !staggered && !gated;
                     let (clip, dir) = jump_of(keys, body.yaw, body.step_m / TICK_S, may_sprint);
                     let u = press_draw(tick, place);
                     let prepare = if std::ptr::eq(clip, &SPRINT_CLIP) {
@@ -1512,7 +1527,7 @@ impl Game {
                             body.feet,
                             keys,
                             body.step_m / TICK_S,
-                            if body.carrying.is_some() { 0.95 } else { 1.0 } * body.speed_level,
+                            body.carrier_factor() * body.speed_level,
                             may_sprint,
                         ),
                         kept_fall: false,
@@ -1534,12 +1549,12 @@ impl Game {
             // `player_logic_stand_jump_state::initialize` 0x337040 reads it at 0x33705A): the jump state is in force for the press
             // tick's own step (its sprint flag is down), so that step is not the one read. The census of 116 traced jumps
             // (`notes-jump-state.md` §8.3): that step gives the traced kind in 116 of 116, the press tick's own step in 114.
+            let level = body.carrier_factor() * body.speed_level;
             if super::standin_jump::stand_in_client_body()
                 && self.world.grid.has_client_walker()
                 && let Some(client) = body.client.as_mut()
             {
                 let keys = if may_sprint { keys } else { keys & !key::SPRINT };
-                let level = if body.carrying.is_some() { 0.95 } else { 1.0 } * body.speed_level;
                 let kin = client_body::Kin { level, legs_broken: false };
                 let (leg, frame) = (mapdata::controller::jump::Leg::Left, mapdata::controller::jump::SPRINT_FIRST_AIR_FRAMES[0]);
                 if client.press_forward(keys, speed, kin, leg, frame).is_ok() {
@@ -1575,7 +1590,7 @@ impl Game {
                     body.feet,
                     keys,
                     speed,
-                    if body.carrying.is_some() { 0.95 } else { 1.0 } * body.speed_level,
+                    level,
                     may_sprint,
                 ),
                 kept_fall: false,
@@ -1632,7 +1647,7 @@ impl Game {
                 }
             }
             standin_heal::advance(body, tick);
-            let mut level = if body.carrying.is_some() { 0.95 } else { 1.0 } * body.speed_level;
+            let mut level = body.carrier_factor() * body.speed_level;
             if standin_stagger::model_on() {
                 // [A364 P11] The client takes the stagger off the factor (`F = 1 + S4 - stagger`), not as a share of it.
                 level = (level - body.stagger.share(tick)).max(0.0);
@@ -1668,7 +1683,7 @@ impl Game {
             let gate = body.leg_damage(tick).at(tick);
             let leg_affect = gate != super::super::legs::LegGate::Free;
             let moving = gate.keys(moving);
-            let mut keys = if body.carrying.is_some() || caught || leg_affect || !body.stamina.may_sprint() {
+            let mut keys = if body.holds_battery() || caught || leg_affect || !body.stamina.may_sprint() {
                 moving & !key::SPRINT
             } else {
                 moving
@@ -1698,7 +1713,7 @@ impl Game {
                     || body.stagger.share(tick) > 1e-5
                     || (body.keys & key::AIM == 0 && tick < body.aim_out_until));
             let sprint_state = Kinematics::sprints(body.keys)
-                && body.carrying.is_none()
+                && !body.holds_battery()
                 && !caught
                 && !leg_affect
                 && body.stamina.may_sprint()
@@ -3588,7 +3603,7 @@ impl Game {
                         saved.colliding_with_player |= body.colliding_with_player;
                         saved
                     });
-                Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None, carrying: None,
+                Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None, carrying: body.rung_battery,
                 time: self.tick,
                 alive: body.alive,
                 inserted: body.spawned,

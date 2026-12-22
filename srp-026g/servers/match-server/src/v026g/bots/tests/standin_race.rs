@@ -1,7 +1,9 @@
 //! Arms Race (mode 20) as the stand-in plays it: the rule's own state machine (`survarium::v026g::arms_race::Rule`) stepped at each kill,
-//! as the exe patch steps it (`docs/notes/arms-race.md`). A body's client puts the gun of its rung in its hands at the kill that ends the
-//! one before, so from there it fires that gun, whatever its bot takes it to hold; the bot learns it from the next world, as every
-//! other bot does ([`tell`]). After the last gun it has the battery in its hands: no shot, and one strike that lands wins the match.
+//! as the exe patch steps it (`docs/notes/arms-race.md`). A body's client takes the gun of its rung at the kill that ends the one before,
+//! so after that gun's draw (the old one's holster is left out) it fires it, whatever its bot takes it to hold; the bot learns it from
+//! the next world, as every other bot does ([`tell`]). After the last gun it holds the battery: no shot from the rung's first tick on,
+//! and from when it is held up the speed of a battery's carrier and no sprint (`Body::holds_battery`). One strike that lands wins the
+//! match.
 //!
 //! The strike is a **model** of the battery's (exe patch 143, `docs/notes/battery-hit.md`): the melee key, [`STRIKE_MS`] to the hit, one
 //! victim, dead at once. Whom it meets is a cone about the look in place of the patch's fifteen rays, against a body's middle in place
@@ -58,7 +60,9 @@ struct Climber {
 /// What the bench counts of the rule, by place.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Climbed {
+    /// Swings begun: a key held down begins one every [`SWING_MS`], a press before the battery is held up none.
     pub(crate) strikes_pressed: u32,
+    /// Swings that killed. The first wins the match, so there is at most one in it.
     pub(crate) strikes_landed: u32,
     pub(crate) battery_rung_deaths: u32,
     /// Ticks with the fire key down while its bot took it to hold another gun than it did.
@@ -153,10 +157,15 @@ impl RaceRule {
         }
     }
 
+    /// Whether `place` holds the battery up at `tick`.
+    fn holds_up(&self, place: Place, tick: u32) -> bool {
+        self.has_battery(place) && self.climbers[place].battery_since.is_some_and(|since| tick >= since + TAKEN_OUT_MS)
+    }
+
     /// `place` has the melee key down at `tick`, on the ground: a swing of the battery begins when it is held up and none is under way.
     fn melee_key(&mut self, place: Place, tick: u32) {
+        let held_up = self.holds_up(place, tick);
         let climber = &mut self.climbers[place];
-        let held_up = climber.battery_since.is_some_and(|since| tick >= since + TAKEN_OUT_MS);
         if held_up && climber.swing.is_none_or(|swing| tick >= swing.began + SWING_MS) {
             climber.swing = Some(Swing { began: tick, over: false });
             self.climbed[place].strikes_pressed += 1;
@@ -223,17 +232,18 @@ impl Game {
         }
     }
 
-    /// Before the inputs: each body's kit is the one with the gun its client has put in it.
+    /// Before the inputs: each body's kit is the one with the gun its client has put in it, or it holds the battery up.
     pub(super) fn race_kits(&mut self) {
-        let Self { ref lone, ref mut kits, .. } = *self;
+        let Self { ref lone, ref mut kits, ref mut bodies, tick, .. } = *self;
         if let Some(LoneRule { goal: Goal::Race(rule), .. }) = lone {
-            for (place, kit) in kits.iter_mut().enumerate() {
+            for (place, (kit, body)) in kits.iter_mut().zip(bodies).enumerate() {
                 *kit = Some(rule.arms_of(place));
+                body.rung_battery = Some(body.alive && rule.holds_up(place, tick));
             }
         }
     }
 
-    /// Whether `place` has the battery of the last rung in its hands: no gun fires.
+    /// Whether `place` is on the battery's rung, held up or not yet: no gun fires.
     pub(super) fn battery_in_hands(&self, place: Place) -> bool {
         matches!(&self.lone, Some(LoneRule { goal: Goal::Race(rule), .. }) if rule.has_battery(place))
     }
@@ -324,5 +334,57 @@ mod tests {
         let [low, high, far_low, far_high] = [(0.0, -3.0), (4.0, -3.0), (0.0, 3.0), (4.0, 3.0)].map(|(y, z)| Vec3::new(0.8, y, z));
         let wall = RayTree::from_corners([[low, high, far_low], [high, far_high, far_low]]);
         assert_eq!(struck(eye, look, [(3, at(1.6, 0.1))].into_iter(), &wall), None, "a wall between");
+    }
+
+    /// On the last rung a body goes as a battery's carrier from when it holds the battery up: 5 % slower, and no sprint for its key. Until
+    /// then, and on a gun's rung, it goes as ever.
+    #[test]
+    fn a_body_with_the_last_rungs_battery_goes_as_its_carrier() {
+        use super::super::seats::Seat;
+        use super::super::{Rng, bench_equipment, bench_roster, lone_field};
+        use super::super::super::tuning::{CrewTunings, Tuning};
+        use survarium::v026g::arms_race::{self, Race, Tier};
+        use survarium::v026g::lobby::rooms::RoomSize;
+        let world = lone_field();
+        let tunings = CrewTunings::new(std::sync::Arc::new(Tuning::default()));
+        let seats = Seat::of_room(RoomSize::InAll(3), &tunings);
+        let mut profiles = bench_roster(&seats, bench_equipment(), &tunings).profiles;
+        let mut rng = Rng::new(7);
+        let race = Race::draw(Tier::Full, &mut |n| rng.below(n)).expect("the game data has a ladder");
+        profiles.iter_mut().for_each(|profile| arms_race::arm(profile, &race));
+        let mut rule = RaceRule::new(*race.ladder(), &profiles);
+        while !rule.has_battery(0) {
+            assert_eq!(rule.kill(0, 2, KillWith::Gun, 0), None);
+        }
+        let lone = LoneRule::new(&world.map, 3, Goal::Race(rule), 1);
+        let mut game = Game::seated(world.clone(), &seats, 1, None, None, Some(lone));
+        // Two lanes along the field, the battery's and a gun's; the metres each goes in a second under `keys`.
+        for (place, z) in [(0, 8.0), (1, 14.0), (2, 35.0)] {
+            let body = &mut game.bodies[place];
+            (body.feet, body.yaw) = (Vec3::new(5.0, 0.0, z), super::super::super::kin::yaw_of([1.0, 0.0]));
+            body.node = world.grid.locate(body.feet, 1.0);
+        }
+        let second = |game: &mut Game, keys: u32| -> [f32; 2] {
+            let from = [game.bodies[0].feet, game.bodies[1].feet];
+            for _ in 0..1_000 / survarium::v026g::match_msgs::TICK_MS {
+                let tick = game.tick + survarium::v026g::match_msgs::TICK_MS;
+                for place in [0, 1] {
+                    let gun = game.bodies[place].gun;
+                    game.inputs[place].push_back((tick, keys, (0.0, 0.0), None, gun));
+                }
+                game.step();
+            }
+            [0, 1].map(|place| game.bodies[place].feet.distance_xz(from[place]))
+        };
+        let [before, gun] = second(&mut game, key::FORWARD);
+        assert!((before - gun).abs() < 1e-3 && gun > 1.0, "not held up yet: {before} and {gun} m");
+        second(&mut game, 0);
+        assert_eq!([0, 1].map(|place| game.bodies[place].holds_battery()), [true, false]);
+        // At speed first.
+        second(&mut game, key::FORWARD);
+        let [battery, gun] = second(&mut game, key::FORWARD);
+        assert!((battery / gun - 0.95).abs() < 0.01, "{battery} and {gun} m");
+        let [battery_sprint, gun_sprint] = second(&mut game, key::FORWARD | key::SPRINT);
+        assert!(battery_sprint < 1.02 * battery && gun_sprint > 1.2 * gun, "{battery_sprint} and {gun_sprint} m");
     }
 }

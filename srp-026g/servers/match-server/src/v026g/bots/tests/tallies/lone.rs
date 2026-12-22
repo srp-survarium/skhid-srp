@@ -11,6 +11,7 @@ use super::super::standin_traps::Event as TrapEvent;
 use super::fight_tally::ShotFact;
 use super::lone_dial::DialTally;
 use super::*;
+use survarium::v026g::loadouts::BotTier;
 
 /// A life that ends so soon after its spawn is a short one, ms.
 const SHORT_LIFE_MS: u32 = 10_000;
@@ -116,6 +117,8 @@ pub(crate) struct LoneTally {
     counts: Vec<Counts>,
     /// The shots at a body in the last [`PILE_MS`]: the tick, the shooter, his target.
     fired: VecDeque<(u32, Place, Place)>,
+    /// The tier of the match's bots.
+    tier: BotTier,
     /// The stand-in human, and the bots' shots with a target: all of them, and those at him.
     human: Option<Place>,
     bot_shots: [u32; 2],
@@ -145,9 +148,10 @@ pub(crate) struct LoneCell<'a> {
 }
 
 impl LoneTally {
-    /// The tally of a match of `places`, the stand-in `human` among them.
-    pub(crate) fn start(places: usize, human: Option<Place>) -> Self {
+    /// The tally of a match of `places`, bots of `tier`, the stand-in `human` among them.
+    pub(crate) fn start(places: usize, tier: BotTier, human: Option<Place>) -> Self {
         Self {
+            tier,
             lives: vec![Life::default(); places],
             counts: vec![Counts::default(); places],
             fired: VecDeque::new(),
@@ -179,12 +183,7 @@ impl LoneTally {
         while self.fired.front().is_some_and(|&(at, ..)| at + PILE_MS < now) {
             self.fired.pop_front();
         }
-        self.passes_and_searches(bots);
         self.traps(game);
-        let mut crews = bots.sides.crews();
-        if let (true, Some(crew), None) = (bots.bench_human_dial, crews.next(), crews.next()) {
-            self.dial.get_or_insert_default().tick(crew);
-        }
         for (place, body) in game.bodies.iter().enumerate() {
             let (life, counts) = (&mut self.lives[place], &mut self.counts[place]);
             if life.alive && !body.alive {
@@ -228,10 +227,14 @@ impl LoneTally {
         }
     }
 
-    /// The passes the last poll ran, and the searches it left under way.
-    fn passes_and_searches(&mut self, bots: &Bots) {
-        let last = bots.sides.iter().filter_map(|state| state.clock.last).max();
-        let passes = bots.sides.iter().filter(|state| last.is_some() && state.clock.last == last).count();
+    /// The bots after their poll at `now`, every one of them: the passes it ran, the searches it left under way, and the dial, which
+    /// looks in a pass.
+    pub(crate) fn polled(&mut self, bots: &Bots, now: u32) {
+        let passes = bots.sides.iter().filter(|state| state.clock.last == Some(now)).count();
+        let mut crews = bots.sides.crews();
+        if let (true, Some(crew), None) = (bots.bench_human_dial, crews.next(), crews.next()) {
+            self.dial.get_or_insert_default().polled(crew, self.tier);
+        }
         self.commander_passes_max = self.commander_passes_max.max(passes);
         let own = |bot: &&Bot| bots.features.searching.own_under_way(bots.sides.of(bot.side).crew, bot.place).is_some();
         self.searches_under_way_max = self.searches_under_way_max.max(bots.bots.iter().flatten().filter(own).count());
