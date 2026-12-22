@@ -694,7 +694,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@1` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@2` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -1001,3 +1001,11 @@ the 67% static checkerboard retained its 12.77/255 frame-to-frame RMS.
 The slower four-pixel strip lost its trail but its RMS against subpixel
 coverage rose from 17.60 to 18.17. Faint or equal-luminance edges can
 still evade the test. Review both moving particles and foliage in motion.
+
+For the edge case in #4451, draw either filter at 1919×10 with R32F
+depth 4 except for depth 12 in the last column. Use a 959×5 R8 visibility
+texture set to 255 except for zero in its last column. The depth of tap
+958 comes from column 1917. No tap covers depth 12, so column 1918 must
+stay white. Repeat at 1920×10 with 960×5 visibility. Now tap 959 uses
+column 1919 and the last column must be black. Repeat with axes swapped.
+The directional output on unsupported depth is neutral (0.5, 0.5, 0.5, 0).

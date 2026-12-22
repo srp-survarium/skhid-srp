@@ -234,7 +234,7 @@ pack	terrain-detail@1	1fadf565392206ca9500ba589f458d6ec6fd2412d4d85cbc1f25e017d0
 pack	parallax-near@1	b0da488b004cc415094a2436e5a9b87b807161d32262a7aacdaaf4e78f6db1f2	Skip the steep height march on opaque G-buffer pixels at 20 m and farther. Retain the linear vertex-blend override. Built by srp-026g/shaders/parallax_near_pack.py.
 pack	static-detail@1	78f0e82966a251c790d7466c8fcb475647d6af583070c8d8db8946f0e04bfd04	Use the mesh UV for detail and alpha-blended normal masks on static meshes. Built by srp-026g/shaders/static_detail_pack.py.
 pack	specular-aa@1	95f5e448427443613b93ab8126886c1f302319ccce4bf2da3011182550457d16	Optional antialiasing of shiny highlights on G-buffer materials and terrain. Enabled at startup with srp_specular_aa.
-pack	horizon-ao@1	992b94fe2ca30aa61549584744bcd8e57af8158b5eb869b1c00727cc26b30a41	Patch 240 adds optional horizon occlusion at High and Ultra with spatial filtering, using the existing scalar and directional buffers.
+pack	horizon-ao@2	b2cea52c875d33cf2a1cb4492f7166b343ac925ce8edaf6f0a857c56703e581e	Patch 240 adds optional horizon occlusion at High and Ultra with spatial filtering, using the existing scalar and directional buffers. Use exact half-resolution receiver texels and full-resolution footprints.
 pack	wide-bloom@1	15d0a8d19600a0cb921003c38f731ed0cea9e01187d67e79197298ae283f3cb8	Optional 13-tap bloom reductions and tent reconstruction on the existing bloom targets.
 pack	smaa@1	a2f5d6eecfee21ceffb09312d273e297a48e338b521f5c4f8d616593f253503a	SMAA 1x with luma edges, diagonal and corner searches and the two linear lookup textures.
 pack	fxaa-pre-sharpen@1	0f392e3d803a75e7fad7fb7783a5c612483411bad9628398442317e61e0f29db	One centre read for the first FXAA sharpening pass at the original gain.

@@ -27,7 +27,14 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float2 size, low;
     t_position.GetDimensions(size.x, size.y);
     t_ssao_accumulator.GetDimensions(low.x, low.y);
-    float2 first = clamp(floor(uv * low - 0.5) - 1, 0, max(0, low - 4));
+    // floor(position * low / size - 1.5) without interpolated UVs.
+    // Halving a pixel centre leaves quarter steps. On an odd axis the
+    // true coordinate is lower by position / (2 * size), crossing a
+    // quarter step only beyond the midpoint. A half step there produces
+    // the same floor for both parities, including the exact centre tie.
+    float2 odd = size - 2 * low;
+    float2 shift = position.xy * 2 > size ? odd : 0;
+    float2 first = clamp(floor((position.xy - shift) * 0.5 - 1.5), 0, max(0, low - 4));
     float weight = 0, visibility = 0;
 #if DIRECTIONAL
     float4 directional = 0;
@@ -37,7 +44,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         float2 tap = min(first + float2(i & 3, i >> 2), low - 1);
         // Use the very same full-precision receiver as the horizon search.
         // Equal weights on a plane cancel every nonconstant tile frequency.
-        float2 at = floor((tap + 0.5) * (size / low) + 0.001);
+        float2 at = min(2 * tap + 1, size - 1);
         float depth = t_position.Load(int3(at, 0)).x;
         float w = 1 - smoothstep(0.25, 1, abs(depth - z) / (0.025 + 0.015 * z));
         weight += w;
