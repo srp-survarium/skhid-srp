@@ -28,7 +28,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         .biasing_failing(bot.stuck.failing_landings());
     let unshut = unshut_route_filter(bot, time, &hard, unshut_landings, hard_of);
     let spots = bot.stuck.avoided_for(time, at).collect();
-    let round = if tuning.unstick.keeps_off(bot.side) { hard.clone().avoiding_from(me.feet, spots, grid) } else { hard.clone().avoiding(spots) };
+    let round = if tuning.unstick.keep_off { hard.clone().avoiding_from(me.feet, spots, grid) } else { hard.clone().avoiding(spots) };
     let filter = traps::soften(bot, round, here);
     let avoiding = filter.has_soft();
     // On no floor (the top of an object, 2.5 m or more above the floors), or in a hole under the floor
