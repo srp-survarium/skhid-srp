@@ -19,6 +19,32 @@ float4 	main			(in vertex_output_struct input): SV_Target0
 	clip				(alpha - alpha_ref_parameter);
 #endif
 
+#if SRP_MOTION_DATA
+	// Every surface the pass draws writes where its point was a frame ago (renderer-026g.md 10.1,
+	// "The motion data"): xy the change of uv, z its class, w its view depth in the frame before.
+	// prev_world_view_matrix_parameter is patch 450's: for a rigid surface this frame's view space
+	// to the frame before's (the two world-view matrices as they were drawn, made on the CPU, so no
+	// position goes through world space and back), for a skinned one its world-view of the frame
+	// before; either with the frame before's focal lengths over this frame's in x and y, and the
+	// class where the last row was (0, 0, 0, 1).
+#if SRP_MOTION_VERTEX
+	// grass, and statics the wind or a displacement sequence moves: the vertex program's own
+	// position at the frame before's time
+	float4	previous		= float4( input.prev_view_position.xyz, SRP_MOTION_VERTEX);
+#elif CONFIG_VERTEX_INPUT_TYPE >= 3 && CONFIG_VERTEX_INPUT_TYPE <= 6
+	float4	previous		= mul( prev_world_view_matrix_parameter, float4( input.prev_position.xyz, 1.f));
+#elif CONFIG_VERTEX_INPUT_TYPE == 1 || CONFIG_VERTEX_INPUT_TYPE == 2
+	float4	previous		= mul( prev_world_view_matrix_parameter, float4( input.view_position.xyz, 1.f));
+#else
+	float4	previous		= mul( prev_world_view_matrix_parameter, float4( mul( m_V, float4( input.position.xyz, 1.f)), 1.f));
+#endif
+	float4	clip_position	= mul( m_P, float4( previous.xyz, 1.f));
+	float2	prev_uv			= ( clip_position.xy*float2( 1.f, -1.f) + clip_position.w)*0.5f/clip_position.w;
+	float2	velocity		= input.homogeneous_position.xy*screen_res.zw - prev_uv;
+
+	return	float4( velocity, previous.w, previous.z);
+#else
+
 #if CONFIG_VERTEX_INPUT_TYPE == 1 || (CONFIG_VERTEX_INPUT_TYPE >= 3 && CONFIG_VERTEX_INPUT_TYPE <= 6)
 #if CONFIG_VERTEX_INPUT_TYPE == 1
 	float3	object_position	= mul( inverse_world_matrix_parameter, float4( input.position.xyz, 1.f)).xyz;
@@ -35,4 +61,5 @@ float4 	main			(in vertex_output_struct input): SV_Target0
 #else
 	return float4(0.f, 0.f, 1.f, 0.f);
 #endif
+#endif // #if SRP_MOTION_DATA
 }

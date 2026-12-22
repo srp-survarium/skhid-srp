@@ -1,0 +1,444 @@
+//! Patch 450: the motion data. Every opaque surface the frame draws writes
+//! where its point was a frame ago, its class and its view depth then
+//! (renderer-026g.md 10.1, "The motion data").
+//!
+//! The game draws its object motion pass at the start of the post-process,
+//! only above Postprocessing Minimal, for skinned surfaces and for models
+//! moved since the frame before. What the wind moves in a vertex program
+//! (grass, trees) wrote nothing, and a rigid surface's vector went through
+//! world space and back in the pixel program: a part 7 cm from the eye came
+//! out up to pixels wrong a few hundred metres from the map's origin.
+//!
+//! Here the pass is drawn right after the G-buffer, whenever something
+//! reads it (a temporal resolve, the motion blur), with:
+//! - grass, by the scene's own grass draw with the motion technique, and
+//!   statics the wind moves: their vertex programs (the pack
+//!   `motion-vectors`) evaluate the same sway at the frame before's time
+//!   and wind;
+//! - a rigid surface's transform from this frame's view space to the frame
+//!   before's, made here in f64 from the two world-view matrices as they
+//!   were drawn;
+//! - the frame before's focal lengths over this frame's in every previous
+//!   position, so a zoom is motion like any other;
+//! - the class of each surface where the object flag was, and its previous
+//!   view depth in the target's fourth channel.
+//! Nothing a match computes: the picture only.
+
+#![forbid(unsafe_code)]
+
+use core::ffi::CStr;
+
+use crate::vostok::effect_compile::MaterialPass;
+use crate::vostok::motion_vectors::{self, Hosts, List, Listed, Matrix, MotionDraw, PassFrame};
+use crate::vostok::occlusion::Drawn;
+use crate::vostok::render_stage::ViewFrame;
+use crate::vostok::{self, Context, Flow, Lock, NoExit};
+
+/// What a pixel of the opaque frame belongs to: the motion target's third
+/// channel. 0, the target's cleared value, is a static visual of the map,
+/// which the pass does not draw: its motion is the camera's, by its depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Class {
+    /// A rigid model the game moved.
+    Moved = 1,
+    Skinned = 2,
+    FirstPerson = 3,
+    // 4, grass, and 5, a static the wind moves, are written by their own
+    // pixel programs (motion_vectors_pack.py's GRASS and WIND).
+}
+
+/// A surface's vertex key (render surface +48h): 1 << its vertex input type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mesh {
+    /// Skinned, 4 to 1 bones (types 3 to 6).
+    Skinned,
+    Rigid,
+}
+
+impl Mesh {
+    fn of(key: u32) -> Mesh {
+        match key {
+            8 | 0x10 | 0x20 | 0x40 => Mesh::Skinned,
+            _ => Mesh::Rigid,
+        }
+    }
+}
+
+/// wind_motion 1 and 2 move a static in its vertex program (wind.h); 0 and
+/// 3 do not.
+fn sways(wind: u8) -> bool {
+    matches!(wind, 1 | 2)
+}
+
+/// Whether the pass draws a listed surface. The G-buffer's list gives what
+/// has motion of its own whether or not the scene moved it: skinned
+/// surfaces, the first person, statics in the wind. The moved models' list
+/// gives the rest, so nothing is drawn twice.
+fn keeps(listed: &Listed) -> bool {
+    let own = Mesh::of(listed.key) == Mesh::Skinned || listed.drawn == Drawn::FirstPerson || sways(listed.wind);
+    listed.has_effect
+        && match listed.list {
+            List::Gbuffer => own,
+            List::Moved => !own,
+        }
+}
+
+/// A row-vector 4x4 affine matrix in f64.
+type Wide = [f64; 16];
+
+fn wide(m: &Matrix) -> Wide {
+    core::array::from_fn(|i| f64::from(m[i]))
+}
+
+/// The inverse of an affine matrix (rows 0..2 the linear part, row 3 the
+/// translation); None where its linear part has no inverse.
+fn inverse(m: &Wide) -> Option<Wide> {
+    let a = |r: usize, c: usize| m[r * 4 + c];
+    let cofactor = |r: usize, c: usize| {
+        let (r1, r2) = ((r + 1) % 3, (r + 2) % 3);
+        let (c1, c2) = ((c + 1) % 3, (c + 2) % 3);
+        a(r1, c1) * a(r2, c2) - a(r1, c2) * a(r2, c1)
+    };
+    let determinant = a(0, 0) * cofactor(0, 0) + a(0, 1) * cofactor(0, 1) + a(0, 2) * cofactor(0, 2);
+    if determinant == 0.0 || !determinant.is_finite() {
+        return None;
+    }
+    let mut out = [0.0; 16];
+    for r in 0..3 {
+        for c in 0..3 {
+            out[r * 4 + c] = cofactor(c, r) / determinant;
+        }
+    }
+    for c in 0..3 {
+        out[12 + c] = -(a(3, 0) * out[c] + a(3, 1) * out[4 + c] + a(3, 2) * out[8 + c]);
+    }
+    out[15] = 1.0;
+    Some(out)
+}
+
+/// `a` then `b`, row vectors.
+fn product(a: &Wide, b: &Wide) -> Wide {
+    core::array::from_fn(|i| {
+        let (row, column) = (i / 4, i % 4);
+        (0..4).map(|k| a[row * 4 + k] * b[k * 4 + column]).sum()
+    })
+}
+
+/// What the pass uploads for a surface as its previous transform: `to`
+/// takes the position the pixel program has (this frame's view space for a
+/// rigid surface, the model's for a skinned one) to the frame before's view
+/// space; x and y come out times `scale` (the frame before's focal lengths
+/// over this frame's), and the fourth column, which no position reads,
+/// carries the class.
+fn upload(to: &Wide, scale: [f32; 2], class: Class) -> Matrix {
+    let mut out: Matrix = core::array::from_fn(|i| to[i] as f32);
+    for row in 0..4 {
+        out[row * 4] = (to[row * 4] * f64::from(scale[0])) as f32;
+        out[row * 4 + 1] = (to[row * 4 + 1] * f64::from(scale[1])) as f32;
+        out[row * 4 + 3] = 0.0;
+    }
+    out[15] = f32::from(class as u8);
+    out
+}
+
+/// A surface's previous transform. `now` is the world-view it is drawn
+/// with, `before` the one it was drawn with a frame ago.
+fn previous(mesh: Mesh, class: Class, now: &Matrix, before: &Matrix, scale: [f32; 2]) -> Matrix {
+    let before = wide(before);
+    match mesh {
+        // its pixel program has the model-space position of the frame before
+        Mesh::Skinned => upload(&before, scale, class),
+        // its pixel program has this frame's view-space position
+        Mesh::Rigid => match inverse(&wide(now)) {
+            Some(back) => upload(&product(&back, &before), scale, class),
+            // a surface squashed flat has no position to take back: it
+            // covers no pixel either
+            None => upload(&before, scale, class),
+        },
+    }
+}
+
+/// What the frame before left for this one.
+#[derive(Clone, Copy)]
+struct Kept {
+    frame: ViewFrame,
+    focal: [f32; 2],
+    time: f32,
+    wind: [f32; 3],
+}
+
+/// The constants of one frame's pass.
+#[derive(Clone, Copy)]
+struct Drawing {
+    frame: ViewFrame,
+    /// The frame before's focal lengths over this frame's.
+    scale: [f32; 2],
+    /// The rows of the frame before's view matrix, x and y times `scale`.
+    view: [[f32; 4]; 3],
+    /// The frame before's wind and scene_time.
+    wind_before: [f32; 4],
+    wind_now: [f32; 4],
+}
+
+/// The pass, frame by frame.
+enum Pass {
+    /// Nothing drawn yet, or the view's last frame is not the one before.
+    Fresh,
+    /// A frame's pass was drawn; `kept` is what the next frame takes.
+    Drawn { drawing: Drawing, kept: Kept },
+}
+
+impl Pass {
+    /// A frame's pass begins: its constants, from the frame before's where
+    /// that was this view's last frame, else from its own (no wind motion,
+    /// no zoom; the camera's part is the stage's own previous view).
+    fn begin(&mut self, now: &PassFrame) -> Drawing {
+        let own = Kept { frame: now.frame, focal: now.focal, time: now.time, wind: now.wind };
+        let before = match self {
+            Pass::Drawn { kept, .. } if kept.frame.followed_by(now.frame) => *kept,
+            _ => own,
+        };
+        let scale = [before.focal[0] / now.focal[0], before.focal[1] / now.focal[1]];
+        let v = &now.previous_view;
+        let row = |c: usize, k: f32| [v[c] * k, v[4 + c] * k, v[8 + c] * k, v[12 + c] * k];
+        let drawing = Drawing {
+            frame: now.frame,
+            scale,
+            view: [row(0, scale[0]), row(1, scale[1]), row(2, 1.0)],
+            wind_before: [before.wind[0], before.wind[1], before.wind[2], before.time],
+            wind_now: [now.wind[0], now.wind[1], now.wind[2], 0.0],
+        };
+        *self = Pass::Drawn { drawing, kept: own };
+        drawing
+    }
+
+    fn drawing(&self) -> Option<Drawing> {
+        match self {
+            Pass::Drawn { drawing, .. } => Some(*drawing),
+            Pass::Fresh => None,
+        }
+    }
+}
+
+static PASS: Lock<Pass> = Lock::new(Pass::Fresh);
+static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
+
+fn drawing(ctx: &Context<'_>) -> Option<Drawing> {
+    PASS.with(ctx.thread(), |pass| pass.drawing())
+}
+
+fn set_constants(ctx: &Context<'_>, drawing: &Drawing) {
+    HOSTS.with(ctx.thread(), |hosts| {
+        if let Some(hosts) = hosts {
+            hosts.set(ctx, &drawing.view, drawing.wind_before, drawing.wind_now);
+        }
+    });
+}
+
+/// `gbuffer.bake_host`: the pass's constants registered with the G-buffer
+/// stage's own.
+pub fn on_hosts(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let hosts = Hosts::register(ctx);
+    HOSTS.with(ctx.thread(), |slot| *slot = hosts);
+    Flow::Continue
+}
+
+/// `gbuffer.executed`: the frame's depth is drawn: the motion pass.
+pub fn on_gbuffer_executed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if motion_vectors::has_reader() {
+        motion_vectors::draw_pass(ctx);
+    }
+    Flow::Continue
+}
+
+/// `motion_vectors.accumulate`: the pass begins.
+pub fn on_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let now = PassFrame::at(ctx);
+    PASS.with(ctx.thread(), |pass| pass.begin(&now));
+    Flow::Continue
+}
+
+/// `motion_vectors.post_gate`: the post-process does not draw the pass a
+/// second time.
+pub fn on_post_gate(ctx: &mut Context<'_>) -> Flow<vostok::MotionDataOnPostGateExit> {
+    let frame = motion_vectors::post_frame(ctx);
+    if drawing(ctx).is_some_and(|drawing| drawing.frame == frame) {
+        Flow::Exit(vostok::MotionDataOnPostGateExit::Skip)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `motion_vectors.clear_gate` (before SMAA T2x's): the target is cleared
+/// for every frame the pass is drawn in, whatever the Postprocessing level.
+pub fn on_clear_gate(_: &mut Context<'_>) -> Flow<vostok::MotionDataOnClearGateExit> {
+    if motion_vectors::has_reader() {
+        Flow::Exit(vostok::MotionDataOnClearGateExit::Clear)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `motion_vectors.filter`: which surfaces the pass draws.
+pub fn on_filter(ctx: &mut Context<'_>) -> Flow<vostok::MotionDataOnFilterExit> {
+    let keep = Listed::at(ctx).is_some_and(|listed| keeps(&listed));
+    motion_vectors::decide(ctx, keep);
+    Flow::Exit(vostok::MotionDataOnFilterExit::Decided)
+}
+
+/// `motion_vectors.world_models`: the grass, with the world's surfaces.
+pub fn on_world_models(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    motion_vectors::draw_grass(ctx);
+    Flow::Continue
+}
+
+/// `grass.patch_constants`: a grass patch's draw takes the pass's
+/// constants (its G-buffer and shadow programs have none of them).
+pub fn on_grass_patch(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(drawing) = drawing(ctx) {
+        set_constants(ctx, &drawing);
+    }
+    Flow::Continue
+}
+
+/// `motion_vectors.previous` (after patch 215's): the surface's previous
+/// transform as its pixel program takes it, and the constants of a static
+/// the wind moves.
+pub fn on_previous(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(drawing) = drawing(ctx) else { return Flow::Continue };
+    set_constants(ctx, &drawing);
+    if let (Some(key), Some(now), Some(draw)) = (MotionDraw::key(ctx), MotionDraw::world_view(ctx), MotionDraw::at(ctx)) {
+        let mesh = Mesh::of(key);
+        let class = match (draw.drawn, mesh) {
+            (Drawn::FirstPerson, _) => Class::FirstPerson,
+            (Drawn::World, Mesh::Skinned) => Class::Skinned,
+            (Drawn::World, Mesh::Rigid) => Class::Moved,
+        };
+        let before = draw.previous();
+        draw.set_previous(previous(mesh, class, &now, &before, drawing.scale));
+    }
+    Flow::Continue
+}
+
+const GRASS: &CStr = c"vertex_base_motion_grass";
+const GRASS_V021D: &CStr = c"vertex_base_motion_grass_v021d";
+
+/// The vertex and pixel families of a static's motion pass whose vertex
+/// program moves it: its vertex type (1 plain, 2 coloured), wind_motion,
+/// use_displacement, and whether it tests the alpha.
+fn static_families(kind: u8, wind: u32, displaced: bool, alpha: bool) -> Option<(&'static CStr, &'static CStr)> {
+    let vertex = match (kind, wind, displaced) {
+        (1, 1 | 2, _) => c"vertex_base_motion_wind_1",
+        (2, 1, _) => c"vertex_base_motion_bend_2",
+        (2, 2, _) => c"vertex_base_motion_wind_2",
+        (1, _, true) => c"vertex_base_motion_displaced_1",
+        _ => return None,
+    };
+    let pixel = match (kind, alpha) {
+        (1, false) => c"motion_vectors_wind_1",
+        (1, true) => c"motion_vectors_wind_1_alpha",
+        (_, false) => c"motion_vectors_wind_2",
+        (_, true) => c"motion_vectors_wind_2_alpha",
+    };
+    Some((vertex, pixel))
+}
+
+/// `material.begin_pass` (before the 0.21 maps' and the others'): a
+/// material's motion technique compiles with the programs that know its
+/// vertex program's own motion.
+pub fn on_material_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(mut pass) = MaterialPass::at(ctx) else { return Flow::Continue };
+    if !motion_vectors::is_motion_pass(pass.pixel_shader()) {
+        return Flow::Continue;
+    }
+    let value = |key: &CStr| motion_vectors::config_value(pass.config(), key);
+    match pass.vertex_input().number() {
+        11 => {
+            let marked = matches!(pass.config().map(|table| table.get(crate::v021d_render::GRASS_KEY)), Some(Ok(Some(_))));
+            pass.set_vertex_shader(if marked { GRASS_V021D } else { GRASS });
+        }
+        kind @ (1 | 2) => {
+            let alpha = value(c"use_alpha_test") != 0 && value(c"use_tdiffuse") != 0;
+            if let Some((vertex, pixel)) = static_families(kind, value(c"wind_motion"), value(c"use_displacement") != 0, alpha) {
+                pass.set_vertex_shader(vertex);
+                pass.set_pixel_shader(pixel);
+            }
+        }
+        _ => {}
+    }
+    Flow::Continue
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IDENTITY: Matrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+    fn translation(x: f32, y: f32, z: f32) -> Matrix {
+        let mut m = IDENTITY;
+        m[12..15].copy_from_slice(&[x, y, z]);
+        m
+    }
+
+    fn apply(m: &Matrix, p: [f32; 3]) -> [f32; 4] {
+        core::array::from_fn(|c| p[0] * m[c] + p[1] * m[4 + c] + p[2] * m[8 + c] + m[12 + c])
+    }
+
+    #[test]
+    fn a_rigid_surface_goes_from_this_view_space_to_the_one_before() {
+        // turned a quarter about y and 3 m in front now; 1 m to the left of that a frame ago
+        let turn: Matrix = [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 1.0];
+        let mut before = turn;
+        before[12] = -1.0;
+        let to = previous(Mesh::Rigid, Class::Moved, &turn, &before, [1.0, 1.0]);
+        let point = [0.25, -0.5, 2.0];
+        let seen = apply(&turn, point);
+        let was = apply(&before, point);
+        let got = apply(&to, [seen[0], seen[1], seen[2]]);
+        for c in 0..3 {
+            assert!((got[c] - was[c]).abs() < 1e-6);
+        }
+        assert_eq!(got[3], 1.0); // the class
+    }
+
+    #[test]
+    fn a_part_at_the_eye_keeps_its_place_far_from_the_origin() {
+        // 7 cm in front of the eye, drawn the same in both frames: no motion, wherever the map is
+        let held = translation(0.01, -0.02, 0.07);
+        let to = previous(Mesh::Rigid, Class::FirstPerson, &held, &held, [1.0, 1.0]);
+        assert_eq!(apply(&to, [0.0, 0.0, 0.07]), [0.0, 0.0, 0.07, 3.0]);
+    }
+
+    #[test]
+    fn a_zoom_scales_the_previous_position() {
+        let to = previous(Mesh::Skinned, Class::Skinned, &IDENTITY, &translation(0.0, 0.0, 5.0), [0.5, 0.25]);
+        assert_eq!(apply(&to, [2.0, 4.0, 1.0]), [1.0, 1.0, 6.0, 2.0]);
+    }
+
+    fn listed(key: u32, wind: u8, drawn: Drawn, list: List) -> Listed {
+        Listed { key, wind, drawn, has_effect: true, list }
+    }
+
+    #[test]
+    fn each_surface_is_drawn_from_one_list() {
+        for (key, wind, drawn) in [(8, 0, Drawn::World), (2, 1, Drawn::World), (2, 0, Drawn::FirstPerson), (0x40, 0, Drawn::FirstPerson)] {
+            assert!(keeps(&listed(key, wind, drawn, List::Gbuffer)));
+            assert!(!keeps(&listed(key, wind, drawn, List::Moved)));
+        }
+        // a rigid model of the world: only when the scene moved it
+        assert!(!keeps(&listed(2, 0, Drawn::World, List::Gbuffer)));
+        assert!(keeps(&listed(2, 3, Drawn::World, List::Moved)));
+        assert!(!keeps(&Listed { has_effect: false, ..listed(8, 0, Drawn::World, List::Gbuffer) }));
+    }
+
+    #[test]
+    fn only_a_vertex_program_that_moves_a_static_gets_its_own_families() {
+        assert_eq!(static_families(1, 0, false, false), None);
+        assert_eq!(static_families(1, 3, false, true), None);
+        assert_eq!(static_families(1, 2, false, true), Some((c"vertex_base_motion_wind_1", c"motion_vectors_wind_1_alpha")));
+        assert_eq!(static_families(2, 1, false, false), Some((c"vertex_base_motion_bend_2", c"motion_vectors_wind_2")));
+        assert_eq!(static_families(1, 0, true, false), Some((c"vertex_base_motion_displaced_1", c"motion_vectors_wind_1")));
+    }
+}

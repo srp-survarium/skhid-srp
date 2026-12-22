@@ -3243,3 +3243,18 @@ vostok::render::backend	pixel_program_stamp	0x2A3C	u32	matched against the host'
 survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h used for the blast's particle transform (0x248765, 0x248795 and 0x2488E4..0x2488EF)
 vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)
 vostok::render::stage_lights	shadow_width	0x220	f32	shadow_map_size after scaling the 1024 texel map (0x1937EF..0x193808 and 0x193EFB..0x193F01), supplied to the host at +180h
+vostok::render::stage_postprocess	previous_view	0x10	f32	the view matrix of the frame before, 16 f32 (copied from the context's +4E18h at the end of each execute, 0x1B34ED; render_models 0x1B1A0B multiplies a surface's previous world matrix by it)
+vostok::render::renderer_context	scene_time	0x4140	f32	the scene_time shader constant: the renderer's clock in seconds, stored by renderer::render (0x13D257)
+vostok::render::renderer_context	world_view	0x5018	f32	the world-view matrix of the surface being drawn, 16 f32: set_w 0x149D10 makes it from its argument and the view (+4E18h) with 0xEE700 (0x149D3E, 0x149D5B)
+vostok::render::scene_view	wind_x	0x2F8	f32	wind_info_parameters.x, the wind's direction x (stage_gbuffer::render_models 0x1774F9, grass_patch::render 0x1CCC64)
+vostok::render::scene_view	wind_y	0x300	f32	wind_info_parameters.y, the wind's direction z (the environment's +1E8h: 0x17750C, 0x1CCC80)
+vostok::render::scene_view	wind_strength	0x304	f32	wind_info_parameters.z, the wind's strength (0x17751A, 0x1CCC6C)
+vostok::render::scene	grass_world	0x9B768C	ptr<vostok::render::grass_world>	the scene's grass (stage_gbuffer::render_grass 0x177F69 draws it when not 0)
+vostok::render::grass_world	wind_host	0x1C8	ptr<vostok::render::constant_host>	its wind_info_parameters host (set_wind_parameters 0x15FE3E)
+vostok::render::render_stages	postprocess	0x5C	ptr<vostok::render::stage_postprocess>	slot 23, the post-process stage (renderer's constructor 0x13AA7E)
+vostok::render::stage_gbuffer	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (execute 0x177C24 on)
+vostok::render::stage_gbuffer	owner	0x8	ptr<vostok::render::stage_owner>	the renderer, as every stage's +8
+vostok::render::accumulate_motion_entry	stage	0x4	ptr<vostok::render::stage_postprocess>	accumulate_motion_vectors' one argument at its start (0x1B1B50), by ESP
+vostok::render::accumulate_motion_frame	stage	0x8	ptr<vostok::render::stage_postprocess>	accumulate_motion_vectors' one argument, by EBP (0x1B1B59, 0x1B1DE4)
+vostok::render::motion_filter_frame	list	0xC	ptr<u8>	is_not_motion_vector_surface's argument after its two pushes: the pointer to the list's byte (0x1B1899)
+vostok::render::render_options	motion_blur_quality	0xE4	u32	r_motion_blur_quality: not 0 draws the motion blur while the game is not paused (stage_postprocess::execute 0x1B2334)

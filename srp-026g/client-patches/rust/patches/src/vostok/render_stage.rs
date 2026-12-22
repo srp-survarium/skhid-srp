@@ -1526,12 +1526,19 @@ pub struct ViewFrame {
     number: u32,
 }
 
+impl ViewFrame {
+    /// Whether `next` is the same view's frame right after this one.
+    pub fn followed_by(self, next: ViewFrame) -> bool {
+        self.view == next.view && self.number.wrapping_add(1) == next.number
+    }
+}
+
 /// The stage's renderer context, its scene view and the frame it draws.
 ///
 /// # Safety
 /// `stage` is the stage_postprocess executing on this thread, whose context
 /// and scene view stay alive through its execute.
-unsafe fn view_frame(stage: raw::StagePostprocess) -> (raw::RendererContext, raw::SceneView, ViewFrame) {
+pub(super) unsafe fn view_frame(stage: raw::StagePostprocess) -> (raw::RendererContext, raw::SceneView, ViewFrame) {
     // SAFETY: as the caller says.
     unsafe {
         let context = stage.context().expect("the post-process stage's renderer context");
@@ -1574,9 +1581,12 @@ pub fn set_luminance_technique(ctx: &Context<'_>, technique: Technique) {
 /// accumulate_motion_vectors draws, as stage_postprocess::execute decided
 /// (0x1B2334..0x1B236F).
 pub fn object_motion_frame(ctx: &Context<'_>) -> ViewFrame {
-    // SAFETY: EBP is still the caller's, stage_postprocess::execute's stage
-    // (push ebp / call at 0x1B236E), on the render thread.
-    unsafe { view_frame(raw::site::motion_vectors_accumulate::stage(ctx).expect("accumulate_motion_vectors' stage")).2 }
+    // SAFETY: [esp+4] at the function's start is its stage argument, the
+    // post-process stage of the frame, on the render thread.
+    unsafe {
+        let stage = raw::site::motion_vectors_accumulate::frame(ctx).and_then(|frame| frame.stage());
+        view_frame(stage.expect("accumulate_motion_vectors' stage")).2
+    }
 }
 
 #[derive(Clone, Copy)]
