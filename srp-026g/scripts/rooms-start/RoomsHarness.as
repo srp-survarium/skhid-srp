@@ -193,6 +193,7 @@ package
          checkPlayOffer();
          checkCreate();
          checkWindowOrder();
+         checkPressedButtonRemoved();
          checkSquads();
          checkSoldier();
          checkInSquad();
@@ -1703,6 +1704,30 @@ package
          }
          failures.push("create: no " + label + " button");
          return false;
+      }
+
+      // A CLIK button taken off the stage while it is pressed and dragged off (a list drawn anew
+      // under the mouse): its release, which the stage hears, ends the press. Button.handleReleaseOutside
+      // took its listener off its own `stage`, null by then: "#1009 ... Button/handleReleaseOutside()"
+      // in the game's console at each such release (the owner's, 2026-12-16), the listener left on
+      // the stage. (Ruffle logs a listener's error and goes on: the listener still there tells.)
+      private function checkPressedButtonRemoved() : void
+      {
+         var made:* = new (loader.contentLoaderInfo.applicationDomain.getDefinition("SrvButtonSkinned") as Class)();
+         made.label = "Pressed";
+         addChild(made);
+         made.validateNow();
+         var before:Boolean = stage.hasEventListener(MouseEvent.MOUSE_UP);
+         made.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
+         made.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT,false,false,0,0,null,false,false,false,true));
+         var pressed:Boolean = stage.hasEventListener(MouseEvent.MOUSE_UP);
+         removeChild(made);
+         stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP));
+         var after:Boolean = stage.hasEventListener(MouseEvent.MOUSE_UP);
+         if(before || !pressed || after)
+            failures.push("a pressed button taken off the stage: the stage hears a release " + before + " before the press, "
+               + pressed + " while pressed, " + after + " after the release");
+         trace("ROOMS a pressed button taken off the stage: its release ends the press: " + (!before && pressed && !after ? "yes" : "no"));
       }
 
       // The selected room requires a PIN. A leaked Enter would show the
