@@ -154,13 +154,13 @@ fn on_a_crate_it_is_taken_from_beside() {
 }
 
 /// In a zone that is on for a second in every 21 (the pulses at 295.75 and 316.95 s) the artefact is gone for whenever the zone is off as the
-/// bot gets there, 3 s from now, whatever it is now; and a search of another bot's that met it on keeps nobody away. Where no clock opens
+/// bot gets there, whatever it is now; and a search of another bot's that met it on keeps nobody away. Where no clock opens
 /// a floor such a search counts.
 #[test]
 fn in_a_zone_that_goes_on_and_off_it_is_gone_for_between_the_pulses() {
     use crate::v026g::bots::anomalies::{Anomalies, tests::electra_map};
     let at = Vec3::new(20.0, 0.13, 20.0);
-    let offered = |zoned: bool, now: u32, proof: bool| {
+    let field = |zoned: bool| {
         let mut s = catch(lies(at, 360_000), &[]);
         s.play_on(crate::v026g::bots::tactics::tests::field_with(|map| {
             solo_points(map);
@@ -170,16 +170,23 @@ fn in_a_zone_that_goes_on_and_off_it_is_gone_for_between_the_pulses() {
         }));
         let cores = Anomalies::new(&s.tactics.world.map, 0x8000_0042);
         s.tactics.hazards.attach(cores);
+        s
+    };
+    // Whether it is offered at `now`: without such a search, and with one.
+    let offered = |s: &mut Scenario, now: u32| {
         s.view.clock = now;
         s.tactics.hazards.advance(now);
-        if proof {
-            s.no_way_to = vec![(Vec3::new(20.0, 0.0, 20.0), now + 60_000)];
-        }
-        score(&s).is_some()
+        [Vec::new(), vec![(Vec3::new(20.0, 0.0, 20.0), now + 60_000)]].map(|proofs| {
+            s.no_way_to = proofs;
+            score(s).is_some()
+        })
     };
-    assert_eq!([300_000, 310_000, 317_000].map(|now| offered(true, now, false)), [true, false, true]);
-    assert_eq!([300_000, 310_000, 317_000].map(|now| offered(true, now, true)), [true, false, true]);
-    assert!(offered(false, 300_000, false) && !offered(false, 300_000, true), "no zone: the proof counts");
+    let mut pulsing = field(true);
+    // It gets there 1.8 to 2.6 s from now, and the floor has to stay off for 4 s more. At 318 s the zone is on.
+    for (now, off_then) in [(300_000, true), (313_000, false), (318_000, true)] {
+        assert_eq!(offered(&mut pulsing, now), [off_then; 2], "{now}");
+    }
+    assert_eq!(offered(&mut field(false), 300_000), [true, false], "no zone: the search counts");
 }
 
 /// A stand is given up a moment after the bot is at it without a press, and sooner or later where it gets no nearer to it; not
