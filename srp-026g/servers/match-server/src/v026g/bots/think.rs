@@ -101,7 +101,7 @@ impl Bots {
         // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
         match bot.side {
             Side::Lone(_) => {
-                let watch = plays::prowl::Watch { now, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known };
+                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known };
                 bot.features.memory.prowling.think(&watch, &mut bot.rng);
             }
             Side::Team(_) => {}
