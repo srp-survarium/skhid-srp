@@ -277,7 +277,8 @@ mod tests {
             for (state, crew) in states.iter().zip(crews) {
                 assert_eq!(states.tuning_of(state.side).feel.landing_cancel_deg == 0.0, crew == 1, "{first_has:?} {}", state.side);
             }
-            assert_ne!(states.match_wide().feel.landing_cancel_deg, 0.0, "the first crew's");
+            let first = states.iter().find(|state| state.crew.index() == 0).expect("the first crew has a place");
+            assert!(std::ptr::eq(states.match_wide(), Arc::as_ptr(states.tuning_of(first.side))), "what exists once is the first crew's");
         }
     }
 
