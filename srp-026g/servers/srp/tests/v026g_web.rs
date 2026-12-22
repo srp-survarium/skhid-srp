@@ -254,20 +254,21 @@ fn the_page_changes_an_account_and_its_open_game_is_told() {
         silver
     );
 
-    // The admin: a level, reputation. The game gets its account again.
+    // The admin: a level (above a new account's 30, whose points are spent), reputation. The game gets its account
+    // again.
     let changed = admin(
         web,
         &[
             ("tab", "account"),
             ("acc_user", "WebAlice"),
-            ("level", "20"),
+            ("level", "40"),
             ("faction", "1"),
             ("reputation", "+40"),
         ],
     );
-    assert!(changed.contains("level 20"), "{changed}");
+    assert!(changed.contains("level 40"), "{changed}");
     alice.until("the account again", |game| {
-        game.has(|message| matches!(message, Decoded::Skills { level: 20, .. }))
+        game.has(|message| matches!(message, Decoded::Skills { level: 40, .. }))
             && game.has(|message| {
                 // A new account's 3000 with the Scavengers and the 40.
                 matches!(message, Decoded::Reputations { reputations, .. }
@@ -518,7 +519,7 @@ fn a_password_reset_signs_the_game_out_and_the_next_sign_in_sets_it() {
         ],
     );
     assert!(
-        done.contains("The password of webforgetful is cleared; 1 session(s) ended"),
+        done.contains(&format!("The password of #{alice_id} WebForgetful is cleared; 1 session(s) ended")),
         "{done}"
     );
     alice.until("the sign-out", |game| {
