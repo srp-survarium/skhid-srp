@@ -1,0 +1,19 @@
+[package]
+name = "ao-bake"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ao-grid = { path = "../ao-grid" }
+binary-config-parser = { workspace = true }
+clap = { workspace = true }
+# The preview pictures' PNG (zlib and its CRC).
+crc32fast = { workspace = true }
+flate2 = { workspace = true }
+# The archive reader: folder hard links, patches laid over one another.
+resources-db = { workspace = true }
+# The digest of the geometry a grid was baked from.
+sha2 = { workspace = true }

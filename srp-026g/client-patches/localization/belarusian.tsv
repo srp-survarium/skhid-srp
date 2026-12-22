@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Не спалучаецца з дульнай прылада
 st_srp_attachments	Абвес
 st_srp_back_armor	Браня спіны
 st_srp_backpedal_speed	Хуткасць руху назад
+st_srp_baked_ao_hint	Цені ў кутах бяруцца з самой карты, калі карта іх мае.\n+ Не змяняюцца, калі азіраешся.\n- Займае відэапамяць.
+st_srp_baked_ao_option	Запечанае зацяненне
 st_srp_ban_reason_account_trading	Продаж або спроба продажу ўліковага запісу.
 st_srp_ban_reason_administration	Рашэнне адміністрацыі.
 st_srp_ban_reason_advertising	Рэклама.
@@ -4787,7 +4789,7 @@ st_srp_regeneration_label	Рэген
 st_srp_regeneration_stamina	Аднаўленне энергіі
 st_srp_regeneration_to	Рэгенерацыя да %1$s за
 st_srp_render_scale	Маштаб 3D-рэндэрынгу
-st_srp_render_scale_hint	Маштаб 3D-сцэны. Інтэрфейс без змен.\n+ 67% і 85% патрабуюць TAA і малююць менш пікселяў.\n- Тонкія краі могуць мігацець. Вышэй за 100% раўней, але павольней.
+st_srp_render_scale_hint	Маштаб 3D-сцэны. Інтэрфейс без змен.\n+ Вышэй за 100% раўней.\n- Вышэй за 100% павольней.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Як гульня кіруе відэакартай. Дзейнічае пасля перазапуску.\n+ Vulkan: плаўней на некаторых ПК\n- Vulkan бярэ больш памяці і можа вылятаць на некаторых AMD

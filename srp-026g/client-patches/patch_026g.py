@@ -3047,6 +3047,24 @@ SRGB_ALBEDO = (
 HIZ_DEPTH_RANGE = tuple((va, bytes.fromhex("6a36"), bytes.fromhex("6a0a"))
                         for va in (0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D))
 
+# The glass layer (patch 447, docs/notes/glass-layer.md) runs the lighting stages a second time
+# with the stencil 0 wherever there is no glass. The sun mask's cascade cuboids (effect_shadow_mask,
+# compile 0x1D1B00) replaced the stencil with the cascade's number 1, 2, 4, 8 wherever a surface is
+# in front of the cuboid's far faces, whatever the stencil held (func ALWAYS, 8): the whole view was
+# marked again and the sun's shadow, the composition and the fog ran over all of it. With func LESS
+# (2: the reference under the stencil) a cuboid marks only where something was drawn: geometry holds
+# 81h or 82h, a mark of a farther cascade is a larger number (they are drawn last first), nothing is
+# 0. The first run marks the pixels it always did.
+SUN_MASK_DRAWN_ONLY = (0x1D1BE1, bytes.fromhex("b908000000"), bytes.fromhex("b902000000"))
+
+# The scope lenses (forward group 1, forward_default_view_angle_dependent) after the water and the
+# glass (patch 447). stage_forward::execute (0x1AB900) draws that group, the world's and the first
+# person's, in the forward sky's stage (mode 1, slot 13); here in the opaque forward stage (mode 0,
+# slot 15), before its own draws: a lens in front of a pane or of water is then drawn over it, and one
+# behind a pane as under it. render_forward_models binds its own target and depth, and its return
+# addresses, by which patch 386 knows its callers, stay.
+LENSES_AFTER_WATER = (0x1ABB02, bytes.fromhex("7530"), bytes.fromhex("7430"))
+
 # create_targets passes its HDR colour format to new_rt for target 18,
 # $user$object_motion_vectors. R11G11B10_FLOAT loses negative velocities.
 # Use the engine's signed RGBA16_FLOAT format (10) on both feature paths.
@@ -4012,7 +4030,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000,
 # and the rendering drafts of release/next (the shader review's options, AO, reflections,
 # upscaling, particles and smoke) to 0x450000.
-ARENA_LIMIT = 0x450000
+# The glass layer's list of a frame's one-layer surfaces (patch 447: 80 KiB of state) took it to 0x460000.
+# The baked occlusion with it and the motion data (patches 446, 450) took it to 0x480000.
+ARENA_LIMIT = 0x480000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -5285,7 +5305,9 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
-                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
+                    # The glass layer's two: test byte [0A2B3930h],1 and mov eax,[2260490h].
+                    operand = {0xA58D0: 2, 0xA5AEA: 2, 0x17DAC6: 2, 0x3D77A0: 1}.get(va)
+                    expected_relocations = [] if operand is None else [va + operand]
                     if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
@@ -5313,6 +5335,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                     patch(data, *change)
                 for change in HIZ_DEPTH_RANGE:
                     patch(data, *change)
+                patch(data, *SUN_MASK_DRAWN_ONLY)
+                patch(data, *LENSES_AFTER_WATER)
                 patch(data, *SIGNED_OBJECT_MOTION)
                 patch(data, *TAA_HISTORY_RGBA)
                 patch(data, *STREAMING_MIP_AHEAD)

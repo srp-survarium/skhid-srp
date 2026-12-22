@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
 st_srp_back_armor	Back armor
 st_srp_backpedal_speed	Backpedal speed
+st_srp_baked_ao_hint	Shade in corners comes from the map itself, on maps that have it.\n+ It stays put as you look around.\n- Uses video memory.
+st_srp_baked_ao_option	Baked occlusion
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
 st_srp_ban_reason_administration	Decision of the administration.
 st_srp_ban_reason_advertising	Advertising.
@@ -4787,7 +4789,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Stamina regeneration
 st_srp_regeneration_to	Heals to %1$s in
 st_srp_render_scale	3D render scale
-st_srp_render_scale_hint	Scales the 3D scene. The HUD stays native.\n+ 67% and 85% need TAA and draw fewer pixels.\n- Fine edges can shimmer. Above 100% is smoother and slower.
+st_srp_render_scale_hint	Scales the 3D scene. The HUD stays native.\n+ Above 100% is smoother.\n- Above 100% is slower.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics

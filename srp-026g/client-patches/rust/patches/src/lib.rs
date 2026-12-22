@@ -220,12 +220,11 @@ pub mod texture_pool;
 pub mod light_occlusion;
 // patch 434: send local light color times intensity and the effective inverse square range once per draw
 pub mod light_products;
+pub mod baked_ao;
 // patch 435: supply offsets for the local shadow filters once per draw
 pub mod shadow_steps;
 // patch 392: the hi-Z occlusion leaves a world surface out only on its own answer, tested in view
 pub mod model_occlusion;
-// patch 215: everything held in first person moves with the view in TAA (optics, parts)
-pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
 // patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
@@ -240,7 +239,8 @@ pub mod god_rays_once;
 pub mod forward_copy;
 // patch 386: first-person reticles drawn only after distortion
 pub mod scope_reticle;
-pub mod forward_layers;
+// patch 447: see-through glass as a second deferred layer
+pub mod glass_layer;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
 pub mod first_person_emission;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
@@ -249,6 +249,8 @@ pub mod taa_input_direct;
 pub mod taa_accumulate;
 // patch 439: SMAA 1x in the antialiasing selector
 pub mod smaa;
+// patch 450: the motion data: every opaque surface's vector, class and previous depth
+pub mod motion_data;
 // patch 440: optional current-frame reflection trace
 pub mod smooth_reflections;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start

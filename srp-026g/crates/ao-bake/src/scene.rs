@@ -1,0 +1,868 @@
+//! A map project's static geometry: the faces the game draws for it that never move.
+//!
+//! `projects/<level>/<weather>_<mode>/client_project` lists every placed model in `render_visuals[]`
+//! (`lib_name`, `position`, `rotation`, `scale`). A model is `models/<lib_name>.model`: its `settings` name the
+//! surfaces of its most detailed level (`lod_hierrarchy.LOD0.surfaces`) and each surface's material
+//! (`material_settings.<surface>.material_name`, a `material_instances/<name>.material`); a surface's mesh is
+//! `render/<surface>/converted_model`, chunks of `u32 kind, u32 size`: 3 the vertices (`u32 count`, then `count`
+//! vertices of 28 or 32 bytes: the position's three floats first, the texture coordinate's two half floats at 24),
+//! 4 the indices (`u32 count`, `u16` each).
+//!
+//! What is not in it: players, items, particles and grass (not render visuals), skinned models (they move with
+//! their bones), the surfaces whose material is not drawn into the G-buffer (blended glass: light passes, and panes
+//! break), and the see-through texels of one-layer-transparency materials (window glass in the G-buffer).
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+use std::fs::File;
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
+
+use binary_config_parser::ConfigValue;
+use resources_db::Archive;
+use resources_db::overlay::Overlay;
+use sha2::{Digest, Sha256};
+
+use crate::bvh::{AlphaMap, Face, Skin};
+use crate::dds::{self, Alpha};
+use crate::math::{Placement, Vec3};
+
+#[derive(Debug)]
+pub struct Error(pub String);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// The game's files: `resources.db` and its patches laid over it in their numbers' order, as the game mounts them.
+pub struct Resources {
+    overlay: Overlay<BufReader<File>>,
+    paths: HashMap<String, String>,
+}
+
+impl Resources {
+    /// `layers` in mount order (a later one's file wins).
+    pub fn open(layers: &[PathBuf]) -> Result<Self, Error> {
+        let mut archives = Vec::new();
+        let mut names = Vec::new();
+        for path in layers {
+            let at = |error: &dyn fmt::Display| Error(format!("{}: {error}", path.display()));
+            let file = File::open(path).map_err(|error| at(&error))?;
+            archives.push(Archive::new(BufReader::new(file)).map_err(|error| at(&error))?);
+            names.push(path.display().to_string());
+        }
+        let overlay = Overlay::new(archives, &names).map_err(|error| Error(error.to_string()))?;
+        let paths = overlay
+            .files_under("")
+            .map(|(path, _, _)| (path.to_ascii_lowercase(), path.to_owned()))
+            .collect();
+        Ok(Self { overlay, paths })
+    }
+
+    /// A game folder's `resources.db` and every `resources.db.patch_<n>` beside it, by `n`.
+    pub fn of_game(folder: &Path) -> Result<Self, Error> {
+        let mut patches = Vec::new();
+        let listing = std::fs::read_dir(folder)
+            .map_err(|error| Error(format!("{}: {error}", folder.display())))?;
+        for entry in listing {
+            let entry = entry.map_err(|error| Error(error.to_string()))?;
+            let name = entry.file_name();
+            let number = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("resources.db.patch_"))
+                .and_then(|n| n.parse::<u32>().ok());
+            if let Some(number) = number {
+                patches.push((number, entry.path()));
+            }
+        }
+        patches.sort();
+        let mut layers = vec![folder.join("resources.db")];
+        layers.extend(patches.into_iter().map(|(_, path)| path));
+        Self::open(&layers)
+    }
+
+    pub fn read(&mut self, path: &str) -> Result<Option<Vec<u8>>, Error> {
+        let Some(stored) = self.paths.get(&path.to_ascii_lowercase()) else {
+            return Ok(None);
+        };
+        self.overlay
+            .read(stored)
+            .map_err(|error| Error(format!("{path}: {error}")))
+    }
+
+    fn config(&mut self, path: &str) -> Result<Option<ConfigValue>, Error> {
+        match self.read(path)? {
+            Some(bytes) => ConfigValue::parse(&bytes)
+                .map(Some)
+                .map_err(|error| Error(format!("{path}: {error}"))),
+            None => Ok(None),
+        }
+    }
+
+    /// Every project (`<level>/<weather>_<mode>`) the files hold.
+    pub fn projects(&self) -> Vec<String> {
+        let mut projects: Vec<String> = self
+            .paths
+            .keys()
+            .filter_map(|path| {
+                path.strip_prefix("projects/")?
+                    .strip_suffix("/client_project")
+                    .map(str::to_owned)
+            })
+            .collect();
+        projects.sort();
+        projects
+    }
+}
+
+/// What a surface is to ambient light, by its material.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Material {
+    /// Drawn into the G-buffer whole.
+    Solid,
+    /// Drawn into the G-buffer where its diffuse texture's alpha (map `map` of the scene's) is at least `reference`
+    /// (the alpha test's), or see-through under it (one-layer transparency).
+    Cutout { map: u32, reference: u8 },
+    /// Not in the G-buffer (glass and the other blended materials).
+    Clear,
+}
+
+/// The opacity from which a one-layer-transparency material's texel is a surface.
+const OLTA_OPAQUE: f32 = 0.975;
+
+/// The scene's alpha maps by their texture, and the textures that gave none.
+#[derive(Default)]
+struct Textures {
+    maps: Vec<AlphaMap>,
+    /// A texture's map; `None` for one that is opaque (or was not read, and is taken for opaque).
+    by_name: HashMap<String, Option<u32>>,
+    unread: BTreeMap<String, String>,
+}
+
+impl Textures {
+    fn map(&mut self, resources: &mut Resources, texture: &str) -> Result<Option<u32>, Error> {
+        if let Some(&known) = self.by_name.get(texture) {
+            return Ok(known);
+        }
+        let found = match resources.read(&format!("textures/{texture}.dds"))? {
+            None => {
+                self.unread
+                    .insert(texture.to_owned(), "no such texture".into());
+                None
+            }
+            Some(data) => match dds::alpha(&data) {
+                Alpha::Opaque => None,
+                Alpha::Map(map) => {
+                    self.maps.push(map);
+                    Some(self.maps.len() as u32 - 1)
+                }
+                Alpha::Unread(why) => {
+                    self.unread.insert(texture.to_owned(), why);
+                    None
+                }
+            },
+        };
+        self.by_name.insert(texture.to_owned(), found);
+        Ok(found)
+    }
+}
+
+fn material_of(
+    resources: &mut Resources,
+    textures: &mut Textures,
+    name: &str,
+) -> Result<Material, Error> {
+    let config = resources.config(&format!("material_instances/{name}.material"))?;
+    let Some(effect) = config
+        .as_ref()
+        .and_then(|config| config.get("material"))
+        .and_then(|stages| stages.get("g_stage"))
+        .and_then(|stage| stage.get("effect"))
+    else {
+        return Ok(Material::Clear);
+    };
+    let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
+    let flag = |key: &str| value(key).and_then(ConfigValue::as_bool) == Some(true);
+    // One-layer transparency (`use_olta`: window glass in the G-buffer) lets light through wherever its texture
+    // is not opaque; its texels of [`OLTA_OPAQUE`] and above are surfaces (a frame, a bar), as the game draws them.
+    let reference = if flag("use_olta") {
+        OLTA_OPAQUE
+    } else if flag("use_alpha_test") {
+        value("alpha_ref")
+            .and_then(ConfigValue::as_f32)
+            .unwrap_or(0.5)
+    } else {
+        return Ok(Material::Solid);
+    };
+    let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
+    let texture = value("texture_diffuse")
+        .and_then(ConfigValue::as_str)
+        .unwrap_or("");
+    Ok(match textures.map(resources, texture)? {
+        // The test cuts nothing of a texture whose every alpha passes it.
+        Some(map) if textures.maps[map as usize].lowest() < reference => {
+            Material::Cutout { map, reference }
+        }
+        _ => Material::Solid,
+    })
+}
+
+/// One surface's mesh in its model's frame.
+struct Mesh {
+    vertices: Vec<Vec3>,
+    /// The vertices' normals as the game's vertex program reads them (bytes z, y, x, each `* 2 - 1`), not unit.
+    normals: Vec<Vec3>,
+    uvs: Vec<[f32; 2]>,
+    triangles: Vec<[u16; 3]>,
+}
+
+impl Mesh {
+    /// Six times the volume its triangles enclose, about its first vertex: positive when the normals
+    /// `(b - a) × (c - a)` of a closed mesh face out.
+    fn volume(&self) -> f64 {
+        let Some(&about) = self.vertices.first() else {
+            return 0.0;
+        };
+        self.triangles
+            .iter()
+            .map(|t| {
+                let [a, b, c] = t.map(|index| self.vertices[usize::from(index)] - about);
+                f64::from(a.dot(b.cross(c)))
+            })
+            .sum()
+    }
+}
+
+enum MeshError {
+    /// A skinned mesh (48 bytes a vertex): it moves with its bones.
+    Skinned,
+    Malformed(&'static str),
+}
+
+/// IEEE 754 binary16.
+fn half(bits: u16) -> f32 {
+    let (sign, exponent, fraction) = (bits >> 15, (bits >> 10) & 31, f32::from(bits & 1023));
+    let value = match exponent {
+        0 => fraction * 2f32.powi(-24),
+        31 => f32::INFINITY,
+        exponent => (1.0 + fraction / 1024.0) * 2f32.powi(i32::from(exponent) - 15),
+    };
+    if sign == 1 { -value } else { value }
+}
+
+fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
+    let (mut vertices, mut triangles) = (None, None);
+    let mut at = 0;
+    while at + 8 <= data.len() {
+        let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize;
+        let (kind, size) = (word(at), word(at + 4));
+        let body = at
+            .checked_add(8)
+            .and_then(|start| data.get(start..start.checked_add(size)?))
+            .ok_or(MeshError::Malformed("a chunk past the file's end"))?;
+        match kind {
+            3 => {
+                let count = body
+                    .get(..4)
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+                    .ok_or(MeshError::Malformed("no vertex count"))?;
+                let stride = (size - 4).checked_div(count).unwrap_or(28);
+                match stride {
+                    28 | 32 => {}
+                    48 => return Err(MeshError::Skinned),
+                    _ => {
+                        return Err(MeshError::Malformed(
+                            "a vertex stride that is none of 28, 32, 48",
+                        ));
+                    }
+                }
+                vertices = Some(
+                    body[4..]
+                        .chunks_exact(stride)
+                        .map(|vertex| {
+                            let float = |at: usize| {
+                                f32::from_le_bytes(vertex[at..at + 4].try_into().unwrap())
+                            };
+                            let uv =
+                                |at: usize| half(u16::from_le_bytes([vertex[at], vertex[at + 1]]));
+                            let signed = |at: usize| f32::from(vertex[at]) / 255.0 * 2.0 - 1.0;
+                            (
+                                Vec3::new(float(0), float(4), float(8)),
+                                Vec3::new(signed(14), signed(13), signed(12)),
+                                [uv(24), uv(26)],
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                );
+            }
+            4 => {
+                let count = body
+                    .get(..4)
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+                    .ok_or(MeshError::Malformed("no index count"))?;
+                if size != 4 + 2 * count || count % 3 != 0 {
+                    return Err(MeshError::Malformed(
+                        "an index chunk that is not whole triangles",
+                    ));
+                }
+                triangles = Some(
+                    body[4..]
+                        .chunks_exact(6)
+                        .map(|t| {
+                            [
+                                u16::from_le_bytes([t[0], t[1]]),
+                                u16::from_le_bytes([t[2], t[3]]),
+                                u16::from_le_bytes([t[4], t[5]]),
+                            ]
+                        })
+                        .collect::<Vec<_>>(),
+                );
+            }
+            _ => {}
+        }
+        at += 8 + size;
+    }
+    let (Some(vertices), Some(triangles)) = (vertices, triangles) else {
+        return Err(MeshError::Malformed("no vertex or no index chunk"));
+    };
+    if triangles
+        .iter()
+        .flatten()
+        .any(|&index| usize::from(index) >= vertices.len())
+    {
+        return Err(MeshError::Malformed("an index past the vertices"));
+    }
+    let mut mesh = Mesh {
+        vertices: Vec::new(),
+        normals: Vec::new(),
+        uvs: Vec::new(),
+        triangles,
+    };
+    for (vertex, normal, uv) in vertices {
+        mesh.vertices.push(vertex);
+        mesh.normals.push(normal);
+        mesh.uvs.push(uv);
+    }
+    Ok(mesh)
+}
+
+/// One surface of a model.
+struct Surface {
+    mesh: Mesh,
+    material: Material,
+    /// 0 the most detailed: the one that occludes.
+    lod: u8,
+    /// Its place in the level's list of surfaces.
+    place: u16,
+    name: String,
+}
+
+/// A model's surfaces in its own frame, and what was counted of it.
+#[derive(Default)]
+struct Model {
+    meshes: Vec<Surface>,
+    /// Counted once a model.
+    once: BTreeMap<&'static str, usize>,
+    /// Counted for each of its placements.
+    each: BTreeMap<&'static str, usize>,
+}
+
+fn load_model(
+    resources: &mut Resources,
+    textures: &mut Textures,
+    lib: &str,
+) -> Result<Model, Error> {
+    let mut model = Model::default();
+    let folder = format!("models/{lib}.model");
+    let Some(settings) = resources.config(&format!("{folder}/settings"))? else {
+        model.once.insert("models with no settings", 1);
+        return Ok(model);
+    };
+    let of_lod = |name: &str| -> Vec<&str> {
+        settings
+            .get("lod_hierrarchy")
+            .and_then(|lods| lods.get(name))
+            .and_then(|lod| lod.get("surfaces"))
+            .map(|surfaces| {
+                surfaces
+                    .children()
+                    .into_iter()
+                    .filter_map(ConfigValue::as_str)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let surfaces: Vec<(u8, u16, &str)> = ["LOD0", "LOD1", "LOD2"]
+        .into_iter()
+        .zip(0u8..)
+        .flat_map(|(name, lod)| {
+            of_lod(name)
+                .into_iter()
+                .zip(0u16..)
+                .map(move |(surface, place)| (lod, place, surface))
+        })
+        .collect();
+    if !surfaces.iter().any(|&(lod, _, _)| lod == 0) {
+        model.once.insert("models with no LOD0 surface", 1);
+    }
+    for (lod, place, surface) in surfaces {
+        let material_name = settings
+            .get("material_settings")
+            .and_then(|materials| materials.get(surface))
+            .and_then(|entry| entry.get("material_name"))
+            .and_then(ConfigValue::as_str)
+            .unwrap_or("");
+        let material = material_of(resources, textures, material_name)?;
+        let Some(data) = resources.read(&format!("{folder}/render/{surface}/converted_model"))?
+        else {
+            *model.once.entry("surfaces with no mesh").or_default() += 1;
+            continue;
+        };
+        match parse_mesh(&data) {
+            Ok(mesh) if lod > 0 => {
+                if material != Material::Clear {
+                    *model
+                        .each
+                        .entry("triangles of less detailed levels")
+                        .or_default() += mesh.triangles.len();
+                    model.meshes.push(Surface {
+                        mesh,
+                        material,
+                        lod,
+                        place,
+                        name: surface.to_owned(),
+                    });
+                }
+            }
+            Ok(mesh) => {
+                let name = match material {
+                    Material::Solid => "solid triangles",
+                    Material::Cutout { .. } => "alpha-tested triangles",
+                    Material::Clear => "blended triangles (left out)",
+                };
+                *model.each.entry(name).or_default() += mesh.triangles.len();
+                if material != Material::Clear {
+                    *model
+                        .once
+                        .entry(if mesh.volume() >= 0.0 {
+                            "meshes whose stored normals face out"
+                        } else {
+                            "meshes whose stored normals face in"
+                        })
+                        .or_default() += 1;
+                    model.meshes.push(Surface {
+                        mesh,
+                        material,
+                        lod,
+                        place,
+                        name: surface.to_owned(),
+                    });
+                }
+            }
+            Err(MeshError::Skinned) if lod > 0 => {}
+            Err(MeshError::Skinned) => {
+                *model.each.entry("skinned surfaces (left out)").or_default() += 1
+            }
+            Err(MeshError::Malformed(why)) => {
+                return Err(Error(format!(
+                    "{folder}/render/{surface}/converted_model: {why}"
+                )));
+            }
+        }
+    }
+    Ok(model)
+}
+
+fn float3(value: &ConfigValue, key: &str) -> Option<Vec3> {
+    value
+        .get(key)
+        .and_then(ConfigValue::as_float3)
+        .map(Vec3::from_array)
+}
+
+/// A placed model's surface whose material is solid: one the game draws whole, which gets texels of its own.
+#[derive(Clone, Debug)]
+pub struct Placed {
+    /// The render visual's index in the project.
+    pub visual: u32,
+    /// The model (`lib_name`) and the surface's name in it.
+    pub model: String,
+    pub surface: String,
+    pub lod: u8,
+    /// Its place in the model's list of that level's surfaces (the game's own order).
+    pub place: u16,
+    /// Its triangles in the mesh's order (the order the game draws them in): a run of [`Scene::faces`] for level
+    /// 0, of [`Scene::lesser`] for the others.
+    pub first: usize,
+    pub count: usize,
+}
+
+/// A project's static occluders in the map frame.
+pub struct Scene {
+    /// Every level 0 triangle that occludes.
+    pub faces: Vec<Face>,
+    /// The faces' corner normals in the map frame, unit.
+    pub normals: Vec<[Vec3; 3]>,
+    /// The triangles of the solid surfaces' less detailed levels, which occlude nothing, and their normals.
+    pub lesser: Vec<Face>,
+    pub lesser_normals: Vec<[Vec3; 3]>,
+    /// The solid surfaces, every level, a render visual's after another's.
+    pub placed: Vec<Placed>,
+    /// Every render visual's position, in the project's order.
+    pub visuals: Vec<Vec3>,
+    /// Whether each render visual is among the occluders (not one a fixture shows, hides or moves).
+    pub occludes: Vec<bool>,
+    /// The alpha maps the faces' [`Skin::Cutout`] name.
+    pub maps: Vec<AlphaMap>,
+    /// Where each placed model with a face stands: what the grid's box is taken from.
+    pub positions: Vec<Vec3>,
+    /// Where players enter (`server_objects.respawn_points`).
+    pub spawns: Vec<Vec3>,
+    /// SHA-256's first half over the faces in their order and the alpha maps: two projects with the same static
+    /// geometry have the same.
+    pub digest: [u8; 16],
+    /// What was counted while loading, by name.
+    pub counts: BTreeMap<&'static str, usize>,
+    /// The alpha-tested materials' textures that were not read (their faces count as solid), and why.
+    pub unread: BTreeMap<String, String>,
+}
+
+impl Scene {
+    pub fn load(resources: &mut Resources, project: &str) -> Result<Self, Error> {
+        let path = format!("projects/{project}/client_project");
+        let config = resources
+            .config(&path)?
+            .ok_or_else(|| Error(format!("no {path}")))?;
+        let visuals = config
+            .get("render_visuals")
+            .map(ConfigValue::children)
+            .unwrap_or_default();
+        let mut textures = Textures::default();
+        let mut models: HashMap<String, Model> = HashMap::new();
+        let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+        // The render visuals the breakable fixtures' patch shows, hides or moves (`srp_lamps`, lamps.rs: a fixture's
+        // intact and broken models, its loose pieces): they are not static, and no part of the bake.
+        let mut changing = std::collections::HashSet::new();
+        for row in config
+            .get("srp_lamps")
+            .and_then(|lamps| lamps.get("lamps"))
+            .map(ConfigValue::children)
+            .unwrap_or_default()
+        {
+            for list in ["visuals", "loose"] {
+                for visual in row.get(list).map(ConfigValue::children).unwrap_or_default() {
+                    let index = visual
+                        .get("index")
+                        .and_then(ConfigValue::as_i32)
+                        .ok_or_else(|| {
+                            Error(format!("{path}: a fixture's visual with no index"))
+                        })?;
+                    changing.insert(index as usize);
+                }
+            }
+        }
+        let (mut faces, mut normals) = (Vec::new(), Vec::new());
+        let (mut lesser, mut lesser_normals) = (Vec::new(), Vec::new());
+        let mut all_placed = Vec::new();
+        let mut positions = Vec::new();
+        let mut visual_positions = Vec::new();
+        for (visual_index, visual) in visuals.iter().enumerate() {
+            let lib = visual
+                .get("lib_name")
+                .and_then(ConfigValue::as_str)
+                .ok_or_else(|| Error(format!("{path}: a render visual with no lib_name")))?;
+            let position = float3(visual, "position")
+                .ok_or_else(|| Error(format!("{path}: {lib} has no position")))?;
+            let angles = float3(visual, "rotation").unwrap_or_default();
+            let scale = float3(visual, "scale").unwrap_or(Vec3::new(1.0, 1.0, 1.0));
+            if !models.contains_key(lib) {
+                let model = load_model(resources, &mut textures, lib)?;
+                for (name, count) in &model.once {
+                    *counts.entry(name).or_default() += count;
+                }
+                models.insert(lib.to_owned(), model);
+            }
+            let model = &models[lib];
+            for (name, count) in &model.each {
+                *counts.entry(name).or_default() += count;
+            }
+            visual_positions.push(position);
+            if changing.contains(&visual_index) {
+                continue;
+            }
+            let placement = Placement::new(position, angles, scale);
+            for Surface {
+                mesh,
+                material,
+                lod,
+                place,
+                name,
+            } in &model.meshes
+            {
+                let placed: Vec<Vec3> = mesh
+                    .vertices
+                    .iter()
+                    .map(|&vertex| placement.apply(vertex))
+                    .collect();
+                let turned: Vec<Vec3> = mesh
+                    .normals
+                    .iter()
+                    .map(|&normal| placement.apply_normal(normal))
+                    .collect();
+                let (into, into_normals) = if *lod == 0 {
+                    (&mut faces, &mut normals)
+                } else {
+                    (&mut lesser, &mut lesser_normals)
+                };
+                if *lod > 0 && *material != Material::Solid {
+                    continue;
+                }
+                if *material == Material::Solid {
+                    all_placed.push(Placed {
+                        visual: visual_index as u32,
+                        model: lib.to_owned(),
+                        surface: name.clone(),
+                        lod: *lod,
+                        place: *place,
+                        first: into.len(),
+                        count: mesh.triangles.len(),
+                    });
+                }
+                for triangle in &mesh.triangles {
+                    // A mirroring placement turns the winding: the stored order then faces the other way.
+                    let [a, b, c] = if placement.mirrors {
+                        [triangle[0], triangle[2], triangle[1]]
+                    } else {
+                        *triangle
+                    }
+                    .map(usize::from);
+                    let skin = match *material {
+                        Material::Cutout { map, reference } => Skin::Cutout {
+                            uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]],
+                            map,
+                            reference,
+                        },
+                        Material::Solid | Material::Clear => Skin::Solid,
+                    };
+                    into.push(Face {
+                        corners: [placed[a], placed[b], placed[c]],
+                        skin,
+                    });
+                    into_normals.push([turned[a], turned[b], turned[c]]);
+                }
+            }
+            if model.meshes.iter().any(|surface| surface.lod == 0) {
+                positions.push(position);
+            }
+        }
+        // What the game marks a masked card's pixels with is a window as long as its mesh.
+        if let Some((lib, mesh)) = models.iter().find_map(|(lib, model)| {
+            let most = ao_grid::surface::MOST_TRIANGLES as usize;
+            let long = |surface: &&Surface| surface.mesh.triangles.len() > most;
+            model.meshes.iter().find(long).map(|surface| (lib, surface))
+        }) {
+            return Err(Error(format!(
+                "{lib}: {} has {} triangles, more than the game's window holds",
+                mesh.name,
+                mesh.mesh.triangles.len()
+            )));
+        }
+        counts.insert("placed models", visuals.len());
+        counts.insert(
+            "placed models a fixture shows, hides or moves (left out)",
+            changing.len(),
+        );
+        counts.insert("distinct models", models.len());
+        counts.insert("alpha maps", textures.maps.len());
+        if let Some(broken) = faces
+            .iter()
+            .flat_map(|face| face.corners)
+            .find(|corner| !corner.is_finite())
+        {
+            return Err(Error(format!(
+                "{path}: a placed vertex is not a number ({broken:?})"
+            )));
+        }
+        let mut hasher = Sha256::new();
+        for face in &faces {
+            for value in face.corners.iter().flat_map(|corner| corner.array()) {
+                hasher.update(value.to_le_bytes());
+            }
+            if let Skin::Cutout { uv, map, reference } = face.skin {
+                for value in uv.iter().flatten() {
+                    hasher.update(value.to_le_bytes());
+                }
+                hasher.update(map.to_le_bytes());
+                hasher.update([reference]);
+            }
+        }
+        for map in &textures.maps {
+            hasher.update(map.texels());
+        }
+        let mut digest = [0; 16];
+        digest.copy_from_slice(&hasher.finalize()[..16]);
+        // A closed mesh has a positive volume by its triangles when their normals `(b - a) × (c - a)` face out. The
+        // models come from one exporter with one winding: the most meshes say which. The bake wants them facing out.
+        let count = |name: &str| counts.get(name).copied().unwrap_or(0);
+        if count("meshes whose stored normals face in")
+            > count("meshes whose stored normals face out")
+        {
+            for face in faces.iter_mut().chain(&mut lesser) {
+                face.corners.swap(1, 2);
+                if let Skin::Cutout { uv, .. } = &mut face.skin {
+                    uv.swap(1, 2);
+                }
+            }
+            for corners in normals.iter_mut().chain(&mut lesser_normals) {
+                corners.swap(1, 2);
+            }
+        }
+        let spawns = config
+            .get("server_objects")
+            .and_then(|objects| objects.get("respawn_points"))
+            .map(ConfigValue::children)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|point| float3(point, "position"))
+            .collect();
+        Ok(Self {
+            faces,
+            normals,
+            lesser,
+            lesser_normals,
+            placed: all_placed,
+            occludes: (0..visuals.len())
+                .map(|visual| !changing.contains(&visual))
+                .collect(),
+            visuals: visual_positions,
+            maps: textures.maps,
+            positions,
+            spawns,
+            digest,
+            counts,
+            unread: textures.unread,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_floats_decode() {
+        assert_eq!(half(0x3C00), 1.0);
+        assert_eq!(half(0xC000), -2.0);
+        assert_eq!(half(0x3800), 0.5);
+        assert_eq!(half(0), 0.0);
+        assert_eq!(half(0x0001), 2f32.powi(-24));
+    }
+}
+
+/// What a per-texel carrier would have to unwrap: a project's distinct models by level of detail and vertex layout.
+#[derive(Default, Debug)]
+pub struct Census {
+    pub placed: usize,
+    pub models: usize,
+    /// Distinct models with any surface at LOD1, LOD2.
+    pub with_lod: [usize; 2],
+    /// Surfaces, vertices and triangles of the distinct models at LOD0, LOD1, LOD2.
+    pub surfaces: [usize; 3],
+    pub vertices: [usize; 3],
+    pub triangles: [usize; 3],
+    /// Surfaces by vertex stride: 28, 32 (a colour), 48 (skinned), other.
+    pub strides: [usize; 4],
+    /// Surfaces with over 65,535 / 3 triangles' worth of indices cannot grow: the most vertices a surface has.
+    pub most_vertices: usize,
+    /// Each placement: its model and its position, rotation and scale's bits.
+    pub placements: std::collections::HashSet<(String, [u32; 9])>,
+}
+
+pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error> {
+    let path = format!("projects/{project}/client_project");
+    let config = resources
+        .config(&path)?
+        .ok_or_else(|| Error(format!("no {path}")))?;
+    let visuals = config
+        .get("render_visuals")
+        .map(ConfigValue::children)
+        .unwrap_or_default();
+    let mut census = Census {
+        placed: visuals.len(),
+        ..Census::default()
+    };
+    let mut seen = std::collections::HashSet::new();
+    for visual in &visuals {
+        let Some(lib) = visual.get("lib_name").and_then(ConfigValue::as_str) else {
+            continue;
+        };
+        let mut placement = [0; 9];
+        for (key, at) in [("position", 0), ("rotation", 3), ("scale", 6)] {
+            if let Some(value) = float3(visual, key) {
+                placement[at..at + 3].copy_from_slice(&value.array().map(f32::to_bits));
+            }
+        }
+        census.placements.insert((lib.to_owned(), placement));
+        if !seen.insert(lib.to_owned()) {
+            continue;
+        }
+        census.models += 1;
+        let folder = format!("models/{lib}.model");
+        let Some(settings) = resources.config(&format!("{folder}/settings"))? else {
+            continue;
+        };
+        for (level, name) in ["LOD0", "LOD1", "LOD2"].into_iter().enumerate() {
+            let surfaces: Vec<&str> = settings
+                .get("lod_hierrarchy")
+                .and_then(|lods| lods.get(name))
+                .and_then(|lod| lod.get("surfaces"))
+                .map(|surfaces| {
+                    surfaces
+                        .children()
+                        .into_iter()
+                        .filter_map(ConfigValue::as_str)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if level > 0 && !surfaces.is_empty() {
+                census.with_lod[level - 1] += 1;
+            }
+            for surface in surfaces {
+                let Some(data) =
+                    resources.read(&format!("{folder}/render/{surface}/converted_model"))?
+                else {
+                    continue;
+                };
+                census.surfaces[level] += 1;
+                let mut at = 0;
+                while at + 12 <= data.len() {
+                    let word = |at: usize| {
+                        u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize
+                    };
+                    let (kind, size, count) = (word(at), word(at + 4), word(at + 8));
+                    match kind {
+                        3 => {
+                            census.vertices[level] += count;
+                            census.most_vertices = census.most_vertices.max(count);
+                            let stride = (size.saturating_sub(4)).checked_div(count).unwrap_or(0);
+                            census.strides[match stride {
+                                28 => 0,
+                                32 => 1,
+                                48 => 2,
+                                _ => 3,
+                            }] += 1;
+                        }
+                        4 => census.triangles[level] += count / 3,
+                        _ => {}
+                    }
+                    at += 8 + size;
+                }
+            }
+        }
+    }
+    Ok(census)
+}

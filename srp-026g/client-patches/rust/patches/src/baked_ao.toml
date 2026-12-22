@@ -1,0 +1,74 @@
+# Patch 446: a map's ambient occlusion from its baked grids (baked_ao.rs;
+# docs/notes/baked-ao.md). The grids' file is asked when a match's project
+# is inserted and made 3D textures on the render thread; patch 240's
+# occlusion stage then draws its targets from them (ao_contact.rs calls
+# this patch's `frame`, `shade` and `drawn` at its own sites).
+name = "baked_ao"
+patch = 446
+
+[[hook]]
+site = "configs.start"
+handler = "on_configs"
+order = 20
+
+[[hook]]
+site = "stage_lights.constructed"
+handler = "on_constructed"
+order = 9
+
+[[hook]]
+site = "project.insert"
+handler = "on_project_insert"
+order = 9
+
+[[hook]]
+site = "project.removed"
+handler = "on_project_removed"
+order = 9
+
+[[hook]]
+site = "project.destroy"
+handler = "on_project_destroy"
+order = 9
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# the bundle a loading surface wants is asked for (the game's thread)
+[[hook]]
+site = "game.tick"
+handler = "on_tick"
+order = 21
+
+[[hook]]
+site = "gbuffer.targets_set"
+handler = "on_targets_set"
+
+# a surface instance the draws' table does not hold (the filter binds the ones it holds)
+[[hook]]
+site = "gbuffer.draw"
+handler = "on_draw"
+source = "baked_draw_026g.asm"
+filter = "baked_draw_bound"
+
+[[hook]]
+site = "gbuffer.models_drawn"
+handler = "on_models_drawn"
+
+# a G-buffer pixel program without the record's output is remembered (after patch shader_share's own hook)
+[[hook]]
+site = "shader_share.pixel_created"
+handler = "on_pixel_created"
+order = 2
+
+# the command's object: a copy of cc_delegate's vtable, execute ours
+[[vtable]]
+name = "methods"
+source = "cc_delegate_methods"
+check = "check_baked_ao_026g.py"
+
+[[hook]]
+site = "cc_delegate.execute"
+handler = "on_execute"
+proof = "srp_baked_ao_status through console_commands::execute"

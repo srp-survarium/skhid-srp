@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Ne ide uz nastavak cevi ili rukohvat oružja.
 st_srp_attachments	Dodaci
 st_srp_back_armor	Oklop leđa
 st_srp_backpedal_speed	Brzina kretanja unazad
+st_srp_baked_ao_hint	Senke u uglovima potiču iz same mape, ako ih mapa ima.\n+ Ne menjaju se dok se osvrćeš.\n- Zauzima video memoriju.
+st_srp_baked_ao_option	Pečeno senčenje
 st_srp_ban_reason_account_trading	Prodaja ili pokušaj prodaje naloga.
 st_srp_ban_reason_administration	Odluka administracije.
 st_srp_ban_reason_advertising	Reklamiranje.
@@ -4787,7 +4789,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
 st_srp_regeneration_to	Regeneracija do %1$s traje
 st_srp_render_scale	Razmera 3D iscrtavanja
-st_srp_render_scale_hint	Veličina 3D prikaza. Interfejs ostaje isti.\n+ 67% i 85% uz TAA iscrtavaju manje piksela.\n- Tanke ivice mogu treperiti. Iznad 100% prikaz je glađi i sporiji.
+st_srp_render_scale_hint	Veličina 3D prikaza. Interfejs ostaje isti.\n+ Iznad 100% prikaz je glađi.\n- Iznad 100% prikaz je sporiji.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Kako igra upravlja grafičkom karticom. Važi posle ponovnog pokretanja.\n+ Vulkan: glađe na nekim računarima\n- Vulkan troši više memorije i može da se sruši na nekim AMD karticama

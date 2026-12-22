@@ -1556,11 +1556,11 @@ va	name	location	role	basis
 0x001606f0	vostok::render::grass_world::render	stack+8	renderer context pointer	inferred
 0x001606f0	vostok::render::grass_world::render	stack+12	additional frustum matrix reference	inferred
 0x001606f0	vostok::render::grass_world::render	stack+16	eye position float3 reference	inferred
-0x001606f0	vostok::render::grass_world::render	stack+20	forwarded patch render word, stage selector candidate	inferred
-0x001606f0	vostok::render::grass_world::render	stack+24	forwarded patch render word	inferred
-0x001606f0	vostok::render::grass_world::render	stack+28	forwarded patch render float	inferred
-0x001606f0	vostok::render::grass_world::render	stack+32	forwarded patch render word	inferred
-0x001606f0	vostok::render::grass_world::render	stack+36	alternate patch query flag	inferred
+0x001606f0	vostok::render::grass_world::render	stack+20	the stage whose effect of the patch's material draws (grass_patch::render 0x1CCBA6: material effects +28h + 4 * stage; 1 the G-buffer's from stage_gbuffer::render_grass 0x177F90, 1Ah a shadow pass's)	observed
+0x001606f0	vostok::render::grass_world::render	stack+24	the technique of that effect (grass_patch::render 0x1CCC44, apply 0x11C1B0 with it in ECX)	observed
+0x001606f0	vostok::render::grass_world::render	stack+28	the draw distance: a patch whose box centre is farther from the eye is not drawn (0x1CCC00..0x1CCC2C; 1e6 from stage_gbuffer::render_grass)	observed
+0x001606f0	vostok::render::grass_world::render	stack+32	an effect drawn in place of the material's when not 0 (0x1CCC32..0x1CCC40)	observed
+0x001606f0	vostok::render::grass_world::render	stack+36	the shadow pass's flag, a byte: not 0 takes the patches from a tree query and sorts them (0x16072E); 0 draws the frame's culled list (+154h)	observed
 0x00160970	vostok::render::grass_world::clear	stack+4	grass_world receiver copied to EBX	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+4	grass world receiver	inferred
 0x00160a90	vostok::render::grass_world::initialize	EDI	layer descriptor pointer	inferred
@@ -1957,7 +1957,7 @@ va	name	location	role	basis
 0x001b18b0	vostok::render::stage_postprocess::render_models	ECX	model-pointer range	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+4	postprocess receiver	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+8	foreground filter flag	inferred
-0x001b1b50	vostok::render::stage_postprocess::accumulate_motion_vectors	stack+4	postprocess receiver	inferred
+0x001b1b50	vostok::render::stage_postprocess::accumulate_motion_vectors	stack+4	the post-process stage, its receiver (mov edi,[ebp+8], 0x1B1B59)	observed
 0x001b1e70	vostok::render::stage_postprocess::clear_surfaces	ECX	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+4	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+8	environment postprocess parameters	inferred
@@ -5847,19 +5847,19 @@ va	name	location	role	basis
 0x00150560	vostok::render::scene::select_models	category mask (calls 0x1B790D, 0x17515E)	the camera passes mask 1 (0x1B78F2..0x1B7912), the sun shadow mask 2 (0x175140..0x175163); forwarded with filtering on to get_surfaces (virtual +58h) at 0x1506B1..0x1506D8	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	0x1631B2..0x16331A	HDR format: device feature level (+124h) >= A000h gives 26 R11G11B10_FLOAT, else 10 RGBA16_FLOAT; used by 31 accum_diffuse, 34 accum_specular, 55/56 generic0/1. G-buffer: 10 normal format 34 R16G16_FLOAT, 13 albedo and 15 surface_parameters format 28 R8G8B8A8_UNORM	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	0x163B49..0x163B7D	71 mie_scattering and 72 rayleigh_scattering: 256x128, format 10 RGBA16_FLOAT	observed
-0x00177a20	vostok::render::stage_gbuffer::execute	0x177BEE (EBX stage)	binds targets 10, 13, 15 (context+119Ch descriptors +6D8h/+8B8h/+9F8h) to RTV slots 0/1/2 and clears slot 3	observed
+0x00177a20	vostok::render::stage_gbuffer::execute	EBX at 0x177BEE	binds targets 10, 13, 15 (context+119Ch descriptors +6D8h/+8B8h/+9F8h) to RTV slots 0/1/2 and clears slot 3	observed
 0x00157730	vostok::render::register_samplers	0x15790F..0x1579B6	s_position, s_diffuse, s_accumulator share filter 0 (point) and clamp U/V/W (EDI=3 at 0x15786D)	observed
 0x00157730	vostok::render::register_samplers	0x157ADD..0x157B8B	s_rtlinear uses filter 14h (linear min/mag, point mip), clamp U/V/W. s_linear uses 15h, wrap U/V/W (ESI=1 at 0x157781).	observed
 0x00157730	vostok::render::register_samplers	0x1577DE..0x157860	s_base: filter 21 MIN_MAG_MIP_LINEAR, wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX	observed
 0x00176bd0	vostok::render::stage_gbuffer::stage_gbuffer	receiver+0x64	technique base, 0 (0x176BFD); render_models adds the quality bit (0x1774B9)	observed
-0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
+0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40 at 0x177575	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
 0x003d79d0	vostok::render::shader_constant_table::parse_constant_buffer	reflected variable desc+12 bit 1	the USED flag (0x3D7A68); an unused variable gets no record (0x3D7A70)	observed
 0x0034e020	vostok::render::environment_sun_direction	EAX	environment record (callers pass scene_view+118h): azimuth degrees +40h, altitude degrees +44h	observed
 0x0034e020	vostok::render::environment_sun_direction	ESI	output float3, normalized (cos az cos alt, -sin alt, sin az cos alt): the direction light travels; written at 0x34E0CD..0x34E0E5	observed
 0x001918c0	vostok::render::stage_lights::render_model_sun_lighting	stage+0x11C	sun_color host (0x9EFC64): scene_view+164h RGB times scene_view+160h intensity, no gamma or clamp (0x191FE3..0x192063)	observed
 0x001918c0	vostok::render::stage_lights::render_model_sun_lighting	stage+0x12C	light_direction host (0x9F2CC0): the 0x34E020 direction rotated into view space; the light position is that direction times -1000 with translation (0x19191F..0x1919DF)	observed
-0x001a4200	vostok::render::stage_atmosphere::execute	0x1A42B7..0x1A44F3	scattering update: only in mode 0 (stage+ACh, the constructor's second argument) with options [0x2260498]+115h set, and only when renderer bytes +18h/+19h are set or the targets' generation (+2F88h) differs from scene_view+1DE38h: technique 0, fill_surfaces 0x1A3690 into targets 72 and 71, generation stored. Mode 1 skips it	observed
-0x001a4200	vostok::render::stage_atmosphere::execute	0x1A458B..0x1A462A	dome draw: technique 1; stage+6Ch host gets the to-sun xyz (w 0 when environment byte +C8h is 0), stage+74h host gets (environment+100h, environment+E4h, 0, 0); the dome draws at 0x1A468B	observed
+0x001a4200	vostok::render::stage_atmosphere::execute	at 0x1A42B7..0x1A44F3	scattering update: only in mode 0 (stage+ACh, the constructor's second argument) with options [0x2260498]+115h set, and only when renderer bytes +18h/+19h are set or the targets' generation (+2F88h) differs from scene_view+1DE38h: technique 0, fill_surfaces 0x1A3690 into targets 72 and 71, generation stored. Mode 1 skips it	observed
+0x001a4200	vostok::render::stage_atmosphere::execute	at 0x1A458B..0x1A462A	dome draw: technique 1; stage+6Ch host gets the to-sun xyz (w 0 when environment byte +C8h is 0), stage+74h host gets (environment+100h, environment+E4h, 0, 0); the dome draws at 0x1A468B	observed
 0x001d1c60	vostok::render::sky_dome_geometry::sky_dome_geometry	entry ESP+4	receiver: declaration +0, vertex buffer +4, index buffer +8, stride 24 at +0Ch, index count 1260 at +10h	observed
 0x001d1c60	vostok::render::sky_dome_geometry::sky_dome_geometry	buffers built	256 vertices (float4 position, float2 UV) and 1260 u16 indices: two halves of 16 rings x 8; radius 10, polar i/15*100 degrees from +Y, azimuth j/7*pi in the first half and 2pi-j/7*pi in the second, UV (i/16+1/32, j/8+1/16) in both	observed
 0x001d2150	vostok::render::sky_dome_geometry::draw	entry ESP+4	dome receiver; triangle list from its declaration, buffers, stride and index count	observed
@@ -5872,7 +5872,7 @@ va	name	location	role	basis
 0x001c9e40	vostok::render::light::set_color_and_intensity	ESI	the light: linear RGB to +204h..+20Ch, intensity to +210h	observed
 0x001c9e40	vostok::render::light::set_color_and_intensity	EAX	packed colour; RGB bytes / 255, then pow 2.2; alpha unused	observed
 0x001c9e40	vostok::render::light::set_color_and_intensity	entry ESP+4	float intensity, stored apart at 0x1C9F2B	observed
-0x00193360	vostok::render::stage_lights::execute	light+0x2A9	enabled byte (0x193504); 0 skips render_light	observed
+0x00193360	vostok::render::stage_lights::execute	light+0x2A9 at 0x193504	enabled byte (0x193504); 0 skips render_light	observed
 0x001949b0	vostok::render::stage_lights::render_light	light+0x35C	type in the low nibble (0x1949DD..0x1949E3): 0 point, 1 spot (xform_calc jump table 0x1CBAB4); bit 5 casts shadows	observed
 0x001cafb0	vostok::render::light::xform_calc	light+0x260	point volume radius = range * 1.05 (0x1CB4BE, float 0xA2DA90); spot axial length = range (0x1CB589/0x1CB5B6)	observed
 0x001cafb0	vostok::render::light::xform_calc	light+0x23C	spot penumbra * 0.5 to the trig helper 0x8357C1 (0x1CB554); that factor times range is the cone's lateral scale (0x1CB57E)	observed
@@ -7490,7 +7490,7 @@ va	name	location	role	basis
 0x00180980	vostok::render::stage_ambient_lighting::render_environment_probes	backend+298Ch at 0x180B54	binds accum_diffuse (rt 31) and accum_specular (rt 34) before its loop (0x180A6F..0x180B02; rt 31 alone when [1F1D9ADh] and r_lighting_quality 0, 0x1809DD..0x180A5D), each slot's changed byte +71h..+74h set where it differs	observed
 0x0018a720	vostok::render::effect_environment_probe_lighting<1,0,0,0>::compile	EBX at 0x18A72A	the effect compiler, its entry ESP+4; two techniques, each begin_pass(VS light 0x9F3B60, PS environment_probe_lighting 0x9F3B44), set_alpha_blend RGB SRC_ALPHA / INV_SRC_ALPHA (+0DFh, +310h), stencil EQUAL 40h INVERT, six set_texture blocks; technique 0 front faces depth-tested, 1 back faces not; <1,0,1,0> 0x18B770, <1,0,0,1> 0x18C7C0, <1,0,1,1> 0x18D810 the same code at the same offsets but for their configuration bytes (+27h, +43h)	observed
 0x00180820	vostok::render::stage_ambient_lighting::clear_surfaces	ECX at 0x180822	the stage; binds rt 32 (accum_ambient_lights) alone and clears it to 1, then rt 33 to 0, leaving rt 33 bound (0x180820..0x18096B); stage vtable 0x9F3B98 +10h	observed
-0x00192d10	vostok::render::stage_lights::render_forward_lighting	EBX at 0x192ED6	a forward model takes the probe whose AABB holds its bounds with the smallest +324h (radius - side width) (0x192E5C..0x193093); render_model_probe_lighting 0x191370 sends max(radius, 0) and the location as probe_parameters0, which no forward_probe_lighting.ps or offscreen_particle_lighting.ps program of players' data reads (their RDEF marks it unused)	observed
+0x00192d10	vostok::render::stage_lights::render_forward_lighting	EBX at 0x192ED6	a forward model takes one probe: among those whose AABB (the unit cube under +274h for a box, a cube of +324h about +314h for a sphere) meets the AABB of its bounds, both tests an overlap (0x193003..0x193061), the one with the smallest +324h (radius - side width) (0x192E5C..0x193093); render_model_probe_lighting 0x191370 sends max(radius, 0) and the location as probe_parameters0, which no forward_probe_lighting.ps or offscreen_particle_lighting.ps program of players' data reads (their RDEF marks it unused)	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	EBX at 0x20563D	the record its kit slot's loop began at (0x204A3A, record n of [esp+1Ch]'s cook data); at the slot's end, 0x20563D (from 0x205638, and the jumps of 0x204A9F (an empty slot), 0x2051C5 and 0x20540A (no model)), the item's own record when the count is past n, its bake name complete, its additional models' records after it to the count, [esp+20h] the entry they were read from (patch 217's skin_cook.item_done)	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	the item's record +C04h	the bake flag: parameters/camo_available (0x204BC4), 1 when the item has decals (0x204F23); with data/camouflage the camouflage layer's names at +86Ch, +8F8h, +984h (cleared) and +A10h (P+520h.., the name, `_nmap`, none, `_smap`, 0x204BEC..0x204D54) and its file name into the bake's name +AF0h (0x204DD2); an additional model's record gets none of these	observed
 0x00129830	vostok::render::skeleton_combined_model_instance_cook::bake_decals	the cook data's records	its loop (0x1298CC..0x1299B8, EBX the count) asks a class-6Ch bake for each record whose +C04h byte is set (0x1298EB, [esi+128h] with esi = record+0ADCh): its parameters (record+34Ch, stored in the request at 0x129988), the surface its record's index (P+794h, 0x129935), the scale 4.0 ([0x9E4EB4], P+798h), P+79Ch 1, the render instance P+790h; an unflagged record none	observed
@@ -8998,3 +8998,6 @@ va	name	location	role	basis
 0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x260	stage+134h light_range from the clamped local ESP+30h (0x194032, 0x194234) or directly (0x194678)	observed
 0x001949b0	vostok::render::stage_lights::render_light	stage+0x220	shadow_map_size float through the constant host at stage+180h (spot 0x194FF1 and plane 0x195674, stage in EBP)	observed
 0x00193630	vostok::render::stage_lights::render_shadowed_light	stage+0x220	shadow_map_size float, 1024 shifted right by the resolution index through ESP+64h (0x1937EF..0x193808, 0x193F01) to stage+180h's host at 0x193F9F, 0x1941A1 or 0x1944D8 with stage in EBX	observed
+0x00176940	vostok::render::fill_surface	entry ESP+4	render target the pass fills (slot 0; it lets one reference go)	observed
+0x00176940	vostok::render::fill_surface	entry ESP+8	renderer context	observed
+0x001a1850	vostok::render::stage_shadow_mask::clear_surfaces	ECX	shadow-mask stage receiver: clears target 8 to (1,0,0,0) and leaves it bound	observed

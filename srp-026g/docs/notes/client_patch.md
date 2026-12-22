@@ -5466,7 +5466,7 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
     new effect class needs no new hook for its program.
   - `srp_pixel_shaders` is a table keyed by original PS family. Its values are the replacement
     family names. One lighting effect can select both a probe and a direct light program
-    (patch 433, `renderer-026g.md` §9.3). The singular key takes precedence when present.
+    (no installed material uses it since the forward glass left, `glass-layer.md`). The singular key takes precedence when present.
     Each pass performs one lookup with its original family. A replacement is never looked up again.
   - `srp_constants`: an array of `{ name, value = [x, y, z, w] }`, sent with set_constant<float4>
     (0x1A8900) at compile_begin's epilogue (`material.begun`, 0x1CD361: the five pops before

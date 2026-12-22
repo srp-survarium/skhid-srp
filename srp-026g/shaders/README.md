@@ -22,7 +22,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `grass_edges_pack.py` | the pack `grass-edges`: the 48 installed `gbuffer_pass.ps` programs of the grass's vertex type that test the alpha, with four more reads of the alpha where the texture is magnified, so a blade's outline up close is a straight line and not the bilinear filter's scallops (renderer-026g.md 3.6). Instructions added to the installed programs (`scripts/weapon-decal-uv/shaders.py`): `tools/dev python3 srp-026g/shaders/grass_edges_pack.py <stock resources.db> <london-v042 pack folder> <new pack folder>`. |
 | `sm_4_0/ssdo.ps`, `sm_4_0/ssao_filter_upsample.ps`, `ssao_filter_pack.py` | Directional occlusion reads full-precision depth at the centre of each sampled texel. The 3 × 3 upsample filter below post-process High keeps the centre SSDO tap when all nine neighbours are too close. A sky pixel (the far plane's depth) takes no taps in the first and the centre tap alone in the second, with and without SSDO (renderer-026g.md 5.6). Build `ssao-filter` with `tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
-| `sm_4_0/olta_blend.ps`, `olta_pack.py` | One-layer transparency (`use_olta`) resolved at every row: each row keeps its own layer, the glass on odd rows or what is behind it on even ones, and takes the other from that layer's rows around it (renderer-026g.md 9.3). Both programs (`_0`, `_3`) for the pack `vostok-glass`. Build with `python3 srp-026g/shaders/olta_pack.py <stock resources.db> <new pack folder>`. |
+| `sm_4_0/glass_composite.ps`, `stock/sm_4_0/ssr_stencil_mask.ps`, `stock/sm_4_0/volume_fog.ps`, `glass_layer_pack.py` | the pack `glass-layer` (#4569), with exe patch 447: the 996 installed one-layer glass programs of the G-buffer (`gbuffer_pass.ps` and its specular-aa twin `gbuffer_spec_aa.ps`, 498 each, as olta-coverage, srgb-albedo and specular-aa leave them) split by a mode in place of the screen row. The mode is the x of texel (0, 0) of a `Texture2D` at pixel slot 125, declared in the code alone: the reflection, which the engine builds its texture table from, and the signatures stay as they were, and the exe binds the texture on the device context (nothing bound reads 0). `see_through = 0.025 < alpha && alpha < 0.975` is the program's own test. Mode 0, the opaque pass: discard where see-through, albedo alpha 1. A mode above 0.75, the layer's draw: discard where not, albedo alpha the texture's; and of the see-through texels keep one sheet a pixel, the nearest by view depth: discard where `SV_Position.w > n + (2.5e-4 + n * 2^-20)` (`n` at slot 123, an R32_FLOAT target holding the least w of the pixel's see-through texels) or `SV_Position.z > o + 3e-8` (`o` at slot 122, the opaque depth). A mode from 0 up to 0.75, the depth draw that fills slot 123's target under MIN blending: the see-through texels kept, w written to all four components of the albedo target. So the sheet a pixel shows is chosen by a float depth with a tolerance of its own (0.25 mm and 2^-20 of the distance: sheets within it are one plane, and the last drawn stays), not by the 24-bit depth's rounding. Twenty-two instructions take the place of olta-coverage's `movc` and the row test's seven, in two temporaries of their own, and the albedo colour's `mov` becomes a `movc` with the same source; the builder shows nothing reads the row test's components afterwards; the position's declaration and its row of the input signature read all four components where they read y; no constant or other instruction changes, and an alpha test's discard stays before it. Both programs of the one-layer resolve (`olta_blend.ps`, the game's) become `glass_composite.ps`, which the exe draws through the resolve's effect, each texture loaded at the pixel itself, in the form the texel at slot 125 says. Two fills lay the glass, after the stages ran over it. The first (above 0.75): with `s` the alpha of the albedo as the sheets' own draw left it (slot 122, copied before the decals), `a` the albedo's alpha now (`t_diffuse`; a decal on the glass is over it) and `L` the lit glass (`t_frame_color`), `0.025 < s && s < 0.975 ? (a * L, a) : 0`. The second (above 0.375): that (slot 124) over the kept frame (slot 123), `kept * (1 - a) + a * L`, alpha 1. A fill before the sheets (above 0) is 1, of which the exe writes the albedo's alpha alone, so that no other pixel can pass for glass. With 0 there, `t_frame_color` as it is. It is compiled twice: its reflection is the build without the exe's three textures (`/D REFLECTION=1`): the game's two textures at the game's slots, and neither the game's sampler nor its constant buffer, which a program that loads texels and reads no constant does not use; its varyings are the game's. The reflection's stencil mark (`ssr_stencil_mask.ps`, technique 1 of the composition's `effect_ssr`, the game's program on the game's path and on patch 440's) is the game's source with `/D SRP_GLASS_LAYER=1`: where the mode at slot 125 is not 0 it discards a pixel whose albedo alpha (the albedo target at slot 124, loaded at `SV_Position`) is not a see-through texel's, so the layer's run marks and traces the glass alone. The game's seven instructions follow the twelve new ones token for token (the builder checks it, and that the source without the define is the installed program); the reflection is the game's, and the input signature differs in the position's two components read. What is drawn after the layer (the forward and particle families of the builder's `UNDER`, 17,586 installed programs, 3,533 distinct, as the base patches and the packs that own them leave them; those that write black alone are left) finds the pane already in the frame. Every write of such a program's colour goes to a temporary, and its end writes the target: with the draw's class at slot 122 (a 1 x 1 texel `(u, v, there)`), the pane's view depth `n` at 123 and its light times its opacity `C` and its opacity at 124, a fragment with `there != 0 && SV_Position.w > n + (2.5e-4 + n * 2^-20)` is drawn as under the pane, `(1 - opacity) * o.rgb + (u + v * o.a) * C`, and any other, or any with nothing bound, as the program's own colour bit for bit (a choice, not arithmetic); alpha is the program's. `offscreen_particle_lighting.ps`, drawn at half size, reads the three at twice its pixel. No constant is added; the position's declaration and signature row read x, y and w. The volume fog (`volume_fog.ps`) is the game's source with `/D SRP_GLASS_LAYER=1`: one fragment is the fog `f` of a whole ray up to the room, so with `fa` the same integral cut at the pane (the fragment's own noise) and `q = (f - fa) / f`, its colour becomes `c * (1 - q * opacity) + q * C`, which the blend by `f` turns into the fog behind the pane under it and the fog before it over it; its alpha is the game's. Build with `tools/dev python3 srp-026g/shaders/glass_layer_pack.py <stock resources.db> <base patches folder> <content packs folder> <new pack folder>` (the base patches of `release/content.tsv`, `~/.cache/skhid-release/patches`: patch 14 holds 510 `forward_base.ps` programs). |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
@@ -728,7 +728,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@8` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@18` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -754,10 +754,25 @@ first level reweights by luminance, bounded to 15/16 through 1.
 Each filter normalizes its weights. That preserves a uniform input.
 An isolated bright pixel can still lose energy, particularly with odd
 sizes, half-float stores and lens dirt.
+## The motion pass's programs (#4532)
+
+`tools/dev python3 srp-026g/shaders/motion_vectors_pack.py <stock resources.db> <v021d-renderer pack folder> <new pack folder>`
+builds `motion-vectors@1` for exe patch 450 (renderer-026g.md 10.1, "The motion data"). From the
+game's own sources with `/D SRP_MOTION_DATA=1`: the `vertex_base.vs` programs that move a mesh by
+the time (grass; statics with `wind_motion` 1 or 2 or a displacement sequence) and the 0.21 maps'
+grass program give one more output, the position at the frame before's time and wind in the frame
+before's view; `motion_vectors_accumulation.ps` writes the change of uv, the surface's class and
+its previous view depth, and gets the programs of the statics' wind and displacement switches,
+which the game never compiled. Each replaced program must compile to the installed bytecode
+without the define, and a vertex program must be the same bytecode at every level of detail of its
+material: the motion pass draws with the G-buffer's program and tests the frame's depth for
+equality. London's 0.42 wind programs (`wind_motion` 3, the pack `london-v042`) have no source
+here and are left as they are.
+
 ## SMAA 1x and SMAA T2x (#4294)
 
 `tools/dev python3 srp-026g/shaders/smaa_pack.py <new folder>`
-builds `smaa@4` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
+builds `smaa@6` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
 10 for the three passes and their targets, and for the fourth program,
 `smaa_resolve`: the temporal effect's twin that averages each frame with
 the one before (SMAA T2x's second sample, from version 4). `smaa.nix` pins the
@@ -966,23 +981,7 @@ GPU timestamps on the 3060 Ti, 21 paired batches of 15 draws over
 flat, stepped, varying and distant depths, 720p and 1080p, measured
 12–28% less time. These full-screen draws have no stencil rejection.
 Check the transition at depth edges in motion in a game.
-### Glass tile in the forward pass (#4297, #4435)
 
-```
-tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <the folders of its LAYERS> <new directory>
-```
-
-Use `forward-glass@3` and exe patch 433 together. The original tile
-`material_instances/tiled/window/glass_tile.material` uses OLTA and has no alpha cutout.
-Start with the stock forward test material, remove distortion, and keep the tile's
-culling, Fresnel, gloss range and maps. No model or collision data changes.
-Compile the two forms of `glass_layers.ps` as SM4. The builder appends them to the live
-base, probe and four direct light programs for this material. It checks the input
-signature, texture slots and output writes before redirecting the last colour through
-the added instructions. This preserves the weather branches. The engine's material table
-keeps the original inputs. The renderer owns the extra two slots and supplies the textures
-directly. Only `pane_light` needs a permutation mask, for the four shadow settings.
-See the renderer notes, section 9.3, for the four-layer limit, cost and fallback.
 ## Per-draw local light energy (#4276)
 
 `light_products_pack.py <stock> <the folders of its LAYERS> <new directory>`
@@ -1129,39 +1128,12 @@ matched the game's output in all 658 samples. This isolates the decision
 in one frame. It cannot measure the differences that accumulate between
 playthroughs. Seek footage with fast, saturated effects before adopting
 these two corrections.
-For glass over a floor (#4473): one-layer glass is written on odd rows
-only, and the half-size pass reads odd rows only. The rows next to a
-glass receiver show what is behind it, so a difference to either gives
-a false slope. Down a screen column 1/z of a plane is a straight line at
-any distance, pitch, field of view and render scale, and a sheet e above
-a floor seen from a height h is off the floor's line by e/h of its 1/z,
-whatever the distance. The receiver is on another layer than its
-adjacent rows when it is off their line by more than 0.002 % of its
-1/z, and either the rows two away continue its own line, or each of
-them is on the receiver's layer or on the adjacent rows' line (all
-within a quarter of that offset). Such a receiver takes its stored
-normal, as an isolated rail does. A plane is on the line. A crease or a
-smooth curve leaves the rows two away off both lines, and so does an
-ordinary silhouette. The horizontal difference, horizon taps, spatial
-filter and material are unchanged.
-
-`horizon-ao@4` took the rows two away only at a depth extremum and
-within one percent of the depth. Two rows of a floor differ by about
-2z/(hF) of z, F the focal length in pixels, so that held only to about
-0.005hF (8 m at 1440p, 5.5 m with TAA at render scale 67). The receiver
-stays an extremum to about eF (20 m and 13 m), and in between the glass
-was black.
-
-To reproduce, use a 192×128 target and projection scales 2260/192 and
-2260/128. Set the encoded normal to (0.5, 0.5) and AO strength and radius
-to 1. For zero-based integer row `y`, fill R32F depth with
-
-```
-down = 0.248 + sqrt(1 - 0.248^2) * (y + 0.5 - 64) / 1130
-z = (1.396 - (y % 2) * 0.0174) / down
-```
-
-This models a sheet 17.4 mm above the floor, seen at a shallow angle.
+One-layer glass (#4473): `horizon-ao@4` to `@8` gave a receiver off the
+line of its adjacent rows its stored normal, for the stipple's glass on
+odd rows over what is behind it. `horizon-ao@18` has no such test: with
+the glass layer (#4569, docs/notes/glass-layer.md) each row holds one
+real surface, in the opaque frame and in the layer run, and glass takes
+its normal from the depth as any surface does.
 
 `wet_gloss_pack.py <stock resources.db> <v021d-renderer pack folder> <out>`
 produces `wet-gloss@1`: the two wet-pass programs (`wet_surface.ps` and
@@ -1173,16 +1145,6 @@ of them inside the branch; the wet roughness goes to a temporary and the
 branch's other arm writes it as it was. A pack that replaces
 `wet_surface.ps` (a draft does) needs this one rebuilt over its program.
 `tools/check wet-gloss` rebuilds both.
-The middle 96×64 resolved visibility should be white, and directional
-alpha zero. Repeat with 0.03 to 0.9 in place of 0.248 (the floor from
-46 m to under the feet), with gaps of 6 and 2 mm, and with 757 in place
-of 1130 and two thirds of both scales (TAA at render scale 67): white
-each time. Repeat with no gap as the solid floor control. In the 0.26g
-client try `level_07/rain_ah` from (60.843, 22.184, −15.874), yaw
-305.4°, pitch −15.9°, with TAA at render scale 67: the debris on the
-floor just beyond the partition's lower frame, 7 m away. Step 2 m
-closer and 3 m back, and compare at native size, where the band starts
-farther away. Compare with the intact door panes.
 
 The first person (#4508): the gun and the hands are drawn at their own
 projection into the front of the depth range (`foreground_begin`
@@ -1275,6 +1237,27 @@ and from 7.4–15.6 % to 1.2–5.1 % at 30 (native TAA 0.1–0.8 % and
 2 px or more from its outlines (what a history left behind), fell from
 0.02–0.05 % of the grass to 0.004–0.010 %.
 
+## Baked occlusion (#4567)
+
+Two programs of the occlusion stage on a map with baked occlusion (`docs/notes/baked-ao.md`; patch 446),
+each with and without the direction target:
+
+- `sm_4_0/baked_ao_movers.ps`: the search, half resolution, for what is not in the bake alone
+  (`baked_ao_movers.h`, shared with the next);
+- `sm_4_0/baked_ao_resolve.ps`: the stage's full-resolution targets from the map's texels and grids, less what
+  that search found.
+
+A program's textures are a list by slot with room for 64, so the patch's own slots are 40 to 50.
+
+```
+tools/dev python3 srp-026g/shaders/baked_ao_pack.py <new pack folder>
+tools/dev python3 srp-026g/shaders/surface_id_pack.py <stock resources.db> <content packs folder> <new pack folder>
+```
+
+The pack `baked-ao@3`; `tools/check baked-ao-pack` rebuilds it and compares. The second makes `surface-id`:
+every G-buffer pixel program writes the record of the triangle it draws. It is built over every other pack
+that changes one of them, the glass layer's last.
+
 ## Packs built over packs
 
 Where several packs change one program, each later pack is built over the
@@ -1285,14 +1268,18 @@ way (`point_light_pack.installed_programs`, `gbuffer_inputs.installed`):
 
 - particles: forward-effects, lit-subuv, particle-shadow
 - water: water-skip, water-rain (both defines)
-- forward lighting: v021d-forward-fog, forward-shadow, forward-alpha, weather-share,
-  then forward-glass's panes from those programs
+- forward lighting: v021d-forward-fog, forward-shadow, forward-alpha, weather-share
 - local lights: three-maps-021-lighting, point-light-faces, light-skip,
   light-direction, light-range, shadow-steps, light-products, normal-decode,
   weather-share
 - G-buffer: the material packs, skin-scattering, terrain-detail, parallax-near,
   static-detail, olta-coverage, srgb-albedo, then specular-aa's twins of
-  those programs and grass-edges (the grass programs and their twins)
+  those programs, grass-edges (the grass programs and their twins) and
+  glass-layer (the one-layer glass programs and their twins)
+- forward and particles after the glass layer: glass-layer over weather-share's, forward-effects',
+  forward-shadow's, lit-subuv's, particle-shadow's, v011e-radar-fog's, v021d-goo-fog's and london-v042's
+  programs (and patch 14's and the game's)
+- one-layer resolve: glass-layer (over the game's two programs)
 - composition: composition-v044a, v011e-radar-composition, srgb-albedo,
   rain-composition, composition-view, normal-decode
 - normal-decode also over sun-shadow, ssr-hits and wet-gloss

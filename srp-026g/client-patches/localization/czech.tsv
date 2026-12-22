@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Nejde dohromady s úsťovým zařízením nebo rukojetí zbr
 st_srp_attachments	Příslušenství
 st_srp_back_armor	Ochrana zad
 st_srp_backpedal_speed	Rychlost pohybu vzad
+st_srp_baked_ao_hint	Stíny v rozích pocházejí z mapy samotné, pokud je mapa má.\n+ Při rozhlížení se nemění.\n- Zabírá videopaměť.
+st_srp_baked_ao_option	Předpočítané stínování
 st_srp_ban_reason_account_trading	Prodej nebo pokus o prodej účtu.
 st_srp_ban_reason_administration	Rozhodnutí administrátorů.
 st_srp_ban_reason_advertising	Reklama.
@@ -4787,7 +4789,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova výdrže
 st_srp_regeneration_to	Regenerace na %1$s trvá
 st_srp_render_scale	Měřítko 3D vykreslování
-st_srp_render_scale_hint	Měřítko 3D scény. Rozhraní se nemění.\n+ 67% a 85% vyžadují TAA a vykreslují méně pixelů.\n- Tenké hrany mohou blikat. Nad 100% je obraz hladší a hra pomalejší.
+st_srp_render_scale_hint	Měřítko 3D scény. Rozhraní se nemění.\n+ Nad 100% je obraz hladší.\n- Nad 100% je hra pomalejší.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Jak hra ovládá grafickou kartu. Platí po restartu.\n+ Vulkan: na některých PC plynulejší\n- Vulkan bere víc paměti a na některých AMD může spadnout

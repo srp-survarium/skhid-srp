@@ -22,6 +22,8 @@ pub(super) enum Mode {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+// Not in the list until the frame has a depth at the window's size (`Scale::ALL`).
+#[allow(dead_code)]
 pub(super) enum Ratio {
     Percent85,
     Percent67,
@@ -389,6 +391,12 @@ pub fn on_output_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// A scaled frame's own depth-stencil as a texture, for a pass that copies
+/// the linear depth as `gbuffer.depth_texture` does.
+pub(crate) fn scaled_depth(thread: &Thread) -> Option<render_size::DepthTexture> {
+    OWNER.with(thread, |o| o.depth(thread).and_then(DepthTarget::texture))
+}
+
 /// `gbuffer.depth_texture`: a scaled frame's linear depth is copied from
 /// its own depth-stencil.
 pub fn on_depth_texture(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -415,10 +423,13 @@ pub fn on_present_stage(ctx: &mut Context<'_>) -> Flow<NoExit> {
 use Mode::{Supersample, Temporal};
 
 impl super::ListChoice for Scale {
-    const ALL: &'static [Self] = &[
-        Self::Native, Self::Scaled(Supersample(Factor::Percent125)), Self::Scaled(Supersample(Factor::Percent150)),
-        Self::Scaled(Temporal(Ratio::Percent85)), Self::Scaled(Temporal(Ratio::Percent67)),
-    ];
+    // 85 and 67 % are not offered (renderer-026g.md 10.1, "Below native resolution"): their resolve
+    // draws the picture at the window's size from the frame's layers as well as its surfaces, and
+    // everything drawn after a resolve of the surfaces alone needs a depth at the window's size,
+    // which the frame does not have yet. A saved 85 or 67 reads as 100. They return with the
+    // window-size depth pass (#4532).
+    const ALL: &'static [Self] =
+        &[Self::Native, Self::Scaled(Supersample(Factor::Percent125)), Self::Scaled(Supersample(Factor::Percent150))];
 
     fn word(self) -> &'static core::ffi::CStr {
         match self {

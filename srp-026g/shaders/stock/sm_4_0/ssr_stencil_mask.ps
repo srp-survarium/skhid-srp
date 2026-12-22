@@ -2,6 +2,12 @@
 #include "gbuffer.h"
 
 Texture2D	t_ssr_mask;
+#ifdef SRP_GLASS_LAYER
+// The glass layer's run of the stages (#4569, glass_layer_pack.py): the exe binds both, and the
+// engine's reflection of the program names neither.
+Texture2D	srp_glass_albedo	: register( t124 );	// before the decals; .a a see-through texel's opacity, 1 elsewhere
+Texture2D	srp_glass_mode		: register( t125 );	// nonzero in the layer's run; unbound, 0
+#endif
 
 struct vertex_output_struct
 {
@@ -11,6 +17,15 @@ struct vertex_output_struct
 
 float4 main( vertex_output_struct input ) : SV_TARGET
 {
+#ifdef SRP_GLASS_LAYER
+	// The layer's run marks, and so traces, the glass alone.
+	[branch] if ( srp_glass_mode.Load( int3( 0, 0, 0 ) ).x != 0.f )
+	{
+		float opacity		= srp_glass_albedo.Load( int3( input.position.xy, 0 ) ).a;
+		if ( !( 0.025f < opacity && opacity < 0.975f ) )
+			discard;
+	}
+#endif
 	[branch] if ( t_ssr_mask.SampleLevel( s_accumulator, input.uv, 0).x < 0.01f)
 		discard;
 

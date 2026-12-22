@@ -1,0 +1,92 @@
+# Patch 450: the motion data. Every opaque surface writes where it was a frame
+# ago, its class and its previous view depth; the pass is drawn after the
+# G-buffer whenever something reads it (renderer-026g.md 10.1, "The motion data").
+# The sites are sites_026g.tsv's; the logic is motion_data.rs.
+name = "motion_data"
+patch = 450
+
+# the pass's constants, registered with the G-buffer stage's own
+[[hook]]
+site = "gbuffer.bake_host"
+handler = "on_hosts"
+order = 2
+
+# the pass, after the frame's depth; the post-process draws it no second time,
+# and its target is cleared at every Postprocessing level
+[[hook]]
+site = "gbuffer.executed"
+handler = "on_gbuffer_executed"
+[[hook]]
+site = "motion_vectors.accumulate"
+handler = "on_pass"
+order = 0
+[[hook]]
+site = "motion_vectors.post_gate"
+handler = "on_post_gate"
+[[hook]]
+site = "motion_vectors.clear_gate"
+handler = "on_clear_gate"
+order = 0
+
+# what it draws: the lists, the grass, each surface's previous transform
+[[hook]]
+site = "motion_vectors.filter"
+handler = "on_filter"
+[[hook]]
+site = "motion_vectors.world_models"
+handler = "on_world_models"
+[[hook]]
+site = "grass.patch_constants"
+handler = "on_grass_patch"
+[[hook]]
+site = "motion_vectors.previous"
+handler = "on_previous"
+
+# a rigid model's world matrix of the frame before, and whether the game ever moved it
+[[hook]]
+site = "model.added"
+handler = "on_model_added"
+[[hook]]
+site = "model.moved"
+handler = "on_model_moved"
+[[hook]]
+site = "motion_vectors.previous_world"
+handler = "on_previous_world"
+
+# a skinned model's previous palette: the pose of the frame before
+[[hook]]
+site = "render.skeleton_update"
+handler = "on_skeleton_update"
+[[hook]]
+site = "render.skeleton_bone"
+handler = "on_skeleton_bone"
+gate = "Repeat"
+[[hook]]
+site = "skeleton.previous_palette"
+handler = "on_previous_palette"
+
+# the first person: every pixel, then by the frame's depth
+[[hook]]
+site = "motion_vectors.first_person"
+handler = "on_first_person"
+
+# the programs of a material's motion technique (before the 0.21 maps' grass, order 1)
+[[hook]]
+site = "material.begin_pass"
+handler = "on_material_pass"
+order = 0
+
+# such a pass tests the frame's depth for equality: the four copies of the
+# motion technique's compile
+[[hook]]
+site = "motion_effect.depth_function_a"
+handler = "on_depth_function_a"
+[[hook]]
+site = "motion_effect.depth_function_b"
+handler = "on_depth_function_b"
+[[hook]]
+site = "motion_effect.depth_function_c"
+handler = "on_depth_function_c"
+[[hook]]
+site = "motion_effect.depth_function_d"
+handler = "on_depth_function_d"

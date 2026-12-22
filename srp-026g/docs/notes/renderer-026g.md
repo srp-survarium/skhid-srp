@@ -1096,6 +1096,9 @@ For Vostok 0.11e, the skylight and probes supply the 2.5 scale for diffuse. The 
 above applies the R8 visibility exactly once. Specular uses `saturate(2.5 * visibility)^5`
 inside each probe. The game still owns the history and its upsample.
 
+On a map with baked occlusion patch 446 makes the targets this pass reads from the bake, in the occlusion
+stage ([baked-ao.md](baked-ao.md)); the pass itself is the game's.
+
 ### 5.6 SSAO and SSDO (`stage_ambient_occlusion::execute` 0x17D880)
 
 Runs when the stage is enabled, opt+ECh `r_ambient_occlusion_quality` != 0 and scene_view+284h.
@@ -1928,6 +1931,9 @@ first-person group. Slot 22 calls `stage_forward::execute_foreground` (0x1AB750)
 over the same list (0x1AB82C), this time drawing both first-person groups at
 0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
 and one after. A displacement at its screen position can separate them.
+With patch 447 both calls of the second group (the lenses: 0x1ABB0E the world's,
+0x1ABB27 the first person's) are made in slot 15, before its own draws
+(`LENSES_AFTER_WATER`); their return addresses are the same.
 
 `forward.reticle` at 0x1AB433 runs on the foreground branch only. The two
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
@@ -2070,19 +2076,6 @@ the resolve runs there. OBSERVED. 0.11b's and 0.11e's `olta_blend.ps` (`_0`, `_3
 bytecode in both) are the same resolve, the marker in a texture of its own (`t_olta.x`) for
 albedo.a: the donor of the v0.11 Radar drew its bricks this way too.
 
-**Every row** (pack `vostok-glass@3`, `shaders/sm_4_0/olta_blend.ps`, both programs, #4472): each
-row keeps its own layer and takes the other from that layer's rows around it. An odd row with
-albedo.a = a < 1 is the glass: its light times a, over the room of the even rows behind the glass
-among y-3..y+3 (a tent four rows wide, weights 1, 3, 3, 1; at `_3` each row the mean of three
-columns, as the game's blur). An even row whose row below kept the glass (the game's rule, so the
-same pixels) is the room (weights 1, 2, 1 over y-2, y, y+2), under the glass of the odd rows around
-it: the mean of the two nearest (premultiplied by their a), with the next two a Catmull-Rom kept
-between the two, or the row below alone at the glass's top. Only an opacity the stipple drops
-(0.025 to 0.975) marks glass: the game's "< 1" also took the sky's stale alpha (below) for glass and
-blurred the sky and the rows beside it. No two-row steps; the room as soft as the game's; the
-glass's relief at its own rows and between them. The stipple, the G-buffer and the lighting are
-unchanged.
-
 The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
 ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO
 off the pairs remain and no line shows. OBSERVED (captures).
@@ -2106,72 +2099,52 @@ glass_det_test, glass_tile, window, window_tiles, windows_broken, windows_factor
 `vehicle/military/ocelot/ocelot_glass`; patch 20 `ported/v021d/` glass, glass_tile, window,
 `props/light/lamp_lights_glass_light`; patch 22 `ported/v011e/` glass, glass_tile.
 
-**One tile in the forward pass** (#4297, `forward-glass@1`, for evaluation). Eight stock material
-slots on three models use `tiled/window/glass_tile`, counting lower LODs. Try `level/01/atp_top`,
-`level/02/greenhouse` and `level/03/antenna/antenna_base`. No ported materials change. The tile
-has no alpha test. Ordinary `glass`, `windows_broken` and `windows_factory` need a separate solution
-to retain their holes. The forward lighting programs do not apply that cutout.
+**The rows in every other pass.** A one-layer surface leaves the
+G-buffer's rows alternating between two surfaces: depth, normal, gloss and albedo are the glass's on
+odd rows and the room's on even rows. `olta_blend` (slot 19) resolves the colour only. Every pass
+that reads a pixel with its neighbours, or by its depth, takes the alternation: before the resolve
+the AO and SSDO (5.6), the sun's contact shadows and the reflections' depth march; after it, what
+reads `$user$position` for a pixel of the resolved colour: the temporal AA's reprojection (10.1;
+0.11e's twin `v011w/temporal_antialiasing.ps` moves each pixel by its own depth and weighs its
+history by the length of that move, so in a strafe the odd and even rows of the bricks take their
+history from different places at different weights), the temporal upscale's depth test, motion blur
+(10.2), depth of field, and slot 20's particles, tested against the glass on odd rows only.
+PROVEN (the programs); which of them the owner's lines on the 0.11 weathers' bricks were: not measured.
 
-The base is black, with the original window alpha (`forward_default`, blend 1, SRC_ALPHA /
-INV_SRC_ALPHA, depth test and no depth write at 0x1D9134). The lighting effect (`lighting_default`,
-blend 2, both static-mesh passes SRC_ALPHA / ONE at 0x1D9DD3 and 0x1DA6BD) uses the same window,
-the normal and window_spec, Fresnel 0.1 and gloss 0..0.85. It already multiplies diffuse light by
-the window alpha, once. Specular light is additive like the stock forward material. The base key
-is in `forward-effects@1` and the probe and four direct keys in `v021d-forward-fog@5`. The stage
-and texture changes also take this surface out of the deferred depth, shadow and AO paths.
-Check the back face, shadows, rain, edge flicker, low settings and scope depth in a game.
+**The glass layer** (#4569, pack `glass-layer@1`, exe patch 447: glass-layer.md) ends the rows:
+`gbuffer_pass` splits the see-through texels by a mode in place of the row, the stages run a second
+time over them, and `olta_blend`'s two programs are the composite of that layer over the kept frame.
+The rules other passes had for the rows go with them (Horizon AO's in `horizon-ao@18`, the motion
+blur's in `v011e-radar-fog@25`, SMAA's outline test's in `smaa@6`), and so do the trials before it:
+the resolve at every row (`vostok-glass@3`, #4472), the stock glass tile in the forward pass with up
+to four panes attenuated (`forward-glass`, #4297 and #4435, patch 433) and the 0.11 weathers' bricks
+drawn forward (`vostok-glass@4`, patch 445). "The bricks' programs" and patch 445 in the list below
+are those bricks'.
 
-**Overlap caveat.** Slot 15 draws the bases (0x1ABD88). Slot 16 then adds the lighting over
-those bases (`render_forward_lighting`, including 0x1930BA, 0x19311C and 0x1932E2). This exposes
-both panes but does not attenuate the rear pane's added light by the nearer pane. Offscreen D3D11
-with those blends and the live programs, two synthetic alpha grids, 81×65, no fog, sun or point
-light, got background × (1 − a) × (1 − b) within 0.000001 on WineD3D, software DXVK and
-RTX 3060 Ti DXVK. The actual 512² tile is nearly opaque. Overlapping two identical UVs, R11G11B10F,
-synthetic probes and sun, mean RGB was about 86% higher than if the front tile had also attenuated
-the rear lighting. A content-only conversion has this limit even with perfect sorting. Hold for
-an in-game look before considering use on any further material.
+**What a forward program may read** (found by a crash, 2026-12-22: the first version sent the volumes
+as 32 float4 and read three constants of other stages). PROVEN (code):
 
-**Up to four panes of that tile** (#4435, `forward-glass@2`, patch 433). The greenhouse can
-put several panes in one draw. Projecting its highest detail tile surface from 72 directions
-(24 azimuths and three pitches, orthographic, ignoring walls), 10.35% of the rays that hit
-a pane hit at least two, 5.14% hit at least three, and 2.32% hit four. Sorting by model
-would leave those overlaps.
-
-- At the return at 0x1AB581 from the world call at 0x1ABD88, keep the same visible list
-  for two more passes over just the tile. Reject foreground surfaces and models, the early
-  pass and missing effects. Run technique 0 of slot 15 again. At the final DrawIndexed
-  (0x1AB2FF), temporarily replace the colour target and blend state. Keep the current
-  depth test, geometry and culling. Restore the original views, state, factors and mask
-  before returning. The ordinary draw is unchanged.
-- The first pass finds the nearest and furthest pane at each pixel. A key combines positive
-  view Z (static mesh TEXCOORD4.z) with 10-bit opacity in its low mantissa bits. MIN blending
-  on (key, −key) in RG32F finds both ends in any order. The second pass reads the first
-  pair and takes only depths strictly between them. The clear is (65504, 65504).
-  In the first pass the cleared second target marks collection. In an ordinary draw
-  the unbound slot reads zero and the shader returns the base unaltered.
-- At world forward lighting (0x192D10) bind both pairs at t126 and t127 only for the
-  same renderer context and view. Multiply each additive RGB by the product of (1 − opacity)
-  for strictly nearer depths, counting a singleton pair once. Leave the light's alpha
-  alone. The common return at 0x193352 restores both slots. Discard unused results at
-  the UI boundary. Drop the resources on shutdown and replace them on a size or device
-  change. A failed allocation leaves the material-only result and retries on next use.
-- Cost when visible is two additional draws per tile surface, two clears and the extra
-  shader work. The two targets take 16 bytes per scene pixel (31.6 MiB at 1080p,
-  56.3 MiB at 1440p). They are allocated on first use and cached. The middle panes
-  beyond four are omitted from the attenuation. Coplanar or very close panes may share
-  a depth bin (at most about 0.0122% of depth). Opacity rounds to the nearest 1/1023.
-  The original base colour blending, other transparent materials and the deferred
-  depth, shadow and AO limitations of the trial remain.
-
-The two-tile R11G11B10F stress case above also has a direct reference. Draw the rear base,
-probe and sun, then the front base, probe and sun. On both software backends the original
-two-stage result averaged 85.07% high against that order, the two extra passes 0.0112% high.
-On the 3060 Ti four synthetic alpha layers gave the same pair textures across three orders
-and a worst absolute channel error of 0.028% of peak against a floating-point reference.
-In an offline 0.26g replay at 1920×1080, the submitted draws on 1,439 frames with this tile
-included three base draws, one probe and one direct light each (714 indices per draw,
-matching ATP top). That checks the real rendering path. Inspect the greenhouse in motion
-before expanding the trial.
+- A program's constant table holds 32 records (`shader_constant_table` 0x3BB800: an inline
+  buffer_vector of 300h bytes, 18h a record). `parse_constant_buffer` (0x3D79D0) pushes one for
+  every variable of every cbuffer with D3D_SVF_USED (0x3D7A68), an array or a matrix being one, and
+  the 33rd asserts "buffer overflow" (`push_back` 0x3D7FD0, the int3 at 0x3D802D). 0.26g's fullest
+  program has 30 (forward_lighting.ps); the bricks' probe program 16, their light program 19. The
+  table's cbuffer list (+310h) holds 32 (80h bytes of pointers): the bricks' programs have 4.
+- A record's type: scalars and vectors of 2 to 4, and row_major matrices of four columns and 2 to
+  4 rows (0x120, 0x130, 0x140: the low byte is the bytes a setter copies, 0x132AC9); a column_major
+  matrix or a struct is fatal (the jump table 0x3D7C3C).
+- A constant has a value only from its material (`apply_bindings` 0x3D7F40), from a registered
+  binding (host +0 its address; `register_constant_binding` 0x3BCCC0), or from `set_ps_constant`
+  (0x132A90) while its program is bound: the setter writes the bound program's buffer and nothing
+  else, so a constant a stage sets for its own programs (`smoothness_multiplier`,
+  `inscatter_parameters`) is never written in another's. A map likewise: `0x3D6960` sets a name in
+  the bound program's list only. So the bricks' programs read only the constants, maps and samplers
+  0.26g's programs of the same pass read (`forward_probe_lighting`, `forward_lighting`), and patch
+  445's.
+- The bindings' list holds 32 (resource manager +94680h, 280h bytes of 14h; 0x3BC033): the game
+  registers 20 (19 in renderer_context's constructor, one at 0x11C64F), patch `forward_scroll` one,
+  `srp_gloss_filter` one, patch 445 two. The hosts' list holds 512 (backend +2174h, 800h bytes;
+  0x3C82AC): 0.26g's 14745 programs use 237 names, patch 445 adds ten.
 
 ## 10. Post-process (`stage_postprocess::execute` 0x1B2270)
 
@@ -2256,10 +2229,11 @@ the view depth has the same ones.
 From version 2 a step under 0.1 is an edge from 0.02 where the geometry
 breaks between the two texels or beside them: a second difference of
 1 / view depth along the axis over 0.0005 of its value (zero across one
-flat face at any slant, large at an outline or a crease). Glass of one
-layer is drawn on alternate rows; there every other texel's depth
-agrees, and that is no outline. Texture away from the geometry keeps
-the old threshold. The edge pass reads the position target for this:
+flat face at any slant, large at an outline or a crease). Up to `smaa@4`
+a pair whose every other texel's depth agreed was no outline, for
+one-layer glass on alternate rows; `smaa@6` has no such rule (the glass
+layer, #4569: the depth is one real surface on every row). Texture away
+from the geometry keeps the old threshold. The edge pass reads the position target for this:
 seven loads on the pixels with a step from 0.02 to 0.1 on an axis.
 
 Of each staircase what is left (a fit of the measured edge to the drawn
@@ -2562,19 +2536,12 @@ every frame: OBSERVED (the capture rig's bursts log each frame's projection at t
 end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
 by eight places (below, "Accumulating resolve").
 
-**First person** (patch 215, `first_person_motion`). The gun and the hands keep their
-own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
-their written motion was a share of the view's: in turns, steps and the gun's sway TAA took half
-of their pixels from the world beside them (the optic half see-through, the motion blur smearing it
-the same way). OBSERVED (headless captures of an AK-12 with an ACOG TA01 and a DeltaPoint second
-sight, revision 74 content: see-through with TAA and no motion blur, whole with motion blur and no
-TAA; an SVD's own PSO-1, also static, drawn at the world's projection, whole). Why the static path's
-motion is wrong for them was not found: the previous transform's formula holds for a model fixed
-to the view. The patch gives a first-person surface's previous transform its world and view
-matrices of this frame (site `motion_vectors.previous`, 0x1B1A1D): a motion of 0 with the object
-flag, the gun's. A first-person thing that moves on the screen (the gun's bob in a strafe) then
-keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
-parts of the first person without the flag; 10.2 has that and its fix.
+**First person.** Its true motion since patch 450 ("The motion data" below): the rigid and the
+skinned vectors through the weapon's own projection. Patch 215 (`first_person_motion`, revision 75
+until 450) gave every first-person surface a motion of 0, because the stock vector of the held optics
+and parts, which are static models, came out wrong in turns, steps and sway. Its cause is the table
+row "a rigid model the game moved" below: a world position taken back to a part 7 cm from the eye in
+float32.
 
 **Default resolve replacement** (`temporal-aa@4`, `@3`'s picture at less cost; built by
 `shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
@@ -3160,6 +3127,14 @@ jitter phases with camera and mesh motion, a second sight, a mark at the
 viewport edge and an unlit control.
 #### Below native resolution (#4293)
 
+**Not offered since patch 450's build (2026-12-22).** `Scale::ALL` lists 100, 125 and 150 %; a saved
+85 or 67 reads as 100. The resolve below draws the window's picture from a frame that holds its
+layers (particles, glass, the distortion, water) with its surfaces, and tells what has no vector by
+colour gradients: it does not have complete inputs. A resolve of the surfaces alone has, but
+everything drawn after it then needs a depth at the window's size, which this frame lacks. The two
+scales return with the window-size depth pass ("Where the temporal resolves go from here", below),
+in the form given there. The rest of this section is the program as it was built.
+
 `srp_render_scale 85` or `67` selects `temporal-upscale@4`, at Apply or at the start.
 Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
 or 1286×724. Round to the nearest even dimension for the half-size targets.
@@ -3269,6 +3244,178 @@ far a frame and the specks are fewer. The dots are faint at 1 : 1; what is left 
 slow tip, where the blade is still beside the pixel it left (`private/renders/shader-review/grass-taa/`).
 OBSERVED.
 
+#### The motion data (patch 450, pack `motion-vectors@2`; #4532)
+
+The rule the temporal passes are being rebuilt on (the owner, 2026-12-22): a pass uses only what
+really exists, for every pixel it touches, and has no second behaviour for where something is
+missing. For motion that means a true vector for every opaque surface, and nothing in a temporal
+pass's input that cannot have one. This section is the first half, the data. The resolves are
+unchanged by it.
+
+**What was missing or wrong** (read in the exe and the recovered programs):
+
+| pixel | before | why |
+|---|---|---|
+| grass | nothing | not in either list of the pass; its wind is in the vertex program |
+| trees and bushes (statics with `wind_motion` 1 or 2, displacement sequences) | nothing | the same |
+| a rigid model the game moved, the held optics and parts | up to pixels wrong close to the eye, far from the map's origin | the pixel program took the pixel's WORLD position back to the model through the inverse world matrix: float32 cancellation, 0.5 px rms at 300 m from the origin and up to 8 px at 1000 m for a part 7 cm from the eye (a model of both paths; this is why patch 215 found the stock vector of the held optics wrong) |
+| any surface while the zoom changes | wrong by the change of the focal length | the previous position was projected with this frame's projection |
+| everything, at Postprocessing Minimal | nothing (#4581) | the pass was drawn inside the post-process, behind its `r_post_process_quality` test (0x1B2365) |
+| an alpha-tested surface of the no-material effect | cut by another texture's alpha | the motion technique's compile is inlined four times (0x1C02A2 `effect_gbuffer_nomaterial_materials`, 0x1D55AB, 0x1E12E4 `effect_gstage_default_materials`, 0x1E5737 `effect_gstage_terrain_materials`); the first binds no `t_base` and sets no `alpha_ref_parameter` for a pixel program that tests the alpha |
+
+**The target.** `$user$object_motion_vectors` (target 18, RGBA16F): xy the change of uv from the frame
+before (this frame's less that), z the pixel's class, w the surface point's view depth in the frame
+before. Cleared to 0: class 0 is a static visual of the map, which the pass does not draw; its motion
+is the camera's, from its depth.
+
+| z | class | drawn into the pass |
+|---:|---|---|
+| 0 | static visual of the map | no |
+| 1 | rigid model the game has moved from where it was added (a door, at rest too) | every frame |
+| 2 | skinned model | every frame |
+| 3 | first person (static parts and skinned) | every frame |
+| 4 | grass | every frame |
+| 5 | static the wind or a displacement sequence moves | every frame |
+
+**When.** Right after the G-buffer (`gbuffer.executed`, 0x177F20), by a call of the game's own
+`accumulate_motion_vectors` with the post-process stage, whenever something reads the target:
+`r_antialiasing_method` 2 or 4, or `r_motion_blur_quality` not 0. The post-process's own call is
+skipped for a frame the pass was drawn in (`motion_vectors.post_gate`), and the target's clear
+(`clear_surfaces` 0x1B1E70, at the frame's start) no longer waits for the Postprocessing level
+(`motion_vectors.clear_gate`'s `clear` exit). Every stage from slot 2 on can read it.
+
+**Which surfaces** (`motion_vectors.filter`, the predicate 0x1B1840 of the pass's two lists). From
+the G-buffer's list alone: skinned surfaces, the first person, statics whose vertex program sways
+(`wind_motion` 1 or 2; 3 for London 0.42's coloured statics) and models the game has moved. The moved
+models' list is left out: every surface of it that the frame shows is in the first, and what enters
+the scene is on it too, the map's visuals included. Grass is in neither list: `motion_vectors.world_models` draws it with
+`grass_world::render` (0x1606F0) as `stage_gbuffer::render_grass` does, stage 1, technique 7.
+
+**A surface the game's transforms move.** `motion_vectors.previous` replaces what `render_models`
+uploads as `prev_world_view_matrix_parameter`:
+- rigid: inverse(this frame's world-view) x (the frame before's world-view), made in f64 from the two
+  f32 matrices as they were drawn (the context's +5018h, and the game's own product at 0x1B1A15).
+  The pixel program applies it to its view-space position (`view_position`; `m_V` x the world position
+  for the vertex types that have none). No position goes through world space and back;
+- skinned: the frame before's world-view, as the game made it; the pixel program applies it to the
+  vertex program's `prev_position` (the previous bone palette), as before;
+- **the matrix of the frame before** is kept by the patch, not the game's map in the stage (+25374h, by
+  surface: the last frame the pass drew it, so 0 motion on the first frame of a move and a stale one
+  after moving out of view). `engine::world::update_model` (0x1184C0, `model.moved`) is the one place
+  the game moves a model of the scene, on the render thread; the matrix a model has at its first move
+  after a pass is the one that pass drew. `engine::world::add_model` (0x118430, `model.added`) starts a
+  model with no motion. A byte in the model's padding (+25Dh) keeps whether it was ever moved: the
+  class of a door at rest;
+- **the pose of the frame before**: `update_render_matrices` (0x15A590) copies a bone's current matrix
+  over its previous at each update, not each frame. A second update between two passes skips the copy
+  (`render.skeleton_bone`'s `kept` exit), and a skeleton not posed since the pass before uploads its
+  current palette as its previous (`skeleton.previous_palette`, 0x15A56B);
+- **the first person** takes the same two, in the projection the pass draws it with
+  (`foreground_begin`): its focal lengths of the frame before over this frame's, which the weapon's
+  angle changes every frame while aiming (0x13E0C2). It is drawn twice: whole, at the front of the
+  depth range, so each of its pixels is written, then by the game's own call at the frame's depth, so
+  that of two surfaces over one another the seen one's vector stays;
+- both: the x and y columns times the frame before's focal lengths over this frame's, so the
+  projection that follows (this frame's, jitter included, which cancels) gives the previous uv; and
+  the fourth column, which no position reads, is (0, 0, 0, class).
+
+**A surface its vertex program moves.** The pack gives those programs one more output,
+`prev_view_position`: the same sway evaluated with the frame before's `scene_time` and wind
+(`srp_motion_wind`), taken into the frame before's view (`srp_motion_view_x/y/z`, its rows, x and y
+scaled as above). The four constants are hosts the patch registers with the G-buffer stage's and
+sets between a pass's apply and its draw (`grass.patch_constants` 0x1CCCA4 for a grass patch,
+`motion_vectors.previous` for a surface; the statics' `wind_info_parameters` too, which the motion
+pass's draw does not set). A frame whose view's last frame is not the one before takes its own time
+and wind: no wind motion. London 0.42's programs have no source here; `motion_vectors_042.py`
+appends their own position instructions a second time, reading the frame before's wind, time and view
+from four constants of the material no vertex program reads, and proves by running both on random
+inputs that with this frame's values the new position is the program's own, bit for bit. A pixel
+program does read those constants, so the grass's G-buffer draw never sets them.
+
+The motion pass must draw such a surface where the G-buffer did, to the bit. Two things make it so:
+- it compiles with the G-buffer pass's own vertex program. The game's motion technique compiles
+  with a zeroed configuration (no wind, no displacement); `material.begin_pass` sets the two
+  switches from the material (`wind_motion`, `use_displacement`: configuration byte 7 bits 2..4 and
+  byte 0Dh bit 7, as 0x1DE52C..0x1DE638), so begin_pass names the same `vertex_base.vs` program
+  (grass has one program whatever the switches). The pack replaces those programs in place, so
+  every pass of the material, the G-buffer's too, runs the same bytecode; the builder refuses a
+  program that differs between a material's levels of detail. A separate copy of the program for
+  the motion pass alone was tried first: its depth differed from the G-buffer's in the last bit
+  wherever the sway was not 0, and less-or-equal cut the blades into pieces;
+- it tests the frame's depth for EQUAL (`motion_effect.depth_function_a..d`, the four copies' write
+  of the comparison), and its pixel program tests no alpha. A pixel passes exactly where this
+  surface is the frame's, which is where the G-buffer's own alpha test kept it.
+
+**What the pack holds** (`shaders/motion_vectors_pack.py`; sources `shaders/stock/sm_4_0` with
+`/D SRP_MOTION_DATA=1`): 22 `vertex_base.vs` programs in place (grass; statics with `wind_motion` 1
+or 2 or `use_displacement`), `vertex_base_v021d.vs` (the 0.21 maps' grass, over `v021d-renderer`),
+London 0.42's 4 (over `london-v042`; its instanced one is left), 34
+`motion_vectors_accumulation.ps` programs in place (every mesh vertex type) and 48 added (the
+statics' wind and displacement switches, which the game never compiled for this family).
+
+**Not covered:**
+- **a wind static the game also moves**: its vector has the sway and the camera, not the move. None
+  is known;
+- **a displacement sequence**: its programs are in the pack, but the filter knows only the material
+  record's `wind_motion`, so such a static at rest is class 0. Of the 2,341 stock materials and every
+  pack's, one has it (`material_instances/fx/level_5_anomaly/mud_shurface`), and no model of that name
+  was found;
+- **statics drawn instanced** (`r_instancing`, off in the presets): the pass draws surfaces one by
+  one.
+
+**Not known: 10.2's depth mismatch.** The pass's first-person depth came out behind the frame's on
+some triangles. Read again for this patch: the two draws have the same `foreground_begin` (0x13E010),
+world-view (0x149D10) and vertex program switches, so the code names no cause; the stock pass ran at
+the post-process, this one runs right after the G-buffer. Where it still happens, a first-person pixel
+keeps the vector of the last of its surfaces drawn there, not the seen one's. One capture of the pass's
+depth against the frame's with a weapon in hand settles it.
+
+**Costs.** Every visible grass patch is drawn once more a frame (vertex work and a depth-equal
+test, no texture), every visible wind static once more. The grass and wind vertex programs do the
+sway twice in every pass they draw (two `sincos` a vertex more). No target more. Not measured in a
+game.
+
+**Seen** (headless, map 100 `level_07/evening_3`, a still view of grass at half a metre and a turn,
+1280 x 720; a debug resolve drawing the target), with the build before this one, whose motion pass
+had its own copy of the grass's vertex program and tested less-or-equal: the pass wrote the blades,
+the ground cover and the far grass with class 4 and vines with class 5; a blade's vector grew from 0
+at its foot to its tip and changed sign with the sway (up to 6 px a frame at 3 to 5 frames a second);
+with the previous time set to this frame's every vector was 0; and the blades were cut into pieces
+wherever they swayed, which is what the same-program, depth-equal pass above is for. **This build
+(the programs in place, the equal test) has not been run**: the machine was the owner's when it was
+ready. Nor have the first person's vectors, the kept matrices and poses, or London 0.42's programs. Not
+seen in any build: players, the first person, a moved model (no capture has them), play.
+
+#### Where the temporal resolves go from here (#4532; designed, not built)
+
+- **The resolve moves** to the middle of the frame, in HDR, into slot 15 at 0x1ABD7D, after the last
+  opaque emission (the first person's drawn early). Its input then holds only pixels that are one
+  opaque surface with a depth in target 9 and a vector in target 18. Everything that is a second
+  thing in a pixel is drawn after it onto the resolved picture: water (slot 14), slot 13's forward
+  group, the god rays' apply, forward glass or the glass lane's second deferred pass (#4569),
+  forward decals, tracers, forward lighting, rain, particles, the distortion, the first person's
+  lenses and sight marks. No resolve then needs a rule for any of them.
+- **A second depth pass** (the owner's choice, 2026-12-22: "we take no shortcuts"): the opaque scene
+  once more, depth only, without the jitter, at the window's size, into its own depth and view-depth
+  targets, with the object pass drawn against it. Everything after the resolve tests and reads that
+  depth: one clean sample a pixel, steady. The frame's own depth is the jittered sample's, up to 0.44
+  px off the pixel's centre, and cannot serve a picture that is no longer jittered. Its target of the
+  frame before is the previous depth (#4578). Cost: the opaque draw calls a second time, depth only.
+- **One rule in the four resolves** (accumulating TAA; SMAA T2x and the 0.11 maps' two-sample
+  resolve, which are that program with the previous input as history and two jitter places; the
+  upscale): a history tap counts where the vector lands on a texel whose kept depth is the surface's
+  previous depth; a pixel whose 3x3 holds surfaces that moved apart by half a pixel starts again,
+  both vectors being real. The colour bound stays for what changes without moving (light, shadow, a
+  scrolling texture). Deleted: the rules that stood in for missing data (untracked, loose and held
+  meshes, the arm's-length camera test, the pose test for zero vectors, the mark stamps, "a layer
+  with no depth or motion", the depth code in the history's alpha).
+- **85 and 67 %**: with the second depth pass and the object pass at the window's size, every
+  output pixel has its exact depth, vector, class and previous depth. What is known: which surface
+  each output pixel is, where it was, and whether it was seen. What is spread: the frame's colour
+  samples, which are fewer than the pixels; a pixel with no sample of its own this frame takes the
+  nearest samples of its own surface (depth-matched), and is sharp again once the jitter has visited
+  it. Samples are never combined across surfaces. The owner, 2026-12-22: "fine as you say".
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
@@ -3294,8 +3441,8 @@ Quality 3's program does not take a tap whose depth is under 1 m and nearer than
 where the pixel is no object: the world beside the gun keeps the gun's colour out. PROVEN
 (bytecode).
 
-**First person.** A flagged pixel with no motion is left as it is: the gun, the hands, and since
-patch 215 the static parts and optics. One without the flag is moved with the camera at its own
+**First person.** A flagged pixel with no motion is left as it is: the gun, the hands, the static
+parts and optics. One without the flag is moved with the camera at its own
 depth, which for something 10 cm from the eye is most of the screen in a strafe. The pass that
 writes the flags (10.1) tests the frame's depth, less-or-equal, and writes none (the effect's
 states, 0x1D55C3..0x1D55E1), and its first-person draw did not pass everywhere: in a strafe whole
@@ -3308,12 +3455,12 @@ and an SVD with its PSO-1, the owner's settings: no anti-aliasing, motion blur 3
 own in the frame was not found (its place on the screen agrees: without the test the flags end
 at the scope's own edges).
 
-Patch 215 now draws the pass's first-person surfaces at the front of the depth range
+Patch 450 (patch 215 before it) draws the pass's first-person surfaces at the front of the depth range
 (`motion_vectors.first_person`, 0x1B1DFB, after `foreground_begin`: the viewport's greatest depth
 set to its least through `backend::set_viewports` 0x11C080; `foreground_end`'s code puts the
-viewport back, 0x1B1E3A). Nothing of the world is in front of the first person, and every
-first-person surface writes the same vector (none, with the flag), so each is written whole and
-their order does not matter. What is seen through a lens is not flagged (the forward stages draw
+viewport back, 0x1B1E3A), then once more at the frame's depth for their order (10.1). Nothing of the
+world is in front of the first person, so each is written whole. The blur follows its true vector: a
+gun carried with the view has none. What is seen through a lens is not flagged (the forward stages draw
 the glass): the picture in a scope is blurred as the world is; the housing is not, and the
 reticle stayed sharp in every capture.
 

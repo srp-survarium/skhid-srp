@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadu
 st_srp_attachments	Acessórios
 st_srp_back_armor	Armadura nas costas
 st_srp_backpedal_speed	Velocidade andando para trás
+st_srp_baked_ao_hint	As sombras nos cantos vêm do próprio mapa, nos mapas que as têm.\n+ Não mudam ao olhar em volta.\n- Usa memória de vídeo.
+st_srp_baked_ao_option	Oclusão pré-calculada
 st_srp_ban_reason_account_trading	Venda ou tentativa de venda de conta.
 st_srp_ban_reason_administration	Decisão da administração.
 st_srp_ban_reason_advertising	Publicidade.
@@ -4787,7 +4789,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneração de estamina
 st_srp_regeneration_to	Regeneração até %1$s em
 st_srp_render_scale	Escala de renderização 3D
-st_srp_render_scale_hint	Escala da cena 3D. A interface mantém o tamanho.\n+ 67% e 85% exigem TAA e desenham menos pixels.\n- Bordas finas podem piscar. Acima de 100% é mais suave e lento.
+st_srp_render_scale_hint	Escala da cena 3D. A interface mantém o tamanho.\n+ Acima de 100% é mais suave.\n- Acima de 100% é mais lento.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Como o jogo controla a placa de vídeo. Vale após reiniciar.\n+ Vulkan: mais fluido em alguns PCs\n- Vulkan usa mais memória e pode travar em algumas placas AMD

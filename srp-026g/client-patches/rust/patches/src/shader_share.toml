@@ -29,6 +29,7 @@ handler = "on_pixel_request"
 [[hook]]
 site = "shader_share.pixel_created"
 handler = "on_pixel_created"
+order = 1
 
 # res_xs_hw<ps_data>'s destructor, the geometry shaders' too
 [[hook]]

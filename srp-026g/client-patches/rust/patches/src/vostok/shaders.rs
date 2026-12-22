@@ -135,6 +135,26 @@ pub fn created(ctx: &Context<'_>, stage: Stage) -> Option<(Shader, Program)> {
     }
 }
 
+/// The pixel shader create_xs_hw_impl has just made (`shader_share.pixel_created`): `with` gets its family's name
+/// and its program's bytes (the DXBC the device was given).
+pub fn created_pixel_code<R>(ctx: &Context<'_>, with: impl FnOnce(&[u8], &[u8]) -> R) -> Option<R> {
+    // SAFETY: as `created`: the function's frame holds the node its binary came from, alive for the call with its
+    // file's bytes; the name is a shared string the binary holds.
+    unsafe {
+        let source = raw::site::shader_share_pixel_created::frame(ctx)?.source()?.source()?;
+        let code = match source.code() {
+            code if code.is_null() => source.other_code(),
+            code => code,
+        };
+        let bytes = read(source.code_bytes());
+        if code.is_null() || bytes == 0 {
+            return None;
+        }
+        let name = c_string(source.name()?.text(), NAME_LIMIT)?.to_bytes();
+        Some(with(name, core::slice::from_raw_parts(code, bytes as usize)))
+    }
+}
+
 /// The shader whose destructor starts (`shader_share.<stage>_destroyed`;
 /// the pixel stage's is the geometry shaders' too).
 pub fn destroyed(ctx: &Context<'_>, stage: Stage) -> Option<Shader> {
