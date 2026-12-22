@@ -93,7 +93,7 @@ def main():
             (out / 'files' / dest).write_bytes(data)
             twins.append(dest)
     pack = {
-        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '20', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '21', 'target_build': '0.26g',
         'description': "0.11e's atmosphere for exe patch v011w_render: its additive geometry fog in 0.26g's own "
                        "additive fog program (technique 4 of effect_atmospheric_scattering, which only the patch "
                        "draws), its scattering tables, sky, skylight, probes, SSAO, clouds, god rays, bloom, lens flares, post, aberration, temporal AA and motion blur as the twin families the patch compiles, "

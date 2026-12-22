@@ -2059,7 +2059,22 @@ So `_3` gives the two rows of a pair the same value: the glass and what is behin
 the vertical resolution, in two-row steps fixed to the screen. PROVEN (bytecode). In the owner's
 screenshot of the 0.21d Radar's glass (2026-11-09 15:21, 2560x1440) the glass has that structure
 (mean |v(y) - v(y+1)| 2.47 inside a pair against 6.44 across pairs, the wall beside it 3.6/3.5):
-the resolve runs there. OBSERVED.
+the resolve runs there. OBSERVED. 0.11b's and 0.11e's `olta_blend.ps` (`_0`, `_3`, the same
+bytecode in both) are the same resolve, the marker in a texture of its own (`t_olta.x`) for
+albedo.a: the donor of the v0.11 Radar drew its bricks this way too.
+
+**Every row** (pack `vostok-glass@3`, `shaders/sm_4_0/olta_blend.ps`, both programs, #4472): each
+row keeps its own layer and takes the other from that layer's rows around it. An odd row with
+albedo.a = a < 1 is the glass: its light times a, over the room of the even rows behind the glass
+among y-3..y+3 (a tent four rows wide, weights 1, 3, 3, 1; at `_3` each row the mean of three
+columns, as the game's blur). An even row whose row below kept the glass (the game's rule, so the
+same pixels) is the room (weights 1, 2, 1 over y-2, y, y+2), under the glass of the odd rows around
+it: the mean of the two nearest (premultiplied by their a), with the next two a Catmull-Rom kept
+between the two, or the row below alone at the glass's top. Only an opacity the stipple drops
+(0.025 to 0.975) marks glass: the game's "< 1" also took the sky's stale alpha (below) for glass and
+blurred the sky and the rows beside it. No two-row steps; the room as soft as the game's; the
+glass's relief at its own rows and between them. The stipple, the G-buffer and the lighting are
+unchanged.
 
 The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
 ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO
