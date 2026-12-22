@@ -9,7 +9,8 @@
 //! 4 the indices (`u32 count`, `u16` each).
 //!
 //! What is not in it: players, items, particles and grass (not render visuals), skinned models (they move with
-//! their bones), and the surfaces whose material is not drawn into the G-buffer (glass: light passes, and panes break).
+//! their bones), the surfaces whose material is not drawn into the G-buffer (blended glass: light passes, and panes
+//! break), and the see-through texels of one-layer-transparency materials (window glass in the G-buffer).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -108,11 +109,15 @@ impl Resources {
 enum Material {
     /// Drawn into the G-buffer whole.
     Solid,
-    /// Drawn into the G-buffer where its diffuse texture's alpha (map `map` of the scene's) is at least `reference`.
+    /// Drawn into the G-buffer where its diffuse texture's alpha (map `map` of the scene's) is at least `reference`
+    /// (the alpha test's), or see-through under it (one-layer transparency).
     Cutout { map: u32, reference: u8 },
     /// Not in the G-buffer (glass and the other blended materials).
     Clear,
 }
+
+/// The opacity from which a one-layer-transparency material's texel is a surface.
+const OLTA_OPAQUE: f32 = 0.975;
 
 /// The scene's alpha maps by their texture, and the textures that gave none.
 #[derive(Default)]
@@ -156,10 +161,16 @@ fn material_of(resources: &mut Resources, textures: &mut Textures, name: &str) -
         return Ok(Material::Clear);
     };
     let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
-    if value("use_alpha_test").and_then(ConfigValue::as_bool) != Some(true) {
+    let flag = |key: &str| value(key).and_then(ConfigValue::as_bool) == Some(true);
+    // One-layer transparency (`use_olta`: window glass in the G-buffer) lets light through wherever its texture
+    // is not opaque; its texels of [`OLTA_OPAQUE`] and above are surfaces (a frame, a bar), as the game draws them.
+    let reference = if flag("use_olta") {
+        OLTA_OPAQUE
+    } else if flag("use_alpha_test") {
+        value("alpha_ref").and_then(ConfigValue::as_f32).unwrap_or(0.5)
+    } else {
         return Ok(Material::Solid);
-    }
-    let reference = value("alpha_ref").and_then(ConfigValue::as_f32).unwrap_or(0.5);
+    };
     let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
     let texture = value("texture_diffuse").and_then(ConfigValue::as_str).unwrap_or("");
     Ok(match textures.map(resources, texture)? {

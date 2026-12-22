@@ -85,86 +85,74 @@ stores files of the same bytes once, so a map's weathers cost one grid.
 Projects differ by mode (other props, other spawn points and so another box): `level_07`'s 18 projects
 are 6 grids, `v011w_level_03`'s 15 projects 15.
 
-## 4. The game (patch 446, `baked_ao.rs`)
+## 4. The game (patch 446, `baked_ao.rs`): as built 2026-12-22
+
+The rule it is built to (the owner, 2026-12-22): on a map with baked data, no occlusion comes from the
+screen: "I would expect on to be only". A map has complete baked data or the feature is off for that
+map as a whole; nothing fades or falls back inside a map; nothing is guessed.
 
 - **Asked.** `project.insert` of a match's project (the lobby's scenes are no map) asks the resources
-  for the grid of `loaded_map`'s name as raw data (class 3, `vostok::resources::query_data`; the way
-  patch 161 reads its modules table). The callback, on the game's thread, copies the packed bytes into
-  memory of the multithreaded allocator (2.7 to 3 MB) and parses them (`ao_grid::Grid::parse` walks every
-  layer once, so unpacking cannot fail later).
-- **Made.** At the next `ambient.occlusion_applied` the render thread makes an R8 3D texture of the
-  grid's size (`ID3D11Device::CreateTexture3D`, a new `com` row; the engine makes its own 16³ colour
-  table the same way, 0x3BEBB0, and Direct3D 10.0 hardware holds 2048 a side) and sends 2 MiB of layers
-  a frame with `UpdateSubresource`, each unpacked into one layer's bytes: the process never holds the
-  grid whole. Then the file's bytes and the layer's are freed.
+  for `baked_ao/<loaded map's name>.aogrid` as raw data (class 3, `vostok::resources::query_data`). The
+  callback, on the game's thread, copies the packed bytes into memory of the multithreaded allocator
+  and parses them (`ao_grid::Map::parse` walks every layer once, so unpacking cannot fail later).
+- **Made.** At the next `ambient.occlusion_applied` the render thread makes an R8 3D texture of each
+  grid (`ID3D11Device::CreateTexture3D`, a `com` row) and sends 2 MiB of layers a frame with
+  `UpdateSubresource`, each unpacked into one layer's bytes. Then the file's bytes are freed.
 - **Read.** `ambient.occlusion_applied` (0x182579) is inside
   `stage_ambient_lighting::apply_ssao_and_height_based_ambient` (0x182530; `renderer-026g.md` 5.5),
-  after its pass is applied and before its fill over `accum_diffuse`: the one place every occlusion
-  level, the occlusion switched off and the 0.11 maps' own pass go through. The patch binds the
-  texture's view at the pixel shader's slot 40 and writes two constants, `baked_ao_scale` (1 / the
-  grid's size, and how far out along the normal it is read) and `baked_ao_offset` (-corner / size, and
-  what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene). The pack
-  `baked-ao` replaces the pass's two programs (`shaders/sm_4_0/apply_ssao_and_hba.ps`): the pixel's
-  place in the world from `$user$position` and `m_V2W`, one filtered read of the grid three quarters of a
-  cell out along the G-buffer's normal, faded out over the last 2 m inside the box. `apply_ssao.textures`
-  and `apply_ssao.textures_hba` bind the depth (which the game binds for technique 1 only) and the normal
-  at the effect's compile.
+  after its pass is applied and before its fill over `accum_diffuse`. The patch binds the grids' views
+  at the pixel shader's slots 40 and 41 and writes the pass's constants; the pack `baked-ao` replaces
+  the pass's two programs (`shaders/sm_4_0/apply_ssao_and_hba.ps`): the pixel's place in the world from
+  `$user$position` and `m_V2W`, a read of the near grid three quarters of a cell out along the
+  G-buffer's normal, passing into the far grid over the last 4 m before the near grid's faces.
+  `apply_ssao.textures` and `apply_ssao.textures_hba` bind the depth and the normal at the compile.
 - **The slot.** A program's textures are a list by slot with room for 64
-  (`res_texture_list::res_texture_list` 0x3D8880: 100h bytes inline, resized to the program's slots): a
-  program that names slot 125 stopped the game at the effect's compile (`buffer_vector<intrusive_ptr<
-  res_texture>>::resize`, buffer overflow; OBSERVED 2026-12-22). The game's handler sends only its
-  list's non-zero entries (`README.md`, "The pixel program's textures sent in runs of slots"), so slot
-  40, which the pass's list leaves empty, keeps the view the patch bound.
+  (`res_texture_list::res_texture_list` 0x3D8880): a program that names slot 125 stopped the game at
+  the effect's compile (OBSERVED). The game's handler sends only its list's non-zero entries, so a slot
+  the pass's list leaves empty keeps the view the patch bound.
 - **Out along the normal.** Read at the surface itself, the filter mixes in the cells behind it: the
-  closed inside of a locker made its door 24 % darker all over (the median of on / off at the Radar
-  Station's lockers, 0.76; 0.90 with the read moved out). OBSERVED.
-- **With the screen-space passes.** The pass returns the darker of the grid and the screen-space
-  occlusion, never their product: a corner both see is shaded once. While a grid shades the scene,
-  `ssao.parameters` (patch 240) sends every screen-space program half its radius (Horizon AO 0.31 m
-  instead of 0.625 m on `level_07`): what is nearer than a cell, and what moves. What that costs: things
-  thinner than a cell (trusses, cage bars, a barrel's foot) lose the part of their screen-space shade
-  that lay past the shorter reach, and the grid cannot hold them. On the Radar Station's three test
-  views the brightest hundredth of the pixels against the picture without a grid is 1.36 to 1.40 times
-  as bright, where two captures of the same picture differ by 1.19 to 1.22 (the frame's grain); in the
-  ratio pictures they are such things and the lines along creases. `srp_baked_ao wide` keeps the whole
-  radius, the grid as a floor under the screen-space shade (1.16 to 1.20, the grain's), for the owner to
-  compare. OBSERVED.
-- **Without a grid** (no file for the map, a file this build does not read, the switch off, another
-  scene drawn): the constants are zero and the program returns the screen-space value. OBSERVED: the
-  Radar Station's three views with the switch off against the same exe without the pack, mean luma
-  33.78 / 33.78, 40.15 / 40.14, 41.42 / 41.42, the pixels' differences the frame's own grain.
-- **What it does not touch.** The sun, the local lights and their shadows; the directional occlusion
-  they read (`ssdo_result`); the probes' specular, which reads the screen-space target inside
-  `environment_probe_lighting.ps`.
+  closed inside of a locker made its door 24 % darker (median of on / off 0.76; 0.90 with the read moved
+  out). OBSERVED.
+- **No screen-space occlusion.** `ssao.enabled` (0x17D8CD, the occlusion stage's test of the scene
+  view's switch): while a grid shades the scene the stage takes its own "occlusion off" way
+  (clear_surfaces, none of its programs drawn). The site is reached only with the Ambient occlusion
+  setting not Off, and only then does the ambient pass read the grids: Off means off (OBSERVED: mean
+  luma equal to no occlusion at all in four views).
+- **A map without grids**, or `srp_baked_ao off`: the constants are zero, the program returns the
+  screen-space value and the stage runs as it did, for the whole map.
 
-The console's `srp_baked_ao` says what the loaded map has (`baked ao: on; the map's grid is loaded, 777
-x 101 x 314 cells of 0.25 m, 23 MiB of video memory; shading this frame`); `srp_baked_ao off`,
-`srp_baked_ao on` and `srp_baked_ao wide` switch from the next frame. The log has a line when a grid's
-file comes, when its texture is whole, and when a map has none. A map with no grid costs one line of
-the game's own log a load ("cook of ... failed": the file asked for is not there).
+The console's `srp_baked_ao` says what the loaded map has; `off` and `on` switch; `strength <n>` sets
+the exponent of the grids' value (1: where today's occlusion shades over a tenth, the grid's factor is
+0.64 to 0.78 against today's 0.61 to 0.73 on the Radar Station; the least-squares exponent is 0.95).
 
-## 5. Costs
+Measured (headless, Wine, DXVK, an RTX 3060 Ti): the Radar Station's near grid 45.5 MiB (`nvidia-smi`
++48 MiB for the game), Vector's 23.6 MiB; a patch of wall at the screen's middle has the same factor
+with its surroundings in view and zoomed out of view (0.771 and 0.768; 0.902 and 0.904).
 
-| | `level_07` | `v011w_level_03/day_4` |
-|---|---|---|
-| file in `resources.db` | 2.8 MB | 3.0 MB |
-| video memory (R8) | 23.6 MiB | 45.5 MiB |
-| the process, while loading | the file's bytes and one layer (77 KiB) | 3.0 MB and 74 KiB |
-| the process, after | nothing | nothing |
-| a frame | two more reads a pixel (the normal, the grid) in a pass that already runs | the same |
+## 5. Known wrong in what is built (#4580), and the plan
 
-Measured headless (Wine, DXVK, an RTX 3060 Ti, 1280 x 720, the Radar Station): the game's video memory
-by `nvidia-smi` 1885 MiB with the grid against 1837 MiB without (+48); its resident memory 1530 MB
-against 1534 MB (no difference to the run's own ±25 MB). Not measured on Windows: whether the driver
-takes address space of the 32-bit process for the texture.
+What the build of 2026-12-22 does not do yet, in the order it is being done:
 
-## 6. Not done
+1. **The grid enters only in the apply pass**, so the occlusion's other readers get the cleared
+   "open": the probes' specular (`environment_probe_lighting.ps`), the lights' direction term at Ultra
+   (target 29). The bake becomes the occlusion stage's own output: a resolve in the stage writes
+   target 21 (visibility) and target 29 (the blocked direction, as Horizon AO encodes it: rgb
+   0.5 + 0.08 x strength x the blocked direction in the tangent plane, a 0.16 x strength x the occluded
+   share; `horizon_ao.ps`), and the apply pass goes back to the game's program.
+2. **The bake's second and third values**: the mean blocked direction (for target 29) and the sky's
+   visibility (unlimited reach, for the skylight and the probes' diffuse), in a grid of half the
+   resolution beside each openness grid.
+3. **Contact scale**: per texel on the static surfaces (a second UV set a model, an atlas rectangle a
+   placement, the bake at each texel with the surface's own normal). The grids stay for what has no
+   texels: moving things read them at their place. Chosen over a finer grid level, which at 8 to 10 cm
+   cannot hold a door jamb's strip as a line (75 to 96 MiB a map for a soft version).
+4. **Moving things** cast no shade yet. The stitch: the baked visibility B at every pixel, times a
+   search D over the depth image that counts only samples whose class (target 18, #4579) is a moving
+   one; the occluder sets are disjoint, so nothing is counted twice. D reads a moving thing's visible
+   surface only.
+5. Every project rebaked in the final format (33 grids of the two test maps exist in the first format,
+   baked with one-layer glass as a wall).
 
-- The probes' specular does not read the grid (32 programs).
-- BC4 would halve the video memory and let the Radar Station keep 0.25 m cells; four channels would hold
-  the open direction.
-- The Graphics option (the console command switches it for now).
-- A grid for every project: the bake is run by hand, and the pack `baked-ao-grids` holds what was baked
-  (`level_07`'s 18 projects, `v011w_level_03`'s `day_4` and `day_8`), from the test build's layers, not
-  yet from the release's.
-- The patch's Unicorn check (`check_baked_ao_026g.py`, which its command's vtable names).
+Not measured on Windows: whether the driver takes address space of the 32-bit process for the
+textures. The Graphics option row and the patch's Unicorn check (`check_baked_ao_026g.py`) are not
+written.

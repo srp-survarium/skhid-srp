@@ -99,17 +99,25 @@ struct State {
     switch: Switch,
     /// The exponent of the grid's value.
     strength: f32,
+    /// Whether this frame's occlusion stage got as far as its scene's switch: the Ambient occlusion setting is not
+    /// Off. Taken by the frame's ambient pass; with the setting Off no grid shades either.
+    wanted: bool,
     /// Whether the last frame's ambient pass read the grid: the screen-space programs' radius follows it.
     shaded: bool,
 }
 
-static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, switch: Switch::On, strength: STRENGTH, shaded: false });
+static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, switch: Switch::On, strength: STRENGTH, wanted: false, shaded: false });
 
-/// `ssao.enabled`, the occlusion stage's test of the scene view's switch (its `je` follows): while the frame before
-/// this one took its occlusion from a grid, the stage goes the way of a scene with the occlusion off, which
-/// clears its targets to "open" and draws none of its programs.
+/// `ssao.enabled`, the occlusion stage's test of the scene view's switch (its `je` follows), reached only with the
+/// Ambient occlusion setting not Off: the frame's ambient pass may read the grid. While the frame before this one
+/// took its occlusion from a grid, the stage goes the way of a scene with the occlusion off, which clears its
+/// targets to "open" and draws none of its programs.
 pub fn on_occlusion_enabled(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if STATE.with(ctx.thread(), |state| state.shaded) {
+    let shaded = STATE.with(ctx.thread(), |state| {
+        state.wanted = true;
+        state.shaded
+    });
+    if shaded {
         ctx.set_flag(Flag::Zf, true);
         Flow::Skip
     } else {
@@ -265,8 +273,9 @@ pub fn on_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
             },
             other => other,
         };
+        let wanted = core::mem::take(&mut state.wanted);
         let (shaded, lost) = match &state.grid {
-            Grid::Ready(map, texture) if state.switch != Switch::Off && drawn == Some(map.scene) => {
+            Grid::Ready(map, texture) if state.switch != Switch::Off && wanted && drawn == Some(map.scene) => {
                 let encode = if crate::v011w_render::uses_alpha_lighting(ctx, drawn) { V011_ENCODE } else { 1.0 };
                 if stage::shade(ctx, texture, encode, state.strength) { (true, None) } else { (false, Some(*map)) }
             }
