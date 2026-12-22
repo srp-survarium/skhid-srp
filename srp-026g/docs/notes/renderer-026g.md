@@ -3386,6 +3386,8 @@ statics' wind and displacement switches, which the game never compiled for this 
 - **London's grass and trees** (`wind_motion` 3, the pack `london-v042`'s 0.42 vertex programs): no
   source here, so no previous position. Their motion pass keeps the game's programs, its depth is
   not the frame's, and it writes nothing: class 0, the camera's motion;
+- **a wind static the game also moves**: its vector has the sway and the camera, not the move (its
+  previous position is made with this frame's transform);
 - **a displacement sequence at rest**: its programs are in the pack, but the pass's filter knows
   only the material record's `wind_motion` byte, so such a surface is drawn only when the scene
   moved it;

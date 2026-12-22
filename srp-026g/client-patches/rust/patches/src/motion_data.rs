@@ -194,15 +194,15 @@ enum Pass {
 impl Pass {
     /// A frame's pass begins: its constants, from the frame before's where
     /// that was this view's last frame, else from its own (no wind motion,
-    /// no zoom; the camera's part is the stage's own previous view).
+    /// no zoom, no camera motion: such a frame has no frame before).
     fn begin(&mut self, now: &PassFrame) -> Drawing {
         let own = Kept { frame: now.frame, focal: now.focal, time: now.time, wind: now.wind };
-        let before = match self {
-            Pass::Drawn { kept, .. } if kept.frame.followed_by(now.frame) => *kept,
-            _ => own,
+        // the stage's previous view is the frame before's only where that frame was drawn
+        let (before, v) = match self {
+            Pass::Drawn { kept, .. } if kept.frame.followed_by(now.frame) => (*kept, &now.previous_view),
+            _ => (own, &now.view),
         };
         let scale = [before.focal[0] / now.focal[0], before.focal[1] / now.focal[1]];
-        let v = &now.previous_view;
         let row = |c: usize, k: f32| [v[c] * k, v[4 + c] * k, v[8 + c] * k, v[12 + c] * k];
         let drawing = Drawing {
             frame: now.frame,
