@@ -55,6 +55,7 @@ pub(super) mod raid;
 pub(super) mod resupply;
 pub(super) mod retreat;
 pub(super) mod roam;
+mod search_area;
 mod sneak;
 mod station;
 mod trade;
