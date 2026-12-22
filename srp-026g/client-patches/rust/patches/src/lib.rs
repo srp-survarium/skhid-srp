@@ -280,6 +280,8 @@ pub mod head_clearance;
 pub mod aim_pose;
 // patch 174: the engine's log without the lines that tell nothing
 pub mod quiet_log;
+// patch 493: the item cook's second replace of one key says what made it
+pub mod modifier_clash;
 
 pub mod replay_file;
 pub mod free_for_all;

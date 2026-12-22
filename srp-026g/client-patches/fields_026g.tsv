@@ -493,6 +493,20 @@ vostok::mutable_buffer	size	0xC	u32	the bytes used, from begin
 survarium::dynamic_info_frame	unpacked	-0x24	obj<vostok::mutable_buffer>	process_dynamic_match_info's buffer of an unpacked world (by EBP; on the 0xF000 stack bytes it takes at 0x27C05E (0x8000 in the original exe; patch 98), its allocator null, 0x27C06D..0x27C084; sized by resize at 0x27C0A8)
 survarium::translate_query_frame	upgrades	0x40	ptr<survarium::upgrade_records>	item_config_cook::translate_query's [ebp+40h]: the item's upgrades' buffer_vector (0x2F2060 copies the query's +10h there), read at 0x2F1799 (the records' count) and 0x2F18D0 (each record) only
 survarium::translate_query_frame	dictionary	0x44	ptr<survarium::items_dictionary>	[ebp+44h]: the items dictionary each record's dict id is looked up in (0x2F18E0, item_by_id 0x1F0090; a null entry is read at 0x2F18ED)
+survarium::translate_query_frame	dict	0x38	u32	[ebp+38h]: the cooked item's dict id (0x2F2060 copies the query's +8h there; item_by_id at 0x2F177D)
+survarium::translate_query_frame	own	0x3C	ptr<survarium::item_modifiers>	[ebp+3Ch]: the item's own modification records (0x2F2060 copies the query's +0Ch there), read at 0x2F1791 (their count) and 0x2F1855 (each: state 0 table A, else B)
+survarium::translate_query_frame	applied_begin	0x8	ptr<survarium::applied_modification>	[ebp+8h]: the modifications the cook applies, in its order: the item entry's default_modifications (0x2F17F0), its own records (0x2F1855), its upgrade records (0x2F18D0), one each (0x2F2100 pushes them); the room alloca'd at 0x2F17CC
+survarium::translate_query_frame	applied_end	0xC	ptr<survarium::applied_modification>	[ebp+0Ch]: past the last applied modification
+survarium::translate_query_frame	applying	0x6C	ptr<survarium::applied_modification>	[ebp+6Ch] in the modifiers' loop (0x2F1A26..0x2F1D95, stepped at 0x2F1D95): the modification whose modifiers are applied
+survarium::applied_modification	modification	0x0	ptr<survarium::modification_entry>	the modification: table A (dictionary +140h), B (+148h) or C (+150h); 0 for an id in none (0x2F1828, 0x2F1892, 0x2F1936)
+survarium::applied_modification	value_low	0x8	u32	an upgrade record's value, low half (0x2F1938; 0 for the others)
+survarium::applied_modification	value_high	0xC	u32	its high half (0x2F193B)
+survarium::applied_modification	size	0x10	size	10h bytes (0x2F19A2, 0x2F1D95)
+survarium::modification_entry	config	0x4	ptr<vostok::engine_cfg>	its config table, whose `modifiers` translate_query applies (0x2F1A35)
+survarium::item_entry	defaults_begin	0x234	ptr<survarium::default_modification>	its config's default_modifications, a buffer_vector of ids (items_dictionary_cook pushes them, 0x2C97F2; translate_query counts them, 0x2F1782)
+survarium::item_entry	defaults_end	0x238	ptr<survarium::default_modification>	past the last default modification
+survarium::default_modification	id	0x0	u32	a default modification's id, looked up in table A (0x2F17F0)
+survarium::default_modification	size	0x4	size	4 bytes
 survarium::items_dictionary	entries	0x130	ptr<survarium::item_entry>	the entries, 3A0h bytes each (item_by_id 0x1F0090; +0 the u16 dict id, 0x1F00D4)
 survarium::upgrade_records	begin	0x0	ptr<survarium::upgrade_record>	an item's upgrade records: a buffer_vector {begin, end, capacity end} (the item record's +60h, its three records inline after it; the reader 0x1F13D0 sizes it at 0x1F147F)
 survarium::upgrade_records	end	0x4	ptr<survarium::upgrade_record>	past the last record (count = (end - begin) / 18h, translate_query 0x2F1799)

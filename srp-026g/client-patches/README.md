@@ -353,6 +353,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/console_paste.rs`, `src/console_paste.toml`, `src/vostok/text_edit.rs`, `src/vostok/clipboard.rs`, `check_console_paste_026g.py` | Patch 157: Ctrl+V (and Shift+Insert) pastes the clipboard's first line at the caret of the console's line (`../docs/notes/console-paste.md`): a lohook at the engine's stub `ui_text_edit::paste_from_clipboard` (0x3482C0); printable ASCII only, cut to the line's max length; its check makes a text edit with the game's own code and takes every key through its bindings in both exes (needs Unicorn) |
 | `rust/patches/src/head_clearance.rs`, `src/head_clearance.toml`, `src/vostok/camera.rs` (`given_eye`), `check_head_clearance_026g.py` | Patch 158: the first-person eye stays out of the level's surfaces (`../docs/notes/head-clearance.md`): a lohook at update_camera's eye (`camera.eye`, 0x1F3643, after the ragdoll's), for a living player's own eye in modes 0 and 4: one ray from 0.4 m under the eye over the body's axis to 0.12 m past the eye against the level's shot collision; a hit puts the view's eye 0.12 m short of it at once, eased back at 6/s; the view alone, nothing a match computes; its check runs update_camera in both exes (needs Unicorn) |
 | `rust/patches/src/aim_pose.rs`, `src/aim_pose.toml`, `src/vostok/aim.rs`, `check_aim_pose_026g.py` | Patch 172: the aimed view is aligned to the gun's idle pose, as 0.45a6's (`../docs/notes/aim-pose.md`): a lohook in process_hands_ik before its calculate_aim_alignment (`hands_ik.aim_alignment`, 0x295AA5) moves the weapon's aim locator from its bone into the model at the idle pose, the first aimed frame the idle clip alone poses the gun; a fire clip's kick of that bone is then seen in sights and scopes; drawing only, nothing a match computes |
+| `rust/patches/src/modifier_clash.rs`, `src/modifier_clash.toml`, `src/vostok/item_cook.rs`, `check_modifier_clash_026g.py` | Patch 493: the item cook's "applying several modifiers to the same key" says, before the engine's lines, the item, the key and every modification the query carried, where each came from, the one kept and the one dropped (README, "The item cook's second replace explains itself") |
 | `rust/patches/src/quiet_log.rs`, `src/quiet_log.toml`, `src/vostok/game_log.rs` | Patch 174: the engine's log (and the console, which shows it) without the engine's lines that tell nothing: a lohook at logging::log_message's start returns at once for seven known formats (README, "The engine's log without the lines that tell nothing") |
 | `audio_device_026g.c`, `audio_device_026g.h`, `audio_device_engine_026g.c`, `test_audio_device_026g.c` | Patch 100: the sound follows the audio output device (XAudio2's engine and voices proxied, made again on the default device after a lost device or a new default); the test runs the core on i686 under the sanitizers against a made-up XAudio2 that keeps its rules (no Unicorn) |
 | `rust/patches/src/sound_voices.rs`, `src/sound_voices.toml`, `src/vostok/voices.rs`, `check_sound_voices_026g.py` | Patch 96: shots no longer go silent under heavy fire (`../docs/notes/sound_voices.md`): the game world's sound scene has 1024 sound instances and propagators (`SOUND_POOLS`, game_world::load 0x1F8DB6/0x1F8DBD), and a sound refused a voice takes the voice of the quietest one playing when that one is less than half as loud (a lohook after create_sound_voice, 0x5CAB0), and the source voice walk is bounded to one pass (`sound_voices_026g.asm`, 0x5E5E7, 0x631D9, 0x59F8E); the check runs the voice loop from that site on made-up scenes with a model of the world's voice pool, and the self-test's `test_sound_pools` (needs Unicorn) |
@@ -5084,6 +5085,48 @@ tests pipe::send's error code the wrong way round (0x37411D `cmp esi,ebp` / `jnz
 and wrote the line for code 0, nothing for a failure. `UPLOAD_LIMIT_LOG` (0x37411F, `jnz` -> `jz`): the
 line for a failed send, with its code. The value is user.cfg's `change_seeding_upload_rate`. Not run in
 a game.
+
+## The item cook's second replace explains itself (patch 493, unreleased)
+
+item_config_cook::translate_query (0x2F1750) applies an item's modifications in one order: its
+`default_modifications` (table A), its own records (rolls and parts: A, a defect B) and its upgrade
+records (each upgrade item's `parameters/modification`, table C). A second modifier that replaces a
+key set before is the assertion "applying several modifiers to the same key: [model]" (line 159,
+ten times a run, 0xAE0DD8); without a debugger the cook goes on to the next modifier: the first value
+stays, the second is dropped. The line names only the key's last step. In the owner's live games it
+came once, 12-13, four times (`../docs/notes/log-errors.md`): revision 96 put a scope's retired variant
+into a window weapon's record beside its own camouflage, both replacing `object/model`; that lookup went
+in revision 100 (`../docs/notes/client_patch.md` 3.159).
+
+The Rust patch `modifier_clash`, a lohook at the assertion's start (`item_cook.second_replace`,
+0x2F1C25, `cmp dword [ebx+8],0` / `mov byte [ebp+6Bh],0`; reached only while the engine writes the
+assertion, so ten a run as it), writes to the game's log (info, as `where`) and to srp_patches.log,
+before the engine's lines:
+
+```text
+srp: item cook: a second replace of object/model on 3 ak_74m: the first stays, the second is dropped; its 4 modifications, in the cook's order:
+srp:  1. default 1103: modification 1103
+srp:  2. upgrade 603 decals_1_1 (item 810, slot 0): modification 990603
+srp:  3. upgrade 3269 camo_own_ak_74m_victoryday2020 (item 812, slot 2): modification 993269, sets object/model: stays
+srp:  4. upgrade 2006 fit_ak_74m_pso_1 (item 813, slot 3): modification 992006, sets object/model: dropped
+```
+
+Read once (`vostok::item_cook::Clash`): the key's path (the modifier in ESI), the item (the frame's
+[ebp+38h], its dictionary entry's name), the cook's list of modifications ([ebp+8h..0Ch], the one
+applied [ebp+6Ch]) placed by the counts of its three sources (the entry's +234h..+238h, the query's
+own records [ebp+3Ch], the upgrade records [ebp+40h], patch 68's room when the kit was expanded); a
+list the counts do not add up to is told "not placed". The cook's map of keys keeps no origin, so the
+modification that set the key first is the first one with a modifier of the same path (a path is
+read from the config's root: one path, one node). Nothing the cook does changes.
+
+**Checked:** `check_modifier_clash_026g.py` (`tools/check native-modifier-clash`, Unicorn, on
+check_weapon_kit's harness): translate_query from 0x2F1771 through the game's own modifiers' loop on
+made-up configs (a default, an own record, a decal, an own camouflage and a scope variant both
+replacing object/model): the original reaches the assertion's span with nothing logged, the build
+writes the lines above's shape to the game's log and srp_patches.log, its registers the original's
+and what the cook reads next of its frame the same; one modification replacing the key twice: it
+stays; no clash, and the count of ten spent: no line. `cargo clippy -p patches` clean; not run in a
+game.
 
 ## Shots stay audible under heavy fire (patch 96, unreleased)
 
