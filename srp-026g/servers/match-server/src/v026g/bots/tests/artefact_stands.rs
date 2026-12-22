@@ -10,7 +10,8 @@ use survarium::v026g::maps::{self, GameMode, SOLO_TEAM};
 use super::super::plays::grab;
 use super::*;
 
-/// A place counts as reached by a walk from a spawn point when the regions lead there; by how many of a map's points, at least.
+/// A place is reached from a spawn point when a way leads there past the zones that are on all match; from this share of a map's points at
+/// least.
 const POINTS_SHARE: f32 = 0.9;
 
 #[test]
@@ -46,7 +47,7 @@ fn every_artefacts_place_has_a_stand_bots_walk_to() {
             // The most points one stand is walked to from.
             let reached = |stand: &grab::Stand| {
                 let floor = grid.locate(stand.feet, 0.1).expect("a floor's own place");
-                points.iter().filter(|&&from| tactics.walk_estimate(from, floor).is_some()).count()
+                points.iter().filter(|&&from| tactics.reach(from, None, false).way(floor) == tactics::WayTo::Plain).count()
             };
             let most = stands.iter().map(reached).max().unwrap_or(0);
             let (project, stands, of) = (map.project, stands.len(), points.len());
