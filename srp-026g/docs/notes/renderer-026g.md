@@ -1255,6 +1255,33 @@ The count target holds the share of the search the output saw; the
 resolve keeps an earlier frame's shade where the current frame sees less
 of the search (#4521, `srp-026g/shaders/README.md`).
 
+**A pass's constants (#4528).** `backend::set_ps_constant` (0x132A90, EAX the host, EDI
+the backend) writes only while the host is in the bound program (the host's stamp +28h
+against the backend's +2A3Ch), into the program's constant buffer at the host's own
+offset (`shader_constant_buffer::set_memory` 0x11B5A0: buffer +58h the bytes, +5Ch their
+size). The buffers are shared: `resource_manager::create_constant_buffer` (0x3BFEC0)
+returns the one it has for the same name, buffer type, size and stage argument of the
+table's parse (`constant_buffer_predicate` 0x3BB9D0: +50h, +54h, +5Ch and the name, from
+0x3D7D64..0x3D7D80; the members are not compared), made zeroed (0x3DDFAC). So every pixel shader's `$Globals` of one size is one
+block of bytes, and a constant a pass declares and its stage does not set while that
+pass is bound reads what another program left at that offset. The filter passes are sent
+`s_eye_ray_corner` (the renderer context's +53A8h: the view's far top-left corner,
+(-tan x, tan y, 1) x the far plane, 0x14AA50) and `prev_view` (0x17DB5C..0x17DB77 for
+the mask, 0x17DBEC..0x17DC07 for the filter); `ao_parameters` is set for the search
+alone (0x17DA91). `horizon_temporal.ps` declared `ao_parameters` at offset 0 of an
+80-byte `$Globals`, where `temporal_mask.ps`, drawn just before it, has
+`s_eye_ray_corner`: its radius was 0.5 x tan(fov y / 2) x the far plane's distance, the
+search's share inside the view under 1 on every pixel, and the history branch taken
+over the whole view at High and Ultra with temporal filtering. There an earlier frame's
+value came in at half weight wherever it was lighter and its stored share (8 bits, rt 25)
+above the frame's, and on one-layer glass over a
+floor the other layer's rows passed the history's depth test (2 cm + 1 %) nearer than
+z = 0.02 / (e / h - 0.01) and failed it beyond (a sheet e = 17.8 mm over the tiles of
+level_07's hall, the eye h = 1.40 m over them: 7.3 m; the sheets 33 mm over the lower
+floor: 1.5 m). `horizon-ao@17` takes the constant out of the program: the reach is
+0.625 m there, half the ao_radius of most native maps. PROVEN (code, the blobs'
+reflection); the line the owner saw on that glass is not confirmed to be this one.
+
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
 the shading normal. Of 32 directions to other points in rt 1, each with a dot product of at
