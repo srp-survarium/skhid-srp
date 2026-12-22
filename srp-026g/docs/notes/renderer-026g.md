@@ -2185,6 +2185,8 @@ history from different places at different weights), the temporal upscale's dept
 (10.2), depth of field, and slot 20's particles, tested against the glass on odd rows only. Each was
 met by a pass of its own (#4486, #4501, @3's resolve, v011e-radar-fog@21's motion blur); the rows
 stay. PROVEN (the programs); which of them the owner's lines were: not measured.
+The glass layer (#4569, glass-layer.md) ends the rows, and those rules go with them: Horizon AO's in
+`horizon-ao@18`.
 
 The weathers' bricks (`ported/v011w/level/03/antenna/antenna_base`, both window LODs, 655 and 275
 triangles) therefore take a material of their own, `ported/v011w/tiled/window/glass_tile`: the

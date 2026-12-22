@@ -730,7 +730,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@8` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@18` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -1131,39 +1131,12 @@ matched the game's output in all 658 samples. This isolates the decision
 in one frame. It cannot measure the differences that accumulate between
 playthroughs. Seek footage with fast, saturated effects before adopting
 these two corrections.
-For glass over a floor (#4473): one-layer glass is written on odd rows
-only, and the half-size pass reads odd rows only. The rows next to a
-glass receiver show what is behind it, so a difference to either gives
-a false slope. Down a screen column 1/z of a plane is a straight line at
-any distance, pitch, field of view and render scale, and a sheet e above
-a floor seen from a height h is off the floor's line by e/h of its 1/z,
-whatever the distance. The receiver is on another layer than its
-adjacent rows when it is off their line by more than 0.002 % of its
-1/z, and either the rows two away continue its own line, or each of
-them is on the receiver's layer or on the adjacent rows' line (all
-within a quarter of that offset). Such a receiver takes its stored
-normal, as an isolated rail does. A plane is on the line. A crease or a
-smooth curve leaves the rows two away off both lines, and so does an
-ordinary silhouette. The horizontal difference, horizon taps, spatial
-filter and material are unchanged.
-
-`horizon-ao@4` took the rows two away only at a depth extremum and
-within one percent of the depth. Two rows of a floor differ by about
-2z/(hF) of z, F the focal length in pixels, so that held only to about
-0.005hF (8 m at 1440p, 5.5 m with TAA at render scale 67). The receiver
-stays an extremum to about eF (20 m and 13 m), and in between the glass
-was black.
-
-To reproduce, use a 192×128 target and projection scales 2260/192 and
-2260/128. Set the encoded normal to (0.5, 0.5) and AO strength and radius
-to 1. For zero-based integer row `y`, fill R32F depth with
-
-```
-down = 0.248 + sqrt(1 - 0.248^2) * (y + 0.5 - 64) / 1130
-z = (1.396 - (y % 2) * 0.0174) / down
-```
-
-This models a sheet 17.4 mm above the floor, seen at a shallow angle.
+One-layer glass (#4473): `horizon-ao@4` to `@8` gave a receiver off the
+line of its adjacent rows its stored normal, for the stipple's glass on
+odd rows over what is behind it. `horizon-ao@18` has no such test: with
+the glass layer (#4569, docs/notes/glass-layer.md) each row holds one
+real surface, in the opaque frame and in the layer run, and glass takes
+its normal from the depth as any surface does.
 
 `wet_gloss_pack.py <stock resources.db> <v021d-renderer pack folder> <out>`
 produces `wet-gloss@1`: the two wet-pass programs (`wet_surface.ps` and
@@ -1175,16 +1148,6 @@ of them inside the branch; the wet roughness goes to a temporary and the
 branch's other arm writes it as it was. A pack that replaces
 `wet_surface.ps` (a draft does) needs this one rebuilt over its program.
 `tools/check wet-gloss` rebuilds both.
-The middle 96×64 resolved visibility should be white, and directional
-alpha zero. Repeat with 0.03 to 0.9 in place of 0.248 (the floor from
-46 m to under the feet), with gaps of 6 and 2 mm, and with 757 in place
-of 1130 and two thirds of both scales (TAA at render scale 67): white
-each time. Repeat with no gap as the solid floor control. In the 0.26g
-client try `level_07/rain_ah` from (60.843, 22.184, −15.874), yaw
-305.4°, pitch −15.9°, with TAA at render scale 67: the debris on the
-floor just beyond the partition's lower frame, 7 m away. Step 2 m
-closer and 3 m back, and compare at native size, where the band starts
-farther away. Compare with the intact door panes.
 
 The first person (#4508): the gun and the hands are drawn at their own
 projection into the front of the depth range (`foreground_begin`

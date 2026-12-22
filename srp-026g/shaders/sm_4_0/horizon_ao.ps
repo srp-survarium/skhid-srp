@@ -47,38 +47,6 @@ float4 tangent(float3 p, float3 a, float3 b)
     return float4(side, isolated ? 1 : 0);
 }
 
-float inverseDepth(float2 pixel)
-{
-    float z = t_position.Load(int3(pixel, 0)).x;
-    return z > 0 ? 1 / z : 0;
-}
-
-// One-layer glass is written on odd rows only, the rows this pass
-// reads: the rows next to such a receiver show what is behind it.
-// Down a column 1/z of a plane is a straight line at any distance,
-// pitch and render size, and a sheet e above a floor seen from h is
-// off the floor's line by e/h of its 1/z. The receiver is on another
-// layer than its adjacent rows when it is off their line, and the
-// rows two away continue its own line, or each of them is on its
-// layer or on the adjacent rows' line.
-bool layered(float2 at, float2 size)
-{
-    // At the top and bottom of the view ask the row two in, its layer.
-    at.y += at.y < 2 ? 2 : at.y > size.y - 3 ? -2 : 0;
-    float3 w = float3(inverseDepth(at - float2(0, 1)), inverseDepth(at), inverseDepth(at + float2(0, 1)));
-    float gap = w.y - 0.5 * (w.x + w.z);
-    bool found = false;
-    [branch] if (all(w > 0) && abs(gap) > w.y * 2e-5)
-    {
-        float2 far = float2(inverseDepth(at - float2(0, 2)), inverseDepth(at + float2(0, 2)));
-        float2 off = far - (1.5 * w.xz - 0.5 * w.zx);
-        float within = 0.25 * abs(gap);
-        bool own = abs(far.x + far.y - 2 * w.y) < within;
-        found = all(far > 0) && (own || all(min(abs(off), abs(off - gap)) < within));
-    }
-    return found;
-}
-
 float3 face(float3 p, float2 at, float2 size, float2 invProjection)
 {
     float4 x = tangent(p, viewPoint(at - float2(1, 0), size, invProjection),
@@ -87,7 +55,7 @@ float3 face(float3 p, float2 at, float2 size, float2 invProjection)
                           viewPoint(at + float2(0, 1), size, invProjection));
     float3 shape = cross(x.xyz, y.xyz);
     // A rail only one pixel wide may have no neighbour on its own plane.
-    if (x.w + y.w > 0 || layered(at, size) || dot(shape, shape) < 1e-20)
+    if (x.w + y.w > 0 || dot(shape, shape) < 1e-20)
     {
         float2 e = t_normal.Load(int3(at, 0)).xy * 4 - 2;
         float f = dot(e, e);
