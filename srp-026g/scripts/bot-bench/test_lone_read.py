@@ -310,7 +310,7 @@ class Rooms(LoneReadTest):
 
     def test_the_dial_is_read_from_its_own_looks(self) -> None:
         for seed in range(1, 11):
-            dial = {"band": [1.3, 2.0], "kd_in_band_at_s": {1: 400.0, 2: None}.get(seed, 200.0), "outside_bracket_polls": 0}
+            dial = {"band": [0.5, 0.77], "kd_in_band_at_s": {1: 400.0, 2: None}.get(seed, 200.0), "outside_bracket_polls": 0}
             self.folder.rooms(f"ffa10end-m3-s{seed}", b={"dial": dial})
         verdict = self.folder.read()
         self.assertEqual(self.value(verdict, "the dial in its band"), 0.8)
@@ -332,6 +332,20 @@ class Versions(LoneReadTest):
         verdict = self.folder.read()
         self.assertEqual(self.status(verdict, "stranded lives"), "FAIL")
         self.assertNotIn("the artefact lies", [result.gate.name for result in verdict.results])
+
+    def test_a_twists_pace_decides_nothing(self) -> None:
+        for version, pace, word in (("cowboy", "SIGN", "PASS"), ("catch", "FAIL", "FAIL")):
+            with self.subTest(version):
+                self.folder.files[0].clear(), self.folder.files[1].clear()
+                for seed in range(1, 5):
+                    self.folder.rooms(f"{version}10-m3-s{seed}", b={"kills": 60})
+                verdict = self.folder.read()
+                self.assertEqual(self.status(verdict, "room against room, pace"), pace)
+                self.assertAlmostEqual(self.value(verdict, "room against room, pace"), 1.5)
+                self.assertEqual(verdict.word, word)
+                out = io.StringIO()
+                lone_read.print_verdict(verdict, out)
+                self.assertRegex(out.getvalue(), rf"room against room, pace +1\.50  0\.90 to 1\.10 +{pace} ")
 
     def test_a_build_that_plays_another_version_is_no_match_of_the_cell(self) -> None:
         for cell, more in (("racket8-m3-s1", {"twist": "cowboy"}), ("catch8-m3-s1", {"catch": None}), ("race8-m3-s1", {"race": None})):

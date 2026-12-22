@@ -119,7 +119,10 @@ with both arms by place (`ARMS=by-place`).
 | A/A, off level | at most 2 spreads | | both, `CHANGE=aa` | how far the pace of two equal arms is from 1 | two equal arms must read level |
 | A/A, worst map's spread | at most 5 % | | both, `CHANGE=aa` | the standard error of a map's pace ratio, from match to match | the seeds a cell are chosen so |
 
-Each version is read alone, against all of these but the other modes' own; so a twist must meet the plain game's.
+Each version is read alone, against all of these but the other modes' own; so a twist must meet the plain game's, with one difference:
+**a twist's pace is a `SIGN`, not a gate** (the first four lines). The stand-in's bullets go by the tier's role kit of a gun, or by a plain
+one where no role has it, and a twist deals about 50 guns that no role has: its pace says how the bots move and shoot, not how strong the
+gun is. What decides for a twist are the zeros, the shares and the CPU.
 
 What the table leaves to the reader's rules:
 - A number the log does not have is `NOT-MEASURED`, a share with an even part of under 10 events is `TOO-FEW`. Neither is a pass: the
@@ -127,4 +130,7 @@ What the table leaves to the reader's rules:
 - The zeros are read in both kinds of run. Every other limit on how the bots play is read in rooms, for a live room has one arm.
 - An A/A run plays arm B on other seeds (`SEED_OFFSET_B`): with the same seeds the two arms decide the same and the spread is 0 by
   construction. A map's spread is what the limit of 0.90 on a map stands on, so it, and not that of all maps together, sets the seeds.
+- Eight seeds in both sizes, for every change (2026-12-22, an estimate from 20 rooms with two seeds each, before the A/A run): one seed's
+  ratio of two rooms has a spread of 6.7 %, of a mixed room's halves 15.7 %; with 8 seeds a map's is 1.7 % and 3.9 %, all maps' 0.5 % and
+  1.2 %. A change that does nothing then misses either limit of the mixed room in about 1 run of 20.
 - No limit: a match's length and the kills by role, printed by map and size beside the humans' band. The default size is chosen from them.
