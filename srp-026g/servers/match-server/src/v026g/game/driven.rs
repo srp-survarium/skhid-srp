@@ -266,7 +266,7 @@ impl Walkers {
                 return None;
             }
         };
-        let map_sides = rules.mode.sides();
+        let map_sides = rules.mode().sides();
         let sides: Result<Vec<Side>, _> =
             formed.places.iter().enumerate().map(|(index, place)| Side::of(map_sides, index, place.team)).collect();
         let sides = match sides {
@@ -376,7 +376,7 @@ impl Walkers {
             bots,
             maps,
             project,
-            station_draw: rules.items.and_then(|items| match items {
+            station_draw: rules.items().and_then(|items| match items {
                 crate::v026g::bots::objective::Spawns::Clock { stations, .. } => Some(StationDrawInputs {
                     match_id: crate::v026g::registry::static_id(id),
                     count: stations,
@@ -384,7 +384,7 @@ impl Walkers {
                 }),
                 crate::v026g::bots::objective::Spawns::AtStart => None,
             }),
-            timed_batteries: rules.items.and_then(|items| match items {
+            timed_batteries: rules.items().and_then(|items| match items {
                 crate::v026g::bots::objective::Spawns::Clock { .. } => Some(formed.played.map().victory_items_count),
                 crate::v026g::bots::objective::Spawns::AtStart => None,
             }),
@@ -412,7 +412,7 @@ impl Walkers {
             walkers.bots.set_pantries(pantries);
             walkers.bots.set_shot_reach(reach);
             // [Gap 13] The mode's plain respawn delay (`mode.parameters.respawn_time`, seconds).
-            walkers.bots.set_plain_respawn_ms(rules.respawn.ms());
+            walkers.bots.set_plain_respawn_ms(rules.respawn_ms());
             // Research's units: their stands and watch spots are made with the map's load.
             walkers.bots.set_research_units(formed.played.map().research);
             // [Gap 8] The map's spawn protection.

@@ -365,8 +365,8 @@ A "same behaviour" rewrite can still change the digest. Check each of these in r
   A decision that reads an enemy position calls `fairness::read`. `MatchView` holds every enemy's true state; decisions
   must not read it for enemies.
 - **HUD inputs are in the ledger** (`HUD-LEDGER.md`): an input a human gets from the HUD is listed under its `HudLine`
-  (`objective.rs`), so a mode whose HUD hides the line (`ModeRules::hud`) can take it from the bots too. A new such
-  input gets its entry in the same PR.
+  (`objective.rs`), so a mode whose HUD hides the line (`Hud::of`, held against the ledger by
+  `the_hud_ledger_names_every_line`) can take it from the bots too. A new such input gets its entry in the same PR.
 - **Counts, not constants**: derive a number from the map, the mode or the match (the team size, the batteries left),
   not from a literal that fits one case.
 - **Cross-cutting code asks the objective, never the mode** (`ObjectiveMap`), and a number that differs by team mode goes

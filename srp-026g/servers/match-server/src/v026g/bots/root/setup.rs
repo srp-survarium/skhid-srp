@@ -94,7 +94,7 @@ impl Bots {
             .collect();
         Self {
             level,
-            mode: rules.mode,
+            mode: rules.mode(),
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
@@ -104,7 +104,7 @@ impl Bots {
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
-            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, rules.mode.id(), sides)),
+            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, rules.mode().id(), sides)),
             #[cfg(all(test, not(feature = "client-test")))]
             client_tests: None,
             polls: Default::default(),

@@ -297,16 +297,7 @@ pub(crate) enum Score {
     Points { goal: u32, rates: [u32; research_rule::MAX_OWNED] },
 }
 
-/// What the match is won by, with the map's numbers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WonBy {
-    /// A team's score.
-    Team(Score),
-    /// A player's own.
-    Lone(LoneGoal),
-}
-
-/// When a dead body comes back, with the map's numbers ([`RespawnKind`]).
+/// When a team's dead body comes back, with the map's numbers ([`RespawnKind`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Respawn {
     /// `respawn_time` after the death.
@@ -335,8 +326,8 @@ pub(crate) enum Spawns {
 }
 
 /// One HUD element whose inputs the bots read (one section each in `bots/HUD-LEDGER.md`).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
 enum HudLine {
     ScoreBar,
     Clock,
@@ -354,8 +345,8 @@ enum HudLine {
     LadderKills,
 }
 
+#[cfg(test)]
 impl HudLine {
-    #[cfg(test)]
     const ALL: [Self; 14] = [
         Self::ScoreBar,
         Self::Clock,
@@ -375,12 +366,15 @@ impl HudLine {
 }
 
 /// HUD inputs available to bots, by the mode. Both battery variants keep full Batteries awareness
-/// even where the player's HUD hides an element.
+/// even where the player's HUD hides an element. The ledger's test holds it against `bots/HUD-LEDGER.md`; no input of a hidden
+/// line exists in a match of such a mode, so the server has nothing to ask it.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Hud {
     hidden: &'static [HudLine],
 }
 
+#[cfg(test)]
 impl Hud {
     /// What the bots of `mode` get. Two teams: every line. Every player alone: no line of a team's (its score, its mates, its
     /// batteries, containers and units); the lone rule's own picture is `view::LoneShown`.
@@ -401,24 +395,30 @@ impl Hud {
     }
 
     /// Whether the HUD shows `line`.
-    #[cfg(test)]
     fn shows(self, line: HudLine) -> bool {
         !self.hidden.contains(&line)
     }
 }
 
-/// A match's mode as the bots read it, with the numbers of the match's map, read once at match start by [`ModeRules::of`].
+/// A match's mode as the bots read it, by the match's shape, with the numbers of the match's map: read once at match start by
+/// [`ModeRules::of`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ModeRules {
-    pub(crate) mode: Mode,
-    /// The original game mode, including variants mapped to Batteries.
-    game: GameMode,
-    pub(crate) won_by: WonBy,
-    pub(crate) respawn: Respawn,
-    /// The items carried home; `None` without.
-    pub(crate) items: Option<Spawns>,
-    /// What its HUD shows ([`Hud`]).
-    hud: Hud,
+pub(crate) enum ModeRules {
+    /// Two teams.
+    Teams {
+        mode: TeamMode,
+        score: Score,
+        respawn: Respawn,
+        /// The items carried home; `None` without.
+        items: Option<Spawns>,
+    },
+    /// Every player alone, the first to the goal wins. No lone rule ends a life for good, and none has an item carried home.
+    Lone {
+        mode: LoneMode,
+        goal: LoneGoal,
+        /// The time from a death to the respawn (`mode.parameters.respawn_time`).
+        respawn_ms: u32,
+    },
 }
 
 /// Why a match's map gives the bots no rules.
@@ -447,11 +447,10 @@ impl ModeRules {
     /// `session::v026g::pvb::plays`' to say, by what it plays and where it was made: `registry.rs` asks both.
     pub(crate) fn of(map: &MapMode) -> Result<Self, ModeError> {
         let game = map.mode;
-        let mode = Mode::of_game(game)?;
-        let ms = map.respawn_time.saturating_mul(1000);
-        let (won_by, respawn, items) = match mode {
-            Mode::Teams(team) => {
-                let shape = team.shape();
+        let respawn_ms = map.respawn_time.saturating_mul(1000);
+        match Mode::of_game(game)? {
+            Mode::Teams(mode) => {
+                let shape = mode.shape();
                 let score = match shape.score {
                     ScoreKind::Items => Score::Items { to_win: map.victory_items_count },
                     ScoreKind::Tickets => Score::Tickets { full: map.tickets_count },
@@ -461,8 +460,8 @@ impl ModeRules {
                     },
                 };
                 let respawn = match shape.respawn {
-                    RespawnKind::Always => Respawn::Always { ms },
-                    RespawnKind::WhileTickets => Respawn::WhileTickets { ms },
+                    RespawnKind::Always => Respawn::Always { ms: respawn_ms },
+                    RespawnKind::WhileTickets => Respawn::WhileTickets { ms: respawn_ms },
                 };
                 let items = match shape.items {
                     None => None,
@@ -473,21 +472,43 @@ impl ModeRules {
                         stations: map.spawn_points_count,
                     }),
                 };
-                (WonBy::Team(score), respawn, items)
+                Ok(Self::Teams { mode, score, respawn, items })
             }
-            // No lone rule ends a life for good, and none has an item carried home.
-            Mode::Lone(lone) => {
-                let goal = LoneGoal::of(lone, map).ok_or(ModeError::NoRule(game))?;
-                (WonBy::Lone(goal), Respawn::Always { ms }, None)
+            Mode::Lone(mode) => {
+                let goal = LoneGoal::of(mode, map).ok_or(ModeError::NoRule(game))?;
+                Ok(Self::Lone { mode, goal, respawn_ms })
             }
-        };
-        Ok(Self { mode, game, won_by, respawn, items, hud: Hud::of(mode) })
+        }
+    }
+
+    /// The mode they are the rules of.
+    pub(crate) fn mode(self) -> Mode {
+        match self {
+            Self::Teams { mode, .. } => Mode::Teams(mode),
+            Self::Lone { mode, .. } => Mode::Lone(mode),
+        }
+    }
+
+    /// The items carried home; none where the mode has none.
+    pub(crate) fn items(self) -> Option<Spawns> {
+        match self {
+            Self::Teams { items, .. } => items,
+            Self::Lone { .. } => None,
+        }
+    }
+
+    /// The time from a death to the respawn, ms (`mode.parameters.respawn_time`).
+    pub(crate) fn respawn_ms(self) -> u32 {
+        match self {
+            Self::Teams { respawn, .. } => respawn.ms(),
+            Self::Lone { respawn_ms, .. } => respawn_ms,
+        }
     }
 
     /// A team mode's static part.
     #[cfg(test)]
-    fn shape(&self) -> Option<TeamShape> {
-        let WonBy::Team(score) = self.won_by else {
+    fn shape(self) -> Option<TeamShape> {
+        let Self::Teams { score, respawn, items, .. } = self else {
             return None;
         };
         Some(TeamShape {
@@ -496,11 +517,11 @@ impl ModeRules {
                 Score::Tickets { .. } => ScoreKind::Tickets,
                 Score::Points { .. } => ScoreKind::Points,
             },
-            respawn: match self.respawn {
+            respawn: match respawn {
                 Respawn::Always { .. } => RespawnKind::Always,
                 Respawn::WhileTickets { .. } => RespawnKind::WhileTickets,
             },
-            items: self.items.map(|spawns| match spawns {
+            items: items.map(|spawns| match spawns {
                 Spawns::AtStart => SpawnKind::AtStart,
                 Spawns::Clock { .. } => SpawnKind::Clock,
             }),
@@ -512,34 +533,32 @@ impl ModeRules {
 #[cfg(test)]
 impl From<Mode> for ModeRules {
     fn from(mode: Mode) -> Self {
-        let ms = 10_000;
-        let (game, won_by, respawn, items) = match mode {
-            Mode::Teams(TeamMode::Batteries) => {
-                (GameMode::Batteries, WonBy::Team(Score::Items { to_win: 10 }), Respawn::Always { ms }, Some(Spawns::AtStart))
-            }
-            Mode::Teams(TeamMode::TimedBatteries) => (
-                GameMode::TimedBatteries,
-                WonBy::Team(Score::Items { to_win: 10 }),
-                Respawn::Always { ms },
-                Some(Spawns::Clock { every_ms: 60_000, give_ms: 10_000, stations: 3 }),
-            ),
-            Mode::Teams(TeamMode::TeamDeathmatch) => {
-                (GameMode::TeamDeathmatch, WonBy::Team(Score::Tickets { full: 50 }), Respawn::WhileTickets { ms }, None)
-            }
-            Mode::Teams(TeamMode::Research) => {
-                let score = Score::Points { goal: 100 * research_rule::MICRO, rates: [375, 750, 1750] };
-                (GameMode::Research, WonBy::Team(score), Respawn::Always { ms }, None)
-            }
-            Mode::Lone(lone) => {
-                let (game, goal) = match lone {
-                    LoneMode::FreeForAll => (GameMode::FreeForAll, LoneGoal::Kills { to_win: 30 }),
-                    LoneMode::CatchTheBattery => (GameMode::CatchTheBattery, LoneGoal::Held { to_win_ms: 180_000 }),
-                    LoneMode::ArmsRace => (GameMode::ArmsRace, LoneGoal::Ladder { guns: 15, kills_a_gun: 2 }),
+        let respawn_ms = 10_000;
+        match mode {
+            Mode::Teams(mode) => {
+                let always = Respawn::Always { ms: respawn_ms };
+                let (score, respawn, items) = match mode {
+                    TeamMode::Batteries => (Score::Items { to_win: 10 }, always, Some(Spawns::AtStart)),
+                    TeamMode::TimedBatteries => {
+                        let spawns = Spawns::Clock { every_ms: 60_000, give_ms: 10_000, stations: 3 };
+                        (Score::Items { to_win: 10 }, always, Some(spawns))
+                    }
+                    TeamMode::TeamDeathmatch => (Score::Tickets { full: 50 }, Respawn::WhileTickets { ms: respawn_ms }, None),
+                    TeamMode::Research => {
+                        (Score::Points { goal: 100 * research_rule::MICRO, rates: [375, 750, 1750] }, always, None)
+                    }
                 };
-                (game, WonBy::Lone(goal), Respawn::Always { ms }, None)
+                Self::Teams { mode, score, respawn, items }
             }
-        };
-        Self { mode, game, won_by, respawn, items, hud: Hud::of(mode) }
+            Mode::Lone(mode) => {
+                let goal = match mode {
+                    LoneMode::FreeForAll => LoneGoal::Kills { to_win: 30 },
+                    LoneMode::CatchTheBattery => LoneGoal::Held { to_win_ms: 180_000 },
+                    LoneMode::ArmsRace => LoneGoal::Ladder { guns: 15, kills_a_gun: 2 },
+                };
+                Self::Lone { mode, goal, respawn_ms }
+            }
+        }
     }
 }
 
@@ -959,37 +978,33 @@ mod tests {
             let id = map.id;
             match ModeRules::of(map) {
                 Ok(rules) => {
-                    assert_eq!(rules.game, map.mode, "{id:?}");
-                    assert_eq!(rules.mode.rules(), map.mode.rules(), "{id:?}");
-                    let shape = match rules.mode {
-                        Mode::Teams(team) => Some(team.shape()),
-                        Mode::Lone(_) => None,
-                    };
-                    assert_eq!(rules.shape(), shape, "{id:?}");
-                    assert_eq!(rules.respawn.ms(), map.respawn_time * 1000, "{id:?}");
-                    match rules.won_by {
-                        WonBy::Team(Score::Items { to_win }) => assert_eq!(to_win, map.victory_items_count, "{id:?}"),
-                        WonBy::Team(Score::Tickets { full }) => assert_eq!(full, map.tickets_count, "{id:?}"),
-                        WonBy::Team(Score::Points { goal, rates }) => {
-                            let rule = map.research.expect("a Research map has its rule's numbers");
-                            assert_eq!((goal, rates), (rule.target, rule.points_rate), "{id:?}");
+                    assert_eq!(rules.mode().rules(), map.mode.rules(), "{id:?}");
+                    assert_eq!(rules.respawn_ms(), map.respawn_time * 1000, "{id:?}");
+                    match rules {
+                        ModeRules::Teams { mode, score, items, .. } => {
+                            assert_eq!(rules.shape(), Some(mode.shape()), "{id:?}");
+                            match score {
+                                Score::Items { to_win } => assert_eq!(to_win, map.victory_items_count, "{id:?}"),
+                                Score::Tickets { full } => assert_eq!(full, map.tickets_count, "{id:?}"),
+                                Score::Points { goal, rates } => {
+                                    let rule = map.research.expect("a Research map has its rule's numbers");
+                                    assert_eq!((goal, rates), (rule.target, rule.points_rate), "{id:?}");
+                                }
+                            }
+                            if let Some(Spawns::Clock { every_ms, stations, .. }) = items {
+                                assert_eq!((every_ms, stations), (map.vi_spawn_time * 1000, map.spawn_points_count), "{id:?}");
+                            }
                         }
-                        WonBy::Lone(goal) => {
-                            let Mode::Lone(lone) = rules.mode else { panic!("{id:?}: a team mode won alone") };
-                            assert_eq!(LoneGoal::of(lone, map), Some(goal), "{id:?}");
-                        }
-                    }
-                    if let Some(Spawns::Clock { every_ms, stations, .. }) = rules.items {
-                        assert_eq!((every_ms, stations), (map.vi_spawn_time * 1000, map.spawn_points_count), "{id:?}");
+                        ModeRules::Lone { mode, goal, .. } => assert_eq!(LoneGoal::of(mode, map), Some(goal), "{id:?}"),
                     }
                     if map.mode == GameMode::Blackout {
                         blackout += 1;
                     }
                     if map.mode == GameMode::FactionWars {
-                        assert_eq!(rules.mode, Mode::Teams(TeamMode::Batteries));
+                        assert_eq!(rules.mode(), Mode::Teams(TeamMode::Batteries));
                         wars += 1;
                     }
-                    seen.insert(rules.mode.id());
+                    seen.insert(rules.mode().id());
                 }
                 Err(ModeError::NotPlayed(mode)) => {
                     assert_eq!(mode, map.mode, "{id:?}");
@@ -1007,7 +1022,7 @@ mod tests {
         for &id in session::v026g::pvb::MAPS.iter() {
             let map = maps::map_mode(id).expect("an offered map is in the data");
             let rules = ModeRules::of(map).unwrap_or_else(|error| panic!("{id:?}: {error}"));
-            offered.insert(rules.mode.id());
+            offered.insert(rules.mode().id());
         }
         assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4, 8]);
     }
@@ -1085,7 +1100,7 @@ mod tests {
             .collect();
         let lines: Vec<String> = HudLine::ALL.iter().map(|line| format!("{line:?}")).collect();
         assert_eq!(sections, lines);
-        let hidden = |rules: &ModeRules| HudLine::ALL.into_iter().filter(|&line| !rules.hud.shows(line)).collect::<Vec<_>>();
+        let hidden = |mode| HudLine::ALL.into_iter().filter(|&line| !Hud::of(mode).shows(line)).collect::<Vec<_>>();
         let teams_own = [
             HudLine::ScoreBar,
             HudLine::NextBattery,
@@ -1094,12 +1109,10 @@ mod tests {
             HudLine::TheftNotice,
             HudLine::ResearchUnits,
         ];
-        for map in survarium::v026g::maps::playable() {
-            if let Ok(rules) = ModeRules::of(map) {
-                match rules.mode {
-                    Mode::Teams(_) => assert_eq!(hidden(&rules), [], "{:?}", map.id),
-                    Mode::Lone(_) => assert_eq!(hidden(&rules), teams_own, "{:?}", map.id),
-                }
+        for mode in Mode::ALL {
+            match mode {
+                Mode::Teams(_) => assert_eq!(hidden(mode), [], "{mode:?}"),
+                Mode::Lone(_) => assert_eq!(hidden(mode), teams_own, "{mode:?}"),
             }
         }
         for line in teams_own {
@@ -1199,11 +1212,9 @@ mod tests {
         let table = fixtures::table_of(&fixtures::with_map(&added)).unwrap();
         let map = table.iter().find(|map| map.id == added.id).unwrap();
         let rules = ModeRules::of(map).unwrap();
-        assert_eq!((rules.mode, rules.game), (Mode::Teams(TeamMode::Research), GameMode::Research));
-        let micro = research_rule::MICRO;
-        assert_eq!(rules.won_by, WonBy::Team(Score::Points { goal: 100 * micro, rates: [375, 750, 1750] }));
-        assert_eq!(rules.respawn, Respawn::Always { ms: map.respawn_time * 1000 });
-        assert_eq!(rules.items, None);
+        let score = Score::Points { goal: 100 * research_rule::MICRO, rates: [375, 750, 1750] };
+        let respawn = Respawn::Always { ms: map.respawn_time * 1000 };
+        assert_eq!(rules, ModeRules::Teams { mode: TeamMode::Research, score, respawn, items: None });
         assert_eq!(rules.shape(), Some(TeamMode::Research.shape()));
         let bare = MapMode { research: None, ..*map };
         assert_eq!(ModeRules::of(&bare), Err(ModeError::NoRule(GameMode::Research)));
@@ -1442,14 +1453,15 @@ mod tests {
     #[test]
     fn a_lone_modes_goal_is_its_maps() {
         let map = survarium::v026g::maps::playable_in(GameMode::FreeForAll).next().expect("a free-for-all in the test data");
-        let rules = ModeRules::of(map).unwrap();
-        assert_eq!(rules.won_by, WonBy::Lone(LoneGoal::Kills { to_win: map.kills_to_win }));
-        assert_eq!((rules.respawn, rules.items), (Respawn::Always { ms: map.respawn_time * 1000 }, None));
+        let respawn_ms = map.respawn_time * 1000;
+        let kills = LoneGoal::Kills { to_win: map.kills_to_win };
+        assert_eq!(ModeRules::of(map), Ok(ModeRules::Lone { mode: LoneMode::FreeForAll, goal: kills, respawn_ms }));
         let bare = MapMode { kills_to_win: 0, ..*map };
         assert_eq!(ModeRules::of(&bare), Err(ModeError::NoRule(GameMode::FreeForAll)));
         let catch = MapMode { mode: GameMode::CatchTheBattery, catch_battery: None, ..*map };
         assert_eq!(ModeRules::of(&catch), Err(ModeError::NoRule(GameMode::CatchTheBattery)));
         let race = MapMode { mode: GameMode::ArmsRace, ..*map };
-        assert_eq!(ModeRules::of(&race).map(|rules| rules.won_by), Ok(WonBy::Lone(LoneGoal::Ladder { guns: 15, kills_a_gun: 2 })));
+        let ladder = LoneGoal::Ladder { guns: 15, kills_a_gun: 2 };
+        assert_eq!(ModeRules::of(&race), Ok(ModeRules::Lone { mode: LoneMode::ArmsRace, goal: ladder, respawn_ms }));
     }
 }
