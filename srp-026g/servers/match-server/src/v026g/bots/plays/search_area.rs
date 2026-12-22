@@ -66,8 +66,8 @@ pub(super) fn search_radius(track: &Track) -> f32 {
 
 /// The point a look spot near `point` is walked to, if a hunter may go there: the point the drive searches for it
 /// ([`goals::drive_goal`]: its floor, off a lip, so a no-way proof of the drive's is at the spot itself and the spot is
-/// skipped, [`next_spot`]), walkable, open to it (its zones now; the enemy's spawn area is open, they cannot respawn:
-/// `Intent::into_base`), a way may ever lead there with their spawn area open ([`Ctx::way_ever`]) and no search of its own
+/// skipped, [`next_spot`]), walkable, open to it (its zones now; the enemy's spawn area is open: in Hunt's endgame they cannot respawn,
+/// and a player alone has no side's area to keep out of; `Intent::into_base`), a way may ever lead there with their spawn area open ([`Ctx::way_ever`]) and no search of its own
 /// proved none lately ([`Ctx::no_way_lately`]).
 pub(super) fn spot_floor(cx: &Ctx, point: Vec3) -> Option<Vec3> {
     let grid = &cx.tactics.world.grid;

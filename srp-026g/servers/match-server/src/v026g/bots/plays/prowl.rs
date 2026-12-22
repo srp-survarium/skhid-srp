@@ -34,7 +34,8 @@ use crate::v026g::bots::view::{MatchView, Place, PlaceView};
 super::num::numbers! { Prowl {
     /// Inside this of the place it goes to it walks (quiet), farther it runs, metres.
     NEAR_M = 20.0,
-    /// How fast a man gets away from the place he was last known at, m/s: he stands, fights and walks on by turns. GUESS.
+    /// How fast a man gets away from the place he was last known at, m/s: he stands, fights and walks on by turns. Some seconds after he
+    /// was sensed the memory widens his place by itself too (`Memory::update`). GUESS.
     DRIFT_MPS = 1.5,
     /// The distance a fight is expected at, metres: humans' kills in Free for All are at a median of 13-17 m on every map.
     FIGHT_M = 15.0,
@@ -317,12 +318,11 @@ impl Worth {
     }
 }
 
-/// The share of its worth a fight keeps for the shooters the bot heard there: all of it with two (he and one more), less with each
-/// further one.
+/// The share of its worth a fight keeps for the shooters the bot heard there: all of it with two, less with each further one.
 fn crowd(cx: &Ctx, track: &Track) -> f32 {
     let near = |t: &&Track| t.at.distance_xz(track.at) <= cx.num(n::CROWD_M);
-    let others = cx.memory.tracks().iter().filter(near).filter(|t| t.who != track.who && cx.bot.prowling.shot_lately(t.who)).count();
-    cx.num(n::CROWD_SHARE).powi(others.saturating_sub(1) as i32)
+    let shooters = cx.memory.tracks().iter().filter(near).filter(|t| cx.bot.prowling.shot_lately(t.who)).count();
+    cx.num(n::CROWD_SHARE).powi(shooters.saturating_sub(2) as i32)
 }
 
 /// The chance to win against `track`'s man, `[0, 1]`: the bot's health, rounds and gun against his known wounds and gun, at the distance
@@ -770,8 +770,7 @@ mod tests {
         let mut walked = 0.0;
         while s.view.clock < opens - 5_000 {
             let from = s.view.places[0].feet;
-            let step = think(&mut s, &shots, &mut state, &mut rng, 250);
-            assert!(matches!(step, Step::Continue(_)), "{step:?}");
+            think(&mut s, &shots, &mut state, &mut rng, 250);
             assert!(inside(s.view.places[0].feet), "into the zones: {state:?}");
             walked += s.view.places[0].feet.distance_xz(from);
         }

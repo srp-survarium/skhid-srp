@@ -12,8 +12,7 @@ use crate::v026g::bots::smoke::Veil;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::view::PlaceView;
 
-/// Two look spots of one storey are at least this far apart, metres: a room or a stretch of street each, so that a map has one or two
-/// hundred of them.
+/// Two look spots of one storey are at least this far apart, metres: a room or a stretch of street each.
 const APART_M: f32 = 12.0;
 /// A look spot's floor has at least this many walk links out (8: open floor all round): not a crate's top or a ledge.
 const OPEN_LINKS: usize = 6;
