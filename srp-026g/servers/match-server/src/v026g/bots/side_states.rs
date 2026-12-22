@@ -1,6 +1,7 @@
 //! What the bots of a match keep by side ([`SideState`]: what they know of their enemies, their orders, when their commander
-//! runs) and by crew ([`CrewState`]: their tuning, the difficulty dial, the score's part of the skill, the memory of bad ground), for any number of sides, in
-//! one owner ([`SideStates`]). A side's state is reached by its [`SideSlot`], a crew's by the side's [`Crew`].
+//! runs) and by crew ([`CrewState`]: their tuning, the difficulty dial, the score's part of the skill, the memory of bad ground),
+//! for any number of sides, in one owner ([`SideStates`]). A side's state is reached by its [`SideSlot`], a crew's by the side's
+//! [`Crew`].
 
 use std::sync::Arc;
 
