@@ -185,7 +185,6 @@ pub mod pool_upload;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;
-pub mod particle_resolve;
 pub mod particle_order;
 pub mod smoke_pattern;
 

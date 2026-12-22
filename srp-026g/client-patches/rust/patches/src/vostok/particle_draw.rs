@@ -26,51 +26,6 @@ fn count(list: raw::ParticleDrawList) -> Option<usize> {
     Some(bytes / size_of::<Entry>())
 }
 
-
-/// Resolve lit particles before any unlit emitter which has lit emitters
-/// on both sides. The engine has already appended such entries to the
-/// front of far, nearest first. Keep that traversal order across the cut.
-pub(crate) fn resolve_before_mixed(ctx: &Context<'_>) {
-    use raw::site::particles_partitioned as site;
-
-    // SAFETY: the partition hook owns this frame in stage_particles::execute.
-    let Some(stage) = (unsafe { site::stage(ctx) }) else { return };
-    // SAFETY: the stage is live. Only pass 1 resolves the lit target.
-    if unsafe { stage.pass().read_volatile() } != 1 {
-        return;
-    }
-    // SAFETY: ESP here is the stage's live, post-partition frame.
-    let Some(frame) = (unsafe { site::frame(ctx) }) else { return };
-    // SAFETY: three disjoint vectors in the same frame.
-    let (all, near, far) = unsafe { (frame.all(), frame.near(), frame.far()) };
-    let (Some(total), Some(n), Some(f)) = (count(all), count(near), count(far)) else { return };
-    if f == 0 || total < n + f + 2 {
-        return; // fewer than two lit emitters, or no unlit entries before the resolve
-    }
-
-    // Every entry before the first lit one is unlit and behind all lights.
-    // If the first f are all unlit, the split already has that property.
-    // SAFETY: count bounded all three arrays and n + f is at most total.
-    let first = unsafe { all.begin() };
-    let Some(keep) = (0..f).find(|i| {
-        // SAFETY: the stage wrote the lit byte at +8 of each 12-byte entry.
-        unsafe { first.add(i * size_of::<Entry>() + 8).read() != 0 }
-    }) else { return };
-    let moved = f - keep;
-    // SAFETY: the exclusive inline arrays have LIMIT slots each. Include
-    // room after the near tail for the prefix, keeping padding unobserved.
-    let to = unsafe { core::slice::from_raw_parts_mut(near.begin().cast::<Entry>(), n + moved) };
-    // SAFETY: the far list is disjoint and contains exactly f entries.
-    let from = unsafe { core::slice::from_raw_parts_mut(far.begin().cast::<Entry>(), f) };
-    to[n..].copy_from_slice(&from[..moved]);
-    from.copy_within(moved.., 0);
-    // SAFETY: these are now the ends of the initialized portions of the
-    // two inline arrays. No code can see an intermediate partition.
-    unsafe { near.set_end(to.as_mut_ptr().add(n + moved).cast()) };
-    // SAFETY: the suffix of length keep now starts at the old far begin.
-    unsafe { far.set_end(from.as_mut_ptr().add(keep).cast()) };
-}
-
 /// The reverse split appends each group nearest first. Both draw loops
 /// walk forward. Reverse each group once, preserving the split itself.
 pub(crate) fn back_to_front(ctx: &Context<'_>) {

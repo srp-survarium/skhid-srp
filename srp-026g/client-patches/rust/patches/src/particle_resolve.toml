@@ -1,7 +1,0 @@
-name = "particle_resolve"
-patch = 430
-
-[[hook]]
-site = "particles.partitioned"
-handler = "on_partition"
-order = 1

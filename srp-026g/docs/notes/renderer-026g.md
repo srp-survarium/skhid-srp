@@ -3985,43 +3985,6 @@ in Unicorn. All lit/unlit patterns through five entries, plus five
 and returns zero primitives before drawing. Try muzzle flashes behind two
 smokes, reversed camera direction, different smoke colours and a foreground
 flash in a game before picking this change.
-## Lit particles straddling a cloud (patch 430, #4327)
-
-All lit particles share a resolved image. In `stage_particles::execute`,
-0x14C536..0x14C58A splits the unlit emitters at the **nearest** lit
-emitter. 0x14C639 draws those farther away, 0x14C63E..0x14C75A resolves
-the lighting and 0x14C808 draws the rest. Firing into a smoke screen
-can make the muzzle's own lit smoke put a distant lit hit over the screen.
-
-Only on the stage with the lit resolve (stage +30h = 1), move the split
-to the **farthest** lit emitter. Since the engine appends nearest first,
-the affected entries form a prefix of the first draw list. Append that
-prefix to the second list and compact the first. The number of unlit
-entries before the first lit entry in visibility order is precisely the
-suffix length to keep. This takes at most one scan and two bounded
-copies, no storage allocation, no extra draws. It keeps both lists'
-native traversal order and leaves the distortion list alone.
-
-This is a choice about overlap. For example, from far to near,
-
-| Emitters | Which lit effect can appear on the wrong side? |
-| --- | --- |
-| Hit, smoke screen, lit muzzle smoke | Stock exposes the hit. The trial dims the muzzle smoke. |
-| Smoke screen, hit, lit muzzle smoke | Neither. Both lit effects remain in front. |
-| Hit, lit muzzle smoke, smoke screen | Neither. Both remain behind. |
-
-Even an emitter elsewhere on screen can affect the decision. There is
-no per-pixel separation inside the composite. Try a flash or dust in
-front of a cloud, two lit effects on opposite sides and two unrelated
-effects far apart in the view. All unlit effects share this rule.
-
-`tools/check particle-resolve` runs the native sort, split, resolve and
-draw walks under Unicorn. It checks which emitters surround techniques
-1, 5 and 0, the before-distortion pass, and the final distortion walk
-using the original and the patched image. Empty to 1,024 entries.
-
-For use with #4326, share the site and inline vector declarations and
-do this partition (order 1) before reversing the groups (order 2).
 ## Particle visibility at a corner (patch 431, #4332)
 
 A stale hi-Z result can hide a whole emitter. In
