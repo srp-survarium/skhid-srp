@@ -251,7 +251,8 @@ impl Stuck {
     /// - its steps: the leg's own step when the leg is a grid walk; on a pulled leg (no grid link of any kind between its points,
     ///   its next point more than [`PULLED_LEG_CELLS`] cells on) the walk steps the held body pushes across toward it
     ///   (`drive::crossing_steps`), shut to nothing here; a body that slides ([`HeldBy::Slides`]) may stand short of the face, and good steps
-    ///   lie between: a pulled leg says nothing then. With none, or a leg to its own floor or a neighbour, nothing counts;
+    ///   lie between: of a pulled leg the one step counts by which it climbs over the body (`drive::climb_over`), with its foot as near as a
+    ///   leg's own start. With none, or a leg to its own floor or a neighbour, nothing counts;
     /// - each is told to the match as a walk it failed (`FailedKind::Walk`). The match counts a walk once a bot, so two bots must
     ///   give it up for the match to shut it (`DeadLinks::learn`); a world showing a body across it makes it again;
     /// - each counts one of this body's own give-ups there, two ([`OWN_FAILS`]) shutting it to this body's searches for the match
@@ -281,13 +282,19 @@ impl Stuck {
         const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
         const LEG_NEAR_FLAT_M: f32 = 1.0;
         const LEG_NEAR_UP_M: f32 = 0.8;
+        let link = grid.links(from.node).find(|&(to, _)| to == next.node).map(|(_, kind)| kind);
+        // [slid step] A pulled leg may start far back: the climb's foot is what the body has to be near.
+        let climb = (link.is_none() && held == Some(HeldBy::Slides))
+            .then(|| super::super::drive::climb_over(grid, from.node, next.node, feet))
+            .flatten();
+        let foot = climb.map_or(from.at, |(foot, _)| grid.position(foot));
         if held.is_none()
             || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
             || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
             || next.jump.is_some()
             || next.at.y <= feet.y - mapdata::grid::LIP_DROP_M
-            || feet.distance_xz(from.at) > LEG_NEAR_FLAT_M
-            || (feet.y - from.at.y).abs() > LEG_NEAR_UP_M
+            || feet.distance_xz(foot) > LEG_NEAR_FLAT_M
+            || (feet.y - foot.y).abs() > LEG_NEAR_UP_M
         {
             return false;
         }
@@ -296,7 +303,6 @@ impl Stuck {
             let want = super::super::kin::yaw_of([next.at.x - feet.x, next.at.z - feet.z]);
             super::super::kin::wrap(want - yaw).cos() >= GIVE_UP_FACING_COS
         });
-        let link = grid.links(from.node).find(|&(to, _)| to == next.node).map(|(_, kind)| kind);
         let (steps, shut_here) = match link {
             Some(mapdata::LinkKind::Walk) => (vec![(from.node, next.node)], true),
             // A leg over a link of another kind is not a walk's.
@@ -306,6 +312,7 @@ impl Stuck {
             None if held == Some(HeldBy::Keys) && from.at.distance_xz(next.at) > grid.cell_size() * PULLED_LEG_CELLS => {
                 (super::super::drive::crossing_steps(grid, feet, next.at), false)
             }
+            None if climb.is_some() => (climb.into_iter().collect(), false),
             None => return false,
         };
         if shut_here {

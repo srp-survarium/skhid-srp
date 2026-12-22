@@ -358,6 +358,37 @@ pub(crate) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -
     steps.into_iter().map(|(_, a, b)| (a, b)).collect()
 }
 
+/// [slid step] The walk step by which the straight leg from the floor `from` to the floor `to` leaves a body at `feet` under it: its links
+/// followed from cell to cell under the line, as the pull laid it (`WalkGrid::walks_straight`), the first that lands more than
+/// [`path::UNDER_LEG_M`] over the feet. None where none does, where the leg starts that high, or where no walk goes on under the line.
+pub(crate) fn climb_over(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId, feet: Vec3) -> Option<(NodeId, NodeId)> {
+    let (a, b) = (grid.position(from), grid.position(to));
+    let over = |floor: NodeId| grid.position(floor).y - feet.y > super::super::path::UNDER_LEG_M;
+    if over(from) {
+        return None;
+    }
+    let half = grid.cell_size() * 0.5;
+    let count = (a.distance_xz(b) / half).ceil().max(1.0) as usize;
+    let mut floor = from;
+    for k in 1..=count {
+        let t = k as f32 / count as f32;
+        let (x, z) = (a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+        let here = |floor: NodeId| {
+            let at = grid.position(floor);
+            (at.x - x).abs() <= half + 1e-4 && (at.z - z).abs() <= half + 1e-4
+        };
+        if here(floor) {
+            continue;
+        }
+        let (next, _) = grid.links(floor).find(|&(next, kind)| kind == mapdata::LinkKind::Walk && here(next))?;
+        if over(next) {
+            return Some((floor, next));
+        }
+        floor = next;
+    }
+    None
+}
+
 /// [S7] How far from a crouched climb's take-off a crouched body is taken to be at it, m (flat).
 const CROUCH_CLIMB_AT_M: f32 = 1.0;
 /// [S7] How long after the crouch at its foot a crouched climb is watched for the body up it, ms.

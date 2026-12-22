@@ -25,6 +25,9 @@ pub(crate) const OFF_ROUTE_HEIGHT_M: f32 = 1.5;
 /// 1.1 m up it had no link to). A leg that is a jump keeps
 /// [`OFF_ROUTE_HEIGHT_M`]: its floor rises by the jump's height along it.
 pub(crate) const OFF_WALK_BELOW_M: f32 = 0.9;
+/// [slid step] A floor more than this over a body's feet is one the body does not stand at, however near across, metres
+/// ([`Route::segment_under`], `drive::climb_over`): the bound for a flat leg ([`super::CUT_FLAT_M`]), half the step level 1 has (0.6 m).
+pub(crate) const UNDER_LEG_M: f32 = 0.3;
 /// A door gate ([`Route::gate_within`]) is reached when the body is within this many metres of it along the route.
 const GATE_REACHED_M: f32 = 0.25;
 
@@ -365,6 +368,15 @@ impl Route {
     /// The segment the body was last found on ([`Route::progress`]).
     pub(crate) fn segment(&self) -> usize {
         self.segment
+    }
+
+    /// [slid step] The segment that holds a body caught at `feet`: the one it was last found on, or, where that one starts more than
+    /// [`UNDER_LEG_M`] over the feet, the last before it that does not. [`Self::progress`] looks across alone and never back: a body at the foot
+    /// of a climb, less than half a metre short of its top, is on the leg past the top. Level 1's step (-9.1, 21.4, -56.7) to
+    /// (-8.8, 22.0, -56.4): 50 of 74 give-ups before it were on the leg past it, from the top's floor to itself, and blamed no step.
+    pub(crate) fn segment_under(&self, feet: Vec3) -> usize {
+        let under = |k: &usize| self.points.get(*k).is_some_and(|point| point.at.y - feet.y <= UNDER_LEG_M);
+        (0..=self.segment).rev().find(under).unwrap_or(self.segment)
     }
 
     /// [gave-up fall] Whether `end` is on the route's way ahead: within `line_m` across the route
