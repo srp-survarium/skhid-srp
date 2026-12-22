@@ -284,7 +284,8 @@ pub(super) struct Noticing {
 impl Noticing {
     /// Whether the man of `look` is seen; `had`: the bot has him in sight, his sight's delay over.
     pub(super) fn look(&mut self, look: &Look, had: bool, leaves_s: f32) -> bool {
-        if let Some((fired, at)) = look.fired {
+        // An older one the bot may have had no line to.
+        if let Some((fired, at)) = look.fired.filter(|&(fired, _)| look.time.saturating_sub(fired) <= SHOT_MS) {
             self.known_at(look.who, at, fired).shot(at, fired);
         }
         let known = self.known.iter().find(|known| known.who == look.who).map_or(1.0, |known| known.leaves(look));

@@ -607,6 +607,22 @@ fn the_delay_of_a_sight_follows_the_leaves() {
     assert_eq!(noticed_at(0.33), Some(1_550));
 }
 
+/// A place the bot heard him at is known to it for the leaves; one a mate called out is not.
+#[test]
+fn a_heard_place_is_known_to_the_leaves_and_a_told_one_is_not() {
+    let at = Vec3::new(20.0, 0.0, 0.0);
+    let look = |time| Look { who: 3, at, time, hidden: 0.5, open_ms: 400, given_away: GivenAway::Not, fired: None };
+    let first_sight = |source| {
+        let mut memory = Memory::default();
+        let report = Percept { who: 3, at, error_m: 1.0, time: 1_000, source, busy: false };
+        memory.update(&[report], 1_000, |_| 400, 3_000, 20_000);
+        (0..60).map(|k| 3_000 + k * 100).find(|&time| memory.notices(&look(time), time, 2.0)).unwrap() - 3_000
+    };
+    // The plain delay of 0.4 s is what is left of the gauge at his first sight.
+    assert!((1_000..=1_100).contains(&first_sight(Source::Heard)));
+    assert!((2_000..=2_100).contains(&first_sight(Source::Told { by: 4 })));
+}
+
 /// A sight lost behind leaves ends at once, and the aim's next look, which goes through them, does not bring it back; a wall's does.
 #[test]
 fn a_sight_lost_behind_leaves_is_not_taken_back_by_the_aims_look() {
