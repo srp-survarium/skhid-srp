@@ -266,11 +266,19 @@ handler = "on_bloom_flare_inputs"
 site = "bloom.combine"
 handler = "on_bloom_combine"
 [[hook]]
+site = "bloom.after_gather"
+handler = "on_bloom_after_gather"
+
+[[hook]]
 site = "bloom.compiled"
 handler = "on_bloom_compiled"
 [[hook]]
 site = "postprocess.bloom_gather"
 handler = "on_postprocess_bloom_gather"
+[[hook]]
+site = "postprocess.bloom_blur"
+handler = "on_postprocess_bloom_blur"
+
 [[hook]]
 site = "postprocess.bloom_combine"
 handler = "on_postprocess_bloom_combine"

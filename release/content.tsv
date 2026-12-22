@@ -235,6 +235,7 @@ pack	parallax-near@1	b0da488b004cc415094a2436e5a9b87b807161d32262a7aacdaaf4e78f6
 pack	static-detail@1	78f0e82966a251c790d7466c8fcb475647d6af583070c8d8db8946f0e04bfd04	Use the mesh UV for detail and alpha-blended normal masks on static meshes. Built by srp-026g/shaders/static_detail_pack.py.
 pack	specular-aa@1	95f5e448427443613b93ab8126886c1f302319ccce4bf2da3011182550457d16	Optional antialiasing of shiny highlights on G-buffer materials and terrain. Enabled at startup with srp_specular_aa.
 pack	horizon-ao@1	992b94fe2ca30aa61549584744bcd8e57af8158b5eb869b1c00727cc26b30a41	Patch 240 adds optional horizon occlusion at High and Ultra with spatial filtering, using the existing scalar and directional buffers.
+pack	wide-bloom@1	15d0a8d19600a0cb921003c38f731ed0cea9e01187d67e79197298ae283f3cb8	Optional 13-tap bloom reductions and tent reconstruction on the existing bloom targets.
 edit	close-combat-tdm-hold-1.json	-	Hold the Close Combat source TDM row before the map dictionary edits. Free for All is registered by close-combat-ffa-1.
 edit	v011e-vostok-research-config-1.json	-	Vostok v0.11 Research config from native Vostok; before modes.tsv and music
 edit	v011e-radar-weather-names-1.json	-	Vostok Radar Station (v0.11), level 33 (pack v011e-radar-weather): its mode configs name it by st_level_33_name, "Vostok Radar Station (v0.11)" (they come from native Vostok's and say st_level_03_name); the live day, level 13, is named "Vostok Radar Station (v0.11-skhid)"

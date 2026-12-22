@@ -5165,6 +5165,8 @@ st_srp_weight_penalty	%1$s% súlybüntetés
 st_srp_weight_speed	Mozgási sebesség
 st_srp_weight_sprint_stamina	Állóképesség-fogyasztás sprinteléskor
 st_srp_weight_title	A súly hatásai
+st_srp_wide_bloom_hint	Kiszélesíti az erős fények ragyogását.\n+ Egyenletesebb fény mozgáskor.\n- Lágyabb csúcsfények. Újraindítás kell.
+st_srp_wide_bloom_option	Széles ragyogás
 st_srp_world_fov_option	Világ FOV
 st_stamina_boost_name	Újult erő
 st_stamina_boost_time_description	Ellenségöléssel visszanyert állóképesség:

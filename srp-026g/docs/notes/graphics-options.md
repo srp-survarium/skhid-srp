@@ -20,6 +20,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Sun contact shadows.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Specular AA.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Horizon AO.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Wide bloom.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -66,6 +67,12 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   filtering on, on maps using contact occlusion. It replaces the temporal
   filter as well. See renderer-026g.md 5.6. Both renderer choices and all
   twelve languages were tested in Ruffle. Scaleform still needs a game test.
+- **Wide bloom** is off by default and independent of presets. Apply
+  saves `srp_wide_bloom on` or `off` to user.cfg. Cancel leaves it
+  alone. Restart for the new shader techniques. It changes the native
+  bloom path in either renderer, preserving 0.11e profiles. See
+  renderer-026g.md section 10. The Ruffle test covers all twelve
+  languages. Scaleform still needs a game test.
 - **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.

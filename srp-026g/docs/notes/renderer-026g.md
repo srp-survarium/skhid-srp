@@ -1817,6 +1817,32 @@ blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws
 masked flare into rt 39. In step 5 the three adapted shaders add it before exposure.
 See `v011-weather.md` for the different order of the original engine's reductions.
 
+**Wide bloom (#4289, optional).** Patch 83 reads `srp_wide_bloom`
+at startup. When enabled, patch 350 adds techniques 6 through 18 to
+the bloom effect after the three native and three 0.11e techniques.
+Each of the two compilers repeats just the first technique for every
+new pass. The hook at 0x1D4A64 skips to the end of the effect after each.
+There are 32 slots in res_effect (0x3DF6E1).
+
+For native profiles only, 0x1B2521 takes two 13-tap reductions from
+generic0 to rt 38 and then rt 40. The second uses the native intensity
+(ESP+33Ch) and RGB halo (+348h). Rejoin at 0x1B2666 so the game still
+draws any flare into rt 46 and copies back to 40 (0x141240). At
+0x1B2742 BL selects the length of the chain. Start with a flat-topped
+blur at level 4x, then reduce into scratch targets, writing the last
+level to its final target. Upsample in reverse order. Each step takes
+two thirds of the saved level and one third of the coarser one with
+a 3×3 tent. The original combines still read their original targets.
+
+| Levels | Target order after flares | Return |
+|---|---|---|
+| Three | 46, 47, 42, 41, 40 | 0x1B29AB |
+| Six with lens dirt | 46, 47, 48, 49, 50, 45, 44, 43, 42, 41, 40 | 0x1B296F |
+
+The footprint is fixed. It replaces the map's Gaussian blur kernel.
+Expect a wider glow than a three-tap blur but a tighter core than
+some large kernels. Lens dirt still changes the mix at each pixel.
+
 PROVEN for the shaders quoted and the label order; which branches run (AA method, sharpen flag
 at 0x1B2D20, motion blur `r_motion_blur_quality` opt+E4h, lens flares, radial blur,
 `effect_aberration_and_sharpen<a,b,c>`) depends on the user options and was not traced branch by

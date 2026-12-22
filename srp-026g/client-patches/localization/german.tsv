@@ -5165,6 +5165,8 @@ st_srp_weight_penalty	%1$s% Gewichtsmalus
 st_srp_weight_speed	Bewegungsgeschwindigkeit
 st_srp_weight_sprint_stamina	Energiekosten beim Sprinten
 st_srp_weight_title	Gewichtseffekte
+st_srp_wide_bloom_hint	Vergrößert den Schein heller Lichter.\n+ Gleichmäßigeres Leuchten bei Bewegung.\n- Weichere Glanzlichter. Neustart nötig.
+st_srp_wide_bloom_option	Breites Leuchten
 st_srp_world_fov_option	Welt-Sichtfeld
 st_stamina_boost_name	Zweiter Atem
 st_stamina_boost_time_description	Wiederherstellung der Energie beim Mord des Gegners:

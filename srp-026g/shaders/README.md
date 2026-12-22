@@ -704,3 +704,19 @@ Turn on Horizon AO in Graphics and restart. Try Ambient occlusion High,
 Ultra with and without SSDO, then Low and Off. Compare a flat wall at a
 steep angle, a corner, a doorway in sunlight and a fence in motion.
 `docs/notes/renderer-026g.md` 5.6 describes the scene gates and resolve.
+## Wide bloom (#4289)
+
+`tools/dev python3 srp-026g/shaders/wide_bloom_pack.py <new folder>`
+builds `wide-bloom@1`. Its five new SM4 families are only requested
+with the startup switch enabled. The existing gather, blur and
+combine shaders stay in the archive. See renderer-026g.md section 10
+for the draw order and the flare and lens mask gates.
+
+At odd dimensions, a reduction can sample exactly at a texel centre.
+A pattern with only even/even and odd/odd offsets then misses single
+lights on the other two parities. The diamond in `wide_bloom.ps`
+puts a quarter of its weight on each of the four parities. The
+first level reweights by luminance, bounded to 15/16 through 1.
+Each filter normalizes its weights. That preserves a uniform input.
+An isolated bright pixel can still lose energy, particularly with odd
+sizes, half-float stores and lens dirt.

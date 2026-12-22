@@ -99,6 +99,7 @@ pub enum StageSite {
     SsaoTechnique,
     SsaoClear,
     BloomGather,
+    BloomBlur,
     BloomCombine,
     FlareTarget,
     MotionApply,
@@ -147,6 +148,7 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::SsaoDecode => raw::site::ssao_decode_position::stage(ctx)?.context(),
             StageSite::SsaoTechnique => raw::site::ssao_technique::stage(ctx)?.context(),
             StageSite::SsaoClear => raw::site::ssao_clear_full::stage(ctx)?.context(),
+            StageSite::BloomBlur => raw::site::postprocess_bloom_blur::stage(ctx)?.context(),
             StageSite::BloomGather => raw::site::postprocess_bloom_gather::stage(ctx)?.context(),
             StageSite::BloomCombine => raw::site::postprocess_bloom_combine::stage(ctx)?.context(),
             StageSite::FlareTarget => raw::site::postprocess_flare_target::stage(ctx)?.context(),
@@ -564,12 +566,67 @@ const SUM_LEVELS: Technique = Technique::new(5);
 /// Consume the reference from get_rt in the same draw as 0x1B265C..0x1B2661.
 fn draw_post_target(context: raw::RendererContext, index: u32) {
     let mut target = core::ptr::null_mut();
-    // SAFETY: both call sites run in execute on the render thread with the
-    // stage's live context and one of its quarter-size bloom targets.
+    // SAFETY: execute is on the render thread, with the stage's
+    // live context and one of its bloom targets (38..51).
     unsafe {
         raw::engine_render_target(Some(context), index, &mut target);
         raw::engine_fill_post_target(target);
     }
+}
+
+/// The two reductions before the game's original lens flare test.
+/// Native bloom uses the intensity at ESP+33Ch and the halo at +348h.
+pub(crate) fn gather_wide(ctx: &Context<'_>) {
+    use crate::wide_bloom::Pass;
+    // SAFETY: 0x1B2521 in postprocess execute. The scene and constants
+    // belong to the same frame throughout both draws.
+    let (stage, frame) = unsafe {
+        (raw::site::postprocess_bloom_gather::stage(ctx).expect("post stage"),
+         raw::site::postprocess_bloom_gather::frame(ctx).expect("post frame"))
+    };
+    // SAFETY: execute holds both objects for this invocation.
+    let (effect, context) = unsafe {
+        (stage.bloom_effect().expect("bloom effect"), stage.context().expect("post context"))
+    };
+    // SAFETY: both effect rounds appended First when the setting was on.
+    unsafe {
+        effect.technique().write(Pass::First as u32);
+        raw::engine_apply_effect_pass(Some(effect));
+    }
+    draw_post_target(context, 38);
+    // SAFETY: mirror 0x1B25BA..0x1B25D1 and 0x1AF500. All four floats
+    // live until set_ps_constant copies them to the bound gather.
+    unsafe {
+        let scale = [frame.bloom_intensity().read(), 1.0, 0.0, 0.0];
+        let color = [frame.bloom_red().read(), frame.bloom_green().read(), frame.bloom_blue().read(), 1.0];
+        effect.technique().write(Pass::Gather as u32);
+        raw::engine_apply_effect_pass(Some(effect));
+        let backend = backend();
+        raw::engine_set_ps_constant(stage.bloom_scale(), Some(backend), scale.as_ptr());
+        raw::engine_set_ps_constant(stage.bloom_color(), Some(backend), color.as_ptr());
+    }
+    draw_post_target(context, 40);
+}
+
+/// After the optional flare, before renderer::blur takes either target.
+pub(crate) fn resolve_wide(ctx: &Context<'_>) -> crate::wide_bloom::Levels {
+    use crate::wide_bloom::Levels;
+    let levels = if ctx.reg(Reg::Ebx) as u8 == 0 { Levels::Three } else { Levels::Six };
+    // SAFETY: EBP still owns the live post stage and its context after
+    // the flare block. The effect is held until the final combine.
+    let (effect, context) = unsafe {
+        let stage = raw::site::postprocess_bloom_blur::stage(ctx).expect("post stage");
+        (stage.bloom_effect().expect("bloom effect"), stage.context().expect("post context"))
+    };
+    for &pass in levels.after_flare() {
+        // SAFETY: the two effect compiles enumerated the same pass list.
+        unsafe {
+            effect.technique().write(pass as u32);
+            raw::engine_apply_effect_pass(Some(effect));
+        }
+        draw_post_target(context, pass.target(levels));
+    }
+    levels
 }
 
 /// Gather directly from generic0. The converter stores 0.11e's bloom_scale

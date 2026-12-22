@@ -5165,6 +5165,8 @@ st_srp_weight_penalty	%1$s% kary za wagę
 st_srp_weight_speed	Prędkość ruchu
 st_srp_weight_sprint_stamina	Koszty energii przy sprincie
 st_srp_weight_title	Wpływ wagi
+st_srp_wide_bloom_hint	Poszerza poświatę wokół jasnych świateł.\n+ Równiejsza poświata w ruchu.\n- Łagodniejsze odblaski. Uruchom grę ponownie.
+st_srp_wide_bloom_option	Szeroka poświata
 st_srp_world_fov_option	FOV świata
 st_stamina_boost_name	Drugi oddech
 st_stamina_boost_time_description	Odzyskanie energii po zabiciu przeciwnika:
