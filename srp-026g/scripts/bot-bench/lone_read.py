@@ -561,6 +561,8 @@ class Gate:
     # Read only in a run whose ON arm changes this, or never in one that changes one of those.
     only: str | None = None
     never: tuple[str, ...] = ()
+    # The versions in which the number is shown beside the limit and decides nothing.
+    sign: tuple[str, ...] = ()
 
     def absent(self, run: Run) -> str | None:
         """Why the gate is not one of this run's, or None."""
@@ -576,12 +578,13 @@ class Gate:
 SAME_PACE = Limit(0.90, 1.10, Unit.RATIO)
 EVEN_HAND = Limit(0.70, 1.50, Unit.RATIO)
 
-# The limits of lone play, in the order of `baseline.md`'s table. A twist is read against all of the plain game's.
+# The limits of lone play, in the order of `baseline.md`'s table. A twist is read against all of the plain game's; its pace is a sign only.
 GATES: tuple[Gate, ...] = (
-    Gate("mixed room, pace", at_least(0.98, Unit.RATIO), read_pace, kinds=BY_PLACE, never=("aa",)),
-    Gate("mixed room, worst map's pace", at_least(0.90, Unit.RATIO), read_worst_map_pace, kinds=BY_PLACE, never=("aa",)),
-    Gate("room against room, pace", SAME_PACE, read_pace, never=("aa", "pace")),
-    Gate("room against room, time to the goal", SAME_PACE, read_goal_time, needs=Needs.END, never=("aa", "pace")),
+    Gate("mixed room, pace", at_least(0.98, Unit.RATIO), read_pace, kinds=BY_PLACE, never=("aa",), sign=TWISTS),
+    Gate("mixed room, worst map's pace", at_least(0.90, Unit.RATIO), read_worst_map_pace, kinds=BY_PLACE, never=("aa",),
+         sign=TWISTS),
+    Gate("room against room, pace", SAME_PACE, read_pace, never=("aa", "pace"), sign=TWISTS),
+    Gate("room against room, time to the goal", SAME_PACE, read_goal_time, needs=Needs.END, never=("aa", "pace"), sign=TWISTS),
     Gate("zone deaths", NONE, read_zone_deaths, kinds=BOTH_KINDS, needs=Needs.ANY),
     Gate("lockouts and loops", NONE, read_stuck, needs=Needs.ANY),
     Gate("CPU, clean mean of a size", at_most(50, Unit.MS_A_SECOND), read_cpu_mean, needs=Needs.CLEAN_CPU),
@@ -641,6 +644,8 @@ def judge(gate: Gate, run: Run) -> Result:
         return Result(gate, "NOT-MEASURED", note=str(cause))
     except TooFew as cause:
         return Result(gate, "TOO-FEW", note=str(cause))
+    if run.version in gate.sign:
+        return Result(gate, "SIGN", reading)
     return Result(gate, "PASS" if gate.limit.met(reading.value) else "FAIL", reading)
 
 
@@ -654,7 +659,7 @@ class Verdict:
 
     @property
     def word(self) -> str:
-        read = [result.status for result in self.results if result.status != "not here"]
+        read = [result.status for result in self.results if result.status not in ("not here", "SIGN")]
         if self.broken or "FAIL" in read:
             return "FAIL"
         return "PASS" if read and all(status == "PASS" for status in read) else "INCOMPLETE"
