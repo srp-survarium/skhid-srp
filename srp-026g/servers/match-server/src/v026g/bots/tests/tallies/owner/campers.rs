@@ -490,10 +490,10 @@ impl CamperCounts {
 
     /// One `ROWRUN` line a team's run of [`CAMP_RUN`] or more deaths to one shooter's spot: who, where, when, and each victim's
     /// last route jump press (how long before the death, its rise) and the nearest jump link of 0.8 m or more to it.
-    fn row_lines(&self, run: &Run, game: &Game, by_team: &BTreeMap<Place, Vec<Kill>>) -> Vec<String> {
+    fn row_lines(&self, run: &Run, game: &Game, by_crew: &BTreeMap<usize, Vec<Kill>>) -> Vec<String> {
         let grid = &game.world.grid;
         let mut lines = Vec::new();
-        for (team, list) in by_team {
+        for (team, list) in by_crew {
             for kills in Self::runs_of(list).into_iter().filter(|r| r.len() as u32 >= CAMP_RUN) {
                 let victims: Vec<String> = kills
                     .iter()
@@ -673,7 +673,7 @@ impl CamperCounts {
             held_all[1],
             json["stand_in_camper"],
         );
-        for line in self.row_lines(run, game, &by_team) {
+        for line in self.row_lines(run, game, &by_crew) {
             text.push('\n');
             text.push_str(&line);
         }
