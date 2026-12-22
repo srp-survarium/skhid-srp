@@ -888,7 +888,8 @@ impl Surface {
     /// distance. `scene`: false in the glass layer's run. [`unbound`] takes the views off again.
     pub fn stitch(&self, ctx: &Context<'_>, id: &IdTarget, class: ClassView, scene: bool) {
         let [full, reach] = self.distances;
-        constant(ctx, |hosts| hosts.stitch, [f32::from(u8::from(scene)), full, reach, 0.0]);
+        let searched = scene && crate::baked_ao::SEARCH_MOVERS;
+        constant(ctx, |hosts| hosts.stitch, [f32::from(u8::from(searched)), full, reach, 0.0]);
         let Some((_, context)) = device().filter(|(device, _)| *device == self.device) else { return };
         // SAFETY: the render thread's immediate context; a retained view of this device, and the target table's own,
         // which the context references while it is bound.

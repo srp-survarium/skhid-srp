@@ -49,6 +49,11 @@ const NAME: &CStr = c"srp_baked_ao_status";
 
 static COMMAND: Command = Command::new();
 
+/// A build's choice: whether the shade of what is not in the bake is looked for in what the frame shows of it.
+/// That share depends on the view (a thing past the view's edge, or behind another, casts none), which the bake's
+/// own never does. False: such things take the bake's shade and cast none, and nothing needs the frame's classes.
+pub(crate) const SEARCH_MOVERS: bool = true;
+
 /// The bytes of layers the render thread sends a frame while a texture fills.
 const FRAME_BYTES: usize = 2 << 20;
 
@@ -590,13 +595,13 @@ pub(crate) fn reads_class_from(ctx: &Context<'_>) -> bool {
     let on = crate::hud_options::baked_ao(ctx.thread()) && ssao::drawn();
     STATE.with(ctx.thread(), |state| {
         state.class = on && matches!((&state.grid, &state.texels), (Grid::Ready(..), Texels::Ready(_)));
-        state.class
+        state.class && SEARCH_MOVERS
     })
 }
 
 /// Whether this frame's occlusion reads the class target: the motion pass is drawn for it.
 pub(crate) fn reads_class(ctx: &Context<'_>) -> bool {
-    STATE.with(ctx.thread(), |state| state.class)
+    SEARCH_MOVERS && STATE.with(ctx.thread(), |state| state.class)
 }
 
 /// The search for what is not in the bake: its program is bound (`ssao.parameters` in a frame [`frame`] answered true
