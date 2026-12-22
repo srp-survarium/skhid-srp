@@ -1,0 +1,16 @@
+# A blended pane's probe pass, once for every probe the ambient stage blends at it.
+name = "pane_probes"
+patch = 445
+
+[[hook]]
+site = "stage_lights.constructed"
+handler = "on_constructed"
+order = 3
+
+[[hook]]
+site = "pane_probes.select"
+handler = "on_select"
+
+[[hook]]
+site = "pane_probes.draw"
+handler = "on_draw"

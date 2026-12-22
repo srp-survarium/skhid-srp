@@ -1,0 +1,10 @@
+{
+  "_about": "The 0.11 weathers' glass bricks take their own material (#4472): both window LODs of the weathers' antenna base (models/ported/v011w, v011w-materials-1's copy) name ported/v011w/tiled/window/glass_tile, which pack vostok-glass@4 adds: the bricks drawn in the forward pass on every row and lit as those scenes light a G-buffer surface. The live day's model (ported/v011e, 0.26g's own lighting) keeps the port's one-layer tile.",
+  "replace_string": [
+    {
+      "files": "models/ported/v011w/level/03/antenna/antenna_base.model/settings",
+      "from": "ported/v011e/tiled/window/glass_tile",
+      "to": "ported/v011w/tiled/window/glass_tile"
+    }
+  ]
+}
