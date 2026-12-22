@@ -99,8 +99,7 @@ impl Bots {
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
             tracker: Tracker::new(rules, sides, driven, Vec::new())
-                .with_use_ray_m(states.match_wide().sense.use_ray_m)
-                .with_kill_feed(view::KillFeed::of(states.shape(), states.match_wide().skill.kills_from_table)),
+                .with_use_ray_m(states.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]

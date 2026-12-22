@@ -52,8 +52,7 @@ Who killed whom. Blackout hides it.
 
 - `WorldFacts::kills` (the games' own table of who killed whom, exe patch 165; `game/driven.rs`, the stand-in from the same
   count) → `view::KillFeed` (`view/kill_feed.rs`: the kills since the last world, each with its killer or nobody's) → `facts.rs`,
-  which gives each death's killer to the lines below. Every match of single players reads it. Two teams read it with
-  `skill.kills_from_table` on; off, the enemies whose kill counts rose since the last world are taken for the killers.
+  which gives each death's killer to the lines below.
 - `MatchView::deaths` (place and time: the killer's own kill time where the feed can tell it) → the dead-percept
   filter (`know.rs`, `think.rs`, `reflex.rs`), Trade, `view.rs`.
 - `threat.kills`, `threat.deaths` (`facts.rs`) → the breach, the commander's threat spots, `concede`.

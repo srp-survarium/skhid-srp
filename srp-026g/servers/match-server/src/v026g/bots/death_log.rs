@@ -7,9 +7,8 @@
 //! (`owner-final-local-matches-20261122.md` section 6, row 1).
 //!
 //! Every field is the server's own, read from the worlds:
-//! - the killer: the one hand the kill feed gives the death to (`view::KillFeed`: the world's own table, a teammate's hand too; or,
-//!   with `skill.kills_from_table` off in a match of two teams, the one enemy whose statistics' kills rose with it, none when two
-//!   rose), and whether the table gives it to no other player: the world's, or the victim's own hand;
+//! - the killer: the one hand the kill feed gives the death to (`view::KillFeed`: the world's own table, a teammate's hand too), and
+//!   whether the table gives it to no other player: the world's, or the victim's own hand;
 //! - the kind: which of the statistics' kill events rose with it for the killer (`HEADSHOT_KILL`, `MELEE_KILL`,
 //!   `GRENADE_KILL`, `SILENT_KILL`; none of them: a plain kill), or that he was a teammate (no kill event);
 //! - the weapon: the kind of the weapon the worlds show in each side's hands (`MatchFeatures::weapons`);
@@ -247,9 +246,12 @@ impl Death {
                 hits(&self.victim)
             ),
             None => format!(
-                "{PREFIX}{} killed, no paired killer (kills rose for {:?}); victim {}, {}; {}",
+                "{PREFIX}{} killed, no paired killer ({}); victim {}, {}; {}",
                 self.victim.who(),
-                self.killers.places(),
+                match self.killers.places() {
+                    [] => "the world does not say".to_string(),
+                    places => format!("one of {places:?}"),
+                },
                 self.victim.pose(),
                 hits(&self.victim),
                 self.senses_text()
@@ -337,9 +339,9 @@ mod tests {
         assert_eq!(json["death"]["victim"]["speed"], 3.5);
         assert_eq!(json["death"]["victim"]["speed_from"], "world");
         let unpaired = Death { killer: None, killers: Killers::Places(vec![9, 11]), kind: None, senses: Senses::Human, ..death };
-        assert!(unpaired.line().starts_with("death: bot 3 killed, no paired killer (kills rose for [9, 11])"), "{}", unpaired.line());
+        assert!(unpaired.line().starts_with("death: bot 3 killed, no paired killer (one of [9, 11])"), "{}", unpaired.line());
         let untold = Death { killers: Killers::Untold, ..unpaired.clone() };
-        assert!(untold.line().starts_with("death: bot 3 killed, no paired killer (kills rose for [])"), "{}", untold.line());
+        assert!(untold.line().starts_with("death: bot 3 killed, no paired killer (the world does not say)"), "{}", untold.line());
         assert_eq!(untold.json()["death"]["no_other_player"], false);
         let fell = Death { killers: Killers::NoOthers, ..unpaired };
         assert_eq!(

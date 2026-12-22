@@ -229,9 +229,9 @@ mod tests {
         let default = serde_json::to_value(Tuning::all_off()).unwrap();
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
-        // S10c step 4 left 11, `kit.issued` is the twelfth, `skill.kills_from_table` the thirteenth, `aim.combat.band_by_sights` the
-        // fourteenth and `unstick.shut_slid_walks` the fifteenth: a switch added or removed changes this number with the report golden.
-        assert_eq!(all.len(), 15, "the tuning's switches");
+        // S10c step 4 left 11, `kit.issued` is the twelfth, `aim.combat.band_by_sights` the thirteenth and `unstick.shut_slid_walks` the
+        // fourteenth: a switch added or removed changes this number with the report golden.
+        assert_eq!(all.len(), 14, "the tuning's switches");
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();
