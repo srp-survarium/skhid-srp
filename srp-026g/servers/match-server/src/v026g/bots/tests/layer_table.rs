@@ -156,7 +156,7 @@ fn code_of(line: &str) -> String {
     out
 }
 
-fn is_ident(c: char) -> bool {
+pub(super) fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
@@ -306,7 +306,7 @@ fn root_items(mod_rs: &str, layers: &BTreeMap<String, usize>) -> BTreeMap<String
 }
 
 /// The production `.rs` files under `dir` (not `tests/`, `tests.rs` or `*_tests.rs`), as paths from `bots/`.
-fn sources(bots: &Path, rel: &str, out: &mut Vec<String>) {
+pub(super) fn sources(bots: &Path, rel: &str, out: &mut Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(bots.join(rel)).unwrap().map(|e| e.unwrap().path()).collect();
     entries.sort();
     for path in entries {
