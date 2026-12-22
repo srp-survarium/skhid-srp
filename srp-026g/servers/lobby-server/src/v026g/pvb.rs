@@ -412,6 +412,11 @@ fn room_level(gear: u8) -> u8 {
     EquipmentLevel::from_grade(gear).cap()
 }
 
+/// [`room_level`] of `who`'s equipment now.
+fn level_of(who: &Who) -> u8 {
+    room_level(matchmaking::gear_level(&who.account.locked(), quests::now()))
+}
+
 /// The versions the menu lists for a free-for-all `map`, of those `offered` there, in the wiki's order.
 fn menu_versions(offered: &[Pick], max_level: u8) -> Vec<LobbyMode> {
     let listed = twist::versions_in_order().into_iter().filter(|pick| offered.contains(pick));
@@ -473,6 +478,28 @@ impl std::fmt::Display for Choice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} on map {} (mode {})", self.size, self.played.map().id, self.played.lobby_number())
     }
+}
+
+/// [A197] What is played in place of `choice`, whose map lost its bots' built files: its size, on the first of `maps` with
+/// its files (`ready`) that may stand in for it. For two teams any map of two teams, whatever its mode; for a
+/// free-for-all's version a map it is `offered` on, armed anew by the rules of [`chosen`]. `None`: there is none, and the
+/// match is not made: a size in all fits no map of two teams, and another version is not what the player chose.
+fn elsewhere(
+    choice: Choice,
+    mut maps: impl Iterator<Item = MatchMap>,
+    offered: impl Fn(MatchMap) -> Vec<Pick>,
+    ready: impl Fn(&MapMode) -> bool,
+    max_level: u8,
+    below: &mut impl FnMut(usize) -> usize,
+) -> Option<Choice> {
+    let played = match LobbyMode::of(choice.played.mode(), choice.played.armed()).pick() {
+        None => maps.find(|map| map.mode().sides() == Sides::Teams && ready(map.map())).map(Played::plain),
+        Some(pick) => maps
+            .filter(|&map| offered(map).contains(&pick))
+            .filter_map(|map| twist::play(map, max_level, pick, below))
+            .find(|played| ready(played.map())),
+    }?;
+    Some(Choice { played, ..choice })
 }
 
 /// A choice held for a player's Play.
@@ -696,7 +723,7 @@ impl Core<'_> {
     /// What `asked` is a choice of now; `None`: a map, a version or a size not offered to `who`.
     fn pvb_chosen(&mut self, who: &Who, asked: PvbChoice) -> Option<Choice> {
         let map = menu_maps().find(|map| map.map().id == asked.map_id)?;
-        let max_level = room_level(matchmaking::gear_level(&who.account.locked(), quests::now()));
+        let max_level = level_of(who);
         let offered: Vec<Pick> = session::v026g::pvb::versions(map, max_level, BotsFrom::Play).collect();
         let rng = &mut self.rng;
         let played = chosen(map, asked.mode, &offered, max_level, &mut |bound| rng.below(bound as u32) as usize)?;
@@ -714,23 +741,24 @@ impl Core<'_> {
         Some(Choice { size, played })
     }
 
-    /// [A197] `choice` if its map's bots' built files are there; else its size on the first offered map of two teams whose
-    /// files are (the default map first); else why its map has none. A free-for-all's has no other map: its size is no
-    /// team's, and another map may not play its version.
-    fn pvb_choice_with_files(&self, choice: Choice) -> Result<Choice, String> {
+    /// [A197] `choice` if its map's bots' built files are there; else on the first offered map that may stand in for it
+    /// ([`elsewhere`]; the default map first); else why its own map has none.
+    fn pvb_choice_with_files(&mut self, who: &Who, choice: Choice) -> Result<Choice, String> {
         let files = &self.settings.pvb.map_files;
         let Err(why) = files.ready(choice.played.map()) else {
             return Ok(choice);
         };
-        match choice.played.mode().sides() {
-            Sides::Teams => MatchMap::of(DEFAULT_MAP)
-                .into_iter()
-                .chain(menu_maps().filter(|map| map.mode().sides() == Sides::Teams))
-                .find(|map| files.ready(map.map()).is_ok())
-                .map(|map| Choice { played: Played::plain(map), ..choice })
-                .ok_or(why),
-            Sides::Own => Err(why),
-        }
+        let max_level = level_of(who);
+        let rng = &mut self.rng;
+        elsewhere(
+            choice,
+            MatchMap::of(DEFAULT_MAP).into_iter().chain(menu_maps()),
+            |map| session::v026g::pvb::versions(map, max_level, BotsFrom::Play).collect(),
+            |map| files.ready(map).is_ok(),
+            max_level,
+            &mut |bound| rng.below(bound as u32) as usize,
+        )
+        .ok_or(why)
     }
 
     /// Play with a choice held (`hold`, live): the rule is checked again,
@@ -750,12 +778,13 @@ impl Core<'_> {
             refuse(self, format!("{}; code {}", why(code), code as u8));
             return;
         }
-        // [A197] Its map's bots' built files gone since the choice: another offered map that has them, else no match.
-        let choice = match self.pvb_choice_with_files(hold.choice) {
+        // [A197] Its map's bots' built files gone since the choice: another offered map that has them and may stand in for it,
+        // else no match.
+        let choice = match self.pvb_choice_with_files(who, hold.choice) {
             Ok(choice) => choice,
             Err(why) => {
-                log::error!("{}: Play vs bots, {}: no offered map has its bots' built files ({why})", who.name, hold.choice);
-                refuse(self, "no map has its bots' built files".to_owned());
+                log::error!("{}: Play vs bots, {}: no offered map that may stand in for its own has its bots' built files ({why})", who.name, hold.choice);
+                refuse(self, "no map for it has its bots' built files".to_owned());
                 return;
             }
         };
@@ -1026,6 +1055,49 @@ mod tests {
             let played = chosen(teams, mode, &[], 15, &mut |_| panic!("a roll"));
             assert_eq!(played, own.then(|| Played::plain(teams)), "{mode:?}");
         }
+    }
+
+    /// A choice whose map lost its bots' files goes to a map of its own sides that offers its version, with its size, and
+    /// nowhere else: a free-for-all's never to a map of two teams, nor to a free-for-all map without its version, though
+    /// they have their files; and a choice for two teams never to a free-for-all's map.
+    #[test]
+    fn a_choice_moves_only_to_a_map_of_its_sides_that_offers_its_version() {
+        use twist::{OpenPlay, Twist};
+        let level = 15;
+        let [any, racket_alone, twisted] =
+            [OpenPlay::Any, OpenPlay::Only(Twist::Racket), OpenPlay::Twisted].map(free_for_all);
+        let teams = MatchMap::of(DEFAULT_MAP).unwrap();
+        // The map gone is `choice`'s own; the others in the menu's order, the map of two teams first.
+        let moved = |choice: Choice, ready: &[MatchMap]| {
+            let own = choice.played.map().id;
+            let maps = [teams, any, racket_alone, twisted].into_iter();
+            let there = |map: &MapMode| map.id != own && ready.iter().any(|each| each.map().id == map.id);
+            elsewhere(choice, maps, |map| every_version(map, level), there, level, &mut |_| 0)
+        };
+        let every = [teams, any, racket_alone, twisted];
+        let size = RoomSize::InAll(10);
+        for mode in menu_versions(&every_version(any, level), level) {
+            let pick = mode.pick().unwrap();
+            let played = twist::play(any, level, pick, &mut |_| 0).unwrap();
+            let choice = Choice { size, played };
+            // Racket on the map that plays it alone, a twist on the map of twists, the plain mode on neither.
+            let to = match pick {
+                Pick::Plain => None,
+                Pick::Racket => Some(racket_alone),
+                _ => Some(twisted),
+            };
+            let there = moved(choice, &every);
+            assert_eq!(there.map(|choice| (choice.size, choice.played.match_map())), to.map(|map| (size, map)), "{mode:?}");
+            let made = there.map(|choice| LobbyMode::of(choice.played.mode(), choice.played.armed()).pick());
+            assert_eq!(made, to.map(|_| Some(pick)), "{mode:?}");
+            assert_eq!(moved(choice, &[teams]), None, "{mode:?}");
+            assert_eq!(moved(choice, &[]), None, "{mode:?}");
+        }
+        let choice = Choice { size: RoomSize::ASide(8), played: Played::plain(teams) };
+        assert_eq!(moved(choice, &every), None, "no free-for-all's map for two teams");
+        let school = MatchMap::of(MapId::new(67)).unwrap();
+        let choice = Choice { played: Played::plain(school), ..choice };
+        assert_eq!(moved(choice, &every), Some(Choice { played: Played::plain(teams), ..choice }));
     }
 
     #[test]

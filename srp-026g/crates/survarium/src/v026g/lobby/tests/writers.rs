@@ -961,7 +961,7 @@ fn a_free_for_alls_versions_are_one_row_no_older_menu_shows() {
         assert_eq!(names(&maps, count), ["300;3;2;4"], "{count}");
     }
     let wide = PvbMap { map_id: MapId::new(999), level: u8::MAX, weather: u8::MAX, free: u32::MAX, ..map(&all, 1) };
-    assert_eq!(names(&[wide], u8::MAX)[0].len(), 53);
+    assert_eq!(names(&[wide], u8::MAX)[0].len(), 52);
 }
 
 /// The status header's Free for All sizes are its last two fields, there only when the game data

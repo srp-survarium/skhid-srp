@@ -964,7 +964,7 @@ const fn older_menus_know(mode: GameMode) -> bool {
 /// Day omits weather. Requests for up to 32 rows get the original daytime list, and up to 100 no
 /// mode those menus do not know ([`older_menus_know`]); later menus ask for the full u8 row count.
 /// At most `count` rows (the header always), and [`PVB_MAP_ROWS`] maps.
-/// A map is 53 bytes at most; a header longer than [`limits::NAME`] is an error, not cut.
+/// A map is 52 bytes at most; a header longer than [`limits::NAME`] is an error, not cut.
 pub fn pvb_status(
     status: &PvbStatus,
     maps: &[PvbMap],
