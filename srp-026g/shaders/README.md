@@ -440,6 +440,7 @@ ambient occlusion, bloom, lens flares, motion blur, temporal AA, aberration and 
 engine's bindings. `ssao_accumulation_low` is 0.11e's depth comparison with 16 taps (ambient occlusion quality 1; shipped in
 pack v011e-radar-fog@20, drawn by no exe since patch 240 draws `ssao_accumulation_hq` at quality 1 too);
 `ssao_accumulation_hq` is the program 0.11e draws at quality 2 and 3, written from its blob (no source survives).
+Built for 0.26g it continues the edge's surface for a sample past the view and keeps a sample from behind the receiver's own plane (`TARGET_026G`, #4521); for 0.11e it stays the blob's.
 `god_rays` is 0.11e's god rays at post-process quality 3, written from its blob for 0.26g's inputs only (its
 falloff exp(-20 d^p), 0.26g's pre-squared `engine/sun_rays`, a linear result).
 The target gather keeps the eight highlights from the original's two-output draw. A separate
