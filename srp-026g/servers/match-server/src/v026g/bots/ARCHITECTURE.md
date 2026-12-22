@@ -440,7 +440,7 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    (their own lines, or a variant of a benched project) join `crates/session/src/v026g/bot-projects.tsv`; together they
    give `pvb::MAPS`. `registry.rs` refuses a match with server bots on a map outside that list, and in a mode
    `ModeRules::of` refuses. `tests/pvb_modes.rs` then fails by name for each place the mode is
-   still missing: `Mode::ALL`, `run-ab.sh`'s cells, the lobby menu's mode rows (`MatchMakingSettings.as`, `Modes.tsv`).
+   still missing: `Mode::ALL`, `run-ab.sh`'s cells, the mode's row in the lobby's `Modes.tsv`.
 5. The new field of `ByMode` does not compile until every play that has a number by mode names its own: a `WEIGHT_<MODE>` in
    the play's `numbers!` and its place in `WEIGHT` (Flank, Crossfire, HoldExit, Cut), and the mode's hold times in `HOLD_S`
    (Crossfire, HoldExit, Cut). Add the mode to `objective.rs`'s `every_play_table_has_every_modes_keys`, which has each mode's
