@@ -91,7 +91,7 @@ fn climb_ladders() {
                 // Its magazine empty, then a life later: the same gun, whole.
                 let loaded = rounds.min(bot.reflex.held_gun().magazine);
                 fire(bot, loaded);
-                bot.new_life(0.5, None, Vec3::ZERO);
+                bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
                 assert_eq!((bot.reflex.held_gun().item, bot.reflex.left()), (name(rung.gun), rounds), "{at}");
                 fire(bot, 1);
             }

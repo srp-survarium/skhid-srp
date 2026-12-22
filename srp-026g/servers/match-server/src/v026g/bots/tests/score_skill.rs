@@ -1,6 +1,8 @@
 //! A team's skill by the score in a match: the commanders' passes look at the score, and a bot takes what they gave at its next
 //! life. How much a lead calls for is tested where the table is (`tuning/score.rs`), the steps where the rule is (`score_skill.rs`).
 
+use survarium::v026g::loadouts::BotTier;
+
 use super::*;
 use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 use crate::v026g::bots::tuning::CrewTunings;

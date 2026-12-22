@@ -115,8 +115,8 @@ fn breach_tick(
 
 /// The team's jobs on its held spots (K2) at its commander tick, every tick (the bots move), with the camper traps and the Breaches.
 fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Place>) {
-    let CommanderPass { side, slot, now, view, tactics, tuning, memo, mode, .. } = *pass;
-    let objective = mode.objective();
+    let CommanderPass { side, slot, now, view, tactics, tuning, memo, rules, .. } = *pass;
+    let objective = rules.mode().objective();
     let (bots, notes) = (&mut *pass.bots, &mut *pass.notes);
     let (state, crew) = pass.sides.parts_mut(slot);
     let weapons = &pass.features.weapons;

@@ -1,5 +1,6 @@
 use super::*;
 use super::bot_state::KitArms;
+use crate::v026g::bots::signals::LifeSkill;
 
 mod catalogue;
 mod faction_arms;
@@ -109,7 +110,7 @@ fn faction_wars_bots_spawn_and_respawn_in_the_two_issued_kits() {
         let hands = bot.reflex.hands();
         (hands.primary.rounds, hands.primary.spare) = (0, 0);
         assert_eq!(bot.pick_kit(), Some((1, 0, kits(bot)[1].left)));
-        bot.new_life(0.5, None, Vec3::ZERO);
+        bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
         assert_eq!(bot.gear.kit, 1);
         assert_eq!(bot.reflex.held_gun().item, kits(bot)[1].arms.primary.0.item);
         assert_eq!(bot.reflex.left(), kits(bot)[1].arms.primary.1);
@@ -136,7 +137,7 @@ fn faction_wars_backpack_change_keeps_shared_storage() {
     let start = bot.kit_left(0);
     bot.reflex.hands().primary.rounds -= 1;
     assert_eq!(bot.kit_left(1), start - 1);
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!(bots.worn_kit(0, 1, 1_000).len(), 1);
     let bot = bots.bots[0].as_ref().unwrap();
     assert_eq!(bot.kit_left(1), start - 1);
@@ -180,7 +181,7 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
     (hands.primary.rounds, hands.primary.spare) = (32, 8);
     assert_eq!(bot.pick_kit(), None);
     // The next life in the same kit starts full again from its storage.
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!((bot.gear.kit, kits(bot)[0].left, bot.reflex.left()), (0, 1040, 200));
     // Its storage down to 210, and this life fires 190 of them: 20 left,
     // under a magazine. The fullest other kit for the next life (the
@@ -192,7 +193,7 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
     assert_eq!(bot.pick_kit(), None);
     // Its next life is in kit 2 with a life's 120 of the AK-74U; kit 1
     // keeps its 20.
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!(bot.gear.kit, 1);
     assert_eq!(bot.reflex.held_gun().item, "ak_74u");
     assert_eq!(bot.reflex.left(), 120);
@@ -229,7 +230,7 @@ pub(crate) fn a_bot_with_its_first_kit_empty_picks_the_fullest() {
     assert!(bot.reflex.dry());
     assert_eq!(bot.pick_kit(), Some((2, 0, 300)));
     assert_eq!(bot.pick_kit(), None);
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!((bot.gear.kit, bot.reflex.held_gun().item), (2, "mp_153"));
     assert_eq!(bot.reflex.left(), 60);
     assert_eq!(kits(bot)[0].left, 0);
@@ -269,7 +270,7 @@ pub(crate) fn every_kit_low_the_bot_picks_the_fullest_once() {
         bot.reflex.hands().primary.rounds = rounds;
         assert_eq!(bot.pick_kit(), None, "{rounds}");
     }
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!((bot.gear.kit, bot.reflex.left()), (1, 10));
     // In the AK-74U's kit with its 10: the Vityaz's has nothing, the
     // MP-153's 1. No kit with more: it stays, and never goes back to the empty one.
@@ -477,7 +478,7 @@ pub(crate) fn a_life_the_world_shows_in_another_kit_takes_that_kits_arms() {
     // This life fires 20 of the AK-74U's: at the next spawn (in the kit of its choice, the first) that kit has them off.
     let hands = bot.reflex.hands();
     hands.primary.rounds -= 20;
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!((kits(bot)[0].left, kits(bot)[1].left), (storage[0], storage[1] - 20));
     assert_eq!((bot.gear.kit, bot.reflex.held_gun().item), (0, "vityaz"));
 }

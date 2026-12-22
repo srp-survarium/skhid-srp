@@ -16,6 +16,7 @@ use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::Bots;
 use crate::v026g::bots::side::Side;
+use crate::v026g::bots::signals::LifeSkill;
 
 /// A weapon row of the given family: the AK-74U's numbers with the type, the
 /// category, the fire mode and the bolt changed.
@@ -191,7 +192,7 @@ fn the_kind_follows_the_held_weapon() {
     assert_eq!(held(bot), ("vityaz", Some(WeaponKind::Smg)));
     // The kit changes at the next life, as `a_bot_with_its_first_kit_empty_picks_the_fullest`.
     bot.gear.kit_chosen = 2;
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!(held(bot), ("mp_153", Some(WeaponKind::Shotgun)));
     // The support's AK-74U: an SMG by the data.
     let (bots, tuning) = bots_with(&[Some("support")]);
