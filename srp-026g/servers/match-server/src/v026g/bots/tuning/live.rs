@@ -645,8 +645,8 @@ const KNOBS: &[Knob] = &[
         group: Group::Sight,
         set: Set::Page,
         label: Text {
-            en: "How much longer a bot takes to notice a man behind leaves (scale, seconds)",
-            uk: "Наскільки довше бот помічає гравця за листям (шкала, секунд)",
+            en: "How much longer a bot takes to notice a man half hidden by leaves (seconds; 70 % hidden: twice, 85 %: 4 times, all: 6 times)",
+            uk: "Наскільки довше бот помічає гравця, наполовину схованого листям (секунд; на 70 %: удвічі, на 85 %: у 4 рази, повністю: у 6 разів)",
         },
         unit: Unit::Number { min: 0.0, max: super::sense::LEAVES_S_MOST as f64 },
         read: |t| f64::from(t.sense.leaves_s),

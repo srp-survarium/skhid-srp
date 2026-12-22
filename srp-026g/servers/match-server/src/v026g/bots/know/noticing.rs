@@ -3,15 +3,20 @@
 //! A bot's rays and its bullets go through leaves, a player's eye does not (`leaves.rs`). How people do was read from 480 live
 //! matches of December 2026 (13,485 fights): up to about a third of a man hidden they open fire at him as at one in the open, then
 //! less and less, and at one hidden whole hardly ever. So does the gauge here: a man in a clear line is noticed when it is full, and
-//! it fills the slower the less of him is to be seen.
+//! it fills the slower the less of him is to be seen. It takes longer than people do, by choice, so that cover is worth using: about
+//! three times what they take for a man half hidden, twice for one hidden 70 % and more.
 //!
-//! - The whole takes the delay every sight has (`sense::notice_ms`, the skill's factor in it) and `sense.leaves_s` seconds times
-//!   `1 / seen - 1` on top, where `seen` is 1 up to [`FREE_HIDDEN`] hidden and falls straight to [`LEAST_SEEN`] for all of him. The
-//!   second part is people's: the skill does not touch it.
+//! - The whole takes the delay every sight has (`sense::notice_ms`, the skill's factor in it) and on top what the leaves add: nothing
+//!   up to [`FREE_HIDDEN`], `sense.leaves_s` seconds for a man half hidden, more for one hidden better ([`LEAVES_TIMES`]). The skill
+//!   does not touch the second part.
 //! - It fills from look to look, as he was seen at the look before, and stands still while the line is broken. In the open it is the
 //!   plain delay, so what it holds counts as he steps into the leaves or out of them; a break over [`BREAK_MS`] empties it.
 //! - He gives himself away ([`GivenAway`]): near by, by a hit, or by firing at this bot the leaves count for nothing; a shot at
 //!   another, or a mate's death by his hand, halves their part for [`SHOT_MS`].
+//! - A bush is no fort ([`Known`]): within [`KNOWN_M`] of the place where the bot itself noticed him or heard him the leaves' part is
+//!   halved for [`KNOWN_MS`], and of the place where it saw him fire for [`NEST_MS`]; where he has fired [`NEST_BURSTS`] bursts it is
+//!   quartered. A bot cannot always go to such a bush, and he could rest in it till he is forgotten. Who slips away behind leaves is
+//!   hidden as before. What its mates call out does not count: they call out every sight, and nobody would be hidden from a team.
 //! - A man once noticed stays so, unless leaves hide [`DEEP_HIDDEN`] of him for [`DEEP_MS`] with no break and he has not fired for
 //!   [`QUIET_MS`]: then his sight ends, and he has to be noticed anew.
 //!
@@ -26,21 +31,34 @@ use super::memory::SIGHT_UNTESTED_MS;
 
 /// Up to this share of him hidden a man is seen as in the open.
 const FREE_HIDDEN: f32 = 0.3;
-/// How well a man is seen of whom leaves hide everything, against one in the open.
-const LEAST_SEEN: f32 = 0.15;
+/// What the leaves add to the noticing of a man so much hidden, in `sense.leaves_s`; straight lines between.
+const LEAVES_TIMES: [(f32, f32); 5] = [(FREE_HIDDEN, 0.0), (0.5, 1.0), (0.7, 2.0), (0.85, 4.0), (1.0, 6.0)];
 /// A break of the line to him longer than this empties the gauge, ms; a man noticed no longer ago than this is still noticed.
 const BREAK_MS: u32 = 1_000;
 /// A man as near as this is noticed as in the open, metres: chosen, not measured (people at under 20 m see through leaves hardly
 /// better).
-pub(in super::super) const NEAR_M: f32 = 8.0;
+pub(in super::super) const NEAR_M: f32 = 5.0;
 /// How long a shot of his counts, ms.
 pub(in super::super) const SHOT_MS: u32 = 1_000;
 /// What is left of the leaves' part of the delay while a shot of his counts.
 const SHOT_LEAVES: f32 = 0.5;
 /// He fires at the bot when his view is this near the line to its chest, degrees.
 pub(in super::super) const AIMED_DEG: f32 = 6.0;
+/// A man is at a place the bot knows of within this of it, metres...
+const KNOWN_M: f32 = 8.0;
+/// ...and this long after it learned of it, ms, where it saw or heard him...
+const KNOWN_MS: u32 = 20_000;
+/// ...and where it saw him fire...
+const NEST_MS: u32 = 60_000;
+/// ...and then this much of the leaves' part of the delay is left...
+const KNOWN_LEAVES: f32 = 0.5;
+/// ...or this much, once he has fired so many bursts from there.
+const NEST_LEAVES: f32 = 0.25;
+const NEST_BURSTS: u32 = 2;
+/// Shots farther apart than this are two bursts, ms.
+const BURST_MS: u32 = 1_000;
 /// A noticed man is lost when leaves hide this much of him and more...
-const DEEP_HIDDEN: f32 = 0.85;
+const DEEP_HIDDEN: f32 = 0.7;
 /// ...for this long with no break, ms...
 const DEEP_MS: u32 = 2_000;
 /// ...and his last shot is this long ago, ms.
@@ -60,6 +78,8 @@ pub(in super::super) enum GivenAway {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in super::super) struct Look {
     pub(in super::super) who: Place,
+    /// Where he stands.
+    pub(in super::super) at: Vec3,
     /// The information clock, ms (`MatchView::clock`).
     pub(in super::super) time: u32,
     /// The share of him leaves hide (`Leaves::hidden`), 0..=1.
@@ -67,8 +87,8 @@ pub(in super::super) struct Look {
     /// How long he takes to be noticed in the open, ms (`sense::notice_ms`).
     pub(in super::super) open_ms: u32,
     pub(in super::super) given_away: GivenAway,
-    /// His last shot, if the view still has one.
-    pub(in super::super) fired: Option<u32>,
+    /// His last shot, if the view still has one: when, and where he stood.
+    pub(in super::super) fired: Option<(u32, Vec3)>,
 }
 
 #[cfg(test)]
@@ -101,9 +121,17 @@ pub(in super::super) fn would_hide(leaves: &Leaves, leaves_s: f32, eye: Vec3, fe
     leaves_s > 0.0 && (still_eye(feet, false) - eye).length() > NEAR_M && hides(asked(|| leaves.hidden(eye, feet, false)))
 }
 
-/// How well a man is seen of whom leaves hide `hidden`, against one in the open.
-fn seen_share(hidden: f32) -> f32 {
-    1.0 - (1.0 - LEAST_SEEN) * ((hidden - FREE_HIDDEN) / (1.0 - FREE_HIDDEN)).clamp(0.0, 1.0)
+/// What the leaves add for a man of whom they hide `hidden`, in `sense.leaves_s` ([`LEAVES_TIMES`]).
+fn leaves_times(hidden: f32) -> f32 {
+    let mut below = LEAVES_TIMES[0];
+    for point in LEAVES_TIMES {
+        if hidden <= point.0 {
+            let part = if point.0 > below.0 { (hidden - below.0) / (point.0 - below.0) } else { 0.0 };
+            return below.1 + (point.1 - below.1) * part;
+        }
+        below = point;
+    }
+    below.1
 }
 
 /// Whether leaves that hide `hidden` of a man make him harder to notice at all.
@@ -111,14 +139,62 @@ fn hides(hidden: f32) -> bool {
     hidden > FREE_HIDDEN
 }
 
-/// What the leaves add to the noticing at `look`, ms, on the scale of `leaves_s` seconds.
-fn leaves_ms(look: &Look, leaves_s: f32) -> f32 {
+/// What the leaves add to the noticing at `look`, ms, on the scale of `leaves_s` seconds; `known`: how much of it what the bot knows of
+/// him leaves ([`Known::leaves`]).
+fn leaves_ms(look: &Look, known: f32, leaves_s: f32) -> f32 {
     let share = match look.given_away {
-        GivenAway::Not => 1.0,
-        GivenAway::ByAShot => SHOT_LEAVES,
+        GivenAway::Not => known,
+        GivenAway::ByAShot => known.min(SHOT_LEAVES),
         GivenAway::Plainly => return 0.0,
     };
-    share * leaves_s * 1_000.0 * (1.0 / seen_share(look.hidden) - 1.0)
+    share * leaves_s * 1_000.0 * leaves_times(look.hidden)
+}
+
+/// Where a bot knew a man to be last, and where he fires from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Known {
+    who: Place,
+    at: Vec3,
+    time: u32,
+    nest: Option<Nest>,
+}
+
+/// The place of a man's bursts, each no farther from the first and no longer after the one before than a known place counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Nest {
+    at: Vec3,
+    bursts: u32,
+    /// His last shot there.
+    fired: u32,
+}
+
+/// Whether a man at `at` at `time` is at the place `known`, of which the bot learned at `since` and which counts for `long`, ms.
+fn is_there((known, since): (Vec3, u32), long: u32, at: Vec3, time: u32) -> bool {
+    (at - known).length() <= KNOWN_M && time.saturating_sub(since) <= long
+}
+
+impl Known {
+    /// How much of the leaves' part of the delay is left for the man of `look`.
+    fn leaves(&self, look: &Look) -> f32 {
+        match self.nest.filter(|nest| is_there((nest.at, nest.fired), NEST_MS, look.at, look.time)) {
+            Some(nest) if nest.bursts >= NEST_BURSTS => NEST_LEAVES,
+            Some(_) => KNOWN_LEAVES,
+            None if is_there((self.at, self.time), KNOWN_MS, look.at, look.time) => KNOWN_LEAVES,
+            None => 1.0,
+        }
+    }
+
+    /// Takes in a shot of his at `fired` from `at`.
+    fn shot(&mut self, at: Vec3, fired: u32) {
+        self.nest = Some(match self.nest {
+            Some(nest) if fired <= nest.fired => nest,
+            Some(nest) if is_there((nest.at, nest.fired), NEST_MS, at, fired) => {
+                let another = fired - nest.fired > BURST_MS;
+                Nest { bursts: nest.bursts + u32::from(another), fired, ..nest }
+            }
+            _ => Nest { at, bursts: 1, fired },
+        });
+    }
 }
 
 /// What the noticing of a man not noticed yet is to the rest of the bot.
@@ -148,28 +224,28 @@ enum Stage {
 }
 
 impl Stage {
-    /// What `look` makes of him, `before` being his last look and where the bot was with him then; `had`: his sight's delay is over.
-    fn after(before: Option<(u32, Self)>, had: bool, look: &Look, leaves_s: f32) -> Self {
+    /// What `look` makes of him, `before` being his last look and where the bot was with him then; `had`: his sight's delay is over;
+    /// `leaves`: what the leaves add to the noticing at this look, ms.
+    fn after(before: Option<(u32, Self)>, had: bool, look: &Look, leaves: f32) -> Self {
         let gap = before.map_or(0, |(at, _)| look.time.saturating_sub(at));
         // No look for longer than the thinks are apart: the line was broken.
         let unbroken = gap <= SIGHT_UNTESTED_MS;
         match before.map(|(_, stage)| stage).filter(|_| gap <= BREAK_MS) {
-            Some(Self::Noticed { deep }) => Self::noticed(deep.filter(|_| unbroken), look, leaves_s),
-            _ if had => Self::noticed(None, look, leaves_s),
+            Some(Self::Noticed { deep }) => Self::noticed(deep.filter(|_| unbroken), look, leaves),
+            _ if had => Self::noticed(None, look, leaves),
             Some(Self::Filling { done, full_ms, sight }) => {
                 let done = if unbroken { done + gap as f32 / full_ms.max(1.0) } else { done };
                 if done >= 1.0 && sight != Sight::None {
-                    return Self::noticed(None, look, leaves_s);
+                    return Self::noticed(None, look, leaves);
                 }
-                Self::filling(done, sight, look, leaves_s)
+                Self::filling(done, sight, look, leaves)
             }
-            None => Self::filling(0.0, Sight::Plain, look, leaves_s),
+            None => Self::filling(0.0, Sight::Plain, look, leaves),
         }
     }
 
     /// Not noticed yet, `done` of it done; `sight` what he was at the look before.
-    fn filling(done: f32, sight: Sight, look: &Look, leaves_s: f32) -> Self {
-        let leaves = leaves_ms(look, leaves_s);
+    fn filling(done: f32, sight: Sight, look: &Look, leaves: f32) -> Self {
         let (open_ms, full_ms) = (look.open_ms as f32, look.open_ms as f32 + leaves);
         let left_ms = (1.0 - done).max(0.0) * full_ms;
         let sight = if left_ms > open_ms {
@@ -183,15 +259,15 @@ impl Stage {
     }
 
     /// Noticed, and lost again if he has been hidden and silent for long enough.
-    fn noticed(deep: Option<Deep>, look: &Look, leaves_s: f32) -> Self {
+    fn noticed(deep: Option<Deep>, look: &Look, leaves: f32) -> Self {
         if look.hidden < DEEP_HIDDEN {
             return Self::Noticed { deep: None };
         }
         let Deep { since, fired } = deep.unwrap_or(Deep { since: look.time, fired: None });
-        let fired = fired.max(look.fired);
+        let fired = fired.max(look.fired.map(|(fired, _)| fired));
         let quiet = fired.is_none_or(|fired| look.time.saturating_sub(fired) >= QUIET_MS);
         if quiet && look.given_away == GivenAway::Not && look.time.saturating_sub(since) >= DEEP_MS {
-            return Self::filling(0.0, Sight::None, look, leaves_s);
+            return Self::filling(0.0, Sight::None, look, leaves);
         }
         Self::Noticed { deep: Some(Deep { since, fired }) }
     }
@@ -202,19 +278,47 @@ impl Stage {
 pub(super) struct Noticing {
     /// Each with his last look.
     men: Vec<(Place, u32, Stage)>,
+    /// The places it knows of them.
+    known: Vec<Known>,
 }
 
 impl Noticing {
     /// Whether the man of `look` is seen; `had`: the bot has him in sight, his sight's delay over.
     pub(super) fn look(&mut self, look: &Look, had: bool, leaves_s: f32) -> bool {
+        // An older one the bot may have had no line to.
+        if let Some((fired, at)) = look.fired.filter(|&(fired, _)| look.time.saturating_sub(fired) <= SHOT_MS) {
+            self.known_at(look.who, at, fired).shot(at, fired);
+        }
+        let known = self.known.iter().find(|known| known.who == look.who).map_or(1.0, |known| known.leaves(look));
         let place = self.men.iter().position(|(who, ..)| *who == look.who);
-        let stage = Stage::after(place.map(|k| (self.men[k].1, self.men[k].2)), had, look, leaves_s);
+        let stage = Stage::after(place.map(|k| (self.men[k].1, self.men[k].2)), had, look, leaves_ms(look, known, leaves_s));
+        if matches!(stage, Stage::Noticed { .. }) {
+            self.knows(look.who, look.at, look.time);
+        }
         let man = (look.who, look.time, stage);
         match place {
             Some(k) => self.men[k] = man,
             None => self.men.push(man),
         }
         !matches!(stage, Stage::Filling { sight: Sight::None, .. })
+    }
+
+    /// The bot learned at `time` that `who` is at `at`: it noticed him, heard him or saw him fire there.
+    pub(super) fn knows(&mut self, who: Place, at: Vec3, time: u32) {
+        self.known_at(who, at, time);
+    }
+
+    /// What it knows of `who`, with this place unless it knows a later one.
+    fn known_at(&mut self, who: Place, at: Vec3, time: u32) -> &mut Known {
+        let k = self.known.iter().position(|known| known.who == who).unwrap_or_else(|| {
+            self.known.push(Known { who, at, time, nest: None });
+            self.known.len() - 1
+        });
+        let known = &mut self.known[k];
+        if time >= known.time {
+            (known.at, known.time) = (at, time);
+        }
+        known
     }
 
     /// What is left of the delay of the sight of `who` at `time`, ms, if leaves had a part in it.
@@ -228,6 +332,7 @@ impl Noticing {
     /// He died: whoever comes back in his place is another man.
     pub(super) fn forget(&mut self, who: Place) {
         self.men.retain(|(man, ..)| *man != who);
+        self.known.retain(|known| known.who != who);
     }
 }
 
@@ -239,7 +344,7 @@ mod tests {
     const S: f32 = 2.0;
 
     fn look(time: u32, hidden: f32) -> Look {
-        Look { who: 1, time, hidden, open_ms: OPEN_MS, given_away: GivenAway::Not, fired: None }
+        Look { who: 1, at: Vec3::default(), time, hidden, open_ms: OPEN_MS, given_away: GivenAway::Not, fired: None }
     }
 
     /// Looks every `step` ms from 0 at a man of whom `hidden(t)` is hidden, each as `with` makes it: when he is a sight first, and
@@ -251,7 +356,7 @@ mod tests {
     }
 
     fn whole_ms(hidden: f32) -> u32 {
-        OPEN_MS + leaves_ms(&look(0, hidden), S).round() as u32
+        OPEN_MS + leaves_ms(&look(0, hidden), 1.0, S).round() as u32
     }
 
     /// Up to 30 % hidden he is seen at the first look, with the delay every sight has, and so at every look after.
@@ -266,12 +371,13 @@ mod tests {
         }
     }
 
-    /// The more leaves hide of him the longer it takes, by the numbers it was made with: half 0.6 s more, 70 % 1.9 s, 85 % 4 s, all
-    /// of him 11.3 s; the same however far apart the looks are, but for the last of them.
+    /// The more leaves hide of him the longer it takes: half 2 s more, 70 % 4 s, 85 % 8 s, all of him 12 s, even steps between; the same
+    /// however far apart the looks are, but for the last of them.
     #[test]
     fn the_more_is_hidden_the_longer_it_takes() {
-        for (hidden, more_ms) in [(0.31, 25.0), (0.5, 642.0), (0.7, 1_889.0), (0.85, 4_021.5), (1.0, 11_333.0)] {
-            assert!((leaves_ms(&look(0, hidden), S) - more_ms).abs() < 2.0, "{hidden}: {}", leaves_ms(&look(0, hidden), S));
+        for (hidden, more_ms) in [(0.31, 100.0), (0.4, 1_000.0), (0.5, 2_000.0), (0.6, 3_000.0), (0.7, 4_000.0), (0.85, 8_000.0), (1.0, 12_000.0)] {
+            let leaves = leaves_ms(&look(0, hidden), 1.0, S);
+            assert!((leaves - more_ms).abs() < 2.0, "{hidden}: {leaves}");
             for step in [100, 200, 300] {
                 let (seen, had) = noticed(step, |_| hidden, |l| l);
                 assert!(had.abs_diff(whole_ms(hidden)) <= 1, "{hidden}, looks {step} ms apart: at {had}, the whole takes {}", whole_ms(hidden));
@@ -280,7 +386,7 @@ mod tests {
             let (_, had) = noticed(400, |_| hidden, |l| l);
             assert!((whole_ms(hidden) - 1..=whole_ms(hidden) + 100).contains(&had), "{hidden}: {had}");
         }
-        assert_eq!(noticed(100, |_| 1.0, |l| Look { open_ms: 100, ..l }).1, 11_433, "the skill's part alone is shorter");
+        assert_eq!(noticed(100, |_| 1.0, |l| Look { open_ms: 100, ..l }).1, 12_100, "the skill's part alone is shorter");
     }
 
     /// Switched off, leaves hide nobody.
@@ -296,7 +402,7 @@ mod tests {
     fn a_man_who_steps_out_of_the_leaves_is_noticed_with_what_the_gauge_holds() {
         let mut noticing = Noticing::default();
         let half = whole_ms(0.7) / 2;
-        for t in [0, half / 3, 2 * half / 3] {
+        for t in (0..half).step_by(400) {
             assert!(!noticing.look(&look(t, 0.7), false, S));
         }
         assert!(noticing.look(&look(half, 0.0), false, S));
@@ -312,7 +418,7 @@ mod tests {
     fn a_man_who_steps_into_the_leaves_keeps_what_the_gauge_holds() {
         let mut noticing = Noticing::default();
         assert!(noticing.look(&look(0, 0.0), false, S));
-        assert!(!noticing.look(&look(200, 1.0), false, S), "a third is left, 3.9 s of it");
+        assert!(!noticing.look(&look(200, 1.0), false, S), "a third is left, 4.1 s of it");
         let seen = (1..100).map(|k| 200 + k * 200).find(|&t| noticing.look(&look(t, 1.0), false, S)).unwrap();
         let (had, rest) = (seen + noticing.left_ms(1, seen).unwrap(), whole_ms(1.0) / 3);
         assert!(had.abs_diff(200 + rest) <= 2, "at {had}, {rest} ms after he stepped in");
@@ -357,7 +463,7 @@ mod tests {
         assert!(noticing.left_ms(1, 5_800).unwrap() < OPEN_MS);
 
         let (_, quiet) = noticed(100, |_| 0.85, |l| l);
-        let (_, shooting) = noticed(100, |_| 0.85, |l| Look { given_away: GivenAway::ByAShot, fired: Some(l.time), ..l });
+        let (_, shooting) = noticed(100, |_| 0.85, |l| Look { given_away: GivenAway::ByAShot, fired: Some((l.time, l.at)), ..l });
         assert!(shooting.abs_diff(OPEN_MS + (quiet - OPEN_MS) / 2) <= 2, "{shooting} of {quiet}");
     }
 
@@ -366,19 +472,20 @@ mod tests {
         let mut noticing = Noticing::default();
         (0..60).map(|k| 10_000 + k * 200).find(|&t| {
             let shot = fired.filter(|&at| at <= t && t - at <= 3_000);
-            !noticing.look(&Look { fired: shot, ..look(t, hidden(t)) }, true, S)
+            !noticing.look(&Look { fired: shot.map(|at| (at, Vec3::default())), ..look(t, hidden(t)) }, true, S)
         })
     }
 
-    /// A noticed man is lost after two seconds nearly wholly hidden, not behind less, not over a gap in the leaves, and not within
-    /// five seconds of his last shot.
+    /// A noticed man is lost after two seconds hidden 70 % and more, not behind less, not over a gap in the leaves, and not within five
+    /// seconds of his last shot.
     #[test]
     fn a_noticed_man_is_lost_only_deep_in_the_leaves_and_quiet() {
         assert_eq!(lost(|_| 0.9, None), Some(12_000));
-        assert_eq!(lost(|_| 0.84, None), None);
+        assert_eq!(lost(|_| 0.7, None), Some(12_000));
+        assert_eq!(lost(|_| 0.69, None), None);
         assert_eq!(lost(|t| if t == 11_600 { 0.5 } else { 0.9 }, None), Some(13_800), "a gap starts it anew");
         assert_eq!(lost(|_| 0.9, Some(9_000)), Some(14_000), "his shot");
-        assert_eq!(lost(|t| if t % 1_400 == 0 { 0.7 } else { 0.9 }, None), None);
+        assert_eq!(lost(|t| if t % 1_400 == 0 { 0.6 } else { 0.9 }, None), None);
     }
 
     /// Lost, he has to be noticed anew, whatever the bot saw of him a moment ago.
@@ -389,5 +496,76 @@ mod tests {
         assert!(!noticing.look(&look(gone + 200, 0.9), false, S));
         assert!(noticing.look(&look(gone + 400, 0.0), false, S), "out of the leaves");
         assert!(noticing.left_ms(1, gone + 400).is_some_and(|left| left > OPEN_MS / 2 && left < OPEN_MS));
+    }
+
+    /// How long the bot takes to have a man again from `from` on, who is hidden 85 % at `at`, by what `noticing` knows of him.
+    fn found_after(noticing: &Noticing, from: u32, at: Vec3) -> u32 {
+        let mut noticing = noticing.clone();
+        let there = |t| Look { at, ..look(t, 0.85) };
+        let seen = (0..300).map(|k| from + k * 100).find(|&t| noticing.look(&there(t), false, S)).unwrap();
+        seen + noticing.left_ms(1, seen).unwrap_or(OPEN_MS) - from
+    }
+
+    fn meters(x: f32) -> Vec3 {
+        Vec3::new(x, 0.0, 0.0)
+    }
+
+    /// Where the bot knew him a moment ago he is found in half the time, however it knew; not farther off, not for ever.
+    #[test]
+    fn a_man_at_a_place_the_bot_knows_of_is_found_sooner() {
+        let (whole, half) = (OPEN_MS + 8_000, OPEN_MS + 4_000);
+        let mut heard = Noticing::default();
+        assert_eq!(found_after(&heard, 5_000, meters(0.0)), whole, "nothing known");
+        heard.knows(1, meters(0.0), 1_000);
+        assert!(found_after(&heard, 5_000, meters(7.9)).abs_diff(half) <= 2, "heard");
+        assert_eq!(found_after(&heard, 5_000, meters(8.1)), whole, "slipped away");
+        assert_eq!(found_after(&heard, 21_100, meters(0.0)), whole, "too long ago");
+        heard.knows(1, meters(40.0), 500);
+        assert!(found_after(&heard, 5_000, meters(0.0)).abs_diff(half) <= 2, "an older report changes nothing");
+        heard.forget(1);
+        assert_eq!(found_after(&heard, 5_000, meters(0.0)), whole, "he died");
+
+        let mut lost = Noticing::default();
+        let gone = (0..60).map(|k| k * 200).find(|&t| !lost.look(&look(t, 0.9), true, S)).unwrap();
+        assert!(found_after(&lost, gone + 2_000, meters(0.0)).abs_diff(half) <= 2, "lost where he was noticed");
+        assert_eq!(found_after(&lost, gone + 2_000, meters(9.0)), whole);
+
+        let mut glimpsed = Noticing::default();
+        assert!(glimpsed.look(&look(0, 0.0), false, S));
+        assert_eq!(found_after(&glimpsed, 2_000, meters(0.0)), whole, "a glimpse is no knowing");
+    }
+
+    /// Who fires from one bush again and again is found there sooner each time; from the next bush he starts anew.
+    #[test]
+    fn a_bush_he_keeps_firing_from_hides_him_less_each_time() {
+        let mut noticing = Noticing::default();
+        let fires = |noticing: &mut Noticing, from: u32, at: Vec3| {
+            for fired in [from, from + 100, from + 200] {
+                noticing.look(&Look { at, given_away: GivenAway::ByAShot, fired: Some((fired, at)), ..look(fired, 0.85) }, false, S);
+            }
+            // He rests: the gauge is empty again after the break.
+            found_after(noticing, from + 5_000, at) - OPEN_MS
+        };
+        assert!(fires(&mut noticing, 10_000, meters(0.0)).abs_diff(4_000) <= 2, "the first burst");
+        assert!(fires(&mut noticing, 20_000, meters(1.0)).abs_diff(2_000) <= 2, "the second");
+        assert!(fires(&mut noticing, 30_000, meters(0.5)).abs_diff(2_000) <= 2, "and every one after");
+        assert!(fires(&mut noticing, 40_000, meters(15.0)).abs_diff(4_000) <= 2, "the next bush");
+        assert!(found_after(&noticing, 70_000, meters(15.0)).abs_diff(OPEN_MS + 4_000) <= 2, "half a minute of rest is not enough");
+        assert_eq!(found_after(&noticing, 100_300, meters(15.0)), OPEN_MS + 8_000, "a minute is");
+    }
+
+    /// The view keeps a shot for three seconds: the place it tells of is where he fired, not where he has run to since.
+    #[test]
+    fn who_fires_and_runs_leaves_the_known_place_behind() {
+        let mut noticing = Noticing::default();
+        let fired = Some((10_000, meters(0.0)));
+        for (time, x) in [(10_100, 0.0), (11_400, 7.0), (12_700, 14.0)] {
+            assert!(!noticing.look(&Look { at: meters(x), fired, ..look(time, 0.85) }, false, S));
+        }
+        assert_eq!(found_after(&noticing, 14_000, meters(14.0)), OPEN_MS + 8_000, "the next bush hides him whole");
+        assert!(found_after(&noticing, 14_000, meters(0.0)).abs_diff(OPEN_MS + 4_000) <= 2, "the first is known");
+        // One burst from the next bush is his first there.
+        noticing.look(&Look { at: meters(14.0), fired: Some((13_000, meters(14.0))), ..look(13_000, 0.85) }, false, S);
+        assert!(found_after(&noticing, 15_000, meters(14.0)).abs_diff(OPEN_MS + 4_000) <= 2);
     }
 }

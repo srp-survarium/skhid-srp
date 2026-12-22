@@ -419,6 +419,9 @@ impl Memory {
         drop_ms: u32,
     ) {
         let (window, target, next_think) = (self.window, self.target, self.next_think);
+        for heard in percepts.iter().filter(|percept| percept.source == Source::Heard) {
+            self.noticing.knows(heard.who, heard.at, heard.time);
+        }
         let noticing = &self.noticing;
         let left_ms = |percept: &Percept| (percept.source == Source::Seen).then(|| noticing.left_ms(percept.who, percept.time)).flatten();
         let notice_ms = |percept: &Percept| left_ms(percept).unwrap_or_else(|| notice_ms(percept));

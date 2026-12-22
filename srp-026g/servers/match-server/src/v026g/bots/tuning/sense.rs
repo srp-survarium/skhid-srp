@@ -28,7 +28,7 @@ impl Default for ShotRanges {
     }
 }
 
-/// The most [`SenseTuning::leaves_s`] may be, seconds: from 3 on bots notice a half hidden man later than people do.
+/// The most [`SenseTuning::leaves_s`] may be, seconds.
 pub(super) const LEAVES_S_MOST: f32 = 4.0;
 
 /// What a bot sees and hears (`player_bots_behaviour.md` §2).
@@ -53,11 +53,10 @@ pub(crate) struct SenseTuning {
     pub(crate) notice_far_ms: u32,
     pub(crate) notice_far_m: f32,
     pub(crate) notice_moving: f32,
-    /// How much longer a man takes to be noticed whom the map's leaves and grass hide (`know::noticing`), as the seconds that
-    /// are added times `1 / seen - 1`, where `seen` falls from 1 at 30 % of him hidden to 0.15 for all of him: with 2, half
-    /// hidden 0.6 s more, 70 % 1.9 s, 85 % 4 s. On top of the delay above, whatever the skill. 0: leaves hide nobody. From 480
-    /// live matches: people open fire at a man so hidden as bots do with it (0.41, 0.23 and 0.11 of the rate at one in the
-    /// open for 50 to 70, 70 to 85 and over 85 % hidden; the bots 0.51, 0.26 and 0.14).
+    /// How much longer a man takes to be noticed whom the map's leaves and grass hide half (`know::noticing`), seconds; nothing
+    /// up to 30 % hidden, twice this at 70 %, four times at 85 % and six times for all of him. On top of the delay above, whatever
+    /// the skill. 0: leaves hide nobody. Chosen, and longer than people take: at 0.6, 1.9 and 4 s for 50, 70 and 85 % hidden bots
+    /// open fire at a man as often as people do (480 live matches).
     pub(crate) leaves_s: f32,
     /// Hearing ranges, metres.
     pub(crate) shot_m: f32,
