@@ -630,10 +630,8 @@ impl ObjectiveMap {
     ) -> Option<ObjectiveBusy> {
         let carrying = match self.mode {
             Mode::Teams(_) => self.carrier(body),
-            Mode::Lone(LoneMode::FreeForAll) => false,
-            Mode::Lone(LoneMode::CatchTheBattery) => view.standing.artefact_holder() == Some(body.place),
-            // Its inventory carries nothing but the ladder's battery.
-            Mode::Lone(LoneMode::ArmsRace) => body.carrying.is_some(),
+            // Not `body.carrying`: that is a battery of the gather rule, which no lone match has.
+            Mode::Lone(_) => view.standing.holds_the_prize(body.place),
         };
         if carrying {
             Some(ObjectiveBusy::Carrying)
@@ -769,7 +767,6 @@ impl Progress {
 /// Whom a lone rule makes worth more than a kill ([`ObjectiveMap::quarry`]): Catch the Battery's holder, an Arms Race body
 /// with the battery in its hands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[expect(dead_code, reason = "made with the lone picture")]
 pub(crate) struct Quarry {
     pub(crate) place: Place,
     /// How far he has come: the nearer the goal, the more he is worth.
@@ -1291,34 +1288,40 @@ mod tests {
         }
     }
 
-    /// Busy with a lone objective: Catch the Battery's holder by the artefact's dot, an Arms Race body by the battery in its
-    /// hands, nobody in the plain free-for-all.
+    /// Busy with a lone objective: Catch the Battery's holder by the artefact's dot, an Arms Race body by its ladder kills (every
+    /// gun's made: the battery is in its hands), nobody in the plain free-for-all.
     #[test]
     fn a_lone_modes_holder_is_busy_with_the_objective() {
         use crate::v026g::bots::plays::Running;
         use crate::v026g::bots::view::ArtefactShown;
-        for lone in LoneMode::ALL {
+        let holders = |s: &Scenario| {
+            let busy = |body: &PlaceView| s.view.objective().busy_with_objective(&s.view, body, None::<&Running>);
+            [0, 1].map(|place| busy(&s.view.places[place]) == Some(ObjectiveBusy::Carrying))
+        };
+        let field = |lone| {
             let mut s = Scenario::field(Mode::Lone(lone));
-            s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carrying = Some(0);
+            s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).kills = 40;
             s.bot(1, 0, Vec3::new(30.0, 0.0, 30.0));
-            for (artefact, holder) in [
-                (ArtefactShown::NotYet, None),
-                (ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 60_000 }, None),
-                (ArtefactShown::Carried { by: 1 }, Some(1)),
-            ] {
-                if let Standing::Lone(LoneShown::Catch { artefact: shown, .. }) = &mut s.view.standing {
-                    *shown = artefact;
-                }
-                let busy = |place: Place| Mode::Lone(lone).objective().busy_with_objective(&s.view, &s.view.places[place], None::<&Running>);
-                let want = |place: Place| match lone {
-                    LoneMode::FreeForAll => false,
-                    LoneMode::CatchTheBattery => holder == Some(place),
-                    LoneMode::ArmsRace => place == 0,
-                };
-                for place in [0, 1] {
-                    assert_eq!(busy(place), want(place).then_some(ObjectiveBusy::Carrying), "{lone:?} {artefact:?} place {place}");
-                }
-            }
+            s
+        };
+        assert_eq!(holders(&field(LoneMode::FreeForAll)), [false, false]);
+
+        let mut s = field(LoneMode::CatchTheBattery);
+        for (shown, want) in [
+            (ArtefactShown::NotYet, [false, false]),
+            (ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 60_000 }, [false, false]),
+            (ArtefactShown::Carried { by: 1 }, [false, true]),
+        ] {
+            let Standing::Lone(LoneShown::Catch { artefact, .. }) = &mut s.view.standing else { panic!("not its picture") };
+            *artefact = shown;
+            assert_eq!(holders(&s), want, "{shown:?}");
+        }
+
+        let mut s = field(LoneMode::ArmsRace);
+        for (kills, want) in [(29, [false, false]), (30, [true, false])] {
+            let Standing::Lone(LoneShown::Race { ladder_kills, .. }) = &mut s.view.standing else { panic!("not its picture") };
+            ladder_kills[0] = kills;
+            assert_eq!(holders(&s), want, "{kills} ladder kills");
         }
     }
 

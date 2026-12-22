@@ -420,12 +420,19 @@ impl Standing {
         }
     }
 
-    /// Who holds Catch the Battery's artefact, as his dot on the minimap shows everyone; none in every other mode.
-    pub(crate) fn artefact_holder(&self) -> Option<Place> {
+    /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Battery's artefact (the
+    /// carrier's dot on the minimap), Arms Race's battery (every gun's ladder kills made, on the Tab list). Nobody in the plain
+    /// free-for-all, nor in a team mode, whose carriers are [`PlaceView::carrying`].
+    pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
         match self {
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Carried { by }, .. }) => Some(*by),
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::NotYet | ArtefactShown::Lying { .. }, .. }) => None,
-            Self::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Self::Teams { .. } => None,
+            Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,
+            Self::Lone(LoneShown::Catch { artefact, .. }) => match artefact {
+                ArtefactShown::Carried { by } => *by == place,
+                ArtefactShown::NotYet | ArtefactShown::Lying { .. } => false,
+            },
+            Self::Lone(LoneShown::Race { to_battery, ladder_kills }) => {
+                ladder_kills.get(place).is_some_and(|kills| kills >= to_battery)
+            }
         }
     }
 
