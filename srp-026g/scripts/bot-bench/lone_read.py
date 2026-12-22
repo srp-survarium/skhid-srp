@@ -1,7 +1,8 @@
 """The lone cells of a bench run (Free for All, its twists, Catch the Battery, Arms Race) against their limits.
 
 run-ab.sh names a lone cell `<version><places>[end]-m<map>-s<seed>` (`ffa10-m3-s7`, `catch8end-m6-s1`), and its log has one line
-more than a team cell's: `lone sums: {json}`. ab-read.py reads a run folder of such cells with `read_run` and prints `print_run`.
+more than a team cell's: `lone sums: {json}`. ab-read.py reads a run folder of such cells with `read_run` and
+prints each version's gates with `print_verdict`.
 
 Two kinds of run, by the bench's SRP_BENCH_ARMS:
   rooms     every room is one arm's, as a live room is: arm A's rooms are OFF, arm B's ON. Every limit is read here but the mixed
