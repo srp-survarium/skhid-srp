@@ -138,6 +138,7 @@ fn topics(bodies: usize) -> Vec<Box<dyn RouteTopic>> {
         keep_off(),
         ladder(),
         landings(),
+        leaves_asks(),
         life_start(),
         lifts(),
         link_times(),

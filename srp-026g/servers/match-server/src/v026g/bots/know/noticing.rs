@@ -67,6 +67,30 @@ pub(in super::super) struct Look {
     pub(in super::super) fired: Option<u32>,
 }
 
+#[cfg(test)]
+thread_local! {
+    static ASKED: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
+}
+
+/// The answer of `Leaves::hidden` to `ask`. The bench counts the questions, and their time.
+pub(in super::super) fn asked(ask: impl FnOnce() -> f32) -> f32 {
+    #[cfg(test)]
+    let begun = std::time::Instant::now();
+    let hidden = ask();
+    #[cfg(test)]
+    ASKED.with(|asked| {
+        let [questions, ns] = asked.get();
+        asked.set([questions + 1, ns + begun.elapsed().as_nanos() as u64]);
+    });
+    hidden
+}
+
+/// The questions asked so far, and the time their answers took, ns.
+#[cfg(test)]
+pub(in super::super) fn asks() -> [u64; 2] {
+    ASKED.with(std::cell::Cell::get)
+}
+
 /// How well a man is seen of whom leaves hide `hidden`, against one in the open.
 fn seen_share(hidden: f32) -> f32 {
     1.0 - (1.0 - LEAST_SEEN) * ((hidden - FREE_HIDDEN) / (1.0 - FREE_HIDDEN)).clamp(0.0, 1.0)

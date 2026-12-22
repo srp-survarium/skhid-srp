@@ -293,7 +293,7 @@ fn look_through_leaves(
     Look {
         who: enemy.place,
         time: percept.time,
-        hidden: tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched()),
+        hidden: noticing::asked(|| tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched())),
         open_ms: open_notice_ms(due, skill, percept),
         given_away: match (plainly, shot || killed()) {
             (true, _) => GivenAway::Plainly,
@@ -496,7 +496,7 @@ fn man_in_sight(due: &Due, at: Vec3, rays: &mut RayBudget) -> bool {
         && tactics.sees(eye, chest)
         && (tuning.sense.leaves_s <= 0.0
             || (at - me.feet).length() <= noticing::NEAR_M
-            || !noticing::hides(tactics.leaves.hidden(eye, at, false)))
+            || !noticing::hides(noticing::asked(|| tactics.leaves.hidden(eye, at, false))))
 }
 
 /// What the bot's team learns from what it sensed and what the team tells the bot: the callouts, an enemy carrying a battery, the

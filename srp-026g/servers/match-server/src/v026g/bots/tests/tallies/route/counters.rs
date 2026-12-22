@@ -187,6 +187,15 @@ pub(super) fn shots_heard() -> Box<dyn RouteTopic> {
     )
 }
 
+/// How often the bots asked how much of a man leaves hide (`Leaves::hidden`: at a think, of each man in a clear line and each spot
+/// watched), and the answers' time.
+pub(super) fn leaves_asks() -> Box<dyn RouteTopic> {
+    Delta::of(
+        || crate::v026g::bots::know::noticing::asks().to_vec(),
+        |d, line| line.ends.push(format!("leaves_asked {} leaves_asked_us {}", d[0], d[1] / 1_000)),
+    )
+}
+
 /// The holder's picks with the stand-sight rule on, those that kept spots seeing the stand, and
 /// those that fell back to the box rule (`guard_lead::stand_sight`).
 pub(super) fn holder_stand_sight() -> Box<dyn RouteTopic> {
