@@ -1566,7 +1566,8 @@ mod tests {
         driven: bool,
         now: Instant,
     ) -> u32 {
-        let mut setup = harness::setup(4, harness::MAP_TDM);
+        let made = if driven { harness::setup_vs_bots } else { harness::setup };
+        let mut setup = made(4, harness::MAP_TDM);
         for (i, player) in setup.players.iter_mut().enumerate() {
             if driven && i > 0 {
                 player.driven = true;
@@ -1622,7 +1623,8 @@ mod tests {
         );
 
         let make_ticket = |base_session: u32, driven: bool| {
-            let mut setup = harness::setup(4, harness::MAP_TDM);
+            let made = if driven { harness::setup_vs_bots } else { harness::setup };
+            let mut setup = made(4, harness::MAP_TDM);
             for (i, player) in setup.players.iter_mut().enumerate() {
                 if driven && i > 0 {
                     player.driven = true;

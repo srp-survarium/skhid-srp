@@ -118,6 +118,23 @@ fn one_real_client_and_a_bot_play_a_match_to_its_end() {
     bench.assert_no_faults();
 }
 
+/// The stall rule (`Timing::pvb_stall`) is only for a match against the server's bots: one with a test bot goes on when
+/// its player's game uploads no more.
+#[test]
+fn a_match_with_a_test_bot_has_no_stall_rule() {
+    let mut settings = Settings::default();
+    settings.timing.pvb_stall = std::time::Duration::from_secs(12);
+    let mut bench = Bench::with_bots(2, MAP_TDM, settings, &[1]);
+    bot_loads(&mut bench, 1);
+    bench.join(0);
+    assert!(bench.until(5_000, |bench| bench.stages() == "LL"));
+    bench.run_long(5_000);
+    bench.clients[0].no_uploads = true;
+    bench.run_long(30_000);
+    assert!(bench.results.try_recv().is_err());
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+}
+
 #[test]
 fn without_the_setting_a_client_that_reports_nothing_keeps_every_world_untrusted() {
     // The same two clients, the second place not marked: the rules are the

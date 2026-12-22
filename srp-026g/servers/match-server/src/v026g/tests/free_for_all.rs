@@ -34,9 +34,11 @@ fn srp_entry() -> Vec<u8> {
 }
 
 /// The lobby's seating of a match: its places on two sides, places 0 and 2
-/// a squad, the places of `driven` the server's own bots.
+/// a squad, the places of `driven` the server's own bots, in a match against
+/// them if there are any.
 fn seated(players: usize, map_id: MapId, driven: &[usize]) -> MatchSetup {
-    let mut made = setup(players, map_id);
+    let made = if driven.is_empty() { setup } else { setup_vs_bots };
+    let mut made = made(players, map_id);
     for place in [0, 2] {
         made.players[place].profile.squad = 1;
     }
@@ -214,7 +216,7 @@ fn a_timed_batteries_match_takes_server_bots_on_its_offered_maps() {
 
 /// The server's bots play only the offered Player vs Bots maps (`session::v026g::pvb::MAPS`) in both PvB and
 /// private bot rooms: an unoffered map (here one whose project they do not have) is refused with server bots and allowed
-/// for players alone.
+/// for players alone. A match that is not against them has none on any map.
 #[test]
 fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
@@ -249,6 +251,15 @@ fn server_bots_only_play_the_supported_pvb_maps() {
             matches!(registry.create(bad), Err(CreateError::Map(id)) if id == offered.id),
             "the unoffered map must be refused for {kind:?}"
         );
+    }
+
+    for kind in [MatchKind::Normal, MatchKind::PrivateRoom] {
+        for &map_id in MAPS.iter() {
+            let with_bots = MatchSetup { kind, ..seated(5, map_id, &[3, 4]) };
+            assert!(matches!(registry.create(with_bots), Err(CreateError::Map(id)) if id == map_id), "{kind:?}");
+        }
+        let ticket = registry.create(MatchSetup { kind, ..seated(5, offered.id, &[]) }).expect("players alone");
+        registry.end(ticket.match_id);
     }
 
     let ticket = registry.create(on_unoffered(&[])).unwrap();
