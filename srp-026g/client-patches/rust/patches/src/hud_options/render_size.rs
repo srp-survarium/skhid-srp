@@ -412,6 +412,27 @@ pub fn on_present_stage(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The 2D programs map pixels of the window by the frame's targets' size:
+/// a scaled frame's 2D drawing takes the window's (the console, the
+/// renderer's statistics, the vostok ui).
+fn ui_at_window_size(ctx: &Context<'_>, site: render_size::UiSite) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if OWNER.with(thread, |o| o.depth(thread).is_some()) {
+        render_size::ui_at_window_size(ctx, site);
+    }
+    Flow::Continue
+}
+
+/// `render.ui_scene`: after the stages, into the frame's targets.
+pub fn on_ui_scene(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    ui_at_window_size(ctx, render_size::UiSite::Scene)
+}
+
+/// `render.ui_window`: after the interface's movies, on the back buffer.
+pub fn on_ui_window(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    ui_at_window_size(ctx, render_size::UiSite::Window)
+}
+
 use Mode::{Supersample, Temporal};
 
 impl super::ListChoice for Scale {

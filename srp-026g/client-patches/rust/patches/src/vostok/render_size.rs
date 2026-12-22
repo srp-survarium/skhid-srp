@@ -269,6 +269,52 @@ pub fn leave(_: &Thread) {
     }
 }
 
+/// Where renderer::render draws in 2D.
+pub enum UiSite {
+    /// `render.ui_scene`: after the stages, into the frame's targets (the
+    /// renderer's statistics, the scene's ui commands).
+    Scene,
+    /// `render.ui_window`: after the interface's movies and the second
+    /// setup_render_output_window, on the back buffer (the console).
+    Window,
+}
+
+/// The 2D programs (stub_notransform_t.vs) map their pixels, the window's,
+/// by screen_res, which set_target_context makes the frame's targets' size:
+/// a scaled scene's. At either site screen_res becomes the window's (the
+/// render output's back buffer, as [`leave`] reads it), so the 2D drawing
+/// fills the viewport as at 100%: the frame's whole targets (the screen
+/// image then puts them on the window) or the window. The targets' size it
+/// last took is cleared, so the next set_target_context (the next
+/// setup_render_output_window) makes screen_res the targets' again for the
+/// stages.
+pub fn ui_at_window_size(ctx: &Context<'_>, site: UiSite) {
+    // SAFETY: both sites' EBX is renderer::render's renderer (its first
+    // argument, 0x13D023, kept to the function's end).
+    let renderer = unsafe {
+        match site {
+            UiSite::Scene => raw::site::render_ui_scene::renderer(ctx),
+            UiSite::Window => raw::site::render_ui_window::renderer(ctx),
+        }
+    };
+    // SAFETY: the renderer holds its context for the frame.
+    let Some(context) = renderer.and_then(|renderer| unsafe { renderer.context() }) else { return };
+    // SAFETY: the backend's global and the output the frame presents to.
+    let Some(output) = (unsafe { raw::image::backend_global().backend().and_then(|b| b.render_output()) }) else { return };
+    // SAFETY: the output's back buffer size, two words of its swap chain desc.
+    let (width, height) = unsafe { (read(output.buffer_width()) as f32, read(output.buffer_height()) as f32) };
+    // SAFETY: screen_res is the context's four floats the effects read at
+    // their next draw, and the cached size two words only
+    // set_target_context reads; the render thread alone writes both.
+    unsafe {
+        let res = context.screen_res();
+        for (i, value) in [width, height, 1.0 / width, 1.0 / height].into_iter().enumerate() {
+            write(res.add(i), value);
+        }
+        write(context.targets_size(), 0);
+    }
+}
+
 /// A depth target's texture, for [`copy_depth_from`] in the hook that read
 /// it (the target is its owner's for at least that long).
 #[derive(Clone, Copy)]

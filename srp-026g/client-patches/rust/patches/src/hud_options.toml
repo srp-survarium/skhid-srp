@@ -126,3 +126,16 @@ install = "on_demand"
 site = "postprocess.final_output"
 handler = "on_final_output"
 install = "on_demand"
+
+# The 2D drawing (the console, the renderer's statistics, the vostok ui) in
+# the window's pixels at every scale: after the stages and after the
+# interface's movies.
+[[hook]]
+site = "render.ui_scene"
+handler = "on_ui_scene"
+install = "on_demand"
+
+[[hook]]
+site = "render.ui_window"
+handler = "on_ui_window"
+install = "on_demand"
