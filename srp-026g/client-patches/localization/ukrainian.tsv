@@ -5080,7 +5080,7 @@ st_srp_texture_filtering_hint	Чіткість текстур під кутом.
 st_srp_tone_mapping	Тональна корекція
 st_srp_tone_mapping_classic	Звичайна
 st_srp_tone_mapping_filmic	Кіно
-st_srp_tone_mapping_hint	Підлаштовує яскравість сцени під екран.\n+ Кіно зберігає яскраві кольори та пом’якшує зміни яскравості.\n- Інша контрастність. Потрібен перезапуск гри.
+st_srp_tone_mapping_hint	Підлаштовує яскравість сцени під екран.\n+ Кіно зберігає яскраві кольори та пом’якшує зміни яскравості.\n- Інша контрастність.
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s д
 st_srp_unit_hours	%1$s год

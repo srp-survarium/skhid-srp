@@ -5080,7 +5080,7 @@ st_srp_texture_filtering_hint	Чёткость текстур при взгля�
 st_srp_tone_mapping	Тональная коррекция
 st_srp_tone_mapping_classic	Обычная
 st_srp_tone_mapping_filmic	Кино
-st_srp_tone_mapping_hint	Подстраивает яркость сцены под экран.\n+ Кино сохраняет яркие цвета и смягчает перепады яркости.\n- Меняется контраст. Нужен перезапуск игры.
+st_srp_tone_mapping_hint	Подстраивает яркость сцены под экран.\n+ Кино сохраняет яркие цвета и смягчает перепады яркости.\n- Меняется контраст.
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s д
 st_srp_unit_hours	%1$s ч

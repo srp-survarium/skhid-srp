@@ -5080,7 +5080,7 @@ st_srp_texture_filtering_hint	Pintojen tarkkuus viistosta katsottuna.\n+ 16x nä
 st_srp_tone_mapping	Sävykartoitus
 st_srp_tone_mapping_classic	Perinteinen
 st_srp_tone_mapping_filmic	Elokuva
-st_srp_tone_mapping_hint	Sovittaa näkymän kirkkauden näytölle.\n+ Elokuva säilyttää kirkkaat värit ja tasaa valotusta.\n- Eri kontrasti. Käynnistä peli uudelleen.
+st_srp_tone_mapping_hint	Sovittaa näkymän kirkkauden näytölle.\n+ Elokuva säilyttää kirkkaat värit ja tasaa valotusta.\n- Eri kontrasti.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s pv
 st_srp_unit_hours	%1$s h

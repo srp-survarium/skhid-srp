@@ -5080,7 +5080,7 @@ st_srp_texture_filtering_hint	A ferdén nézett textúrák élessége.\n+ 16x me
 st_srp_tone_mapping	Tónusleképezés
 st_srp_tone_mapping_classic	Klasszikus
 st_srp_tone_mapping_filmic	Filmes
-st_srp_tone_mapping_hint	A jelenet fényerejét a kijelzőhöz igazítja.\n+ A filmes mód megőrzi az élénk színeket és tompítja a fényváltozást.\n- Más kontraszt. Újraindítás kell.
+st_srp_tone_mapping_hint	A jelenet fényerejét a kijelzőhöz igazítja.\n+ A filmes mód megőrzi az élénk színeket és tompítja a fényváltozást.\n- Más kontraszt.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s nap
 st_srp_unit_hours	%1$s óra

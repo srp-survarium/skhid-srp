@@ -2128,12 +2128,16 @@ stock scene and a port, including the first frame after a pause.
 #### Optional filmic tone mapping and metering (#4295)
 
 Graphics → Tone mapping saves `classic` (the default) or `filmic` in
-`srp_tone_mapping`. The process reads the choice once. The cache and
-build passes of the effect compilers must agree. In Classic the original
-program names, configurations and weather selection stay in effect.
+`srp_tone_mapping`. Startup reads the saved choice. Apply publishes a new
+choice (#4483). Both compiler paths build both sets of programs. There is
+one extra meter technique and two extra post techniques for each DOF
+variant. There are no extra render targets or draws.
 
-With Filmic, technique 1 of `effect_gather_luminance::compile` (0x1D4D8F)
-uses `filmic_histogram`. At 0x1B1275..0x1B1329 the seven intermediate
+`effect_gather_luminance::compile` leaves techniques 0 (first), 1 (middle)
+and 2 (last) intact. At 0x1D4E69 it repeats the middle technique from
+0x1D4D39 as technique 3, with `filmic_histogram` at 0x1D4D8F. After that
+pass 0x1D4DD1 returns to the epilogue, skipping the final reduction.
+At 0x1B1275..0x1B1329 the seven intermediate
 draws (targets 69 through 63) reuse the same pixel program, with input
 dimensions identifying the level. The stock 256×256 measurement and 1×1
 finalization, eye adaptation, bypass and timing remain in place.
@@ -2151,8 +2155,19 @@ finalization, eye adaptation, bypass and timing remain in place.
    contributions to the original finalizer. The linear and logarithmic
    cases keep their respective units. Bloom still gets the linear extrema.
 
-The post compiler at 0x1B523B, 0x1B54AC and 0x1B571C selects the ordinary
-or weather variant with its DOF inputs. Apply the profile's exposure to
+At 0x1B128E the first intermediate draw records the choice for the scene
+view and frame. Classic uses 1 and Filmic uses 3 for all seven reductions.
+The final blend at 0x1B2A35 consumes that choice. A change during metering
+waits until the next frame. The previous exposure stays available for
+adaptation. Recreating the effects rebuilds the same techniques in the
+same order regardless of the choice.
+
+For each post variant (0x1B523B, 0x1B54AC and 0x1B571C) the ordinary and
+0.11 weather blends occupy 0 and 1, with their Filmic versions at 2 and
+3. Only 1 and 3 need the weather's grain texture, constants and adjustment
+to the final pass. Each retains the original DOF inputs.
+
+Apply the profile's exposure to
 luminance. The new shoulder is `1 - (1 + x/8)^-8`, with x the magnitude
 of the previous curve's natural exponent. The 0.11 weather keeps its own
 filmic curve on luminance. Restore colour ratios with a common multiplier

@@ -5080,7 +5080,7 @@ st_srp_texture_filtering_hint	Nitidez das texturas vistas de lado.\n+ Com 16x, p
 st_srp_tone_mapping	Mapeamento de tons
 st_srp_tone_mapping_classic	Clássico
 st_srp_tone_mapping_filmic	Filme
-st_srp_tone_mapping_hint	Ajusta o brilho da cena ao ecrã.\n+ Filme mantém as cores vivas e suaviza as mudanças de brilho.\n- Contraste diferente. Requer reiniciar o jogo.
+st_srp_tone_mapping_hint	Ajusta o brilho da cena ao ecrã.\n+ Filme mantém as cores vivas e suaviza as mudanças de brilho.\n- Contraste diferente.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

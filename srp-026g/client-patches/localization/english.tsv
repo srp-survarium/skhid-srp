@@ -5080,7 +5080,7 @@ st_srp_texture_filtering_hint	Keeps textures sharp when seen at an angle.\n+ 16x
 st_srp_tone_mapping	Tone mapping
 st_srp_tone_mapping_classic	Classic
 st_srp_tone_mapping_filmic	Filmic
-st_srp_tone_mapping_hint	Maps scene brightness to your screen.\n+ Filmic keeps bright colours and steadies exposure.\n- Different contrast. Restart required.
+st_srp_tone_mapping_hint	Maps scene brightness to your screen.\n+ Filmic keeps bright colours and steadies exposure.\n- Different contrast.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

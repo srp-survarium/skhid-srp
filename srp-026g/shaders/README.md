@@ -826,7 +826,8 @@ directory from two pinned inputs in the lighting pack. Recheck those inputs
 and the meter markers together on a lighting update.
 
 `tools/check filmic-meter` compares the rebuilt pack and its manifest.
-`tools/check filmic-meter-draw` exercises both compiler paths from startup.
+`tools/check filmic-meter-draw` exercises both compiler paths, including
+the two weather variants, and live changes partway through a frame (#4483).
 `tools/check post-blend` covers the default 0.26g program. The new curve
 is compiled only with `SRP_FILMIC`. See renderer-026g.md §10.
 

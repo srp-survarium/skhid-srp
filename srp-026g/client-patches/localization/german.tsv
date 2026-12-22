@@ -5080,7 +5080,7 @@ st_srp_texture_filtering_hint	Schärfe von Texturen bei flachem Blickwinkel.\n+ 
 st_srp_tone_mapping	Tonwertkorrektur
 st_srp_tone_mapping_classic	Klassisch
 st_srp_tone_mapping_filmic	Filmisch
-st_srp_tone_mapping_hint	Passt die Helligkeit der Szene an den Bildschirm an.\n+ Filmisch erhält helle Farben und glättet Helligkeitswechsel.\n- Anderer Kontrast. Neustart nötig.
+st_srp_tone_mapping_hint	Passt die Helligkeit der Szene an den Bildschirm an.\n+ Filmisch erhält helle Farben und glättet Helligkeitswechsel.\n- Anderer Kontrast.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s T.
 st_srp_unit_hours	%1$s Std.
