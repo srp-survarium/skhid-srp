@@ -54,14 +54,15 @@ pub struct BotPlay {
 /// What a match plays, as the bots' table names it: each match one way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
-    /// A mode of two teams. A row's is made by [`Self::team`].
+    /// A mode of two teams, as [`Self::team`] makes it.
     Team(GameMode),
     /// A version of the free-for-all.
     Lone(Version),
 }
 
 impl What {
-    /// A row's mode of two teams. A mode where each player is alone does not compile here: it is a [`Self::Lone`].
+    /// A mode of two teams. Panics on one where each player is alone, which is a [`Self::Lone`]: in a constant, as every
+    /// row is, that stops the build.
     pub const fn team(mode: GameMode) -> Self {
         assert!(matches!(mode.sides(), Sides::Teams), "each player alone: `What::Lone` names its version");
         Self::Team(mode)
@@ -103,6 +104,18 @@ pub const BOT_PLAYS: &[BotPlay] = &[
     BotPlay { what: What::Lone(Version::CatchTheBattery), from: EVERYWHERE },
     BotPlay { what: What::Lone(Version::ArmsRace), from: EVERYWHERE },
 ];
+
+/// Holds a team row written without [`What::team`] to it too. A free-for-all as a team row would be offered nowhere, and
+/// nothing would say so: [`What::of`] never names a match that way.
+const _: () = {
+    let mut at = 0;
+    while at < BOT_PLAYS.len() {
+        if let What::Team(mode) = BOT_PLAYS[at].what {
+            What::team(mode);
+        }
+        at += 1;
+    }
+};
 
 /// A room of any equipment level ([`twist::choices`]).
 const ANY_LEVEL: u8 = 0;
@@ -449,7 +462,7 @@ mod tests {
         assert!(OFFER.maps(EVERYWHERE).iter().any(alone));
     }
 
-    /// In [`BOT_PLAYS`] the refusal is the compiler's: the row is a constant.
+    /// A row of [`BOT_PLAYS`] of such a mode stops the build, however it is written.
     #[test]
     fn a_mode_of_each_player_alone_is_no_team_row() {
         for mode in GameMode::ALL {
