@@ -91,7 +91,7 @@ pub(super) fn zone_way_out(
     feet: Vec3,
     time: u32,
     objective: bool,
-    (body, rule): (&crossing::CrossBody, &super::super::tuning::UnstickTuning),
+    body: &crossing::CrossBody,
 ) -> Option<Vec3> {
     let from = tactics.world.grid.locate(feet, 1.5)?;
     // A dry island is walked off as a zone's floor is ([`Tactics::on_island`]).
@@ -108,7 +108,7 @@ pub(super) fn zone_way_out(
     // [shut links] From the feet: a trap link the route check takes from there stays open.
     let hard = traps::filter(bot, landings, Some(from)).with_trap_ends(feet, None);
     // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
-    let given_up = crossing::GivenUp::of(&bot.stuck, rule, time);
+    let given_up = crossing::GivenUp::of(&bot.stuck, time);
     let (out, line) = crossing::escape_borne(tactics, from, None, Access { time, side: bot.map_side, objective }, &hard, body, &given_up);
     if let Some((line, note)) = line {
         bot.logs.nav_log.push_as(super::super::nav_log::Kind::Route, time, line, note);

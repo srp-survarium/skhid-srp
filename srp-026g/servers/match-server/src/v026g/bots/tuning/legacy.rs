@@ -70,6 +70,7 @@ const REMOVED_ON: &[&str] = &[
     // The free-for-alls' rules that hold for two teams too.
     "/skill/kills_from_table",
     "/kit/issued",
+    "/unstick/shut_slid_walks",
 ];
 
 /// `value` with every removed switch of [`REMOVED_ON`] given as `true` dropped (another value is refused), and every
