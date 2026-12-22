@@ -61,6 +61,7 @@ use super::view::{BatteryState, Clock, WorldFacts};
 use super::*;
 use crate::v026g::drive::{half_value, key};
 use crate::v026g::registry::BotIdentity;
+pub(super) use self::kits::twists::in_a_match_of;
 
 mod architecture;
 mod arrival_height;

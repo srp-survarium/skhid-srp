@@ -407,7 +407,7 @@ pub(crate) fn tell(game: &mut Game, bots: &mut Bots, world_tick: u32) -> Vec<Not
         let (rung, arms) = (rule.ladder.gun(gun), rule.climbers[place].arms[gun.index()]);
         let dictionary = Dictionary::shared();
         let ammo = dictionary.item(rung.ammo).map(|ammo| ammo.name.as_str());
-        bots.set_weapon(place, Some(WeaponKind::of_class(arms.primary.0.class)));
+        bots.set_weapon(place, Some(WeaponKind::of_gun(arms.primary.0)));
         bots.set_shot_reach_of(place, shot_reach::reach_of_item(dictionary, rung.gun));
         bots.set_enemy_shot_of(place, ammo.and_then(|ammo| EnemyShot::named(dictionary.item(rung.gun)?.name.as_str(), ammo)));
     }

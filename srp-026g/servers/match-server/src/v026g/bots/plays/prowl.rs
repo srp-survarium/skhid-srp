@@ -1017,6 +1017,29 @@ mod tests {
         }
     }
 
+    /// The same gun in both hands is an even fight: a bot reads its own and another's alike. A Winchester has a sniper's class and iron
+    /// sights, and at 15 m the two readings are far apart.
+    #[test]
+    fn the_same_winchester_in_both_hands_is_an_even_fight() {
+        use survarium::v026g::cowboy::Variation;
+        use survarium::v026g::twist::Armed;
+        use crate::v026g::bots::side::Side;
+        let mut bots = crate::v026g::bots::tests::in_a_match_of(Armed::Cowboy(Variation::WinchesterAndColt), &[Side::Lone(0), Side::Lone(1)]);
+        // The world shows his gun, as it is read of a live match and in the bench.
+        let his = bots.bots[1].as_ref().expect("a bot").reflex.held_gun();
+        assert_eq!(his.item, "winchester_1894");
+        bots.set_weapon(1, Some(WeaponKind::of_gun(his)));
+
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        let him = Vec3::new(45.0, 0.0, 35.0);
+        man(&mut s, 1, him);
+        sensed(&mut s, 1, him, Source::Seen, false);
+        s.weapon = bots.bots[0].as_ref().expect("a bot").weapon(&bots.features.weapons, &s.tuning);
+        s.team.enemies.weapons.learn(1, bots.features.weapons[1], s.view.clock);
+        let chance = win(&s.cx(0), &s.memory.tracks()[0]);
+        assert!((chance - 0.5).abs() < 1e-6, "{chance}, {:?} against {:?}", s.weapon, bots.features.weapons[1]);
+    }
+
     /// One in sight is closed in on to the distance fights are at, and faced there.
     #[test]
     fn a_man_in_sight_is_closed_in_on_and_then_faced() {

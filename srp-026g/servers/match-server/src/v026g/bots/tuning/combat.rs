@@ -53,7 +53,8 @@ pub(crate) struct CombatTuning {
     pub(crate) band_rifle: (f32, f32),
     pub(crate) band_sniper: (f32, f32),
     /// [iron sights] A team's bot takes the rifles' band with a gun of the snipers' classes that has iron sights
-    /// (`WeaponKind::IronSniper`), as a bot that plays alone always does. Only Faction Wars deals such guns to a team. Off until
+    /// (`WeaponKind::IronSniper`), as a bot that plays alone always does. Its own gun alone: the others' are read by their sights
+    /// only where every player is alone (`Bots::set_weapon`). Only Faction Wars deals such guns to a team. Off until
     /// its bench there: `SRP_BENCH_TUNING={"aim":{"combat":{"band_by_sights":true}}}`.
     pub(crate) band_by_sights: bool,
     /// Keep an enemy shotgun at least this far; close on an enemy sniper
