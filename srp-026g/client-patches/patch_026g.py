@@ -1039,8 +1039,8 @@ ITEM_CONFIG_ARENAS = (
 # The game world's sound scene (game_world::load 0x1F8CA0, its
 # sound_scene_creation_params on the stack: proxies [ebp-10h], propagators
 # [ebp-0Ch]) has 512 sound instances and 196 propagators (one a layer of a
-# playing composite: a shot is 2 to 13). A propagator lives the sound's
-# length plus its way to the listener; the ported guns' shot layers include
+# playing composite: a shot is 2 to 13). A propagator lives its layer's
+# start delay plus its length; the ported guns' shot layers include
 # 9.2 to 9.9 s tails, so automatic fire takes all 196 in seconds, and every
 # new sound gets none (create_sound_propagator 0x5D2A0 returns 0, the sound
 # is never heard). 1024 of each: 0x400 x (90h + 50h) bytes from the
@@ -1051,6 +1051,43 @@ SOUND_INSTANCES = 0x400
 SOUND_POOLS = (
     (0x1F8DB6, bytes.fromhex("c745f000020000"), bytes.fromhex("c745f0") + struct.pack("<I", SOUND_INSTANCES)),
     (0x1F8DBD, bytes.fromhex("c745f4c4000000"), bytes.fromhex("c745f4") + struct.pack("<I", SOUND_INSTANCES)),
+)
+
+# Patch 491: the render's vertex pool, 28 chunks of 4 MiB where the game has
+# 22 (resource_pools::allocate_geometry_pool 0x11AA10: `push 0` / `push
+# 400000h` / `push 16h`, hw_buffer_pool's is_index, chunk bytes and count;
+# client_patch.md section 3.88). London (v0.42) with a lobby scene kept
+# loaded and ten players' skins asks for 1 to 8 MiB more than 88: each
+# buffer the full pool refused was "No enough memory in vertices pool", an
+# error, and a D3D11 buffer of its own (597 lines in three of the owner's
+# 100 live games of 2026-12-12..22). resource_pools::initialize (0x11A250)
+# takes the pools' bytes, which allocate_geometry_pool sums from the chunks
+# it made, out of the streamed textures' budget: 24 MiB less of it, the
+# video memory in all the same. A number, no relocation. The index pool
+# (20 chunks of 1 MiB, 18.3 MiB at the most seen) is as it was.
+VERTEX_POOL_CHUNKS = 28
+VERTEX_POOL = (
+    (0x11AA74, bytes.fromhex("6a16"), bytes([0x6A, VERTEX_POOL_CHUNKS])),
+)
+
+# Patch 492: torrent_client::change_upload_speed_limit_impl (0x374050) sends
+# the seeding pipe its message 1Eh and tests pipe::send's error code the
+# wrong way round (`cmp esi,ebp` / `jnz` past the log at 0x37411F, EBP 0): it
+# wrote "Can't change upload speed limit to value %d. Error code: [%d]", an
+# error, when the send succeeded (code 0) and nothing when it failed. `jz`:
+# the line for a failed send, with its code. A relative jump, no relocation.
+UPLOAD_LIMIT_LOG = (
+    (0x37411F, bytes.fromhex("0f85b5000000"), bytes.fromhex("0f84b5000000")),
+)
+
+# Patch 494 (rust/patches/src/stale_sounds.rs): sound_instance_proxy_internal::
+# tick (0x5B470) makes a new propagator (state 3) propagate (0), adds it no
+# time and writes its elapsed 0 again (`mov [edi+24h],edx`, 0x5B521), which
+# its constructor wrote (0x5CB22) and nothing else sets before. A nop: the
+# elapsed a sound played late starts with stays, whatever the sound thread's
+# first tick measures. No relocation.
+NEW_PROPAGATOR_ELAPSED = (
+    (0x5B521, bytes.fromhex("895724"), bytes.fromhex("0f1f00")),
 )
 
 # Patch 37: the resource arenas' floor when the command line has none.
@@ -4851,7 +4888,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
-        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS:
+        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG + NEW_PROPAGATOR_ELAPSED:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
         patch(data, *SPOT_COOLDOWN)

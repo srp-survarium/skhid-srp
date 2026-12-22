@@ -32,7 +32,7 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   of its own that shows it (`MOVIE`, base64; `WIDTH`, `HEIGHT`), which the movie decodes while it
   shows it (`Loader.loadBytes`, then `unloadAndStop`): the main menu's Weapon view, the lobby's
   loading screen (`survarium.Picture`). A picture of the name of one of the original's bitmaps
-  takes its place: the build leaves that bitmap and its binding out (the lobby's map pictures).
+  takes its place: the build leaves that bitmap, its binding and its export out (the lobby's map pictures).
 - A bitmap of the original that no class binds is bound to a class of the tree by a row of
   `bindings.tsv` beside `src/` (`class character`, tab-separated, `#` comments): the build adds the
   binding to the SymbolClass of `bitmaps/`; `<class>` is a `BitmapData` of the tree, made with

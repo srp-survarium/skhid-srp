@@ -2051,6 +2051,40 @@ def item_card_check(base, world, cache):
     print(f'item cards: of {len(configs)} item config(s), each with a ui_desc has {", ".join(CARD_KEYS)}')
 
 
+def dictionary_order_problems(dictionary):
+    """The items of the dictionary whose dict_id is lower than the one before it, each with that one:
+    items_dictionary_cook::on_configs_loaded (0x2C8FC2) writes "old items dictionary format", an
+    error, for each at every start of every client, then sorts the table itself."""
+    ce = own_content_edit()
+    ids = [ce.value_of(dictionary, ce.find(dictionary, 'dict_id', row))
+           for row in ce.children(dictionary, ce.find(dictionary, 'items_dict'))]
+    return [(lower, before) for before, lower in zip(ids, ids[1:]) if lower < before]
+
+
+def dictionary_order_check(base, world):
+    """The items dictionary players will have is in ascending dict_id (dictionary_order_problems):
+    client-dictionary-1.json sorts what the packs append, and an edit list after it that adds an item
+    puts it in its place. Revisions 105 and 112, not made by this build, shipped rows out of order: a
+    red line or two at every start (the owner's console, 2026-12-18 and 12-22)."""
+    ce = own_content_edit()
+    if ce.DICTIONARY not in world and ce.DICTIONARY not in base.of:
+        return  # the release scripts' small fixtures have no dictionary
+    dictionary = bytearray(world.data(ce.DICTIONARY) if ce.DICTIONARY in world
+                           else base.game.get(base.archives, [ce.DICTIONARY])[ce.DICTIONARY])
+    try:
+        problems = dictionary_order_problems(dictionary)
+    except KeyError:
+        return  # nor always items
+    if problems:
+        print()
+        for lower, before in problems:
+            print(f'DICTIONARY: item {lower} comes after {before}')
+        raise Problem(f'{len(problems)} item(s) of the dictionary out of dict_id order ("old items dictionary '
+                      'format" in every client\'s log at every start): an edit list after client-dictionary-1.json '
+                      'adds its items in their place; no patch made')
+    print('the items dictionary: in ascending dict_id')
+
+
 def walker_twin_problems(path, buf):
     """A project's temporary collision objects with same_walker_collision whose `walker_<name>` the
     project does not have: 0.26g's battery rule (0x3153B0) looks the twin up for each one a battery
@@ -2501,6 +2535,8 @@ def main():
                 project_name_check(base_layers, world, cache)
             with timed('the item cards'):
                 item_card_check(base_layers, world, cache)
+            with timed("the dictionary's order"):
+                dictionary_order_check(base_layers, world)
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 

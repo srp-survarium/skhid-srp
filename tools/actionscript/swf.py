@@ -7,7 +7,7 @@ import struct
 import tempfile
 import zlib
 
-DO_ABC, DO_ABC_OLD, SYMBOL_CLASS, END = 82, 72, 76, 0
+DO_ABC, DO_ABC_OLD, SYMBOL_CLASS, EXPORT_ASSETS, END = 82, 72, 76, 56, 0
 DEFINE_BITS_LOSSLESS2 = 36
 DEFINE_BITS_JPEG2 = 21
 DEFINE_BITS_JPEG3 = 35
@@ -80,9 +80,19 @@ def do_abc(raw):
 
 def symbol_classes(tags):
     """Every (character id, class name) the SymbolClass tags bind."""
+    return _named(tags, SYMBOL_CLASS)
+
+
+def exports(tags):
+    """Every (character id, name) the ExportAssets tags export."""
+    return _named(tags, EXPORT_ASSETS)
+
+
+def _named(tags, naming):
+    """Every (character id, name) of the tags of kind `naming`: a count, then an id and a name each."""
     result = []
     for kind, raw in tags:
-        if kind != SYMBOL_CLASS:
+        if kind != naming:
             continue
         body = payload(raw)
         count, = struct.unpack_from('<H', body)
@@ -144,10 +154,19 @@ def with_character(raw, cid):
 
 def symbol_class(bindings):
     """A SymbolClass tag binding each (character id, class name)."""
-    body = struct.pack('<H', len(bindings))
-    for cid, name in bindings:
+    return _naming(SYMBOL_CLASS, bindings)
+
+
+def export_assets(entries):
+    """An ExportAssets tag exporting each (character id, name)."""
+    return _naming(EXPORT_ASSETS, entries)
+
+
+def _naming(kind, named):
+    body = struct.pack('<H', len(named))
+    for cid, name in named:
         body += struct.pack('<H', cid) + name.encode('utf-8') + b'\0'
-    return tag(SYMBOL_CLASS, body)
+    return tag(kind, body)
 
 
 def kept(what, data, make):

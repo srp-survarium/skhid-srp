@@ -1,0 +1,12 @@
+# Patch 493: the item cook's assertion "applying several modifiers to the
+# same key" says, before the engine's lines, which item, which key and every
+# modification the query carried (modifier_clash.rs; client-patches/README.md).
+# Only the decisions: the site and the handler.
+name = "modifier_clash"
+patch = 493
+
+# translate_query at the assertion's start, reached only while the engine
+# writes it (ten a run)
+[[hook]]
+site = "item_cook.second_replace"
+handler = "on_second_replace"

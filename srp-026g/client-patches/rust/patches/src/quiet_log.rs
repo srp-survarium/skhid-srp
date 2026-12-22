@@ -23,7 +23,19 @@
 //!   with a letter its font has not, every frame for a player's name over
 //!   his head that moves (a name may hold any letter; its own once-a-text
 //!   flag does not hold over a layout), five console lines a frame for good.
-//!   Each font, letter and field is written once (the last 256 kept).
+//!   Each font, letter and field is written once (the last 256 kept);
+//! - "cook(before erasing)", an error: the grass cook's trace, written with
+//!   no condition for every grass world it makes (each map load, a lobby
+//!   scene with grass). 0.30a3's grass cook no longer has it.
+//!
+//! And two lines the engine writes as errors for its ordinary work are
+//! written as information (the owner, 2026-12-22: "why there is still red in
+//! console"; the console draws an error red):
+//! - "network_client::close_current_match [disconnected_by_initiator]": the
+//!   player left the match from the menu. A lost connection's and an expired
+//!   message's (the same line with their names) stay errors;
+//! - "--initiating_disconnection": the game closes its match link, at every
+//!   match's end, left or played out.
 
 #![forbid(unsafe_code)]
 
@@ -35,27 +47,46 @@ use crate::vostok::{Context, Flow, Lock, QuietLogOnMessageExit};
 static WRITTEN: Lock<Written> = Lock::new(Written { lines: [None; WRITTEN_LINES], next: 0 });
 
 pub fn on_message(ctx: &mut Context<'_>) -> Flow<QuietLogOnMessageExit> {
-    let quiet = match game_log::line(ctx) {
-        Line::MissingGlyph { glyph } => !WRITTEN.with(ctx.thread(), |written| written.first_time(glyph)),
-        line => quiet(line),
+    let fate = match game_log::line(ctx) {
+        Line::MissingGlyph { glyph } if WRITTEN.with(ctx.thread(), |written| written.first_time(glyph)) => {
+            Fate::Written
+        }
+        Line::MissingGlyph { .. } => Fate::Quiet,
+        line => fate(line),
     };
-    if quiet {
-        Flow::Exit(QuietLogOnMessageExit::Quiet)
-    } else {
-        Flow::Continue
+    match fate {
+        Fate::Quiet => Flow::Exit(QuietLogOnMessageExit::Quiet),
+        Fate::Information => {
+            game_log::as_information(ctx);
+            Flow::Continue
+        }
+        Fate::Written => Flow::Continue,
     }
 }
 
-fn quiet(line: Line<'_>) -> bool {
+/// What becomes of a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fate {
+    /// Written as its caller gave it.
+    Written,
+    /// Written as information, not as the error its caller made it.
+    Information,
+    /// Not written.
+    Quiet,
+}
+
+fn fate(line: Line<'_>) -> Fate {
     match line {
         Line::UnknownClientStatus
         | Line::DisplayMode
         | Line::AtmosphereRecalculated
         | Line::QosControllerEnabled
         | Line::UnboundOption
-        | Line::BakedTextureLoaded => true,
-        Line::CookFailed { query } => nameless_type_query(query),
-        Line::MissingGlyph { .. } | Line::Other => false,
+        | Line::BakedTextureLoaded
+        | Line::GrassCooked => Fate::Quiet,
+        Line::CookFailed { query } if nameless_type_query(query) => Fate::Quiet,
+        Line::MatchLeft | Line::DisconnectStarted => Fate::Information,
+        Line::CookFailed { .. } | Line::MissingGlyph { .. } | Line::Other => Fate::Written,
     }
 }
 
@@ -93,14 +124,21 @@ mod tests {
 
     #[test]
     fn a_failed_cook_is_quiet_only_for_the_bakers_nameless_type_query() {
-        let cook = |query: &'static str| quiet(Line::CookFailed { query: query.as_bytes() });
-        assert!(cook("'' [quid 74851][class 107]"));
-        assert!(!cook("'unused string' [quid 212119][class 116]"));
-        assert!(!cook("'resources/textures/a' [quid 3][class 107]"));
-        assert!(!cook("'' [quid 3][class 1070]"));
-        assert!(!quiet(Line::Other));
-        assert!(!quiet(Line::MissingGlyph { glyph: b"Missing" }));
-        assert!(quiet(Line::DisplayMode));
+        let cook = |query: &'static str| fate(Line::CookFailed { query: query.as_bytes() });
+        assert_eq!(cook("'' [quid 74851][class 107]"), Fate::Quiet);
+        assert_eq!(cook("'unused string' [quid 212119][class 116]"), Fate::Written);
+        assert_eq!(cook("'resources/textures/a' [quid 3][class 107]"), Fate::Written);
+        assert_eq!(cook("'' [quid 3][class 1070]"), Fate::Written);
+        assert_eq!(fate(Line::Other), Fate::Written);
+        assert_eq!(fate(Line::MissingGlyph { glyph: b"Missing" }), Fate::Written);
+        assert_eq!(fate(Line::DisplayMode), Fate::Quiet);
+        assert_eq!(fate(Line::GrassCooked), Fate::Quiet);
+    }
+
+    #[test]
+    fn the_games_own_close_of_a_match_is_information() {
+        assert_eq!(fate(Line::MatchLeft), Fate::Information);
+        assert_eq!(fate(Line::DisconnectStarted), Fate::Information);
     }
 
     #[test]

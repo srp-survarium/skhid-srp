@@ -1129,6 +1129,7 @@ va	status	ref_021d	name
 0x002c89a0	reviewed	0x001c5fff	survarium::items_dictionary_cook::delete_resource
 0x002c8aa0	reviewed	0x001c60d8	survarium::items_dictionary_cook::on_configs_loaded
 0x002c95d0	reviewed	0x001c6acd	survarium::items_dictionary_cook::on_subresources_loaded
+0x002ca000	observed		survarium::items_dictionary_cook::build_item_modifications
 0x002ca360	reviewed	0x001c6c6d	survarium::items_dictionary::items_dictionary
 0x002ca640	reviewed	0x001c6de5	survarium::items_dictionary::`scalar deleting destructor'
 0x002ca660	reviewed	0x001c6e01	survarium::items_dictionary::~items_dictionary
@@ -3327,3 +3328,11 @@ va	status	ref_021d	name
 0x001b7310	observed		vostok::render::stage_visibility::skip_forward_gbuffer [descriptive]
 0x001b9960	observed		vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]
 0x001b92c0	observed		vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]
+0x00052f40	observed		vostok::threading::interlocked_exchange64 [descriptive]
+0x002a9bc0	observed		survarium::sound_game_effect_presenter::set_proxy_ext_params [descriptive]
+0x00064170	observed		vostok::sound::single_sound::get_quality_for_resource [descriptive]
+0x00063200	observed		vostok::sound::sound_voice::start [descriptive]
+0x0005cd40	observed		vostok::sound::new_sound_propagator::level_at_offset [descriptive]
+0x001eea90	observed		vostok::timing::floating_timer::get_elapsed_ms [descriptive]
+0x0005b470	observed	0x000416db	vostok::sound::sound_instance_proxy_internal::tick
+0x003915f0	observed	0x002477ee	vostok::animation::animation_player::skip_time_if_needed

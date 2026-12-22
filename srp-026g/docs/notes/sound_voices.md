@@ -6,7 +6,8 @@ The owner (2026-11-05): "too many bullets shooting break sound, and the sound di
   new shots, impacts and steps keep sounding; the oldest, quietest tails are cut first.
 - **The cause** (client_patch's README, patch 96): the game world's sound scene has 512 sound
   instances and 196 propagators, the world 64 voices; each shot layer is one propagator for its
-  length plus its way to the listener, and the ported guns carry 9.2 to 9.9 s tails
+  start delay plus its length (0.26g has no delay by distance: `client_patch.md` 3.160), and the
+  ported guns carry 9.2 to 9.9 s tails
   (`rudnya_outdoor*`), the AKs a 4.2 s echo. Full pools drop new sounds (no propagator) or keep
   them silent (no voice) until the tails end.
 - **Pools:** 1024 sound instances and 1024 propagators in the game world's scene. Voices stay 64

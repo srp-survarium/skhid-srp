@@ -353,6 +353,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/console_paste.rs`, `src/console_paste.toml`, `src/vostok/text_edit.rs`, `src/vostok/clipboard.rs`, `check_console_paste_026g.py` | Patch 157: Ctrl+V (and Shift+Insert) pastes the clipboard's first line at the caret of the console's line (`../docs/notes/console-paste.md`): a lohook at the engine's stub `ui_text_edit::paste_from_clipboard` (0x3482C0); printable ASCII only, cut to the line's max length; its check makes a text edit with the game's own code and takes every key through its bindings in both exes (needs Unicorn) |
 | `rust/patches/src/head_clearance.rs`, `src/head_clearance.toml`, `src/vostok/camera.rs` (`given_eye`), `check_head_clearance_026g.py` | Patch 158: the first-person eye stays out of the level's surfaces (`../docs/notes/head-clearance.md`): a lohook at update_camera's eye (`camera.eye`, 0x1F3643, after the ragdoll's), for a living player's own eye in modes 0 and 4: one ray from 0.4 m under the eye over the body's axis to 0.12 m past the eye against the level's shot collision; a hit puts the view's eye 0.12 m short of it at once, eased back at 6/s; the view alone, nothing a match computes; its check runs update_camera in both exes (needs Unicorn) |
 | `rust/patches/src/aim_pose.rs`, `src/aim_pose.toml`, `src/vostok/aim.rs`, `check_aim_pose_026g.py` | Patch 172: the aimed view is aligned to the gun's idle pose, as 0.45a6's (`../docs/notes/aim-pose.md`): a lohook in process_hands_ik before its calculate_aim_alignment (`hands_ik.aim_alignment`, 0x295AA5) moves the weapon's aim locator from its bone into the model at the idle pose, the first aimed frame the idle clip alone poses the gun; a fire clip's kick of that bone is then seen in sights and scopes; drawing only, nothing a match computes |
+| `rust/patches/src/modifier_clash.rs`, `src/modifier_clash.toml`, `src/vostok/item_cook.rs`, `check_modifier_clash_026g.py` | Patch 493: the item cook's "applying several modifiers to the same key" says, before the engine's lines, the item, the key and every modification the query carried, where each came from, the one kept and the one dropped (README, "The item cook's second replace explains itself") |
+| `rust/patches/src/stale_sounds.rs`, `src/stale_sounds.toml`, `src/vostok/stale_sound.rs`, `check_stale_sounds_026g.py` | Patch 494: after a stall, a one-shot sound of the time the game catches up is not started when it is already over, and starts where it would be when it is not (README, "Sounds already over are not started after a stall"; `NEW_PROPAGATOR_ELAPSED` in `patch_026g.py`); its check runs the hooks and the game's own emit and proxy tick, the original beside (needs Unicorn) |
 | `rust/patches/src/quiet_log.rs`, `src/quiet_log.toml`, `src/vostok/game_log.rs` | Patch 174: the engine's log (and the console, which shows it) without the engine's lines that tell nothing: a lohook at logging::log_message's start returns at once for seven known formats (README, "The engine's log without the lines that tell nothing") |
 | `audio_device_026g.c`, `audio_device_026g.h`, `audio_device_engine_026g.c`, `test_audio_device_026g.c` | Patch 100: the sound follows the audio output device (XAudio2's engine and voices proxied, made again on the default device after a lost device or a new default); the test runs the core on i686 under the sanitizers against a made-up XAudio2 that keeps its rules (no Unicorn) |
 | `rust/patches/src/sound_voices.rs`, `src/sound_voices.toml`, `src/vostok/voices.rs`, `check_sound_voices_026g.py` | Patch 96: shots no longer go silent under heavy fire (`../docs/notes/sound_voices.md`): the game world's sound scene has 1024 sound instances and propagators (`SOUND_POOLS`, game_world::load 0x1F8DB6/0x1F8DBD), and a sound refused a voice takes the voice of the quietest one playing when that one is less than half as loud (a lohook after create_sound_voice, 0x5CAB0), and the source voice walk is bounded to one pass (`sound_voices_026g.asm`, 0x5E5E7, 0x631D9, 0x59F8E); the check runs the voice loop from that site on made-up scenes with a model of the world's voice pool, and the self-test's `test_sound_pools` (needs Unicorn) |
@@ -5056,13 +5058,116 @@ and the new match's objects once each, the own objects kept in order with their 
 a match never made ready or of another match, and a match without a project, change nothing; both
 sites return with the original's stack and registers.
 
+## The vertex pool holds London (v0.42) (patch 491, unreleased)
+
+The render keeps every static mesh's vertices in a pool of 22 chunks of 4 MiB (88 MiB;
+resource_pools::allocate_geometry_pool, 0x11AA10). A buffer the full pool refuses is logged ("No enough
+memory in vertices pool, size:.., stride:.., ... fragmented memory: 87.9x of 88", an error, each line
+walking every range of the pool) and made a D3D11 buffer of its own, drawn the same
+(`../docs/notes/client_patch.md` section 3.88). In the owner's 100 live games of 2026-12-12..22 it came
+in three: London (v0.42) in the evening with 4 and with 10 players (276 and 230 lines, most of them
+right after the load) and a stock map, the sixth of its session, with 10 players (91 lines 2.5 s into
+the match); the buffers refused were 1.2 to 7.6 MiB in all. The pool's use at each load falls as well
+as rises between matches: what a map and its players need, no leak. Stock maps with stock gear sit at
+43 to 70 MiB; London (v0.42) alone is about 75, and the lobby's scene stays loaded under a match.
+
+`VERTEX_POOL` (0x11AA74, the chunk count pushed for hw_buffer_pool, 16h -> 1Ch): 28 chunks, 112 MiB.
+resource_pools::initialize takes the pools' bytes (summed from the chunks made) out of the streamed
+textures' budget, so the video memory in all is the same and 24 MiB of it move from textures to
+vertices ("geometry pool size: 132.00 Mb" in the log); six more chunk objects are 288 KiB of the render
+arena. A chunk is a buffer of usage DEFAULT with no CPU access. The index pool is as it was (20 MiB,
+18.3 at the most seen, no line). Not run in a game.
+
+## The upload limit's line only for a failed send (patch 492, unreleased)
+
+"Can't change upload speed limit to value 256. Error code: [0]" (network, an error) came whenever the
+game's word to the seeding pipe got through: torrent_client::change_upload_speed_limit_impl (0x374050)
+tests pipe::send's error code the wrong way round (0x37411D `cmp esi,ebp` / `jnz` past the log, EBP 0)
+and wrote the line for code 0, nothing for a failure. `UPLOAD_LIMIT_LOG` (0x37411F, `jnz` -> `jz`): the
+line for a failed send, with its code. The value is user.cfg's `change_seeding_upload_rate`. Not run in
+a game.
+
+## The item cook's second replace explains itself (patch 493, unreleased)
+
+item_config_cook::translate_query (0x2F1750) applies an item's modifications in one order: its
+`default_modifications` (table A), its own records (rolls and parts: A, a defect B) and its upgrade
+records (each upgrade item's `parameters/modification`, table C). A second modifier that replaces a
+key set before is the assertion "applying several modifiers to the same key: [model]" (line 159,
+ten times a run, 0xAE0DD8); without a debugger the cook goes on to the next modifier: the first value
+stays, the second is dropped. The line names only the key's last step. In the owner's live games it
+came once, 12-13, four times (`../docs/notes/log-errors.md`): revision 96 put a scope's retired variant
+into a window weapon's record beside its own camouflage, both replacing `object/model`; that lookup went
+in revision 100 (`../docs/notes/client_patch.md` 3.159).
+
+The Rust patch `modifier_clash`, a lohook at the assertion's start (`item_cook.second_replace`,
+0x2F1C25, `cmp dword [ebx+8],0` / `mov byte [ebp+6Bh],0`; reached only while the engine writes the
+assertion, so ten a run as it), writes to the game's log (info, as `where`) and to srp_patches.log,
+before the engine's lines:
+
+```text
+srp: item cook: a second replace of object/model on 3 ak_74m: the first stays, the second is dropped; its 4 modifications, in the cook's order:
+srp:  1. default 1103: modification 1103
+srp:  2. upgrade 603 decals_1_1 (item 810, slot 0): modification 990603
+srp:  3. upgrade 3269 camo_own_ak_74m_victoryday2020 (item 812, slot 2): modification 993269, sets object/model: stays
+srp:  4. upgrade 2006 fit_ak_74m_pso_1 (item 813, slot 3): modification 992006, sets object/model: dropped
+```
+
+Read once (`vostok::item_cook::Clash`): the key's path (the modifier in ESI), the item (the frame's
+[ebp+38h], its dictionary entry's name), the cook's list of modifications ([ebp+8h..0Ch], the one
+applied [ebp+6Ch]) placed by the counts of its three sources (the entry's +234h..+238h, the query's
+own records [ebp+3Ch], the upgrade records [ebp+40h], patch 68's room when the kit was expanded); a
+list the counts do not add up to is told "not placed". The cook's map of keys keeps no origin, so the
+modification that set the key first is the first one with a modifier of the same path (a path is
+read from the config's root: one path, one node). Nothing the cook does changes.
+
+**Checked:** `check_modifier_clash_026g.py` (`tools/check native-modifier-clash`, Unicorn, on
+check_weapon_kit's harness): translate_query from 0x2F1771 through the game's own modifiers' loop on
+made-up configs (a default, an own record, a decal, an own camouflage and a scope variant both
+replacing object/model): the original reaches the assertion's span with nothing logged, the build
+writes the lines above's shape to the game's log and srp_patches.log, its registers the original's
+and what the cook reads next of its frame the same; one modification replacing the key twice: it
+stays; no clash, and the count of ten spent: no line. `cargo clippy -p patches` clean; not run in a
+game.
+
+## Sounds already over are not started after a stall (patch 494, unreleased)
+
+A frame that comes more than 2000 ms after the one before still moves its world over the whole gap,
+and every sound of those steps was started in that one frame, from its beginning. On 2026-12-18 one
+such frame, 17.6 s late in a ten-player match, asked the scene for more than its 1024 propagators:
+"can't allocate sound_propagator, memory pool is empty", 63 times in 22 ms, each a sound not heard.
+
+The Rust patch `stale_sounds` skips only a sound that is certainly over:
+
+- **How late a sound is**: the frame's clock less the end of the step that played it, written into a
+  dword of the sound's order that the game sets to 0 and never reads. Only a one-shot sound, played
+  by a step of such a frame, on the thread that simulates it.
+- **Not touched**, as the game plays them: looped sounds; the present step's; what plays outside the
+  world's steps (a packet's handler, the interface, a weapon's drawing) or on another thread; every
+  sound of a frame on time. Voice chat does not pass here.
+- **On the sound thread**, for each layer of a late sound: its start delay and its length both past,
+  it gets no propagator (the engine's own outcome for a full pool; a sound with no layer left has its
+  finished callback at once, as one out of its distance has today). Any other layer starts that far
+  into its life: its sample from there on, or its delay that much shorter.
+- `NEW_PROPAGATOR_ELAPSED` (0x5B521, a nop over `mov [edi+24h],edx`): the proxy's first tick no longer
+  writes 0 over the elapsed its constructor had set to 0, so a late layer's stays.
+
+What a match computes does not change. `SKHID_STALE_SOUND_LOG=on` writes a line for each such frame to
+srp_patches.log: its gap, its steps, the sounds stamped and how late, the layers not made, started
+into their sample, with a shorter delay, and made as usual.
+
+**Checked:** `check_stale_sounds_026g.py` (`tools/check native-stale-sounds`, Unicorn): the hooks, and
+the game's own emit and proxy tick on a composite and on a single sound; an order on time gives the
+original's propagators byte for byte. `cargo clippy -p patches` clean. **Not run in a game**: the
+replay stopped 30 s (987 error lines with the stock pool of 196) has not been run with the patch. The
+module's cargo tests compile but were not run: the crate's tests do not link on release/next.
+
 ## Shots stay audible under heavy fire (patch 96, unreleased)
 
 The owner (2026-11-05): with a lot of shooting the sound breaks up and the bullets' sound
 disappears. The engine's limits, all fixed: the game world's sound scene has 512 sound instances
 and 196 propagators (game_world::load 0x1F8DB6, 0x1F8DBD), the world 64 voices (sound_world +68h);
 a shot is one instance and one propagator a layer of its composite, and a propagator lives its
-layer's length plus its way to the listener. The ported guns' shot composites carry a 9.2 to 9.9 s
+layer's start delay plus its length. The ported guns' shot composites carry a 9.2 to 9.9 s
 tail at every distance (`environments/level_01/automatic/outdoor/rudnya_outdoor*`: Vepr-12,
 Saiga-12, Jackhammer, PKP, Glock and the other 0.29/0.69 ports), the AK family a 4.2 s forest
 echo. Under automatic fire the tails take every propagator and every voice: create_sound_propagator
@@ -7569,6 +7674,26 @@ layout). scaleform_log_output's lines are known by their file (".\engine_scalefo
 the letter and the field) is written the first time, then not while it is among the last 256 written
 (their CRC-32s). The fonts themselves have every letter our texts and names need
 (`../flash/*/glyphs.tsv`, `tools/actionscript/README.md` "Fonts"). Not run in a game.
+
+Two errors that are the game's ordinary work are written as information (2026-12-22, the owner: "why
+there is still red in console"; the console draws an error red). The same hook writes 4 (info) over
+the line's level, log_message's own argument (the site's ESP+20h), for:
+"network_client::close_current_match [disconnected_by_initiator]" (close_current_match 0x27A790, reason
+2: the player left the match from the menu; the line is the same for a lost connection and an expired
+message, known apart by its argument, the reason's name, 0xA075D8 for this one: those two stay errors)
+and "--initiating_disconnection" (udp_match_connection::disconnect 0x3FE000, called only by
+match_client_impl::disconnect 0x386224: the game closes its match link with the FA handshake, at every
+match's end, left or played out: 111 lines in the owner's 100 live games of 2026-12-12..20). Both lines
+are still written, with their text. Not run in a game.
+
+"cook(before erasing)" (2026-12-22, the same ask) is not written: an error of channel render_pc_dx11
+with no argument, two to four a session. grass_cook::on_layers_loaded (0x12A820, grass_cook.cpp line
+275) writes it after its layers' loop with no condition but the log's filter (0x12ABE2..0x12AC3B), so
+once for every grass world the game cooks: each map load, and the lobby's scene when it has grass (140
+of 140 map loads and 59 lobby starts in the owner's 100 live games of 2026-12-12..20). A developer's
+trace: 0.21d writes it too (0xE081B), 0.30a3's grass cook no longer has it. Nothing of ours is in that
+function (its bytes are the stock exe's). A Vostok Radar Station (v0.11) load with the patch, headless
+(capture.py), wrote no error at all.
 
 ## Armour penetration does not fall with distance (patch 173, unreleased)
 
