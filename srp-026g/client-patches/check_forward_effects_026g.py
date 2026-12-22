@@ -56,6 +56,9 @@ the constructor ran; the registers after both spans the original's.
 
 Patch 434 adds a second host at the same constructor. Test the deferred
 draw sites with the real game's constant setters and a synthetic binding.
+
+Patch 435 adds a second host at the same constructor. Test the deferred
+draw sites with the real game's constant setters and a synthetic binding.
 """
 import hashlib
 import struct
@@ -83,12 +86,14 @@ CONSTRUCTED, CONSTRUCTED_AFTER = 0x19015D, 0x190162
 PARTICLE_PROBE, PARTICLE_PROBE_AFTER = 0x19834B, 0x198354
 BACKEND_GLOBAL, BACKEND, HOST = 0x2260490, 0x37000000, 0x37100000
 ENERGY = HOST + 0x100
+STEPS = HOST + 0x200
 THREAD_SLOT = 0x870118                     # GetCurrentThreadId's import (the lock's owner)
 BINDINGS, BINDING_SIZE = 0x61C1C, 0x14
 
 
 class Run(scroll.Run):
     energy_host = ENERGY
+    steps_host = STEPS
     real_constants = False
     real_setters = False
     probe_mode = False
@@ -132,7 +137,7 @@ class Run(scroll.Run):
             text = self.strings.get(self.read(holder))
             self.word(self.read(holder), self.read(self.read(holder)) + 1)   # the host keeps the name
             self.probe_calls.append((caller, ("register", backend, text, aux)))
-            return self.ret(sp, taken, self.energy_host if text == "srp_light_energy" else HOST)
+            return self.ret(sp, taken, {"srp_light_energy": self.energy_host, "srp_shadow_steps": self.steps_host}.get(text, HOST))
         if name == "destroy":
             string = self.read(sp + 4)
             self.probe_calls.append((caller, ("destroy", self.strings.get(string), self.read(string))))
@@ -460,7 +465,9 @@ def main():
         ok = registered == [("create", "probe_diffuse_mult"), ("assign", "probe_diffuse_mult"),
                             ("register", BACKEND, "probe_diffuse_mult", 0),
                             ("create", "srp_light_energy"), ("assign", "srp_light_energy"),
-                            ("register", BACKEND, "srp_light_energy", 0)] \
+                            ("register", BACKEND, "srp_light_energy", 0),
+                            ("create", "srp_shadow_steps"), ("assign", "srp_shadow_steps"),
+                            ("register", BACKEND, "srp_shadow_steps", 0)] \
             and sets == [("set_ps_constant", HOST, BACKEND, (f32(wanted), 0.0, 0.0, 0.0))] \
             and not stock.probe_calls and ctor_built == ctor_stock and pass_built == pass_stock
         say(ok, f"probe_diffuse_mult, {label}: registered once ({len(registered)} calls), set to "
@@ -536,6 +543,60 @@ def main():
                         + ("" if ok else f" {before} / {after}, {got.hex()} / {want.hex()}"))
     except scroll.Failed as error:
         say(False, f"srp_light_energy: {error}")
+
+    # Patch 435. Exercise all five map size writes. The real setters
+    # must write exactly the middle row at byte offset 16.
+    local = (0x194FF1, 0x195674)
+    faces = (0x193F9F, 0x1941A1, 0x1944D8)
+    table, slots, buffer, shadow = 0x37010000, 0x37020000, 0x37030000, 0x37040000
+    stamp = 345
+    try:
+        stock, built = Run(original, 0), Run(data, 0)
+        for run in (stock, built):
+            world(run, True)
+            run.emu.mem_map(BACKEND, 0x200000)
+            run.real_constants = True
+            run.word(stage + 0x180, HOST)
+            run.word(stage + 0x130, HOST)
+            run.word(BACKEND + 0x2A3C, stamp)
+            run.word(BACKEND + 0x16E4, table)
+            run.word(table + 0x310, slots)
+            run.word(slots, buffer)
+            run.word(buffer + 0x58, shadow)
+            run.word(buffer + 0x5C, 48)
+            run.word(STEPS + 0x28, stamp)
+            run.word(STEPS + 0x10, 16)
+            run.word(STEPS + 0x14, 16 << 16)
+        for phase in ("before", "active", "stale", "unbound", "undersized", "failed", "again"):
+            if phase in ("active", "failed", "again"):
+                built.steps_host = 0 if phase == "failed" else STEPS
+                built.span(CONSTRUCTED, CONSTRUCTED_AFTER, ctor_regs)
+            built.word(STEPS + 0x28, stamp + int(phase == "stale"))
+            built.word(STEPS + 0x14, 0xFFFF if phase == "unbound" else 16 << 16)
+            built.word(STEPS + 0x10, 12 if phase == "undersized" else 16)
+            for i, start in enumerate(local + faces):
+                face = start in faces
+                regs = {**ctor_regs, UC_X86_REG_EDI: BACKEND, UC_X86_REG_EBP: frame if face else stage,
+                        UC_X86_REG_EBX: stage if face else frame}
+                width = float(1024 >> i)
+                for run in (stock, built):
+                    run.emu.mem_write(stage + 0x220, struct.pack("<f", width))
+                    run.emu.mem_write(shadow, b"Z" * 48)
+                    run.word(buffer + 0x64, 0)
+                    run.word(BACKEND + 0x29C0, 0)
+                end = start + 6
+                before = stock.span(start, end, regs)
+                after = built.span(start, end, regs)
+                active = phase in ("active", "again")
+                values = [1 / width, -1 / width, 12 / width, 24 / width]
+                want = b"Z" * 16 + (struct.pack("<4f", *values) if active else b"Z" * 16) + b"Z" * 16
+                got = bytes(built.emu.mem_read(shadow, 48))
+                ok = (before == after and got == want and built.read(buffer + 0x64) == int(active)
+                      and built.read(BACKEND + 0x29C0) == int(active))
+                say(ok, f"srp_shadow_steps {start:#x}, {phase}, width {width:g}"
+                        + ("" if ok else f" {before} / {after}, {got.hex()} / {want.hex()}"))
+    except scroll.Failed as error:
+        say(False, f"srp_shadow_steps: {error}")
 
     sha = hashlib.sha256(data).hexdigest()
     print(f"     the build: {len(data)} bytes, sha256 {sha}")

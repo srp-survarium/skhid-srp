@@ -955,3 +955,21 @@ shadow offsets also stay the same. Rebuild together with other edits to the accu
 Run `tools/check light-products` for the file and manifest comparison and
 `tools/check forward-effects` for the installed constant writes. Keep the executable and
 this pack together. An earlier client cannot set the new host.
+### Shadow texel offsets (local lights, patch 435)
+
+`shadow_steps_pack.py` takes the stock DB and the installed lighting and light-skip packs.
+It changes 24 programs in `shadow-steps@1`. Rebuild it with any other changes to these
+same accumulators. It requires the matching executable.
+
+The new float4 uses bytes 16–31 of the globals buffer. No active input overlaps it.
+One texel, minus one texel, twelve texels and twenty-four texels are enough for
+both kernels and both versions of the normal offset. The four-tap kernel adds the
+signed steps directly. Each pair of the sixteen taps takes one multiply-add with
+the original Poisson offsets. The width is a power of two, so the intermediate
+multiplications are exact for the stored offsets. The same taps, comparison
+sampler, bias values and transparency remain.
+
+The builder checks the old operands and counts in each path. The installed STAT
+describes the native path alone, so the count reduction there is for one path.
+`tools/check shadow-steps` rebuilds and compares the files. `tools/check forward-effects`
+checks the executable's bindings.

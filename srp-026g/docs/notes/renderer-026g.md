@@ -3735,3 +3735,25 @@ a blast inside a wall can start on the wrong side of its surface. Test
 doorways, floor edges and several simultaneous grenades in play. A separate
 late-join implementation that starts an already standing cloud should build
 its layout from the same translation before queuing it.
+### Local shadow offsets (patch 435, #4276)
+
+`stage_lights` registers `shadow_map_size` at +180h (0x18F611). The width at +220h is
+a float. `render_shadowed_light` computes 1024 shifted right by the resolution index,
+converts that to float at 0x1937EF..0x193808 and stores it at 0x193EFB..0x193F01.
+
+The new host `srp_shadow_steps` is registered after construction at 0x19015D. Five
+hooks run at the load of the old host, once a pass is bound. The original setter
+still runs, including the inlined version. Only a current 16-byte pixel binding of
+the new host receives (+1, −1, 12, 24) divided by the width. The pack removes the
+old width binding for these programs. Unshadowed programs use neither binding.
+
+| Stage | Passes | Load of the original host |
+|---|---|---|
+| EBP in render_light | Spot and plane | 0x194FF1, 0x195674 |
+| EBX in render_shadowed_light | Box and volume | 0x193F9F, 0x1941A1 |
+| EBX in render_shadowed_light | Point face | 0x1944D8 |
+
+The earlier map profiles use a 12 texel normal offset for spots. The native spot
+and all point programs use 24. Box and plane programs use only the kernel steps.
+The extra CPU work is per pass. Check both small lights and those covering most
+of the screen before deciding whether to keep it.

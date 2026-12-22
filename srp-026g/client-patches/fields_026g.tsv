@@ -3234,3 +3234,4 @@ vostok::render::face_draw_frame	range	0x30	f32	render_shadowed_light's clamped b
 vostok::render::backend	pixel_program_stamp	0x2A3C	u32	matched against the host's +28h before setting a pixel constant (0x19463B and 0x132A90)
 survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h used for the blast's particle transform (0x248765, 0x248795 and 0x2488E4..0x2488EF)
 vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)
+vostok::render::stage_lights	shadow_width	0x220	f32	shadow_map_size after scaling the 1024 texel map (0x1937EF..0x193808 and 0x193EFB..0x193F01), supplied to the host at +180h
