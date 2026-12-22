@@ -316,6 +316,64 @@ def check_stores(run):
     print(f"patches 190 and 213: {checked} stores with registers and flags intact")
 
 
+def check_particles(run, patched):
+    """Run get_results_and_prepare_bounds_particles through ret 12. Then
+    run filter_and_sort_particles' actual remove_if, including the native
+    is_occluded at vtable +18h, with the global option both ways."""
+    emu = run.emu
+    start = DATA + 0x28000
+    options = DATA + 0x2D000
+    run.word(0x2260498, options)
+    assert run.read(0x9F258C + 0x18) == 0x164500
+    kept = {reg: i * 0x11111111 for i, reg in enumerate(KEPT, 1)}
+
+    def call(func, *args):
+        emu.mem_write(SP, struct.pack(f"<{1+len(args)}I", RETURN, *args))
+        for reg, value in kept.items():
+            emu.reg_write(reg, value)
+        emu.reg_write(UC_X86_REG_ESP, SP)
+        emu.emu_start(func, RETURN, count=100000)
+        assert not run.forbidden and emu.reg_read(UC_X86_REG_EIP) == RETURN
+        assert all(emu.reg_read(reg) == value for reg, value in kept.items())
+        assert emu.reg_read(UC_X86_REG_ESP) == SP + (16 if func == 0x1B84C0 else 4)
+        return emu.reg_read(UC_X86_REG_EAX)
+
+    snapshots = []
+    emitters = [start + 0x200 * i for i in range(7)]
+    for i, ptr in enumerate(emitters):
+        run.word(ptr, 0x9F258C)  # render_particle_emitter_instance's table at 0x1642E2
+        run.word(ptr + 0x184, [5, 1, NEVER, 9, 2, 5, 4][i])
+        run.word(ptr + 0x188, 0x5D1CA501)
+        emu.mem_write(ptr + 0x9C, struct.pack("<6f", i - 2, -3, 5, i + 2, 3, 11))
+    for frame, subset in enumerate(([], emitters, emitters[::-1], emitters[::2], emitters)):
+        run.word(VIEW + 0x17D00, LIST)
+        run.word(VIEW + 0x17D04, LIST + 4 * len(subset))
+        run.word(BOUNDS_AT, BOUNDS)
+        run.word(COUNTER, COUNTER_START)
+        emu.mem_write(BOUNDS, bytes([0xA7]) * 128)
+        answers = bytes((0, 1, 0, 255)[(i + frame) % 4] for i in range(256))
+        emu.mem_write(RESULTS, answers)
+        old = [run.read(ptr + 0x184) for ptr in subset]
+        for i, ptr in enumerate(subset):
+            run.word(LIST + 4 * i, ptr)
+        call(0x1B84C0, STAGE, BOUNDS_AT, COUNTER)
+        assert run.read(COUNTER) == COUNTER_START + len(subset)
+        assert run.read(BOUNDS_AT) == BOUNDS + 16 * len(subset)
+        snapshots.append(bytes(emu.mem_read(BOUNDS, 128)))
+        expected = []
+        for i, (ptr, index) in enumerate(zip(subset, old)):
+            assert run.read(ptr + 0x184) == COUNTER_START + i
+            hidden = not patched and index != NEVER and answers[index] == 0
+            assert run.read(ptr + 0x188) == 0x5D1CA500 | hidden
+            if not hidden:
+                expected.append(ptr)
+        for enabled in (0, 1):
+            emu.mem_write(options + 0x12D, bytes([enabled]))
+            end = call(0x1B8E00, LIST, LIST + 4 * len(subset), 0)
+            assert [run.read(i) for i in range(LIST, end, 4)] == (expected if enabled else subset)
+    return snapshots
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -347,8 +405,10 @@ def main():
     # A fresh mapping keeps the model loop's already translated continuation
     # out of the three isolated store checks.
     check_stores(Run(bytes(built)))
+    case("patch 431 keeps all emitters through the filter, with identical query bounds and indices",
+         check_particles(Run(original), False) == check_particles(Run(bytes(built)), True))
     if failed:
-        raise SystemExit(f"patches 213 and 386: {failed} failed")
+        raise SystemExit(f"patches 213, 386 and 431: {failed} failed")
     print(f"patch 213: {len(CASES)} surfaces through get_results_and_prepare_bounds_models: the first-person ones "
           f"stored visible whatever the hi-Z answered, the world's as the original; indices, spheres, counter, "
           f"registers and stack the original's")

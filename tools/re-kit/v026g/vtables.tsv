@@ -501,3 +501,4 @@ vtable	slot	va	class	base	basis
 0x00a047f0	0x10	0x00249a30	survarium::free_fly_camera	survarium::game_camera	observed: base_game_scene::tick calls the current camera at 0x23DCD1
 0x00a0406c	0x04	0x00242850	survarium::player_input_handler	survarium::game_camera	observed: director activates this camera with itself as the argument at 0x243557
 0x00a0406c	0x0c	0x00242500	survarium::player_input_handler	survarium::game_camera	observed: input registration on camera switch at 0x243536 and 0x24356A
+0x009f258c	0x18	0x00164500	vostok::render::render_particle_emitter_instance	vostok::particle::render_particle_emitter_instance	observed: constructor at 0x1642E2, filter at 0x1B8E28 calls is_occluded on the instance from view+17D00h

@@ -3625,10 +3625,11 @@ INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array
 INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
 
-# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190 and 213).
+# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190, 213 and 431).
 INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the foreground, then load the index", None, None)
 INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, None)
 INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
+INSTALLS[0x1B8516] = (JUMP, "hi-Z: store the particle emitter as visible", None, None)
 
 # Patch 385's pass test in first_person_emission_026g.asm.
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
