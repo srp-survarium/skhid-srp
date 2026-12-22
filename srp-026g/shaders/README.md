@@ -448,3 +448,32 @@ Only the AO call to the shared reduction uses this technique. Its single depth r
 at the contact receiver's full-resolution texel replaces the average of four. The
 older weather profiles share the target. Check those, thin silhouettes in motion
 and both upsample filters before selecting. See `renderer-026g.md` for the draw site.
+## Sharing the calculation across eighteen weather profiles
+
+`weather_share_pack.py` builds `weather-share` from the listed lighting, forward
+fog, forward effects, point light faces and light skip folders (in that order)
+and a new output folder. It works on the programs after the other adapters
+so their markers, early exits and native fallbacks are all present. Run
+`tools/check weather-share` to rebuild from that stack and compare every file.
+
+All 18 markers are finite numbers below −32000. One comparison skips the
+lookup for ordinary scenes. Keep the first profile in its original place,
+then split the remaining 17 by their median at each step. Even the last
+candidate must compare equal. This bounds the search without accepting
+nearby values, including non-integral ones.
+
+Forward fog compares into the profile register's W component. On a hit, a
+move supplies the profile's colour and positive infinity in W. On a miss,
+the last comparison leaves W zero. Select the shared fog calculation or
+the native block by that same component. For local lights the shared
+calculation still returns before the native code.
+
+The builder requires eighteen token-identical bodies in each input program.
+It interprets the emitted selector at every comparison boundary, in each
+open interval including both exterior ones, and at NaN. It verifies the
+scratch value and colour against the old marker table. This removes
+25,986,664 bytes from 1,144 distinct forward programs and 849,312 from
+12 distinct light programs, counting uncompressed bytecode once per input
+program. It updates instruction, temporary and texture counters. Other
+compiler estimates in STAT remain the estimates the original adapters
+preserved.
