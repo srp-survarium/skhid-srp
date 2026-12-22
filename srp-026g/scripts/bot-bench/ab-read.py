@@ -37,7 +37,7 @@ import pathlib
 import re
 import sys
 from collections import defaultdict
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 import lone_read
 
@@ -864,26 +864,37 @@ def _paired_z(a_map: dict[str, dict[str, Any]], b_map: dict[str, dict[str, Any]]
     return mean / se if se > 0 else 0.0
 
 
-def parse_clean_cpu_dir(folder: pathlib.Path) -> dict[str, Any] | None:
+def clean_cpu_cells(cells: Iterable[str]) -> set[str]:
+    """The cells the clean CPU run plays of a run's: each mode and map once, and no lone cell to the rule's end."""
+    short = (name for name in cells if not ((lone := lone_read.Cell.parse(name)) and lone.end))
+    return {name.rsplit("-s", 1)[0] for name in short}
+
+
+def parse_clean_cpu_dir(folder: pathlib.Path, cells: Iterable[str] = ()) -> dict[str, Any] | None:
+    """The clean CPU run. `untold`: the cells of the run (`cells`) with no log there, and the logs without a whole match's cost;
+    one that stopped may be the dearest."""
     if not folder.is_dir():
         return None
     rows: list[dict[str, Any]] = []
+    untold = []
     for p in sorted(folder.glob("*.log")):
         text = p.read_text(encoding="utf-8", errors="replace")
         mc = THREAD_CPU_RE.search(text) or WALL_CPU_RE.search(text)
-        if not mc:
-            continue
         mp = THREAD_POLL_RE.search(text) or WALL_POLL_RE.search(text)
+        if not mc or not mp or "test result: FAILED" in text:
+            untold.append(p.stem)
+            continue
         rows.append(
             {
                 "name": p.name,
                 "ms_per_s": float(mc.group(1)),
-                "p99_us": int(mp.group(1)) if mp else 0,
-                "max_us": int(mp.group(2)) if mp else 0,
+                "p99_us": int(mp.group(1)),
+                "max_us": int(mp.group(2)),
             }
         )
+    untold += sorted(clean_cpu_cells(cells) - clean_cpu_cells(p.stem for p in folder.glob("*.log")))
     if not rows:
-        return None
+        return {"count": 0, "rows": rows, "untold": untold, "target_met": False} if untold else None
     mean_ms = sum(r["ms_per_s"] for r in rows) / len(rows)
     max_map = max(rows, key=lambda r: r["ms_per_s"])
     max_poll = max(rows, key=lambda r: r["max_us"])
@@ -894,8 +905,9 @@ def parse_clean_cpu_dir(folder: pathlib.Path) -> dict[str, Any] | None:
         "max_map_name": max_map["name"],
         "max_poll_us": max_poll["max_us"],
         "max_poll_name": max_poll["name"],
-        "target_met": mean_ms <= CPU_TARGET_MS,
+        "target_met": mean_ms <= CPU_TARGET_MS and not untold,
         "rows": rows,
+        "untold": untold,
     }
 
 
@@ -969,7 +981,7 @@ def analyze(
     stuck = compute_stuck_spots(a_files, b_files, events_root, arm)
     tac_a = _parse_tactical_arm(a_files)
     tac_b = _parse_tactical_arm(b_files)
-    clean_cpu = parse_clean_cpu_dir(clean_cpu_dir) if clean_cpu_dir else None
+    clean_cpu = parse_clean_cpu_dir(clean_cpu_dir, b_files) if clean_cpu_dir else None
 
     lone = None
     if lone_read.is_lone(a_files.keys() | b_files.keys()):
@@ -1154,6 +1166,10 @@ def _print_clean_cpu(clean: dict[str, Any] | None, out: Any) -> None:
                 f"(p99 {r['p99_us'] / 1000.0:4.1f} ms, max {r['max_us'] / 1000.0:4.1f} ms)",
                 file=out,
             )
+        if clean["untold"]:
+            print(f"FAIL: the clean CPU run does not tell {', '.join(clean['untold'])} (rerun it)", file=out)
+        if not clean["rows"]:
+            return
         print(
             f"Clean mean: {clean['mean_ms']:.2f} ms/s "
             f"(max map {clean['max_map_ms']:.1f} ms/s [{clean['max_map_name']}], "
@@ -1284,6 +1300,7 @@ def main(argv: list[str] | None = None) -> int:
             or (gate["zone_deaths_b"] not in (None, 0))
             or gate["stuck_verdict"] == "LOCKOUT"
             or gate["no_way_verdict"] == "LOOP"
+            or (result["clean_cpu"] and result["clean_cpu"]["untold"])
         ):
             return 1
     return 0
