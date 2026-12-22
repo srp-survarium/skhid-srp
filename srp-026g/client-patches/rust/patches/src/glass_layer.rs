@@ -14,10 +14,11 @@
 //! a pixel the run is for.
 #![forbid(unsafe_code)]
 
-use crate::vostok::glass_layer as stage;
+use crate::vostok::glass_layer::{self as stage, Replaced};
+use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
-    Context, Flow, GlassLayerOnGodRaysExit, GlassLayerOnLightExit, GlassLayerOnRainAdvanceExit, GlassLayerOnRainMapExit,
-    GlassLayerOnResolveExit, Lock, NoExit,
+    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLightExit, GlassLayerOnRainAdvanceExit,
+    GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit,
 };
 
 /// The slot whose end starts a frame's surfaces: the sun's shadow maps, before the G-buffer.
@@ -221,16 +222,35 @@ impl Volume {
     }
 }
 
-/// Which of a frame's two runs of the lighting stages is executing.
+/// What of a frame is being drawn: the frame, or a step of the layer's run
+/// over a part of the scene.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Run {
+pub(crate) enum Run {
     /// The frame without see-through glass.
     Opaque,
-    /// The stages again, over the glass in this part of the scene.
-    Layer(Region),
+    /// The glass's sheets drawn for the view depth of the nearest.
+    Nearest(Region),
+    /// The nearest sheet's see-through texels drawn into the G-buffer.
+    Sheets(Region),
+    /// The lighting stages again, over the glass.
+    Light(Region),
 }
 
-static RUN: Lock<Run> = Lock::new(Run::Opaque);
+impl Run {
+    fn region(self) -> Option<Region> {
+        match self {
+            Run::Opaque => None,
+            Run::Nearest(region) | Run::Sheets(region) | Run::Light(region) => Some(region),
+        }
+    }
+}
+
+/// The hooks that act in the layer's run alone are passed over in the
+/// frame's own draws by their entries (the scissor, the lamps' walk, the
+/// passes' states).
+impl GateState for Run {
+    const INACTIVE: Self = Run::Opaque;
+}
 
 /// What the end of a slot asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -257,10 +277,17 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Step::Nothing => {}
         Step::Forget => stage::forget(thread),
         Step::Layer(region) => {
-            // The stages re-enter this patch's hooks. Never hold the lock across them.
-            RUN.with(thread, |run| *run = Run::Layer(region));
-            stage::run(ctx, region);
-            RUN.with(thread, |run| *run = Run::Opaque);
+            // The draws and stages re-enter this patch's hooks, which ask
+            // what is running: the state is set before each step, never held.
+            let pass = stage::Pass::begin(ctx, region);
+            RUN.transition(thread, |_| (Run::Nearest(region), ()));
+            pass.nearest(ctx);
+            RUN.transition(thread, |_| (Run::Sheets(region), ()));
+            pass.sheets(ctx);
+            RUN.transition(thread, |_| (Run::Light(region), ()));
+            pass.light();
+            RUN.transition(thread, |_| (Run::Opaque, ()));
+            pass.finish(ctx);
             stage::forget(thread);
         }
     }
@@ -268,7 +295,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_surface(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if RUN.with(ctx.thread(), |run| *run) == Run::Opaque {
+    if RUN.read(ctx.thread()) == Run::Opaque {
         stage::collect(ctx);
     }
     Flow::Continue
@@ -278,9 +305,9 @@ pub fn on_surface(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// overwrites it, and the layer's needs the same one.
 pub fn on_ao_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    match RUN.with(thread, |run| *run) {
+    match RUN.read(thread) {
         Run::Opaque => stage::keep_prev_view(thread),
-        Run::Layer(_) => stage::restore_prev_view(thread),
+        _ => stage::restore_prev_view(thread),
     }
     Flow::Continue
 }
@@ -288,7 +315,7 @@ pub fn on_ao_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The AO's own fill sets no viewport: it gets the region in its half-size
 /// target's texels here.
 pub fn on_ao_fill(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Run::Layer(region) = RUN.with(ctx.thread(), |run| *run) {
+    if let Some(region) = RUN.read(ctx.thread()).region() {
         stage::scissor_now(region.halved(1));
     }
     Flow::Continue
@@ -296,7 +323,7 @@ pub fn on_ao_fill(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// And the scene's own again after it.
 pub fn on_ao_filled(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Run::Layer(region) = RUN.with(ctx.thread(), |run| *run) {
+    if let Some(region) = RUN.read(ctx.thread()).region() {
         stage::scissor_now(region.rect);
     }
     Flow::Continue
@@ -305,8 +332,20 @@ pub fn on_ao_filled(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Every other pass without a stencil test draws under the rectangle its
 /// viewport sets.
 pub fn on_scissor(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Run::Layer(region) = RUN.with(ctx.thread(), |run| *run) {
+    if let Some(region) = RUN.read(ctx.thread()).region() {
         stage::confine(ctx, &region);
+    }
+    Flow::Continue
+}
+
+/// The glass's own two draws go through the G-buffer pass's draw with one
+/// state of each pass replaced: the least view depth kept, then the last
+/// fragment kept.
+pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    match RUN.read(ctx.thread()) {
+        Run::Nearest(_) => stage::show(ctx, Replaced::Blend),
+        Run::Sheets(_) => stage::show(ctx, Replaced::Depth),
+        Run::Opaque | Run::Light(_) => {}
     }
     Flow::Continue
 }
@@ -315,8 +354,8 @@ pub fn on_scissor(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// mask, its shadow maps and its draws out.
 pub fn on_light(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLightExit> {
     let thread = ctx.thread();
-    match RUN.with(thread, |run| *run) {
-        Run::Layer(_) if !stage::lights(thread, &stage::light(ctx)) => Flow::Exit(GlassLayerOnLightExit::Skipped),
+    match RUN.read(thread) {
+        Run::Light(_) if !stage::lights(thread, &stage::light(ctx)) => Flow::Exit(GlassLayerOnLightExit::Skipped),
         _ => Flow::Continue,
     }
 }
@@ -325,7 +364,7 @@ pub fn on_light(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLightExit> {
 /// of the lights: both layers then meet it the same way.
 pub fn on_first_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    match (RUN.with(thread, |run| *run), stage::seen(thread)) {
+    match (RUN.read(thread), stage::seen(thread)) {
         (Run::Opaque, Some(_)) => Flow::Skip,
         _ => Flow::Continue,
     }
@@ -333,17 +372,17 @@ pub fn on_first_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The rain's phase advances once a frame.
 pub fn on_rain_advance(ctx: &mut Context<'_>) -> Flow<GlassLayerOnRainAdvanceExit> {
-    match RUN.with(ctx.thread(), |run| *run) {
+    match RUN.read(ctx.thread()) {
         Run::Opaque => Flow::Continue,
-        Run::Layer(_) => Flow::Exit(GlassLayerOnRainAdvanceExit::Kept),
+        _ => Flow::Exit(GlassLayerOnRainAdvanceExit::Kept),
     }
 }
 
 /// And its shadow map is drawn once.
 pub fn on_rain_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnRainMapExit> {
-    match RUN.with(ctx.thread(), |run| *run) {
+    match RUN.read(ctx.thread()) {
         Run::Opaque => Flow::Continue,
-        Run::Layer(_) => {
+        _ => {
             stage::rain_matrix(ctx);
             Flow::Exit(GlassLayerOnRainMapExit::Kept)
         }
@@ -354,9 +393,9 @@ pub fn on_rain_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnRainMapExit> {
 /// not stop the sun): the run's fog stage puts those on the glass, as it
 /// puts them on any surface, and makes none of its own.
 pub fn on_god_rays(ctx: &mut Context<'_>) -> Flow<GlassLayerOnGodRaysExit> {
-    match RUN.with(ctx.thread(), |run| *run) {
+    match RUN.read(ctx.thread()) {
         Run::Opaque => Flow::Continue,
-        Run::Layer(_) => Flow::Exit(GlassLayerOnGodRaysExit::Kept),
+        _ => Flow::Exit(GlassLayerOnGodRaysExit::Kept),
     }
 }
 

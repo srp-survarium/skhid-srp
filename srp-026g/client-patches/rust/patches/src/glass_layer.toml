@@ -19,18 +19,27 @@ handler = "on_ao_begin"
 [[hook]]
 site = "glass_layer.ao_fill"
 handler = "on_ao_fill"
+gate = "Run"
 
 [[hook]]
 site = "glass_layer.ao_filled"
 handler = "on_ao_filled"
+gate = "Run"
 
 [[hook]]
 site = "glass_layer.scissor"
 handler = "on_scissor"
+gate = "Run"
 
 [[hook]]
 site = "glass_layer.light"
 handler = "on_light"
+gate = "Run"
+
+[[hook]]
+site = "glass_layer.states"
+handler = "on_states"
+gate = "Run"
 
 [[hook]]
 site = "glass_layer.first_draw"

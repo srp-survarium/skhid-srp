@@ -42,6 +42,8 @@ enum Use {
     FinalColour,
     /// R16G16B16A16_FLOAT, as the particles' own accumulator (target 57, 0x1637D6).
     Accumulated,
+    /// R32_FLOAT, one float a pixel kept whole.
+    Measured,
 }
 
 impl OwnedTarget {
@@ -54,6 +56,7 @@ impl OwnedTarget {
             // 0x162A17). No name, initial texture, pool or multisampling.
             Use::FinalColour => (28, 1),
             Use::Accumulated => (10, 1),
+            Use::Measured => (41, 1),
         };
         // SAFETY: create_render_target as new_rt at 0x162A0E..0x162A34.
         // On the thread creating the other targets with a live manager.
@@ -78,12 +81,22 @@ impl OwnedTarget {
     }
 }
 
-/// A scene-size colour target with an alpha of its own, the glass layer's.
+/// A scene-size colour target of the glass layer's own.
 pub(super) struct LayerTarget(OwnedTarget);
 
 impl LayerTarget {
-    pub(super) fn make(thread: &Thread, size: Size) -> Option<Self> {
-        let made = Self(OwnedTarget::make(thread, size, Use::Accumulated)?);
+    /// Four half floats: a colour with an alpha.
+    pub(super) fn accumulated(thread: &Thread, size: Size) -> Option<Self> {
+        Self::made(OwnedTarget::make(thread, size, Use::Accumulated)?)
+    }
+
+    /// One float.
+    pub(super) fn measured(thread: &Thread, size: Size) -> Option<Self> {
+        Self::made(OwnedTarget::make(thread, size, Use::Measured)?)
+    }
+
+    fn made(target: OwnedTarget) -> Option<Self> {
+        let made = Self(target);
         // SAFETY: a colour target we hold a reference of.
         (unsafe { read(made.0.target.view()) } != 0).then_some(made)
     }

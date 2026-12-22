@@ -3275,3 +3275,7 @@ vostok::render::light	penumbra	0x23C	f32	a spot's full outer angle, radians: its
 vostok::render::light	extents	0x250	f32	3 f32 added to the range in the volumes of kinds 2 (box: each axis) and 5 (sphere: the first), xform_calc 0x1CB5FE, 0x1CB779
 vostok::render::light	kind	0x35C	u32	the low four bits: 0 point, 1 spot, 2 box, 3 capsule, 4 sun, 5 sphere, 6 plane spot (render_light's two jump tables 0x195904, 0x195920)
 vostok::render::render_surface_instance	bounds	0x20	f32	its world box, 6 f32: min x, y, z, max x, y, z (update_bounds 0x157EF0 moves the surface's local box by the model's matrix; rewritten only by set_transform 0x158CB0)
+vostok::render::res_state	rasterizer	0x4	u32	a pass's states (0x3D77A0 reads them): its ID3D11RasterizerState
+vostok::render::res_state	depth_stencil	0x8	u32	its ID3D11DepthStencilState
+vostok::render::res_state	blend	0xC	u32	its ID3D11BlendState
+vostok::render::res_state	stencil_ref	0x10	u32	its stencil reference
