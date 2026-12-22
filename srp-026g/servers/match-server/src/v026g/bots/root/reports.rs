@@ -216,7 +216,7 @@ mod tests {
         assert!(teams.breach_report().is_some_and(|line| line.starts_with("team 0: ") && line.contains("; team 1: ")));
         let alone = bots(RuleMode::FreeForAll, &(0..4).map(Side::Lone).collect::<Vec<_>>());
         let plays = alone.play_report();
-        assert!(plays.starts_with("crew 0: taken 0, ") && plays.matches("taken ").count() == 1, "{plays}");
+        assert!(plays.starts_with("the room: taken 0, ") && plays.matches("taken ").count() == 1, "{plays}");
         assert_eq!(alone.breach_report(), None);
     }
 }
