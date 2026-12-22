@@ -3,7 +3,7 @@
 //! zones a crossing goes through is the bots' `crossing.rs`.
 
 use super::super::{Ctx, Pace, Tactics, Vec3, memo};
-use super::super::super::side::{Side, two_teams};
+use super::super::super::side::Side;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
@@ -179,8 +179,7 @@ pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneE
     if view.research.is_some() {
         ZoneErrand::Capture
     } else if me.carrying.is_some() {
-        let team = two_teams::index(me.side);
-        let score_gap = view.points[team] as f32 - view.points[1 - team] as f32;
+        let score_gap = view.standing.points(me.side).map(view::TeamPoints::gap);
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
     } else {
         let outside = view.batteries.iter().filter(|b| !matches!(b, view::BatteryState::Home(_))).count();

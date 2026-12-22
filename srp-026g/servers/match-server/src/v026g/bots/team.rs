@@ -650,11 +650,11 @@ fn on_container(c: &Candidate, given: &[(PlayKind, TargetRef)]) -> bool {
 /// (`escape.rs`): a slot one holds goes to a teammate as a free one, even
 /// within [`COMMIT_M`] of its target, and none takes a slotted play. The
 /// bots of `shaky` (a way to their play failed lately, a carrier) have no
-/// [`HOLD_FRESH_MS`] hold on their slots.
+/// [`HOLD_FRESH_MS`] hold on their slots. With no `gap` (a lone side) the team is never behind.
 pub(super) fn assign_trapped(
     asking: Vec<Asking>,
     now: u32,
-    gap: f32,
+    gap: Option<f32>,
     given_up: &[Place],
     shaky: &[Place],
     pass: Pass,
@@ -670,7 +670,7 @@ fn assign_with(
     bands: &Bands,
     gap: f32,
 ) -> Vec<Decision> {
-    assign_given_up(asking, now, bands, gap, &[], &[], Pass::default())
+    assign_given_up(asking, now, bands, Some(gap), &[], &[], Pass::default())
 }
 
 /// The plays aimed at one enemy that the gang-up cap counts together (PairUp on a top, Crossfire on his last
@@ -765,13 +765,13 @@ fn assign_given_up(
     mut asking: Vec<Asking>,
     now: u32,
     bands: &Bands,
-    gap: f32,
+    gap: Option<f32>,
     given_up: &[Place],
     shaky: &[Place],
     pass: Pass,
 ) -> Vec<Decision> {
     let gang = pass.gang;
-    let behind = gap < 0.0;
+    let behind = gap.is_some_and(|gap| gap < 0.0);
     for bot in &mut asking {
         bot.candidates.sort_by(|a, b| bands.better(a, b, behind));
     }
@@ -1299,7 +1299,7 @@ mod tests {
                     commit: Commit::Free,
                 });
             }
-            let out = assign_trapped(asking, now, 0.0, &[], shaky, Pass::default());
+            let out = assign_trapped(asking, now, Some(0.0), &[], shaky, Pass::default());
             out.iter().find(|d| d.place == 2).unwrap().assignment.kind
         };
         let (collect, roam) = (PlayKind::Collect, PlayKind::Roam);
@@ -1527,7 +1527,7 @@ mod tests {
                     commit: Commit::Free,
                 },
             ];
-            let out = assign_trapped(asking, 1_000, 0.0, given_up, &[], Pass::default());
+            let out = assign_trapped(asking, 1_000, Some(0.0), given_up, &[], Pass::default());
             let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
@@ -1570,7 +1570,7 @@ mod tests {
                     commit: Commit::Free,
                 },
             ];
-            let out = assign_trapped(asking, 1_000, 0.0, &[], &[], Pass { gang: None, held_in_pass });
+            let out = assign_trapped(asking, 1_000, Some(0.0), &[], &[], Pass { gang: None, held_in_pass });
             let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
@@ -2110,7 +2110,7 @@ mod tests {
 
     fn capped(asking: Vec<Asking>, partners: &[(Place, Place)], tally: &GangTally) -> Vec<Decision> {
         let gang = GangUp { rule: rule(), partners, focus: &[], tally };
-        assign_given_up(asking, 1_000, &Bands::default(), 0.0, &[], &[], Pass { gang: Some(&gang), held_in_pass: false })
+        assign_given_up(asking, 1_000, &Bands::default(), Some(0.0), &[], &[], Pass { gang: Some(&gang), held_in_pass: false })
     }
 
     #[test]
@@ -2124,7 +2124,7 @@ mod tests {
             three_on_a_top(),
             1_000,
             &Bands::default(),
-            0.0,
+            Some(0.0),
             &[],
             &[],
             Pass { gang: Some(&gang), held_in_pass: false },
@@ -2146,7 +2146,7 @@ mod tests {
             asking,
             1_000,
             &Bands::default(),
-            -2.0,
+            Some(-2.0),
             &[],
             &[],
             Pass { gang: Some(&gang), held_in_pass: false },
@@ -2169,7 +2169,7 @@ mod tests {
             four,
             1_000,
             &Bands::default(),
-            -2.0,
+            Some(-2.0),
             &[],
             &[],
             Pass { gang: Some(&gang), held_in_pass: false },
@@ -2213,7 +2213,7 @@ mod tests {
         assert_eq!(tally.chosen_on[pair_up].each_ref().map(|c| c.load(Relaxed)), [1, 0, 0, 0]);
         // Passes, enemies aimed at and enemies with 3+ at the end of the pass: 2 enemies, none with 3.
         assert_eq!([&tally.passes, &tally.enemies_aimed, &tally.enemies_3plus].map(|c| c.load(Relaxed)), [1, 2, 0]);
-        let today = assign_given_up(three_on_a_top(), 1_000, &Bands::default(), 0.0, &[], &[], Pass::default());
+        let today = assign_given_up(three_on_a_top(), 1_000, &Bands::default(), Some(0.0), &[], &[], Pass::default());
         assert!(targets(&today).iter().all(|&(_, t)| t == TargetRef::Place(10)), "without the cap all three go");
     }
 

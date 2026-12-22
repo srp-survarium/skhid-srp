@@ -257,6 +257,7 @@ use search::long_kept;
 use sense::RayBudget;
 use side::Crew;
 use side::Side;
+#[cfg(any(test, feature = "client-test"))]
 use side::two_teams;
 use side_states::SideSlot;
 use side_states::SideState;

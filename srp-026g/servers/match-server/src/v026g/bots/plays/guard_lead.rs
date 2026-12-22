@@ -182,7 +182,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     out.extend(holder_candidate(cx, ours.id, ours.at));
-    if cx.sig.score_gap <= 0.0
+    if cx.sig.score_gap.is_none_or(|gap| gap <= 0.0)
         || cx.sig.since_theft_s < cx.num(n::THEFT_RECENT_S)
     {
         return;
@@ -193,7 +193,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         .iter()
         .filter(|p| p.present && p.side == cx.me.side)
         .count();
-    let max_slots = if (cx.sig.score_gap >= 3.0 && cx.sig.time_left_s > 60.0) || team_size <= 5 {
+    let max_slots = if (cx.sig.score_gap.is_some_and(|gap| gap >= 3.0) && cx.sig.time_left_s > 60.0) || team_size <= 5 {
         1
     } else {
         2
@@ -470,7 +470,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if cx.team.stolen.thefts.iter().any(|t| t.time >= started) {
                 return Step::Done("a theft: the alarm answers it");
             }
-            if cx.sig.score_gap <= 0.0 {
+            if cx.sig.score_gap.is_none_or(|gap| gap <= 0.0) {
                 return Step::Done("the lead is gone");
             }
         }
@@ -1258,7 +1258,7 @@ mod tests {
             s_t1.bot(i * 2, 1, Vec3::new(x, 0.0, 10.0));
         }
         s_t1.view.time_left_s = 90.0;
-        s_t1.view.points = [1, 4];
+        s_t1.view.standing.set_points([1, 4]);
         s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, Side::SECOND, 1e6, |_| false);
         let mut t1_out = Vec::new();
         candidates(&s_t1.cx(0), &mut t1_out);

@@ -24,7 +24,9 @@ use super::view::{MatchView, Mode, PlaceView};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct MatchSignals {
     mode: Option<Mode>,
-    pub(super) score_gap: f32,
+    /// Our points less the one enemy's (`ObjectiveMap::score_gap_full_at`); none for a lone side, which is behind no one, and
+    /// before the commander's first pass.
+    pub(super) score_gap: Option<f32>,
     pub(super) time_left_s: f32,
     /// `[0, 1]` of the play time gone.
     progress: f32,
@@ -71,11 +73,12 @@ impl MatchSignals {
         }
     }
 
-    /// A signal as a consideration's input.
+    /// A signal as a consideration's input; none where there is no gap (every caller then reads 0, as for an input that is
+    /// no signal).
     pub(super) fn input(&self, input: Input) -> Option<f32> {
         Some(match input {
             Input::TimeLeft => self.time_left_s,
-            Input::ScoreGap => self.score_gap,
+            Input::ScoreGap => self.score_gap?,
             Input::EnemiesDead => self.enemies_dead,
             Input::SinceTheft => self.since_theft_s,
             Input::BehindLate => self.behind_late(),
@@ -84,9 +87,9 @@ impl MatchSignals {
         })
     }
 
-    /// Behind on points, `[0, 1]`: 1 from [`BEHIND_FULL`] points down.
+    /// Behind on points, `[0, 1]`: 1 from [`BEHIND_FULL`] points down; 0 with no gap.
     pub(super) fn behind(&self) -> f32 {
-        (-self.score_gap / BEHIND_FULL).clamp(0.0, 1.0)
+        self.score_gap.map_or(0.0, |gap| (-gap / BEHIND_FULL).clamp(0.0, 1.0))
     }
 
     /// Behind on points, late in the match, `[0, 1]`: [`Self::behind`]
@@ -153,13 +156,14 @@ impl Mods {
         let step = |m: &mut f32, target: f32, min: f32| {
             *m += (target.clamp(min, tuning.max) - *m) * tuning.smoothing;
         };
-        let aggression_min = if signals.score_gap >= 2.0 {
+        let ahead = signals.score_gap.is_some_and(|gap| gap >= 2.0);
+        let aggression_min = if ahead {
             tuning.min.max(0.25).min(tuning.max)
         } else {
             tuning.min
         };
         step(&mut self.aggression, aggression, aggression_min);
-        if signals.score_gap >= 2.0 {
+        if ahead {
             self.aggression = self.aggression.max(aggression_min);
         }
         step(&mut self.risk, risk, tuning.min);
@@ -243,6 +247,12 @@ impl Skill {
     pub(super) fn duel(&mut self, duel: Duel) {
         self.duels.push_back(duel);
         self.new_duels += 1;
+    }
+
+    /// The duels it keeps, for the tests of who books one.
+    #[cfg(test)]
+    pub(super) fn duels_kept(&self) -> usize {
+        self.duels.len()
     }
 
     /// The bots' K/D against humans over the window, and how many duels.
@@ -401,7 +411,7 @@ mod tests {
         let tuning = ModTuning::default();
         let mut mods = Mods::default();
         let behind = MatchSignals {
-            score_gap: -2.0,
+            score_gap: Some(-2.0),
             time_left_s: 60.0,
             ..MatchSignals::default()
         };
@@ -417,7 +427,7 @@ mod tests {
         for _ in 0..30 {
             slight.update(
                 &MatchSignals {
-                    score_gap: 1.0,
+                    score_gap: Some(1.0),
                     time_left_s: 800.0,
                     ..MatchSignals::default()
                 },
@@ -429,7 +439,7 @@ mod tests {
         for _ in 0..30 {
             ahead.update(
                 &MatchSignals {
-                    score_gap: 3.0,
+                    score_gap: Some(3.0),
                     time_left_s: 800.0,
                     ..MatchSignals::default()
                 },
@@ -453,13 +463,16 @@ mod tests {
 
     #[test]
     fn behind_scales_linearly_from_zero_to_three_points_down() {
-        let at = |gap| MatchSignals { score_gap: gap, ..MatchSignals::default() }.behind();
+        let at = |gap| MatchSignals { score_gap: Some(gap), ..MatchSignals::default() }.behind();
         assert_eq!(at(2.0), 0.0);
         assert_eq!(at(0.0), 0.0);
         assert!((at(-1.0) - 1.0 / 3.0).abs() < 1e-6);
         assert!((at(-2.0) - 2.0 / 3.0).abs() < 1e-6);
         assert_eq!(at(-3.0), 1.0);
         assert_eq!(at(-6.0), 1.0);
+        // A lone side has no gap: never behind, and a consideration on the gap reads none.
+        let none = MatchSignals { score_gap: None, ..MatchSignals::default() };
+        assert_eq!((none.behind(), none.input(Input::ScoreGap)), (0.0, None));
     }
 
     #[test]
@@ -470,7 +483,7 @@ mod tests {
             for _ in 0..60 {
                 mods.update(
                     &MatchSignals {
-                        score_gap: gap,
+                        score_gap: Some(gap),
                         time_left_s: 800.0,
                         enemies_dead: 0.0,
                         ..MatchSignals::default()
@@ -489,7 +502,7 @@ mod tests {
         // Jumping straight into >= 2.0 lead from an earlier low aggression lifts immediately to >= 0.25.
         let mut from_low = Mods { aggression: 0.10, risk: 0.10, objective_urgency: 0.10 };
         from_low.update(
-            &MatchSignals { score_gap: 2.0, time_left_s: 800.0, ..MatchSignals::default() },
+            &MatchSignals { score_gap: Some(2.0), time_left_s: 800.0, ..MatchSignals::default() },
             &tuning,
         );
         assert!(from_low.aggression >= 0.25, "immediate floor: {}", from_low.aggression);
@@ -501,15 +514,15 @@ mod tests {
             world_time: 1_000,
             mode: Mode::Batteries,
             time_left_s: 800.0,
-            points: [4, 2],
+            standing: crate::v026g::bots::view::Standing::Teams { points: [4, 2], can_respawn: [true, true] },
             ..MatchView::for_test(1_000, Vec::new())
         };
         let mut view_t1 = view_t0.clone();
-        view_t1.points = [2, 4];
+        view_t1.standing.set_points([2, 4]);
         let sig_t0 = MatchSignals::read(&view_t0, Side::FIRST, 1e6, |_| false);
         let sig_t1 = MatchSignals::read(&view_t1, Side::SECOND, 1e6, |_| false);
-        assert_eq!(sig_t0.score_gap, 2.0);
-        assert_eq!(sig_t1.score_gap, 2.0);
+        assert_eq!(sig_t0.score_gap, Some(2.0));
+        assert_eq!(sig_t1.score_gap, Some(2.0));
         let (mut m0, mut m1) = (Mods::default(), Mods::default());
         for _ in 0..40 {
             m0.update(&sig_t0, &tuning);

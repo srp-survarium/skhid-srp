@@ -34,7 +34,7 @@ fn a_crossing_refusal_is_none_exactly_when_it_fits() {
                 let c = Crossing { edge: Vec3::ZERO, leg, leg_out: leg, at_per_s: Cost { body: 0.01, ..Cost::ZERO }, routed, walk_m: 5.0 };
                 let budget = Budget::raw(health);
                 assert_eq!(c.fits(&budget, FIXTURE), c.refusal(&budget, FIXTURE, None).is_none(), "{c:?} {health}");
-                for errand in [ZoneErrand::Take { outside: 9 }, ZoneErrand::Take { outside: 2 }, ZoneErrand::Carry { time_left_s: 60.0, score_gap: 0.0 }] {
+                for errand in [ZoneErrand::Take { outside: 9 }, ZoneErrand::Take { outside: 2 }, ZoneErrand::Carry { time_left_s: 60.0, score_gap: Some(0.0) }] {
                     let spend = rule.spend.spend(errand);
                     assert_eq!(c.fits_zone_take(&budget, &rule, spend), c.refusal(&budget, spend, Some(&rule)).is_none());
                 }

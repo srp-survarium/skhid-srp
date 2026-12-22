@@ -142,6 +142,13 @@ impl SideStates {
         (0..self.sides.len()).map(SideSlot)
     }
 
+    /// The slots of `side`'s enemies, in slot order: two teams, the other team's; every player alone, every other bot's side
+    /// (each bot's for a human's side, which has none). It borrows nothing, as [`Self::slots`].
+    pub(super) fn enemies(&self, side: Side) -> impl Iterator<Item = SideSlot> + use<> {
+        let own = self.slot(side);
+        self.slots().filter(move |&slot| Some(slot) != own)
+    }
+
     pub(super) fn side(&self, slot: SideSlot) -> &SideState {
         &self.sides[slot.0]
     }
@@ -255,6 +262,19 @@ mod tests {
         assert_eq!(states.slot_of(Side::Lone(4)), SideSlot(2));
         assert_eq!(states.crews().count(), 1);
         assert!(states.iter().all(|state| state.crew == states.side(SideSlot(0)).crew && state.cheats.is_none()));
+    }
+
+    /// A side's enemies: two teams, the other team; every player alone, every other bot's side, and all of them for a human.
+    #[test]
+    fn a_sides_enemies_are_every_other_sides_state() {
+        let teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, false)], tunings());
+        let enemies = |states: &SideStates, side| states.enemies(side).map(|slot| states.side(slot).side).collect::<Vec<_>>();
+        assert_eq!(enemies(&teams, Side::FIRST), [Side::SECOND]);
+        assert_eq!(enemies(&teams, Side::SECOND), [Side::FIRST]);
+        let places = [(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), true)];
+        let lone = SideStates::new(&places, tunings());
+        assert_eq!(enemies(&lone, Side::Lone(2)), [Side::Lone(1), Side::Lone(3)]);
+        assert_eq!(enemies(&lone, Side::Lone(0)), [Side::Lone(1), Side::Lone(2), Side::Lone(3)], "a human's: every bot's");
     }
 
     #[test]

@@ -21,11 +21,11 @@ use std::sync::Arc;
 use mapdata::{NodeId, Vec3};
 
 use super::{Ctx, Intent, Look, Pace, Step, TargetRef};
-use super::super::side::two_teams;
 use crate::v026g::bots::anomalies::EnergyCore;
 use crate::v026g::bots::guns::HandTimes;
 use crate::v026g::bots::nav_log::{self, Kind, PREFIX};
 use crate::v026g::bots::switch_take::{self, CARRIER_SHARE, Forecast, Pace as Gait, Part, RUN_MPS, SPRINT_MPS};
+use crate::v026g::bots::view::TeamPoints;
 use crate::v026g::bots::zone_cost::{Cost, Reserve};
 
 /// [anomaly batteries] How long a use of a battery on the ground takes from the press to the carry, ms: the holster of the
@@ -257,10 +257,9 @@ fn forecast_out(cx: &Ctx, core: EnergyCore, way: &[NodeId], along: usize, others
     switch_take::forecast(&cx.tactics.hazards, &cx.tactics.world.grid, core, &parts, cx.now, others_per_s, cx.zone_armour(), rule.hurt)
 }
 
-/// This team's points over the other's.
-fn score_gap(cx: &Ctx) -> f32 {
-    let team = two_teams::index(cx.me.side);
-    cx.view.points[team] as f32 - cx.view.points[1 - team] as f32
+/// This team's points over the other's; none for a lone side, which is behind no one.
+fn score_gap(cx: &Ctx) -> Option<f32> {
+    cx.view.standing.points(cx.me.side).map(TeamPoints::gap)
 }
 
 /// Rules (a) and (b) on `f`: the rule that lets it, else why each failed.
@@ -277,7 +276,9 @@ fn judge(cx: &Ctx, f: &Forecast, spend_left: f32, spend_share: f32) -> Result<Ru
         ),
         (false, Some(why)) => format!("rule (a) checked: no zone that switches comes on, but the cost is not borne: {why}"),
     };
-    let gap = score_gap(cx);
+    let Some(gap) = score_gap(cx) else {
+        return Err(format!("{a}; rule (b): a side alone is behind no one"));
+    };
     let b = if gap >= 0.0 {
         format!("rule (b): the team is not behind (points {gap:+.0})")
     } else if let Some(why) = borne {
@@ -345,7 +346,7 @@ pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static s
             (energy / 250.0) as i32,
             (cx.budget().health() * 10.0) as i32,
             n,
-            cx.view.points,
+            cx.view.standing.points(cx.me.side),
         )))
     };
     // [core ways] Its way in under way (not kept for the zones and live fields now): no take yet.
@@ -376,7 +377,7 @@ pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static s
         Ok(rule) => {
             let what = match rule {
                 Rule::Off => "taken by rule (a)".to_owned(),
-                Rule::Behind => format!("taken by rule (b): behind {:+.0}", score_gap(cx)),
+                Rule::Behind => format!("taken by rule (b): behind {:+.0}", score_gap(cx).expect("rule (b) lets a team in, behind by a gap")),
             };
             if !every {
                 cx.lines.push(Kind::ZoneTake, key(&what, core.energy(), n), line(cx, at, core, &what, entry, way_m, gait, n, &f));
@@ -927,7 +928,7 @@ mod tests {
                     }
                     s.tactics.hazards.attach(anomalies);
                     s.side = Some(i32::from(team));
-                    s.view.points = if behind { [u32::from(team == 1), u32::from(team == 0)] } else { [0, 0] };
+                    s.view.standing.set_points(if behind { [u32::from(team == 1), u32::from(team == 0)] } else { [0, 0] });
                     s.bot(0, team, spawn);
                     let cx = s.cx(0);
                     for (i, spawner) in world.map.battery_spawners.iter().enumerate() {

@@ -136,7 +136,7 @@ fn entry_below(cx: &Ctx) -> f32 {
     if !can_respawn {
         return base;
     }
-    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap < 0.0;
+    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap.is_some_and(|gap| gap < 0.0);
     let push_commit_near = matches!(cx.team.orders.push, crate::v026g::bots::push::Push::Commit { .. })
         && cx.team.orders.push.role(cx.me.place).is_some()
         && cx
@@ -164,12 +164,12 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         if cx.health() < cx.num(n::BELOW) && cx.health() >= below {
             log::trace!(
-                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={:.1})",
+                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={})",
                 cx.me.place,
                 cx.health(),
                 below,
                 cx.sig.time_left_s,
-                cx.sig.score_gap,
+                cx.sig.score_gap.map_or("none".to_owned(), |gap| format!("{gap:.1}")),
             );
         }
         return;
@@ -858,10 +858,10 @@ mod tests {
         s.pantry.pressed(0, 0);
         s.pantry.pressed(0, 0); // dry on medkits
         s.sig.time_left_s = 30.0;
-        s.sig.score_gap = -2.0;
+        s.sig.score_gap = Some(-2.0);
 
         // Final 45 s while trailing and can_respawn: 0.25 HP holds fight (>= 0.15).
-        s.view.can_respawn = [true, true];
+        s.view.standing.set_can_respawn([true, true]);
         assert!(
             s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat),
             "final 45 s trailing should not retreat at 0.25 HP"
@@ -876,7 +876,7 @@ mod tests {
 
         // TDM with !can_respawn: NEVER overrides survival even in final 45 s.
         s.view.places[0].health = 0.25;
-        s.view.can_respawn = [false, true];
+        s.view.standing.set_can_respawn([false, true]);
         assert!(
             s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
             "!can_respawn in TDM must keep 0.35 retreat threshold"
@@ -889,7 +889,7 @@ mod tests {
         b.pantry.pressed(0, 0);
         b.pantry.pressed(0, 0);
         b.sig.time_left_s = 300.0;
-        b.sig.score_gap = -1.0;
+        b.sig.score_gap = Some(-1.0);
         let target = Target::Container { id: 1, at: Vec3::new(60.0, 0.0, 32.0), batteries: 2 };
         b.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
         assert!(

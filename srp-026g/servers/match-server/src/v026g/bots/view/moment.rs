@@ -2,6 +2,7 @@
 //! body's eye is ([`eye_height`]).
 
 use mapdata::Vec3;
+use survarium::v026g::maps::Sides;
 
 use crate::v026g::drive::key;
 use super::Place;
@@ -307,6 +308,102 @@ impl ContainerView {
     }
 }
 
+/// What the score display shows (`HUD-LEDGER.md`, `ScoreBar`), kept up by the tracker from the worlds' word. Each place's own
+/// kills are its [`PlaceView::kills`] (the Tab list), in every match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// Two teams, by [`Team::index`]: each one's points (the batteries home, the tickets left in Team Deathmatch, Research's
+    /// whole points), and whether its dead may still respawn (Team Deathmatch clears a team's when its tickets are out).
+    Teams { points: [u32; 2], can_respawn: [bool; 2] },
+    /// Every player alone: the score bar shows no team. What a lone rule shows besides the kills comes with its mode.
+    Lone,
+}
+
+/// A team's points and its enemy's, as the score bar shows them to it ([`Standing::points`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TeamPoints {
+    pub(crate) ours: u32,
+    pub(crate) theirs: u32,
+}
+
+impl TeamPoints {
+    /// Ours less theirs.
+    pub(crate) fn gap(self) -> f32 {
+        self.ours as f32 - self.theirs as f32
+    }
+}
+
+impl Standing {
+    /// The standing of a match of `sides` before any world: two teams level, both may respawn.
+    pub(crate) fn start(sides: Sides) -> Self {
+        match sides {
+            Sides::Teams => Self::Teams { points: [0, 0], can_respawn: [true, true] },
+            Sides::Own => Self::Lone,
+        }
+    }
+
+    /// A world's word on the score, by team as the world keeps it (`WorldFacts::points`, `WorldFacts::can_respawn`); where it
+    /// says nothing, its last word stands. Where every player is alone the world's team arrays mean nothing.
+    pub(crate) fn read(&mut self, points: Option<[u32; 2]>, can_respawn: Option<[bool; 2]>) {
+        match self {
+            Self::Teams { points: kept, can_respawn: kept_respawn } => {
+                if let Some(points) = points {
+                    *kept = points;
+                }
+                if let Some(can_respawn) = can_respawn {
+                    *kept_respawn = can_respawn;
+                }
+            }
+            Self::Lone => {}
+        }
+    }
+
+    /// `side`'s points and its one enemy's; none for a lone side, which has no one enemy to be ahead of or behind.
+    pub(crate) fn points(self, side: Side) -> Option<TeamPoints> {
+        match (self, side) {
+            (Self::Teams { points, .. }, Side::Team(team)) => {
+                Some(TeamPoints { ours: points[team.index()], theirs: points[team.other().index()] })
+            }
+            (Self::Lone, Side::Lone(_)) => None,
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone, Side::Team(_)) => self.other_shape(side),
+        }
+    }
+
+    /// Whether `side`'s dead may still respawn, as the score shows it: a team's until Team Deathmatch's tickets are out; a lone
+    /// side's always (no lone rule ends a life for good).
+    pub(crate) fn may_respawn(self, side: Side) -> bool {
+        match (self, side) {
+            (Self::Teams { can_respawn, .. }, Side::Team(team)) => can_respawn[team.index()],
+            (Self::Lone, Side::Lone(_)) => true,
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone, Side::Team(_)) => self.other_shape(side),
+        }
+    }
+
+    /// A side of the other shape than the match's: the mode and every side are made from the same map's `Sides`, so this is
+    /// an error of the match's setup, and it stops the match.
+    fn other_shape(self, side: Side) -> ! {
+        panic!("{side} came to the standing of a match of the other shape: {self:?}")
+    }
+}
+
+/// The tests' score by team, as the worlds would give it.
+#[cfg(test)]
+impl Standing {
+    pub(crate) fn set_points(&mut self, by_team: [u32; 2]) {
+        match self {
+            Self::Teams { points, .. } => *points = by_team,
+            Self::Lone => panic!("a lone match has no team points"),
+        }
+    }
+
+    pub(crate) fn set_can_respawn(&mut self, by_team: [bool; 2]) {
+        match self {
+            Self::Teams { can_respawn, .. } => *can_respawn = by_team,
+            Self::Lone => panic!("a lone match has no team respawns"),
+        }
+    }
+}
+
 /// The match at one moment.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MatchView {
@@ -315,8 +412,8 @@ pub(crate) struct MatchView {
     /// Seconds left in play; the whole play time.
     pub(crate) time_left_s: f32,
     pub(crate) total_s: f32,
-    /// Batteries home, or tickets in Team Deathmatch, by team.
-    pub(crate) points: [u32; 2],
+    /// What the score display shows.
+    pub(crate) standing: Standing,
     pub(crate) places: Vec<PlaceView>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
@@ -329,8 +426,6 @@ pub(crate) struct MatchView {
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.
     pub(crate) world_time: u32,
-    /// Whether each team may still respawn.
-    pub(crate) can_respawn: [bool; 2],
     /// Timed batteries: what the HUD and the messages show of the rule; `None` before the rule started.
     pub(crate) battery_clock: Option<BatteryClock>,
     /// Research: what the HUD shows of the units, the same for both teams but for each team's own roster

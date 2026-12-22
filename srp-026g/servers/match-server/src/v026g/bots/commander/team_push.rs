@@ -127,7 +127,7 @@ impl CommanderPass<'_> {
                 .is_some_and(|t| target_flushed_for(&state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
             // [OB3] Why the team may open a push: behind, or level with every battery stored and none to come.
             let opening = (view.objective().has_items() && home.is_some())
-                .then(|| super::super::push::opening(&rule, state.signals.score_gap, super::super::push::Stock::of(view)))
+                .then(|| state.signals.score_gap.and_then(|gap| super::super::push::opening(&rule, gap, super::super::push::Stock::of(view))))
                 .flatten();
             let behind = opening == Some(super::super::push::Opening::Behind);
             let picture = super::super::push::Picture {
