@@ -1,12 +1,21 @@
 use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
+use super::super::legs::LegGate;
+use super::super::view::PlaceView;
 use super::{
     Decision, HoldWhy, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
     escape, exact_end_radius, goal_is_on_landing, goals_floor_is_landing, motor, path,
 };
 #[cfg(test)]
 use super::failed_landing_counts;
+
+/// [keep off] Whether the body `me` with `legs` jumps as its mates do, so that a jump it finds no press for is the link's fault. The
+/// forecast flies this very body: a carrier walks slower and so does one with a hurt leg, and where the landing is one press wide that
+/// alone may leave it none where the others have one.
+pub(super) fn jumps_as_the_others(me: &PlaceView, legs: LegGate) -> bool {
+    me.carrying.is_none() && legs == LegGate::Free
+}
 
 /// The route walked by the motor, and how that walk ended; with no route, the body stands.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -222,7 +231,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     if let Some(landing) = landing {
                         if tuning.unstick.keep_off {
                             bot.stuck.keep_failed_jump(&tactics.world.grid, take_off, landing);
-                            if bot.motor.no_press_lands(take_off) {
+                            if bot.motor.no_press_lands(take_off) && jumps_as_the_others(me, bot.hits.hurt.leg_damage.at(time)) {
                                 bot.stuck.tell_link_at_fault(take_off, landing);
                             }
                         }

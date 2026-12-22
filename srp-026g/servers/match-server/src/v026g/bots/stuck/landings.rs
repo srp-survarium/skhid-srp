@@ -286,7 +286,8 @@ impl Stuck {
     }
 
     /// [keep off] The jump just given up is the link's fault (`motor::Motor::no_press_lands`): the match hears it failed twice, which is
-    /// its rule for a dead link ([`super::super::tuning::DeadLinksTuning::after`]), as no other body finds a press there either.
+    /// its rule for a dead link ([`super::super::tuning::DeadLinksTuning::after`]), as no other body finds a press there either. Told only
+    /// by a body that jumps as the others do (`drive::route_walk`).
     pub(crate) fn tell_link_at_fault(&mut self, take_off: Vec3, landing: Vec3) {
         self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing });
     }
