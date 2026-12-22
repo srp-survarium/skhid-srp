@@ -596,6 +596,12 @@ Batteries layouts, two on each Timed Batteries layout); the Research
 layout's three units have stands both sides reach. Not played. Not
 released.
 
+London's ten map files are older than the live content (dumps compared on
+2026-12-22): since revision 108 the skeletons and bones on both Londons,
+about a dozen small boxes a map, no longer stop a walking body. Players
+walk through them and the bots walk round them. Rebuild the ten files with
+the next map release.
+
 Free for All has ten daytime sources (2026-12-22): `day_8` of the original
 eight levels, Experimental Pool and Training Camp. Catch the Battery and
 Arms Race play the same projects under their own map ids. Their map files
