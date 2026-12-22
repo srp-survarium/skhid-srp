@@ -1486,12 +1486,14 @@ generic1 and add the specular layers to generic0. The local lights' specular
 stays separate in rt 7. The stage still owns the original four techniques.
 
 With the option enabled at startup the ambient mask uses roughness, facing and
-specular strength. The trace and resolve change with it. Three new techniques
-on the same effect build nearest depth at half, quarter and eighth size
-directly before the original target setup (0x1A7E92). The compiler repeats
-only the last technique and skips its composite bindings, stencil and blend.
-Targets 38, 40 and 41 are bloom scratch (0x163679, 0x163873, 0x163893).
-Bloom fills them later. No new targets or history. The visibility pyramid
+specular strength. The trace and resolve change with it. Six new techniques
+on the same effect build nearest depth directly before the original target
+setup (0x1A7E92). The compiler repeats only the last technique and skips
+its composite bindings, stencil and blend. Each reduction halves the size
+again. The first uses bright pixels at half size (rt 38 at 0x163679).
+The next five use the 4× through 64× bloom targets (rt 40–44, created
+at 0x163873, 0x163893, 0x1638AF, 0x1638CF and 0x1638EF). Bloom fills
+them later. No new targets or history. The visibility pyramid
 in §5.7 is one frame old and optional, so this pass cannot depend on it.
 
 Nearest depths have to be conservative. A value rounded away from the
@@ -1508,17 +1510,22 @@ in green. No per-level safety factor is needed.
 The trace stays at the original full resolution, masked in stencil. Each
 step compares both endpoint depths of a projected segment to the nearest
 depth in the current cell. It advances across empty cells or refines to
-one texel, up to 64 visits and 36 m. An unresolved interval, a foreground
-blocker or an off-screen endpoint gives no reflection. A hit attenuates
-towards all four edges. The resolve uses the probe BRDF, with a fixed 3×3
-blur weighted by roughness, depth, normals and confidence. The zero-alpha
-case keeps the specular layer. Forward glass cannot act as an opaque
-receiver. It does not write these G-buffer attributes.
+one texel, up to 64 visits and 36 m. With cells no larger than eight
+pixels even a straight ray could visit at most 512 pixels, less once
+it has to refine. The largest cell now spans 64 pixels. On a partial
+tile at the right or bottom edge the trace descends until it finds a
+complete tile. It never reads a truncated cell. An unresolved interval,
+a foreground blocker or an off-screen endpoint gives no reflection. A
+hit attenuates towards all four edges. The resolve uses the probe BRDF,
+with a fixed 3×3 blur weighted by roughness, depth, normals and confidence.
+The zero-alpha case keeps the specular layer. Forward glass cannot act as
+an opaque receiver. It does not write these G-buffer attributes.
 
 `tools/check smooth-reflections-draw` runs startup, both effect compilation
-modes and the scratch draws in Unicorn. Tests use synthetic inputs for the
-GPU part. The option needs game checks for real map material responses,
-motion, holes behind the gun and the cost of dense rain scenes.
+modes and the scratch draws in Unicorn. Test the analytic scene in the
+shader README as well as a replay with bloom and reflections enabled
+together. Check real map materials in motion, in particular holes behind
+the gun and the cost of dense rain scenes.
 
 ### 6.2 Emission
 

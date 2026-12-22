@@ -793,7 +793,7 @@ response of the existing effect. Thin occluders and motion need game review.
 ## Smooth reflections on Lighting High (#4292)
 
 `tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
-builds `smooth-reflections@2`. The two sources produce five new SM4 families.
+builds `smooth-reflections@3`. The two sources produce five new SM4 families.
 Patch 423 selects them together at startup for the Reflections checkbox.
 `tools/check smooth-reflections` rebuilds all five and checks the manifest.
 `tools/check smooth-reflections-draw` covers the native effect, including a
@@ -1027,3 +1027,15 @@ immediately below and above half-float boundaries. Try both R11G11B10
 and RGBA16F at half size. At every complete cell the sum of red and green
 must equal the smallest source depth rounded down to FP16. Only red is
 nonzero after the half-size pass. A zero input stays zero.
+
+For the travel limit, use a smooth horizontal floor 1.6 m below the eye
+and a wall at view depth 14 m. At projection scale Y = 1, row centre
+`y + 0.5` on the floor should reflect the wall at
+`height - (y + 0.5) + height * 1.6 / 14`. Use a 128-pixel-wide strip
+with square pixels and count hits on the middle column for masked rays
+with at least three pixels of travel. At heights 720, 1080 and 2160 the
+six reductions give 317/317, 477/477 and 955/955 on WineD3D, software
+DXVK and RTX 3060 Ti DXVK. The first three reductions alone gave 212 of
+477 at 1080 and 209 of 955 at 2160. Also try odd heights, a four-pixel
+post in front of the wall and a floor without the wall. A ray that misses
+must leave the existing specular layer intact.

@@ -38,12 +38,14 @@ def compiles(stock, patched, active):
             assert shaders(surface) == ['smooth_mask', 'ssr_mask_env_probes_apply']
             assert surface[1:] == mask[1:] and inputs(surface[0]) == inputs(mask[0])
             assert shaders(tech) == ['smooth_trace', 'ssr_stencil_mask', 'smooth_resolve',
-                                     'ssr_compose_result', 'smooth_depth', 'smooth_reduce', 'smooth_reduce']
+                                     'ssr_compose_result', 'smooth_depth'] + ['smooth_reduce'] * 5
             assert tech[1] == native[1] and tech[3] == native[3]
             assert inputs(tech[0]) == [('t_half', '$user$bright_pixels_2x'), ('t_quarter', '$user$bloom_4x'),
-                                       ('t_eighth', '$user$bloom_8x')] + inputs(native[0])
+                                       ('t_eighth', '$user$bloom_8x'), ('t_depth_16x', '$user$bloom_16x'),
+                                       ('t_depth_32x', '$user$bloom_32x'), ('t_depth_64x', '$user$bloom_64x')] + inputs(native[0])
             assert inputs(tech[2]) == inputs(native[2])
-            for t, name in zip(tech[4:], ['position', 'bright_pixels_2x', 'bloom_4x'], strict=True):
+            sources = ['position', 'bright_pixels_2x', 'bloom_4x', 'bloom_8x', 'bloom_16x', 'bloom_32x']
+            for t, name in zip(tech[4:], sources, strict=True):
                 assert inputs(t) == [('t_source', '$user$' + name)]
                 assert not any(e[0] in ('set_stencil', 'set_alpha_blend') for e in t)
                 assert [e[1:4] for e in t if e[0] == 'begin_pass'] == [('ssr', 0, 0)]
@@ -75,7 +77,7 @@ def draw(m, active):
         _, sp = m.run(0x1A7E92, {0x1A7E9B}, regs={ESI: STAGE})
         assert reg(ESP) == sp and reg(ESI) == STAGE and reg(EAX) == TARGET
         expected = []
-        for i, index in enumerate([38, 40, 41], 4):
+        for i, index in enumerate([38, 40, 41, 42, 43, 44], 4):
             expected.extend([('apply_pass', True, i), ('fill', index)])
             assert not m.r(TARGET + 4 * index)
         assert m.events == (expected if active else []), m.events
