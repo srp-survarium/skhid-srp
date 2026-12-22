@@ -489,14 +489,9 @@ impl TacticsBase {
             .is_some_and(|bits| bits >> (node % 64) & 1 == 1)
     }
 
-    /// [`Tactics::in_spawn_area`].
-    pub(super) fn in_spawn_area(&self, point: Vec3, side: Option<i32>) -> bool {
-        self.world
-            .map
-            .spawns
-            .iter()
-            .filter(|spawn| side.is_none_or(|side| spawn.team == side))
-            .any(|spawn| spawn.position.distance_xz(point) < SPAWN_AREA_M)
+    /// Whether `point` is in a spawn area of any side of the map. A match asks [`Tactics::in_spawn_area`].
+    pub(super) fn in_spawn_area(&self, point: Vec3) -> bool {
+        self.world.map.spawns.iter().any(|spawn| spawn.position.distance_xz(point) < SPAWN_AREA_M)
     }
 
     fn find_exits(&self, side: i32) -> Vec<Vec3> {
@@ -542,7 +537,7 @@ impl TacticsBase {
             let mut s = 30.0;
             while s <= 60.0_f32.min(route.length()) {
                 let point = route.point_at(s);
-                if !self.in_spawn_area(point, None) {
+                if !self.in_spawn_area(point) {
                     if exits.iter().all(|e| e.distance_xz(point) > 10.0) {
                         exits.push(point);
                     }
@@ -558,12 +553,12 @@ impl TacticsBase {
 /// The floors a walk from a spawn's floor gets to, a bit each; every
 /// floor when no spawn is on a floor (a map without spawns).
 fn walkable_from_spawns(world: &World) -> Vec<u64> {
-    walk_from_spawns(world, |_| true)
+    walk_from_spawns(world, &world.map.spawns)
 }
 
-/// The floors a walk from the floors of the spawns `of` gets to
-/// ([`walkable_from_spawns`] for all of them).
-pub(super) fn walk_from_spawns(world: &World, of: impl Fn(&mapdata::Spawn) -> bool) -> Vec<u64> {
+/// The floors a walk from the floors of `spawns` gets to
+/// ([`walkable_from_spawns`] for all of the map's).
+pub(super) fn walk_from_spawns<'a>(world: &World, spawns: impl IntoIterator<Item = &'a mapdata::Spawn>) -> Vec<u64> {
     let grid = &world.grid;
     let mut bits = vec![0u64; grid.len().div_ceil(64)];
     let mut queue: Vec<NodeId> = Vec::new();
@@ -574,7 +569,7 @@ pub(super) fn walk_from_spawns(world: &World, of: impl Fn(&mapdata::Spawn) -> bo
             queue.push(node);
         }
     };
-    for spawn in world.map.spawns.iter().filter(|s| of(s)) {
+    for spawn in spawns {
         if let Some(node) = grid.locate(spawn.position, 1.5) {
             mark(&mut bits, node, &mut queue);
         }

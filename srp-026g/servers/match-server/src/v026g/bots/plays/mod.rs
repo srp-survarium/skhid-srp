@@ -863,13 +863,7 @@ impl Ctx<'_> {
 
     /// The other map side.
     fn enemy_side(&self, side: i32) -> Option<i32> {
-        self.tactics
-            .world
-            .map
-            .spawns
-            .iter()
-            .map(|spawn| spawn.team)
-            .find(|team| *team != side)
+        self.tactics.spawns.other_side(side)
     }
 
     /// Where a place is as far as this bot may know: a teammate's place is
@@ -1071,13 +1065,7 @@ impl Ctx<'_> {
             return false;
         };
         let from = grid.locate(self.me.feet, 1.5).or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == self.bot.map_side)
-                .find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;
@@ -1092,7 +1080,7 @@ impl Ctx<'_> {
         let tactics = self.tactics;
         let grid = &tactics.world.grid;
         let from = start.or_else(|| {
-            tactics.world.map.spawns.iter().filter(|s| Some(s.team) == self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return false;

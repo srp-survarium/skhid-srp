@@ -48,9 +48,9 @@ pub(super) fn tick(m: &mut MatchBench) {
 pub(super) fn give_late_map(m: &mut MatchBench) {
     let MatchBench { ref mut bots, ref mut late_map, clock, .. } = *m;
     if late_map.as_ref().is_some_and(|(late_ms, _)| clock >= *late_ms)
-        && let Some((_, tactics)) = late_map.take()
+        && let Some((_, base)) = late_map.take()
     {
-        eprintln!("  the map came late, at {clock} ms: {}", bots.tactics_ready(tactics));
+        eprintln!("  the map came late, at {clock} ms: {}", bots.tactics_ready(base));
     }
 }
 

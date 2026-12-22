@@ -372,7 +372,7 @@ pub(crate) fn routed_crossing_ask(
 ) -> CrossingAsk {
     let grid = &tactics.world.grid;
     let ends = side.and_then(|side| {
-        let spawn = tactics.world.map.spawns.iter().find(|p| p.team == side)?;
+        let spawn = tactics.spawns.of_side(Some(side)).next()?;
         Some((side, grid.locate(spawn.position, 3.0)?, grid.locate(to, 3.0)?))
     });
     let Some((side, from, goal)) = ends else {

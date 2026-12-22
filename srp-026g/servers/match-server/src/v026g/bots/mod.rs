@@ -99,6 +99,7 @@ pub(super) mod live_grenades;
 mod live_zones;
 pub mod maps;
 pub mod maps_cache;
+mod match_spawns;
 pub(super) mod motor;
 mod nav_drift;
 mod nav_log;

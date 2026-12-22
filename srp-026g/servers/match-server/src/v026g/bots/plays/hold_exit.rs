@@ -230,15 +230,7 @@ fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
     let keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     cx.tactics.spots_kept(key, cx.now, keep, || {
         let enemy = cx.bot.map_side.and_then(|side| cx.enemy_side(side));
-        let spawns: Vec<Vec3> = cx
-            .tactics
-            .world
-            .map
-            .spawns
-            .iter()
-            .filter(|s| Some(s.team) == enemy)
-            .map(|s| s.position)
-            .collect();
+        let spawns: Vec<Vec3> = cx.tactics.spawns.of_side(enemy).map(|s| s.position).collect();
         let query = SpotQuery {
             sight_to: Some(exit),
             prefer_high: num(n::PREFER_HIGH),

@@ -284,7 +284,7 @@ pub(crate) fn models_line(settings: &BenchSettings) -> String {
 ///   kit (0x331C50, 0x2D5AE0; `ren_gloves_1` -8 % since revision 38); on with `aim.combat.kit_recoil`.
 /// - `SRP_BENCH_PROTECTION`: PROVEN, every spawn at a respawn point protects for the point's time (0x316E72..0x316E96), a
 ///   team's base zone its own bodies inside it (0x31AD03..0x31AD15), a gun's shot ends it (exe patch 179); the live server
-///   gives the bots the points' time (`game/driven.rs`, `set_spawn_protection_ms`).
+///   gives the bots the points' time (`game/driven.rs`, `set_spawn_protection`).
 const LIVE_DEFAULTS: [(&str, &str); 7] = [
     ("SRP_BENCH_WEAPONS", "1"),
     ("SRP_BENCH_BODY_BLOCK_M", "0.76"),

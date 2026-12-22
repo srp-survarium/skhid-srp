@@ -132,7 +132,7 @@ fn layers(doc: &str) -> BTreeMap<String, usize> {
 }
 
 /// The line without its comment and the insides of its string literals.
-fn code_of(line: &str) -> String {
+pub(super) fn code_of(line: &str) -> String {
     let bytes = line.as_bytes();
     let mut out = String::new();
     let mut i = 0;
@@ -174,7 +174,7 @@ fn unvisible(line: &str) -> &str {
 }
 
 /// The indent of an inline `mod name {` line.
-fn inline_mod(raw: &str) -> Option<usize> {
+pub(super) fn inline_mod(raw: &str) -> Option<usize> {
     let t = raw.trim_end();
     let indent = t.len() - t.trim_start().len();
     let name = unvisible(t.trim_start()).strip_prefix("mod ")?.strip_suffix(" {")?;
@@ -306,7 +306,7 @@ fn root_items(mod_rs: &str, layers: &BTreeMap<String, usize>) -> BTreeMap<String
 }
 
 /// The production `.rs` files under `dir` (not `tests/`, `tests.rs` or `*_tests.rs`), as paths from `bots/`.
-fn sources(bots: &Path, rel: &str, out: &mut Vec<String>) {
+pub(super) fn sources(bots: &Path, rel: &str, out: &mut Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(bots.join(rel)).unwrap().map(|e| e.unwrap().path()).collect();
     entries.sort();
     for path in entries {

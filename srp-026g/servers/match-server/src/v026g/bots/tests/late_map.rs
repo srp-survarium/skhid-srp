@@ -43,7 +43,7 @@ pub(crate) fn a_bot_spawned_before_the_map_takes_its_side_when_the_map_comes() {
     for (place, feet) in first.into_iter().enumerate() {
         let side = bots.bots[place].as_ref().expect("a bot").map_side;
         assert!(side.is_some(), "place {place}: a side once the map came");
-        assert_eq!(side, tactics.side_at(feet), "place {place}: the side of its first spawn");
+        assert_eq!(side, tactics.spawns.side_at(feet), "place {place}: the side of its first spawn");
     }
     // The two teams spawn apart: the sides differ.
     assert_ne!(bots.bots[0].as_ref().unwrap().map_side, bots.bots[1].as_ref().unwrap().map_side);

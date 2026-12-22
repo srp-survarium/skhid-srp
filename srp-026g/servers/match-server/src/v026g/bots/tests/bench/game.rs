@@ -75,7 +75,7 @@ fn lone_rule(run: &Run, map: &MapBench, size: RoomSize) -> Option<standin_ffa::L
 
 /// The stand-in game, with the match's rules and the run's models.
 pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &mut Seats) -> Game {
-    let Seats { ref seats, ref mut bots, protection_on, spawn_protection_ms, .. } = *seated;
+    let Seats { ref seats, ref mut bots, protection_on, spawn_protection, .. } = *seated;
     let Run { live_data, seed, .. } = *run;
     let MapBench { level, mode, ref world, .. } = *map;
     let timed = timed_rule(run, map, size);
@@ -97,7 +97,7 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
     game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
     if protection_on {
         game.protection = Some(super::super::standin_protection::Rule {
-            spawn_ms: spawn_protection_ms,
+            points: spawn_protection,
             bases: crate::v026g::bots::protection::Base::of_map(&world.map),
         });
     }

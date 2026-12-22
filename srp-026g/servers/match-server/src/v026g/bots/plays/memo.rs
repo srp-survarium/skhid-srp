@@ -713,12 +713,7 @@ impl Memo {
     pub(super) fn prewarm_entries(&self, tactics: &Tactics, asks: &[(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)]) -> EntryPrewarm {
         let started = std::time::Instant::now();
         let grid = &tactics.world.grid;
-        let mut sides: Vec<i32> = Vec::new();
-        for spawn in &tactics.world.map.spawns {
-            if !sides.contains(&spawn.team) {
-                sides.push(spawn.team);
-            }
-        }
+        let sides = tactics.spawns.sides();
         let mut out = EntryPrewarm { asks: asks.len(), sides: sides.len(), ..EntryPrewarm::default() };
         for spawner in &tactics.world.map.battery_spawners {
             let Some(stand) = tactics.stand_to_take(spawner.item) else {
@@ -733,7 +728,7 @@ impl Memo {
                 continue;
             };
             for &side in &sides {
-                let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|p| grid.locate(p.position, 3.0)) else {
+                let Some(from) = tactics.spawns.of_side(Some(side)).next().and_then(|p| grid.locate(p.position, 3.0)) else {
                     continue;
                 };
                 for (armour, rule) in asks {
@@ -882,12 +877,7 @@ impl Memo {
     pub(crate) fn prewarm_zone_ways(&self, tactics: &Tactics) -> (usize, f32) {
         let started = std::time::Instant::now();
         let grid = &tactics.world.grid;
-        let mut sides: Vec<i32> = Vec::new();
-        for spawn in &tactics.world.map.spawns {
-            if !sides.contains(&spawn.team) {
-                sides.push(spawn.team);
-            }
-        }
+        let sides = tactics.spawns.sides();
         let mut asked = 0;
         for spawner in &tactics.world.map.battery_spawners {
             let Some(stand) = tactics.stand_to_take(spawner.item).and_then(|stand| grid.locate(stand, 3.0)) else {
@@ -1548,12 +1538,7 @@ impl MapLoad {
         units: Option<LoadUnits>,
     ) -> Self {
         let grid = &tactics.world.grid;
-        let mut sides: Vec<i32> = Vec::new();
-        for spawn in &tactics.world.map.spawns {
-            if !sides.contains(&spawn.team) {
-                sides.push(spawn.team);
-            }
-        }
+        let sides = tactics.spawns.sides();
         let mut left = std::collections::VecDeque::new();
         for spawner in &tactics.world.map.battery_spawners {
             let Some(stand) = tactics.stand_to_take(spawner.item).and_then(|stand| grid.locate(stand, 3.0)) else {
@@ -1877,7 +1862,7 @@ impl MapLoad {
             return;
         };
         for &side in &asked.sides {
-            let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|p| grid.locate(p.position, 3.0)) else {
+            let Some(from) = tactics.spawns.of_side(Some(side)).next().and_then(|p| grid.locate(p.position, 3.0)) else {
                 continue;
             };
             for (ask, (armour, rule)) in asked.asks.iter().enumerate() {

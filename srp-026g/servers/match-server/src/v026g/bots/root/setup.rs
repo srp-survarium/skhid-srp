@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::maps::SpawnProtection;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use crate::v026g::registry::BotIdentity;
@@ -333,9 +334,9 @@ impl Bots {
         self.tracker.push_place(side);
     }
 
-    /// [Gap 8] The map's spawn protection by team (its respawn points' time, ms).
-    pub(crate) fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
-        self.tracker.set_spawn_protection_ms(by_team);
+    /// [Gap 8] The map's spawn protection (its respawn points' time).
+    pub(crate) fn set_spawn_protection(&mut self, protection: SpawnProtection) {
+        self.tracker.set_spawn_protection(protection);
     }
 
     /// Timed batteries: the stations in play, as the minimap shows them from the match's start (the game's own draw from

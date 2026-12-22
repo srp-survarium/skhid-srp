@@ -603,9 +603,8 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             return None;
         }
         let enemy_spawns = tactics
-            .world
-            .map
             .spawns
+            .points()
             .iter()
             .filter(|s| match bot.map_side {
                 Some(own) => s.team != own,

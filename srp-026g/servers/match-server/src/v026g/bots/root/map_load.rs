@@ -1,7 +1,6 @@
 //! The map comes to the bots: its tactics made ready, its load run a slice a poll, and the carriers' ways home searched
 //! ahead.
 
-#[cfg(test)]
 use std::sync::Arc;
 
 use mapdata::Vec3;
@@ -9,7 +8,7 @@ use mapdata::Vec3;
 use mapdata::World;
 
 use super::super::side::{Side, Team};
-use super::super::tactics::Tactics;
+use super::super::tactics::{Tactics, TacticsBase};
 #[cfg(test)]
 use super::super::hazards;
 use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, plays, protection, zone_cost};
@@ -21,17 +20,24 @@ impl Bots {
     /// ([`Self::tactics_ready`]). Returns a line for the log.
     #[cfg(test)]
     pub(crate) fn map_ready(&mut self, world: Arc<World>) -> String {
-        let tactics = Tactics::new(world, hazards::Marking::of(&self.sides.match_wide().hazard));
-        let line = self.tactics_ready(tactics);
+        let line = self.tactics_ready(self.base_on(world));
         // [sliced load] Made at once, as the map's load was: the bots have their map now.
         let parts = self.finish_load_now();
         format!("{line}{parts}")
     }
 
-    /// [`Self::map_ready`] with the tactics built ([`Tactics::new`] with
-    /// this match's `tuning.hazard.margin_m`): the routes, the anomalies'
-    /// clocks and the containers, a few ms.
-    pub(crate) fn tactics_ready(&mut self, mut tactics: Tactics) -> String {
+    /// The base of `world`'s tactics by this match's marking.
+    #[cfg(test)]
+    pub(crate) fn base_on(&self, world: Arc<World>) -> Arc<TacticsBase> {
+        Arc::new(TacticsBase::build(world, hazards::Marking::of(&self.sides.match_wide().hazard)))
+    }
+
+    /// [`Self::map_ready`] with the base built ([`TacticsBase::build`] with
+    /// this match's `tuning.hazard.margin_m`): the match's tactics on it, by
+    /// its mode's sides; the routes, the anomalies' clocks and the
+    /// containers, a few ms.
+    pub(crate) fn tactics_ready(&mut self, base: Arc<TacticsBase>) -> String {
+        let mut tactics = Tactics::of(base, self.mode.sides());
         std::mem::take(&mut self.layers).attach(&mut tactics);
         self.tracker.set_walker_walls(tactics.walker_walls());
         // The anomalies that switch (level_03's electric pairs, level_02's
@@ -56,8 +62,7 @@ impl Bots {
             containers[id] = (team, container.use_point());
         }
         self.tracker.set_containers(containers);
-        let sides: std::collections::BTreeSet<i32> =
-            tactics.world.map.spawns.iter().map(|s| s.team).collect();
+        let sides = std::collections::BTreeSet::from_iter(tactics.spawns.sides());
         let summary = format!(
             "{} damage zones over {} floors ({}); exits by side {:?}; human routes by side {:?}",
             tactics.hazards.zones.len(),
@@ -179,7 +184,8 @@ impl Bots {
     /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, the ways
     /// the thinks wait for put first, then [`carrier_ahead::POPS_A_POLL`] floors of its searches.
     fn carrier_ahead_poll(&mut self) {
-        if !self.begin_carrier_ahead() {
+        // Only a mode with items has carriers; where every player is alone no bot ever has a side to begin with.
+        if !self.mode.objective().has_items() || !self.begin_carrier_ahead() {
             return;
         }
         let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {
@@ -202,8 +208,7 @@ impl Bots {
     /// load alone, from the clock's 0, until it ends (the bench, before its match begins). The two lines.
     #[cfg(test)]
     pub(crate) fn map_ready_in_polls(&mut self, world: Arc<World>, poll_ms: u32) -> String {
-        let tactics = Tactics::new(world, hazards::Marking::of(&self.sides.match_wide().hazard));
-        let line = self.tactics_ready(tactics);
+        let line = self.tactics_ready(self.base_on(world));
         let (mut notes, mut clock) = (Vec::new(), 0);
         while self.loading.is_some() {
             clock += poll_ms;
@@ -255,7 +260,6 @@ impl Tactics {
     /// How many exits each side the map's spawns name has ([`Tactics::exits`]), in side order: the map load's "exits by
     /// side" (a side with none gives the other team no exit to hold), and `srp-grid-query`'s line of a map's tactics.
     pub fn exits_by_side(&self) -> Vec<(i32, usize)> {
-        let sides: std::collections::BTreeSet<i32> = self.world.map.spawns.iter().map(|s| s.team).collect();
-        sides.into_iter().map(|side| (side, self.exits(side).len())).collect()
+        std::collections::BTreeSet::from_iter(self.spawns.sides()).into_iter().map(|side| (side, self.exits(side).len())).collect()
     }
 }

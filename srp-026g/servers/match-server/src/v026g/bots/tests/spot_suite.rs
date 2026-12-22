@@ -451,7 +451,7 @@ enum Planned {
 /// ... the goal's floor refused now" (`drive::no_way_line`, `Tactics::allowed` with the bot's side, the side of the spawn
 /// nearest where its first life began, and no objective: the pinned goal's intent has none).
 fn planner_takes(tactics: &Tactics, goal: NodeId, from: Vec3) -> bool {
-    tactics.allowed(goal, PLAN_MS, tactics.side_at(from), false)
+    tactics.allowed(goal, PLAN_MS, tactics.spawns.side_at(from), false)
 }
 
 /// The goal and starts of one spot.

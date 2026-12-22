@@ -796,8 +796,7 @@ fn protection(lang: Lang) -> String {
     let mut groups: Vec<(u32, Vec<String>)> = Vec::new();
     for mode in GameMode::ALL {
         let Some(ms) = maps::playable_in(mode)
-            .flat_map(|map| map.spawn_protection_ms)
-            .flatten()
+            .filter_map(|map| map.spawn_protection.longest())
             .max()
         else {
             continue;

@@ -26,9 +26,10 @@ use std::sync::Arc;
 
 use mapdata::grid::held_floors::{HARMLESS_HEIGHT_M, landing_hurts};
 use mapdata::{LinkKind, MapData, NodeId, Spawn, Vec3, WalkGrid};
-use survarium::v026g::maps::{SOLO_TEAM, Sides, sides_of_project};
+use survarium::v026g::maps::{Sides, sides_of_project};
 
 use super::anomalies::Anomalies;
+use super::match_spawns::{self, LONE_CLEAR_M};
 use super::nav_log::at;
 use super::tactics::{Tactics, TacticsBase};
 
@@ -36,11 +37,8 @@ use super::tactics::{Tactics, TacticsBase};
 const FLOOR_M: f32 = 1.5;
 /// A floor further than this over or under its point is said to be off it, metres.
 const OFF_M: f32 = 0.5;
-/// How near a solo point a lone bot lays no trap, metres across (GUESS: the ground a sprint covers in the 0.5 s of spawn
-/// protection and a trap's notice time); beside it [`AREA_M`]. The share of the floors within each is printed: they are the
-/// floors a rule by that radius shuts.
-const CLEAR_M: f32 = 5.0;
-/// The radius of a team's spawn area, metres (`tactics::SPAWN_AREA_M`).
+/// The radius of a team's spawn area, metres (`tactics::SPAWN_AREA_M`). The share of the floors within it of a point and within
+/// [`LONE_CLEAR_M`] is printed: they are the floors a rule by that radius shuts.
 const AREA_M: f32 = super::tactics::SPAWN_AREA_M;
 /// With no way out: how far across from the floors reached the main part's are looked for, metres (a sprint jump's reach).
 const GAP_LOOK_M: f32 = 4.0;
@@ -58,7 +56,7 @@ pub(super) fn check_built(base: TacticsBase) -> Result<TacticsBase, String> {
         return Ok(base);
     }
     let base = Arc::new(base);
-    let mut tactics = Tactics::of(base.clone());
+    let mut tactics = Tactics::of(base.clone(), Sides::Own);
     tactics.hazards.attach(Anomalies::new(&base.world.map, 0));
     let check = SpawnCheck::of(&tactics);
     for line in check.lines(&base.world.grid) {
@@ -130,7 +128,7 @@ struct SpawnCheck {
     pocket: usize,
     regions: usize,
     region_bytes: usize,
-    /// The shares of the main part's floors within [`CLEAR_M`] and [`AREA_M`] across of a point looked at.
+    /// The shares of the main part's floors within [`LONE_CLEAR_M`] and [`AREA_M`] across of a point looked at.
     near: [f32; 2],
     points: Vec<Point>,
 }
@@ -153,7 +151,7 @@ impl SpawnCheck {
         let largest = largest_part(grid, &open).into_iter().filter(|&of| of).count();
         let ground = Ground::of(grid, open, spawns.iter().filter_map(|(_, spawn)| grid.locate(spawn.position, FLOOR_M)));
         let main: Vec<NodeId> = (0..grid.len() as NodeId).filter(|&node| ground.main[node as usize]).collect();
-        let near = [CLEAR_M, AREA_M].map(|radius| {
+        let near = [LONE_CLEAR_M, AREA_M].map(|radius| {
             let within = |node: &&NodeId| spawns.iter().any(|(_, spawn)| grid.position(**node).distance_xz(spawn.position) < radius);
             main.iter().filter(within).count() as f32 / main.len().max(1) as f32
         });
@@ -187,7 +185,7 @@ impl SpawnCheck {
             ),
             format!(
                 "{}: {} floors, {} of them the main part{}; {} regions, {:.2} MB; of the main part's floors {:.1} % lie within \
-                 {CLEAR_M} m across of a point, {:.1} % within {AREA_M} m",
+                 {LONE_CLEAR_M} m across of a point, {:.1} % within {AREA_M} m",
                 self.project,
                 self.floors,
                 self.main,
@@ -220,8 +218,7 @@ impl SpawnCheck {
 
 /// The points looked at, each with its number in the map's list.
 fn points(map: &MapData) -> impl Iterator<Item = (usize, &Spawn)> {
-    let solo = own_sides(&map.project);
-    map.spawns.iter().enumerate().filter(move |(_, spawn)| !solo || spawn.team == SOLO_TEAM)
+    match_spawns::numbered(map, if own_sides(&map.project) { Sides::Own } else { Sides::Teams })
 }
 
 impl<'a> Ground<'a> {

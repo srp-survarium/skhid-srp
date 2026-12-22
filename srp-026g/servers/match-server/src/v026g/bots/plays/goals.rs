@@ -387,13 +387,7 @@ impl Ctx<'_> {
             return false;
         };
         let from = grid.locate(self.me.feet, 1.5).or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == self.bot.map_side)
-                .find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;

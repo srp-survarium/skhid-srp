@@ -5,7 +5,7 @@
 //!   `m_invulnerability_attenuation` (+330h) ([`Shield`]); `damage_model::get_invulnerability` 0x2E5550 the factor
 //!   ([`super::super::protection::factor`]).
 //! - **A spawn** at a respawn point: the end the spawn time plus the point's `invulnerability_time`, no fade
-//!   (0x316E72..0x316E96; [`survarium::v026g::maps::MapMode::spawn_protection_ms`], 6 s on the shipped maps).
+//!   (0x316E72..0x316E96; [`SpawnProtection`], 6 s on the shipped maps).
 //! - **A team's base** (`effect_zone_core::apply_invulnerability` 0x31ACA0): every tick its own team's living bodies
 //!   inside it get the end now plus `invulnerability_duration` and the fade `invulnerability_attenuation`
 //!   (0x31AD03..0x31AD15) - unless the end is -1: exe patch 179's `on_zone_protect` skips them
@@ -20,6 +20,7 @@
 use super::super::protection::{self, Base};
 use super::super::side::{Side, Team};
 use mapdata::Vec3;
+use survarium::v026g::maps::SpawnProtection;
 
 /// A body's protection as its damage model holds it: `end` `None` for the game's -1.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,7 +30,7 @@ pub(crate) struct Shield {
 }
 
 impl Shield {
-    /// A spawn at `at` ms on a point of `point_ms` protection (a missing key is 0, `MapMode::spawn_protection_ms`).
+    /// A spawn at `at` ms on a point of `point_ms` protection (a missing key is 0, [`SpawnProtection`]).
     pub(crate) fn spawned(at: u32, point_ms: u32) -> Self {
         Self { end: Some(at.saturating_add(point_ms)), fade_ms: 0 }
     }
@@ -58,17 +59,20 @@ impl Shield {
     }
 }
 
-/// The match's protection rule for the stand-in: the points' time by team and the bases.
-#[derive(Clone, Debug, Default)]
+/// The match's protection rule for the stand-in: the points' time and the bases.
+#[derive(Clone, Debug)]
 pub(crate) struct Rule {
-    pub(crate) spawn_ms: [Option<u32>; 2],
+    pub(crate) points: SpawnProtection,
     pub(crate) bases: Vec<Base>,
 }
 
 impl Rule {
     /// The shield of a body of `side` that spawned at `at`.
     pub(crate) fn spawn(&self, side: Side, at: u32) -> Shield {
-        let point_ms = side.team().and_then(|team| self.spawn_ms[team.index()]);
+        let point_ms = match self.points {
+            SpawnProtection::Teams(by_team) => side.team().and_then(|team| by_team[team.index()]),
+            SpawnProtection::Own(ms) => ms,
+        };
         Shield::spawned(at, point_ms.unwrap_or(0))
     }
 
@@ -112,17 +116,19 @@ mod tests {
     /// A spawn protects for the points' time, whole, then not at all; a hit then is dropped, after it taken whole.
     #[test]
     fn a_spawn_protects_for_the_points_time() {
-        let shield = Rule { spawn_ms: [Some(6_000), Some(500)], bases: vec![] }.spawn(Side::FIRST, 10_000);
+        let shield = Rule { points: SpawnProtection::Teams([Some(6_000), Some(500)]), bases: vec![] }.spawn(Side::FIRST, 10_000);
         assert_eq!(shield.scale(16_000), None, "to the end inclusive");
         assert_eq!(shield.scale(16_001), Some(1.0), "no fade");
-        assert_eq!(Rule { spawn_ms: [Some(6_000), Some(500)], bases: vec![] }.spawn(Side::SECOND, 10_000).scale(10_501), Some(1.0));
+        assert_eq!(Rule { points: SpawnProtection::Teams([Some(6_000), Some(500)]), bases: vec![] }.spawn(Side::SECOND, 10_000).scale(10_501), Some(1.0));
+        let alone = Rule { points: SpawnProtection::Own(Some(500)), bases: vec![] }.spawn(Side::Lone(7), 10_000);
+        assert_eq!((alone.scale(10_500), alone.scale(10_501)), (None, Some(1.0)), "a solo point's");
     }
 
     /// The base moves the end on every tick inside it, with its fade after; a shot ends it and no base gives it back
     /// until the next spawn.
     #[test]
     fn a_shot_ends_it_and_the_base_never_gives_it_back() {
-        let rule = Rule { spawn_ms: [Some(6_000); 2], bases: vec![base(Team::First), base(Team::Second)] };
+        let rule = Rule { points: SpawnProtection::Teams([Some(6_000); 2]), bases: vec![base(Team::First), base(Team::Second)] };
         let mut shield = rule.spawn(Side::FIRST, 10_000);
         rule.tick(&mut shield, Side::FIRST, Vec3::new(1.0, 0.0, 0.0), 20_000);
         assert_eq!(shield.scale(22_000), None);

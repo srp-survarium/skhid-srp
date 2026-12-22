@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use mapdata::{RayTree, Rotation, Shape, ShapeKind, Triangle, World, Zone, ZoneKind};
-use survarium::v026g::maps::RuleMode;
+use survarium::v026g::maps::{RuleMode, SOLO_TEAM};
 
 use super::*;
 use crate::v026g::bots::body::tests::floor;

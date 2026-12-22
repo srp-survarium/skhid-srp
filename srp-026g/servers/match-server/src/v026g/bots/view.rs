@@ -36,6 +36,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use mapdata::{RayTree, Vec3, World};
+use survarium::v026g::maps::SpawnProtection;
 
 use super::arc::Grenade;
 use super::body::{self, BodyTrack, Fix};
@@ -306,8 +307,8 @@ pub(super) struct Tracker {
     respawn_at: Vec<Option<u32>>,
     /// [Gap 8] By place, its damage model's invulnerability end and fade in the last world.
     protection: Vec<(Option<u32>, u32)>,
-    /// [Gap 8] By team, the spawn protection of its respawn points, ms.
-    spawn_protection_ms: [Option<u32>; 2],
+    /// [Gap 8] The spawn protection the map's respawn points give a side.
+    spawn_protection: SpawnProtection,
     /// [Gap 13] The mode's plain respawn delay, ms (`gameplay/game_modes/<mode>` `mode.parameters.respawn_time`, seconds:
     /// `survarium::v026g::maps::MapMode::respawn_time`), before a radio's shortening (the respawn rule 0x316AA0 through
     /// the getter 0x2D5AE0); `None` until the match sets it.
@@ -392,7 +393,7 @@ impl Tracker {
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
-            spawn_protection_ms: [None, None],
+            spawn_protection: SpawnProtection::none(rules.mode.sides()),
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
             world_time: 0,
@@ -1294,9 +1295,21 @@ impl Tracker {
         self.protection[place] = (end, fade);
     }
 
-    /// [Gap 8] The map's spawn protection by team, ms.
-    pub(super) fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
-        self.spawn_protection_ms = by_team;
+    /// [Gap 8] The map's spawn protection.
+    pub(super) fn set_spawn_protection(&mut self, protection: SpawnProtection) {
+        self.spawn_protection = protection;
+    }
+
+    /// [Gap 8] How long a spawn of `side` protects, ms; `None` where not known. The map's mode and every side are made from the
+    /// same map's `Sides`, so a side of the other shape is an error of the match's setup, and it stops the match.
+    fn point_protection_ms(&self, side: Side) -> Option<u32> {
+        match (self.spawn_protection, side) {
+            (SpawnProtection::Teams(by_team), Side::Team(team)) => by_team[team.index()],
+            (SpawnProtection::Own(ms), Side::Lone(_)) => ms,
+            (SpawnProtection::Teams(_), Side::Lone(_)) | (SpawnProtection::Own(_), Side::Team(_)) => {
+                panic!("{side} came to the spawn protection of a match of the other shape: {:?}", self.spawn_protection)
+            }
+        }
     }
 
     /// Timed batteries: the stations in play, what the minimap shows from the match's start.
@@ -1319,8 +1332,7 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let (end, _) = self.protection.get(place).copied().unwrap_or((None, 0));
                 let spawned = (state.spawned != u32::MAX && state.spawned != 0).then_some(state.spawned);
-                let point_ms = self.spawn_protection_ms[two_teams::index(state.side)];
-                super::protection::fully_until(exact, end, spawned, point_ms).map(|until| (place, until))
+                super::protection::fully_until(exact, end, spawned, self.point_protection_ms(state.side)).map(|until| (place, until))
             })
             .collect()
     }

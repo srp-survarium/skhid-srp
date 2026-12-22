@@ -123,6 +123,7 @@ mod soak;
 mod soaks;
 mod sorted;
 mod sorted_use;
+mod spawn_readers;
 mod spot_suite;
 mod stale_intent;
 mod standin;
