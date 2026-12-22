@@ -806,7 +806,7 @@ reflection pass, stays available with the option off.
 ## Temporal reconstruction below native resolution (#4293)
 
 `tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
-builds `temporal-upscale@2`. Its one shader uses the projection, object flags,
+builds `temporal-upscale@3`. Its one shader uses the projection, object flags,
 depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
 Review those two shaders together when the temporal AA contract changes.
 
@@ -1055,3 +1055,36 @@ wall should still reflect on the floor in columns 64 through 95. These
 rays run parallel to the post. They share its 64-pixel cell but stay
 in the other 32-pixel child. At 191×1079 with the 64-visit limit,
 check all 15,232 eligible rays in the strip. Version 4 lost 3,488.
+### Equal-brightness edges (#4464)
+
+Version 3 compares the gradient and the old peak with the current
+neighbourhood in each colour channel. Use the strongest response to
+choose a single refresh weight for all three channels. At almost the
+same luma, (237, 18, 18) on (18, 107, 134) had previously passed both
+tests. The shader still uses 27 temporary registers and the same samples.
+The compiler reports 616 instructions.
+
+`tools/check temporal-upscale` runs the strip above in grey and again in
+these colours on a software D3D11 device. It checks the trail, the strip
+centre, the RMS error against pixel coverage and the depth stamp at both
+scales. In the 67% case the peak red residue fell from 207/255 to zero.
+At 85% neither version left a distant trail, but version 2 could still
+blur the strip itself.
+
+On an RTX 3060 Ti the same 234-case sweep per axis with these colours
+reduced the number of sampled pixels with a trail above 60/255 from 34
+to five at 67%. Fixed rails retained their frame-to-frame RMS. The
+largest increase across nine stationary checkerboards was from 14.001
+to 14.063 levels. Fainter changes can still leave trails. In the moving
+strip test with (175, 57, 38) over (29, 32, 80) the peak fell from 138
+to 95 levels at 67%.
+
+A replay check repeated the draw with the same live inputs, including
+the same history, on separate targets. At 1920×1080, the version 2 and
+3 outputs agreed in 216 rainy samples at 67% and 218 at 85%. At 67% in
+the evening, four pixels changed over 224 samples, by up to 17 levels.
+No marked geometry or depth stamps changed. The repeated live draw
+matched the game's output in all 658 samples. This isolates the decision
+in one frame. It cannot measure the differences that accumulate between
+playthroughs. Seek footage with fast, saturated effects before adopting
+these two corrections.
