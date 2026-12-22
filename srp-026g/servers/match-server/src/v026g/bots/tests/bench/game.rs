@@ -9,10 +9,7 @@ use survarium::v026g::maps::{self, MapMode, RuleMode, Sides};
 use super::super::standin_catch::CatchRule;
 use super::super::standin_ffa::{Goal, LoneRule};
 use super::super::standin_race::RaceRule;
-use crate::v026g::bots::objective::{Mode, ModeRules, Score};
-
-/// The tickets each team of the stand-in's Team Deathmatch starts with (the maps' configs have 100 or 150).
-const TICKETS: u32 = 60;
+use crate::v026g::bots::objective::{Mode, ModeRules};
 
 /// Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
 /// drawn from a match id of this run, the period and its give from the mode's config. Map data with no draw
@@ -62,17 +59,12 @@ pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static resea
     survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.research)
 }
 
-/// The rules the bots play by: a mode of two teams as the stock configs have it, with the tickets the stand-in's teams start with, a
-/// lone mode by its map's own config, as the server gives them (the kills that win are what a bot's place in the race is read against).
+/// The rules the bots play by: a mode of two teams as the stock configs have it, a lone mode by its map's own config, as the server
+/// gives them (the kills that win are what a bot's place in the race is read against).
 pub(super) fn bots_rules(level: u8, mode: RuleMode) -> ModeRules {
     let known = Mode::of_rules(mode).unwrap_or_else(|why| panic!("mode {mode}: {why}"));
     match mode.sides() {
-        Sides::Teams => match ModeRules::from(known) {
-            ModeRules::Teams { mode, score: Score::Tickets { .. }, respawn, items } => {
-                ModeRules::Teams { mode, score: Score::Tickets { full: TICKETS }, respawn, items }
-            }
-            rules => rules,
-        },
+        Sides::Teams => known.into(),
         Sides::Own => ModeRules::of(map_row(level, mode)).unwrap_or_else(|why| panic!("mode {mode} on level {level}: {why}")),
     }
 }
@@ -126,7 +118,7 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
     if let Some(in_play) = timed.as_ref().and_then(|timed| timed.in_play()) {
         bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
     }
-    let tickets = (mode == RuleMode::TeamDeathmatch).then_some(TICKETS);
+    let tickets = (mode == RuleMode::TeamDeathmatch).then_some(60);
     let mut game = Game::seated(
         world.clone(),
         seats,
