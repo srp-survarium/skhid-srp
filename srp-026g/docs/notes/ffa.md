@@ -904,6 +904,11 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     (`room_send_to_match`), so the movie knows the twist (`LobbyGameLoad.twist`) before the game
     opens the loading screen and calls `set_mm_level`. Later states (the 2 s poll) keep it; out of
     a room, or a room not in its match, it is none.
+  - A Player vs Bots match is in no room: the menu gives the loading screen the mode of its choice at the
+    server's `ok`, before the game's Play (`LobbyGameLoad.botsTwist`). It goes before the room's, so the
+    rooms' poll does not undo it, until the game leaves the lobby (`show_loading_screen(false)`) or a room's
+    match is made instead (the Play was refused). A player whose place is held since it timed out and who
+    chooses another mode sees that mode's icon on the way back.
 - **The kits:** the server owns what spawns: the static info's profiles, which every game cooks
   each life from. The match server arms every profile it gives (the first players', each late
   joiner's) before the Keeper's draw; the clients, late joiners and replays get the armed ones.

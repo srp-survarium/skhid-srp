@@ -1,9 +1,11 @@
 package
 {
+   import flash.display.Bitmap;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.TextEvent;
    import flash.text.TextField;
+   import flash.utils.getQualifiedClassName;
 
    // The Player vs Bots menu's modes and maps in the lobby movie (PvbMenu), which are the server's rows:
    // - the mode menu lists the modes the rows have, in their order, each named, the versions of a
@@ -13,6 +15,8 @@ package
    // - Free for All's sizes and hint for each version, the team mode's own again after it;
    // - Play asks for the choice: a version by its number, a map of two teams with none, and presses
    //   the game's Play on the server's `ok` (with the exe's calls recorded, HarnessExternal);
+   // - the loading screen of the match it starts: the version's own icon, whatever the rooms' poll says
+   //   meanwhile, until the game leaves the lobby or a room's match is made instead;
    // - a version the next status has not (the player's level changed): the free-for-all on that map;
    // - every language: each mode's name inside a row of the menu;
    // - an old movie (one that knows no `F` row, the base commit's): as without those rows.
@@ -34,6 +38,22 @@ package
       private static const RACKET:int = 9;
 
       private static const ARMS_RACE:int = 20;
+
+      private static const SALOON:int = 10;
+
+      // Free for All's `ui.icon` (its configs'), and each version's own icon over it.
+      private static const FFA_ICON:int = 5;
+
+      private static const ICONS:Object = {
+         "8":"GameModeIconFreeForAll",
+         "9":"GameModeIconRacket",
+         "10":"GameModeIconSaloon",
+         "11":"GameModeIconSaloonWinchester",
+         "16":"GameModeIconRoulette",
+         "18":"GameModeIconPistols",
+         "19":"GameModeIconCatchTheBattery",
+         "20":"GameModeIconArmsRace"
+      };
 
       private var menu:PvbMenu;
 
@@ -65,6 +85,7 @@ package
                checkUnknown();
                checkSizes();
                checkPlay();
+               checkIcons();
                checkGone();
                checkLanguages();
             }
@@ -179,6 +200,54 @@ package
          same("Play on Arms Race",asked(),"2053008046 play_button_clicked");
          menu.chooseId(menus[0],10);
          menu.chooseMode(2);
+      }
+
+      // The loading screen's icon of a match on a map of Free for All's config, as the game opens it.
+      private function loadingIcon() : String
+      {
+         menu.loader.content["set_mm_level"]("","",FFA_ICON);
+         var icon:* = menu.loader.content["lobbyGameLoad"].levelLabel.modeIcon;
+         for(var i:int = 0; i < icon.numChildren; i++)
+         {
+            if(icon.getChildAt(i) is Bitmap && icon.getChildAt(i).visible)
+               return getQualifiedClassName(Bitmap(icon.getChildAt(i)).bitmapData);
+         }
+         return "none of srp's";
+      }
+
+      private function checkIcons() : void
+      {
+         var Load:* = menu.domain.getDefinition("survarium.gsearch.LobbyGameLoad");
+         var lobby:* = menu.loader.content;
+         // The lobby's root, which fails outside the game before it makes the loading screen.
+         lobby["lobbyGameLoad"] = new (menu.domain.getDefinition("SrvLobbyGameLoad") as Class)();
+         // the last choice of checkPlay played
+         lobby["show_loading_screen"](false);
+         menu.tell(HEADER,TEAMS.concat(ALONE));
+         same("the icon with no match chosen",loadingIcon(),"GameModeIconFreeForAll");
+         for each(var version:int in VERSIONS)
+         {
+            menu.chooseMode(version);
+            asked();
+            // the rooms' poll of a player in no room
+            Load.twist = 0;
+            same("mode " + version + "'s icon",loadingIcon(),ICONS[version]);
+         }
+         menu.chooseMode(RACKET);
+         asked();
+         lobby["show_loading_screen"](false);
+         same("the icon after the lobby is left",loadingIcon(),"GameModeIconFreeForAll");
+         asked();
+         Load.twist = SALOON;
+         same("a room's match made after a Play refused",loadingIcon(),ICONS[SALOON]);
+         asked();
+         Load.twist = SALOON;
+         same("Racket against bots while the room's match plays on",loadingIcon(),ICONS[RACKET]);
+         menu.chooseMode(2);
+         asked();
+         Load.twist = 0;
+         same("no version's icon after a choice of two teams",loadingIcon(),"GameModeIconFreeForAll");
+         lobby["show_loading_screen"](false);
       }
 
       private function checkGone() : void

@@ -1473,6 +1473,8 @@ package survarium.gsearch
                Message.showMessage("ok",LocalizationData.format("st_srp_pvb_demo_start",this.pvbSizeName(this.pvbChooseSize) + ", " + this.pvbChosenMapName()));
                return;
             }
+            // its loading screen's icon, before the game opens it
+            LobbyGameLoad.botsTwist = this.pvbChooseMode;
             try
             {
                ExternalInterface.call("play_button_clicked");

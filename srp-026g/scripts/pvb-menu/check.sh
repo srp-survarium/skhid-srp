@@ -4,9 +4,9 @@
 # virtual X display, never the GPU). PvbMenuHarness.as tells the movie's own match settings the status and
 # checks: every mode of the rows listed and named, a free-for-all's versions each a mode; the maps of the mode
 # chosen alone; a mode the movie has not neither listed nor taken for the batteries; Free for All's sizes and
-# hint, a team mode's own again; the request a press on Play makes; a version gone from the next status; the
-# names' widths in every language. An old movie given (the base commit's, tools/checks/movie.sh of its tree)
-# shows the versions' rows nowhere.
+# hint, a team mode's own again; the request a press on Play makes; the loading screen's icon of the match it
+# starts; a version gone from the next status; the names' widths in every language. An old movie given (the base
+# commit's, tools/checks/movie.sh of its tree) shows the versions' rows nowhere.
 # The movie is built from the tree with the match settings' ExternalInterface recorded (weapon-kit's
 # HarnessExternal: Ruffle has none), over the original tools/checks/movie.sh keeps.
 # Exits 0 when every run says pass; prints their lines. A work dir given is kept.
