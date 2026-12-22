@@ -17,7 +17,7 @@ use super::Place;
 pub(crate) enum LoneShown {
     /// Free for all: nothing beyond each place's kills; the first to `to_win` wins.
     Kills { to_win: u32 },
-    /// Catch the Battery: the artefact, and by place how long each has held it in all, ms, to the whole second (the Tab list's
+    /// Catch the Artifact: the artefact, and by place how long each has held it in all, ms, to the whole second (the Tab list's
     /// m:ss); the first to `to_win_ms` wins.
     Catch { to_win_ms: u32, artefact: ArtefactShown, held_ms: Vec<u32> },
     /// Arms Race: by place its ladder kills (the Tab list). A place with `to_battery` has the battery in its hands, and one
@@ -25,7 +25,7 @@ pub(crate) enum LoneShown {
     Race { to_battery: u8, ladder_kills: Vec<u8> },
 }
 
-/// Catch the Battery's one artefact on everyone's minimap and Tab map (`docs/notes/catch-the-battery.md`).
+/// Catch the Artifact's one artefact on everyone's minimap and Tab map (`docs/notes/catch-the-battery.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ArtefactShown {
     /// Not in the world yet: play has not begun, or no world said.
@@ -51,14 +51,14 @@ impl LoneShown {
         }
     }
 
-    /// What the HUD shows of a world's `rules`; `catch` the map's parameters of Catch the Battery (`MapMode::catch_battery`).
+    /// What the HUD shows of a world's `rules`; `catch` the map's parameters of Catch the Artifact (`MapMode::catch_battery`).
     /// `None`: no rule that shows more than the kills, or a world whose rule did not read.
     pub(crate) fn of(rules: &Rules, catch: Option<&'static Params>) -> Option<Self> {
         let caught = rules.catch_the_battery.as_ref().zip(catch).and_then(|(state, rule)| Self::of_catch(state, rule));
         caught.or_else(|| rules.arms_race.as_ref().map(Self::of_race))
     }
 
-    /// Of Catch the Battery in `state` on a map of `rule`: a world's, and the bench's stand-in's, which steps it. `None`: more
+    /// Of Catch the Artifact in `state` on a map of `rule`: a world's, and the bench's stand-in's, which steps it. `None`: more
     /// artefacts than the one every map plays.
     pub(crate) fn of_catch(state: &catch_battery::Rule, rule: &'static Params) -> Option<Self> {
         let artefact = match *state.artefacts() {
@@ -80,7 +80,7 @@ impl LoneShown {
         Self::Race { to_battery: BATTERY_PROGRESS, ladder_kills: LadderPlace::all().map(|place| rule.ladder_kills(place)).collect() }
     }
 
-    /// Whether the rule puts the battery in `place`'s hands: an Arms Race body that climbed every gun. Catch the Battery's carrier
+    /// Whether the rule puts the battery in `place`'s hands: an Arms Race body that climbed every gun. Catch the Artifact's carrier
     /// keeps his gun.
     pub(in super::super) fn battery_in_hands(&self, place: Place) -> bool {
         match self {
@@ -92,7 +92,7 @@ impl LoneShown {
 
 #[cfg(test)]
 impl LoneShown {
-    /// Every map's numbers of Catch the Battery (`scripts/mode-maps/make.py`), on one place at the origin.
+    /// Every map's numbers of Catch the Artifact (`scripts/mode-maps/make.py`), on one place at the origin.
     pub(crate) fn rule_for_test() -> &'static Params {
         use catch_battery_rule::{RawItem, RawParams};
         static RULE: std::sync::LazyLock<Params> = std::sync::LazyLock::new(|| {
@@ -102,7 +102,7 @@ impl LoneShown {
         &RULE
     }
 
-    /// Catch the Battery to [`Self::rule_for_test`]'s goal with `artefact` and, by place, the seconds `held`; nobody else held it.
+    /// Catch the Artifact to [`Self::rule_for_test`]'s goal with `artefact` and, by place, the seconds `held`; nobody else held it.
     pub(crate) fn catch_for_test(artefact: ArtefactShown, held: &[(Place, u32)]) -> Self {
         let mut held_ms = vec![0; catch_battery_rule::PLACES];
         for &(place, seconds) in held {
