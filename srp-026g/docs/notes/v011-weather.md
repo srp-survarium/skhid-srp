@@ -117,27 +117,44 @@ already uses 250, so the three Research configs use 704–706.
   there, with or without that texel choice (no difference beyond the film
   grain), and quality 1 none either.
 - The bands that still crossed the bricks (the owner, 2026-12-21, map 516, eye
-  -25.876 6.738 7.000, yaw 162.1, pitch 6.0) come with the stipple itself.
+  -25.876 6.738 7.000, yaw 162.1, pitch 6.0) come with the stipple's resolve.
   Both window LODs of `ported/v011w/level/03/antenna/antenna_base` use
-  `ported/v011e/tiled/window/glass_tile`. 98 % of its texels are
-  half-transparent (alpha 0.24 to 1, mean 0.69). On even rows the room
-  behind shows, and `olta_blend` mixes it into each pair of rows (renderer-026g.md
-  9.3). The room is dark, so its outlines become soft horizontal edges across
-  the bricks, and they shift as the eye moves. `vostok-glass@2` (`make_glass_pack.py`)
-  draws the same material on every row (`use_olta` off). It takes the port's
-  colour times its own opacity in linear light, mip by mip, which is what the
-  release shows of the glass over that dark room. Captured at 2560x1440 with
-  the owner's settings over the switch8 build, against the release. At 516 the
-  release minus this has per-row means with a deviation of 4.18 levels against
-  2.07 per column: the bands, which this does not draw. The bricks' brightness
-  spread is 21.2 against 20.2 and their mean 2 to 3 levels darker. At 515 (eye
-  -33.661 6.959 -35.857, no bands there) the mean is within 6 levels and the
-  spread is 7.3 to 7.8 against 9.7 to 10.0.
-  A forward draw of the tile (#4479, `vostok-glass@1`) removed the bands too.
-  Its 0.26g forward programs replaced this map's deferred lighting (0.11e's
-  composition, probes and AO) and let the room through at 1 - alpha. At 515
-  the bricks came out about twice as bright, with a spread of 4.1 against 10.0.
-  They looked like a blue film with the room sliding behind them.
+  `ported/v011e/tiled/window/glass_tile` (its diffuse and opacity
+  `ported/v011e/tiled/window/window.dds`, byte for byte 0.11b's and 0.11e's
+  `tiled/window/window.dds`; 0.21d's port has another), `use_olta` on as in
+  0.11b. 98 % of its texels are half-transparent (alpha 0.24 to 1, mean 0.69):
+  the glass is on odd rows, the room behind it on even rows, and
+  `olta_blend` (0.11b's and 0.11e's are the same programs) gave both rows of a pair one
+  value, two-row steps fixed to the screen (renderer-026g.md 9.3). At 125 %
+  the steps are 1.6 pixels of the screen and come out as fine horizontal lines
+  over the bricks that stay put as the bricks move: of the bricks' vertical
+  detail at 516 (2560x1440, the owner's settings, 125 %), 5.3 % is at 0.35 to
+  0.5 cycles a pixel, against 1.4 % across. `vostok-glass@3`
+  (`srp-026g/shaders/olta_pack.py`) resolves at every row (renderer-026g.md
+  9.3). Over the switch8 build at 516: lines 2.1 % in the still, 2.1 % in a
+  slow turn and 1.7 % in a strafe (release 5.3, 5.6 and 5.2 %; with the stipple
+  off, `vostok-glass@2`, 1.9, 2.0 and 1.6 %). The room behind is the
+  release's: over `vostok-glass@2`'s opaque bricks it adds a picture of
+  spread 6.10 levels, as the release's (6.10), correlated 0.99 with it; in the
+  strafe it moves behind the bricks (frame-to-frame residual on the bricks
+  2.16, release 2.26, `@2` 1.89). The bricks' spread 25.60 and mean 42.07
+  (release 25.57 and 41.97), their detail under 9 pixels 8.32 (release 8.41).
+  At 515 (eye -33.661 6.959 -35.857, both windows): lines 3.0 and 2.5 %
+  (across 3.0 and 10.2 %; release 8.7 and 5.0 %), the room 5.89 and 5.66
+  levels correlated 1.00 and 0.99 with the release's, spread 10.47 and 9.81
+  (release 10.61 and 9.80), detail under 9 pixels 5.71 and 4.79 (release 5.94
+  and 4.89): the finest dimples there, about three glass rows apart, read a
+  little softer than the release drew them with its steps. A capture's frame
+  takes about 0.25 s, so its motion blur is short; with r_motion_blur_scale 15,
+  a turn of 60 degrees a second blurs as in a game at 60 fps: lines 1.4 to
+  1.5 % in each frame (release 4.7 to 5.1 %).
+  Two drafts before it traded one look for another. A forward draw of the tile
+  (#4479, `vostok-glass@1`) replaced this map's deferred lighting (0.11e's
+  composition, probes and AO) with 0.26g's forward programs: at 515 about twice
+  as bright, a spread of 4.1 against 10.0, a blue film with the room sliding
+  behind it. `vostok-glass@2` (#4510) turned the stipple off (`use_olta`) and
+  darkened the colour by the opacity: lit as the release, no lines, but opaque,
+  the room behind no longer seen.
 - The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
   each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
   `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
@@ -181,6 +198,12 @@ already uses 250, so the three Research configs use 704–706.
   the velocity vector and divides by 12. This also affects still views. The 0.26g object
   flag keeps stationary foreground objects out of camera blur. The normal
   off and pause gates still bypass the entire stage.
+  A tap nearer than the pixel is replaced by the pixel. One-layer glass is in
+  the depth on odd rows only, so an even row between two of its rows had the
+  room's depth, kept the glass rows' taps out and stayed sharper than the
+  glass rows in a turn, which takes taps across rows where the view moves
+  up or down. Such a row (both rows beside it nearer by over 1 % and on one
+  line) is blurred at their mean depth, the glass's (#4472).
 - Grain belongs between the filmic curve and colour grading. Bind the alpha
   64×64 noise texture under a separate name. Use the original intensity
   (0.08 day and rain, 0.09 evening) and frequency 2. At sky depth alone use

@@ -17,9 +17,25 @@ float2 project_uv(float3 position)
     return (clip.xy * float2(1.f, -1.f) + clip.w) * 0.5f / clip.w;
 }
 
+// One-layer glass (use_olta) is in the depth on odd rows only. An even row between two of its
+// rows holds what is behind it, but the frame there is the glass over it (olta_blend.ps): blur
+// it at the glass's depth, as the rows above and below it, or it keeps the near rows' taps out
+// and comes out sharper than they do in a turn.
+float front_depth(float2 uv, float2 hpos, float depth)
+{
+    float width, height;
+    t_position.GetDimensions(width, height);
+    float2 row = float2(0, 1 / height);
+    float above = gbuffer_read_frame_depth(uv - row), below = gbuffer_read_frame_depth(uv + row);
+    float front = 0.5f * (above + below);
+    bool glass = ((uint)hpos.y & 1) == 0 && max(above, below) < 0.99f * depth
+                 && abs(above - below) < 0.5f * (depth - front);
+    return glass ? front : depth;
+}
+
 float4 main(float4 hpos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
 {
-    float depth = gbuffer_read_frame_depth(uv);
+    float depth = front_depth(uv, hpos.xy, gbuffer_read_frame_depth(uv));
     float3 ray = float3((1.f - uv * 2.f) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1.f);
     float3 position = ray * depth;
     float3 world = mul(m_V2W, float4(position, 1.f));

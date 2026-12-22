@@ -1,0 +1,117 @@
+// The resolve of one-layer transparency (use_olta, renderer-026g.md 9.3), slot 19 before the
+// distortion: both programs, _0 (r_shading_quality 0, ROOM_BLUR 0) and _3 (the rest, ROOM_BLUR 1).
+//
+// gbuffer_pass keeps such a surface's texels of opacity 0.025 to 0.975 on odd rows only, the
+// opacity in albedo.a; on even rows they are dropped and the frame there is what lies behind.
+// The game's program gave both rows of a pair (2k, 2k + 1) one value, the glass of row 2k + 1
+// over the room of row 2k: both layers at half the rows, in two-row steps fixed to the screen,
+// which crossed the glass as horizontal lines and moved over it as the view turned. Here each row
+// keeps its own layer and takes the other from that layer's rows above and below it.
+//
+// An even row is behind the glass when the row below it kept the glass (the game's rule), so the
+// glass covers the same pixels as before. The room is soft as the game's was with ROOM_BLUR
+// (three columns, a tent over its rows); the glass is its own row, or a cubic between the glass
+// rows around an even row, kept within the two nearest.
+Texture2D t_diffuse : register(t0);      // albedo; .a < 1 where an odd row kept the glass
+Texture2D t_frame_color : register(t1);  // the lit frame
+
+struct Input
+{
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+};
+
+static int2 size;
+
+float opacity(int x, int y)
+{
+    return y < 0 || y >= size.y ? 1 : t_diffuse.Load(int3(x, y, 0)).a;
+}
+
+float3 colour(int x, int y)
+{
+    return t_frame_color.Load(int3(x, clamp(y, 0, size.y - 1), 0)).rgb;
+}
+
+// Even row y as seen behind the glass: three columns with ROOM_BLUR.
+float3 room_row(int x, int y)
+{
+#if ROOM_BLUR
+    return (colour(max(x - 1, 0), y) + colour(x, y) + colour(min(x + 1, size.x - 1), y)) / 3;
+#else
+    return colour(x, y);
+#endif
+}
+
+bool behind(int x, int y)
+{
+    return opacity(x, y + 1) < 1;
+}
+
+// The room at pixel row y from the even rows behind the glass among y - 3 .. y + 3: a tent four
+// rows wide, so an odd and an even row take the same blur at their own height.
+float3 room(int x, int y)
+{
+#if ROOM_BLUR
+    float3 sum = 0;
+    float total = 0;
+    [unroll] for (int d = -3; d <= 3; ++d)
+    {
+        int r = y + d;
+        float w = 4 - abs(d);
+        [branch] if (((r & 1) == 0) && behind(x, r))
+        {
+            sum += w * room_row(x, r);
+            total += w;
+        }
+    }
+    return sum / total;
+#else
+    return (y & 1) == 0 ? colour(x, y) : behind(x, y + 1) ? 0.5 * (colour(x, y - 1) + colour(x, y + 1))
+                                                          : colour(x, y - 1);
+#endif
+}
+
+float4 main(Input input) : SV_Target
+{
+    t_frame_color.GetDimensions(size.x, size.y);
+    int x = int(input.position.x), y = int(input.position.y);
+    float4 own = t_frame_color.Load(int3(x, y, 0));
+    float3 glass;   // the glass's light times its opacity
+    float alpha;
+    [branch] if (y & 1)
+    {
+        alpha = opacity(x, y);
+        [branch] if (alpha >= 1)
+            return own;
+        glass = own.rgb * alpha;
+    }
+    else
+    {
+        [branch] if (!behind(x, y))
+            return own;
+        float a1 = opacity(x, y + 1), a0 = opacity(x, y - 1);
+        float3 g1 = colour(x, y + 1) * a1;
+        [branch] if (a0 >= 1)
+        {
+            // The glass's top row: only the row below it.
+            glass = g1;
+            alpha = a1;
+        }
+        else
+        {
+            float3 g0 = colour(x, y - 1) * a0;
+            glass = 0.5 * (g0 + g1);
+            alpha = 0.5 * (a0 + a1);
+            float a2 = opacity(x, y - 3), a3 = opacity(x, y + 3);
+            [branch] if (a2 < 1 && a3 < 1)
+            {
+                // Catmull-Rom halfway between the two nearest glass rows.
+                float3 g2 = colour(x, y - 3) * a2, g3 = colour(x, y + 3) * a3;
+                glass = clamp(glass + (glass - 0.5 * (g2 + g3)) / 8, min(g0, g1), max(g0, g1));
+                alpha = clamp(alpha + (alpha - 0.5 * (a2 + a3)) / 8, min(a0, a1), max(a0, a1));
+            }
+        }
+    }
+    return float4(glass + room(x, y) * (1 - alpha), own.a);
+}
