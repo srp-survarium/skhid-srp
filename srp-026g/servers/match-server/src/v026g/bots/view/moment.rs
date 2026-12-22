@@ -6,7 +6,7 @@ use mapdata::Vec3;
 use crate::v026g::drive::key;
 use super::{ArtefactShown, LoneShown, Place};
 use super::super::live_grenades::LiveGrenade;
-use super::super::objective::{Mode, ModeRules, ObjectiveMap, WonBy};
+use super::super::objective::{Mode, ModeRules, ObjectiveMap};
 use super::super::side::{Side, Team};
 use super::super::smoke::Clouds;
 
@@ -338,9 +338,9 @@ impl Standing {
     /// The standing of a match by `rules` with `places` places before any world: two teams level, both may respawn; every
     /// player alone, nobody ahead.
     pub(crate) fn start(rules: &ModeRules, places: usize) -> Self {
-        match rules.won_by {
-            WonBy::Team(_) => Self::Teams { points: [0, 0], can_respawn: [true, true] },
-            WonBy::Lone(goal) => Self::Lone(LoneShown::start(goal, places)),
+        match *rules {
+            ModeRules::Teams { .. } => Self::Teams { points: [0, 0], can_respawn: [true, true] },
+            ModeRules::Lone { goal, .. } => Self::Lone(LoneShown::start(goal, places)),
         }
     }
 

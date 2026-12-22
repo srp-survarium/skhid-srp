@@ -394,9 +394,10 @@ impl Tracker {
     /// `rules` the match's (a test may give a mode alone); `sides[place]`, `bots[place]`; `containers[id]` = (team, place).
     pub(super) fn new(rules: impl Into<ModeRules>, sides: &[Side], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
         let rules = rules.into();
+        let mode = rules.mode();
         Self {
             places: sides.iter().zip(bots).map(|(&side, &bot)| PlaceState::new(side, bot)).collect(),
-            mode: rules.mode,
+            mode,
             container_counts: vec![0; containers.len()],
             containers,
             batteries: Vec::new(),
@@ -420,10 +421,10 @@ impl Tracker {
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
-            spawn_protection: SpawnProtection::none(rules.mode.sides()),
+            spawn_protection: SpawnProtection::none(mode.sides()),
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
-            kill_feed: KillFeed::of(rules.mode.sides(), false),
+            kill_feed: KillFeed::of(mode.sides(), false),
             world_time: 0,
             #[cfg(test)]
             seen_late: None,
