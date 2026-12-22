@@ -1499,7 +1499,8 @@ impl Slope {
             caught += 1;
             assert!(!by_keys, "the reckoned watch catches it");
             let yaw = super::super::kin::yaw_of([self.way.x, self.way.z]);
-            let held = stuck.held_at_step(time, feet, by_keys, rule);
+            stuck.caught_before(time, feet, self.next.node);
+            let held = stuck.held_at_step(time, feet, self.next.node, by_keys, rule);
             if recovery == Recovery::GiveUp && stuck.shut_walk_on_give_up(time, &self.grid, feet, self.from, self.next, held, None, None, Some(yaw)) {
                 shut.push(caught);
             }
@@ -1530,6 +1531,26 @@ fn a_body_that_slides_before_a_step_shuts_it_once_the_spot_is_hopeless() {
     let (p, q) = (slope.from.at, slope.next.at);
     assert_eq!(stuck.walk_passed(&slope.grid, 60_000, p - (q - p), q + (q - p)), 1, "seen across it: open again");
     assert!(stuck.shut_walks(61_000).is_none());
+}
+
+/// [slid step] A body that turns between three goals at one spot is caught before another step each time: none of them holds it, though the spot
+/// is hopeless. The step it is caught before the third time does.
+#[test]
+fn a_step_caught_before_once_or_twice_is_not_shut() {
+    let slope = Slope::new();
+    let on = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let steps: Vec<_> = slope.grid.links(slope.from.node).filter(|&(_, kind)| kind == mapdata::LinkKind::Walk).map(|(to, _)| to).take(3).collect();
+    assert_eq!(steps.len(), 3);
+    let (mut stuck, mut caught) = (Stuck::default(), 0);
+    let held = (0..14).filter_map(|k| {
+        let (time, feet) = (10_000 + 2_000 * k, slope.from.at - slope.way * if k % 2 == 0 { 0.0 } else { 0.3 });
+        let (_, by_keys) = stuck.walking_in(time, feet, Some(4.5), None, key::FORWARD, &on)?;
+        let to = steps[caught % 3];
+        caught += 1;
+        stuck.caught_before(time, feet, to);
+        Some(stuck.held_at_step(time, feet, to, by_keys, &on))
+    });
+    assert_eq!(held.collect::<Vec<bool>>(), [false, false, false, false, false, false, true]);
 }
 
 /// [slid step] A body that does get on shuts no step, however often it is caught before it: each time it got over, its next catches begin anew.

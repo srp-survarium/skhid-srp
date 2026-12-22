@@ -366,7 +366,7 @@ struct ProgressWindow {
     length: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Spot {
     at: Vec3,
     /// The first time the body was caught here in this run of stucks
@@ -384,6 +384,8 @@ struct Spot {
     /// [NV1] When the last hop was made here, while no world has judged it yet ([`Stuck::seen`]) and no catch here came
     /// after it.
     hop: Option<u32>,
+    /// [slid step] The floors its route went on to at the catches of this run, and at how many ([`Stuck::caught_before`]).
+    before: Vec<(mapdata::NodeId, u32)>,
 }
 
 /// [NV2] Where the body is against a stuck spot since the spot's last catch.
@@ -398,7 +400,7 @@ enum Stay {
 impl Spot {
     /// A spot caught at `time` for the first time, `times` catches counted, marked by `mark`.
     fn new(at: Vec3, time: u32, times: u32, mark: Mark) -> Self {
-        Self { at, first: time, last: time, times, mark, stay: Stay::Still, kept_gap_ms: None, hop: None }
+        Self { at, first: time, last: time, times, mark, stay: Stay::Still, kept_gap_ms: None, hop: None, before: Vec::new() }
     }
 
     fn fell(&self) -> bool {

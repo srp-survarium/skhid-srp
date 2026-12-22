@@ -75,8 +75,9 @@ pub(crate) struct UnstickTuning {
     /// search of every bot of the team for the rest of the match, and the map's dead-link list is written to the log
     /// (`dead_links.rs`). None: each bot remembers only its own failures, for their own time.
     pub(crate) dead_links: Option<DeadLinksTuning>,
-    /// [slid step] A give-up at a spot hopeless already shuts the walk step before the body, though the body does not stand still there
-    /// (`stuck::Stuck::held_at_step`): on a slope it slides to and fro before a step its walk does not make, and its searches gave it the
+    /// [slid step] A give-up at a spot hopeless already shuts the walk step before the body, though the body does not stand still there,
+    /// when it was caught before that step three times (`stuck::Stuck::held_at_step`): on a slope it slides to and fro before a step its
+    /// walk does not make, and its searches gave it the
     /// same step again. Off until its benches: 252 starts in level 6's hollow, then the teams.
     pub(crate) shut_slid_walks: bool,
 }
