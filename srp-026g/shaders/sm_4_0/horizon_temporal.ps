@@ -58,7 +58,9 @@ float extent(float2 c, float2 offset, float2 size)
 // centre c that falls inside the view: over directions around the circle,
 // the taps at (k + jitter) / 8 squared of the reach that are in view, each
 // counted by the search's falloff (1 - d^2 / r^2, d about u^2 r on a plane).
-// What the first person hides is not counted.
+// What the first person hides is not counted, nor the taps the search
+// continues past the edge (horizon_ao.ps): those are a guess, and an
+// earlier frame that saw that part of the search is kept over them.
 float searchSeen(float2 c, float z, float2 size, float2 invProjection)
 {
     float radius = lerp(0.3, 0.5 * ao_parameters.y, saturate((z - 0.25) * 2));
