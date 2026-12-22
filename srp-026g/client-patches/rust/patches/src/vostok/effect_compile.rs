@@ -151,6 +151,8 @@ pub enum CompileSite {
     /// `scattering.sky_pass`: its technique 1's begin_pass.
     ScatteringSkyPass,
     TemporalPass,
+    /// `temporal.inputs`: the temporal resolve's pass, before its textures.
+    TemporalInputs,
     TemporalEnd,
     /// effect_aberration_and_sharpen<1,0,0>, before begin_pass and after end_technique.
     AberrationPass,
@@ -275,6 +277,7 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::compiler(ctx),
             CompileSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::compiler(ctx),
             CompileSite::TemporalPass => raw::site::temporal_pass::compiler(ctx),
+            CompileSite::TemporalInputs => raw::site::temporal_inputs::compiler(ctx),
             CompileSite::TemporalEnd => raw::site::temporal_compiled::compiler(ctx),
             CompileSite::AberrationPass => raw::site::aberration_pass::compiler(ctx),
             CompileSite::AberrationEnd => raw::site::aberration_compiled::compiler(ctx),
@@ -585,6 +588,18 @@ pub(crate) fn bind_reflection_depths(ctx: &Context<'_>) {
         unsafe {
             raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), input.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
         }
+    }
+}
+
+/// The temporal resolve reads the distortion's offsets (slot 3's target,
+/// whole until the next frame's slot 3) to know where slot 19 bent the frame.
+pub(crate) fn bind_distortion(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::TemporalInputs);
+    // SAFETY: temporal.inputs has the compile's pass open with the compiler
+    // in ESI. Static names and the flags of its own textures (0x1D69FF).
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_distortion".as_ptr().cast(), c"$user$distortion".as_ptr().cast(),
+                                0, u32::MAX, 0, 1.0, 0)
     }
 }
 

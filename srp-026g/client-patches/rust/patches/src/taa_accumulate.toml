@@ -25,3 +25,9 @@ handler = "on_history_source"
 [[hook]]
 site = "motion_vectors.accumulate"
 handler = "on_object_motion"
+
+# the resolve's pass: $user$distortion as t_distortion, in every round (the
+# resolve keeps no history where slot 19 bent the frame)
+[[hook]]
+site = "temporal.inputs"
+handler = "on_inputs"

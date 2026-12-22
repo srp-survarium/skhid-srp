@@ -846,7 +846,7 @@ reflection pass, stays available with the option off.
 ## Temporal reconstruction below native resolution (#4293)
 
 `tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
-builds `temporal-upscale@4`. Its one shader uses the projection, object flags,
+builds `temporal-upscale@5`. Its one shader uses the projection, object flags,
 depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
 Review those two shaders together when the temporal AA contract changes.
 
