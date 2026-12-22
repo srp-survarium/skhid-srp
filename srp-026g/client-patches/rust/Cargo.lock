@@ -19,6 +19,13 @@ name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
+name = "ffa-spawn"
+version = "0.1.0"
+dependencies = [
+ "srp-validate",
+]
+
+[[package]]
 name = "patches"
 version = "0.1.0"
 dependencies = [
@@ -26,6 +33,7 @@ dependencies = [
  "artefact-hunt-rule",
  "ban-reason",
  "catch-battery-rule",
+ "ffa-spawn",
  "quick-order",
  "ragdoll",
  "range-desk",
