@@ -62,8 +62,10 @@ pub enum PaidAs {
     /// Nothing to anyone in it, and its screen takes no drop card (the
     /// owner's of 2026-10-20; `docs/notes/rooms.md`).
     PrivateRoom,
-    /// Same base payout and item levels. No quest, daily bonus or balance
-    /// rating (a bot in it or none); its screen takes a drop card.
+    /// Same base payout and item levels, quests and daily bonus, all of it
+    /// only for a player who played the match to its own end
+    /// (`rewards::Reward::forfeited`). No balance rating (a bot in it or
+    /// none); its screen takes a drop card.
     WithBots,
 }
 

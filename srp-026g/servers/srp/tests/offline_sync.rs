@@ -5,7 +5,8 @@
 //! again are before its cutoff and give nothing; a match that overlaps the
 //! last one taken is refused. A clock far ahead loses nothing, a drop the
 //! tables cannot give costs the match only its drop, and a sync never claims
-//! an account whose password was reset.
+//! an account whose password was reset. And what the offline server puts into
+//! its journal when a match ends, beside what the real one pays for the same.
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -258,4 +259,99 @@ fn a_sync_never_claims_a_reset_password() {
         claimed.map(|signed_in| signed_in.account_id()),
         Ok(account_id)
     );
+}
+
+/// The first victory of an account's day, against bots, on the real server and on an offline one: the real one doubles
+/// it and counts the day; the offline one, whose record carries a match's pay alone, does neither.
+#[test]
+fn an_offline_victory_is_not_doubled_and_counts_no_day() {
+    use lobby_server::v026g::Inbox;
+    use match_server::v026g::{MatchEnd, MatchResult, PlayerResult, ResultsSink};
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    use session::v026g::replays::ReplayId;
+    use session::v026g::rewards::{Results, Reward};
+    use srp::v026g::Settler;
+    use survarium::v026g::maps::GameMode;
+    use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
+
+    let (local_id, match_id) = (7, 0x1234);
+    let settled = |journal: Option<Arc<Journal>>| -> (Reward, Account) {
+        let accounts = Arc::new(GameAccounts::new());
+        accounts.get_or_create(local_id, "Alice").locked().quest_faction = 1;
+        let results = Arc::new(Results::new());
+        let mut statistics = PlayerStatistics::default();
+        statistics.events[event::KILL][0] = 9;
+        let alice = PlayerResult {
+            place: 0,
+            session_id: 100,
+            account_id: local_id,
+            name: "Alice".into(),
+            team: 0,
+            driven: false,
+            entered: true,
+            present_at_end: true,
+            left: false,
+            time_in_match_ms: 600_000,
+            statistics: Some(statistics),
+            pay_statistics: None,
+            score: 90,
+            kills: 9,
+            deaths: 0,
+            longest_killstreak: 9,
+            kit_changes: 0,
+            supplies: None,
+            weapons: Vec::new(),
+            held: None,
+            climb: None,
+            against_humans: None,
+        };
+        Settler::new(Arc::new(SessionStore::new()), accounts.clone(), results.clone(), Inbox::new())
+            .journaling(journal)
+            .match_ended(MatchResult {
+                match_id,
+                replay_id: ReplayId::new(match_id, UNIX_EPOCH),
+                map_id: MAP,
+                mode: GameMode::TeamDeathmatch,
+                twist: None,
+                match_level: 0,
+                end: MatchEnd::ModeRule,
+                winner: Some(0),
+                team_points: [10, 0],
+                round_starts: 0,
+                duration_ms: 600_000,
+                played_ms: Some(600_000),
+                trusted_snapshot_ms: Some(590_000),
+                trusted_by: 1,
+                players: vec![alice],
+                kind: MatchKind::WithBots(BotsFrom::Play),
+            });
+        let report = results.find(match_id).expect("a settled match");
+        let account = accounts.get(local_id).unwrap().locked().clone();
+        (report.player(local_id).unwrap().reward.clone(), account)
+    };
+
+    let (online, online_account) = settled(None);
+    assert!(online.won && online.daily_bonus && online.daily_experience > 0);
+    assert_eq!(online_account.extras.bonus.day, 1);
+
+    let dir = temp_dir("one-victory");
+    let journal = Arc::new(Journal::open(&dir.join("srp.db")).unwrap());
+    let (offline, offline_account) = settled(Some(journal.clone()));
+    assert!(offline.won && !offline.daily_bonus);
+    assert_eq!(offline.experience, online.played_experience());
+    assert_eq!((offline.money, offline.quest_money), (online.money, 0));
+    assert_eq!(offline_account.extras.bonus, Default::default());
+    // It is offered no quest at the match's end either: the settlement does not look at them.
+    assert!(offline_account.quests.is_empty() && !online_account.quests.is_empty());
+    let waiting = journal.waiting(local_id).unwrap();
+    let [record] = &waiting[..] else {
+        panic!("one record: {waiting:?}");
+    };
+    let record = BotMatch::parse(&record.record).unwrap();
+    assert_eq!((record.silver, record.experience), (offline.money, offline.experience));
+    assert_eq!(
+        record.reputation.map(|paid| (paid.faction.get(), paid.points)),
+        Some((1, offline.reputation))
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -37,7 +37,8 @@
 //!   client is sent nothing of it (with no `99` it shows no bonus, as for
 //!   an account before its first day).
 //! - A **victory** counts when the player's team won and the player stayed
-//!   to the end; the first three of a day pay the match's experience and
+//!   to the end, against the server's bots too (there the match must also
+//!   have come to its own end); the first three of a day pay the match's experience and
 //!   reputation once more ([`super::rewards`], the results screen's
 //!   "daily" block).
 //! - A run of before this rule (a day then counted when the account was

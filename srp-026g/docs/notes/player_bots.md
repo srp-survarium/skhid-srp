@@ -663,7 +663,9 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   ends it by `BOTS_ALONE` (45 s), one that waits for a world by the lost
   world rule, as before.
 - [Base pay and equipment drops](equipment-levels.md) match PvP for qualifying finishes.
-  Bot matches count for no quests or daily bonus. As with
+  Quests and the daily bonus count as in PvP, for a player who played the
+  match to its own end (below), whatever it did there (`SRP_PVB_MIN_ACTIONS`
+  is for the flat silver and the drop alone). As with
   every match against bots (a room's with bots too, `rooms.md`) it moves
   no rating and no balance rating. Its one player has no farm caps
   (`reward_caps.rs` `Farming`); a match against bots with a second human
@@ -674,8 +676,10 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   ends at once (everyone gone), and until 2026-10-23 that paid what was
   made so far, so leaving and starting again was a way to farm. Now one
   that ends `Deserted` (left, lost link, `SRP_PVB_STALL_S`, the lost world
-  rule) pays nothing: no silver, experience, reputation, drop or drop
-  card; what it used is taken as in any match (`rewards::Reward::forfeited`).
+  rule) pays nothing: no silver, experience, reputation, quest, daily
+  bonus, drop or drop card; what it used is taken as in any match
+  (`rewards::Reward::forfeited`). A player removed as idle (`anti-afk.md`)
+  is one who left.
 - **Maps in memory.** Each match against bots may be on another map, and a
   bot match without its map plays on the script (stage 0) until it gets
   one. With `SRP_PVB=on` the store keeps up to `SRP_PVB_MAX_MATCHES` (5)
