@@ -95,6 +95,14 @@ impl Bots {
             .body(place)
             .and_then(|body| body.estimate())
             .map_or(feet, |at| at.feet);
+        let leg = bot.routing.route.as_ref().and_then(|(route, _)| {
+            let points = route.points();
+            let k = route.segment();
+            Some((*points.get(k)?, *points.get(k + 1)?))
+        });
+        if let Some((_, next)) = leg {
+            bot.stuck.caught_before(time, feet, next.node);
+        }
         match recovery {
             Recovery::BackOff => {
                 let hold = ticks(&mut bot.rng, (0.5, 0.8));
@@ -115,13 +123,10 @@ impl Bots {
                 bot.end_route(RouteEnd::NoProgress, time);
             }
             Recovery::GiveUp => {
-                let held = bot.stuck.held_at_step(time, feet, by_keys, &self.sides.tuning_of(bot.side).unstick);
+                let rule = &self.sides.tuning_of(bot.side).unstick;
+                let held = leg.is_some_and(|(_, next)| bot.stuck.held_at_step(time, feet, next.node, by_keys, rule));
                 if let Some(tactics) = self.tactics.as_ref()
-                    && let Some((from, next)) = bot.routing.route.as_ref().and_then(|(route, _)| {
-                        let points = route.points();
-                        let k = route.segment();
-                        Some((*points.get(k)?, *points.get(k + 1)?))
-                    })
+                    && let Some((from, next)) = leg
                     && bot.stuck.shut_walk_on_give_up(
                         time,
                         &tactics.world.grid,

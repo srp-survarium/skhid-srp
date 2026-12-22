@@ -87,6 +87,10 @@ enum WalkShutKind {
 /// The match's list counts a walk once a bot (`DeadLinks::learn`): one bot's failures shut a walk for that bot alone.
 const OWN_FAILS: u8 = 2;
 
+/// [slid step] A step is the one that holds a body that slides once the body was caught before it at so many catches of one spot
+/// ([`Stuck::held_at_step`]).
+const SAME_STEP_CATCHES: u32 = 3;
+
 /// [held link] A body's give-ups at a walk step count together only this near in time, ms: a give-up after a longer quiet starts
 /// the count again ([`Stuck::shut_walk_on_give_up`]), so two give-ups minutes apart do not shut a step.
 pub(super) const OWN_FAILS_KEPT_MS: u32 = 60_000;
@@ -200,13 +204,29 @@ impl Stuck {
     }
 
     /// Whether a give-up at `time` at `feet` says that what is before the body holds it ([`Self::shut_walk_on_give_up`]): its keys held and
-    /// the body still (`by_keys`), or [slid step] with `UnstickTuning::shut_slid_walks`, by whichever watch, at a spot hopeless already.
+    /// the body still (`by_keys`), or [slid step] with `UnstickTuning::shut_slid_walks`, by whichever watch, at a spot hopeless already where
+    /// it was caught before this step, to the floor `to`, [`SAME_STEP_CATCHES`] times.
     ///
     /// A body before a step its walk does not make does not stand still where the ground slopes: it slides to and fro, the reckoned watch
     /// catches it, and the step stayed open. Level 6's hollow: the grid walks up the rock at (62.6, 23.2, 74.9) to (62.9, 23.4, 75.1), the
     /// client's body does not (0 of 50 in the exe rig), and bots got that step again after up to 12 give-ups in 90 s.
-    pub(crate) fn held_at_step(&self, time: u32, feet: Vec3, by_keys: bool, rule: &UnstickTuning) -> bool {
-        by_keys || (rule.shut_slid_walks && self.hopeless_here(time, feet))
+    ///
+    /// The reckoned watch also catches a body that turns to and fro between two goals, and the step at that moment may be any good one: in
+    /// 192 team matches 3 of the 8 give-ups at a hopeless spot had a step nobody had been caught before. So the step has to come again.
+    pub(crate) fn held_at_step(&self, time: u32, feet: Vec3, to: mapdata::NodeId, by_keys: bool, rule: &UnstickTuning) -> bool {
+        let caught = |spot: &super::Spot| spot.before.iter().find(|&&(floor, _)| floor == to).map_or(0, |&(_, times)| times);
+        let again = || self.spots.iter().any(|spot| spot.last == time && near(spot.at, feet) && caught(spot) >= SAME_STEP_CATCHES);
+        by_keys || (rule.shut_slid_walks && self.hopeless_here(time, feet) && again())
+    }
+
+    /// [slid step] The body was caught at `time` at `feet` (the catch [`Self::walking_in`] just told) with its route going on to the floor `to`.
+    pub(crate) fn caught_before(&mut self, time: u32, feet: Vec3, to: mapdata::NodeId) {
+        for spot in self.spots.iter_mut().filter(|spot| spot.last == time && near(spot.at, feet)) {
+            match spot.before.iter_mut().find(|(floor, _)| *floor == to) {
+                Some((_, times)) => *times += 1,
+                None => spot.before.push((to, 1)),
+            }
+        }
     }
 
     /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`held`: [`Self::held_at_step`], no close enemy
