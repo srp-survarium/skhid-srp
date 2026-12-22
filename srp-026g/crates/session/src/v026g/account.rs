@@ -1584,8 +1584,8 @@ mod tests {
         assert!(account.sync_kits());
         assert_eq!(account.kits[0].slots[13].unwrap().count, 2);
         assert_eq!(account.kits[0].revision, revision + 1);
-        // The other kits did not change.
-        assert_eq!(account.kits[1].revision, 1);
+        // The other kits get a new revision with it: their blocks have the same sets' skill points.
+        assert_eq!(account.kits[1].revision, 2);
         // The stack gone: its slot empties; the round stays, no one's to lose.
         account.inventory.retain(|item| item.item_id != medkits);
         assert!(account.sync_kits());
@@ -2100,7 +2100,7 @@ mod tests {
         *account.skills_mut() = vec![(ARTIFACT_CONTAINER, 1), (TANK_CONTAINER, 1)];
         let worn = account.add_item(tank, FULL_CONDITION);
         account.kits[0].slots[3] = Some(KitSlot { item_id: worn, count: 1 });
-        assert_eq!(account.kit_skills(0), [(ARTIFACT_CONTAINER, 1), (TANK_CONTAINER, 1)]);
+        assert_eq!(account.kit_skills(0), [(TANK_CONTAINER, 1), (ARTIFACT_CONTAINER, 1)]);
         assert_eq!(account.kit_skills(1), [(ARTIFACT_CONTAINER, 1)]);
         account.kits[0].perks = KitPerks::ALL_TAKEN.with(SlotPerk::ArtifactContainer, PerkSlot::Declined);
         assert_eq!(account.kit_skills(0), [(TANK_CONTAINER, 1)]);
