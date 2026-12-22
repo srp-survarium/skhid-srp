@@ -743,8 +743,8 @@ p95, m. Hit runs in brackets: runs that hit one enemy, at his distance.
   - a machine gun's is the rifles' 65 m, as its bursts and its band are;
   - a pistol's is 35 m: 1.6 times the 22 m under which three quarters of its
     hits land (§4), as the measured classes' ranges are of theirs (1.4 for the
-    rifles, 1.8 for the shotguns). A pistol's damage is at its floor from
-    28-36 m on.
+    rifles, 1.8 for the shotguns). Most pistols' damage is at its floor from
+    28-36 m on (the Metro revolver's from 42 m, the Magnum's from 50).
 - **Return fire:** a bot whose health dropped (`hit_drop`, seen at a think)
   in the last `hit_shot_ms` (3 s) shoots at the ceiling, not at its class's
   range, so a bot hit from beyond its range may answer. Target choice

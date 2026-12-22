@@ -874,7 +874,7 @@ impl Tracker {
             let power = state.throws.throw_power();
             let bots_frag = Grenade::bots().thrown_with(power);
             let mut kit = 0;
-            // The thrower's technical skills (client patch 180): a human's kit in use; a bot takes none.
+            // The thrower's technical skills (client patch 180): a human's kit in use; no bot has one of a grenade.
             let mut technical = technical_skills::Skills::default();
             let thrown = match &mut state.throws {
                 Throws::Human(pockets) => {

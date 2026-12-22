@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use mapdata::Vec3;
-use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
+use survarium::v026g::arms_race::{GUNS, Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
@@ -669,15 +669,19 @@ impl KitArms {
 /// Arms Race: its kit with the gun of each rung of the match's ladder, and the rung whose gun it has.
 pub(super) struct LadderArms {
     /// By [`RungGun::index`]; the first is its kit as issued.
-    guns: Vec<KitArms>,
+    guns: [KitArms; GUNS],
     held: RungGun,
 }
 
 impl LadderArms {
     /// Kit `kit` of `profile`, armed by a match of `ladder`, on each rung. The first gun is the one a life begins with.
     pub(super) fn issued(profile: &MatchProfile, kit: usize, ladder: &Ladder) -> Result<Self, guns::ArmError> {
-        let on = |(_, rung)| KitArms::issued(&guns::on_rung(profile, kit, &rung), kit);
-        Ok(Self { guns: ladder.guns().map(on).collect::<Result<_, _>>()?, held: RungGun::FIRST })
+        let on = |gun| KitArms::issued(&guns::on_rung(profile, kit, &ladder.gun(gun)), kit);
+        let mut guns = [on(RungGun::FIRST)?; GUNS];
+        for (gun, _) in ladder.guns().skip(1) {
+            guns[gun.index()] = on(gun)?;
+        }
+        Ok(Self { guns, held: RungGun::FIRST })
     }
 
     /// The rung whose gun it has.

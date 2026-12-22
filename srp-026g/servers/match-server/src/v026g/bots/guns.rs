@@ -286,8 +286,7 @@ pub(crate) struct ClassCounts {
     pub(super) differ: u32,
     /// ... with another bursts' table.
     pub(super) burst: u32,
-    /// ... under another range floor (`CombatTuning::range_floor_m`: floors by
-    /// the class' name).
+    /// ... under another range floor (`CombatTuning::range_floor_m`).
     pub(super) floor: u32,
     /// Bots whose kind in the distance band differs from the one the switch off
     /// gives them.

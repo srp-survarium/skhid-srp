@@ -202,7 +202,7 @@ impl Bots {
             let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
             armed.map_err(|why| (bot.place, why))?;
             // Faction Wars as before the switch.
-            if self.sides.shape() == Sides::Teams && !self.sides.tuning_of(bot.side).kit.issued {
+            if self.sides.shape() == Sides::Teams && !self.sides.match_wide().kit.issued {
                 bot.gear.technical = technical_skills::Skills::default();
             }
         }
