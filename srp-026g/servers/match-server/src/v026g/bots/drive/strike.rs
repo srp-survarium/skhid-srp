@@ -35,6 +35,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     over.keys &= !(key::AIM | key::CROUCH);
     over.strafe = 0;
     over.legs = None;
+    let no_ways = bot.routing.no_ways.no_ways_for_play(time);
     let near = bot
         .memory
         .all_seen(time, view.clock)
@@ -43,8 +44,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         .filter(|him| him.alive && him.present && him.side != me.side && !bot.reflex.unhurtable(him.place, time))
         .map(|him| (him, him.feet + reflex::lead(him, time, tuning.aim.combat.lead_most_ms)))
         .filter(|(_, at)| at.distance_xz(me.feet) <= rush_m && (at.y - me.feet.y).abs() < STOREY_M)
+        .map(|(him, at)| (him, at, tactics.clear_line_for(me.feet, at, time, bot.map_side, true)))
+        // In sight behind a fence or a window, and its own search found no way to him: the legs stay the play's.
+        .filter(|&(_, at, clear)| clear || !plays::goals::no_way_near(&no_ways, at, time))
         .min_by(|a, b| a.1.distance_xz(me.feet).total_cmp(&b.1.distance_xz(me.feet)));
-    let Some((him, at)) = near else {
+    let Some((him, at, clear)) = near else {
         if let (Some((yaw, _)), Go::To { at, .. }) = (*aim, intent.go)
             && kin::wrap(geom::yaw_to(me.feet, at) - yaw).abs() > LOOK_BACK_RAD
         {
@@ -58,7 +62,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     bot.motor.view.track = Some(reflex::bearing_rate(me, chest, him.velocity));
     bot.motor.view.turn_time = Some(TURN_S);
     intent.go = Go::To { at, within_m: CLOSE_M };
-    intent.straight = tactics.clear_line_for(me.feet, at, time, bot.map_side, true);
+    intent.straight = clear;
     intent.objective = true;
     intent.pace = Pace::Run;
     intent.crouch = false;
@@ -78,7 +82,8 @@ fn on_him(me: &PlaceView, chest: Vec3) -> bool {
     kin::wrap(geom::yaw_to(me.feet, chest) - me.yaw).abs() <= OFF_RAD
 }
 
-/// Whether a strike pressed now lands on `him`, whose chest is at `chest` ([`carrier_strike::lands`]).
+/// Whether a strike pressed now lands on `him`, whose chest is at `chest` ([`carrier_strike::lands`]). The reach is the farthest of
+/// all guns, as for keeping off: every gun of the game data has the same 1.7 m, so the striker's own is not asked for.
 fn lands(me: &PlaceView, eye: Vec3, him: &PlaceView, chest: Vec3) -> bool {
     let (eye, chest) = (Moving { at: eye, velocity: me.velocity }, Moving { at: chest, velocity: him.velocity });
     carrier_strike::lands(eye, chest, carrier_strike::melee_distance_m())
@@ -228,6 +233,23 @@ mod tests {
         let mut rig = Rig { tactics: behind, ..Rig::new() };
         rig.sees(1.5, 0.0);
         assert!(!rig.tick().pressed, "a wall between");
+    }
+
+    /// In sight and not to be got at, a wall between: once its own search found no way to him the legs are the play's again.
+    #[test]
+    fn a_man_no_way_leads_to_is_left_to_the_play() {
+        let at_him = |ticked: &Ticked, rig: &Rig| matches!(ticked.go, Go::To { at, .. } if at.distance_xz(rig.men[0].feet) < 0.01);
+        let wall = crate::v026g::bots::body::tests::wall_x(22.0, 25.0, 35.0);
+        let behind = Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(&wall, |_| {}), 1.0);
+        let mut rig = Rig { tactics: behind, ..Rig::new() };
+        rig.sees(4.0, 0.0);
+        assert!(at_him(&rig.tick(), &rig), "there may be a way round");
+        rig.bot.routing.no_ways.mark_no_way(rig.men[0].feet, rig.time + 5_000);
+        assert!(goes_elsewhere(&rig.tick()));
+        let mut open = Rig::new();
+        open.sees(4.0, 0.0);
+        open.bot.routing.no_ways.mark_no_way(open.men[0].feet, open.time + 5_000);
+        assert!(at_him(&open.tick(), &open), "straight over the open whatever a search said");
     }
 
     /// Only a body that wins by it: a team's carrier walks on with its battery, and so does everyone with the rush off.

@@ -11,18 +11,19 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // what it sees of him.
     // One that wins by its own strike keeps from nobody: it strikes first (`strike.rs`).
     let objective = view.objective();
+    let keep_s = tuning.number(plays::strike::n::KEEP_S);
     if reacts && !held && !objective.wins_by_strike(me) {
         let mut comes = false;
         let carriers = bot.memory.all_seen(time, view.clock).into_iter().filter_map(|track| {
             let him = view.place(track.who())?;
             (him.side != me.side && him.carrying.is_some()).then(|| {
-                comes |= objective.wins_by_strike(him);
+                comes |= keep_s > 0.0 && objective.wins_by_strike(him);
                 (track.who(), track.at())
             })
         });
         let carriers: Vec<_> = carriers.collect();
         // One who wins by his strike comes for them: kept farther from, by open ground, round him where a wall is behind them.
-        let head_start = if comes { carrier_strike::head_start_m(tuning.number(plays::strike::n::KEEP_S)) } else { 0.0 };
+        let head_start = if comes { carrier_strike::head_start_m(keep_s) } else { 0.0 };
         let reach = carrier_strike::reach_m(carrier_strike::melee_distance_m(), tactics.world.grid.body().radius) + head_start;
         let keep = carrier_strike::keep_off(me.feet, carriers.iter().copied(), reach).map(|(who, to)| {
             let fine = |&to: &Vec3| tactics.fine_goal(to, time, bot.map_side);

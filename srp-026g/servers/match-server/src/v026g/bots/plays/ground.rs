@@ -16,6 +16,7 @@ use mapdata::regions::Regions;
 
 use super::goals;
 use super::memo::STOREY_GAP_M;
+use crate::v026g::bots::foliage::CHEST_M;
 use crate::v026g::bots::sense::in_view;
 use crate::v026g::bots::smoke::Veil;
 use crate::v026g::bots::tactics::Tactics;
@@ -29,8 +30,6 @@ const OPEN_LINKS: usize = 6;
 const SEE_M: f32 = 40.0;
 /// ... and within this whichever way the bot looks: it stands there.
 const AT_M: f32 = 3.0;
-/// The height over a spot's floor that has to show, metres: a standing man's chest.
-const CHEST_M: f32 = 1.2;
 /// A spot seen this lately is not looked at again, ms: a ray saved, nothing learnt.
 const LOOK_AGAIN_MS: u32 = 1_000;
 

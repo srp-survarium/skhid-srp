@@ -1563,7 +1563,7 @@ impl Ctx<'_> {
         if self.set_aside(kind, target) {
             return "set aside".to_string();
         }
-        if self.bot.dry && kind.seeks_fight() {
+        if self.too_dry_for(kind) {
             return "dry".to_string();
         }
         let play = self.play(kind);
@@ -1595,7 +1595,7 @@ impl Ctx<'_> {
     /// (`Health`, `SinceLast` cooldown, `BehindLate`, `Personality`, `Aggression`, etc.) before running
     /// expensive fine-spot or raycast scans. Pure and bit-exact with [`Self::candidate_with_rank`].
     fn bot_can_offer(&self, kind: PlayKind) -> bool {
-        if self.bot.dry && kind.seeks_fight() {
+        if self.too_dry_for(kind) {
             return false;
         }
         let play = self.play(kind);
@@ -1740,7 +1740,7 @@ impl Ctx<'_> {
             Offer::Offered
         } else if self.set_aside(kind, target) {
             Offer::SetAside
-        } else if self.bot.dry && kind.seeks_fight() {
+        } else if self.too_dry_for(kind) {
             Offer::Dry
         } else {
             Offer::LowHealth
@@ -1790,6 +1790,11 @@ impl Ctx<'_> {
                 .any(|l| l.at.distance_xz(at) <= 15.0 && l.is_flushed(self.now))
     }
 
+    /// Whether `kind` seeks a fight the bot has nothing left to fire in ([`BotFacts::dry`]). One that wins by its strike needs no round.
+    fn too_dry_for(&self, kind: PlayKind) -> bool {
+        self.bot.dry && kind.seeks_fight() && !self.view.objective().wins_by_strike(self.me)
+    }
+
     /// Whether `kind` on `target` is set aside for this bot now: by its own failures (`BotFacts::set_aside`), and with
     /// [take.team_memory] a battery its team set aside (`collect::TeamTakes`).
     fn set_aside(&self, kind: PlayKind, target: TargetRef) -> bool {
@@ -1820,7 +1825,7 @@ impl Ctx<'_> {
         given: &[(Input, f32)],
         rank_override: Option<Rank>,
     ) -> Option<Candidate> {
-        if self.set_aside(kind, target) || (self.bot.dry && kind.seeks_fight()) {
+        if self.set_aside(kind, target) || self.too_dry_for(kind) {
             return None;
         }
         if self.lone_into_cued(kind, target) {
@@ -1984,6 +1989,14 @@ impl Running {
             Self::Raid(raid::State::Via { route: Some(route), priced, .. }) => Some((*route, *priced)),
             Self::Capture(capture::State::ByRoute { via, .. }) => Some(via.claim()),
             _ => None,
+        }
+    }
+
+    /// What the step set aside for the play itself, each until when ([`BotFacts::set_aside`]), handed over once.
+    pub(super) fn take_set_aside(&mut self) -> Vec<(PlayKind, TargetRef, u32)> {
+        match self {
+            Self::Strike(state) => state.take_set_aside(),
+            _ => Vec::new(),
         }
     }
 

@@ -70,6 +70,7 @@ pub(super) use route_search::NoGate;
 use route_search::ROUTE_ALL_MATCH_MIN_SHARE;
 #[cfg(test)]
 use route_search::ROUTE_ALL_MATCH_PASS;
+pub(super) use route_search::REGION_WALK_FACTOR;
 #[cfg(test)]
 pub(super) use route_search::ROUTE_ALL_MATCH_SLICE;
 use route_search::SoftNoWays;

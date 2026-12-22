@@ -26,7 +26,7 @@
 
 use mapdata::Vec3;
 
-use super::{Ctx, Go, Intent, Look, PlayKind};
+use super::{Ctx, Go, Intent, Look, PlayKind, roam};
 use crate::v026g::bots::view::Place;
 use crate::v026g::bots::path;
 use crate::v026g::bots::rng::Rng;
@@ -785,6 +785,33 @@ pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32
         && matches!(intent.go, Go::To { at, within_m }
         if me.feet.distance_xz(at) > within_m
             && no_way_near(no_way_to, at, now))
+}
+
+/// Where the bot last got `headway_m` further on its way to a goal, and when. Roam's numbers, for whichever play asks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Headway {
+    at: Vec3,
+    time: u32,
+}
+
+impl Headway {
+    pub(super) fn new(cx: &Ctx) -> Self {
+        Self {
+            at: cx.me.feet,
+            time: cx.now,
+        }
+    }
+
+    /// Whether the bot has got nowhere for `headway_s` (it stood or went
+    /// round within `headway_m`).
+    pub(super) fn none(&mut self, cx: &Ctx) -> bool {
+        let num = |number| cx.num(number);
+        if cx.me.feet.distance_xz(self.at) > num(roam::n::HEADWAY_M) {
+            *self = Self::new(cx);
+            return false;
+        }
+        cx.now > self.time + (num(roam::n::HEADWAY_S) * 1000.0) as u32
+    }
 }
 
 /// The degrees round `centre` between the ground directions to `a` and to `b` (0-180).

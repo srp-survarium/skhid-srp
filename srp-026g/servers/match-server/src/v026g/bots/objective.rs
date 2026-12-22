@@ -13,6 +13,7 @@
 //!   [`ObjectiveMap::keeps_way`], [`ObjectiveMap::shaky_slot`], [`ObjectiveMap::busy_with_objective`],
 //!   [`ObjectiveMap::escorted`]
 //!   (each the battery carrier today; its hands are its own business and stay `carrying`),
+//!   [`ObjectiveMap::wins_by_strike`] (of any body the bot sees: Arms Race's last rung),
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
 //!   knowledge holds, seen or told, never the tracker's truth).
 //! - **When** and how hard: [`ObjectiveMap::clock`], [`ObjectiveMap::score_gap`],

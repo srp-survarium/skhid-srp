@@ -61,6 +61,7 @@ use super::{
     Candidate, Ctx, Family, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations,
 };
+use super::goals::Headway;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
 
@@ -229,33 +230,6 @@ pub(crate) enum State {
     Looking {
         until: u32,
     },
-}
-
-/// Where the bot last got `headway_m` further on its way, and when.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Headway {
-    at: Vec3,
-    time: u32,
-}
-
-impl Headway {
-    pub(super) fn new(cx: &Ctx) -> Self {
-        Self {
-            at: cx.me.feet,
-            time: cx.now,
-        }
-    }
-
-    /// Whether the bot has got nowhere for `headway_s` (it stood or went
-    /// round within `headway_m`).
-    pub(super) fn none(&mut self, cx: &Ctx) -> bool {
-        let num = |number| cx.num(number);
-        if cx.me.feet.distance_xz(self.at) > num(n::HEADWAY_M) {
-            *self = Self::new(cx);
-            return false;
-        }
-        cx.now > self.time + (num(n::HEADWAY_S) * 1000.0) as u32
-    }
 }
 
 impl Ctx<'_> {
