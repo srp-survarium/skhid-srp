@@ -474,8 +474,9 @@ fn share(
         state
             .knowledge
             .call_out(bot.place, percept, tuning.sense.callout_ms);
-        // An enemy seen carrying a battery (it is in his hands).
+        // An enemy seen carrying one of the mode's batteries (it is in his hands).
         if percept.source == Source::Seen
+            && view.objective().has_items()
             && let Some(battery) = view.place(percept.who).and_then(|p| p.carrying)
         {
             state
