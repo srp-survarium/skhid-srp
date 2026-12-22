@@ -122,11 +122,11 @@ impl CommanderPass<'_> {
 }
 
 impl Bots {
-    /// [PL2] The match-end line `the bots' plays: ...`: how each side's commander gave, replaced and kept its bots' plays
-    /// (`team::PlayCounts`).
+    /// [PL2] The match-end line `the bots' plays: ...`: how the commanders gave, replaced and kept their bots' plays, summed by
+    /// crew (`team::PlayCounts`).
     pub(crate) fn play_report(&self) -> String {
-        let line = |state: &super::side_states::SideState| format!("{}: {}", state.side, state.features.threat.play_counts);
-        self.sides.iter().map(line).collect::<Vec<_>>().join("; ")
+        let counts = self.sides.iter().map(|state| (state.side, state.features.threat.play_counts));
+        self.sides.crew_lines(&self.sides.by_crew(counts, |sum: &mut team::PlayCounts, one| *sum += one), team::PlayCounts::to_string)
     }
 
     /// A side's commander tick: signals, modifiers, skill, and a play for

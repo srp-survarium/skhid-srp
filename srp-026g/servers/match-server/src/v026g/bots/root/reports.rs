@@ -1,6 +1,8 @@
 //! What the bots did over the match, for its log: the report lines and the counts behind them. The counters' lines are
 //! [`Bots::drift_report`]'s (`counters.rs`).
 
+use survarium::v026g::maps::Sides;
+
 #[cfg(test)]
 use super::super::{trap_react, traps};
 use super::super::side::Crew;
@@ -43,14 +45,19 @@ impl Bots {
         self.by_crew(|sum: &mut stock::PantryCounts, bot| *sum += bot.features.stock.pantry.counts())
     }
 
-    pub(crate) fn breach_report(&self) -> String {
+    /// [A391] The match-end line `the bots' Breaches: ...`, a part a team; none where every player is alone, since a Breach takes
+    /// mates.
+    pub(crate) fn breach_report(&self) -> Option<String> {
+        if self.sides.shape() == Sides::Own {
+            return None;
+        }
         let line = |c: &threat::BreachCounts| {
             format!(
                 "spawn-exit spots due {}, opened {}, went {}, throws asked {}; battery lines due {}, refused {}, took over a Flank {}, seen empty {}",
                 c.spawn_exit_due, c.opened, c.went, c.throws_asked, c.battery_due, c.battery_refused, c.battery_takeovers, c.battery_cleared
             )
         };
-        self.sides.iter().map(|state| format!("{}: {}", state.side, line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; ")
+        Some(self.sides.iter().map(|state| format!("{}: {}", state.side, line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; "))
     }
 
     /// [own base] The match-end smoke line: by crew, the smoke keys seen, the clouds placed and those dropped (the
@@ -224,6 +231,20 @@ mod tests {
     use super::super::super::tuning::Tuning;
     use super::super::super::view::WorldFacts;
     use super::*;
+
+    /// The commanders' line has a part a team, or one of all the bots where every player is alone; a Breach's line is a team's alone.
+    #[test]
+    fn a_lone_match_has_one_part_of_plays_and_no_breaches() {
+        let bots = |mode, sides: &[Side]| Bots::new(1, mode, 0, sides, &[true; 4], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+        let teams = bots(RuleMode::TeamDeathmatch, &[Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND]);
+        let plays = teams.play_report();
+        assert!(plays.starts_with("team 0: taken 0, ") && plays.contains("; team 1: taken 0, "), "{plays}");
+        assert!(teams.breach_report().is_some_and(|line| line.starts_with("team 0: ") && line.contains("; team 1: ")));
+        let alone = bots(RuleMode::FreeForAll, &(0..4).map(Side::Lone).collect::<Vec<_>>());
+        let plays = alone.play_report();
+        assert!(plays.starts_with("crew 0: taken 0, ") && plays.matches("taken ").count() == 1, "{plays}");
+        assert_eq!(alone.breach_report(), None);
+    }
 
     /// A line a human of a match of single players, his place by the mode's own count (a tie shares it); none of two teams.
     #[test]
