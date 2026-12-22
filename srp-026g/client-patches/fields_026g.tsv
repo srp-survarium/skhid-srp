@@ -1381,6 +1381,10 @@ vostok::c_line_frame	value	0x8	u32	its second: the value the line ends with (in 
 vostok::log_message_frame	file	0x10	ptr<u8>	logging.message's source file (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	format	0x24	ptr<u8>	logging.message's format (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	first	0x28	ptr<u8>	the format's first argument, a C string only for a format whose first conversion is %s ("cook of %s failed": the query's log_string)
+vostok::log_message_frame	level	0x20	u32	the line's level (2 error, 3 warning, 4 info: has_passed_filters' verbosities, 0x111910): log_message's own argument, which it reads after the site
+vostok::logging::image	match_closed_format	0xA089C4	u32	"network_client::close_current_match [%s]" (game, error): close_current_match (0x27A790, at 0x27A918) for a reason of 1, 5 or 2, its argument the reason's name
+vostok::logging::image	closed_by_initiator	0xA075D8	u32	"disconnected_by_initiator": the name close_current_match gives reason 2, the player's own leave from the menu (0x27A89D; match.md section 25)
+vostok::logging::image	disconnect_started_format	0xA2D5EC	u32	"--initiating_disconnection" (network_core, error): udp_match_connection::disconnect (0x3FE000, at 0x3FE0A0), the match link closed by the game (its one caller match_client_impl::disconnect, 0x386224), at every match's end
 vostok::logging::image	client_status_format	0x9FFBD0	u32	"Unknown Client status received. type = %d" (game, error): lobby_menu::on_client_status_received's default (0x21D8D9), every 98 and 9B and their like (lobby.md, the client's own flaw)
 vostok::logging::image	display_mode_format	0xA25794	u32	"  %dx%d" (render, info): each display mode of each monitor at the renderer's start (0x3BA6CD), some twenty a start
 vostok::logging::image	atmosphere_format	0x9F4998	u32	"atmosphere recalculated ( scene_changed:%s, parameters_changed:%s, window_resized:%s )" (render_pc_dx11, info) (0x1A43D3): at every scene and weather change

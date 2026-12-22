@@ -32,8 +32,18 @@ pub enum Line<'a> {
     /// ranges and its search), at every layout of a text with a letter its font has not: `glyph` that
     /// first line, which names the font, the letter and the text field.
     MissingGlyph { glyph: &'a [u8] },
+    /// "network_client::close_current_match [disconnected_by_initiator]" (an error): the player
+    /// left the match from the menu (close_current_match's reason 2).
+    MatchLeft,
+    /// "--initiating_disconnection" (an error): the game closes its match link, at every match's
+    /// end (udp_match_connection::disconnect).
+    DisconnectStarted,
     Other,
 }
+
+/// The level of a line that tells of the game's ordinary work (has_passed_filters' verbosities:
+/// 2 error, 3 warning, 4 info).
+const INFO: u32 = 4;
 
 /// The longest query description read: a name of up to 260 and its numbers.
 const QUERY: usize = 0x200;
@@ -69,7 +79,23 @@ pub fn line<'c>(ctx: &'c Context<'_>) -> Line<'c> {
                 Some(query) => Line::CookFailed { query: query.to_bytes() },
                 None => Line::Other,
             },
+            raw::image::MATCH_CLOSED_FORMAT if frame.first() as usize as u32 == raw::image::CLOSED_BY_INITIATOR => {
+                Line::MatchLeft
+            }
+            raw::image::DISCONNECT_STARTED_FORMAT => Line::DisconnectStarted,
             _ => Line::Other,
+        }
+    }
+}
+
+/// The line log_message is about to write is written as information ("<info>"), whatever level
+/// its caller gave it.
+pub fn as_information(ctx: &mut Context<'_>) {
+    // SAFETY: the site's ESP, log_message's cdecl arguments while it runs: the level is its own
+    // argument, a dword it reads after the site (its callers free the arguments by size alone).
+    unsafe {
+        if let Some(frame) = raw::site::logging_message::frame(ctx) {
+            frame.level().write(INFO);
         }
     }
 }

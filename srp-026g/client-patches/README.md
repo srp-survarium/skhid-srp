@@ -7570,6 +7570,17 @@ the letter and the field) is written the first time, then not while it is among 
 (their CRC-32s). The fonts themselves have every letter our texts and names need
 (`../flash/*/glyphs.tsv`, `tools/actionscript/README.md` "Fonts"). Not run in a game.
 
+Two errors that are the game's ordinary work are written as information (2026-12-22, the owner: "why
+there is still red in console"; the console draws an error red). The same hook writes 4 (info) over
+the line's level, log_message's own argument (the site's ESP+20h), for:
+"network_client::close_current_match [disconnected_by_initiator]" (close_current_match 0x27A790, reason
+2: the player left the match from the menu; the line is the same for a lost connection and an expired
+message, known apart by its argument, the reason's name, 0xA075D8 for this one: those two stay errors)
+and "--initiating_disconnection" (udp_match_connection::disconnect 0x3FE000, called only by
+match_client_impl::disconnect 0x386224: the game closes its match link with the FA handshake, at every
+match's end, left or played out: 111 lines in the owner's 100 live games of 2026-12-12..20). Both lines
+are still written, with their text. Not run in a game.
+
 ## Armour penetration does not fall with distance (patch 173, unreleased)
 
 A bullet's damage falls with distance by its weapon's and round's own falloff (min_damage_amount x
