@@ -831,6 +831,25 @@ N is the G-buffer normal (section 3.5) turned to world space with `m_V2W`. SSAO 
 probe specular inside this shader. PROVEN (bytecode; the specular mip expression read as
 `sqrt(sat(dot)) * params.y * (num_mips-1)`, rounded).
 
+The cube is sampled along R itself: a mirror at infinity, with no parallax for the probe's box
+(0.69d's box probes, and patch 203's tier light program, read it where R leaves the box). What a
+flat gloss shows then depends only on the angle between the view and the surface. On a floor that
+angle is the view's depression, atan(eye height / distance): a texel row of the cube falls on the
+floor at a fixed distance in front of the eye, on a circle round it, and an edge in the cube is a
+line across the floor that walks with the eye. Vector's broken glass on the hall floor
+(`tiled/window/glass`: Fresnel 0.2 to 0.7, specular 0.8 to 1, the shards' faces flat in its normal
+map) is lit by `indoor(15)` (a box, no smart attenuation, the only probe whose volume holds it). Its
+cube toward the partition holds the windows from 14 to 30 degrees above the horizon and the dark wall
+below 12, so from a standing eye (1.38 m) the glass reflected the windows nearer than about 6 m and
+the wall past it: the cube's light along the owner's line of sight (yaw 287 and 308 degrees, at
+the program's mip) 0.094 to 0.118 at 2.5 to 3 m, 0.044 to 0.048 from 7 to 8 m on. The floor around
+it is rough (a blurred mip, a low Fresnel) and keeps its shade, so past the line the glass sank into
+it (the owner, 2026-12-22: an "8 m radius" where the shade changes; a line at n m in front of the
+eye, the glass darker beyond it, moving with the eye). Pack `probe-parallax` reads the box programs'
+reflection where R leaves the box, seen from the probe's centre: the same walk then gives 0.040 to
+0.055 at every distance (here the ray leaves through the wall behind the partition). PROVEN (the
+program; the cube's texels read from the db along the reflected rays); in a game: not seen.
+
 **(a) What sphere probes need.** The code path is complete for geometry 0: sphere mask and volume,
 sphere shaders, a sphere collision object of the full radius for culling (0x1C3A36..0x1C3AF7).
 But the drawn sphere has radius `radius - probe_side_width` (side width defaults to 0.5), while
