@@ -24,11 +24,15 @@ package
    // - every language: the two size names have their number and fit the size menu's field;
    // - the rooms window: a room's state without `Z` draws as before ("8 v 8" on an open room's info
    //   line, a private room's two teams); with `Z;10` the new movie says "10 players" and draws one
-   //   list of 10 places, an old one draws as without it.
+   //   list of 10 places, an old one draws as without it;
+   // - the rooms list: a room whose row ends with its match's players in all counts them
+   //   ("3 (+7) / 10"), any other two sides of its size; an old movie counts two sides for both.
    // Prints "SIZES ..." lines (trace) and ends with "SIZES RESULT pass" or "SIZES RESULT fail: ...".
    public class RoomSizesHarness extends Sprite
    {
       private static const STATUS:int = 2050000000;
+
+      private static const ROOMS_LIST:int = 2060000000;
 
       private static const ROOM_STATE:int = 2060000001;
 
@@ -299,13 +303,34 @@ package
          var head:String = ["S1","R",key,3,pin ? 0 : 15,8,30,0,0,1,1,1,key,pin ? 1 : 0,0,1,0].join(";") + (mixed ? ";0;4" : "");
          var names:Array = [head,"C;0;300;0;0;8","P;0;3;1;1;0;0;0;Alice"];
          names = names.concat(extra);
-         var rows:Array = [];
-         for(var r:int = 0; r < names.length; r++)
-            rows.push({"place":ROOM_STATE + r,"nickname":names[r]});
-         Win.take(rows);
+         answer(Win,ROOM_STATE,names);
          var texts:Array = [];
          collect(win,texts);
          return texts.join(" | ");
+      }
+
+      private static function answer(Win:*, start:int, names:Array) : void
+      {
+         var rows:Array = [];
+         for(var r:int = 0; r < names.length; r++)
+            rows.push({"place":start + r,"nickname":names[r]});
+         Win.take(rows);
+      }
+
+      private function checkList(win:*, Win:*) : void
+      {
+         answer(Win,ROOM_STATE,["S1;N;0;0;0"]);
+         answer(Win,ROOMS_LIST,["S1;L;2;0","1001;3;15;8;3;2;65;300;0;Alone;7;10;10","1002;3;15;8;3;2;65;61;0;Teams;7;10"]);
+         var out:Array = [];
+         collect(win,out);
+         var texts:String = out.join(" | ");
+         trace("SIZES the rooms list: " + texts);
+         expect("the list has both rooms",texts.indexOf("Alone") >= 0 && texts.indexOf("Teams") >= 0);
+         expect("the list counts a match of two teams by its sides",texts.indexOf("3 (+7) / 16") >= 0);
+         // A movie before the row's last field: made before reason 9 of a join, which came with it.
+         var before:Boolean = domain.getDefinition("survarium.rooms.RoomsText").joinWhyText(9) == "";
+         expect("the list counts a match where each plays alone " + (before ? "by its sides, as every match before" : "in all"),
+            (texts.indexOf("3 (+7) / 10") >= 0) == !before);
       }
 
       private function collect(box:DisplayObjectContainer, out:Array) : void
@@ -391,6 +416,7 @@ package
                expect(what + ", Z;10: no / 16 left in the window",own.indexOf("/ 16") < 0);
             }
          }
+         checkList(win,Win);
       }
 
       // The Rooms tab's label for a room's state, the window hidden (its count shows then; the window

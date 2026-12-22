@@ -7,7 +7,8 @@
 # fields; a free-for-all's mode with Free for All's sizes ("8 players", "10 players"), its default
 # first, its hint, each kind of sides keeping its own choice, none with the header of before; in
 # every language the size names with their number inside the size menu; the rooms window without a
-# `Z` row as before, with `Z;10` "10 players" and one list of 10 places. An old movie given (the base
+# `Z` row as before, with `Z;10` "10 players" and one list of 10 places; the rooms list's count of such a
+# room's match. An old movie given (the base
 # commit's, tools/checks/movie.sh of its tree) runs the same harness: its team menus the same with
 # both headers, its rooms window the same with `Z` as without.
 # Exits 0 when every run says pass; prints their lines. A work dir given is kept.
