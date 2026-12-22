@@ -435,6 +435,60 @@ Stencil: geometry pixels have a non-zero stencil (composition, apply_ambient_lig
 test != 0 / a mask); bit 40h is the scratch bit the light-volume masks invert. LIKELY (states
 read, the G-buffer's stencil write value not read). Depth-buffer format: not read.
 
+### 3.6 The grass's outline (`gbuffer_pass.ps`, vertex type 11; #4474)
+
+The owner, 2026-12-21, in a test build with SMAA: "all grass is not straight close up and at a
+distance when it moves it shimmers" (map 100, `level_07/evening_3`, the grass west of the warehouse).
+
+**What a blade is.** Grass is cards: `models/flora2/grass_green*.model`'s render meshes are 238 to
+656 bytes, and every outline on the screen is the texture's alpha, never a mesh edge. The material
+(`flora_2/grass_base`): `alpha_ref` 0.15, `two_sided`, the diffuse `textures/flora_2/grass_base.dds`
+(2048 x 2048 DXT5, an atlas of tufts and branches). Its alpha is all but binary: 2.6 % of its texels
+are between 0.02 and 0.98. The program (48 of the 60 installed for the vertex type test the alpha):
+`sample a, tc, t_base, s_anisotropic; add a, a, -alpha_ref; lt; discard`. PROVEN (the material's
+config, the blobs).
+
+**Up close** a texel covers several pixels (three at a metre, six to ten at half a metre), and the
+outline is the bilinear filter's 0.15 level of a staircase of texels: a scallop a texel long on every
+slanted edge. Simulated from the texture, the outline is 0.26 to 0.32 texel off a smooth line on
+average and 0.56 to 0.75 at the 95th percentile (3 and 4 pixels a texel); the level 0.5 would halve
+that, but thin every blade by 0.35 texel a side. No anti-aliasing takes it out: it is the shape, not
+its sampling.
+
+**The pack `grass-edges`** (`srp-026g/shaders/grass_edges_pack.py`) puts four more reads before the
+test in those 48 programs. Texels a pixel, f, is the longer of the two screen derivatives of the uv
+times the texture's size (`resinfo`); m = saturate(2 (1 - f)) is 0 from one texel a pixel on and 1
+from half a texel a pixel. While m > 0 the alpha is read at the largest level at the uv +- 0.5 m
+texel on both diagonals, and the test takes their mean less 0.5 e |e| m, e = 0.5 - alpha_ref: the four
+reads are the staircase through a filter three texels wide, whose level lines are straight, and
+alpha_ref + 0.5 e |e| (0.211 for 0.15) is the level a straight edge of a binary texture has there
+where one read has alpha_ref, so a blade keeps its width. From the texture: 0.10 to 0.12 texel off a
+smooth line on average, 0.25 to 0.33 at the 95th percentile; the area drawn 1 % more; 0.6 % of what
+was drawn no longer is, nowhere more than half a texel inside the old outline (the lump at a tip),
+and nothing more than 0.7 texel outside it. Grass that is not magnified (m = 0) takes the old read and
+the old test: nothing changes at a distance (the patch's count of 10.3 with the pack alone: 1.24 %,
+1.28 % without, the wind's difference) or in the shadow pass (its own programs). Every other
+instruction and the reflection of each program stay: the programs are the installed ones with
+instructions added (`weapon-decal-uv/shaders.py`), not a build from source, which this family has
+none of in the repository.
+
+In the game (headless, 2560 x 1440, SMAA, the test build; the same blades half a metre away, 9
+pictures each): a blade's two outlines were 0.59 and 0.78 pixel off a quadratic fitted over each 41
+rows at the median, and are 0.42 and 0.59; its width 45.7 and 45.6 pixels. The pictures say more than
+the number: `private/renders/shader-review/grass/`. Not measured: the GPU's time (four reads of one
+texture more for each magnified grass pixel, a `resinfo` and two derivatives for every one).
+
+**What the pack does not change.** Without a temporal filter a patch at 5 to 20 m changes by more
+than 24 of 255 in 3 to 7 % of its pixels from one picture to the next 0.3 s later (wind alone; the
+released exe and the test build, anti-aliasing off and SMAA alike): a blade there is thinner than a
+pixel and the test is yes or no. The temporal anti-aliasing brings it to 0.25 %. With it, close blades
+moving in the wind have speckled outlines and leave dotted trails instead (the released exe too; the
+black among the speckles was the sharpen's, 10.3). LIKELY the cause: grass writes no motion
+(`accumulate_motion_vectors`' two lists hold the skinned and the moved models, 10.1; the resources
+do hold three `motion_vectors_accumulation.ps` programs for the vertex type, and no draw of them
+was looked for), so the filter takes a blade's edge for a still one of the world. Open. The shadow a
+blade casts keeps the old outline too (the shadow pass's own programs).
+
 ## 4. Lights
 
 ### 4.1 The sun
@@ -3039,6 +3093,46 @@ first-person surface writes the same vector (none, with the flag), so each is wr
 their order does not matter. What is seen through a lens is not flagged (the forward stages draw
 the glass): the picture in a scope is blurred as the world is; the housing is not, and the
 reticle stayed sharp in every capture.
+
+### 10.3 The last pass's sharpen (`aberration.ps`; #4474)
+
+`colour = sqrt(z (colour^2 - soft) + soft)`: the frame against `t_frame_color_downsampled`, both
+squared, z the environment's `sharpen_amount` (`aberration_parameters.z`: 0.9 to 1.5 over the 269
+projects, 1.4 on `level_07`'s evenings, 1.3 on its days, 1.25 in its rain; 23 projects turn it off).
+A pixel under sqrt((z - 1) / z) of its surroundings (0.53 of them at 1.4) is below zero under the
+root: a NaN, which the grain's `saturate` and the target draw as 0, channel by channel. PROVEN
+(bytecode). In a patch of grass that is every gap between lit blades, and the ground beside a close
+one: single black, blue or red pixels (the blue of a yellow patch is the last channel to go), which
+come and go as the blades move.
+
+Counted as pixels with a channel at exactly 0 where that channel's 5 x 5 median is 16 of 255 or
+more (headless, 2560 x 1440, `level_07/evening_3` outside the warehouse's west door: a patch at 5
+to 20 m, and one at 13 m seen through the door; share of the patch's pixels):
+
+| | patch | through the door |
+|---|---:|---:|
+| released exe, anti-aliasing off | 0.94 % | 2.65 % |
+| released exe, temporal | 0.11 % | 0.30 % |
+| test build, its six new effects on, anti-aliasing off | 1.76 % | 3.64 % |
+| the same, SMAA | 1.28 % | 2.66 % |
+| the same, temporal | 0.15 % | 0.45 % |
+| test build, the six effects off, SMAA | 0.72 % | 1.89 % |
+| with the floor below (released exe temporal; test build SMAA and temporal) | 0 | 0 |
+| test build, SMAA, the pass without its sharpen | 0 | 0 |
+
+`level_07/day_3` (1.3, a bright patch): 0.03 % and 0.08 % with SMAA, 0 with the floor. The same
+by eye, as dark pixels standing alone (luma under 0.05 where the 5 x 5 median is over 0.10), test
+build with SMAA: 1.18 % of the patch, 0.21 % with the floor, 0.08 % with no sharpen at all (the
+gaps that are that dark on their own); over 12 pictures of a still view 5.1 % of the patch's pixels
+were one at some time, 0.9 % with the floor.
+
+**The floor** (pack `overdose-view` from version 2, the four permutations with the sharpen): the
+sharpen takes a pixel no further below itself than it can take one above, `max(sharp, colour^2 / z)`
+for z over 1 (the most it adds is `colour^2 z`; z up to 1 softens and never went negative). A pixel
+over 0.76 of its surroundings at 1.4 is sharpened as before; a darker one keeps 0.85 of itself, where
+it went darker still and, under 0.53, to black. The picture's detail stays (steps of 0.08 of the range between neighbours in the
+patch: 89,700 before, 83,900 with the floor, 51,400 without the sharpen). Every thin dark line next
+to something bright is drawn less black than before, everywhere, not in grass alone.
 
 ## 11. The captured frame
 
