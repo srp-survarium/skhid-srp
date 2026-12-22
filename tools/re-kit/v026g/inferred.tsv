@@ -4223,3 +4223,4 @@ va	status	ref_021d	name
 0x001c9c00	inferred-high		vostok::render::light::update_for_view [descriptive]
 0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
 0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]
+0x003cf410	inferred-high		vostok::render::shader_macros::fill_global_macros [descriptive]

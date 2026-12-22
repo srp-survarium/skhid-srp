@@ -1,0 +1,47 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 01.01.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		GLOBAL_USE_VEGETATION_TRAMPLE,
+		CONFIG_USE_SUBUV,
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_USE_BOUND_NORMALS,
+		CONFIG_USE_UP_DIRECTIONAL_NORMALS,
+		CONFIG_LOD_INDEX,
+		CONFIG_WIND_MOTION,
+*/
+
+#include "common.h"
+#include "material.h"
+
+#include "vertex_input.h"
+
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+float4	sky_color;
+float4	fog_power_and_range;
+float4	inscatter_parameters;
+
+float4 	main			(in vertex_output_struct input): SV_TARGET
+{
+	material_parameters parameters	= get_material_parameters(input);
+
+	float	fog			=
+		min(
+			pow( 1.f - saturate(( 1.f - parameters.tc.y)/fog_power_and_range.y), fog_power_and_range.x),
+			1.f
+		);
+
+	float4	sky			=
+		t_base.SampleLevel( s_linear, parameters.tc, 2.f) +
+		t_base.SampleLevel( s_linear, parameters.tc, 1.f) +
+		t_base.SampleLevel( s_linear, parameters.tc, 0.f);
+
+	float	alpha		= lerp( sky.w/3.f, 0.f, fog);
+	float3	color		= sky.xyz*sky_color.xyz;
+
+	return	float4( lerp( color/3.f, 1.f, 1.f - alpha), alpha);
+}

@@ -1,0 +1,29 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+
+Texture2D t_distortion;
+Texture2D t_distortion_mask;
+
+struct	v2p_distortion
+{
+	float4 	HPos	: SV_POSITION;	// Clip-space position 	(for rasterization)
+	float2 	Tex0	: TEXCOORD0;
+};
+
+float4 main( v2p_distortion vin) : SV_TARGET
+{
+	float2 screen_uv				= vin.Tex0;
+	float4 packed_distortion 		= t_distortion.Sample(s_material1, screen_uv);
+
+	float2 tc_offset 				= unpack_distortion(packed_distortion);
+
+	// The offset scaled by the mask at the distorted point.
+	tc_offset						*= t_distortion_mask.Sample(s_material1, tc_offset + screen_uv).x;
+
+	return t_base.Sample(s_accumulator, tc_offset + screen_uv);
+}

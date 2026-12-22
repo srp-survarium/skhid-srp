@@ -8884,3 +8884,5 @@ va	name	location	role	basis
 0x00242850	survarium::game_camera::on_activate [descriptive]	entry ESP+4	director, transform at +4 (0x24285A, 0x242865)	observed
 0x00243570	survarium::camera_director::set_input_active [descriptive]	ECX	director, current camera at +84h	observed
 0x00243570	survarium::camera_director::set_input_active [descriptive]	entry ESP+4	input active flag forwarded to camera slot +0Ch by tail jump 0x243584	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	EAX	the render options ([2260498h] at fill_shader_macro_list 0x3C9B46): its +0 the first option command, a list by +4	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	ECX	the macro vector (fill_shader_macro_list's ESI)	observed

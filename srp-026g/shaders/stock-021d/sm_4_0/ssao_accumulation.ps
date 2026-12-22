@@ -1,0 +1,93 @@
+// 0.21d's ssao_accumulation.ps, written from its blob: 0.10b's SSAO_METHOD 1 (the gauss-bell depth
+// compare with its extrapolation, eight pairs a ring, four rings) over t_frame_depth_downsampled, the
+// steps scaled by the radius and the depth (20 (1 + 0.02 depth)/depth), no clamp of the result before
+// the power (2.4 times the access, to 1.5 ao_parameters.x)
+#include "common.h"
+#include "gbuffer.h"
+
+float4 ao_parameters;
+static const float ao_saturation   = ao_parameters.x;
+static const float ao_radius_scale = ao_parameters.y;
+
+Texture2D t_random_rotates;
+Texture2D t_frame_depth_downsampled;
+
+float readDepth( float2 coord )
+{
+	return t_frame_depth_downsampled.SampleLevel( s_accumulator, coord, 0 ).x;
+}
+
+float compareDepths( in float depth1, in float depth2, inout int far )
+{
+	float diff = ( depth1 - depth2 )/( depth2*0.75f );
+	float gdisplace = 0.05f;
+	float garea = 100.0f;
+
+	if ( diff < gdisplace )
+	{
+		garea = 0.1f;
+	}
+	else
+	{
+		far = 1;
+	}
+	float gauss = pow( 2.7182f, -2*( diff - gdisplace )*( diff - gdisplace )/( garea*garea ) );
+
+	return lerp( gauss, 0.4f, saturate( ( depth1 - depth2 )/( depth2*1.2f ) ) );
+}
+
+float calAO( float2 uv, float depth, float dw, float dh )
+{
+	float temp = 0;
+	float temp2 = 0;
+	float scale = depth*0.02f + 1.0f;
+	float coordw = uv.x + 20.0f*( dw/depth*ao_radius_scale*scale );
+	float coordh = uv.y + 20.0f*( dh/depth*ao_radius_scale*scale );
+	float coordw2 = uv.x - 20.0f*( dw/depth*ao_radius_scale*scale );
+	float coordh2 = uv.y - 20.0f*( dh/depth*ao_radius_scale*scale );
+
+	float2 coord = float2( coordw, coordh );
+	float2 coord2 = float2( coordw2, coordh2 );
+	int far = 0;
+	temp = compareDepths( depth, readDepth( coord ), far );
+
+	if ( far > 0 )
+	{
+		temp2 = compareDepths( readDepth( coord2 ), depth, far );
+		temp += ( 1.0f - temp )*temp2;
+	}
+	return temp;
+}
+
+float4 main( v2p_post_process input ) : SV_TARGET
+{
+	float2 uv = input.uv;
+	float power = ao_saturation*1.5f;
+
+	float pw = 1.0f/( screen_res.x*0.5f );
+	float ph = 1.0f/( screen_res.y*0.5f );
+
+	float3 random = t_random_rotates.Sample( s_linear, screen_res.xy*uv/4.0f ).xyz;
+	random = random - 0.5f;
+	float depth = readDepth( uv );
+	float ao = 0.0f;
+	for ( int i = 0; i < 4; ++i )
+	{
+		ao += calAO( uv, depth,  pw,  ph );
+		ao += calAO( uv, depth,  pw, -ph );
+		ao += calAO( uv, depth, -pw,  ph );
+		ao += calAO( uv, depth, -pw, -ph );
+		ao += calAO( uv, depth,  pw*1.2f, 0 );
+		ao += calAO( uv, depth, -pw*1.2f, 0 );
+		ao += calAO( uv, depth, 0,  ph*1.2f );
+		ao += calAO( uv, depth, 0, -ph*1.2f );
+
+		pw += random.x*0.0007f;
+		ph += random.y*0.0007f;
+		pw *= 1.7f;
+		ph *= 1.7f;
+	}
+
+	float finalAO = 1.0f - ( ao/32.0f );
+	return float4( min( pow( 2.4f*finalAO, power ), 1.0f )*0.4f, depth, 0.0f, 0.0f );
+}

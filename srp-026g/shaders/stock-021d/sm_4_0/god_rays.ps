@@ -1,0 +1,107 @@
+// 0.21d: the sun at -sun_direction_parameter, the falloff 0.10b's exp(-20 d^p); the qualities tested by
+// equality (the preprocessor reads 0.21d's quality -1 as unsigned): -1 is quality 0
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 22.06.2012
+//	Author		: Nikolay Partas
+//	Copyright (C) Vostok Games - 2012
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+*/
+
+#include "common.h"
+
+struct vertex_output_struct
+{
+	half4 hposition: SV_POSITION;
+	half2 uv		: TEXCOORD0;
+};
+
+
+Texture2D t_light_scattering_mask;
+#if GLOBAL_POST_PROCESS_QUALITY == 3
+Texture2D t_sun_rays;
+#endif // #if GLOBAL_POST_PROCESS_QUALITY == 3
+
+float3 sun_direction_parameter;
+
+float4 god_rays_parameters0;
+float4 god_rays_parameters1;
+float4 god_rays_parameters2;
+
+static const float3 god_rays_color_0 			= 	god_rays_parameters0.xyz;
+static const float3 god_rays_color_1 			= 	god_rays_parameters1.xyz;
+static const float god_rays_color_blend_power 	= 	god_rays_parameters0.w;
+static const float god_rays_intensity 			= 	god_rays_parameters1.w;
+static const float god_rays_attenuation_power	= 	god_rays_parameters2.x;
+
+
+half3 scattered_color(half2 screen_uv)
+{
+	half scattering_power			= 1.0h;
+
+#if GLOBAL_POST_PROCESS_QUALITY == 3
+	static const int num_samples 	= 100;
+#elif GLOBAL_POST_PROCESS_QUALITY == 2
+	static const int num_samples 	= 75;
+#elif GLOBAL_POST_PROCESS_QUALITY == 1
+	static const int num_samples 	= 50;
+#else // #if GLOBAL_POST_PROCESS_QUALITY == 3
+	static const int num_samples 	= 33;
+#endif // #if GLOBAL_POST_PROCESS_QUALITY == 3
+
+	half4 projected_sun_position 	= mul(m_VP, half4(eye_position.xyz - sun_direction_parameter * 500.0h, 1.0h));
+	projected_sun_position.xy 		/= projected_sun_position.w;
+	projected_sun_position.y		*= -1.0h;
+	projected_sun_position.xy		= projected_sun_position.xy * 0.5h + 0.5h;
+
+	half2 projected_sun_position_scaled	=	projected_sun_position.xy;
+
+	half2 screen_uv_scaled			=	screen_uv;
+	half ratio						=	screen_res.x / screen_res.y;
+	projected_sun_position_scaled.x	*=	ratio;
+	screen_uv_scaled.x				*=	ratio;
+
+
+	half2 to_sun_vector_delta		= (screen_uv - projected_sun_position.xy) / num_samples;
+
+	half final_color				= 0.0h;
+
+	half dist						= pow(distance(screen_uv_scaled, projected_sun_position_scaled.xy), god_rays_attenuation_power);
+	dist							= exp(-dist*20);
+
+	half2 current_uv = screen_uv;
+	for (int i = 0; i < num_samples; i++)
+	{
+		current_uv 				-= to_sun_vector_delta;
+		half occluder_color 	= t_light_scattering_mask.Sample(s_base, current_uv).r;
+		final_color				+= occluder_color;
+	}
+
+#if GLOBAL_POST_PROCESS_QUALITY == 3
+	half angle						= asin(normalize(to_sun_vector_delta).x);
+	half sun_rays0					= t_sun_rays.SampleLevel(s_base, half2(angle, 1.0h), 0).r;
+	half sun_rays1					= t_sun_rays.SampleLevel(s_base, half2(angle*0.5h, 1.0h), 0).r;
+	half sun_rays2					= t_sun_rays.SampleLevel(s_base, half2(angle*0.25h, 1.0h), 0).r;
+	half sun_rays					= sun_rays0 + sun_rays1*2.0h + sun_rays2*3.0h;
+	sun_rays						= lerp(1.0h, sun_rays/3.0h, 1.0h/rsqrt(1.0h - dist));
+#endif // #if GLOBAL_POST_PROCESS_QUALITY == 3
+
+	half alpha = max((dist) * scattering_power * final_color / num_samples, 0);
+
+	half3 out_c = lerp(god_rays_color_0, god_rays_color_1, min(pow(alpha, god_rays_color_blend_power), 1.0h));
+
+#if GLOBAL_POST_PROCESS_QUALITY == 3
+	return god_rays_intensity * sun_rays * alpha * out_c;
+#else // #if GLOBAL_POST_PROCESS_QUALITY == 3
+	return god_rays_intensity * alpha * out_c;
+#endif // #if GLOBAL_POST_PROCESS_QUALITY == 3
+}
+
+half4 main(vertex_output_struct input) : SV_TARGET
+{
+	half2 screen_uv					=	input.uv;
+
+	half3 final_color				= scattered_color(screen_uv);
+
+	return half4( final_color, 0.0h);
+}

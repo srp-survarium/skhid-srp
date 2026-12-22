@@ -1,0 +1,159 @@
+// 0.21d: an environment probe: its diffuse cube toward the normal and away from it (by the surface's
+// translucency), its specular cube at a mip of the roughness and the view, toward the diffuse cube's light
+// by the roughness cubed, the probe BRDF's first term (read at the pixel), and how much of the pixel it
+// owns in alpha; the sphere: nothing where another probe owns the pixel inside its inner sphere; the box:
+// 0.26g's fade (its factors clamped at 0) and, with CONFIG_LOD_INDEX, smart attenuation; at lighting quality 3
+// two mips blended
+/*	$DEFINES$:
+		GLOBAL_LIGHTING_QUALITY,
+		CONFIG_LOD_INDEX,
+		CONFIG_ENV_PROBE_GEOMETRY_TYPE,		// 0 sphere, 1 box
+		CONFIG_SHADOWED_LIGHT,
+*/
+
+#include "common_functions.h"
+#include "light_ps_helper.h"
+#include "point_light.h"
+
+TextureCube			t_probe_cubemap;
+TextureCube			t_probe_cubemap_diffuse;
+Texture2D			t_probe_indices;
+Texture2D			t_probe_brdf;
+
+uniform float3		s_eye_ray_corner;
+uniform float4x4	world_to_outer_probe;
+uniform float4x4	world_to_inner_probe;
+uniform float4		color_parameters;
+uniform float3		outer_cube_side_sizes;
+uniform float3		inner_cube_side_sizes;
+uniform float		inner_radius;
+uniform int			num_mips;
+uniform int			probe_index;
+
+struct probe_output
+{
+	float4	diffuse		: SV_Target0;
+	float4	specular	: SV_Target1;
+};
+
+float3 rgbm( float4 c )
+{
+	c			*= c;
+	return		c.rgb/c.a;
+}
+
+#if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 0
+probe_output main( pixel_shader_input input )
+{
+	probe_output		output;
+	float2 tc				= input.position.xy*screen_res.zw;
+
+	float3 position			= mul( m_V2W, float4( get_view_space_position( tc, s_eye_ray_corner ), 1.0f ) );
+	float3 probe_location	= float3( m_W[0][3], m_W[1][3], m_W[2][3] );
+	float distance			= length( probe_location - position );
+	float3 normal			= normalize( mul( ( float3x3 )m_V2W, get_view_space_normal( tc ) ) );
+	float3 view				= normalize( eye_position - position );
+
+	float index				= t_probe_indices.SampleLevel( s_position, tc, 0 ).x*255.0f;
+	bool inside_inner		= distance*1.05f < inner_radius;
+	bool other				= inside_inner && floor( index ) != probe_index;
+
+	float n_dot_v			= dot( view, normal );
+	float3 reflected		= -reflect( view, normal );
+	float4 diffuse_front	= t_probe_cubemap_diffuse.Sample( s_material1, normal );
+	float4 diffuse_back		= t_probe_cubemap_diffuse.Sample( s_material1, -normal );
+	float4 diffuse_reflected	= t_probe_cubemap_diffuse.Sample( s_material1, reflected );
+
+	if ( other )
+	{
+		output.diffuse		= 0.0f;
+		output.specular		= 0.0f;
+		return				output;
+	}
+
+	float4 parameters		= t_parameters.SampleLevel( s_accumulator, tc, 0 );
+
+	float alpha				= 1.0f - smoothstep( inner_radius, light_range*0.98f, distance );
+
+	float mip_roughness		= ( 1.0f - sqrt( 2.0f/( parameters.y + 2.0f ) ) )*5.0f;
+	float mip				= lerp( mip_roughness*mip_roughness, mip_roughness, n_dot_v )*( float )num_mips;
+#if GLOBAL_LIGHTING_QUALITY == 3
+	float next_mip			= mip + 1.0f;
+	float mip_blend			= frac( mip );
+#endif // #if GLOBAL_LIGHTING_QUALITY == 3
+
+	float3 diffuse			= rgbm( diffuse_front )*0.25f + rgbm( diffuse_back )*parameters.z*0.25f;
+
+	float brdf				= saturate( t_probe_brdf.SampleLevel( s_accumulator, tc, 0 ).x );
+#if GLOBAL_LIGHTING_QUALITY == 3
+	float3 specular0		= rgbm( t_probe_cubemap.SampleLevel( s_base, reflected, trunc( mip ) ) )*brdf*0.25f;
+	float3 rough			= rgbm( diffuse_reflected )*brdf*0.25f;
+	float3 specular1		= rgbm( t_probe_cubemap.SampleLevel( s_base, reflected, trunc( next_mip ) ) )*brdf*0.25f;
+	float3 specular			= lerp( specular0, specular1, mip_blend );
+#else // #if GLOBAL_LIGHTING_QUALITY == 3
+	float3 specular			= rgbm( t_probe_cubemap.SampleLevel( s_base, reflected, trunc( mip ) ) )*brdf*0.25f;
+	float3 rough			= rgbm( diffuse_reflected )*brdf*0.25f;
+#endif // #if GLOBAL_LIGHTING_QUALITY == 3
+	specular				= lerp( specular, rough, pow( parameters.y, 3 ) );
+
+	output.diffuse.rgb		= min( diffuse*color_parameters.x, 10.0f )*( 1.0f - parameters.x );
+	output.specular.rgb		= min( specular*color_parameters.y, 4.0f );
+	output.diffuse.a		= max( alpha, 0.0f );
+	output.specular.a		= max( alpha, 0.0f );
+	return					output;
+}
+#else // #if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 0
+probe_output main( pixel_shader_input input )
+{
+	probe_output		output;
+	float2 tc				= input.position.xy*screen_res.zw;
+
+	float3 normal			= normalize( mul( ( float3x3 )m_V2W, get_view_space_normal( tc ) ) );
+	float4 parameters		= t_parameters.SampleLevel( s_accumulator, tc, 0 );
+	float3 diffuse			= rgbm( t_probe_cubemap_diffuse.Sample( s_material1, normal ) )*0.25f + rgbm( t_probe_cubemap_diffuse.Sample( s_material1, -normal ) )*parameters.z*0.25f;
+	output.diffuse.rgb		= min( diffuse*color_parameters.x, 10.0f )*( 1.0f - parameters.x );
+
+#if CONFIG_LOD_INDEX
+	float3 local_normal		= normalize( mul( ( float3x3 )world_to_outer_probe, normal ) );
+#endif // #if CONFIG_LOD_INDEX
+	float3 position			= mul( m_V2W, float4( get_view_space_position( tc, s_eye_ray_corner ), 1.0f ) );
+	float brdf				= saturate( t_probe_brdf.SampleLevel( s_accumulator, tc, 0 ).x );
+
+	float3 p				= mul( world_to_outer_probe, float4( position, 1.0f ) ).xyz;
+	float3 t				= saturate( ( outer_cube_side_sizes*abs( p ) - inner_cube_side_sizes )*( 1.0f/( outer_cube_side_sizes - inner_cube_side_sizes ) ) );
+	float3 s				= max( 1.0f - smoothstep( 0.0f, 1.0f, t ), 0.0f );
+	float alpha				= s.x*s.y*s.z;
+#if CONFIG_LOD_INDEX
+	float3 inner			= 1.0f - inner_cube_side_sizes;
+	float3 side				= outer_cube_side_sizes*abs( p );
+	float facing			= 1.0f - dot( saturate( -local_normal*( side - inner > 0.0f ) ), 1.0f );
+	float away				= 1.0f - ( facing + dot( saturate( local_normal*( -side - inner > 0.0f ) ), 1.0f ) );
+	float smart				= lerp( away, 1.0f, alpha );
+	alpha					= saturate( lerp( alpha, smart, pow( alpha, 0.75f ) )*smart );
+#endif // #if CONFIG_LOD_INDEX
+	output.diffuse.a		= alpha;
+	output.specular.a		= alpha;
+
+	float3 view				= normalize( eye_position - position );
+	float n_dot_v			= dot( view, normal );
+	float3 reflected		= -reflect( view, normal );
+	float3 rough			= rgbm( t_probe_cubemap_diffuse.Sample( s_material1, reflected ) )*brdf*0.25f;
+
+	float mip_roughness		= ( 1.0f - sqrt( 2.0f/( parameters.y + 2.0f ) ) )*5.0f;
+	float mip				= lerp( mip_roughness*mip_roughness, mip_roughness, n_dot_v )*( float )num_mips;
+#if GLOBAL_LIGHTING_QUALITY == 3
+	float next_mip			= mip + 1.0f;
+	float mip_blend			= frac( mip );
+#endif // #if GLOBAL_LIGHTING_QUALITY == 3
+#if GLOBAL_LIGHTING_QUALITY == 3
+	float3 specular0		= rgbm( t_probe_cubemap.SampleLevel( s_base, reflected, trunc( mip ) ) )*brdf*0.25f;
+	float3 specular1		= rgbm( t_probe_cubemap.SampleLevel( s_base, reflected, trunc( next_mip ) ) )*brdf*0.25f;
+	float3 specular			= lerp( specular0, specular1, mip_blend );
+#else // #if GLOBAL_LIGHTING_QUALITY == 3
+	float3 specular			= rgbm( t_probe_cubemap.SampleLevel( s_base, reflected, trunc( mip ) ) )*brdf*0.25f;
+#endif // #if GLOBAL_LIGHTING_QUALITY == 3
+	specular				= lerp( specular, rough, pow( parameters.y, 3 ) );
+	output.specular.rgb		= min( specular*color_parameters.y, 4.0f );
+	return					output;
+}
+#endif // #if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 0

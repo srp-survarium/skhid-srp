@@ -1,0 +1,33 @@
+#include "common.h"
+#include "gbuffer.h"
+
+struct v2p_god_rays_mask
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_god_rays_mask I ) : SV_TARGET
+{
+	float3	sun_position	= eye_position + to_sun_direction*500.0f;
+	float4	projected		= mul( m_VP, float4( sun_position, 1.0f));
+
+	float	depth			= t_position.SampleLevel( s_position, I.tc, 0).x;
+
+	bool	behind			= projected.w >= -0.6f && depth >= 300.0f;
+
+	if ( behind )
+	{
+		float2	sun_ndc			= projected.xy/projected.w;
+		float2	sun_uv			= sun_ndc*0.5f + 0.5f;
+		sun_uv.y				= 1.0f - sun_uv.y;
+
+		float	falloff			= max( 1.0f - sqrt( dot( I.tc - sun_uv, I.tc - sun_uv)), 0.0f);
+
+		float	sq				= falloff*falloff;
+
+		return	float4( falloff*sq, 0.f, 0.f, 0.f);
+	}
+	else
+		return	float4( 0.f, 0.f, 0.f, 0.f);
+}

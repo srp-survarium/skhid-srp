@@ -1,0 +1,33 @@
+////////////////////////////////////////////////////////////////////////////
+//	The sun seen through a thin object (written from the blobs): the view
+//	against the direction out of the object's centre, bent by the normal,
+//	raised to a power, through the translucency map, its square ramping the
+//	albedo toward translucency_ramp_color
+////////////////////////////////////////////////////////////////////////////
+
+#include "material.h"
+#include "vertex_input.h"
+
+float4		translucency_parameters;	// x - intensity, y - power, z - the normal's share of the direction
+float4		translucency_ramp_color;
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float3 center				= float3( m_W[0].w, m_W[1].w, m_W[2].w );
+	float3 normal				= mul( (float3x3)m_V2W, parameters.normal );
+	float3 direction			= normalize( parameters.world_position - center ) + normal*translucency_parameters.z;
+	float3 view_direction		= normalize( eye_position - parameters.world_position );
+	float translucency			= pow( saturate( dot( direction, view_direction ) ), translucency_parameters.y );
+
+	float3 light				= translucency*t_translucency.Sample( s_base, parameters.tc ).rgb;
+	float3 ramp					= light*light;
+	light						= light*translucency_parameters.x*sun_color;
+
+	float3 diffuse				= t_diffuse.Sample( s_base, parameters.tc ).rgb;
+	float3 color				= all( translucency_ramp_color.xyz > 0.01f ) ? lerp( diffuse, translucency_ramp_color.xyz, ramp ) : diffuse;
+
+	return float4( light*color, 1.f );
+}

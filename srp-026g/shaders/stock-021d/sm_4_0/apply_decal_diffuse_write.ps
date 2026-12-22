@@ -1,0 +1,16 @@
+// 0.21d: a stub, the decals' diffuse target written black (0.10b sampled t_decals_diffuse)
+
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+struct v2p_decal_write
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_decal_write I ) : SV_TARGET
+{
+	return	0.f;
+}

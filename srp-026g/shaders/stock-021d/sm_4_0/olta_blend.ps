@@ -1,0 +1,33 @@
+// 0.21d: the one-layer transparency's blend with the pixel below at every shading quality (no blur)
+
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+Texture2D	t_frame_color;
+
+struct	v2p_olta_blend
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 	main	( v2p_olta_blend I ) : SV_Target
+{
+	float2	tc		= I.tc + screen_res.zw*float2( 0.f, 1.f);
+	float	olta	= t_diffuse.SampleLevel( s_accumulator, tc, 0).w;
+	float4	color	= t_frame_color.SampleLevel( s_accumulator, I.tc, 0);
+	float4	next	= t_frame_color.SampleLevel( s_accumulator, tc, 0);
+
+	if ( olta < 1.f)
+		return	color*( 1.f - olta) + next*olta;
+	else
+	{
+		float	olta_center	= t_diffuse.SampleLevel( s_accumulator, I.tc, 0).w;
+
+		if ( olta_center < 1.f)
+			return	color*olta_center + next*( 1.f - olta_center);
+	}
+
+	return	color;
+}

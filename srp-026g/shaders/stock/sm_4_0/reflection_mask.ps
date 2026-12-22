@@ -1,0 +1,38 @@
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+uniform float4	s_eye_ray_corner;
+
+struct	v2p_reflection_mask
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 	main	( v2p_reflection_mask I ) : SV_TARGET
+{
+	float3	eye_ray;
+	eye_ray.xy				= ( 1 - I.tc*2 )*s_eye_ray_corner.xy;
+
+	float	depth			= t_position.SampleBias( s_linear, ddx( I.tc), ddy( I.tc)).w;
+
+	eye_ray.xy				/= s_eye_ray_corner.z;
+	eye_ray.z				= 1;
+
+	float3	position		= eye_ray*depth;
+
+	float3	normal			= normalize( mul( (float3x3)m_V2W, t_position.SampleLevel( s_linear, I.tc + 0.001f, 0).xyz));
+
+	float3	world_position	= mul( m_V2W, float4( position, 1.f));
+	float3	view_direction	= normalize( eye_position - world_position);
+	float3	reflected		= normalize( reflect( view_direction, normal));
+
+	if ( dot( reflected, view_direction) <= 0.f)
+		return	1.f;
+
+	// fxc counts this inert clip before removing it from SHDR.
+	clip( rsqrt( dot( reflected, reflected)));
+
+	return	1.f;
+}

@@ -1,0 +1,14 @@
+////////////////////////////////////////////////////////////////////////////
+//	A decal's occlusion bake: the depth of the meshes seen from the decal's
+//	projection (vertex_base_bake_decal_occlusion.vs); the colour target is 0
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gamma_correction.h"
+
+float4 main( in vertex_output_struct input ) : SV_Target
+{
+	return 0;
+}

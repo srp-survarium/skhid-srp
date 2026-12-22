@@ -1,0 +1,23 @@
+#include "common.h"
+#include "gbuffer.h"
+
+Texture2D	t_particle_lighting;
+Texture2D	t_particle_lighting_depth;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct input ) : SV_Target
+{
+	clip( 0.9f - t_particle_lighting.SampleLevel( s_linear, input.uv, 0).w);
+
+	float	depth		= gbuffer_read_frame_depth( input.uv);
+	float	particles	= t_particle_lighting_depth.SampleLevel( s_material1, input.uv, 0).x;
+	if ( abs( particles - depth) <= 0.1f)
+		discard;
+
+	return	0;
+}

@@ -1,0 +1,132 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float3			s_eye_ray_corner;
+uniform float4x4		view_to_shadow;
+uniform float			factor;
+uniform float			rain_offset;
+uniform float			rain_density;
+
+Texture2D	t_rain_shadow_map;
+Texture3D	t_puddle_rings;
+Texture2D	t_water_flowing_normals;
+Texture2D	t_rain_stream;
+Texture2D	t_parameters_copy;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+struct wet_surface_output
+{
+	float4	normal		: SV_Target0;
+	float4	parameters	: SV_Target1;
+};
+
+wet_surface_output main( vertex_output_struct input )
+{
+	float4	eye_ray;
+	eye_ray.xy					= ( 1 - input.uv*2 )*s_eye_ray_corner.xy;
+	float	depth				= t_position.SampleLevel( s_position, input.uv, 0 ).x;
+	eye_ray.xy					/= s_eye_ray_corner.z;
+	eye_ray.zw					= 1;
+	float4	position			= eye_ray;
+	position.xyz				= eye_ray.xyz*depth;
+
+	float3	normal				= gbuffer_read_frame_normal( input.uv );
+
+	float3	world_position		= mul( m_V2W, position );
+	float4	shadow_position		= mul( view_to_shadow, float4( position.xyz + normal*0.8f, 1.0f ) );
+
+	float3	world_normal		= normalize( mul( m_V2W, float4( normal, 0.0f ) ).xyz );
+	float3	shadow_coord		= shadow_position.xyz/shadow_position.w;
+	float	shadow;
+	if ( shadow_coord.x < 0 || shadow_coord.y < 0 || shadow_coord.x > 1 || shadow_coord.y > 1 )
+		shadow					= 1.0f;
+	else
+	{
+		float	shadow0			= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_coord.xy + float2(  1.0f,  1.0f )/256.0f, shadow_coord.z );
+		float	shadow1			= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_coord.xy + float2( -1.0f, -1.0f )/256.0f, shadow_coord.z );
+		float	shadow2			= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_coord.xy + float2(  1.0f, -1.0f )/256.0f, shadow_coord.z );
+		float	shadow3			= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_coord.xy + float2( -1.0f,  1.0f )/256.0f, shadow_coord.z );
+		shadow					= ( shadow0 + shadow1 + shadow2 + shadow3 )*0.25f;
+	}
+
+	float4	parameters			= t_parameters_copy.SampleLevel( s_accumulator, input.uv, 0 );
+	float	smoothness			= 1.0f - parameters.y;
+
+	float	wetness				= saturate( shadow*rain_density*( ( world_normal.y > 0.0f ) + smoothness*( world_normal.y > 0.0f ? 0.0f : 1.0f ) ) )*world_normal.y;
+
+	float	ripple_strength		= pow( wetness, 4.0f )*saturate( world_normal.y )*0.25f;
+	float3	to_up				= float3( 0.0f, 1.0f, 0.0f ) - world_normal;
+
+	world_normal				= ripple_strength*to_up + world_normal;
+
+	float	slope				= min( pow( max( world_normal.y, 0.0f ), 2.0f ), 1.0f );
+	float2	ring_scale			= slope*2.0f;
+
+	float3	ring_uv;
+	ring_uv.xy					= float2( world_position.x, world_position.z );
+	ring_uv.z					= smoothness > 0.9f ? frac( scene_time )*0.5f + 0.5f : frac( scene_time )*0.48f + 0.01f;
+	float4	ring				= t_puddle_rings.SampleLevel( s_linear, ring_uv, 0 );
+	float3	rings;
+	rings.xz					= float2( ring.w, ring.y )*2.0f - 1.0f;
+	rings.y						= sqrt( max( 1.0f - dot( rings.xz, rings.xz ), 0.0f ) );
+	rings						= float3( rings.x, rings.y, -rings.z*ring_scale.y );
+	rings						= float3( ring_scale, 5.0f )*rings;
+
+	float	wet					= saturate( smoothness*( wetness*9.0f + 1.0f ) + shadow*0.2f );
+
+	float	stream_time			= ceil( ( 1.0f - slope )*10.0f )*scene_time;
+
+	float	stream_height		= world_position.y*2.0f + stream_time*0.00625f;
+
+	float	stream0				= t_rain_stream.Sample( s_linear, float2( world_position.z, stream_height )*float2( 7.5f, 1.5f ) ).x;
+	float	stream1				= t_rain_stream.Sample( s_linear, float2( world_position.x, stream_height )*float2( 7.5f, 1.5f ) ).y;
+
+	float4	flow0				= t_water_flowing_normals.Sample( s_linear, float2( world_position.z*0.5f, world_position.y*( 1.0f - stream0*0.05f )*0.5f + stream0*-0.25f + stream_time*0.0125f ) );
+
+	float3	flow_vector0;
+	flow_vector0.yz				= float2( flow0.w, flow0.y )*2.0f - 1.0f;
+	flow_vector0.x				= sqrt( max( 1.0f - dot( flow_vector0.yz, flow_vector0.yz ), 0.0f ) );
+
+	float3	perturbation		= normalize( flow_vector0*float3( 1.0f, 2.0f, -2.0f ) )*abs( world_normal.x );
+
+	float	flow_height1		= world_position.y*( 1.0f - stream1*0.05f )*0.5f + stream1*-0.25f + stream_time*0.0125f;
+	float4	flow1				= t_water_flowing_normals.Sample( s_linear, float2( world_position.x*0.5f, flow_height1 ) );
+
+	float3	flow_vector1;
+	flow_vector1.xy				= float2( flow1.y, flow1.w )*2.0f - 1.0f;
+	flow_vector1.z				= sqrt( max( 1.0f - dot( flow_vector1.xy, flow_vector1.xy ), 0.0f ) );
+
+	float3	flow_normal1		= normalize( flow_vector1*float3( -2.0f, 2.0f, 1.0f ) );
+
+	float	distance_fade		= saturate( ( length( position.xyz ) - 0.8f )*10.0f );
+
+	float	strength			= ( smoothstep( 0.0f, 1.0f, distance_fade )*0.9f + 0.1f )*rain_density;
+
+	perturbation				= abs( world_normal.z )*flow_normal1 + ( rings + perturbation );
+
+	bool	inside				= shadow_position.x >= 0.0f && shadow_position.x <= 1.0f
+								&& shadow_position.y >= 0.0f && shadow_position.y <= 1.0f
+								&& shadow_position.z >= 0.0f && shadow_position.z <= 1.0f;
+
+	wet_surface_output	output;
+	output.parameters			= float4( parameters.x, 1.0f - wet, parameters.zw );
+
+	strength					= strength*wetness;
+
+	float	near_fade			= 1.0f - saturate( depth*0.025f );
+	strength					= strength*( near_fade*near_fade );
+	strength					= strength*( inside ? shadow : 1.0f );
+
+	float3	final_normal		= world_normal + strength*perturbation;
+	final_normal				= final_normal*rsqrt( dot( final_normal, final_normal ) );
+
+	float3	view_normal			= normalize( mul( (float3x3)m_V, final_normal ) );
+
+	output.normal				= float4( gbuffer_pack_normal( view_normal ), 0.0f, 0.0f );
+	return	output;
+}

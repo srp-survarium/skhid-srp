@@ -19,7 +19,8 @@ OBSERVED (seen in the captured frame), LIKELY, GUESS.
 Shaders are in `resources.db` under `shaders/sm_4_0/<family>.<ps|vs>/<permutation>`
 (`tools/re-kit/common/dbgrab`). A blob is a u32 count, that many 264-byte dependency records, then
 the DXBC. The 0.10b shader sources are an older generation than the 0.26g blobs (section 14); the
-bytecode is the reference. Render options are the struct at `[0x2260498]` ("opt+X"); console names
+bytecode is the reference. Every family, its permutations and source state, and the shader findings:
+[shaders-026g.md](shaders-026g.md). Render options are the struct at `[0x2260498]` ("opt+X"); console names
 from `options::register_console_commands` (0x3CD870), defaults from `options::set_default_values`
 (0x3CD4D0). Blend states are the arguments of `state_descriptor::set_alpha_blend` (0x3E2EA0).
 
@@ -2610,6 +2611,8 @@ capture layer the frame rate is set by the CPU and the 60 Hz mode, and the shado
 (0.1..0.25 ms a frame here) is below what fps would show; the per-draw GPU time is the measure.
 
 ## 12. Compiling replacement shaders
+
+(The recovered sources and the map of all 286 families: [shaders-026g.md](shaders-026g.md).)
 
 **The compiler.** Every 0.26g blob's RDEF names its creator,
 `Microsoft (R) HLSL Shader Compiler 9.29.952.3111`: the June 2010 DirectX SDK's fxc /
