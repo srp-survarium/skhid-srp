@@ -21,8 +21,7 @@ pub(crate) enum Source {
     Told {
         by: Place,
     },
-    /// What a human's HUD shows (the kill feed, markers).
-    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it: no HUD fact becomes a track"))]
+    /// What everyone's HUD shows of him (`know::minimap`).
     Hud,
     Cheat(CheatKind),
 }

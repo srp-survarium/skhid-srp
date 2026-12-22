@@ -188,6 +188,9 @@ pub(super) struct Walkers {
     /// Research: the rule's parameters of the map (`MapMode::research`), to show the bots the units as the HUD does
     /// ([`world_facts`]); none in other modes.
     research: Option<&'static research_rule::Params>,
+    /// Catch the Artifact: the rule's parameters of the map (`MapMode::catch_battery`), to show the bots the artefact as the HUD
+    /// does ([`world_facts`]); none in other modes.
+    catch: Option<&'static survarium::v026g::catch_battery::Params>,
     /// Held once built, so the store may drop it while the match runs.
     world: Option<Arc<World>>,
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
@@ -379,6 +382,7 @@ impl Walkers {
                 crate::v026g::bots::objective::Spawns::AtStart => None,
             }),
             research: formed.played.map().research,
+            catch: formed.played.map().catch_battery,
             world: None,
             tactics: None,
             absent: false,
@@ -783,6 +787,7 @@ fn world_facts(
     checked: &world_validation::Checked,
     timed_batteries: Option<u32>,
     research: Option<&'static research_rule::Params>,
+    catch: Option<&'static survarium::v026g::catch_battery::Params>,
 ) -> WorldFacts {
     use survarium::v026g::match_msgs::snapshot::event;
     let stats = decoded
@@ -884,6 +889,7 @@ fn world_facts(
             .zip(timed_batteries)
             .and_then(|(timed, total)| crate::v026g::bots::view::BatteryClock::of_rule(timed, total)),
         research,
+        lone: rules.and_then(|rules| crate::v026g::bots::view::LoneShown::of(rules, catch)),
         // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
         holders: checked
             .places
@@ -1327,7 +1333,7 @@ impl Game {
                 snapshot.time
             );
         }
-        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research));
+        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research, walkers.catch));
         log_notes(id, notes);
         walkers
             .bots
