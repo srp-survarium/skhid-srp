@@ -352,8 +352,12 @@ impl<'bytes> Project<'bytes> {
                 })?,
                 solids: fields.tables("collision_objects", Solid::parse)?,
                 mode_solids: fields.tables("temporary_collision_objects", |fields| {
-                    // 0x22C58F; the same in every file that has it.
-                    fields.unused(&["same_walker_collision"]);
+                    // 0x22C58F.
+                    if fields.has("same_walker_collision") {
+                        fields.always("same_walker_collision", |flag| {
+                            matches!(flag, Value::Flag(true))
+                        })?;
+                    }
                     Ok(ModeSolid {
                         name: fields.text("name")?,
                         solid: Solid::parse(fields)?,
@@ -710,8 +714,12 @@ impl<'bytes> AnomalyState<'bytes> {
 
 impl<'bytes> Rules<'bytes> {
     fn parse(fields: &mut Fields<'bytes>) -> Parsed<Self> {
-        // The bots have their own ways; the other two are empty in every file.
-        fields.unused(&["patrol_graphs", "damage_zones", "team_base_points"]);
+        // The bots have their own ways.
+        fields.unused(&["patrol_graphs"]);
+        // Empty in every file: a key in one would be unknown.
+        for empty in ["damage_zones", "team_base_points"] {
+            fields.table_if_there(empty, |_| Ok(()))?;
+        }
         Ok(Self {
             respawns: fields.tables_if_there("respawn_points", |fields| {
                 of_the_rules(fields);
