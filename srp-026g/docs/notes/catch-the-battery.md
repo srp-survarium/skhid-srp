@@ -141,6 +141,23 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - **Release:** the exe, the match server, the content (configs, texts, the lobby and hud movies)
   together; a `next` row of `simulation_changes.tsv`.
 
+## The server's bots against a holder who stays
+
+Every map shows the holder's dot, so every bot knows where he is, and most people who win sit in one room with it. What the bots know
+of him and do about it is one fact and its readers (`bots/know/marked.rs`):
+
+- **He stays** once his dot was within 5 m of where he is for 10 s, or within 10 m for 20 s (he goes from corner to corner of a room),
+  and until he is over 10 m from where that began. Each side reads him at every world, its bot alive or dead.
+- **His floor** the map does not show. A side has him where the artefact lay when he took it, then where its bot saw or heard him, and
+  from there on the floor at his dot nearest to that. A floor its bot looks at without seeing him for as long as it takes to notice a
+  man is empty for 15 s.
+- **A bot that goes for him** (`plays/at_stay.rs`, for Prowl) ends its walk on a floor that sees his place, of any storey, where its
+  gun fights well. It comes there with its view on the place, watches for 6 s, and goes in with its view on the place, once for each
+  floor he may be on. Where it sees him from that floor it fights him from there.
+- **A grenade** may go at his place by the roll every camper's place has (`reflex/grenade.rs`).
+
+A bot that holds it is come at in the same way.
+
 ## Open picks for the owner
 
 - The number of batteries by players (1-8 / 9-16 / 17+).

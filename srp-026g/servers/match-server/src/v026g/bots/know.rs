@@ -26,7 +26,7 @@ use super::side::Side;
 use super::view::{BatteryState, MatchView, Place, Standing};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
-pub(super) use marked::{Stay, Trail};
+pub(super) use marked::{Stay, Trail, one_floor};
 pub(super) use memory::{
     CheatKind, LookOutcome, Memory, Miss, Percept, SIGHT_GRACE_MS, SIGHT_UNTESTED_MS, SeenTrack, SightWindow, Source, Track, living,
 };
