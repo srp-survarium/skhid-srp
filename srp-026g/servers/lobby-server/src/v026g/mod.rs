@@ -635,6 +635,7 @@ impl Lobby {
             self.settings.clone(),
             Instant::now(),
         );
+        core.log_room_maps();
         core.packet_log = PacketLog::from_env();
         core.replays = self.replays.as_deref();
         core.range_desk = self.range_desk.as_deref();

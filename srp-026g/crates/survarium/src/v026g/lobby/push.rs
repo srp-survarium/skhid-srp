@@ -843,7 +843,8 @@ const STATUS_OVER: &str = "a bot status header longer than a row's name";
 pub const PVB_STATUS_VERSION: &str = "B1";
 /// The first field of the row of a choice's answer.
 pub const PVB_CHOOSE_VERSION: &str = "B2";
-/// One status header and the maps fit in the u8 row count of a 91 reply.
+/// The most maps of a status: one status header and they fit in the u8 row count of a 91 reply. The lobby chooses which
+/// when it offers more (`lobby_server::v026g::pvb::fit_menu`).
 pub const PVB_MAP_ROWS: usize = u8::MAX as usize - 1;
 /// Menus of before 2026-12-16 request 100 rows or fewer and show the modes they do not know as
 /// Batteries ([`older_menus_know`]).
@@ -963,14 +964,14 @@ const fn older_menus_know(mode: GameMode) -> bool {
 ///
 /// Day omits weather. Requests for up to 32 rows get the original daytime list, and up to 100 no
 /// mode those menus do not know ([`older_menus_know`]); later menus ask for the full u8 row count.
-/// At most `count` rows (the header always), and [`PVB_MAP_ROWS`] maps.
+/// At most `count` rows (the header always), so [`PVB_MAP_ROWS`] maps at most: what is past them is left out, never the
+/// whole list refused.
 /// A map is 52 bytes at most; a header longer than [`limits::NAME`] is an error, not cut.
 pub fn pvb_status(
     status: &PvbStatus,
     maps: &[PvbMap],
     count: u8,
 ) -> Result<ServerMessage, WireError> {
-    at_most("bot maps", maps.len(), PVB_MAP_ROWS)?;
     if maps.iter().any(|map| u32::from(map.map_id.get()) >= PVB_SIZE_STEP) {
         return Err(WireError::BadValue(BOT_MAP_OVER));
     }
