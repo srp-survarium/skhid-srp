@@ -107,6 +107,7 @@ class RunAb(unittest.TestCase):
             self.assertEqual(cell["TUNING"], '{"traps": {"cap_crew": 2}}')
             self.assertEqual(cell["SIDE1_TUNING"], '{"traps": {"cap_crew": 2, "ring_m": 2.0}}')
             self.assertNotIn("HUMAN", cell)
+            self.assertNotIn("HIT_MODEL", cell)
 
     def routes(self, out: pathlib.Path, log: str) -> str | None:
         found = re.search(r"^ENV SRP_BOT_ROUTES=(.*)$", (out / log).read_text(encoding="utf-8"), re.M)
@@ -136,6 +137,7 @@ class RunAb(unittest.TestCase):
         self.assertEqual([first["CAMPER_SPOT_AT"], second["CAMPER_SPOT_AT"]], ["13.5,11.6,-25.6", "-7.3,20.9,37.3"])
         self.assertEqual({cells[f"A-catch10end-m8-s{seed}"]["CAMPER_SPOT_AT"] for seed in (1, 2)}, {"30.9,32.9,15.3"})
         holder = {"CAMPER": "0", "CAMPER_SPOT": "nook", "CAMPER_CROUCH": "1", "CAMPER_WATCH": "known", "CATCH_DROP": "ray", "SECONDS": "match", "HUMAN": "0"}
+        holder |= {"CAMPER_AIM": "hunter", "TIER": "13-15", "HIT_MODEL": "on"}
         self.assertEqual(first | holder, first)
         self.assertNotIn("HUMAN", cells["B-catch10end-m7-s1"])
         _, _, out = self.run_ab(BIN_B=str(self.binary), CELLS="cells-catch-holder.env", END_MAPS="23", END_SEEDS="1", EVENTS="0")
