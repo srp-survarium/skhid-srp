@@ -117,6 +117,7 @@ pub mod corpse_shot_dark;
 mod crab_dance;
 // patch 179: a shot ends the shooter's protection
 pub mod shot_protection;
+pub mod entry_kit;
 // patch 417: the TOZ and MP-27M double-barrels fire both shells on one shoot event
 pub mod duplet;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
