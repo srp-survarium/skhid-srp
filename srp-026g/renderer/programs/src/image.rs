@@ -323,7 +323,7 @@ impl Textures for Images {
             None => Lane::float(0.0),
             // A load moves a float's bits as they are.
             Some(texel) if image.format == Format::Float => Lane::float(texel[c]),
-            Some(texel) => Lane::from(image.stored(texel, c, self.placement).number()),
+            Some(texel) => Lane::from(image.stored(texel, c, self.placement).value.number()),
         }))
     }
 
@@ -428,6 +428,38 @@ impl Span {
     fn number(self) -> Number {
         Number::between(self.nominal as f32, self.low as f32, self.high as f32)
     }
+}
+
+/// One component of a texel, or of a mix of texels.
+#[derive(Clone, Copy, Debug)]
+struct Shade {
+    /// All numbers for a NaN, whose nominal value it then is.
+    value: Span,
+    /// The size of the greatest texel in it, which the rounding of a mix goes by.
+    greatest: f64,
+}
+
+type Colour = [Shade; 4];
+
+impl Shade {
+    fn of(value: Span) -> Self {
+        Self {
+            value,
+            greatest: value.largest(),
+        }
+    }
+
+    fn exact(x: f64) -> Self {
+        Self::of(if x.is_nan() {
+            Span {
+                nominal: x,
+                low: f64::NEG_INFINITY,
+                high: f64::INFINITY,
+            }
+        } else {
+            Span::exact(x)
+        })
+    }
 
     /// `self * (1 - weight) + other * weight`, for a weight from 0 to 1.
     fn mix(self, other: Self, weight: f64) -> Self {
@@ -440,15 +472,25 @@ impl Span {
                 a * (1.0 - weight) + b * weight
             }
         };
+        let (a, b) = (self.value, other.value);
         Self {
-            nominal: mix(self.nominal, other.nominal),
-            low: mix(self.low, other.low),
-            high: mix(self.high, other.high),
+            value: Span {
+                nominal: mix(a.nominal, b.nominal),
+                low: mix(a.low, b.low),
+                high: mix(a.high, b.high),
+            },
+            greatest: self.greatest.max(other.greatest),
+        }
+    }
+
+    /// Both, with this one's nominal value.
+    fn hull(self, other: Self) -> Self {
+        Self {
+            value: self.value.hull(other.value),
+            greatest: self.greatest.max(other.greatest),
         }
     }
 }
-
-type Colour = [Span; 4];
 
 /// Both, with the nominal values of the first.
 fn hull(all: Colour, more: Colour) -> Colour {
@@ -466,33 +508,33 @@ impl Grid {
 
 impl Image {
     /// Component `c` of a stored texel as a number from 0 to 1, or the float it is.
-    fn stored(&self, texel: [f32; 4], c: usize, placement: Placement) -> Span {
-        let x = f64::from(texel[c]);
-        match self.format {
-            _ if c >= self.components => Span::exact(f64::from(MISSING[c])),
-            Format::Float => Span::exact(x),
-            Format::Unorm8 | Format::Unorm16 => {
-                Span::exact(x / self.format.greatest().unwrap_or(1.0))
-            }
-            Format::Srgb8 if c == 3 => Span::exact(x / 255.0),
-            Format::Srgb8 => {
-                let linear = |stored: f64| {
-                    let c = stored / 255.0;
-                    if c <= 0.04045 {
-                        c / 12.92
-                    } else {
-                        ((c + 0.055) / 1.055).powf(2.4)
-                    }
-                };
-                // Half a step on the sRGB side, but exact at both ends (3.2.3.7).
-                let error = if placement.is_card() && x > 0.0 && x < 255.0 {
-                    0.5
-                } else {
-                    0.0
-                };
-                Span::exact(x).widened(error).map(linear)
-            }
+    fn stored(&self, texel: [f32; 4], c: usize, placement: Placement) -> Shade {
+        if c >= self.components {
+            return Shade::exact(f64::from(MISSING[c]));
         }
+        let x = f64::from(texel[c]);
+        let Some(greatest) = self.format.greatest() else {
+            return Shade::exact(x);
+        };
+        if self.format != Format::Srgb8 || c == 3 {
+            return Shade::exact(x / greatest);
+        }
+        let linear = |stored: f64| {
+            let c = stored / greatest;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        // Half a step on the sRGB side, but exact at both ends (3.2.3.7).
+        let between = x > 0.0 && x < greatest;
+        let error = if placement.is_card() && between {
+            0.5
+        } else {
+            0.0
+        };
+        Shade::of(Span::exact(x).widened(error).map(linear))
     }
 }
 
@@ -578,39 +620,36 @@ impl Reading<'_> {
             .all
             .into_iter()
             .fold(nominal, |all, tap| hull(all, read(tap)));
-        colour.map(|span| self.rounded(span))
+        colour.map(|shade| self.rounded(shade))
     }
 
     /// The arithmetic of the filter: each of at most four mixes may round, to the precision of the format.
-    fn rounded(&self, span: Span) -> Number {
-        if !span.low.is_finite() || !span.high.is_finite() || !span.nominal.is_finite() {
-            // An infinity or a NaN among the texels: whether one of weight 0 counts is left open (7.18.16.2).
-            let alone = self.with.texels == Filter::Nearest && self.with.levels == Filter::Nearest;
-            let exact = alone && (span.low == span.high || span.nominal.is_nan());
-            return if exact {
-                Number::exact(span.nominal as f32)
-            } else {
-                Number::anything(span.nominal as f32)
-            };
+    fn rounded(&self, Shade { value, greatest }: Shade) -> Number {
+        if value.low == value.high {
+            return value.number();
+        }
+        if !greatest.is_finite() {
+            // Whether an infinity or a NaN counts at a weight of 0 is left open (7.18.16.2).
+            return Number::anything(value.nominal as f32);
         }
         let filtered = self.with.texels == Filter::Linear || self.with.levels == Filter::Linear;
-        if !self.placement.is_card() || !filtered || span.low == span.high {
-            return span.number();
+        if !self.placement.is_card() || !filtered {
+            return value.number();
         }
         const MIXES: f64 = 4.0;
         let (step, most) = match self.image.format.greatest() {
             Some(greatest) => (0.5 / greatest, 1.0),
-            None => (span.largest() / f64::from(1 << 23), f64::INFINITY),
+            // Two products and their sum.
+            None => (3.0 * greatest / f64::from(1 << 24), f64::INFINITY),
         };
         // The result lies between the texels it is made of (7.18.16.3), so its sign is theirs.
-        let least = if span.low >= 0.0 {
+        let least = if value.low >= 0.0 {
             0.0
         } else {
             f64::NEG_INFINITY
         };
-        span.widened(MIXES * step)
-            .map(|x| x.clamp(least, most))
-            .number()
+        let rounded = value.widened(MIXES * step);
+        rounded.map(|x| x.clamp(least, most)).number()
     }
 
     /// The levels of detail to read (7.18.10 and 7.18.11).
@@ -623,9 +662,9 @@ impl Reading<'_> {
                 low: 0.0,
                 high: last,
             },
-            Level::At(level) => Span::of(*level),
+            Level::At(level) => level_number(*level),
             Level::Gradients { across, down, bias } => {
-                let bias = Span::of(*bias);
+                let bias = level_number(*bias);
                 let level = self.level_of(point, across, down);
                 Span {
                     nominal: level.nominal + bias.nominal,
@@ -642,11 +681,8 @@ impl Reading<'_> {
                 .clamp(0.0, last)
         };
         let level = wanted.widened(self.placement.error(0.0)).map(held);
-        match self.with.levels {
-            // The place in `Taps` counts from a texel's edge, half before its centre.
-            Filter::Linear => Taps::new(level.map(|l| l + 0.5), last as u32 + 1, Filter::Linear),
-            Filter::Nearest => Taps::new(level.map(|l| l + 0.5), last as u32 + 1, Filter::Nearest),
-        }
+        // A place in `Taps` counts from a texel's edge, half before its centre.
+        Taps::new(level.map(|l| l + 0.5), last as u32 + 1, self.with.levels)
     }
 
     /// The level from the two movements across the screen: the long axis of the ellipse they span. A card may
@@ -659,6 +695,18 @@ impl Reading<'_> {
         } else {
             2
         };
+        if across
+            .iter()
+            .chain(down)
+            .any(|step| step.may().may_be_nan())
+        {
+            // The greater of two lengths drops one NaN and keeps two, and the clamp then gives the last level.
+            return Span {
+                nominal: f64::INFINITY,
+                low: f64::NEG_INFINITY,
+                high: f64::INFINITY,
+            };
+        }
         let texels = |way: &Point| -> [Span; 3] {
             let way = match self.image.kind {
                 TextureKind::Cube => self.on_face(point, way).map(|s| s.map(|x| x * 0.5)),
@@ -856,16 +904,17 @@ impl Reading<'_> {
     /// The border colour in the format's range and with its components (7.18.9.1).
     fn border(&self) -> Colour {
         self.compared(std::array::from_fn(|c| {
-            let colour = f64::from(self.with.border[c]);
-            match self.image.format.greatest() {
-                _ if c >= self.image.components => Span::exact(f64::from(MISSING[c])),
-                // Snapped to the precision the card filters at, which is the format's or a finer one.
-                Some(greatest) => {
-                    let held = colour.clamp(0.0, 1.0);
-                    Span::exact(held).hull(Span::exact((held * greatest).round() / greatest))
-                }
-                None => Span::exact(colour),
+            if c >= self.image.components {
+                return Shade::exact(f64::from(MISSING[c]));
             }
+            let colour = f64::from(self.with.border[c]);
+            let Some(greatest) = self.image.format.greatest() else {
+                return Shade::exact(colour);
+            };
+            // Snapped to the precision the card filters at, which is the format's or a finer one.
+            let held = colour.clamp(0.0, 1.0);
+            let snapped = (held * greatest).round() / greatest;
+            Shade::of(Span::exact(held).hull(Span::exact(snapped)))
         }))
     }
 
@@ -874,41 +923,38 @@ impl Reading<'_> {
         let Some(reference) = self.reference else {
             return texel;
         };
-        let texel = texel[0];
-        let passes = |reference: f64, texel: f64| if reference <= texel { 1.0 } else { 0.0 };
-        let Some(greatest) = self.image.format.greatest() else {
-            let (nominal, may) = (f64::from(reference.nominal()), reference.may());
-            let mut result = Span::exact(passes(nominal, texel.nominal));
-            if let Some(n) = may.numbers() {
-                result = result.hull(Span::exact(passes(f64::from(n.low()), texel.high)));
-                result = result.hull(Span::exact(passes(f64::from(n.high()), texel.low)));
+        let passes = |reference: Span, texel: f64| {
+            let one = |reference: f64| if reference <= texel { 1.0 } else { 0.0 };
+            Span {
+                nominal: one(reference.nominal),
+                low: one(reference.high),
+                high: one(reference.low),
             }
+        };
+        let texel = texel[0].value.nominal;
+        let Some(greatest) = self.image.format.greatest() else {
+            let mut result = passes(Span::of(reference), texel);
             // No comparison with a NaN holds.
-            return [if may.may_be_nan() {
-                result.hull(Span::exact(0.0))
-            } else {
-                result
-            }; 4];
+            if reference.may().may_be_nan() {
+                result.low = 0.0;
+            }
+            if reference.nominal().is_nan() {
+                result.nominal = 0.0;
+            }
+            return [Shade::of(result); 4];
         };
         // The reference takes the format's precision first; 0.6 of a step is allowed for it (3.2.3.6).
-        let error = if self.placement.is_card() { 0.6 } else { 0.5 };
         let steps = Span::of(reference).map(|x| x.clamp(0.0, 1.0) * greatest);
-        let stored = Span {
-            nominal: steps.nominal.round(),
-            low: (steps.low - error).ceil(),
-            high: (steps.high + error).floor(),
-        };
         let stored = if self.placement.is_card() {
-            stored
+            Span {
+                nominal: steps.nominal.round(),
+                low: (steps.low - 0.6).ceil(),
+                high: (steps.high + 0.6).floor(),
+            }
         } else {
             steps.map(f64::round)
         };
-        let texel = (texel.nominal * greatest).round();
-        [Span {
-            nominal: passes(stored.nominal, texel),
-            low: passes(stored.high, texel),
-            high: passes(stored.low, texel),
-        }; 4]
+        [Shade::of(passes(stored, (texel * greatest).round())); 4]
     }
 
     /// Every face that a card may read for this direction (7.18.7).
@@ -1009,12 +1055,7 @@ impl Reading<'_> {
                 });
                 std::array::from_fn(|c| {
                     let [own, a, b] = three.map(|t| t[c]);
-                    let mean = |of: fn(Span) -> f64| (of(own) + of(a) + of(b)) / 3.0;
-                    let ideal = Span {
-                        nominal: mean(|s| s.nominal),
-                        low: mean(|s| s.low),
-                        high: mean(|s| s.high),
-                    };
+                    let ideal = own.mix(a, 1.0 / 2.0).mix(b, 1.0 / 3.0);
                     if self.placement.is_card() {
                         ideal.hull(a.mix(b, 0.5))
                     } else {
@@ -1025,6 +1066,19 @@ impl Reading<'_> {
         };
         self.mixed(&[u, v, Taps::one(0)], texel)
     }
+}
+
+/// A level as an operand gives it. The clamp to the last level drops a NaN (7.18.11); a card that makes it a
+/// fixed-point number first has 0 (3.2.4.1).
+fn level_number(x: Number) -> Span {
+    let mut level = Span::of(x);
+    if x.nominal().is_nan() {
+        level.nominal = f64::INFINITY;
+    }
+    if x.may().may_be_nan() {
+        level.high = f64::INFINITY;
+    }
+    level
 }
 
 /// Mixes along one axis.

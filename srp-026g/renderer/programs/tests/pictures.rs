@@ -152,6 +152,18 @@ fn the_nearest_texel() {
 }
 
 #[test]
+fn a_nan_among_the_texels() {
+    let image = || flat(vec![grey(2, 1, 1, &[5.0, f32::NAN])]);
+    // On the edge between the two a card may read either.
+    let edge = Read::new(image(), Settings::plain(Filter::Nearest, Address::Clamp)).card();
+    let read = edge.finest([0.4999, 0.5, 0.0]);
+    assert!(read.nominal() == 5.0 && read.may().may_be_nan(), "{read:?}");
+    sure(edge.finest([0.25, 0.5, 0.0]), 5.0);
+    let mixed = Read::new(image(), Settings::plain(Filter::Linear, Address::Clamp));
+    assert!(mixed.finest([0.5, 0.5, 0.0]).nominal().is_nan());
+}
+
+#[test]
 fn between_levels() {
     let image = || {
         flat(vec![
@@ -202,6 +214,9 @@ fn between_levels() {
     );
     sure(at(&nearest, 0.5), 8.0);
     sure(at(&nearest, 0.49), 0.0);
+    // The clamp to the last level drops a NaN.
+    let lost = at(&read, f32::NAN);
+    assert!(lost.nominal() == 16.0 && lost.may().hold(0.0), "{lost:?}");
 
     // Movements are given in texels here; the texture has four.
     let moved = |read: &Read, across: [f32; 2], down: [f32; 2], bias| {
@@ -481,13 +496,13 @@ fn wrong_pictures() {
     assert_eq!(build(Format::Unorm8, vec![grey(1, 1, 1, &[256.0])]), wanted);
 }
 
-/// The plain second way: finds the four texels of one place, with coordinates cut to 8 bits as a card does it.
+/// The plain second way: finds the four texels of one place, with coordinates cut to 8 bits, and mixes them in
+/// 32-bit floats, as a card does it.
 fn by_a_card(values: &[f32], size: [i64; 2], address: Address, point: [f32; 2]) -> f32 {
-    // Mixed exactly: rounding on the way could leave the range of the texels, which no card may.
     let place = |axis: usize| {
         let texels = point[axis] * size[axis] as f32 - 0.5;
         let fixed = (texels * 256.0).round() as i64;
-        (fixed.div_euclid(256), fixed.rem_euclid(256) as f64 / 256.0)
+        (fixed.div_euclid(256), fixed.rem_euclid(256) as f32 / 256.0)
     };
     let ((x, right), (y, below)) = (place(0), place(1));
     let texel = |x: i64, y: i64| {
@@ -497,10 +512,21 @@ fn by_a_card(values: &[f32], size: [i64; 2], address: Address, point: [f32; 2]) 
             Address::Border => Some(i).filter(|i| (0..n).contains(i)),
         });
         x.zip(y)
-            .map_or(-1.0, |(x, y)| f64::from(values[(y * size[0] + x) as usize]))
+            .map_or(-1.0, |(x, y)| values[(y * size[0] + x) as usize])
     };
-    let row = |y| texel(x, y) * (1.0 - right) + texel(x + 1, y) * right;
-    (row(y) * (1.0 - below) + row(y + 1) * below) as f32
+    let four = [
+        texel(x, y),
+        texel(x + 1, y),
+        texel(x, y + 1),
+        texel(x + 1, y + 1),
+    ];
+    let [above, under] = [0, 2].map(|n| four[n] * (1.0 - right) + four[n + 1] * right);
+    let mixed = above * (1.0 - below) + under * below;
+    // Rounding may not leave the range of the texels (7.18.16.3).
+    mixed.clamp(
+        four.into_iter().fold(f32::MAX, f32::min),
+        four.into_iter().fold(f32::MIN, f32::max),
+    )
 }
 
 proptest! {
@@ -508,7 +534,7 @@ proptest! {
 
     #[test]
     fn a_card_with_eight_bits(
-        values in prop::collection::vec(-4.0_f32..4.0, 15),
+        values in prop::collection::vec(prop_oneof![-4.0_f32..4.0, Just(3.7), Just(-3.7)], 15),
         point in [-2.5_f32..2.5, -2.5_f32..2.5],
         address in prop::sample::select(vec![Address::Wrap, Address::Clamp, Address::Border]),
     ) {
