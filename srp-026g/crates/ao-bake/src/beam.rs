@@ -652,3 +652,134 @@ pub fn eight_wide<R>(work: impl FnOnce() -> R) -> R {
         run(work)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bvh::Face;
+
+    /// Numbers from 0 to 1, the same every run.
+    fn random(seed: &mut u64) -> f32 {
+        *seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (*seed >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    #[test]
+    fn a_beams_rays_meet_what_each_meets_alone() {
+        let mut seed = 7;
+        let mut point = |around: Vec3, size: f32| {
+            let mut part = || (random(&mut seed) - 0.5) * size;
+            around + Vec3::new(part(), part(), part())
+        };
+        // 3000 triangles of up to a metre in a box of 12 m, every third cut out by a texture.
+        let faces: Vec<Face> = (0..3000)
+            .map(|index| {
+                let middle = point(Vec3::new(100.0, 20.0, -300.0), 12.0);
+                Face {
+                    corners: [point(middle, 1.0), point(middle, 1.0), point(middle, 1.0)],
+                    skin: if index % 3 == 0 {
+                        Skin::Cutout {
+                            uv: [[0.0, 0.0], [3.0, 0.0], [0.0, 3.0]],
+                            map: 0,
+                            reference: 128,
+                        }
+                    } else {
+                        Skin::Solid
+                    },
+                }
+            })
+            .collect();
+        let checks = AlphaMap::new(2, 2, vec![255, 0, 0, 255]).unwrap();
+        let bvh = Bvh::build(&faces, vec![checks]);
+        let wide = Wide::new(&bvh);
+        let mut stack = Stack::new();
+        let (mut met, mut missed) = (0, 0);
+        for patch in 0..200 {
+            let middle = point(Vec3::new(100.0, 20.0, -300.0), 12.0);
+            // 1 to 64 points in 40 cm, their rays along nearly the same direction or, at times, the same.
+            let origins: Vec<Vec3> = (0..1 + patch * 7 % RAYS)
+                .map(|_| point(middle, 0.4))
+                .collect();
+            let along = point(Vec3::default(), 2.0);
+            let spread = if patch % 2 == 0 { 0.3 } else { 0.0 };
+            let directions: Vec<Vec3> = origins
+                .iter()
+                .map(|_| {
+                    let d = point(along, spread);
+                    d * (1.0 / d.dot(d).sqrt())
+                })
+                .collect();
+            let (reach, skip) = (2.0, if patch % 3 == 0 { 0.2 } else { 0.0 });
+            let mut packets: Vec<Rays> = directions
+                .chunks(WIDTH)
+                .map(|chunk| Rays {
+                    direction: Eight::of(
+                        (0..WIDTH).map(|lane| *chunk.get(lane).unwrap_or(&chunk[0])),
+                    ),
+                    asked: Lanes::from_array(core::array::from_fn(|lane| lane < chunk.len())),
+                    distance: f32x8::splat(reach),
+                    inside: Lanes::splat(false),
+                })
+                .collect();
+            let mut any = packets.clone();
+            let beam = Beam::new(&wide, &origins, reach, None);
+            eight_wide(|| {
+                beam.walk::<false>(&mut packets, skip, &mut stack);
+                beam.walk::<true>(&mut any, 0.0, &mut stack);
+            });
+            for (index, (&origin, &direction)) in origins.iter().zip(&directions).enumerate() {
+                let (packet, lane) = (index / WIDTH, index % WIDTH);
+                let rays = &packets[packet];
+                match bvh.nearest_past(origin, direction, reach, skip) {
+                    Some(hit) => {
+                        met += 1;
+                        assert_eq!(rays.distance[lane].to_bits(), hit.distance.to_bits());
+                        assert_eq!(rays.inside.test(lane), hit.from_inside);
+                    }
+                    None => {
+                        missed += 1;
+                        assert_eq!(rays.distance[lane], reach);
+                    }
+                }
+                assert_eq!(
+                    any[packet].asked.test(lane),
+                    !bvh.any(origin, direction, reach)
+                );
+            }
+        }
+        assert!(met > 1000 && missed > 1000, "{met} {missed}");
+    }
+
+    #[test]
+    fn of_a_sheets_two_sides_the_one_towards_the_ray_is_met() {
+        let v = Vec3::new;
+        let corners = [v(-1.0, -1.0, 1.0), v(1.0, -1.0, 1.0), v(0.0, 1.0, 1.0)];
+        let front = Face {
+            corners,
+            skin: Skin::Solid,
+        };
+        let back = Face {
+            corners: [corners[0], corners[2], corners[1]],
+            skin: Skin::Solid,
+        };
+        for faces in [[front, back], [back, front]] {
+            let bvh = Bvh::build(&faces, Vec::new());
+            let wide = Wide::new(&bvh);
+            let at = [Vec3::default()];
+            for toward in [1.0, -1.0] {
+                let mut rays = [Rays {
+                    direction: Eight::splat([0.0, 0.0, 1.0]),
+                    asked: Lanes::from_array(core::array::from_fn(|lane| lane == 0)),
+                    distance: f32x8::splat(3.0),
+                    inside: Lanes::splat(false),
+                }];
+                rays[0].direction.z *= f32x8::splat(toward);
+                let at = [at[0] + v(0.0, 0.0, 1.0 - toward)];
+                Beam::new(&wide, &at, 3.0, None).walk::<false>(&mut rays, 0.0, &mut Stack::new());
+                assert_eq!((rays[0].distance[0], rays[0].inside.test(0)), (1.0, false));
+            }
+        }
+    }
+}
