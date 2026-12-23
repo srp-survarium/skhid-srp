@@ -90,17 +90,21 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     the starting places.
   - After an AFK kick the player can join an existing room again, from the
     list or through Play (#4222). Join match and the automatic countdown
-    take a fresh place if the round admits late arrivals. In a room made
-    with bots, newcomers still wait for the next round, unless it is a
-    free-for-all ("With bots", below). The PvB cooldown
+    take a fresh place if the round admits late arrivals. The PvB cooldown
     applies only to starting solo PvB and creating a new bot room.
   - Play fills the level rooms where the server's bots may play a public
-    round (online, Player vs Bots on, a match at once, eight a side, a map of
+    round (online, Player vs Bots on, a match at once, their size a side, a map of
     the pool whose bots' files are ready), else the brackets: never by which
     rooms are there. The room tick alone makes the permanent rooms.
-  - At match start bots fill each side up to five. With one human, the first
-    six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take
-    bots’ places. A squad may take a bot’s place at 8 v 7 to stay together.
+  - A bot round is 8 v 8 from its start to its end: the size a room with bots
+    starts with in the create window (`pvb/default_size`, the one source of
+    both). Bots fill each side to it, and each newcomer takes one bot's place:
+    four in a match, the 20 places it has less the 16 it starts with. A human
+    who leaves is not replaced by a bot; the next newcomer fills his place
+    before a bot's. A squad's second goes beside the first, in a bot's place if
+    their side has no other. Until 2026-12-23 a round started 5 v 5 and grew to
+    8 v 8, for ten newcomers; so few come that full teams from the start are
+    worth more (more than 5 people in 49 of 2,321 bot matches of 14 days).
     A joining player gets a fresh roster index. The server waits
     until the newcomer has caught up and a bot can leave safely. It keeps
     objective carriers and living bots that cannot respawn.
@@ -425,18 +429,24 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
       members at most (the room's size: 10 v 10 is 20 members, "TEAM 1 k / 10"), and Start
       fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
-      split 3 v 2: 5 and 6 bots). Its match of two teams takes no
-      late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
-      bot's place at the next Start. No bot leaves such a match being played (a match's 20 places
-      are never used twice).
-      - Not yet: a newcomer taking a bot's place in such a match being played (a bot giving its
-        place up, the newcomer in a new one, built once and removed in c04baf3d0). It fits as
-        many as the 20 places leave: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10 (the exe's 20
-        profiles); the bot would vanish from the Tab list.
-    - Its free-for-all is a public one's (since 2026-12-22): filled to Free for All's own size and
-      not to the teams' (the teams stay the owner's for the next match of two), and a newcomer goes
-      into it, a bot leaving (`BotsFrom::makes_room`: the one rule, asked by the lobby and the match
-      server).
+      split 3 v 2: 5 and 6 bots).
+    - **A newcomer takes a bot's place while the match is played** (teams since 2026-12-23,
+      free-for-alls since 2026-12-22), as in the public rooms and by the same rule: the room's
+      fill (`Room::bot_fill`), which the lobby places newcomers by and hands the match server
+      with the match (`MatchSetup::bot_fill`). Which bot leaves,
+      and when, is the public rooms' (above): never an objective's carrier nor a living bot of
+      a team without respawns, and only once the newcomer has caught up.
+      - The team: a member the owner put on a team goes there while a bot of it can leave or a
+        place is open, else to the other; one who came during the match goes beside its squad
+        mate, else to the team with fewer people. The owner's arrangement stays for the next
+        match; only one who came during this one is listed on the team it played on.
+      - A match has 20 places and never gives one twice: 8 newcomers in 6 v 6, 4 in 8 v 8, none
+        in 10 v 10. The next one is let into the room, told the match has reached its player
+        limit (`J;-1;7`), and takes a bot's place at the next Start.
+      - Its bots wait for their map before they enter, however long it loads, as in a public
+        round.
+    - Its free-for-all is a public one's: filled to Free for All's own size and not to the teams'
+      (the teams stay the owner's for the next match of two).
     - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many (or the
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots with the [common rates](equipment-levels.md).
@@ -447,7 +457,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       room its members fill has none and still moves no balance rating (the owner's of 2026-11-29:
       "play vs bots is always its enum"). With more than one player in it, the match server
       holds its pay to the farm caps of any match (repeated kills, objectives;
-      `reward_caps.rs`); Play vs Bots alone has none. The match server's stall rule of Play
+      `reward_caps.rs`); Play vs Bots alone has none. Whoever was in the match counts, however
+      short: the caps then hold for everyone's whole match, the time before too. One who was
+      given a place and never came in does not (since 2026-12-23; the public rooms alike).
+      The match server's stall rule of Play
       vs Bots (its one player uploads no world) does not apply to it then either: the others
       upload.
     - Its settings are not kept for the next create window (its pool is the bots' maps only).
@@ -493,6 +506,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   ("The match is full."). The roster's 20 places, never used twice, are the match server's
   own limit ("player limit"). Until then a joiner could fill a side a player came back to,
   past the room's size.
+- **What the list says of a room's places:** `free`, those a join takes ("7 open"; a private
+  room's seats, whatever its match still takes), and since 2026-12-23 `to play` beside it, how
+  many would play if they came now (`Room::places_to_play`): while a match is played no more than
+  its roster has left (20 less the places given, less the members not in the match, who each hold
+  one), before it every free seat. A private room with `free` places and none `to play` lets
+  players in for its next match.
 - **An open room whose match has no place left** (the owner's of 2026-11-22: "people shouldn't
   be able to enter such rooms", "instead they should be in queue", "so that other one can be
   created for them"): while its match is played an open room has no more free places than its

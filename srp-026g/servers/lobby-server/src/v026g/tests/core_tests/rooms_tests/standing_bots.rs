@@ -1,4 +1,5 @@
 use super::*;
+use session::matchmaking_policy::{BotFill, TeamFill};
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 
 pub(super) fn with_maps() -> World {
@@ -213,7 +214,7 @@ fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
 fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
     for (vote, kind, driven) in [
         (4, MatchKind::Normal, 0),
-        (0, MatchKind::WithBots(BotsFrom::Standing), 8),
+        (0, MatchKind::WithBots(BotsFrom::Standing), 14),
     ] {
         let mut world = with_maps();
         world.core.settings.maps = world.core.settings.pvb.bot_maps.clone();
@@ -291,7 +292,7 @@ fn bot_vote_starts_solo(mode: maps::GameMode) {
     let setup = &made[0].1;
     assert_eq!(setup.played, selected);
     assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Standing));
-    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 9);
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 15);
 }
 
 #[test]
@@ -340,7 +341,7 @@ fn level_six_bot_vote_equips_every_kit_for_the_room() {
                 assert_eq!(levels.max(), Some(6), "{role}");
             }
         }
-        assert_eq!(roles.len(), 9);
+        assert_eq!(roles.len(), 15);
         assert!(BotRole::ALL.iter().all(|role| roles.contains(role)));
     }
 }
@@ -361,7 +362,7 @@ fn play_counts_people_and_stops_a_human_vote_when_the_opponent_leaves() {
     rows(&mut world, carol, ROOM_JOIN_BASE + high, 1);
     rows(&mut world, bob, ROOM_VOTE_BASE + 5, 1);
     world.advance(Duration::from_secs(3));
-    // Two humans beat one human and nine bots, even with a higher cap.
+    // Two humans beat one human and his bots, even with a higher cap.
     assert_eq!(play_into_room(&mut world, dave), high.to_string());
     assert!(matches!(
         world.core.rooms.get(high).unwrap().stage,
@@ -457,14 +458,17 @@ fn a_squad_can_start_together_against_bots() {
     room_match_starts(&mut world, &[alice, bob], LONE_START);
     let made = world.host.made.locked();
     let players = &made[0].1.players;
-    assert_eq!(players.len(), 10);
-    assert_eq!(players.iter().filter(|p| p.driven).count(), 8);
+    assert_eq!(players.len(), 16);
+    assert_eq!(players.iter().filter(|p| p.driven).count(), 14);
     assert_eq!(players[0].profile.team, players[1].profile.team);
 }
 
+/// A public bot round starts at the size of a room with bots (`pvb/default_size`), whoever is in it, and stays it.
 #[test]
-fn every_round_starts_with_only_the_bots_needed_for_five_per_team() {
-    for count in [3, 9, 10, 12, 16] {
+fn every_round_starts_with_the_bots_needed_for_eight_a_side() {
+    let size = usize::from(survarium::v026g::lobby::rooms::rules().pvb.default_size);
+    assert_eq!(size, 8);
+    for count in [1, 3, 9, 15, 16] {
         let mut world = with_maps();
         world.advance(Duration::from_secs(2));
         let key = world.core.rooms.level_room(15).unwrap().key;
@@ -476,19 +480,21 @@ fn every_round_starts_with_only_the_bots_needed_for_five_per_team() {
             })
             .collect();
         rows(&mut world, players[0], ROOM_VOTE_BASE, 1);
-        room_match_starts(&mut world, &players, QUICK_START);
+        room_match_starts(&mut world, &players, if count == 1 { LONE_START } else { QUICK_START });
         let made = world.host.made.locked();
-        let roster = &made[0].1.players;
-        assert_eq!(roster.len(), count.max(10));
-        assert_eq!(
-            roster.iter().filter(|p| p.driven).count(),
-            10_usize.saturating_sub(count)
-        );
+        let setup = &made[0].1;
+        assert_eq!(setup.bot_fill, Some(BotFill::Teams(TeamFill { a_side: size })));
+        assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 2 * size - count);
+        for side in [0, 1] {
+            assert_eq!(setup.players.iter().filter(|p| p.profile.team == side).count(), size, "{count} members, side {side}");
+        }
     }
 }
 
+/// Alone against 15 bots; four newcomers take a bot's place each, which gives the last of the match's 20 places, and the
+/// next one queues for the next map.
 #[test]
-fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
+fn solo_start_four_replacements_then_queue_for_next_map() {
     let mut world = with_maps();
     let alice = world.connect("Alice");
     world.advance(Duration::from_secs(2));
@@ -514,7 +520,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     assert_eq!(world.core.rooms.get(key).unwrap().tally()[4], 1);
     rows(&mut world, alice, ROOM_VOTE_BASE, 1);
     let vote = state(&mut world, alice);
-    assert_eq!(&header(&vote)[17..], ["9", "4"]);
+    assert_eq!(&header(&vote)[17..], ["15", "4"]);
     let room = world.core.rooms.get(key).unwrap();
     assert_eq!(room.cards.len(), 8);
     assert!(
@@ -530,28 +536,26 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     else {
         panic!()
     };
-    assert_eq!(roster, 10);
-    // Listed as its one human and the 9 bots beside her, with the 10 places a join takes: 6 more
-    // (to 8 a side), then 4 bots' (the owner's of 2026-12-14: players, bots apart, free places).
+    assert_eq!(roster, 16);
+    // Listed as its one human and the 15 bots beside her, with the 4 places a join takes (the owner's
+    // of 2026-12-14: players, bots apart, free places).
     let list = rows(&mut world, alice, ROOMS_LIST, 32);
     let row: Vec<&str> = list.iter().find(|row| row.contains(";Level 3;")).unwrap().split(';').collect();
-    assert_eq!((row[4], row[10], row[11]), ("1", "9", "10"), "{row:?}");
+    assert_eq!((row[4], row[10], row[11], row[13]), ("1", "15", "4", "4"), "{row:?}");
     {
         let made = world.host.made.locked();
         let setup = &made[0].1;
         assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Standing));
         assert_eq!(setup.room_minimum, Some(1));
-        assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 9);
+        assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 15);
         assert_eq!(
             setup.players.iter().filter(|p| p.profile.team == 0).count(),
-            5
+            8
         );
     }
-    let mut present = (1_u32 << 10) - 1;
-    let mut sides = [5_usize; 2];
-    for (place, name) in (10..20).zip([
-        "Bob", "Carol", "Dave", "Erin", "Frank", "Grace", "Hugo", "Ivy", "Jane", "Kate",
-    ]) {
+    let mut present = (1_u32 << 16) - 1;
+    let mut humans = [1_usize, 0];
+    for (place, name) in (16..20).zip(["Bob", "Carol", "Dave", "Erin"]) {
         world.host.admitting.locked().insert(ticket);
         world.host.live.locked().insert(
             ticket,
@@ -578,19 +582,14 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
             world.core.store.matchmaking().seat(session),
             Some((match_id, place))
         );
-        let side = usize::from(team);
-        if place < 16 {
-            sides[side] += 1;
-            assert!(sides[0].abs_diff(sides[1]) <= 1);
-        } else {
-            assert_eq!(sides, [8, 8]);
-            let bot = running
-                .server_bots
-                .clone()
-                .find(|&i| present >> i & 1 != 0 && running.seats[i].1 == team)
-                .unwrap();
-            present &= !(1 << bot);
-        }
+        humans[usize::from(team)] += 1;
+        assert!(humans[0].abs_diff(humans[1]) <= 1);
+        let bot = running
+            .server_bots
+            .clone()
+            .find(|&i| present >> i & 1 != 0 && running.seats[i].1 == team)
+            .unwrap();
+        present &= !(1 << bot);
         present |= 1 << place;
     }
     assert_eq!(world.core.rooms.get(key).unwrap().free_places(), 0);
@@ -598,7 +597,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     world.host.live.locked().get_mut(&ticket).unwrap().present = present;
     let list = rows(&mut world, waiting, ROOMS_LIST, 32);
     assert!(
-        list.iter().any(|row| row.ends_with(";Level 3;5;0")),
+        list.iter().any(|row| row.ends_with(";Level 3;11;0;;0")),
         "{list:?}"
     );
     rows(&mut world, waiting, ROOM_JOIN_BASE + key, 1);
@@ -691,7 +690,7 @@ fn after_bot_round_kick() -> (World, usize, u32, u32) {
     world.host.live.locked().insert(
         ticket,
         LiveView {
-            present: ((1_u32 << 10) - 1) & !(1 << place),
+            present: ((1_u32 << 16) - 1) & !(1 << place),
             points: None,
             kills: [0, 0],
             played: Some(Duration::from_secs(60)),

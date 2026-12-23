@@ -6,7 +6,7 @@
 use super::*;
 use crate::v026g::race::Race;
 use crate::v026g::registry;
-use session::matchmaking_policy::{BotFill, OwnFill, TeamFill};
+use session::matchmaking_policy::BotFill;
 use srp_validate::Team;
 
 /// The server's bots that may make room for a newcomer, by the match's
@@ -205,24 +205,12 @@ impl Game {
         (entering.contains(&index) || !away).then_some(Playing::Human)
     }
 
-    /// How the server's bots fill this match and make room in it.
-    fn bot_fill(&self) -> BotFill {
-        match self.game_mode().sides() {
-            Sides::Teams => BotFill::Teams(TeamFill::STANDING),
-            // Its room fills it to its size before the start.
-            Sides::Own => BotFill::Own(OwnFill {
-                start_in_all: self.formed.initial_players,
-                cap_in_all: MAX_PLAYERS,
-            }),
-        }
-    }
-
     /// Resolve a whole admission against the current roster, including any
     /// partial failure. No bot leaves until all required exits are safe.
     pub(super) fn replacements(&self, entering: &[usize], clock: u32) -> Replacements {
-        if !self.replaces_bots() {
+        let Some(fill) = self.formed.bot_fill.filter(|_| self.replaces_bots()) else {
             return Replacements::Enter { leaving: Vec::new() };
-        }
+        };
         let there = (0..self.players()).filter_map(|index| Some((index, self.playing(index, entering)?)));
         let order = || {
             self.state
@@ -231,7 +219,7 @@ impl Game {
                 .map(|state| &state.retire)
         };
         let in_match = |bot: usize| self.drives[bot].is_some();
-        match self.bot_fill() {
+        match fill {
             BotFill::Teams(fill) => {
                 let mut bots = [0; 2];
                 let mut total = [0; 2];
@@ -278,7 +266,8 @@ mod tests {
     use super::*;
     use crate::v026g::race::fixtures::*;
     use crate::v026g::tests::Bench;
-    use session::v026g::match_kind::BotsFrom;
+    use session::matchmaking_policy::OwnFill;
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
     use survarium::v026g::maps::GameMode;
 
     /// Every place of `0..count` a bot, dead: only its count tells it apart.
@@ -408,8 +397,8 @@ mod tests {
         let game = bench.server.games.get_mut(&bench.match_id).unwrap();
         let formed = Arc::make_mut(&mut game.formed);
         formed.kind = MatchKind::WithBots(BotsFrom::Standing);
-        // The match was made for three, so place 3 is the newcomer.
-        formed.initial_players = 3;
+        // The match was filled to three, so place 3 is the newcomer.
+        formed.bot_fill = Some(BotFill::Own(OwnFill { start_in_all: 3, cap_in_all: 4 }));
         for bot in [1, 2] {
             formed.places[bot].driven = true;
             game.drives[bot] = Some(driven::PlaceDriver::Script(crate::v026g::drive::Drive::new(

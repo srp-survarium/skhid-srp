@@ -175,6 +175,7 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
         // with (`rewards::Terms::at`).
         score_weights: None,
         kind: setup.kind,
+        bot_fill: setup.bot_fill,
         room_minimum: setup.room_minimum,
     };
     (pool, setup)

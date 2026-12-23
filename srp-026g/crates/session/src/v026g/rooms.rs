@@ -65,9 +65,16 @@
 //!   bots' places ([`Room::bot_fill`]). It has a PIN or none (the owner's
 //!   of 2026-12-07: "allow with bots rooms without pins"): without one,
 //!   anyone joins it from the list; it is still its owner's to start.
+//! - A member who comes while a match with bots is played goes into it, in
+//!   every room: its teams have the room's size from the start, and a bot
+//!   leaves for each newcomer past it ([`TeamFill`]), until the match has
+//!   given its [`crate::MAX_PLAYERS_PER_MATCH`] places
+//!   ([`Room::places_to_play`]): 8 newcomers in 6 v 6, 4 in 8 v 8, none in
+//!   10 v 10.
 //!
-//! - A public bot vote ([`Host::Level`]) fills each side up to five at
-//!   the vote's end, then grows to eight per side as humans join. A card's
+//! - A public bot vote ([`Host::Level`]) fills each side to the room's
+//!   size at the vote's end ([`level_size`]; five, growing to eight, until
+//!   2026-12-23). A card's
 //!   row is its own ([`Row`], dealt with it): BOTS from the maps whose
 //!   bots' files are ready, PvP from the whole pool, a day map on either
 //!   (the owner's of 2026-12-13: "Let the day maps be both"). A player or
@@ -75,7 +82,7 @@
 //!   [`LONE_COUNTDOWN`] ([`Countdown`]).
 //! - A match with bots where every player is alone is filled to Free for All's own size (`pvb/ffa_default_size`,
 //!   players in all), in a public room and in one made with bots alike, whatever the room's size a side; members past
-//!   it play too. A member who comes while it is played goes in and a bot leaves ([`Room::takes_newcomers`]).
+//!   it play too.
 //! - The standing FFA room ([`Host::Lobby`]; the owner's of
 //!   2026-12-01: "one always open room on lvl 15 which is just ffa
 //!   everywhere", "named FFA-only", "join only"): there with nobody in it,
@@ -269,8 +276,7 @@ pub enum Row {
     /// The room's own: humans alone in an open room (a mixed room's PvP
     /// row), a private room's as its door says ([`Row::bots_from`]).
     Room,
-    /// A mixed room's BOTS row: a public bot round, five a side at its
-    /// start ([`BOT_START`]), growing to eight ([`BOT_SIDE`]).
+    /// A mixed room's BOTS row: a public bot round.
     Bots,
 }
 
@@ -310,10 +316,11 @@ impl Card {
     }
 }
 
-/// A public bot match grows from five to eight places per side.
-/// The four remaining lifetime profiles can replace bots during play.
-pub const BOT_START: usize = 5;
-pub const BOT_SIDE: usize = 8;
+/// The players of a side of a mixed room ([`Host::mixed`]), its bot matches filled to it: the size a room with bots
+/// starts with in the create window (`pvb/default_size`).
+pub fn level_size() -> u8 {
+    rules().pvb.default_size
+}
 
 /// The countdown of a player or a squad alone in an open room while a bot card leads: nobody
 /// to wait for (the owner's of 2026-12-14: "if you are alone in a room and vote for a bot map
@@ -503,31 +510,47 @@ impl Room {
     /// are left of its match's list of [`crate::MAX_PLAYERS_PER_MATCH`]
     /// (the owner's of 2026-12-14: "they hold a seat in a game list", "so
     /// when they leave their game place is still left taken"). Its match
-    /// played: every place the match gave (its bots, who left, who took a
-    /// bot's place), and one each member not in it holds, so who is let in
+    /// played: [`Self::match_places`], so who is let in
     /// has a place in it (the owner's of 2026-11-22: a room whose match takes
     /// nobody is not entered; its newcomers queue, and a room is opened for
     /// them). Before it: its members and the bots it would start with
-    /// ([`Self::bots_to_start`]). A private room: its seats alone, whether
-    /// its newcomer goes into the match being played or plays the next
-    /// ([`Self::takes_newcomers`]).
+    /// ([`Self::bots_to_start`]). A private room: its seats alone, as nobody
+    /// opens another for its players; whether one who comes now plays the
+    /// match or waits for the next: [`Self::places_to_play`].
     pub fn free_places(&self) -> usize {
-        let seats = self.capacity().saturating_sub(self.members.len());
+        let seats = self.free_seats();
         if !self.is_open() {
             return seats;
         }
-        let listed = match self.stage {
-            Stage::InMatch { roster, .. } => {
-                let held = self
-                    .members
-                    .iter()
-                    .filter(|member| !self.in_match.contains(member))
-                    .count();
-                roster + held
-            }
-            Stage::Waiting | Stage::Vote { .. } => self.members.len() + self.bots_to_start(),
+        seats.min(self.match_places().unwrap_or_else(|| {
+            crate::MAX_PLAYERS_PER_MATCH.saturating_sub(self.members.len() + self.bots_to_start())
+        }))
+    }
+
+    /// The players who would play if they came now, in any room: in its
+    /// match being played, as many as that has places left
+    /// ([`Self::match_places`]); before it, in the next, which starts with
+    /// every member (in a bot's place, with bots). None while its match is
+    /// played: whoever comes waits for the next.
+    pub fn places_to_play(&self) -> usize {
+        let seats = self.free_seats();
+        self.match_places().map_or(seats, |places| seats.min(places))
+    }
+
+    /// The seats its members leave.
+    fn free_seats(&self) -> usize {
+        self.capacity().saturating_sub(self.members.len())
+    }
+
+    /// What is left of its match's list while it is played, less every place
+    /// the match gave (its bots, who left, who took a bot's place) and one
+    /// for each member not in it, who holds it. `None`: no match is played.
+    fn match_places(&self) -> Option<usize> {
+        let Stage::InMatch { roster, .. } = self.stage else {
+            return None;
         };
-        seats.min(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(listed))
+        let held = self.members.iter().filter(|member| !self.in_match.contains(member)).count();
+        Some(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(roster + held))
     }
 
     /// The server's bots its match would start with now: in a mixed room
@@ -550,17 +573,15 @@ impl Room {
         self.bot_fill(card).map_or(0, |fill| fill.start_places().saturating_sub(self.members.len()))
     }
 
-    /// How the server's bots fill the match of `card` in this room. `None`: players alone, or a match where every
-    /// player is alone with game data that has no Free for All size to fill it to (`pvb/ffa_sizes`).
+    /// How the server's bots fill the match of `card` in this room, and make room in it for who comes while it is
+    /// played: the lobby sends newcomers by it, and the match server, given it, takes the bots out. `None`: players
+    /// alone, or a match where every player is alone with game data that has no Free for All size to fill it to
+    /// (`pvb/ffa_sizes`).
     pub fn bot_fill(&self, card: Card) -> Option<BotFill> {
         card.row.bots_from(self.spec.door)?;
-        match (card.played.mode().sides(), card.row) {
-            (maps::Sides::Teams, Row::Bots) => Some(BotFill::Teams(TeamFill::STANDING)),
-            (maps::Sides::Teams, Row::Room) => {
-                let size = usize::from(self.spec.size);
-                Some(BotFill::Teams(TeamFill { start_a_side: size, cap_a_side: size }))
-            }
-            (maps::Sides::Own, Row::Bots | Row::Room) => rules().pvb.ffa.as_ref().map(|sizes| {
+        match card.played.mode().sides() {
+            maps::Sides::Teams => Some(BotFill::Teams(TeamFill { a_side: self.spec.size.into() })),
+            maps::Sides::Own => rules().pvb.ffa.as_ref().map(|sizes| {
                 BotFill::Own(OwnFill { start_in_all: usize::from(sizes.default()), cap_in_all: self.capacity() })
             }),
         }
@@ -684,17 +705,9 @@ impl Room {
         }
     }
 
-    /// [`Self::own_fill`] of its match being played.
-    pub fn own_fill_played(&self) -> Option<OwnFill> {
-        self.own_fill(self.playing()?)
-    }
-
-    /// Whether its match being played takes members who come now: one of players alone does, one with the server's bots
-    /// where they make room ([`BotsFrom::makes_room`]). No match being played takes none.
-    pub fn takes_newcomers(&self) -> bool {
-        self.playing().is_some_and(|card| {
-            card.row.bots_from(self.spec.door).is_none_or(|from| from.makes_room(card.played.mode().sides()))
-        })
+    /// [`Self::bot_fill`] of its match being played.
+    pub fn bot_fill_played(&self) -> Option<BotFill> {
+        self.bot_fill(self.playing()?)
     }
 
     /// Whether a player of equipment level `gear` is let in, and may play
@@ -1069,7 +1082,7 @@ impl Rooms {
             && !bot_pool.is_empty()
         {
             spec.min_players = 1;
-            spec.size = BOT_SIDE as u8;
+            spec.size = level_size();
             (Host::Overflow(owner), bot_pool)
         } else {
             (Host::Player(owner), Vec::new())
@@ -1115,7 +1128,7 @@ impl Rooms {
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<u32, Refused> {
         let spec = Spec {
-            size: BOT_SIDE as u8,
+            size: level_size(),
             wait: rules().default.wait,
             door: Door::Open { max_level },
             min_players: 1,
@@ -1995,10 +2008,11 @@ impl Rooms {
         self.drafts.remove(&account_id);
     }
 
-    /// A member went into the room's running match late, on side `team`:
-    /// in a private room its side in the arrangement from now on, as it
-    /// plays, while that team has a place (never more than the room's size);
-    /// one on its own team keeps it.
+    /// A member went into the room's running match late, on side `team`: in
+    /// a private room, for one who came while it is played, its side in the
+    /// arrangement from now on, as it plays, while that team has a place
+    /// (never more than the room's size). One its owner had arranged keeps
+    /// its side for the next match, wherever this one had a place for it.
     pub fn seated_late(&mut self, key: u32, account_id: u32, team: u8) {
         if let Some(room) = self.rooms.get_mut(&key) {
             room.in_match.insert(account_id);
@@ -2006,10 +2020,8 @@ impl Rooms {
                 *roster += 1;
             }
             let team = team.min(1);
-            if room
-                .sides
-                .get(&account_id)
-                .is_some_and(|&side| side != team)
+            if room.came_in_match.contains(&account_id)
+                && room.sides.get(&account_id).is_some_and(|&side| side != team)
                 && room.side_count(team) < usize::from(room.spec.size)
             {
                 room.sides.insert(account_id, team);
@@ -2963,26 +2975,26 @@ mod tests {
         let cards = rooms.get(key).unwrap().cards.clone();
         assert!(cards[0].bots());
         assert!(rooms.vote(1, 0));
-        assert_eq!(open(&rooms), (8, 10));
+        assert_eq!(open(&rooms), (14, 4));
         // A PvP card as far ahead: none are sure to come.
         let pvp = cards.iter().position(|card| !card.bots()).unwrap();
         assert!(rooms.vote(2, pvp as u8));
         assert_eq!(open(&rooms), (0, 14));
         assert!(rooms.vote(2, 0));
-        // A third takes a bot's place; seven leave fewer seats than places.
+        // A third takes a bot's place; thirteen leave fewer seats than places.
         rooms.join(3, 0, key, now).unwrap();
-        assert_eq!(open(&rooms), (7, 10));
-        for account in 4..=7 {
+        assert_eq!(open(&rooms), (13, 4));
+        for account in 4..=13 {
             rooms.join(account, 0, key, now).unwrap();
         }
-        assert_eq!(open(&rooms), (3, 9));
-        for account in 3..=7 {
+        assert_eq!(open(&rooms), (3, 3));
+        for account in 3..=13 {
             rooms.leave(account);
         }
-        assert_eq!(open(&rooms), (8, 10));
-        // Started with its 8 bots: the 10 places given, 10 open still.
-        rooms.started_with_bots(key, 7, cards[0], &[1, 2], 8, now);
-        assert_eq!(open(&rooms), (0, 10));
+        assert_eq!(open(&rooms), (14, 4));
+        // Started with its 14 bots: the 16 places given, 4 open still.
+        rooms.started_with_bots(key, 7, cards[0], &[1, 2], 14, now);
+        assert_eq!(open(&rooms), (0, 4));
     }
 
     #[test]
@@ -4496,42 +4508,88 @@ mod tests {
         assert!(room.cards[1].bots());
         assert!(rooms.vote(2, 1));
         let room = rooms.get(key).unwrap();
-        assert_eq!((room.bots_to_start(), room.shown()), (8, None));
+        assert_eq!((room.bots_to_start(), room.shown()), (14, None));
     }
 
-    /// Who comes while the match is played goes into it: in every match of players alone, a public round of bots, and
-    /// one of a room made with bots where every player is alone. Its two teams play as they started.
+    /// The bots of the match being played make room by one rule in every room: two teams at the room's size from start to
+    /// end, and where every player is alone by its own size.
     #[test]
-    fn newcomers_go_into_a_match_with_bots_where_the_bots_make_room() {
+    fn a_match_with_bots_makes_room_by_its_rooms_fill_while_it_is_played() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
         let level = rooms.stand_level(15, POOL.to_vec(), POOL.to_vec(), &mut first).unwrap();
         let door = |players| Door::Private { pin: Some(42), players };
-        let private = |rooms: &mut Rooms, owner, players| {
-            let made = Spec { door: door(players), ..spec(8, None) };
+        let private = |rooms: &mut Rooms, owner, size, players| {
+            let made = Spec { door: door(players), ..spec(size, None) };
             rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap()
         };
-        let with_bots = private(&mut rooms, 1, Players::WithBots);
-        let humans = private(&mut rooms, 2, Players::Humans);
-        for (key, row, teams, alone) in [
-            (level, Row::Bots, true, true),
-            (level, Row::Room, true, true),
-            (with_bots, Row::Room, false, true),
-            (humans, Row::Room, true, true),
+        let six = private(&mut rooms, 1, 6, Players::WithBots);
+        let eight = private(&mut rooms, 2, 8, Players::WithBots);
+        let humans = private(&mut rooms, 3, 8, Players::Humans);
+        let sized = |a_side| Some(TeamFill { a_side });
+        for (key, row, teams, bots) in [
+            (level, Row::Bots, sized(level_size().into()), true),
+            (level, Row::Room, None, false),
+            (six, Row::Room, sized(6), true),
+            (eight, Row::Room, sized(8), true),
+            (humans, Row::Room, None, false),
         ] {
-            assert!(!rooms.get(key).unwrap().takes_newcomers(), "{row:?}: no match yet");
-            for (card, takes) in [(Card { row, ..plain_map(POOL[0]) }, teams), (alone_on(row), alone)] {
+            assert_eq!(rooms.get(key).unwrap().bot_fill_played(), None, "{row:?}: no match yet");
+            for (card, own) in [(Card { row, ..plain_map(POOL[0]) }, false), (alone_on(row), true)] {
                 rooms.started(key, 7, card, &[1], now);
-                let room = rooms.get(key).unwrap();
-                assert_eq!(room.takes_newcomers(), takes, "{card:?}");
-                let filled = card == alone_on(row) && row.bots_from(room.spec.door).is_some();
-                assert_eq!(room.own_fill_played().is_some(), filled, "{card:?}");
+                let fill = rooms.get(key).unwrap().bot_fill_played();
+                if own {
+                    assert_eq!(matches!(fill, Some(BotFill::Own(_))), bots, "{card:?}");
+                    assert_eq!(fill.is_some(), bots, "{card:?}");
+                } else {
+                    assert_eq!(fill, teams.map(BotFill::Teams), "{card:?}");
+                }
                 // Its match over, the card is the last one played and no match to go into.
                 assert_eq!(rooms.match_over(7), Some(key));
                 let room = rooms.get(key).unwrap();
-                assert_eq!((room.last, room.takes_newcomers()), (Some(card), false), "{card:?}");
-                assert_eq!(room.own_fill_played(), None, "{card:?}");
+                assert_eq!((room.last, room.bot_fill_played()), (Some(card), None), "{card:?}");
             }
+        }
+    }
+
+    /// A private room whose match has given its 20 places has none to play in, though whoever comes is let in for the next
+    /// match. 6 v 6 with bots takes 8 newcomers, 8 v 8 4, 10 v 10 none; a member who waits outside the match holds a place
+    /// of it.
+    #[test]
+    fn a_private_rooms_places_to_play_are_those_left_in_its_match() {
+        let now = Instant::now();
+        let mut rooms = Rooms::default();
+        for (owner, size, newcomers) in [(1, 6, 8), (2, 8, 4), (3, 10, 0)] {
+            let door = Door::Private { pin: Some(42), players: Players::WithBots };
+            let made = Spec { door, ..spec(size, None) };
+            let key = rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap();
+            let seats = 2 * usize::from(size) - 1;
+            let places = |rooms: &Rooms| {
+                let room = rooms.get(key).unwrap();
+                (room.places_to_play(), room.free_places())
+            };
+            // Before the match a comer takes a bot's place.
+            assert_eq!(places(&rooms), (seats, seats));
+            rooms.started_with_bots(key, 7, plain_map(POOL[0]), &[owner], seats, now);
+            assert_eq!(places(&rooms), (newcomers, seats), "{size} v {size}");
+            for n in 0..newcomers {
+                let account = 100 * owner + n as u32;
+                rooms.give_pin(account, 42, now);
+                rooms.join(account, 0, key, now).unwrap();
+                let left = (newcomers - n - 1, seats - n - 1);
+                assert_eq!(places(&rooms), left, "{size} v {size}: one waits to go in");
+                let team = rooms.get(key).unwrap().sides[&account];
+                rooms.seated_late(key, account, team);
+                assert_eq!(places(&rooms), left, "{size} v {size}: it is in");
+            }
+            // One leaves its room and match: its place is used, its seat is free.
+            if newcomers > 0 {
+                rooms.leave(100 * owner);
+                assert_eq!(places(&rooms), (0, seats - newcomers + 1));
+            }
+            assert_eq!(rooms.match_over(7), Some(key));
+            let seats = seats - newcomers + usize::from(newcomers > 0);
+            assert_eq!(places(&rooms), (seats, seats));
         }
     }
 }
