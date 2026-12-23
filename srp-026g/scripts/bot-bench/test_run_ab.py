@@ -93,6 +93,24 @@ class RunAb(unittest.TestCase):
         self.assertEqual(sorted(log.name for log in (out / "clean-cpu-j4").glob("*.log")), ["ffa10-m3-s7.log", "ffa8-m3-s7.log"])
         self.assertIn("verdict lone ffa: INCOMPLETE", text)
 
+    def test_the_lone_modes_digest_cells_are_whole_matches_that_must_decide_the_same(self) -> None:
+        both = {"BIN_B": str(self.binary), "CELLS": "cells-digest-lone.env"}
+        rc, text, out = self.run_ab(**both)
+        self.assertEqual(rc, 0, text)
+        cells = self.cells(out)
+        rooms = [f"{mode}10end-m{map}-s1" for mode in "ffa racket cowboy roulette pistols catch race".split() for map in (3, 17)]
+        self.assertEqual(sorted(cells), sorted(f"{arm}-{room}" for arm in "AB" for room in rooms))
+        for name, cell in cells.items():
+            self.assertEqual((cell["SECONDS"], cell["HUMAN"], cell["HUMAN_DIAL"]), ("match", "0", "on"), name)
+            self.assertIn("FINGERPRINT", cell, name)
+        self.assertIn("14 of 14", (out / "digest-compare.log").read_text(encoding="utf-8"))
+        # A cell that decided otherwise fails the run.
+        other = self.root / "other"
+        other.write_text(self.binary.read_text(encoding="utf-8") + 'print("  level_03/day_8 10ffa: decisions bb (10 inputs, 3 notes)")\n', encoding="utf-8")
+        other.chmod(0o755)
+        rc, text, _ = self.run_ab(**both | {"BIN_B": str(other)}, MODES="race")
+        self.assertEqual(rc, 1, text)
+
     def test_both_arms_in_a_room_change_places_between_a_seeds_logs(self) -> None:
         rc, text, out = self.run_ab(
             CELLS="cells-ffa.env", ARMS="by-place", MODES="racket", MAPS="3", PLACES="8", SEEDS="1", EVENTS="0",
@@ -107,6 +125,7 @@ class RunAb(unittest.TestCase):
             self.assertEqual(cell["TUNING"], '{"traps": {"cap_crew": 2}}')
             self.assertEqual(cell["SIDE1_TUNING"], '{"traps": {"cap_crew": 2, "ring_m": 2.0}}')
             self.assertNotIn("HUMAN", cell)
+            self.assertNotIn("HIT_MODEL", cell)
 
     def routes(self, out: pathlib.Path, log: str) -> str | None:
         found = re.search(r"^ENV SRP_BOT_ROUTES=(.*)$", (out / log).read_text(encoding="utf-8"), re.M)
@@ -131,11 +150,12 @@ class RunAb(unittest.TestCase):
         rc, text, out = self.run_ab(BIN_B=str(self.binary), CELLS="cells-catch-spots.env", END_MAPS="7 8", EVENTS="0", HOLDER_AS_BOT="B", CHANGE="mark")
         self.assertEqual(rc, 0, text)
         cells = self.cells(out)
-        self.assertEqual(sorted(cells), sorted(f"{arm}-catch10end-m{level}-s{seed}" for arm in "AB" for level in (7, 8) for seed in (1, 2)))
+        self.assertEqual(sorted(cells), sorted(f"{arm}-catch10end-m{level}-s{seed}" for arm in "AB" for level in (7, 8) for seed in (1, 2, 3, 4)))
         first, second = cells["A-catch10end-m7-s1"], cells["A-catch10end-m7-s2"]
         self.assertEqual([first["CAMPER_SPOT_AT"], second["CAMPER_SPOT_AT"]], ["13.5,11.6,-25.6", "-7.3,20.9,37.3"])
-        self.assertEqual({cells[f"A-catch10end-m8-s{seed}"]["CAMPER_SPOT_AT"] for seed in (1, 2)}, {"30.9,32.9,15.3"})
-        holder = {"CAMPER": "0", "CAMPER_SPOT": "nook", "CAMPER_CROUCH": "1", "CAMPER_WATCH": "known", "CATCH_DROP": "ray", "SECONDS": "match", "HUMAN": "0"}
+        self.assertEqual({cells[f"A-catch10end-m8-s{seed}"]["CAMPER_SPOT_AT"] for seed in (1, 2, 3, 4)}, {"30.9,32.9,15.3"})
+        holder = {"CAMPER": "0", "CAMPER_SPOT": "nook", "CAMPER_CROUCH": "1", "CAMPER_WATCH": "known", "SECONDS": "match", "HUMAN": "0"}
+        holder |= {"CAMPER_AIM": "hunter", "TIER": "13-15", "HIT_MODEL": "on"}
         self.assertEqual(first | holder, first)
         self.assertNotIn("HUMAN", cells["B-catch10end-m7-s1"])
         _, _, out = self.run_ab(BIN_B=str(self.binary), CELLS="cells-catch-holder.env", END_MAPS="23", END_SEEDS="1", EVENTS="0")

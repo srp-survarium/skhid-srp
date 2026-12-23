@@ -456,8 +456,8 @@ struct BotPool {
     out_rx: mpsc::Receiver<BotOut>,
 }
 
-#[cfg(not(test))]
-fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+/// What a caught panic says.
+pub(in crate::v026g) fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
     if let Some(s) = payload.downcast_ref::<&str>() {
         s
     } else if let Some(s) = payload.downcast_ref::<String>() {
@@ -1495,7 +1495,6 @@ impl Server {
                     },
                     winner: None,
                     team_points: [0, 0],
-                    round_starts: 0,
                     duration_ms: 0,
                     played_ms: None,
                     trusted_snapshot_ms: None,
@@ -1523,6 +1522,7 @@ impl Server {
                             deaths: 0,
                             longest_killstreak: 0,
                             kit_changes: 0,
+                            round_starts: 0,
                             supplies: None,
                             weapons: Vec::new(),
                             held: None,

@@ -24,7 +24,10 @@ flex=$(sed -n 's/.*"flex": *"\([^"]*\)".*/\1/p' "$tools")
     || { cat "$work/DistanceDetailHarness.mxmlc.log"; exit 1; }
 "${PYTHON:-python3}" "$here/ruffle_movie.py" "$lobby" "$work/main_menu.swf"
 
-paths=$(nix build nixpkgs#ruffle nixpkgs#mesa nixpkgs#xorg.xorgserver --no-link --print-out-paths)
+# Ruffle, Mesa and Xvfb of the nixpkgs srp-026g/flake.lock pins, as ruffle_harness.sh has them: the newest Ruffle
+# (0.8.0) stops in MainMenu's constructor.
+nixpkgs=github:NixOS/nixpkgs/$(sed -n '/"nixpkgs": {/,/"rev"/s/.*"rev": "\([0-9a-f]*\)".*/\1/p' "$here/../../flake.lock")
+paths=$(nix build "$nixpkgs#ruffle" "$nixpkgs#mesa" "$nixpkgs#xorg.xorgserver" --no-link --print-out-paths)
 ruffle=$(grep -- '-ruffle-' <<<"$paths")
 mesa=$(grep -- '-mesa-' <<<"$paths")
 xvfb=$(grep -- '-xorg-server-' <<<"$paths")/bin/Xvfb

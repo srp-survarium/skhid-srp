@@ -3699,7 +3699,7 @@ impl Game {
         while self.hurts.len() > 40 {
             self.hurts.pop_front();
         }
-        let hits = self.bodies.iter().map(|b| b.stagger.hits().to_vec()).collect();
+        let hits = self.bodies.iter().map(|b| b.stagger.in_a_world(tick, b.alive)).collect();
         self.recent_hits.push_back((tick, hits));
         while self.recent_hits.len() > 40 {
             self.recent_hits.pop_front();

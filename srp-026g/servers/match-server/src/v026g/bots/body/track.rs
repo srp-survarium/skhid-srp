@@ -498,6 +498,32 @@ impl BodyTrack {
         }
     }
 
+    /// Where the last of its lives that is over was last reckoned alive, and which one that was: [`Self::last_alive`] of a body
+    /// that is dead, or lives again since.
+    pub(crate) fn last_ended(&self) -> Option<(u32, Vec3)> {
+        self.last_alive
+    }
+
+    /// The life the last world showed, if one, was over by `time`: where it fell and its speed then are kept.
+    fn life_over_by(&mut self, time: u32) {
+        let Some(estimate) = self.estimate.take() else {
+            return;
+        };
+        // As near as is known: the reckoning at that time (it was dead by then), else the last world's feet, else the
+        // reckoning now.
+        let feet = self
+            .trail
+            .iter()
+            .rev()
+            .find(|r| r.time <= time)
+            .map(|r| r.feet)
+            .or_else(|| self.fix.as_ref().and_then(|last| last.feet))
+            .unwrap_or(estimate.feet);
+        self.last_alive = Some((self.lives, feet));
+        // [TR1] Its speed then, from the last world that showed it alive (still `self.fix`): logging only.
+        self.last_alive_speed = Some(AliveSpeed::of(self.fix.as_ref(), &estimate));
+    }
+
     /// [TR1] Its ground speed while it lives (its last world's, else the reckoning's), else the speed its last life had in the
     /// last world that showed it alive (or as last reckoned) when a world first showed it dead. None for a body never placed.
     pub(crate) fn alive_speed(&self) -> Option<AliveSpeed> {
@@ -625,22 +651,7 @@ impl BodyTrack {
         let feet = match (fix.alive, fix.feet) {
             (true, Some(feet)) => feet,
             _ => {
-                // Where it fell, as near as is known: the reckoning at the
-                // world's tick (it was dead by then), else the last world's
-                // feet, else the reckoning now.
-                if let Some(estimate) = self.estimate.take() {
-                    let feet = self
-                        .trail
-                        .iter()
-                        .rev()
-                        .find(|r| r.time <= fix.time)
-                        .map(|r| r.feet)
-                        .or_else(|| self.fix.as_ref().and_then(|last| last.feet))
-                        .unwrap_or(estimate.feet);
-                    self.last_alive = Some((self.lives, feet));
-                    // [TR1] Its speed then, from the world before this one (still `self.fix`): logging only.
-                    self.last_alive_speed = Some(AliveSpeed::of(self.fix.as_ref(), &estimate));
-                }
+                self.life_over_by(fix.time);
                 self.trail.clear();
                 self.level = None;
                 self.fix = Some(fix);
@@ -651,6 +662,8 @@ impl BodyTrack {
             .then(|| self.fix.as_ref().filter(|last| last.alive).map(|last| (fix.time, fix.time - last.time)))
             .flatten();
         if new_life {
+            // No world showed the life before dead: it ended, and this one began, since the last one.
+            self.life_over_by(fix.inserted);
             self.level = None;
             self.lives += 1;
         }

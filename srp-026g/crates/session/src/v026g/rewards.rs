@@ -393,6 +393,10 @@ pub struct PlayerResult {
     /// with the new kit's supplies (patch 31), a life more than its deaths
     /// for what the match used.
     pub kit_changes: u16,
+    /// How often a round started again since it came in, respawning it with
+    /// the kit's load (Artifact Hunt, `artefact_hunt.md`, "Respawns"; Freeze
+    /// Tag); 0 in the modes without rounds.
+    pub round_starts: u16,
     /// What the player had left in the last trusted snapshot: alive or
     /// not, the kit in use, and what is left of every item of its profile
     /// (`Supplies::left` adds a stack item up). `None`: not known.
@@ -435,10 +439,6 @@ pub struct MatchResult {
     /// Batteries home (modes 2, 3), tickets left (mode 4) or Research's
     /// points (mode 5).
     pub team_points: [u16; 2],
-    /// How often a round started again, respawning everyone with the kit's
-    /// load (Artifact Hunt, `artefact_hunt.md`, "Respawns"); 0 in the modes
-    /// without rounds.
-    pub round_starts: u16,
     pub duration_ms: u32,
     /// `None` if play never began.
     pub played_ms: Option<u32>,
@@ -2834,7 +2834,7 @@ impl<'a> Shared<'a> {
             let events = self.events(player);
             let respawns = total(&events, event::DEATH)
                 .saturating_add(u32::from(player.kit_changes))
-                .saturating_add(u32::from(self.result.round_starts));
+                .saturating_add(u32::from(player.round_starts));
             reward.supplies_used = if self.result.supplied() {
                 Vec::new()
             } else {

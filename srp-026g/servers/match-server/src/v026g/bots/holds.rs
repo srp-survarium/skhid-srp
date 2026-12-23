@@ -557,7 +557,13 @@ mod tests {
     fn who_came_to_him_and_what_became_of_them() {
         let mut holds = Holds::default();
         let round = |s: u32| {
-            vec![body(HE, HIS), body(1, beside(6.0)), body(2, beside(6.0) + Vec3::new(0.0, 4.0, 0.0)), body(3, beside(9.0)), if s == 4 { body(4, beside(3.0)) } else { dead(4) }]
+            vec![
+                body(HE, HIS),
+                body(1, beside(6.0)),
+                body(2, beside(6.0) + Vec3::new(0.0, 4.0, 0.0)),
+                body(3, beside(9.0)),
+                if s == 4 { body(4, beside(3.0)) } else { dead(4) },
+            ]
         };
         worlds(&mut holds, (0, 4), carried(HE), round);
         holds.death(&death((1, &[4_100]), (HE, &[4_400])));
@@ -592,7 +598,12 @@ mod tests {
         let mut holds = Holds::default();
         let up = Vec3::new(0.0, 5.0, 0.0);
         worlds(&mut holds, (0, 10), carried(HE), |s| {
-            vec![body(HE, HIS), if s < 7 { body(1, beside(12.0)) } else { dead(1) }, if s < 7 { body(2, beside(30.0)) } else { dead(2) }, body(3, beside(12.0) + up)]
+            vec![
+                body(HE, HIS),
+                if s < 7 { body(1, beside(12.0)) } else { dead(1) },
+                if s < 7 { body(2, beside(30.0)) } else { dead(2) },
+                body(3, beside(12.0) + up),
+            ]
         });
         holds.world(15_000, lies(HIS), &[dead(HE), dead(1), dead(2), body(3, beside(12.0))]);
         let json = holds.json().expect("a match with the artefact");

@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Памер
 st_srp_reticle_size_action	Змяніць памер маркі
 st_srp_reticle_switch	Змяніць прыцэл падчас прыцэльвання ({SCOPE_NEXT})
 st_srp_reticle_title	Змена маркі:
+st_srp_rooms_about_bots	Узнагароды матча з ботамі. Да %1$s гульцоў, уваход паміж матчамі.
+st_srp_rooms_about_bots_join	Узнагароды матча з ботамі. Да %1$s гульцоў, уваход і падчас матча.
+st_srp_rooms_about_people	Без узнагарод. Да 20 гульцоў, каманды расстаўляеце вы.
 st_srp_rooms_all	Усе
 st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы
 st_srp_rooms_back	Назад
 st_srp_rooms_bots	З ботамі
+st_srp_rooms_bots_head	Боты
+st_srp_rooms_bots_none	Без ботаў
 st_srp_rooms_code_10	Уладальнік выдаліў вас з пакоя.
 st_srp_rooms_code_11	Спачатку выйдзіце з кланавай каманды.
 st_srp_rooms_code_12	Ваш рыштунак вышэй за макс. узровень.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Ваш камплект не мог гуляць (няма 
 st_srp_rooms_code_14	Не ўдалося выбраць камплект.
 st_srp_rooms_code_16	Націсніце «Гуляць», каб увайсці ў адкрыты пакой.
 st_srp_rooms_code_17	Пакой выбірае камандзір атрада.
+st_srp_rooms_code_19	Боты зараз не гуляюць на гэтай карце. Выберыце іншую.
 st_srp_rooms_code_2	Гэтага пакоя больш няма.
+st_srp_rooms_code_20	Бяздзейнасць у матчы з ботамі. Новы пакой з ботамі праз %1$s.
+st_srp_rooms_code_21	Не ўдалося стварыць матч. Паспрабуйце яшчэ раз.
+st_srp_rooms_code_22	Могуць гуляць зараз: %1$s, патрэбна: %2$s.
 st_srp_rooms_code_3	Няправільны PIN.
 st_srp_rooms_code_4	Пакой запоўнены.
 st_srp_rooms_code_5	Вы ў матчы.
@@ -4890,27 +4899,39 @@ st_srp_rooms_leave_room	Выйсці
 st_srp_rooms_level	Узровень
 st_srp_rooms_map	Карта
 st_srp_rooms_map_by_vote	Карта выбіраецца галасаваннем
+st_srp_rooms_map_mode	Карта і рэжым
+st_srp_rooms_maps	Карты
 st_srp_rooms_max	Макс. узровень
 st_srp_rooms_modes	Рэжымы
 st_srp_rooms_my_room	Мой пакой
 st_srp_rooms_name	Назва
-st_srp_rooms_new	Прыватны пакой
+st_srp_rooms_need_map	Выберыце карту
+st_srp_rooms_need_mode	Выберыце рэжым
+st_srp_rooms_need_pin	Увядзіце PIN з 4 лічбаў
+st_srp_rooms_new	Новы пакой
 st_srp_rooms_next_map	Далей
+st_srp_rooms_next_match	наступны матч
 st_srp_rooms_none	Пакояў пакуль няма. Стварыце або націсніце «Гуляць».
 st_srp_rooms_none_no_play	Пакояў пакуль няма. Стварыце.
 st_srp_rooms_none_quiet	Пакояў пакуль няма.
-st_srp_rooms_nothing	Ніводнай
+st_srp_rooms_nothing	Нічога
 st_srp_rooms_offer_fits	Ваш рыштунак %2$s вышэй за макс. узровень пакоя %1$s. %3$s: узровень %4$s.
 st_srp_rooms_offer_higher	Макс. узровень пакоя %1$s, ваш рыштунак %2$s. %3$s: узровень %4$s.
 st_srp_rooms_offer_manual	Узровень вашага рыштунку — %2$s. У лобі можна змяніць яго для пакоя да ўзроўню %1$s.
 st_srp_rooms_offer_unfit	Ваш камплект не для бою. %1$s: узровень %2$s.
+st_srp_rooms_only	Толькі
+st_srp_rooms_only_tip	Пакінуць толькі гэты рэжым
 st_srp_rooms_open	вольна
 st_srp_rooms_open_slots	вольна: %1$s
 st_srp_rooms_owner_tag	уладальнік
+st_srp_rooms_part_bots	З ботамі
+st_srp_rooms_part_open	Адкрытыя пакоі
+st_srp_rooms_part_pin	З PIN
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN — гэта 4 лічбы.
-st_srp_rooms_pin_hint	Патрэбныя 4 лічбы
-st_srp_rooms_pin_hint_bots	4 лічбы ці пуста: адкрыты
+st_srp_rooms_pin_hint	Абавязкова: 4 лічбы
+st_srp_rooms_pin_hint_bots	Пуста: увайсці можа любы
+st_srp_rooms_play_now	Гуляць зараз
 st_srp_rooms_players	Гульцы
 st_srp_rooms_playing	Ідзе матч
 st_srp_rooms_pool	Пул
@@ -4921,6 +4942,10 @@ st_srp_rooms_queue_room	Чарга ў пакой
 st_srp_rooms_room	Пакой
 st_srp_rooms_room_chat	Чат пакоя
 st_srp_rooms_servers	Пакоі
+st_srp_rooms_size	Памер
+st_srp_rooms_size_bots	з ботамі
+st_srp_rooms_size_fill	астатнія — боты
+st_srp_rooms_size_people	без ботаў
 st_srp_rooms_start_hint	Націсніце «Пачаць», калі ўсе зойдуць.
 st_srp_rooms_start_match	Пачаць
 st_srp_rooms_starts	Матч пачнецца праз
@@ -4938,6 +4963,10 @@ st_srp_rooms_teams_member	Каманды расстаўляе стваральн
 st_srp_rooms_teams_owner	Перамяшчайце гульцоў паміж камандамі кнопкамі « і ».
 st_srp_rooms_unfit_gear	Ваш рыштунак вышэй за макс. узровень: зніжце, інакш на старце вы выйдзеце з пакоя.
 st_srp_rooms_unfit_kit	Ваш камплект не можа гуляць (няма зброі або мала патронаў): выпраўце, інакш на старце вы выйдзеце з пакоя.
+st_srp_rooms_up_to	да %1$s
+st_srp_rooms_version	Версія
+st_srp_rooms_version_any	Любая
+st_srp_rooms_version_no_map	Гэтай версіі няма на выбраных картах
 st_srp_rooms_vote	Галасуйце за наступную карту
 st_srp_rooms_vote_bots	Выберыце мапу з ботамі або пачакайце сапернікаў.
 st_srp_rooms_voting	Галасаванне

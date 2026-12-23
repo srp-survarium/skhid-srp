@@ -4,7 +4,8 @@
 use session::matchmaking_policy::Closed;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use survarium::v026g::loadouts::{BotRole, bot_of};
-use survarium::v026g::lobby::rooms::{ROOM_CREATE_BOTS, rules};
+use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, ROOM_CREATE_BOTS, RoomCreate, rules};
+use survarium::v026g::twist::{Pick, Twist, Version};
 
 use super::standing_bots::with_maps;
 use super::*;
@@ -212,4 +213,56 @@ fn a_squad_goes_into_a_free_for_all_with_bots_together() {
     for member in [bob, carol] {
         assert_eq!(sent_to_match(&world.take(member)).map(|sent| sent.0), Some(ticket));
     }
+}
+
+/// The version its maker chose is what every free-for-all card of a room with bots plays, and its match. The room is its
+/// maker's next create window, its size and version with it, until a room of players alone is. A create that names no
+/// version, an older movie's, is dealt them.
+#[test]
+fn a_version_chosen_is_played_and_kept_for_the_next_window() {
+    let mut world = world_of_bots_alone();
+    let alice = world.connect("Alice");
+    let entries = world.core.room_entries().len();
+    let pool = (0..entries).fold(PoolPick::default(), PoolPick::with);
+    let kept = |world: &mut World| header(&rows(world, alice, ROOM_FORM, 1))[8..].to_vec();
+    let versions = |world: &World| -> Vec<Option<Version>> {
+        let room = world.core.rooms.of(world.ids[alice].0).unwrap();
+        room.cards.iter().map(|card| card.played.version()).collect()
+    };
+    assert_eq!(kept(&mut world), ["", "0", "0"], "no room made yet");
+    let racket = Some(Version::Twist(Twist::Racket));
+    let create = RoomCreate { pin: None, kind: PrivateKind::WithBots { size: 8, version: Some(Pick::Racket) }, pool };
+    assert!(create.text().ends_with(";8;9"), "{}", create.text());
+    let made_room = create_in_one(&mut world, alice, &create.text());
+    assert_eq!(header(&made_room[0])[1], "R", "{made_room:?}");
+    let cards = versions(&world);
+    assert!(!cards.is_empty() && cards.iter().all(|&version| version == racket), "{cards:?}");
+    world.take(alice);
+    let (ticket, _) = sent_to_match(&press_start(&mut world, alice)).expect("a match");
+    assert_eq!(made(&world, ticket).played.version(), racket);
+    assert_eq!(kept(&mut world), ["", "8", "9"]);
+    // One kept at 10 a side, which is offered no more: the nearest size.
+    world.change(alice, |account| {
+        account.room_settings.as_mut().expect("the last room").kind = PrivateKind::WithBots { size: 10, version: Some(Pick::Racket) };
+    });
+    assert_eq!(kept(&mut world), ["", "8", "9"]);
+
+    world.end_match(ticket, 0);
+    world.advance(Duration::from_secs(2));
+    rows(&mut world, alice, ROOM_LEAVE, 1);
+    let any = RoomCreate { pin: Some(42), kind: PrivateKind::WithBots { size: 6, version: None }, pool };
+    assert!(any.text().ends_with(";6"), "an older movie's text: {}", any.text());
+    create_in_one(&mut world, alice, &any.text());
+    let cards = versions(&world);
+    assert!(cards.iter().any(|&version| version != cards[0]), "dealt: {cards:?}");
+    assert_eq!(kept(&mut world), ["0042", "6", "0"]);
+
+    // Players alone, on free-for-alls alone: the plain one.
+    let listed = world.core.room_entries();
+    let alone = (0..entries).filter(|&at| maps::map_mode(listed[at].map_id).unwrap().mode == maps::GameMode::FreeForAll);
+    let players = RoomCreate { pin: Some(43), kind: PrivateKind::Players, pool: alone.fold(PoolPick::default(), PoolPick::with) };
+    create_in_one(&mut world, alice, &players.text());
+    let cards = versions(&world);
+    assert!(!cards.is_empty() && cards.iter().all(|&version| version == Some(Version::Plain)), "{cards:?}");
+    assert_eq!(kept(&mut world), ["0043", "0", "0"]);
 }

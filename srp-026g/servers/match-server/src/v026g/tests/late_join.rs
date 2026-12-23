@@ -4,12 +4,13 @@
 
 use super::*;
 use crate::v026g::JoinError;
-use session::matchmaking_policy::Closed;
+use crate::v026g::reward_caps::Farming;
+use session::matchmaking_policy::{BotFill, Closed, OwnFill, TeamFill};
 use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Status};
 use survarium::v026g::match_msgs::snapshot::KillsDeaths;
-use survarium::v026g::match_msgs::{ServerMessage, id, rules::state};
+use survarium::v026g::match_msgs::{MAX_PLAYERS, ServerMessage, id, rules::state};
 use survarium::v026g::match_msgs::static_info::{Privacy, parse_options};
 
 fn running() -> Bench {
@@ -237,90 +238,81 @@ fn dead_body() -> survarium::v026g::match_msgs::players::PlayerState {
     }
 }
 
+/// Two teams with bots stay at the room's size, in a public round and in the match of a room made with bots alike: each
+/// newcomer takes one bot's place on its own side, that bot leaves once the newcomer is in, and the match takes newcomers
+/// until its 20 places are given: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10. A bot that lives and would not respawn stays,
+/// whoever waits. A newcomer that never comes costs its place, no bot, and the first player none of its pay: the farm caps
+/// hold from the second human who is in.
 #[test]
-fn standing_room_grows_then_retires_each_bot_once_after_catchup() {
-    for map in [MAP_BATTERIES, MAP_TDM] {
-        let mut setup = setup(10, map);
+fn a_bot_leaves_its_team_for_each_newcomer_after_catchup() {
+    for (size, takes, from, map) in [
+        (8, 4, BotsFrom::Standing, MAP_BATTERIES),
+        (8, 4, BotsFrom::Room(Entry::Open), MAP_TDM),
+        (6, 8, BotsFrom::Room(Entry::Pin), MAP_TDM),
+        (10, 0, BotsFrom::Room(Entry::Pin), MAP_BATTERIES),
+    ] {
+        let start = 2 * size;
+        let mut setup = setup(start, map);
         setup.room_minimum = Some(1);
-        setup.kind = session::v026g::match_kind::MatchKind::WithBots(
-            session::v026g::match_kind::BotsFrom::Standing,
-        );
-        let mut bench = Bench::with_setup(
-            setup,
-            Settings::default(),
-            &[],
-            &[1, 2, 3, 4, 5, 6, 7, 8, 9],
-            true,
-        );
+        setup.kind = MatchKind::WithBots(from);
+        setup.bot_fill = Some(BotFill::Teams(TeamFill { a_side: size }));
+        let driven: Vec<usize> = (1..start).collect();
+        let mut bench = Bench::with_setup(setup, Settings::default(), &[], &driven, true);
+        let bodies = |bench: &mut Bench, alive: bool| {
+            let body = survarium::v026g::match_msgs::players::PlayerState { alive, ..dead_body() };
+            for client in &mut bench.clients {
+                client.sim.player_states[1..start].fill(Some(body.clone()));
+                client.sim.team_respawn_from = alive.then_some((0, [false, false]));
+            }
+        };
         bench.join(0);
+        bodies(&mut bench, false);
         bench.run_long(25_000);
         assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
-        assert_eq!(bench.game().live_now(bench.now()).players, [5, 5]);
-        let body = dead_body();
-        // Exercise failed loading on one map and the entire 20-place
-        // roster on the other. A failed reservation consumes a place.
-        let fail = map == MAP_BATTERIES;
-        for humans in 2..=(11 - usize::from(fail)) {
-            assert!(bench.until(3_000, |b| b.game().admitting()));
-            if fail && humans == 8 {
-                let failed = reserve(&mut bench);
+        let sides = [size as u8; 2];
+        assert_eq!(bench.game().live_now(bench.now()).players, sides);
+        let never_comes = (from == BotsFrom::Standing).then_some(0);
+        let mut left = 0;
+        for newcomer in 0..takes {
+            assert!(bench.until(3_000, |b| b.game().admitting()), "{size} v {size}: newcomer {newcomer}");
+            let place = reserve(&mut bench);
+            assert_eq!(place, start + newcomer);
+            if left == 0 {
+                assert_eq!(bench.game().farming(), Farming::Alone, "one human in it, another given a place");
+            }
+            if never_comes == Some(newcomer) {
                 bench.run_long(21_000);
-                assert!(bench.registry.seat(session_of(failed)).is_none());
-                assert!(bench.clients[0].left().is_empty());
-                assert!(bench.until(2_000, |b| b.game().admitting()));
+                assert!(bench.registry.seat(session_of(place)).is_none());
+                assert_eq!(bench.clients[0].left().len(), left);
+                assert_eq!(bench.game().farming(), Farming::Alone, "who never came feeds nobody");
+                continue;
             }
-            let place = if fail && humans >= 8 {
-                reserve(&mut bench)
-            } else {
-                reserve_as(&mut bench, |index| {
-                    let mut newcomer = player(index);
-                    newcomer.profile.team = ((index + 1) % 2) as u8;
-                    newcomer
-                })
-            };
-            assert_eq!(place, humans + 8 + usize::from(fail && humans >= 8));
-            if humans >= 8 {
-                for client in &mut bench.clients {
-                    let mut state = body.clone();
-                    state.alive = humans != 9;
-                    client.sim.player_states[1..10].fill(Some(state));
-                    client.sim.team_respawn_from = (humans == 8).then_some((0, [false, false]));
-                }
-            }
-            let before = bench.clients[0].left().len();
+            let waits = left == 1;
+            bodies(&mut bench, waits);
             bench.run(200);
-            assert_eq!(bench.clients[0].left().len(), before);
+            assert_eq!(bench.clients[0].left().len(), left, "nobody leaves before the newcomer is in");
             bench.join(place);
-            if humans == 8 {
-                // All nine bots are alive without respawns. Nobody leaves
-                // or enters until a trusted snapshot identifies a dead bot.
+            if waits {
                 bench.run(2_000);
-                assert!(!bench.clients[0].entered().contains(&(place as u8)));
-                assert!(bench.clients[0].left().is_empty());
-                for client in &mut bench.clients {
-                    client.sim.player_states[1..10].fill(Some(body.clone()));
-                }
+                assert!(!bench.clients[0].entered().contains(&(place as u8)), "no bot can leave safely");
+                assert_eq!(bench.clients[0].left().len(), left);
+                bodies(&mut bench, false);
             }
-            assert!(
-                bench.until(8_000, |b| b.clients[0].entered().contains(&(place as u8))),
-                "place {place} did not enter on {map:?}"
-            );
+            assert!(bench.until(8_000, |b| b.clients[0].entered().contains(&(place as u8))), "place {place}");
             bench.run(400);
-            let live = bench.game().live_now(bench.now());
-            assert_eq!(
-                live.players.iter().sum::<u8>() as usize,
-                (humans + 9).min(16)
-            );
-            assert!(live.players[0].abs_diff(live.players[1]) <= 1);
-            let left = bench.clients[0].left();
-            assert_eq!(left.len(), humans.saturating_sub(7));
-            assert!(left.iter().all(|i| (1..=9).contains(i)));
+            assert_eq!(bench.game().live_now(bench.now()).players, sides, "{size} v {size}: place {place} is in");
+            assert_eq!(bench.game().farming(), Farming::Capped);
+            let gone = bench.clients[0].left();
+            left += 1;
+            assert_eq!(gone.len(), left);
+            let last = usize::from(gone[left - 1]);
+            assert!((1..start).contains(&last), "a bot left: {gone:?}");
+            let formed = bench.registry.formed(bench.match_id).unwrap();
+            assert_eq!(formed.places[last].team, formed.places[place].team, "of the newcomer's side");
         }
-        let mut left = bench.clients[0].left();
-        left.sort_unstable();
-        left.dedup();
-        assert_eq!(left.len(), 4 - usize::from(fail));
-        assert_eq!(bench.clients.len(), 20);
+        bench.run_long(3_000);
+        assert_eq!(bench.game().closed_to_joiners(), Some(Closed::Full), "{size} v {size}: its 20 places are given");
+        assert_eq!(bench.registry.join_running(bench.match_id, player(20)), Err(JoinError::Full));
         assert_eq!(bench.game().resyncs(0), 0);
         bench.assert_no_faults();
     }
@@ -331,6 +323,7 @@ fn alone_with_bots(places: usize, from: BotsFrom) -> Bench {
     let map = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
     let mut setup = setup(places, map.id);
     setup.kind = MatchKind::WithBots(from);
+    setup.bot_fill = Some(BotFill::Own(OwnFill { start_in_all: places, cap_in_all: MAX_PLAYERS }));
     Bench::with_setup(setup, Settings::default(), &[], &(1..places).collect::<Vec<_>>(), true)
 }
 

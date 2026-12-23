@@ -153,6 +153,23 @@ fn on_a_crate_it_is_taken_from_beside() {
     assert_eq!((score(&s), goes(&s)), (None, None));
 }
 
+/// Shut from every stand, the log says whose search found no way to them: its own, or its crew's.
+#[test]
+fn a_shut_stand_names_whose_search_shut_it() {
+    let mut s = catch(lies(AT, 360_000), &[]);
+    let all = stands(&s.tactics, LoneShown::rule_for_test(), AT);
+    s.no_way_to = all.iter().map(|stand| (stand.feet, s.view.clock + 1_000)).collect();
+    let (n, none) = (all.len() as u32, ShutStands::default());
+    for (by_crew, shut) in [(false, ShutStands { own_proof: n, ..none }), (true, ShutStands { crews_proof: n, ..none })] {
+        s.no_ways_are_the_crews = by_crew;
+        let cx = s.cx(0);
+        let why = lying(&cx).and_then(|lying| offer(&cx, lying).err());
+        assert_eq!(why, Some(Refusal::Shut(shut)));
+        let said = format!("no way ever 0, no way by its own search {}, by its crew's {}, no route 0", shut.own_proof, shut.crews_proof);
+        assert!(Refusal::Shut(shut).to_string().contains(&said), "{said}");
+    }
+}
+
 /// In a zone that is on for a second in every 21 (the pulses at 295.75 and 316.95 s) the artefact is gone for whenever the zone is off as the
 /// bot gets there, whatever it is now; and a search of another bot's that met it on keeps nobody away. Where no clock opens
 /// a floor such a search counts.

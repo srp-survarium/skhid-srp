@@ -49,7 +49,8 @@
 #   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
 #   TIMED_MAPS            the maps of the timed cells (default: MAPS)
 #   CELLS                 a file of these settings to source first (cells-digest-smoke.env,
-#                         cells-digest-checkpoint.env: the refactor gate's digest runs; cells-ffa.env: lone play)
+#                         cells-digest-checkpoint.env: the refactor gate's digest runs; cells-digest-lone.env: the
+#                         lone modes'; cells-ffa.env: lone play)
 #   FINGERPRINT           set to 1 to write each match's per-tick fingerprint (fingerprint-<arm>-<cell>/)
 #   REQUIRE_IDENTICAL     set to 1 to exit 1 unless every cell's decisions (and fingerprints) are
 #                         identical in both arms (digest-compare.py): a refactor's proof
@@ -57,6 +58,9 @@
 #   EVENTS                set to 1 to save events-<arm>-<cell> JSONL folders
 #   CPU_CHECK             set to 1 to run an uncontended JOBS=4 16-map seed 7 check on Arm B
 #   NICE_LEVEL            nice priority for bench workers (default: 10)
+#   SRP_BENCH_HIT_MODEL   passed to both arms when set. `on` is the game's: the player's hit shapes, the bullet's flight, the bot's own
+#                         error of place. Unset, the old disc, by which the bots hit about twice as often as live: what every limit of
+#                         baseline.md was recorded with but those of "A holder who stays"
 #   SRP_BENCH_TIER, SRP_BENCH_ZONE_DAMAGE, SRP_BENCH_STUCK_EPISODES, SRP_BENCH_GRID_MEMO, SRP_BENCH_HUMAN_DIAL
 #                         passed to both arms when set (offered.env sets none of them: a team run's zones hurt
 #                         nobody and its stuck episodes are not told, unless the caller says so). The skill of a tier is the
@@ -79,8 +83,8 @@
 #   HOLDER                Catch the Artifact with the stand-in who takes the artefact to a corner and stays there (cells-catch-holder.env):
 #                         his place, in both arms. He is a person to the plays; HOLDER_AS_BOT=B leaves that word out in arm B,
 #                         so that CHANGE=mark shows whether anything reads it. SRP_BENCH_CAMPER_{AIM,CROUCH,GUN,HEAD,HOLD_FIRE,
-#                         SCOPED,SPOT,WATCH} and SRP_BENCH_CATCH_DROP are passed on
-#   HOLDER_SPOTS          `<map>=<x>,<y>,<z> ...`: his spot on a map, a replay of a recorded hold; a map with several has one a seed,
+#                         SCOPED,SPOT,WATCH} are passed on
+#   HOLDER_SPOTS          `<map>=<x>,<y>,<z> ...`: his spot on a map (if he took it within 53 m), a replay of a recorded hold; several: one a seed,
 #                         in turn (cells-catch-spots.env). A map of the run without one stops it
 #   DEALT_TIER            the bots' tier in a race cell without SRP_BENCH_TIER (default: 9-10): the server deals no race
 #                         to a room of the bench's lowest tier, and the cell would fail
@@ -145,8 +149,8 @@ SIDE1_TUNING_B=${SRP_BENCH_SIDE1_TUNING_B:-${SRP_BENCH_SIDE1_TUNING:-}}
 H2H_TESTED=${H2H_TESTED:-}
 AB_TEAM=${AB_TEAM:-}
 LONE_MODES="ffa racket cowboy roulette pistols catch race"
-# The stand-in camper's settings the holder reads, and where the artefact falls.
-HOLDER_SETTINGS="CAMPER_AIM CAMPER_CROUCH CAMPER_GUN CAMPER_HEAD CAMPER_HOLD_FIRE CAMPER_SCOPED CAMPER_SPOT CAMPER_WATCH CATCH_DROP"
+# The stand-in camper's settings the holder reads.
+HOLDER_SETTINGS="CAMPER_AIM CAMPER_CROUCH CAMPER_GUN CAMPER_HEAD CAMPER_HOLD_FIRE CAMPER_SCOPED CAMPER_SPOT CAMPER_WATCH"
 PLACES=${PLACES:-"8 10"}
 LENGTHS=${LENGTHS:-short}
 END_MAPS=${END_MAPS:-"3 6"}
@@ -336,7 +340,7 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
         [[ -z $HOLDER_SPOTS ]] || echo "holder_spots $HOLDER_SPOTS"
         [[ $ARMS != by-place ]] || printf 'crew0_tuning %s\ncrew1_tuning %s\n' "$CREW0_TUNING" "$CREW1_TUNING"
     fi
-    for name in TIER ZONE_DAMAGE STUCK_EPISODES HUMAN_DIAL $HOLDER_SETTINGS; do
+    for name in TIER HIT_MODEL ZONE_DAMAGE STUCK_EPISODES HUMAN_DIAL $HOLDER_SETTINGS; do
         name=SRP_BENCH_$name
         [[ -z ${!name:-} ]] || echo "$name ${!name}"
     done
@@ -371,6 +375,7 @@ export BENCH_EVENTS="$EVENTS"
 export BENCH_FINGERPRINT="$FINGERPRINT"
 export BENCH_NICE="$NICE_LEVEL"
 export BENCH_TIER="${SRP_BENCH_TIER:-}"
+export BENCH_HIT_MODEL="${SRP_BENCH_HIT_MODEL:-}"
 export BENCH_ZONE_DAMAGE="${SRP_BENCH_ZONE_DAMAGE:-}"
 export BENCH_STUCK_EPISODES="${SRP_BENCH_STUCK_EPISODES:-}"
 export BENCH_GRID_MEMO="${SRP_BENCH_GRID_MEMO:-}"
@@ -430,6 +435,7 @@ cell_settings() {
     [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
     [[ -z $BENCH_GRID_MEMO ]] || export SRP_BENCH_GRID_MEMO="$BENCH_GRID_MEMO"
     [[ -z $BENCH_TIER ]] || export SRP_BENCH_TIER="$BENCH_TIER"
+    [[ -z $BENCH_HIT_MODEL ]] || export SRP_BENCH_HIT_MODEL="$BENCH_HIT_MODEL"
     [[ -z $BENCH_ZONE_DAMAGE ]] || export SRP_BENCH_ZONE_DAMAGE="$BENCH_ZONE_DAMAGE"
     [[ -z $BENCH_STUCK_EPISODES ]] || export SRP_BENCH_STUCK_EPISODES="$BENCH_STUCK_EPISODES"
     [[ -z $BENCH_HOLDER ]] || holder_settings "$map" "$seed"

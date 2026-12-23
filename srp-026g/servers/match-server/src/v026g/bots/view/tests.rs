@@ -357,6 +357,43 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
     assert!(new.is_empty());
 }
 
+/// A body that died and came back between two worlds: the world that counts the death has it alive in its next life. The death is
+/// the old life's, where that was last reckoned before the new one began, and the place lives. The new life's own death is
+/// booked too, at its own place.
+#[test]
+fn a_death_and_a_respawn_between_two_worlds_are_the_old_lifes_death_and_a_living_place() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    tracker.entered(1, true);
+    let world = |tracker: &mut Tracker, fix: Fix, deaths: u32| {
+        let time = fix.time;
+        tracker.fixed(1, fix, None, &kin, None);
+        let new = tracker.facts(WorldFacts { time, stats: vec![(0, 0, 0), (0, deaths, 0)], ..WorldFacts::default() }).deaths;
+        let clock = Clock { clock: time, time_left_s: 100.0, total_s: 900.0, playing: true };
+        (new, tracker.view(&clock, &kin, None).place(1).unwrap().alive)
+    };
+    let dead = |time: u32| Fix { alive: false, feet: None, ..fix(time, Vec3::ZERO) };
+    let life = |time: u32, inserted: u32, x: f32| Fix { inserted, ..fix(time, Vec3::new(x, 0.0, 0.0)) };
+    assert_eq!(world(&mut tracker, life(1_000, 10, 12.0), 0), (vec![], true));
+    // He walks on, and his inputs go on past the new life's start (he is not told of his death at once).
+    for time in (1_050..=2_400).step_by(50) {
+        tracker.input(1, time, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
+    }
+    let fell = tracker.body(1).unwrap().reckoned_at(2_200).unwrap();
+    assert!(fell.distance_xz(Vec3::new(12.0, 0.0, 0.0)) > 2.0, "he walked: {fell:?}");
+    let (new, alive) = world(&mut tracker, life(2_500, 2_200, 50.0), 1);
+    assert_eq!(new, [Death { place: 1, at: fell, time: 2_500 }]);
+    assert!(alive, "his new life goes on");
+    // It ends in a world's sight, as most do.
+    let (new, alive) = world(&mut tracker, dead(3_000), 2);
+    assert_eq!((new.len(), alive), (1, false));
+    assert!(new[0].at.distance_xz(Vec3::new(50.0, 0.0, 0.0)) < 2.0, "{:?}", new[0].at);
+    // The next life begins and ends unseen: no spot of its own, and the one after it lives.
+    assert_eq!(world(&mut tracker, life(9_000, 8_800, 70.0), 3), (vec![], true));
+    // A new life with no death counted (a round's start) is none.
+    assert_eq!(world(&mut tracker, life(10_000, 9_900, 80.0), 3), (vec![], true));
+}
+
 /// The audit's match 0x4da3b51d at 206 s, two bots of team 1 at
 /// their container (57, 44): one at it, pressing use at its use box;
 /// one a metre beside it, crouched, pressing use at a battery lying
@@ -461,6 +498,19 @@ fn the_world_names_the_carrier_a_belief_follows_it() {
     assert_eq!(at.tracker.carrier(0), Some(0));
     let notes = at.tracker.take_notes();
     assert!(notes.iter().any(|n| n.starts_with("the world's carried ids do not name")), "{notes:?}");
+}
+
+/// A believed carrier who died and came back between two worlds has the battery no more, though he lives.
+#[test]
+fn a_carrier_who_came_back_between_two_worlds_carries_it_no_more() {
+    let mut at = AtTheContainer::new();
+    at.press(1, 1_100, key::CROUCH);
+    at.world(2_000, vec![BatteryState::Carried(None)]);
+    assert_eq!(at.tracker.carrier(0), Some(1));
+    let back = Fix { inserted: 2_600, ..fix(3_000, Vec3::new(80.0, 0.0, 80.0)) };
+    at.tracker.fixed(1, back, None, &at.kin, None);
+    at.world(3_000, vec![BatteryState::Carried(None)]);
+    assert_eq!(at.tracker.carrier(0), None);
 }
 
 /// [Gap 2] The world's carried id is the battery's number: two batteries picked up at once are each its holder's, as

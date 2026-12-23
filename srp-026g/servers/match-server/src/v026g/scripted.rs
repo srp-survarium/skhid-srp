@@ -747,6 +747,13 @@ pub struct Client {
     /// roster's lead of the entry can be one; a stand-in's is held until
     /// every game played the entry (`game/start.rs`).
     pub dropped_leaves: Vec<(u32, u8)>,
+    /// Entries the game drops (tick, player): sent before it played the
+    /// player's last leave (`enter_match` 0x2D1470 reads the same mask,
+    /// 0x2D183A..0x2D186E). The simulation does not have them.
+    pub dropped_entries: Vec<(u32, u8)>,
+    /// Its clock when its world was last taken from it (0xE5): what it has
+    /// played until it loads another.
+    played_to: u32,
     /// The scripted resource loader can be held pending while transport ACKs
     /// and normal simulation continue, independently of resource readiness.
     pub auto_prepare: bool,
@@ -848,6 +855,8 @@ impl Client {
             executable_replies: Vec::new(),
             check_requests: Vec::new(),
             dropped_leaves: Vec::new(),
+            dropped_entries: Vec::new(),
+            played_to: 0,
             auto_prepare: true,
             prepares: Vec::new(),
             prepares_received: 0,
@@ -937,6 +946,16 @@ impl Client {
 
     pub fn clock(&self) -> u32 {
         self.model.clock.unwrap_or(0)
+    }
+
+    /// Whether `player` was in its match after the newest tick it has
+    /// played up to `at` (the entered mask): a world that stands still
+    /// (`frozen_at`), or was taken from it (0xE5), plays nothing.
+    fn was_in(&self, player: u8, at: u32) -> bool {
+        let clock = if self.model.world_loaded { self.clock() } else { self.played_to };
+        let played = at.min(clock).min(self.frozen_at.unwrap_or(u32::MAX));
+        let mask = self.sim.rule_at(played).mask;
+        mask & 1u32.checked_shl(u32::from(player)).unwrap_or(0) != 0
     }
 
     /// The time of its event-horizon world, if it has one it may upload or
@@ -1335,6 +1354,9 @@ impl Client {
             }
             return;
         }
+        if self.model.world_loaded {
+            self.played_to = self.clock();
+        }
         let taken = match self.model.receive(id, payload, Dictionary::shared()) {
             Ok(Taken::Applied(applied)) => applied,
             Ok(Taken::Skipped(skip)) => {
@@ -1409,7 +1431,18 @@ impl Client {
                 if let Some(at) = taken.time
                     && self.simulates
                 {
-                    self.sim.events.push((at, *player, true));
+                    // The game takes an entry only of a player who is not
+                    // in that mask: one whose leave it has not played yet
+                    // is, and the entry is lost (`dropped_entries`). A copy
+                    // of one taken is nothing.
+                    let event = (at, *player, true);
+                    if !self.sim.events.contains(&event) {
+                        if self.was_in(*player, at) {
+                            self.dropped_entries.push((at, *player));
+                        } else {
+                            self.sim.events.push(event);
+                        }
+                    }
                 }
             }
             ServerMessage::PlayerLeft { player, .. } => {
@@ -1426,14 +1459,8 @@ impl Client {
                     // is not there, and the leave is dropped
                     // (`dropped_leaves`). A copy of one taken is nothing.
                     let event = (at, *player, false);
-                    if !self.sim.events.contains(&event) {
-                        // A world that stands still (`frozen_at`) plays
-                        // nothing past it.
-                        let played = at.min(self.clock()).min(self.frozen_at.unwrap_or(u32::MAX));
-                        let mask = self.sim.rule_at(played).mask;
-                        if mask & 1u32.checked_shl(u32::from(*player)).unwrap_or(0) == 0 {
-                            self.dropped_leaves.push((at, *player));
-                        }
+                    if !self.sim.events.contains(&event) && !self.was_in(*player, at) {
+                        self.dropped_leaves.push((at, *player));
                     }
                     // Taken all the same: the tests of other rules count on
                     // it; a test of the leaves asserts `dropped_leaves`.

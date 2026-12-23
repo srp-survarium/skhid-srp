@@ -405,6 +405,7 @@ pub(crate) fn the_hidden_rule_prefers_a_spot_seen_from_few() {
     let open = [c(0.0, 10, 10), c(1.0, 6, 2), c(2.0, 4, 1), c(3.0, 0, 0)];
     assert_eq!(pick_spot(SpotRule::Most, &open), Some((at(0.0, 0.0), 10)));
     assert_eq!(pick_spot(SpotRule::Hidden, &open), Some((at(1.0, 0.0), 6)));
+    assert_eq!(pick_spot(SpotRule::Nook, &open), Some((at(2.0, 0.0), 4)), "the one the fewest see");
     // None under half: the lowest ratio (4/6 over 5/6 and 9/9).
     let seen = [c(0.0, 9, 9), c(1.0, 6, 4), c(2.0, 6, 5)];
     assert_eq!(pick_spot(SpotRule::Hidden, &seen), Some((at(1.0, 0.0), 6)));

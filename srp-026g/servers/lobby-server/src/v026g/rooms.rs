@@ -86,14 +86,14 @@
 use survarium::v026g::equipment_level::EquipmentLevel;
 use std::collections::{HashMap, HashSet};
 use udp_transport::relay::Peer;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use session::matchmaking_policy::{self as policy, BotFill, BotSeats, Closed, Worth};
+use session::matchmaking_policy::{self as policy, BotFill, BotSeats, Closed, GoesTo, Worth};
 use session::v026g::match_kind::BotsFrom;
 use session::v026g::presets::{self, Offer};
 use session::v026g::room_settings::{self, RoomSettings};
 use session::v026g::rooms::{
-    self as model, Door, Due, Host, QueueChoice, Refused, Row, Spec, Stage, Waiting,
+    self as model, Door, Due, Host, PrivatePlayers, QueueChoice, Refused, Row, Spec, Stage, Waiting,
 };
 use session::v026g::{matchmaking, quests, rules};
 use session::{LockExt, QueuePool, Strength};
@@ -202,15 +202,15 @@ impl ListGroup {
         };
         match room.spec.door {
             Door::Private {
-                players: Players::WithBots,
+                players: PrivatePlayers::WithBots { .. },
                 pin: None,
             } => Self::WithBots,
             Door::Private {
-                players: Players::WithBots,
+                players: PrivatePlayers::WithBots { .. },
                 pin: Some(_),
             } => Self::WithBotsPin,
             Door::Private {
-                players: Players::Humans,
+                players: PrivatePlayers::Humans,
                 ..
             } => Self::Pin,
             Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
@@ -312,6 +312,26 @@ fn code_of(refused: Refused) -> RoomCode {
     }
 }
 
+/// What a player is told of its rooms once, with its next state ([`Core::send_room_state`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RoomNote {
+    /// Why its last request or Play left it in no room, or it was taken out of one.
+    Outside(RoomCode),
+    /// Why the match of the room `key` it is in did not start.
+    NotStarted { key: u32, why: RoomCode },
+}
+
+impl RoomNote {
+    /// The code said to its player, now in `room` or in none: nothing of what no longer holds.
+    fn said_in(self, room: Option<u32>) -> RoomCode {
+        match (self, room) {
+            (Self::Outside(code), None) => code,
+            (Self::NotStarted { key, why }, Some(room)) if key == room => why,
+            (Self::Outside(_) | Self::NotStarted { .. }, _) => RoomCode::None,
+        }
+    }
+}
+
 /// A room's match being made (`play::launch`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct RoomLaunch {
@@ -331,20 +351,20 @@ pub(super) enum RoomKind {
     Open,
     /// A PIN: it pays nothing (`MatchKind::PrivateRoom`).
     Private,
-    /// A public bot round, or a room's made with bots (`from`), with the
-    /// server's `bots` beside its players at the start; paid as against bots
+    /// A public bot round, or a room's made with bots, with this many of the
+    /// server's bots beside its players at the `start`; paid as against bots
     /// (`MatchKind::WithBots`, the owner's of 2026-11-05: "this should still
     /// give bot rewards").
-    WithBots { from: BotsFrom, bots: BotSeats },
+    WithBots { bots: RoomBots, start: BotSeats },
 }
 
 /// The server's bots a room's match is made with: whose they are, and how
 /// they fill it ([`model::Room::bot_fill`]). Made where it is asked whether
 /// they may play now ([`Core::room_bots`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct RoomBots {
-    from: BotsFrom,
-    fill: BotFill,
+pub(super) struct RoomBots {
+    pub(super) from: BotsFrom,
+    pub(super) fill: BotFill,
 }
 
 /// A free member of a room, ready for its match, and the gear level it
@@ -391,7 +411,50 @@ fn shown_entries(entries: &[PoolEntry]) -> Vec<PoolEntry> {
     shown
 }
 
+/// How many maps more the list of the create window ([`Core::room_maps`]) takes, with `offered` in it and `shown` after
+/// them ([`shown_entries`]): a create names an offered one by a bit ([`wire::POOL_BITS`]), and the movie asks for the
+/// two together by pages ([`wire::POOL_PAGES`] of them): past the last page it waits for good for the rest.
+fn pool_room(offered: usize, shown: usize) -> usize {
+    let paged = wire::POOL_PAGES as usize * wire::POOL_PAGE_ROWS;
+    wire::POOL_BITS.saturating_sub(offered).min(paged.saturating_sub(offered + shown))
+}
+
+/// The log warns once the list has room for this many maps or fewer.
+const POOL_NEARLY_FULL: usize = 32;
+
+/// What the log says at the start of a list of `offered` maps and `shown` after them. `None`: it has room.
+fn pool_note(offered: usize, shown: usize) -> Option<(log::Level, String)> {
+    let level = match pool_room(offered, shown) {
+        0 => log::Level::Error,
+        1..=POOL_NEARLY_FULL => log::Level::Warn,
+        _ => return None,
+    };
+    let note = format!(
+        "The rooms' map list has {offered} maps to choose and {shown} only shown: room for {} more (it takes {} to \
+         choose and {} in all; more are left out)",
+        pool_room(offered, shown),
+        wire::POOL_BITS,
+        wire::POOL_PAGES as usize * wire::POOL_PAGE_ROWS
+    );
+    Some((level, note))
+}
+
 impl Core<'_> {
+    /// Says at the lobby's start when the create window's list of maps is full or nearly so ([`pool_note`]).
+    pub(super) fn log_room_maps(&self) {
+        let shown = shown_entries(&self.room_entries()).len();
+        if let Some((level, note)) = pool_note(self.every_room_map().len(), shown) {
+            log::log!(level, "{note}");
+        }
+    }
+
+    /// [`Self::every_room_map`], as many as a create can name by their bits.
+    fn room_maps(&self) -> Vec<RoomMap> {
+        let mut listed = self.every_room_map();
+        listed.truncate(wire::POOL_BITS);
+        listed
+    }
+
     /// The maps a pool may hold, in the order their bits name them and the
     /// create window lists them: the match pool (Blackout's maps too, mode
     /// 6), then the experimental maps, the STALKER maps of both after every
@@ -401,7 +464,7 @@ impl Core<'_> {
     /// (the owner's of 2026-11-18: "it should be day, evening, rain like in
     /// others"; the 0.21 School's rain is id 1, its day 174): [`maps::in_room_order`], which the
     /// site's stats list maps in too.
-    fn room_maps(&self) -> Vec<RoomMap> {
+    fn every_room_map(&self) -> Vec<RoomMap> {
         let pool = &self.settings.maps;
         let extra = self
             .settings
@@ -415,10 +478,7 @@ impl Core<'_> {
             .chain(extra.map(|id| (*id, true)))
             .filter_map(|(id, extra)| Some(RoomMap { map: maps::map_mode(id)?, extra }))
             .collect();
-        let mut listed = maps::in_room_order(listed, |RoomMap { map, .. }| (map.build, map.level, map.weather));
-        // A create names its entries by bit: no more than the bits.
-        listed.truncate(wire::POOL_BITS);
-        listed
+        maps::in_room_order(listed, |RoomMap { map, .. }| (map.build, map.level, map.weather))
     }
 
     /// [`Self::room_maps`] as the create window is sent them, each marked when a room with bots may hold it now: a
@@ -679,7 +739,7 @@ impl Core<'_> {
                 let form = {
                     let account = who.account.locked();
                     let gear = matchmaking::gear_level(&account, quests::now());
-                    room_settings::form(account.room_settings.as_ref(), &entries, gear)
+                    room_settings::form(account.room_settings.as_ref(), &entries, &self.settings.pvb.sizes(), gear)
                 };
                 self.send_made(who.addr, wire::room_form(&form));
             }
@@ -750,7 +810,7 @@ impl Core<'_> {
                 if let Some(member) = kicked {
                     let name = self.name_of(member).unwrap_or_default();
                     log::info!("{}: took {name} out of its room", who.name);
-                    self.room_codes.insert(member, RoomCode::Kicked);
+                    self.room_notes.insert(member, RoomNote::Outside(RoomCode::Kicked));
                 }
                 self.send_room_state(who, RoomCode::None, now);
             }
@@ -820,13 +880,11 @@ impl Core<'_> {
                 let cooldown = self.pvb_cooldown_remaining(who.account_id, now);
                 let entry = wire::Entry::Pin;
                 let no_maps = self.settings.pvb.bot_maps_ready(&[BotsFrom::Room(entry)]).is_empty();
-                let code = match self
-                    .room_fit(who)
-                    .and(if no_maps || cooldown.is_some() {
-                        Err(RoomCode::Bad)
-                    } else {
-                        Ok(())
-                    }) {
+                let code = match self.room_fit(who).and(match cooldown {
+                    Some(remaining) => Err(bots_pause(remaining)),
+                    None if no_maps => Err(RoomCode::Bad),
+                    None => Ok(()),
+                }) {
                     Err(code) => code,
                     Ok(()) => self
                         .room_create(
@@ -870,8 +928,8 @@ impl Core<'_> {
     /// The owner's Start in its private room (the owner's of 2026-10-26):
     /// its match now, on the vote's winner, with whoever can play
     /// (`room_start`; one is enough). Anyone else's, an open room's, or one
-    /// while its match is played does nothing; nor while a maintenance is
-    /// near (`room_start`).
+    /// while its match is played does nothing. A match that may not be made
+    /// now (`room_start`) tells every member why.
     fn room_start_pressed(&mut self, who: &Who, now: Instant) {
         let rng = &mut self.rng;
         match self.rooms.start(who.account_id, &mut |bound| {
@@ -1121,8 +1179,8 @@ impl Core<'_> {
                             );
                             return;
                         }
-                        wire::PrivateKind::Players => (Players::Humans, default.size),
-                        wire::PrivateKind::WithBots { size } => {
+                        wire::PrivateKind::Players => (PrivatePlayers::Humans, default.size),
+                        wire::PrivateKind::WithBots { size, version } => {
                             if !self.settings.pvb.sizes().contains(&size) {
                                 log::info!(
                                     "{}: create a room with bots in one request: refused (size {size} not offered; allowed {:?})",
@@ -1139,10 +1197,10 @@ impl Core<'_> {
                                     who.name,
                                     remaining.as_secs()
                                 );
-                                self.send_room_state(who, RoomCode::Bad, now);
+                                self.send_room_state(who, bots_pause(remaining), now);
                                 return;
                             }
-                            (Players::WithBots, size)
+                            (PrivatePlayers::WithBots { version }, size)
                         }
                     };
                     let door = Door::Private {
@@ -1160,12 +1218,10 @@ impl Core<'_> {
                         pool: create.pool.of(&self.room_map_ids()),
                     };
                     match self.room_create(who, spec, made, now) {
-                        // A room with bots keeps nothing: its pool is the bots' maps only.
-                        Ok(key) if players == Players::Humans => {
+                        Ok(key) => {
                             self.room_remember(who, key, spec);
                             RoomCode::None
                         }
-                        Ok(_) => RoomCode::None,
                         Err(refused) => code_of(refused),
                     }
                 }
@@ -1208,7 +1264,10 @@ impl Core<'_> {
                             wire::Entry::Open => None,
                             wire::Entry::Pin => Some(taken_pin()?),
                         },
-                        players,
+                        players: match players {
+                            Players::Humans => PrivatePlayers::Humans,
+                            Players::WithBots => PrivatePlayers::WithBots { version: None },
+                        },
                     },
                 };
                 let bot_maps = self.bot_maps_behind(door);
@@ -1259,8 +1318,9 @@ impl Core<'_> {
                 "{}{}",
                 pin.map_or("no PIN", |_| "PIN"),
                 match players {
-                    Players::Humans => "",
-                    Players::WithBots => ", with bots",
+                    PrivatePlayers::Humans => String::new(),
+                    PrivatePlayers::WithBots { version: None } => ", with bots".to_owned(),
+                    PrivatePlayers::WithBots { version: Some(version) } => format!(", with bots, free for all {version:?}"),
                 }
             )),
         };
@@ -1303,21 +1363,20 @@ impl Core<'_> {
     /// 2026-10-20), its PIN too (2026-11-19: pretyped). A room Play makes
     /// keeps nothing. The settings as the window sent them (`spec`): a
     /// private room's size and players to start are not its own (it has
-    /// none), but the window's, kept for its next open room.
+    /// none), but the window's, kept for its next open room; one with bots
+    /// has its size, kept beside them (since 2026-12-23).
     fn room_remember(&self, who: &Who, key: u32, spec: RoomSpec) {
         let Some(room) = self.rooms.get(key) else {
             return;
         };
-        let pin = room.spec.door.pin();
-        let settings = RoomSettings::of_room(
-            spec.size,
-            spec.min_side,
-            spec.max_level,
-            spec.wait,
-            pin,
-            &room.pool,
-            &self.room_entries(),
-        );
+        let (kind, spec) = match room.spec.door {
+            Door::Private { players: PrivatePlayers::WithBots { version }, .. } => (
+                wire::PrivateKind::WithBots { size: room.spec.size, version },
+                RoomSpec { size: wire::rules().default.size, ..spec },
+            ),
+            Door::Private { players: PrivatePlayers::Humans, .. } | Door::Open { .. } => (wire::PrivateKind::Players, spec),
+        };
+        let settings = RoomSettings::of_room(spec, kind, room.spec.door.pin(), &room.pool, &self.room_entries());
         let mut account = who.account.locked();
         if account.room_settings.as_ref() != Some(&settings) {
             account.room_settings = Some(settings);
@@ -1356,12 +1415,12 @@ impl Core<'_> {
             return;
         }
         if let Err(code) = self.room_enter_fit(who) {
-            self.room_codes.insert(who.account_id, code);
+            self.room_notes.insert(who.account_id, RoomNote::Outside(code));
             return;
         }
         let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
         if self.room_quick_to_mate(who, gear, now) {
-            self.room_codes.remove(&who.account_id);
+            self.room_notes.remove(&who.account_id);
             return;
         }
         let (mate, party_gear) = self.play_party(who.account_id, gear);
@@ -1379,10 +1438,10 @@ impl Core<'_> {
         };
         match result {
             Ok(()) => {
-                self.room_codes.remove(&who.account_id);
+                self.room_notes.remove(&who.account_id);
             }
             Err(refused) => {
-                self.room_codes.insert(who.account_id, code_of(refused));
+                self.room_notes.insert(who.account_id, RoomNote::Outside(code_of(refused)));
             }
         }
     }
@@ -1823,12 +1882,7 @@ impl Core<'_> {
         // Anyone not strong: a strong one's side is `room_join_in`'s.
         let anyone = Worth::of([Strength::ZERO]);
         let bots = running.live_bots(live.as_ref());
-        let placement = match room.own_fill_played() {
-            Some(fill) => policy::place_alone(sides, bots.iter().sum(), anyone, fill, &rule),
-            None if running.server_bots.is_empty() => policy::place_joiner(sides, anyone, None, &rule),
-            None => policy::place_with_bots(sides, bots, anyone, None, None, &rule),
-        };
-        if placement.is_none() {
+        if late_side(room, sides, bots, anyone, None, GoesTo::Either, &rule).is_none() {
             return Err(Some(JoinHold::Full));
         }
         if self.late_admission(running, now) {
@@ -1874,12 +1928,6 @@ impl Core<'_> {
         }
         if self.member_fit(who.account_id) != Fit::Yes {
             return Ok(None);
-        }
-        // The two teams of a private room with bots play its size from their
-        // start (the owner's of 2026-11-05): its newcomers take bots' places
-        // in the next match.
-        if !room.takes_newcomers() {
-            return Err(JoinHold::Full);
         }
         match self.late_hold(match_id, running, room, now) {
             Ok(()) => {}
@@ -1944,10 +1992,9 @@ impl Core<'_> {
 
     fn send_room_state(&mut self, who: &Who, code: RoomCode, now: Instant) {
         let view = self.room_view(who, now);
-        // A code said once: why the last request or Play left it outside.
-        let kept = self.room_codes.remove(&who.account_id);
-        let code = match (code, kept) {
-            (RoomCode::None, Some(kept)) if view.is_none() => kept,
+        let note = self.room_notes.remove(&who.account_id);
+        let code = match (code, note) {
+            (RoomCode::None, Some(note)) => note.said_in(view.as_ref().map(|room| room.key)),
             (code, _) => code,
         };
         let queued = self.rooms.queue_place(who.account_id);
@@ -1981,8 +2028,8 @@ impl Core<'_> {
             .collect()
     }
 
-    /// A mixed room's bots: before the vote ends the expected 5 v 5
-    /// ([`model::Room::bots_to_start`], the places they hold in its match's
+    /// A room's bots. A mixed room's before the vote ends: those its match would start
+    /// with ([`model::Room::bots_to_start`], the places they hold in its match's
     /// list). Once the match starts only bots still present, leaving the
     /// room's member list human.
     fn standing_bots(&self, room: &model::Room, now: Instant) -> u8 {
@@ -2037,9 +2084,10 @@ impl Core<'_> {
                     map_id,
                     kind: room.spec.door.kind(),
                     name: self.room_name(room),
-                    bots: if room.host.mixed() { self.standing_bots(room, now) } else { 0 },
+                    bots: self.standing_bots(room, now),
                     free: room.free_places() as u8,
                     own_players: self.own_players(room, now),
+                    to_play: room.places_to_play() as u8,
                 }
             })
             .collect();
@@ -2057,7 +2105,7 @@ impl Core<'_> {
     }
 
     /// The public rooms Play fills: the level rooms where the server's bots may play a public
-    /// round (online, Player vs Bots on, a match at once, eight a side, a map of the pool whose
+    /// round (online, Player vs Bots on, a match at once, their size a side, a map of the pool whose
     /// bots' files are ready), else the brackets. It looks for those files: whoever acts on it more
     /// than once asks once and hands the answer on.
     fn public_rooms(&self) -> PublicRooms {
@@ -2065,7 +2113,7 @@ impl Core<'_> {
         if self.settings.profile == Profile::Online
             && pvb.enabled
             && pvb.max_matches > 0
-            && usize::from(pvb.max_team_size) >= model::BOT_SIDE
+            && pvb.max_team_size >= model::level_size()
             && !self.standing_bot_pool(&self.standard_pool()).is_empty()
         {
             PublicRooms::Levels
@@ -2358,7 +2406,7 @@ impl Core<'_> {
         }
         self.rooms.forget_draft(account_id);
         self.rooms.forget_pin(account_id);
-        self.room_codes.remove(&account_id);
+        self.room_notes.remove(&account_id);
         self.room_unseen.remove(&account_id);
     }
 
@@ -2446,7 +2494,7 @@ impl Core<'_> {
             members.len()
         );
         for member in members {
-            self.room_codes.insert(member, RoomCode::Maintenance);
+            self.room_notes.insert(member, RoomNote::Outside(RoomCode::Maintenance));
         }
     }
 
@@ -2634,6 +2682,16 @@ impl Core<'_> {
         Fit::Yes
     }
 
+    /// The room's match is not made now: the room waits again, and each of its members is told `why` once.
+    fn room_not_started(&mut self, key: u32, why: RoomCode, now: Instant) {
+        self.rooms.not_started(key, now);
+        let Some(room) = self.rooms.get(key) else {
+            return;
+        };
+        let notes = room.members.iter().map(|&member| (member, RoomNote::NotStarted { key, why }));
+        self.room_notes.extend(notes);
+    }
+
     /// Start the room's match, to play `card`: a public bot round if it is
     /// a BOTS card. If it may not be made now, the room waits again.
     fn room_start(&mut self, key: u32, card: model::Card, now: Instant) {
@@ -2642,31 +2700,34 @@ impl Core<'_> {
         }
         if self.maintenance_is_near() {
             log::info!("Room {key}: no match now, a maintenance is near");
-            self.rooms.not_started(key, now);
+            self.room_not_started(key, RoomCode::Maintenance, now);
             return;
         }
         match self.room_bots(key, card, now) {
             Ok(bots) => self.room_make_match(key, card, bots, now),
-            Err(BotsRefused) => self.rooms.not_started(key, now),
+            Err(why) => self.room_not_started(key, why, now),
         }
     }
 
     /// The server's bots of room `key`'s match on `card`, `None` for one of
-    /// players alone; refused, and logged, if they may not play it now: they
+    /// players alone; why not, and logged, if they may not play it now: they
     /// play only while the server's bots may play one more match (`pvb`: the
     /// mode on, under its most at once), only what they play from this kind of
     /// room, and only on a map whose bots' built files are still ready.
-    fn room_bots(&self, key: u32, card: model::Card, now: Instant) -> Result<Option<RoomBots>, BotsRefused> {
+    fn room_bots(&self, key: u32, card: model::Card, now: Instant) -> Result<Option<RoomBots>, RoomCode> {
         let Some((room, from)) =
             self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)))
         else {
             return Ok(None);
         };
-        if !self.settings.pvb.enabled
-            || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches
-        {
-            log::info!("Room {key}: no match now, as many bot matches run as the server allows");
-            return Err(BotsRefused);
+        if !self.settings.pvb.enabled {
+            log::info!("Room {key}: no match now, the server's bots play none");
+            return Err(RoomCode::BotsNotReady);
+        }
+        let (running, most) = (self.pvb_running() + self.pvb_held(0, now), self.settings.pvb.max_matches);
+        if running >= most {
+            log::info!("Room {key}: no match now, as many bot matches run as the server allows ({running} of {most})");
+            return Err(RoomCode::BotsAtLimit { running: running as u32, most: most as u32 });
         }
         let map = card.played.map();
         if !session::v026g::pvb::plays(&card.played, from) {
@@ -2676,7 +2737,7 @@ impl Core<'_> {
                 map.project,
                 map.mode
             );
-            return Err(BotsRefused);
+            return Err(RoomCode::BotsNotReady);
         }
         if let Err(why) = self.settings.pvb.map_files.ready(map) {
             log::error!(
@@ -2684,7 +2745,7 @@ impl Core<'_> {
                 map.id,
                 map.project
             );
-            return Err(BotsRefused);
+            return Err(RoomCode::BotsNotReady);
         }
         if !self.settings.pvb.bot_maps_ready(&[from]).contains(&map.id) {
             log::error!(
@@ -2692,7 +2753,7 @@ impl Core<'_> {
                 map.id,
                 map.project
             );
-            return Err(BotsRefused);
+            return Err(RoomCode::BotsNotReady);
         }
         let Some(fill) = room.bot_fill(card) else {
             log::error!(
@@ -2700,7 +2761,7 @@ impl Core<'_> {
                 map.id,
                 map.project
             );
-            return Err(BotsRefused);
+            return Err(RoomCode::BotsNotReady);
         };
         Ok(Some(RoomBots { from, fill }))
     }
@@ -2786,7 +2847,8 @@ impl Core<'_> {
         // 2026-10-31): the room waits for a third.
         if !public_bots && arranged.is_none() && parties.len() == 1 && parties[0].is_squad() {
             log::info!("Room {key}: no match yet: only a squad can play");
-            self.rooms.not_started(key, now);
+            let ready = ready.len() as u32;
+            self.room_not_started(key, RoomCode::TooFew { ready, needed: ready + 1 }, now);
             return;
         }
         // The strengths are shaken a little by a seed of this start (the
@@ -2824,7 +2886,8 @@ impl Core<'_> {
                 ready.len(),
                 members.len()
             );
-            self.rooms.not_started(key, now);
+            let (ready, needed) = (seated as u32, u32::from(room_minimum));
+            self.room_not_started(key, RoomCode::TooFew { ready, needed }, now);
             return;
         }
         // Each squad of two or more is a squad in the match too.
@@ -2884,11 +2947,9 @@ impl Core<'_> {
             squad_ids.insert(account_id, next_squad);
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
-        let bots = bots.map(|RoomBots { from, fill }| {
-            (from, fill.bots_to_start([teams[0].len(), teams[1].len()]))
-        });
+        let bots = bots.map(|bots| (bots, bots.fill.bots_to_start([teams[0].len(), teams[1].len()])));
         // Players who come while it is played go behind the bots.
-        let reserved = bots.map_or(0, |(_, bots)| bots.count());
+        let reserved = bots.map_or(0, |(_, start)| start.count());
         let Some(match_id) = self.store.matchmaking().seat_room(
             [&teams[0], &teams[1]],
             now,
@@ -2897,11 +2958,11 @@ impl Core<'_> {
             reserved,
         ) else {
             log::warn!("Room {key}: its match could not be seated");
-            self.rooms.not_started(key, now);
+            self.room_not_started(key, RoomCode::NotMade, now);
             return;
         };
         let kind = match (bots, door.kind().entry) {
-            (Some((from, bots)), _) => RoomKind::WithBots { from, bots },
+            (Some((bots, start)), _) => RoomKind::WithBots { bots, start },
             (None, wire::Entry::Pin) => RoomKind::Private,
             (None, wire::Entry::Open) => RoomKind::Open,
         };
@@ -2920,7 +2981,7 @@ impl Core<'_> {
         if !self.launch(match_id) {
             log::warn!("Room {key}: its match could not be made; the countdown runs again");
             self.room_launching.remove(&match_id);
-            self.rooms.not_started(key, now);
+            self.room_not_started(key, RoomCode::NotMade, now);
             return;
         }
         let seated: Vec<u32> = teams
@@ -2928,7 +2989,7 @@ impl Core<'_> {
             .flatten()
             .map(|player| player.account_id)
             .collect();
-        let line_up = match bots.map_or(BotSeats::Teams([0, 0]), |(_, bots)| bots) {
+        let line_up = match bots.map_or(BotSeats::Teams([0, 0]), |(_, start)| start) {
             BotSeats::Teams([first, second]) => format!(
                 "{} v {} with {first} and {second} of the server's bots",
                 teams[0].len(),
@@ -2964,14 +3025,8 @@ impl Core<'_> {
                 }
             );
             self.rooms.leave(member);
-            self.room_codes.insert(
-                member,
-                if fit == Fit::Gear {
-                    RoomCode::GearTooHigh
-                } else {
-                    RoomCode::KitUnfit
-                },
-            );
+            let code = if fit == Fit::Gear { RoomCode::GearTooHigh } else { RoomCode::KitUnfit };
+            self.room_notes.insert(member, RoomNote::Outside(code));
         }
     }
 
@@ -3023,10 +3078,6 @@ impl Core<'_> {
                     self.name_of(account_id).unwrap_or_default()
                 );
             }
-            return;
-        }
-        // The two teams of a private room with bots take arrivals on their next map.
-        if !room.takes_newcomers() {
             return;
         }
         let running = &self.matches[&match_id];
@@ -3198,34 +3249,49 @@ impl Core<'_> {
         // every place, given up or not.
         let previous = side_in_match(account_id);
         let bots = running.live_bots(live.as_ref());
-        let alone = room.own_fill_played();
-        let placement = match (alone, room.arranged_side(account_id), mate_side) {
-            (Some(fill), ..) => policy::place_alone(sides, bots.iter().sum(), worth, fill, &rule),
-            _ if room.playing_bots() => {
-                policy::place_with_bots(sides, bots, worth, previous, mate_side, &rule)
-            }
-            (None, Some(side), _) => policy::place_joiner_on(sides, worth, side, &rule),
-            // The strong dealt evenly in an open room; a private room's owner
-            // arranges its sides.
-            (None, None, Some(side)) if room.is_open() => {
-                policy::place_open_joiner_beside(sides, worth, side, &rule)
-            }
-            (None, None, Some(side)) => policy::place_joiner_beside(sides, worth, side, &rule),
-            (None, None, None) if room.is_open() => {
-                policy::place_open_joiner(sides, worth, previous, &rule)
-            }
-            (None, None, None) => policy::place_joiner(sides, worth, previous, &rule),
+        let to = match (room.arranged_side(account_id), mate_side) {
+            (Some(side), _) => GoesTo::Arranged(side),
+            (None, Some(side)) => GoesTo::Beside(side),
+            (None, None) => GoesTo::Either,
         };
         Late {
-            placement,
+            placement: late_side(room, sides, bots, worth, previous, to, &rule),
             lead: rule.lead,
             party,
         }
     }
 }
 
-/// Why a room's match with the server's bots is not made now ([`Core::room_bots`], which logs it).
-struct BotsRefused;
+/// Where `room`'s match being played takes `joiner` now, its `sides` with `bots` of the server's: as the match's bots make
+/// room ([`model::Room::bot_fill`]), or in one of players alone by the places its sides have.
+fn late_side(
+    room: &model::Room,
+    sides: [Worth; 2],
+    bots: [usize; 2],
+    joiner: Worth,
+    previous: Option<u8>,
+    to: GoesTo,
+    rule: &policy::LateRule,
+) -> Option<policy::LatePlacement> {
+    match (room.bot_fill_played(), to) {
+        (Some(BotFill::Own(fill)), _) => policy::place_alone(sides, bots.iter().sum(), joiner, fill, rule),
+        (Some(BotFill::Teams(fill)), to) => policy::place_with_bots(sides, bots, joiner, previous, to, fill, rule),
+        (None, GoesTo::Arranged(side)) => policy::place_joiner_on(sides, joiner, side, rule),
+        // The strong dealt evenly in an open room; a private room's owner
+        // arranges its sides.
+        (None, GoesTo::Beside(side)) if room.is_open() => {
+            policy::place_open_joiner_beside(sides, joiner, side, rule)
+        }
+        (None, GoesTo::Beside(side)) => policy::place_joiner_beside(sides, joiner, side, rule),
+        (None, GoesTo::Either) if room.is_open() => policy::place_open_joiner(sides, joiner, previous, rule),
+        (None, GoesTo::Either) => policy::place_joiner(sides, joiner, previous, rule),
+    }
+}
+
+/// No room with bots for `remaining` yet, to its player in whole seconds, 1 at least.
+fn bots_pause(remaining: Duration) -> RoomCode {
+    RoomCode::BotsPause { secs: remaining.as_secs().max(1) as u32 }
+}
 
 /// What a member who waits in its room is told of a match that takes nobody
 /// now.
@@ -3281,6 +3347,23 @@ mod tests {
         assert_eq!(PublicBracket::of(10), PublicBracket::UpTo10);
         assert_eq!(PublicBracket::of(11), PublicBracket::UpTo15);
         assert_eq!(PublicBracket::of(15), PublicBracket::UpTo15);
+    }
+
+    #[test]
+    fn the_log_says_when_the_rooms_map_list_is_nearly_full_and_when_it_is_full() {
+        let level = |offered, shown| pool_note(offered, shown).map(|(level, _)| level);
+        // By the bits a create names its maps by.
+        assert_eq!([level(479, 0), level(480, 0)], [None, Some(log::Level::Warn)]);
+        assert_eq!([level(511, 0), level(512, 0), level(513, 0)], [
+            Some(log::Level::Warn),
+            Some(log::Level::Error),
+            Some(log::Level::Error)
+        ]);
+        // By the pages the movie asks for, which hold the maps only shown too.
+        assert_eq!([level(400, 329), level(400, 330)], [None, Some(log::Level::Warn)]);
+        assert_eq!([level(400, 361), level(400, 362)], [Some(log::Level::Warn), Some(log::Level::Error)]);
+        let (_, note) = pool_note(500, 250).unwrap();
+        assert!(note.contains("500 maps to choose and 250 only shown: room for 12 more"), "{note}");
     }
 
     #[test]

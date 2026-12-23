@@ -23,6 +23,9 @@ Portable local A/B bench kit for Player vs Bots (`v026g::bots::tests::real_bot_c
 - `cells-digest-smoke.env`, `cells-digest-checkpoint.env` (`CELLS=...`): the refactor gate's digest runs, with Timed
   batteries (mode 3), Research (mode 5) and Faction Wars cells; `FINGERPRINT=1` writes each match's per-tick fingerprint
   (`SRP_BENCH_FINGERPRINT`) and `REQUIRE_IDENTICAL=1` fails the run unless every cell decided the same in both arms.
+- `cells-digest-lone.env` (`CELLS=...`): the same digest run for the lone modes (Free for All, its twists, Catch the
+  Artifact, Arms Race), each match to its end, with the stand-in human's duels moving the difficulty dial. A change of
+  one mode's play names the others in `MODES`: they must stay as they were.
 - `MODES=factions`: a Faction Wars cell is the Batteries map with `SRP_BENCH_FACTION_WARS=on`: the bots are armed by the
   server's own draw and arming of the two factions, and its log says which (`faction wars: tier ...`). It is there for
   digests: the stand-in's bullets, armour and stamina still go by the role kits, so its win rates mean nothing. Identical

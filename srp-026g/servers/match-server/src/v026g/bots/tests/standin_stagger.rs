@@ -45,9 +45,11 @@ impl Stagger {
             .min(MAX)
     }
 
-    /// [2e] The hits kept, as a world's `m_recent_hits` gives them to the bots.
-    pub(crate) fn hits(&self) -> &[(u32, f32)] {
-        &self.hits
+    /// [2e] The hits as a world of `tick` has them (`m_recent_hits`, this same queue): a living body's go when their time is up, a dead one's
+    /// stay as they were. So of two who hit each other the death record (`death_log`) sees more of the dead one's hits than of the other's,
+    /// here as live: of 227 hits on live killers 95 % were under half a second old in the first world after them, of 1,106 on the dead 59 %.
+    pub(crate) fn in_a_world(&self, tick: u32, alive: bool) -> Vec<(u32, f32)> {
+        self.hits.iter().copied().filter(|&(at, _)| !alive || tick < at + DURATION_MS).collect()
     }
 
     pub(crate) fn reset(&mut self) {
@@ -70,6 +72,18 @@ pub(crate) fn power_of(model: &standin_damage::Model, gun: &Gun) -> f32 {
 mod tests {
     use super::*;
     use survarium::v026g::{damage, weapons};
+
+    /// A world has a living body's hits of the last half second; a dead body's as they were when it fell.
+    #[test]
+    fn a_world_has_the_hits_whose_time_is_not_up() {
+        let mut stagger = Stagger::default();
+        stagger.hit(1_000, 0.2);
+        stagger.hit(1_300, 0.2);
+        assert_eq!(stagger.in_a_world(1_450, true).len(), 2);
+        assert_eq!(stagger.in_a_world(1_500, true), [(1_300, 0.2)]);
+        assert_eq!(stagger.in_a_world(9_000, true), []);
+        assert_eq!(stagger.in_a_world(9_000, false).len(), 2);
+    }
 
     #[test]
     fn the_stagger_sums_the_last_half_second_and_stops_at_a_half() {

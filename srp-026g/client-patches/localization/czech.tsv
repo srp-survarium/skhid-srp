@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Velikost
 st_srp_reticle_size_action	Změnit velikost obrazce
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})
 st_srp_reticle_title	Změna obrazce:
-st_srp_rooms_all	Všechny
+st_srp_rooms_about_bots	Odměny za zápas s boty. Až %1$s hráčů, vstup mezi zápasy.
+st_srp_rooms_about_bots_join	Odměny za zápas s boty. Až %1$s hráčů, vstup i během zápasu.
+st_srp_rooms_about_people	Bez odměn. Až 20 hráčů, týmy sestavuješ ty.
+st_srp_rooms_all	Vše
 st_srp_rooms_all_rooms	Všechny místnosti
 st_srp_rooms_any	Libovolná
 st_srp_rooms_back	Zpět
 st_srp_rooms_bots	S boty
+st_srp_rooms_bots_head	Boti
+st_srp_rooms_bots_none	Bez botů
 st_srp_rooms_code_10	Vlastník tě odebral z místnosti.
 st_srp_rooms_code_11	Nejdřív opusť klanový tým.
 st_srp_rooms_code_12	Vybavení přesahuje maximální úroveň.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Výbava nebyla připravená (chyběla zbraň nebo munice), 
 st_srp_rooms_code_14	Výbavu se nepodařilo vybrat.
 st_srp_rooms_code_16	Do veřejné místnosti vstoupíš tlačítkem Hrát.
 st_srp_rooms_code_17	Místnost vybírá velitel čety.
+st_srp_rooms_code_19	Boti teď tuto mapu nehrají. Vyber jinou.
 st_srp_rooms_code_2	Tato místnost už neexistuje.
+st_srp_rooms_code_20	Neaktivita v zápase s boty. Nová místnost s boty za %1$s.
+st_srp_rooms_code_21	Zápas se nepodařilo vytvořit. Zkus to znovu.
+st_srp_rooms_code_22	Mohou teď hrát: %1$s, potřeba: %2$s.
 st_srp_rooms_code_3	Nesprávný PIN.
 st_srp_rooms_code_4	Tato místnost je plná.
 st_srp_rooms_code_5	Jsi v zápase.
@@ -4890,27 +4899,39 @@ st_srp_rooms_leave_room	Odejít
 st_srp_rooms_level	Úroveň
 st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa se vybírá hlasováním
+st_srp_rooms_map_mode	Mapa a režim
+st_srp_rooms_maps	Mapy
 st_srp_rooms_max	Max. úroveň
 st_srp_rooms_modes	Režimy
 st_srp_rooms_my_room	Moje místnost
 st_srp_rooms_name	Název
-st_srp_rooms_new	Soukromá místnost
+st_srp_rooms_need_map	Vyber mapu
+st_srp_rooms_need_mode	Vyber režim
+st_srp_rooms_need_pin	Zadej PIN o 4 číslicích
+st_srp_rooms_new	Nová místnost
 st_srp_rooms_next_map	Další
+st_srp_rooms_next_match	další zápas
 st_srp_rooms_none	Zatím žádné místnosti. Vytvoř nějakou nebo stiskni Hrát.
 st_srp_rooms_none_no_play	Zatím žádné místnosti. Vytvoř nějakou.
 st_srp_rooms_none_quiet	Zatím žádné místnosti.
-st_srp_rooms_nothing	Žádná
+st_srp_rooms_nothing	Nic
 st_srp_rooms_offer_fits	Tvoje vybavení %2$s přesahuje limit místnosti %1$s. %3$s: úroveň %4$s.
 st_srp_rooms_offer_higher	Max. úroveň místnosti %1$s, tvoje vybavení %2$s. %3$s: úroveň %4$s.
 st_srp_rooms_offer_manual	Tvé vybavení má úroveň %2$s. V lobby ho můžeš změnit pro místnost do úrovně %1$s.
 st_srp_rooms_offer_unfit	S touto výbavou nelze hrát. %1$s: úroveň %2$s.
+st_srp_rooms_only	Jen
+st_srp_rooms_only_tip	Hrát jen tento režim
 st_srp_rooms_open	volno
 st_srp_rooms_open_slots	Volno: %1$s
 st_srp_rooms_owner_tag	vlastník
+st_srp_rooms_part_bots	S boty
+st_srp_rooms_part_open	Veřejné místnosti
+st_srp_rooms_part_pin	S PINem
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN má 4 číslice.
-st_srp_rooms_pin_hint	Musí mít 4 číslice
-st_srp_rooms_pin_hint_bots	4 číslice nebo nic: otevřená
+st_srp_rooms_pin_hint	Povinný: 4 číslice
+st_srp_rooms_pin_hint_bots	Prázdný: vstoupí kdokoli
+st_srp_rooms_play_now	Hrát hned
 st_srp_rooms_players	Hráči
 st_srp_rooms_playing	Probíhá zápas
 st_srp_rooms_pool	Výběr map
@@ -4921,6 +4942,10 @@ st_srp_rooms_queue_room	Zařadit se do fronty
 st_srp_rooms_room	Místnost
 st_srp_rooms_room_chat	Chat místnosti
 st_srp_rooms_servers	Místnosti
+st_srp_rooms_size	Velikost
+st_srp_rooms_size_bots	s boty
+st_srp_rooms_size_fill	zbytek jsou boti
+st_srp_rooms_size_people	bez botů
 st_srp_rooms_start_hint	Až budou všichni uvnitř, stiskni Spustit.
 st_srp_rooms_start_match	Spustit
 st_srp_rooms_starts	Zápas začne za
@@ -4938,6 +4963,10 @@ st_srp_rooms_teams_member	Týmy sestavuje tvůrce místnosti.
 st_srp_rooms_teams_owner	Přesouvej hráče mezi týmy pomocí « a ».
 st_srp_rooms_unfit_gear	Vybavení přesahuje maximální úroveň. Sniž ji, jinak při startu opustíš místnost.
 st_srp_rooms_unfit_kit	Výbava není připravená (chybí zbraň nebo munice). Uprav ji, jinak při startu opustíš místnost.
+st_srp_rooms_up_to	až %1$s
+st_srp_rooms_version	Verze
+st_srp_rooms_version_any	Libovolná
+st_srp_rooms_version_no_map	Žádná z těchto map nemá tuto verzi
 st_srp_rooms_vote	Hlasuj pro další mapu
 st_srp_rooms_vote_bots	Vyber mapu s boty nebo počkej na soupeře.
 st_srp_rooms_voting	Hlasování

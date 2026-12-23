@@ -53,9 +53,9 @@ package survarium.rooms
         public static const PRESET_STEP:int = 100000;
         public static const LAST:int = FIRST + 19999999;
         // The rows asked of the list (the server's LIST_ROWS, 31 rooms, and
-        // the header) and of a pool page (POOL_PAGE_ROWS, 30, and the header).
+        // the header) and of a pool page (as many as an answer holds).
         public static const LIST_ASK_ROWS:int = 32;
-        public static const POOL_ASK_ROWS:int = 31;
+        public static const POOL_ASK_ROWS:int = 255;
         // A room's most members (two sides of 10) and a max level of "any".
         public static const MEMBERS_MAX:int = 20;
         public static const LEVEL_ANY:int = 0;
@@ -71,13 +71,12 @@ package survarium.rooms
         // A kick: KICK + place + MEMBERS_MAX * (the room's serial % KICK_CHECKS).
         public static const KICK_CHECKS:int = 495;
 
-        // A private room's create in one request (the server's RoomCreate; the owner's of
-        // 2026-11-20: "a single very fast request"): `S1C;<P or B><PIN>;<pool>`, B with bots (then
-        // `;<size>`, each team's players and bots, `botSize`; its PIN may be empty: anyone joins), the
-        // pool entries `picked` (their indexes) in hex, character k entries 4k to 4k + 3, entry
-        // 4k + b by bit b. Until then a PIN, a bits request a 16 entries and the create, one after
-        // another on the game's 500 ms lobby tick: 4 to 8 s.
-        public static function createText(pin:String, bots:Boolean, botSize:int, picked:Array):String
+        // A private room's create in one request (the server's RoomCreate): `S1C;<P or B><PIN>;<pool>`,
+        // B with bots (then `;<size>`, each team's players and bots, and `;<version>`, the lobby mode
+        // every free-for-all of the room is played in, unless any is drawn; its PIN may be empty:
+        // anyone joins), the pool entries `picked` (their indexes) in hex, character k entries 4k to
+        // 4k + 3, entry 4k + b by bit b.
+        public static function createText(pin:String, bots:Boolean, botSize:int, version:int, picked:Array):String
         {
             var nibbles:Array = [];
             for each (var index:int in picked)
@@ -92,7 +91,7 @@ package survarium.rooms
             var pool:String = "";
             for (var n:int = 0; n < nibbles.length; n++)
                 pool += int(nibbles[n]).toString(16);
-            return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool + (bots ? ";" + botSize : "");
+            return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool + (bots ? ";" + botSize + (version != 0 ? ";" + version : "") : "");
         }
 
         // A create's text goes as the game's player search (`find_players`, sent as it is, the
