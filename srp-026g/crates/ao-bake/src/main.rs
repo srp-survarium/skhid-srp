@@ -301,17 +301,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 counts.tiles,
                 counts.table
             );
+            let pages = ao_bake::blocks::pages(&scene.placed, &charts, &counts)
+                .map_err(|error| format!("{project}: {error}"))?;
             println!(
                 "  fine texels {} ({} covered, {} beside) in {} pages of {}; coarse texels {} in {} pages; {} tiles read a detailed level's texels (in place of {} of their own)",
                 counts.fine,
                 counts.covered,
                 counts.border,
-                counts.fine_pages,
+                pages[0],
                 ao_bake::charts::PAGE,
                 counts.coarse,
-                counts.coarse_pages,
+                pages[1],
                 counts.shared.0,
                 counts.shared.1
+            );
+            println!(
+                "  {:.1} MB of video memory",
+                counts.memory(pages) as f64 / 1e6
             );
             for (level, (tiles, texels)) in counts.by_level.iter().enumerate() {
                 println!(
@@ -373,6 +379,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 counts.fine,
                 counts.coarse,
                 started.elapsed().as_secs_f32()
+            );
+            let [fine_pages, coarse_pages] =
+                ao_bake::blocks::pages(&scene.placed, &charts, &counts)
+                    .map_err(|error| format!("{project}: {error}"))?;
+            println!(
+                "  {fine_pages} fine pages, {coarse_pages} coarse, {:.1} MB of video memory with the tables",
+                counts.memory([fine_pages, coarse_pages]) as f64 / 1e6
             );
             let started = Instant::now();
             // No face is farther from a face than the scene is long.
@@ -560,9 +573,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eyes: eyes.digest(),
                 values,
             });
-            let (fine_places, fine_pages) =
+            let (fine_places, _) =
                 ao_bake::charts::pack(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
-            let (coarse_places, coarse_pages) =
+            let (coarse_places, _) =
                 ao_bake::charts::pack(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
             let mut bundles: Vec<ao_grid::surface::BundleEntry> = Vec::new();
             let mut entries = Vec::new();

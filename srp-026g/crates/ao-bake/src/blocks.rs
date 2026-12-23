@@ -11,16 +11,21 @@ use std::path::{Path, PathBuf};
 use ao_grid::surface::{self, BUNDLE_HEADER_LEN, BlockSizes, Id, PAGE, Place, Points, Surface};
 use sha2::{Digest, Sha256};
 
-use crate::charts::{Chart, Rect, Texel};
+use crate::charts::{Chart, Counts, MOST_MEMORY, Rect, Texel, Tile, pack};
 use crate::scene::Placed;
 use crate::texels::Values;
 
 #[derive(Debug)]
 pub enum Error {
-    /// A placed model whose rectangles do not fit one page.
+    /// A placed model whose rectangles do not fit the most pages an image has.
     TooLarge {
         visual: u32,
         texels: u64,
+    },
+    /// A project over the pages the records name or over [`MOST_MEMORY`].
+    TooMuch {
+        pages: [u32; 2],
+        bytes: u64,
     },
     Io(std::io::Error),
     /// A bundle of the store that does not read.
@@ -32,7 +37,16 @@ impl std::fmt::Display for Error {
         match self {
             Self::TooLarge { visual, texels } => write!(
                 f,
-                "render visual {visual}'s {texels} texels do not fit a page of {PAGE} x {PAGE}"
+                "render visual {visual}'s {texels} texels do not fit an image of {PAGE} x {ROWS}"
+            ),
+            Self::TooMuch {
+                pages: [fine, coarse],
+                bytes,
+            } => write!(
+                f,
+                "the project's surface takes {fine} fine and {coarse} coarse pages, {:.1} MB of video memory with its tables: over {PAGES} pages of a kind or {:.1} MB; nothing was baked",
+                *bytes as f64 / 1e6,
+                MOST_MEMORY as f64 / 1e6
             ),
             Self::Io(error) => write!(f, "{error}"),
             Self::Store(path, error) => write!(f, "{}: {error}", path.display()),
@@ -134,32 +148,107 @@ fn strip(sizes: &[[u32; 2]], width: u32) -> (Vec<[u32; 2]>, u32) {
     (places, y + row)
 }
 
-/// An image the rectangles `sizes` fit in, about square, its sides multiples of 4: each one's corner and the
-/// image's size; `None` when they fit no page.
-fn image(sizes: &[[u32; 2]]) -> Option<(Vec<[u32; 2]>, [u32; 2])> {
-    let area: u64 = sizes
-        .iter()
-        .map(|size| u64::from(size[0]) * u64::from(size[1]))
-        .sum();
-    let widest = sizes.iter().map(|size| size[0]).max().unwrap_or(0);
-    let mut width = (((area as f64).sqrt() * 1.1) as u32)
-        .max(widest)
-        .max(4)
-        .next_multiple_of(4)
-        .min(PAGE);
-    loop {
-        let (places, height) = strip(sizes, width);
-        if height <= PAGE {
-            return Some((places, [width, height.max(4).next_multiple_of(4)]));
+/// An image of a block: its rectangles' corners in it, and its size, a multiple of 4 each way.
+struct Image {
+    places: Vec<[u32; 2]>,
+    size: [u32; 2],
+}
+
+/// The most rows an image has: its height is a u16.
+const ROWS: u32 = 15 * PAGE;
+
+impl Image {
+    /// One the rectangles `sizes` fit in: about square, or when that is more than a page, a page wide and as many pages
+    /// high as they take, none across a page's line. `None` past [`ROWS`].
+    fn of(sizes: &[[u32; 2]]) -> Option<Self> {
+        let area: u64 = sizes
+            .iter()
+            .map(|size| u64::from(size[0]) * u64::from(size[1]))
+            .sum();
+        let widest = sizes.iter().map(|size| size[0]).max().unwrap_or(0);
+        let mut width = (((area as f64).sqrt() * 1.1) as u32)
+            .max(widest)
+            .max(4)
+            .next_multiple_of(4)
+            .min(PAGE);
+        loop {
+            let (places, height) = strip(sizes, width);
+            if height <= PAGE {
+                let size = [width, height.max(4).next_multiple_of(4)];
+                return Some(Self { places, size });
+            }
+            if width == PAGE {
+                break;
+            }
+            width = (width * 2).min(PAGE);
         }
-        if width == PAGE {
-            return None;
+        let (places, _) = pack(sizes);
+        let places: Vec<[u32; 2]> = places
+            .iter()
+            .map(|place| [place.at[0], place.page * PAGE + place.at[1]])
+            .collect();
+        let rows = places.iter().zip(sizes).map(|(at, size)| at[1] + size[1]);
+        let height = rows.max().unwrap_or(0).next_multiple_of(4);
+        (height <= ROWS).then_some(Self {
+            places,
+            size: [PAGE, height],
+        })
+    }
+
+    /// Where its rectangle `index` is, as a tile's record has it.
+    fn place(&self, index: usize) -> Place {
+        let [x, y] = self.places[index];
+        Place {
+            page: y / PAGE,
+            at: [x, y % PAGE],
         }
-        width = (width * 2).min(PAGE);
     }
 }
 
-/// Copies a rectangle's values into an image and marks its read texels.
+/// Where a placed model's texels go in its block's images: known from its charts, before any is baked.
+pub struct Plan {
+    /// The tiles with texels of their own: (chart, tile).
+    own: Vec<(usize, usize)>,
+    fine: Image,
+    coarse: Image,
+}
+
+impl Plan {
+    /// Of render visual `visual`, whose charts are `charts`; `None` for one with no texels.
+    pub fn of(visual: u32, charts: &[Chart]) -> Result<Option<Self>, Error> {
+        let own: Vec<(usize, usize)> = charts
+            .iter()
+            .enumerate()
+            .flat_map(|(c, chart)| (0..chart.tiles.len()).map(move |t| (c, t)))
+            .filter(|&(c, t)| charts[c].tiles[t].from.is_none())
+            .collect();
+        if own.is_empty() {
+            return Ok(None);
+        }
+        let image = |rect: fn(&Tile) -> &Rect| {
+            let sizes: Vec<[u32; 2]> = own
+                .iter()
+                .map(|&(c, t)| charts[c].held(rect(&charts[c].tiles[t])))
+                .collect();
+            Image::of(&sizes).ok_or_else(|| Error::TooLarge {
+                visual,
+                texels: sizes
+                    .iter()
+                    .map(|size| u64::from(size[0]) * u64::from(size[1]))
+                    .sum(),
+            })
+        };
+        let (fine, coarse) = (image(|tile| &tile.fine)?, image(|tile| &tile.coarse)?);
+        Ok(Some(Self { own, fine, coarse }))
+    }
+
+    /// The fine and the coarse images' sizes.
+    pub fn sizes(&self) -> [[u32; 2]; 2] {
+        [self.fine.size, self.coarse.size]
+    }
+}
+
+/// Copies a rectangle's values, each side's below the one before, into an image and marks its read texels.
 fn blit<const N: usize>(
     image: &mut [[u8; N]],
     used: &mut [bool],
@@ -168,13 +257,12 @@ fn blit<const N: usize>(
     rect: &Rect,
     values: &[[u8; N]],
 ) {
-    for v in 0..u32::from(rect.size[1]) {
-        for u in 0..u32::from(rect.size[0]) {
-            let from = (v * u32::from(rect.size[0]) + u) as usize;
-            let to = ((at[1] + v) * width + at[0] + u) as usize;
-            image[to] = values[from];
-            used[to] = rect.texels[from] != Texel::Unused;
-        }
+    let across = usize::from(rect.size[0]).max(1);
+    for (from, &value) in values.iter().enumerate() {
+        let (u, v) = ((from % across) as u32, (from / across) as u32);
+        let to = ((at[1] + v) * width + at[0] + u) as usize;
+        image[to] = value;
+        used[to] = rect.texels[from % rect.texels.len()] != Texel::Unused;
     }
 }
 
@@ -208,6 +296,29 @@ pub struct Block {
     pub counts: surface::Counts,
 }
 
+/// The most pages of a kind the records name.
+const PAGES: u32 = 32;
+
+/// A project's fine and coarse pages, known before any texel is baked. A project the game could not hold is refused.
+pub fn pages(placed: &[Placed], charts: &[Chart], counts: &Counts) -> Result<[u32; 2], Error> {
+    let mut sizes = [Vec::new(), Vec::new()];
+    for own in charts
+        .chunk_by(|a, b| placed[a.surface as usize].visual == placed[b.surface as usize].visual)
+    {
+        if let Some(plan) = Plan::of(placed[own[0].surface as usize].visual, own)? {
+            for (sizes, size) in sizes.iter_mut().zip(plan.sizes()) {
+                sizes.push(size);
+            }
+        }
+    }
+    let pages = sizes.map(|sizes| pack(&sizes).1);
+    let bytes = counts.memory(pages);
+    if pages.iter().any(|&pages| pages > PAGES) || bytes > MOST_MEMORY {
+        return Err(Error::TooMuch { pages, bytes });
+    }
+    Ok(pages)
+}
+
 /// The block of render visual `visual`, whose solid surfaces are `placed[surfaces]` and whose charts are
 /// `charts[first..]` up to the next visual's (the charts' `surface` says which); `None` for one with no texels.
 pub fn of_visual(
@@ -218,45 +329,24 @@ pub fn of_visual(
     first: usize,
     values: &[Vec<Values>],
 ) -> Result<Option<Block>, Error> {
-    let own: Vec<(usize, usize)> = charts
-        .iter()
-        .enumerate()
-        .flat_map(|(c, chart)| (0..chart.tiles.len()).map(move |t| (c, t)))
-        .filter(|&(c, t)| charts[c].tiles[t].from.is_none())
-        .collect();
-    if own.is_empty() {
+    let Some(plan) = Plan::of(visual, charts)? else {
         return Ok(None);
-    }
-    let size = |rect: &Rect| rect.size.map(u32::from);
-    let fine_sizes: Vec<[u32; 2]> = own
-        .iter()
-        .map(|&(c, t)| size(&charts[c].tiles[t].fine))
-        .collect();
-    let coarse_sizes: Vec<[u32; 2]> = own
-        .iter()
-        .map(|&(c, t)| size(&charts[c].tiles[t].coarse))
-        .collect();
-    let texels = fine_sizes
-        .iter()
-        .map(|size| u64::from(size[0]) * u64::from(size[1]))
-        .sum();
-    let (fine_places, fine_size) = image(&fine_sizes).ok_or(Error::TooLarge { visual, texels })?;
-    let (coarse_places, coarse_size) =
-        image(&coarse_sizes).ok_or(Error::TooLarge { visual, texels })?;
+    };
+    let [fine_size, coarse_size] = plan.sizes();
     // The images.
     let mut fine = vec![[0u8; 1]; (fine_size[0] * fine_size[1]) as usize];
     let mut fine_used = vec![false; fine.len()];
     let mut coarse = vec![[128u8, 128, 0]; (coarse_size[0] * coarse_size[1]) as usize];
     let mut coarse_used = vec![false; coarse.len()];
     let mut records: HashMap<(usize, usize), surface::Tile> = HashMap::new();
-    for (at, &(c, t)) in own.iter().enumerate() {
+    for (at, &(c, t)) in plan.own.iter().enumerate() {
         let (tile, held) = (&charts[c].tiles[t], &values[first + c][t]);
         let fine_values: Vec<[u8; 1]> = held.fine.iter().map(|&value| [value]).collect();
         blit(
             &mut fine,
             &mut fine_used,
             fine_size[0],
-            fine_places[at],
+            plan.fine.places[at],
             &tile.fine,
             &fine_values,
         );
@@ -264,7 +354,7 @@ pub fn of_visual(
             &mut coarse,
             &mut coarse_used,
             coarse_size[0],
-            coarse_places[at],
+            plan.coarse.places[at],
             &tile.coarse,
             &held.coarse,
         );
@@ -276,15 +366,9 @@ pub fn of_visual(
             (c, t),
             surface::Tile {
                 level: tile.level,
-                fine: Place {
-                    page: 0,
-                    at: fine_places[at],
-                },
+                fine: plan.fine.place(at),
                 fine_points: points(&tile.fine),
-                coarse: Place {
-                    page: 0,
-                    at: coarse_places[at],
-                },
+                coarse: plan.coarse.place(at),
                 coarse_points: points(&tile.coarse),
             },
         );
@@ -574,7 +658,7 @@ mod tests {
     #[test]
     fn rectangles_fit_an_image_about_square() {
         let sizes = [[100, 50], [30, 50], [60, 20], [0, 0], [130, 10]];
-        let (places, size) = image(&sizes).unwrap();
+        let Image { places, size } = Image::of(&sizes).unwrap();
         assert!(size[0] % 4 == 0 && size[1] % 4 == 0 && size[0] >= 130);
         for (a, (pa, sa)) in places.iter().zip(&sizes).enumerate() {
             assert!(pa[0] + sa[0] <= size[0] && pa[1] + sa[1] <= size[1]);
@@ -586,7 +670,25 @@ mod tests {
                 assert!(apart || sa[0] == 0 || sb[0] == 0);
             }
         }
-        // More than a page holds.
-        assert!(image(&vec![[130, 130]; 1100]).is_none());
+    }
+
+    #[test]
+    fn an_image_of_more_than_a_page_goes_on_over_the_next_and_no_rectangle_across_the_line() {
+        // 31 by 31 of them fill a page.
+        let sizes = vec![[130, 130]; 2 * 31 * 31 + 1];
+        let image = Image::of(&sizes).unwrap();
+        assert_eq!(image.size, [PAGE, 2 * PAGE + 132]);
+        for (at, [x, y]) in image.places.iter().enumerate() {
+            assert_eq!(y / PAGE, (y + 129) / PAGE, "{at}");
+            assert_eq!(
+                (image.place(at).page, image.place(at).at),
+                (y / PAGE, [*x, y % PAGE])
+            );
+        }
+        // Beside a smaller block's: the small one goes under the large one's last part.
+        let (places, pages) = pack(&[[200, 300], image.size]);
+        assert_eq!((places[1].page, places[1].at, pages), (0, [0, 0], 3));
+        assert_eq!((places[0].page, places[0].at), (2, [0, 132]));
+        assert!(Image::of(&vec![[130, 130]; 16 * 31 * 31]).is_none());
     }
 }

@@ -170,6 +170,11 @@ impl Eyes {
         )
     }
 
+    /// Whether an eye along `direction` sees `origin`.
+    pub fn sees(&self, bvh: &Bvh, origin: Vec3, direction: Vec3) -> bool {
+        self.seeing(bvh, origin, direction, 0.0).is_some()
+    }
+
     /// The first place on a ray, nearer than `end`, where an eye can be.
     fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<Vec3> {
         let mut distance = CELL;

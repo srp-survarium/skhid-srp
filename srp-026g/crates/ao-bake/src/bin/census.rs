@@ -39,7 +39,11 @@ fn main() {
             .sum::<f32>()
             / ds.iter().map(|d| d.dot(n)).sum::<f32>()
     };
-    let placed: Vec<_> = scene.placed.iter().filter(|p| p.lod == 0).collect();
+    let placed: Vec<_> = scene
+        .placed
+        .iter()
+        .filter(|p| p.lod == 0 && p.occludes)
+        .collect();
     let rows = parallel(4, placed.len(), |i| {
         let p = placed[i];
         let mut out = Vec::new();
@@ -87,7 +91,7 @@ fn main() {
                         })
                         .count();
                     let read = |m: &Model| {
-                        m.read(m.record(p.visual, 0, p.place, t as u32), at)
+                        m.read(m.record(p.visual, 0, p.place, t as u32), side == "back", at)
                             .map_or(-1.0, |r| r.received)
                     };
                     let mut hits: Vec<(f32, bool)> = own
