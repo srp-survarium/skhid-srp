@@ -1,4 +1,5 @@
-//! The bots' data of offline mode (`updater_logic::bot_data`): while the
+//! The bots' data of offline mode (`updater_logic::bot_data`), for a player
+//! who pressed OFFLINE ([`pressed`], [`Wish`]): while the
 //! launcher stays open after the update, `game\offline\mapdata\` is brought
 //! in line with the server's list, in pieces of the gate's pauses
 //! (`gate::watch`), so that the server is still watched meanwhile. Each file
@@ -8,12 +9,16 @@
 //! (`updater_logic::bot_data`). The launcher's bar shows the download
 //! (state 9: launcher patch 20 keeps PLAY on); PLAY closes the launcher,
 //! which stops it, and the next start goes on. Nothing of it keeps PLAY
-//! off: a failure is logged and the step ends for this run.
+//! off: a failure is logged and the step ends for this run. For everyone
+//! else only the list is asked, for the size the OFFLINE button says.
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use updater_logic::bot_data::{self as logic, BotPath, Entry, List, Look, Record};
+use updater_logic::bot_data::{
+    self as logic, BotPath, Button, Entry, Heard, List, Look, Record, Wish, WishEvent,
+};
+use updater_logic::disk;
 use updater_logic::pipe::{FileOf, ToLauncher, state};
 use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
@@ -25,17 +30,16 @@ use crate::win::{self, Code, File};
 use crate::Session;
 
 const RECORD_FILE: &str = "updater_skhid.botdata";
-/// The tries of the list, and of a file, before the step ends for this run.
-const LIST_TRIES: u32 = 3;
+/// The tries of a file before the step ends for this run.
 const FILE_TRIES: u32 = 4;
-/// The pause after a failed try, and while the server is busy (503: its
-/// downloads are taken).
+/// The pause after a failed try of a file, and after one of the list or while
+/// the server is busy (503: its downloads are taken).
 const RETRY_MS: u64 = 3000;
 const BUSY_MS: u64 = 15_000;
 
 enum Step {
     /// `GET /bot-data`.
-    Ask { tries: u32 },
+    Ask,
     /// Each listed file looked at (hashed when it changed); `fetch`: the
     /// ones to download, by their index in the list.
     Look { list: List, at: usize, fetch: Vec<usize> },
@@ -47,6 +51,7 @@ enum Step {
 
 pub struct BotData {
     step: Step,
+    wish: Wish,
     /// No request before this tick (a failed try, a busy server).
     idle_until: u64,
     record: Record,
@@ -54,6 +59,8 @@ pub struct BotData {
     /// The files in place, as `bot-data.txt` says them.
     ledger: List,
     folder: String,
+    game_dir: String,
+    wish_path: String,
 }
 
 /// What a piece of work came to.
@@ -65,18 +72,91 @@ enum Next {
     Paused(Step),
 }
 
+fn folder(layout: &Layout) -> String {
+    format!("{}\\offline\\mapdata", layout.game_dir)
+}
+
+fn wish_path(exe_dir: &str) -> String {
+    format!("{exe_dir}\\{}", logic::WISH_FILE)
+}
+
+fn wish(layout: &Layout) -> Wish {
+    Wish::parse(&win::read_file(&wish_path(&layout.exe_dir), 64).unwrap_or_default())
+}
+
+fn save_wish(path: &str, wish: Wish) {
+    match win::write_file(path, format!("{}\r\n", wish.word()).as_bytes()) {
+        Ok(()) => log!("bot data: {} saved", wish.word()),
+        Err(code) => log!("bot data: {} not saved: {}", wish.word(), win::error_text(code)),
+    }
+}
+
+/// The files in place. Written by this updater alone: none yet, or its lines.
+fn read_ledger(folder: &str) -> List {
+    match win::read_file(&format!("{folder}\\{}", logic::LIST_FILE), logic::MAX_LIST) {
+        Ok(bytes) => logic::parse_list(&bytes).expect("bot-data.txt as this updater writes it"),
+        Err(code) if win::is_missing(code) => List::default(),
+        Err(code) => panic!("bot-data.txt cannot be read: {}", win::error_text(code)),
+    }
+}
+
+/// What the OFFLINE button is as the updater starts.
+pub fn first_button(layout: &Layout) -> Button {
+    logic::button(wish(layout), read_ledger(&folder(layout)).playable(), Heard::Nothing)
+}
+
+/// OFFLINE pressed: noted. `Err`: the files in place, when they are not
+/// enough to play.
+pub fn pressed(layout: &Layout) -> Result<(), List> {
+    let ledger = read_ledger(&folder(layout));
+    let playable = ledger.playable();
+    let before = wish(layout);
+    let now = before.on(WishEvent::Pressed { playable });
+    if now != before {
+        save_wish(&wish_path(&layout.exe_dir), now);
+    }
+    if playable { Ok(()) } else { Err(ledger) }
+}
+
 impl BotData {
     pub fn new(layout: &Layout) -> Self {
         let record_path = format!("{}\\{RECORD_FILE}", layout.exe_dir);
         let record = win::read_file(&record_path, 4 << 20).map(|bytes| logic::parse_record(&bytes)).unwrap_or_default();
-        let folder = format!("{}\\offline\\mapdata", layout.game_dir);
-        // Written by this updater alone: none yet, or its lines.
-        let ledger = match win::read_file(&format!("{folder}\\{}", logic::LIST_FILE), logic::MAX_LIST) {
-            Ok(bytes) => logic::parse_list(&bytes).expect("bot-data.txt as this updater writes it"),
-            Err(code) if win::is_missing(code) => List::default(),
-            Err(code) => panic!("bot-data.txt cannot be read: {}", win::error_text(code)),
-        };
-        Self { step: Step::Ask { tries: 0 }, idle_until: 0, record, record_path, ledger, folder }
+        let folder = folder(layout);
+        let ledger = read_ledger(&folder);
+        let wish = wish(layout);
+        // Files nobody asked for stay as they are.
+        let step = if wish == Wish::Unasked && ledger.playable() { Step::Done } else { Step::Ask };
+        let wish_path = wish_path(&layout.exe_dir);
+        Self { step, wish, wish_path, idle_until: 0, record, record_path, ledger, folder, game_dir: layout.game_dir.clone() }
+    }
+
+    /// The button, by what was heard.
+    fn hear(&self, session: &mut Session, heard: Heard) {
+        session.offline_button(logic::button(self.wish, self.ledger.playable(), heard));
+    }
+
+    /// The server went away (`gate::watch`).
+    pub fn silent(&self, session: &mut Session) {
+        self.hear(session, Heard::Silent);
+    }
+
+    /// No more this run.
+    fn failed(&self, session: &mut Session) -> Next {
+        self.hear(session, Heard::Silent);
+        Next::Go(Step::Done)
+    }
+
+    /// Every listed file is in place.
+    fn whole(&mut self, session: &mut Session) -> Next {
+        log!("bot data: every listed file is in place");
+        let now = self.wish.on(WishEvent::Whole);
+        if now != self.wish {
+            self.wish = now;
+            save_wish(&self.wish_path, now);
+        }
+        self.hear(session, Heard::Nothing);
+        Next::Go(Step::Done)
     }
 
     /// Works for `milliseconds` (or pauses, when there is nothing to do),
@@ -118,15 +198,21 @@ impl BotData {
     fn piece(&mut self, step: Step, session: &mut Session, server: &Url, site: &SiteRoute, until: u64) -> Next {
         match step {
             Step::Done => Next::Go(Step::Done),
-            Step::Ask { tries } => self.ask(tries, session, server, site),
+            Step::Ask => self.ask(session, server, site),
             Step::Look { list, at, mut fetch } => {
                 let Some(entry) = list.entries.get(at) else {
                     if fetch.is_empty() {
-                        log!("bot data: every listed file is in place");
-                        return Next::Go(Step::Done);
+                        return self.whole(session);
                     }
-                    let total = fetch.iter().map(|&index| list.entries[index].size).sum();
+                    let total: u64 = fetch.iter().map(|&index| list.entries[index].size).sum();
                     log!("bot data: {} of {} files to download, {} MB", fetch.len(), list.entries.len(), total >> 20);
+                    // The first download never takes the space PLAY needs.
+                    if self.wish == Wish::Wanted
+                        && win::free_space(&self.game_dir).is_some_and(|free| free < total + disk::NEEDED)
+                    {
+                        log!("bot data: too little free space: not downloaded");
+                        return self.failed(session);
+                    }
                     session.state(state::DOWNLOADING);
                     session.begin_progress();
                     return Next::Go(Step::Fetch { list, fetch, at: 0, tries: 0, done: 0, total });
@@ -166,19 +252,18 @@ impl BotData {
                 };
                 if let Err(code) = ledger {
                     log!("bot data: {} cannot be written: {}: no more this run", logic::LIST_FILE, win::error_text(code));
-                    return Next::Go(Step::Done);
+                    return self.failed(session);
                 }
                 Next::Go(Step::Look { list, at: at + 1, fetch })
             }
             Step::Fetch { list, fetch, at, tries, done, total } => {
                 let Some(&index) = fetch.get(at) else {
-                    log!("bot data: every listed file is in place");
                     end_bar(session);
-                    return Next::Go(Step::Done);
+                    return self.whole(session);
                 };
                 let entry = &list.entries[index];
                 session.send(ToLauncher::FileOf(FileOf::at(at, fetch.len())));
-                match self.fetch(entry, session, server, site, until, done, total) {
+                match self.fetch(entry, session, server, site, until, Amount { done, total, listed: list.total() }) {
                     Fetched::Whole => {
                         Next::Go(Step::Fetch { at: at + 1, tries: 0, done: done + entry.size, list, fetch, total })
                     }
@@ -191,44 +276,47 @@ impl BotData {
                     Fetched::Failed(why) | Fetched::Disk(why) => {
                         log!("bot data: {}: {why}: no more this run (PLAY is not held up)", entry.path.as_str());
                         end_bar(session);
-                        Next::Go(Step::Done)
+                        self.failed(session)
                     }
                 }
             }
         }
     }
 
-    fn ask(&mut self, tries: u32, session: &mut Session, server: &Url, site: &SiteRoute) -> Next {
+    fn ask(&mut self, session: &mut Session, server: &Url, site: &SiteRoute) -> Next {
         let answer = http::get_briefly(site, server, "/bot-data", logic::MAX_LIST, &mut |_, _| session.pump());
         let bytes = match answer {
             Ok(bytes) => bytes,
             Err(HttpError::Status(404)) => {
                 log!("bot data: the server offers none");
+                self.hear(session, Heard::NotOffered);
                 return Next::Go(Step::Done);
             }
-            Err(HttpError::Stopped) => return Next::Paused(Step::Ask { tries }),
-            Err(HttpError::Status(503)) => return Next::Later(Step::Ask { tries }, BUSY_MS),
-            Err(error) if tries + 1 < LIST_TRIES => {
-                log!("bot data: the list: {error:?} (try {} of {LIST_TRIES})", tries + 1);
-                return Next::Later(Step::Ask { tries: tries + 1 }, RETRY_MS);
-            }
+            Err(HttpError::Stopped) => return Next::Paused(Step::Ask),
+            Err(HttpError::Status(503)) => return Next::Later(Step::Ask, BUSY_MS),
             Err(error) => {
-                log!("bot data: the list: {error:?}: no more this run");
-                return Next::Go(Step::Done);
+                log!("bot data: the list: {error:?}: asked again");
+                self.hear(session, Heard::Silent);
+                return Next::Later(Step::Ask, BUSY_MS);
             }
         };
         let list = match logic::parse_list(&bytes) {
             Ok(list) => list,
             Err(error) => {
                 log!("bot data: not a list ({error:?}): nothing done");
-                return Next::Go(Step::Done);
+                return self.failed(session);
             }
         };
         log!("bot data: {} files, {} MB listed", list.entries.len(), list.total() >> 20);
+        if self.wish == Wish::Unasked {
+            log!("bot data: OFFLINE was never pressed: nothing downloaded");
+            self.hear(session, Heard::Listed { bytes: list.total() });
+            return Next::Go(Step::Done);
+        }
         for path in logic::stale(&list, &self.ledger) {
             if let Err(code) = self.leave(&path) {
                 log!("bot data: {} cannot be written: {}: no more this run", logic::LIST_FILE, win::error_text(code));
-                return Next::Go(Step::Done);
+                return self.failed(session);
             }
             let place = self.place(&path);
             for file in [format!("{place}{}", logic::PARTIAL), place] {
@@ -252,8 +340,7 @@ impl BotData {
         server: &Url,
         site: &SiteRoute,
         until: u64,
-        done: u64,
-        total: u64,
+        Amount { done, total, listed }: Amount,
     ) -> Fetched {
         let place = self.place(&entry.path);
         let partial = format!("{place}{}", logic::PARTIAL);
@@ -268,7 +355,10 @@ impl BotData {
             Err(code) => return Fetched::Disk(format!("{partial} cannot be written: {}", win::error_text(code))),
         };
         let url = Url { prefix: format!("{}/bot-data/{}", server.prefix, entry.path.as_str()), ..server.clone() };
+        let (wish, playable) = (self.wish, self.ledger.playable());
         let saved = http::get_file_into(&file, site, &url, from, entry.size, &mut |_| {}, &mut |got, _| {
+            let percent = logic::percent(listed - total + done + got, listed);
+            session.offline_button(logic::button(wish, playable, Heard::Downloading { percent }));
             win::ticks() < until && session.progress(done + got, total)
         });
         drop(file);
@@ -340,6 +430,14 @@ impl BotData {
             log!("bot data: {RECORD_FILE} cannot be written: {}", win::error_text(code));
         }
     }
+}
+
+/// The bytes of a download before its next file: done of its total, and of
+/// the whole list (the files in place before it too).
+struct Amount {
+    done: u64,
+    total: u64,
+    listed: u64,
 }
 
 enum Fetched {

@@ -54,6 +54,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 use std::sync::mpsc;
 
+use updater_logic::bot_data::Button;
 use updater_logic::disk;
 use updater_logic::file_error::{self, Exclusion, Kind, Stop};
 use updater_logic::manifest::{
@@ -150,6 +151,8 @@ struct Session {
     torrents: torrent::Torrents,
     /// The launcher's "Relay" row, in a download with a relay.
     route: Option<RouteBox>,
+    /// What the launcher was told its OFFLINE button is.
+    offline_button: Option<Button>,
 }
 
 /// What the "Relay" row shows (launcher patch 16), and the probe that
@@ -212,6 +215,12 @@ impl Session {
     fn send(&mut self, message: ToLauncher) {
         if let Some(pipe) = &mut self.pipe {
             pipe.send(message);
+        }
+    }
+
+    fn offline_button(&mut self, button: Button) {
+        if self.offline_button.replace(button) != Some(button) {
+            self.send(ToLauncher::OfflineButton(button));
         }
     }
 
@@ -1668,7 +1677,11 @@ fn run() -> u32 {
         trouble: None,
         torrents: torrent::Torrents::new(options.torrenting, &layout),
         route: None,
+        offline_button: None,
     };
+    if session.pipe.is_some() && !options.copy {
+        session.offline_button(bot_data::first_button(&layout));
+    }
     // The "Relay" row, in a download with a relay: shown to a launcher (one
     // that knows it, patch 16); the run's route either way.
     if !options.copy {

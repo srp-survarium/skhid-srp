@@ -316,6 +316,11 @@ def check(data, delta):
         message(one, *state(14))
         assert not play_on(one, forms[0]) and not shown(one, forms)
         assert texts(one)[-3:] == ['Starting offline server...', '', ''], texts(one)
+        # Without offline mode's files (message 0D) the press only asks for them.
+        one.word(0x4A81C + delta, 1)
+        message(one, *state(14))
+        assert texts(one)[-3:] == ['Preparing the offline download...', '', ''], texts(one)
+        one.word(0x4A81C + delta, 0)
         one.word(0x4A814 + delta, 2)
         for phase, seconds, label, clock in (
                 (1, 0, 'Syncing offline rewards...', '0:00'),

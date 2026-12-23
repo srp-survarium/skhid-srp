@@ -25,6 +25,13 @@ Checks:
   Windows LoadStringW reads the table of the thread's UI language; under
   Wine, whose SetThreadUILanguage sets nothing, the table of the user's
   locale, whatever the launcher's language is;
+- message 0D (what the button is): the pictures cleaned (their first column
+  between the frames over the others) and painted anew, "OFFLINE" alone or in
+  two lines under the word of its string, "..." or the per cent, at one font
+  and in the button's size, in all five languages; the tooltip with the size
+  while the files are not there, empty after; a form made anew painted as the
+  one shown; nothing for a kind it does not know;
+- a click while it downloads does nothing;
 - the click stops the current updater once and keeps the launcher open.
   After disconnect the launcher accepts the next connection, running
   updater_skhid.exe offline with PLAY's arguments and the launcher's pipe.
@@ -66,9 +73,16 @@ IAT = {0x3B0DC: 'CreateProcessW', 0x3B2D4: 'PostQuitMessage', 0x3B388: 'MessageB
        0x3B1E0: 'GetModuleHandleW', 0x3B2DC: 'GetDC', 0x3B040: 'GetTextExtentPoint32W'}
 T.HELPERS[0x12548] = ('control', 8)
 T.HELPERS[0x1B5E9] = ('set_play', 1)
+T.HELPERS[0x1DA4B] = ('format_size', None)
 T.HELPERS[0x15693] = ('start_updater', 1)
 PIPE = r'\\.\pipe\vostok_updater_pipe-Survarium'
 PHASE = 0x4A814
+PLAY, GET, GET_SIZED, WAITING, GETTING = range(5)      # message 0D's kinds
+TIPS = {0x0409: 'Bot matches without a connection. One-time download',
+        0x0419: 'Матчи с ботами без сети. Скачивается один раз',
+        0x0422: 'Матчі з ботами без мережі. Завантажується один раз',
+        0x0407: 'Bot-Matches ohne Verbindung. Einmaliger Download',
+        0x0415: 'Mecze z botami bez sieci. Pobierane raz'}
 
 
 class Offline(R.Relay):
@@ -126,6 +140,14 @@ class Offline(R.Relay):
             return size
         self.u.mem_write(buffer, self.path.encode('utf-16-le') + b'\0\0')
         return len(self.path)
+
+    def GetParent(self, window):
+        assert window in (0x777, 0x778)
+        return 0x4E0
+
+    def format_size(self, low, high, buffer, *_):
+        self.u.mem_write(buffer, f'<{low | high << 32} bytes>'.encode('utf-16-le') + b'\0\0')
+        return 0
 
     def CreateProcessW(self, application, line, process, thread, inherit, flags, environment, folder, startup, info):
         size = self.word(startup)
@@ -249,7 +271,7 @@ def formed(one):
     # Back in draw_button_texts with its seven arguments still pushed, its registers as they were.
     assert [one.reg(r) for r in (UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_EDI, UC_X86_REG_EBX, UC_X86_REG_ESI)] \
         == [sp - 28, T.FRAME, FORM, 0xFFFFFF, FORM + 0x27C]
-    text = one.tables[one.loaded_from][L.CAPTION % 16]
+    text, _ = one.tables[one.loaded_from][L.CAPTION % 16].split('\n')
     assert [e for e in one.log if e[0] == 'font'] == [('font', 28, 700, 'Calibri')]
     assert [e for e in one.log if e[0] == 'text'] == [('text', text, picture, T.FONT, 0xD1D1D3, 0x25, 0, 0, 0)
                                                       for picture in CONTROL_PICTURES], one.log
@@ -299,6 +321,79 @@ def captions(data, delta):
         assert one.go(0x1D926, C.STOP, eax=names.index('polish'), esi=SETTINGS)
         assert formed(one) == lcid, (line, hex(lcid))
         count += 1
+    return count
+
+
+def told(one, kind, number):
+    """Message 0D, from on_updater_message's dispatch to its end."""
+    payload = T.FRAME + 0x200
+    one.u.mem_write(payload, struct.pack('<BQ', kind, number))
+    sp = C.STACK - 0x100
+    one.u.mem_write(sp, bytes(0x40))
+    one.u.mem_write(sp + 0xF, bytes([0x0D]))
+    one.word(sp + 0x18, payload)
+    kept = {UC_X86_REG_ESP: sp, UC_X86_REG_EBX: T.LAUNCHER, UC_X86_REG_ESI: 0x1234, UC_X86_REG_EDI: 0x5678,
+            UC_X86_REG_EBP: 0x9ABC}
+    for register, value in kept.items():
+        one.reg(register, value)
+    one.log.clear()
+    one.u.emu_start(0x15BAC + one.delta, 0x16093 + one.delta, count=2000000)
+    assert one.reg(UC_X86_REG_EIP) == 0x16093 + one.delta, hex(one.reg(UC_X86_REG_EIP))
+    assert all(one.reg(register) == value for register, value in kept.items())
+
+
+def buttons(data, delta):
+    count = 0
+    width, height = RECT[2] - RECT[0], RECT[3] - RECT[1]
+    for index, (_, _, _, langid) in enumerate(LANGUAGES):
+        langid = LAUNCHER_UI.get(langid, 0x0409)
+        one = Offline(data, delta)
+        placed(one, delta)
+        one.thread_language = langid
+        one.word(0x4819C + delta, index)
+        one.word(T.LAUNCHER + 0x2DC4, FORM)
+        one.word(T.LAUNCHER + 0x2DC8, 0)
+        one.u.mem_write(FORM, bytes(0x2000))
+        one.word(FORM + 4, WINDOW)
+        one.word(FORM + OFFLINE + 4, 0x777)
+        for at, picture in zip((8, 0xC, 0x10), CONTROL_PICTURES):
+            one.word(FORM + OFFLINE + at, picture)
+        offline, get = one.tables[langid][L.CAPTION % 16].split('\n')
+        for number, (kind, value, over, tip) in enumerate((
+                (PLAY, 0, None, None), (GET, 0, get, ''), (GET_SIZED, 6135534412, get, ': <6135534412 bytes>'),
+                (WAITING, 0, '...', None), (GETTING, 0, '0 %', None), (GETTING, 100, '100 %', None),
+                (PLAY, 0, None, None))):
+            told(one, kind, value)
+            lines = [(offline, 0x25, 0)] if over is None else [(over, 0x21, 6), (offline, 0x21, 31)]
+            assert [e for e in one.log if e[0] == 'text'] == [
+                ('text', text, picture, T.FONT, 0xD1D1D3, form, 0, 0, top)
+                for text, form, top in lines for picture in CONTROL_PICTURES], one.log
+            assert [e for e in one.log if e[0] == 'font'] == [('font', 28, 700, 'Calibri')]
+            assert [e for e in one.log if e[0] == 'delete'] == [('delete', T.FONT)]
+            assert [e[1:] for e in one.log if e[0] == 'bitblt'] == [
+                (0xDC2, x, 0, 1, height, 0xDC2, FRAME_COLUMNS, 0, 0xCC0020)
+                for _ in CONTROL_PICTURES for x in range(width - FRAME_COLUMNS - 1, FRAME_COLUMNS, -1)]
+            assert [e[2] for e in one.log if e[0] == 'select'] == [
+                x for picture in reversed(CONTROL_PICTURES) for x in (picture, 0x77)]
+            assert [e for e in one.log if e[0] == 'invalidate'] == [('invalidate', 0x777)]
+            tools = [e[4] for e in one.log if e[0] == 'tool']
+            assert tools == ([] if number == 0 else ['' if tip is None else TIPS[langid] + tip]), tools
+            count += 1
+        # Another form: painted as the one shown, its tooltip its own.
+        told(one, GET, 0)
+        one.log.clear()
+        one.word(FORM + OFFLINE + 4, 0x778)
+        assert one.go(0x1BA64, 0x1BA69, edi=FORM)
+        assert [e[1] for e in one.log if e[0] == 'text'] == [get] * 3 + [offline] * 3
+        assert [e[0] for e in one.log if e[0] in ('destroy', 'create')] == ['destroy', 'create']
+        # A kind it does not know; a click while it downloads.
+        told(one, 5, 0)
+        assert not one.log
+        told(one, GETTING, 7)
+        one.log.clear()
+        one.word(FORM + 0xB40, SETTINGS)
+        assert one.go(0x1BD16, C.STOP, args=(FORM,)) and not one.log and one.word(PHASE + delta) == 0
+        count += 3
     return count
 
 
@@ -371,6 +466,7 @@ def check(data, delta):
         count += 1
     count += made(data, delta)
     count += captions(data, delta)
+    count += buttons(data, delta)
     long_folder = 'C:\\' + 'd' * 240
     for folder in (*FOLDERS, long_folder):
         for relay in (False, True):

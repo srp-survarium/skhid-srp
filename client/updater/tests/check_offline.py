@@ -16,15 +16,20 @@ Checks:
 - a server that cannot start: no game, the box, exit 1;
 - a folder PLAY refuses (its patches not ready): PLAY's box, exit 1;
 - a relay file PLAY refuses: its box, exit 1;
+- without the bots' files: the wish saved and nothing started, exit 0 with a
+  server that lists them, the box and exit 1 without an answer; a server that
+  offers none: the game;
 - no srp_offline.exe: the box, exit 1, nothing started.
 Keeps its temporary directory as evidence on failure.
 """
 import argparse
+import http.server
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 
 import run_logs
@@ -100,6 +105,11 @@ def main():
     prepared.unlink()
     print('ok: only repeat PLAY starts range preparation, without a setup or login')
 
+    # The bots' files of an earlier version, OFFLINE never pressed.
+    ledger, wish = game / 'offline/mapdata/bot-data.txt', x86 / 'updater_skhid.offline'
+    ledger.parent.mkdir()
+    ledger.write_text(f'a.mapdata {"0" * 64} 1\n')
+
     # Without the relay's file: PLAY's -server is the real one.
     offline('-server=skhid.example:47234', '-minimum_resources_memory_size=768')
     assert command(synced) == f'{quoted} sync --real skhid.example:47234', command(synced)
@@ -111,6 +121,7 @@ def main():
     assert lines[1].lower().rstrip('\\') == win(x86).lower(), lines
     assert stopped.exists(), 'the server was not stopped: ' + log()
     assert not prepared.exists(), 'offline started a second range preparation'
+    assert wish.read_text().strip() == 'kept'
     print('ok: sync, serve, the game, the server stopped')
 
     offline('-minimum_resources_memory_size=768')
@@ -120,7 +131,7 @@ def main():
 
     # The launcher's real framing. Make readiness slow enough for an elapsed
     # time update, and for a close while the server is still starting.
-    def from_launcher(cancel=False, expected=0):
+    def from_launcher(cancel=False, expected=0, nothing=False):
         out, stop = root / 'frames', root / 'stop'
         for file in (served, played, marker, stopped, out, stop):
             file.unlink(missing_ok=True)
@@ -143,6 +154,8 @@ def main():
             assert 0 < length <= len(data) - 2
             frames.append(data[2:2 + length])
             data = data[2 + length:]
+        if nothing:
+            return frames
         assert frames[0][:2] == b'\x0c\x01', frames
         assert any(frame[:2] == b'\x0c\x02' for frame in frames), frames
         assert all(len(frame) == 6 and frame[0] == 12 for frame in frames if frame != b'\x02\x0f'), frames
@@ -180,6 +193,38 @@ def main():
     assert b'\x02\x0f' not in from_launcher(expected=1) and not played.exists(), log()
     (x86 / 'srp_offline.exe.fail').unlink()
     print('ok: a server that cannot start: no game')
+
+    listed = [f'a.mapdata {"0" * 64} 1\n'.encode()]
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = listed[0] if self.path == '/bot-data' else None
+            self.send_response(404 if body is None else 200)
+            self.send_header('Content-Length', str(len(body or b'')))
+            self.end_headers()
+            self.wfile.write(body or b'')
+
+        def log_message(self, *_):
+            pass
+
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    (x86 / 'updater_skhid.url').write_text(f'http://127.0.0.1:{site.server_port}')
+    ledger.unlink()
+    wish.unlink()
+    offline('-minimum_resources_memory_size=768')
+    assert not served.exists() and not played.exists() and wish.read_text().strip() == 'wanted', log()
+    assert "of the bots' files to download first" in log(), log()
+    assert b'\x02\x0f' not in from_launcher(nothing=True) and not played.exists(), log()
+    listed[0] = None
+    offline('-minimum_resources_memory_size=768')
+    assert played.exists(), log()
+    site.shutdown()
+    site.server_close()
+    offline('-minimum_resources_memory_size=768', expected=1)
+    assert not played.exists() and wish.read_text().strip() == 'wanted', log()
+    assert "nor the server's list" in log(), log()
+    print("ok: without the bots' files the press is noted; nothing starts unless the server has none")
 
     server.unlink()
     offline('-minimum_resources_memory_size=768', expected=1)

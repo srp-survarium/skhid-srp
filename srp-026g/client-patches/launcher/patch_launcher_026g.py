@@ -53,7 +53,7 @@ SECTION_NAME = b".skhid\0\0"
 SECTION_RVA = 0x48A000
 SECTION_VA = IMAGE_BASE + SECTION_RVA           # 0x49A000, the CAVE of the .bin
 SECTION_CHARACTERISTICS = 0x60000020            # code, execute, read (as .text)
-SECTION_PAGES = 4                               # its pages at most (the code and the site's addresses)
+SECTION_PAGES = 5                               # its pages at most (the code and the site's addresses)
 
 # launcher_values_026g.bin: the code, three zero-filled ASCII slots, then the
 # entries (ENTRIES_AT on), the language code with the generated language
@@ -180,20 +180,22 @@ STARTUP_HOOKS = [
 ENTRY_HOOKS = (LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS + OFFLINE_HOOKS
                + DOWNLOAD_HOOKS + LOG_HOOKS + STARTUP_HOOKS)
 # on_updater_message's dispatch table (0x1609E, `jmp [0x1609E + (id-1)*4]`):
-# message 0A's entry (it pointed at the handlers' common end, as 0D
-# still do) becomes the entry after the hooks' (`route_message`). A
+# message 0A's entry (it pointed at the handlers' common end, as 0B to 0D
+# did) becomes the entry after the hooks' (`route_message`). A
 # relocated dword, and it stays one.
 ROUTE_TABLE = (0x160C2, 0x16093, "on_updater_message: message 0A is what the relay box shows")
 ROUTE_ENTRY = len(ENTRY_HOOKS)
 # Message 0B's (`count_message`), the entry after it.
 COUNT_TABLE = (0x160C6, 0x16093, "on_updater_message: message 0B is which file of how many")
 OFFLINE_TABLE = (0x160CA, 0x16093, "on_updater_message: message 0C is OFFLINE startup progress")
-MESSAGE_TABLES = [ROUTE_TABLE, COUNT_TABLE, OFFLINE_TABLE]     # their entries from ROUTE_ENTRY, in this order
+BOTS_TABLE = (0x160CE, 0x16093, "on_updater_message: message 0D is what the OFFLINE button is")
+MESSAGE_TABLES = [ROUTE_TABLE, COUNT_TABLE, OFFLINE_TABLE, BOTS_TABLE]     # their entries from ROUTE_ENTRY, in this order
 # The relay row's state (launcher_values_026g.asm RELAY_STATE, 0x4A800..
 # 0x4A810) is in .data past its last variable: its VirtualSize grows into
 # the page that was already there, zero and unused. The file count (FILE_COUNT,
-# 0x4A810..0x4A814) follows it, then offline phase and elapsed seconds.
-DATA_SECTION = (2, b".data\0\0\0", 0x67FC, 0x681C)
+# 0x4A810..0x4A814) follows it, then offline phase and elapsed
+# seconds, what the button is, its number, and its tooltip's two windows.
+DATA_SECTION = (2, b".data\0\0\0", 0x67FC, 0x6830)
 
 # 19. OFFLINE's place: left of PLAY (694, 9; 189 by 65), as high as PLAY, a
 # gap of OFFLINE_GAP between them; the status line ends STATUS_GAP before it.
@@ -319,14 +321,16 @@ RELOCATED_OPERANDS = [
 # CREATE ACCOUNT's caption (that button is gone since 8), in each of its
 # five string tables. draw_button_texts loads it as it loads PLAY's
 # (LoadStringW picks the table) and `offline_caption` paints what it loaded.
+# Its second line is the word over "OFFLINE" while the files are not there.
+# Room for it: SHOP's caption (0xC4; out of sight since 8) is emptied.
 # (LANGID, CREATE ACCOUNT's caption, OFFLINE's)
-CAPTION = 0xC3
+CAPTION, SHOP_CAPTION = 0xC3, 0xC4
 CAPTIONS = [
-    (0x0409, "CREATE\nACCOUNT", "OFFLINE"),
-    (0x0419, "РЕГИСТРАЦИЯ", "ОФЛАЙН"),
-    (0x0422, "РЕЄСТРАЦІЯ", "ОФЛАЙН"),
-    (0x0407, "REGISTIRIEREN", "OFFLINE"),
-    (0x0415, "STWÓRZ KONTO", "OFFLINE"),
+    (0x0409, "CREATE\nACCOUNT", "OFFLINE\nINSTALL"),
+    (0x0419, "РЕГИСТРАЦИЯ", "ОФЛАЙН\nСКАЧАТЬ"),
+    (0x0422, "РЕЄСТРАЦІЯ", "ОФЛАЙН\nСКАЧАТИ"),
+    (0x0407, "REGISTIRIEREN", "OFFLINE\nLADEN"),
+    (0x0415, "STWÓRZ KONTO", "OFFLINE\nPOBIERZ"),
 ]
 RT_STRING = 6
 
@@ -620,9 +624,10 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
         if texts[CAPTION % 16] != old:
             sys.exit(f"string {CAPTION:#x} of {langid:#06x} is {texts[CAPTION % 16]!r}, not {old!r}")
         texts[CAPTION % 16] = new
+        texts[SHOP_CAPTION % 16] = ""
         packed = b"".join(struct.pack("<H", len(text)) + utf16(text) for text in texts)
         if len(packed) > size:
-            sys.exit(f"string {CAPTION:#x} of {langid:#06x}: {new!r} is longer than {old!r}")
+            sys.exit(f"string {CAPTION:#x} of {langid:#06x}: {new!r} does not fit")
         image.data[at:at + size] = packed.ljust(size, b"\0")
 
     for va, old, new, what in RELOCATED_OPERANDS:
