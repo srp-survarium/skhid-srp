@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! From the game's files to a [`Map`].
+
+mod materials;
+mod models;
+
+use game_files::project::Kind;
+use game_files::{Files, Path, Project};
+
+use crate::draws;
+use crate::space::WorldFromOwn;
+use crate::undrawn::Object;
+use crate::{Map, MapError, Stills, Undrawn, Unseen};
+
+use models::Models;
+
+/// A project's map, and what of the project is not in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Built {
+    pub map: Map,
+    pub undrawn: Undrawn,
+}
+
+/// Builds the map of the project file `project`, or says what is wrong with which file.
+pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> {
+    let mut bytes = Vec::new();
+    let parsed = Project::parse(project, files.read(project, &mut bytes)?)?;
+    let mut undrawn = Undrawn::default();
+    for object in &parsed.objects {
+        if let Some(object) = seen(&object.kind) {
+            undrawn.add(Unseen::Object(object));
+        }
+    }
+    for _ in &parsed.mode_stills {
+        undrawn.add(Unseen::Object(Object::ModeStill));
+    }
+
+    let mut models = Models::default();
+    let mut stills = Stills::default();
+    let mut rows = Vec::new();
+    for (index, still) in parsed.stills.iter().enumerate() {
+        let id = models.take(files, &still.model, &mut undrawn)?;
+        let model = models.get(id);
+        let world = WorldFromOwn::of(&still.place).ok_or_else(|| MapError::Flat {
+            project: project.clone(),
+            still: index,
+            model: still.model.model.path(),
+        })?;
+        let still = stills.models.push(id)?;
+        stills.world.push(world)?;
+        stills.boxes.push(&world.enclose(&model.extent))?;
+        let facing = world.facing();
+        rows.extend(model.surfaces.iter().map(|surface| {
+            let kind = draws::Kind {
+                shape: models.material(surface.material).shape(),
+                facing,
+                material: surface.material,
+                mesh: surface.mesh,
+                levels: surface.levels,
+            };
+            (kind, still)
+        }));
+        for unseen in &model.unseen {
+            undrawn.add(*unseen);
+        }
+    }
+    Ok(Built {
+        map: models.finish(stills, rows)?,
+        undrawn,
+    })
+}
+
+/// What one sees of an object.
+fn seen(kind: &Kind<'_>) -> Option<Object> {
+    Some(match kind {
+        Kind::AmbientLight => Object::AmbientLight,
+        Kind::AmbientVolume => Object::AmbientVolume,
+        Kind::Decal => Object::Decal,
+        Kind::Environment => Object::Environment,
+        Kind::EnvironmentProbe => Object::Probe,
+        Kind::HumanNpc => Object::Person,
+        Kind::Light => Object::Lamp,
+        Kind::LpvOccluder => Object::LightBlocker,
+        Kind::Moving(_) => Object::Moving,
+        Kind::Particle => Object::Particles,
+        Kind::SkyAmbientOcclusion => Object::SkyOcclusion,
+        Kind::Vegetation => Object::Grass,
+        Kind::VolumeFog => Object::Fog,
+        Kind::WireSet => Object::Wires,
+        // Rules, spaces, sounds and paths. What one sees of an anomaly or a resupply box is objects of its own.
+        Kind::Anomaly(_)
+        | Kind::ArtefactContainer(_)
+        | Kind::Damage(_)
+        | Kind::Ladder
+        | Kind::ObjectSound
+        | Kind::Protection(_)
+        | Kind::Resupply(_)
+        | Kind::Space(_)
+        | Kind::SpawnBox(_)
+        | Kind::Track
+        | Kind::VolumetricSound => return None,
+    })
+}
