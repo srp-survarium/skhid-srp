@@ -17,9 +17,10 @@
 //! - the key frames (chunk 3): the worlds the clients uploaded (0xE0
 //!   chunks), the same upload of several clients as one when they agree,
 //!   thinned to what the client can hold. Only a world the match server
-//!   took as the match's ([`record::AcceptedWorld`]); in a recording from
-//!   before those records, only an upload that passes the server's world
-//!   check against the recording's own roster ([`WorldsFrom`]). Every
+//!   took as the match's ([`record::AcceptedWorld`]), the first one as the
+//!   server handed it out; in a recording from before those records, only
+//!   an upload that passes the server's world check against the recording's
+//!   own roster ([`WorldsFrom`]). Every
 //!   watcher's game loads its key frames with no check of its own: an
 //!   upload the server ignored or refused (one sent unasked, of a forged
 //!   time) is never one;
@@ -479,6 +480,9 @@ impl<'a> Judge<'a> {
     }
 }
 
+/// An upload, and the world a key frame may be made of it ([`Judge::world`]).
+type Judged<'a> = (&'a [u8], Option<Cow<'a, [u8]>>);
+
 /// One world for each time that has one a key frame may be made of
 /// ([`WorldsFrom`]): of those, the one most uploads agree on.
 fn choose_worlds(
@@ -492,7 +496,7 @@ fn choose_worlds(
     let mut chosen = BTreeMap::new();
     for (time, bodies) in worlds {
         // Each different body judged once.
-        let mut judged: Vec<(&[u8], Option<Cow<[u8]>>)> = Vec::new();
+        let mut judged: Vec<Judged> = Vec::new();
         for body in &bodies {
             if !judged.iter().any(|(seen, _)| *seen == body.as_slice()) {
                 judged.push((body, judge.world(time, body, report)));
@@ -2230,7 +2234,7 @@ mod tests {
             .find(|(id, _)| *id == sur::chunk::KEY_FRAMES)
             .unwrap()
             .1;
-        let table = lzma2::unpack(&frames[2..], 1 << 20).unwrap();
+        let table = lzma2::unpack(&frames[2..], 1 << 26).unwrap();
         let mut out = Vec::new();
         let mut at = 0;
         while at < table.len() {
@@ -2394,6 +2398,60 @@ mod tests {
             let (file, report) = convert(&records, b"config", every_world()).unwrap();
             assert_eq!(report.worlds_untaken, 1);
             assert_eq!(key_frame_worlds(&file), [(50, first.clone()), (1050, second.clone())]);
+        }
+    }
+
+    /// Recorded battery matches (`SRP_BATTERY_RECORDINGS`: `.srprec` files, `:`-joined) of a server of before it forgot
+    /// old finders: the replay of each, and of the same recording had the server forgotten them. They differ in the first
+    /// key frame's finders alone. Prints the first one's hash, to compare with another converter's.
+    #[test]
+    #[ignore = "needs SRP_BATTERY_RECORDINGS (recorded battery matches) and SRP_GAME_DATA; run alone"]
+    fn recorded_matches_replay_from_the_first_world_as_it_was_handed_out() {
+        use sha2::Digest as _;
+        survarium::v026g::game_data::init().expect("SRP_GAME_DATA");
+        for path in std::env::var("SRP_BATTERY_RECORDINGS").expect("SRP_BATTERY_RECORDINGS").split(':') {
+            let mut records = record::read(Path::new(path)).unwrap();
+            let map_id = header(&records).unwrap()["map_id"].as_u64().unwrap() as u16;
+            let Some(map) = maps::MatchMap::of(maps::MapId::new(map_id)).map(maps::MatchMap::map) else {
+                println!("{path}: this game data has no map {map_id} to play");
+                continue;
+            };
+            let forgotten = |time: u32, body: &[u8]| {
+                let batteries = map.victory_items_count as usize;
+                snapshot::decode(time, body, MAX_PLAYERS, map.mode.rules(), batteries).unwrap().with_nothing_found()
+            };
+            let (file, report) = match convert(&records, b"config", Settings::default()) {
+                Err(ConvertError::NoOptions) => {
+                    println!("{path}: this game data does not read its players' kits");
+                    continue;
+                }
+                converted => converted.unwrap(),
+            };
+            println!("{path} {:x}", sha2::Sha256::digest(&file));
+            let played = key_frame_worlds(&file);
+            let (time, first) = &played[0];
+            let Some(handed_out) = forgotten(*time, first) else {
+                println!("{path}: its first world names no finder");
+                continue;
+            };
+
+            let mut changed = 0;
+            let uploads: Vec<Vec<u8>> = tables_of_file(Path::new(path), &records).unwrap().worlds.remove(time).unwrap();
+            for record in records.iter_mut().filter(|record| record.kind == ACCEPTED_WORLD) {
+                let world = AcceptedWorld::parse(&record.bytes).unwrap();
+                if let Some(taken) = uploads.iter().find(|body| AcceptedWorld::of(*time, body) == world) {
+                    record.bytes = AcceptedWorld::of(*time, &forgotten(*time, taken).unwrap()).to_bytes().to_vec();
+                    changed += 1;
+                }
+            }
+            assert_eq!(changed, 1, "{path}");
+            let (file, now) = convert(&records, b"config", Settings::default()).unwrap();
+            sur::verify(&file).unwrap();
+            let frames = key_frame_worlds(&file);
+            assert_eq!(frames[0], (*time, handed_out), "{path}");
+            assert_eq!(frames[1..], played[1..], "{path}");
+            assert_eq!((now.inputs, now.roster_events), (report.inputs, report.roster_events), "{path}");
+            println!("{path}: the same but for the first world's finders, {} key frames", frames.len());
         }
     }
 

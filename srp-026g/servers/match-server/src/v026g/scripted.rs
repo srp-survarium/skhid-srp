@@ -715,6 +715,8 @@ pub struct Client {
     pub sim: Sim,
     /// The initial world's time it uploads when it is ready.
     pub initial_ms: u32,
+    /// The initial world it uploads instead of its simulation's: a recorded game's.
+    pub initial_world: Option<Vec<u8>>,
     // The transport's client side.
     next_seq: u8,
     /// Whether it has sent anything: nothing goes before the connect.
@@ -825,6 +827,7 @@ impl Client {
             model: ClientModel::new(patched),
             sim: Sim::new(players, map_id),
             initial_ms: INITIAL_MS,
+            initial_world: None,
             next_seq: 0,
             sent_any: false,
             received: Window::default(),
@@ -996,7 +999,7 @@ impl Client {
     /// then every client sends 0xDA.
     pub fn ready(&mut self) {
         if self.model.patched {
-            let body = self.sim.world(self.initial_ms);
+            let body = self.initial_world.take().unwrap_or_else(|| self.sim.world(self.initial_ms));
             self.upload(self.initial_ms, &body);
         }
         assert!(self.model.send_ready(), "ready without static info");
