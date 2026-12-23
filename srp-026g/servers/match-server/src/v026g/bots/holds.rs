@@ -23,6 +23,15 @@ use super::plays::grab::{Answer, Refusal};
 use super::view::{ArtefactShown, LoneShown, MatchView, Place, Standing};
 use super::{Bots, Note};
 
+/// The start of the log's line on an artefact offered to nobody ([`Lying::world`]): the bench's decision digest leaves it out
+/// (`tests/tallies/decisions.rs`).
+pub(super) const PREFIX: &str = "the artefact: ";
+
+/// The line (its text begins with [`PREFIX`]) as a log-only note ([`super::NoteKind::Log`]).
+pub(super) fn note(time: u32, text: String) -> Note {
+    Note::log(usize::MAX, time, text)
+}
+
 /// A holder whose dot has moved less than this in [`STAY_MS`] stays, metres.
 const STAY_M: f32 = 5.0;
 const STAY_MS: u32 = 10_000;
@@ -240,7 +249,7 @@ impl Lying {
         self.said = true;
         let why: Vec<String> = refused.iter().map(|(place, away_m, why)| format!("bot {place}, {away_m:.0} m off: {why}")).collect();
         let Vec3 { x, y, z } = self.at;
-        Some(format!("the artefact at ({x:.1}, {y:.1}, {z:.1}) lies and is offered to nobody: {}", why.join("; ")))
+        Some(format!("{PREFIX}at ({x:.1}, {y:.1}, {z:.1}) it lies and is offered to nobody: {}", why.join("; ")))
     }
 }
 
@@ -474,7 +483,7 @@ impl Bots {
                 feet: body.fix_feet.unwrap_or(body.feet),
             })
             .collect();
-        notes.extend(self.features.holds.world(time, artefact, &bodies).map(|text| Note::log(usize::MAX, time, text)));
+        notes.extend(self.features.holds.world(time, artefact, &bodies).map(|text| note(time, text)));
     }
 
     /// The match-end line `the artefact's holds: ...` ([`Holds::json`]), as `scripts/bot-bench/lone_read.py` reads it too; none in a match
@@ -625,7 +634,7 @@ mod tests {
         assert!(worlds(&mut holds, (0, 5), lies(HIS), near).is_empty(), "nobody was asked");
         refuse(&mut holds);
         let said = worlds(&mut holds, (6, 15), lies(HIS), near);
-        assert_eq!(said, ["the artefact at (50.0, 0.0, 50.0) lies and is offered to nobody: bot 1, 12 m off: no floor takes it"]);
+        assert_eq!(said, ["the artefact: at (50.0, 0.0, 50.0) it lies and is offered to nobody: bot 1, 12 m off: no floor takes it"]);
         assert_eq!(unoffered(&holds), Some(10.0));
         holds.asked(2, Answer::Offered);
         worlds(&mut holds, (16, 20), lies(HIS), near);
