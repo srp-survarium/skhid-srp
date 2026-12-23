@@ -50,6 +50,9 @@ const INFO: u32 = 4;
 /// The longest query description read: a name of up to 260 and its numbers.
 const QUERY: usize = 0x200;
 
+/// A log_string's room for its text (0xF0628), which its callers' lines point into.
+const LOG_STRING: usize = 0x200;
+
 /// Scaleform's message: scaleform_log_output's buffer_string holds 800h.
 const SCALEFORM_MESSAGE: usize = 0x800;
 
@@ -100,6 +103,29 @@ pub fn as_information(ctx: &mut Context<'_>) {
         if let Some(frame) = raw::site::logging_message::frame(ctx) {
             frame.level().write(INFO);
         }
+    }
+}
+
+/// Words after a failed cook's query ([`Line::CookFailed`]), cut at the room the query's text has.
+pub fn add_to_query(ctx: &mut Context<'_>, words: &[&[u8]]) {
+    // SAFETY: the site's frame; for this format the first argument is the text of the log_string
+    // finish_query_impl made on its stack (0xF0DA3..0xF0DB4), a buffer of LOG_STRING bytes its text
+    // begins (0xF0620), which nothing but this line reads.
+    unsafe {
+        let Some(frame) = raw::site::logging_message::frame(ctx) else { return };
+        if frame.format() as usize as u32 != raw::image::COOK_FAILED_FORMAT {
+            return;
+        }
+        let Some(mut at) = c_string(frame.first(), QUERY).map(|query| query.to_bytes().len()) else { return };
+        let text = frame.first();
+        for &byte in words.iter().copied().flatten() {
+            if at + 1 >= LOG_STRING {
+                break;
+            }
+            text.add(at).write(byte);
+            at += 1;
+        }
+        text.add(at).write(0);
     }
 }
 

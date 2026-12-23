@@ -34,8 +34,9 @@ All of it is the unused front end of a feature the 0.26g engine never had. PROVE
 - **P is free in a match.** P is also the default of the debug action 38h
   `deserialize_player_state` (0xA74E24). On key down the player's handler runs it as a console
   command (0x23FE58 -> `console_commands::execute` 0xEB980). No console command of that name
-  exists: its string is referenced only at the two execute sites, 0x23FE5C and 0x24951C. LIKELY:
-  the command does nothing but log. The input builder (0x241250) does not ask action 38h.
+  exists: its string is referenced only at the two execute sites, 0x23FE5C and 0x24951C (the
+  free camera's handler, 0x2494D0). So every press of P logged "unknown command", until patch 498
+  took the two calls out. The input builder (0x241250) does not ask action 38h.
   - So the stock binding `ptt = P` can stay as it is.
   - Keys free in every group, if the owner wants another: B, H, J, L, U, Y, Z, 9, 0, F4, F7-F10,
     F12, Caps Lock.

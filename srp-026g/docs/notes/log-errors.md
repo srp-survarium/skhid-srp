@@ -36,5 +36,39 @@ lobby's windows, leaving a match) was not run.
 | `sign in: invalid user name or password`, `game: cannot connect to login server` (game) | 1 each | the login server's answer 0Ah; a refused connection (the server was being released) | stay: each reports what happened |
 | `material not loaded for v069d_rudnya/srp_cluster/...` (render_pc_dx11) | 7 in one game | Rudnya (v0.69), retired 2026-12-12 | no project places it now |
 
-The warnings (`resources <Warning> cook of '' [quid N][class 108] failed`, `lag during polling`,
-`unknown command`) are not errors and were not part of this.
+## The yellow lines
+
+The owner, 2026-12-23: "and often yellow too", "this confuses not just me but other players and they
+send reports". Every distinct warning of his 100 games of 2026-12-12..22 and of 8 local test games.
+Left out: Scaleform's own (empty lines, `ExternalInterface.call`), `out of rt pool` and `baked occlusion`,
+which are other changes'.
+
+| line (channel) | in 100 games | what writes it, and why | what was done |
+|---|---|---|---|
+| `cook of '' [quid N][class 108] failed` (resources) | 8577 in 75 games, up to 459 a game, the most in one run of them 172 in half a minute | camouflage_decal_baker_cook::on_type_textures_baked (0x134450): a bake whose four textures all failed. bake_decals (0x129830) asks for one of every part whose item has `camo_available`, worn plain too, for the surface's own camouflage; 104 of the 504 torso and leg parts have none (the premium looks, the STK2 outfits, the exoskeleton bodies, Black Market 5's jacket). Once a part for each character made (the lobby's looks, every player of a match), not a loop. The player lost nothing: the part is drawn with its own textures. The cost: five queries, the part's textures and its missing masks loaded for them, the character's model waiting some frames. Stock code; no file is missing | patch 497: the bake is not asked for. Should the line come for a real fault, it names the bake: `(camouflage bake of <name>)`, still yellow |
+| `cook of 'resources/textures/<diffuse>_aoac.dds' [quid N][class 5] failed` (resources) | 291 | two causes. The 32 helmets that take a decal have no camouflage of their own; their bakes asked for its mask, which nothing would read. And the 14 Metro workshop guns take a camouflage and had no masks: 69 textures, and the short magazine of the retired premium AK-74N. A camouflage on one showed nothing | the exe asks for no mask without a camouflage layer (`weapon_camo.rs`), nor for a bake of a gun's glass; packs `metro-weapons-camo@1` and `metro-weapons-hard-camo@1` are the 70 masks |
+| `cook of 'unused string' [quid N][class 116] failed` (resources) | 137, each match's start | game_world::set_game_project (0x1F83D0) asks for the map's portal system; portal_sector_structure_cook::translate_query (0x1390C0) fails it for a project with none, 282 of 292. Nothing is wrong | patch 498: the query says it may find nothing, the engine's own flag for that (0x1F85BC) |
+| `unknown command [deserialize_player_state]` (core) | 15 | the key P, push to talk, is also the default of a developers' action whose console command this build does not have (0x23FE00, and the free camera's 0x2494D0) | patch 498: the action and its twin run nothing |
+| an empty line after `error during connecting: ...` (login) | 6 | eight texts of the login and lobby links end with a line break of their own | patch 498 ends them without it; the line itself stays |
+| `material not found ...` (render_pc_dx11) | 18 | cook_intermediate_data::find_material_index (0x122D50): the surfaces of the red table's `material not loaded` rows (level 4's background, Rudnya (v0.69)) | the material files of that table; Rudnya is retired |
+
+## Stay, and why
+
+Each reports something that happened to this player's connection or match, or to what they typed.
+
+| line (channel) | in 100 games | what it means |
+|---|---|---|
+| `change input (client <name>): input is moved N => N` (net_sync) | 3724 in 7 games | game_world_core::change_player_input (0x1FAB50) and change_input (0x1FB730): a player's input came later than its tick and was put at a later one. The owner, 2026-12-23: "those are fine since those are real" |
+| `inconsistency in acknowledgements bits - skipping (very old packet?)` (network_core) | 348 in 2 games | udp_match_connection::update_local_acknowledgements (0x3FD7E0): a packet older than one already read came after it; its acknowledgements are skipped, and nothing is lost by that |
+| `lag during polling : N` (network) | 218 in 49 games | network_world::tick (0x110B80): the network was polled 100 ms or more late: the game or the computer stood still |
+| `--- FULL RESYNC ---` (net_sync) | 52 in 22 games | game_world_core::deserialize (0x2D0B70): the whole match was taken again from another's world |
+| `big time lag (N) => skipping animation events` (animation) | 37 in 18 games | animation_player::skip_time_if_needed (0x3915F0): the animations jumped over a stall |
+| `cannot discard local player input: too new` (game_world_core) | 16 in 4 games | game_world_core::discard_player_input (0x27D820): an input to take back is newer than the history held |
+| `request REJECTED, reason: older than last resync` (net_sync) | 3 in one game | change_player_input: an input from before a resync, refused |
+| `error during connecting: Connection refused` (login) | 6 in one game | the login server did not answer |
+| `unknown command [...]` (core) | 2, and 3 in the tests | a command typed in the console that this build does not have |
+
+Not solved: in the lobby's decal editor two games asked for a head's mask
+(`ported/faces/stk2_neutral_01_head_aoac`, `renesanse_novice_combat_head_aoac`), and one of them made a
+2048x2048 bake of it with the helmet's decal: for some kit the decal's surface is the head's, not the
+helmet's. The line is gone with the needless mask; the misplaced decal is not looked into.

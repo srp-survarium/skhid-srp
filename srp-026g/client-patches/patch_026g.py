@@ -1080,6 +1080,35 @@ UPLOAD_LIMIT_LOG = (
     (0x37411F, bytes.fromhex("0f85b5000000"), bytes.fromhex("0f84b5000000")),
 )
 
+# Patch 498: three warnings of the game's log whose cause is a constant in the
+# code (docs/notes/log-errors.md). No relocation in any.
+# - game_world::set_game_project (0x1F83D0) asks for the map's portal system
+#   (class 74h) saying it may not fail; the cook (0x1390C0) fails it for a map
+#   whose project has no `portal_system`, 282 of the 292 live ones, and
+#   on_portal_system_loaded (0x1F91D0) then does nothing. Its `push 1` is
+#   query_resources' assert_on_fail, 0 where the engine asks for what may not
+#   be there (0x3DFF8C, 0x3E0BB1, 0x3BE51D): "cook of 'unused string' failed"
+#   at every start of a match.
+# - the key handlers of the player (0x23FE00) and of the free camera (0x2494D0)
+#   run the console commands serialize_player_state and
+#   deserialize_player_state for actions 37h and 38h; the second's default key
+#   is P, the voice key. This build has neither ("unknown command"). The two
+#   jumps go past both: the actions are nobody's, as every other one here.
+# - eight lines of the login and lobby links end "%s\r\n" though the log ends
+#   its lines itself: an empty line of the same colour after each. The two
+#   bytes are 0.
+LOG_CAUSES = (
+    (0x1F85BC, bytes.fromhex("6a01"), bytes.fromhex("6a00")),
+    (0x23FE52, bytes.fromhex("7416"), bytes.fromhex("7435")),
+    (0x23FE56, bytes.fromhex("7531"), bytes.fromhex("eb31")),
+    (0x249512, bytes.fromhex("7416"), bytes.fromhex("7431")),
+    (0x249516, bytes.fromhex("752d"), bytes.fromhex("eb2d")),
+)
+LOG_LINE_ENDS = tuple((va, b"\r\n\0", bytes(3)) for va in (
+    0xA22113, 0xA222E1, 0xA22477, 0xA22883, 0xA22C96, 0xA22DF4,
+    0xA2ACE2, 0xA2CA22,
+))
+
 # Patch 494 (rust/patches/src/stale_sounds.rs): sound_instance_proxy_internal::
 # tick (0x5B470) makes a new propagator (state 3) propagate (0), adds it no
 # time and writes its elapsed 0 again (`mov [edi+24h],edx`, 0x5B521), which
@@ -4922,9 +4951,12 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
-        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG + NEW_PROPAGATOR_ELAPSED:
+        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG + NEW_PROPAGATOR_ELAPSED \
+                + LOG_CAUSES:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
+        for end in LOG_LINE_ENDS:
+            patch_section_value(data, *end)
         patch(data, *SPOT_COOLDOWN)
         sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
         for site in FALL_GRAVITY:
