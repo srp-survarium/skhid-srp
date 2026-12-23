@@ -20,7 +20,6 @@ const POSITION: usize = 9;
 const MOTION: usize = 18;
 const FRAME: usize = 55;
 const NORMAL: usize = 10;
-const ALBEDO: usize = 13;
 /// The gloss, in y (the G-buffer's parameters).
 const PARAMETERS: usize = 15;
 /// The distortion's offsets and mask.
@@ -89,7 +88,10 @@ impl Hosts {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Drawn {
     Depth,
-    /// Their G-buffer and the decals on it too.
+    /// Their normals and the decals on them too, which the glass's AO reads
+    /// beside a pane. No pass reads the other two of the G-buffer there: the
+    /// parameters are the resolved gloss by then, and the albedo is read at
+    /// the glass's own pixels.
     Surfaces,
 }
 
@@ -310,12 +312,12 @@ impl Frame {
 
     /// The frame's opaque surfaces into its depth again, by the G-buffer
     /// stage's own draws in its own order (0x177C9A..0x177CD2) with no
-    /// colour bound, or its own three targets, then target 9 from that depth,
+    /// colour bound, or the normals' target alone, then target 9 from that depth,
     /// as it does (0x177CD7). Every later stage tests and reads this depth.
     pub fn draw_depth(&self, ctx: &Context<'_>, what: Drawn) {
-        let [albedo, normal, parameters] = match what {
-            Drawn::Depth => [None; 3],
-            Drawn::Surfaces => [ALBEDO, NORMAL, PARAMETERS].map(|place| Some(self.target(place))),
+        let normal = match what {
+            Drawn::Depth => None,
+            Drawn::Surfaces => Some(self.target(NORMAL)),
         };
         const DEPTH_AND_STENCIL: u32 = 3;
         let mut drawn = 0;
@@ -328,7 +330,7 @@ impl Frame {
             let depth = read(self.backend.base_depth_stencil());
             self.release();
             raw::engine_context_clear_depth_stencil(Some(self.d3d), depth as usize as *mut c_void, DEPTH_AND_STENCIL, 1.0, 0);
-            raw::engine_set_render_targets(albedo, normal, parameters, None, Some(self.backend));
+            raw::engine_set_render_targets(None, normal, None, None, Some(self.backend));
             write(self.backend.depth_stencil(), depth);
             write(self.backend.depth_stencil_dirty(), 1);
             let surfaces: *const c_void = self.context.scene_view().expect("the frame's view").gbuffer_surfaces().cast();

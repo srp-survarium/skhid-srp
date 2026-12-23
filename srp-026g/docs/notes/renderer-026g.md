@@ -2414,7 +2414,7 @@ window's table back. `hud_options/render_size.rs` holds which part a frame is in
 | Drawn | At | Reads |
 | --- | --- | --- |
 | slots 0 to 12: shadows, G-buffer, decals, wetness, AO, probes, lights, sun, sky, composition and its reflections, fog; the emission | the samples | their own table |
-| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the G-buffer (10, 13, 15) and the decals too |
+| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the normals (10) and the decals too: the glass's AO reads them beside a pane, nothing the other two |
 | the resolve: 55, and 31 and 15.y always | the window's | samples: 55, 9, 18, 31, 15 of the first table; the window's 9 and 18; its history and kept depth |
 | slot 13, the sky's forward stage | the window's | the window's depth |
 | slot 14, water | the window's; its reflection (6) half of that | 55, 56 (its copy), 9, 31 (foam), 15.y (gloss), 71, 72 |
