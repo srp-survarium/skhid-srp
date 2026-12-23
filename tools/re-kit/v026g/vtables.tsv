@@ -492,3 +492,17 @@ vtable	slot	va	class	base	basis
 0x00a045ac	0x3c	0x00304bd0	survarium::booby_trap	survarium::collision_sensor	observed: the armed trap queries at +10h (0x304E0A), notify_and_add_incoming_objects calls the sensor slot at 0x307E11. on_enter subtracts 10h to fire
 0x009fb35c	0x48	0x00246f10	survarium::player	survarium::base_player	observed: tick. The client constructor writes this vtable at 0x1F1AA8. The tick gives its time to base_player::tick at 0x246F19.
 0x009fb35c	0x4c	0x001f28e0	survarium::player	survarium::base_player	observed: on_player_death. base_player::tick calls this with the step time at 0x2DAA8D when pending_death is set.
+0x009e41d0	0xc	0x000ae310	btManifoldResult	btDiscreteCollisionDetectorInterface::Result	observed: RTTI .?A..btManifoldResult@@
+0x009e4e8c	0xc	0x000b88b0	btPointCollector	btDiscreteCollisionDetectorInterface::Result	observed: RTTI .?A..btPointCollector@@
+0x009e4ffc	0xc	0x000c6ca0	btPerturbedContactResult	btDiscreteCollisionDetectorInterface::Result	observed: RTTI .?A..btPerturbedContactResult@@
+0x009e5010	0xc	0x0031ad50	btDummyResult	btDiscreteCollisionDetectorInterface::Result	observed: RTTI .?A..btDummyResult@@
+0x009e2f84	0x08	0x00073630	btCollisionWorld::AllHitsRayResultCallback	btCollisionWorld::RayResultCallback	observed: RTTI; addSingleResult
+0x009e3030	0x04	0x00075bd0	vostok::physics::closest_ray_result_callback	btCollisionWorld::RayResultCallback	observed: RTTI; needsCollision
+0x009e3030	0x08	0x00075c40	vostok::physics::closest_ray_result_callback	btCollisionWorld::RayResultCallback	observed: RTTI; addSingleResult
+0x009e3f20	0x08	0x00084040	btCollisionWorld::ClosestRayResultCallback	btCollisionWorld::RayResultCallback	observed: RTTI; addSingleResult
+0x009e480c	0x04	0x000a1050	LocalInfoAdder2	btCollisionWorld::RayResultCallback	observed: RTTI (rayTestSingle's compound branch); needsCollision
+0x009e480c	0x08	0x000a1060	LocalInfoAdder2	btCollisionWorld::RayResultCallback	observed: RTTI (rayTestSingle's compound branch); addSingleResult
+0x009e47ec	0x04	0x000b8010	BridgeTriangleRaycastCallback	btTriangleRaycastCallback	observed: RTTI (rayTestSingle's triangle mesh branch); processTriangle
+0x009e47ec	0x08	0x000a0f60	BridgeTriangleRaycastCallback	btTriangleRaycastCallback	observed: RTTI (rayTestSingle's triangle mesh branch); reportHit
+0x009e47fc	0x04	0x000b8010	BridgeTriangleRaycastCallback	btTriangleRaycastCallback	observed: RTTI (rayTestSingle's other concave shapes); processTriangle
+0x009e47fc	0x08	0x000a0f60	BridgeTriangleRaycastCallback	btTriangleRaycastCallback	observed: RTTI (rayTestSingle's other concave shapes); reportHit

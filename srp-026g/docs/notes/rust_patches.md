@@ -293,7 +293,7 @@ named once in the callee's `vostok` column so every patch hooking it gets the
 same typed signature.
 
 Direct hooks of the same function share one generated `Original` type. A
-splice has its own `Orig<Function>For<Patch>_<Handler>` type because its
+splice has its own `Orig<Function>For<Patch><Handler>` type because its
 `call` must enter that hook's trampoline. Replayable spans are decoded into
 complete instructions with ndisasm; relative branches and truncated
 instructions are refused, while opcode-looking bytes in operands are safe.

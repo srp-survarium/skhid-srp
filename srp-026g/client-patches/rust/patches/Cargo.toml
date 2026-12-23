@@ -15,6 +15,10 @@ workspace = true
 [dependencies]
 # patch 76's solver and corpses' machine: pure Rust, tested in its own crate
 ragdoll = { path = "../../../crates/ragdoll" }
+# the engine's float functions
+engine-math = { path = "../../../crates/engine-math" }
+# patch 470: the game's physics, which the bots walk by too
+physics = { path = "../../../crates/physics" }
 # patch 116: the reasons and the answer srp's login server tells a ban by
 ban-reason = { path = "../../../crates/ban-reason" }
 # patch 139: the sign-in cipher, the game's side of what srp's login server speaks

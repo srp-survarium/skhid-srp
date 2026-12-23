@@ -236,16 +236,17 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_kick_lobby_026g.py` | Patch 119 (`KICK_TO_LOBBY` in `patch_026g.py`): a game the match server kicks (0xFD) goes back to the lobby as one whose link was lost does: close_current_match's jump table sends reason 4 to reason 1's `31` and world end; its check runs on_match_disconnected in both exes for every reason and state (needs Unicorn; `../docs/notes/client_patch.md` section 3.72) |
 | `rust/patches/src/memory_report.rs`, `src/memory_report.toml`, `src/vostok/memory.rs` | Patch 126: the game tells the match server how much memory it has left: each registered arena's size, use and largest free block, the address space and the video budget, when a match connection's first world is in and when the match closes on it; to `srp_patches.log` too, and in the generic client-report carrier (`srp_validate::report`); two lohooks on sites patch 97 has (`../docs/notes/memory-report.md`, `../docs/notes/client_patch.md` section 3.76) |
 | `check_memory_defaults_026g.py` | Patch 37 (`MEMORY_DEFAULTS`), patch 124 (`ARENA_DEFAULTS`), patch 128 (`THREAD_STACKS`) and patch 129 (`MT_ARENA` in `patch_026g.py`): the resource floor (768 MiB), the resources helper (32 MiB) and render (320 MiB) arenas' defaults, a command-line value still taking over, an engine thread's stack (2 MiB), the multithreaded arena's floor (1024 MiB, with or without its key) and allocate_arenas' stack term; its check runs the native option reads, the registrations' sizes, threading::spawn to CreateThread and the stack term's sum in both exes (needs Unicorn; `../docs/notes/client_patch.md` sections 3.75, 3.77 and 3.78) |
-| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try, four knots a try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
-| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
+| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `srp-026g/crates/engine-math` (`trig.rs`), `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try, four knots a try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
+| `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `srp-026g/crates/engine-math` (`trig.rs`), `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
 | `rust/patches/src/weapon_activate.toml`, `weapon_activate_026g.asm`, `sites_026g.tsv` (`ik_solver.set_weapon_locators`, `event_channels.compact`), `check_weapon_activate_026g.py` | Patch 408: the two costly parts of a held weapon's activation at every world load, each whole and leaving the bytes the game's leaves ("A held weapon's activation for less work" below): hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0) with one scan of the model's locators a hand instead of sixteen strcmp scans, and the event channels' compact_callbacks (0x391E10) rewriting the records from one copy of the buffer instead of a round trip through the stack; its check runs both in both exes (needs Unicorn) |
 | `rust/patches/src/mesh_ray_bounds.toml`, `mesh_ray_bounds_026g.asm`, `check_mesh_ray_bounds_026g.py` | Patch 262 expands a quantized triangle mesh node's bounds in SSE2 before Bullet's scalar ray slab test. |
-| `rust/patches/src/capsule_support.toml`, `capsule_support_026g.asm`, `check_capsule_support_026g.py` | Patch 401: a capsule's support point in GJK (0x8D680's capsule case) without its `idiv` and its x87 square root, division and round trips, the same floats (a `code` hook); its check runs the function in both exes on capsules and directions of every float kind under the engine's control words (needs Unicorn) |
+| `rust/patches/src/closest_points.rs`, `src/closest_points.toml`, `src/vostok/closest_points.rs`, `srp-026g/crates/physics`, `sites_026g.tsv` (`physics.closest_points`), `check_closest_points_026g.py`, `native_run_026g.{py,c}` | Patch 470: the closest points of two convex shapes (btGjkPairDetector::getClosestPointsNonVirtual with its simplex solver, support function and penetration solver) in safe Rust, the crate the bots walk by, in place of Bullet's; its check runs both on this machine's CPU, bit for bit ("The closest points of two shapes in Rust" below) |
+| `rust/patches/src/convex_cast.rs`, `src/convex_cast.toml`, `src/vostok/convex_cast.rs`, `srp-026g/crates/physics` (`cast.rs`, `motion.rs`), `sites_026g.tsv` (`physics.process_triangle`, `physics.time_of_impact`), `check_convex_cast_026g.py` | Patch 471: when a moving shape first touches a standing one (btContinuousConvexCollision::calcTimeOfImpact, and processTriangle for a mesh's triangle) in safe Rust, turning shapes too, in place of Bullet's and of patches 403 and 404; its check runs both on this machine's CPU, bit for bit ("A moving shape's first touch in Rust" below) |
+| `rust/patches/src/ray_cast.rs`, `src/ray_cast.toml`, `src/vostok/ray_cast.rs`, `srp-026g/crates/physics` (`ray.rs`), `sites_026g.tsv` (`physics.ray_test_single`, `physics.ray_triangle`), `check_ray_cast_026g.py` | Patch 472: where a ray meets one object (btCollisionWorld::rayTestSingle for a convex shape, and processTriangle for a mesh's triangle) in safe Rust, in place of Bullet's; its check runs both on this machine's CPU, bit for bit ("Where a ray meets an object, in Rust" below) |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
-| `rust/patches/src/sweep_toi.toml`, `sweep_toi_026g.asm`, `sites_026g.tsv` (`triangle_cast.time_of_impact`), `check_sweep_toi_026g.py` | Patch 403: a triangle's time of impact for a sweep whose four bases are the identity's, without calculateVelocity, the triangle's angular motion disc and integrateTransform's rotation ("A triangle's time of impact without the rotation math" below); and patch 404: no rounds past the fraction the callback and its result callback take ("No rounds past a fraction nobody takes" below); the same hits; its check runs processTriangle in both exes (Unicorn; `tools/check sweep-toi`) |
 | `rust/patches/src/compound_sweep_stack.toml`, `compound_sweep_stack_026g.asm`, `check_compound_sweep_stack_026g.py` | Patch 268 gives compound convex sweeps 64 frame-local pending-node slots and retains heap growth. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
 | `rust/patches/src/recoil.rs`, `src/recoil.toml`, `src/vostok/recoil.rs`, `../crates/recoil`, `check_recoil_026g.py` | Patch 274: the recoil calculator's shot (0x331C50) and tick (0x331A50) are the `recoil` crate's rule, their whole bodies (lohooks at their starts, out by their own `ret` and `ret 4`). A kick arrives whole whatever the rate of fire (the game lost up to a tick of each), and the controller's way back starts once the weapon could have fired again and `compensation_delay` more, not between the shots of a held trigger. A weapon's `recoil` config may say `compensation_delay`, `kick_time`, `recoil_limit`, `side_recoil_limit`, `shake_recoil_limit` (a limit of 0: none, every kick whole), `first_shot_recoil_scale`, `first_shot_reset_time`, `top_`, `left_` and `right_recoil_growth` and their `_limit` (a run's ramp of each drawn kick from the first shot's scale), `aimed_recoil_scale` and `crouch_recoil_scale`: read at weapon_core's constructor after the game's recoil loader (`recoil.loaded`, 0x2DF2AF), kept by the weapon until its destructor (`sights.destroyed`, after patch 206's). A world saves, after a shot's recoil fields, a byte more: where in its run the last shot was, written at serialize's end (`recoil.saved`, 0x3320AB) and read after deserialize's shot fields (`recoil.world_loaded`, 0x332135); srp-validate's `Shot` reads it. The match server's bots run the same crate. Its check runs every tick and shot of made-up weapons in the patched exe against the rule, and saves and loads the streak (needs Unicorn; `../docs/notes/recoil.md`). Simulation change. |
@@ -273,7 +274,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
 | `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19), the object motion read only for the frame the stage drew it for (`motion_vectors.accumulate` 0x1B1B50); with the resolve from `../shaders/taa_pack.py`; rendering only |
-| `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
+| `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `srp-026g/crates/engine-math` (`trig.rs`), `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `particle_actions_026g.asm`, `rust/patches/src/particle_actions.toml`, `check_particle_actions_026g.py` | Patch 406: particle_emitter_instance::tick calls no action update that is the shared `ret 0Ch` (0x31AD50): its two walks of the actions for each live particle (`particle.tick_update` 0x35F1BE, vtable +10h; `particle.tick_ready` 0x3606C5, +14h) make every other call as the game does, and the second walk is not made in a tick whose list holds no light (`particle.tick_scan` 0x35F15B looks once a tick, the answer in the frame's unused dword [esp+0Ch]) ("The particle actions' empty updates" below); the same calls, bytes and registers; rendering only; its check reads the tick's every way with capstone and runs it in both exes (Unicorn; `tools/check particle-actions`) |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
@@ -6781,7 +6782,7 @@ every frame each bone of each animation turns its Euler angles into a quaternion
 cosine of each half angle) and a weighted one goes through an axis and an angle (profile of the
 live game, 2026-11-09).
 
-- **Sines, cosines, atan2** (`animation_math.rs`, `vostok/trig.rs`): Rust `call` hooks on the nine
+- **Sines, cosines, atan2** (`animation_math.rs`, `crates/engine-math/src/trig.rs`): Rust `call` hooks on the nine
   calls in quaternion::quaternion (0xED2E0, 0x74290) and get_axis_and_angle (0x74300), each of which
   stores the result as a float at once. A double-precision kernel (fdlibm's) gives that float when it
   is provably the one the x87's result rounds to (|x| <= 64; not near a zero of a reduced argument;
@@ -8998,45 +8999,96 @@ time across 24 batches per build went from 79.82M to 50.89M TSC ticks (36.3%).
 Every batch offered the same 75,368 triangle callbacks and order hash. These
 timings cover the mesh query with a counting callback.
 
-## A capsule's support point without a division and the x87 (patch 401, unreleased)
+## The closest points of two shapes in Rust (patch 470, unreleased)
 
-GJK asks `btConvexShape::localGetSupportVertexWithoutMarginNonVirtual` (0x8D680) once per iteration
-for the character controller's capsule. It was the simulation thread's top engine leaf in the
-16-player replay of rev87: 143 samples, 14 more in the square root it calls (#3692). The capsule
-case (0x8D9BB) took the radius's index `(up + 2) % 3` with `idiv`, and made the direction unit in
-the x87: a call of vostok::math::sqrt (0x38960), `fld1 / fdivrp` and three `fmul`, each stored to a
-float and read back.
+The first native subsystem replaced whole (`docs/PLAN-RUST-ENGINE.md`, part 1a). Every sweep of a
+character's controller, of a grenade or of a dropped thing, and every contact of two convex bodies,
+asks Bullet's `btGjkPairDetector::getClosestPointsNonVirtual` (0xD6CD0) for the closest points of
+two shapes. The splice hook at its start answers with `crates/physics`: the detector's loop, the
+Voronoi simplex solver, the support function (0x8D680) and, for shapes inside each other, gjkepa2
+(0xB7EE0). The bots walked by this code already; it moved out of `mapdata` and both use one copy.
 
-The code hook at 0x8D9BB takes the index from a table and makes the direction unit with `sqrtss`,
-`divss` and three `mulss`, then goes on at the game's two ends (0x8DAC1). The engine's threads run
-the x87 at 24-bit precision (control word 0x007F), so each of those operations rounds to the
-float the SSE gives while its inputs and result are normal floats. The SSE (MXCSR 0x9FC0) differs
-only below 2^-126, so the patch takes a direction only when nothing can fall there: a finite
-squared length (at least 0.0001: the root is in [0.01, 2^64]) and every component 0 or at least
-2^-60 in size (each product is then 0 or at least 2^-124). Any other direction, NaN and infinite
-ones among them, runs the game's own case from 0x8D9C3. The registers and the result are the
-original's bit for bit, ECX and EDX too; only the sticky status flags differ (the x87's set by the
-original, the SSE's by the patch). Every caller reaches the function's start: GJK (0xD70C6,
-0xD70DB), the support with margin (0x8DE8C) and gjkepa2's MinkowskiDiff (its pointer, stored at
-0xD6267). `btCapsuleShape::localGetSupportingVertexWithoutMargin` (0xA5E90, the virtual one) does
-the same work and is not changed.
+`vostok::closest_points` reads the two shapes, the detector's settings and the input once into
+typed values, writes back the five fields the function leaves in the detector, and reports the
+contact through the result's own `addContactPoint`. The game's function still answers for a shape
+the crate does not know (only a triangle, a box, a sphere, a cylinder and a capsule are made in the
+game) and for a penetration solver other than Bullet's EPA.
 
-The patch assumes the x87's 24-bit precision and does not test the control word. That precision
-is the engine's: `vostok::setup_floating_point_control` (0xFE5E0) sets `_PC_24` and round to
-nearest at the start of every thread the engine spawns and of the main thread, and on the running
-game every sample in GJK was at 0x007F / 0x9FC0 (`docs/notes/collision_world.md` section 6). At 53
-or 64 bits (0x027F, 0x037F) the original keeps more bits before it stores each float. Natively,
-0 of 166 million directions that the patch takes differ at 0x007F / 0x9FC0, and 8.6 of 16.6
-million differ at 0x027F or 0x037F. `check_sweep_toi_026g.py` runs capsules at those precisions
-too, and compares those runs with the built exe's own call of calcTimeOfImpact, not with the
-original.
+It gives the original's bits at the engine's floating-point modes, on every input tried but one
+kind. Where the original stops before its first point (a largest distance under a billionth of the
+distance; no caller asks for that), it reports what the call before left in the native simplex
+solver; the port reports the one a new solver gives. The native solver is no longer written: every
+user resets it first and none reads it after the call. The port computes in SSE floats alone, so
+its answers are the same in any x87 mode; the original's change if something sets the x87 to 53 or
+64 bits.
 
-`tools/check capsule-support` runs the function whole in both exes on 76,000 capsules and
-directions (random ones from 2^-70 to 2^70, squared lengths at 0.0001, denormal and tiny
-components beside large ones, infinities, NaNs and overflowing ones), each under MXCSR 0x9FC0 and
-0x1FC0 with the x87 at 0x007F, and compares the result, the registers (XMM0..7 whole) and the x87's
-stack, and which way each took. Unicorn 2.1.4 applies MXCSR's flush to zero to the x87 instead of
-the SSE; the second MXCSR runs its x87 as the CPU does. Not measured in the game.
+Patch 401 (a capsule's support point without `idiv` and the x87) is gone with its check: both of
+the function's users, the detector and gjkepa2, are behind this patch.
+
+`tools/check closest-points` runs both exes' function natively (`native_run_026g.py`), 120,000 calls
+with a seed: a character's capsule or cylinder at a triangle where the maps are, any two shapes
+turned any way from 3 cm to 10 m, contacts that meet exactly on a grid, degenerate, huge and broken
+ones.
+It compares the contact, the detector, the input, the registers, the stack and the modes. Four
+seeds, 480,000 calls: the same. Of the original's code (0xD6CD0, the simplex solver, gjkepa2) the
+cases enter every block but these: 2D shapes, a convex hull's support, the simplex solver's loop
+for a full simplex and its exit 13, a triangle corner case only rounding can reach (0xD24A7), and
+in gjkepa2 the enclosing of a single point (its caller asks for two or more), the unlinking of
+faces from an older run, and the failures 2, 3 and "out of vertices". A cycle count per call, on a busy Ryzen 9 5900X: at a triangle 7,100
+to 7,800 without the patch, 5,500 to 5,800 with it; any two shapes 8,700 to 9,300 and 6,800 to
+7,200. Not yet run in the game.
+
+## A moving shape's first touch in Rust (patch 471, unreleased)
+
+Part 1b of `docs/PLAN-RUST-ENGINE.md`, its first half. A sweep asks of every shape its box meets when
+the two touch first: Bullet's conservative advancement, `btContinuousConvexCollision::
+calcTimeOfImpact` (0xB9320), which moves the shape by the distance left until it is under 1 mm. For
+a mesh it runs in `btTriangleConvexcastCallback::processTriangle` (0xB8670), once a triangle. Splice
+hooks at both starts answer with `crates/physics`: `cast.rs` (the advancement, and which hits a
+triangle reports) and `motion.rs` (the velocity between two places, and where a body is on the way),
+with the closest points of patch 470 called directly.
+
+The bots' port took a shape that never turns, which is all a character's controller sweeps. The
+crate now turns shapes as well: `object_query`, `adjust_foot_transform` and Bullet's own controller
+can ask for it. Its arccosine is the C library's double one, which the game picks at its start on
+every CPU with SSE2.
+
+Patches 403 and 404 are gone with their check, and what they saved is kept as plain code. Where both
+ends of a way, or a mesh, have the identity's basis, no rotation is computed: it would give the same
+bits (a test of `motion.rs`). A triangle's cast gives up once it is past the closest hit the sweep
+has or the callback's own bound, for turned meshes too, which patch 404 left to the game.
+
+A hit still goes to the game's callback (`reportHit`), and the trees above are the game's: the mesh's
+walk and the compound's (patch 268). The game's functions still answer for a shape the crate does
+not know. A cylinder is taken to be round, as every one the game makes is.
+
+`tools/check convex-cast` runs both functions of both exes natively, 120,600 calls with a seed: a
+character's capsule or cylinder at a triangle where the maps are, any two shapes on any way, turned
+up to half a turn, hulls and broken numbers; for a triangle also bounds at the hit's own fraction,
+one bit over and one under. It compares the answer, the result, every hit handed on, the inputs, the
+registers, the stack and the modes. Four seeds, 482,400 calls: the same. Not yet run in the game;
+its speed is not measured.
+
+## Where a ray meets an object, in Rust (patch 472, unreleased)
+
+Part 1b of `docs/PLAN-RUST-ENGINE.md`, the rays. Every ray of the game (bullets, looks at the ground
+and at walls, `ray_test`) is tried at one object after another by `btCollisionWorld::rayTestSingle`
+(0xA02D0). The splice hook at its start answers with `crates/physics/src/ray.rs` for a box, a
+sphere, an upright cylinder and a capsule: Bullet's subsimplex cast of a point, and this build's
+addition, the cast back from the ray's end when it starts inside the shape's box. A compound's
+children come through the same function, each as an object of its own, so they are answered too.
+
+A mesh's walk is the game's (patch 262 in it), and gives each triangle to
+`btTriangleRaycastCallback::processTriangle` (0xB8010): the second hook. The compound's walk is the
+game's as well (patch 264). A hit goes to the game's callback (`addSingleResult`, `reportHit`). The
+game's function still answers for a shape the crate does not know: a hull, a cylinder that lies.
+
+`tools/check ray-cast` runs both functions of both exes natively, 146,400 rays with a seed: at each
+shape, from inside it, along its faces, of no length, at compounds of two, at a triangle and at its
+edges and corners, with every flag; each once with any hit taken and once with the bound at the
+hit's own fraction, one bit over and one under. It compares every hit handed on, the callback, the
+inputs, the registers, the stack and the modes. Three seeds, 439,200 rays: the same. Not yet run in
+the game; its speed is not measured.
 
 ## Compound collision ray traversal (patch 264, unreleased)
 
@@ -9217,99 +9269,6 @@ The final detour displaces the relocation at 0xA5AEC.
 `tools/check compound-sweep-stack` runs the original and linked walker on the
 same trees. It checks ordered callbacks, register and stack restoration,
 allocation counters, nested sweeps, repeated growth and rebased cleanup.
-
-## A triangle's time of impact without the rotation math (patch 403, unreleased)
-
-Every convex sweep against a triangle mesh (the character controllers' step down, forward and
-stand tests above all) runs btTriangleConvexcastCallback::processTriangle (0xB8670) on each
-triangle its box meets, and that runs btContinuousConvexCollision::calcTimeOfImpact (0xB9320).
-Before its first closest points the function makes both shapes' velocities (calculateVelocity
-0x72EB0 twice: a 3x3 inverse, getRotation, sqrt and acos) and angular motion discs
-(getAngularMotionDisc 0x8E570; the triangle's through getAabbSlow's six support calls), and every
-round it integrates both transforms with their rotation (integrateTransform 0x8B2D0): 169 samples
-of the logic thread in a 16-player replay of revision 87 (#3624).
-
-The sweeps cast with the identity's basis at both ends, and most meshes' world transforms have it.
-Patch 403 (`sweep_toi_026g.asm`, a `code` hook of the Rust patch sweep_toi) takes processTriangle's
-call (0xB876D, the function's only direct caller). When all four bases are the identity's bits,
-the triangle's corners and margin are within 2^58 and the cast result has no debug drawer, it runs
-the game's function, in its frame, with three parts replaced:
-- the linear velocities are the same subtractions and products by 1 / 1.0; the angular ones +0
-  (calculateDiffAxisAngle reads only the bases, and on the identity's its angle is +0);
-- maxAngularProjectedVelocity, |angA| rA + |angB| rB, is +0. In the game it is +0 or -0 whenever
-  both radii are finite, and it is only added to a length compared with 0 or a projection compared
-  with FLT_EPSILON and then divided by: the two zeros give the same bits. Shape A's radius is still
-  the game's call, checked finite; the triangle's is finite under the bound (its box under the
-  identity within 2^60), so it is not made;
-- for a lambda in (0, 1], every ordered one past the loop's exits, the interpolated transforms are
-  what integrateTransform leaves: the identity's rows with +0 w, and the origin from + v lambda by
-  the same operations. A NaN lambda never gets there: it is past patch 404's fractions (below).
-Everything else is the game's code operation for operation: the same closest points on the same
-transforms, the same result. Any other input (a basis not the identity's, a shape past the bound, a
-drawer, a cast result or a callback of another class, a radius of shape A that is not finite) goes
-to the game's function. No arithmetic moves between the x87 and SSE: the replaced values are exact
-constants. calcTimeOfImpact's other callers, in objectQuerySingle's convex branch (0xA15D2,
-0xA1C4A), keep the game's function.
-
-The same sweeps: no `simulation_changes.tsv` row. `check_sweep_toi_026g.py` (Unicorn, both exes;
-`tools/check sweep-toi`) runs processTriangle on 1,064 sweeps (the standing and crouched capsule,
-the move test's cylinder, a sphere; floors, steps, slopes, walls, edges, points, segments, needles,
-far and tiny triangles, starting clear, touching and inside, zero-length, grazing, 64 rounds, NaN
-and infinite ways; rotated meshes and casts, bases one bit or a sign off the identity's, corners
-and margins past the bound, shape A's radius overflowing; patch 404's below; 400 random) in six
-x87 and MXCSR modes, a sweep's triangles on the stack the one before left: every hit reported, the
-answer, the cast result and the simplex solver where calcTimeOfImpact returns, the registers, the
-x87 stack and the modes, the same with the stack below holding other bytes, and which path each
-took. On the game's own functions it checks integrateTransform's identity basis on 2,352 lambdas in
-(0, 1] and the triangle's radius finite at the bound with every sign, in each mode. A capsule's
-support at an x87 precision of 53 or 64 bits is patch 401's SSE floats in the built exe, the x87's
-only at the engine's 24 bits (`capsule_support_026g.asm`): those runs are compared with the built
-exe whose site calls the game's calcTimeOfImpact, every other run with the original.
-
-Patch 403 alone, natively on a Ryzen 9 5900X (a reserved core), the built exe's processTriangle with
-its call toggled, on 9,600 controller-like sweeps (step down, forward, step up, the move test's
-cylinder) from 300 random floor points of each stock map 01 to 08 against the walker meshes'
-triangles their boxes meet (68,039 triangles, 78 % of them under an identity basis): the same 9,424
-hits, median of 12 batches 12,264 -> 10,959 TSC ticks a triangle (10.6 % less).
-
-## No rounds past a fraction nobody takes (patch 404, unreleased)
-
-calcTimeOfImpact's conservative advancement makes closest points (a GJK query, computeClosestPoints
-0xB8900) at the start and on every round, up to 64, until the gap is within the band or lambda
-passes an exit. processTriangle reports a hit only under its callback's hitFraction (+0D0h, 0xB87C2:
-the result callback's closest when this object's query began), and both
-BridgeTriangleConvexcastCallbacks (0x9E4820, 0x9E4830, the only classes with this processTriangle)
-hand it on only at or under the result callback's closest fraction at that time (+0E0h, then +4;
-0xA2A6C, 0xA2B5C), which nothing changes while calcTimeOfImpact runs. Lambda starts at +0 and only
-grows (a NaN stays NaN), and a hit's fraction is the last lambda: once lambda is not under
-hitFraction, or is over the closest, nothing the call answers is reported, yet the game goes on with
-its rounds (#3691; the GJK leaves were about 450 samples of the logic thread in the rev87 replay).
-
-Patch 404, in patch 403's code (the callback is processTriangle's EDI): at the start, when the two
-fractions do not allow even +0, it answers no hit with no closest points at all, whatever the bases
-(a step down that met the floor at its start: the rest of the sweep's objects); on patch 403's path,
-as soon as a round's lambda is past either fraction, it answers no hit. What the skipped rounds
-would have done is not seen: the cast result's DebugDraw and reportFailure are rets (its class,
-0x9E47D8, and the callback's are checked at the entry), the cast result and the simplex solver are
-processTriangle's own, and of the solver the next call reads only bits 4 to 15 of its used-vertices
-word (0xB8696), which every reader carries through unchanged (0xD11F2, 0xD288C, ...) or drops
-(closestPtPointTetrahedron's `movzx` at 0xD2B50 ends in the AH its caller does not read, 0xD1942).
-Every hit and their order are the game's. Not done: the cut on rotated meshes, which keep the
-game's function, and #3691's second step, the same cutoff as the BVH walk's lambda_max.
-
-The same hits: no `simulation_changes.tsv` row. `check_sweep_toi_026g.py` adds sweeps of many
-triangles and objects with the closest hit first, last and between (each object under its own
-bridge, its hitFraction the closest when it starts; some rotated; starting on the top floor; the
-concave shapes' bridge too) and compares call by call: the same answer, cast result and solver unless
-the built exe answered no hit where the original's answer was not reported (3,142 such answers), and
-after a cut what each call wrote; the entry's refusal for every basis and its checks of the classes;
-a round finding no closest points (the same stand-in in both exes); and that each processTriangle
-call of the built exe reads no stack byte it did not write itself but that word (2,052 triangles).
-On the map sweeps above (Unicorn, the game's modes) the closest points made go 83,878 -> 70,856 with
-the same 9,424 hits, and the game's function runs for 12,478 of the 68,039 triangles.
-Natively as for patch 403, the exe with both patches against the original's calcTimeOfImpact: the
-same 9,424 hits, median of 12 batches 12,812 -> 9,774 TSC ticks a triangle (23.7 % less; patch 403
-alone, 10.6 %).
 
 ## An aim held into a round-by-round reload (patch 272, unreleased)
 

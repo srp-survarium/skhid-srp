@@ -582,10 +582,10 @@ va	name	location	role	basis
 0x000b5ca0	btDbvt::rayTestInternal	entry ESP+20h	the BroadphaseRayTester ({+0 its btBroadphaseRayCallback})	observed
 0x000b72a0	btSubsimplexConvexCast::calcTimeOfImpact	ECX	the caster: +4 the simplex solver, +8 convexA, +0Ch convexB	observed
 0x000b8010	btTriangleRaycastCallback::processTriangle	ECX	the callback: +10h from, +20h to, +30h flags, +34h m_hitFraction	observed
-0x000b8670	btTriangleConvexcastCallback::processTriangle	ECX	btTriangleConvexcastCallback (+10h from, +50h to, +90h triangle to world, +D0h m_hitFraction, +D4h triangle margin, +D8h allowed penetration)	observed
-0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+4	btVector3* triangle (three corners, 16 bytes each)	observed
-0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+8	int partId	observed
-0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+12	int triangleIndex	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	ECX	the callback, a btTriangleConvexcastCallback (+4 the shape swept, +10h from, +50h to, +90h triangle to world, +D0h m_hitFraction, +D4h triangle margin, +D8h allowed penetration)	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+4	the triangle's corners, three btVector3 of 16 bytes	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+8	the part, an int	observed
+0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+12	the triangle's index in the part	observed
 0x000e0ae0	vostok::shared_string::destroy	entry ESP+4	the string to destroy, its count 0 (push / call 0E0AE0h after lock xadd [string],-1 at 0x190158)	observed
 0x000e0b50	vostok::shared_string::create	entry ESP+4	the text, a C string (push 9F38F4h / call 0E0B50h in stage_lights::stage_lights 0x18FF3C)	observed
 0x000e45d0	vostok::buffer_string::appendf_va_list	EDI	the string {begin, end, capacity's end}	observed
@@ -6580,7 +6580,7 @@ va	name	location	role	basis
 0x00082590	vostok::physics::collision_shape_cook::translate_query	ECX	the cook (+20h byte: with game materials, the game's 1)	observed
 0x00082590	vostok::physics::collision_shape_cook::translate_query	entry ESP+4	the query (+0F8h / +0FCh its name)	observed
 0x00083600	vostok::physics::collision_shape_cook::create_primitives_shape	ESI	binary_config_value const* the primitives (rows of 18h bytes, count at +16h)	observed
-0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+4	the LocalRayResult: +0 the object, +4 the shape info, +10h the normal, +20h the fraction	observed
+0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+4	the result, a LocalRayResult: +0 the object, +4 the shape info, +10h the normal, +20h the fraction	observed
 0x00084190	vostok::physics::character_step_down_sweep_test_callback::hit_shape_rotation	EDI	the quaternion out	observed
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	ECX	the callback	observed
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+4	the LocalConvexResult: +0 the object, +4 the shape info or null, +10h the normal, +20h the point, +30h the fraction	observed
@@ -8847,3 +8847,58 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x000ae310	btManifoldResult::addContactPoint	ECX	this: the detector's result	observed
+0x000ae310	btManifoldResult::addContactPoint	entry ESP+4	the normal on B, a float4	observed
+0x000ae310	btManifoldResult::addContactPoint	entry ESP+8	the point on B, a float4	observed
+0x000ae310	btManifoldResult::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside	observed
+0x000b88b0	btPointCollector::addContactPoint	ECX	this: the detector's result	observed
+0x000b88b0	btPointCollector::addContactPoint	entry ESP+4	the normal on B, a float4	observed
+0x000b88b0	btPointCollector::addContactPoint	entry ESP+8	the point on B, a float4	observed
+0x000b88b0	btPointCollector::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	ECX	this: the detector's result	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	entry ESP+4	the normal on B, a float4	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	entry ESP+8	the point on B, a float4	observed
+0x000c6ca0	btPerturbedContactResult::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside	observed
+0x0031ad50	btDummyResult::addContactPoint	ECX	this: the detector's result (unread)	observed
+0x0031ad50	btDummyResult::addContactPoint	entry ESP+4	the normal on B, a float4 (unread)	observed
+0x0031ad50	btDummyResult::addContactPoint	entry ESP+8	the point on B, a float4 (unread)	observed
+0x0031ad50	btDummyResult::addContactPoint	entry ESP+12	the depth (float): the distance, under 0 inside (unread)	observed
+0x000d6cd0	btGjkPairDetector::getClosestPointsNonVirtual	entry ESP+12	the result: addContactPoint at its vtable +0Ch (0xD78A8)	observed
+0x000d6cd0	btGjkPairDetector::getClosestPointsNonVirtual	entry ESP+16	the debug drawer, handed to the penetration solver (0xD764B)	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	ECX	the caster (+4 the simplex solver, +8 the penetration solver, +0Ch the shape that moves, +10h the standing one)	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+4	from_a: shape A's transform at the start	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+8	to_a: shape A's transform at the end	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+12	from_b: shape B's transform at the start	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+16	to_b: shape B's transform at the end; both callers hand from_b again	observed
+0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	entry ESP+20	the result, a btConvexCast::CastResult (+90h normal, +A0h point, +B0h fraction, +B4h debug drawer, +B8h allowed penetration)	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	ECX	the callback (+0E0h the sweep's result callback, +0E4h the object)	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+4	the normal, a btVector3	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+8	the point, a btVector3	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+12	the fraction, a float	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+16	the part	observed
+0x000a2a40	BridgeTriangleConvexcastCallback::reportHit	entry ESP+20	the triangle's index	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	ECX	the callback (+0E0h the sweep's result callback, +0E4h the object)	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+4	the normal, a btVector3	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+8	the point, a btVector3	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+12	the fraction, a float	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+16	the part	observed
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	entry ESP+20	the triangle's index	observed
+0x000b8010	btTriangleRaycastCallback::processTriangle	entry ESP+4	the triangle's corners, three btVector3 of 16 bytes	observed
+0x000b8010	btTriangleRaycastCallback::processTriangle	entry ESP+8	the part, an int	observed
+0x000b8010	btTriangleRaycastCallback::processTriangle	entry ESP+12	the triangle's index in the part	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	ECX	the callback	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+4	the normal, a btVector3 in the mesh's frame	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+8	the fraction, a float	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+12	the part	observed
+0x000a0f60	BridgeTriangleRaycastCallback::reportHit	entry ESP+16	the triangle's index	observed
+0x00073630	btCollisionWorld::AllHitsRayResultCallback::addSingleResult	ECX	the callback	observed
+0x00073630	btCollisionWorld::AllHitsRayResultCallback::addSingleResult	entry ESP+4	the result, a LocalRayResult (+0 object, +4 shape info, +10h normal, +20h fraction)	observed
+0x00073630	btCollisionWorld::AllHitsRayResultCallback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000a1060	LocalInfoAdder2::addSingleResult	ECX	the callback	observed
+0x000a1060	LocalInfoAdder2::addSingleResult	entry ESP+4	the result, a LocalRayResult (+0 object, +4 shape info, +10h normal, +20h fraction)	observed
+0x000a1060	LocalInfoAdder2::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00075c40	vostok::physics::closest_ray_result_callback::addSingleResult	ECX	the callback	observed
+0x00075c40	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+4	the result, a LocalRayResult (+0 object, +4 shape info, +10h normal, +20h fraction)	observed
+0x00075c40	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	ECX	the callback	observed
+0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed

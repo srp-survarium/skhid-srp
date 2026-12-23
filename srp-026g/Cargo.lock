@@ -335,6 +335,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-math"
+version = "0.1.0"
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -507,6 +511,7 @@ dependencies = [
  "binary-config-parser",
  "clap",
  "mapdata-srchash",
+ "physics",
  "resources-db",
  "serde_json",
  "survarium",
@@ -637,6 +642,13 @@ dependencies = [
  "base64ct",
  "rand_core",
  "subtle",
+]
+
+[[package]]
+name = "physics"
+version = "0.1.0"
+dependencies = [
+ "engine-math",
 ]
 
 [[package]]

@@ -109,6 +109,9 @@ pub mod file_tables;
 pub mod memory_profile;
 pub mod models_tree;
 pub mod model_sort;
+pub mod closest_points;
+pub mod convex_cast;
+pub mod ray_cast;
 pub mod grass_tree;
 pub mod particle;
 mod options;
@@ -166,7 +169,7 @@ pub mod settings;
 mod sync;
 pub mod trace;
 pub mod trap;
-pub mod trig;
+pub use engine_math::trig;
 pub mod types;
 mod upgrades;
 pub mod world;
@@ -210,6 +213,12 @@ mod generated {
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
     #[allow(unused_imports)]
     use super::model_sort::ModelList;
+    #[allow(unused_imports)]
+    use super::closest_points::{DetectorInput, DetectorResult, PairDetector};
+    #[allow(unused_imports)]
+    use super::convex_cast::{CastPlace, CastResult, ConvexCast, TriangleCast, TriangleCorners};
+    #[allow(unused_imports)]
+    use super::ray_cast::{RayHits, RayObject, RayShape, TriangleRays};
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]

@@ -126,7 +126,7 @@ shapes: the capsule (51,643), the cylinder of the move test (5,884), the sphere 
 other shape is always a triangle; every transform has the identity's bits; the largest distance squared is 1e18;
 24 calls go on to the penetration solver.
 
-**The port.** `controller/exe_gjk.rs`: the detector's loop, the Voronoi simplex solver (0xD1170 .. 0xD2700) and
+**The port** (since 2026-12-23 in `crates/physics`, which the exe runs too: patch 470). `src/pair_detector.rs`: the detector's loop, the Voronoi simplex solver (0xD1170 .. 0xD2700) and
 the support function 0x8D680 for the four shapes, in the exe's order of operations (scalar SSE `f32`; the x87
 square roots at 24-bit precision are `f32`'s). Each sum of three terms is grouped as the asm groups it, which is
 often not the source's order: put back one at a time, the source's order breaks between 146 and 9,988 of the
@@ -134,11 +134,11 @@ records. This build differs from stock Bullet in one place that matters: the exi
 makes no `backup_closest`. **57,641 of 57,641 calls give the exe's bits** (normal, point, distance, the
 detector's method, round count, degeneracy, cached axis and distance): 57,617 by the detector alone, and the 24
 the exe sends to its penetration solver by the port of that solver (3i), which the port goes to on exactly those
-24 (`tests/exe_gjk_corpus.rs`, run with `SRP_EXE_GJK_CORPUS`: the records hold the game's triangles and stay
+24 (`tests/pair_detector_corpus.rs`, run with `SRP_EXE_GJK_CORPUS`: the records hold the game's triangles and stay
 private). Not reached by the corpus, ported from the asm only: exits 6, 10, 13, the round limit, ignored margins,
 bases other than the identity.
 
-`controller/exe_cast.rs` is `processTriangle` 0xB8670 over `calcTimeOfImpact` 0xB9320 for a shape that only
+`crates/physics/src/cast.rs` is `processTriangle` 0xB8670 over `calcTimeOfImpact` 0xB9320 for a shape that only
 translates: the way is the end's origin less the start's (`calculateVelocity` 0x72EB0), the origin at lambda is
 `from + way * lambda` (`integrateTransform` 0x8B2D0; the basis stays the identity's bits), the reported normal is
 made unit again. `Caster::Exe` puts it under the sweeps; `Shape::CapsuleAt` carries the controller's own centre
@@ -243,7 +243,7 @@ ground (0x849BB in 0x84810). Read in the exe: each makes a closest-ray callback 
 callback's object (+8, a hit or not) and its normal (+40h) are read. The port's ray went over every placed
 triangle, so it could meet a nearer face of another object, and met a primitive's drawn triangles.
 
-`rayTestSingle` is ported whole (`crates/mapdata/src/controller/exe_ray.rs`), in the exe's order of operations:
+`rayTestSingle` is ported whole (`crates/physics/src/ray.rs`), in the exe's order of operations:
 
 - a convex shape: `btSubsimplexConvexCast::calcTimeOfImpact` 0xB72A0 of a point (`btSphereShape(0)`) against the
   shape, 32 rounds at most (Bullet's source has 64), with the shapes' own virtual supports, margin in (not
@@ -260,7 +260,7 @@ triangle, so it could meet a nearer face of another object, and met a primitive'
 
 The callback's `addSingleResult` 0x84040 stores whatever it is handed, with no test of its own.
 
-Proof (the private rig; `tests/exe_ray_corpus.rs` with `SRP_EXE_RAY_CORPUS`): every 0xA02D0 call of all 6,784
+Proof (the private rig; `crates/physics/tests/ray_corpus.rs` with `SRP_EXE_RAY_CORPUS`): every 0xA02D0 call of all 6,784
 traced steps (1,285 calls of the two looks, 2,164 calls for compounds' children under them) and 11,206 more calls
 made in the rig on the game's objects with made rays (the capsule only so: the traced world has none).
 
@@ -399,9 +399,9 @@ game's objects), the port's on the same steps (24 and 18) and on the long replay
 capsule against a triangle or a box), and made ones (8,161: recorded pairs pushed in up to 1.5 m or lifted off, flat and point triangles, a small
 sphere) that reach `Distance`'s answer (2,617) and EPA's fallback.
 
-**The port.** `controller/exe_epa.rs`: the Minkowski difference's supports, the solver's GJK with its three
+**The port** (in `crates/physics` too). `src/penetration.rs`: the Minkowski difference's supports, the solver's GJK with its three
 `projectorigin`s and `EncloseOrigin`, EPA (`newface`, `findbest`, `expand`), `Penetration`, `Distance`,
-`calcPenDepth` and the detector's branch. `exe_cast.rs` hands the detector's penetration branch to it, so the
+`calcPenDepth` and the detector's branch. `cast.rs` hands the detector's penetration branch to it, so the
 cast has no outcome a caller must fill in: the stand-in for a start overlap that `solids.rs` carried is gone.
 
 | against the exe | records | the exe's bits |
@@ -409,9 +409,9 @@ cast has no outcome a caller must fill in: the stand-in for a start overlap that
 | `calcPenDepth` (AL, the normal, both witnesses, the statuses of its GJK, EPA and `Distance`, both round counts) | 10,666 | **10,666** |
 | the detector's whole call around it (the collector's normal, point and distance; method, rounds, degeneracy, cached axis and distance) | 6,146 | **6,146** |
 | every recorded detector call of 3b, the solver's 24 included | 57,641 | **57,641** |
-| every recorded `calcTimeOfImpact` (`tests/exe_toi_corpus.rs`), the 18 through the solver included | 22,727 | **22,727** |
+| every recorded `calcTimeOfImpact` (`crates/physics/tests/cast_corpus.rs`), the 18 through the solver included | 22,727 | **22,727** |
 
-(`tests/exe_epa_corpus.rs`, run with `SRP_EXE_EPA_CORPUS`; the records stay private.) The branches no recorded call
+(`tests/penetration_corpus.rs`, run with `SRP_EXE_EPA_CORPUS`; the records stay private.) The branches no recorded call
 reaches were driven with made inputs through the exe (30,446 records more, 5,546 of them whole detector calls): the
 port gives the exe's bits on every one. Reached there: `Distance`'s GJK ending inside (517 records), EPA's fallback (6),
 the detector's method 9 (113; only with shapes of 6.5e8 m and more, where a face normal's squared length overflows),
@@ -469,7 +469,7 @@ are 3h's contacts at one fraction. Only `Caster::Exe` changes: the bots' grids a
   them, the old filter on 13,053. `tick.rs` `up_sweep` now has the exe's rule.
 - The down sweep's steep look reads a compound child's rotation through 0x84190: the child's quaternion times the
   object's (Bullet's `operator*`, child first: `R_child R_object`), not the child's world rotation. 0x84190 and
-  `setRotation` 0x72A50 run in Unicorn agree bit for bit with `exe_cast::child_hit_rotation` on the 4,933 small round
+  `setRotation` 0x72A50 run in Unicorn agree bit for bit with `motion::child_hit_rotation` on the 4,933 small round
   compound children the walker meets on the eight maps and on 5,000 made pairs; the old composed basis decided lying or
   standing differently for 317 of the 4,933 (312 on Mamayev Kurgan, none on Vector Laboratory, so the counts below
   cannot show it).

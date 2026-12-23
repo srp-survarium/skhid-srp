@@ -1,0 +1,10 @@
+# Patch 470: the closest points of two convex shapes are Rust (closest_points.rs over crates/physics):
+# btGjkPairDetector::getClosestPointsNonVirtual, its simplex solver, its support function and the
+# penetration solver behind it. Part 1a of docs/PLAN-RUST-ENGINE.md.
+name = "closest_points"
+patch = 470
+
+# the detector's start: every sweep of a character controller or a thrown thing, and the bodies' contacts
+[[hook]]
+site = "physics.closest_points"
+handler = "on_closest_points"

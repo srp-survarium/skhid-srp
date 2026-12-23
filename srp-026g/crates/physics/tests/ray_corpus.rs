@@ -3,7 +3,7 @@
 //! the records hold the game's own shapes, so the corpus stays out of the repository.
 //!
 //! ```text
-//! SRP_EXE_RAY_CORPUS=<corpus.raw> cargo test -p mapdata --release --test exe_ray_corpus -- --nocapture
+//! SRP_EXE_RAY_CORPUS=<corpus.raw> cargo test -p physics --release --test ray_corpus -- --nocapture
 //! ```
 //!
 //! A corpus is the private rig's records (0x300 bytes each, no header): kind 1 a 0xA02D0 call (at any depth: a
@@ -24,11 +24,76 @@
 
 use std::collections::BTreeMap;
 
-use mapdata::controller::exe_gjk::{Axis, Transform, Vec3};
-use mapdata::controller::exe_ray::{
-    self, ClosestRayCallback, CompoundChild, ConvexShape, RayFlags, RayHit, RayShape, SubsimplexEnd, TriangleRay,
-    compose_child, mesh_ray, ray_convex, ray_test_single, ray_triangle, subsimplex_cast,
+use physics::pair_detector::{Axis, Transform, Vec3};
+use physics::ray::{
+    ClosestRayCallback, ConvexRay, ConvexShape, NormalSpace, RayFlags, RayHit, SubsimplexEnd, TriangleRay, bridge_normal,
+    compose_child, mesh_ray, ray_convex, ray_triangle, subsimplex_cast,
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// The whole call
+
+/// A collision shape as 0xA02D0 branches on it.
+#[derive(Clone, Debug, PartialEq)]
+enum RayShape {
+    /// Type under 20.
+    Convex(ConvexShape),
+    /// Type 21 (`btBvhTriangleMeshShape`): the triangles its BVH hands `processTriangle` for this ray, in that
+    /// order (the BVH walk 0xC39B0 is not ported: the caller gives what it offers).
+    Mesh(Vec<[Vec3; 3]>),
+    /// Type 31: the children the compound's tree offers for this ray, in that order (the tree's walk 0xA54A0 is not
+    /// ported), each with its own transform in the compound.
+    Compound(Vec<CompoundChild>),
+}
+
+/// A compound's child: its transform in the compound (the child array's +0) and its shape (+40h).
+#[derive(Clone, Debug, PartialEq)]
+struct CompoundChild {
+    transform: Transform,
+    shape: RayShape,
+}
+
+/// 0xA02D0 `rayTestSingle(rayFromTrans, rayToTrans, object, shape, colObjWorldTransform, callback)`. `flags` is the
+/// callback's `m_flags` (+10h): 0 for the closest callback 0x83FD0 makes and for the compound's `LocalInfoAdder`
+/// (0xA1457), which also starts at the user callback's fraction and copies it back after each child; so a
+/// compound's children report into the same callback here, one after the other.
+#[allow(clippy::too_many_arguments)]
+fn ray_test_single(
+    from: &Transform,
+    to: &Transform,
+    object: u32,
+    shape: &RayShape,
+    world: &Transform,
+    flags: RayFlags,
+    callback: &mut ClosestRayCallback,
+) {
+    match shape {
+        RayShape::Convex(convex) => {
+            let trace = ray_convex(from, to, convex, world, callback.closest);
+            if let ConvexRay::Hit { fraction, normal } = trace.answer {
+                callback.add_single_result(object, normal, fraction, NormalSpace::World);
+            }
+        }
+        RayShape::Mesh(triangles) => {
+            let (from_local, to_local) = mesh_ray(from.origin, to.origin, world);
+            // `rcb.m_hitFraction = resultCallback.m_closestHitFraction` (0xA09A4).
+            let mut hit_fraction = callback.closest;
+            for tri in triangles {
+                if let TriangleRay::Hit { normal, distance } = ray_triangle(from_local, to_local, flags, hit_fraction, tri) {
+                    let n = bridge_normal(&world.basis, normal);
+                    // `m_hitFraction = reportHit(...)`: addSingleResult's answer, the distance.
+                    hit_fraction = callback.add_single_result(object, n, distance, NormalSpace::World);
+                }
+            }
+        }
+        RayShape::Compound(children) => {
+            for child in children {
+                let child_world = compose_child(world, &child.transform);
+                ray_test_single(from, to, object, &child.shape, &child_world, RayFlags(0), callback);
+            }
+        }
+    }
+}
 
 const RECORD: usize = 0x300;
 
@@ -415,8 +480,8 @@ fn the_recorded_ray_tests_give_the_exes_bits() {
                 }
                 // The callback after: a top call's (the closest callback), a child's adder's fraction only.
                 let mut cb = callback_of(b, 0x160);
-                if let exe_ray::ConvexRay::Hit { fraction, normal } = trace.answer {
-                    cb.add_single_result(b.u32(0x220), normal, fraction, exe_ray::NormalSpace::World);
+                if let ConvexRay::Hit { fraction, normal } = trace.answer {
+                    cb.add_single_result(b.u32(0x220), normal, fraction, NormalSpace::World);
                 }
                 if depth == 0 {
                     let want = callback_words_after(&cb_in, &cb);

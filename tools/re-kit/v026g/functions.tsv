@@ -3285,3 +3285,9 @@ va	status	ref_021d	name
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
 0x00283d30	verified		survarium::lobby_camera::on_mouse_move
+0x000ae310	reviewed		btManifoldResult::addContactPoint
+0x000c6ca0	reviewed		btPerturbedContactResult::addContactPoint
+0x000c94c0	reviewed		btMinkowskiPenetrationDepthSolver::calcPenDepth
+0x00073630	reviewed		btCollisionWorld::AllHitsRayResultCallback::addSingleResult
+0x000a1050	reviewed		LocalInfoAdder2::needsCollision
+0x000a1060	reviewed		LocalInfoAdder2::addSingleResult

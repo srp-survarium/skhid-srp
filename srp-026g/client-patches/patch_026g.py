@@ -3524,6 +3524,15 @@ INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the s
 INSTALLS[0x177B6F] = (CALLEE, "stage_gbuffer::execute's renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 
+# Patch 470 (the Rust patch closest_points): the closest points of two convex shapes, by the physics crate
+INSTALLS[0xD6CD0] = (ENTRY, "btGjkPairDetector::getClosestPointsNonVirtual: closest_points (Rust `splice` hook)", None, None)
+# Patch 471 (the Rust patch convex_cast): a moving shape's first touch, by the physics crate
+INSTALLS[0xB8670] = (ENTRY, "btTriangleConvexcastCallback::processTriangle: convex_cast (Rust `splice` hook)", None, None)
+INSTALLS[0xB9320] = (ENTRY, "btContinuousConvexCollision::calcTimeOfImpact: convex_cast (Rust `splice` hook)", None, None)
+# Patch 472 (the Rust patch ray_cast): where a ray meets one object, by the physics crate
+INSTALLS[0xA02D0] = (ENTRY, "btCollisionWorld::rayTestSingle: ray_cast (Rust `splice` hook)", None, None)
+INSTALLS[0xB8010] = (ENTRY, "btTriangleRaycastCallback::processTriangle: ray_cast (Rust `splice` hook)", None, None)
+
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
                              "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
@@ -3616,17 +3625,9 @@ INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass t
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
                             "then the stock slab test at 0xC3676", None, None)
-# Patch 401 (the Rust patch capsule_support's code hook, capsule_support_026g.asm)
-INSTALLS[0x8D9BB] = (JUMP, "btConvexShape::localGetSupportVertexWithoutMarginNonVirtual's capsule: the radius by a "
-                           "table, the unit direction in SSE, then the two ends at 0x8DAC1; a NaN, infinite or "
-                           "tiny direction goes to the branch at 0x8D9C3", None, None)
 # Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
 INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
                             "stack", None, None)
-# Patch 403 (the Rust patch sweep_toi's code hook, sweep_toi_026g.asm)
-INSTALLS[0xB876D] = (CALLEE, "btTriangleConvexcastCallback::processTriangle's calcTimeOfImpact: sweep_toi, the same "
-                             "time of impact without the rotation math when all four bases are the identity's", None,
-                     None)
 # Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
 INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
                               "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)

@@ -3167,3 +3167,47 @@ survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool 
 survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
 survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
+vostok::physics::bt_gjk_pair_detector	separating_axis	0x10	f32	m_cachedSeparatingAxis, a float4 (getClosestPointsNonVirtual 0xD6CD0)
+vostok::physics::bt_gjk_pair_detector	penetration_solver	0x20	ptr<vostok::physics::bt_penetration_solver>	m_penetrationDepthSolver (0xD7621; 0: none)
+vostok::physics::bt_gjk_pair_detector	shape_a	0x28	ptr<vostok::physics::bt_collision_shape>	m_minkowskiA
+vostok::physics::bt_gjk_pair_detector	shape_b	0x2C	ptr<vostok::physics::bt_collision_shape>	m_minkowskiB
+vostok::physics::bt_gjk_pair_detector	margin_a	0x38	f32	m_marginA, shape A's getMargin (the ctor 0xD6C78)
+vostok::physics::bt_gjk_pair_detector	margin_b	0x3C	f32	m_marginB, shape B's (0xD6C84)
+vostok::physics::bt_gjk_pair_detector	ignore_margin	0x40	u8	m_ignoreMargin: both margins count as 0 (0xD6EF4)
+vostok::physics::bt_gjk_pair_detector	separating_distance	0x44	f32	m_cachedSeparatingDistance
+vostok::physics::bt_gjk_pair_detector	last_used_method	0x48	u32	m_lastUsedMethod, -1 before an answer
+vostok::physics::bt_gjk_pair_detector	iterations	0x4C	u32	m_curIter
+vostok::physics::bt_gjk_pair_detector	degenerate_simplex	0x50	u32	m_degenerateSimplex
+vostok::physics::bt_gjk_pair_detector	catch_degeneracies	0x54	u32	m_catchDegeneracies (1 from the ctor 0xD6C92)
+vostok::physics::bt_penetration_solver	vtable	0x0	u32	its vtable: EPA_SOLVER_VTABLE for a btGjkEpaPenetrationDepthSolver
+vostok::physics::bt_closest_point_input	transform_a	0x0	obj<vostok::physics::bt_transform>	m_transformA
+vostok::physics::bt_closest_point_input	transform_b	0x40	obj<vostok::physics::bt_transform>	m_transformB
+vostok::physics::bt_closest_point_input	maximum_distance_squared	0x80	f32	m_maximumDistanceSquared
+vostok::physics::bt_detector_result	vtable	0x0	u32	the vtable of what a detector reports to (addContactPoint at +0Ch)
+vostok::physics::bt_convex_shape	corners	0x50	f32	a btTriangleShape's m_vertices1, three float4 (type 1 alone)
+survarium::image	epa_solver_vtable	0x9E47CC	u32	btGjkEpaPenetrationDepthSolver's vtable (RTTI; calcPenDepth 0xB7EE0 at +4)
+vostok::physics::bt_triangle_convexcast_callback	vtable	0x0	u32	its class: one of the two BridgeTriangleConvexcastCallbacks
+vostok::physics::bt_triangle_convexcast_callback	convex_shape	0x4	ptr<vostok::physics::bt_collision_shape>	m_convexShape, the shape swept (0xB86C6)
+vostok::physics::bt_triangle_convexcast_callback	from	0x10	obj<vostok::physics::bt_transform>	m_convexShapeFrom (0xB8726)
+vostok::physics::bt_triangle_convexcast_callback	to	0x50	obj<vostok::physics::bt_transform>	m_convexShapeTo (0xB8722)
+vostok::physics::bt_triangle_convexcast_callback	triangle_to_world	0x90	obj<vostok::physics::bt_transform>	m_triangleToWorld, the mesh's place (0xB86F4)
+vostok::physics::bt_triangle_convexcast_callback	hit_fraction	0xD0	f32	m_hitFraction: a hit under it is reported (0xB87C2)
+vostok::physics::bt_triangle_convexcast_callback	triangle_margin	0xD4	f32	m_triangleCollisionMargin (0xB869E)
+vostok::physics::bt_triangle_convexcast_callback	allowed_penetration	0xD8	f32	m_allowedPenetration (0xB8734)
+vostok::physics::bt_triangle_convexcast_callback	result_callback	0xE0	ptr<vostok::physics::bt_convex_result_callback>	a bridge's m_resultCallback (reportHit 0xA2A58, 0xA2B4B): the sweep's own
+vostok::physics::bt_convex_result_callback	closest_fraction	0x4	f32	m_closestHitFraction (0xA2A67)
+vostok::physics::bt_triangle_corners	corners	0x0	f32	three btVector3 of four floats
+vostok::physics::bt_continuous_convex_collision	penetration_solver	0x8	ptr<vostok::physics::bt_penetration_solver>	m_penetrationDepthSolver
+vostok::physics::bt_continuous_convex_collision	shape_a	0xC	ptr<vostok::physics::bt_collision_shape>	m_convexA, the one that moves (0xB9375)
+vostok::physics::bt_continuous_convex_collision	shape_b	0x10	ptr<vostok::physics::bt_collision_shape>	m_convexB (0xB9386)
+vostok::physics::bt_cast_result	normal	0x90	f32	m_normal, a float4 (0xB97F2)
+vostok::physics::bt_cast_result	hit_point	0xA0	f32	m_hitPoint, a float4 (0xB980E)
+vostok::physics::bt_cast_result	fraction	0xB0	f32	m_fraction (0xB97E4)
+vostok::physics::bt_cast_result	debug_drawer	0xB4	u32	m_debugDrawer: 0 in every caller (0xB95B0)
+vostok::physics::bt_cast_result	allowed_penetration	0xB8	f32	m_allowedPenetration (0xB9541)
+survarium::image	mesh_bridge_vtable	0x9E4820	u32	BridgeTriangleConvexcastCallback's vtable, objectQuerySingle's mesh branch (reportHit 0xA2A40 at +8)
+survarium::image	concave_bridge_vtable	0x9E4830	u32	BridgeTriangleConvexcastCallback's vtable, its other concave shapes (reportHit 0xA2B30 at +8)
+vostok::physics::bt_triangle_raycast_callback	from	0x10	f32	m_from, the ray's start in the mesh's frame, a float4 (0xB8010)
+vostok::physics::bt_triangle_raycast_callback	to	0x20	f32	m_to, a float4
+vostok::physics::bt_triangle_raycast_callback	flags	0x30	u32	m_flags: 1 filters back faces (0xB81A5), 2 keeps the normal unflipped (0xB8482)
+vostok::physics::bt_triangle_raycast_callback	hit_fraction	0x34	f32	m_hitFraction: only a hit under it counts; reportHit's answer (0xB84FF)

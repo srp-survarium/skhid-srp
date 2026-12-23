@@ -292,6 +292,21 @@ TYPES["ModelList"] = {
     "orig_type": "&mut ModelList", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
+# Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patch 471's
+# casts (vostok::convex_cast): a mesh's callback and its triangle, the caster, its places and its result.
+for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "BtClosestPointInput"),
+                    ("DetectorResult", "BtDetectorResult"), ("TriangleCast", "BtTriangleConvexcastCallback"),
+                    ("TriangleCorners", "BtTriangleCorners"), ("ConvexCast", "BtContinuousConvexCollision"),
+                    ("CastPlace", "BtTransform"), ("CastResult", "BtCastResult"),
+                    # patch 472's rays (vostok::ray_cast): the object, its shape, what hits go to, a mesh's callback
+                    ("RayObject", "BtCollisionObject"), ("RayShape", "BtCollisionShape"),
+                    ("RayHits", "ClosestRayResultCallback"), ("TriangleRays", "BtTriangleRaycastCallback")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "fallible": True,
+        "build": f"{_view}::from_raw(&thread, {{a}})",
+        "orig_type": f"&mut {_view}", "orig_raw": "Some({n}.raw())",
+        "pass": "&mut {n}", "null": "{a}",
+    }
 TYPES["TreeTransform"] = {
     "raw": "*const f32",
     "binding": "let {n} = unsafe {{ TreeTransform::from_raw(&thread, {a}) }};",
@@ -509,7 +524,7 @@ def splice_hook(patch, row, sites, functions, exe=None):
              orig_kind="trampoline", trampoline=(prologue, site["va"] + len(prologue)))
     # A splice's Original must call this entry's trampoline, not the direct
     # function (which now detours) or another hook's trampoline.
-    h["orig"] += "For" + camel(name) + "_" + camel(row["handler"])
+    h["orig"] += "For" + camel(name) + camel(row["handler"])
     return h
 
 
@@ -1284,8 +1299,8 @@ def rs_text(hs, tables=()):
         lines += ["", f"// ---- {h['patch']} (patch {h['patch_no']}) ----", ""]
         if h["orig_kind"] == "trampoline":
             ret = "" if h["raw_ret"] is None else f" -> {h['raw_ret']}"
-            lines += [f"/// The splice trampoline for {h['function']} ({h['target']:#x}): its relocated prologue,",
-                      "/// then a jump past the start our entry replaced (hook_entries_026g.asm).",
+            lines += [f"// The splice trampoline for {h['function']} ({h['target']:#x}): its relocated prologue,",
+                      "// then a jump past the start our entry replaced (hook_entries_026g.asm).",
                       f'unsafe extern "{abi}" {{ fn {h["entry"]}_tramp('
                       + ", ".join(f"a{i}: {t}" for i, t in enumerate(h["raw_params"])) + f"){ret}; }}",
                       ""]

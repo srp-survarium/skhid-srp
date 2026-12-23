@@ -32,6 +32,8 @@
 //! done in double (`cvtps2pd; comisd`) and are written so. `mul_add` is never used. The game's MXCSR (0x9FC0)
 //! flushes denormals to zero; this port does not emulate that (no recorded call needed it).
 
+use crate::sqrt;
+
 /// A vector of three `f32` (x, y, z). The executable's vectors carry a fourth component, which is zero on
 /// every path ported here.
 pub type Vec3 = [f32; 3];
@@ -207,27 +209,26 @@ impl From<Triangle> for WorldShape {
     }
 }
 
-mod sealed {
-    pub trait Sealed {}
-    impl Sealed for super::Triangle {}
-    impl Sealed for super::WorldShape {}
-}
-
-/// A shape B [`get_closest_points`] takes: a [`Triangle`] or a [`WorldShape`]. Sealed: its support is the
-/// executable's 0x8D680 for the shape's type, nothing else.
-pub trait ShapeB: sealed::Sealed {
+/// A convex shape as both solvers read it.
+pub trait Support {
     /// 0x8D680 `localGetSupportVertexWithoutMarginNonVirtual` for this shape: its point without margin farthest
     /// along `dir`, in its own frame.
     fn support(&self, dir: Vec3) -> Vec3;
 }
 
-impl ShapeB for Triangle {
+impl Support for CastShape {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        support_cast_shape(self, dir)
+    }
+}
+
+impl Support for Triangle {
     fn support(&self, dir: Vec3) -> Vec3 {
         support_triangle(self, dir)
     }
 }
 
-impl ShapeB for WorldShape {
+impl Support for WorldShape {
     fn support(&self, dir: Vec3) -> Vec3 {
         support_world_shape(self, dir)
     }
@@ -400,8 +401,6 @@ pub struct GjkClosest {
 /// 0xD7684): everything a port of that branch continues from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PenetrationStart {
-    /// The simplex solver as GJK left it (`calcPenDepth`'s first argument).
-    pub solver: SimplexSolver,
     /// The GJK answer when it was valid (`isValid`); `None` is the executable's `isValid == false` with
     /// distance 0.
     pub gjk: Option<GjkClosest>,
@@ -423,10 +422,10 @@ pub enum Outcome {
     /// No call of the result: GJK found no valid answer and there is no penetration solver, or the answer is
     /// farther than the maximum distance.
     NoContact,
-    /// The executable calls its penetration-depth solver: the state [`super::exe_epa::detector_tail`] goes on from.
+    /// The executable calls its penetration-depth solver: the state [`crate::penetration::detector_tail`] goes on from.
     /// The branch starts by zeroing `m_cachedSeparatingAxis` (0xD762B); what it leaves in the detector is in that
     /// function's answer, not in `DetectorState`.
-    NeedsPenetration(Box<PenetrationStart>),
+    NeedsPenetration(PenetrationStart),
 }
 
 /// One call's answer and the detector's state after it.
@@ -1028,7 +1027,7 @@ fn support_capsule(radius: f32, half_height: f32, scaling: Vec3, margin: f32, up
         [ONE, 0.0, 0.0]
     } else {
         // x87: 1/sqrt, then each component times it, each rounded to f32 (0x8DA76..0x8DAB7).
-        let rlen = ONE / len_sqr.sqrt();
+        let rlen = ONE / sqrt(len_sqr);
         [dir[0] * rlen, dir[1] * rlen, dir[2] * rlen]
     };
     let mut max_dot = CAPSULE_FIRST_MAX_DOT;
@@ -1055,7 +1054,7 @@ fn support_capsule(radius: f32, half_height: f32, scaling: Vec3, margin: f32, up
 fn support_cylinder(radius: f32, half_height: f32, up: Axis, v: Vec3) -> Vec3 {
     let axes = CylinderAxes::of(up);
     let mut tmp = ORIGIN;
-    let s = (v[axes.radial_1] * v[axes.radial_1] + v[axes.radial_2] * v[axes.radial_2]).sqrt();
+    let s = sqrt(v[axes.radial_1] * v[axes.radial_1] + v[axes.radial_2] * v[axes.radial_2]);
     // btFsels(v[up], halfHeight, -halfHeight): `comiss 0, v[up]; jna` keeps the plus sign unless 0 > v[up].
     let along = if 0.0 > v[axes.up] { -half_height } else { half_height };
     if s != 0.0 {
@@ -1125,12 +1124,12 @@ enum LoopEnd {
 }
 
 /// 0xD6CD0 `btGjkPairDetector::getClosestPointsNonVirtual` (stack: the detector, the input, the result, the
-/// debug drawer) for a cast shape A and a shape B (a [`Triangle`] or a [`WorldShape`]), up to the
+/// debug drawer) for two shapes ([`Support`]), up to the
 /// penetration-depth solver. Both supports are the one function 0x8D680 (calls at 0xD70C6 for A, 0xD70DB for
 /// B).
-pub fn get_closest_points<B: ShapeB>(
+pub fn get_closest_points<A: Support, B: Support>(
     detector: &Detector,
-    shape_a: &CastShape,
+    shape_a: &A,
     shape_b: &B,
     input: &ClosestPointInput,
 ) -> ClosestPoints {
@@ -1177,7 +1176,7 @@ pub fn get_closest_points<B: ShapeB>(
             (axis[1] * mb[1][1] + axis[2] * mb[2][1]) + mb[0][1] * axis[0],
             (mb[1][2] * axis[1] + mb[2][2] * axis[2]) + axis[0] * mb[0][2],
         ];
-        let p_in_a = support_cast_shape(shape_a, axis_in_a);
+        let p_in_a = shape_a.support(axis_in_a);
         let q_in_b = shape_b.support(axis_in_b);
         let p_world = local_a.apply(p_in_a);
         let q_world = local_b.apply(q_in_b);
@@ -1244,8 +1243,8 @@ pub fn get_closest_points<B: ShapeB>(
         }
         if len_sqr > SIMD_EPSILON_SQUARED {
             // x87 (0xD74E8..0xD7547): rlen = 1/sqrt(lenSqr); s = marginB / sqrt(squaredDistance).
-            let rlen = ONE / len_sqr.sqrt();
-            let s = margin_b / squared_distance.sqrt();
+            let rlen = ONE / sqrt(len_sqr);
+            let s = margin_b / sqrt(squared_distance);
             gjk = Some(GjkClosest {
                 normal_on_b: [axis[0] * rlen, axis[1] * rlen, axis[2] * rlen],
                 point_on_b: [
@@ -1274,8 +1273,8 @@ pub fn get_closest_points<B: ShapeB>(
         },
     };
     if needs_penetration {
-        let start = PenetrationStart { solver, gjk, local_a, local_b, position_offset: offset, margin_sum };
-        return ClosestPoints { outcome: Outcome::NeedsPenetration(Box::new(start)), state };
+        let start = PenetrationStart { gjk, local_a, local_b, position_offset: offset, margin_sum };
+        return ClosestPoints { outcome: Outcome::NeedsPenetration(start), state };
     }
 
     // 0xD77EE: report a valid answer closer than the maximum distance.

@@ -13,7 +13,8 @@
 //! method 9.
 // The exe's comparisons are ported as written: `!(a > b)` and `a > b` differ on NaN, as `comiss` branches do.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
-use super::exe_gjk::{self as gjk, CastShape, GjkClosest, ShapeB, Transform, Vec3};
+use crate::pair_detector::{GjkClosest, Support, Transform, Vec3};
+use crate::sqrt;
 
 // --- constants (bit patterns from the exe's data) --------------------------------------------------------------
 
@@ -90,25 +91,13 @@ pub struct Convex<'a, S> {
     pub margin: f32,
 }
 
-/// What a shape's support without margin is (0x8D680).
-pub trait Support {
-    fn support(&self, dir: Vec3) -> Vec3;
-}
-
-impl Support for CastShape {
-    fn support(&self, dir: Vec3) -> Vec3 {
-        gjk::support_cast_shape(self, dir)
+impl<S> Clone for Convex<'_, S> {
+    fn clone(&self) -> Self {
+        *self
     }
 }
 
-/// Shape B through the detector's own trait.
-pub struct B<'a, T: ShapeB>(pub &'a T);
-
-impl<T: ShapeB> Support for B<'_, T> {
-    fn support(&self, dir: Vec3) -> Vec3 {
-        self.0.support(dir)
-    }
-}
+impl<S> Copy for Convex<'_, S> {}
 
 /// 0x8DD40 `btConvexShape::localGetSupportVertexNonVirtual`.
 fn support_with_margin<S: Support>(shape: &S, margin: f32, dir: Vec3) -> Vec3 {
@@ -117,7 +106,7 @@ fn support_with_margin<S: Support>(shape: &S, margin: f32, dir: Vec3) -> Vec3 {
     // 0x8DD98: `comiss 2^-46, len2; jna`: the direction (-1, -1, -1) when 2^-46 is over the length.
     let v = if SIMD_EPSILON_SQUARED > len2 { [MINUS_ONE; 3] } else { dir };
     let len2 = (v[1] * v[1] + v[2] * v[2]) + v[0] * v[0];
-    let rlen = ONE / len2.sqrt();
+    let rlen = ONE / sqrt(len2);
     let n = [v[0] * rlen, v[1] * rlen, v[2] * rlen];
     let s = shape.support(n);
     // 0x8DE50..0x8DEBF: support + n * margin.
@@ -204,9 +193,9 @@ pub enum GjkStatus {
     Failed = 2,
 }
 
-/// The vertices: GJK's `m_store[4]` (0..4) and EPA's `m_sv_store[64]` (4..68).
-struct Store {
-    sv: Vec<Sv>,
+/// The vertices: GJK's `m_store[4]` (0..4), then EPA's `m_sv_store[64]` when it runs (`N` 68).
+struct Store<const N: usize> {
+    sv: [Sv; N],
 }
 
 struct Gjk {
@@ -222,7 +211,7 @@ struct Gjk {
 
 /// 0xD3D70 `getsupport(d, sv)`: `sv.d = d / |d|`, `sv.w = Support(sv.d)`.
 fn getsupport<SA: Support, SB: Support>(shape: &Minkowski<SA, SB>, d: Vec3) -> Sv {
-    let rlen = ONE / len2_xyz(d).sqrt();
+    let rlen = ONE / sqrt(len2_xyz(d));
     let n = [d[0] * rlen, d[1] * rlen, d[2] * rlen];
     Sv { d: n, w: shape.support(n) }
 }
@@ -289,7 +278,7 @@ fn project_triangle(a: Vec3, b: Vec3, c: Vec3, w: &mut [f32], m: &mut u32) -> f3
     }
     if 0.0 > mindist {
         // x87 (0xD4304..0xD431F): 1 / sqrt(l), stored as f32 (0xD43C9).
-        let rs = ONE / l.sqrt();
+        let rs = ONE / sqrt(l);
         // ORDER (asm 0xD4321..0xD4352): (a.x*n.x + a.y*n.y) + n.z*a.z, divided by l.
         let t = ((a[0] * n[0] + a[1] * n[1]) + n[2] * a[2]) / l;
         let p = [n[0] * t, n[1] * t, n[2] * t];
@@ -298,8 +287,8 @@ fn project_triangle(a: Vec3, b: Vec3, c: Vec3, w: &mut [f32], m: &mut u32) -> f3
         *m = 7;
         // ORDER (asm 0xD43AD..0xD440C, 0xD4450..0xD44A4): each cross's length2 is (z*z + y*y) + x*x, its root times
         // 1 / sqrt(l) (Bullet's source divides by sqrt(l)).
-        let w0 = len2_zyx(cross(dl[1], sub(b, p))).sqrt() * rs;
-        let w1 = len2_zyx(cross(dl[2], sub(c, p))).sqrt() * rs;
+        let w0 = sqrt(len2_zyx(cross(dl[1], sub(b, p)))) * rs;
+        let w1 = sqrt(len2_zyx(cross(dl[2], sub(c, p)))) * rs;
         w[0] = w0;
         w[1] = w1;
         // 0xD44BF..0xD44CA: 1 - (w1 + w0).
@@ -440,7 +429,7 @@ fn project_tetra(a: Vec3, b: Vec3, c: Vec3, d: Vec3, w: &mut [f32; 4], m: &mut u
 
 impl Gjk {
     /// 0xD3E50 `appendvertice(simplex, v)` (inlined the same at 0xD2EBF and in `EncloseOrigin`).
-    fn append<SA: Support, SB: Support>(&mut self, s: usize, store: &mut Store, shape: &Minkowski<SA, SB>, v: Vec3) {
+    fn append<const N: usize, SA: Support, SB: Support>(&mut self, s: usize, store: &mut Store<N>, shape: &Minkowski<SA, SB>, v: Vec3) {
         let rank = self.simplices[s].rank;
         self.simplices[s].p[rank] = 0.0;
         self.nfree -= 1;
@@ -459,7 +448,7 @@ impl Gjk {
     }
 
     /// 0xD2D80 `GJK::Evaluate(shape, guess)`.
-    fn evaluate<SA: Support, SB: Support>(store: &mut Store, shape: &Minkowski<SA, SB>, guess: Vec3) -> Gjk {
+    fn evaluate<const N: usize, SA: Support, SB: Support>(store: &mut Store<N>, shape: &Minkowski<SA, SB>, guess: Vec3) -> Gjk {
         let mut g = Gjk {
             free: [0, 1, 2, 3],
             nfree: 4,
@@ -484,7 +473,7 @@ impl Gjk {
             g.rounds += 1;
             let next = 1 - g.current;
             let cs = g.current;
-            let rl = len2_xyz(g.ray).sqrt();
+            let rl = sqrt(len2_xyz(g.ray));
             // 0xD3021..0xD302E: `fld 1e-4; fcomip`: inside when 1e-4 is over |ray|.
             if EPS_1E4 > rl {
                 g.status = GjkStatus::Inside;
@@ -558,7 +547,7 @@ impl Gjk {
             }
         }
         match g.status {
-            GjkStatus::Valid => g.distance = len2_xyz(g.ray).sqrt(),
+            GjkStatus::Valid => g.distance = sqrt(len2_xyz(g.ray)),
             GjkStatus::Inside => g.distance = 0.0,
             GjkStatus::Failed => {}
         }
@@ -566,7 +555,7 @@ impl Gjk {
     }
 
     /// 0xD3770 `EncloseOrigin` on `m_simplex` (the current simplex).
-    fn enclose_origin<SA: Support, SB: Support>(&mut self, store: &mut Store, shape: &Minkowski<SA, SB>) -> bool {
+    fn enclose_origin<const N: usize, SA: Support, SB: Support>(&mut self, store: &mut Store<N>, shape: &Minkowski<SA, SB>) -> bool {
         let s = self.current;
         let c = self.simplices[s].c;
         match self.simplices[s].rank {
@@ -687,7 +676,7 @@ struct Epa {
     p: [f32; 3],
     normal: Vec3,
     depth: f32,
-    faces: Vec<Face>,
+    faces: [Face; EPA_MAX_FACES],
     nextsv: usize,
     hull: List,
     stock: List,
@@ -737,7 +726,7 @@ impl Epa {
             p: [0.0; 3],
             normal: [0.0; 3],
             depth: 0.0,
-            faces: vec![Face::default(); EPA_MAX_FACES],
+            faces: [Face::default(); EPA_MAX_FACES],
             nextsv: 0,
             hull: List::default(),
             stock: List::default(),
@@ -750,7 +739,7 @@ impl Epa {
     }
 
     /// 0xD5550 `newface(a, b, c, forced)` (EDI a, stack: the EPA, b, c, forced).
-    fn newface(&mut self, store: &Store, a: usize, b: usize, c: usize, forced: bool) -> Option<usize> {
+    fn newface<const N: usize>(&mut self, store: &Store<N>, a: usize, b: usize, c: usize, forced: bool) -> Option<usize> {
         let Some(face) = self.stock.root else {
             // 0xD59DB: no face in the stock.
             self.status = EpaStatus::OutOfFaces;
@@ -767,7 +756,7 @@ impl Epa {
             f.n = n;
         }
         // ORDER (asm 0xD567D..0xD56A3): (x*x + y*y) + z*z.
-        let l = len2_xyz(n).sqrt();
+        let l = sqrt(len2_xyz(n));
         let v = l > EPS_1E4;
         // 0xD56D2..0xD58A5: the three edge terms, computed c, b, a, each (v.z*cz + v.y*cy) + v.x*cx.
         let tc = dot_zyx(wc, cross(n, sub(wc, wa)));
@@ -821,7 +810,7 @@ impl Epa {
     }
 
     /// 0xD5A40 `expand(pass, w, f, e, horizon)`.
-    fn expand(&mut self, store: &Store, pass: u32, w: usize, f: usize, e: usize, horizon: &mut Horizon) -> bool {
+    fn expand<const N: usize>(&mut self, store: &Store<N>, pass: u32, w: usize, f: usize, e: usize, horizon: &mut Horizon) -> bool {
         if self.faces[f].pass as u32 == pass {
             return false;
         }
@@ -859,10 +848,10 @@ impl Epa {
     }
 
     /// 0xD4D30 `EPA::Evaluate(gjk, guess)`.
-    fn evaluate<SA: Support, SB: Support>(
+    fn evaluate<const N: usize, SA: Support, SB: Support>(
         &mut self,
         g: &mut Gjk,
-        store: &mut Store,
+        store: &mut Store<N>,
         shape: &Minkowski<SA, SB>,
         guess: Vec3,
     ) -> EpaStatus {
@@ -952,9 +941,9 @@ impl Epa {
                 self.c = outer.c;
                 let w = |i: usize| sub(store.sv[outer.c[i]].w, projection);
                 // ORDER (asm 0xD51CE..0xD53A7): each length2 is (z*z + y*y) + x*x.
-                let p0 = len2_zyx(cross(w(1), w(2))).sqrt();
-                let p1 = len2_zyx(cross(w(2), w(0))).sqrt();
-                let p2 = len2_zyx(cross(w(0), w(1))).sqrt();
+                let p0 = sqrt(len2_zyx(cross(w(1), w(2))));
+                let p1 = sqrt(len2_zyx(cross(w(2), w(0))));
+                let p2 = sqrt(len2_zyx(cross(w(0), w(1))));
                 // ORDER (asm 0xD53CC..0xD53D7): 1 / ((p2 + p1) + p0), each weight times it.
                 let r = ONE / ((p2 + p1) + p0);
                 self.p = [r * p0, r * p1, r * p2];
@@ -964,7 +953,7 @@ impl Epa {
         // 0xD5408: the fallback.
         self.status = EpaStatus::FallBack;
         let n = neg(guess);
-        let nl = len2_xyz(n).sqrt();
+        let nl = sqrt(len2_xyz(n));
         self.normal = if nl > 0.0 {
             let r = ONE / nl;
             [n[0] * r, n[1] * r, n[2] * r]
@@ -1032,12 +1021,11 @@ pub fn calc_pen_depth<SA: Support, SB: Support>(
 ) -> PenDepth {
     // 0xB7EF4..0xB7F36: guess = A's origin - B's.
     let guess = sub(wtrs0.origin, wtrs1.origin);
-    let (a2, b2) = (Convex { shape: a.shape, margin: a.margin }, Convex { shape: b.shape, margin: b.margin });
     let pen = penetration(a, wtrs0, b, wtrs1, guess);
     if pen.status == ResultStatus::Penetrating {
         return PenDepth { valid: true, written: Some((pen.normal, pen.witnesses[0], pen.witnesses[1])), results: pen };
     }
-    let dist = distance(a2, wtrs0, b2, wtrs1, guess, pen);
+    let dist = distance(a, wtrs0, b, wtrs1, guess, pen);
     let written = (dist.status == ResultStatus::Separated && dist.distance_gjk == Some(GjkStatus::Valid))
         .then_some((dist.normal, dist.witnesses[0], dist.witnesses[1]));
     PenDepth { valid: false, written, results: dist }
@@ -1051,7 +1039,7 @@ fn penetration<SA: Support, SB: Support>(
     guess: Vec3,
 ) -> Results {
     let shape = Minkowski::new(a, wtrs0, b, wtrs1, Ls::WithMargin);
-    let mut store = Store { sv: vec![Sv::default(); 4 + EPA_MAX_VERTICES] };
+    let mut store = Store { sv: [Sv::default(); 4 + EPA_MAX_VERTICES] };
     let mut results = Results {
         status: ResultStatus::Separated,
         witnesses: [[0.0; 3]; 2],
@@ -1108,7 +1096,7 @@ fn distance<SA: Support, SB: Support>(
     before: Results,
 ) -> Results {
     let shape = Minkowski::new(a, wtrs0, b, wtrs1, Ls::WithoutMargin);
-    let mut store = Store { sv: vec![Sv::default(); 4] };
+    let mut store = Store { sv: [Sv::default(); 4] };
     let mut results = before;
     let g = Gjk::evaluate(&mut store, &shape, guess);
     results.distance_gjk = Some(g.status);
@@ -1144,7 +1132,7 @@ fn distance<SA: Support, SB: Support>(
     results.witnesses[0] = transform_point(wtrs0, w0, [[2, 1, 0], [2, 1, 0], [2, 1, 0]]);
     results.witnesses[1] = transform_point(wtrs0, w1, [[0, 2, 1], [2, 1, 0], [2, 1, 0]]);
     let n = sub(w0, w1);
-    let dist = len2_xyz(n).sqrt();
+    let dist = sqrt(len2_xyz(n));
     results.distance = dist;
     // 0xD67AA..0xD67EF: n * (1 / (dist over 1e-4 ? dist : 1)).
     let r = ONE / if dist > EPS_1E4 { dist } else { ONE };
@@ -1219,9 +1207,9 @@ pub fn detector_tail<SA: Support, SB: Support>(
             len2 = len2_xyz(axis);
         }
         if len2 > SIMD_EPSILON_SQUARED {
-            let r = ONE / len2.sqrt();
+            let r = ONE / sqrt(len2);
             // ORDER (asm 0xD775B..0xD7794): (z*z + y*y) + x*x of A - B.
-            let d2 = -len2_zyx(sub(wa, wb)).sqrt();
+            let d2 = -sqrt(len2_zyx(sub(wa, wb)));
             let n = [n[0] * r, n[1] * r, n[2] * r];
             // 0xD77C3..0xD77E1: taken when GJK had no answer, or its distance is over this one.
             if !valid || distance > d2 {
@@ -1239,13 +1227,13 @@ pub fn detector_tail<SA: Support, SB: Support>(
     } else if len2_xyz(axis) > 0.0 {
         let (_, wa, wb) = pen.written.expect("a written axis");
         // 0xD7939..0xD7985: |A - B| ((z*z + y*y) + x*x) less the margins (x87).
-        let d2 = len2_zyx(sub(wa, wb)).sqrt() - margin_sum;
+        let d2 = sqrt(len2_zyx(sub(wa, wb))) - margin_sum;
         if !valid || distance > d2 {
             distance = d2;
             // 0xD79E5..0xD7A1B: B + axis * marginB, (marginB*axis + B).
             point_b = [margin_b * axis[0] + wb[0], axis[1] * margin_b + wb[1], axis[2] * margin_b + wb[2]];
             // ORDER (asm 0xD7A27..0xD7A59): (x*x + z*z) + y*y.
-            let r = ONE / ((axis[0] * axis[0] + axis[2] * axis[2]) + axis[1] * axis[1]).sqrt();
+            let r = ONE / sqrt((axis[0] * axis[0] + axis[2] * axis[2]) + axis[1] * axis[1]);
             normal_b = [axis[0] * r, axis[1] * r, axis[2] * r];
             valid = true;
             method = Some(PenMethod::DistanceTaken);
