@@ -25,8 +25,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::bvh::Face;
+use crate::bvh::{Face, Sides};
 use crate::math::Vec3;
+use crate::reuse::parallel;
 use crate::scene::Placed;
 use crate::volume::Box3;
 
@@ -41,6 +42,10 @@ pub const COARSE: u8 = 2;
 /// A less detailed mesh within this many spacings of the detailed one's height over a point is the same surface
 /// there.
 pub const SAME: f32 = 2.0;
+
+/// The lattices of leaves are this many levels coarser than a wall's at their distance. They are most of a map's
+/// surface by far, and a leaf's shade changes little across it.
+pub const THIN: u8 = 2;
 
 /// The map's lattices.
 #[derive(Clone, Copy, Debug)]
@@ -115,10 +120,20 @@ pub struct Chart {
     pub axis: u8,
     /// Whether its triangles' normals point down the axis.
     pub down: bool,
+    /// The sides its triangles are drawn from: each has texels, the back's right below the front's in the pages.
+    pub sides: Sides,
     /// The surface's triangles in it.
     pub triangles: Vec<u32>,
     /// By `at`, v then u.
     pub tiles: Vec<Tile>,
+}
+
+impl Chart {
+    /// What a rectangle of its tiles takes in the pages: its texels for each side, one below the other.
+    pub fn held(&self, rect: &Rect) -> [u32; 2] {
+        let [width, height] = rect.size.map(u32::from);
+        [width, self.sides.count() as u32 * height]
+    }
 }
 
 /// A triangle seen along its axis, in metres.
@@ -261,6 +276,8 @@ type Points = HashMap<[u8; 2], Option<(f32, u32)>>;
 
 #[derive(Default)]
 struct Growing {
+    /// Levels added to its tiles'.
+    coarser: u8,
     /// By tile: its level, its fine points, its coarse ones and the triangles that reach it.
     tiles: BTreeMap<[i32; 2], (u8, Points, Points, Vec<u32>)>,
     triangles: Vec<u32>,
@@ -344,10 +361,11 @@ impl Growing {
         if !fits {
             return false;
         }
+        let coarser = self.coarser;
         Self::tiles_of(flat, tile, |at| {
             let (level, fine, coarse, triangles) = self.tiles.entry(at).or_insert_with(|| {
                 (
-                    lattice.level(Self::distance(flat, at, lattice)),
+                    (lattice.level(Self::distance(flat, at, lattice)) + coarser).min(LEVELS - 1),
                     Points::new(),
                     Points::new(),
                     Vec::new(),
@@ -407,7 +425,7 @@ impl Growing {
         }
     }
 
-    fn finish(self, surface: u32, class: u8) -> Chart {
+    fn finish(self, surface: u32, class: u8, sides: Sides) -> Chart {
         let mut tiles: Vec<Tile> = self
             .tiles
             .into_iter()
@@ -426,6 +444,7 @@ impl Growing {
             surface,
             axis: class / 2,
             down: class % 2 == 1,
+            sides,
             triangles: self.triangles,
             tiles,
         }
@@ -434,7 +453,7 @@ impl Growing {
 
 /// The charts of one placed surface, whose triangles are `faces` in the mesh's order. A triangle with no area has
 /// none: no pixel shows it.
-pub fn of_surface(surface: u32, faces: &[Face], lattice: &Lattice) -> Vec<Chart> {
+pub fn of_surface(surface: u32, faces: &[Face], lattice: &Lattice, coarser: u8) -> Vec<Chart> {
     let flats: Vec<Option<Flat>> = faces.iter().map(Flat::new).collect();
     // The triangles at each edge, by the corners' exact places.
     let key = |corner: Vec3| corner.array().map(f32::to_bits);
@@ -455,7 +474,10 @@ pub fn of_surface(surface: u32, faces: &[Face], lattice: &Lattice) -> Vec<Chart>
         if charted[seed] {
             continue;
         }
-        let mut growing = Growing::default();
+        let mut growing = Growing {
+            coarser,
+            ..Growing::default()
+        };
         growing.add(seed as u32, flat, lattice);
         charted[seed] = true;
         let mut queue = vec![seed as u32];
@@ -476,7 +498,8 @@ pub fn of_surface(surface: u32, faces: &[Face], lattice: &Lattice) -> Vec<Chart>
                 }
             }
         }
-        charts.push(growing.finish(surface, flat.class));
+        // A surface has one material: its triangles are all drawn from the same sides.
+        charts.push(growing.finish(surface, flat.class, faces[seed].sides));
     }
     charts
 }
@@ -489,7 +512,7 @@ pub struct Place {
 }
 
 /// Places the rectangles `sizes` in pages of [`PAGE`], rows of the tallest first; returns each one's place and the
-/// number of pages.
+/// number of pages. One higher than a page (and then a page wide) starts a page and goes on over the next.
 pub fn pack(sizes: &[[u32; 2]]) -> (Vec<Place>, u32) {
     let mut order: Vec<usize> = (0..sizes.len()).collect();
     order.sort_by_key(|&index| {
@@ -513,6 +536,15 @@ pub fn pack(sizes: &[[u32; 2]]) -> (Vec<Place>, u32) {
     for index in order {
         let [width, height] = sizes[index];
         if width == 0 || height == 0 {
+            continue;
+        }
+        if height > PAGE {
+            if top > 0 {
+                page += 1;
+            }
+            places[index] = Place { page, at: [0, 0] };
+            page += (height - 1) / PAGE;
+            top = (height - 1) % PAGE + 1;
             continue;
         }
         let row = match open {
@@ -561,10 +593,22 @@ pub struct Counts {
     /// The fine and the coarse rectangles' texels, used or not.
     pub fine: u64,
     pub coarse: u64,
-    pub fine_pages: u32,
-    pub coarse_pages: u32,
-    /// The entries of the charts' tile tables: each chart's tiles' bounding rectangle.
+    /// The entries of the charts' tile tables: the bounding rectangle of each one's tiles, when it has more than one.
     pub table: u64,
+}
+
+/// The most video memory a project's surface may take. The game is a 32-bit process with other things to hold: a map that
+/// needs more is to be looked at, not shipped.
+pub const MOST_MEMORY: u64 = 256 << 20;
+
+impl Counts {
+    /// The video memory the game makes for it: whole pages (the fine one's BC4; the coarse one's BC5 and BC4) and the
+    /// three tables.
+    pub fn memory(&self, [fine, coarse]: [u32; 2]) -> u64 {
+        let page = u64::from(PAGE) * u64::from(PAGE) / 2;
+        let pages = (u64::from(fine) + 2 * u64::from(coarse)) * page;
+        pages + 16 * (self.charts as u64 + self.table) + 4 * self.triangles as u64
+    }
 }
 
 /// A rectangle's texel at a point of its tile, if the rectangle reaches it.
@@ -604,22 +648,54 @@ pub fn of_scene(
     faces: &[Face],
     lesser: &[Face],
     lattice: &Lattice,
+    threads: usize,
+) -> Vec<Chart> {
+    // A placed model's surfaces are a run of the placed ones, and none of their charts names another model's.
+    let mut models = Vec::new();
+    let mut first = 0;
+    for run in placed.chunk_by(|a, b| a.visual == b.visual) {
+        models.push(first..first + run.len());
+        first += run.len();
+    }
+    let mut charts: Vec<Chart> = Vec::new();
+    for own in parallel(threads, models.len(), |at| {
+        let model = models[at].clone();
+        of_model(&placed[model.clone()], model.start, faces, lesser, lattice)
+    }) {
+        let base = charts.len() as u32;
+        charts.extend(own.into_iter().map(|mut chart| {
+            for tile in &mut chart.tiles {
+                if let Some([other, _]) = &mut tile.from {
+                    *other += base;
+                }
+            }
+            chart
+        }));
+    }
+    charts
+}
+
+/// The charts of one placed model, whose surfaces are `placed`, the first of them the scene's `first`; the charts
+/// their tiles read are counted from its own first.
+fn of_model(
+    placed: &[Placed],
+    first_surface: usize,
+    faces: &[Face],
+    lesser: &[Face],
+    lattice: &Lattice,
 ) -> Vec<Chart> {
     let mut charts: Vec<Chart> = Vec::new();
-    // The detailed level's tiles of the placed model at hand: (axis, down, at) to (chart, tile).
+    // The detailed level's tiles: (axis, down, at) to (chart, tile).
     let mut detailed: HashMap<(u8, bool, [i32; 2]), Vec<[u32; 2]>> = HashMap::new();
-    let mut visual = None;
-    let of = |surface: &Placed| {
-        &(if surface.lod == 0 { faces } else { lesser })
-            [surface.first..surface.first + surface.count]
-    };
+    let of = |surface: &Placed| surface.of(faces, lesser);
     for (index, surface) in placed.iter().enumerate() {
-        if visual != Some(surface.visual) {
-            visual = Some(surface.visual);
-            detailed.clear();
-        }
         let first = charts.len();
-        charts.extend(of_surface(index as u32, of(surface), lattice));
+        charts.extend(of_surface(
+            (first_surface + index) as u32,
+            of(surface),
+            lattice,
+            if surface.thin { THIN } else { 0 },
+        ));
         if surface.lod == 0 {
             for (chart_index, chart) in charts.iter().enumerate().skip(first) {
                 for (tile_index, tile) in chart.tiles.iter().enumerate() {
@@ -642,10 +718,10 @@ pub fn of_scene(
                 let from = candidates.iter().copied().find(|&[other, other_tile]| {
                     let theirs = &charts[other as usize];
                     let has = &theirs.tiles[other_tile as usize];
-                    if has.level != tile.level {
+                    if has.level != tile.level || theirs.sides.count() < chart.sides.count() {
                         return false;
                     }
-                    let their_faces = of(&placed[theirs.surface as usize]);
+                    let their_faces = of(&placed[theirs.surface as usize - first_surface]);
                     let same = |level: u8, needs: &Rect, has: &Rect| {
                         let spacing = lattice.spacing_of(level);
                         let squares = (lattice.tile() / spacing).round() as i32;
@@ -685,7 +761,6 @@ pub fn count(placed: &[Placed], charts: &[Chart]) -> Counts {
         charts: charts.len(),
         ..Counts::default()
     };
-    let (mut fine, mut coarse) = (Vec::new(), Vec::new());
     for chart in charts {
         let bound = |axis: usize| {
             let (min, max) = chart
@@ -700,7 +775,9 @@ pub fn count(placed: &[Placed], charts: &[Chart]) -> Counts {
                 (max - min + 1) as u64
             }
         };
-        counts.table += bound(0) * bound(1);
+        if chart.tiles.len() > 1 {
+            counts.table += bound(0) * bound(1);
+        }
         for tile in &chart.tiles {
             counts.tiles += 1;
             if tile.from.is_some() {
@@ -708,40 +785,40 @@ pub fn count(placed: &[Placed], charts: &[Chart]) -> Counts {
                 counts.shared.1 += tile.fine.texels.len() as u64;
                 continue;
             }
+            let sides = chart.sides.count();
             counts.by_level[usize::from(tile.level)].0 += 1;
-            counts.by_level[usize::from(tile.level)].1 += tile.fine.texels.len() as u64;
-            counts.fine += tile.fine.texels.len() as u64;
-            counts.coarse += tile.coarse.texels.len() as u64;
+            counts.by_level[usize::from(tile.level)].1 += (sides * tile.fine.texels.len()) as u64;
+            counts.fine += (sides * tile.fine.texels.len()) as u64;
+            counts.coarse += (sides * tile.coarse.texels.len()) as u64;
             counts.covered += tile
                 .fine
                 .texels
                 .iter()
                 .filter(|texel| matches!(texel, Texel::Covered(_)))
-                .count() as u64;
+                .count() as u64
+                * sides as u64;
             counts.border += tile
                 .fine
                 .texels
                 .iter()
                 .filter(|&&texel| texel == Texel::Border)
-                .count() as u64;
-            fine.push(tile.fine.size.map(u32::from));
-            coarse.push(tile.coarse.size.map(u32::from));
+                .count() as u64
+                * sides as u64;
         }
     }
-    counts.fine_pages = pack(&fine).1;
-    counts.coarse_pages = pack(&coarse).1;
     counts
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::Skin;
+    use crate::bvh::{Sides, Skin};
 
     fn face(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Face {
         Face {
             corners: [a, b, c].map(Vec3::from_array),
             skin: Skin::Solid,
+            sides: Sides::Front,
         }
     }
 
@@ -776,7 +853,7 @@ mod tests {
 
     #[test]
     fn a_floor_and_a_wall_are_two_charts_on_the_maps_lattice() {
-        let charts = of_surface(7, &floor_and_wall(), &lattice());
+        let charts = of_surface(7, &floor_and_wall(), &lattice(), 0);
         assert_eq!(charts.len(), 2);
         let floor = &charts[0];
         // Seen along y: u is z (0..0.5: its points 0 and 1 of the map), v is x (0..1: points 0..3), and a ring of
@@ -823,14 +900,14 @@ mod tests {
             face([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0]),
             face([0.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.5, 1.0]),
         ];
-        assert_eq!(of_surface(0, &faces, &lattice()).len(), 2);
+        assert_eq!(of_surface(0, &faces, &lattice(), 0).len(), 2);
     }
 
     #[test]
     fn a_ground_that_runs_far_gets_coarser_tiles() {
         // One triangle from where players are to 400 m out.
         let faces = vec![face([0.0, 0.0, 0.0], [0.0, 0.0, 30.0], [400.0, 0.0, 0.0])];
-        let charts = of_surface(0, &faces, &lattice());
+        let charts = of_surface(0, &faces, &lattice(), 0);
         assert_eq!(charts.len(), 1);
         let level = |x: i32| {
             charts[0]
@@ -870,6 +947,8 @@ mod tests {
             place: 0,
             first,
             count,
+            thin: false,
+            occludes: true,
         };
         let faces = floor_and_wall();
         // The floor as one triangle fewer (it lies on the detailed floor), and a floor 1 m lower (it does not).
@@ -882,6 +961,7 @@ mod tests {
             &faces,
             &lesser,
             &lattice(),
+            2,
         );
         assert_eq!(charts.len(), 4);
         let from = |chart: usize| {

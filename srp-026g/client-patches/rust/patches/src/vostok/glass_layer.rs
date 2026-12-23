@@ -873,14 +873,16 @@ impl Pass {
 
     /// The see-through texels into the G-buffer, over the first layer's:
     /// of each pixel's fragments in front of the opaque depth and in the
-    /// nearest's plane, the last drawn (`Replaced::Depth`).
-    pub fn sheets(&self, ctx: &Context<'_>) {
+    /// nearest's plane, the last drawn (`Replaced::Depth`). `bound`: the
+    /// targets are set, the draw is next.
+    pub fn sheets(&self, ctx: &Context<'_>, bound: impl FnOnce()) {
         let frame = &self.frame;
         // Patch 427's order: albedo first.
         frame.bind([frame.target(ALBEDO), frame.target(NORMAL), frame.target(PARAMETERS), None]);
         self.confine();
         let nearest = self.kept.shared.depth.shader_view();
         frame.slots([self.kept.depth.view.ptr(), nearest as usize as *mut c_void, null_mut(), self.kept.step.view.ptr()]);
+        bound();
         self.draw(ctx);
         frame.slots([null_mut(), null_mut(), null_mut(), self.kept.step.view.ptr()]);
         frame.copy_part(self.kept.sheet.twin.texture.0, frame.texture(ALBEDO).expect("glass_layer: the albedo"), self.region.rect);

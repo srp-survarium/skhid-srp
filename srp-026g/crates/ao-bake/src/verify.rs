@@ -39,7 +39,7 @@ impl std::error::Error for Error {}
 struct Pages(HashMap<(u32, u32, u32), [u8; 8]>);
 
 impl Pages {
-    /// Puts a packed image of `size` texels at `place`, as the game's UpdateSubresource does.
+    /// Puts a packed image of `size` texels at `place`, a page's part after another, as the game does.
     fn put(
         &mut self,
         place: surface::Place,
@@ -49,14 +49,18 @@ impl Pages {
         lane: usize,
     ) {
         let across = usize::from(size[0] / 4);
-        for (at, bytes) in packed.chunks_exact(block).enumerate() {
-            let key = (
-                place.page,
-                place.at[0] / 4 + (at % across) as u32,
-                place.at[1] / 4 + (at / across) as u32,
-            );
-            self.0
-                .insert(key, bytes[8 * lane..8 * lane + 8].try_into().unwrap());
+        for (place, rows, before) in surface::strips(place, size, 32).expect("inside the pages") {
+            let part = &packed[before as usize / 4 * across * block..];
+            let part = &part[..rows as usize / 4 * across * block];
+            for (at, bytes) in part.chunks_exact(block).enumerate() {
+                let key = (
+                    place.page,
+                    place.at[0] / 4 + (at % across) as u32,
+                    place.at[1] / 4 + (at / across) as u32,
+                );
+                self.0
+                    .insert(key, bytes[8 * lane..8 * lane + 8].try_into().unwrap());
+            }
         }
     }
 
@@ -199,6 +203,7 @@ impl Model {
 
     /// `baked_ao_resolve.ps`'s `texel`: where a rectangle is read for the place `within` its tile.
     fn texel(
+        back: bool,
         within: [f32; 2],
         place: u32,
         points: u32,
@@ -216,15 +221,18 @@ impl Model {
             if local >= count {
                 local -= squares;
             }
-            place.at[axis] as f32 + local.clamp(0.0, count - 1.0) + 0.5
+            let lower = if back && axis == 1 { count } else { 0.0 };
+            place.at[axis] as f32 + lower + local.clamp(0.0, count - 1.0) + 0.5
         });
         (place.page, at)
     }
 
     /// What the program reads for a pixel that shows a triangle of `record` at `world`; `None` for no record, or a
-    /// tile its chart does not reach.
-    pub fn read(&self, record: u32, world: Vec3) -> Option<Read> {
-        let chart = *self.charts.get(record.checked_sub(1)? as usize)?;
+    /// tile its chart does not reach. `back`: it shows the side the triangle's normal does not face.
+    pub fn read(&self, record: u32, back: bool, world: Vec3) -> Option<Read> {
+        let chart = *self
+            .charts
+            .get((record & !surface::BOTH).checked_sub(1)? as usize)?;
         let axis = (chart[0] & 3) as usize;
         let w = world.array();
         let uv = [w[(axis + 1) % 3], w[(axis + 2) % 3]];
@@ -256,6 +264,7 @@ impl Model {
         let within = [uv[0] - tile[0] * side, uv[1] - tile[1] * side];
         let spacing = self.spacing * f32::from(1u16 << record.level);
         let (page, at) = Self::texel(
+            back,
             within,
             places[0],
             places[1],
@@ -264,6 +273,7 @@ impl Model {
         );
         let received = self.fine.sample(page, at);
         let (page, at) = Self::texel(
+            back,
             within,
             places[2],
             places[3],
@@ -285,8 +295,9 @@ impl Model {
 mod tests {
     use super::*;
     use crate::blocks::{self, Store};
-    use crate::bvh::{Bvh, Face, Skin};
+    use crate::bvh::{Bvh, Face, Sides, Skin};
     use crate::charts::{self, Lattice};
+    use crate::eyes::{Eyes, Views};
     use crate::scene::Placed;
     use crate::texels::{self, Settings};
     use crate::volume::Box3;
@@ -296,59 +307,51 @@ mod tests {
             Face {
                 corners: [a, b, c],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
             Face {
                 corners: [a, c, d],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
         ]
     }
 
-    /// A floor of 40 m by 8 m (more than a tile long: its chart has a table) and a wall on its long edge, baked,
-    /// written as a project's files and read back as the game and its program do.
-    #[test]
-    fn a_pixel_reads_what_the_bake_put_at_its_place() {
+    /// Render visual 3 of `faces`, `counts` of them a surface, baked alone, written as a project's files and read back as
+    /// the game and its program do.
+    fn model_of(name: &str, faces: &[Face], counts: &[usize], occludes: bool) -> Model {
         let v = Vec3::new;
-        let mut faces = Vec::new();
-        faces.extend(quad(
-            v(0.0, 0.0, -4.0),
-            v(0.0, 0.0, 4.0),
-            v(40.0, 0.0, 4.0),
-            v(40.0, 0.0, -4.0),
-        ));
-        // (40, 0, 0) × (40, 6, 0) = (0, 0, 240): the wall faces the floor.
-        faces.extend(quad(
-            v(0.0, 0.0, -4.0),
-            v(40.0, 0.0, -4.0),
-            v(40.0, 6.0, -4.0),
-            v(0.0, 6.0, -4.0),
-        ));
         let normals: Vec<[Vec3; 3]> = faces
             .iter()
             .map(|face| {
                 [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]
             })
             .collect();
-        let placed = vec![
-            Placed {
-                visual: 3,
-                model: String::new(),
-                surface: String::new(),
-                lod: 0,
-                place: 0,
-                first: 0,
-                count: 2,
-            },
-            Placed {
-                visual: 3,
-                model: String::new(),
-                surface: String::new(),
-                lod: 0,
-                place: 1,
-                first: 2,
-                count: 2,
-            },
-        ];
+        let mut first = 0;
+        let placed: Vec<Placed> = (0..)
+            .zip(counts)
+            .map(|(place, &count)| {
+                first += count;
+                Placed {
+                    visual: 3,
+                    model: String::new(),
+                    surface: String::new(),
+                    lod: 0,
+                    place,
+                    first: first - count,
+                    count,
+                    thin: false,
+                    occludes,
+                }
+            })
+            .collect();
+        let (detailed, lesser): (&[Face], &[Face]) =
+            if occludes { (faces, &[]) } else { (&[], faces) };
+        let (normals, lesser_normals): (&[[Vec3; 3]], &[[Vec3; 3]]) = if occludes {
+            (&normals, &[])
+        } else {
+            (&[], &normals)
+        };
         // 12.5 cm points, 16 m tiles.
         let lattice = Lattice {
             spacing: 0.125,
@@ -358,26 +361,40 @@ mod tests {
             },
             step: 8.0,
         };
-        let charts = charts::of_scene(&placed, &faces, &[], &lattice);
-        let bvh = Bvh::build(&faces, Vec::new());
+        let charts = charts::of_scene(&placed, detailed, lesser, &lattice, 2);
+        let bvh = Bvh::build(detailed, Vec::new());
         let settings = Settings {
             full: 1.0,
             reach: 2.0,
             rays: 128,
             sky_reach: 100.0,
             threads: 2,
+            every: 1,
         };
         let meshes = texels::Meshes {
-            faces: &faces,
-            normals: &normals,
-            lesser: &[],
-            lesser_normals: &[],
+            faces: detailed,
+            normals,
+            lesser,
+            lesser_normals,
         };
-        let (values, _) = texels::bake(&charts, &placed, &lattice, meshes, &bvh, &settings, &[]);
-        let out = std::env::temp_dir().join(format!("ao-bake-verify-{}", std::process::id()));
+        let nowhere = Eyes::nowhere();
+        let views = Views::new(detailed, &bvh, &nowhere, 1);
+        let (values, _, _) = texels::bake(
+            &charts,
+            &placed,
+            &lattice,
+            meshes,
+            &views,
+            &settings,
+            Vec::new(),
+            &texels::Changes::none(),
+            |_| (),
+        );
+        let out =
+            std::env::temp_dir().join(format!("ao-bake-verify-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
         let mut store = Store::open(&out.join("baked_ao/store")).unwrap();
-        let block = blocks::of_visual(3, &placed, 0..2, &charts, 0, &values)
+        let block = blocks::of_visual(3, &placed, 0..placed.len(), &charts, 0, &values)
             .unwrap()
             .unwrap();
         store.put(&block).unwrap();
@@ -415,11 +432,33 @@ mod tests {
         let mut file = header.bytes().to_vec();
         file.extend_from_slice(&surface::BundleEntry { id: bundle, len }.bytes());
         file.extend_from_slice(&entry.bytes());
-        file.extend(surface::occluder_bits(&[true, false, true, true]));
+        file.extend(surface::occluder_bits(&[true, false, true, occludes]));
         std::fs::create_dir_all(out.join("baked_ao/test")).unwrap();
         std::fs::write(out.join("baked_ao/test/day.aosurf"), &file).unwrap();
         let model = Model::load(&out, "test/day").unwrap();
         std::fs::remove_dir_all(&out).unwrap();
+        model
+    }
+
+    /// A floor of 40 m by 8 m (more than a tile long: its chart has a table) and a wall on its long edge, read back.
+    #[test]
+    fn a_pixel_reads_what_the_bake_put_at_its_place() {
+        let v = Vec3::new;
+        let mut faces = Vec::new();
+        faces.extend(quad(
+            v(0.0, 0.0, -4.0),
+            v(0.0, 0.0, 4.0),
+            v(40.0, 0.0, 4.0),
+            v(40.0, 0.0, -4.0),
+        ));
+        // (40, 0, 0) × (40, 6, 0) = (0, 0, 240): the wall faces the floor.
+        faces.extend(quad(
+            v(0.0, 0.0, -4.0),
+            v(40.0, 0.0, -4.0),
+            v(40.0, 6.0, -4.0),
+            v(0.0, 6.0, -4.0),
+        ));
+        let model = model_of("floor", &faces, &[2, 2], true);
 
         // The floor's two triangles are one chart, the wall's another; a surface the bake has no
         // texels of reads BAKED, one that is no occluder 0.
@@ -438,7 +477,7 @@ mod tests {
         );
         // On the floor, across from the wall at z = -4: dark at its foot, lit 3 m out, the same in every tile
         // along the wall (x 5, 20 and 37 are in three tiles of 16 m), and smooth across a tile's line (x = 16).
-        let at = |x: f32, z: f32| model.read(floor, v(x, 0.0, z)).unwrap();
+        let at = |x: f32, z: f32| model.read(floor, false, v(x, 0.0, z)).unwrap();
         for x in [5.0, 15.99, 16.01, 20.0, 37.0] {
             let (foot, out) = (at(x, -3.9), at(x, -1.0));
             assert!(
@@ -466,12 +505,45 @@ mod tests {
         // The wall's chart is seen along z; half-way up it reads its own values, darker at its foot.
         let wall = model.record(3, 0, 1, 0);
         let (low, high) = (
-            model.read(wall, v(9.0, 0.1, -4.0)).unwrap(),
-            model.read(wall, v(9.0, 3.0, -4.0)).unwrap(),
+            model.read(wall, false, v(9.0, 0.1, -4.0)).unwrap(),
+            model.read(wall, false, v(9.0, 3.0, -4.0)).unwrap(),
         );
         assert!(
             low.axis == 2 && low.received < 0.62 && high.received > 0.97,
             "{low:?} {high:?}"
         );
+    }
+
+    /// A sheet 1.1 m over a floor, drawn from both sides: over it nothing, under it the floor. Read from above it is
+    /// lit, from below it has the floor's shade, both by one record; as a fixture's it takes its own model's shade too.
+    #[test]
+    fn a_pixel_of_a_two_sided_sheet_reads_its_own_side() {
+        let v = Vec3::new;
+        let level = |y: f32| {
+            quad(
+                v(-3.0, y, -3.0),
+                v(-3.0, y, 3.0),
+                v(3.0, y, 3.0),
+                v(3.0, y, -3.0),
+            )
+        };
+        let sheet = level(1.1).map(|face| Face {
+            sides: Sides::Both,
+            ..face
+        });
+        let faces: Vec<Face> = sheet.into_iter().chain(level(0.0)).collect();
+        for occludes in [true, false] {
+            let model = model_of(&format!("sheet-{occludes}"), &faces, &[2, 2], occludes);
+            let record = model.record(3, 0, 0, 0);
+            let at = |back: bool| model.read(record, back, v(0.4, 1.1, -0.7)).unwrap();
+            let (over, under) = (at(false), at(true));
+            assert_ne!(record & surface::BOTH, 0);
+            assert!(over.received > 0.99, "{occludes}: {over:?}");
+            assert!(
+                (0.3..0.8).contains(&under.received),
+                "{occludes}: {under:?}"
+            );
+            assert_eq!(over.axis, under.axis);
+        }
     }
 }

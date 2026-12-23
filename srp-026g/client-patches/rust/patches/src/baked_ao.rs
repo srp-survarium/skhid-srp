@@ -8,20 +8,26 @@
 //! map from the screen (patch 240's baked frame, ao_contact.rs: it asks [`frame`] at the stage's start, calls [`shade`] when
 //! the draw's program is bound and [`drawn`] after the stage's draws): what a surface gets is the same from every
 //! view (the owner, 2026-12-22: "I would expect on to be only"), and every reader of the two targets reads it.
-//! With the Ambient occlusion setting Off the stage draws nothing, as on any map.
+//! With the Ambient occlusion setting Off the stage draws nothing, as on any map, and nothing of the bake is asked for or
+//! kept ([`follow`]): switched on again, the map's files are asked as at its start.
 //!
 //! Nothing stands in for the bake ([`occlusion`]). While a baked map's files load, or when one of them is missing or
 //! refused, its occlusion is absent: full light, never the screen's. A surface whose own part is wrong is absent alone
 //! ([`ABSENT`](ao_grid::surface::ABSENT)), and so is the movers' shade. Each such [`Fault`] is one red console line a
 //! map load, naming the map. A map that was never baked is one too, and draws the game's own occlusion.
 //!
-//! The grids are what a thing without texels of its own reads at its place (a player, a prop that moves, a
-//! masked card). A static surface has texels: `ao-bake` also writes the project's index
+//! The grids are what a thing without texels of its own reads at its place (a player, a prop that moves, grass,
+//! particles). Every surface that stands still has texels, a leaf's card, a fence and a breakable fixture too, and one
+//! drawn from both sides has them for each: `ao-bake` also writes the project's index
 //! (`baked_ao/<project>.aosurf`) and the bundles of its placed models' blocks (`baked_ao/store/`,
 //! `ao_grid::surface`). The index is asked with the grids; the render thread makes the pages and tables, and the
 //! bundles come one at a time (asked at the game's tick, fed at `gbuffer.targets_set`). While the map is drawn
 //! the G-buffer pass writes each pixel's triangle record into a fourth target (`gbuffer.targets_set`,
 //! `gbuffer.draw` with `baked_draw_026g.asm`, `gbuffer.models_drawn`), and the stage's draw reads the texel by it.
+//!
+//! The game lights a two-sided surface by the light on the side seen and, through it, by the other side's. Each part gets
+//! its own side's occlusion: the occlusion target holds the more open side's, a target of the patch's how much less each
+//! of the two gets, which the ambient light's programs read (the pack two-sides).
 //!
 //! What is not in the bake (players, corpses, items, props, breakable lamps) casts by its own shape and pose
 //! (`vostok::movers`): capsules on a person's bones, boxes fitted to any other model's mesh
@@ -32,19 +38,18 @@
 //! A map has its baked occlusion whole or not at all: with no grid file, no index or no shapes' file, a file this build does not
 //! read, a model that is not the baked one, or the switch off, the stage runs as on any map.
 //!
-//! The Graphics page's Baked occlusion (patch 83's `srp_baked_ao`, on until switched off; the console sets it
-//! too) chooses between the map's baked occlusion and the screen-space one, from the next frame. The console's
-//! `srp_baked_ao_status` says what the loaded map has.
+//! The console's `srp_baked_ao on|off` (on at every start, not saved) chooses between the map's baked occlusion and the
+//! screen-space one, from the next frame: both stay loaded, to be compared. `srp_baked_ao_status` says what the loaded map has.
 
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
 use crate::vostok::baked_ao::{self as stage, Fill, Filled, GridFile, Refused, Textures};
-use crate::vostok::baked_surface::{self as surface, BundleFile, Drawn, Fed, IdTarget, IndexFile, Loading, ProjectVisuals, Surface};
+use crate::vostok::baked_surface::{self as surface, BundleFile, Drawn, Fed, IndexFile, Loading, ProjectVisuals, Surface, Targets};
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Line};
 use crate::vostok::log::{self, Piece};
-use crate::vostok::movers::{self, Movers, ShapesFile};
+use crate::vostok::movers::{self, Missing, Movers, ShapesFile};
 use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::{self, RenderSceneId, StageSite};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
@@ -301,6 +306,8 @@ impl Faults {
 enum Grid {
     /// No match's project is in.
     NoMap,
+    /// The Ambient occlusion setting is Off, or its files are yet to be asked at the game's next tick.
+    Unasked(Map),
     /// Its file was asked of the resources.
     Asked(Map, Serial),
     /// The game data has no grid for it.
@@ -317,17 +324,52 @@ impl Grid {
     fn map(&self) -> Option<Map> {
         match self {
             Grid::NoMap => None,
-            Grid::Asked(map, _) | Grid::NoFile(map) | Grid::Faulty(map) | Grid::Arrived(map, _) | Grid::Filling(map, _) | Grid::Ready(map, _) => Some(*map),
+            Grid::Unasked(map) | Grid::Asked(map, _) | Grid::NoFile(map) | Grid::Faulty(map) | Grid::Arrived(map, _) | Grid::Filling(map, _) | Grid::Ready(map, _) => Some(*map),
         }
     }
 }
 
-/// The G-buffer's fourth target.
+/// The patch's targets for one size of the G-buffer.
 enum Record {
     None,
-    Made(IdTarget),
-    /// The device refused one of this size.
+    Made(Targets),
+    /// The device refused ones of this size.
     Refused([u32; 2]),
+}
+
+impl Record {
+    /// The targets of `size`, made when they are not.
+    fn of(&mut self, ctx: &Context<'_>, size: [u32; 2]) -> Option<&Targets> {
+        let known = match self {
+            Record::Made(targets) => targets.size() == size,
+            Record::Refused(refused) => *refused == size,
+            Record::None => false,
+        };
+        if !known {
+            // The old ones go first.
+            *self = Record::None;
+            *self = Targets::make(ctx, size).map_or(Record::Refused(size), Record::Made);
+        }
+        self.made()
+    }
+
+    fn made(&self) -> Option<&Targets> {
+        match self {
+            Record::Made(targets) => Some(targets),
+            Record::None | Record::Refused(_) => None,
+        }
+    }
+}
+
+/// Where the target of the two sides' shares is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sides {
+    /// Nowhere: every surface has the occlusion target's value on both.
+    Even,
+    /// The resolve's draw at hand writes it.
+    Written,
+    /// The ambient light's programs read it.
+    Read,
 }
 
 /// What the occlusion stage draws of a scene.
@@ -362,11 +404,14 @@ struct State {
     shapes: Shapes,
     /// A surface whose map is gone: the render thread lets it go (its views may be bound until then).
     leaving: Option<Surface>,
-    /// The G-buffer's fourth target, made when a map's surface is first drawn, made again at another size.
-    id: Record,
+    /// The targets of the frame, made when a map's surface is first drawn, made again at another size.
+    targets: Record,
+    /// Those of the glass layer's run where it is drawn at another size than the frame.
+    pane_targets: Record,
+    sides: Sides,
     /// Whether this frame's G-buffer wrote the triangles' records: the map's surface is drawn.
     recorded: bool,
-    /// How many `render_models` are still to draw with the fourth target bound in this frame's G-buffer stage.
+    /// Which `render_models` are still to draw with the fourth target bound in this frame's G-buffer stage.
     recording: Recording,
 }
 
@@ -378,14 +423,25 @@ static STATE: Lock<State> = Lock::new(State {
     texels: Texels::None,
     shapes: Shapes::NotAsked,
     leaving: None,
-    id: Record::None,
+    targets: Record::None,
+    pane_targets: Record::None,
+    sides: Sides::Even,
     recorded: false,
     recording: Recording::Done,
 });
 
 impl State {
+    /// The targets of the run of the stage being drawn, the glass layer's (`panes`) or the frame's own.
+    fn drawn_targets(&self, panes: bool) -> Option<&Targets> {
+        match &self.pane_targets {
+            Record::Made(targets) if panes => Some(targets),
+            _ => self.targets.made(),
+        }
+    }
+
     fn bake(&self) -> Bake {
         match (&self.grid, &self.texels) {
+            (Grid::Unasked(_), _) => Bake::Coming,
             (Grid::NoFile(_), Texels::NoFile) => Bake::Never,
             (Grid::Faulty(_), _) | (_, Texels::Faulty) => Bake::Faulty,
             // One file of the two; until the other's answer is in, a missing one says nothing.
@@ -500,36 +556,60 @@ fn path<'a>(name: &[u8], ending: &[u8], room: &'a mut [u8; PATH]) -> Option<&'a 
 /// The movers' shapes in the game data.
 const SHAPES: &CStr = c"resources/baked_ao/movers.shapes";
 
-/// project.insert: a match's project asks for its grid. (The lobby's scenes are no map: nothing is asked.)
+/// project.insert: a match's project is in, and its bake is asked for. (The lobby's scenes are no map: nothing is asked.)
 pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(loaded) = loaded_map(thread) else { return Flow::Continue };
     let project = ProjectView::at_insert(ctx).expect("project.insert's project");
     let Some(scene) = project.render_scene() else { return Flow::Continue };
-    let (mut room, mut index_room) = ([0; PATH], [0; PATH]);
-    let name = loaded.name().as_bytes();
-    let (Some(path), Some(index_path)) = (path(name, b".aogrid\0", &mut room), path(name, b".aosurf\0", &mut index_room)) else { return Flow::Continue };
-    let (serial, index_serial, shapes_serial) = STATE.with(thread, |state| {
+    let map = Map { loaded, project: project.id(), scene, visuals: project.baked_visuals() };
+    STATE.with(thread, |state| let_go(state, Grid::Unasked(map)));
+    follow(thread);
+    Flow::Continue
+}
+
+/// Nothing of a map's bake is kept.
+fn let_go(state: &mut State, grid: Grid) {
+    state.grid = grid;
+    state.faults = Faults::NONE;
+    retire(state);
+}
+
+/// The Ambient occlusion setting as it is now: Off, nothing of the map's bake is kept; else its files are asked for.
+fn follow(thread: &Thread) {
+    let wanted = ssao::drawn();
+    let asked = STATE.with(thread, |state| {
+        let map = state.grid.map()?;
+        match (wanted, &state.grid) {
+            (false, Grid::Unasked(_)) => return None,
+            (false, _) => {
+                let_go(state, Grid::Unasked(map));
+                return None;
+            }
+            (true, Grid::Unasked(_)) => {}
+            (true, _) => return None,
+        }
         let serial = state.serial;
         let index_serial = serial.next();
         let shapes_serial = index_serial.next();
         state.serial = shapes_serial.next();
-        state.grid = Grid::Asked(Map { loaded, project: project.id(), scene, visuals: project.baked_visuals() }, serial);
-        state.faults = Faults::NONE;
-        retire(state);
+        state.grid = Grid::Asked(map, serial);
         state.texels = Texels::Asked(index_serial);
-        let ask = matches!(state.shapes, Shapes::NotAsked);
-        if ask {
+        let shapes = matches!(state.shapes, Shapes::NotAsked);
+        if shapes {
             state.shapes = Shapes::Asked(shapes_serial);
         }
-        (serial, index_serial, ask.then_some(shapes_serial))
+        Some((map.loaded, [serial, index_serial], shapes.then_some(shapes_serial)))
     });
+    let Some((loaded, [serial, index_serial], shapes_serial)) = asked else { return };
+    let (mut room, mut index_room) = ([0; PATH], [0; PATH]);
+    let name = loaded.name().as_bytes();
+    let (Some(path), Some(index_path)) = (path(name, b".aogrid\0", &mut room), path(name, b".aosurf\0", &mut index_room)) else { return };
     resources::query_data(thread, path, serial, crate::vostok::baked_ao_on_loaded_entry());
     resources::query_data(thread, index_path, index_serial, crate::vostok::baked_ao_on_loaded_entry());
     if let Some(serial) = shapes_serial {
         resources::query_data(thread, SHAPES, serial, crate::vostok::baked_ao_on_loaded_entry());
     }
-    Flow::Continue
 }
 
 /// The map's texels are let go: a surface that may be drawn goes to the render thread for that.
@@ -544,9 +624,10 @@ fn retire(state: &mut State) {
     }
 }
 
-/// `game.tick`: the bundle a loading surface wants is asked of the resources.
+/// `game.tick`: the setting is followed, and the bundle a loading surface wants is asked of the resources.
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    follow(thread);
     let mut room = [0; PATH];
     let asked = STATE.with(thread, |state| {
         let Texels::Loading(loading, bundle @ Bundle::Wanted) = &mut state.texels else { return None };
@@ -661,8 +742,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
 fn gone(ctx: &Context<'_>, project: Option<ProjectId>) {
     STATE.with(ctx.thread(), |state| {
         if project.is_some() && state.grid.map().map(|map| map.project) == project {
-            state.grid = Grid::NoMap;
-            retire(state);
+            let_go(state, Grid::NoMap);
         }
     });
 }
@@ -673,11 +753,16 @@ fn gone(ctx: &Context<'_>, project: Option<ProjectId>) {
 pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let drawn = render_stage::drawn_scene(ctx, StageSite::GbufferTargets);
     with_state(ctx.thread(), |state| {
+        if state.sides != Sides::Even {
+            surface::sides_unread(ctx);
+            state.sides = Sides::Even;
+        }
         if let Some(surface) = state.leaving.take() {
             surface::not_drawing(ctx);
             drop(surface);
-            // The next map without a bake has no use for it; one with a bake makes it again.
-            state.id = Record::None;
+            // The next map without a bake has no use for them; one with a bake makes them again.
+            state.targets = Record::None;
+            state.pane_targets = Record::None;
         }
         load(ctx, state);
         // The grids and the surface are one bake's: of the same geometry.
@@ -743,16 +828,7 @@ fn record(ctx: &Context<'_>, state: &mut State) -> bool {
         return false;
     }
     let Some(size) = surface::frame_size(ctx) else { return false };
-    let made = match &state.id {
-        Record::Made(id) => id.size() == size,
-        Record::Refused(refused) => *refused == size,
-        Record::None => false,
-    };
-    if !made {
-        state.id = Record::None;
-        state.id = IdTarget::make(ctx, size).map_or(Record::Refused(size), Record::Made);
-    }
-    let Record::Made(id) = &state.id else {
+    let Some(targets) = state.targets.of(ctx, size) else {
         state.faults.add(Fault::Part(Part::RecordTarget, Why::Device));
         return false;
     };
@@ -760,8 +836,36 @@ fn record(ctx: &Context<'_>, state: &mut State) -> bool {
         state.faults.add(Fault::Part(Part::Surface, Why::Memory));
         return false;
     }
-    id.bind(ctx);
+    targets.bind_records(ctx);
     true
+}
+
+/// The glass layer's panes are drawn next into the G-buffer (patch 447, its targets just set): their records go over
+/// those of what is behind them, for the layer's own run of the stage.
+pub(crate) fn record_panes(ctx: &Context<'_>) {
+    with_state(ctx.thread(), |state| {
+        if !state.recorded || !matches!(state.texels, Texels::Ready(..)) {
+            return;
+        }
+        let Some(size) = surface::frame_size(ctx) else { return };
+        let same = state.targets.made().is_some_and(|targets| targets.size() == size);
+        if same {
+            state.pane_targets = Record::None;
+        }
+        let panes = if same { state.targets.made() } else { state.pane_targets.of(ctx, size) };
+        let Some(panes) = panes else {
+            state.recorded = false;
+            state.faults.add(Fault::Part(Part::RecordTarget, Why::Device));
+            return;
+        };
+        if same {
+            panes.add_records(ctx);
+        } else {
+            panes.bind_records(ctx);
+        }
+        surface::recording(ctx);
+        state.recording = Recording::World;
+    });
 }
 
 /// Every bundle is in: the surface, and room for the movers of its map.
@@ -850,7 +954,7 @@ pub fn on_models_drawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
     STATE.with(ctx.thread(), |state| {
         state.recording = match state.recording {
             Recording::FirstPerson => {
-                surface::first_person_drawn(ctx);
+                surface::recording(ctx);
                 Recording::World
             }
             Recording::World => {
@@ -912,22 +1016,24 @@ pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool
 
 /// The baked draw's program is bound (`ssao.filter_applied` in a frame that is not the game's own): it gets the
 /// grids, the surface, the movers and its constants, or, where the bake is absent, full light alone. In the glass
-/// layer's run (patch 447) the frame's records are of what is behind the panes: a pane reads the grids at its place,
-/// and takes no mover's shade.
+/// layer's run (patch 447) the records are the panes' ([`record_panes`]) and the movers those of the frame's own run.
 pub(crate) fn shade(ctx: &Context<'_>) {
-    let scene = !crate::glass_layer::lighting(ctx.thread());
+    let panes = crate::glass_layer::lighting(ctx.thread());
     with_state(ctx.thread(), |state| {
-        let (Grid::Ready(map, textures), Texels::Ready(surface, casting), Record::Made(id), (Occlusion::Baked, encode)) =
-            (&state.grid, &mut state.texels, &state.id, state.drawing)
+        let targets = if panes { state.pane_targets.made().or(state.targets.made()) } else { state.targets.made() };
+        let (Grid::Ready(map, textures), Texels::Ready(surface, casting), Some(targets), (Occlusion::Baked, encode)) =
+            (&state.grid, &mut state.texels, targets, state.drawing)
         else {
             stage::absent(ctx, state.drawing.1);
             return;
         };
         stage::shade(ctx, textures, encode);
-        surface.shade(ctx, id, scene);
+        surface.shade(ctx, targets);
+        state.sides = Sides::Written;
         movers::none(ctx);
-        let (true, Shapes::In(shapes), Casting::Movers(movers)) = (scene, &state.shapes, &mut *casting) else { return };
-        match movers.cast(ctx, surface, map.visuals, shapes, id) {
+        let (Shapes::In(shapes), Casting::Movers(movers)) = (&state.shapes, &mut *casting) else { return };
+        let cast = if panes { movers.cast_again(ctx).map(|()| Missing::default()) } else { movers.cast(ctx, surface, map.visuals, shapes, targets) };
+        match cast {
             Ok(missing) => {
                 if let Some(key) = missing.shape {
                     state.faults.add(Fault::Shape(key));
@@ -945,8 +1051,33 @@ pub(crate) fn shade(ctx: &Context<'_>) {
     });
 }
 
-/// After the draws of a frame that is not the game's own: the grids and the surface are off the context again.
+/// `ssao.spatial_targets`: the targets of the draw [`shade`] made ready are being given to it.
+pub fn on_spatial_targets(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let panes = crate::glass_layer::lighting(ctx.thread());
+    STATE.with(ctx.thread(), |state| {
+        if state.sides == Sides::Written
+            && let Some(targets) = state.drawn_targets(panes)
+        {
+            // What the frame's own run left there may be the same target.
+            surface::sides_unread(ctx);
+            targets.bind_sides(ctx);
+        }
+    });
+    Flow::Continue
+}
+
+/// After the draws of a frame that is not the game's own: the grids and the surface are off the context again, and the
+/// lights read what each side gets.
 pub(crate) fn drawn(ctx: &Context<'_>) {
+    let panes = crate::glass_layer::lighting(ctx.thread());
+    STATE.with(ctx.thread(), |state| {
+        if state.sides == Sides::Written
+            && let Some(targets) = state.drawn_targets(panes)
+        {
+            targets.read_sides(ctx);
+            state.sides = Sides::Read;
+        }
+    });
     stage::unbound(ctx);
     surface::unbound(ctx);
     movers::unbound(ctx);
@@ -969,6 +1100,7 @@ fn describe(state: &State, on: bool, line: &mut Line) {
         Bake::Whole => " is baked",
     });
     match &state.grid {
+        Grid::Unasked(_) if !ssao::drawn() => line.push(" (Ambient occlusion is Off: nothing of it is kept)"),
         Grid::Filling(_, fill) => {
             line.push("; grid layers left ");
             line.number(fill.left());

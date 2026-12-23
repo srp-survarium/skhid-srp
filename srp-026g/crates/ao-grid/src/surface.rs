@@ -10,7 +10,7 @@
 //! ```text
 //! index
 //! 0    "SRPAOSRF"
-//! 8    u32 version (2)
+//! 8    u32 version (4)
 //! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
 //! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
 //! 36   f32 x 6 the box players can be in: its lowest corner, its highest
@@ -26,15 +26,18 @@
 //!          u32 the fine image's place in the pages; u32 the coarse images' place ([`Place`])
 //!          u32 its surfaces; u32 its triangles; u32 its charts; u32 its tiles (the block's own header's)
 //!      a bit for each render visual, the lowest of the first byte the first's: whether it is among the bake's
-//!      occluders (the rest are what changes in play)
+//!      occluders (the rest are what changes in play). A breakable fixture's visual is not, and has a block all the
+//!      same: its texels hold what it sees while it stands, itself with it
 //!
 //! bundle
 //! 0    "SRPAOBND"
-//! 8    u32 version (2); u32 blocks
+//! 8    u32 version (4); u32 blocks
 //! 16   the blocks, each:
 //!      [u8; 16] id; u32 its length in bytes with this header ([`BLOCK_HEADER_LEN`])
 //!      u32 surfaces; u32 triangles; u32 charts; u32 tiles
-//!      u16 the fine image's width, height; u16 the coarse images' width, height (multiples of 4)
+//!      u16 the fine image's width, height; u16 the coarse images' width, height (multiples of 4). An image higher than a
+//!      page is a page wide and starts a page: it goes on over the pages after it ([`strips`]), and no rectangle of it
+//!      lies across a page's line. A tile's page is counted from its image's first
 //!      the surfaces, each: u8 the model's level; u8 0; u16 its place in the level's list; u32 its triangles
 //!      the triangles' records (u32 each), a surface's after another's
 //!      the charts' records (4 x u32 each)
@@ -47,25 +50,36 @@
 //! Records, as the pixel program reads them from the map's three tables (a block's are relative to the block: its
 //! charts and tiles count from 0, its places are inside its own images; the game adds the block's bases):
 //!
-//! - a triangle's: its chart's index + 1, or [`BAKED`] for one that has no texels but is among the bake's occluders
-//!   (a masked card); for what is not in the bake at all the game writes [`MOVER`], [`FIRST_PERSON`], a person's
-//!   own ([`person`]) or 0;
+//! - a triangle's: its chart's index + 1, with [`BOTH`] when the chart has texels for both sides, or [`BAKED`] for one
+//!   that has none but is among the bake's occluders (one of no area); the game adds [`APART`] to those of a visual that
+//!   is not among them; for what is not in the bake at all the game writes [`MOVER`], [`FIRST_PERSON`], a person's own
+//!   ([`person`]) or 0;
 //! - a chart's ([`Chart`]): the axis it is seen along, and either its one tile's four words in place, or its
 //!   tiles' table (the first tile's indices, how many across and down, the first record);
 //! - a tile's ([`Tile`]): the fine rectangle's place and level, its lattice points, the coarse rectangle's place,
 //!   its lattice points.
+//!
+//! A surface drawn from both sides has texels for each: a tile's rectangle then lies in the pages twice, the side its
+//! triangles' normals face first and the other right below it. Both have the one record, whose lattice points are one
+//! rectangle's; a pixel that shows the other side reads as many texels lower as the rectangle has rows. Records are
+//! below 2^31: the pixel's side goes in the bit above.
 
 use crate::Error;
 
 pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
 pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 4;
 /// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
-pub const BAKED: u32 = u32::MAX;
+pub const BAKED: u32 = u32::MAX >> 1;
+/// Set in the records of a baked surface that is not among the occluders (a breakable fixture's): its shape is a mover's,
+/// and its texels have what it closes of itself already.
+pub const APART: u32 = 1 << 30;
+/// Set in the records of a surface drawn from both sides.
+pub const BOTH: u32 = 1 << 29;
 /// The record of a model that is not in the bake (a player, a prop, a door, a breakable lamp), and of the first
 /// person's: the game writes them, no file holds them. 0 is a draw without a model (grass, particles).
-pub const MOVER: u32 = u32::MAX - 1;
-pub const FIRST_PERSON: u32 = u32::MAX - 2;
+pub const MOVER: u32 = BAKED - 1;
+pub const FIRST_PERSON: u32 = BAKED - 2;
 /// How many persons of a scene have a record of their own (`casting::Bodies`); one past them has [`MOVER`].
 pub const PEOPLE: u32 = 64;
 /// The record of person `number`'s model, 1 to [`PEOPLE`]: which body a pixel is of, so that it takes that one's shade.
@@ -116,6 +130,31 @@ impl Place {
             at,
         })
     }
+}
+
+/// The parts of an image of `size` at `place`, a page's each: where the part lies, its rows, and the rows before it in the
+/// image; `None` when it is not a page wide or does not start a page and is higher than what is left of one, or leaves
+/// the `pages`.
+pub fn strips(
+    place: Place,
+    size: [u16; 2],
+    pages: u32,
+) -> Option<impl ExactSizeIterator<Item = (Place, u32, u32)>> {
+    let [width, height] = size.map(u32::from);
+    let one = place.at[0] + width <= PAGE && place.at[1] + height <= PAGE;
+    let count = if one { 1 } else { height.div_ceil(PAGE) };
+    let whole = one || (width == PAGE && place.at == [0, 0]);
+    let aligned = place.at.iter().all(|at| at % 4 == 0);
+    (whole && aligned && place.page + count <= pages).then(|| {
+        (0..count).map(move |part| {
+            let before = part * PAGE;
+            let at = Place {
+                page: place.page + part,
+                at: place.at,
+            };
+            (at, (height - before).min(PAGE), before)
+        })
+    })
 }
 
 /// A rectangle's lattice points in its tile: the lowest (counted from the tile's first point) and how many.
@@ -495,7 +534,7 @@ impl<'a> Index<'a> {
         };
         // Every block names a visual and a bundle there is, and its images start inside the pages.
         let sound = index.blocks().all(|block| {
-            index.occludes(block.visual)
+            block.visual < index.visuals
                 && (block.bundle as usize) < bundles
                 && block.fine.page < fine_pages.max(1)
                 && block.coarse.page < coarse_pages.max(1)
@@ -606,13 +645,15 @@ impl BlockSizes {
     }
 
     /// The block's parts after its header: the surfaces, the three tables, the three images; `None` for sizes no
-    /// block has (an image's side not a multiple of 4, or past a page).
+    /// block has (an image's side not a multiple of 4, or past a page and not in whole pages).
     fn parts(&self) -> Option<[usize; 7]> {
-        let sides = self
-            .fine
-            .iter()
-            .chain(&self.coarse)
-            .all(|&side| side % 4 == 0 && u32::from(side) <= PAGE);
+        let sides = [self.fine, self.coarse].iter().all(|&size| {
+            let origin = Place {
+                page: 0,
+                at: [0, 0],
+            };
+            size.iter().all(|side| side % 4 == 0) && strips(origin, size, 32).is_some()
+        });
         sides.then_some([
             (self.surfaces as usize).checked_mul(SURFACE_LEN)?,
             (self.triangles as usize).checked_mul(4)?,
@@ -715,9 +756,10 @@ impl<'a> Block<'a> {
         };
         let inside = |tile: Tile| {
             let fits = |place: Place, points: Points, image: [u16; 2]| {
-                place.page == 0
+                let at = [place.at[0], place.page * PAGE + place.at[1]];
+                place.at[1] + u32::from(points.size[1]) <= PAGE
                     && (0..2).all(|axis| {
-                        place.at[axis] + u32::from(points.size[axis]) <= u32::from(image[axis])
+                        at[axis] + u32::from(points.size[axis]) <= u32::from(image[axis])
                             && u32::from(points.origin[axis]) + u32::from(points.size[axis])
                                 <= TILE + 2
                     })
@@ -731,7 +773,10 @@ impl<'a> Block<'a> {
             .map(|surface| u64::from(surface.triangles))
             .sum::<u64>()
             == u64::from(sizes.triangles)
-            && block.triangles().all(|record| record <= sizes.charts || record == BAKED)
+            && block
+                .triangles()
+                .all(|record| record == BAKED || (1..=sizes.charts).contains(&(record & !BOTH)))
+            && sizes.charts < BOTH
             && block.tiles().all(inside)
             && block.charts().all(|chart| match chart {
                 Chart::One { tile, .. } => inside(tile),
@@ -785,35 +830,43 @@ fn word_at(bytes: &[u8], at: usize) -> Option<u32> {
     ))
 }
 
-/// Whether a pixel program (DXBC) writes the triangle's record: its output signature has an element `SV_Target`
-/// of index 3 at register 3 (the pack surface-id's edit). A container that does not read has none. The game asks
-/// this of every G-buffer pixel program it makes.
+/// Whether a pixel program (DXBC) writes the triangle's record with the side it is seen from: its output signature has an
+/// element `SV_Target` of index 3 at register 3, and its last instruction before the `ret` is the `xor` into it (the pack
+/// surface-id's edit; its first version wrote the record alone). A container that does not read does not. The game
+/// asks this of every G-buffer pixel program it makes.
 pub fn writes_record(program: &[u8]) -> bool {
+    /// `xor o3.x, r.x, v.x` begins with these; it is seven words, and the `ret` one.
+    const XOR: [u32; 3] = [0x0700_0057, 0x0010_2012, 3];
+    let chunk = |tag: &[u8; 4]| {
+        (0..word_at(program, 28)? as usize).find_map(|chunk| {
+            let at = word_at(program, 32 + 4 * chunk)? as usize;
+            let data = at.checked_add(8)?;
+            (program.get(at..data - 4)? == tag)
+                .then(|| program.get(data..data.checked_add(word_at(program, at + 4)? as usize)?))?
+        })
+    };
+    let turned = || {
+        let code = chunk(b"SHDR")?;
+        let from = code.len().checked_sub(4 * 8)?;
+        Some((0..3).all(|at| word_at(code, from + 4 * at) == Some(XOR[at])))
+    };
     let found = (|| {
         if program.get(..4)? != b"DXBC" {
             return None;
         }
-        for chunk in 0..word_at(program, 28)? as usize {
-            let at = word_at(program, 32 + 4 * chunk)? as usize;
-            if program.get(at..at.checked_add(4)?)? != b"OSGN" {
-                continue;
+        let data = chunk(b"OSGN")?;
+        for element in 0..word_at(data, 0)? as usize {
+            let entry = 8 + 24 * element;
+            let name = data
+                .get(word_at(data, entry)? as usize..)?
+                .split(|&byte| byte == 0)
+                .next()?;
+            if name.eq_ignore_ascii_case(b"SV_Target")
+                && word_at(data, entry + 4)? == 3
+                && word_at(data, entry + 16)? == 3
+            {
+                return turned();
             }
-            let data =
-                program.get(at + 8..(at + 8).checked_add(word_at(program, at + 4)? as usize)?)?;
-            for element in 0..word_at(data, 0)? as usize {
-                let entry = 8 + 24 * element;
-                let name = data
-                    .get(word_at(data, entry)? as usize..)?
-                    .split(|&byte| byte == 0)
-                    .next()?;
-                if name.eq_ignore_ascii_case(b"SV_Target")
-                    && word_at(data, entry + 4)? == 3
-                    && word_at(data, entry + 16)? == 3
-                {
-                    return Some(true);
-                }
-            }
-            return Some(false);
         }
         Some(false)
     })();
@@ -952,7 +1005,7 @@ mod tests {
             }
             .bytes(),
         );
-        for record in [1u32, 0] {
+        for record in [1 | BOTH, BAKED] {
             bytes.extend_from_slice(&record.to_le_bytes());
         }
         for word in (Chart::One {
@@ -991,7 +1044,7 @@ mod tests {
                 triangles: 2
             }]
         );
-        assert_eq!(read.triangles().collect::<Vec<_>>(), [1, 0]);
+        assert_eq!(read.triangles().collect::<Vec<_>>(), [1 | BOTH, BAKED]);
         assert_eq!(
             read.charts().collect::<Vec<_>>(),
             [Chart::One {
@@ -1004,14 +1057,16 @@ mod tests {
             Err(Error::Short)
         );
         assert_eq!(block_at(&bundle, 4), Err(Error::Short));
-        // A triangle of a chart the block does not have; a rectangle past the image.
+        // A triangle of a chart the block does not have, or of none; a rectangle past the image.
         let at = BUNDLE_HEADER_LEN + BLOCK_HEADER_LEN + SURFACE_LEN;
-        let mut broken = bundle.clone();
-        broken[at] = 2;
-        assert_eq!(
-            block_at(&broken, BUNDLE_HEADER_LEN as u32),
-            Err(Error::Layout)
-        );
+        for chart in [0, 2] {
+            let mut broken = bundle.clone();
+            broken[at] = chart;
+            assert_eq!(
+                block_at(&broken, BUNDLE_HEADER_LEN as u32),
+                Err(Error::Layout)
+            );
+        }
         let mut broken = bundle.clone();
         broken[at + 8 + 4] = 6;
         assert_eq!(
@@ -1022,8 +1077,9 @@ mod tests {
 
     #[test]
     fn a_program_writes_the_record_when_its_output_signature_has_the_fourth_target() {
-        // A container of one chunk, OSGN, with `targets` elements SV_Target 0.. at registers 0..
-        let program = |targets: u32| {
+        // A container of two chunks, OSGN with `targets` elements SV_Target 0.. at registers 0.., and a code that
+        // ends as the pack's second version leaves it, or its first (an `ld` into the target).
+        let program = |targets: u32, turned: bool| {
             let mut osgn = Vec::new();
             osgn.extend_from_slice(&targets.to_le_bytes());
             osgn.extend_from_slice(&8u32.to_le_bytes());
@@ -1036,17 +1092,50 @@ mod tests {
             osgn.extend_from_slice(b"SV_Target\0\0\0");
             let mut bytes = b"DXBC".to_vec();
             bytes.extend_from_slice(&[0; 16]);
-            for value in [1u32, 36 + 8 + osgn.len() as u32, 1, 36] {
+            let code: &[u32] = if turned {
+                &[
+                    0x40,
+                    10,
+                    0x0700_0057,
+                    0x0010_2012,
+                    3,
+                    0x0010_000a,
+                    0,
+                    0x0010_101a,
+                    2,
+                    0x0100_003e,
+                ]
+            } else {
+                &[
+                    0x40,
+                    10,
+                    0x0700_002d,
+                    0x0010_2012,
+                    3,
+                    0x0010_1006,
+                    2,
+                    0x0010_7e46,
+                    126,
+                    0x0100_003e,
+                ]
+            };
+            let second = 40 + 8 + osgn.len() as u32;
+            for value in [1u32, second + 8 + 4 * code.len() as u32, 2, 40, second] {
                 bytes.extend_from_slice(&value.to_le_bytes());
             }
             bytes.extend_from_slice(b"OSGN");
             bytes.extend_from_slice(&(osgn.len() as u32).to_le_bytes());
             bytes.extend_from_slice(&osgn);
+            bytes.extend_from_slice(b"SHDR");
+            bytes.extend_from_slice(&(4 * code.len() as u32).to_le_bytes());
+            code.iter()
+                .for_each(|word| bytes.extend_from_slice(&word.to_le_bytes()));
             bytes
         };
-        assert!(writes_record(&program(4)));
-        assert!(!writes_record(&program(3)));
-        assert!(!writes_record(&program(4)[..60]));
+        assert!(writes_record(&program(4, true)));
+        assert!(!writes_record(&program(4, false)));
+        assert!(!writes_record(&program(3, true)));
+        assert!(!writes_record(&program(4, true)[..60]));
         assert!(!writes_record(b"not a program"));
     }
 
@@ -1126,10 +1215,11 @@ mod tests {
                 .collect::<Vec<_>>(),
             [occludes.as_slice(), &[false; 2]].concat()
         );
-        // A block is of a visual the bake has.
+        // A block is of a visual the project has, an occluder or not (a fixture).
         assert_eq!(
-            Index::parse(&file(BlockEntry { visual: 3, ..entry })),
-            Err(Error::Layout)
+            Index::parse(&file(BlockEntry { visual: 3, ..entry }))
+                .map(|index| index.blocks().len()),
+            Ok(1)
         );
         assert_eq!(
             Index::parse(&file(BlockEntry {

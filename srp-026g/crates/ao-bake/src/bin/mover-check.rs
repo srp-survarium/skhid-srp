@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ao_bake::bvh::{Bvh, Face, Skin};
+use ao_bake::bvh::{Bvh, Face, Sides, Skin};
 use ao_bake::math::Vec3;
 use ao_bake::movers::{Capsule, Turned, boxes, length, share, smoothstep, unit};
 use ao_bake::scene::Resources;
@@ -114,6 +114,7 @@ fn face(corners: [Vec3; 3]) -> Face {
     Face {
         corners,
         skin: Skin::Solid,
+        sides: Sides::Front,
     }
 }
 
@@ -617,14 +618,20 @@ fn people(folder: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
 fn of_grid(baked: &Bvh, corner: Vec3, point: Vec3, normal: Vec3) -> (f32, Vec3) {
     let rays = ao_bake::bake::directions(512);
     let cell = |centre: Vec3| {
-        let (open, mean) = rays.iter().fold((0.0, Vec3::default()), |(open, mean), &ray| {
-            let left = 1.0 - baked.nearest(centre, ray, REACH).map_or(0.0, |hit| near(hit.distance));
-            (open + left, mean + ray * left)
-        });
+        let (open, mean) = rays
+            .iter()
+            .fold((0.0, Vec3::default()), |(open, mean), &ray| {
+                let left = 1.0
+                    - baked
+                        .nearest(centre, ray, REACH)
+                        .map_or(0.0, |hit| near(hit.distance));
+                (open + left, mean + ray * left)
+            });
         (open / rays.len() as f32, mean * (1.0 / rays.len() as f32))
     };
     let read = |size: f32| {
-        let at = (point + normal * (0.75 * size) - corner) * (1.0 / size) - Vec3::new(0.5, 0.5, 0.5);
+        let at =
+            (point + normal * (0.75 * size) - corner) * (1.0 / size) - Vec3::new(0.5, 0.5, 0.5);
         let low = Vec3::new(at.x.floor(), at.y.floor(), at.z.floor());
         let part = at - low;
         (0..8).fold((0.0, Vec3::default()), |(open, mean), corner_of| {
@@ -634,14 +641,18 @@ fn of_grid(baked: &Bvh, corner: Vec3, point: Vec3, normal: Vec3) -> (f32, Vec3) 
                 .zip(step)
                 .map(|(&part, step)| if step > 0.0 { part } else { 1.0 - part })
                 .product::<f32>();
-            let centre = corner + (low + Vec3::new(step[0] + 0.5, step[1] + 0.5, step[2] + 0.5)) * size;
+            let centre =
+                corner + (low + Vec3::new(step[0] + 0.5, step[1] + 0.5, step[2] + 0.5)) * size;
             let (o, m) = cell(centre);
             (open + o * weight, mean + m * weight)
         })
     };
     let (open, mean) = (read(0.5).0, read(1.0).1);
     let along = mean.dot(normal);
-    ((open + 2.0 * along).clamp(0.0, 1.0), (mean - normal * along) * -0.75)
+    (
+        (open + 2.0 * along).clamp(0.0, 1.0),
+        (mean - normal * along) * -0.75,
+    )
 }
 
 /// Who receives a person's shade in `baked_ao_resolve.ps`: a point takes it where the bake knows, on the surface's own
@@ -664,10 +675,19 @@ fn walls() {
             b_radius: c.b_radius,
         })
         .collect();
-    let beside = body.iter().map(|c| (c.a.x + c.a_radius).max(c.b.x + c.b_radius)).fold(0.0, f32::max);
+    let beside = body
+        .iter()
+        .map(|c| (c.a.x + c.a_radius).max(c.b.x + c.b_radius))
+        .fold(0.0, f32::max);
     for gap in [0.05f32, 0.4, 1.0] {
         let x = beside + gap;
-        let slab = |centre, half| box_faces(&Turned { centre, axes: AXES, half });
+        let slab = |centre, half| {
+            box_faces(&Turned {
+                centre,
+                axes: AXES,
+                half,
+            })
+        };
         let mut faces = slab(Vec3::new(x + 0.02, 1.5, 0.0), [0.02, 1.5, 6.0]);
         faces.extend(slab(Vec3::new(0.0, -0.1, 0.0), [6.0, 0.1, 6.0]));
         faces.extend(slab(Vec3::new(0.0, 3.1, 0.0), [6.0, 0.1, 6.0]));
@@ -685,29 +705,65 @@ fn walls() {
                 return;
             }
             values.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let at = |part: usize| values.get(values.len() * part / 100).map_or(0.0, |value| value.0);
+            let at = |part: usize| {
+                values
+                    .get(values.len() * part / 100)
+                    .map_or(0.0, |value| value.0)
+            };
             let (most, place) = values.first().copied().unwrap_or_default();
             let mean = values.iter().map(|value| value.0).sum::<f32>() / values.len().max(1) as f32;
             println!(
                 "  {name:58} mean {mean:.4}, 1 in 20 past {:.4}, most {most:.4} at {:.2} m from the wall, {:.1} m up",
-                at(5), place.x - x, place.y
+                at(5),
+                place.x - x,
+                place.y
             );
         };
-        let spread = |from: f32, till: f32, count: usize| (0..count).map(move |i| from + (till - from) * (i as f32 + 0.5) / count as f32);
+        let spread = |from: f32, till: f32, count: usize| {
+            (0..count).map(move |i| from + (till - from) * (i as f32 + 0.5) / count as f32)
+        };
         for (name, normal, ys) in [
             ("the map's floor", UP, vec![0.0]),
             ("the map's ceiling", UP * -1.0, vec![3.0]),
-            ("the map, facing along the wall", AXES[2], spread(0.0, 3.0, 12).collect()),
-            ("the map, facing the wall", AXES[0] * -1.0, spread(0.0, 3.0, 12).collect()),
-            ("the wall's own other face", AXES[0], spread(0.0, 3.0, 12).collect()),
+            (
+                "the map, facing along the wall",
+                AXES[2],
+                spread(0.0, 3.0, 12).collect(),
+            ),
+            (
+                "the map, facing the wall",
+                AXES[0] * -1.0,
+                spread(0.0, 3.0, 12).collect(),
+            ),
+            (
+                "the wall's own other face",
+                AXES[0],
+                spread(0.0, 3.0, 12).collect(),
+            ),
         ] {
             let mut values = Vec::new();
             for &y in &ys {
                 for dx in spread(0.0, 1.5, 15) {
                     for z in spread(-1.5, 1.5, if ys.len() > 1 { 7 } else { 20 }) {
-                        let point = Vec3::new(if name.starts_with("the wall") { x } else { x + dx }, y, z);
+                        let point = Vec3::new(
+                            if name.starts_with("the wall") {
+                                x
+                            } else {
+                                x + dx
+                            },
+                            y,
+                            z,
+                        );
                         let (closed, mean) = counted(&baked, point, normal);
-                        values.push((taken(point, normal, 1.0 - closed, mean - normal * mean.dot(normal)), point));
+                        values.push((
+                            taken(
+                                point,
+                                normal,
+                                1.0 - closed,
+                                mean - normal * mean.dot(normal),
+                            ),
+                            point,
+                        ));
                     }
                 }
             }
@@ -726,13 +782,20 @@ fn walls() {
                     for dx in spread(0.05, 1.25, 6) {
                         for z in [-0.6, 0.0, 0.3] {
                             let point = Vec3::new(x + dx, y, z);
-                            let (received, along) = of_grid(&baked, Vec3::new(phase - 8.0, -2.0, -8.0), point, normal);
+                            let (received, along) =
+                                of_grid(&baked, Vec3::new(phase - 8.0, -2.0, -8.0), point, normal);
                             values.push((taken(point, normal, received, along), point));
                         }
                     }
                 }
             }
-            for who in ["another person", "an item or prop", "grass or a particle", "a pane", "the map without texels"] {
+            for who in [
+                "another person",
+                "an item or prop",
+                "grass or a particle",
+                "a pane",
+                "the map without texels",
+            ] {
                 show(&format!("{who}, {side}"), Receives::Grids, values.clone());
             }
         }

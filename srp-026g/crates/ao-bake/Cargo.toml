@@ -17,3 +17,7 @@ flate2 = { workspace = true }
 resources-db = { workspace = true }
 # The digest of the geometry a grid was baked from.
 sha2 = { workspace = true }
+
+[build-dependencies]
+# The digest of the sources (build.rs).
+sha2 = { workspace = true }
