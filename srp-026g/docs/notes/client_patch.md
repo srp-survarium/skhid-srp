@@ -7048,6 +7048,11 @@ PROVEN in the code, run under Unicorn (`check_entry_kit_026g.py`).
   relayed, and gives a game that enters, ahead of its first world, the choice of every other place that is out in
   that world, stamped a tick after the world. The lists outlive the load (section 3.19). A game that is started
   again keeps its lists and needs nothing.
+- **The message reaches the list of a place that is out** (read in the code, not run). The 0xF3 handler 0x27C980 gives
+  every relay to `change_input<profile_input>` 0x1FB730, which refuses one at or before the last resync (0x1FB79B) and
+  puts any other into the list core+0x89D8 of the place it names (0x1FBF00..0x1FBF75), then into the events
+  (`insert_impl` 0x2D1100): neither looks at who is in the match. An entry goes out of a list only when newer ones of
+  the same place fill it (section 3.138), and a place that is out gets none.
 - **Every game the same.** A choice is on a tick of its own and the place took it there while it was in the match,
   so in a game that played all along the list gives what place+0xD holds. A recorded match plays as it did.
 - **A game without the patch** puts the message into the same list. It spawns the place in the lowest kit as
