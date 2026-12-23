@@ -59,7 +59,7 @@ some meaning still to be read in the exe. L: a part of its own.
 ### 1.1 Facts settled in this round
 
 - **sRGB is a byte in the file, and it counts.** A texture file is the DDS and one more byte (all 16,335 flat BC files
-  have exactly one). `on_texture_loaded_res_impl` reads it (0x3BD25F) and drops it from the size (0x3BD273). It chooses the
+  have exactly one; 12 probe cubes of `ported/v069d_lobby` have none, and the game takes their last texel's byte for it). `on_texture_loaded_res_impl` reads it (0x3BD25F) and drops it from the size (0x3BD273). It chooses the
   view's format: 0x3D0A80 gives BC1 47h or 48h, BC2 4Ah or 4Bh, BC3 4Dh or 4Eh, the second being `_SRGB`; a pooled
   texture has both views and 0x3BD508..0x3BD52D takes one. The option that could switch it off (key 0xAA58F0) is on by
   default: the program sets it to "1" at its start (0x85A9F2, string 0x9DB51C). No command line is needed.
@@ -70,13 +70,17 @@ some meaning still to be read in the exe. L: a part of its own.
   range. The turn's generator runs only for layers that have it, the other two for every tuft; so the layers' order
   matters.
 - **Mesh files have more chunks than the game reads.** Kind 3 is vertices, 4 is indices, and 0x16EA30 asks for these two
-  only. 360 of 3,000 sampled also have 6Eh and 72h, 171 have 6Eh and 71h: figures of the port tools' source builds. A reader
+  only. Of all 38,464, 4,619 also have 6Eh and 72h, 2,229 6Eh and 71h, 17 6Eh, 16 6Eh to 71h: figures of the port tools' source builds. A reader
   skips them by name, not as "unknown".
 - **The layout is stated in the data.** `export_properties.type` and the stride agree in all 2,500 sampled: 0 is 28 bytes,
   2 is 32, 44 is 36, 45 is 40, 46 is 44, 47 is 48. So the type is parsed into an enum and the stride is checked against it.
 - **A model's variant is in its name.** `render_model_cook::translate_query` reads the number behind a `[` (0x1232A6..0x1232DC, to byte
   +125h) and the cook then asks for `material_settings_<n>` instead of `material_settings` (0x12399A..0x1239B4). 137 models have such
-  tables. No placement on the four maps uses one. So a model's id is made of its path and this number.
+  tables. A placement asks for one in `visual_name`, and that is the model it gets: the game takes `lib_name` only where there is no
+  `visual_name` (0x22C611..0x22C640). London 0.32 `day_4` has 168 such placements, all placements of the archive 4,755 of 301,258; Vector,
+  the Radar Station and Rudnya 0.69 none. So a model's id is made of its path and this number.
+- **A level's surfaces are a list or a table.** Of a table the game takes the keys (0x124CE3..0x124CFA). `level/01/background/back_chaes`
+  and `back_buildings` have one: their surface is `chaessg`, 14 and 12 triangles.
 - `is_terrain` and `excluded_surfaces` in `settings` do not occur as strings in the exe: the game does not read them.
 - A probe's cube is the key `texture` only (0x28F48D). With that key no probe of any map lacks its file. No switched-on
   texture of the four maps is missing. 44, 29, 30 and 10 textures are named by a switch that is off, and missing: a
@@ -288,7 +292,7 @@ pub trait Files {
 }
 
 // One function a format. Each borrows from the bytes and returns a whole value or an error with file and field.
-impl<'bytes> Project<'bytes>  { pub fn parse(bytes: &'bytes [u8]) -> Result<Self, ProjectError>; }
+impl<'bytes> Project<'bytes>  { pub fn parse(path: &Path, bytes: &'bytes [u8]) -> Result<Self, ParseError>; }
 impl<'bytes> Model<'bytes>    { pub fn parse(..) }     // settings: levels, rule, materials of its surfaces
 impl<'bytes> Mesh<'bytes>     { pub fn parse(..) }     // enum of the six layouts, indices proven in range
 impl<'bytes> Material<'bytes> { pub fn parse(..) }     // stages as enums, a texture only where its switch is on
@@ -297,7 +301,7 @@ impl<'bytes> Grass<'bytes>    { pub fn parse(..) }
 impl Particles, Skeleton, Clip, Collision ...
 ```
 
-- That is the whole API: `Files`, a type and a `parse` a format, one error enum a format. `Config` stays inside: past the crate
+- That is the whole API: `Files`, a type and a `parse` a format, one `ParseError` with file, field and fault for all formats. `Config` stays inside: past the crate
   nobody sees a key as a string.
 - The config reader works in place. The format allows it: a value is 24 bytes with offsets into the same file. Text is
   windows-1251, so it is borrowed where it is ASCII and converted where not.
@@ -461,4 +465,3 @@ point at which a comparison says something. Vector first (most placements), Lond
 | 4 | Most skeletons, movables and particles alive in a match | a counter in the game over some recorded matches |
 | 5 | Where a surface's flags "drawn" and "casts a sun shadow" (record +44h) come from in the data | their writers, from `on_materials_loaded` 0x1242B0 on |
 | 6 | Clouds, sun and moon pictures: how they are drawn | reading the forward sky's callers (note 8 says not read) |
-| 7 | `level/01/background/back_chaes` and `back_buildings` name a surface with an empty name at level 0 (both Rudnyas): is it an error to a strict reader? | nothing is drawn for it in any case; the content is to be corrected, or the empty name gets its own case |
