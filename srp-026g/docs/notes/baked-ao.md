@@ -32,8 +32,8 @@ What the bake leaves out, by what it is:
 - skinned meshes (48 bytes a vertex): they move;
 - everything that is no render visual: players, items, grass, particles, artefact containers.
 
-No render visual of the shipped maps moves. A breakable lamp is two visuals at one place (whole and
-broken), both far smaller than a cell.
+No render visual of the shipped maps moves. A breakable fixture is two visuals at one place, whole and broken, each with
+its own texels (section 6.6).
 
 **Where the game draws a surface** is what the bake takes it for (`bvh::Skin`, one test for every ray), by its
 G-buffer material (`g_stage.effect`), as `gbuffer_pass.ps` discards:
@@ -54,7 +54,7 @@ DEGREES (0x1DF849: times 1/180, times pi) and scaled by `constant_tiled_mask_uv_
 tiled mask. PROVEN (the exe's effect compile 0x1DDD50, the recovered program). Textures are read at the mip level of at
 most 256 texels. Until 2026-12-23 technique 2 was not known here: litter, dirt and moss sheets (16 materials on Vector's
 `day_4`, none on Radar 0.11's) were whole sheets, and the floor under the parts the game cuts away was black. Such a
-sheet with no alpha test keeps texels of its own; an alpha-tested surface has none and reads the grid.
+sheet, like every other still surface, has texels of its own (section 6.6).
 
 Not decided: `flora/flora_korni_vc` (one surface on Vector) asks for a tiled mask and names none; the bake uses the
 diffuse alpha there. The bake prints it as a texture it could not read.
@@ -219,7 +219,7 @@ What the resolve's path has to pass, from the disassembly (not built):
 ## 6. The per-texel carrier: design and state (2026-12-22, in work)
 
 Decided by the owner's rules (no fallbacks, nothing guessed) and the coordinator: static surfaces get
-texels of their own; the grids stay for what has none (moving things, masked cards, glass), read at
+texels of their own; the grids stay for what has none (moving things, grass, blended glass), read at
 the thing's place. What follows is what is built, what is designed and not built, and what was read
 in the exe for it. Sections 3 to 5 above describe the grids alone and are older than this.
 
@@ -256,7 +256,8 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 ### 6.2 Designed, not built
 
 - **The pixel's lookup.** The G-buffer pass writes, for each pixel, the record of the triangle it
-  shows into a fourth target (R32_UINT, the patch's own): `chart + 1`, 0 for a draw without texels.
+  shows into a fourth target (R32_UINT, the patch's own): `chart + 1`, 0 for a draw without texels, all bits
+  turned when the triangle's front is seen (section 6.6).
   Every G-buffer pixel program gets `SV_PrimitiveID`, an output `SV_Target3` and one `ld` of a
   buffer at t126 before its `ret` (`shaders/surface_id_pack.py`: 18,266 programs of five families
   edited and checked offline, none refused; agreed order with the glass split on #4569). The exe
@@ -297,9 +298,9 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   for each block its render visual and that visual's position, its bundle and offset, its images'
   places in the pages, its record counts). `ao-bake --texels <spacing> --out <folder>` writes them;
   a block already in the folder's store is not written again.
-- **Not in the bake at all:** the render visuals the breakable fixtures' patch shows, hides or moves
-  (`srp_lamps` in the project: 752 of Vector's 2206, 114 of the Radar Station's 1290). They neither
-  occlude nor have texels; they read the grids.
+- **Not among the occluders:** the render visuals the breakable fixtures' patch shows, hides or moves
+  (`srp_lamps` in the project: 752 of Vector's 2206, 114 of the Radar Station's 1290) do not occlude: they go when
+  they break. Until format 3 they had no texels either; section 6.6 has what they have now.
 - **Loading** (`baked_ao.rs` `Texels`, `vostok/baked_surface.rs`): the index is asked with the grids
   at `project.insert`; `gbuffer.targets_set` (the render thread, every frame the G-buffer stage
   draws) checks the project's render visuals against it (count, each block's position, bit for bit),
@@ -417,6 +418,81 @@ are the same) and the 0.11 Vostok Radar Station (`v011w_level_03`, `_evn`, `_rai
   them: those were edited and checked again, none refused, 6 read back by fxc. The pack over the split's
   programs is still to be built.
 
+### 6.6 Leaves, fences, panes, fixtures: a share for each side (2026-12-23, format 4; built and unit-tested, not yet drawn in a game)
+
+**What was wrong.** Single leaves of the ivy at Vector's (41.8, 22.4, -2.9) were almost black beside lit ones. Two causes:
+
+1. A masked card had no texels and read the half-metre grids along its normal. Such a cell's eight corners and its
+   mean direction know nothing of a leaf 5 cm away. Over the surface an eye can see from 1 m or more (hidden area,
+   22 % of Vector's and 11 % of the Radar Station's, is not counted), mean error against rays cast at the point:
+
+   | | Vector | Radar |
+   |---|---|---|
+   | leaves | 0.211 | 0.113 |
+   | other cut-out, two-sided (fences) | 0.204 | 0.178 |
+   | cut-out, one-sided | 0.121 | 0.121 |
+   | solid, two-sided | 0.142 | 0.145 |
+   | blended, two-sided | 0.170 | |
+   | fixtures | 0.290 | 0.234 |
+   | blended glass (the game gives it no occlusion) | 0.120 | 0.085 |
+   | grass | 0.068 | 0.048 |
+
+2. The game lights a leaf from both sides, `D(n) + D(-n) * translucency` (0x180980), and
+   `apply_ssao_and_hba.ps` then multiplies the sum by one value, the seen side's. The black leaves are seen from below: that side is
+   open for 0.01 to 0.23, their other one for 0.36 to 0.96. So the light through the leaf was taken away by what closes the
+   side it does not come from. Exact values alone do not mend that.
+
+**Texels.** Every still surface has them. One drawn from both sides has a rectangle for each side, the back's right
+below the front's (`BOTH` in its triangles' records). A value for each vertex or card was tried: 0.340 mean error on fences,
+whose cards are metres long.
+
+**Which side is seen.** The G-buffer programs write the record with all bits turned where the triangle's front is
+seen (`SV_IsFrontFace`; pack `surface-id` 2). The game's own programs turn a two-sided normal by the same register. No channel
+of the G-buffer is used. The exe takes a program for good only if its last instruction is that `xor`
+(`writes_record`), so the pack's first version is refused in red.
+
+**Two shares.** The stage's target 21 holds A', the more open side's share. A target of the patch's own (R8G8, read at t51)
+holds 1 - Af/A' for the seen side and 1 - Ab/A' for the other. An empty slot reads 0: both sides A'. `shaders/two_sides.py` gives each
+part of the light its own share in the programs that add the parts: 48 of the probes', 12 of the added ambient lights'
+(`t51` must stay free in them). A 0.11 weather's ambient light has the seen side alone, so there target 21 is the seen side's and
+t51 zero. The directional occlusion is the seen side's. The game's fill sets its targets itself (0x11D950, by 0x11B650), so the second one
+is given as the fill's own third argument, at `ssao.spatial_targets` (0x17DCEE).
+
+**What closes light among leaves.** A leaf ends a ray, like any other face, where its texture is not cut away.
+What leaves a leaf's far side is its colour times its translucency times the light that falls on it, and that light has itself been shaded
+by the leaves before. Passing a ray by the translucency alone counts the light as white and unshaded. The numbers (mean share received; part
+of the surface under 0.05):
+
+| | the leaf ends the ray | passes by translucency | by translucency times colour |
+|---|---|---|---|
+| Vector, leaves | 0.252; 26.3 % | 0.486; 0.6 % | 0.258; 24.5 % |
+| the ivy's view | 0.342; 6.1 % | 0.456; 0.1 % | 0.345; 5.5 % |
+| Vector, ground by leaves | 0.527; 15.1 % | 0.601; 7.2 % | 0.529; 14.9 % |
+| Radar, leaves | 0.665 | 0.724 | 0.669 |
+| Radar, ground by leaves | 0.897 | 0.901 | 0.897 |
+
+With the colour, passing light changes a leaf by 0.006 on the mean, so the plain rule stays. Some leaves deep in a bush are dark by it, and are.
+
+**Panes** in the G-buffer (`use_olta`) have texels. The glass layer draws them in a run of its own, which writes their records too
+(`baked_ao::record_panes`), into targets of its own where that run is of another size than the frame.
+**Blended glass** gets no occlusion from the game's programs and reads none.
+
+**Fixtures.** Whole and broken are two visuals of two models, so each has its own texels and nothing of the whole one stays on what
+stands after it breaks. They do not close light for others (it would stay when they break); their own faces do close it for
+themselves (error 0.189 without, 0.030 with). They cast by the mover's shape, and their record says `APART`: they do not take the movers'
+shade, or a fixture would be shaded by its own box. Loose pieces are movers.
+
+**Grass** still reads the grids at its place. They do not change with time, so it cannot flicker, whatever the wind does.
+Exact data for it would be a value at each blade's root, which is a point of the ground: the ground's own texel there. Not built.
+
+**Ambient occlusion Off** keeps nothing of a map's bake in memory; Low, Medium and High ask for the files again. The console's
+`srp_baked_ao off` keeps them, to compare.
+
+**Video memory.** At most 256 MiB for a map's surface (`MOST_MEMORY`); `blocks::pages` refuses more before the first ray.
+A block's images are a power of two wide, so blocks fill a page's columns with no gap (`blocks::in_pages`; rows of
+square images left half of every page empty).
+@@MEMORY@@
+
 ## 7. What is not in the bake (compiled and linked 2026-12-23; not yet run in the game)
 
 A player, a corpse, an item, a prop, a door, a breakable lamp has no part in the bake. It casts by its own shape and
@@ -457,12 +533,13 @@ none from 2 m) at the part's nearest point.
 
 | Pixel | Takes the shade of | Casts |
 |---|---|---|
-| the map, read from its texels | every mover | in the bake |
+| the map, read from its texels | every mover, each side of a leaf its own | in the bake |
+| a fixture, read from its texels | nothing | its shape |
 | the map without texels (`BAKED`) | nothing | in the bake |
 | a person (its own record) | its own body | its shape |
 | item, prop (`MOVER`) | nothing | its shape |
 | grass, particles (0) | nothing | nothing |
-| glass pane (its own run) | nothing | in the bake as the bake has it |
+| glass pane in the G-buffer (its own run), read from its texels | every mover | in the bake |
 | hands and held weapon (`FIRST_PERSON`) | nothing | nothing |
 
 A mover is not tested against the walls, so its shade goes only where the bake itself knows what a wall closes: on a surface's own
@@ -486,7 +563,7 @@ scene is marked seen every frame, and has every frame's pose. Only its first fra
 cost is the pose of the players no view has: at most what the game does when all of them are in view.
 
 Each frame the list goes into a 512-wide RGBA32F texture at t50 (256 KB, doubled when full): a head for each 64 x 64
-pixel tile, then the bodies. It is made and read in the frame's own run; the glass layer's panes take nothing of it. **The cull is safe:** a body is left out of a tile only where its whole share is
+pixel tile, then the bodies. It is made in the frame's own run and read there and in the glass layer's. **The cull is safe:** a body is left out of a tile only where its whole share is
 provably under 1/512: each part's is at most (r/d)^2, and nothing past 2 m counts. So no tile edge or reach edge can
 step by one of 255.
 A thing without bones keeps the ball it is culled by from frame to frame (`ao_grid::casting::Still`), under its key and its
