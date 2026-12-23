@@ -371,7 +371,8 @@ mod tests {
     /// asks for the form as the lobby comes up (`RoomsWindow`), not as the
     /// window opens (the owner's of 2026-10-25: no settings applied after
     /// the window is drawn). Its create is one request, which keeps the defaults (no settings of
-    /// its own in a private room's window).
+    /// its own in a private room's window). Its bots are the form's too, the server's first size
+    /// with none.
     #[test]
     fn the_movie_opens_with_the_same_defaults_and_has_the_form_before() {
         let create =
@@ -387,13 +388,15 @@ mod tests {
             .split_once("return;")
             .expect("start: the defaults, then the copy");
         assert!(none.contains("if (form == null)"), "{start}");
-        for line in ["_modesOff = {};", "_makePinText = \"\";", "defaultPool();"] {
+        for line in ["_modesOff = {};", "_makePinText = \"\";", "_botSize = win.botSize();", "defaultPool();"] {
             assert!(none.contains(line), "{line}: {start}");
         }
         for line in [
             "_off = copy(form.off);",
             "_modesOff = copy(form.modesOff);",
             "_makePinText = form.pin;",
+            "_botSize = form.botSize;",
+            "_version = form.version;",
         ] {
             assert!(copy.contains(line), "{line}: {start}");
         }
@@ -402,7 +405,9 @@ mod tests {
         assert!(!create.contains("RoomsWire.SETTINGS"));
         let on_create = function(create, "private function onCreate(");
         assert!(
-            on_create.contains("RoomsWire.sendCreate(RoomsWire.createText(typedPin, _bots, _botSize, picked));"),
+            on_create.contains(
+                "RoomsWire.sendCreate(RoomsWire.createText(typedPin, _botSize != NO_BOTS, _botSize, roomVersion(), picked));"
+            ),
             "{on_create}"
         );
     }

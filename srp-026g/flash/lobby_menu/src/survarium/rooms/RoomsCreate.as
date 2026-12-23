@@ -103,7 +103,7 @@ package survarium.rooms
             {
                 _modesOff = {};
                 _makePinText = "";
-                _botSize = win._botSize;
+                _botSize = win.botSize();
                 _version = ANY_VERSION;
                 defaultPool();
                 return;
@@ -157,8 +157,8 @@ package survarium.rooms
                     off[key] = true;
             }
             var size:int = head.length > 9 ? int(head[9]) : NO_BOTS;
-            if (head[2] != "1" || (size != NO_BOTS && win._botSizes.indexOf(size) < 0))
-                size = win._botSize;
+            if (head[2] != "1" || (size != NO_BOTS && win.botSizes().indexOf(size) < 0))
+                size = win.botSize();
             var version:int = ANY_VERSION;
             for each (var known:Object in versions())
                 if (head.length > 10 && known.mode == int(head[10]))
@@ -236,7 +236,7 @@ package survarium.rooms
         private function renderForm():void
         {
             caption("st_srp_rooms_bots_head", 51);
-            var sizes:Array = [NO_BOTS].concat(win._botSizes);
+            var sizes:Array = [NO_BOTS].concat(win.botSizes());
             var gap:int = 6;
             var w:int = int((FORM_ROW_W - gap * (sizes.length - 1)) / sizes.length);
             var labels:Array = [];
