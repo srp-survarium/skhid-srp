@@ -31,7 +31,7 @@ Part 6 of [PLAN-RUST-ENGINE.md](../../PLAN-RUST-ENGINE.md). The rules are in [re
 | Question | Taken | Why |
 |---|---|---|
 | Who makes the list of visible things (scene 3.4, frame 7) | The processor tests the view's frustum, the graphics card the depth | Only this frame's depth says what is hidden (rule 3) |
-| Vertex colour as a stream of its own, or in every still mesh (scene 3, shaders 2.4) | In every still mesh | 9 to 13 pipelines fewer a map for 3 to 11 MiB |
+| Vertex colour as a stream of its own, or in every still mesh (scene 3, shaders 2.4) | In every still mesh | 9 to 13 pipelines fewer a map for 3 to 11 MiB. The draw must still say which meshes have none of their own (scene 3.2) |
 | Order: light first, or the end of the picture first (scene 7, frame 10) | frame 10 | Every later step is then seen as a player sees it |
 | Drop FXAA (frame 8) | It stays, beside SMAA and TAA | The owner: its softer picture is a reason of its own to choose it |
 | wgpu 27 or newer | 31.0.1 | The notes were checked against its source or change log |

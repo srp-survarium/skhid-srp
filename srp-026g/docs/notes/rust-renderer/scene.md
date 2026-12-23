@@ -1,6 +1,8 @@
 # The scene: what has to be read to draw a map, and how it lies in memory
 
 First round, 2026-12-23: reading and design, no code. Topic of `renderer/AGENTS.md` layer `scene`.
+Second round, 2026-12-24: the solid part of `Map` (3.2) is the crate `renderer/scene`. What building it corrected is in the text;
+`renderer/map-table` prints the numbers marked "built" for any map.
 
 How to read it:
 
@@ -21,7 +23,7 @@ How to read it:
 4. Four crates, two scripts and resource-porter each know parts of these formats, and most kinds have no reader at all. One
    crate, `game-files`, should define each format once.
 5. The same surface is placed 1.9 (Rudnya) to 3.6 times (Vector) on the average, and the game draws each placement by itself.
-   With an instance table, the 3,445 most detailed surfaces of Vector are 947 draws.
+   With an instance table, the 3,414 solid surfaces of Vector's most detailed level are 921 draws (built).
 
 ## 1. Every kind of data
 
@@ -82,23 +84,38 @@ some meaning still to be read in the exe. L: a part of its own.
 - **A level's surfaces are a list or a table.** Of a table the game takes the keys (0x124CE3..0x124CFA). `level/01/background/back_chaes`
   and `back_buildings` have one: their surface is `chaessg`, 14 and 12 triangles.
 - `is_terrain` and `excluded_surfaces` in `settings` do not occur as strings in the exe: the game does not read them.
-- A probe's cube is the key `texture` only (0x28F48D). With that key no probe of any map lacks its file. No switched-on
-  texture of the four maps is missing. 44, 29, 30 and 10 textures are named by a switch that is off, and missing: a
-  reader must ask for a texture only when its switch is on.
+- A probe's cube is the key `texture` only (0x28F48D). With that key no probe of any map lacks its file. 44, 29, 30 and 10
+  textures are named by a switch that is off, and missing: a reader must ask for a texture only when its switch is on.
+- **What is switched on can be missing too, in the files that players have.** `map-table all` over an installed game
+  (patches to 114, 2026-12-24) makes a map of 167 of the 292 projects and refuses 125 by the first fault it finds:
+
+  | Asked for by | Not there | Projects |
+  |---|---|---|
+  | the borders `level/02/level_02_border`, `level/04/level_border` and their 0.21 and 0.11 ports; 0.21's `level/03/arsenal`; `training_camp_002` | a material: a surface's `material_name` is empty, and the game asks for `nomaterial` (0x124751..0x124766) | 87 |
+  | `fx/level_5_anomaly/uran_crystals` | its roughness `uran_smap` | 18 |
+  | 0.11's `vehicle/common` | its roughness `vehicles_spec` | 20 |
+
+  Two more need no refusal. `tiled/trash/debrisstone_s` and its 0.21 port (46 projects, Vector among them) lack the heights
+  `terrain/debrisstone_bump`: the relief is off, and the builder's list says so. The Fresnel `metal_column_05_fmap` goes from 0.04
+  to 0.04, so no texture changes it, and none is asked for.
+  The local build's data has all of this mended and builds all 292, but those content changes are not released. Its files for the
+  heights and for `uran_smap` are the game's own stand-in, a ramp of 16 x 16 texels (0x3BC710), which our relief then follows as the
+  game's does. That is a picture nobody made: see open 7.
 
 ## 2. Real amounts
 
 | | Vector | London 0.32 | Radar St. | Rudnya 0.69 | Largest of all |
 |---|---|---|---|---|---|
 | Placed models | 2,206 | 2,104 | 870 | 730 | 2,206 |
-| ...non-uniform or mirrored scale | 45 | 530 | 10 | 257 | |
-| Distinct models | 325 | 472 | 198 | 285 | 478 |
+| ...non-uniform scale | 45 | 530 | 10 | 257 | |
+| ...mirrored, or with a scale of 0 | 0 | 0 | 0 | 0 | 0 of 292 projects |
+| Distinct models, by name and set of materials | 325 | 483 | 198 | 285 | 500 |
 | ...placed once | 113 | 326 | 102 | 184 | |
 | ...with a second level of detail | 120 | 355 | 132 | 217 | |
-| Surfaces, all levels | 1,407 | 2,139 | 1,112 | 1,091 | 2,139 |
-| Placed surfaces, level 0 | 3,445 | 3,194 | 1,428 | 1,511 | 3,445 |
+| Surfaces, all levels | 1,407 | 2,139 | 1,112 | 1,093 | 2,139 |
+| Placed surfaces, level 0 | 3,445 | 3,194 | 1,428 | 1,513 | 3,445 |
 | Placed surfaces, level 1 / 2 | 1,600 / 471 | 2,250 / 1,023 | 968 / 589 | 1,222 / 504 | |
-| Distinct surfaces, level 0 | 947 | 1,181 | 611 | 783 | |
+| Distinct surfaces, level 0, by model and set of materials | 947 | 1,192 | 611 | 785 | |
 | Triangles placed, level 0 | 2,721,229 | 3,492,568 | 1,832,140 | 1,335,024 | 3,492,568 |
 | Triangles distinct, level 0 | 1,033,864 | 2,278,226 | 853,189 | 727,180 | 2,278,226 |
 | Vertices, 28-byte layout | 1,561,462 | 2,647,453 | 1,202,890 | 628,775 | |
@@ -126,6 +143,39 @@ some meaning still to be read in the exe. L: a part of its own.
 120,000 tufts are on two converted 0.10b maps; of the maps players know, the Radar Station's 90,879 is the most.
 
 Check of the count: 2,206 placed models and 2.72 M triangles on Vector are also what `baked-ao.md` has.
+
+**What of it is in the map (built).** Only surfaces with a solid stage, and each file's bytes once:
+
+| | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---|---|---|---|
+| Placed surfaces, level 0, solid | 3,414 | 3,161 | 1,381 | 1,480 |
+| ...their triangles | 2,718,245 | 3,476,676 | 1,821,676 | 1,327,962 |
+| ...their draws | 921 | 1,164 | 577 | 756 |
+| Shown at level 1 / 2 | 2,806 / 2,745 | 2,844 / 2,752 | 1,241 / 1,100 | 1,439 / 1,170 |
+| Rows and draws of the whole list | 5,475 / 1,366 | 6,314 / 2,106 | 2,922 / 1,061 | 2,172 / 1,064 |
+| Meshes | 1,333 | 1,989 | 1,050 | 1,032 |
+| Vertices / with a colour | 1,948,031 / 389,282 | 2,766,319 / 121,529 | 1,436,056 / 249,398 | 1,019,175 / 393,314 |
+| Indices | 3,939,516 | 8,192,601 | 3,538,200 | 2,627,076 |
+| Materials | 222 | 258 | 188 | 262 |
+| Textures / classes | 508 / 18 | 640 / 17 | 499 / 15 | 544 / 19 |
+| All columns, MiB | 61.3 | 90.3 | 46.2 | 33.9 |
+
+Why these are not the numbers above:
+
+- The 31, 33, 47 and 33 other placed surfaces of level 0 are see-through (glass, water, cones, glow). They and their materials and textures
+  are not in the map; decals' and grass' materials and textures are not either.
+- 45, 119, 17 and 32 mesh files have the bytes of another file.
+- "Shown" counts a model without surfaces at a level by those of the level before, which the game draws then
+  (3.2); the table above counts what a level names itself.
+- London's models were counted without their sets of materials: there are 11 more with them.
+- Rudnya's two surfaces more (34 vertices, 26 triangles) were missing in the first count, which had not read the map's own pack for
+  them. The rows of vertices, triangles and bytes above are still without them.
+
+The largest of all 292: 2,271 placed models, 500 models, 2,054 meshes, 671 textures, 2,171 draws of 6,510 rows, 92.3 MiB.
+
+**Proof.** `map-table` goes over the project a second time, plainly: placed model, level, each surface the level names, its material, its
+mesh, with no table in between. On all four maps the triangles of the draw list are the same ones as often at each level: material, order of
+the corners, and each corner's place in the world, basis, UV and colour to the bit.
 
 **Textures by format.** All 26,114 files of the archive: BC1 10,047 flat and 2 cubes; BC3 6,288 flat, 9,737 cubes, 1
 volume; 32-bit raw 15 flat and 23 volumes; 8-bit raw 1 flat. No BC2, BC4, BC5, BC6H or BC7. Every flat BC file is a
@@ -161,53 +211,73 @@ vertex pool held 58 to 92 MiB (`client_patch.md`, the table of patch 164). How m
 
 ### 3.1 Principles
 
-- **A thing is an index.** `StillId`, `MovableId`, `ModelId`, `PartId` (one surface of one level of a model),
-  `MaterialId`, `TextureId`, `LampId`, `ProbeId`, `DecalId`, `TuftId`. Each is a newtype of `u16` or `u32`. The largest map
-  has 2,206 stills and 2,139 parts, so `u16` is enough for all but `TuftId`. The builder refuses a map that does not fit, by name.
+- **A thing is an index.** `StillId`, `MovableId`, `ModelId`, `MeshId` (the triangles of a surface), `MaterialId`, `TextureId`,
+  `ClassId`, `LampId`, `ProbeId`, `DecalId`, `TuftId`. Each is a newtype of `u16` or `u32`. The largest map
+  has 2,271 stills and 2,054 meshes, so `u16` is enough for all but `TuftId`. The builder refuses a map that does not fit, by name.
+  There is no id for "one surface of one level of a model": what a draw needs of it is its mesh and its material, and either
+  is shared by surfaces of other models.
 - `StillId` is the index in the project's `render_visuals`. The baked shade and `srp_lamps` name visuals by the same index.
 - **Three owners by how often they change:** `Map` (written at loading, then only read), `Changing` (written on an event),
   `Frame<'frame>` (written each frame, from an arena). A pass gets `&Map` and `&Changing`; only the events' function
   gets `&mut Changing`.
-- **The draw list is made at loading,** not in a frame: one row for each placed surface of each level, sorted by
-  pipeline, binding group, part. A frame only decides which rows are visible, reading forwards. Rows of the same part lie
-  together, so they join to one instanced draw (two where some placements are mirrored): 3,445 to 947 on Vector, 3,194 to 1,181 on
-  London at level 0. The game
+- **The draw list is made at loading,** not in a frame: one row for each placed solid surface, sorted by what costs most to change:
+  switches, facing, material, mesh, levels. A run of rows alike in all of these is a group, one instanced draw. A frame gives each
+  model that it sees a level, goes through the groups forwards, and keeps the rows whose model has one of the group's levels. At level
+  0 that is 3,414 rows in 921 draws on Vector, 3,161 in 1,164 on London (built). The game
   itself instances only grass (0x1CCD06). WebGPU has first-instance in direct draws; in indirect ones it is an optional feature.
+- **A surface has a set of levels, not one.** Levels name the same surface again (186 of Rudnya's 285 models do), and a level without
+  surfaces is drawn as the one before it. One row with a set of levels says both, so a frame has no rule for it: 5,475 rows on Vector for the
+  8,965 placed surfaces that its three levels show.
 
 ### 3.2 Still: `Map`
 
-Bytes for Vector / London 0.32, the two largest.
+Bytes for Vector / London 0.32, the two largest. Built, in `renderer/scene`:
 
 | Column | Element | Bytes each | Count | Bytes | Read by |
 |---|---|---|---|---|---|
-| `stills.box_` | centre and half size in the world, six `f32` columns | 24 | 2,206 / 2,104 | 52 K / 49 K | culling: camera, sun cascades, lamps' shadows |
-| `stills.model` | `ModelId` | 2 | same | 4 K / 4 K | choice of level |
-| `models.levels` | rule and three part ranges | 32 | 325 / 472 | 10 K / 15 K | choice of level |
+| `stills.boxes` | centre and half size in the world, six `f32` columns | 24 | 2,206 / 2,104 | 52 K / 49 K | culling: camera, sun cascades, lamps' shadows |
+| `stills.models` | `ModelId` | 2 | same | 4 K / 4 K | choice of level |
+| `rules` | a model's rule of levels | 16 | 325 / 483 | 5 K / 8 K | choice of level |
 | `stills.world` (card) | 3x4 matrix | 48 | 2,206 / 2,104 | 103 K / 99 K | vertex stage: depth, G-buffer, shadows, forward |
-| `draws` | `StillId`, `PartId`, sort key | 8 | 5,516 / 6,467 | 43 K / 51 K | every geometry pass |
-| `parts.range` | first index, index count, first vertex, layout | 16 | 1,407 / 2,139 | 22 K / 33 K | every geometry pass |
-| `parts.material` | `MaterialId` | 2 | same | 3 K / 4 K | building the draw list only |
-| `parts.texel_density` | `f32`, today 0x1C83B0 at load | 4 | same | 6 K / 9 K | choice of mips |
-| `materials.row` (card) | the numbers of its effect | from `materials` | 230 / 316 | | G-buffer, forward, decals |
-| `materials.textures` | `TextureId` by slot | 16 | 230 / 316 | 4 K / 5 K | choice of mips; binding at loading |
-| `textures.shape` | class, sRGB | 4 | 520 / 702 | 2 K / 3 K | loading, choice of mips |
-| `textures.place` | archive, offset, size | 16 | same | 8 K / 11 K | streaming only |
+| `draws.groups` | first row, rows, mesh, material, levels, facing, whether the mesh has colours, whether it casts | 16 | 1,366 / 2,106 | 21 K / 33 K | every geometry pass |
+| `draws.rows` | `StillId` | 2 | 5,475 / 6,314 | 11 K / 12 K | every geometry pass |
+| `geometry.meshes` | first index, index count, first vertex, vertex count | 16 | 1,333 / 1,989 | 21 K / 31 K | every geometry pass |
+| `materials` | switches, numbers and textures, typed (shaders.md 3.6) | 308 | 222 / 258 | 67 K / 78 K | making the card's rows and bindings, at loading |
+| `textures` | class, sRGB | 4 | 508 / 640 | 2 K / 3 K | loading, choice of mips |
+| `classes` | format, size, mips | 16 | 18 / 17 | 0.3 K | loading |
+| `names` | paths of models, meshes, materials and textures | - | all | cold | errors, the debug view |
+| Positions (card) | `f32` x 3 | 12 | 1.95 M / 2.77 M | 22.3 M / 31.7 M | depth, shadows, all others |
+| Normal, tangent, binormal, UV (card) | 3 x `unorm8x4`, `float16x2` | 16 | same | 29.7 M / 42.2 M | G-buffer, forward; shadows of cut-out surfaces for the UV |
+| Colour (card) | `unorm8x4` | 4 | 389 K / 122 K | 1.5 M / 0.5 M | blended materials |
+| Indices (card) | `u16` | 2 | 3.94 M / 8.19 M | 7.5 M / 15.6 M | all |
+
+Not built yet. The builder counts what a project has of them, by kind, in a list beside the map:
+
+| Column | Element | Bytes each | Count | Bytes | Read by |
+|---|---|---|---|---|---|
+| `materials.row` (card) | the numbers of its effect, in the layout of `shaders` | from `materials` | 222 / 258 | | G-buffer, forward, decals |
+| `meshes.texel_density` | `f32`, today 0x1C83B0 at load | 4 | 1,333 / 1,989 | 5 K / 8 K | choice of mips |
+| `textures.place` | archive, offset, size: the host's, as `scene` knows no archive | 16 | 508 / 640 | 8 K / 10 K | streaming only |
 | `lamps` (card) | place, direction, colour, range, cone, shadow | 64 to 96 | 16 / 38 | 4 K at most | lamps, their shadows |
 | `probes` (card) | box or ball, inverse matrix, cube, falloff | 96 | 73 / 166 | 7 K / 16 K | ambient pass, forward |
 | `ambient` (card) | shape, matrix, colour | 80 | 64 / 221 | 5 K / 18 K | ambient pass |
 | `decals` (card) | inverse box matrix, material, priority | 64 | 2 / 270 | 17 K at most | decal pass |
 | `tufts` (card) | place 12, normal 4, turn and scale 4, model and layer 4 | 24 | 7,379 / 24,421 | 173 K / 572 K; Radar St. 2.1 M | grass |
 | `tuft_patches` | box and tuft range of a 16 m patch (0x160470) | 32 | by map | | grass culling |
-| `names` | paths, for errors and the debug view | - | all | cold | no pass |
-| Positions (card) | `f32` x 3 | 12 | 1.95 M / 2.78 M | 22.3 M / 31.8 M | depth, shadows, all others |
-| Normal, tangent, binormal, UV (card) | 3 x `unorm8x4`, `float16x2` | 16 | same | 29.8 M / 42.4 M | G-buffer, forward; shadows of cut-out surfaces for the UV |
-| Colour (card) | `unorm8x4` | 4 | 389 K / 133 K | 1.5 M / 0.5 M | blended materials |
-| Indices (card) | `u16` | 2 | 3.95 M / 8.24 M | 7.5 M / 15.7 M | all |
 
 The sizes of lamp, probe, ambient and decal rows are of their fields as the exe reads them, padded to 16; the `lights` note
 sets the final ones.
 
-- **Hot for the processor** is `box_` and `model`: 26 bytes a still, 57 KB on Vector, several stills a step with `std::simd`.
+- **Hot for the processor** is `boxes` and `models`: 26 bytes a still, 57 KB on Vector, several stills a step with `std::simd`.
+- **The boxes hold their vertices, and the files' do not.** The game's box of a model is the model's own joined with those of its surfaces
+  (0x1582C0, 0x158630); its middle and outline choose the level (0x16EEC0). The files round them: most meshes stick out by up to
+  0.5 mm, `level/07/storage_roof` by 16 mm. Ours is the same box, grown by the vertices and by the rounding of the matrix. So a level can change up to
+  that much earlier or later than in the game. The wind is not in the box.
+- **Which vertices have a colour.** Those of meshes with one come first, so the colour is a stream only they need, or can be filled up to one
+  for all. Filled up it is not yet right: without a colour the game's program takes a second layer's weight from the UV's x (0x1DE124,
+  `static_mesh_vertex_input.h`), and `wind_motion` 1 sways where it would bend. That is 3 placed surfaces on Vector
+  (`flora/bark_fruit_2_vc` twice, `decals/decal_leaking_alfa_s`), and 18 to 20 surfaces of Vector, the Radar Station and Rudnya that sway. So the group says whether its mesh has a colour, and the
+  program must ask.
 - **Positions apart from the rest.** A depth or shadow pass then reads 12 bytes a vertex and not 28. The file has them
   together. The split is made when the map is prepared (section 5) and costs nothing at loading.
 - **All three basis vectors stay.** The game keeps tangent and binormal as authored and does not rebuild one from the others
@@ -215,7 +285,9 @@ sets the final ones.
   save 7.4 MiB on Vector and 10.6 on London, for cracks to be ruled out first. Not proposed now.
 - One vertex and one index buffer for a map: 90.5 MiB at most in all, under WebGPU's 256 MiB a buffer and 128 MiB a
   storage binding. Indices stay `u16`: no surface has more than 35,003 vertices.
-- Mirrored placements turn the winding (`baked-ao.md` 1). WebGPU has the front face in the pipeline, so it is a bit of the sort key.
+- Mirrored placements turn the winding (`baked-ao.md` 1). WebGPU has the front face in the pipeline, so it is a part of the sort key.
+  No project of the 292 has one. The game likely draws such a model inside out: the state that culls is made once a
+  technique (0x3DA4A4, 0x3BF150, 0x3C1B70) and bound with it alone (0x3D727B, 0x3D77A0), and nothing was found that picks it by the placement.
 
 The rule of the levels of detail, as an enum and not three numbers with a type (0x16EEC0, `fov_lod.md`):
 
@@ -244,6 +316,9 @@ replaced by the next more detailed one (0x16F3E6..0x16F40D).
 
 - 752 of Vector's 2,206 visuals belong to breakable lamps (`baked-ao.md` 6.1). They stand still while they are shown, so they stay
   in `stills`. Only the loose pieces become movables.
+- **548 of these 752 are hidden when a match begins:** 170 broken halves and 378 shards. London has 9, the Radar Station 25, Rudnya none. All are
+  in `Map`, which cannot tell them apart yet: `game-files` knows the key `srp_lamps` and does not read its table. Before the first
+  picture of these maps is compared, it must, and `stills.shown` starts from it.
 - The maps' data has no door and no other kind of moving object. A new kind of moving thing is a movable.
 - One event is one enum value (`LampBroken(LampId)`, `Dropped { .. }`, `Taken(MovableId)`), one function applies it. The
   baked shade and the shadow caches listen to the same event.
@@ -255,7 +330,7 @@ replaced by the next more detailed one (0x16F3E6..0x16F40D).
 |---|---|---|---|---|
 | `movables.world`, and the last frame's | 3x4 matrix, twice | 96 a movable | the host, from the game's poses | vertex stage, motion vectors |
 | `palettes`, and the last frame's | 80 matrices of 48 bytes, twice | 7,680 a skeleton | the host | vertex stage |
-| `visible` | bit a draw, one row a view | 832 a view (6,467 draws, whole cache lines) | culling | the pass of that view |
+| `visible` | bit a row of `draws.rows`, one line a view | 832 a view (6,314 rows, whole cache lines) | culling | the pass of that view |
 | `instances` | `u16` or `u32` a visible draw | 26 K at most a view | culling | vertex stage |
 | particles | by emitter | from their note | simulation | particle passes |
 | lamps' flicker | `f32` a lamp | 152 | host | lamps |
@@ -465,3 +540,5 @@ point at which a comparison says something. Vector first (most placements), Lond
 | 4 | Most skeletons, movables and particles alive in a match | a counter in the game over some recorded matches |
 | 5 | Where a surface's flags "drawn" and "casts a sun shadow" (record +44h) come from in the data | their writers, from `on_materials_loaded` 0x1242B0 on |
 | 6 | Clouds, sun and moon pictures: how they are drawn | reading the forward sky's callers (note 8 says not read) |
+| 7 | What players' files lack (1.1): 125 projects are no map until the content is released, and a relief that follows the game's stand-in is nobody's picture | the owner's word: release the mended content, and leave the stand-in heights out of it or not |
+| 8 | Whether a mirrored model is inside out in the game (3.2) | one placed in a test map; no map needs it |
