@@ -405,6 +405,10 @@ Each frame the list goes into a 512-wide RGBA32F texture at t50 (256 KB, doubled
 pixel tile, then the bodies. It is made and read in the frame's own run; the glass layer's panes take nothing of it. **The cull is safe:** a body is left out of a tile only where its whole share is
 provably under 1/512: each part's is at most (r/d)^2, and nothing past 2 m counts. So no tile edge or reach edge can
 step by one of 255.
+A thing without bones keeps the ball it is culled by from frame to frame (`ao_grid::casting::Still`), under its key and its
+world matrix, which are all the ball is made of: one that moved, was broken, scaled or replaced has another matrix or key and is
+built anew. A still thing off the screen then costs one test (752 made-up things of four boxes, 640 off the screen: 200 us a
+list before, 51 us now, measured on the host).
 
 **Errors, by `mover-check`** (2048 rays a point, the same rule of distance; share of the half sphere, 0 to 1):
 
