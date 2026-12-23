@@ -21,7 +21,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 0 | Ground: compare two builds tick by tick on replays; how Rust gets into the game (arena or DLL) | open |
 | 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
 | 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
-| 1c | Physics: the character controller | open, written for the bots |
+| 1c | Physics: the character controller | **in work**: written for the bots, the cut is chosen ("1c: how") |
 | 1d | Physics: thrown and dropped things | open |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
@@ -113,7 +113,7 @@ So about 60 % is other people's libraries, and one of those is 40 % of the whole
 | [v0.100b source](https://github.com/srp-survarium/vostok) | Branch `v0.10b`: 96 % of the code matched by weight. May 2013, so older than 0.26g |
 | 0.21d symbols | Names, types and layouts one year closer to 0.26g |
 | Bullet 2.79 source | In the v0.100b tree, zlib licence |
-| Walk tick, sweep, GJK, EPA, ray | In `crates/mapdata/src/controller`, for the bots. The cast is exact to the bit. The walk tick was within 0.1 mm in 881 of 1,000 steps when last measured (2026-11-12) |
+| Walk tick, sweep, GJK, EPA, ray | In `crates/mapdata/src/controller`, for the bots. The cast is exact to the bit. So is the walk step in 220,096 of 220,994 steps of a long replay (`docs/notes/exactness_rig.md`, 3h and 3l). That note puts most of the rest down to ties: two contacts at one fraction, offered in another order |
 | Ragdolls | Our own solver, live |
 | World format | Parsed whole by `world-frame` and `srp-validate` |
 | Networking T1 to T3 | **Not on main.** Snapshot commit `50defd1f46`, a later subset on `feat/direct-paths-exe`; both local, not pushed |
@@ -194,6 +194,24 @@ differences says, and Bullet's native code is unreachable.
   `object_query` 0x76920, `adjust_foot_transform` 0x778B0 and Bullet's stock controller (0x9C780) can.
 - The hits still go to the game's own callbacks (`addSingleResult`). They move with the controller, 1c.
 - The closest hit so far ends a triangle's cast early, as patch 404 did. Speed is measured later.
+
+**1c, the character controller: how** (2026-12-23, the cut is chosen, nothing is built).
+
+- The cut: `bullet_character_controller::player_step` 0x7BDA0, one body's whole step. It has one caller
+  (`updateAction` 0x7B730). Behind it are the steps up, forward and down, the slides, the jump, the stand test, nine
+  kinds of sweep with their callbacks, and nine caches.
+- The code is the bots' `tick.rs`. It moves into `crates/physics`, and asks its world through one trait:
+  a sweep that hands over each contact in order, and a short ray at one object. The bots answer it from
+  the map file, the game from its own Bullet world, whose order then decides the ties as it does today.
+- The controller stays where it is in the game's memory: read once at the start of a step into a typed
+  value, written back at the end. The match still saves and loads it with the game's code, until part 2.
+- The nine caches (257 answers each, about 180 KB a body) are not ported. Their keys are compared bit by
+  bit, so they only save time. **To check first:** a cache is emptied only when its body is deleted, so
+  its answer can be older than a door or a box that moved since. Where that happens the original walks on
+  an outdated answer, and Rust will not. That is a row for the differences table, once measured.
+- What stays native: `initialize`, `insert`, `remove`, the transforms, saving and loading.
+- Proof: whole steps from the game's memory in the rig (`docs/notes/exactness_rig.md`), the exe's bytes against
+  the port's, with doors, boxes, slopes, low ceilings and jumps. Then `world-diff`, part 0.
 
 ### 2. The match
 
@@ -330,6 +348,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | The physics crate stays compiled for size: for speed it was slower (2,350 cycles a call against 2,050, with AVX2 2,300), with the same answers. More speed comes from fewer calls a sweep, in 1b | measured |
 | 2026-12-23 | Patch 401 (hand-written capsule support) deleted: all its callers are behind 1a | mine |
 | 2026-12-23 | 1b replaces two whole functions, not seven small ones inside them. A shape the game never makes stops the game instead of going to Bullet's code | mine |
+| 2026-12-23 | One walk step for the game and the bots, each with its own world behind a trait | mine |
 | 2026-12-23 | A compound's tree is walked by its nodes' parents, with no array of waiting nodes: the same order, no memory, no deepest tree | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
