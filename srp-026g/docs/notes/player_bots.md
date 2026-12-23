@@ -619,9 +619,11 @@ about a dozen small boxes a map, no longer stop a walking body. Players
 walk through them and the bots walk round them. Rebuild the ten files with
 the next map release.
 
-Free for All has ten daytime sources (2026-12-22): `day_8` of the original
-eight levels, Experimental Pool and Training Camp. Catch the Battery and
-Arms Race play the same projects under their own map ids. Their map files
+Free for All has fourteen daytime sources: `day_8` of the original eight
+levels, of Experimental Pool and Training Camp (2026-12-22), and of Close
+Combat, Fire Station, Military Warehouses and Station (2026-12-23). Catch the
+Battery and Arms Race play the same projects under their own map ids; Close
+Combat has neither. Their map files
 hold the solo spawns alone (`maps::sides_of_project`). The other weathers
 of the eight levels share the day's files. Twelve of the sixteen match it
 after normalizing the project name. Evening and rain on Vostok and Fort

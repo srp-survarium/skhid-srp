@@ -60,9 +60,9 @@ v032a_level_09/day_5
 v044a_level_09/day_2	v044a_level_09/evening_2	v044a_level_09/rain_2
 v044a_level_09/day_3	v044a_level_09/evening_3	v044a_level_09/rain_3
 v044a_level_09/day_4	v044a_level_09/evening_4	v044a_level_09/rain_4
-# Free for All (day_8) on levels 1 to 8, Experimental Pool and Training Camp. Catch the Battery and Arms Race play the
-# same projects. The other weathers share the day's files, as Team Deathmatch's do, with the same reviewed differences on
-# Vostok and Fort; the two ports have one weather.
+# Free for All (day_8) on levels 1 to 8 and the S.T.A.L.K.E.R. ports. Catch the Battery and Arms Race play the same
+# projects, but on Close Combat, which has neither. The other weathers share the day's files, as Team Deathmatch's do,
+# with the same reviewed differences on Vostok and Fort; the ports have one weather.
 level_01/day_8	level_01/evening_8	level_01/rain_8
 level_02/day_8	level_02/evening_8	level_02/rain_8
 level_03/day_8	level_03/evening_8	level_03/rain_8
@@ -73,3 +73,7 @@ level_07/day_8	level_07/evening_8	level_07/rain_8
 level_08/day_8	level_08/evening_8	level_08/prerain_8
 v010b_cs_mp_bath/day_8
 v010b_cs_training_camp/day_8
+v010b_cop_close_combat/day_8
+v010b_cs_mp_firestation/day_8
+v010b_cs_mp_military_1/day_8
+v010b_soc_ug_station/day_8

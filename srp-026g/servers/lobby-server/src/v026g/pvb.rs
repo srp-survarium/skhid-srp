@@ -829,6 +829,7 @@ impl Core<'_> {
 #[cfg(test)]
 mod tests {
     use session::v026g::pvb::{BOT_PLAYS, EVERYWHERE};
+    use survarium::v026g::twist::Twist;
 
     use super::*;
 
@@ -845,8 +846,8 @@ mod tests {
             assert!(map.is_playable(), "{} is not playable", map.id);
             let (level, weather) = match map.level {
                 9 if map.weather == maps::weather::RAIN => (9, map.weather),
-                // 15 and 17: Experimental Pool and Training Camp.
-                1..=9 | 12 | 15 | 17 | 32 => (map.level, maps::weather::DAY),
+                _ if map.is_stalker() => (map.level, maps::weather::DAY),
+                1..=9 | 12 | 32 => (map.level, maps::weather::DAY),
                 // The v0.21 ports of School and Chemical Plant share the originals' Team Deathmatch files alone.
                 25 if map.mode == maps::GameMode::TeamDeathmatch => (2, maps::weather::DAY),
                 31 if map.mode == maps::GameMode::TeamDeathmatch => (4, maps::weather::DAY),
@@ -898,7 +899,7 @@ mod tests {
         // by game data made before Free for All's sizes.
         let sized = rules().pvb.ffa.is_some();
         let alone = |map: &MapMode| map.mode.sides() == Sides::Own;
-        let alone_here = |map: &MapMode| sized && alone(map) && matches!(map.level, 1..=8 | 15 | 17);
+        let alone_here = |map: &MapMode| sized && alone(map) && (map.level <= 8 || map.is_stalker());
         for map in maps::playable().filter(|map| {
             alone_here(map)
                 || (!alone(map) && (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode))
@@ -942,6 +943,20 @@ mod tests {
         london.sort_unstable();
         assert_eq!(london, [181, 182, 183, 203, 245, 276, 277, 278, 279, 280, 281,
             290, 291, 292, 293, 294, 295, 296, 297, 298, 748]);
+        // What an open room plays on a map (`MapMode::open_play`) is what bots play there: on Station Racket alone, on Military
+        // Warehouses never the plain mode, on Close Combat no version with a map of its own, as it has none.
+        let versions_on = |project: &str| -> Vec<Version> {
+            let map = offered_maps().find(|map| map.project == project && map.mode == maps::GameMode::FreeForAll).unwrap();
+            session::v026g::pvb::versions(MatchMap::of(map.id).unwrap(), 0, BotsFrom::Play).map(Pick::version).collect()
+        };
+        assert_eq!(versions_on("v010b_soc_ug_station/day_8"), [Version::Twist(Twist::Racket)]);
+        let without = |left_out: &[Version]| {
+            let mut all = versions_on("v010b_cs_mp_bath/day_8");
+            all.retain(|version| !left_out.contains(version));
+            all
+        };
+        assert_eq!(versions_on("v010b_cs_mp_military_1/day_8"), without(&[Version::Plain]));
+        assert_eq!(versions_on("v010b_cop_close_combat/day_8"), without(&[Version::CatchTheBattery, Version::ArmsRace]));
         // Timed batteries and Research on the eight original levels in all three weathers.
         for (mode, days) in [
             (maps::GameMode::TimedBatteries, [62, 68, 74, 80, 86, 92, 98, 104]),

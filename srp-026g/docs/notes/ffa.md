@@ -429,7 +429,7 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
     `hospital` model's own walls for bodies (walker collision, nothing drawn) stand 7.6 m over the
     roof all round it, the part broken round the tree included. None of 278,712 walks and jumps from
     its 480 edge floors gets off.
-  - Every other solo spawn of the maps the bots play (levels 1-8 by day, Experimental Pool, Training Camp) has a way
+  - Every other solo spawn of the ten maps the bots played then (levels 1-8 by day, Experimental Pool, Training Camp) has a way
     to the ground its map's spawns share, on the bots' own grid. Vostok v0.11's roof spawn, 99, stands on the same
     building's roof; it was not flown and stays.
 - **London at the owner's picks** (2026-11-16: 50 `where` places on day_8,
@@ -768,8 +768,10 @@ and spatial review; they still need multiplayer playtesting for balance.
     `session::v026g::pvb::BOT_PLAYS`, a row a version (`What::Lone`: the plain mode, each twist, Catch the Battery, Arms
     Race) and where it is offered: all seven everywhere.
   - Maps: those whose solo project the bots have a map of (`bot-projects.tsv`): levels 1 to 8 in their three weathers
-    (the day's files serve all), Experimental Pool and Training Camp. A kit twist, Catch the Battery and Arms Race are
-    played on the same project, so a map has all its versions or none.
+    (the day's files serve all) and the six S.T.A.L.K.E.R. ports. A kit twist, Catch the Battery and Arms Race are
+    played on the same project, so a map has all its versions or none, but for what the map itself has: Close Combat has
+    no Catch the Battery and no Arms Race, and what an open room plays on a map (`srp_twists_only`) holds for the bots
+    everywhere: Racket alone on Station, never the plain mode on Military Warehouses.
   - Every version from every one of these places, for each equipment bracket, is made by two tests run by hand on a release's game
     data (the tests' own has no map of Catch the Battery or Arms Race): the lobby's `rooms_tests::every_version` and the
     match server's `on_a_releases_data_server_bots_play_every_version`. Each names its command.
