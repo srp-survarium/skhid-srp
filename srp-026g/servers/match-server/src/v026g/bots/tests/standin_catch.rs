@@ -50,7 +50,7 @@ pub(crate) struct CatchRule {
 }
 
 fn position(at: Vec3) -> Position {
-    Position::from_metres([at.x, at.y, at.z]).expect("a body stands on the map")
+    Position::from_metres([at.x, at.y, at.z]).unwrap_or_else(|| panic!("a body is at {at:?}, on no map"))
 }
 
 /// Where an artefact let go of comes to lie (`SRP_BENCH_CATCH_DROP`).

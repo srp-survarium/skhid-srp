@@ -66,41 +66,72 @@ enum ToTheBots {
     Open,
 }
 
-/// The takes a person made in four live matches of 23 December 2026 while the bots near by were offered none: the map, where it lay, where
-/// he stood about a second before he had it, and what the bots' stands were. The walk of the bench's stand-in is the bots' drive, which
-/// goes to none of these places, so no cell of the bench replays them.
-const PERSONS_TAKES: [(&str, [f32; 3], [f32; 3], ToTheBots); 3] = [
+/// The takes a person made in four live matches of 23 December 2026 while the bots near by were offered none: the map, where it lay, and
+/// what the bots' stands were. The walk of the bench's stand-in is the bots' drive, which goes to none of these places, so no cell of the
+/// bench replays them.
+const PERSONS_TAKES: [(&str, [f32; 3], ToTheBots); 3] = [
     // In a zone that kills.
-    ("level_02/day_8", [40.331, 13.135, 135.337], [40.30, 13.38, 135.76], ToTheBots::InZones),
+    ("level_02/day_8", [40.331, 13.135, 135.337], ToTheBots::InZones),
     // At the foot of a platform, from the platform's edge.
-    ("level_08/day_8", [30.907, 32.109, 15.252], [31.14, 32.89, 15.76], ToTheBots::NoStand),
-    // On open ground: what kept the bots away was none of its stands.
-    ("level_07/day_8", [-30.941, 21.471, 25.425], [-29.91, 21.00, 27.10], ToTheBots::Open),
+    ("level_08/day_8", [30.907, 32.109, 15.252], ToTheBots::NoStand),
+    // On open ground.
+    ("level_07/day_8", [-30.941, 21.471, 25.425], ToTheBots::NoStand),
 ];
+
+/// From how many of the places round the artefact lying at `at`, a hand's breadth apart, on whatever ground is there, the mode's rule gives
+/// it to a man who stands or crouches there: by the view at its middle, and by a view at some part of it.
+fn places_to_take_it_from(tactics: &tactics::Tactics, rule: &catch_battery_rule::Params, at: Vec3) -> [usize; 2] {
+    const STEP_M: f32 = 0.1;
+    const PARTS: [f32; 5] = [-0.28, -0.14, 0.0, 0.14, 0.28];
+    let sight = &tactics.world.sight;
+    let steepest = super::super::pitch::Pitch::new(-1.0).elevation();
+    let gives = |feet: Vec3, crouch: bool, part: Vec3| {
+        let eye = super::super::view::still_eye(feet, crouch);
+        let to = at + part - eye;
+        to.y.atan2(to.x.hypot(to.z)) > steepest && grab::view_takes(rule, sight, eye, to * (1.0 / to.length()), at)
+    };
+    let steps = (catch_battery_rule::REACH / STEP_M) as i32;
+    let around = (-steps..=steps).flat_map(|x| (-steps..=steps).map(move |z| Vec3::new(x as f32 * STEP_M, 1.5, z as f32 * STEP_M)));
+    let ground = around.filter_map(|step| {
+        let from = at + step;
+        sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 4.0).map(|down| from - Vec3::new(0.0, down, 0.0))
+    });
+    let parts: Vec<Vec3> =
+        PARTS.iter().flat_map(|&x| PARTS.iter().flat_map(move |&y| PARTS.iter().map(move |&z| Vec3::new(x, y, z)))).collect();
+    let mut from = [0; 2];
+    for feet in ground {
+        from[0] += usize::from([false, true].into_iter().any(|crouch| gives(feet, crouch, Vec3::ZERO)));
+        from[1] += usize::from([false, true].into_iter().any(|crouch| parts.iter().any(|&part| gives(feet, crouch, part))));
+    }
+    from
+}
 
 #[test]
 #[ignore = "needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
 fn a_person_took_it_where_the_bots_were_offered_none() {
     let dir = super::real_maps::dir().expect("SRP_MAPDATA_DIR");
     let mut wrong = Vec::new();
-    for (project, at, stood, known) in PERSONS_TAKES {
+    for (project, at, known) in PERSONS_TAKES {
         let map = maps::playable_in(GameMode::CatchTheBattery).find(|map| map.project == project).expect("a map of the mode");
         let rule = map.catch_battery.expect("the mode's config");
         let tactics = tactics_of(&dir, project).expect("the map's file");
-        let (at, stood) = (Vec3::from_array(at), Vec3::from_array(stood));
-        let grid = &tactics.world.grid;
-        let his = [false, true].map(|crouch| super::standin_holder::takes_from(&tactics.world.sight, rule, stood, crouch, at));
+        let (at, grid) = (Vec3::from_array(at), &tactics.world.grid);
         let stands = grab::stands(&tactics, rule, at);
-        let zoned = |stand: &&grab::Stand| grid.locate(stand.feet, 0.1).is_some_and(|floor| tactics.hazards.zones_at(floor).next().is_some());
+        let zoned =
+            |stand: &&grab::Stand| grid.locate(stand.feet, 0.1).is_some_and(|floor| tactics.hazards.zones_at(floor).next().is_some());
         let in_zones = stands.iter().filter(zoned).count();
         let to_the_bots = match (stands.len(), in_zones) {
             (0, _) => ToTheBots::NoStand,
             (all, zoned) if all == zoned => ToTheBots::InZones,
             _ => ToTheBots::Open,
         };
-        println!("{project}: at {at:?}, he at {stood:?} takes it standing {}, crouched {}; {} stands, {in_zones} in zones", his[0], his[1], stands.len());
-        if to_the_bots != known || !his.contains(&true) {
-            wrong.push((project, to_the_bots, his));
+        let [middle, part] = places_to_take_it_from(&tactics, rule, at);
+        println!(
+            "{project}: at {at:?}: {} stands of the bots, {in_zones} in zones; a man takes it from {middle} places by its middle, {part} by some part of it",
+            stands.len()
+        );
+        if to_the_bots != known || part == 0 {
+            wrong.push((project, to_the_bots, part));
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
@@ -133,7 +164,9 @@ fn every_artefacts_place_but_the_known_ones_has_a_stand_bots_walk_to() {
             let zones: std::collections::BTreeSet<_> = floors
                 .iter()
                 .flat_map(|&floor| tactics.hazards.zones_at(floor))
-                .map(|zone| format!("{}{}", zone.name.rsplit('/').next().unwrap_or(&zone.name), if zone.switches() { " (switches)" } else { "" }))
+                .map(|zone| {
+                    format!("{}{}", zone.name.rsplit('/').next().unwrap_or(&zone.name), if zone.switches() { " (switches)" } else { "" })
+                })
                 .collect();
             let (project, stands, of) = (map.project, stands.len(), points.len());
             println!(

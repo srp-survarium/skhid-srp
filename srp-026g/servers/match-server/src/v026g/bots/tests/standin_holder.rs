@@ -30,25 +30,25 @@ use super::*;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::path;
 use crate::v026g::bots::pitch::Pitch;
-use crate::v026g::bots::plays::{EscapeWhy, Go, Intent, Look, Pace, UseOn, grab};
+use crate::v026g::bots::plays::{Go, Intent, Look, Pace, UseOn, grab};
 use crate::v026g::bots::tactics::{Tactics, WayTo};
 use crate::v026g::bots::think::Due;
 use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing, still_eye};
 
 /// His spot is this near where he took the artefact, metres.
-pub(crate) const NEAR_M: f32 = 25.0;
+const NEAR_M: f32 = 25.0;
 /// The one of the settings may be this far, metres: the farthest of the 18 live ones.
 const CARRIED_M: f32 = 53.0;
 /// Any other is to be got to by a walk of at most this, metres, in the regions' own coarse measure.
 const WALK_M: f32 = 50.0;
+/// So much more of a walk he takes for a nook that one point fewer of the ground sees, metres. Live he settled 9 m from where he took it
+/// and in 3 s (medians), not in the best corner far and wide; the number is the one that comes to that on the live maps.
+const LOOK_WORTH_M: f32 = 6.0;
 /// The floors his spot is chosen among are this far apart, metres.
 const APART_M: f32 = 2.5;
 /// The points it is measured by are this far apart on one storey, metres.
 const POINTS_APART_M: f32 = 6.0;
 const STOREY_M: f32 = 2.5;
-/// He runs, for the artefact and after another who has it, as people do: a sprint wherever the way lets him, without the sights and the
-/// side steps of a fight (live he was over 4.5 m/s in 34 of 100 steps of a second, the bots in 11). He answers all the same.
-const SPRINT: Pace = Pace::Escape(EscapeWhy::Zone);
 /// Where no floor to take it from is open he waits on the nearest that is, at most this far from it, metres, ...
 const BESIDE_M: f32 = 25.0;
 const BESIDE_WITHIN_M: f32 = 1.0;
@@ -166,16 +166,17 @@ impl Fetch {
             Way::Open { floors, .. } => {
                 let floor = floors[self.left % floors.len()];
                 let margin_m = if me.speed() < AT_REST_MPS { 0.0 } else { MARGIN_M };
-                let go = Intent::to(floor.feet, SPRINT).within(AT_FLOOR_M).using_on_meet(UseOn::Artefact { at, rule: self.rule, margin_m });
+                let go =
+                    Intent::to(floor.feet, Pace::Run).within(AT_FLOOR_M).using_on_meet(UseOn::Artefact { at, rule: self.rule, margin_m });
                 if (at - me.eye()).length() > LOOK_M {
                     return Some(go);
                 }
-                let go = Intent { pace: Pace::Run, ..go }.looking(Look::Use(at));
+                let go = go.looking(Look::Use(at));
                 Some(if floor.crouch { go.crouched() } else { go })
             }
             Way::Shut { beside, .. } => beside.map(|beside| {
                 let there = me.feet.distance_xz(beside) <= BESIDE_WITHIN_M;
-                Intent::to(beside, SPRINT).within(BESIDE_WITHIN_M).looking(if there { Look::Around } else { Look::Path })
+                Intent::to(beside, Pace::Run).within(BESIDE_WITHIN_M).looking(if there { Look::Around } else { Look::Path })
             }),
         }
     }
@@ -201,8 +202,8 @@ fn nearest_open(tactics: &Tactics, open: impl Fn(mapdata::NodeId) -> bool, at: V
 
 /// How he goes after the one who has it, his dot at `at`, `far_m` off.
 fn go_after(at: Vec3, far_m: f32) -> Intent {
-    let go = Intent { go: Go::To { at, within_m: AFTER_WITHIN_M }, pace: SPRINT, look: Look::Path, ..Intent::stay() };
-    if far_m <= AFTER_LOOK_M { Intent { pace: Pace::Run, look: Look::At(at), ..go } } else { go }
+    let go = Intent { go: Go::To { at, within_m: AFTER_WITHIN_M }, pace: Pace::Run, look: Look::Path, ..Intent::stay() };
+    if far_m <= AFTER_LOOK_M { go.looking(Look::At(at)) } else { go }
 }
 
 /// His spot, and what he watches from it.
@@ -254,8 +255,9 @@ pub(crate) struct Holder {
     missed: usize,
     /// Since when he holds the scope on the way in (`CamperOptions::scoped`).
     scoped_since: Option<u32>,
-    /// For the log: his holds, and the spots he could not get to.
+    /// For the log: his holds, how far off his spot was at each, metres, and the spots he could not get to.
     holds: u32,
+    carried_m: Vec<f32>,
     unreached: u32,
 }
 
@@ -272,7 +274,17 @@ struct Shown {
 
 impl Holder {
     pub(crate) fn new(options: CamperOptions) -> Self {
-        Self { options, errand: Errand::Play, spots: Vec::new(), points: Vec::new(), missed: 0, scoped_since: None, holds: 0, unreached: 0 }
+        Self {
+            options,
+            errand: Errand::Play,
+            spots: Vec::new(),
+            points: Vec::new(),
+            missed: 0,
+            scoped_since: None,
+            holds: 0,
+            carried_m: Vec::new(),
+            unreached: 0,
+        }
     }
 
     /// What he is about now, from what he was about and what the match shows: every case of the two.
@@ -367,19 +379,22 @@ impl Holder {
         let far_m = |at: &Vec3| at.distance_xz(took);
         let given = self.options.fixed.filter(|at| far_m(at) <= CARRIED_M);
         let had = || self.spots.iter().map(|spot| spot.at).filter(|at| far_m(at) <= NEAR_M).min_by(|a, b| far_m(a).total_cmp(&far_m(b)));
-        let at = given.or_else(had).or_else(|| spot_near(tactics, &self.points, took, &self.options)).unwrap_or(took);
+        let near = || pick_near(self.options.rule, &spots_near(tactics, &self.points, took, &self.options));
+        let at = given.or_else(had).or_else(near).unwrap_or(took);
         let spot = self.spots.iter().find(|spot| spot.at == at).copied().unwrap_or_else(|| {
             let spot = Spot { at, way_in: lane_look_among(tactics, &self.points, at, self.options.crouch) };
             self.spots.push(spot);
             spot
         });
+        self.carried_m.push(far_m(&at));
         *hold = Hold::At { spot, headway: Headway::new(now) };
     }
 
     /// The log line: what he did.
     pub(crate) fn line(&self) -> String {
         let spots: Vec<String> = self.spots.iter().map(|Spot { at, .. }| format!("({:.1}, {:.1}, {:.1})", at.x, at.y, at.z)).collect();
-        format!("holds {}, spots {}, not got to {}", self.holds, spots.join(" "), self.unreached)
+        let carried: Vec<String> = self.carried_m.iter().map(|m| format!("{m:.0}")).collect();
+        format!("holds {}, spots {}, carried m {}, not got to {}", self.holds, spots.join(" "), carried.join(" "), self.unreached)
     }
 }
 
@@ -422,7 +437,7 @@ const KNOWN_LOOK_M: f32 = 0.3;
 
 /// Whether a man who stands at `feet`, or crouches there, takes the artefact lying at `at` by the mode's rule alone, his view as straight
 /// at it as a view goes down.
-pub(crate) fn takes_from(sight: &mapdata::RayTree, rule: &Params, feet: Vec3, crouch: bool, at: Vec3) -> bool {
+fn takes_from(sight: &mapdata::RayTree, rule: &Params, feet: Vec3, crouch: bool, at: Vec3) -> bool {
     let eye = still_eye(feet, crouch);
     let to = at - eye;
     let flat = to.x.hypot(to.z).max(1e-3);
@@ -479,14 +494,14 @@ fn thinned(floors: impl Iterator<Item = Vec3>, apart_m: f32) -> Vec<Vec3> {
 }
 
 /// The places men come by on a map of lone players, which has no human routes: the middles of its regions.
-pub(crate) fn ground_points(tactics: &Tactics) -> Vec<Vec3> {
+fn ground_points(tactics: &Tactics) -> Vec<Vec3> {
     let (grid, regions) = (&tactics.world.grid, tactics.regions());
     let middles = (0..regions.len() as u32).map(|region| regions.middle(region));
     thinned(middles.filter(|&node| fit(tactics, node)).map(|node| grid.position(node)), POINTS_APART_M)
 }
 
-/// The floors within [`NEAR_M`] of `took`, and a short walk from it, with what each sees of `points` and is seen from.
-pub(crate) fn spots_near(tactics: &Tactics, points: &[Vec3], took: Vec3, options: &CamperOptions) -> Vec<Candidate> {
+/// The floors within [`NEAR_M`] of `took` and a short walk from it, with that walk, what each sees of `points` and is seen from.
+fn spots_near(tactics: &Tactics, points: &[Vec3], took: Vec3, options: &CamperOptions) -> Vec<(Candidate, f32)> {
     let grid = &tactics.world.grid;
     let Some(from) = grid.locate(took, 1.5) else {
         return Vec::new();
@@ -496,16 +511,25 @@ pub(crate) fn spots_near(tactics: &Tactics, points: &[Vec3], took: Vec3, options
         at.distance_xz(took) <= NEAR_M && fit(tactics, *node) && path::off_lip(grid, at).is_none()
     };
     let around = grid.floors_in([took.x - NEAR_M, took.z - NEAR_M, took.x + NEAR_M, took.z + NEAR_M]).filter(near);
-    let floors: Vec<Vec3> = thinned(around.map(|node| grid.position(node)), APART_M)
+    let (floors, walks): (Vec<Vec3>, Vec<f32>) = thinned(around.map(|node| grid.position(node)), APART_M)
         .into_iter()
-        .filter(|&at| grid.locate(at, 0.5).and_then(|node| tactics.walk_estimate(from, node)).is_some_and(|walk_m| walk_m <= WALK_M))
-        .collect();
-    candidates_among(tactics, &floors, points, options.rule, options.crouch)
+        .filter_map(|at| {
+            let walk_m = grid.locate(at, 0.5).and_then(|node| tactics.walk_estimate(from, node))?;
+            // The regions' measure is coarse: it is never shorter than the straight way.
+            (walk_m <= WALK_M).then(|| (at, walk_m.max((at - took).length())))
+        })
+        .unzip();
+    candidates_among(tactics, &floors, points, options.rule, options.crouch).into_iter().zip(walks).collect()
 }
 
-/// The best of [`spots_near`] by the camper's rule.
-fn spot_near(tactics: &Tactics, points: &[Vec3], took: Vec3, options: &CamperOptions) -> Option<Vec3> {
-    pick_spot(options.rule, &spots_near(tactics, points, took, options)).map(|(at, _)| at)
+/// His spot among `near`, by the camper's rule; a nook is no farther off than it is worth ([`LOOK_WORTH_M`]).
+fn pick_near(rule: SpotRule, near: &[(Candidate, f32)]) -> Option<Vec3> {
+    if rule != SpotRule::Nook {
+        let candidates: Vec<Candidate> = near.iter().map(|&(candidate, _)| candidate).collect();
+        return pick_spot(rule, &candidates).map(|(at, _)| at);
+    }
+    let cost = |(spot, walk_m): &(Candidate, f32)| spot.seen as f32 * LOOK_WORTH_M + walk_m;
+    near.iter().filter(|(spot, _)| spot.sees > 0).min_by(|a, b| cost(a).total_cmp(&cost(b))).map(|(spot, _)| spot.at)
 }
 
 #[cfg(test)]
@@ -637,12 +661,14 @@ mod tests {
         assert!(go.use_on_meet.is_some() && matches!(fetch.way, Way::Open { .. }));
     }
 
-    /// The nook rule takes the spot fewest see; of two alike the one that sees more.
+    /// A nook seen from fewer points is worth a longer walk, but not any walk; one that sees nothing is none.
     #[test]
-    fn a_nook_is_seen_from_few() {
-        let of = |x: f32, sees, seen| Candidate { at: Vec3::new(x, 0.0, 0.0), sees, seen };
-        let spots = [of(1.0, 9, 9), of(2.0, 2, 2), of(3.0, 4, 2), of(4.0, 0, 0)];
-        assert_eq!(pick_spot(SpotRule::Nook, &spots).map(|(at, _)| at.x), Some(3.0));
-        assert_eq!(pick_spot(SpotRule::Nook, &spots[3..]), None);
+    fn a_nook_is_seen_from_few_and_near() {
+        let of = |x: f32, sees, seen, walk_m| (Candidate { at: Vec3::new(x, 0.0, 0.0), sees, seen }, walk_m);
+        let spots = [of(1.0, 9, 9, 0.0), of(2.0, 2, 2, 10.0), of(3.0, 4, 1, 10.0 + 2.0 * LOOK_WORTH_M), of(4.0, 0, 0, 0.0)];
+        assert_eq!(pick_near(SpotRule::Nook, &spots).map(|at| at.x), Some(2.0));
+        assert_eq!(pick_near(SpotRule::Nook, &spots[2..]).map(|at| at.x), Some(3.0));
+        assert_eq!(pick_near(SpotRule::Nook, &spots[3..]), None);
+        assert_eq!(pick_near(SpotRule::Most, &spots).map(|at| at.x), Some(1.0));
     }
 }
