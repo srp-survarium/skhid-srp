@@ -456,8 +456,8 @@ struct BotPool {
     out_rx: mpsc::Receiver<BotOut>,
 }
 
-#[cfg(not(test))]
-fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+/// What a caught panic says.
+pub(in crate::v026g) fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
     if let Some(s) = payload.downcast_ref::<&str>() {
         s
     } else if let Some(s) = payload.downcast_ref::<String>() {
