@@ -356,7 +356,7 @@ impl Bots {
             }
             match *then {
                 BatteryState::Carried(Some(thief))
-                    if after.place(thief).is_some_and(|p| p.alive) =>
+                    if after.place(thief).is_some_and(|p| p.alive && before.place(thief).is_some_and(|was| was.deaths == p.deaths)) =>
                 {
                     // Stolen from the other team's container: a lone thief steals from no one's.
                     let Some(side) = after.place(thief).and_then(|p| p.side.team()).map(|team| Side::Team(team.other())) else {
@@ -653,6 +653,31 @@ mod tests {
         let line = death_line(&bots.facts(WorldFacts { kills, ..stats(1_500, vec![(0, 1, 0), (1, 1, 0)]) }), 0);
         assert!(line.starts_with("death: bot 0 killed by bot 1 at 20.0 m, "), "{line}");
         assert!(line.contains("killer standing, 1.5 m/s, "), "{line}");
+    }
+
+    /// A thief who drops our battery alive has us look for it; one who died with it and came back between two worlds dropped it
+    /// where he fell, not alive.
+    #[test]
+    fn a_thief_who_came_back_between_two_worlds_dropped_nothing_alive() {
+        use super::super::side::Team;
+        use view::Holding;
+        let looks = |died: bool| {
+            let mut bots = two_bots();
+            bots.tracker.set_containers(vec![(Team::First, Vec3::ZERO)]);
+            let mut world = |time: u32, inserted: u32, deaths: u32, battery: BatteryState| {
+                bots.fixed(0, body(time, 5.0, 0.0, true), Some(1.0));
+                bots.fixed(1, Fix { inserted, ..body(time, 2.0, 0.0, true) }, Some(1.0));
+                let holds = if matches!(battery, BatteryState::Carried(_)) { Holding::Battery(0) } else { Holding::Nothing };
+                bots.facts(WorldFacts { batteries: vec![battery], holders: vec![Holding::Nothing, holds], ..stats(time, vec![(0, 0, 0), (0, deaths, 0)]) })
+            };
+            world(1_000, 100, 0, BatteryState::Home(0));
+            world(2_000, 100, 0, BatteryState::Carried(None));
+            let (inserted, deaths) = if died { (2_800, 1) } else { (100, 0) };
+            let notes = world(3_000, inserted, deaths, BatteryState::Free(Vec3::new(3.0, 0.0, 0.0)));
+            notes.iter().any(|n| n.text.contains("its thief no longer carrying it"))
+        };
+        assert!(looks(false));
+        assert!(!looks(true));
     }
 
     /// A match of `sides`, place 0 a human's, all alive at 1 s; then the world at 1.5 s with `deaths`, each `(victim, killer)`: its
