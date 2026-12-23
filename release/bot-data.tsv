@@ -18,8 +18,8 @@
 # London 0.32 uses four day layouts and three rain layouts. London 0.42
 # uses three day layouts. Both extend the leaves and grass files.
 # Free for All has a day layout of its own on each of the eight levels and one
-# each of Experimental Pool and Training Camp: their files hold the solo spawns
-# alone. They extend the leaves file, and the grass file by the two ports.
+# on each of the six S.T.A.L.K.E.R. ports: their files hold the solo spawns
+# alone. They extend the leaves file, and the grass file by the ports.
 # Add a file with `release/bot-data add <folder> <path>[=<name>]`, change one
 # with --replace, and commit the list with the change that was benched.
 mapdata/level_01_day_2.mapdata	234a12d646ade0f9b6147444dbd185db0a66634a774dbe087547cabab81d9aad	14058343
