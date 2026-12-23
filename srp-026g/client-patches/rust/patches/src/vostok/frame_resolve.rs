@@ -66,7 +66,8 @@ pub type Constants = [[f32; 4]; 6];
 #[derive(Clone, Copy)]
 enum Draw {
     Picture = 0,
-    /// The light on the frame's surfaces and their gloss, of this frame alone.
+    /// The light on the frame's surfaces and their gloss, of this frame alone;
+    /// below the window's size with the picture.
     Light = 1,
     /// The same, over the last frame's.
     LightOverLast = 2,
@@ -416,14 +417,20 @@ impl Frame {
     /// surfaces and their gloss too, over the last frame's where that was
     /// resolved as well. The unjittered depth is kept for the next frame.
     pub fn resolve(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, light: Option<LightHistory>) {
-        if let Some(history) = light {
-            self.resolve_light(thread, targets, hosts, constants, history);
-        }
         let next = 1 - targets.newest;
         let (kept, frame) = (targets.history[next].target(), self.target(FRAME));
         // At the window's size the picture's place is not the lit frame, which the draw reads.
         let picture = if self.at_window() { frame } else { self.target(COPY) };
-        self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture)]);
+        match light {
+            // The samples of a pixel's surface are the same for both: one draw looks for them.
+            Some(history) if self.at_window() => self.resolve_light(thread, targets, hosts, constants, history, Some([kept, picture])),
+            _ => {
+                if let Some(history) = light {
+                    self.resolve_light(thread, targets, hosts, constants, history, None);
+                }
+                self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture), None]);
+            }
+        }
         if picture != frame {
             render_size::exchange(frame, picture);
             render_size::take_targets_again(self.context, self.table);
@@ -436,8 +443,10 @@ impl Frame {
     /// frame's own targets: the water's foam and gloss and the 0.11 rain read
     /// them after the resolve, at their own pixel. The other channels of the
     /// parameters are the gloss too then: nothing reads them after this but
-    /// the glass, which writes its own first.
-    fn resolve_light(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, history: LightHistory) {
+    /// the glass, which writes its own first. `picture`: the picture's
+    /// history and place, made by the same draw below the window's size.
+    fn resolve_light(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, history: LightHistory,
+                     picture: Option<[raw::RenderTarget; 2]>) {
         let size = targets.size;
         let of = || ColourTarget::make(thread, size, HISTORY).expect("frame_resolve: a target of the light's history");
         let (light, newest) = targets.light.take().unwrap_or_else(|| ([of(), of()], 0));
@@ -449,16 +458,18 @@ impl Frame {
             LightHistory::Last => Draw::LightOverLast,
         };
         let views = [Self::shader_view(sampled_light), Self::shader_view(sampled_gloss), Self::shader_view(light[newest].target())];
-        self.draw(targets, hosts, constants, draw, views, [Some(light[next].target()), None]);
+        let kept = Some(light[next].target());
+        let into = picture.map_or([kept, None, None], |[history, place]| [Some(history), Some(place), kept]);
+        self.draw(targets, hosts, constants, draw, views, into);
         let made = [null_mut(), null_mut(), Self::shader_view(light[next].target())];
-        self.draw(targets, hosts, constants, Draw::LightBack, made, [Some(lit), Some(gloss)]);
+        self.draw(targets, hosts, constants, Draw::LightBack, made, [Some(lit), Some(gloss), None]);
         targets.light = Some((light, next));
     }
 
     /// One draw of the program over the frame into `into`: `light` at its
     /// first three numbered slots, the resolve's own at the rest.
     fn draw(&self, targets: &Targets, hosts: &Hosts, constants: &Constants, draw: Draw, light: [*mut c_void; 3],
-            into: [Option<raw::RenderTarget>; 2]) {
+            into: [Option<raw::RenderTarget>; 3]) {
         self.release();
         // SAFETY: the context's last adapted luminance, a 1x1 texture made
         // with its targets.
@@ -491,7 +502,7 @@ impl Frame {
             raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 9, views.as_ptr());
             into.into_iter().flatten().for_each(|target| retain(target));
             let system = raw::image::system_renderer_global().renderer();
-            raw::engine_system_fill_surface(system, into[0], into[1], None, None, None, 0);
+            raw::engine_system_fill_surface(system, into[0], into[1], into[2], None, None, 0);
         }
         self.release();
         // SAFETY: the same nine slots, emptied.

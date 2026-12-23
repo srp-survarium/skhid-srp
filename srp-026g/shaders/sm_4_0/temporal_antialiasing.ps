@@ -39,7 +39,7 @@ float4 srp_resolve_held;
 // there is only sky.
 float4 srp_resolve_frame;
 // x what this draw makes: 0 the picture, 1 the light and gloss without a history, 2 with one,
-// 3 those of 1 or 2 into the frame's own targets.
+// 3 those of 1 or 2 into the frame's own targets. Below the window's size 1 and 2 make the picture too.
 float4 srp_resolve_draw;
 
 Texture2D t_position : register(t0);
@@ -126,6 +126,7 @@ struct Output
 {
     float4 kept : SV_Target0;     // the history's next; draw 3, the light
     float4 picture : SV_Target1;  // the frame's; draw 3, the gloss
+    float4 light : SV_Target2;    // below the window's size: the light's and gloss's history's next
 };
 
 float luma(float3 c)
@@ -376,6 +377,7 @@ Output mean_of_two(float3 colour, float4 own, float gain)
     Output o;
     o.kept = float4(own.rgb, 1);
     o.picture = float4(unshown(colour, gain), own.a);
+    o.light = 0;
     return o;
 }
 
@@ -385,6 +387,7 @@ Output result(float3 colour, float state, float alpha, float gain)
     float3 linear_ = unshown(colour, gain);
     o.kept = float4(linear_, state);
     o.picture = float4(linear_, alpha);
+    o.light = 0;
     return o;
 }
 
@@ -486,6 +489,7 @@ Output light_draw(int2 pixel, int2 last, float2 size)
         o.kept = light_and_gloss(pixel, last, size);
         o.picture = 0;
     }
+    o.light = 0;
     return o;
 }
 
@@ -556,36 +560,49 @@ bool shows(Surface s, float depth, float4 object, float2 d, float2 size)
     return together && (is_sky(depth) || s.here.sky ? is_sky(depth) && s.here.sky : plane);
 }
 
+// What a sample or a texel of the history holds of a surface.
+struct Value
+{
+    float3 colour;  // shown()
+    float4 light;   // lit()
+};
+
 // This frame's samples of a pixel, and the nearest one.
 struct Samples
 {
-    float4 sum;      // what() times the weights
+    Value sum;       // times the weights
     float weight;
-    float4 nearest;
+    Value nearest;
     float alpha;
 };
 
-float4 what(int3 texel, bool light, float gain)
+Value sample_at(int3 texel, float gain)
 {
-    float4 value;
-    [branch] if (light)
-        value = lit(texel);
-    else
-        value = float4(shown(t_current.Load(texel).rgb, gain), 0);
-    return value;
+    Value v;
+    v.colour = shown(t_current.Load(texel).rgb, gain);
+    v.light = lit(texel);
+    return v;
+}
+
+Value kept_at(int3 texel, float gain)
+{
+    Value v;
+    v.colour = shown(t_history.Load(texel).rgb, gain);
+    v.light = t_light_history.Load(texel);
+    return v;
 }
 
 // The samples that fell on the pixel, of any surface that does not move apart from the one at its
 // centre (each has its share of the pixel, which is the edge's smoothness), and those around that
 // show the surface itself. Two texels each way when the nine around have none.
-Samples samples_of(Surface s, float2 centre, float2 size, float2 points, bool light, float gain)
+Samples samples_of(Surface s, float2 centre, float2 size, float2 points, float gain)
 {
     Samples o = (Samples)0;
     float2 pixels = size / points;
     float2 jitter = srp_resolve_frame.xy;
     int2 lastPoint = int2(points) - 1;
     int2 base = clamp(int2(floor(centre / pixels + jitter)), 0, lastPoint);
-    o.nearest = what(int3(base, 0), light, gain);
+    o.nearest = sample_at(int3(base, 0), gain);
     o.alpha = t_current.Load(int3(base, 0)).a;
     float best = 0;
     [loop] for (int ring = 1; ring <= 2 && o.weight == 0; ++ring)
@@ -603,8 +620,9 @@ Samples samples_of(Surface s, float2 centre, float2 size, float2 points, bool li
                     [branch] if (own || shows(s, depth, object, d, size))
                     {
                         float w = exp(-REACH * dot(d, d));
-                        float4 value = what(texel, light, gain);
-                        o.sum += value * w;
+                        Value value = sample_at(texel, gain);
+                        o.sum.colour += value.colour * w;
+                        o.sum.light += value.light * w;
                         o.weight += w;
                         [flatten] if (w > best)
                         {
@@ -618,7 +636,7 @@ Samples samples_of(Surface s, float2 centre, float2 size, float2 points, bool li
 }
 
 // The history of the surface where the exact motion lands, and the weight it holds (0 none).
-float4 held_of(Surface s, int2 last, bool light, float gain, out float weight)
+Value held_of(Surface s, int2 last, float gain, out float weight)
 {
     Past here = s.here;
     float slope = dot(abs(s.slope), 1) / max(s.near, 1e-9);
@@ -629,7 +647,9 @@ float4 held_of(Surface s, int2 last, bool light, float gain, out float weight)
     bool on = all(abs(at - nearest) < ON_TEXEL);
     int2 base = int2(on ? nearest : floor(at));
     float2 f = on ? 0 : at - floor(at);
-    float4 sum = 0, low = 1e9, high = -1e9;
+    Value sum = (Value)0;
+    Value low = (Value)1e9;
+    Value high = (Value)-1e9;
     float found = 0, all4 = 0, least = CYCLE_WEIGHT;
     [unroll] for (int i = 0; i < 4; ++i)
     {
@@ -640,17 +660,21 @@ float4 held_of(Surface s, int2 last, bool light, float gain, out float weight)
         float state = t_history.Load(texel).w;
         [branch] if (w > 0 && state > 0 && same_surface(texel, here, slope))
         {
-            float4 value = light ? t_light_history.Load(texel) : float4(shown(t_history.Load(texel).rgb, gain), 0);
-            sum += value * w;
+            Value value = kept_at(texel, gain);
+            sum.colour += value.colour * w;
+            sum.light += value.light * w;
             found += w;
             all4 += 1;
             least = min(least, state);
-            low = min(low, value);
-            high = max(high, value);
+            low.colour = min(low.colour, value.colour);
+            low.light = min(low.light, value.light);
+            high.colour = max(high.colour, value.colour);
+            high.light = max(high.light, value.light);
         }
     }
     weight = found <= 0 ? 0 : on ? least : min(least, RESAMPLED_WEIGHT);
-    sum = found <= 0 ? 0 : sum / found;
+    sum.colour = found <= 0 ? 0 : sum.colour / found;
+    sum.light = found <= 0 ? 0 : sum.light / found;
     [branch] if (all4 == 4)
     {
         // As history_of: Catmull-Rom, held within the four, where all of them are the surface.
@@ -659,17 +683,19 @@ float4 held_of(Surface s, int2 last, bool light, float gain, out float weight)
         w[1] = 1.0 + f * f * (-2.5 + 1.5 * f);
         w[2] = f * (0.5 + f * (2.0 - 1.5 * f));
         w[3] = f * f * (-0.5 + 0.5 * f);
-        float4 cubic = 0;
+        Value cubic = (Value)0;
         float whole = 1;
         [unroll] for (int y = 0; y < 4; ++y)
             [unroll] for (int x = 0; x < 4; ++x)
             {
                 int3 texel = int3(clamp(base + int2(x - 1, y - 1), 0, last), 0);
-                float4 value = light ? t_light_history.Load(texel) : float4(shown(t_history.Load(texel).rgb, gain), 0);
-                cubic += value * (w[x].x * w[y].y);
+                Value value = kept_at(texel, gain);
+                cubic.colour += value.colour * (w[x].x * w[y].y);
+                cubic.light += value.light * (w[x].x * w[y].y);
                 whole = same_surface(texel, here, 2 * slope) ? whole : 0;
             }
-        sum = whole > 0 ? clamp(cubic, low, high) : sum;
+        sum.colour = whole > 0 ? clamp(cubic.colour, low.colour, high.colour) : sum.colour;
+        sum.light = whole > 0 ? clamp(cubic.light, low.light, high.light) : sum.light;
     }
     return sum;
 }
@@ -678,28 +704,24 @@ float4 held_of(Surface s, int2 last, bool light, float gain, out float weight)
 // frame added to those the history holds of it, each by its weight. Nothing here looks at whether
 // colours resemble each other. A pixel whose surface neither this frame nor the history has a sample
 // of shows the sample nearest to it, with no weight: the first sample of its own replaces it whole.
+// The light and the gloss are of the same samples and texels with the same weights, but that their
+// history can be missing.
 Output sampled(int2 pixel, int2 last, float2 size, float2 points)
 {
-    bool light = srp_resolve_draw.x > 0;
-    float gain = light ? 1 : exposure();
+    float gain = exposure();
     float2 centre = pixel + 0.5;
     Surface s = surface_at(pixel, last, centre, size);
-    Samples now = samples_of(s, centre, size, points, light, gain);
-    float4 history = 0;
+    Samples now = samples_of(s, centre, size, points, gain);
+    Value history = (Value)0;
     float weight = 0;
-    bool kept = srp_resolve_frame.z > 0 && srp_resolve_draw.x != 1;
-    [branch] if (kept && s.here.known && inside(s.here, size))
-        history = held_of(s, last, light, gain, weight);
+    [branch] if (srp_resolve_frame.z > 0 && s.here.known && inside(s.here, size))
+        history = held_of(s, last, gain, weight);
     float whole = weight + now.weight;
-    float4 value = whole > 0 ? (history * weight + now.sum) / whole : now.nearest;
-    Output o;
-    [branch] if (light)
-    {
-        o.kept = value;
-        o.picture = 0;
-    }
-    else
-        o = result(value.rgb, min(whole, CYCLE_WEIGHT), now.alpha, gain);
+    float3 colour = whole > 0 ? (history.colour * weight + now.sum.colour) / whole : now.nearest.colour;
+    Output o = result(colour, min(whole, CYCLE_WEIGHT), now.alpha, gain);
+    weight = srp_resolve_draw.x == 2 ? weight : 0;
+    whole = weight + now.weight;
+    o.light = whole > 0 ? ((srp_resolve_draw.x == 2 ? history.light : 0) * weight + now.sum.light) / whole : now.nearest.light;
     return o;
 }
 

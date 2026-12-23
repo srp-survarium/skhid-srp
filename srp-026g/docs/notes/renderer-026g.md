@@ -2433,14 +2433,14 @@ resource +0Ch and view +14h, its `res_texture`'s +1ACh and +1B4h, all that its d
 then takes its table again, forced. Every pixel of 9 is written after it (0x176940 binds no depth-stencil, so the
 copy's stencil test passes everywhere) and 18 is cleared.
 
-**The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@30). A sample counts for a pixel when it
+**The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@31). A sample counts for a pixel when it
 fell on the pixel (within half a pixel of its centre) and does not move apart from the surface there: that is the
 surface's share of the pixel, an edge's smoothness; or, from further off, when it is the pixel's own surface: of its
 class (patch 450), of its motion within half a pixel, and on its plane. One over the depth is linear on the
 screen over a plane, so the plane is known from the pixels beside: the slope of a side whose next two pixels are
 on one line with this one. A first-person surface is compared in its own depth. The weight is exp(-4 d²), d in the window's
 pixels; the history's w holds the weight gathered, at most one cycle's (2π), 1.5 where it was resampled
-between texels. The light and the gloss that water and the 0.11 rain read are gathered the same way.
+between texels. The light and the gloss that water and the 0.11 rain read are gathered by the same draw, of the same samples.
 
 **The jitter** has 8 places for each window pixel a sample stands for: 12 at 85 %, 18 at 67 % (Halton 2, 3).
 By arithmetic a still pixel has 5 to 11 samples of its own in a cycle and waits 5 frames at most (85 %: 6
