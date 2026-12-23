@@ -1537,6 +1537,10 @@ pub struct PlayerResult {
     /// the chosen kit where it stands, with no death: each may be a life
     /// more than its deaths, with a kit's supplies of its own.
     pub kit_changes: u16,
+    /// The rounds started again since it came in, each a new life of it
+    /// (Artifact Hunt, Freeze Tag): a late joiner's are not the match's. 0
+    /// in the modes without rounds.
+    pub round_starts: u16,
     /// What the player had left in the last trusted snapshot: alive or
     /// not, the kit in use, and of every item of its profile what is in
     /// store, in its slots and in its weapons
@@ -1582,10 +1586,6 @@ pub struct MatchResult {
     /// Batteries home (modes 2, 3), tickets left (mode 4) or Research's
     /// points (mode 5), from the last trusted snapshot.
     pub team_points: [u16; 2],
-    /// How often a round started again, respawning everyone (Artifact
-    /// Hunt's `Rule::round_starts` in the last trusted snapshot); 0 in the
-    /// modes without rounds.
-    pub round_starts: u16,
     /// The match clock when it ended, in ms.
     pub duration_ms: u32,
     /// How long it was played after the countdown; `None` if play never

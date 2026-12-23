@@ -1103,15 +1103,16 @@ What the servers do for the mode. Nothing of it was played: no world of the mode
     whoever carried), so farming is feeding deliveries; the goal bounds them a match, the allowance
     ties what more they pay to fighting. A carrier who delivers three times alone without a kill is
     paid two.
-- **Lives** (`autobuy::used`): every round start is a life for every player, counted by the rule
-  (`Rule::round_starts` of the last trusted world, the result's `round_starts`).
+- **Lives** (`autobuy::used`): every round start is a life for every player in the match then, counted
+  by the rule (`Rule::round_starts` of the last trusted world). A player's own (`PlayerResult::round_starts`)
+  are those since it came in: the match server keeps the rule's count of each player's first entry
+  (`game/round_lives.rs`; the world before an entry is a little older, so a round start between the two
+  counts as the player's).
 - **Not covered until real worlds:** the checks above against a game's worlds (`world-check` has
   no world of mode 13; `world-drift` needs the patch's world check with the parameters), the
   tail's leader before play, the flags in a delivery's last step, a late joiner's and a resync's
   worlds.
 - **Follow-ups:**
-  - a late joiner's lives count the round starts before he came in too (the result has the match's
-    count, not his);
   - the matches tab's time left is the time rule's, to 900 s: the rule's clock past it;
   - the balance counts a point of lead as a battery's (0.55 of a player; the goal is 5, not 10);
   - the history counts a delivery (event 20) in its batteries column.

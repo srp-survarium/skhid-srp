@@ -148,9 +148,11 @@ mod late_join;
 mod late_watch;
 mod live;
 mod rejoin_window;
+mod round_lives;
 mod start;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
+use round_lives::RoundLives;
 
 /// A tick is final this long after it: the server's event horizon.
 const HORIZON_MS: u32 = 250;
@@ -1306,6 +1308,8 @@ pub(crate) struct Game {
     /// respawns a live player in the chosen kit where it stands. At most as
     /// many lives more than its deaths: [`PlayerResult::kit_changes`].
     kit_changes: Vec<u16>,
+    /// By place: which of the match's round starts were its player's lives.
+    round_lives: RoundLives,
     /// By place: whether a game of it loading long is left behind
     /// (`late_join::LOADING_GRACE`).
     load_waits: Vec<late_join::LoadWait>,
@@ -1407,6 +1411,7 @@ impl Game {
             state: None,
             best_streaks: vec![0; players],
             kit_changes: vec![0; players],
+            round_lives: RoundLives::new(players),
             load_waits: vec![late_join::LoadWait::First; players],
             install_waits: vec![late_join::InstallWait::Grace; players],
             ending: None,
@@ -2665,6 +2670,10 @@ impl Game {
             }
         }
         self.events.push((at, index, entered));
+        if entered && !stand_in {
+            let counted = self.round_starts();
+            self.round_lives.came_in(index, counted);
+        }
         let bot = self.is_bot(index);
         if let Some(recording) = self.recording.as_mut() {
             if entered && !bot && !stand_in {
@@ -5999,6 +6008,7 @@ impl Game {
             .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
             .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
+        let round_starts = self.round_starts();
         let players = self
             .formed
             .places
@@ -6061,6 +6071,7 @@ impl Game {
                     deaths: record.map_or(counted(event::DEATH), |record| record.deaths),
                     longest_killstreak: self.best_streaks[index],
                     kit_changes: self.kit_changes[index].saturating_add(self.round_kit_switches(index)),
+                    round_starts: self.round_lives.of(index, round_starts),
                     supplies: state.and_then(|state| state.supplies.get(index).cloned().flatten()),
                     weapons: statistics
                         .and_then(|statistics| statistics.weapons.as_ref()?.get(index))
@@ -6089,7 +6100,6 @@ impl Game {
             end,
             winner: standing.map(|standing| standing.winner),
             team_points: standing.map_or([0, 0], |standing| standing.points),
-            round_starts: self.round_starts(),
             duration_ms: clock,
             played_ms: self
                 .rule
