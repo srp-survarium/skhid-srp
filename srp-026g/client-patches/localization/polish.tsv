@@ -5077,7 +5077,7 @@ st_srp_texture_filtering_hint	Ostrość tekstur oglądanych pod kątem.\n+ Przy 
 st_srp_tone_mapping	Mapowanie tonów
 st_srp_tone_mapping_classic	Klasyczne
 st_srp_tone_mapping_filmic	Filmowe
-st_srp_tone_mapping_hint	Jak wyglądają jasne i ciemne miejsca. Klasyczne: jak w oryginalnej grze.\n+ Filmowe: jasne światła zachowują kolor, a lampa mniej przyciemnia resztę.\n- Filmowe: inny kontrast, mocne kolory ciemniejsze. FPS prawie się nie zmienia.
+st_srp_tone_mapping_hint	Jak wyglądają jasne i ciemne miejsca. Klasyczne: jak w oryginalnej grze.\n+ Filmowe: jasne światła zachowują kolor, a lampa mniej przyciemnia resztę.\n- Filmowe: inny kontrast, mocne kolory ciemniejsze. FPS prawie się nie zmienia.\nNa mapach (v0.11) Filmowe zmienia tylko nieznacznie jasność.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d.
 st_srp_unit_hours	%1$s godz.

@@ -88,7 +88,8 @@ def draw(m, initial, apply):
             if mid and target == 67:
                 mid()
         actual = weather.blend_apply(m, drawn, index, quality)
-        assert actual == 2 * tone + marked, (tone, marked, index, actual)
+        # A 0.11 weather draws with its own curve under either choice.
+        assert actual == (1 if marked else 2 * tone), (tone, marked, index, actual)
         m.w(VIEW + 0x1DE08, m.r(VIEW + 0x1DE08) + 1)
 
     frame(initial, scene, False, 0, 3)

@@ -5077,7 +5077,7 @@ st_srp_texture_filtering_hint	Pintojen tarkkuus viistosta katsottuna.\n+ 16x nä
 st_srp_tone_mapping	Sävykartoitus
 st_srp_tone_mapping_classic	Perinteinen
 st_srp_tone_mapping_filmic	Elokuva
-st_srp_tone_mapping_hint	Miltä kirkkaat ja tummat paikat näyttävät. Perinteinen: kuten alkuperäisessä pelissä.\n+ Elokuva: kirkas valo säilyttää värinsä, ja lamppu tummentaa muuta vähemmän.\n- Elokuva: eri kontrasti, vahvat värit tummempia. FPS pysyy lähes samana.
+st_srp_tone_mapping_hint	Miltä kirkkaat ja tummat paikat näyttävät. Perinteinen: kuten alkuperäisessä pelissä.\n+ Elokuva: kirkas valo säilyttää värinsä, ja lamppu tummentaa muuta vähemmän.\n- Elokuva: eri kontrasti, vahvat värit tummempia. FPS pysyy lähes samana.\n(v0.11)-kartoilla Elokuva muuttaa vain hieman kirkkautta.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s pv
 st_srp_unit_hours	%1$s h
