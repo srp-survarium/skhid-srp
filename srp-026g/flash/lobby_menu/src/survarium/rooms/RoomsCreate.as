@@ -63,9 +63,14 @@ package survarium.rooms
         // ticked, and counts again without bots.
         private static const NO_BOTS:int = 0;
         private var _botSize:int = NO_BOTS;
+        // Opened before the pool: its bots are chosen once it is in (`poolCame`).
+        private var _waitsPool:Boolean = false;
         // The version every free-for-all of the room is played in (its lobby mode), with bots.
         private var _version:int = ANY_VERSION;
+        // Its list: open until a version is chosen or a press outside it (`onAnyPress`).
         private var _versionsOpen:Boolean = false;
+        private var _versionsBox:Sprite;
+        private var _versionsList:Sprite;
         // The match starts as soon as the room on its way is made.
         private var _playAtOnce:Boolean = false;
         private var _makeButtons:Array = [];
@@ -83,14 +88,21 @@ package survarium.rooms
             // The maintenance rule: no room made (the server's; presets.md).
             if (!LocalPlayerProfile.mayCreate())
                 return;
+            open();
+            start(win._form);
+            win.render();
+        }
+
+        private function open():void
+        {
             win._openedByPlayAt = 0;
+            showVersions(false);
             win._view = "create";
             win._code = RoomCode.NONE;
             look._scrollPx = 0;
+            _waitsPool = !win.poolIn();
             if (win._poolTotal < 0)
                 win.ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
-            start(win._form);
-            win.render();
         }
 
         // The window's start: the settings of the player's last room made
@@ -325,7 +337,7 @@ package survarium.rooms
             var only:Sprite = framed(MARGIN + FORM_ROW_W - 52, y + 2, 50, 21, 0x3A4854, 0x0F151A);
             RoomsLook.fitSize(look.text(only, win.say("st_srp_rooms_only"), 1, 0, 48, 13, RoomsLook.GREY, "center"), 10);
             pressed(only, "only:" + mode, onOnlyMode);
-            ReasonsTip.over(only, 0, 0, 50, 21, win.say("st_srp_rooms_only_tip"));
+            ReasonsTip.beside(only, 50, 21, win.say("st_srp_rooms_only_tip"));
             only.mouseChildren = true;
             look._content.addChild(only);
         }
@@ -371,6 +383,7 @@ package survarium.rooms
             box.graphics.endFill();
             pressed(box, "versions:open", onVersions);
             look._content.addChild(box);
+            _versionsBox = box;
         }
 
         // Its list, open: over the rows above, as the box is near the window's bottom.
@@ -378,20 +391,20 @@ package survarium.rooms
         {
             var all:Array = versions();
             var list:Sprite = framed(VERSION_X, y + 1 - all.length * VERSION_H, VERSION_W, all.length * VERSION_H, 0x3A4854, 0x070A0D);
-            look._content.addChild(list);
             for (var i:int = 0; i < all.length; i++)
             {
                 var on:Boolean = all[i].mode == _version;
                 var row:Sprite = new Sprite();
-                row.x = list.x;
-                row.y = list.y + i * VERSION_H;
+                row.y = i * VERSION_H;
                 row.graphics.beginFill(on ? 0x3C2C10 : 0x000000, on ? 1 : 0.01);
                 row.graphics.drawRect(1, 1, VERSION_W - 1, VERSION_H - 1);
                 row.graphics.endFill();
                 RoomsLook.fitSize(look.text(row, all[i].name, 6, 2, VERSION_W - 12, 14, on ? 0xFFFFFF : RoomsLook.LIGHT), 12);
                 pressed(row, "version:" + all[i].mode, onVersion);
-                look._content.addChild(row);
+                list.addChild(row);
             }
+            look._content.addChild(list);
+            _versionsList = list;
         }
 
         private static function framed(x:Number, y:Number, w:int, h:int, edge:uint, fill:uint):Sprite
@@ -408,15 +421,44 @@ package survarium.rooms
 
         private function onVersions(what:String):void
         {
-            _versionsOpen = !_versionsOpen;
+            showVersions(!_versionsOpen);
             win.render();
         }
 
         private function onVersion(mode:String):void
         {
             _version = int(mode);
-            _versionsOpen = false;
+            showVersions(false);
             win.render();
+        }
+
+        // Opened or closed at the next render; while open the stage's presses are heard, before
+        // what is pressed acts.
+        private function showVersions(open:Boolean):void
+        {
+            _versionsOpen = open;
+            if (win.stage == null)
+                return;
+            if (open)
+                win.stage.addEventListener(MouseEvent.MOUSE_DOWN, onAnyPress, true);
+            else
+                win.stage.removeEventListener(MouseEvent.MOUSE_DOWN, onAnyPress, true);
+        }
+
+        // A press outside the open list and its box closes it, and goes on to what it is on: the
+        // list alone is taken away, as a render would take the control being pressed too.
+        private function onAnyPress(e:MouseEvent):void
+        {
+            if (under(_versionsList, e) || under(_versionsBox, e))
+                return;
+            if (_versionsList != null && _versionsList.parent != null)
+                _versionsList.parent.removeChild(_versionsList);
+            showVersions(false);
+        }
+
+        private static function under(control:Sprite, e:MouseEvent):Boolean
+        {
+            return control != null && control.stage != null && control.hitTestPoint(e.stageX, e.stageY);
         }
 
         // A drawn control: named, and `act(what)` on a press, `what` its name after the colon.
@@ -478,7 +520,8 @@ package survarium.rooms
             var made:Array = look.footer(buttons);
             _makeButtons = made.slice(1);
             var last:* = made[made.length - 1];
-            _missing = look.text(look._content, "", last.x + last.width + 18, 0, look._w - last.x - last.width - 18 - MARGIN, 15, RoomsLook.REFUSED);
+            _missing = look.text(look._content, "", last.x + last.width + 18, 0, look._w - last.x - last.width - 18 - MARGIN, 15,
+                win.poolIn() ? RoomsLook.REFUSED : RoomsLook.GREY);
             showMissing();
         }
 
@@ -501,6 +544,9 @@ package survarium.rooms
         // What a room still needs, a text's key; null for nothing.
         private function missing():String
         {
+            // No list of maps yet: nothing to choose, and nothing wrong.
+            if (!win.poolIn())
+                return "st_srp_pvb_checking";
             var modes:Array = poolModes();
             var any:Boolean = false;
             for (var m:int = 0; m < modes.length; m++)
@@ -778,8 +824,17 @@ package survarium.rooms
             return tiles;
         }
 
+        // The pool is in: the defaults of a window opened before it, which had nothing to choose from.
+        internal function poolCame():void
+        {
+            if (_waitsPool)
+                _botSize = win.botSize();
+            _waitsPool = false;
+            defaultPool();
+        }
+
         // The default pool: the server's, the experimental maps out.
-        internal function defaultPool():void
+        private function defaultPool():void
         {
             _off = {};
             for (var i:int = 0; i < win._pool.length; i++)

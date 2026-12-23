@@ -26,14 +26,17 @@ package survarium.player
    //   between the groups (a row and its list), ROW_PAD round them on every
    //   side (the owner's of 2026-11-06).
    // - anchor: the tip just above it, their left edges together, where the
-   //   pointer is aside; null: at the pointer, as the game's tips.
+   //   pointer is aside; null: at the pointer, as the game's tips. toRight: at its right
+   //   instead, their middles level (`beside`).
    public class ReasonsTip extends ToolTip
    {
 
       public var anchor:DisplayObject;
 
+      private var toRight:Boolean = false;
+
       // the rows' padding on every side, the gap between the columns and
-      // between the rows, and the tip's gap above the anchor
+      // between the rows, and the tip's gap from the anchor
       private static const ROW_PAD:int = 8;
 
       private static const COLUMN_GAP:int = 16;
@@ -73,6 +76,16 @@ package survarium.player
          return holder;
       }
 
+      // The tip `text` of `control`, a w x h one, at its right: it covers nothing of it.
+      public static function beside(control:DisplayObjectContainer, w:Number, h:Number, text:String) : Sprite
+      {
+         var holder:Sprite = over(control,0,0,w,h,text);
+         var tip:ReasonsTip = holder.getChildAt(0) as ReasonsTip;
+         tip.anchor = tip;
+         tip.toRight = true;
+         return holder;
+      }
+
       // Shown and taken away by its owner, for a control under it that keeps the mouse
       // (PerkSlotMark: a slot's own hover).
       public function showNow() : void
@@ -104,8 +117,8 @@ package survarium.player
             if(this.anchor != null && _tip_content != null && _tip_content.parent != null)
             {
                var at:Rectangle = this.anchor.getBounds(_tip_content.parent);
-               _tip_content.x = Math.round(at.left);
-               _tip_content.y = Math.max(4,Math.round(at.top - _tip_content.height - ANCHOR_GAP));
+               _tip_content.x = Math.round(this.toRight ? at.right + ANCHOR_GAP : at.left);
+               _tip_content.y = Math.max(4,Math.round(this.toRight ? (at.top + at.bottom - _tip_content.height) / 2 : at.top - _tip_content.height - ANCHOR_GAP));
             }
          }
          catch(err:Error)

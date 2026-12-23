@@ -19,7 +19,8 @@
 # with ExternalInterface recorded (weapon-kit's HarnessExternal), checks what Create and Play now ask the
 # server for: the room as chosen, and with Play now its Start, once, when the room is there. Before them, the vote's four or eight
 # cards at the game's 1920x1080 and 1280x720, the window laid out as the game lays it out: each
-# whole in the window, apart, over the players' panel, its texts whole, in every language.
+# whole in the window, apart, over the players' panel, its texts whole, in every language; and there
+# the create window's "Only" tip, beside its button, and its versions' list, closed by a press elsewhere.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log).
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail

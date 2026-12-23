@@ -37,7 +37,8 @@ package
    // - the create window (New room): it opens with bots at the server's first size, or as the
    //   player's last room; with bots the modes and maps they play none of are greyed and out of
    //   the maps' count; "Only" leaves one mode; the weathers' heads tick a column; what a room
-   //   still needs is said beside Create and Play now;
+   //   still needs is said beside Create and Play now; "Only"'s tip covers nothing of its button;
+   //   the versions' list closes on a press anywhere else;
    // - squads (docs/notes/squads.md, the owner's of 2026-10-31): a pair both in the room shows
    //   the match's squad icon (its frame by the pair's number) after each name, ours green and
    //   another's tan, in the room's view and the list's side panel; every name keeps its place
@@ -113,6 +114,7 @@ package
          if(loaderInfo.parameters.cards == "1")
          {
             checkCardsAt();
+            checkCreateAt();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
             return;
          }
@@ -1597,6 +1599,62 @@ package
                + ", middle 0x" + uint(now.middle).toString(16) + ", named " + now.named + ", mode " + now.moded + ")");
       }
 
+      // The create window laid out as the game's, after checkCardsAt: "Only"'s tip opens beside its
+      // button and inside the window, in every language; a press anywhere closes the open list of a
+      // free-for-all's versions and is still the press of what it is on, one in the list does not.
+      private function checkCreateAt() : void
+      {
+         var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
+         var Loc:Object = domain.getDefinition("survarium.data.LocalizationData");
+         var tips:Sprite = new Sprite();
+         domain.getDefinition("scaleform.clik.controls.ToolTip").tipContainer = tips;
+         addChild(tips);
+         Loc.setData(HarnessText.DATA.english);
+         Object(win).show(true);
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         if(!pressButton(HarnessText.DATA.english.st_srp_rooms_new))
+            return;
+         win["layout"]();
+         var widest:int = 0;
+         for each(var language:String in HarnessText.LANGUAGES)
+         {
+            Loc.setData(HarnessText.DATA[language]);
+            // Drawn anew by a press on the choice it has.
+            pressNamed("bots:8");
+            var only:Sprite = named(win, /^only:4$/)[0];
+            var tip:* = Sprite(only.getChildAt(only.numChildren - 1)).getChildAt(0);
+            tip.showNow();
+            var button:Rectangle = only.getBounds(this);
+            var at:Rectangle = tips.numChildren == 1 ? tips.getChildAt(0).getBounds(this) : new Rectangle();
+            widest = Math.max(widest, at.width);
+            if(at.width < 20 || button.width < 20 || at.intersects(button) || !win.getBounds(this).containsRect(at))
+               failures.push("create, " + language + ": Only's tip at " + at + ", its button " + button);
+            tip.hideNow();
+         }
+         trace("ROOMS create: Only's tip beside its button, up to " + widest + " wide");
+         removeChild(tips);
+         Loc.setData(HarnessText.DATA.english);
+         pressNamed("bots:8");
+         var left:Array = [];
+         // Those beside the list, which is over some of the rest.
+         for each(var pressing:String in ["version:9", "versions:open", "tile:1_1", "maps:none", "weather:1", "bots:0"])
+         {
+            pressNamed("versions:open");
+            var target:DisplayObject = named(win, new RegExp("^" + pressing + "$"))[0];
+            target.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,5,5));
+            left.push(pressing + " " + named(win, /^version:/).length);
+            if(target.stage == null)
+               failures.push("create: a press on " + pressing + " with the versions' list open takes it away");
+            if(named(win, /^version:/).length != 0)
+               pressNamed("versions:open");
+         }
+         trace("ROOMS create, the versions' list after a press: " + left.join(", "));
+         if(left.join() != "version:9 9,versions:open 9,tile:1_1 0,maps:none 0,weather:1 0,bots:0 0")
+            failures.push("create: the versions' list after a press: " + left.join());
+      }
+
       // The room window as a player with no last room opens it, and what each choice does.
       private function checkCreate() : void
       {
@@ -1690,7 +1748,16 @@ package
          var room:String = "find_players S1C;B;1;8;20";
          var start:String = "request_players_range " + loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsWire").START + " 1";
          Object(win).show(true);
+         // Opened before the server's pool is in: nothing to choose yet, then as any first room.
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         createForm("create, no pool yet", 0, null, 0, "0 / 0", "st_srp_pvb_checking");
          tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         createForm("create, opened before the pool", 8, null, 0, "2 / 2", null);
+         if(!pressButton("Back"))
+            return;
          for each(var step:Array in [["Create", say.st_srp_rooms_create, false, [room]], ["Play now", say.st_srp_rooms_play_now, false, [room, start]],
             ["Play now, refused", say.st_srp_rooms_play_now, true, [room]], ["Create after it", say.st_srp_rooms_create, false, [room]]])
          {
@@ -1716,6 +1783,67 @@ package
             if(said.join() != step[3].join())
                failures.push(step[0] + " asks \"" + said.join() + "\", not \"" + step[3].join() + "\"");
          }
+         checkStays();
+      }
+
+      // New room pressed in a room, or in the queue of one, takes nothing away before Create or Play
+      // now: nothing is asked but how things stand, and the window stays through the next states. A
+      // create refused in a room is over: a room made by hand later is not started for it.
+      private function checkStays() : void
+      {
+         var say:Object = HarnessText.DATA.english;
+         var fromList:Function = function():void
+         {
+            pressButton(say.st_srp_rooms_new);
+         };
+         stays("New room in a room", function():void { tellRoom(1001, true, true, 0, "01010", 0, []); }, function():void
+         {
+            pressNamed("allRooms");
+            fromList();
+         });
+         stays("New room in a queue", function():void { tell(["S1;N;0;1003;2"]); }, function():void
+         {
+            tell(["S1;L;0;0"]);
+            fromList();
+         });
+         var asked:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("HarnessExternal").calls;
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         pressNamed("allRooms");
+         fromList();
+         pressButton(say.st_srp_rooms_play_now);
+         tellRoom(1001, true, true, 0, "01010", 0, [], null, 5, 5);
+         asked.length = 0;
+         tellRoom(1002, true, true, 0, "01010", 0, ["B"]);
+         if(asked.join().indexOf("request_players_range " + wire("START")) >= 0)
+            failures.push("a create refused in a room starts the next room's match");
+         tell(["S1;N;0;0;0"]);
+      }
+
+      private function wire(name:String) : int
+      {
+         return loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsWire")[name];
+      }
+
+      private function stays(what:String, where:Function, open:Function) : void
+      {
+         var asked:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("HarnessExternal").calls;
+         tell(["S1;N;0;0;0"]);
+         where();
+         asked.length = 0;
+         open();
+         where();
+         where();
+         var looks:Array = ["sound_play "];
+         for each(var name:String in ["STATE", "LIST", "POOL", "SETTINGS", "FRIEND_ROOMS"])
+            looks.push("request_players_range " + wire(name) + " ");
+         var said:Array = asked.filter(function(call:String, ... rest):Boolean
+         {
+            return !looks.some(function(look:String, ... more):Boolean { return call.indexOf(look) == 0; });
+         });
+         trace("ROOMS " + what + ": asks " + asked.join(", "));
+         if(said.length != 0 || named(win, /^bots:8$/).length != 1)
+            failures.push(what + ": asks " + said.join() + ", " + named(win, /^bots:8$/).length + " window");
+         tell(["S1;N;0;0;0"]);
       }
 
       // A free-for-all's version, with bots only: a list of its own, any first; the one chosen stays
