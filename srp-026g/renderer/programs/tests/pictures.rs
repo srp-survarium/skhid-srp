@@ -47,9 +47,9 @@ impl Read {
         }
     }
 
-    fn card(self) -> Self {
+    fn card(self, fraction_bits: u32) -> Self {
         Self {
-            placement: Placement::Card { fraction_bits: 8 },
+            placement: Placement::Card { fraction_bits },
             ..self
         }
     }
@@ -145,7 +145,7 @@ fn the_nearest_texel() {
     sure(read.finest([0.5, 0.0, 0.0]), 1.0);
     sure(read.finest([0.499, 0.9, 0.0]), 2.0);
     // Exactly between two texels, 0.6 of the last bit decides.
-    let read = read.card();
+    let read = read.card(8);
     let edge = read.finest([0.5, 0.0, 0.0]);
     assert!(edge.nominal() == 1.0 && edge.may().hold(0.0), "{edge:?}");
     sure(read.finest([0.49, 0.1, 0.0]), 0.0);
@@ -155,7 +155,7 @@ fn the_nearest_texel() {
 fn a_nan_among_the_texels() {
     let image = || flat(vec![grey(2, 1, 1, &[5.0, f32::NAN])]);
     // On the edge between the two a card may read either.
-    let edge = Read::new(image(), Settings::plain(Filter::Nearest, Address::Clamp)).card();
+    let edge = Read::new(image(), Settings::plain(Filter::Nearest, Address::Clamp)).card(8);
     let read = edge.finest([0.4999, 0.5, 0.0]);
     assert!(read.nominal() == 5.0 && read.may().may_be_nan(), "{read:?}");
     sure(edge.finest([0.25, 0.5, 0.0]), 5.0);
@@ -241,7 +241,7 @@ fn between_levels() {
         8.0 * golden.log2(),
     );
     // A card may take the longer of the two instead: the root of 2, which is half a level.
-    let card = moved(&read.card(), [1.0, 0.0], [1.0, 1.0], 0.0);
+    let card = moved(&read.card(8), [1.0, 0.0], [1.0, 1.0], 0.0);
     assert!(
         card.may().hold(4.0) && !card.may().hold(3.9) && !card.may().hold(6.5),
         "{card:?}"
@@ -282,7 +282,7 @@ fn comparing_with_depths() {
     );
     // Half a step above, cards differ.
     let open = read((depths[1] + 0.5) / 65535.0)
-        .card()
+        .card(8)
         .finest([0.75, 0.25, 0.0]);
     assert!(open.may().hold(0.0) && open.may().hold(1.0), "{open:?}");
 }
@@ -299,13 +299,13 @@ fn stored_colours() {
     near(read(Format::Srgb8, 128.0).finest([0.5; 3]), 0.215_860_5);
     near(read(Format::Srgb8, 10.0).finest([0.5; 3]), 0.003_035_27);
     // A card may be half a step off, but not at the ends.
-    let card = read(Format::Srgb8, 128.0).card().finest([0.5; 3]);
+    let card = read(Format::Srgb8, 128.0).card(8).finest([0.5; 3]);
     let steps = |stored: f64| ((stored / 255.0 + 0.055) / 1.055).powf(2.4) as f32;
     assert!(
         card.may().hold(steps(128.49)) && !card.may().hold(steps(128.51)),
         "{card:?}"
     );
-    sure(read(Format::Srgb8, 255.0).card().finest([0.5; 3]), 1.0);
+    sure(read(Format::Srgb8, 255.0).card(8).finest([0.5; 3]), 1.0);
 }
 
 #[test]
@@ -426,7 +426,7 @@ fn the_corner_of_a_cube() {
     // At the corner the own texel and its two neighbours have a quarter each, and the missing one is their mean.
     near(read.finest([1.0, 1.0, 1.0]), (3.0 + 6.0 + 12.0) / 3.0);
     // Shared between the two neighbours it counts as theirs: (3 + 6 + 12 + 9) / 4.
-    let card = read.card().finest([1.0, 1.0, 1.0]);
+    let card = read.card(8).finest([1.0, 1.0, 1.0]);
     assert!(card.may().hold(7.5), "{card:?}");
 }
 
@@ -498,11 +498,21 @@ fn wrong_pictures() {
 
 /// The plain second way: finds the four texels of one place, with coordinates cut to 8 bits, and mixes them in
 /// 32-bit floats, as a card does it.
-fn by_a_card(values: &[f32], size: [i64; 2], address: Address, point: [f32; 2]) -> f32 {
+fn by_a_card(
+    fraction_bits: u32,
+    values: &[f32],
+    size: [i64; 2],
+    address: Address,
+    point: [f32; 2],
+) -> f32 {
+    let steps = 1 << fraction_bits;
     let place = |axis: usize| {
         let texels = point[axis] * size[axis] as f32 - 0.5;
-        let fixed = (texels * 256.0).round() as i64;
-        (fixed.div_euclid(256), fixed.rem_euclid(256) as f32 / 256.0)
+        let fixed = (texels * steps as f32).round() as i64;
+        (
+            fixed.div_euclid(steps),
+            fixed.rem_euclid(steps) as f32 / steps as f32,
+        )
     };
     let ((x, right), (y, below)) = (place(0), place(1));
     let texel = |x: i64, y: i64| {
@@ -529,6 +539,23 @@ fn by_a_card(values: &[f32], size: [i64; 2], address: Address, point: [f32; 2]) 
     )
 }
 
+/// In the middle of a saddle the exact place hardly counts. What is left between texels that cancel is rounding,
+/// and that goes by their size, not by the small result.
+#[test]
+fn texels_that_cancel() {
+    for n in 0..100 {
+        let x = 1.0 + n as f32 / 97.0;
+        let values = [x, -1.001 * x, -1.0007 * x, 1.0002 * x];
+        let settings = Settings::plain(Filter::Linear, Address::Clamp);
+        let read = Read::new(flat(vec![grey(2, 2, 1, &values)]), settings).card(20);
+        // One step of the fraction beside the middle.
+        let point = [0.5 + 0.5_f32.powi(21); 2];
+        let ours = read.finest([point[0], point[1], 0.0]);
+        let card = by_a_card(20, &values, [2, 2], Address::Clamp, point);
+        assert!(ours.may().hold(card), "{card} is not in {ours:?}");
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 5_000, failure_persistence: None, ..ProptestConfig::default() })]
 
@@ -539,9 +566,9 @@ proptest! {
         address in prop::sample::select(vec![Address::Wrap, Address::Clamp, Address::Border]),
     ) {
         let settings = Settings { border: [-1.0; 4], ..Settings::plain(Filter::Linear, address) };
-        let read = Read::new(flat(vec![grey(5, 3, 1, &values)]), settings).card();
+        let read = Read::new(flat(vec![grey(5, 3, 1, &values)]), settings).card(8);
         let ours = read.finest([point[0], point[1], 0.0]);
-        let card = by_a_card(&values, [5, 3], address, point);
+        let card = by_a_card(8, &values, [5, 3], address, point);
         prop_assert!(ours.may().hold(card), "{card} is not in {ours:?}");
         // 1/256 of a texel each way, between texels that differ by 8 at most.
         let within = ours.may().numbers().unwrap();
