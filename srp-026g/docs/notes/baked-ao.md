@@ -96,8 +96,9 @@ patches). Projects of one geometry and box (a map's weathers) are baked once.
   see it: a face closes a direction for an eye unless that eye looks through the face at that very place (it is on the
   undrawn side, with nothing drawn between). The point's value is the mean over up to 16 of its eyes. Its eyes are the
   ends of its own rays, which pass what is not drawn to someone beyond; an eye can be in the 0.25 m cells that a flood
-  from the spawn points reaches (0.25 m clear of faces to the sides, never more than 8 m over a floor), within 3 m over a
-  floor. Where no face around a point can be looked through (all but about a twentieth of the texels) this is the
+  from the spawn points reaches (0.25 m clear of faces to the sides, never more than 8 m over a floor), 1.06 m (a
+  crouched player's eye) to 3 m over a floor, to a cell. What is over a room's ceiling has not the room's floor: the
+  void under a roof has eyes only where it has a floor and the height. Where no face around a point can be looked through (all but about a twentieth of the texels) this is the
   nearest face's value, and the beams' stands unchanged. What a tile keeps for the next project is the value before this
   step: where eyes can be is each project's own.
 - **Time.** 93 s for `level_07` (2.7 M triangles, 24.7 M cells, 13.7 M of them near geometry) and

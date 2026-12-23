@@ -12,7 +12,8 @@
 //!
 //! A point's eyes are found by its own rays: each goes on through the faces that are not drawn to someone beyond them,
 //! and the first place on it where a player's eye can be is one. Those places are the cells a flood reaches from the
-//! spawn points, faces being its walls whichever side they are drawn from, with a floor under them.
+//! spawn points, faces being its walls whichever side they are drawn from, a player's height over a floor: not under a
+//! sheet of litter, nor in the void between a ceiling and its roof.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -24,6 +25,8 @@ use crate::volume::Box3;
 const CELL: f32 = 0.25;
 /// An eye's height over a spawn point, metres.
 const EYE: f32 = 1.6;
+/// The least height of an eye over the floor, metres: a crouched player's (`docs/notes/head-clearance.md`).
+const CROUCHED: f32 = 1.06;
 /// The farthest a floor is under an eye (a jump off a box), metres.
 const FLOOR: f32 = 3.0;
 /// The farthest a floor is under a place a player passes (a fall), metres: the flood does not go round the world's edge
@@ -49,7 +52,7 @@ impl Eyes {
             can: Vec::new(),
         };
         let count = cells[0] * cells[1] * cells[2];
-        let (mut wall, mut floor) = (vec![false; count], vec![false; count]);
+        let [mut wall, mut floor, mut ceiling] = [(); 3].map(|()| vec![false; count]);
         for face in faces.iter().filter(|face| face.skin == Skin::Solid) {
             let [a, b, c] = face.corners;
             let (along, over) = (b - a, c - a);
@@ -69,6 +72,7 @@ impl Eyes {
                     if let Some(index) = eyes.index(at) {
                         wall[index] = true;
                         floor[index] |= floors;
+                        ceiling[index] |= up < -0.5;
                     }
                 }
             }
@@ -85,13 +89,14 @@ impl Eyes {
                 }
             }
         }
-        // How many cells over a floor each is, up to the highest fall.
+        // How many cells over a floor each is, up to the highest fall. The floor of a room is none to what is over its
+        // ceiling.
         let fall = (FALL / CELL) as u8;
         let mut over = vec![fall + 1; count];
         for index in 0..count {
             if floor[index] {
                 over[index] = 0;
-            } else if index / w % h > 0 {
+            } else if index / w % h > 0 && !ceiling[index] {
                 over[index] = (over[index - w] + 1).min(fall + 1);
             }
         }
@@ -121,8 +126,12 @@ impl Eyes {
                 }
             }
         }
+        // A floor lies anywhere in its cell, an eye in its own: heights are known to a cell.
         eyes.can = (0..count)
-            .map(|index| reached[index] && f32::from(over[index]) * CELL <= FLOOR)
+            .map(|index| {
+                let height = f32::from(over[index]) * CELL;
+                reached[index] && height > CROUCHED - CELL && height <= FLOOR
+            })
             .collect();
         eyes
     }
@@ -503,6 +512,28 @@ mod tests {
             assert!(plain < 0.8, "{at:?} {plain}");
             assert_eq!(seen, None, "{at:?}");
         }
+    }
+
+    #[test]
+    fn no_eye_is_where_no_player_fits() {
+        // Over the room's ceiling: a void as high as a player with no floor, and one with a floor but too low.
+        let under = |height: f32, floored: bool| {
+            let mut faces = room();
+            // A hole in the wall is not needed: the flood starts in the void.
+            faces.extend(around([0.0, 0.0], [8.0, 8.0], 3.0, height, false));
+            faces.extend(level([0.0, 0.0], [8.0, 8.0], height, true));
+            if floored {
+                faces.extend(level([0.0, 0.0], [8.0, 8.0], 3.1, true));
+            }
+            let volume = Box3 {
+                min: Vec3::new(-1.0, -1.0, -1.0),
+                max: Vec3::new(9.0, 8.0, 9.0),
+            };
+            Eyes::of(&faces, &[Vec3::new(4.0, 3.55 - EYE, 4.0)], &volume).count()
+        };
+        assert_eq!(under(6.0, false), 0);
+        assert_eq!(under(4.0, true), 0);
+        assert!(under(6.0, true) > 0);
     }
 
     #[test]
