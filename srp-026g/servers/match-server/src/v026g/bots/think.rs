@@ -299,7 +299,7 @@ fn look_through_leaves(
         at: percept.at,
         time: percept.time,
         hidden: noticing::asked(|| tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched())),
-        open_ms: open_notice_ms(due, skill, percept),
+        open_ms: open_notice_ms(due, skill, percept.at, percept.busy),
         given_away: match (plainly, shot || killed()) {
             (true, _) => GivenAway::Plainly,
             (false, true) => GivenAway::ByAShot,
@@ -309,10 +309,10 @@ fn look_through_leaves(
     }
 }
 
-/// How long the man of `percept` takes to be noticed in the open, ms.
-fn open_notice_ms(due: &Due, skill: f32, percept: &Percept) -> u32 {
+/// How long a man at `at` takes to be noticed in the open, ms; `busy`: he moves or shoots.
+fn open_notice_ms(due: &Due, skill: f32, at: Vec3, busy: bool) -> u32 {
     let factor = signals::mix(due.tuning.aim.notice, skill);
-    sense::notice_ms(&due.tuning.sense, percept.at.distance_xz(due.me.feet), percept.busy, factor)
+    sense::notice_ms(&due.tuning.sense, at.distance_xz(due.me.feet), busy, factor)
 }
 
 /// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing. `deaths`: the bot's team's of the last
@@ -558,7 +558,9 @@ fn share(
         quiet,
         &mut bot.rng,
     ));
-    percepts.extend(know::carrier_dot(view, me, &bot.memory, tactics, |at| man_in_sight(due, at, rays)));
+    let notice_ms = |at| open_notice_ms(due, bot.skill, at, false);
+    let dot = state.knowledge.carrier_dot(view, me, tactics, &percepts, |at| man_in_sight(due, at, rays), notice_ms);
+    percepts.extend(dot);
     // An enemy carrier's place, first-hand or the thief cheat's (a
     // callout is a teammate's own): whether he stays put (Intercept's
     // camping carrier). For `Source::Heard`, only update when the team
@@ -665,7 +667,7 @@ fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
     bot.memory.update(
         percepts,
         now,
-        |p: &Percept| open_notice_ms(due, skill, p),
+        |p: &Percept| open_notice_ms(due, skill, p.at, p.busy),
         tuning.cheats.forget_ms.max(tuning.sense.forget_ms),
         tuning.sense.drop_ms,
     );

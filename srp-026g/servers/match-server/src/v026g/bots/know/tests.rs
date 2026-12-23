@@ -2,6 +2,7 @@ use super::lanes::LANE_HALF_LIFE_MS;
 use super::memory::{DeadPercept, dead_percept};
 use super::noticing::{GivenAway, Look};
 use super::region_field::REGION_DANGER_HALF_LIFE_S;
+use super::super::view::{ArtefactShown, LoneShown, PlaceView, Standing};
 use super::*;
 
 /// A throw claim holds against the teammates' rolls, not the thrower's
@@ -1026,12 +1027,15 @@ fn vulnerable_cues_respect_callout_delay_expiry_and_forget() {
 /// dead, or in a match of two teams. It makes a track that is no sense's and no sight, whatever its age.
 #[test]
 fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
-    use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing};
     let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
     let at = Vec3::new(30.0, 0.0, 12.0);
     let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
     let held = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
-    let dot_of = |view: &MatchView, reader: Place| carrier_dot(view, &view.places[reader], &Memory::default(), &tactics, |_| false);
+    let dot_of = |view: &MatchView, reader: Place| {
+        let (mut team, me) = (TeamKnowledge::default(), &view.places[reader]);
+        team.mark(me.side, &view.standing, view, view.clock);
+        team.carrier_dot(view, me, &tactics, &[], |_| false, |_| 0)
+    };
     let mut view = MatchView { standing: held(ArtefactShown::Carried { by: 2 }), ..MatchView::for_test(9_000, vec![body(0, Vec3::ZERO), body(1, Vec3::ZERO), body(2, at)]) };
     let dot = dot_of(&view, 0).expect("a dot");
     assert_eq!((dot.who, dot.at, dot.time, dot.source, dot.busy), (2, at, 9_000, Source::Hud, false));
@@ -1054,68 +1058,114 @@ fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
     assert_eq!(dot_of(&teams, 0), None);
 }
 
-/// The map is flat, so the floor of a dot is the bot's guess, on a field with a deck 3 m up and a ramp to it: the lowest with nothing
-/// known; the one he was sensed on, and up and down the ramp with his dot from there; the next where the bot has a floor in sight
-/// without him. His own height is never read.
-#[test]
-fn the_floor_of_a_dot_is_the_bots_own_guess() {
-    use super::super::body::tests::floor;
-    use super::super::tactics::Tactics;
-    use super::super::tactics::tests::field_with_solids;
-    use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing};
-    let ramp = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
-    let (up, down) = (|z| Vec3::new(20.0, 3.0, z), |z| Vec3::new(30.0, 0.0, z));
-    let mut solids = floor(10.0, 14.0, 20.0, 24.0, 3.0).to_vec();
-    solids.extend([ramp(up(16.0), up(22.0), down(22.0)), ramp(up(16.0), down(22.0), down(16.0))]);
-    let tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
-    let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
-    let standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: 1 }, &[]));
-    // A height of his no floor is near: the guess would show it if it were read.
-    let view_at = |time: u32, x: f32| {
-        let places = vec![body(0, Vec3::new(5.0, 0.0, 35.0)), body(1, Vec3::new(x, 7.0, 19.0))];
-        MatchView { standing: standing.clone(), ..MatchView::for_test(time, places) }
-    };
-    let (under, on_deck) = (Vec3::new(15.0, 0.0, 19.0), Vec3::new(15.0, 3.0, 19.0));
-    let guess = |memory: &Memory, x: f32, in_sight: &dyn Fn(Vec3) -> bool| {
-        let view = view_at(10_000, x);
-        carrier_dot(&view, &view.places[0], memory, &tactics, in_sight).expect("a dot").at
-    };
-    let near = |at: Vec3, want: Vec3| (at - want).length() < 0.15;
-    let nothing = Memory::default();
-    assert!(near(guess(&nothing, 15.0, &|_| false), under), "the lowest first");
-    assert!(near(guess(&nothing, 15.0, &|at| at.y < 1.0), on_deck), "nobody on the ground there");
-    assert!(near(guess(&nothing, 15.0, &|_| true), under), "nobody on either: the first again");
-    // Seen on the deck a while ago, then followed by his dot alone: down the ramp, over the ground, and under the deck.
-    let mut memory = Memory::default();
-    memory.update(&[Percept { who: 1, at: on_deck, error_m: 0.0, time: 10_000, source: Source::Seen, busy: false }], 10_000, |_| 0, 3_000, 20_000);
-    let mut heights = Vec::new();
-    for (k, x) in [15.0, 19.0, 21.5, 24.0, 26.5, 29.0, 33.0, 15.0].into_iter().enumerate() {
-        let view = view_at(12_000 + 400 * k as u32, x);
-        let dot = carrier_dot(&view, &view.places[0], &memory, &tactics, |_| false).expect("a dot");
-        memory.update(&[dot], view.clock, |_| 0, 3_000, 20_000);
-        heights.push(dot.at.y);
+/// A side of single players on a field with a deck 3 m up and a ramp to it, and the man with the artefact, whose dot it reads.
+struct Dot {
+    tactics: super::super::tactics::Tactics,
+    team: TeamKnowledge,
+}
+
+impl Dot {
+    const HE: Place = 1;
+
+    /// He took the artefact at `taken`, if a world showed it lying.
+    fn new(taken: Option<Vec3>) -> Self {
+        use super::super::body::tests::floor;
+        use super::super::tactics::Tactics;
+        use super::super::tactics::tests::field_with_solids;
+        let ramp = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+        let (up, down) = (|z| Vec3::new(20.0, 3.0, z), |z| Vec3::new(30.0, 0.0, z));
+        let mut solids = floor(10.0, 14.0, 20.0, 24.0, 3.0).to_vec();
+        solids.extend([ramp(up(16.0), up(22.0), down(22.0)), ramp(up(16.0), down(22.0), down(16.0))]);
+        let mut dot = Self { tactics: Tactics::new(field_with_solids(&solids, |_| {}), 1.0), team: TeamKnowledge::default() };
+        let lay = match taken {
+            Some(at) => ArtefactShown::Lying { at, returns_at: 60_000, rule: LoneShown::rule_for_test() },
+            None => ArtefactShown::NotYet,
+        };
+        let before = Standing::Lone(LoneShown::catch_for_test(lay, &[]));
+        dot.team.mark(Side::Lone(0), &before, &Self::view(0, 15.0), 0);
+        dot
     }
+
+    /// He is at `x`, at a height of his no floor is near: the guess would show it if it were read.
+    fn view(time: u32, x: f32) -> MatchView {
+        let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
+        let places = vec![body(0, Vec3::new(5.0, 0.0, 35.0)), body(Self::HE, Vec3::new(x, 7.0, 19.0))];
+        let standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: Self::HE }, &[]));
+        MatchView { standing, ..MatchView::for_test(time, places) }
+    }
+
+    /// The height a think at `time` has him at, with his dot at `x`: what it `sensed` of him and the heights it has `in_sight`. It takes
+    /// 300 ms to notice him.
+    fn read(&mut self, time: u32, x: f32, sensed: Option<(Source, f32)>, in_sight: impl Fn(f32) -> bool) -> f32 {
+        let view = Self::view(time, x);
+        let sensed = sensed.map(|(source, y)| Percept { who: Self::HE, at: Vec3::new(x, y, 19.0), error_m: 0.0, time, source, busy: false });
+        let dot = self.team.carrier_dot(&view, &view.places[0], &self.tactics, sensed.as_slice(), |at| in_sight(at.y), |_| 300);
+        let at = dot.expect("a dot").at;
+        assert_eq!((at.x, at.z), (x, 19.0));
+        at.y
+    }
+
+    /// The same looks from `from` ms on, one every 200 ms, `looks` of them: the last height.
+    fn look_on(&mut self, from: u32, looks: u32, in_sight: impl Fn(f32) -> bool) -> f32 {
+        (0..looks).map(|k| self.read(from + 200 * k, 15.0, None, &in_sight)).last().expect("a look")
+    }
+}
+
+/// A height within a hand of another.
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.15
+}
+
+const fn never(_: f32) -> bool {
+    false
+}
+
+/// The map is flat, so the floor of a dot is the side's guess: the height the artefact was taken at, with none known the lowest; the one
+/// he was sensed on; up and down the ramp with his dot from there. His own height is never read.
+#[test]
+fn the_floor_of_a_dot_is_the_sides_own_guess() {
+    assert!(near(Dot::new(None).read(0, 15.0, None, never), 0.0), "the lowest first");
+    assert!(near(Dot::new(Some(Vec3::new(15.0, 3.1, 19.0))).read(0, 15.0, None, never), 3.0), "where he took it");
+    let mut dot = Dot::new(None);
+    assert!(near(dot.read(0, 15.0, Some((Source::Seen, 3.0)), never), 3.0));
+    let xs = [15.0, 19.0, 21.5, 24.0, 26.5, 29.0, 33.0, 15.0];
+    let heights = xs.map(|x| dot.read(2_000, x, None, never));
     let on_the_way = |x: f32| (3.0 - 0.3 * (x - 20.0)).clamp(0.0, 3.0);
     for (height, want) in heights.iter().zip([3.0, 3.0, on_the_way(21.5), on_the_way(24.0), on_the_way(26.5), on_the_way(29.0), 0.0, 0.0]) {
         assert!((height - want).abs() < 0.3, "{heights:?}");
     }
     // Over no floor at all: where it last had him.
-    assert_eq!(guess(&memory, 200.0, &|_| false), Vec3::new(200.0, heights[7], 19.0));
-    // The ground there found without him, he is taken to be on the deck; his step heard from the ground brings him back there.
-    let read = |memory: &mut Memory, time: u32, in_sight: &dyn Fn(Vec3) -> bool, heard: Option<Percept>| {
-        let view = view_at(time, 15.0);
-        let dot = carrier_dot(&view, &view.places[0], memory, &tactics, in_sight).expect("a dot");
-        let percepts: Vec<Percept> = heard.into_iter().chain([dot]).collect();
-        memory.update(&percepts, time, |_| 0, 3_000, 20_000);
-        memory.tracks()[0].at.y
-    };
-    let ground_in_sight = |at: Vec3| at.y < 1.0;
-    let step = Percept { who: 1, at: under, error_m: 1.0, time: 20_700, source: Source::Heard, busy: false };
-    let went = [
-        read(&mut memory, 20_000, &ground_in_sight, None),
-        read(&mut memory, 20_400, &|_| false, None),
-        read(&mut memory, 20_800, &|_| false, Some(step)),
-        read(&mut memory, 23_000, &|_| false, None),
-    ];
-    assert!(went.iter().zip([3.0, 3.0, 0.0, 0.0]).all(|(y, want)| (y - want).abs() < 0.15), "{went:?}");
+    assert_eq!(dot.read(3_000, 200.0, None, never), heights[7]);
+}
+
+/// A floor is empty once the side's bot has had it in sight for as long as it takes to notice a man there; then he is taken to be on the
+/// next. The look counts from its own beginning, and a sound of his from the empty floor brings him back there.
+#[test]
+fn a_floor_in_sight_without_him_gives_way_to_the_next() {
+    let ground = |height: f32| height < 1.0;
+    let mut dot = Dot::new(Some(Vec3::new(15.0, 0.1, 19.0)));
+    assert!(near(dot.look_on(1_000, 2, ground), 0.0), "200 ms");
+    // It looks away and back: from the beginning.
+    assert!(near(dot.look_on(1_400, 1, never), 0.0));
+    assert!(near(dot.look_on(1_600, 2, ground), 0.0), "200 ms again");
+    assert!(near(dot.look_on(2_000, 1, ground), 3.0), "400 ms");
+    assert!(near(dot.look_on(2_200, 1, never), 3.0), "it keeps that in mind");
+    assert!(near(dot.read(2_400, 15.0, Some((Source::Heard, 0.0)), ground), 0.0));
+    assert!(near(dot.look_on(2_600, 2, ground), 0.0), "and looks anew");
+    // Both in sight without him: the one after the other, and none is shut for good.
+    let mut both = Dot::new(None);
+    let heights: Vec<f32> = (0..8).map(|k| both.look_on(1_000 + 200 * k, 1, |_| true)).collect();
+    assert!(near(heights[1], 0.0) && near(heights[2], 3.0), "{heights:?}");
+}
+
+/// One look past the crate he sits behind does not shut his floor for as long as he stays: it is looked at again after 15 s.
+#[test]
+fn a_floor_seen_empty_is_forgotten_after_a_while() {
+    let ground = |height: f32| height < 1.0;
+    let mut dot = Dot::new(None);
+    assert!(near(dot.look_on(1_000, 3, ground), 3.0));
+    // Nobody up there either, which is seen later; so the ground is the first to come back.
+    assert!(near(dot.look_on(9_000, 3, |_| true), 3.0), "both are empty: where it had him last");
+    assert!(near(dot.look_on(16_200, 1, never), 3.0), "14.8 s");
+    assert!(near(dot.look_on(16_400, 1, never), 0.0), "15 s");
 }

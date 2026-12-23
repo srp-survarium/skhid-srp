@@ -32,7 +32,6 @@ pub(super) use memory::{
 };
 #[cfg(test)]
 pub(super) use memory::SIGHT_HOLD_MS;
-pub(super) use minimap::carrier_dot;
 pub(super) use units::{Advancer, Attack, Seen, UnitBelief};
 use marked::Marked;
 use region_field::RegionField;
