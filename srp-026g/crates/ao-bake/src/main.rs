@@ -115,6 +115,38 @@ struct Seen {
     values: Vec<Vec<ao_bake::texels::Values>>,
 }
 
+fn lattice(spacing: f32, near: Box3, arguments: &Arguments) -> ao_bake::charts::Lattice {
+    ao_bake::charts::Lattice {
+        spacing,
+        near,
+        step: arguments.margin,
+    }
+}
+
+/// A render visual, which of the placed surfaces are its own and which of the charts.
+type Model = (u32, std::ops::Range<usize>, std::ops::Range<usize>);
+
+/// A render visual's surfaces are a run of the placed ones, its charts a run of the charts.
+fn models(placed: &[ao_bake::scene::Placed], charts: &[ao_bake::charts::Chart]) -> Vec<Model> {
+    let mut models = Vec::new();
+    let (mut surface, mut chart) = (0, 0);
+    while surface < placed.len() {
+        let visual = placed[surface].visual;
+        let own = placed[surface..]
+            .iter()
+            .take_while(|placed| placed.visual == visual)
+            .count();
+        let surfaces = surface..surface + own;
+        let run = charts[chart..]
+            .iter()
+            .take_while(|one| surfaces.contains(&(one.surface as usize)))
+            .count();
+        models.push((visual, surfaces.clone(), chart..chart + run));
+        (surface, chart) = (surfaces.end, chart + run);
+    }
+    models
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = Arguments::parse();
     if arguments.rule {
@@ -184,10 +216,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if arguments.volume.is_none() && arguments.project.len() > 1 && arguments.out.is_some() {
             let mut all: Option<Box3> = None;
             let mut sets = Vec::new();
+            // One project of each geometry: a level's weathers can share one.
+            let mut geometries: Vec<(_, &String)> = Vec::new();
             for project in &arguments.project {
                 let scene = Scene::load(&mut resources, project)?;
                 let one = of_scene(&scene)?;
                 sets.push(reuse::set(reuse::digests(&scene.faces, &scene.maps)));
+                if geometries.iter().all(|(digest, _)| *digest != scene.digest) {
+                    geometries.push((scene.digest, project));
+                }
                 all = Some(all.map_or(one, |all| Box3 {
                     min: all.min.min(one.min),
                     max: all.max.max(one.max),
@@ -203,6 +240,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(|at| arguments.project[at].clone())
             .collect();
             println!("in this order: {}", projects.join(" "));
+            // What the files cannot hold ends the run now, not after its rays.
+            if let (Some(spacing), Some(near)) = (arguments.texels, all)
+                && arguments.sample.is_none()
+            {
+                let lattice = lattice(spacing, near, &arguments);
+                for (_, project) in geometries {
+                    let scene = Scene::load(&mut resources, project)?;
+                    let charts = ao_bake::charts::of_scene(
+                        &scene.placed,
+                        &scene.faces,
+                        &scene.lesser,
+                        &lattice,
+                        arguments.threads,
+                    );
+                    for (visual, _, run) in models(&scene.placed, &charts) {
+                        ao_bake::blocks::check(visual, &charts[run])
+                            .map_err(|error| format!("{project}: {error}"))?;
+                    }
+                }
+                println!("every model's block can be made");
+            }
             all
         } else {
             None
@@ -280,11 +338,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("  loaded in {:.1} s", started.elapsed().as_secs_f32());
         if let Some(spacing) = arguments.charts {
             let started = Instant::now();
-            let lattice = ao_bake::charts::Lattice {
-                spacing,
-                near: volume,
-                step: arguments.margin,
-            };
+            let lattice = lattice(spacing, volume, &arguments);
             let charts = ao_bake::charts::of_scene(
                 &scene.placed,
                 &scene.faces,
@@ -366,11 +420,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         if let Some(spacing) = arguments.texels {
             let started = Instant::now();
-            let lattice = ao_bake::charts::Lattice {
-                spacing,
-                near: volume,
-                step: arguments.margin,
-            };
+            let lattice = lattice(spacing, volume, &arguments);
             let charts = ao_bake::charts::of_scene(
                 &scene.placed,
                 &scene.faces,
@@ -412,23 +462,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 lesser: &scene.lesser,
                 lesser_normals: &scene.lesser_normals,
             };
-            // A render visual's surfaces are a run of the placed ones, its charts a run of the charts.
-            let mut models = Vec::new();
-            let (mut surface, mut chart) = (0, 0);
-            while surface < scene.placed.len() {
-                let visual = scene.placed[surface].visual;
-                let surfaces = surface
-                    ..surface
-                        + scene.placed[surface..]
-                            .iter()
-                            .take_while(|placed| placed.visual == visual)
-                            .count();
-                let run = charts[chart..]
-                    .iter()
-                    .take_while(|one| surfaces.contains(&(one.surface as usize)))
-                    .count();
-                models.push((visual, surfaces.clone(), chart..chart + run));
-                (surface, chart) = (surfaces.end, chart + run);
+            let models = models(&scene.placed, &charts);
+            if arguments.sample.is_none() {
+                for (visual, _, run) in &models {
+                    ao_bake::blocks::check(*visual, &charts[run.clone()])?;
+                }
             }
             let keys = reuse::parallel(arguments.threads, models.len(), |at| {
                 let own: Vec<_> = scene.placed[models[at].1.clone()]

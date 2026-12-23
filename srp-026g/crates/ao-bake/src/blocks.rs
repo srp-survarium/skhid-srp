@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use ao_grid::surface::{self, BUNDLE_HEADER_LEN, BlockSizes, Id, PAGE, Place, Points, Surface};
 use sha2::{Digest, Sha256};
 
-use crate::charts::{Chart, Rect, Texel};
+use crate::charts::{Chart, Rect, Texel, Tile};
 use crate::scene::Placed;
 use crate::texels::Values;
 
@@ -206,6 +206,28 @@ pub struct Block {
     pub fine: [u32; 2],
     pub coarse: [u32; 2],
     pub counts: surface::Counts,
+}
+
+/// Whether the block of render visual `visual`, whose charts are `charts`, can be made: known before a ray is cast.
+pub fn check(visual: u32, charts: &[Chart]) -> Result<(), Error> {
+    let tiles = || {
+        charts
+            .iter()
+            .flat_map(|chart| &chart.tiles)
+            .filter(|tile| tile.from.is_none())
+    };
+    let sizes = |rect: fn(&Tile) -> &Rect| -> Vec<[u32; 2]> {
+        tiles().map(|tile| rect(tile).size.map(u32::from)).collect()
+    };
+    let (fine, coarse) = (sizes(|tile| &tile.fine), sizes(|tile| &tile.coarse));
+    if image(&fine).is_some() && image(&coarse).is_some() {
+        return Ok(());
+    }
+    let texels = fine
+        .iter()
+        .map(|size| u64::from(size[0]) * u64::from(size[1]))
+        .sum();
+    Err(Error::TooLarge { visual, texels })
 }
 
 /// The block of render visual `visual`, whose solid surfaces are `placed[surfaces]` and whose charts are

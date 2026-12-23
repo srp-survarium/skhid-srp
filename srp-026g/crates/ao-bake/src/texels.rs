@@ -1303,6 +1303,17 @@ pub struct Shares {
     pub looked: u64,
 }
 
+impl Shares {
+    fn with(&self, other: &Self) -> Self {
+        Self {
+            traced: self.traced + other.traced,
+            sky: self.sky + other.sky,
+            whole: self.whole + other.whole,
+            looked: self.looked + other.looked,
+        }
+    }
+}
+
 /// Every chart's tiles' values, in the charts' and tiles' order; a tile that reads another's texels has none.
 /// `kept[chart]`, when there is one, is what that chart's tiles kept from the project before, and `changes` what
 /// differs between the two scenes: a tile with no difference within reach keeps its near values, and its sky but for the
@@ -1342,117 +1353,164 @@ pub fn bake(
                 .and_then(Iterator::next)
                 .filter(|(kept, _)| !kept.fine.is_empty());
             if tile.from.is_none() && settings.picks(chart, tile) {
-                turns.push((index, at, Mutex::new(kept)));
+                turns.push(((index, at), kept));
             }
         }
     }
-    let texels = |&(index, at, _): &(usize, usize, Mutex<Option<Held>>)| {
-        charts[index].tiles[at].fine.texels.len() as u64
+    let of = |(index, at): (usize, usize)| {
+        let chart: &Chart = &charts[index];
+        let tile = &chart.tiles[at];
+        let surface = &placed[chart.surface as usize];
+        // A less detailed mesh's points may lie under the detailed one's faces by what it leaves out.
+        let skip = if surface.lod == 0 {
+            0.0
+        } else {
+            2.0 * lattice.spacing_of(tile.level)
+        };
+        (chart, tile, meshes.of(surface), skip)
     };
-    // What is known to need no rays is not in the share done.
-    let total = turns
-        .iter()
-        .filter(|turn| turn.2.lock().unwrap().is_none())
-        .map(texels)
-        .sum();
-    let (next, done) = (AtomicUsize::new(0), AtomicU64::new(0));
-    let shares = Mutex::new(Shares::default());
-    let out: Vec<Mutex<Option<(Values, Held)>>> = turns.iter().map(|_| Mutex::new(None)).collect();
-    let started = Instant::now();
-    let said = Mutex::new(Instant::now());
-    std::thread::scope(|scope| {
-        for _ in 0..settings.threads.max(1) {
-            scope.spawn(|| {
-                let mut stack = Stack::new();
-                let mut own = Shares::default();
-                loop {
-                    let turn = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((index, at, kept)) = turns.get(turn) else {
-                        break;
-                    };
-                    let chart = &charts[*index];
-                    let surface = &placed[chart.surface as usize];
-                    let mesh = meshes.of(surface);
-                    let tile = &chart.tiles[*at];
-                    let len = tile.fine.texels.len() as u64;
-                    // A less detailed mesh's points may lie under the detailed one's faces by what it leaves out.
-                    let skip = if surface.lod == 0 {
-                        0.0
+    let texels = |(index, at): (usize, usize)| charts[index].tiles[at].fine.texels.len() as u64;
+    let trees = [&added, &removed];
+    // The rays: every tile's plain look, traced or taken over.
+    let (tiles, rays) = pass(
+        turns,
+        |turn| texels(turn.0),
+        settings.threads,
+        Pass::Rays,
+        &progress,
+        |(place, before), stack| {
+            let (chart, tile, mesh, skip) = of(place);
+            let len = texels(place);
+            let mut shares = Shares::default();
+            let held = match before
+                .filter(|_| !changes.reach(chart, tile, mesh, lattice, settings.reach))
+            {
+                Some((mut kept, looked)) => {
+                    if changes.is_empty() {
+                        shares.whole = len;
                     } else {
-                        2.0 * lattice.spacing_of(tile.level)
-                    };
-                    let before = kept.lock().unwrap().take();
-                    let known = before.is_some();
-                    let trees = [&added, &removed];
-                    let (kept, looked) = match before
-                        .filter(|_| !changes.reach(chart, tile, mesh, lattice, settings.reach))
-                    {
-                        Some((mut kept, looked)) => {
-                            if changes.is_empty() {
-                                own.whole += len;
-                            } else {
-                                own.sky += len;
-                                let points = baker.coarse_points(chart, tile, mesh);
-                                let width = tile.coarse.size[0];
-                                baker.update(&mut kept, trees, &points, width, &mut stack);
-                            }
-                            let of = (chart, tile, mesh);
-                            let stands = baker.stands(&looked, changes, trees, of, &mut stack);
-                            (kept, stands.then_some(looked))
-                        }
-                        None => {
-                            own.traced += len;
-                            (baker.tile(chart, tile, mesh, skip, &mut stack), None)
-                        }
-                    };
-                    let looked = looked.unwrap_or_else(|| {
-                        own.looked += len;
-                        baker.see(chart, tile, mesh, skip, &mut stack)
-                    });
-                    let mut seen = kept.clone();
-                    looked.over(&mut seen);
-                    *out[turn].lock().unwrap() = Some((seen.values(tile), (kept, looked)));
-                    if !known {
-                        done.fetch_add(len, Ordering::Relaxed);
+                        shares.sky = len;
+                        let points = baker.coarse_points(chart, tile, mesh);
+                        baker.update(&mut kept, trees, &points, tile.coarse.size[0], stack);
                     }
-                    if let Ok(mut said) = said.try_lock()
-                        && said.elapsed() >= SAY
-                    {
-                        *said = Instant::now();
-                        progress(Progress {
-                            done: done.load(Ordering::Relaxed),
-                            total,
-                            elapsed: started.elapsed(),
-                        });
-                    }
+                    (kept, Some(looked))
                 }
-                let mut all = shares.lock().unwrap();
-                all.traced += own.traced;
-                all.sky += own.sky;
-                all.whole += own.whole;
-                all.looked += own.looked;
-            });
-        }
-    });
+                None => {
+                    shares.traced = len;
+                    (baker.tile(chart, tile, mesh, skip, stack), None)
+                }
+            };
+            ((place, held), shares)
+        },
+    );
+    // The look for the eyes, over it.
+    let (tiles, eyes) = pass(
+        tiles,
+        |tile| texels(tile.0),
+        settings.threads,
+        Pass::Eyes,
+        &progress,
+        |(place, (kept, looked)), stack| {
+            let (chart, tile, mesh, skip) = of(place);
+            let mut shares = Shares::default();
+            let looked = looked
+                .filter(|looked| baker.stands(looked, changes, trees, (chart, tile, mesh), stack))
+                .unwrap_or_else(|| {
+                    shares.looked = texels(place);
+                    baker.see(chart, tile, mesh, skip, stack)
+                });
+            let mut seen = kept.clone();
+            looked.over(&mut seen);
+            ((place, seen.values(tile), (kept, looked)), shares)
+        },
+    );
     let mut values: Vec<Vec<Values>> = Vec::with_capacity(charts.len());
     let mut keeps: Vec<Vec<Held>> = Vec::with_capacity(charts.len());
     for chart in charts {
         values.push(vec![Values::default(); chart.tiles.len()]);
         keeps.push(vec![Held::default(); chart.tiles.len()]);
     }
-    for ((index, at, _), slot) in turns.into_iter().zip(out) {
-        let baked = slot.into_inner().unwrap();
-        (values[index][at], keeps[index][at]) = baked.expect("every turn was taken");
+    for ((index, at), value, held) in tiles {
+        (values[index][at], keeps[index][at]) = (value, held);
     }
-    (values, keeps, shares.into_inner().unwrap())
+    (values, keeps, rays.with(&eyes))
+}
+
+/// Does `work` on each of `turns` on `threads` threads: what it makes, in their order, and its shares together. Says
+/// now and then how far it is, each turn weighing as many texels as `texels` says; those taken over count as well.
+#[allow(clippy::too_many_arguments)]
+fn pass<T: Send, R: Send>(
+    turns: Vec<T>,
+    texels: impl Fn(&T) -> u64 + Sync,
+    threads: usize,
+    which: Pass,
+    progress: &(impl Fn(Progress) + Sync),
+    work: impl Fn(T, &mut Stack) -> (R, Shares) + Sync,
+) -> (Vec<R>, Shares) {
+    let total = turns.iter().map(&texels).sum();
+    let turns: Vec<Mutex<Option<T>>> = turns
+        .into_iter()
+        .map(|turn| Mutex::new(Some(turn)))
+        .collect();
+    let out: Vec<Mutex<Option<R>>> = turns.iter().map(|_| Mutex::new(None)).collect();
+    let (next, done) = (AtomicUsize::new(0), AtomicU64::new(0));
+    let shares = Mutex::new(Shares::default());
+    let started = Instant::now();
+    let said = Mutex::new(started);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.max(1) {
+            scope.spawn(|| {
+                let mut stack = Stack::new();
+                let mut own = Shares::default();
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(turn) = turns.get(at) else {
+                        break;
+                    };
+                    let turn = turn.lock().unwrap().take().expect("a turn is taken once");
+                    let len = texels(&turn);
+                    let (made, one) = work(turn, &mut stack);
+                    *out[at].lock().unwrap() = Some(made);
+                    own = own.with(&one);
+                    let done = done.fetch_add(len, Ordering::Relaxed) + len;
+                    if let Ok(mut said) = said.try_lock()
+                        && said.elapsed() >= SAY
+                    {
+                        *said = Instant::now();
+                        progress(Progress {
+                            pass: which,
+                            done,
+                            total,
+                            elapsed: started.elapsed(),
+                        });
+                    }
+                }
+                let mut all = shares.lock().unwrap();
+                *all = all.with(&own);
+            });
+        }
+    });
+    let out = out
+        .into_iter()
+        .map(|made| made.into_inner().unwrap().expect("every turn was taken"))
+        .collect();
+    (out, shares.into_inner().unwrap())
 }
 
 /// How often a long bake says how far it is.
 const SAY: Duration = Duration::from_secs(10);
 
-/// How far a bake is, in the fine texels that no project before had.
+/// What a bake goes over its tiles for.
+#[derive(Clone, Copy, Debug)]
+pub enum Pass {
+    Rays,
+    Eyes,
+}
+
+/// How far a pass is, in the fine texels of its tiles, taken over or not.
 #[derive(Clone, Copy, Debug)]
 pub struct Progress {
+    pub pass: Pass,
     pub done: u64,
     pub total: u64,
     pub elapsed: Duration,
@@ -1462,7 +1520,11 @@ impl std::fmt::Display for Progress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let share = self.done as f64 / self.total.max(1) as f64;
         let elapsed = self.elapsed.as_secs_f64();
-        write!(f, "{:.0} % in {elapsed:.0} s", 100.0 * share)?;
+        let pass = match self.pass {
+            Pass::Rays => "rays",
+            Pass::Eyes => "look for the eyes",
+        };
+        write!(f, "{pass}: {:.0} % in {elapsed:.0} s", 100.0 * share)?;
         if share > 0.01 {
             write!(f, ", about {:.0} s left", elapsed * (1.0 / share - 1.0))?;
         }
