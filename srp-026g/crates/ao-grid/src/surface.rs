@@ -10,7 +10,7 @@
 //! ```text
 //! index
 //! 0    "SRPAOSRF"
-//! 8    u32 version (3)
+//! 8    u32 version (4)
 //! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
 //! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
 //! 36   f32 x 6 the box players can be in: its lowest corner, its highest
@@ -31,7 +31,7 @@
 //!
 //! bundle
 //! 0    "SRPAOBND"
-//! 8    u32 version (3); u32 blocks
+//! 8    u32 version (4); u32 blocks
 //! 16   the blocks, each:
 //!      [u8; 16] id; u32 its length in bytes with this header ([`BLOCK_HEADER_LEN`])
 //!      u32 surfaces; u32 triangles; u32 charts; u32 tiles
@@ -50,9 +50,10 @@
 //! Records, as the pixel program reads them from the map's three tables (a block's are relative to the block: its
 //! charts and tiles count from 0, its places are inside its own images; the game adds the block's bases):
 //!
-//! - a triangle's: its chart's index + 1, or [`BAKED`] for one that has no texels but is among the bake's occluders
-//!   (one of no area); the game adds [`APART`] to those of a visual that is not among them; for what is not in the bake at all the game writes [`MOVER`], [`FIRST_PERSON`], a person's
-//!   own ([`person`]) or 0;
+//! - a triangle's: its chart's index + 1, with [`BOTH`] when the chart has texels for both sides, or [`BAKED`] for one
+//!   that has none but is among the bake's occluders (one of no area); the game adds [`APART`] to those of a visual that
+//!   is not among them; for what is not in the bake at all the game writes [`MOVER`], [`FIRST_PERSON`], a person's own
+//!   ([`person`]) or 0;
 //! - a chart's ([`Chart`]): the axis it is seen along, and either its one tile's four words in place, or its
 //!   tiles' table (the first tile's indices, how many across and down, the first record);
 //! - a tile's ([`Tile`]): the fine rectangle's place and level, its lattice points, the coarse rectangle's place,
@@ -67,12 +68,14 @@ use crate::Error;
 
 pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
 pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
 pub const BAKED: u32 = u32::MAX >> 1;
 /// Set in the records of a baked surface that is not among the occluders (a breakable fixture's): its shape is a mover's,
 /// and its texels have what it closes of itself already.
 pub const APART: u32 = 1 << 30;
+/// Set in the records of a surface drawn from both sides.
+pub const BOTH: u32 = 1 << 29;
 /// The record of a model that is not in the bake (a player, a prop, a door, a breakable lamp), and of the first
 /// person's: the game writes them, no file holds them. 0 is a draw without a model (grass, particles).
 pub const MOVER: u32 = BAKED - 1;
@@ -772,7 +775,8 @@ impl<'a> Block<'a> {
             == u64::from(sizes.triangles)
             && block
                 .triangles()
-                .all(|record| record <= sizes.charts || record == BAKED)
+                .all(|record| record == BAKED || (1..=sizes.charts).contains(&(record & !BOTH)))
+            && sizes.charts < BOTH
             && block.tiles().all(inside)
             && block.charts().all(|chart| match chart {
                 Chart::One { tile, .. } => inside(tile),
@@ -826,35 +830,43 @@ fn word_at(bytes: &[u8], at: usize) -> Option<u32> {
     ))
 }
 
-/// Whether a pixel program (DXBC) writes the triangle's record: its output signature has an element `SV_Target`
-/// of index 3 at register 3 (the pack surface-id's edit). A container that does not read has none. The game asks
-/// this of every G-buffer pixel program it makes.
+/// Whether a pixel program (DXBC) writes the triangle's record with the side it is seen from: its output signature has an
+/// element `SV_Target` of index 3 at register 3, and its last instruction before the `ret` is the `xor` into it (the pack
+/// surface-id's edit; its first version wrote the record alone). A container that does not read does not. The game
+/// asks this of every G-buffer pixel program it makes.
 pub fn writes_record(program: &[u8]) -> bool {
+    /// `xor o3.x, r.x, v.x` begins with these; it is seven words, and the `ret` one.
+    const XOR: [u32; 3] = [0x0700_0057, 0x0010_2012, 3];
+    let chunk = |tag: &[u8; 4]| {
+        (0..word_at(program, 28)? as usize).find_map(|chunk| {
+            let at = word_at(program, 32 + 4 * chunk)? as usize;
+            let data = at.checked_add(8)?;
+            (program.get(at..data - 4)? == tag)
+                .then(|| program.get(data..data.checked_add(word_at(program, at + 4)? as usize)?))?
+        })
+    };
+    let turned = || {
+        let code = chunk(b"SHDR")?;
+        let from = code.len().checked_sub(4 * 8)?;
+        Some((0..3).all(|at| word_at(code, from + 4 * at) == Some(XOR[at])))
+    };
     let found = (|| {
         if program.get(..4)? != b"DXBC" {
             return None;
         }
-        for chunk in 0..word_at(program, 28)? as usize {
-            let at = word_at(program, 32 + 4 * chunk)? as usize;
-            if program.get(at..at.checked_add(4)?)? != b"OSGN" {
-                continue;
+        let data = chunk(b"OSGN")?;
+        for element in 0..word_at(data, 0)? as usize {
+            let entry = 8 + 24 * element;
+            let name = data
+                .get(word_at(data, entry)? as usize..)?
+                .split(|&byte| byte == 0)
+                .next()?;
+            if name.eq_ignore_ascii_case(b"SV_Target")
+                && word_at(data, entry + 4)? == 3
+                && word_at(data, entry + 16)? == 3
+            {
+                return turned();
             }
-            let data =
-                program.get(at + 8..(at + 8).checked_add(word_at(program, at + 4)? as usize)?)?;
-            for element in 0..word_at(data, 0)? as usize {
-                let entry = 8 + 24 * element;
-                let name = data
-                    .get(word_at(data, entry)? as usize..)?
-                    .split(|&byte| byte == 0)
-                    .next()?;
-                if name.eq_ignore_ascii_case(b"SV_Target")
-                    && word_at(data, entry + 4)? == 3
-                    && word_at(data, entry + 16)? == 3
-                {
-                    return Some(true);
-                }
-            }
-            return Some(false);
         }
         Some(false)
     })();
@@ -993,7 +1005,7 @@ mod tests {
             }
             .bytes(),
         );
-        for record in [1u32, 0] {
+        for record in [1 | BOTH, BAKED] {
             bytes.extend_from_slice(&record.to_le_bytes());
         }
         for word in (Chart::One {
@@ -1032,7 +1044,7 @@ mod tests {
                 triangles: 2
             }]
         );
-        assert_eq!(read.triangles().collect::<Vec<_>>(), [1, 0]);
+        assert_eq!(read.triangles().collect::<Vec<_>>(), [1 | BOTH, BAKED]);
         assert_eq!(
             read.charts().collect::<Vec<_>>(),
             [Chart::One {
@@ -1045,25 +1057,16 @@ mod tests {
             Err(Error::Short)
         );
         assert_eq!(block_at(&bundle, 4), Err(Error::Short));
-        // A triangle without texels, of an occluder.
+        // A triangle of a chart the block does not have, or of none; a rectangle past the image.
         let at = BUNDLE_HEADER_LEN + BLOCK_HEADER_LEN + SURFACE_LEN;
-        let mut masked = bundle.clone();
-        masked[at + 4..at + 8].copy_from_slice(&BAKED.to_le_bytes());
-        assert_eq!(
-            block_at(&masked, BUNDLE_HEADER_LEN as u32)
-                .unwrap()
-                .triangles()
-                .collect::<Vec<_>>(),
-            [1, BAKED]
-        );
-        // A triangle of a chart the block does not have; a rectangle past the image.
-        let at = BUNDLE_HEADER_LEN + BLOCK_HEADER_LEN + SURFACE_LEN;
-        let mut broken = bundle.clone();
-        broken[at] = 2;
-        assert_eq!(
-            block_at(&broken, BUNDLE_HEADER_LEN as u32),
-            Err(Error::Layout)
-        );
+        for chart in [0, 2] {
+            let mut broken = bundle.clone();
+            broken[at] = chart;
+            assert_eq!(
+                block_at(&broken, BUNDLE_HEADER_LEN as u32),
+                Err(Error::Layout)
+            );
+        }
         let mut broken = bundle.clone();
         broken[at + 8 + 4] = 6;
         assert_eq!(
@@ -1074,8 +1077,9 @@ mod tests {
 
     #[test]
     fn a_program_writes_the_record_when_its_output_signature_has_the_fourth_target() {
-        // A container of one chunk, OSGN, with `targets` elements SV_Target 0.. at registers 0..
-        let program = |targets: u32| {
+        // A container of two chunks, OSGN with `targets` elements SV_Target 0.. at registers 0.., and a code that
+        // ends as the pack's second version leaves it, or its first (an `ld` into the target).
+        let program = |targets: u32, turned: bool| {
             let mut osgn = Vec::new();
             osgn.extend_from_slice(&targets.to_le_bytes());
             osgn.extend_from_slice(&8u32.to_le_bytes());
@@ -1088,17 +1092,50 @@ mod tests {
             osgn.extend_from_slice(b"SV_Target\0\0\0");
             let mut bytes = b"DXBC".to_vec();
             bytes.extend_from_slice(&[0; 16]);
-            for value in [1u32, 36 + 8 + osgn.len() as u32, 1, 36] {
+            let code: &[u32] = if turned {
+                &[
+                    0x40,
+                    10,
+                    0x0700_0057,
+                    0x0010_2012,
+                    3,
+                    0x0010_000a,
+                    0,
+                    0x0010_101a,
+                    2,
+                    0x0100_003e,
+                ]
+            } else {
+                &[
+                    0x40,
+                    10,
+                    0x0700_002d,
+                    0x0010_2012,
+                    3,
+                    0x0010_1006,
+                    2,
+                    0x0010_7e46,
+                    126,
+                    0x0100_003e,
+                ]
+            };
+            let second = 40 + 8 + osgn.len() as u32;
+            for value in [1u32, second + 8 + 4 * code.len() as u32, 2, 40, second] {
                 bytes.extend_from_slice(&value.to_le_bytes());
             }
             bytes.extend_from_slice(b"OSGN");
             bytes.extend_from_slice(&(osgn.len() as u32).to_le_bytes());
             bytes.extend_from_slice(&osgn);
+            bytes.extend_from_slice(b"SHDR");
+            bytes.extend_from_slice(&(4 * code.len() as u32).to_le_bytes());
+            code.iter()
+                .for_each(|word| bytes.extend_from_slice(&word.to_le_bytes()));
             bytes
         };
-        assert!(writes_record(&program(4)));
-        assert!(!writes_record(&program(3)));
-        assert!(!writes_record(&program(4)[..60]));
+        assert!(writes_record(&program(4, true)));
+        assert!(!writes_record(&program(4, false)));
+        assert!(!writes_record(&program(3, true)));
+        assert!(!writes_record(&program(4, true)[..60]));
         assert!(!writes_record(b"not a program"));
     }
 

@@ -230,7 +230,9 @@ impl Model {
     /// What the program reads for a pixel that shows a triangle of `record` at `world`; `None` for no record, or a
     /// tile its chart does not reach. `back`: it shows the side the triangle's normal does not face.
     pub fn read(&self, record: u32, back: bool, world: Vec3) -> Option<Read> {
-        let chart = *self.charts.get(record.checked_sub(1)? as usize)?;
+        let chart = *self
+            .charts
+            .get((record & !surface::BOTH).checked_sub(1)? as usize)?;
         let axis = (chart[0] & 3) as usize;
         let w = world.array();
         let uv = [w[(axis + 1) % 3], w[(axis + 2) % 3]];
@@ -538,6 +540,7 @@ mod tests {
             let record = model.record(3, 0, 0, 0);
             let at = |back: bool| model.read(record, back, v(0.4, 1.1, -0.7)).unwrap();
             let (over, under) = (at(false), at(true));
+            assert_ne!(record & surface::BOTH, 0);
             assert!(over.received > 0.99, "{occludes}: {over:?}");
             assert!(
                 (0.3..0.8).contains(&under.received),

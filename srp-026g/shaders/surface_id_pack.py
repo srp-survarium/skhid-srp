@@ -6,7 +6,8 @@
 Every installed program of FAMILIES, as the packs of LAYERS leave it, gets
 
     input signature    SV_PrimitiveID, uint, .x of the register after its last one (vN), and SV_IsFrontFace,
-                       uint, .y of the same, unless the program reads it already (vF is where it is)
+                       uint, .y of the same, unless the program has it already (vF is where it is; one
+                       it has and does not read is marked read, and declared)
     output signature   SV_Target3, uint, .x of o3
     declarations       dcl_resource_buffer (uint,uint,uint,uint) t126
                        dcl_input_ps_sgv constant vN.x, primitive_id
@@ -37,7 +38,7 @@ STAT, as fxc counts (a source compiled with and without the output):
   [6] on uints       + one per ret (the `xor`; the `ld` is in no other count)
 
 Each result is read again and checked against its base before anything is written: the two
-signatures are the base's and the added rows, the reflection is the base's bytes, the code without
+signatures are the base's and the added rows (or its unread side now read), the reflection is the base's bytes, the code without
 the declarations and the pairs is the base's token for token, one pair stands before each
 ret and nowhere else, STAT differs as above alone, the container's chunks, size and
 checksum hold. --listings programs (24, spread over the families and their input registers) are
@@ -135,8 +136,10 @@ def with_element(signature, element):
 
 
 class Added(NamedTuple):
-    """What a program gets: its rows of the input signature, its declarations and the pair before each ret."""
-    rows: list
+    """What a program gets: its input signature, the register of the triangle's number, the declarations and the pair
+    before each ret."""
+    signature: list
+    register: int
     buffer: list
     inputs: list
     output: list
@@ -146,16 +149,22 @@ class Added(NamedTuple):
 def added(inputs):
     """What a program with these inputs gets."""
     register = free_register(inputs)
-    rows = [number(register)]
-    faces = [row for row in inputs if row.system == FRONT_FACE or row.name == 'SV_IsFrontFace']
+    signature, declared = [*inputs, number(register)], [number(register)]
+    faces = [i for i, row in enumerate(inputs) if row.system == FRONT_FACE or row.name == 'SV_IsFrontFace']
     if not faces:
-        rows.append(front(register))
-        faces = rows[1:]
-    elif len(faces) > 1 or faces[0].mask not in (1, 2, 4, 8) or faces[0].used != faces[0].mask:
-        raise ValueError('the triangle\'s side is an input of a form not read')
-    face = faces[0]
-    return Added(rows, ins(RESOURCE | BUFFER, [0x107000, SLOT], [0x4444]),
-                 [ins(INPUT_PS_SGV | CONSTANT, dest(row.register, row.mask, INPUT), [row.system]) for row in rows],
+        face = front(register)
+        signature.append(face)
+        declared.append(face)
+    else:
+        face = inputs[faces[0]]
+        if len(faces) > 1 or face.mask not in (1, 2, 4, 8) or face.used not in (0, face.mask):
+            raise ValueError('the triangle\'s side is an input of a form not read')
+        if not face.used:
+            signature[faces[0]] = face = face._replace(used=face.mask)
+            declared.append(face)
+    declared.sort(key=lambda row: (row.register, row.mask))
+    return Added(signature, register, ins(RESOURCE | BUFFER, [0x107000, SLOT], [0x4444]),
+                 [ins(INPUT_PS_SGV | CONSTANT, dest(row.register, row.mask, INPUT), [row.system]) for row in declared],
                  ins(OUTPUT_FIRST, dest(TARGET, 1, OUTPUT)),
                  [ins(LD, dest(0, 15), swizzled(register, 'xxxx', INPUT), swizzled(SLOT, 'xyzw', 7)),
                   ins(XOR, dest(TARGET, 1, OUTPUT), scalar(0, 0), scalar(face.register, face.mask.bit_length() - 1, INPUT))])
@@ -231,8 +240,14 @@ def surface_id(dx):
     p.ops = (head[:bound] + [new.buffer] + head[bound:outputs[0]] + new.inputs + head[outputs[0]:outputs[-1]+1]
              + [new.output] + head[outputs[-1]+1:] + temps + code)
     p.original_ops += 2 + len(new.inputs) + len(temps)  # STAT's instruction count excludes declarations
-    for row in new.rows:
-        p.chunks[b'ISGN'] = with_element(p.chunks[b'ISGN'], row)
+    signature = p.chunks[b'ISGN']
+    for i, (old, row) in enumerate(zip(elements(signature), new.signature)):
+        signature[8 + 24 * i + 21] = row.used
+        if old._replace(used=row.used) != row:
+            raise ValueError('an input changed')
+    for row in new.signature[len(elements(signature)):]:
+        signature = with_element(signature, row)
+    p.chunks[b'ISGN'] = signature
     p.chunks[b'OSGN'] = with_element(p.chunks[b'OSGN'], RECORD)
     count_in(p.chunks[b'STAT'], new, code.count(new.pair[1]))
     return finish(p)
@@ -266,7 +281,7 @@ def check(base, made):
         raise ValueError('check: the reflection changed')
     inputs = elements(old.chunks[b'ISGN'])
     extra = added(inputs)
-    if elements(new.chunks[b'ISGN']) != inputs + extra.rows:
+    if elements(new.chunks[b'ISGN']) != extra.signature:
         raise ValueError('check: the input signature')
     if elements(new.chunks[b'OSGN']) != elements(old.chunks[b'OSGN']) + [RECORD]:
         raise ValueError('check: the output signature')
@@ -286,7 +301,7 @@ def check(base, made):
     count_in(stats, extra, len(rets))
     if new.chunks[b'STAT'] != stats:
         raise ValueError('check: STAT')
-    return extra.rows[0].register, len(rets)
+    return extra.register, len(rets)
 
 
 def listed(fxc, base, made):
@@ -299,15 +314,15 @@ def listed(fxc, base, made):
     old = Program(bytes(4) + base)
     inputs = elements(old.chunks[b'ISGN'])
     new = added(inputs)
-    register = new.rows[0].register
-    face = next(row for row in inputs + new.rows if row.system == FRONT_FACE)
+    register = new.register
+    face = next(row for row in new.signature if row.system == FRONT_FACE)
     side = f'v{face.register}.{"xyzw"[face.mask.bit_length() - 1]}'
     rows = {' '.join(line.split()) for line in after if line.startswith('//')}
     want = {f'// SV_PrimitiveID 0 x {register} PRIMID uint x', f'// SV_Target {TARGET} x {TARGET} TARGET uint x'}
     declarations = [f'dcl_resource_buffer (uint,uint,uint,uint) t{SLOT}',
                     f'dcl_input_ps_sgv v{register}.x, primitive_id', f'dcl_output o{TARGET}.x']
-    if len(new.rows) == 2:
-        want.add(f'// SV_IsFrontFace 0 y {register} FFACE uint y')
+    if len(new.inputs) == 2:
+        want.add(f'// SV_IsFrontFace 0 {side[-1]} {face.register} FFACE uint {side[-1]}')
         declarations.append(f'dcl_input_ps_sgv {side}, is_front_face')
     if not any(kind(op) == TEMPS for op in old.ops):
         declarations.append('dcl_temps 1')
