@@ -516,6 +516,16 @@ Exact data for it would be a value at each blade's root, which is a point of the
 **Ambient occlusion Off** keeps nothing of a map's bake in memory; Low, Medium and High ask for the files again. The console's
 `srp_baked_ao off` keeps them, to compare.
 
+**The final bakes** (2026-12-23, `level_07/day_4` in 19 min and `v011w_level_03/day_4` in 32 min, 14 threads, up to 7 GB of
+memory). On disk 125 and 185 MB. Against rays at the point:
+
+- Still surfaces that read the grids before: mean error 0.172 before and 0.049 after on Vector (22,276 points), 0.110 and 0.034 on
+  Radar (17,881); too dark by more than 0.25 4.8 % and 0.4 % on Vector, 3.6 % and 0.1 % on Radar; too light by more than 0.1
+  35.3 % and 10.7 %, 22.1 % and 5.5 %. Breakable fixtures on Vector are better on the mean (0.290, 0.091) but too dark by more
+  than 0.25 at 2.9 % of their points, 1.0 % before.
+- Surfaces that had texels already, where an eye sees them: newly too dark by more than 0.3 at 21 of 136,164 points on Vector
+  (8 of them on `brick_02_s` of `centre_lab_out`) and at none of 42,684 on Radar.
+
 **Video memory.** At most 256 MiB for a map's surface (`MOST_MEMORY`); `blocks::pages` refuses more before the first ray.
 A block's images are a power of two wide, so blocks fill a page's columns with no gap (`blocks::in_pages`; rows of
 square images left half of every page empty).
