@@ -424,13 +424,20 @@ fn sky_again(
     )
 }
 
-/// The texels of a rectangle of `size` that the point `at` between them, `half` before each, counts for.
-fn beside(at: [usize; 2], half: [u8; 2], size: [u8; 2]) -> impl Iterator<Item = usize> {
-    let [us, vs] = [0, 1].map(|k| {
-        let half = usize::from(half[k]);
-        at[k].saturating_sub(half)..(at[k] + 1).min(usize::from(size[k]))
-    });
-    vs.flat_map(move |v| us.clone().map(move |u| v * usize::from(size[0]) + u))
+/// The texels of a rectangle of `size` in whose footprints the point `at` of [`Baker::between`] is, each with how much a
+/// read there takes of it.
+fn beside(at: [usize; 2], lower: [bool; 2], size: [u8; 2]) -> impl Iterator<Item = (usize, f32)> {
+    let along = move |k: usize| {
+        // Between the texels before it and its own: a quarter of the way from the nearer.
+        let shares = if lower[k] { [0.25, 0.75] } else { [0.75, 0.25] };
+        [(at[k].checked_sub(1), shares[0]), (Some(at[k]), shares[1])]
+            .into_iter()
+            .filter_map(|(texel, share)| Some((texel?, share)))
+            .filter(move |&(texel, _)| texel < usize::from(size[k]))
+    };
+    along(1).flat_map(move |(v, across)| {
+        along(0).map(move |(u, share)| (v * usize::from(size[0]) + u, across * share))
+    })
 }
 
 /// A block's side in texels: the points of one are near enough each other to go together.
@@ -573,18 +580,20 @@ struct Baker<'a> {
     views: &'a Views<'a>,
     wide: &'a Wide,
     directions: &'a [Vec3],
-    /// Those of the points of a footprint, by their [`HALVES`]: a quarter as many each, each lot turned from the others.
+    /// Those of the points of a footprint, by their [`LOWER`]: a quarter as many each, each lot turned from the others.
     quarters: &'a [Vec<Vec3>; 4],
     settings: &'a Settings,
 }
 
-/// The points of a texel's footprint: its own, and those half a spacing from it along u, along v and along both. Of the
-/// second kind each lies between two texels, of the last between four, and counts for each of them.
-const HALVES: [[u8; 2]; 4] = [[0, 0], [1, 0], [0, 1], [1, 1]];
+/// The points of a texel's footprint, along u and along v: a quarter of a spacing to either side of each texel, so four
+/// a texel, evenly spread. Whether each lot is on the lower side.
+const LOWER: [[bool; 2]; 4] = [[false, false], [true, false], [false, true], [true, true]];
 
 /// What the points of a texel's footprint add up to, each as much as it counts.
 #[derive(Clone, Copy, Default)]
 struct Mean {
+    /// Whether there is a point at all, seen or not.
+    any: bool,
     weight: f32,
     open: f32,
     blocked: Vec3,
@@ -593,6 +602,7 @@ struct Mean {
 
 impl Mean {
     fn add(&mut self, weight: f32, (open, blocked): (f32, Vec3), sky: f32) {
+        self.any = true;
         self.weight += weight;
         self.open += weight * open;
         self.blocked = self.blocked + blocked * weight;
@@ -685,8 +695,8 @@ impl Baker<'_> {
         out
     }
 
-    /// The points between the texels of a rectangle, `half` of [`HALVES`] before each (and one after the last), the
-    /// front's and after them the back's: on the chart's triangle there, or where its nearest one's plane continues on
+    /// The points beside the texels of a rectangle, on the side `lower` of [`LOWER`] of each along u and v, and one lot more
+    /// at the end where the first or last texel's footprint goes past it; the front's and after them the back's: on the chart's triangle there, or where its nearest one's plane continues on
     /// a surface; none where there is no surface, and none beside no texel of `asked`.
     #[allow(clippy::too_many_arguments)]
     fn between(
@@ -695,7 +705,7 @@ impl Baker<'_> {
         tile: &Tile,
         rect: &Rect,
         spacing: f32,
-        half: [u8; 2],
+        lower: [bool; 2],
         asked: &[bool],
         mesh: Mesh<'_>,
     ) -> Vec<Option<Point>> {
@@ -706,10 +716,11 @@ impl Baker<'_> {
             axis: usize::from(chart.axis),
         };
         let first: [f32; 2] = core::array::from_fn(|k| {
-            (tile.at[k] * squares - 1 + i32::from(rect.origin[k])) as f32 + 0.5
-                - 0.5 * f32::from(half[k])
+            (tile.at[k] * squares - 1 + i32::from(rect.origin[k])) as f32
+                + 0.5
+                + if lower[k] { -0.25 } else { -0.75 }
         });
-        let size: [usize; 2] = core::array::from_fn(|k| usize::from(rect.size[k] + half[k]));
+        let size: [usize; 2] = rect.size.map(|side| usize::from(side) + 1);
         // Which triangle each is under.
         let mut under: Vec<Option<u32>> = vec![None; size[0] * size[1]];
         for &triangle in &tile.triangles {
@@ -740,7 +751,7 @@ impl Baker<'_> {
             let asked = &asked[back * texels..][..texels];
             for (index, under) in under.iter().enumerate() {
                 let at = [index % size[0], index / size[0]];
-                let beside = self::beside(at, half, rect.size).any(|texel| asked[texel]);
+                let beside = beside(at, lower, rect.size).any(|(texel, _)| asked[texel]);
                 let place = [0, 1].map(|k| (first[k] + at[k] as f32) * spacing);
                 out.push(if beside {
                     self.on_surface(place, *under, &tile.triangles, back == 1, of)
@@ -837,7 +848,7 @@ impl Baker<'_> {
 
     /// What the texels of `asked` stand for: the mean over the points of each one's footprint, each as much as a
     /// read there takes of the texel, times the part of its directions on which an eye sees it. No `near` in it:
-    /// no eye sees any of them. `points`: the texels' own.
+    /// no eye sees any of them.
     #[allow(clippy::too_many_arguments)]
     fn footprints(
         &self,
@@ -845,7 +856,6 @@ impl Baker<'_> {
         tile: &Tile,
         rect: &Rect,
         spacing: f32,
-        points: &[Option<Point>],
         asked: &[bool],
         mesh: Mesh<'_>,
         skip: f32,
@@ -853,31 +863,31 @@ impl Baker<'_> {
         went: &mut Went,
         stack: &mut Stack,
     ) -> Vec<Mean> {
-        let mut means = vec![Mean::default(); points.len()];
-        for (half, directions) in HALVES.into_iter().zip(self.quarters) {
-            let own: Vec<Option<Point>> = if half == [0, 0] {
-                let asked = points.iter().zip(asked);
-                asked
-                    .map(|(point, asked)| point.filter(|_| *asked))
-                    .collect()
-            } else {
-                self.between(chart, tile, rect, spacing, half, asked, mesh)
-            };
-            let width = rect.size[0] + half[0];
-            let side = usize::from(width) * usize::from(rect.size[1] + half[1]);
-            let weight = 0.5f32.powi(i32::from(half[0] + half[1]));
-            let every = |_| true;
-            let texels = rect.texels.len();
+        let mut means = vec![Mean::default(); asked.len()];
+        let [width, height] = rect.size.map(|side| usize::from(side) + 1);
+        let texels = rect.texels.len();
+        for (lower, directions) in LOWER.into_iter().zip(self.quarters) {
+            let own = self.between(chart, tile, rect, spacing, lower, asked, mesh);
             let counts = |index: u32, view: View, seen: u32| {
-                let Some(near) = view.near else { return };
-                let (back, index) = (index as usize / side, index as usize % side);
-                let at = [index % usize::from(width), index / usize::from(width)];
-                for texel in beside(at, half, rect.size) {
-                    means[back * texels + texel].add(weight * seen as f32, near, view.sky);
+                let (back, index) = (
+                    index as usize / (width * height),
+                    index as usize % (width * height),
+                );
+                let near = view.near.unwrap_or_default();
+                for (texel, share) in beside([index % width, index / width], lower, rect.size) {
+                    means[back * texels + texel].add(share * seen as f32, near, view.sky);
                 }
             };
             self.look_for_eyes(
-                &own, every, width, directions, skip, sky, went, stack, counts,
+                &own,
+                |_| true,
+                width as u8,
+                directions,
+                skip,
+                sky,
+                went,
+                stack,
+                counts,
             );
         }
         means
@@ -1033,16 +1043,18 @@ impl Baker<'_> {
         mut seen: impl FnMut(u32, View),
     ) {
         // A face farther than this changes little from one side of a footprint to the other.
-        let near = self.near(&points, rect.size[0], 2.0 * spacing, skip, stack);
+        let mut near = self.near(&points, rect.size[0], 2.0 * spacing, skip, stack);
         if near.contains(&true) {
             let means = self.footprints(
-                chart, tile, rect, spacing, &points, &near, mesh, skip, sky, went, stack,
+                chart, tile, rect, spacing, &near, mesh, skip, sky, went, stack,
             );
             let texels = rect.texels.len();
             for (side, means) in means.chunks(texels).enumerate() {
                 let any = means.iter().any(|mean| mean.weight > 0.0);
                 for (index, mean) in means.iter().enumerate() {
                     let index = side * texels + index;
+                    // A chart too narrow for any of the points: the texel's own is all there is of it.
+                    near[index] &= mean.any;
                     // What no eye sees at all (past the places for eyes) is as its rays say.
                     if points[index].is_some() && near[index] && (any || buried(index as u32)) {
                         seen(index as u32, mean.view());
@@ -1116,15 +1128,13 @@ impl Baker<'_> {
             .zip(&asked)
             .map(|(point, asked)| point.filter(|_| *asked))
             .collect();
-        none(own.clone(), self.directions)
-            && none(own, &self.quarters[0])
-            && HALVES
+        none(own, self.directions)
+            && LOWER
                 .into_iter()
                 .zip(self.quarters)
-                .skip(1)
-                .all(|(half, directions)| {
+                .all(|(lower, directions)| {
                     let between =
-                        self.between(chart, tile, &tile.coarse, spacing, half, &asked, mesh);
+                        self.between(chart, tile, &tile.coarse, spacing, lower, &asked, mesh);
                     none(between, directions)
                 })
     }
