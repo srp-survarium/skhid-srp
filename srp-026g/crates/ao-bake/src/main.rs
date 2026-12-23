@@ -97,6 +97,10 @@ struct Arguments {
     /// a project (`<level>-<project>.sample`) in the folder `--out`: to time and compare builds.
     #[arg(long, requires = "texels", requires = "out")]
     sample: Option<usize>,
+    /// What a run keeps of its last project's texels, in this file, for the next run to start from: only what changed
+    /// since is traced. The next run must have the same box (the same projects, or --box) to take anything over.
+    #[arg(long, requires = "texels", requires = "out")]
+    past: Option<PathBuf>,
     /// Threads to cast rays on: a third of the machine's unless told otherwise (a bake runs beside other work).
     #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, |all| (usize::from(all) / 3).max(1)))]
     threads: usize,
@@ -150,6 +154,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let of_scene =
         |scene: &Scene| Box3::of_scene(scene, reach).ok_or("the project places no solid model");
+    let mut past = match &arguments.past {
+        Some(path) if path.exists() => {
+            let past = Past::load(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            println!("{}: {} placed models", path.display(), past.models.len());
+            Some(past)
+        }
+        _ => None,
+    };
     // The projects of a run (a level's weathers and modes) have one box, the one that holds each one's: their
     // lattices are then the same, and what they share bakes to the same bytes.
     // They are baked in the order in which each differs least from the one before.
@@ -167,16 +179,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     max: all.max.max(one.max),
                 }));
             }
-            projects = reuse::order(&sets)
-                .into_iter()
-                .map(|at| arguments.project[at].clone())
-                .collect();
+            projects = reuse::order(
+                &sets,
+                past.as_ref()
+                    .map(|past| reuse::set(past.digests.clone()))
+                    .as_deref(),
+            )
+            .into_iter()
+            .map(|at| arguments.project[at].clone())
+            .collect();
             println!("in this order: {}", projects.join(" "));
             all
         } else {
             None
         };
-    let mut past: Option<Past> = None;
     for project in &projects {
         if arguments.census {
             let mut census = ao_bake::scene::census(&mut resources, project)?;
@@ -724,6 +740,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  {}", path.display());
             }
         }
+    }
+    if let (Some(path), Some(past)) = (&arguments.past, &past) {
+        // Whole or not at all: a run ended while it writes leaves the file as it was.
+        let whole = path.with_extension("writing");
+        past.save(&whole)?;
+        std::fs::rename(&whole, path)?;
+        println!(
+            "{} ({} bytes)",
+            path.display(),
+            std::fs::metadata(path)?.len()
+        );
     }
     Ok(())
 }

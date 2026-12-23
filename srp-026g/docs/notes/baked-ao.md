@@ -274,28 +274,41 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 - **A map is whole or off:** `frame` answers true only with the grids ready, the surface ready, the
   movers' shapes (section 7) read and this frame's G-buffer recorded.
 
-### 6.4 A level's projects in one run (2026-12-22; code, not yet run on a map)
+### 6.4 How the rays are cast, and a level's projects in one run (2026-12-23)
 
 `ao-bake --game <folder> --project <a> --project <b> ... --texels 0.05 --out <folder>` bakes a level's
-projects one after another:
+projects one after another.
 
-- **One box.** The projects of a run share the box that holds each one's (the play box: where the
-  finest lattice is, and the near grid's volume). Their lattices are then the same, and a placed
-  model among the same faces bakes to the same block in every one of them.
-- **Kept from project to project.** A placed model's texels but for the sky depend on its own
-  surfaces, the lattice, the rays and the occluding faces within the rays' reach of its box
-  (`texels::key`, a digest of exactly those). A model whose digest a project before had is not cast
-  again: its fine values and blocked directions are taken as they were, and only the sky's share
-  (which any face of the scene can change) is looked for.
-- **Grids** are half a metre a cell by default now (they are read by moving things, not by walls),
-  the far grid as before; a grid of the same geometry and layout as a project before is written
-  again without a bake.
+**Beams** (`beam.rs`). Texels of one 8 by 8 block whose normals are alike cast their rays together: for each
+of the 256 directions up to 64 rays walk a tree of eight children a node, AVX2 testing a node's eight boxes
+at once against the space the whole beam sweeps. At a leaf each ray is tested by itself, by the scalar
+walk's own operations (`bvh.rs`), so its nearest distance is the same to the bit (a test compares the two).
+Before its directions a block finds the parts of the tree within reach and over its plane; with none it is
+open. A ray that met a face within 2 m is not cast again for the sky. The grids' cells go by eights.
+
+Of two faces at the very same distance (a sheet's two sides) the one towards the ray counts. Before, the walk's
+order chose, and it decides whether a point is inside a solid.
+
+**From project to project** (`reuse.rs`):
+
+- **One box.** The projects of a run share the box that holds each one's (the play box: where the finest
+  lattice is, and the near grid's volume), so their lattices are the same.
+- **Order.** Each project follows the one whose faces differ least from its own.
+- **A tile** of a placed model the project before had too is traced again only when a face that differs is
+  within reach of it. Else its values are kept; of its sky, only the rays that met a face that is gone, or
+  meet a new one, are cast again (each ray's outcome is kept). With no difference at all nothing is cast.
+- **Between runs.** `--past <file>` keeps the last project's rays for the next run. It takes over only what
+  has the same box: the same projects, or `--box`.
+- **Grids**: a grid of the same geometry and layout as a project before is written again without a bake.
 - **The pack.** `crates/ao-bake/pack.py <pack folder> <version>` writes the manifest over what a run with
   `--out <pack folder>/files` left (one pack for the two levels, `baked-ao-maps`).
 - **Threads.** A third of the machine's by default (`--threads`); run it at the lowest priority.
 
-The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects) and the 0.11 Vostok
-Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
+`--sample <n>` bakes every n-th tile and writes the raw values, to time and compare builds; `bake-compare
+<folder> <folder> <project>` says how far apart two finished bakes are.
+
+The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects: six geometries, its weathers
+are the same) and the 0.11 Vostok Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
 
 ### 6.5 What was open, from the code (2026-12-22)
 

@@ -12,6 +12,7 @@
 //! at the same point), and else the nearest point of the chart's triangles. A point inside a solid (most of its
 //! directions end on the back of a face within `full`) has no value of its own and takes its neighbours'.
 
+use std::io::{Read, Write};
 use std::simd::cmp::SimdPartialOrd;
 use std::simd::num::SimdFloat;
 use std::simd::{Select, f32x8};
@@ -730,6 +731,54 @@ impl Baker<'_> {
 }
 
 impl Kept {
+    /// Writes it for another run: [`Kept::read`] reads it back.
+    pub fn write(&self, file: &mut impl Write) -> std::io::Result<()> {
+        for len in [self.fine.len(), self.sky.len(), self.shut.len()] {
+            file.write_all(&(len as u32).to_le_bytes())?;
+        }
+        file.write_all(&self.fine)?;
+        for (blocked, sky) in self.blocked.iter().zip(&self.sky) {
+            // A point inside a solid has no parts: no number.
+            for value in blocked.unwrap_or([f32::NAN; 2]).iter().chain([sky]) {
+                file.write_all(&value.to_le_bytes())?;
+            }
+        }
+        file.write_all(&self.shut)
+    }
+
+    pub fn read(file: &mut impl Read) -> std::io::Result<Self> {
+        let mut words = [[0u8; 4]; 3];
+        for word in &mut words {
+            file.read_exact(word)?;
+        }
+        let [fine, coarse, shut] = words.map(|word| u64::from(u32::from_le_bytes(word)));
+        let mut bytes = |len: u64| {
+            let mut bytes = Vec::new();
+            if file.by_ref().take(len).read_to_end(&mut bytes)? as u64 != len {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+            }
+            Ok(bytes)
+        };
+        let fine = bytes(fine)?;
+        let points = bytes(coarse * 12)?;
+        let shut = bytes(shut)?;
+        let (blocked, sky) = points
+            .chunks_exact(12)
+            .map(|point| {
+                let part =
+                    |at: usize| f32::from_le_bytes(point[at..at + 4].try_into().expect("four"));
+                let blocked = [part(0), part(4)];
+                (blocked[0].is_finite().then_some(blocked), part(8))
+            })
+            .unzip();
+        Ok(Self {
+            fine,
+            blocked,
+            sky,
+            shut,
+        })
+    }
+
     /// The values the files hold.
     fn values(&self, tile: &Tile) -> Values {
         let mut coarse: Vec<Option<[f32; 3]>> = self
