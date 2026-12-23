@@ -152,13 +152,13 @@ artefact lies it takes with its height (a player who knows the map's places read
 - `view::LoneShown::of` (`view/lone.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`, the map's
   `MapMode::catch_battery`) → `WorldFacts::lone` → `MatchView::standing` (`Standing::Lone`, `LoneShown::Catch`: `ArtefactShown`). A
   world tells it, so a take or a drop is known to the bots up to a world's gap (about 2 s) after the players' own HUDs show it.
-- `Standing::artefact_carrier` → `know::carrier_dot` (`know/minimap.rs`): at each think the carrier's place as a percept of
-  `Source::Hud`, for every other side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
-  Its height is the floor there nearest to where the bot last had him; with nothing known, the lowest; not one it has in sight
-  without him.
 - `Standing::artefact_carrier` → `know::Marked` (`know/marked.rs`), a side's own record of him, read at every world whether its bot
-  lives or not: his dots, whether he stays where he is, and the height the artefact lay at when he took it. Asked by
-  `TeamKnowledge::stays`; `TeamKnowledge::marked_stay` → a place the grenade roll weighs (`reflex/grenade.rs`), never the gun's aim.
+  lives or not: his dots, whether he stays where he is, and his height as the side knows it. That is where the artefact lay when he
+  took it, then where the side's bot saw or heard him, and from there the nearest floor at his dot; not one the bot has had in sight
+  without him for as long as it takes to notice a man. Asked by `TeamKnowledge::stays`; `TeamKnowledge::marked_stay` → a place the
+  grenade roll weighs (`reflex/grenade.rs`), never the gun's aim.
+- `TeamKnowledge::carrier_dot` (`know/minimap.rs`): at each think the dot, on that floor, as a percept of `Source::Hud`, for every other
+  side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
 - `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
   `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).
