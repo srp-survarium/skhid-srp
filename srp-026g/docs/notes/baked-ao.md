@@ -136,9 +136,9 @@ What the build of 2026-12-22 does not do yet, in the order it is being done:
 1. **The grid enters only in the apply pass**, so the occlusion's other readers get the cleared
    "open": the probes' specular (`environment_probe_lighting.ps`), the lights' direction term at Ultra
    (target 29). The bake becomes the occlusion stage's own output: a resolve in the stage writes
-   target 21 (visibility) and target 29 (the blocked direction, as Horizon AO encodes it: rgb
+   target 21 (visibility) and target 29 (the blocked direction, rgb
    0.5 + 0.08 x strength x the blocked direction in the tangent plane, a 0.16 x strength x the occluded
-   share; `horizon_ao.ps`), and the apply pass goes back to the game's program.
+   share), and the apply pass goes back to the game's program.
 2. **The bake's second and third values**: the mean blocked direction (for target 29) and the sky's
    visibility (unlimited reach, for the skylight and the probes' diffuse), in a grid of half the
    resolution beside each openness grid.
@@ -158,8 +158,7 @@ What the resolve's path has to pass, from the disassembly (not built):
   0x17D9C6..0x17DA15 (`ssao.directional`, exit `end`).
 - 0x17DA1A..0x17DAC1 the search: technique (0x17DA44, `ssao.technique`), apply_pass 0x17DA4A,
   `ao_parameters` (0x17DA8B) and the eye ray (the stage's hosts +3Ch and +40h), then the stage's fill
-  0x17D260 into target 20 (get_rt 14h; its second argument the vacant holder patch 240 fills with
-  target 28). A site at 0x17DA1A (`mov eax,[ebp+4]` / `mov edi,[eax+4170h]`, 9 bytes, no relocation)
+  0x17D260 into target 20 (get_rt 14h; its second argument a vacant holder). A site at 0x17DA1A (`mov eax,[ebp+4]` / `mov edi,[eax+4170h]`, 9 bytes, no relocation)
   with an exit to 0x17DAC6 (`ssao.search`; a baked frame takes it) passes over the whole search with its profile marks (0x5044B9 at
   0x17DA2D, 0x5044C9 at 0x17DAC1) balanced; ESI is 0 at both ends (xor at 0x17D894, again at
   0x17DAA7), EDI is loaded anew at 0x17DAEF.
@@ -182,8 +181,8 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   sphere) and a directed volume at twice the cell (the mean open direction, the sky's share). A
   surface of normal n receives `open + 2 * dot(mean, n)`.
 - **The stage draw.** Patch 240 has a baked frame (`ao_contact.rs`, `Frame::Baked`): the spatial
-  filter's technique 5 (`baked_ao_resolve.ps`, compiled by a third round of each filter effect) is
-  the stage's one draw, into target 21 and with SSDO into 29 (Horizon AO's encoding). Sites:
+  filter's technique 4 (`baked_ao_resolve.ps`, compiled by an added round of each filter effect) is
+  the stage's one draw, into target 21 and with SSDO into 29. Sites:
   `ssao.filtering` (the filter path at any
   r_ssao_use_filtering), `ssao.filter_applied` (constants and the volumes' views at t40..t43),
   `ssao_filter_*.textures` (`t_normal`), and patch 240's own. Headless on map 287: loads, draws, the

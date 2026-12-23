@@ -113,13 +113,13 @@ SETTINGS = {"srp_hide_scores": "Hide player scores",
             "srp_perf_readout": "Performance readout", "srp_perf_collect": "Measure performance",
             "srp_sun_contact": "Sun contact shadows",
             "srp_specular_aa": "Specular AA",
-            "srp_horizon_ao": "Horizon AO",
+            "srp_baked_ao": "Baked occlusion",
             "srp_wide_bloom": "Wide bloom",
             "srp_smooth_reflections": "Reflections"}
 # the checkboxes on until user.cfg says otherwise
-ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
+ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu", "srp_baked_ao"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
-RUNNING = {"srp_wide_bloom", "srp_horizon_ao", "srp_smooth_reflections", "srp_specular_aa", "srp_dxvk", "srp_dxvk_low_latency", "srp_dxvk_tear_free", "srp_dxvk_dedicated_gpu"}
+RUNNING = {"srp_wide_bloom", "srp_baked_ao", "srp_smooth_reflections", "srp_specular_aa", "srp_dxvk", "srp_dxvk_low_latency", "srp_dxvk_tear_free", "srp_dxvk_dedicated_gpu"}
 # the Vulkan options' lists (cc_strings): label, user.cfg's words and the choices' texts, in the list's order
 LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", "165", "240"),
                                   ("Off", "60", "120", "144", "165", "240")),
@@ -147,7 +147,7 @@ HUD_KEYS = (
     "st_srp_renderer_hint", "st_srp_perf_readout_hint", "st_srp_render_scale_hint", "st_srp_occlusion_hint",
     "st_srp_sun_contact_hint",
     "st_srp_specular_aa_hint",
-    "st_srp_horizon_ao_hint",
+    "st_srp_baked_ao_hint",
     "st_srp_wide_bloom_hint",
     "st_srp_smooth_reflections_hint",
     "st_srp_tone_mapping_hint",
@@ -167,7 +167,7 @@ language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_
                          "st_srp_perf_collect_option": b"Measure performance",
                          "st_srp_sun_contact_option": b"Sun contact shadows",
                          "st_srp_specular_aa_option": b"Specular AA",
-                         "st_srp_horizon_ao_option": b"Horizon AO",
+                         "st_srp_baked_ao_option": b"Baked occlusion",
                          "st_srp_wide_bloom_option": b"Wide bloom",
                          "st_srp_smooth_reflections_option": b"Reflections",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
@@ -820,14 +820,14 @@ def main():
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_accel_limit", "srp_mouse_accel_start", "srp_mouse_accel", "srp_mouse_scope", "srp_mouse_aim",
                          "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_smooth_reflections", "srp_wide_bloom", "srp_horizon_ao", "srp_specular_aa", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_smooth_reflections", "srp_wide_bloom", "srp_baked_ao", "srp_specular_aa", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and variables.keys() == SETTINGS.keys()
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
                    for name, (_, kind, saved, value) in variables.items()),
            f"configs.start: registers and stack as the original's; the {len(SETTINGS)} settings, "
-           "saved bools of kind 2, off (Prefer the dedicated GPU on), registered after patch 79's `localization`, "
+           "saved bools of kind 2, off (Prefer the dedicated GPU and Baked occlusion on), registered after patch 79's `localization`, "
            "then the Vulkan options' two lists and the hit marker list (the original registers nothing)")
     lists = {name: language.console_variable(ours, node) for name, node in zip(names, nodes) if name in LISTS}
     expect(all(size in (8, 16) and saved == 1 and ours.read(buffer, 1) == b"\0" for _, buffer, size, saved in lists.values()),

@@ -8,7 +8,7 @@
 //! unpacked at a time into one layer's bytes, so the process never holds a volume whole. The textures are the
 //! patch's own (CreateTexture3D, their default views), never resources of the game's managers.
 //!
-//! The draw is the occlusion stage's spatial filter with patch 240's technique 5 (`baked_ao_resolve.ps`). After
+//! The draw is the occlusion stage's spatial filter with patch 240's technique 4 (`baked_ao_resolve.ps`). After
 //! the technique is applied (`ssao.filter_applied`) [`shade`] gives the bound program the four textures at the
 //! pixel shader's slots from [`SLOT`] (the pass's own textures take the first slots; the game's handler sends
 //! only its list's non-zero entries, so a slot the list leaves empty keeps what the patch bound) and its

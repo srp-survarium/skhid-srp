@@ -1,7 +1,7 @@
 // baked_ao_resolve.ps: the occlusion stage's two targets from the map's baked grids (patch 446,
 // docs/notes/baked-ao.md; renderer-026g.md 5.6).
 //
-// On a map with baked grids this program (the spatial filter's technique 5, patch 240) draws the full-resolution
+// On a map with baked grids this program (the spatial filter's technique 4, patch 240) draws the full-resolution
 // occlusion target and, with the directional occlusion drawn, its direction target. Every reader of the two (the ambient pass, the probes' specular,
 // the lights and the sun) then reads what the map's static geometry gives, the same from every view, less what the things that are not in
 // the bake close of it, reckoned from their own shapes and poses (baked_ao_shapes.h).
@@ -10,8 +10,8 @@
 // cells the mean of the open directions and the sky's share. A surface of normal n receives
 // `open + 2 * dot(mean, n)` of an even ambient light: the cosine-weighted open share of the half sphere over it
 // (a floor alone 1, a floor at a wall 0.5). The part of the blocked directions along the surface is
-// `-0.75 * (mean - n * dot(mean, n))`, by the same reckoning; it is written as horizon_ao.ps writes its own, which
-// the lights read: `0.5 + 0.08 * blocked` and `0.16 * occluded`, view space.
+// `-0.75 * (mean - n * dot(mean, n))`, by the same reckoning; the lights read it from the
+// direction target as `0.5 + 0.08 * blocked` and `0.16 * occluded`, view space.
 //
 // The pixel's place in the world comes from its linear depth and m_V2W; a volume's texture coordinate is
 // `world * scale.xyz + at.xyz`, read `scale.w` metres out along the surface's normal (the G-buffer's): at the
@@ -221,7 +221,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     result.visibility = received * baked_ao_shade.x;
 #if DIRECTIONAL
     // The light shaders subtract the projection towards blocked light, bounded by the occluded share so that a
-    // light on the open side cannot gain (horizon_ao.ps).
+    // light on the open side cannot gain.
     float occluded = 1.0 - received;
     blocked += cast.xyz - normal * dot(cast.xyz, normal);
     blocked = mul(blocked, (float3x3)m_V2W);

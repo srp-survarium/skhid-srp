@@ -83,11 +83,11 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
         'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
         'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint',
-        'st_srp_sun_contact_hint', 'st_srp_specular_aa_hint', 'st_srp_horizon_ao_hint', 'st_srp_wide_bloom_hint',
+        'st_srp_sun_contact_hint', 'st_srp_specular_aa_hint', 'st_srp_baked_ao_hint', 'st_srp_wide_bloom_hint',
         'st_srp_smooth_reflections_hint', 'st_srp_tone_mapping_hint', 'st_srp_hdr_output_hint',
         'st_srp_effects_button', 'st_srp_effects_back',
         'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast',
-        'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_horizon_ao_option', 'st_srp_wide_bloom_option',
+        'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_baked_ao_option', 'st_srp_wide_bloom_option',
         'st_srp_smooth_reflections_option', 'st_srp_tone_mapping', 'st_srp_tone_mapping_classic',
         'st_srp_tone_mapping_filmic', 'st_srp_hdr_output', 'st_options_off', 'st_options_on',
         'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart')

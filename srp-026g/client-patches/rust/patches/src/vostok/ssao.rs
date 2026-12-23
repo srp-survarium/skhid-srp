@@ -226,23 +226,6 @@ pub fn bind_normal(ctx: &Context<'_>, filter: Filter) {
     }
 }
 
-/// Stage eligibility at ssao.decode_position, after the game's own AO
-/// checks. Read the quality, filtering and map radius before any draw.
-pub fn horizon_filter(ctx: &Context<'_>) -> Option<Filter> {
-    // SAFETY: same options and stage as 0x17D8B6..0x17D925. The context
-    // keeps this scene view alive across execute (0x17D8C7, 0x17DA1D).
-    let (quality, filtering, radius) = unsafe {
-        let options = raw::image::render_options_global().options()?;
-        let view = raw::site::ssao_decode_position::stage(ctx)?.context()?.scene_view()?;
-        (options.ambient_occlusion_quality().read(), options.ssao_filtering().read(), view.ao_radius().read())
-    };
-    if matches!(quality, 2 | 3) && filtering != 0 && radius >= 0.0 {
-        Some(if ssdo_drawn() { Filter::Bent } else { Filter::Scalar })
-    } else {
-        None
-    }
-}
-
 /// The game's temporal flag for this execution, before any override.
 pub fn temporal(ctx: &Context<'_>) -> bool {
     // SAFETY: both paths to 0x17D92B initialized this stack local at
@@ -255,30 +238,4 @@ pub fn spatial_only(ctx: &Context<'_>) {
     // SAFETY: the initialized float at ESP+14h belongs to this call of
     // execute (0x17D912, 0x17D925). Its consumers test against 0.0.
     unsafe { raw::site::ssao_decode_position::frame(ctx).expect("AO frame").temporal().write(0.0) }
-}
-
-/// Supply the second owned reference to the same quad as rt 20. The
-/// native get_rt acquires it, fill_surface drops it after the draw.
-pub fn add_directional_target(ctx: &Context<'_>) {
-    // SAFETY: EBP still holds the live stage at 0x17DAAB. Its context
-    // owns the table used for both get_rt calls.
-    let context = unsafe { raw::site::ssao_targets::stage(ctx).and_then(|stage| stage.context()) }
-        .expect("AO renderer context");
-    // SAFETY: this is the site's own ESP. 0x17DAA9 initialized the
-    // vacant second slot, which is consumed once at 0x17DAB9.
-    let frame = unsafe { raw::site::ssao_targets::frame(ctx) }.expect("fill_surface arguments");
-    let mut target = core::ptr::null_mut();
-    // SAFETY: 28 is the half-resolution directional target used here
-    // by the original SSDO pass. Its storage is one pointer wide.
-    unsafe { raw::engine_render_target(Some(context), 28, &mut target) }
-    // SAFETY: ownership passes to the vacant slot. The stage does not
-    // branch or overwrite it before the native call.
-    unsafe { frame.set_second(target.cast()) }
-}
-
-/// Technique 2 of effect_downsample, reserved for the AO call.
-pub(crate) fn select_depth_pass(ctx: &Context<'_>) {
-    // SAFETY: at ao_depth.draw the native call's last argument is on
-    // this thread's stack. Both builds of the effect include technique 2.
-    unsafe { raw::site::ao_depth_draw::frame(ctx).expect("AO call frame").technique().write(2) }
 }

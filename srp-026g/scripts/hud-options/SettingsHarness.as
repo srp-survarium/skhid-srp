@@ -938,7 +938,7 @@ package
         private static const LOW_LATENCY_LABEL:int = 22;
         private static const LOW_LATENCY_HINT:int = 32;
 
-        private static const EFFECTS:Array = ["srp_sun_contact", "srp_specular_aa", "srp_horizon_ao",
+        private static const EFFECTS:Array = ["srp_sun_contact", "srp_specular_aa", "srp_baked_ao",
             "srp_wide_bloom", "srp_smooth_reflections", "srp_tone_mapping", "srp_hdr_output"];
 
         private function exercisePage(settings:*, labels:Array, hints:Array, choices:Array, notices:Array, hasHdr:Boolean):void
@@ -1039,17 +1039,17 @@ package
         }
 
         // A choice that needs another row (SrpNeeds), in English and Croatian (its lines are the longest) at
-        // the three UI scales: Horizon AO and Reflections (Extra effects) and Motion blur disabled with their
+        // the three UI scales: Reflections (Extra effects) and Motion blur disabled with their
         // saved values while the rows they need do not serve, each explanation naming the need in that row's
         // own texts; 67% TAA dimmed, its hint saying so; each back as soon as a row serves; picking 85% sets
         // Antialiasing to TAA; Cancel and Apply as before, no saved choice changed. Then every language's
         // lines inside the help column and the window. Shots (check.sh's need-*.png): English at UI scale 1
-        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Horizon AO.
+        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Reflections.
         // check.sh's texts from NEEDS: the line, the five rows' labels, Minimal, Low, Medium, High, FXAA,
         // TAA, SSAO, HDAO, SSDO.
         private static const NEEDS:int = 99;
         private static const NEED_CASES:Array = [[1, 0], [1.5, 0], [2, 0], [1, 10], [1.5, 10], [2, 10]];
-        private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Horizon AO", "Wide bloom",
+        private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Baked occlusion", "Wide bloom",
             "Reflections", "Tone mapping"];
 
         // The Graphics tab with the rows SrpNeeds reads in language `t` and the game's choices, Motion blur
@@ -1130,7 +1130,7 @@ package
             step(c._antialias, 0);
             scaleOff("with antialiasing off again");
 
-            // The effects page: Horizon AO and Reflections need their rows.
+            // The effects page: Reflections need their row.
             var button:* = c.getChildByName("_srp_show_effects");
             var page:* = c.getChildByName("_srp_effects_page");
             click(button);
@@ -1139,9 +1139,7 @@ package
             var cost:TextField = page.getChildByName("_srp_effect_cost");
             var timing:TextField = page.getChildByName("_srp_effect_timing");
             var detail:TextField = page.getChildByName("_srp_effect_detail");
-            var ao:* = page.getChildByName("srp_horizon_ao_row");
             var reflections:* = page.getChildByName("srp_smooth_reflections_row");
-            var aoNeed:String = needLine(t, t[NEEDS + 3], [t[NEEDS + 13], t[NEEDS + 14]]);
             var lightNeed:String = needLine(t, t[NEEDS + 4], [t[NEEDS + 9]]);
             var off:Function = function(row:*, line:String, why:String):void {
                 require(row.visible && !row.picker.enabled && row.picker.alpha < 1 && row.picker.selectedIndex == 1 && row.need == line,
@@ -1157,33 +1155,23 @@ package
                 row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
                 require(!need.visible, row.name + ": no need shown " + why);
             };
-            off(ao, aoNeed, "at SSAO");
             off(reflections, lightNeed, "at Medium lighting");
-            ao.getChildByName("srp_horizon_ao_quick").dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
-            require(ao.picker.selectedIndex == 1 && !settings.btn_accept.enabled, "A disabled effect ignores a press");
+            reflections.getChildByName("srp_smooth_reflections_quick").dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            require(reflections.picker.selectedIndex == 1 && !settings.btn_accept.enabled, "A disabled effect ignores a press");
             page.getChildByName("srp_sun_contact_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
             require(!need.visible, "An effect without a need shows none");
             click(button);
-            step(c._ao_q, 2);
             step(c._lighting_q, 2);
             click(button);
-            on(ao, "at HDAO");
             on(reflections, "at High lighting");
             click(button);
-            step(c._ao_q, 3);
-            click(button);
-            on(ao, "at SSDO");
-            click(button);
-            step(c._ao_q, 0);
             step(c._lighting_q, 0);
             click(button);
-            off(ao, aoNeed, "at AO off");
             off(reflections, lightNeed, "at Low lighting");
             click(button);
             require(!page.visible && blur.visible, "Back to quality");
 
             // 85% picked without TAA sets TAA, which Cancel takes back with it.
-            step(c._ao_q, 1);
             step(c._lighting_q, 1);
             pick(scale, 3);
             require(c._antialias.selectedIndex == 4 && scale.alpha == 1 && scale.tipData.name == scaleHint
@@ -1245,7 +1233,7 @@ package
                 checkNeeds(settings, step + 1, done);
                 return;
             }
-            // The shots: the main page with Motion blur's hint, then Extra effects on Horizon AO.
+            // The shots: the main page with Motion blur's hint, then Extra effects on Reflections.
             var c:* = settings.settings_content;
             var shot:String = language == 0 ? "en" : "hr";
             c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
@@ -1255,7 +1243,7 @@ package
                     c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
                     var button:* = c.getChildByName("_srp_show_effects");
                     click(button);
-                    c.getChildByName("_srp_effects_page").getChildByName("srp_horizon_ao_row")
+                    c.getChildByName("_srp_effects_page").getChildByName("srp_smooth_reflections_row")
                         .dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
                     trace("DISPLAY HINTS NEED SHOT page-" + shot);
                     setTimeout(function():void {
@@ -1267,7 +1255,7 @@ package
         }
 
         // Each language: Motion blur's and 67% TAA's hints with their needs shown inside the window, and
-        // Horizon AO's and Reflections' lines inside the help column (needsCase's checks at UI scale 1).
+        // Reflections' line inside the help column (needsCase's checks at UI scale 1).
         private function checkNeedTips(settings:*, language:int, done:Function):void
         {
             if (language == texts.length)
@@ -1285,7 +1273,7 @@ package
                 click(button);
                 var need:TextField = page.getChildByName("_srp_effect_need");
                 var timing:TextField = page.getChildByName("_srp_effect_timing");
-                for each (var name:String in ["srp_horizon_ao", "srp_smooth_reflections"])
+                var name:String = "srp_smooth_reflections";
                 {
                     page.getChildByName(name + "_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
                     require(need.visible && need.textWidth <= need.width && need.y + need.height <= timing.y - 4,

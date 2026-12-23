@@ -204,8 +204,8 @@ The run is kept to the glass in three ways. Each leaves every value a glass pixe
     (the half-size depth and position, the AO before its filter, the reflection's depth pyramid): a
     texel outside the rectangle still holds the opaque frame's value, and that is the value the run
     would make there, unless the texel's own kernel reaches glass. Such a texel matters only if a glass
-    pixel reads it, and a glass pixel reads these targets within 5 pixels of itself (the Horizon AO's
-    filter: 4x4 half-size texels; the stock upsample: 3x3; the temporal mask: 2 pixels): inside the
+    pixel reads it, and a glass pixel reads these targets within 5 pixels of itself (the
+    stock upsample: 3x3 half-size texels; the temporal mask: 2 pixels): inside the
     32 pixels. Far reads (the reflection's march, the god rays) read the frame's own targets, which
     hold the first frame outside the rectangle in any case.
   - The run clears target 8 and the AO's targets whole: nothing after it reads them. The depth-stencil is copied
