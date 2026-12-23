@@ -185,17 +185,17 @@ impl Wide {
 }
 
 impl Wide {
-    /// Whether an eye at the end of a ray, `reach` along it, does not see its origin: a face that is drawn to one beyond
-    /// it lies between, but for the backs nearer than `skip`. The same as [`Bvh::hidden_from`] less than `reach`.
+    /// Where a face hides a ray's origin from an eye `reach` along it, if one does: any that is drawn to an eye beyond
+    /// it, but for the backs nearer than `skip`. There is one when [`Bvh::hidden_from`] is less than `reach`.
     #[inline(always)]
-    pub fn hides(
+    pub fn hidden(
         &self,
         origin: Vec3,
         direction: Vec3,
         reach: f32,
         skip: f32,
         stack: &mut Stack,
-    ) -> bool {
+    ) -> Option<f32> {
         let inverse = direction.array().map(|d| 1.0 / d);
         let ray = (origin, direction, inverse);
         let from = origin.array().map(f32x8::splat);
@@ -219,24 +219,25 @@ impl Wide {
                     push(near.simd_le(far).to_bitmask(), near, node, stack);
                 }
                 Part::Leaf(index) => {
-                    if self.leaf_hides(index, ray, reach, skip) {
-                        return true;
+                    let hidden = self.hidden_at(index, ray, reach, skip);
+                    if hidden.is_some() {
+                        return hidden;
                     }
                 }
             }
         }
-        false
+        None
     }
 
     /// The operations of [`Bvh::hidden_from`] at a leaf.
     #[inline(always)]
-    fn leaf_hides(
+    fn hidden_at(
         &self,
         leaf: u32,
         (origin, direction, inverse): (Vec3, Vec3, [f32; 3]),
         reach: f32,
         skip: f32,
-    ) -> bool {
+    ) -> Option<f32> {
         let leaf = &self.leaves[leaf as usize];
         let from = origin.array();
         let (mut near, mut far) = (0.0f32, reach);
@@ -247,32 +248,33 @@ impl Wide {
             far = far.min(t0.max(t1));
         }
         if near > far {
-            return false;
+            return None;
         }
-        (leaf.first as usize..(leaf.first + leaf.count) as usize).any(|index| {
+        (leaf.first as usize..(leaf.first + leaf.count) as usize).find_map(|index| {
             let triangle = &self.triangles[index];
             let [edge1, edge2] = [triangle.edge1, triangle.edge2].map(Vec3::from_array);
             let p = direction.cross(edge2);
             let det = edge1.dot(p);
             let back = det < 0.0;
             if det.abs() < 1e-12 || (!back && triangle.sides == Sides::Front) {
-                return false;
+                return None;
             }
             let inv = 1.0 / det;
             let s = origin - Vec3::from_array(triangle.a);
             let u = s.dot(p) * inv;
             if !(0.0..=1.0).contains(&u) {
-                return false;
+                return None;
             }
             let q = s.cross(edge1);
             let v = direction.dot(q) * inv;
             let t = edge2.dot(q) * inv;
-            v >= 0.0
+            let hides = v >= 0.0
                 && u + v <= 1.0
                 && t > 0.0
                 && t < reach
                 && (!back || t >= skip)
-                && !self.skins[index].passes(&self.maps, u, v)
+                && !self.skins[index].passes(&self.maps, u, v);
+            hides.then_some(t)
         })
     }
 }
@@ -805,9 +807,11 @@ impl<'a> Beam<'a> {
                             continue;
                         }
                         for index in leaf.first as usize..(leaf.first + leaf.count) as usize {
-                            let both = Lanes::splat(self.wide.triangles[index].sides == Sides::Both);
+                            let both =
+                                Lanes::splat(self.wide.triangles[index].sides == Sides::Both);
                             let drawn = |t: f32x8, back: Lanes| {
-                                t.simd_lt(far) & ((back & t.simd_ge(f32x8::splat(skip))) | (!back & both))
+                                t.simd_lt(far)
+                                    & ((back & t.simd_ge(f32x8::splat(skip))) | (!back & both))
                             };
                             let within = entered & rays.asked;
                             if let Some((hidden, ..)) =
@@ -911,6 +915,15 @@ impl Rays {
         distance: f32x8::splat(0.0),
         inside: Lanes::splat(false),
     };
+
+    /// One ray, in the first lane.
+    pub fn one(direction: Vec3) -> Self {
+        Self {
+            direction: Eight::splat(direction.array()),
+            asked: Lanes::from_array(core::array::from_fn(|lane| lane == 0)),
+            ..Self::NONE
+        }
+    }
 }
 
 /// `work`, compiled for AVX2: the code of what it inlines is made eight lanes wide.

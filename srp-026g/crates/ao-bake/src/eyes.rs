@@ -43,7 +43,9 @@ pub struct Eyes {
     low: Vec3,
     cells: [usize; 3],
     can: Vec<bool>,
-    /// For each block of [`BLOCK`] cells a side, how many blocks away the nearest one with such a cell is, the way a
+    /// The same by blocks of [`BLOCK`] cells a side, a bit a cell.
+    held: Vec<u64>,
+    /// For each block, how many blocks away the nearest one with such a cell is, the way a
     /// king goes; 0: itself.
     blocks: [usize; 3],
     away: Vec<u8>,
@@ -59,6 +61,7 @@ impl Eyes {
             low: volume.min,
             cells,
             can: Vec::new(),
+            held: Vec::new(),
             blocks: cells.map(|side| side.div_ceil(BLOCK)),
             away: Vec::new(),
         };
@@ -144,18 +147,22 @@ impl Eyes {
                 reached[index] && height > CROUCHED - CELL && height <= FLOOR
             })
             .collect();
-        eyes.away = eyes.apart();
+        eyes.hold();
         eyes
     }
 
-    /// `away` of the cells there are.
-    fn apart(&self) -> Vec<u8> {
+    /// Puts the cells there are into blocks.
+    fn hold(&mut self) {
         let ([w, h, _], [bw, bh, bd]) = (self.cells, self.blocks);
-        let mut away = vec![u8::MAX; bw * bh * bd];
+        let mut held = vec![0u64; bw * bh * bd];
         for (index, _) in self.can.iter().enumerate().filter(|&(_, &can)| can) {
-            let [x, y, z] = [index % w, index / w % h, index / (w * h)].map(|k| k / BLOCK);
-            away[(z * bh + y) * bw + x] = 0;
+            let (block, bit) = self.block_of([index % w, index / w % h, index / (w * h)]);
+            held[block] |= bit;
         }
+        let mut away: Vec<u8> = held
+            .iter()
+            .map(|&held| if held == 0 { u8::MAX } else { 0 })
+            .collect();
         // Once from the first block on and once from the last back, each from the neighbours already gone over: between
         // the two, every way a king takes.
         let count = away.len();
@@ -180,7 +187,18 @@ impl Eyes {
                 away[index] = least;
             }
         }
-        away
+        (self.held, self.away) = (held, away);
+    }
+
+    /// A cell's block and its bit there.
+    #[inline(always)]
+    fn block_of(&self, cell: [usize; 3]) -> (usize, u64) {
+        let [x, y, z] = cell.map(|k| k / BLOCK);
+        let [i, j, k] = cell.map(|k| k % BLOCK);
+        (
+            (z * self.blocks[1] + y) * self.blocks[0] + x,
+            1 << ((k * BLOCK + j) * BLOCK + i),
+        )
     }
 
     /// How many cells there are.
@@ -201,6 +219,7 @@ impl Eyes {
             low: Vec3::default(),
             cells: [0; 3],
             can: Vec::new(),
+            held: Vec::new(),
             blocks: [0; 3],
             away: Vec::new(),
         }
@@ -239,11 +258,15 @@ impl Eyes {
         skip: f32,
         stack: &mut Stack,
     ) -> Option<Vec3> {
-        // The place first: most have one near, or none at all, and only the way to it is asked for a face.
-        let (at, distance) = self.along(origin, direction, FAR)?;
-        // A face at the very place hides it too.
-        let reach = distance.next_up();
-        (!wide.hides(origin, direction, reach, skip, stack)).then_some(at)
+        // Most start inside a body, whose far side is near: an eye is looked for no farther than the first face found.
+        let end = wide.hidden(origin, direction, FAR, skip, stack);
+        let (at, distance) = self.along(origin, direction, end.unwrap_or(FAR))?;
+        // That face need not be the nearest. One at the very place hides it too.
+        let hidden = end.is_some()
+            && wide
+                .hidden(origin, direction, distance.next_up(), skip, stack)
+                .is_some();
+        (!hidden).then_some(at)
     }
 
     /// The first place on a ray, nearer than `end`, where an eye can be, and how far along it.
@@ -257,12 +280,11 @@ impl Eyes {
                 return None;
             }
             let at = origin + direction * distance;
-            let cell = self.cell(at)?;
-            if self.can[self.index_of(cell)] {
+            let (block, bit) = self.block_of(self.cell(at)?);
+            let away = self.away[block];
+            if away == 0 && self.held[block] & bit != 0 {
                 return Some((at, distance));
             }
-            let [x, y, z] = cell.map(|k| k / BLOCK);
-            let away = self.away[(z * self.blocks[1] + y) * self.blocks[0] + x];
             // Along no axis does a ray pass more blocks than it is long; one half cell less, for the rounding.
             step += match away {
                 0 | 1 => 1,
@@ -497,7 +519,9 @@ impl<'a> Views<'a> {
                         continue;
                     }
                     let point = packet * WIDTH + lane;
-                    let place = self.eyes.along(origins[point], own.direction.get(lane), FAR);
+                    let place = self
+                        .eyes
+                        .along(origins[point], own.direction.get(lane), FAR);
                     match place {
                         // A face at the very place hides it too.
                         Some((_, distance)) => own.distance[lane] = distance.next_up(),
@@ -517,7 +541,12 @@ impl<'a> Views<'a> {
         let mut seen = [Lanes::splat(false); PACKETS];
         let eyes: Vec<Vec<Vec3>> = found
             .iter()
-            .map(|found| spread(found.len()).filter_map(|at| found[at]).take(EYES).collect())
+            .map(|found| {
+                spread(found.len())
+                    .filter_map(|at| found[at])
+                    .take(EYES)
+                    .collect()
+            })
             .collect();
         for (point, eyes) in eyes.iter().enumerate() {
             if !eyes.is_empty() {
@@ -768,6 +797,191 @@ mod tests {
             .collect()
     }
 
+    fn eyes_alone(this: &Views<'_>, origin: Vec3, directions: &[Vec3], skip: f32) -> Vec<Vec3> {
+        spread(directions.len())
+            .map(|at| directions[at])
+            .filter_map(|direction| {
+                let end = this.bvh.hidden_from(origin, direction, FAR, skip);
+                (2..)
+                    .map(|step| step as f32 * (0.5 * CELL))
+                    .take_while(|&distance| distance < end)
+                    .map(|distance| this.eyes.index(origin + direction * distance))
+                    .take_while(Option::is_some)
+                    .zip(2..)
+                    .find(|(index, _)| this.eyes.can[index.unwrap()])
+                    .map(|(_, step)| origin + direction * (step as f32 * (0.5 * CELL)))
+            })
+            .take(EYES)
+            .collect()
+    }
+
+    /// Whether an eye sees the place `at` of a face from its undrawn side.
+    fn looks_through(this: &Views<'_>, crossing: &Crossing, at: Vec3, eye: Vec3) -> bool {
+        this.through[crossing.face as usize] && !crossing.drawn_to(eye) && {
+            let away = eye - at;
+            let far = away.dot(away).sqrt();
+            this.bvh.hidden_from(at, away * (1.0 / far), far, 0.0) >= far
+        }
+    }
+
+    /// [`Views::look`] of one point, ray by ray with the scalar walks: what the rule says, plainly.
+    fn alone(
+        this: &Views<'_>,
+        origin: Vec3,
+        directions: &[Vec3],
+        looking: &Looking,
+    ) -> Option<Vec<Toward>> {
+        // Whether the nearest face along one is looked through somewhere.
+        let first = |&direction: &Vec3| {
+            this.open
+                .nearest_past(origin, direction, looking.reach, looking.skip)
+                .is_some_and(|open| {
+                    this.bvh
+                        .nearest_past(origin, direction, open.distance, looking.skip)
+                        .is_none()
+                })
+        };
+        if !directions.iter().any(first) {
+            return None;
+        }
+        let eyes = eyes_alone(this, origin, directions, looking.skip);
+        if eyes.is_empty() {
+            return None;
+        }
+        let met: Vec<Vec<Crossing>> = directions
+            .iter()
+            .map(|&direction| {
+                let mut crossings = Vec::new();
+                this.bvh
+                    .crossings(origin, direction, looking.reach, &mut crossings);
+                crossings.retain(|crossing| {
+                    crossing.distance >= looking.skip || direction.dot(crossing.normal) < 0.0
+                });
+                crossings
+            })
+            .collect();
+        let each = 1.0 / eyes.len() as f32;
+        let toward = |(&direction, crossings): (&Vec3, &Vec<Crossing>)| {
+            let mut toward = Toward::default();
+            for &eye in &eyes {
+                let closing = crossings.iter().find(|crossing| {
+                    let at = origin + direction * crossing.distance;
+                    !looks_through(this, crossing, at, eye)
+                });
+                let Some(crossing) = closing else {
+                    toward.open += each;
+                    continue;
+                };
+                let t = (crossing.distance - looking.full) / (looking.reach - looking.full);
+                let t = t.clamp(0.0, 1.0);
+                toward.open += each * t * t * (3.0 - 2.0 * t);
+                toward.met += each;
+                if crossing.distance < looking.inside && direction.dot(crossing.normal) > 0.0 {
+                    toward.inside += each;
+                }
+            }
+            if let Some(sky) = looking.sky
+                && direction.y > 0.0
+                && toward.met < 1.0
+                && !this
+                    .bvh
+                    .any(origin + direction * looking.reach, direction, sky)
+            {
+                toward.sky = 1.0 - toward.met;
+            }
+            toward
+        };
+        Some(directions.iter().zip(&met).map(toward).collect())
+    }
+
+    /// [`Views::look`] of points that all look along the same directions.
+    fn together(
+        views: &Views<'_>,
+        origins: &[Vec3],
+        directions: &[Vec3],
+        looking: &Looking,
+    ) -> Vec<Option<Vec<Toward>>> {
+        views.look(
+            origins,
+            None,
+            directions.len(),
+            |direction, packet| Rays {
+                direction: crate::beam::Eight::splat(directions[direction].array()),
+                asked: Lanes::from_array(core::array::from_fn(|lane| {
+                    packet * WIDTH + lane < origins.len()
+                })),
+                ..Rays::NONE
+            },
+            looking,
+            &mut Stack::new(),
+        )
+    }
+
+    #[test]
+    fn points_together_see_what_each_sees_alone() {
+        // A room full of one-sided sheets at every angle, some drawn on both sides.
+        let mut seed = 3u64;
+        let mut random = || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let mut faces = room();
+        for sheet in 0..160 {
+            let mut place =
+                |size: f32| Vec3::new(random() - 0.5, random() - 0.5, random() - 0.5) * size;
+            let middle = Vec3::new(4.0, 1.5, 4.0) + place(7.0);
+            faces.push(Face {
+                corners: [
+                    middle + place(1.5),
+                    middle + place(1.5),
+                    middle + place(1.5),
+                ],
+                skin: Skin::Solid,
+                sides: if sheet % 5 == 0 {
+                    Sides::Both
+                } else {
+                    Sides::Front
+                },
+            });
+        }
+        let volume = Box3 {
+            min: Vec3::new(-1.0, -1.0, -1.0),
+            max: Vec3::new(9.0, 5.0, 9.0),
+        };
+        let spawns: Vec<Vec3> = (0..64)
+            .map(|at| Vec3::new((at % 8) as f32 + 0.5, 0.0, (at / 8) as f32 + 0.5))
+            .collect();
+        let eyes = Eyes::of(&faces, &spawns, &volume);
+        assert!(eyes.count() > 100, "{}", eyes.count());
+        let bvh = Bvh::build(&faces, Vec::new());
+        let views = Views::new(&faces, &bvh, &eyes, 1);
+        assert!(views.count() > 20, "{}", views.count());
+        let directions = crate::bake::directions(256);
+        let mut seen = 0;
+        for patch in 0..40 {
+            let corner = Vec3::new(random(), random() * 0.3, random()) * 7.0;
+            let origins: Vec<Vec3> = (0..1 + patch * 11 % 64)
+                .map(|at| corner + Vec3::new((at % 8) as f32, 0.0, (at / 8) as f32) * 0.05)
+                .collect();
+            let looking = Looking {
+                full: 1.0,
+                reach: 2.0,
+                inside: 1.0,
+                skip: if patch % 3 == 0 { 0.2 } else { 0.0 },
+                sky: (patch % 2 == 0).then_some(20.0),
+            };
+            let all = together(&views, &origins, &directions, &looking);
+            for (&origin, together) in origins.iter().zip(all) {
+                let alone = alone(&views, origin, &directions, &looking);
+                seen += usize::from(alone.is_some());
+                assert_eq!(together, alone);
+            }
+        }
+        assert!(seen > 100, "{seen}");
+    }
+
     fn look(faces: &[Face], at: Vec3, normal: Vec3) -> (f32, Option<f32>) {
         let volume = Box3 {
             min: Vec3::new(-1.0, -1.0, -1.0),
@@ -794,7 +1008,11 @@ mod tests {
             .filter(|&&direction| bvh.nearest(origin, direction, 1.0).is_none())
             .count() as f32
             / count;
-        let seen = views.look(origin, &directions, &looking);
+        let seen = alone(&views, origin, &directions, &looking);
+        assert_eq!(
+            together(&views, &[origin], &directions, &looking),
+            [seen.clone()]
+        );
         (
             plain,
             seen.map(|towards| towards.iter().map(|toward| toward.open).sum::<f32>() / count),

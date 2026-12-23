@@ -3,6 +3,7 @@
 //! its surface, its number, the place, the normal, the received share in either bake, the nearest face's share, the
 //! part of the rays that end on a back within 1 m, the median distance, the eyes, the part that sees the point directly.
 use ao_bake::{
+    beam::{Rays, Stack},
     bvh::{Bvh, Sides},
     eyes::{Eyes, Looking, Views},
     math::Vec3,
@@ -112,7 +113,15 @@ fn main() {
                         sky: None,
                     };
                     let truth = views
-                        .look(o, &own, &looking)
+                        .look(
+                            &[o],
+                            None,
+                            own.len(),
+                            |direction, _| Rays::one(own[direction]),
+                            &looking,
+                            &mut Stack::new(),
+                        )
+                        .remove(0)
                         .map_or(-1.0, |t| cosine(&own, n, &|i| t[i].open));
                     out.push(format!("{side}\t{:?}\t{truth:.3}\t{}\t{}\t{}\t{:.3},{:.3},{:.3}\t{:.2},{:.2},{:.2}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}", std::mem::discriminant(&f.skin), p.model, p.surface, p.visual, at.x, at.y, at.z, n.x, n.y, n.z,
                     read(&old), read(&new), plain, back, hits[hits.len() / 2].0, e.len() as f32, direct as f32 / e.len() as f32));
