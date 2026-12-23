@@ -9,6 +9,30 @@ release that made it what it is now.
 
 ---
 
+## 23 Dec, 07:38 — Free for All with bots on four more maps (update required)
+
+<!-- Revision 114 (026g-rev114), released 2026-12-23 07:38 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 37 MB).
+
+### Free for All with bots
+- **Bots play on four more maps now**, all by day: Close Combat, Fire Station, Military Warehouses and Station. With Experimental Pool and Training Camp, that is every map we have from S.T.A.L.K.E.R.
+- You find them where the other maps are: in Player vs Bots, in the bot votes of public rooms, in private rooms with bots and in offline mode.
+- **Which versions a map has** is the same with bots as without them:
+  - Fire Station: all eight.
+  - Military Warehouses: all but Free for all itself, so Racket, Saloon, Saloon (Winchester), Roulette, Pistols, Catch the Artifact and Arms Race.
+  - Close Combat: all but Catch the Artifact and Arms Race.
+  - Station: Racket only.
+
+### Other changes
+- **Close Combat and Station:** the ways out of these maps are closed. With a sprint and a jump along the outer wall you could get through it at Close Combat's north-west corner and at five places on Station's edge. Outside is open ground, on Close Combat with no way back.
+- **Station:** a concrete ring that nobody could climb out of is filled in.
+
+### Offline mode
+- **To play against bots offline, leave the launcher open** after it says the game is up to date: it then downloads the bots' files for the new maps (about 245 MB). The first 19 MB of them are needed for every map: until they are in, there are no matches against bots offline. You can press PLAY at any time; the download goes on the next time you start the launcher.
+
+Replays recorded before update 114 won’t play on this version.
+
 ## 22 Dec, 23:54 — Free for All with bots (update required)
 
 <!-- Revision 113 (026g-rev113), released 2026-12-22 23:54 UTC. -->
