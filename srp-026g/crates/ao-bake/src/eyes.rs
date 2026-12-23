@@ -274,22 +274,36 @@ impl Eyes {
     fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<(Vec3, f32)> {
         // In half cells, so that a place is the same however it was come to.
         let mut step = 2u32;
+        let (low, inverse) = (self.low.array(), direction.array().map(|d| 1.0 / d));
+        let from = origin.array();
         loop {
             let distance = step as f32 * (0.5 * CELL);
             if distance >= end {
                 return None;
             }
             let at = origin + direction * distance;
-            let (block, bit) = self.block_of(self.cell(at)?);
+            let cell = self.cell(at)?;
+            let (block, bit) = self.block_of(cell);
             let away = self.away[block];
             if away == 0 && self.held[block] & bit != 0 {
                 return Some((at, distance));
             }
-            // Along no axis does a ray pass more blocks than it is long; one half cell less, for the rounding.
-            step += match away {
-                0 | 1 => 1,
-                away => (u32::from(away) - 1) * 2 * BLOCK as u32 - 1,
-            };
+            step += 1;
+            if away > 0 {
+                // On to where it leaves the empty blocks around this one; one half cell less, for the rounding.
+                let mut leaves = end;
+                for axis in 0..3 {
+                    let block = (cell[axis] / BLOCK) as i32;
+                    let side = if inverse[axis] > 0.0 {
+                        block + i32::from(away)
+                    } else {
+                        block - i32::from(away) + 1
+                    };
+                    let plane = low[axis] + (side * BLOCK as i32) as f32 * CELL;
+                    leaves = leaves.min((plane - from[axis]) * inverse[axis]);
+                }
+                step = step.max((leaves * (2.0 / CELL)) as u32);
+            }
         }
     }
 }
