@@ -158,7 +158,8 @@ impl Running {
             self.stays_ms += now - self.until;
         }
         self.until = now;
-        for body in bodies.iter().filter(|body| body.place != self.by) {
+        let by = self.by;
+        for body in bodies.iter().filter(|body| body.place != by) {
             if !body.alive {
                 self.life_over(body.place);
                 continue;

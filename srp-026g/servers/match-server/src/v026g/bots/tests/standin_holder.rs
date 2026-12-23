@@ -339,19 +339,21 @@ impl Hold {
 /// `Look::At` goes a metre over its point: this over a man's feet it is on his chest and head, metres.
 const KNOWN_LOOK_M: f32 = 0.3;
 
+/// Whether a man who stands at `feet`, or crouches there, takes the artefact lying at `at` by the mode's rule alone, his view as straight
+/// at it as a view goes down.
+pub(crate) fn takes_from(sight: &mapdata::RayTree, rule: &Params, feet: Vec3, crouch: bool, at: Vec3) -> bool {
+    let eye = still_eye(feet, crouch);
+    let to = at - eye;
+    let flat = to.x.hypot(to.z).max(1e-3);
+    let (up, along) = to.y.atan2(flat).max(Pitch::new(-1.0).elevation()).sin_cos();
+    let forward = Vec3::new(to.x / flat * along, up, to.z / flat * along);
+    grab::view_takes(rule, sight, eye, forward, at)
+}
+
 /// The floors the mode's rule takes the artefact lying at `at` from, by the view as straight at it as a view goes down: those he has a
 /// plain way to first, then standing before crouched, then the nearest to `feet`.
 fn take_floors(tactics: &Tactics, rule: &Params, at: Vec3, feet: Vec3) -> Vec<TakeFrom> {
     let grid = &tactics.world.grid;
-    let steepest = Pitch::new(-1.0).elevation();
-    let takes = |from: &TakeFrom| {
-        let eye = still_eye(from.feet, from.crouch);
-        let to = at - eye;
-        let flat = to.x.hypot(to.z).max(1e-3);
-        let (up, along) = to.y.atan2(flat).max(steepest).sin_cos();
-        let forward = Vec3::new(to.x / flat * along, up, to.z / flat * along);
-        grab::view_takes(rule, &tactics.world.sight, eye, forward, at)
-    };
     let from = grid.locate(feet, 1.5);
     let plain = |node: mapdata::NodeId| from.is_some_and(|from| from == node || tactics.reach(from, None, false).way(node) == WayTo::Plain);
     let mut floors: Vec<(bool, TakeFrom)> = grid
@@ -363,7 +365,7 @@ fn take_floors(tactics: &Tactics, rule: &Params, at: Vec3, feet: Vec3) -> Vec<Ta
             let stands_at = path::off_lip(grid, floor).unwrap_or(floor);
             [false, true].map(|crouch| (plain(node), TakeFrom { feet: stands_at, crouch }))
         })
-        .filter(|(_, floor)| takes(floor))
+        .filter(|(_, floor)| takes_from(&tactics.world.sight, rule, floor.feet, floor.crouch, at))
         .collect();
     let away = |floor: &TakeFrom| floor.feet.distance_xz(feet);
     floors.sort_by(|(plain_a, a), (plain_b, b)| plain_b.cmp(plain_a).then(a.crouch.cmp(&b.crouch)).then(away(a).total_cmp(&away(b))));
@@ -454,7 +456,7 @@ mod tests {
         let tactics = Tactics::new(field(), 1.0);
         let mut he = Holder::new(CamperOptions::OFF);
         let me = man(Vec3::new(10.0, 0.0, 12.0));
-        let mut turn = |he: &mut Holder, artefact, pressed, world_ms| {
+        let turn = |he: &mut Holder, artefact, pressed, world_ms| {
             he.turn(&shown(artefact, pressed, world_ms), &me, &tactics, world_ms);
             he.errand.clone()
         };
