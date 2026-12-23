@@ -411,5 +411,3 @@ pub mod helmet_decal;
 pub mod range_bench;
 // Patch 428. Optional scRGB display, after the scene and before Present.
 pub mod hdr_output;
-// patch 496: the Storm over a battery match's last minutes, drawn and heard only (the console command `storm`; off by default)
-pub mod storm;

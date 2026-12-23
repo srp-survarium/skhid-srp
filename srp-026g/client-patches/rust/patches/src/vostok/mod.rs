@@ -156,7 +156,6 @@ pub mod movement;
 pub mod movers;
 pub mod srp_modifiers;
 pub mod sponge;
-pub mod storm;
 pub mod coil;
 pub mod ray_test;
 mod rt;

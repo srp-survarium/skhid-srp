@@ -11047,22 +11047,3 @@ counts, physics calculations and saved worlds are unchanged.
 `tools/check sponge` runs all five constructor paths through holder creation,
 then exercises expiry and delayed destruction in Unicorn, including two
 sensors sharing one body. See [the native trace](../docs/notes/client_patch.md#3154-physics-reference-lifetime).
-
-## The Storm (patch 496, unreleased)
-
-`rust/patches/src/storm.rs`, `storm/model.rs`, `vostok/storm.rs`; `docs/notes/storm.md` has what the
-game's own files hold of it and the design. Off by default; the console command `storm` (`on`, `off`,
-`play`, seconds left) turns it on in the battery modes or previews it in any match.
-
-One lohook, `environment.blended` (0x2A83E1), where post_process_game_effect_presenter::
-blend_environment has the frame's environment complete and is about to give it to the renderer:
-the match's clock gives the storm's phase (`Course`, one enum and one `next`), the phase a picture,
-and that changes this frame's copy: the sun's, clouds' and fog's colours, one more colour grading
-(pack `storm`), at the end the blurs of the developers' own storm danger. The game makes the
-environment anew the next frame, so nothing has to be put back. The sun's direction, strength and
-the scattering multipliers are left alone: a change of those makes the atmosphere's tables and the
-sun's shadows anew (scene_view::need_recalc_atmosphere, 0x15E350). It reads the match and never
-writes it: no `simulation_changes.tsv` row.
-
-Check: `check_storm_026g.py` (`tools/check storm`), and the crate's tests (`cargo test storm`).
-Not played.
