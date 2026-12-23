@@ -183,11 +183,13 @@ GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), o
   and `built/{grid,sight,tactics}-<16 hex>.bin` of each offered map whose built files are there,
   then `bot-routes.json`, `bot-leaves.bin`, `bot-grass.json` when the bots read them. 5.7 GB in
   261 files on 2026-12-23 (`release/bot-data.tsv`).
-- Only for players who want it: nothing is downloaded before OFFLINE is pressed (the owner,
-  2026-12-23; `client/updater/README.md`, "The bots' data"). Nothing else reads these files: the
+- Only for players who want it: nothing is downloaded, a changed file neither, before the button is
+  clicked for it (the owner, 2026-12-23; `client/updater/README.md`, "The bots' data"). Nothing else reads these files: the
   shooting range, replays and PLAY's reward sync do not, and online rooms with bots run on the
   real server.
 - The updater puts each file at `game\offline\mapdata\<path>` (`/` as `\`) and checks its sha256.
+- `srp_offline check` says whether a map can be played against bots with the files as they are (0 yes,
+  1 no): the lobby's own check at its start. The updater asks it before it lets old files be played.
 - `game\offline\mapdata\bot-data.txt` is the updater's ledger of the files in place: one line a
   file, `<path> <sha256> <size>` as `/bot-data` lists it, added as each file lands, removed before
   its file is replaced or deleted. `srp_offline` reads the files there as they are, makes only the
@@ -216,12 +218,12 @@ GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), o
 ### 4. The launcher and the updater
 
 - The OFFLINE button: a control of the patched launcher, left of PLAY, smaller than or the same as
-  PLAY, in PLAY's style; "INSTALL OFFLINE", then the per cent, until the bots' data is there
+  PLAY, in PLAY's style; "DOWNLOAD OFFLINE", then the per cent, while the bots' data is not there or has changed
   (launcher patch 19). Always enabled, also while the updater shows an error or "Server
   maintenance". A click stops the update watch and hands a fresh pipe to
   `updater_skhid.exe offline`. Launcher patch 23 shows sync or server startup and elapsed
   time on the download line. Closing the launcher cancels startup.
-- `updater_skhid.exe offline`: without the bots' data only saves that it is wanted, and the launcher's
+- `updater_skhid.exe offline`: with bots' data to download only saves the click, and the launcher's
   own updater downloads it. Never downloads itself, never takes the install lock, and refuses the folders
   PLAY refuses (`patches::ready`), with PLAY's box, or one without `srp_offline.exe`. Runs
   `srp_offline.exe sync` when the real address is known, then `serve` with its stdin and stdout as
@@ -229,7 +231,7 @@ GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), o
   The launcher closes once the game starts. The updater waits for the game to exit,
   then closes the server's input and waits for it to exit. The sequence is one state machine,
   `updater_logic::offline`.
-- The bots' data: once OFFLINE was pressed, in the launcher's 10 s watch, while the server answers, the updater brings
+- The bots' data: once clicked for, in the launcher's 10 s watch, while the server answers, the updater brings
   `game\offline\mapdata\` in line with `GET /bot-data` and keeps `bot-data.txt` as the ledger of the
   files in place (above). It never keeps PLAY off.
 - PLAY: before the game starts, `srp_offline.exe sync` runs in the background (no window); PLAY is

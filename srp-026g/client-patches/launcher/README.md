@@ -945,25 +945,36 @@ left, always enabled; PLAY stays online only.
   read as "Allow torrent"). The page, the relay row, its menu and tooltip, the restart count and the
   perf menu still go by the launcher's language (`relay_language`, `get_language_code`): under Wine
   they are user.cfg's language beside texts in the locale's.
-- **Until offline mode's files are there** the button says what it does (the owner, 2026-12-23: "click to
+- **While offline mode's files are missing or have changed** the button says what it does (the owner, 2026-12-23: "click to
   download offline version", "make sure the size stays consistent"). The updater's message `0D <kind>
   <number>` (`bots_message`; kept at 0x4A81C) says which:
 
   | Kind | The button | A click |
   |---|---|---|
   | 0 | "OFFLINE" | starts offline mode |
-  | 1, 2 (the size in bytes) | "INSTALL" over "OFFLINE" | asks for the files (`updater_skhid.exe offline`) |
+  | 1, 2 (the size in bytes) | "DOWNLOAD" over "OFFLINE" | asks for the files (`updater_skhid.exe offline`) |
   | 3 | "..." over "OFFLINE": asked for, not downloading yet | the same |
   | 4 (per cent) | "42 %" over "OFFLINE" | nothing |
 
   Same rect, font (Calibri bold 28) and colour in every kind; two lines have their tops at 6 and 31. The
   pictures are cleaned first (the first column between the frames copied over the others), then painted
-  and the button redrawn. The word is the second line of string 0xC3 (INSTALL, СКАЧАТЬ, СКАЧАТИ, LADEN,
+  and the button redrawn. The word is the second line of string 0xC3 (DOWNLOAD, СКАЧАТЬ, СКАЧАТИ, LADEN,
   POBIERZ); SHOP's caption (0xC4, out of sight) is emptied to make room. Between the frames are 124
-  pixels: in Calibri the widest word is 92 and "100 %" 57; in Tahoma, Wine's own, 114 and 79. "DOWNLOAD"
-  is 119 and 142: cut without Calibri, hence INSTALL.
-  With kind 1 or 2 the button has a tooltip: "Bot matches without a connection. One-time download: 5.7 GB",
-  the size written by the launcher's own function for "... left" (0x1DA4B).
+  pixels. In Calibri, which every Windows has, DOWNLOAD is 119, the others 92 at most, "100 %" 57. Wine
+  has no Calibri and takes Arial: 155 (Tahoma, its own, has 144). So the word is measured, and where it
+  is wider than 122 the font is made again at the same height with a smaller average character width, 14
+  and down, until it fits, for every state of the button alike. Under Wine 11.8, of 28 pixels' height:
+
+  | | Arial | the font used | the word | OFFLINE / ОФЛАЙН | 100 % |
+  |---|---|---|---|---|---|
+  | DOWNLOAD | 155 | width 11 | 120 | 87 | 61 |
+  | СКАЧАТЬ | 122 | as it is | 122 | 113 | 76 |
+  | СКАЧАТИ | 124 | width 14 | 117 | 107 | 75 |
+  | LADEN | 89 | as it is | 89 | 112 | 76 |
+  | POBIERZ | 117 | as it is | 117 | 112 | 76 |
+
+  With kind 1 or 2 the button has a tooltip: "Bot matches without a connection. Needs a download: 5.7 GB",
+  the bytes left, written by the launcher's own function for "... left" (0x1DA4B).
 - **Always enabled:** nothing calls `set_play_button_active` for it, so its click works in every state
   of the updater: an error, "Server maintenance...", a download.
 - **A click** switches the launcher to offline startup (patch 23). The game options in
@@ -992,7 +1003,7 @@ left, always enabled; PLAY stays online only.
 ### 20. A download with PLAY on: the bots' data
 
 The offline mode's bots' data (`../../docs/notes/offline-mode.md`, "The bots' data"; 5.7 GB) is
-downloaded by the updater, once OFFLINE was pressed, after it said "The latest version of the game is installed", while the
+downloaded by the updater, once the button was clicked for it, after it said "The latest version of the game is installed", while the
 launcher stays open (`../../../client/updater/README.md`, "Offline"). Its bar is shown as a patch's,
 and PLAY stays on: a click starts the game and closes the launcher, which stops the download; the next
 start goes on from there.

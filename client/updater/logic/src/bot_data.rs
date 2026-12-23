@@ -1,8 +1,9 @@
 //! The bots' data of offline mode (`srp-026g/docs/notes/offline-mode.md`,
 //! "The bots' data"): the files `srp_offline.exe` plays Player vs Bots
 //! with, in `game\offline\mapdata\`, brought in line with the server's list
-//! while the launcher stays open (`exe/src/bot_data.rs`), for a player who
-//! pressed OFFLINE once ([`Wish`]). Optional: nothing of it keeps PLAY off.
+//! while the launcher stays open (`exe/src/bot_data.rs`), each time the player
+//! clicks the launcher's button for it ([`Left`]). Optional: nothing of it
+//! keeps PLAY off.
 //!
 //! `GET <site>/bot-data` is the list, one line a file:
 //!
@@ -29,7 +30,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::checked::Identity;
-use crate::sha256::{from_hex, to_hex};
+use crate::sha256::{digest, from_hex, to_hex};
 
 /// The longest list taken.
 pub const MAX_LIST: usize = 1 << 20;
@@ -41,8 +42,10 @@ pub const MAX_FILE: u64 = 4 << 30;
 pub const LIST_FILE: &str = "bot-data.txt";
 /// A download not yet whole: `<file>.skhid-new` beside its place.
 pub const PARTIAL: &str = ".skhid-new";
-/// The [`Wish`], beside the updater.
-pub const WISH_FILE: &str = "updater_skhid.offline";
+/// [`Left`], beside the updater.
+pub const LEFT_FILE: &str = "updater_skhid.botdownload";
+/// [`checked`], beside the updater.
+pub const CHECK_FILE: &str = "updater_skhid.botcheck";
 const MAX_PATH: usize = 200;
 const MAX_DEPTH: usize = 8;
 const RECORD_HEADER: &str = "skhid-bot-data 1";
@@ -118,10 +121,10 @@ impl List {
         self.entries.iter().map(|entry| entry.size).sum()
     }
 
-    /// The ledger: a map against bots can be played. A list is sorted, so a
-    /// download has a map's file (`<project>.mapdata`) after the files every
-    /// map needs and all the built ones.
-    pub fn playable(&self) -> bool {
+    /// The ledger names a map's file (`<project>.mapdata`): without one no
+    /// map against bots can be played. A list is sorted, so a first download
+    /// has them after the files every map needs and all the built ones.
+    pub fn has_maps(&self) -> bool {
         self.entries.iter().any(|entry| entry.path.as_str().ends_with(".mapdata"))
     }
 
@@ -153,54 +156,84 @@ impl List {
     }
 }
 
-/// Whether the player wants offline mode: nothing of its files is
-/// downloaded, read or updated before OFFLINE was pressed.
+/// What is left to download, kept in [`LEFT_FILE`] between runs. Nothing of
+/// the files is downloaded or deleted before OFFLINE was clicked for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wish {
-    /// OFFLINE was never pressed. Files of an earlier version stay as they
-    /// are, and are played with.
-    Unasked,
-    /// Pressed: the first download goes on until every file is in place.
-    Wanted,
-    /// In place: updated quietly from now on.
-    Kept,
+pub enum Left {
+    /// Nothing the last list named; or no list was seen yet.
+    Nothing,
+    /// So many bytes of the last list, not clicked.
+    Seen { left: u64 },
+    /// Clicked: `left` bytes of `total` are still to come. Goes on by itself,
+    /// in later runs too, until every file is in place.
+    Clicked { total: u64, left: u64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WishEvent {
-    /// OFFLINE; `playable`: [`List::playable`] of the ledger.
-    Pressed { playable: bool },
-    /// Every listed file is in place.
+pub enum LeftEvent {
+    /// The server's list, or a file of it in place: `left` bytes of it are not.
+    Listed { left: u64 },
+    /// OFFLINE clicked for `left` bytes (0: no list seen yet).
+    Clicked { left: u64 },
+    /// Every listed file is in place, and the others deleted.
     Whole,
 }
 
-impl Wish {
-    /// [`WISH_FILE`]'s text; none, or another: never pressed.
+impl Left {
+    /// [`LEFT_FILE`]'s text; none, or another: nothing known.
     pub fn parse(text: &[u8]) -> Self {
-        match text.trim_ascii() {
-            b"wanted" => Self::Wanted,
-            b"kept" => Self::Kept,
-            _ => Self::Unasked,
+        let text = core::str::from_utf8(text).unwrap_or_default();
+        let mut words = text.split_ascii_whitespace();
+        let word = words.next();
+        let numbers: Option<Vec<u64>> = words.map(|word| word.parse().ok()).collect();
+        match (word, numbers.as_deref()) {
+            (Some("seen"), Some(&[left])) => Self::Seen { left },
+            (Some("clicked"), Some(&[total, left])) => Self::Clicked { total, left },
+            _ => Self::Nothing,
         }
     }
 
-    pub fn word(self) -> &'static str {
+    pub fn text(self) -> String {
         match self {
-            Self::Unasked => "unasked",
-            Self::Wanted => "wanted",
-            Self::Kept => "kept",
+            Self::Nothing => "nothing\r\n".into(),
+            Self::Seen { left } => alloc::format!("seen {left}\r\n"),
+            Self::Clicked { total, left } => alloc::format!("clicked {total} {left}\r\n"),
         }
     }
 
-    pub fn on(self, event: WishEvent) -> Self {
+    pub fn on(self, event: LeftEvent) -> Self {
         match (self, event) {
-            (_, WishEvent::Whole) | (Self::Unasked | Self::Kept, WishEvent::Pressed { playable: true }) => Self::Kept,
-            (Self::Wanted, WishEvent::Pressed { .. }) | (_, WishEvent::Pressed { playable: false }) => Self::Wanted,
+            (_, LeftEvent::Whole) | (Self::Nothing | Self::Seen { .. }, LeftEvent::Listed { left: 0 }) => Self::Nothing,
+            (Self::Nothing | Self::Seen { .. }, LeftEvent::Listed { left }) => Self::Seen { left },
+            (Self::Nothing | Self::Seen { .. }, LeftEvent::Clicked { left }) => Self::Clicked { total: left, left },
+            (Self::Clicked { total, .. }, LeftEvent::Listed { left } | LeftEvent::Clicked { left }) => {
+                Self::Clicked { total: total.max(left), left }
+            }
+        }
+    }
+
+    /// The bytes left, as far as known.
+    pub fn bytes(self) -> u64 {
+        match self {
+            Self::Nothing => 0,
+            Self::Seen { left } | Self::Clicked { left, .. } => left,
+        }
+    }
+
+    /// The share of the clicked download in place with `got` bytes of its
+    /// next file: 100 only for all of it.
+    pub fn percent(self, got: u64) -> u8 {
+        match self {
+            Self::Clicked { total, left } => {
+                let done = total.saturating_sub(left) + got;
+                (done * 100).checked_div(total).unwrap_or(100).min(100) as u8
+            }
+            Self::Nothing | Self::Seen { .. } => 100,
         }
     }
 }
 
-/// What this run knows of the server's list and the download.
+/// What this run knows of the server and the download.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heard {
     /// Not asked yet.
@@ -209,9 +242,8 @@ pub enum Heard {
     Silent,
     /// The server has no bots' data.
     NotOffered,
-    /// The list's size, for a player who has not asked.
-    Listed { bytes: u64 },
-    /// Of the listed bytes, how many are in place.
+    /// Its list: [`Left`] is of it.
+    Listed,
     Downloading { percent: u8 },
 }
 
@@ -220,61 +252,89 @@ pub enum Heard {
 pub enum Button {
     /// "OFFLINE": starts offline mode.
     Play,
-    /// "INSTALL OFFLINE", and the size once the list said it.
+    /// "DOWNLOAD OFFLINE", and the bytes left once a list said them.
     Get(Option<u64>),
-    /// "... OFFLINE": asked for, not downloading yet.
+    /// "... OFFLINE": clicked, not downloading yet.
     Waiting,
     /// "42 % OFFLINE".
     Getting { percent: u8 },
 }
 
-/// `playable`: [`List::playable`] of the ledger.
-pub fn button(wish: Wish, playable: bool, heard: Heard) -> Button {
-    match (wish, heard) {
-        (_, Heard::NotOffered) => Button::Play,
-        (Wish::Unasked | Wish::Kept, _) | (Wish::Wanted, Heard::Silent) if playable => Button::Play,
-        (Wish::Unasked, Heard::Listed { bytes }) => Button::Get(Some(bytes)),
-        (Wish::Unasked, _) | (_, Heard::Silent) => Button::Get(None),
-        (_, Heard::Downloading { percent }) => Button::Getting { percent },
-        (_, Heard::Nothing | Heard::Listed { .. }) => Button::Waiting,
+/// `usable`: the installed offline server can play the files in place
+/// (`srp_offline check`). Newer files on the server ask for a download, but
+/// never keep a player without a connection from files that still work.
+pub fn button(left: Left, usable: bool, heard: Heard) -> Button {
+    let get = Button::Get(Some(left.bytes()).filter(|&bytes| bytes > 0));
+    match (heard, left) {
+        (Heard::NotOffered, _) | (Heard::Listed, Left::Nothing) => Button::Play,
+        (Heard::Downloading { percent }, _) => Button::Getting { percent },
+        (Heard::Nothing | Heard::Listed, Left::Clicked { .. }) => Button::Waiting,
+        (Heard::Nothing | Heard::Listed, Left::Seen { .. }) => get,
+        (Heard::Silent, _) | (Heard::Nothing, Left::Nothing) => {
+            if usable { Button::Play } else { get }
+        }
     }
 }
 
-/// `done` of `total` bytes, 100 only for all of them.
-pub fn percent(done: u64, total: u64) -> u8 {
-    (done * 100).checked_div(total).map_or(100, |percent| percent.min(100) as u8)
+/// [`CHECK_FILE`]'s text: what `srp_offline check` said (`usable`) of the
+/// files `ledger` names, by the program that is `server`.
+pub fn checked(server: Identity, ledger: &List, usable: bool) -> String {
+    let files = to_hex(&digest(&write_list(ledger)));
+    alloc::format!(
+        "{} {} {} {}\r\n",
+        server.size,
+        server.written,
+        core::str::from_utf8(&files).unwrap_or_default(),
+        if usable { "usable" } else { "unusable" }
+    )
 }
 
-/// Gigabytes as the launcher writes a size of 1 GB or more: "5.7".
-fn gigabytes(bytes: u64) -> String {
-    alloc::format!("{}.{}", bytes >> 30, ((bytes & 0x3FFF_FFFF) / 0x666_6666).min(9))
+/// `bytes` as the launcher writes a size (its 0x1DA4B): "5.7 GB".
+fn size(language: u32, bytes: u64) -> String {
+    let units = match language {
+        1 => ["КБ", "МБ", "ГБ"],
+        2 => ["кБ", "МБ", "ГБ"],
+        _ => ["KB", "MB", "GB"],
+    };
+    let tenths = |shift: u32| {
+        let unit = 1_u64 << shift;
+        alloc::format!("{}.{}", bytes >> shift, ((bytes & (unit - 1)) / (unit / 10)).min(9))
+    };
+    let (number, unit) = match bytes {
+        0x4000_0000.. => (tenths(30), units[2]),
+        0x640_0000.. => (alloc::format!("{}", bytes >> 20), units[1]),
+        0x10_0000.. => (tenths(20), units[1]),
+        0x1_9000.. => (alloc::format!("{}", bytes >> 10), units[0]),
+        _ => (tenths(10), units[0]),
+    };
+    alloc::format!("{number} {unit}")
 }
 
-/// OFFLINE pressed with no files and no server.
+/// OFFLINE clicked with no files that work, and no server.
 pub fn needs_server(language: u32) -> &'static str {
     match language {
-        1 => "Офлайн-режим нужно один раз скачать, а сервер сейчас не отвечает. Скачивание начнётся само, когда лаунчер снова будет в сети.",
-        2 => "Офлайн-режим треба один раз завантажити, а сервер зараз не відповідає. Завантаження почнеться саме, коли лаунчер знову буде в мережі.",
-        3 => "Der Offline-Modus muss einmal heruntergeladen werden, aber der Server antwortet gerade nicht. Der Download startet von selbst, sobald der Launcher wieder online ist.",
-        4 => "Tryb offline trzeba raz pobrać, a serwer teraz nie odpowiada. Pobieranie zacznie się samo, gdy launcher znów będzie online.",
-        _ => "Offline mode has to be downloaded once, and the server does not answer now. The download starts by itself when the launcher is online again.",
+        1 => "Для офлайн-режима нужно скачать файлы, а сервер сейчас не отвечает. Скачивание начнётся само, когда лаунчер снова будет в сети.",
+        2 => "Для офлайн-режиму треба завантажити файли, а сервер зараз не відповідає. Завантаження почнеться саме, коли лаунчер знову буде в мережі.",
+        3 => "Für den Offline-Modus müssen Dateien heruntergeladen werden, aber der Server antwortet gerade nicht. Der Download startet von selbst, sobald der Launcher wieder online ist.",
+        4 => "Tryb offline wymaga pobrania plików, a serwer teraz nie odpowiada. Pobieranie zacznie się samo, gdy launcher znów będzie online.",
+        _ => "Offline mode needs files downloaded, and the server does not answer now. The download starts by itself when the launcher is online again.",
     }
 }
 
-/// OFFLINE pressed with `free` bytes too few on `folder`'s drive for
-/// `missing` bytes and what the game itself needs; `None`: enough.
-pub fn too_little_space(language: u32, folder: &str, missing: u64, free: u64) -> Option<String> {
-    let need = missing + crate::disk::NEEDED;
+/// OFFLINE clicked with `free` bytes too few on `folder`'s drive for the
+/// `left` bytes and what the game itself needs; `None`: enough.
+pub fn too_little_space(language: u32, folder: &str, left: u64, free: u64) -> Option<String> {
+    let need = left + crate::disk::NEEDED;
     if free >= need {
         return None;
     }
-    let (drive, need, files) = (crate::disk::drive(folder), gigabytes(need), gigabytes(missing));
+    let (drive, need, files) = (crate::disk::drive(folder), size(language, need), size(language, left));
     Some(match language {
-        1 => alloc::format!("Офлайн-режиму нужно {need} ГБ свободного места на диске {drive}, из них {files} ГБ на его файлы."),
-        2 => alloc::format!("Офлайн-режиму потрібно {need} ГБ вільного місця на диску {drive}, з них {files} ГБ на його файли."),
-        3 => alloc::format!("Der Offline-Modus braucht {need} GB freien Speicherplatz auf Laufwerk {drive}, davon {files} GB für seine Dateien."),
-        4 => alloc::format!("Tryb offline wymaga {need} GB wolnego miejsca na dysku {drive}, z czego {files} GB na jego pliki."),
-        _ => alloc::format!("Offline mode needs {need} GB of free space on drive {drive}, {files} GB of it for its files."),
+        1 => alloc::format!("Офлайн-режиму нужно {need} свободного места на диске {drive}, из них {files} на его файлы."),
+        2 => alloc::format!("Офлайн-режиму потрібно {need} вільного місця на диску {drive}, з них {files} на його файли."),
+        3 => alloc::format!("Der Offline-Modus braucht {need} freien Speicherplatz auf Laufwerk {drive}, davon {files} für seine Dateien."),
+        4 => alloc::format!("Tryb offline wymaga {need} wolnego miejsca na dysku {drive}, z czego {files} na jego pliki."),
+        _ => alloc::format!("Offline mode needs {need} of free space on drive {drive}, {files} of it for its files."),
     })
 }
 
@@ -531,66 +591,96 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_wanted_before_offline_is_pressed() {
-        use Wish::{Kept, Unasked, Wanted};
-        for text in ["", "yes", "unasked\r\n"] {
-            assert_eq!(Wish::parse(text.as_bytes()), Unasked, "{text:?}");
+    fn nothing_is_downloaded_without_a_click() {
+        use LeftEvent::{Listed, Whole};
+        let (nothing, seen, clicked) = (Left::Nothing, Left::Seen { left: 9 }, Left::Clicked { total: 12, left: 9 });
+        for left in [nothing, seen, clicked] {
+            assert_eq!(Left::parse(left.text().as_bytes()), left);
+            assert_eq!(left.on(Whole), nothing);
         }
-        for wish in [Unasked, Wanted, Kept] {
-            assert_eq!(Wish::parse(alloc::format!("{}\r\n", wish.word()).as_bytes()), wish);
-            assert_eq!(wish.on(WishEvent::Whole), Kept);
-            assert_eq!(wish.on(WishEvent::Pressed { playable: false }), Wanted);
+        for text in ["", "yes", "seen", "seen x", "clicked 1", "seen 1 2"] {
+            assert_eq!(Left::parse(text.as_bytes()), nothing, "{text:?}");
         }
-        let pressed = WishEvent::Pressed { playable: true };
-        assert_eq!([Unasked, Wanted, Kept].map(|wish| wish.on(pressed)), [Kept, Wanted, Kept]);
+        for left in [nothing, seen] {
+            assert_eq!(left.on(Listed { left: 0 }), nothing);
+            assert_eq!(left.on(Listed { left: 4 }), Left::Seen { left: 4 });
+            assert_eq!(left.on(LeftEvent::Clicked { left: 4 }), Left::Clicked { total: 4, left: 4 });
+        }
+        // A clicked one goes on, of the same total unless the list grew.
+        assert_eq!(clicked.on(Listed { left: 4 }), Left::Clicked { total: 12, left: 4 });
+        assert_eq!(clicked.on(Listed { left: 0 }), Left::Clicked { total: 12, left: 0 });
+        assert_eq!(clicked.on(LeftEvent::Clicked { left: 20 }), Left::Clicked { total: 20, left: 20 });
+        assert_eq!([clicked.percent(0), clicked.percent(3), clicked.percent(9)], [25, 50, 100]);
+        assert_eq!(Left::Clicked { total: 1000, left: 1 }.percent(0), 99);
+        assert_eq!(Left::Clicked { total: 0, left: 0 }.percent(0), 100);
     }
 
     #[test]
     fn the_button() {
         use Heard::{Downloading, Listed, NotOffered, Nothing, Silent};
-        use Wish::{Kept, Unasked, Wanted};
-        let (listed, at) = (Listed { bytes: 9 }, Downloading { percent: 42 });
-        for (wish, playable, heard, is) in [
-            // Never pressed: what it gets, or an earlier version's files played.
-            (Unasked, false, Nothing, Button::Get(None)),
-            (Unasked, false, listed, Button::Get(Some(9))),
-            (Unasked, false, Silent, Button::Get(None)),
-            (Unasked, true, Nothing, Button::Play),
-            // The first download: played before its end only without the server.
-            (Wanted, false, Nothing, Button::Waiting),
-            (Wanted, false, at, Button::Getting { percent: 42 }),
-            (Wanted, true, at, Button::Getting { percent: 42 }),
-            (Wanted, false, Silent, Button::Get(None)),
-            (Wanted, true, Silent, Button::Play),
-            // An update is quiet while a map can be played.
-            (Kept, true, at, Button::Play),
-            (Kept, true, Silent, Button::Play),
-            (Kept, false, at, Button::Getting { percent: 42 }),
-            (Unasked, false, NotOffered, Button::Play),
-            (Wanted, false, NotOffered, Button::Play),
+        let (seen, clicked) = (Left::Seen { left: 9 }, Left::Clicked { total: 12, left: 9 });
+        let (get, get_9) = (Button::Get(None), Button::Get(Some(9)));
+        // Each heard thing: with files that work, and without.
+        for (left, heard, usable, unusable) in [
+            (Left::Nothing, Nothing, Button::Play, get),
+            (Left::Nothing, Listed, Button::Play, Button::Play),
+            (Left::Nothing, Silent, Button::Play, get),
+            (seen, Nothing, get_9, get_9),
+            (seen, Listed, get_9, get_9),
+            (seen, Silent, Button::Play, get_9),
+            (clicked, Nothing, Button::Waiting, Button::Waiting),
+            (clicked, Listed, Button::Waiting, Button::Waiting),
+            (clicked, Downloading { percent: 42 }, Button::Getting { percent: 42 }, Button::Getting { percent: 42 }),
+            (clicked, Silent, Button::Play, get_9),
+            (seen, NotOffered, Button::Play, Button::Play),
         ] {
-            assert_eq!(button(wish, playable, heard), is, "{wish:?} {playable} {heard:?}");
+            assert_eq!([button(left, true, heard), button(left, false, heard)], [usable, unusable], "{left:?} {heard:?}");
+        }
+    }
+
+    #[test]
+    fn a_check_is_of_one_server_and_its_files() {
+        let list = parse_list(alloc::format!("a.mapdata {SHA} 6\n").as_bytes()).unwrap();
+        let said = checked(identity(5, 100), &list, true);
+        assert_eq!(said, checked(identity(5, 100), &list, true));
+        for other in [
+            checked(identity(5, 100), &list, false),
+            checked(identity(5, 101), &list, true),
+            checked(identity(5, 100), &List::default(), true),
+        ] {
+            assert_ne!(said, other);
         }
     }
 
     #[test]
     fn sizes_and_space() {
-        assert_eq!([percent(0, 10), percent(999, 1000), percent(5, 5), percent(0, 0)], [0, 99, 100, 100]);
         // As the launcher writes them (0x1DA4B).
-        assert_eq!([gigabytes(6_135_534_412), gigabytes((6 << 30) - 1)], ["5.7", "5.9"]);
-        let (size, need) = (6_135_534_412, 6_135_534_412 + crate::disk::NEEDED);
-        assert_eq!(too_little_space(0, "C:\\Skhid\\game", size, need), None);
+        for (bytes, text) in [
+            (6_135_534_412, "5.7 GB"),
+            ((6 << 30) - 1, "5.9 GB"),
+            (140 << 20, "140 MB"),
+            ((100 << 20) - 1, "99.9 MB"),
+            (200 << 10, "200 KB"),
+            (1536, "1.5 KB"),
+        ] {
+            assert_eq!(size(0, bytes), text);
+        }
+        let (left, need) = (6_135_534_412, 6_135_534_412 + crate::disk::NEEDED);
+        assert_eq!(too_little_space(0, "C:\\Skhid\\game", left, need), None);
         assert_eq!(
-            too_little_space(0, "C:\\Skhid\\game", size, need - 1).as_deref(),
+            too_little_space(0, "C:\\Skhid\\game", left, need - 1).as_deref(),
             Some("Offline mode needs 10.7 GB of free space on drive C:, 5.7 GB of it for its files.")
         );
         let list = parse_list(alloc::format!("built/g {SHA} 5\na.mapdata {SHA} 6\n").as_bytes()).unwrap();
         let mut ledger = List::default();
-        assert_eq!((list.missing(&ledger), ledger.playable()), (11, false));
+        assert_eq!((list.missing(&ledger), ledger.has_maps()), (11, false));
         ledger.put(&list.entries[0]);
-        assert_eq!((list.missing(&ledger), ledger.playable()), (6, false));
+        assert_eq!((list.missing(&ledger), ledger.has_maps()), (6, false));
+        // The same path in another version is missing too.
+        ledger.put(&Entry { size: 7, ..list.entries[1].clone() });
+        assert_eq!((list.missing(&ledger), ledger.has_maps()), (6, true));
         ledger.put(&list.entries[1]);
-        assert_eq!((list.missing(&ledger), ledger.playable()), (0, true));
+        assert_eq!(list.missing(&ledger), 0);
     }
 
     #[test]
