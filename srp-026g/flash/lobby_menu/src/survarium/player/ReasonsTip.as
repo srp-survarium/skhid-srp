@@ -1,6 +1,7 @@
 package survarium.player
 {
    import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.geom.Point;
@@ -50,6 +51,26 @@ package survarium.player
       public function ReasonsTip()
       {
          super();
+      }
+
+      // The tip `text` of the place x, y, w, h of `parent`, nested a Sprite deeper (a control
+      // straight in a content Sprite may lose its mouse events to it). A click on it goes on to
+      // `parent`; the caller removes it with the Sprite returned.
+      public static function over(parent:DisplayObjectContainer, x:Number, y:Number, w:Number, h:Number, text:String) : Sprite
+      {
+         var holder:Sprite = new Sprite();
+         holder.x = x;
+         holder.y = y;
+         var tip:ReasonsTip = new ReasonsTip();
+         tip.graphics.beginFill(0,0.01);
+         tip.graphics.drawRect(0,0,w,h);
+         tip.graphics.endFill();
+         holder.addChild(tip);
+         parent.addChild(holder);
+         tip.validateNow();
+         tip.tooltipRendererName = "SrvProfileTipRendererStyled";
+         tip.tipData = {"name":text};
+         return holder;
       }
 
       // Shown and taken away by its owner, for a control under it that keeps the mouse

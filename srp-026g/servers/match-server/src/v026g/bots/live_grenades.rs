@@ -1112,6 +1112,27 @@ mod tests {
         assert!(tracker.live_grenades().is_empty(), "spent");
     }
 
+    /// A thrower who died with the pin out and came back between two worlds: the frag and the smoke stay where the life that
+    /// held them fell; neither is thrown from his new spawn.
+    #[test]
+    fn a_thrower_who_came_back_between_two_worlds_left_it_in_his_dead_hand() {
+        use crate::v026g::bots::smoke::Placed;
+        let world = floor_world();
+        let mut tracker = stand(Some(Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None])));
+        for place in 0..2 {
+            press(&mut tracker, place, 1_000, key::GRENADE);
+            let back = Fix { feet: Some(Vec3::new(30.0, 0.0, 30.0)), ..fix(2_000, 1_900) };
+            tracker.fixed(place, back, Some(1.0), &Kinematics::default(), None);
+            press(&mut tracker, place, 2_050, 0);
+        }
+        tracker.launch_grenades(2_100, Some(&*world));
+        let Phase::InDeadHand { at, .. } = tracker.live_grenades()[0].phase else { panic!("{:?}", tracker.live_grenades()) };
+        assert!(at.distance_xz(Vec3::ZERO) < 1.0, "{at:?}");
+        let clouds = tracker.clouds();
+        assert_eq!((clouds.len(), clouds[0].placed), (1, Placed::DeadHand));
+        assert!(clouds[0].centre.distance_xz(Vec3::ZERO) < 1.0, "{:?}", clouds[0].centre);
+    }
+
     #[test]
     fn a_humans_quick_keys_list_a_frag_once_a_throw_and_leave_smokes_and_medkits_out() {
         let pockets = Pockets::new([

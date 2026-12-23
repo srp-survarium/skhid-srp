@@ -164,7 +164,7 @@ impl Tracker {
             }
             let carry = &mut self.carries[battery];
             if let Some(carrier) = carry.carrier
-                && !self.places[carrier].alive
+                && !self.places[carrier].lives_since(self.batteries_time)
             {
                 // A carrier who died has dropped it (the next world says
                 // where), unless it was not his.

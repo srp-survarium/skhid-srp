@@ -16,7 +16,7 @@ use mapdata::World;
 
 use super::super::tactics::TacticsBase;
 use super::super::tuning::GridTuning;
-use super::{AtLoad, Cache, GridMemo, GridRules, Maps, MemoRun, Unbuilt, lock, stage};
+use super::{AtLoad, Cache, GridMemo, GridRules, Maps, MemoRun, Unbuilt, lock, panic_message, stage};
 
 /// Where a grid, tree or tactics came from: for the log, and for the pre-build's check ([`prebuild`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +86,8 @@ impl Built {
 pub(super) enum BuildFail {
     /// The map file or the build failed.
     Failed(String),
+    /// The build panicked: a fault of ours, not of the file's.
+    Panicked(String),
     /// A built file is not there (or refused) and the store builds nothing at load ([`AtLoad::Refuse`]).
     NotPrebuilt(Unbuilt),
 }
@@ -567,7 +569,7 @@ pub(super) fn build(
         base.keep_dead_links(lock(cache).dead_links.entry(key).or_default().clone());
         Ok::<_, Unbuilt>((base, grid_source, sight_source, tactics_source, tactics_started.elapsed().as_secs_f32(), grid_key, memo_run))
     }))
-    .map_err(|_| format!("{}: the build panicked", path.display()))?
+    .map_err(|panic| BuildFail::Panicked(format!("{}: the build panicked: {}", path.display(), panic_message(&*panic))))?
     .map_err(BuildFail::NotPrebuilt)?;
     let (mut base, grid, sight, tactics, tactics_s, grid_key, memo) = built;
     if tactics == Source::Built {

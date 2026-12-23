@@ -33,6 +33,7 @@ import patch_026g as base
 
 ADD, PROCESS, ON_PLAYER_DEATH = 0x2454A0, 0x245860, 0x2453E0
 THREAD_SLOT = 0x870118                          # GetCurrentThreadId's import (the hooks' thread)
+ENVIRONMENT_SLOT = 0x8701B4                     # GetEnvironmentVariableA's: the shot sound log's switch, not set
 CHAIN = 4                                       # play_from_event's cap for a third-person user
 KEY, SPACING = 0x0CE0, 99                       # (id << 4) + the sound's index; the clip's length, ms
 
@@ -47,8 +48,8 @@ FUNCTORS = DATA + 0x5000                        # boost::function objects handed
 CALLBACK_VT = DATA + 0x6000                     # their manager table: manager, invoker
 ITEMS = DATA + 0x8000                           # the queue's storage, 64 items of 38h
 STUBS = DATA + 0x10000
-MANAGER, INVOKER, EFFECT_STOP, EFFECT_FREE, THREAD_ID, RETURN = (STUBS + 0x00, STUBS + 0x10, STUBS + 0x20,
-                                                                  STUBS + 0x30, STUBS + 0x40, STUBS + 0x50)
+MANAGER, INVOKER, EFFECT_STOP, EFFECT_FREE, THREAD_ID, RETURN, ENVIRONMENT = (
+    STUBS + 0x00, STUBS + 0x10, STUBS + 0x20, STUBS + 0x30, STUBS + 0x40, STUBS + 0x50, STUBS + 0x60)
 STACK = 0x21000000
 SP = STACK + 0xF000
 GAME = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_EDI: 0x0E0E0E0E, UC_X86_REG_EBP: 0x0019FF00,
@@ -76,9 +77,10 @@ class Run:
     def weapon(self):
         self.emu.mem_write(DATA, bytes(0x20000))
         for stub, code in ((MANAGER, "c3"), (INVOKER, "c3"), (EFFECT_STOP, "c3"), (EFFECT_FREE, "c3"),
-                           (THREAD_ID, "b801000000c3"), (RETURN, "f4")):
+                           (THREAD_ID, "b801000000c3"), (ENVIRONMENT, "31c0c20c00"), (RETURN, "f4")):
             self.emu.mem_write(stub, bytes.fromhex(code))
         self.word(THREAD_SLOT, THREAD_ID)
+        self.word(ENVIRONMENT_SLOT, ENVIRONMENT)
         self.word(ITEM + 0x25C, CONFIG)
         self.emu.mem_write(CONFIG + 0x22A, b"\x01")
         self.word(WEAPON + 0x80C, EFFECT)       # stopped (+0Ch) and released (+28h, 2: kept) at the death

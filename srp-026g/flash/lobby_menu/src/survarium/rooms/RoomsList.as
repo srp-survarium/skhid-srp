@@ -21,14 +21,23 @@ package survarium.rooms
     import survarium.data.LocalizationData;
     import survarium.player.LocalPlayerProfile;
 
-    // The list, after the design: the table of the rooms on the left, the
-    // room chosen on the right with its map's render, its facts and its
+    // The list, after the design: the table of the rooms on the left in three
+    // parts by who may come in (open rooms, rooms with bots, rooms with a
+    // PIN; a part with none is not shown), the room chosen on the right with its map's render, its facts and its
     // members (`S1;G`, the owner's of 2026-10-20: "down there is enough
     // space for a list of players"), and JOIN (Queue for a full room).
     public class RoomsList
     {
         private static const SIDE_W:Number = 330;
         private static const MEMBERS_W:Number = SIDE_W - 32;
+        private static const ROW_H:int = 42;
+        private static const PART_H:int = 28;
+        // The table's parts, in their order: each a text and the rooms in it.
+        private static const PARTS:Array = [
+            {"name": "st_srp_rooms_part_open", "holds": function(kind:int):Boolean { return !RoomKind.isPrivate(kind); }},
+            {"name": "st_srp_rooms_part_bots", "holds": function(kind:int):Boolean { return RoomKind.hasBots(kind) && !RoomKind.hasPin(kind); }},
+            {"name": "st_srp_rooms_part_pin", "holds": RoomKind.hasPin}
+        ];
 
         private var win:RoomsWindow;
         private var look:RoomsLook;
@@ -39,6 +48,10 @@ package survarium.rooms
         // Its rows' state cells by room key (and the side panel's), so the
         // times change in place.
         internal var _stateCells:Object = {};
+        // The rooms as the table shows them, part by part, and each one's
+        // row's place in the scrolled box by room key.
+        private var _shownRooms:Array = [];
+        private var _rowTops:Object = {};
         // A right-click on a member of the side panel: the game's
         // right-click menu with "Show player's information", and its window
         // with the member's kits (LobbyMenu.showPlayerInfoMenu, the
@@ -81,88 +94,51 @@ package survarium.rooms
                         queued = " · " + win._rooms[qi].name;
                 look.text(look._content, win.say("st_srp_rooms_in_queue") + ": " + win._queuePlace + queued, 220, 52, 360, 16, RoomsLook.GOLD);
             }
-            var heads:Array = ["st_srp_rooms_name", "st_srp_rooms_level", "st_srp_rooms_max", "st_srp_rooms_map",
-                "st_srp_rooms_players", "st_srp_rooms_state"];
+            var heads:Array = ["st_srp_rooms_name", "st_srp_rooms_map_mode", "st_srp_rooms_size", "st_srp_rooms_players",
+                "st_srp_rooms_level", "st_srp_rooms_state"];
             // The headers at their rows' x, each as wide as its column: the
             // rows are in the scrolled box (at 14, tableW - 12 wide), the
             // name 10 in.
             for (var h:int = 0; h < heads.length; h++)
-                look.text(look._content, win.say(heads[h]).toUpperCase(), 14 + columnX(h, tableW - 12) + (h == 0 ? 10 : 0), 84,
-                    columnW(h, tableW - 12) - (h == 0 ? 10 : 0), 12, RoomsLook.DIM);
+                RoomsLook.fitSize(look.text(look._content, win.say(heads[h]).toUpperCase(), 14 + columnX(h, tableW - 12) + (h == 0 ? 10 : 0), 84,
+                    columnW(h, tableW - 12) - (h == 0 ? 10 : 0), 12, RoomsLook.DIM), 10);
             look.line(look._content, 14, 106, tableW - 12);
             var inner:Sprite = look.scrollBox(14, 108, tableW - 12, look._h - RoomsLook.FOOT_H - 108 - 8);
             var sel:Object = null;
             if (win._rooms.length == 0)
                 look.text(inner, win.say(win.playLit() ? "st_srp_rooms_none" : LocalPlayerProfile.mayCreate() ? "st_srp_rooms_none_no_play" : "st_srp_rooms_none_quiet"), 0, 14, tableW - 20, 16, RoomsLook.GREY);
-            for (var i:int = 0; i < win._rooms.length; i++)
+            var y:int = 0;
+            _shownRooms = [];
+            _rowTops = {};
+            for each (var part:Object in PARTS)
             {
-                var room:Object = win._rooms[i];
-                if (_selKey == 0)
-                    _selKey = room.key;
-                var on:Boolean = room.key == _selKey;
-                if (on)
-                    sel = room;
-                var row:Sprite = new Sprite();
-                row.y = i * 42;
-                row.graphics.beginFill(on ? 0x3C2C10 : 0x000000, on ? 0.6 : 0.01);
-                row.graphics.drawRect(0, 0, tableW - 12, 41);
-                row.graphics.endFill();
-                if (on)
+                var headed:Boolean = false;
+                for each (var room:Object in win._rooms)
                 {
-                    row.graphics.beginFill(RoomsLook.GOLD, 1);
-                    row.graphics.drawRect(0, 0, 3, 41);
-                    row.graphics.endFill();
+                    if (!part.holds(room.kind))
+                        continue;
+                    if (!headed)
+                    {
+                        var band:Shape = new Shape();
+                        band.graphics.beginFill(0x1C2329, 1);
+                        band.graphics.drawRect(0, y, tableW - 12, PART_H - 1);
+                        band.graphics.endFill();
+                        inner.addChild(band);
+                        look.text(inner, win.say(part.name), 10, y + 4, tableW - 40, 14, RoomsLook.LIGHT);
+                        y += PART_H;
+                        headed = true;
+                    }
+                    if (_selKey == 0)
+                        _selKey = room.key;
+                    if (room.key == _selKey)
+                        sel = room;
+                    _shownRooms.push(room);
+                    _rowTops[String(room.key)] = y;
+                    renderRow(room, inner, y, tableW - 12);
+                    y += ROW_H;
                 }
-                row.graphics.beginFill(0x1E2830, 1);
-                row.graphics.drawRect(0, 41, tableW - 12, 1);
-                row.graphics.endFill();
-                var tw:Number = tableW - 12;
-                // Our own room (the All rooms tab) in the yellow of a member's
-                // Rooms tab.
-                var mine:Boolean = win._room != null && room.key == win._room.key;
-                // A long name cut to its column, as the members' names are.
-                RoomsLook.fitName(look.text(row, "", 10, 10, columnW(0, tw) - 10, 17, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT),
-                    RoomKind.marks(room.kind).concat([room.name]).join(" · "), "");
-                look.text(row, String(Util.equipmentLevel(room.level)), columnX(1, tw), 10, columnW(1, tw), 17, RoomsLook.LIGHT);
-                // A private room has no max level: its cell empty.
-                look.text(row, RoomKind.isPrivate(room.kind) ? "" : win.levelText(room.max), columnX(2, tw), 10, columnW(2, tw), 17, RoomsLook.LIGHT);
-                var e:Object = win.entry(room.map);
-                // The next map, its weather under it; no card leads alone yet
-                // (a tie, no votes): the start draws one.
-                if (e != null)
-                {
-                    // A long name smaller first, at most to its weather's size, then cut.
-                    var mapName:TextField = look.text(row, win.levelName(e.level), columnX(3, tw), 4, columnW(3, tw), 14, RoomsLook.GREY);
-                    mapName.y += RoomsLook.fitSize(mapName, 12) / 2;
-                    look.text(row, win.weatherName(e.weather), columnX(3, tw), 21, columnW(3, tw), 12, RoomsLook.DIM);
-                }
-                else
-                    look.text(row, room.phase == RoomPhase.VOTE ? win.say("st_srp_rooms_voting") : "", columnX(3, tw), 10, columnW(3, tw), 15,
-                        RoomsLook.GREY);
-                // Its players, its free places under them as the map's weather is (the owner's of
-                // 2026-12-14: "it is still not obvious how many free places are in the room").
-                look.text(row, RoomsLook.fill(room, room.players), columnX(4, tw), 4, columnW(4, tw), 14, RoomsLook.LIGHT);
-                look.text(row, LocalizationData.format("st_srp_rooms_open_slots", room.free), columnX(4, tw), 21, columnW(4, tw), 12,
-                    room.free > 0 ? RoomsLook.GREEN : RoomsLook.DIM);
-                _stateCells[String(room.key)] = look.text(row, win.phaseText(room), columnX(5, tw), 10, columnW(5, tw), 15,
-                    room.phase == RoomPhase.IN_MATCH ? RoomsLook.GOLD : room.phase == RoomPhase.VOTE || room.phase == RoomPhase.COUNTDOWN ? RoomsLook.GREEN : RoomsLook.GREY);
-                row.buttonMode = true;
-                row.mouseChildren = false;
-                row.name = String(room.key);
-                row.addEventListener(MouseEvent.CLICK, onRow, false, 0, true);
-                inner.addChild(row);
-                // A press the content got itself (as on the left side) picks
-                // the row too; only where the list shows it (not scrolled away
-                // under its mask).
-                look.route(row, function(control:DisplayObject, e:MouseEvent):void
-                {
-                    var shown:DisplayObject = (control.parent as Sprite).mask;
-                    if (shown != null && !shown.hitTestPoint(e.stageX, e.stageY, false))
-                        return;
-                    pickRow(int(control.name));
-                });
             }
-            look.scrollDone(win._rooms.length * 42);
+            look.scrollDone(y);
             var joinable:Object = null;
             for (var j:int = 0; j < win._rooms.length; j++)
                 if (win._rooms[j].key == _selKey)
@@ -191,11 +167,91 @@ package survarium.rooms
             renderSide(sel, tableW + 28);
         }
 
-        // The table's columns (name, level, max level, next map, players,
-        // state) as shares of its width: each as wide as its header and its
-        // texts are in every language (the longest map name at the size it shrinks to, "Any", "11 (+5) / 16"
-        // over "свободно: 13", a vote's time), the name the rest (cut to it).
-        private static const COLS:Array = [0, 0.189, 0.277, 0.418, 0.715, 0.827, 1];
+        // A room's row: two lines where a column says two things.
+        private function renderRow(room:Object, inner:Sprite, y:int, tw:Number):void
+        {
+            var on:Boolean = room.key == _selKey;
+            var row:Sprite = new Sprite();
+            row.y = y;
+            row.graphics.beginFill(on ? 0x3C2C10 : 0x000000, on ? 0.6 : 0.01);
+            row.graphics.drawRect(0, 0, tw, ROW_H - 1);
+            row.graphics.endFill();
+            if (on)
+            {
+                row.graphics.beginFill(RoomsLook.GOLD, 1);
+                row.graphics.drawRect(0, 0, 3, ROW_H - 1);
+                row.graphics.endFill();
+            }
+            row.graphics.beginFill(0x1E2830, 1);
+            row.graphics.drawRect(0, ROW_H - 1, tw, 1);
+            row.graphics.endFill();
+            // Our own room (the All rooms tab) in the yellow of a member's
+            // Rooms tab.
+            var mine:Boolean = win._room != null && room.key == win._room.key;
+            // A long name cut to its column, as the members' names are.
+            RoomsLook.fitName(look.text(row, "", 10, 10, columnW(0, tw) - 10, 16, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT),
+                room.name, "");
+            // The next map and its weather, the mode under them; no card
+            // leads alone yet (a tie, no votes): the start draws one.
+            var e:Object = win.entry(room.map);
+            if (e != null)
+                twoLines(row, 1, tw, win.levelName(e.level) + " · " + win.weatherName(e.weather), RoomsLook.LIGHT, win.modeName(e.mode), RoomsLook.GREY);
+            else
+                RoomsLook.fitSize(look.text(row, win.say("st_srp_rooms_map_by_vote"), columnX(1, tw), 10, columnW(1, tw), 14, RoomsLook.GREY), 11);
+            twoLines(row, 2, tw, sizeText(room), RoomsLook.LIGHT, win.say(fillKey(room)), RoomsLook.GREY);
+            // Its players, and what a newcomer finds: free places in the
+            // match, or the next one.
+            twoLines(row, 3, tw, RoomsLook.fill(room, room.players), RoomsLook.LIGHT,
+                room.waits ? win.say("st_srp_rooms_next_match") : LocalizationData.format("st_srp_rooms_open_slots", room.open),
+                room.waits ? RoomsLook.GOLD : room.open > 0 ? RoomsLook.GREEN : RoomsLook.DIM);
+            look.text(row, String(Util.equipmentLevel(room.level)), columnX(4, tw), 10, columnW(4, tw), 16, RoomsLook.LIGHT);
+            var state:TextField = look.text(row, win.phaseText(room), columnX(5, tw), 11, columnW(5, tw), 14,
+                room.phase == RoomPhase.IN_MATCH ? RoomsLook.GOLD : room.phase == RoomPhase.VOTE || room.phase == RoomPhase.COUNTDOWN ? RoomsLook.GREEN : RoomsLook.GREY);
+            state.y += int(RoomsLook.fitSize(state, 12) / 2);
+            _stateCells[String(room.key)] = state;
+            row.buttonMode = true;
+            row.mouseChildren = false;
+            row.name = String(room.key);
+            row.addEventListener(MouseEvent.CLICK, onRow, false, 0, true);
+            inner.addChild(row);
+            // A press the content got itself (as on the left side) picks
+            // the row too; only where the list shows it (not scrolled away
+            // under its mask).
+            look.route(row, function(control:DisplayObject, e:MouseEvent):void
+            {
+                var shown:DisplayObject = (control.parent as Sprite).mask;
+                if (shown != null && !shown.hitTestPoint(e.stageX, e.stageY, false))
+                    return;
+                pickRow(int(control.name));
+            });
+        }
+
+        private function twoLines(row:Sprite, column:int, tw:Number, first:String, firstColour:uint, second:String, secondColour:uint):void
+        {
+            var top:TextField = look.text(row, first, columnX(column, tw), 3, columnW(column, tw), 14, firstColour);
+            top.y += RoomsLook.fitSize(top, 11) / 2;
+            RoomsLook.fitSize(look.text(row, second, columnX(column, tw), 21, columnW(column, tw), 12, secondColour), 11);
+        }
+
+        // Who plays: two teams, a match's players in all where each is alone, or as many as come.
+        private function sizeText(room:Object):String
+        {
+            if (int(room.ownPlayers) > 0)
+                return LocalizationData.format("st_srp_pvb_players", room.ownPlayers);
+            if (RoomKind.hasPin(room.kind) && !RoomKind.hasBots(room.kind))
+                return LocalizationData.format("st_srp_rooms_up_to", RoomsWire.MEMBERS_MAX);
+            return LocalizationData.format("st_srp_pvb_team_size", room.size, room.size);
+        }
+
+        private function fillKey(room:Object):String
+        {
+            return !RoomKind.isPrivate(room.kind) ? "st_srp_rooms_size_fill"
+                : RoomKind.hasBots(room.kind) ? "st_srp_rooms_size_bots" : "st_srp_rooms_size_people";
+        }
+
+        // The table's columns (name, map and mode, size, players, level, state) as shares of its
+        // width: each as wide as its texts are in every language, the name the rest (cut to it).
+        private static const COLS:Array = [0, 0.163, 0.475, 0.641, 0.774, 0.859, 1];
 
         private static function columnX(c:int, w:Number):Number
         {
@@ -455,19 +511,19 @@ package survarium.rooms
                     return;
                 }
                 var at:int = -1;
-                for (var i:int = 0; i < win._rooms.length; i++)
-                    if (win._rooms[i].key == _selKey)
+                for (var i:int = 0; i < _shownRooms.length; i++)
+                    if (_shownRooms[i].key == _selKey)
                         at = i;
-                var next:int = Math.max(0, Math.min(win._rooms.length - 1, at + (e.keyCode == Keyboard.DOWN ? 1 : -1)));
-                if (win._rooms.length == 0 || next == at)
+                var next:int = Math.max(0, Math.min(_shownRooms.length - 1, at + (e.keyCode == Keyboard.DOWN ? 1 : -1)));
+                if (_shownRooms.length == 0 || next == at)
                     return;
-                _selKey = win._rooms[next].key;
-                // Its row (42 high) in the scrolled box's view.
-                var top:Number = next * 42;
+                _selKey = _shownRooms[next].key;
+                // Its row in the scrolled box's view, the first one's with its part's head.
+                var top:Number = next == 0 ? 0 : _rowTops[String(_selKey)];
                 if (top < look._scrollPx)
                     look._scrollPx = top;
-                else if (top + 42 > look._scrollPx + look._scrollViewH)
-                    look._scrollPx = top + 42 - look._scrollViewH;
+                else if (top + ROW_H > look._scrollPx + look._scrollViewH)
+                    look._scrollPx = top + ROW_H - look._scrollViewH;
                 RoomsLook.clickSound();
                 win.render();
                 win.askMembers(false);

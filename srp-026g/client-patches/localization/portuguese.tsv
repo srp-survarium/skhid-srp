@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Tamanho
 st_srp_reticle_size_action	Alterar tamanho do retículo
 st_srp_reticle_switch	Trocar mira enquanto mira ({SCOPE_NEXT})
 st_srp_reticle_title	Mudar retículo:
+st_srp_rooms_about_bots	Recompensas contra bots. Até %1$s jogadores, entrada entre partidas.
+st_srp_rooms_about_bots_join	Recompensas contra bots. Até %1$s jogadores, entrada até durante a partida.
+st_srp_rooms_about_people	Sem recompensas. Até 20 jogadores, você monta as equipes.
 st_srp_rooms_all	Todos
 st_srp_rooms_all_rooms	Todas as salas
 st_srp_rooms_any	Qualquer
 st_srp_rooms_back	Voltar
 st_srp_rooms_bots	Com bots
+st_srp_rooms_bots_head	Bots
+st_srp_rooms_bots_none	Sem bots
 st_srp_rooms_code_10	O dono da sala removeu você.
 st_srp_rooms_code_11	Saia primeiro da equipe do clã.
 st_srp_rooms_code_12	Seu equipamento está acima do nível máximo.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Seu kit não era jogável (sem arma ou pouca munição): vo
 st_srp_rooms_code_14	Não foi possível escolher o kit.
 st_srp_rooms_code_16	Pressione Jogar para entrar em uma sala pública.
 st_srp_rooms_code_17	O líder do esquadrão escolhe a sala.
+st_srp_rooms_code_19	Os bots não jogam neste mapa agora. Escolha outro.
 st_srp_rooms_code_2	Essa sala não existe mais.
+st_srp_rooms_code_20	Inatividade em partida contra bots. Nova sala com bots em %1$s.
+st_srp_rooms_code_21	Não foi possível criar a partida. Tente de novo.
+st_srp_rooms_code_22	Podem jogar agora: %1$s, necessários: %2$s.
 st_srp_rooms_code_3	PIN incorreto.
 st_srp_rooms_code_4	Essa sala está cheia.
 st_srp_rooms_code_5	Você está em uma partida.
@@ -4890,12 +4899,18 @@ st_srp_rooms_leave_room	Sair da sala
 st_srp_rooms_level	Nível
 st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa escolhido por votação
+st_srp_rooms_map_mode	Mapa e modo
+st_srp_rooms_maps	Mapas
 st_srp_rooms_max	Nível máx.
 st_srp_rooms_modes	Modos
 st_srp_rooms_my_room	Minha sala
 st_srp_rooms_name	Nome
-st_srp_rooms_new	Sala privada
+st_srp_rooms_need_map	Escolha um mapa
+st_srp_rooms_need_mode	Escolha um modo
+st_srp_rooms_need_pin	Digite um PIN de 4 dígitos
+st_srp_rooms_new	Nova sala
 st_srp_rooms_next_map	Próximo
+st_srp_rooms_next_match	próxima partida
 st_srp_rooms_none	Nenhuma sala ainda. Crie uma ou pressione Jogar.
 st_srp_rooms_none_no_play	Nenhuma sala ainda. Crie uma.
 st_srp_rooms_none_quiet	Nenhuma sala ainda.
@@ -4904,13 +4919,19 @@ st_srp_rooms_offer_fits	Seu equipamento %2$s está acima do nível máx. da sala
 st_srp_rooms_offer_higher	Nível máx. da sala %1$s, seu equipamento %2$s. %3$s: nível %4$s.
 st_srp_rooms_offer_manual	Seu equipamento é de nível %2$s. Você pode trocá-lo no lobby para jogar em uma sala até o nível %1$s.
 st_srp_rooms_offer_unfit	Seu kit não é jogável. %1$s: nível %2$s.
+st_srp_rooms_only	Só
+st_srp_rooms_only_tip	Jogar só este modo
 st_srp_rooms_open	livre
 st_srp_rooms_open_slots	%1$s livres
 st_srp_rooms_owner_tag	dono
+st_srp_rooms_part_bots	Com bots
+st_srp_rooms_part_open	Salas públicas
+st_srp_rooms_part_pin	Com PIN
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	O PIN tem 4 dígitos.
-st_srp_rooms_pin_hint	São necessários 4 dígitos
-st_srp_rooms_pin_hint_bots	4 dígitos ou vazio: aberta
+st_srp_rooms_pin_hint	Obrigatório: 4 dígitos
+st_srp_rooms_pin_hint_bots	Vazio: qualquer um pode entrar
+st_srp_rooms_play_now	Jogar agora
 st_srp_rooms_players	Membros
 st_srp_rooms_playing	Partida em andamento
 st_srp_rooms_pool	Pool
@@ -4921,6 +4942,10 @@ st_srp_rooms_queue_room	Fila para a sala
 st_srp_rooms_room	Sala
 st_srp_rooms_room_chat	Chat da Sala
 st_srp_rooms_servers	Salas
+st_srp_rooms_size	Tamanho
+st_srp_rooms_size_bots	com bots
+st_srp_rooms_size_fill	o resto são bots
+st_srp_rooms_size_people	sem bots
 st_srp_rooms_start_hint	Pressione Iniciar quando todos entrarem.
 st_srp_rooms_start_match	Iniciar
 st_srp_rooms_starts	A partida começa em
@@ -4938,6 +4963,10 @@ st_srp_rooms_teams_member	O criador organiza as equipes.
 st_srp_rooms_teams_owner	Mova jogadores entre as equipes com « e ».
 st_srp_rooms_unfit_gear	Seu equipamento está acima do nível máximo: reduza-o, ou você sairá da sala no início.
 st_srp_rooms_unfit_kit	Seu kit não é jogável (sem arma ou pouca munição): corrija-o, ou você sairá da sala no início.
+st_srp_rooms_up_to	até %1$s
+st_srp_rooms_version	Versão
+st_srp_rooms_version_any	Qualquer
+st_srp_rooms_version_no_map	Nenhum destes mapas tem esta versão
 st_srp_rooms_vote	Vote no próximo mapa
 st_srp_rooms_vote_bots	Escolha um mapa com bots ou espere por adversários.
 st_srp_rooms_voting	Votação

@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Größe
 st_srp_reticle_size_action	Größe des Absehens ändern
 st_srp_reticle_switch	Beim Zielen Visier wechseln ({SCOPE_NEXT})
 st_srp_reticle_title	Absehen ändern:
+st_srp_rooms_about_bots	Belohnungen für Bot-Matches. Bis %1$s Spieler, Beitritt zwischen Matches.
+st_srp_rooms_about_bots_join	Belohnungen für Bot-Matches. Bis %1$s Spieler, Beitritt auch im Match.
+st_srp_rooms_about_people	Keine Belohnungen. Bis 20 Spieler, du stellst die Teams.
 st_srp_rooms_all	Alle
 st_srp_rooms_all_rooms	Alle Räume
 st_srp_rooms_any	Alle
 st_srp_rooms_back	Zurück
 st_srp_rooms_bots	Mit Bots
+st_srp_rooms_bots_head	Bots
+st_srp_rooms_bots_none	Ohne Bots
 st_srp_rooms_code_10	Der Besitzer hat dich entfernt.
 st_srp_rooms_code_11	Verlasse zuerst dein Clanteam.
 st_srp_rooms_code_12	Deine Ausrüstung liegt über der max. Stufe.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Deine Ausrüstung konnte nicht spielen (keine Waffe oder zu
 st_srp_rooms_code_14	Das Loadout ließ sich nicht wählen.
 st_srp_rooms_code_16	Drücke Spielen, um einem öffentlichen Raum beizutreten.
 st_srp_rooms_code_17	Den Raum wählt der Anführer deiner Abteilung.
+st_srp_rooms_code_19	Bots spielen diese Karte gerade nicht. Wähle eine andere.
 st_srp_rooms_code_2	Diesen Raum gibt es nicht mehr.
+st_srp_rooms_code_20	Inaktiv in einem Bot-Match. Neuer Raum mit Bots in %1$s.
+st_srp_rooms_code_21	Das Match konnte nicht erstellt werden. Versuche es erneut.
+st_srp_rooms_code_22	Spielbereit: %1$s, nötig: %2$s.
 st_srp_rooms_code_3	Falsche PIN.
 st_srp_rooms_code_4	Der Raum ist voll.
 st_srp_rooms_code_5	Du bist in einem Match.
@@ -4890,12 +4899,18 @@ st_srp_rooms_leave_room	Verlassen
 st_srp_rooms_level	Stufe
 st_srp_rooms_map	Karte
 st_srp_rooms_map_by_vote	Karte per Abstimmung
+st_srp_rooms_map_mode	Karte und Modus
+st_srp_rooms_maps	Karten
 st_srp_rooms_max	Max. Stufe
 st_srp_rooms_modes	Modi
 st_srp_rooms_my_room	Mein Raum
 st_srp_rooms_name	Name
-st_srp_rooms_new	Privater Raum
+st_srp_rooms_need_map	Wähle eine Karte
+st_srp_rooms_need_mode	Wähle einen Modus
+st_srp_rooms_need_pin	Gib eine 4-stellige PIN ein
+st_srp_rooms_new	Neuer Raum
 st_srp_rooms_next_map	Als Nächstes
+st_srp_rooms_next_match	nächstes Match
 st_srp_rooms_none	Noch keine Räume. Erstelle einen oder drücke Spielen.
 st_srp_rooms_none_no_play	Noch keine Räume. Erstelle einen.
 st_srp_rooms_none_quiet	Noch keine Räume.
@@ -4904,13 +4919,19 @@ st_srp_rooms_offer_fits	Deine Ausrüstung %2$s liegt über der max. Stufe %1$s. 
 st_srp_rooms_offer_higher	Max. Stufe des Raums %1$s, deine Ausrüstung %2$s. %3$s: Stufe %4$s.
 st_srp_rooms_offer_manual	Deine Ausrüstung hat Stufe %2$s. Du kannst sie in der Lobby für einen Raum bis Stufe %1$s wechseln.
 st_srp_rooms_offer_unfit	Dein Loadout ist nicht spielbar. %1$s: Stufe %2$s.
+st_srp_rooms_only	Nur
+st_srp_rooms_only_tip	Nur diesen Modus spielen
 st_srp_rooms_open	frei
 st_srp_rooms_open_slots	%1$s frei
 st_srp_rooms_owner_tag	Besitzer
+st_srp_rooms_part_bots	Mit Bots
+st_srp_rooms_part_open	Öffentliche Räume
+st_srp_rooms_part_pin	Mit PIN
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	Die PIN hat 4 Ziffern.
-st_srp_rooms_pin_hint	4 Ziffern erforderlich
-st_srp_rooms_pin_hint_bots	4 Ziffern oder leer: offen
+st_srp_rooms_pin_hint	Pflicht: 4 Ziffern
+st_srp_rooms_pin_hint_bots	Leer: jeder kann beitreten
+st_srp_rooms_play_now	Jetzt spielen
 st_srp_rooms_players	Spieler
 st_srp_rooms_playing	Match läuft
 st_srp_rooms_pool	Pool
@@ -4921,6 +4942,10 @@ st_srp_rooms_queue_room	Raum-Warteschlange
 st_srp_rooms_room	Raum
 st_srp_rooms_room_chat	Raum-Chat
 st_srp_rooms_servers	Räume
+st_srp_rooms_size	Größe
+st_srp_rooms_size_bots	mit Bots
+st_srp_rooms_size_fill	der Rest sind Bots
+st_srp_rooms_size_people	ohne Bots
 st_srp_rooms_start_hint	Drücke Starten, wenn alle da sind.
 st_srp_rooms_start_match	Starten
 st_srp_rooms_starts	Match beginnt in
@@ -4938,6 +4963,10 @@ st_srp_rooms_teams_member	Der Ersteller stellt die Teams zusammen.
 st_srp_rooms_teams_owner	Verschiebe Spieler mit « und » zwischen den Teams.
 st_srp_rooms_unfit_gear	Deine Ausrüstung liegt über der max. Stufe: senke sie, sonst verlässt du beim Start den Raum.
 st_srp_rooms_unfit_kit	Deine Ausrüstung kann nicht spielen (keine Waffe oder zu wenig Munition): sonst verlässt du beim Start den Raum.
+st_srp_rooms_up_to	bis %1$s
+st_srp_rooms_version	Version
+st_srp_rooms_version_any	Beliebig
+st_srp_rooms_version_no_map	Diese Version gibt es auf keiner der Karten
 st_srp_rooms_vote	Stimme für die nächste Karte
 st_srp_rooms_vote_bots	Wähle eine Karte mit Bots oder warte auf Gegner.
 st_srp_rooms_voting	Kartenwahl

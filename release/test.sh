@@ -2698,6 +2698,18 @@ check "release --dry-run: ... and the record it would make writes 15 for \`next\
 sed -i '/^next\t/d' "$sim"
 commit "the rule, not yet"
 expect_refused "rollback refuses what is not a release folder" "not the name of a release folder" "$here/rollback" "../etc"
+# Rolled back again with today's srp.db, whose tables are at a newer step: it
+# says which script takes the step back, and the same rollback then works.
+echo "ERROR srp: cannot load the 0.26g accounts: the database is version 40, newer than this srp knows (39); run a newer srp or restore a backup" >"$T/refuse-start"
+out=$(yes_to "$here/rollback" --keep-db "$D_FOLDER" || true)
+rm -f "$T/refuse-start"
+check "rollback --keep-db: a newer step of srp.db: names both steps" has "$out" "its tables are at step 40, and the srp from before knows 39"
+check "rollback --keep-db: ... the script that takes it back, on the volume's srp.db" has "$out" "python3 db-back-to-39.py $T/volume/srp.db "
+check "rollback --keep-db: ... which the repository has" test -f "$here/db-back-to-39.py"
+check "rollback --keep-db: ... not to roll forward" bash -c "! grep -q 'roll forward' <<<\"\$1\"" _ "$out"
+check "rollback --keep-db: ... srp26 stopped, not looping" test "$(cat "$T/docker/state")" = stopped
+out=$(yes_to "$here/rollback" --keep-db "$D_FOLDER") || fail "rollback --keep-db after the step back: $out"
+check "rollback --keep-db: ... and the same rollback again, after it, is up" grep -qx rolled-back "$(folder 14 d)/state"
 # Rolled back again while players own items the old data lacks: no loop, the
 # advice to roll forward, and the way back to the release.
 echo "ERROR srp: cannot load the 0.26g accounts: the kept accounts name what the server's game data (x) lacks; item 14" >"$T/refuse-start"

@@ -1684,30 +1684,17 @@ package survarium.player
          return text;
       }
       
-      // A tip over a greyed button (a disabled one takes no hover): the
-      // game's tooltip, nested a Sprite deeper (a control
-      // straight in a content Sprite may lose its mouse events to it). The
+      // A tip over a greyed button (a disabled one takes no hover): why it is greyed. The
       // caller removes it with the holder.
       public static function reasonTip(parent:DisplayObjectContainer, x:Number, y:Number, w:Number, h:Number) : Sprite
       {
-         var holder:Sprite = new Sprite();
-         holder.x = x;
-         holder.y = y;
-         // Not known yet (or none): greyed, no tip.
-         if(reasons() == "")
+         if(reasons() != "")
          {
-            parent.addChild(holder);
-            return holder;
+            return ReasonsTip.over(parent,x,y,w,h,reasons());
          }
-         var tip:ReasonsTip = new ReasonsTip();
-         tip.graphics.beginFill(0,0.01);
-         tip.graphics.drawRect(0,0,w,h);
-         tip.graphics.endFill();
-         holder.addChild(tip);
+         // Not known yet (or none): greyed, no tip.
+         var holder:Sprite = new Sprite();
          parent.addChild(holder);
-         tip.validateNow();
-         tip.tooltipRendererName = "SrvProfileTipRendererStyled";
-         tip.tipData = {"name":reasons()};
          return holder;
       }
       

@@ -338,7 +338,7 @@ pub fn versions_in_order() -> Vec<Pick> {
 /// Nothing of `taken`, what the vote's other free-for-all cards play, while the map allows another
 /// ([`deal`]). Only what the card itself may play (`allows`): `None`, and no roll, when that is
 /// nothing.
-/// Which rooms' cards draw at all: `session::v026g::rooms::Door::deals_versions`.
+/// Which rooms' cards draw at all: `session::v026g::rooms::Door::versions`.
 pub fn draw(
     map: MatchMap,
     max_level: u8,

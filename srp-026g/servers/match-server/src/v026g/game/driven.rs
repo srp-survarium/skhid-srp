@@ -98,13 +98,13 @@ pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> D
 /// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes).
 pub(super) const MAP_HOLD_CAP: Duration = Duration::from_secs(60);
 
-/// The standing BOT room can start with one human. Even a slow map must finish loading
+/// A room's match whose bots make room for newcomers can start with one human. Even a slow map must finish loading
 /// before the bots spawn. Dedicated PvB retains its countdown and time limit.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MapWait {
     EnterNow,
     BeforeCountdown,
-    Standing,
+    UntilLoaded,
 }
 
 /// Whether the bots' entry waits for their map ([`MAP_HOLD_CAP`]): one state a match, one transition ([`MapHold::poll`]).
@@ -123,8 +123,7 @@ pub(super) enum MapHold {
 pub(super) enum HoldEnd {
     /// Their map is ready, or the map has none (the stage 0 script).
     Ready,
-    /// The countdown began with the players alone (they make the clients' number), or the match is a room's, whose start
-    /// the stand-ins make (`start.rs`): the bots' entry holds nothing back there.
+    /// The countdown began with the players alone (they make the clients' number).
     NotTheirs,
     /// [`MAP_HOLD_CAP`] passed.
     Cap,
@@ -1526,7 +1525,7 @@ impl Game {
     fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
         let wait = if self.replaces_bots() {
-            MapWait::Standing
+            MapWait::UntilLoaded
         } else if self.rule.state == rules::state::WAITING_FOR_PLAYERS
             && self.formed.room_minimum.is_none()
         {
@@ -1553,8 +1552,8 @@ impl Game {
         let (hold, step) = walkers.hold.poll(now, ready, wait);
         walkers.hold = hold;
         match step {
-            Some(HoldStep::Began) if wait == MapWait::Standing => log::info!(
-                "Match {id:#x}: BOT room bots wait for their map {} before entering", walkers.project
+            Some(HoldStep::Began) if wait == MapWait::UntilLoaded => log::info!(
+                "Match {id:#x}: the room's bots wait for their map {} before entering", walkers.project
             ),
             Some(HoldStep::Began) => log::info!(
                 "Match {id:#x}: the server's bots wait for their map {} before they enter (the countdown waits with them, {} s at most)",
@@ -2137,9 +2136,9 @@ mod tests {
             held.poll(at(MAP_HOLD_CAP.as_secs()), false, MapWait::BeforeCountdown),
             ended(MAP_HOLD_CAP.as_secs(), HoldEnd::Cap)
         );
-        assert_eq!(held.poll(at(100), false, MapWait::Standing), (held, None));
+        assert_eq!(held.poll(at(100), false, MapWait::UntilLoaded), (held, None));
         assert_eq!(
-            held.poll(at(101), true, MapWait::Standing),
+            held.poll(at(101), true, MapWait::UntilLoaded),
             ended(101, HoldEnd::Ready)
         );
         assert_eq!(
