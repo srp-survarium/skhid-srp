@@ -204,11 +204,7 @@ impl Bots {
     /// stagger of its reckoned body ([`kin::SprintGates`], [`kin::SpeedTerms::LegsStagger`]).
     pub(crate) fn hits(&mut self, place: Place, hits: &[(u32, f32)]) {
         self.tracker.set_hits(place, hits);
-        self.hits_taken(place, hits.iter().map(|&(at, _)| at));
-    }
-
-    /// [fix-team logging] The hits of this life, for the death record (`death_log`) alone: a new life starts the list.
-    pub(crate) fn hits_taken(&mut self, place: Place, hits: impl IntoIterator<Item = u32>) {
+        // [fix-team logging] The hits of this life, for the death record (`death_log`): a new life starts the list.
         let life = self.tracker.body(place).and_then(|body| body.fix()).map_or(0, |fix| fix.inserted);
         if self.life_hits.len() <= place {
             self.life_hits.resize(place + 1, (0, Vec::new()));
@@ -218,7 +214,7 @@ impl Bots {
             *start = life;
             times.clear();
         }
-        for at in hits {
+        for &(at, _) in hits {
             if at >= life && !times.contains(&at) {
                 times.push(at);
             }

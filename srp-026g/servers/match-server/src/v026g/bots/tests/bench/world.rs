@@ -62,7 +62,6 @@ fn hurts(m: &mut MatchBench, world_tick: u32) -> [Duration; 3] {
     }
     for (place, hits) in all_hits.into_iter().enumerate() {
         bots.hits(place, &hits);
-        bots.hits_taken(place, game.bodies[place].stagger.taken(world_tick));
     }
     for (place, saved) in staminas.into_iter().enumerate() {
         if let Some(saved) = saved {
