@@ -1,5 +1,7 @@
 //! A bounding volume hierarchy over a scene's faces, for the nearest one a short ray meets.
 
+use std::sync::Arc;
+
 use crate::math::Vec3;
 
 /// One channel of a texture that the game cuts faces by: its alpha, or a mask's red.
@@ -204,7 +206,7 @@ pub(crate) struct Triangle {
 pub struct Bvh {
     pub(crate) nodes: Vec<Node>,
     pub(crate) triangles: Vec<Triangle>,
-    pub(crate) maps: Vec<AlphaMap>,
+    pub(crate) maps: Arc<[AlphaMap]>,
 }
 
 /// The nearest face a ray meets.
@@ -400,6 +402,11 @@ impl Bvh {
     }
 
     pub fn build(faces: &[Face], maps: Vec<AlphaMap>) -> Self {
+        Self::over(faces, maps.into())
+    }
+
+    /// A tree whose faces are cut by the maps another has.
+    pub fn over(faces: &[Face], maps: Arc<[AlphaMap]>) -> Self {
         let bounds: Vec<Bounds> = faces
             .iter()
             .map(|face| {

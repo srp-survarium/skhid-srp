@@ -357,8 +357,7 @@ mod tests {
     fn a_person_keeps_its_number_while_it_is_in_the_scene() {
         let mut bodies = Bodies::NONE;
         let most = PEOPLE;
-        let number =
-            |bodies: &mut Bodies, instance| bodies.of(instance).map(|n| (n.number, n.taken_over));
+        let number = |bodies: &mut Bodies, instance| bodies.of(instance).map(|n| (n.number, n.taken_over));
         for _ in 0..3 {
             bodies.next_list();
             for person in 1..=most {

@@ -101,20 +101,26 @@ struct Arguments {
     /// since is traced. The next run must have the same box (the same projects, or --box) to take anything over.
     #[arg(long, requires = "texels", requires = "out")]
     past: Option<PathBuf>,
+    /// Only name the rule this build bakes by: the SHA-256 of its sources (`build.rs`).
+    #[arg(long)]
+    rule: bool,
     /// Threads to cast rays on: a third of the machine's unless told otherwise (a bake runs beside other work).
     #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, |all| (usize::from(all) / 3).max(1)))]
     threads: usize,
 }
 
-/// The texels of the project before, for one of the same models with its eyes in the same places.
+/// The texels of the project before, for one of the same models, faces and eyes.
 struct Seen {
     models: Vec<[u8; 32]>,
-    eyes: u64,
     values: Vec<Vec<ao_bake::texels::Values>>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = Arguments::parse();
+    if arguments.rule {
+        println!("{}", reuse::RULE);
+        return Ok(());
+    }
     if !arguments.writes_record.is_empty() {
         for path in &arguments.writes_record {
             let bytes = std::fs::read(path)?;
@@ -344,10 +350,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let maps = std::mem::take(&mut scene.maps);
         let bvh = ao_bake::bvh::Bvh::build(&scene.faces, maps.clone());
         let eyes = ao_bake::eyes::Eyes::of(&scene.faces, &scene.spawns, &volume);
+        let digests = reuse::digests(&scene.faces, &maps);
+        // Before `past` is taken.
+        let through = past.as_ref().and_then(|past| past.through(&digests, &eyes));
+        let as_before = through.is_some();
         // Made at its first use: a project like the one before needs none.
         let views = std::cell::LazyCell::new(|| {
             let started = Instant::now();
-            let views = ao_bake::eyes::Views::new(&scene.faces, &bvh, &eyes, arguments.threads);
+            let views = match through {
+                Some(through) => ao_bake::eyes::Views::known(&scene.faces, &bvh, &eyes, through),
+                None => ao_bake::eyes::Views::new(&scene.faces, &bvh, &eyes, arguments.threads),
+            };
             println!(
                 "  {} cells where an eye can be, {} faces of {} looked through, in {:.1} s",
                 eyes.count(),
@@ -437,39 +450,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .collect();
                 ao_bake::texels::key(&lattice, &settings, &own)
             });
-            // What each model's charts kept from the project before, and the faces that differ from it.
-            let digests = reuse::digests(&scene.faces, &maps);
-            let changes = match &past {
-                Some(past) => past.changes(&scene.faces, &maps, &digests),
-                None => ao_bake::texels::Changes::none(),
-            };
-            let mut before = past.take().map(|past| past.models).unwrap_or_default();
-            let kept: Vec<_> = models
-                .iter()
-                .zip(&keys)
-                .flat_map(|((_, _, run), key)| match before.remove(key) {
-                    Some(tiles) => tiles.into_iter().map(Some).collect(),
-                    None => vec![None; run.len()],
-                })
-                .collect();
-            println!(
-                "  {} faces the project before had not, {} it alone had",
-                changes.added.len(),
-                changes.removed.len()
-            );
-            let same = seen.take().filter(|seen| {
-                changes.is_empty() && (&seen.models, seen.eyes) == (&keys, eyes.digest())
-            });
-            let (values, kept, shares) = match (same, kept.iter().all(Option::is_some)) {
-                (Some(seen), true) => (
-                    seen.values,
-                    kept.into_iter().flatten().collect(),
-                    ao_bake::texels::Shares {
-                        whole: 1,
-                        ..Default::default()
-                    },
-                ),
-                _ => ao_bake::texels::bake(
+            let same = seen
+                .take()
+                .filter(|seen| as_before && seen.models == keys)
+                .map(|seen| seen.values);
+            let (values, shares) = if let Some(values) = same {
+                // What is kept of the project before is this one's too.
+                let whole = ao_bake::texels::Shares {
+                    whole: 1,
+                    ..Default::default()
+                };
+                (values, whole)
+            } else {
+                // What each model's charts kept from the project before, and what differs from it.
+                let changes = match &past {
+                    Some(past) => past.changes(&scene.faces, &maps, &digests, &eyes, &views),
+                    None => ao_bake::texels::Changes::none(),
+                };
+                println!(
+                    "  {} faces the project before had not, {} it alone had; {}",
+                    changes.added.len(),
+                    changes.removed.len(),
+                    match &changes.sights {
+                        Some(sights) => format!(
+                            "{} are looked through in one alone, {} blocks of cells with other eyes",
+                            sights.turned.len(),
+                            sights.cells.len()
+                        ),
+                        None => "its eyes are in another box".to_owned(),
+                    }
+                );
+                let mut before = past.take().map(|past| past.models).unwrap_or_default();
+                let kept: Vec<_> = models
+                    .iter()
+                    .zip(&keys)
+                    .flat_map(|((_, _, run), key)| match before.remove(key) {
+                        Some(tiles) => tiles.into_iter().map(Some).collect(),
+                        None => vec![None; run.len()],
+                    })
+                    .collect();
+                let (values, kept, shares) = ao_bake::texels::bake(
                     &charts,
                     &scene.placed,
                     &lattice,
@@ -479,30 +499,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     kept,
                     &changes,
                     |progress| println!("  texels: {progress}"),
-                ),
+                );
+                let mut kept = kept.into_iter();
+                past = Some(Past {
+                    faces: scene.faces.clone(),
+                    maps: maps.clone(),
+                    digests: digests.clone(),
+                    models: models
+                        .iter()
+                        .zip(&keys)
+                        .map(|((_, _, run), key)| (*key, kept.by_ref().take(run.len()).collect()))
+                        .collect(),
+                    eyes: eyes.clone(),
+                    through: views.through().to_vec(),
+                });
+                (values, shares)
             };
-            let mut kept = kept.into_iter();
-            past = Some(Past {
-                faces: scene.faces.clone(),
-                maps,
-                digests,
-                models: models
-                    .iter()
-                    .zip(&keys)
-                    .map(|((_, _, run), key)| (*key, kept.by_ref().take(run.len()).collect()))
-                    .collect(),
-            });
             let all = (shares.traced + shares.sky + shares.whole).max(1) as f64;
             println!(
-                "  texels baked in {:.1} s; of their fine ones {:.2} % traced, {:.2} % kept with their sky looked over, {:.2} % kept whole",
+                "  texels baked in {:.1} s; of their fine ones {:.2} % traced, {:.2} % kept with their sky looked over, {:.2} % kept whole; {:.2} % looked at for the eyes",
                 started.elapsed().as_secs_f32(),
                 100.0 * shares.traced as f64 / all,
                 100.0 * shares.sky as f64 / all,
-                100.0 * shares.whole as f64 / all
+                100.0 * shares.whole as f64 / all,
+                100.0 * shares.looked as f64 / all
             );
             // Kept from the first project on; not written again where nothing differed.
             if let (Some(path), Some(past)) = (&arguments.past, &past)
-                && shares.traced + shares.sky > 0
+                && shares.traced + shares.sky + shares.looked > 0
             {
                 let started = Instant::now();
                 // Whole or not at all: a run ended while it writes leaves the file as it was.
@@ -570,7 +594,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             store.finish()?;
             seen = Some(Seen {
                 models: keys,
-                eyes: eyes.digest(),
                 values,
             });
             let (fine_places, _) =

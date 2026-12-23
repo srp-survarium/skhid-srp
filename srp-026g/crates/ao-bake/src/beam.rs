@@ -15,14 +15,15 @@
 use std::simd::cmp::{SimdPartialEq, SimdPartialOrd};
 use std::simd::num::SimdFloat;
 use std::simd::{Mask, Select, f32x8};
+use std::sync::Arc;
 
-use crate::bvh::{AlphaMap, Bvh, Skin};
+use crate::bvh::{AlphaMap, Bvh, Crossing, Sides, Skin};
 use crate::math::Vec3;
 
 pub const WIDTH: usize = 8;
 /// The most rays of a beam.
 pub const RAYS: usize = 64;
-const PACKETS: usize = RAYS / WIDTH;
+pub const PACKETS: usize = RAYS / WIDTH;
 /// The parts of the tree a patch starts from, at most.
 const PARTS: usize = 64;
 /// How much farther than a ray's nearest face a box is still opened, metres: over the rounding between a face's
@@ -96,19 +97,22 @@ struct Triangle {
     edge1: [f32; 3],
     edge2: [f32; 3],
     solid: bool,
+    sides: Sides,
+    /// Its index in the list the tree was built from.
+    face: u32,
 }
 
 /// The tree the beams walk: a [`Bvh`]'s leaves under nodes of eight.
-pub struct Wide<'a> {
+pub struct Wide {
     nodes: Vec<Node>,
     leaves: Vec<Leaf>,
     triangles: Vec<Triangle>,
     skins: Vec<Skin>,
-    maps: &'a [AlphaMap],
+    maps: Arc<[AlphaMap]>,
 }
 
-impl<'a> Wide<'a> {
-    pub fn new(bvh: &'a Bvh) -> Self {
+impl Wide {
+    pub fn new(bvh: &Bvh) -> Self {
         let mut wide = Self {
             nodes: Vec::with_capacity(bvh.nodes.len() / 8 + 1),
             leaves: Vec::with_capacity(bvh.nodes.len() / 2 + 1),
@@ -120,10 +124,12 @@ impl<'a> Wide<'a> {
                     edge1: triangle.edge1.array(),
                     edge2: triangle.edge2.array(),
                     solid: triangle.skin == Skin::Solid,
+                    sides: triangle.sides,
+                    face: triangle.face,
                 })
                 .collect(),
             skins: bvh.triangles.iter().map(|triangle| triangle.skin).collect(),
-            maps: &bvh.maps,
+            maps: bvh.maps.clone(),
         };
         if !bvh.nodes.is_empty() {
             wide.gather(bvh, 0);
@@ -178,6 +184,119 @@ impl<'a> Wide<'a> {
     }
 }
 
+impl Wide {
+    /// Where a face hides a ray's origin from an eye `reach` along it, if one does: any that is drawn to an eye beyond
+    /// it, but for the backs nearer than `skip`. There is one when [`Bvh::hidden_from`] is less than `reach`.
+    #[inline(always)]
+    pub fn hidden(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        reach: f32,
+        skip: f32,
+        stack: &mut Stack,
+    ) -> Option<f32> {
+        let inverse = direction.array().map(|d| 1.0 / d);
+        let ray = (origin, direction, inverse);
+        let from = origin.array().map(f32x8::splat);
+        let over = inverse.map(f32x8::splat);
+        stack.clear();
+        if !self.nodes.is_empty() {
+            stack.push((Part::Node(0), 0.0));
+        }
+        while let Some((part, _)) = stack.pop() {
+            match part {
+                Part::Empty => {}
+                Part::Node(index) => {
+                    let node = &self.nodes[index as usize];
+                    let (mut near, mut far) = (f32x8::splat(0.0), f32x8::splat(reach + LEVEL));
+                    for axis in 0..3 {
+                        let t0 = (node.min[axis] - from[axis]) * over[axis];
+                        let t1 = (node.max[axis] - from[axis]) * over[axis];
+                        near = larger(near, smaller(t0, t1));
+                        far = smaller(far, larger(t0, t1));
+                    }
+                    push(near.simd_le(far).to_bitmask(), near, node, stack);
+                }
+                Part::Leaf(index) => {
+                    let hidden = self.hidden_at(index, ray, reach, skip);
+                    if hidden.is_some() {
+                        return hidden;
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// The operations of [`Bvh::hidden_from`] at a leaf.
+    #[inline(always)]
+    fn hidden_at(
+        &self,
+        leaf: u32,
+        (origin, direction, inverse): (Vec3, Vec3, [f32; 3]),
+        reach: f32,
+        skip: f32,
+    ) -> Option<f32> {
+        let leaf = &self.leaves[leaf as usize];
+        let from = origin.array();
+        let (mut near, mut far) = (0.0f32, reach);
+        for axis in 0..3 {
+            let t0 = (leaf.min[axis] - from[axis]) * inverse[axis];
+            let t1 = (leaf.max[axis] - from[axis]) * inverse[axis];
+            near = near.max(t0.min(t1));
+            far = far.min(t0.max(t1));
+        }
+        if near > far {
+            return None;
+        }
+        (leaf.first as usize..(leaf.first + leaf.count) as usize).find_map(|index| {
+            let triangle = &self.triangles[index];
+            let [edge1, edge2] = [triangle.edge1, triangle.edge2].map(Vec3::from_array);
+            let p = direction.cross(edge2);
+            let det = edge1.dot(p);
+            let back = det < 0.0;
+            if det.abs() < 1e-12 || (!back && triangle.sides == Sides::Front) {
+                return None;
+            }
+            let inv = 1.0 / det;
+            let s = origin - Vec3::from_array(triangle.a);
+            let u = s.dot(p) * inv;
+            if !(0.0..=1.0).contains(&u) {
+                return None;
+            }
+            let q = s.cross(edge1);
+            let v = direction.dot(q) * inv;
+            let t = edge2.dot(q) * inv;
+            let hides = v >= 0.0
+                && u + v <= 1.0
+                && t > 0.0
+                && t < reach
+                && (!back || t >= skip)
+                && !self.skins[index].passes(&self.maps, u, v);
+            hides.then_some(t)
+        })
+    }
+}
+
+/// Pushes the parts of `node` in the lanes `met`, the nearest last.
+#[inline(always)]
+fn push(mut met: u64, near: f32x8, node: &Node, stack: &mut Stack) {
+    let first = stack.len();
+    while met != 0 {
+        let lane = met.trailing_zeros() as usize;
+        met &= met - 1;
+        let entry = (node.parts[lane], near[lane]);
+        let mut at = stack.len();
+        stack.push(entry);
+        while at > first && stack[at - 1].1 <= entry.1 {
+            stack[at] = stack[at - 1];
+            at -= 1;
+        }
+        stack[at] = entry;
+    }
+}
+
 /// Eight points, one a lane.
 #[derive(Clone, Copy, Default)]
 pub struct Eight {
@@ -195,6 +314,16 @@ impl Eight {
             out.z[lane] = point.z;
         }
         out
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, lane: usize, value: Vec3) {
+        (self.x[lane], self.y[lane], self.z[lane]) = (value.x, value.y, value.z);
+    }
+
+    #[inline(always)]
+    pub fn get(&self, lane: usize) -> Vec3 {
+        Vec3::new(self.x[lane], self.y[lane], self.z[lane])
     }
 
     #[inline(always)]
@@ -340,7 +469,7 @@ impl Sweep {
 
 /// Points beside each other whose rays go together, and the parts of the tree they can meet.
 pub struct Beam<'a> {
-    wide: &'a Wide<'a>,
+    wide: &'a Wide,
     origins: Vec<Eight>,
     low: [f32; 3],
     high: [f32; 3],
@@ -354,12 +483,13 @@ pub type Stack = Vec<(Part, f32)>;
 impl<'a> Beam<'a> {
     /// Of the points `origins` (at most [`RAYS`]) whose rays look `reach` far. `over`: a direction and the least
     /// value along it that any point of any of their rays has.
-    pub fn new(
-        wide: &'a Wide<'a>,
-        origins: &[Vec3],
-        reach: f32,
-        over: Option<(Vec3, f32)>,
-    ) -> Self {
+    pub fn new(wide: &'a Wide, origins: &[Vec3], reach: f32, over: Option<(Vec3, f32)>) -> Self {
+        let mut beam = Self::around(wide, origins);
+        beam.find(reach + SLACK, over);
+        beam
+    }
+
+    fn around(wide: &'a Wide, origins: &[Vec3]) -> Self {
         assert!(origins.len() <= RAYS);
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for origin in origins {
@@ -368,7 +498,7 @@ impl<'a> Beam<'a> {
                 high[axis] = high[axis].max(value + SLACK);
             }
         }
-        let mut beam = Self {
+        Self {
             wide,
             origins: origins
                 .chunks(WIDTH)
@@ -380,8 +510,13 @@ impl<'a> Beam<'a> {
             low,
             high,
             start: Vec::new(),
-        };
-        beam.find(reach + SLACK, over);
+        }
+    }
+
+    /// Of points whose rays each go their own way and are asked once: it starts at the top.
+    pub fn once(wide: &'a Wide, origins: &[Vec3]) -> Self {
+        let mut beam = Self::around(wide, origins);
+        beam.start.extend(wide.nodes.first().cloned());
         beam
     }
 
@@ -459,20 +594,8 @@ impl<'a> Beam<'a> {
     /// Pushes the parts of `node` the beam may enter before `reach`, the nearest last.
     #[inline(always)]
     fn enter(sweep: &Sweep, node: &Node, reach: f32, stack: &mut Stack) {
-        let (mut met, near) = sweep.meets(node, reach);
-        let first = stack.len();
-        while met != 0 {
-            let lane = met.trailing_zeros() as usize;
-            met &= met - 1;
-            let entry = (node.parts[lane], near[lane]);
-            let mut at = stack.len();
-            stack.push(entry);
-            while at > first && stack[at - 1].1 <= entry.1 {
-                stack[at] = stack[at - 1];
-                at -= 1;
-            }
-            stack[at] = entry;
-        }
+        let (met, near) = sweep.meets(node, reach);
+        push(met, near, node, stack);
     }
 
     /// The nearest face each asked ray meets within its `distance`, the backs of faces nearer than `skip` passed
@@ -499,11 +622,7 @@ impl<'a> Beam<'a> {
             return;
         };
         let mut reach = far + LEVEL;
-        let inverse: [[f32x8; 3]; PACKETS] = core::array::from_fn(|at| {
-            packets.get(at).map_or([f32x8::splat(0.0); 3], |rays| {
-                rays.direction.axes().map(|d| f32x8::splat(1.0) / d)
-            })
-        });
+        let inverse = inverses(packets);
         stack.clear();
         for node in &self.start {
             Self::enter(&sweep, node, reach, stack);
@@ -539,6 +658,74 @@ impl<'a> Beam<'a> {
         }
     }
 
+    /// The asked rays that enter a leaf's box nearer than `far`.
+    #[inline(always)]
+    fn entered(
+        leaf: &Leaf,
+        origin: &Eight,
+        inverse: &[f32x8; 3],
+        asked: Lanes,
+        far: f32x8,
+    ) -> Lanes {
+        let (mut near, mut far) = (f32x8::splat(0.0), far);
+        for (axis, (from, &inverse)) in origin.axes().into_iter().zip(inverse).enumerate() {
+            let t0 = (f32x8::splat(leaf.min[axis]) - from) * inverse;
+            let t1 = (f32x8::splat(leaf.max[axis]) - from) * inverse;
+            near = larger(near, smaller(t0, t1));
+            far = smaller(far, larger(t0, t1));
+        }
+        asked & near.simd_le(far)
+    }
+
+    /// Which of the rays `within` cross a triangle that `counts` by its distance and whether it is met from the back,
+    /// and those two; the operations of `Bvh::walk`, in their order.
+    #[inline(always)]
+    fn crossed(
+        &self,
+        index: usize,
+        origin: &Eight,
+        direction: &Eight,
+        within: Lanes,
+        counts: impl Fn(f32x8, Lanes) -> Lanes,
+    ) -> Option<(Lanes, f32x8, Lanes)> {
+        let (zero, one) = (f32x8::splat(0.0), f32x8::splat(1.0));
+        let triangle = &self.wide.triangles[index];
+        let edge1 = Eight::splat(triangle.edge1);
+        let edge2 = Eight::splat(triangle.edge2);
+        let a = Eight::splat(triangle.a);
+        let p = direction.cross(&edge2);
+        let det = edge1.dot(&p);
+        let inv = one / det;
+        let s = Eight {
+            x: origin.x - a.x,
+            y: origin.y - a.y,
+            z: origin.z - a.z,
+        };
+        let u = s.dot(&p) * inv;
+        let mut met = within & u.simd_ge(zero) & u.simd_le(one);
+        if !met.any() {
+            return None;
+        }
+        let q = s.cross(&edge1);
+        let v = direction.dot(&q) * inv;
+        let t = edge2.dot(&q) * inv;
+        let back = det.simd_lt(zero);
+        met &= det.abs().simd_ge(f32x8::splat(1e-12))
+            & v.simd_ge(zero)
+            & (u + v).simd_le(one)
+            & t.simd_gt(zero)
+            & counts(t, back);
+        if !triangle.solid && met.any() {
+            let skin = &self.wide.skins[index];
+            for lane in 0..WIDTH {
+                if met.test(lane) && skin.passes(&self.wide.maps, u[lane], v[lane]) {
+                    met.set(lane, false);
+                }
+            }
+        }
+        met.any().then_some((met, t, back))
+    }
+
     /// One packet at a leaf; whether a ray met a face nearer than it had.
     #[inline(always)]
     fn leaf<const FIRST: bool>(
@@ -549,64 +736,27 @@ impl<'a> Beam<'a> {
         rays: &mut Rays,
         skip: f32,
     ) -> bool {
-        let mut any = false;
-        let zero = f32x8::splat(0.0);
-        let one = f32x8::splat(1.0);
-        let (mut near, mut far) = (zero, rays.distance + f32x8::splat(LEVEL));
-        for (axis, (from, &inverse)) in origin.axes().into_iter().zip(inverse).enumerate() {
-            let t0 = (f32x8::splat(leaf.min[axis]) - from) * inverse;
-            let t1 = (f32x8::splat(leaf.max[axis]) - from) * inverse;
-            near = larger(near, smaller(t0, t1));
-            far = smaller(far, larger(t0, t1));
-        }
-        let entered = rays.asked & near.simd_le(far);
+        let entered = Self::entered(
+            leaf,
+            origin,
+            inverse,
+            rays.asked,
+            rays.distance + f32x8::splat(LEVEL),
+        );
         if !entered.any() {
             return false;
         }
+        let mut any = false;
         for index in leaf.first as usize..(leaf.first + leaf.count) as usize {
-            // The operations of `Bvh::walk`, in their order.
-            let triangle = &self.wide.triangles[index];
-            let edge1 = Eight::splat(triangle.edge1);
-            let edge2 = Eight::splat(triangle.edge2);
-            let a = Eight::splat(triangle.a);
-            let direction = &rays.direction;
-            let p = direction.cross(&edge2);
-            let det = edge1.dot(&p);
-            let inv = one / det;
-            let s = Eight {
-                x: origin.x - a.x,
-                y: origin.y - a.y,
-                z: origin.z - a.z,
+            let counts = |t: f32x8, back: Lanes| {
+                (t.simd_lt(rays.distance) | (t.simd_eq(rays.distance) & rays.inside & !back))
+                    & !(back & t.simd_lt(f32x8::splat(skip)))
             };
-            let u = s.dot(&p) * inv;
-            let mut met = entered & rays.asked & u.simd_ge(zero) & u.simd_le(one);
-            if !met.any() {
+            let Some((met, t, back)) =
+                self.crossed(index, origin, &rays.direction, entered & rays.asked, counts)
+            else {
                 continue;
-            }
-            let q = s.cross(&edge1);
-            let v = direction.dot(&q) * inv;
-            let t = edge2.dot(&q) * inv;
-            let back = det.simd_lt(zero);
-            met &= det.abs().simd_ge(f32x8::splat(1e-12))
-                & v.simd_ge(zero)
-                & (u + v).simd_le(one)
-                & t.simd_gt(zero)
-                & (t.simd_lt(rays.distance) | (t.simd_eq(rays.distance) & rays.inside & !back))
-                & !(back & t.simd_lt(f32x8::splat(skip)));
-            if !met.any() {
-                continue;
-            }
-            if !triangle.solid {
-                let skin = &self.wide.skins[index];
-                for lane in 0..WIDTH {
-                    if met.test(lane) && skin.passes(self.wide.maps, u[lane], v[lane]) {
-                        met.set(lane, false);
-                    }
-                }
-                if !met.any() {
-                    continue;
-                }
-            }
+            };
             any = true;
             if FIRST {
                 rays.asked &= !met;
@@ -620,6 +770,140 @@ impl<'a> Beam<'a> {
         }
         any
     }
+
+    /// Leaves asked the rays at whose ends an eye sees their origins: no face that is drawn to one beyond it lies nearer
+    /// than their `distance`, but for the backs nearer than `skip`. The same as [`Bvh::hidden_from`] not less than it. A
+    /// ray that is not asked any more has the distance of a face that hides its origin.
+    #[inline(always)]
+    pub fn seen(&self, packets: &mut [Rays], skip: f32, stack: &mut Stack) {
+        let mut reach = f32::NEG_INFINITY;
+        for rays in packets.iter() {
+            for lane in (0..WIDTH).filter(|&lane| rays.asked.test(lane)) {
+                reach = reach.max(rays.distance[lane]);
+            }
+        }
+        if reach < 0.0 {
+            return;
+        }
+        let reach = reach + LEVEL;
+        let sweep = Sweep::new(self.low, self.high, packets);
+        let inverse = inverses(packets);
+        stack.clear();
+        for node in &self.start {
+            Self::enter(&sweep, node, reach, stack);
+        }
+        while let Some((part, _)) = stack.pop() {
+            match part {
+                Part::Empty => {}
+                Part::Node(index) => {
+                    Self::enter(&sweep, &self.wide.nodes[index as usize], reach, stack);
+                }
+                Part::Leaf(index) => {
+                    let leaf = &self.wide.leaves[index as usize];
+                    let mut met = false;
+                    for (at, rays) in packets.iter_mut().enumerate() {
+                        let (origin, far) = (&self.origins[at], rays.distance);
+                        let entered = Self::entered(leaf, origin, &inverse[at], rays.asked, far);
+                        if !entered.any() {
+                            continue;
+                        }
+                        for index in leaf.first as usize..(leaf.first + leaf.count) as usize {
+                            let both =
+                                Lanes::splat(self.wide.triangles[index].sides == Sides::Both);
+                            let drawn = |t: f32x8, back: Lanes| {
+                                t.simd_lt(far)
+                                    & ((back & t.simd_ge(f32x8::splat(skip))) | (!back & both))
+                            };
+                            let within = entered & rays.asked;
+                            if let Some((hidden, t, _)) =
+                                self.crossed(index, origin, &rays.direction, within, drawn)
+                            {
+                                rays.asked &= !hidden;
+                                rays.distance = hidden.select(t, rays.distance);
+                                met = true;
+                            }
+                        }
+                    }
+                    if met && !packets.iter().any(|rays| rays.asked.any()) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every face each asked ray crosses nearer than `reach`, each told to `met` with the ray's number, in no order.
+    #[inline(always)]
+    pub fn crossings(
+        &self,
+        packets: &[Rays],
+        reach: f32,
+        stack: &mut Stack,
+        mut met: impl FnMut(usize, Crossing),
+    ) {
+        if !packets.iter().any(|rays| rays.asked.any()) {
+            return;
+        }
+        let sweep = Sweep::new(self.low, self.high, packets);
+        let inverse = inverses(packets);
+        stack.clear();
+        for node in &self.start {
+            Self::enter(&sweep, node, reach + LEVEL, stack);
+        }
+        while let Some((part, _)) = stack.pop() {
+            match part {
+                Part::Empty => {}
+                Part::Node(index) => {
+                    let node = &self.wide.nodes[index as usize];
+                    Self::enter(&sweep, node, reach + LEVEL, stack);
+                }
+                Part::Leaf(index) => {
+                    let leaf = &self.wide.leaves[index as usize];
+                    for (at, rays) in packets.iter().enumerate() {
+                        let (origin, far) = (&self.origins[at], f32x8::splat(reach));
+                        let entered = Self::entered(leaf, origin, &inverse[at], rays.asked, far);
+                        if !entered.any() {
+                            continue;
+                        }
+                        for index in leaf.first as usize..(leaf.first + leaf.count) as usize {
+                            let Some((lanes, t, _)) =
+                                self.crossed(index, origin, &rays.direction, entered, |t, _| {
+                                    t.simd_lt(far)
+                                })
+                            else {
+                                continue;
+                            };
+                            let triangle = &self.wide.triangles[index];
+                            let [edge1, edge2] =
+                                [triangle.edge1, triangle.edge2].map(Vec3::from_array);
+                            for lane in (0..WIDTH).filter(|&lane| lanes.test(lane)) {
+                                met(
+                                    at * WIDTH + lane,
+                                    Crossing {
+                                        distance: t[lane],
+                                        face: triangle.face,
+                                        sides: triangle.sides,
+                                        at: Vec3::from_array(triangle.a),
+                                        normal: edge1.cross(edge2),
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One over each packet's directions.
+#[inline(always)]
+fn inverses(packets: &[Rays]) -> [[f32x8; 3]; PACKETS] {
+    core::array::from_fn(|at| {
+        packets.get(at).map_or([f32x8::splat(0.0); 3], |rays| {
+            rays.direction.axes().map(|d| f32x8::splat(1.0) / d)
+        })
+    })
 }
 
 impl Rays {
@@ -633,6 +917,15 @@ impl Rays {
         distance: f32x8::splat(0.0),
         inside: Lanes::splat(false),
     };
+
+    /// One ray, in the first lane.
+    pub fn one(direction: Vec3) -> Self {
+        Self {
+            direction: Eight::splat(direction.array()),
+            asked: Lanes::from_array(core::array::from_fn(|lane| lane == 0)),
+            ..Self::NONE
+        }
+    }
 }
 
 /// `work`, compiled for AVX2: the code of what it inlines is made eight lanes wide.

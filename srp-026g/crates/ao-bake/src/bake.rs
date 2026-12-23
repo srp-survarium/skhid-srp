@@ -23,7 +23,7 @@ use ao_grid::Layout;
 
 use crate::beam::{Beam, Eight, Lanes, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::Face;
-use crate::eyes::{Looking, Views};
+use crate::eyes::{Looking, Views, Went};
 use crate::math::Vec3;
 use crate::reuse::parallel;
 
@@ -110,7 +110,7 @@ struct Seen {
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 fn points(
-    wide: &Wide<'_>,
+    wide: &Wide,
     at: &[Vec3; WIDTH],
     directions: impl Iterator<Item = Vec3> + Clone,
     every: &[Vec3],
@@ -203,7 +203,7 @@ fn points(
 /// The means of what the `points`³ points of each of eight cells see; `None` when all of a cell's are inside a solid.
 #[allow(clippy::too_many_arguments)]
 fn eight_cells(
-    wide: &Wide<'_>,
+    wide: &Wide,
     centres: &[Vec3; WIDTH],
     side: f32,
     directions: &[Vec3],
@@ -250,22 +250,28 @@ fn eight_cells(
     })
 }
 
-/// What a cell of one point sees for the eyes that see that point (`eyes`); `None` where that is what [`points`] says of
-/// it, and `Some(None)` inside a solid.
+/// What eight cells of one point each see for the eyes that see that point, beside what [`points`] says of them
+/// (`seen`), which it takes the place of where the two differ.
 fn for_eyes(
     views: &Views<'_>,
-    at: Vec3,
+    at: &[Vec3; WIDTH],
     directions: &[Vec3],
     settings: &Settings,
     sky: bool,
-) -> Option<Option<Seen>> {
-    let [low, high] = [-settings.reach, settings.reach].map(|by| at.array().map(|v| v + by));
-    if !views.touches(low, high) {
-        return None;
-    }
+    seen: &mut [Option<Seen>; WIDTH],
+    stack: &mut Stack,
+) {
     let towards = views.look(
         at,
-        directions,
+        None,
+        directions.len(),
+        #[inline(always)]
+        |direction, _| Rays {
+            direction: Eight::splat(directions[direction].array()),
+            asked: Lanes::splat(true),
+            distance: f32x8::splat(settings.reach),
+            inside: Lanes::splat(false),
+        },
         &Looking {
             full: settings.full,
             reach: settings.reach,
@@ -273,23 +279,28 @@ fn for_eyes(
             skip: 0.0,
             sky: sky.then_some(settings.sky_reach),
         },
-    )?;
-    let (mut met, mut inside, mut up) = (0.0, 0.0, 0.0f32);
-    let mut seen = Seen::default();
-    for (&direction, toward) in directions.iter().zip(&towards) {
-        seen.open += toward.open;
-        seen.mean = seen.mean + direction * toward.open;
-        seen.sky += toward.sky;
-        met += toward.met;
-        inside += toward.inside;
-        up += f32::from(u8::from(direction.y > 0.0));
+        &mut Went::NOWHERE.clone(),
+        stack,
+    );
+    for (out, towards) in seen.iter_mut().zip(towards) {
+        let Some(towards) = towards else { continue };
+        let (mut met, mut inside, mut up) = (0.0, 0.0, 0.0f32);
+        let mut seen = Seen::default();
+        for (&direction, toward) in directions.iter().zip(&towards) {
+            seen.open += toward.open;
+            seen.mean = seen.mean + direction * toward.open;
+            seen.sky += toward.sky;
+            met += toward.met;
+            inside += toward.inside;
+            up += f32::from(u8::from(direction.y > 0.0));
+        }
+        let scale = 1.0 / directions.len() as f32;
+        *out = (inside * 2.0 <= met).then(|| Seen {
+            open: seen.open * scale,
+            mean: seen.mean * scale,
+            sky: seen.sky / up.max(1.0),
+        });
     }
-    let scale = 1.0 / directions.len() as f32;
-    Some((inside * 2.0 <= met).then(|| Seen {
-        open: seen.open * scale,
-        mean: seen.mean * scale,
-        sky: seen.sky / up.max(1.0),
-    }))
 }
 
 fn byte(share: f32) -> u8 {
@@ -518,11 +529,7 @@ pub fn bake(
                 stack,
             );
             if settings.points <= 1 {
-                for (seen, centre) in seen.iter_mut().zip(centres) {
-                    if let Some(again) = for_eyes(views, centre, directions, settings, sky) {
-                        *seen = again;
-                    }
-                }
+                for_eyes(views, &centres, directions, settings, sky, &mut seen, stack);
             }
             seen
         }
