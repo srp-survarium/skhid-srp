@@ -1,6 +1,11 @@
 use super::*;
+use super::standin_ffa::LoneRule;
+use super::super::view::{ArtefactShown, LoneShown};
 use super::team_kit::CarrierDeaths;
 
+use survarium::v026g::lobby::rooms::RoomSize;
+
+mod arming;
 mod game;
 mod open;
 mod poll;
@@ -33,7 +38,7 @@ const TEAM_HIT_NEAR_MS: u32 = 3_000;
 
 /// The real-map bench's events (`SRP_BENCH_EVENTS=<dir>`): the run's notes,
 /// its kills (shooter, killed) and each bot's place and play once a world,
-/// one JSON line each, in `<dir>/<level>-<mode>-<n>v<n>.jsonl`. What the
+/// one JSON line each, in `<dir>/<level>-<mode>-<room>.jsonl` ([`room_label`]). What the
 /// plays' churn, the idle bots with a goal and the trades are counted from
 /// (`player_bots_behaviour.md` §3 "Play choice and trades"). The last field: the batteries already said
 /// ([`Self::world`]'s `battery` lines).
@@ -47,12 +52,12 @@ struct LookTrack {
 }
 
 /// [F5] The bots' decision trace in the events folder (`SRP_BENCH_TRACE` with `SRP_BENCH_EVENTS=<dir>`): one
-/// `bots_<id>.jsonl` a world, the id the level, mode, team size and seed, nothing cut. Tracing decides nothing (its lines and
+/// `bots_<id>.jsonl` a world, the id the level, mode, size and seed, nothing cut. Tracing decides nothing (its lines and
 /// their own memos only); without it, no trace, as before.
-fn bench_trace(level: u8, mode: u8, per_team: usize, seed: u32) -> Trace {
+fn bench_trace(level: u8, mode: u8, size: RoomSize, seed: u32) -> Trace {
     match bench_settings().var_os("SRP_BENCH_EVENTS").filter(|_| bench_settings().flag("SRP_BENCH_TRACE")) {
         Some(dir) => {
-            let id = u32::from(level) << 24 | u32::from(mode) << 16 | (per_team as u32 & 0xFF) << 8 | (seed & 0xFF);
+            let id = u32::from(level) << 24 | u32::from(mode) << 16 | u32::from(size.number()) << 8 | (seed & 0xFF);
             Trace::open(std::path::Path::new(&dir), id, 0, u64::MAX)
         }
         None => Trace::none(0),
@@ -60,14 +65,14 @@ fn bench_trace(level: u8, mode: u8, per_team: usize, seed: u32) -> Trace {
 }
 
 impl BenchEvents {
-    pub(crate) fn open(level: u8, mode: u8, per_team: usize) -> Self {
+    pub(crate) fn open(level: u8, mode: u8, size: RoomSize) -> Self {
         // Another match's last spot-memory changes on this thread are not this one's.
         crate::v026g::bots::concede::take_logged();
         super::tallies::owner::grenades::take_blast_debug();
         Self(
             bench_settings().var_os("SRP_BENCH_EVENTS").map(|dir| {
                 let path = std::path::Path::new(&dir)
-                    .join(format!("level_{level:02}-{mode}-{per_team}v{per_team}.jsonl"));
+                    .join(format!("level_{level:02}-{mode}-{}.jsonl", room_label(size)));
                 std::io::BufWriter::new(std::fs::File::create(path).unwrap())
             }),
             Vec::new(),
@@ -92,7 +97,7 @@ impl BenchEvents {
             if last.is_some() && last != self.3[bot.place] {
                 let feet = game.bodies[bot.place].feet;
                 let at = [feet.x, feet.y, feet.z].map(|c| (f64::from(c) * 10.0).round() / 10.0);
-                self.line(serde_json::json!({"t": last, "fast_fail": {"bot": bot.place, "team": bot.team, "at": at, "walks_shut": own, "dead_walks": dead}}));
+                self.line(serde_json::json!({"t": last, "fast_fail": {"bot": bot.place, "team": bot.side.byte(), "at": at, "walks_shut": own, "dead_walks": dead}}));
             }
             self.3[bot.place] = last;
         }
@@ -128,11 +133,11 @@ impl BenchEvents {
         let from = self.2.min(game.traps.events.len());
         for event in &game.traps.events[from..] {
             match *event {
-                Event::Placed { tick, place, team, .. } => {
-                    self.line(serde_json::json!({"t": tick, "trap_placed": {"placer": place, "team": team, "at": at(place, tick)}}));
+                Event::Placed { tick, place, seat, .. } => {
+                    self.line(serde_json::json!({"t": tick, "trap_placed": {"placer": place, "team": seat.side.byte(), "at": at(place, tick)}}));
                 }
-                Event::Caught { tick, placer, victim, kind, placed, placer_team, victim_team, .. } => {
-                    self.line(serde_json::json!({"t": tick, "trap_caught": {"placer": placer, "victim": victim, "kind": format!("{kind:?}"), "placer_team": placer_team, "victim_team": victim_team, "at": at(placer, placed)}}));
+                Event::Caught { tick, placer, victim, kind, placed, placer_seat, victim_side, .. } => {
+                    self.line(serde_json::json!({"t": tick, "trap_caught": {"placer": placer, "victim": victim, "kind": format!("{kind:?}"), "placer_team": placer_seat.side.byte(), "victim_team": victim_side.byte(), "at": at(placer, placed)}}));
                 }
                 Event::ShotOff { .. } | Event::DefusedBy { .. } => {}
             }
@@ -146,14 +151,14 @@ impl BenchEvents {
     pub(crate) fn concedes(&mut self) {
         for c in crate::v026g::bots::concede::take_logged() {
             let at = [(c.centre.x * 10.0).round() / 10.0, (c.centre.z * 10.0).round() / 10.0];
-            self.line(serde_json::json!({"t": c.at, "concede": {"team": c.team, "shooter": c.shooter, "cause": c.cause, "change": format!("{:?}", c.change), "at": at, "until": c.until}}));
+            self.line(serde_json::json!({"t": c.at, "concede": {"team": c.side.byte(), "shooter": c.shooter, "cause": c.cause, "change": format!("{:?}", c.change), "at": at, "until": c.until}}));
         }
     }
 
     /// The containers once (team, x, z), for the thefts' distances.
     pub(crate) fn containers(&mut self, game: &Game) {
         let at = |v: Vec3| [(v.x * 10.0).round() / 10.0, (v.z * 10.0).round() / 10.0];
-        let list: Vec<serde_json::Value> = game.containers.iter().map(|&(team, pos)| serde_json::json!([team, at(pos)[0], at(pos)[1]])).collect();
+        let list: Vec<serde_json::Value> = game.containers.iter().map(|&(side, pos)| serde_json::json!([side.byte(), at(pos)[0], at(pos)[1]])).collect();
         self.line(serde_json::json!({"containers": list}));
     }
 
@@ -178,7 +183,7 @@ impl BenchEvents {
             let before = self.1[bot.place];
             let body = &game.bodies[bot.place];
             let at = [(body.feet.x * 10.0).round() / 10.0, (body.feet.z * 10.0).round() / 10.0];
-            let line = |kind: String| serde_json::json!({"t": clock, "bot": bot.place, "team": bot.team, "look": kind, "at": at});
+            let line = |kind: String| serde_json::json!({"t": clock, "bot": bot.place, "team": bot.side.byte(), "look": kind, "at": at});
             if looking && !before.looking {
                 self.line(line("start".into()));
             }
@@ -260,6 +265,18 @@ impl BenchEvents {
         for (tick, shooter, killed) in kills {
             self.line(serde_json::json!({"t": tick, "kill": [shooter, killed]}));
         }
+        // Catch the Artifact: where its artefact lies, or who has it, as everyone's map shows it in this world.
+        if let Some(LoneShown::Catch { artefact, .. }) = game.lone.as_ref().and_then(LoneRule::shown) {
+            let artefact = match artefact {
+                ArtefactShown::NotYet => serde_json::Value::Null,
+                ArtefactShown::Lying { at, .. } => {
+                    let at = [at.x, at.y, at.z].map(|c| (f64::from(c) * 100.0).round() / 100.0);
+                    serde_json::json!({"at": at})
+                }
+                ArtefactShown::Carried { by } => serde_json::json!({"by": by}),
+            };
+            self.line(serde_json::json!({"t": clock, "artefact": artefact}));
+        }
         // Each battery the first world it is there (timed batteries: when the rule puts it at its spawner), and where it lies
         // then: [index, x, y, z]; null where it is not lying (taken in the same world). The station study reads them.
         for battery in self.4..game.batteries.len() {
@@ -304,7 +321,7 @@ impl BenchEvents {
                 let goal = matches!(bot.playing.intent.go, Go::To { at, within_m } if body.feet.distance_xz(at) > within_m);
                 serde_json::json!([
                     bot.place,
-                    bot.team,
+                    bot.side.byte(),
                     body.alive,
                     (body.feet.x * 10.0).round() / 10.0,
                     (body.feet.z * 10.0).round() / 10.0,
@@ -533,21 +550,38 @@ pub(crate) fn bench_pings(places: usize, seed: u32) -> Option<Vec<u32>> {
     Some((0..places).map(|_| rng.range(lo, hi.max(lo)) as u32).collect())
 }
 
-/// Whether the bench's worlds need the grids' table of wall clearances: either team's tuning needs it
-/// ([`Tuning::needs_wall_clearance`]; team 1's is its own only in a one-sided run).
 /// The calling thread's CPU time (Linux: `CLOCK_THREAD_CPUTIME_ID`; zero elsewhere): what the thread ran, without the wall
 /// time it also waited for a core on a loaded machine (a nice-19 bench beside other work waits seconds at times).
 fn thread_cpu() -> std::time::Duration {
     crate::v026g::bots::cpu_time::thread()
 }
 
+/// `SRP_BENCH_ARMS`: the two arms of a room of lone players, by the places the first one has; none: the room is one crew, as live.
+pub(crate) fn bench_arms(settings: &BenchSettings) -> Option<super::tuning::FirstHas> {
+    use super::tuning::FirstHas;
+    match settings.var("SRP_BENCH_ARMS").ok().as_deref() {
+        None | Some("") => None,
+        Some("by-place") => Some(FirstHas::Even),
+        Some("by-place-swapped") => Some(FirstHas::Odd),
+        Some(other) => panic!("SRP_BENCH_ARMS={other:?}: by-place or by-place-swapped"),
+    }
+}
+
+/// Whether the run's second crew plays by a tuning of its own (`SRP_BENCH_SIDE1_TUNING`): team 1 of a one-sided run, or the second
+/// arm of a room of lone players.
+pub(crate) fn two_tunings(settings: &BenchSettings) -> bool {
+    settings.flag("SRP_BENCH_ONE_SIDE") || bench_arms(settings).is_some()
+}
+
+/// Whether the bench's worlds need the grids' table of wall clearances: either crew's tuning needs it
+/// ([`Tuning::needs_wall_clearance`]).
 pub(super) fn bench_wall_clearance() -> bool {
-    bench_tuning().needs_wall_clearance() || (bench_settings().flag("SRP_BENCH_ONE_SIDE") && bench_tuning_of(true).needs_wall_clearance())
+    bench_tuning().needs_wall_clearance() || (two_tunings(bench_settings()) && bench_tuning_of(true).needs_wall_clearance())
 }
 
 /// The support of the maps' table of open sides when either side's tuning needs it ([`Tuning::needs_open_sides`]).
 pub(super) fn bench_open_sides() -> Option<f32> {
-    let side1 = bench_settings().flag("SRP_BENCH_ONE_SIDE").then(|| bench_tuning_of(true));
+    let side1 = two_tunings(bench_settings()).then(|| bench_tuning_of(true));
     bench_tuning().needs_open_sides().or_else(|| side1?.needs_open_sides())
 }
 
@@ -556,11 +590,22 @@ pub(crate) fn bench_tuning_of(side1: bool) -> Tuning {
     tuning_from(bench_settings(), side1)
 }
 
-/// The tuning a bench run goes by: the defaults, changed by the run's settings, parsed into the typed
+impl Tuning {
+    /// What every bench run starts from: the defaults, with nobody's skill following the score (`SkillTuning::score`). The rule
+    /// works against whichever side leads, so it would hide what a comparison of two arms is there to show, and pull apart two runs
+    /// whose scores differ. Only a run whose patch gives the two numbers has it on.
+    pub(crate) fn bench() -> Self {
+        let mut tuning = Self::default();
+        (tuning.skill.score.behind_gain, tuning.skill.score.ahead_loss) = (0.0, 0.0);
+        tuning
+    }
+}
+
+/// The tuning a bench run goes by: [`Tuning::bench`], changed by the run's settings, parsed into the typed
 /// [`Tuning`] once at the end (an unknown name or a value of the wrong kind refuses the run).
 ///
-/// - `SRP_BENCH_TUNING` (for team 1 of a one-sided run, `SRP_BENCH_SIDE1_TUNING`) is a JSON merge patch
-///   (RFC 7386) over the defaults' JSON, the form of the `SRP_BOT_TUNING` file: objects merge key by key,
+/// - `SRP_BENCH_TUNING` (for the second crew of a run of two tunings, `SRP_BENCH_SIDE1_TUNING`) is a JSON merge patch
+///   (RFC 7386) over that JSON, the form of the `SRP_BOT_TUNING` file: objects merge key by key,
 ///   anything else (a number, a list) replaces, `null` sets an optional field to none at any depth, under a
 ///   section that is none in the defaults too (`{"threat": {"concede": {"lone_peek": null}}}`), and is refused
 ///   for any other field or an unknown name ([`Tuning::apply_patch`]).
@@ -574,7 +619,7 @@ pub(crate) fn bench_tuning_of(side1: bool) -> Tuning {
 pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     let prefix = if side1 { "SRP_BENCH_SIDE1_" } else { "SRP_BENCH_" };
     let var = |name: &str| settings.var(&format!("{prefix}{name}"));
-    let mut tuning = serde_json::to_value(Tuning::default()).expect("the tuning is JSON");
+    let mut tuning = serde_json::to_value(Tuning::bench()).expect("the tuning is JSON");
     // The lip guard (2 ticks held) and the short look-ahead on lips (0.8 m) on: both are off by default
     // (`Feel::lip_guard_ticks`, `lip_look_ahead_m`).
     if settings.var("SRP_BENCH_LIP_GUARD").is_ok_and(|v| v == "on" || v == "1") {
@@ -786,28 +831,24 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let cpu_viewed = cpu_mark();
     let work_viewed = super::bench_work::totals();
     super::path::slowest::part("commander");
-    let mut commanders: Vec<(u8, f32, [u64; super::bench_work::KINDS])> = Vec::new();
+    let mut commanders: Vec<(Side, f32, [u64; super::bench_work::KINDS])> = Vec::new();
     super::route_twins::phase(clock.playing, now);
-    if bots.tactics.is_some() {
-        for team in 0..2u8 {
-            if bots.commander_due(team, &clock, &view) {
-                commander_teams |= 1 << team;
-                let (a, before) = (Instant::now(), super::bench_work::totals());
-                super::bench_work::set(super::bench_work::Who::Team(team));
-                bots.commander(team, &view, &mut notes);
-                super::bench_work::set(super::bench_work::Who::Shared);
-                if spike.is_some() {
-                    commanders.push((team, a.elapsed().as_secs_f32() * 1e6, work_since(&before)));
-                }
-            }
+    bots.commanders(&clock, &view, |bots, slot| {
+        let side = bots.sides.side(slot).side;
+        commander_teams |= 1 << column(side);
+        let (a, before) = (Instant::now(), super::bench_work::totals());
+        super::bench_work::set(super::bench_work::Who::Side(side));
+        bots.commander(slot, &view, &mut notes);
+        super::bench_work::set(super::bench_work::Who::Shared);
+        if spike.is_some() {
+            commanders.push((side, a.elapsed().as_secs_f32() * 1e6, work_since(&before)));
         }
-    }
+    });
     let commanded = Instant::now();
     let cpu_commanded = cpu_mark();
     let mut think = 0.0;
     let mut rays = RayBudget::new(bots.match_wide_tuning().think.rays_per_poll);
     rays.thinks_left = bots.thinks_due(&view);
-    let claims_on = [true, true];
     // The poll's own loop (`Bots::each_bot`: the route-search queue's order, its poll and the searches under way),
     // each bot's think timed; the ticks are the rest of the loop, the searches under way with them (they are drive
     // work, as the drive's own searches are).
@@ -824,7 +865,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         if clock.playing {
             bots.think(index, &view, &mut rays, &mut notes);
         }
-        bots.sync_route_claim(index, now, claims_on);
+        bots.sync_route_claim(index, now);
         let thought = a.elapsed();
         think += thought.as_secs_f64();
         // The spike lines' own timing only with them on: the bench's poll times stay as without them.
@@ -832,6 +873,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         bots.ticks(index, &clock, &view, &mut made);
         bots.zone_walk_note(index, now, &mut notes);
         bots.nav_notes(index, &mut notes);
+        bots.next_kit(index, &clock, &mut notes);
         let bot_us = a.elapsed().as_secs_f32() * 1e6;
         if top_bot.is_none_or(|(_, us)| bot_us > us) {
             top_bot = Some((index, bot_us));
@@ -841,7 +883,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
             let bot = bots.bots[index].as_ref();
             by_bot.push(BotTime {
                 index,
-                team: bot.map_or(0, |b| b.team),
+                team: bot.map_or(0, |b| b.side.byte()),
                 play: bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)),
                 think_us: thought.as_secs_f32() * 1e6,
                 think_work: std::array::from_fn(|k| (0..3).map(|r| between[r][k] - before[r][k]).sum()),
@@ -890,7 +932,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         let stage = |k: usize| searches_end.stage_cpu_us[k] - searches_start.stage_cpu_us[k];
         let top = top_bot.map(|(index, us)| {
             let bot = bots.bots[index].as_ref();
-            (index, bot.map_or(0, |b| b.team), bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)), us)
+            (index, bot.map_or(0, |b| b.side.byte()), bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)), us)
         });
         WorstPoll::keep(
             &mut times.worst_polls,
@@ -923,7 +965,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
             std::array::from_fn(|k| by_bot.iter().map(|b| b.think_work[k] + b.ticks_work[k]).sum());
         let commanders_text: Vec<String> = commanders
             .iter()
-            .map(|(team, t, work)| format!("team {team} {t:.0} µs [{}]", work_text(*work)))
+            .map(|(side, t, work)| format!("{side} {t:.0} µs [{}]", work_text(*work)))
             .collect();
         eprintln!(
             "A276 spike at {} ms: poll {whole_us:.0} µs = view {:.0} [{}] + commander {:.0} ({}) + think {:.0} + ticks {:.0}; \
@@ -975,8 +1017,8 @@ pub(crate) fn real_bot_cost() {
     for &(level, mode) in &run.maps {
         let map = MapBench::build(&run, level, mode);
         run::audits(&map);
-        for &per_team in &run.sizes {
-            let mut m = MatchBench::open(&run, &map, per_team);
+        for size in run.sizes(mode) {
+            let mut m = MatchBench::open(&run, &map, size);
             // The stand-in players count in the bots' modules too: one scope over the match and its report.
             let counts = m.bots.counts();
             let _counting = counts.enter();
@@ -987,7 +1029,7 @@ pub(crate) fn real_bot_cost() {
 }
 
 /// The match, 5 ms of its clock at a time: the stand-in's ticks due ([`tick::TICK`]), the world due, the bots' poll; until
-/// its time limit, or its goal ([`MatchBench::goal_reached`]: Research's, as live).
+/// its time limit, or its goal ([`MatchBench::goal_reached`]: Research's and the lone players', as live).
 fn play(m: &mut MatchBench) {
     while m.clock < m.limit_ms && !m.goal_reached() {
         m.clock += 5;
@@ -1011,14 +1053,14 @@ pub(crate) fn bench_tier() -> survarium::v026g::loadouts::BotTier {
     }
 }
 
-/// [A278] A one-sided run (`SRP_BENCH_ONE_SIDE`) whose two tunings set a match-wide key apart is refused: the match takes
-/// every match-wide key from team 0's tuning (`TeamTunings::match_wide`, the list in `match_wide.rs`), so one
+/// [A278] A run of two tunings (`SRP_BENCH_ONE_SIDE`, or the two arms of `SRP_BENCH_ARMS`) that set a match-wide key apart is refused: the match takes
+/// every match-wide key from team 0's tuning (`SideStates::match_wide`, the list in `match_wide.rs`), so one
 /// side's value would run for both, and its two runs (team 0 the ON arm, then the OFF arm) would not be alike but for what is
 /// under test. A278 found all_off's `think.search_queue: first_come` serving team 0 (the OFF side) first in every such run
 /// that gave team 0 the OFF arm: the ON team was starved of route searches 3.1 times as often. The message names every key
 /// with both sides' values; a by-side OFF arm sets them to the ON arm's.
 fn one_sided_refusal(settings: &BenchSettings) -> Option<String> {
-    if !settings.flag("SRP_BENCH_ONE_SIDE") {
+    if !two_tunings(settings) {
         return None;
     }
     let differences =
@@ -1027,8 +1069,8 @@ fn one_sided_refusal(settings: &BenchSettings) -> Option<String> {
         let keys: Vec<String> =
             differences.iter().map(|(key, zero, one)| format!("{key} (team 0 {zero}, team 1 {one})")).collect();
         format!(
-            "SRP_BENCH_ONE_SIDE: SRP_BENCH_TUNING and SRP_BENCH_SIDE1_TUNING set {} match-wide key(s) apart, which the match \
-             takes from team 0's tuning alone (TeamTunings::match_wide): {}. Give both sides the same value (a by-side OFF arm \
+            "SRP_BENCH_TUNING and SRP_BENCH_SIDE1_TUNING set {} match-wide key(s) apart, which the match \
+             takes from team 0's tuning alone (SideStates::match_wide): {}. Give both sides the same value (a by-side OFF arm \
              sets them to the ON arm's).",
             keys.len(),
             keys.join("; ")
@@ -1041,13 +1083,13 @@ fn one_sided_refusal(settings: &BenchSettings) -> Option<String> {
 /// Once per run, before the matches (`switches ON <section>:`, `switches OFF <section>:`, `switch values <section>:`, `changed numbers <section>:`, `data files:`,
 /// `env switches:`, `bench models:`): what the bots of this run have on and off, the data they read and the stand-in's
 /// models, so a switch left off, or a model nobody set, shows in the log at once. Team 1's block (`side1 ...`) follows when
-/// `SRP_BENCH_ONE_SIDE` makes its tuning differ. Logging only.
+/// `SRP_BENCH_ONE_SIDE` or `SRP_BENCH_ARMS` gives it a tuning of its own. Logging only.
 fn say_the_switches() {
     let settings = bench_settings();
     for line in bench_tuning().switch_report().lines() {
         eprintln!("{line}");
     }
-    if settings.flag("SRP_BENCH_ONE_SIDE") {
+    if two_tunings(settings) {
         for line in bench_tuning_of(true).switch_report().lines() {
             eprintln!("side1 {line}");
         }
@@ -1064,7 +1106,7 @@ fn say_the_switches() {
         crate::v026g::bots::switch_log::data_files(
             &tuning,
             settings.var_os("SRP_BOT_ROUTES").as_deref(),
-            settings.var_os("SRP_BOT_FOLIAGE").as_deref(),
+            settings.var_os("SRP_BOT_LEAVES").as_deref(),
             settings.var_os("SRP_BOT_GRASS").as_deref(),
             mapdata.as_deref(),
         )
@@ -1116,18 +1158,18 @@ pub(crate) fn bench_equipment() -> survarium::v026g::loadouts::BotEquipment {
     survarium::v026g::loadouts::BotEquipment::of(bench_tier(), bench_rusher_kits())
 }
 
-/// The bench's bots on `teams` as the lobby and the match server have them:
+/// The bench's bots in `seats` as the lobby and the match server have them:
 /// the lobby's roles for the roster (`loadouts::bot_roles`, each team's k-th
-/// bot `BotRole::nth(k)`), each bot's profile as the lobby builds it
+/// bot `BotRole::nth(k)`; lone players', as one team's), each bot's profile as the lobby builds it
 /// (`loadouts::bot_profile`, the role's three kits of `equipment`), and the
 /// role and equipment read back from the profile with
 /// `loadouts::bot_equipment_of`, as `game/driven.rs` does for a match's
-/// `Bots::new` and `with_tiers`. One home each, so the bench and a live
+/// `Bots::new_with` and `with_issued_kits`. One home each, so the bench and a live
 /// match cannot drift: a bot carries what the lobby gives it, not a
 /// lowest-tier kit in every tier.
 pub(crate) struct BenchRoster {
-    pub(crate) roles: Vec<Option<&'static str>>,
-    pub(crate) equipments: Vec<Option<survarium::v026g::loadouts::BotEquipment>>,
+    /// Who each bot is, as its place in a match has it (`registry::Place::bot_identity`).
+    pub(crate) identities: Vec<Option<BotIdentity>>,
     /// What each bot's profile carries of upgrades ([`Upgrades`]).
     pub(crate) upgrades: Vec<Upgrades>,
     /// The frag grenades each of a bot's three kits holds and has in store (the profile's `count` and `stored` of its grenade pockets),
@@ -1193,7 +1235,7 @@ fn frag_pockets(kit: &survarium::v026g::loadouts::Loadout) -> standin_grenade::K
 /// ([`super::live_grenades::Throws::of_profile`]), with the kit-in-use rule of the match-wide tuning (`avoid.kit_in_use`).
 pub(crate) fn bench_throws(
     roster: &BenchRoster,
-    _tunings: &super::tuning::TeamTunings,
+    _tunings: &super::tuning::CrewTunings,
 ) -> Vec<super::live_grenades::Throws> {
     use super::live_grenades::{Player, Throws};
     roster
@@ -1204,51 +1246,44 @@ pub(crate) fn bench_throws(
 }
 
 pub(crate) fn bench_roster(
-    teams: &[u8],
+    seats: &[Seat],
     equipment: survarium::v026g::loadouts::BotEquipment,
-    tunings: &super::tuning::TeamTunings,
+    tunings: &super::tuning::CrewTunings,
 ) -> BenchRoster {
     use survarium::v026g::loadouts::{bot_equipment_of, bot_profile_kit, bot_roles};
-    let profiles: Vec<_> = teams
+    let teams: Vec<u8> = seats.iter().map(|seat| seat.side.byte()).collect();
+    let profiles: Vec<_> = seats
         .iter()
-        .zip(bot_roles(teams))
+        .zip(bot_roles(&teams))
         .enumerate()
-        .map(|(n, (&team, role))| {
-            let _kit = team_kit_scope(team);
-            bot_profile_kit(n + 1, team, role, equipment, tunings.of(team).kit.pockets())
+        .map(|(n, (seat, role))| {
+            let _kit = team_kit_scope(seat.side);
+            bot_profile_kit(n + 1, seat.side.byte(), role, equipment, tunings.of(seat.crew).kit.pockets())
         })
         .collect();
     let bots: Vec<_> = profiles.iter().map(bot_equipment_of).collect();
     BenchRoster {
         grenades: bots
             .iter()
-            .zip(teams)
-            .map(|(bot, &team)| {
-                let _kit = team_kit_scope(team);
+            .zip(seats)
+            .map(|(bot, seat)| {
+                let _kit = team_kit_scope(seat.side);
                 bot.map_or([standin_grenade::KitGrenades::default(); 3], |(equipment, role)| {
-                    let kits = survarium::v026g::loadouts::bot_kits_kit(equipment, role, tunings.of(team).kit.pockets());
+                    let kits = survarium::v026g::loadouts::bot_kits_kit(equipment, role, tunings.of(seat.crew).kit.pockets());
                     std::array::from_fn(|k| frag_pockets(kits[k]))
                 })
             })
             .collect(),
         profiles: profiles.clone(),
         upgrades: profiles.iter().map(Upgrades::of).collect(),
-        roles: bots
-            .iter()
-            .map(|bot| bot.map(|(_, role)| role.name()))
-            .collect(),
-        equipments: bots
-            .iter()
-            .map(|bot| bot.map(|(equipment, _)| equipment))
-            .collect(),
+        identities: bots.iter().map(|bot| bot.map(|(equipment, role)| BotIdentity { equipment, role })).collect(),
     }
 }
 
 /// The bench's bots are the lobby's: for each team size and tier, each team's
 /// k-th bot has the role `BotRole::nth(k)` and the tier, and carries the tier's
 /// kits of its role (not the lowest tier's in every tier, as when the bench
-/// gave no roles), the very `Arms` the match server's bots of that role and
-/// tier carry.
+/// gave no roles).
 #[test]
 pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
     use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
@@ -1256,41 +1291,38 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
         let teams: Vec<u8> = (0..2 * per_team).map(|p| u8::from(p >= per_team)).collect();
         for tier in BotTier::ALL {
             let equipment = BotEquipment::of(tier, RusherKits::default());
-            let roster = bench_roster(&teams, equipment, &super::tuning::TeamTunings::new(Arc::new(Tuning::default())));
-            let mut bots = Bots::new(
+            let roster = bench_roster(&Seat::of_teams(&teams), equipment, &super::tuning::CrewTunings::new(Arc::new(Tuning::default())));
+            let mut bots = Bots::new_with(
                 0xBE7C,
-                survarium::v026g::maps::RuleMode::Batteries,
+                crate::v026g::bots::objective::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
                 6,
-                &teams,
+                &Side::of_bytes(&teams),
                 &vec![true; teams.len()],
-                &roster.roles,
-                Arc::new(Tuning::default()),
+                &roster.identities,
+                super::tuning::CrewTunings::new(Arc::new(Tuning::default())),
                 Trace::none(0),
             )
-            .with_tiers(&roster.equipments);
+            .with_issued_kits(&roster.identities, &roster.profiles, None)
+            .expect("a bot can use every issued kit");
             let mut on_team = [0usize; 2];
             for (place, &team) in teams.iter().enumerate() {
                 let role = BotRole::nth(on_team[usize::from(team)]);
                 on_team[usize::from(team)] += 1;
-                assert_eq!(roster.roles[place], Some(role.name()), "{per_team} {tier} place {place}");
-                assert_eq!(
-                    roster.equipments[place].map(|equipment| equipment.tier),
-                    Some(tier),
-                    "{per_team} {tier} place {place}"
-                );
-                // The bot carries the tier's kits of its role: the very Arms
+                // The bot carries the tier's kits of its role
                 // (the rusher's kit is read back as the lobby gave it; the
                 // flanker's, where another kit makes the same bot, may not
                 // be).
-                let read = roster.equipments[place].expect("a bot of an equipment");
+                let BotIdentity { equipment: read, role: read_role } = roster.identities[place].expect("a bot of the lobby's");
+                assert_eq!(read_role, role, "{per_team} {tier} place {place}");
+                assert_eq!(read.tier, tier, "{per_team} {tier} place {place}");
                 if role == BotRole::Rusher {
                     assert_eq!(read, equipment, "{per_team} {tier} place {place}");
                 }
                 let want = Arms::kits_of(read, role);
                 let bot = bots.bots[place].as_mut().expect("a bot");
                 assert_eq!(bot.gear.kits.len(), want.len(), "{tier} {role}");
-                for ((arms, _), want) in bot.gear.kits.iter().zip(&want) {
-                    assert!(std::ptr::eq(*arms, *want), "{tier} {role}");
+                for (kit, want) in bot.gear.kits.iter().zip(&want) {
+                    assert_eq!(kit.expect("a kit of the role").arms, *want, "{tier} {role}");
                 }
                 // Its first kit's weapon is the lobby profile's weapon in slot 7.
                 let profile = bot_profile(place + 1, team, role, equipment);
@@ -1317,7 +1349,7 @@ mod tuning_tests {
             let prefix = if side1 { "SRP_BENCH_SIDE1_" } else { "SRP_BENCH_" };
             settings.var(&format!("{prefix}{name}"))
         };
-        let mut tuning = Tuning::default();
+        let mut tuning = Tuning::bench();
         // The battery cheat instead of the fair battery knowledge.
         if settings.flag("SRP_BENCH_CHEAT") {
             tuning.cheats.batteries = true;
@@ -1435,18 +1467,20 @@ mod tuning_tests {
         assert!(refusal.contains("2 match-wide key(s)"), "{refusal}");
         let per_team = settings(&[("SRP_BENCH_ONE_SIDE", "1"), ("SRP_BENCH_SIDE1_TUNING", r#"{"perch": {"hold_share": 0.3}}"#)]);
         assert_eq!(one_sided_refusal(&per_team), None);
+        let arms = settings(&[("SRP_BENCH_ARMS", "by-place"), ("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"rays_per_poll": 20}}"#)]);
+        assert!(one_sided_refusal(&arms).is_some_and(|refusal| refusal.contains("think.rays_per_poll")), "two arms of a room too");
         let match_only = settings(&[("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"rays_per_poll": 20}}"#)]);
         assert_eq!(one_sided_refusal(&match_only), None, "not one-sided: SIDE1 is not read");
     }
 
-    /// `SRP_BENCH_SIGHT_HOLD` picks the hold; default matches `Tuning::default()`.
+    /// `SRP_BENCH_SIGHT_HOLD` picks the hold; default matches [`Tuning::bench`].
     #[test]
     fn the_sight_hold_setting_picks_the_hold() {
         let on = tuning_from(&settings(&[]), false);
         let hold = super::super::know::SIGHT_HOLD_MS;
         assert_eq!(on.cheats.sight_hold_ms, hold);
-        assert_eq!(on, Tuning::default());
-        let mut off = Tuning::default();
+        assert_eq!(on, Tuning::bench());
+        let mut off = Tuning::bench();
         off.cheats.sight_hold_ms = 0;
         let patched = settings(&[("SRP_BENCH_TUNING", r#"{"cheats":{"sight_hold_ms":0}}"#)]);
         assert_eq!(tuning_from(&patched, false), off);
@@ -1490,7 +1524,25 @@ mod tuning_tests {
             }
         }
         // And the defaults come back from their JSON as they are.
-        assert_eq!(tuning_from(&settings(&[]), false), Tuning::default());
+        assert_eq!(tuning_from(&settings(&[]), false), Tuning::bench());
+    }
+
+    /// No bench run has the skill follow the score unless its patch says so, for either crew; and that is all that a bench run's
+    /// start changes of the defaults.
+    #[test]
+    fn a_bench_run_has_no_skill_by_the_score_unless_its_patch_does() {
+        let parts = |tuning: Tuning| (tuning.skill.score.behind_gain, tuning.skill.score.ahead_loss);
+        assert_eq!(parts(Tuning::default()), (0.3, 0.2), "the live matches have it");
+        let mut on = Tuning::bench();
+        on.skill.score = Tuning::default().skill.score;
+        assert_eq!(on, Tuning::default());
+        let other = r#"{"skill": {"step": 0.2}}"#;
+        let asked = r#"{"skill": {"score": {"behind_gain": 0.3}}}"#;
+        for (side1, name) in [(false, "SRP_BENCH_TUNING"), (true, "SRP_BENCH_SIDE1_TUNING")] {
+            assert_eq!(parts(tuning_from(&settings(&[]), side1)), (0.0, 0.0), "{name}");
+            assert_eq!(parts(tuning_from(&settings(&[(name, other)]), side1)), (0.0, 0.0), "{name}");
+            assert_eq!(parts(tuning_from(&settings(&[(name, asked)]), side1)), (0.3, 0.0), "{name}");
+        }
     }
 
     /// The patch does what the older switches do, for team 0 and (by its own name) for team 1, and wins
@@ -1508,7 +1560,7 @@ mod tuning_tests {
             false,
         );
         assert_eq!(by_patch, by_switches);
-        assert_ne!(by_patch, Tuning::default());
+        assert_ne!(by_patch, Tuning::bench());
         // The keys of the fields that moved into a section (`tuning/legacy.rs`) still work in a patch, and are the new ones.
         let old = tuning_from(
             &settings(&[("SRP_BENCH_TUNING", r#"{"hazard_margin": 2.5}"#)]),
@@ -1526,7 +1578,7 @@ mod tuning_tests {
         // Team 1 reads its own patch only.
         let side1 = tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), true);
         assert_eq!(side1, by_patch);
-        assert_eq!(tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), false), Tuning::default());
+        assert_eq!(tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), false), Tuning::bench());
         // The patch wins over an older switch naming the same thing.
         let both = tuning_from(
             &settings(&[("SRP_BENCH_COMBAT", "range_floor_rifle_m=70"), ("SRP_BENCH_TUNING", patch)]),

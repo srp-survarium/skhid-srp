@@ -2,6 +2,7 @@
 //! it to the match server, its live view (`GET /api/stats`) and its result.
 
 pub use survarium::v026g::lobby::rooms::Entry;
+use survarium::v026g::maps::Sides;
 
 /// The kind of a match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,21 @@ pub enum BotsFrom {
     Standing,
 }
 
+impl BotsFrom {
+    /// Whether the bots of a match of `sides` made here leave it for players who come while it is played: the lobby
+    /// sends players into such a match, the match server takes its bots out (`matchmaking_policy::BotFill`).
+    pub fn makes_room(self, sides: Sides) -> bool {
+        match (self, sides) {
+            // The match of the one player who chose it.
+            (Self::Play, Sides::Teams | Sides::Own) => false,
+            // Its two teams play the size their room was made with from the start: who comes plays the next match.
+            (Self::Room(Entry::Pin | Entry::Open), Sides::Teams) => false,
+            (Self::Room(Entry::Pin | Entry::Open), Sides::Own) => true,
+            (Self::Standing, Sides::Teams | Sides::Own) => true,
+        }
+    }
+}
+
 /// What a match pays ([`MatchKind::paid_as`]): all a result needs of its kind.
 /// A kind that settles nothing has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,8 +62,11 @@ pub enum PaidAs {
     /// Nothing to anyone in it, and its screen takes no drop card (the
     /// owner's of 2026-10-20; `docs/notes/rooms.md`).
     PrivateRoom,
-    /// Same base payout and item levels. No quest, daily bonus or balance
-    /// rating (a bot in it or none); its screen takes a drop card.
+    /// Same base payout and item levels, quests and daily bonus, all of it
+    /// only for a player who played the match to its own end
+    /// (`rewards::Reward::forfeited`; for quests and the daily bonus a late
+    /// joiner must have been in it for `rewards::COUNTED_STAY_MS` too). No balance rating (a bot in it or
+    /// none); its screen takes a drop card.
     WithBots,
 }
 
@@ -84,7 +103,19 @@ impl MatchKind {
 
 #[cfg(test)]
 mod tests {
-    use super::{BotsFrom, Entry, MatchKind, PaidAs};
+    use super::{BotsFrom, Entry, MatchKind, PaidAs, Sides};
+
+    #[test]
+    fn bots_make_room_in_a_public_round_and_where_every_player_is_alone_in_a_room() {
+        for (from, teams, own) in [
+            (BotsFrom::Play, false, false),
+            (BotsFrom::Room(Entry::Pin), false, true),
+            (BotsFrom::Room(Entry::Open), false, true),
+            (BotsFrom::Standing, true, true),
+        ] {
+            assert_eq!((from.makes_room(Sides::Teams), from.makes_room(Sides::Own)), (teams, own), "{from:?}");
+        }
+    }
 
     #[test]
     fn a_match_with_bots_pays_alike_from_play_or_a_room() {

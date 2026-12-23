@@ -17,7 +17,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         if !Gates::keeps_zone_take_stance(intent) && Gates::runs_out(intent.pace, hurt, zone_legs_free) {
             intent.pace = Pace::Escape(EscapeWhy::Zone);
             intent.crouch = false;
-            bench!(super::super::hazards::damage_zone_fixes::asked_by(bot.team, || super::super::hazards::damage_zone_fixes::count(super::super::hazards::damage_zone_fixes::Ev::RunOut)));
+            bench!(super::super::hazards::damage_zone_fixes::asked_by(bot.side.byte(), || super::super::hazards::damage_zone_fixes::count(super::super::hazards::damage_zone_fixes::Ev::RunOut)));
         }
     }
     // [Pace::Escape] Out of somewhere first: what of the reflex's wish slows the legs is let go, by the reason (`escape_legs`),

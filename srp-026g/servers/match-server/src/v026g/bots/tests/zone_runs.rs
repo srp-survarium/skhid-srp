@@ -3,6 +3,8 @@ use mapdata::{MapData, RayTree, Rotation, Shape, ShapeKind, Spawn, WalkGrid, Zon
 use super::super::anomalies::Control;
 use super::super::hazards::Activity;
 use super::*;
+use crate::v026g::bots::objective::TeamMode;
+use crate::v026g::bots::signals::LifeSkill;
 use crate::v026g::bots::body::tests::{floor, wall_x};
 use crate::v026g::bots::tactics::Access;
 
@@ -123,7 +125,7 @@ fn drive(run: Run) -> Seen {
         0xA70A,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true],
         &[None],
         Arc::new(run.tuning.clone()),
@@ -174,7 +176,7 @@ fn drive(run: Run) -> Seen {
             playing: true,
         };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
-        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
+        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.playing.intent = match run.goal {
@@ -359,7 +361,7 @@ fn a_line_from_a_zone_may_leave_it_not_cross_its_core() {
     let world = field(&[], vec![big]);
     let teams = [0u8];
     let tuning = Tuning::default();
-    let mut bots = Bots::new(0xA70A, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0xA70A, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
@@ -394,7 +396,7 @@ fn a_jump_over_a_shut_floor_does_not_shut_the_route() {
     let big = zone("big", Vec3::new(30.0, 1.0, 20.0), Vec3::new(4.0, 1.0, 4.0));
     let world = field(&[], vec![big]);
     let teams = [0u8];
-    let mut bots = Bots::new(0xA70C, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
+    let mut bots = Bots::new(0xA70C, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
@@ -438,7 +440,7 @@ fn a_route_proven_to_have_no_way_past_zones_always_on_is_the_searchs_answer() {
     for gap in [false, true] {
         let world = field(&[], ring(gap));
         let teams = [0u8];
-        let mut bots = Bots::new(0xA70D, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
+        let mut bots = Bots::new(0xA70D, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
         bots.map_ready(world.clone());
         let tactics = bots.tactics.as_ref().unwrap();
         let grid = &tactics.world.grid;
@@ -477,7 +479,7 @@ fn a_walk_out_follows_no_held_route_across_the_zone() {
     let world = field(&[], vec![big]);
     let teams = [0u8];
     let tuning = Tuning::default();
-    let mut bots = Bots::new(0xA70B, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0xA70B, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
@@ -503,18 +505,18 @@ fn a_new_life_ends_the_zone_walk_without_a_note() {
     let teams = [0u8];
     let mut bots = Bots::new_with(
         0x7EA6,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true],
         &[None],
-        crate::v026g::bots::tuning::TeamTunings::new(Arc::new(Tuning::default())),
+        crate::v026g::bots::tuning::CrewTunings::new(Arc::new(Tuning::default())),
         Trace::none(0),
     );
     let bot = bots.bots[0].as_mut().unwrap();
     bot.routing.zone_walk = Some(crate::v026g::bots::ZoneWalk { since: 5_000, route: crate::v026g::bots::tactics::WalkRoute::Held, hurt_ticks: 0 });
     bot.routing.zone_note = Some("walks out over the floors of a zone".to_owned());
-    bot.new_life(1.0, None, Vec3::new(0.0, 0.0, 0.0));
+    bot.new_life(LifeSkill::even(1.0), None, Vec3::new(0.0, 0.0, 0.0));
     assert_eq!(bot.routing.zone_walk, None);
     assert_eq!(bot.routing.zone_note, None);
 }

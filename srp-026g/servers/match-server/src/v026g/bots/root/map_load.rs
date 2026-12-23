@@ -1,14 +1,14 @@
 //! The map comes to the bots: its tactics made ready, its load run a slice a poll, and the carriers' ways home searched
 //! ahead.
 
-#[cfg(test)]
 use std::sync::Arc;
 
-use mapdata::Vec3;
+use mapdata::{Container, Vec3};
 #[cfg(test)]
 use mapdata::World;
 
-use super::super::tactics::Tactics;
+use super::super::side::{Side, Team};
+use super::super::tactics::{Tactics, TacticsBase};
 #[cfg(test)]
 use super::super::hazards;
 use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, plays, protection, zone_cost};
@@ -20,17 +20,25 @@ impl Bots {
     /// ([`Self::tactics_ready`]). Returns a line for the log.
     #[cfg(test)]
     pub(crate) fn map_ready(&mut self, world: Arc<World>) -> String {
-        let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
-        let line = self.tactics_ready(tactics);
+        let line = self.tactics_ready(self.base_on(world));
         // [sliced load] Made at once, as the map's load was: the bots have their map now.
         let parts = self.finish_load_now();
         format!("{line}{parts}")
     }
 
-    /// [`Self::map_ready`] with the tactics built ([`Tactics::new`] with
-    /// this match's `tuning.hazard.margin_m`): the routes, the anomalies'
-    /// clocks and the containers, a few ms.
-    pub(crate) fn tactics_ready(&mut self, mut tactics: Tactics) -> String {
+    /// The base of `world`'s tactics by this match's marking.
+    #[cfg(test)]
+    pub(crate) fn base_on(&self, world: Arc<World>) -> Arc<TacticsBase> {
+        Arc::new(TacticsBase::build(world, hazards::Marking::of(&self.sides.match_wide().hazard)))
+    }
+
+    /// [`Self::map_ready`] with the base built ([`TacticsBase::build`] with
+    /// this match's `tuning.hazard.margin_m`): the match's tactics on it, by
+    /// its mode's sides; the routes, the anomalies' clocks and the
+    /// containers, a few ms.
+    pub(crate) fn tactics_ready(&mut self, base: Arc<TacticsBase>) -> String {
+        let mut tactics = Tactics::of(base, self.rules.mode().sides());
+        tactics.spawns.keep_clear(self.sides.match_wide().traps.lone_clear_m);
         std::mem::take(&mut self.layers).attach(&mut tactics);
         self.tracker.set_walker_walls(tactics.walker_walls());
         // The anomalies that switch (level_03's electric pairs, level_02's
@@ -42,20 +50,10 @@ impl Bots {
         let _ = tactics.never_open_parts();
         self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
         // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
-        let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.mode));
-        let teams = self.container_teams;
-        let mut containers: Vec<(u8, Vec3)> = Vec::new();
-        for container in &tactics.world.map.containers {
-            let id = container.id.max(0) as usize;
-            if containers.len() <= id {
-                containers.resize(id + 1, (0, Vec3::ZERO));
-            }
-            let team = teams.map_or(container.team.clamp(0, 1) as u8, |teams| teams[id.min(1)]);
-            containers[id] = (team, container.use_point());
-        }
-        self.tracker.set_containers(containers);
-        let sides: std::collections::BTreeSet<i32> =
-            tactics.world.map.spawns.iter().map(|s| s.team).collect();
+        let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.rules.mode()));
+        let has_items = self.rules.mode().objective().has_items();
+        self.tracker.set_containers(containers_by_id(&tactics.world.map.containers, self.container_teams, has_items));
+        let sides = std::collections::BTreeSet::from_iter(tactics.spawns.sides());
         let summary = format!(
             "{} damage zones over {} floors ({}); exits by side {:?}; human routes by side {:?}",
             tactics.hazards.zones.len(),
@@ -98,7 +96,7 @@ impl Bots {
         // stands; the routed crossings' entries), run by the polls before the bots enter. The use stands are made at the
         // game's eyes and the match-wide tuning's use ray, which the tactics carry for every later ask (the tunings are fixed
         // from `Bots::new`), so they are those of the first ask.
-        let ray_m = self.tunings.match_wide().sense.use_ray_m;
+        let ray_m = self.sides.match_wide().sense.use_ray_m;
         tactics.use_ray_m = ray_m;
         let asks = self.crossing_asks(&tactics);
         let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m, self.load_units());
@@ -151,7 +149,7 @@ impl Bots {
     }
 
     /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
-    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::side`, from its first life): the
+    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::map_side`, from its first life): the
     /// fetches ask with it. Whether it is begun.
     fn begin_carrier_ahead(&mut self) -> bool {
         if self.carrier_ahead.is_some() {
@@ -160,13 +158,13 @@ impl Bots {
         if self.tactics.is_none() {
             return false;
         }
-        let mut sides: Vec<(u8, Option<i32>)> = Vec::new();
+        let mut sides: Vec<(Side, Option<i32>)> = Vec::new();
         for bot in self.bots.iter().flatten() {
-            if bot.side.is_none() {
+            if bot.map_side.is_none() {
                 return false;
             }
-            if !sides.contains(&(bot.team, bot.side)) {
-                sides.push((bot.team, bot.side));
+            if !sides.contains(&(bot.side, bot.map_side)) {
+                sides.push((bot.side, bot.map_side));
             }
         }
         let ahead = carrier_ahead::CarrierAhead::begin(self.tracker.containers(), &sides);
@@ -177,7 +175,8 @@ impl Bots {
     /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, the ways
     /// the thinks wait for put first, then [`carrier_ahead::POPS_A_POLL`] floors of its searches.
     fn carrier_ahead_poll(&mut self) {
-        if !self.begin_carrier_ahead() {
+        // Only a mode with items has carriers; where every player is alone no bot ever has a side to begin with.
+        if !self.rules.mode().objective().has_items() || !self.begin_carrier_ahead() {
             return;
         }
         let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {
@@ -200,8 +199,7 @@ impl Bots {
     /// load alone, from the clock's 0, until it ends (the bench, before its match begins). The two lines.
     #[cfg(test)]
     pub(crate) fn map_ready_in_polls(&mut self, world: Arc<World>, poll_ms: u32) -> String {
-        let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
-        let line = self.tactics_ready(tactics);
+        let line = self.tactics_ready(self.base_on(world));
         let (mut notes, mut clock) = (Vec::new(), 0);
         while self.loading.is_some() {
             clock += poll_ms;
@@ -217,11 +215,11 @@ impl Bots {
         self.loading.is_some()
     }
 
-    /// Research's units for the load, with the most priced stands of one either team's Captures ask a crossing to; none in
+    /// Research's units for the load, with the most priced stands of one any crew's Captures ask a crossing to; none in
     /// another mode.
     fn load_units(&self) -> Option<plays::memo::LoadUnits> {
-        let asked = |team| plays::capture::priced_stands_asked(self.tunings.of(team));
-        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands: asked(0).max(asked(1)) })
+        let priced_stands = self.sides.crews().map(|crew| plays::capture::priced_stands_asked(&crew.tuning)).fold(0, usize::max);
+        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands })
     }
 
     /// [crossing prewarm] The (armour, rule) pairs the routed crossings' entries are made at map load for
@@ -233,7 +231,7 @@ impl Bots {
         let mut keys: Vec<(u64, plays::memo::RoutedRule)> = Vec::new();
         for (place, bot) in self.bots.iter().enumerate() {
             let Some(bot) = bot else { continue };
-            let tuning = self.tunings.of(bot.team);
+            let tuning = self.sides.tuning_of(bot.side);
             let rule = plays::memo::RoutedRule::of(&tuning.hazard, radius);
             let kits = self.kit_armours.get(place).map_or(&[][..], Vec::as_slice);
             for armour in std::iter::once(&bot.features.crossing.armour).chain(kits) {
@@ -249,11 +247,73 @@ impl Bots {
     }
 }
 
+/// The map's containers by id, each with its team ([`numbered`]) and where it is used. An id or a team that is not 0 or 1 stops a
+/// match whose mode has items. Another mode has no use for a container, and a project copied from a battery map may keep one, which
+/// the game data's reader does not read there either (`survarium`'s `ProjectObjects`): it is passed over.
+fn containers_by_id(of_map: &[Container], teams: Option<[u8; 2]>, has_items: bool) -> Vec<(Team, Vec3)> {
+    let mut containers = Vec::new();
+    for container in of_map {
+        let Some((id, team)) = numbered(container, teams) else {
+            let Container { id, team, .. } = container;
+            assert!(!has_items, "the map's container {id} of team {team} (by the game data: {teams:?}): each number is 0 or 1");
+            continue;
+        };
+        if containers.len() <= id {
+            containers.resize(id + 1, (Team::First, Vec3::ZERO));
+        }
+        containers[id] = (team, container.use_point());
+    }
+    containers
+}
+
+/// A container's number and its team: by the game data's `teams` where the match has them, else the map file's. None where either
+/// is not 0 or 1.
+fn numbered(container: &Container, teams: Option<[u8; 2]>) -> Option<(usize, Team)> {
+    let id = usize::try_from(container.id).ok().filter(|&id| id < 2)?;
+    let team = teams.map_or(u8::try_from(container.team).ok(), |teams| Some(teams[id]))?;
+    Some((id, Team::of(team)?))
+}
+
 impl Tactics {
     /// How many exits each side the map's spawns name has ([`Tactics::exits`]), in side order: the map load's "exits by
     /// side" (a side with none gives the other team no exit to hold), and `srp-grid-query`'s line of a map's tactics.
     pub fn exits_by_side(&self) -> Vec<(i32, usize)> {
-        let sides: std::collections::BTreeSet<i32> = self.world.map.spawns.iter().map(|s| s.team).collect();
-        sides.into_iter().map(|side| (side, self.exits(side).len())).collect()
+        std::collections::BTreeSet::from_iter(self.spawns.sides()).into_iter().map(|side| (side, self.exits(side).len())).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn container(id: i32, team: i32) -> Container {
+        Container { position: Vec3::new(id as f32, 0.0, 5.0), team, id, use_shapes: Vec::new() }
+    }
+
+    #[test]
+    fn a_container_has_the_game_datas_team_else_the_files_and_no_number_but_0_and_1() {
+        let of = |id, team, teams| numbered(&container(id, team), teams);
+        assert_eq!([of(0, 1, None), of(1, 0, None)], [Some((0, Team::Second)), Some((1, Team::First))]);
+        assert_eq!([of(0, 1, Some([0, 1])), of(1, -1, Some([0, 1]))], [Some((0, Team::First)), Some((1, Team::Second))]);
+        for (id, team, teams) in [(0, 2, None), (0, -1, None), (2, 0, None), (-1, 0, None), (2, 0, Some([0, 1])), (0, 0, Some([2, 1]))] {
+            assert_eq!(of(id, team, teams), None, "container {id} of team {team}, {teams:?}");
+        }
+    }
+
+    /// A battery map's leftover in a map of another mode, of number 3 or of no team, is passed over; the two of a battery map stand by
+    /// their ids in every mode.
+    #[test]
+    fn a_mode_without_items_passes_over_a_container_it_cannot_number() {
+        let left = [container(3, 1), container(1, 0), container(0, 1)];
+        let two = [(Team::Second, left[2].position), (Team::First, left[1].position)];
+        assert_eq!(containers_by_id(&left, None, false), two);
+        assert_eq!(containers_by_id(&left[1..], None, true), two);
+        assert_eq!(containers_by_id(&[container(3, 1), container(0, -1)], None, false), []);
+    }
+
+    #[test]
+    #[should_panic(expected = "the map's container 3 of team 1")]
+    fn a_mode_with_items_refuses_a_container_it_cannot_number() {
+        containers_by_id(&[container(3, 1)], Some([0, 1]), true);
     }
 }

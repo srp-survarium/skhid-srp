@@ -3,6 +3,7 @@
 //! zones a crossing goes through is the bots' `crossing.rs`.
 
 use super::super::{Ctx, Pace, Tactics, Vec3, memo};
+use super::super::super::side::Side;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
@@ -178,8 +179,7 @@ pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneE
     if view.research.is_some() {
         ZoneErrand::Capture
     } else if me.carrying.is_some() {
-        let team = usize::from(me.team & 1);
-        let score_gap = view.points[team] as f32 - view.points[1 - team] as f32;
+        let score_gap = view.standing.points(me.side).map(view::TeamPoints::gap);
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
     } else {
         let outside = view.batteries.iter().filter(|b| !matches!(b, view::BatteryState::Home(_))).count();
@@ -372,7 +372,7 @@ pub(crate) fn routed_crossing_ask(
 ) -> CrossingAsk {
     let grid = &tactics.world.grid;
     let ends = side.and_then(|side| {
-        let spawn = tactics.world.map.spawns.iter().find(|p| p.team == side)?;
+        let spawn = tactics.spawns.of_side(Some(side)).next()?;
         Some((side, grid.locate(spawn.position, 3.0)?, grid.locate(to, 3.0)?))
     });
     let Some((side, from, goal)) = ends else {
@@ -479,14 +479,14 @@ pub(crate) fn needs_crossing_at(tactics: &Tactics, stand: Vec3) -> bool {
     tactics.walkable(goal) && !(past(goal) || grid.entered_from(goal, past) || tactics.band_way_from(goal, past))
 }
 
-/// `ask` with the damage-zone counters of the bench filed under `team` (tests only).
+/// `ask` with the damage-zone counters of the bench filed under `side`'s team (tests only).
 #[cfg(test)]
-fn counted_for<R>(team: u8, ask: impl FnOnce() -> R) -> R {
-    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(team, ask)
+fn counted_for<R>(side: Side, ask: impl FnOnce() -> R) -> R {
+    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(side.byte(), ask)
 }
 
 #[cfg(not(test))]
-fn counted_for<R>(_team: u8, ask: impl FnOnce() -> R) -> R {
+fn counted_for<R>(_side: Side, ask: impl FnOnce() -> R) -> R {
     ask()
 }
 
@@ -534,7 +534,7 @@ impl Ctx<'_> {
                         .world
                         .grid
                         .locate(feet, 0.5)
-                        .is_some_and(|n| self.tactics.allowed(n, self.now, self.bot.side, false))
+                        .is_some_and(|n| self.tactics.allowed(n, self.now, self.bot.map_side, false))
             })
         {
             return Some(alt);
@@ -559,11 +559,11 @@ impl Ctx<'_> {
             return CrossingAsk::Known(None);
         }
         // Kept for the match (`memo::Memo::crossing_ask`): the same answer, once it is worked out.
-        counted_for(self.me.team, || {
+        counted_for(self.me.side, || {
             self.memo.crossing_ask(
                 self.tactics,
                 stand,
-                self.bot.side,
+                self.bot.map_side,
                 stop_short(stand, at),
                 self.zone_armour(),
                 self.rules(),
@@ -643,7 +643,7 @@ impl Ctx<'_> {
         if !self.needs_crossing(me) {
             return None;
         }
-        crossing_to(self.tactics, me, self.bot.side, 0.0, self.zone_armour(), self.rules().hurt)
+        crossing_to(self.tactics, me, self.bot.map_side, 0.0, self.zone_armour(), self.rules().hurt)
     }
 
     /// The armour a crossing's cost is worked out with: the bot's worn armour.
@@ -656,7 +656,7 @@ impl Ctx<'_> {
 /// still leaves [`Ctx::zone_give_up_left`].
 pub(super) fn crossing_leaves_give_up(cx: &Ctx, _at: Vec3, edge: Vec3) -> bool {
     let me = cx.me.feet;
-    let out_cost = crossing_to(cx.tactics, me, cx.bot.side, 0.0, cx.zone_armour(), cx.rules().hurt)
+    let out_cost = crossing_to(cx.tactics, me, cx.bot.map_side, 0.0, cx.zone_armour(), cx.rules().hurt)
         .map_or_else(|| line_hurt(cx.tactics, me, edge, cx.zone_armour(), cx.rules().hurt), |out| out.leg);
     cx.budget().reserve.leaves(out_cost, cx.zone_give_up_left())
 }

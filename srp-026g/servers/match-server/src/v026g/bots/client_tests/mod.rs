@@ -49,7 +49,7 @@
 //!     const EXIT: Spot = Spot::at(47.0, 17.0, 116.0);
 //!     vec![
 //!         Step::new("sample-camper-exit", Group::new(2, BATTERIES), "Stand at the marked spot ...")
-//!             .setup(Who::Nth(Side::Mates, 0), Script::Follow { within_m: 4.0, gait: Gait::Run })
+//!             .setup(Who::Nth(Camp::Mates, 0), Script::Follow { within_m: 4.0, gait: Gait::Run })
 //!             .start(&[Cond::OwnerNear { at: EXIT, r_m: 3.0 }])
 //!             .end(&[End::OwnerDied, End::OwnerLeft { at: EXIT, r_m: 12.0 }])
 //!             .measure(Measure::OwnerKills)
@@ -64,7 +64,7 @@
 //!   one line (at most 160 characters) that the owner reads in the game or on the card. `group`: [`Group::new`]`(level,
 //!   mode)` for any size, `.of_size(n)` for `n` a side (Player vs Bots offers 6, 8 and 10; the owner is team 0, with n-1
 //!   bots, and the other team is n bots). Player vs Bots offers batteries (2) and team deathmatch (4) only.
-//! - `.setup(who, script)`: [`Who`] is `Nth(Side, n)` (the bots of a side numbered by place from 0) or `All(Side)`;
+//! - `.setup(who, script)`: [`Who`] is `Nth(Camp, n)` (the bots of a side numbered by place from 0) or `All(Camp)`;
 //!   [`Script`] is `Idle`, `Stand`, `Face`, `Hold`, `Walk`, `Follow`, `Throw`. **A scripted bot is the script's:** its legs, look
 //!   and keys; nothing else moves it. `.setup(who, script)` gives it the grip the script wants ([`Grip::for_script`]: `Idle`, a
 //!   dummy, and `Throw` fire nothing; the others let the reflex fight). `.setup_with(who, script, Grip { fight, react })` says what
@@ -310,8 +310,8 @@ pub fn bot_roles(level: u8, mode: u8, per_team: u8, bot_teams: &[u8], defaults: 
 fn roles_for(roster: &[Seat], bot_teams: &[u8], mut roles: Vec<BotRole>) -> Vec<BotRole> {
     for seat in roster {
         let team = match seat.side {
-            Side::Mates => 0,
-            Side::Enemies => 1,
+            Camp::Mates => 0,
+            Camp::Enemies => 1,
         };
         match bot_teams.iter().enumerate().filter(|(_, t)| **t == team).nth(usize::from(seat.nth)) {
             Some((place, _)) => roles[place] = seat.role,

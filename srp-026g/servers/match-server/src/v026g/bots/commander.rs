@@ -3,10 +3,12 @@ mod battery_blocks;
 mod candidates;
 mod clock;
 mod comeback;
+mod lone_traps;
 mod partners;
 mod preempt;
 mod research_plan;
 mod running_plays;
+mod score_skill;
 mod sightings;
 mod support;
 mod swing;
@@ -14,52 +16,39 @@ mod team_memory;
 mod team_push;
 mod team_signals;
 mod team_strike;
+mod threat_jobs;
 mod threats;
 mod trap_lanes;
 mod unit_answers;
 
 use super::{
-    Assignment, Bot, BotFacts, Bots, CheatClock, MatchSignals, MatchView, Mode, Mods, Note, Place,
-    PlaceView, Rng, Skill, Tactics, TeamFeatures, TeamKnowledge, Tuning, Vec3,
-    breach, objective, plays, reflex, tactics, team, threat, tuning, view, walks_crossing,
+    Assignment, Bot, BotFacts, Bots, MatchView, Mode, ModeRules, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
+    breach, objective, plays, reflex, tactics, team, threat, view, walks_crossing,
 };
+use super::side::Side;
+use super::side_states::{SideSlot, SideStates};
+use super::signals::TacticsSkill;
 
-/// A team's shared state: knowledge, modifiers, skill, the commander's
-/// clock.
-pub(super) struct TeamState {
-    pub(super) knowledge: TeamKnowledge,
-    pub(super) mods: Mods,
-    pub(super) skill: Skill,
-    pub(super) cheats: CheatClock,
-    pub(super) signals: MatchSignals,
-    pub(super) next_commander: u32,
-    /// Last match clock ms at which this team's commander ran (`None` before its opening pass).
-    pub(super) last_commander: Option<u32>,
-    /// Consecutive polls team 1 deferred to avoid colliding with team 0 on the same tick.
-    pub(super) commander_deferred: u8,
-    /// What each feature keeps of the team ([`features`]).
-    pub(super) features: TeamFeatures,
-    /// [fix-team 2 `commit.hold_started`] Its bots' held plays an interrupter suspended (`team::Commit::Resumes`): one a bot
-    /// at most, kept while the bot's play is the interrupter's (`team::INTERRUPT_REASON`), gone with the bot's life.
-    pub(super) suspended: Vec<team::Suspended>,
-}
+pub(super) use clock::{CommanderClock, Wake};
 
-/// One pass of a team's commander: what it reads and writes of the bots ([`Bots`]), each field borrowed by itself so that
+/// One pass of a side's commander: what it reads and writes of the bots ([`Bots`]), each field borrowed by itself so that
 /// the tactics stay read while the bots change, and what a stage leaves for the ones after it.
 struct CommanderPass<'a> {
-    team: u8,
+    side: Side,
+    /// The side's slot in `sides`.
+    slot: SideSlot,
     /// The match clock of `view`.
     now: u32,
     /// The match as the plays see it (the bench's stand-in counted as a human).
     view: &'a MatchView,
     tactics: &'a Tactics,
-    /// The team's tuning.
+    /// The side's tuning.
     tuning: &'a Tuning,
-    /// Both teams' tunings, for the cadence they may share.
-    tunings: &'a tuning::TeamTunings,
     level: u8,
-    mode: Mode,
+    rules: ModeRules,
     opening_pass: bool,
+    /// The side's first pass of the match.
+    first_pass: bool,
     /// Whether the other team's bodies all count as humans for the team's lanes ([`Bots::bench_enemy_human_lanes`]).
     enemy_human_lanes: bool,
     /// Research's units (`MapMode::research`); none in another mode.
@@ -72,11 +61,14 @@ struct CommanderPass<'a> {
     bench_camper: &'a Option<super::tests::BenchCamper>,
     tracker: &'a view::Tracker,
     memo: &'a plays::memo::Memo,
-    teams: &'a mut [TeamState; 2],
+    sides: &'a mut SideStates,
     bots: &'a mut [Option<Bot>],
     features: &'a mut super::MatchFeatures,
     trace: &'a mut super::Trace,
     notes: &'a mut Vec<Note>,
+    /// The side's held spots now (`threat_spots`, read by `threat_jobs`, taken by `threat_picture`); none with no spot, job or
+    /// Breach.
+    held: Option<threats::HeldNow>,
     /// The quiet holders let go to support a mate, each with the mate (`support`, read by `preempt`).
     idle_hold_pivots: Vec<(Place, Place)>,
     /// Each living bot's candidates and its running play (`candidates`, thinned by `comeback` and `preempt`, read by `assign`).
@@ -89,39 +81,67 @@ struct CommanderPass<'a> {
     commits: Vec<(Place, team::Commit)>,
 }
 
-/// The pass's stages, in the order they run. The order is behaviour: each reads what the ones before it wrote.
-const COMMANDER_STAGES: &[fn(&mut CommanderPass<'_>)] = &[
-    |pass| pass.stage_clock(),
-    |pass| pass.stage_team_memory(),
-    |pass| pass.stage_team_signals(),
-    |pass| pass.stage_partners(),
-    |pass| pass.stage_running_plays(),
-    |pass| pass.stage_support(),
-    |pass| pass.stage_sightings(),
-    |pass| pass.stage_trap_lanes(),
-    |pass| pass.stage_threats(),
-    |pass| pass.stage_team_push(),
-    |pass| pass.stage_team_strike(),
-    |pass| pass.stage_swing(),
-    |pass| pass.stage_research_plan(),
-    |pass| pass.stage_unit_answers(),
-    |pass| pass.stage_candidates(),
-    |pass| pass.stage_comeback(),
-    |pass| pass.stage_preempt(),
-    |pass| pass.stage_assign(),
-    |pass| pass.stage_battery_blocks(),
+/// In whose passes a stage runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Runs {
+    EverySide,
+    /// Two teams only: it hands work or word to mates, or is about a thing only a team has. A side of one never runs it, so what it
+    /// writes of the side's knowledge stays empty there.
+    TeamsOnly,
+    /// Every player alone only: a side of one does for itself what a team's stage gives its mates to do.
+    LoneOnly,
+}
+
+impl Runs {
+    fn in_pass_of(self, side: Side) -> bool {
+        match (self, side) {
+            (Self::EverySide, _) | (Self::TeamsOnly, Side::Team(_)) | (Self::LoneOnly, Side::Lone(_)) => true,
+            (Self::TeamsOnly, Side::Lone(_)) | (Self::LoneOnly, Side::Team(_)) => false,
+        }
+    }
+}
+
+/// A stage of the pass.
+type Stage = fn(&mut CommanderPass<'_>);
+
+/// The pass's stages, in the order they run, each with whose passes it runs in. The order is behaviour: each reads what the ones
+/// before it wrote.
+const COMMANDER_STAGES: &[(Runs, Stage)] = &[
+    (Runs::EverySide, |pass| pass.stage_clock()),
+    (Runs::EverySide, |pass| pass.stage_team_memory()),
+    (Runs::EverySide, |pass| pass.stage_team_signals()),
+    (Runs::TeamsOnly, |pass| pass.stage_score_skill()),
+    (Runs::TeamsOnly, |pass| pass.stage_partners()),
+    (Runs::TeamsOnly, |pass| pass.stage_running_plays()),
+    (Runs::TeamsOnly, |pass| pass.stage_support()),
+    (Runs::EverySide, |pass| pass.stage_sightings()),
+    (Runs::EverySide, |pass| pass.stage_trap_lanes()),
+    (Runs::EverySide, |pass| pass.stage_threat_spots()),
+    (Runs::TeamsOnly, |pass| pass.stage_threat_jobs()),
+    (Runs::LoneOnly, |pass| pass.stage_lone_traps()),
+    (Runs::EverySide, |pass| pass.stage_threat_picture()),
+    (Runs::TeamsOnly, |pass| pass.stage_team_push()),
+    (Runs::TeamsOnly, |pass| pass.stage_team_strike()),
+    (Runs::TeamsOnly, |pass| pass.stage_swing()),
+    (Runs::TeamsOnly, |pass| pass.stage_research_plan()),
+    (Runs::TeamsOnly, |pass| pass.stage_unit_answers()),
+    (Runs::EverySide, |pass| pass.stage_candidates()),
+    (Runs::TeamsOnly, |pass| pass.stage_comeback()),
+    (Runs::TeamsOnly, |pass| pass.stage_preempt()),
+    (Runs::EverySide, |pass| pass.stage_assign()),
+    (Runs::TeamsOnly, |pass| pass.stage_battery_blocks()),
 ];
 
 impl CommanderPass<'_> {
-    /// The enemies team `team` knows by its own senses (sight, hearing, callouts), each where it last had him.
-    fn known_enemies(&self, team: u8) -> Vec<Vec3> {
-        self.known_enemies_by(team).into_iter().map(|(_, at)| at).collect()
+    /// The enemies `side` knows by its own senses (sight, hearing, callouts), each where it last had him.
+    fn known_enemies(&self, side: Side) -> Vec<Vec3> {
+        self.known_enemies_by(side).into_iter().map(|(_, at)| at).collect()
     }
 
     /// [`Self::known_enemies`] with each man's place.
-    fn known_enemies_by(&self, team: u8) -> Vec<(Place, Vec3)> {
+    fn known_enemies_by(&self, side: Side) -> Vec<(Place, Vec3)> {
         let mut known: Vec<(Place, Vec3, u32)> = Vec::new();
-        for bot in self.bots.iter().flatten().filter(|b| b.team == team) {
+        for bot in self.bots.iter().flatten().filter(|b| b.side == side) {
             for t in bot.memory.tracks() {
                 if let Some((at, time)) = t.own {
                     match known.iter_mut().find(|k| k.0 == t.who) {
@@ -137,19 +157,16 @@ impl CommanderPass<'_> {
 }
 
 impl Bots {
-    /// [PL2] The match-end line `the bots' plays: ...`: how each team's commander gave, replaced and kept its bots' plays
-    /// (`team::PlayCounts`).
+    /// [PL2] The match-end line `the bots' plays: ...`: how the commanders gave, replaced and kept their bots' plays, summed by
+    /// crew (`team::PlayCounts`).
     pub(crate) fn play_report(&self) -> String {
-        format!(
-            "team 0: {}; team 1: {}",
-            self.teams[0].features.threat.play_counts,
-            self.teams[1].features.threat.play_counts
-        )
+        let counts = self.sides.iter().map(|state| (state.side, state.features.threat.play_counts));
+        self.sides.crew_lines(&self.sides.by_crew(counts, |sum: &mut team::PlayCounts, one| *sum += one), team::PlayCounts::to_string)
     }
 
-    /// A team's commander tick: signals, modifiers, skill, and a play for
+    /// A side's commander tick: signals, modifiers, skill, and a play for
     /// each living bot ([`COMMANDER_STAGES`]).
-    pub(super) fn commander(&mut self, team: u8, view: &MatchView, notes: &mut Vec<Note>) {
+    pub(super) fn commander(&mut self, slot: SideSlot, view: &MatchView, notes: &mut Vec<Note>) {
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
@@ -171,19 +188,21 @@ impl Bots {
             }
             None => view,
         };
-        let tuning = self.tuning_of(team);
+        let side = self.sides.side(slot).side;
+        let tuning = self.sides.tuning(slot).clone();
         let now = view.clock;
-        let enemy_human_lanes = self.bench_enemy_human_lanes(team);
+        let enemy_human_lanes = self.bench_enemy_human_lanes(side);
         let mut pass = CommanderPass {
-            team,
+            side,
+            slot,
             now,
             view,
             tactics,
             tuning: &tuning,
-            tunings: &self.tunings,
             level: self.level,
-            mode: self.mode,
+            rules: self.rules,
             opening_pass: self.opening_pass,
+            first_pass: self.sides.side(slot).clock.last.is_none(),
             enemy_human_lanes,
             research_units: self.research_units.as_ref(),
             #[cfg(test)]
@@ -194,19 +213,22 @@ impl Bots {
             bench_camper: &self.bench_camper,
             tracker: &self.tracker,
             memo: &self.memo,
-            teams: &mut self.teams,
+            sides: &mut self.sides,
             bots: &mut self.bots,
             features: &mut self.features,
             trace: &mut self.trace,
             notes,
+            held: None,
             idle_hold_pivots: Vec::new(),
             asked: Vec::new(),
             blocks: Vec::new(),
             shaky: Vec::new(),
             commits: Vec::new(),
         };
-        for stage in COMMANDER_STAGES {
-            stage(&mut pass);
+        for (runs, stage) in COMMANDER_STAGES {
+            if runs.in_pass_of(side) {
+                stage(&mut pass);
+            }
         }
     }
 }
@@ -236,9 +258,9 @@ fn bot_facts<'a>(
         .flatten();
     BotFacts {
         personality: bot.personality(tuning),
-        skill: bot.skill,
+        skill: bot.tactics_skill,
         weapon: bot.weapon(weapons, tuning),
-        side: bot.side,
+        map_side: bot.map_side,
         current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
         last_ran: &bot.playing.last_ran,
         partner: bot.playing.partner,
@@ -250,6 +272,7 @@ fn bot_facts<'a>(
         no_way: bot.routing.no_ways.held(),
         set_aside: &bot.features.memory.set_aside,
         failed_stands: &bot.features.memory.failed_stands,
+        prowling: &bot.features.memory.prowling,
         use_pressed: bot.playing.use_pressed,
         dry: bot.reflex.dry(),
         hit: bot.reflex.last_hit(),
@@ -496,13 +519,7 @@ fn strike_gather_spot(
     let from_node = centroid
         .and_then(|c| tactics.world.grid.locate(c, 2.0))
         .or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == side)
-                .find_map(|s| tactics.world.grid.locate(s.position, 2.0))
+            tactics.spawns.of_side(side).find_map(|s| tactics.world.grid.locate(s.position, 2.0))
         });
     for (lo, hi) in [(16.0_f32, 32.0_f32), (20.0, 42.0)] {
         let query = tactics::SpotQuery {
@@ -679,9 +696,9 @@ fn update_suspended(
 
 /// Collects latest fair team-sensed defender positions (`Track::own` within [`PUSH_FRAG_SENSED_MS`])
 /// within [`PUSH_FRAG_TARGET_M`] of `target_at`.
-fn sensed_defenders_near(bots: &[Option<Bot>], team: u8, target_at: Vec3, now: u32) -> Vec<Vec3> {
+fn sensed_defenders_near(bots: &[Option<Bot>], side: Side, target_at: Vec3, now: u32) -> Vec<Vec3> {
     let mut defenders: Vec<(Place, Vec3, u32)> = Vec::new();
-    for bot in bots.iter().flatten().filter(|b| b.team == team) {
+    for bot in bots.iter().flatten().filter(|b| b.side == side) {
         for t in bot.memory.tracks() {
             let Some((at, sensed)) = t.own else {
                 continue;
@@ -707,14 +724,14 @@ fn sensed_defenders_near(bots: &[Option<Bot>], team: u8, target_at: Vec3, now: u
 /// preventing 2-3 teammates from wasting frags on the same corner.
 fn token_frag_active(
     bots: &[Option<Bot>],
-    team: u8,
+    side: Side,
     mut in_token: impl FnMut(Place) -> bool,
     now: u32,
     recent_ms: u32,
 ) -> bool {
     bots.iter()
         .flatten()
-        .any(|b| b.team == team && in_token(b.place) && b.reflex.has_active_frag_execute(now, recent_ms))
+        .any(|b| b.side == side && in_token(b.place) && b.reflex.has_active_frag_execute(now, recent_ms))
 }
 
 /// What the commander judges a squad's frag by: the match as it stands, what the team knows, and the rules.
@@ -729,7 +746,7 @@ struct FragCx<'a> {
 /// The bots one frag is asked of ([`pick_squad_frag_throwers`]).
 #[derive(Clone, Copy)]
 struct FragSquad<'a> {
-    team: u8,
+    side: Side,
     /// Who may throw.
     candidates: &'a [Place],
     /// Of the token too, but asked no throw (a Push's taker): its own active frag holds the token.
@@ -755,12 +772,12 @@ fn pick_eligible_squad_thrower(
     exclude: Option<Place>,
     defenders: &[Vec3],
     target_at: Vec3,
-) -> Option<(Place, f32, Vec3)> {
+) -> Option<(Place, TacticsSkill, Vec3)> {
     let FragCx { view, combat, .. } = cx;
-    let FragSquad { team, candidates, prefer_after, .. } = squad;
+    let FragSquad { side, candidates, prefer_after, .. } = squad;
     bots.iter()
         .flatten()
-        .filter(|b| b.team == team && candidates.contains(&b.place) && Some(b.place) != exclude)
+        .filter(|b| b.side == side && candidates.contains(&b.place) && Some(b.place) != exclude)
         .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
         .filter_map(|b| {
             let p = view.place(b.place).filter(|p| p.alive && p.carrying.is_none())?;
@@ -774,7 +791,7 @@ fn pick_eligible_squad_thrower(
             let defer_pinner = u8::from(prefer_after == Some(b.place));
             Some((
                 (unknown_kit, defer_pinner, single_frag, p.feet.distance_xz(target_at), b.place),
-                b.skill,
+                b.tactics_skill,
                 defender_at,
             ))
         })
@@ -803,17 +820,17 @@ fn pick_squad_frag_throwers(
     allow_second_high_skill: bool,
 ) -> Vec<(Place, Vec3)> {
     let FragCx { knowledge, combat, now, .. } = cx;
-    let FragSquad { team, candidates, extra_token_member, .. } = squad;
+    let FragSquad { side, candidates, extra_token_member, .. } = squad;
     if token_frag_active(
         bots,
-        team,
+        side,
         |p| candidates.contains(&p) || extra_token_member == Some(p),
         now,
         combat.grenade_claim_ms,
     ) {
         return Vec::new();
     }
-    let near_target: Vec<Vec3> = sensed_defenders_near(bots, team, target_at, now)
+    let near_target: Vec<Vec3> = sensed_defenders_near(bots, side, target_at, now)
         .into_iter()
         .filter(|&at| !zone_frag_claimed(knowledge, at, combat, now))
         .collect();
@@ -861,11 +878,11 @@ fn assign_breach_throw_first(
     until: u32,
 ) -> Option<Place> {
     let FragCx { view, knowledge, combat, now } = cx;
-    let team = holders
+    let side = holders
         .iter()
         .flatten()
-        .find_map(|&place| bots.iter().flatten().find(|b| b.place == place).map(|b| b.team))?;
-    if token_frag_active(bots, team, |p| holders.contains(&Some(p)), now, combat.grenade_claim_ms)
+        .find_map(|&place| bots.iter().flatten().find(|b| b.place == place).map(|b| b.side))?;
+    if token_frag_active(bots, side, |p| holders.contains(&Some(p)), now, combat.grenade_claim_ms)
         || zone_frag_claimed(knowledge, spot_at, combat, now)
     {
         return None;
@@ -891,17 +908,17 @@ fn assign_breach_throw_first(
 fn trigger_push_commit_frag(
     bots: &mut [Option<Bot>],
     cx: FragCx<'_>,
-    team: u8,
+    side: Side,
     target: super::push::Target,
     escorts: &[Place],
     taker: Option<Place>,
 ) -> Option<Place> {
     let now = cx.now;
-    let squad = FragSquad { team, candidates: escorts, extra_token_member: taker, prefer_after: None };
+    let squad = FragSquad { side, candidates: escorts, extra_token_member: taker, prefer_after: None };
     let picked = pick_squad_frag_throwers(bots, cx, squad, target.at(), true);
     for &(pick, defender_at) in &picked {
         log::debug!(
-            "team {team} at {now} ms: Push::Commit on {:?}: escort {pick} throws first at defender ({:.1}, {:.1}, {:.1})",
+            "{side} at {now} ms: Push::Commit on {:?}: escort {pick} throws first at defender ({:.1}, {:.1}, {:.1})",
             target,
             defender_at.x,
             defender_at.y,
@@ -918,16 +935,16 @@ fn trigger_push_commit_frag(
 fn trigger_strike_commit_frag(
     bots: &mut [Option<Bot>],
     cx: FragCx<'_>,
-    team: u8,
+    side: Side,
     target: super::tdm_strike::StrikeTarget,
     members: &[Place],
 ) -> Option<Place> {
     let now = cx.now;
-    let squad = FragSquad { team, candidates: members, extra_token_member: None, prefer_after: members.first().copied() };
+    let squad = FragSquad { side, candidates: members, extra_token_member: None, prefer_after: members.first().copied() };
     let picked = pick_squad_frag_throwers(bots, cx, squad, target.at(), false);
     let &(pick, defender_at) = picked.first()?;
     log::debug!(
-        "team {team} at {now} ms: TdmStrike::Commit on {:?}: member {pick} throws first at defender ({:.1}, {:.1}, {:.1})",
+        "{side} at {now} ms: TdmStrike::Commit on {:?}: member {pick} throws first at defender ({:.1}, {:.1}, {:.1})",
         target,
         defender_at.x,
         defender_at.y,
@@ -936,7 +953,7 @@ fn trigger_strike_commit_frag(
     Some(pick)
 }
 
-/// [unstick.dead_links] A commander tick's dead links for `team` (`Bots::commander`): the links its bots failed, for the match
+/// [unstick.dead_links] A commander tick's dead links for `side` (`Bots::commander`): the links its bots failed, for the match
 /// (one failed `after` times, whichever bots, is shut to every search of the team's bots for the rest of the match, and the map's
 /// list goes to the log), the links a world showed them up made again, and the match's shut links shared back to each of them.
 /// [held link] Its own function so a walk test can poll it as the commander does, without the commander's plays.
@@ -944,7 +961,7 @@ fn trigger_strike_commit_frag(
 pub(super) fn dead_links_poll(
     dead: &mut super::dead_links::DeadLinks,
     bots: &mut [Option<Bot>],
-    team: u8,
+    side: Side,
     grid: &mapdata::WalkGrid,
     tuning: &Tuning,
     level: u8,
@@ -972,7 +989,7 @@ pub(super) fn dead_links_poll(
         notes.push(Note::decision(usize::MAX, now, text));
     }
     let mut newly_shut: Vec<super::dead_links::FailedLink> = Vec::new();
-    for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+    for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
         // [unstick.link_made] The links a world showed its bots up: a link known failed is made for the match (a shut
         // one opened), before the failures of this tick are heard.
         for made in bot.stuck.tell_made_links() {
@@ -1064,7 +1081,7 @@ pub(super) fn dead_links_poll(
     };
     const MAX_INVALIDATED_PER_TICK: usize = 2;
     let mut invalidated = 0usize;
-    for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+    for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
         bot.stuck.share_dead(dead_shut.clone());
         bot.stuck.share_dead_walks(dead_walks.clone(), now);
         bot.stuck.share_made_walks(made_walks.clone());
@@ -1105,6 +1122,7 @@ mod tests {
     use crate::v026g::bots::curve::{Explain, Score};
     use crate::v026g::bots::plays::{Candidate, PlayKind, Rank, TargetRef};
     use crate::v026g::bots::push::{Role, Target};
+    use crate::v026g::bots::signals::LifeSkill;
 
     fn cand(kind: PlayKind, target: TargetRef, rank: Rank, score: f32) -> Candidate {
         Candidate {
@@ -1171,7 +1189,7 @@ mod tests {
     fn place_view(place: Place, team: u8, feet: Vec3) -> super::super::view::PlaceView {
         super::super::view::PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -1199,10 +1217,10 @@ mod tests {
     fn match_view(clock: u32, places: Vec<super::super::view::PlaceView>) -> MatchView {
         MatchView {
             world_time: clock,
-            mode: super::super::view::Mode::Batteries,
+            mode: super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
             time_left_s: 300.0,
             total_s: 600.0,
-            points: [0, 1],
+            standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },
             ..MatchView::for_test(clock, places)
         }
     }
@@ -1210,9 +1228,9 @@ mod tests {
     #[test]
     fn any_breach_gather_to_go_assigns_throw_first_to_first_frag_crosser() {
         let tuning = Tuning::default();
-        let mut b0 = Bot::new(1, 0, 0, None, &tuning);
-        let mut b1 = Bot::new(2, 1, 0, None, &tuning);
-        let mut b2 = Bot::new(3, 2, 0, None, &tuning);
+        let mut b0 = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut b1 = Bot::new(2, 1, Side::FIRST, None, &tuning);
+        let mut b2 = Bot::new(3, 2, Side::FIRST, None, &tuning);
         // Crosser 0 has no frags left; crosser 1 carries 1 frag; pinner 2 carries 2 frags.
         b0.reflex.set_frags_left(Some(0));
         b1.reflex.set_frags_left(Some(1));
@@ -1252,9 +1270,9 @@ mod tests {
         let tuning = Tuning::default();
         let target_at = Vec3::new(60.0, 0.0, 30.0);
         let target = Target::Battery { index: 0, at: target_at };
-        let mut taker = Bot::new(1, 0, 0, None, &tuning);
-        let mut escort_a = Bot::new(2, 1, 0, None, &tuning);
-        let mut escort_b = Bot::new(3, 2, 0, None, &tuning);
+        let mut taker = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut escort_a = Bot::new(2, 1, Side::FIRST, None, &tuning);
+        let mut escort_b = Bot::new(3, 2, Side::FIRST, None, &tuning);
         taker.reflex.set_frags_left(Some(1));
         escort_a.reflex.set_frags_left(Some(0)); // out of frags
         escort_b.reflex.set_frags_left(Some(1)); // carries frag
@@ -1284,16 +1302,16 @@ mod tests {
         );
         let knowledge = TeamKnowledge::default();
         // Only ONE escort with a frag within grenade_m triggers throw_first_at (escort 1 is empty -> escort 2 picked).
-        let picked = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0));
+        let picked = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0));
         assert_eq!(picked, Some(2));
         // Token gate: calling again while escort 2 holds active execute does not double-assign another escort.
         bots[1].as_mut().unwrap().reflex.set_frags_left(Some(1));
         assert_eq!(
-            trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, Side::FIRST, target, &[1, 2], Some(0)),
             None
         );
         // Stale track (> 10 s old) does not trigger.
-        let stale = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 20_000 }, 0, target, &[1, 2], Some(0));
+        let stale = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 20_000 }, Side::FIRST, target, &[1, 2], Some(0));
         assert_eq!(stale, None);
     }
 
@@ -1304,9 +1322,9 @@ mod tests {
         let tuning = Tuning::default();
         let target_at = Vec3::new(60.0, 0.0, 30.0);
         let target = StrikeTarget::Cluster { enemy: 5, at: target_at };
-        let mut pinner = Bot::new(1, 0, 0, None, &tuning);
-        let mut flanker_a = Bot::new(2, 1, 0, None, &tuning);
-        let mut flanker_b = Bot::new(3, 2, 0, None, &tuning);
+        let mut pinner = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut flanker_a = Bot::new(2, 1, Side::FIRST, None, &tuning);
+        let mut flanker_b = Bot::new(3, 2, Side::FIRST, None, &tuning);
         pinner.reflex.set_frags_left(Some(2));
         flanker_a.reflex.set_frags_left(Some(1));
         flanker_b.reflex.set_frags_left(Some(1));
@@ -1335,18 +1353,18 @@ mod tests {
         );
         let mut knowledge = TeamKnowledge::default();
         // Prefers flanker over slot 0 (Pinner) when flanker has a frag in range.
-        let picked = trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[0, 1, 2]);
+        let picked = trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[0, 1, 2]);
         assert_eq!(picked, Some(1));
         assert!(bots[1].as_ref().unwrap().reflex.has_active_frag_execute(10_000, 6_000));
         // Second call in same window is blocked by token gate (max 1 active frag execute per Strike token).
         assert_eq!(
-            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, 0, target, &[0, 1, 2]),
+            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, Side::FIRST, target, &[0, 1, 2]),
             None
         );
         // Team grenade claim also blocks a new Strike execute near the same corner.
         knowledge.claim_throw(9, target_at + Vec3::new(2.0, 0.0, 0.0), 17_000);
         assert_eq!(
-            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 17_500 }, 0, target, &[0, 1, 2]),
+            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 17_500 }, Side::FIRST, target, &[0, 1, 2]),
             None
         );
     }
@@ -1416,7 +1434,7 @@ mod tests {
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
         use crate::v026g::bots::threat::Busy;
         let tuning = Tuning::default();
-        let mut bot = Bot::new(1, 6, 1, None, &tuning);
+        let mut bot = Bot::new(1, 6, Side::SECOND, None, &tuning);
         let idle = TdmStrike::Idle;
         let target = StrikeTarget::HeldLine { id: 47, shooter: 0, at: Vec3::new(27.3, 1.5, 117.7) };
         let strike = TdmStrike::Gather { target, members: vec![6, 8], gather_at: Vec3::new(41.4, 1.8, 92.1), since: 448_331 };
@@ -1444,7 +1462,7 @@ mod tests {
     #[test]
     fn the_strike_recruits_no_job_role_holder() {
         let tuning = Tuning::default();
-        let bot = Bot::new(1, 10, 1, None, &tuning);
+        let bot = Bot::new(1, 10, Side::SECOND, None, &tuning);
         let flanker = threat::Holder { place: 10, since: 421_156 };
         let other = threat::Holder { place: 12, since: 421_156 };
         assert!(strike_free(&bot, &[], &[], 425_717));
@@ -1514,12 +1532,12 @@ mod tests {
         let knowledge = TeamKnowledge::default();
 
         let setup = |skill: f32, defenders: &[Vec3]| {
-            let mut taker = Bot::new(1, 0, 0, None, &tuning);
-            let mut escort_a = Bot::new(2, 1, 0, None, &tuning);
-            let mut escort_b = Bot::new(3, 2, 0, None, &tuning);
-            taker.skill = skill;
-            escort_a.skill = skill;
-            escort_b.skill = skill;
+            let mut taker = Bot::new(1, 0, Side::FIRST, None, &tuning);
+            let mut escort_a = Bot::new(2, 1, Side::FIRST, None, &tuning);
+            let mut escort_b = Bot::new(3, 2, Side::FIRST, None, &tuning);
+            for bot in [&mut taker, &mut escort_a, &mut escort_b] {
+                bot.take_skill(LifeSkill::even(skill));
+            }
             taker.reflex.set_frags_left(Some(1));
             escort_a.reflex.set_frags_left(Some(1));
             escort_b.reflex.set_frags_left(Some(1));
@@ -1555,7 +1573,7 @@ mod tests {
         // 1. At skill == 0.60, exact 1-thrower behavior even against 2 spaced defenders.
         let (mut bots_06, view_06) = setup(0.60, &two_spaced);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_06, FragCx { view: &view_06, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_06, FragCx { view: &view_06, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         assert!(bots_06[1].as_ref().unwrap().reflex.throw_order().is_some());
@@ -1564,7 +1582,7 @@ mod tests {
         // 2. At skill == 0.75 vs only 1 defender, capped at 1 thrower.
         let (mut bots_one, view_one) = setup(0.75, &two_spaced[..1]);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_one, FragCx { view: &view_one, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_one, FragCx { view: &view_one, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         assert!(bots_one[1].as_ref().unwrap().reflex.throw_order().is_some());
@@ -1574,7 +1592,7 @@ mod tests {
         let two_close = [target_at + Vec3::new(4.0, 0.0, -1.5), target_at + Vec3::new(4.0, 0.0, 1.5)];
         let (mut bots_close, view_close) = setup(0.75, &two_close);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_close, FragCx { view: &view_close, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_close, FragCx { view: &view_close, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         assert!(bots_close[2].as_ref().unwrap().reflex.throw_order().is_none(), "too-close defenders cap at 1 thrower");
@@ -1582,7 +1600,7 @@ mod tests {
         // 4. At skill == 0.75 vs 2 spaced defenders (>= grenade_claim_m apart), BOTH escorts target distinct defenders!
         let (mut bots_075, view_075) = setup(0.75, &two_spaced);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_075, FragCx { view: &view_075, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_075, FragCx { view: &view_075, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         let ord_1 = bots_075[1].as_ref().unwrap().reflex.throw_order().expect("escort 1 active");

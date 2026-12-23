@@ -4749,12 +4749,14 @@ st_srp_pvb_gear_max	Úroveň vybavení musí být %1$s nebo nižší
 st_srp_pvb_gear_max_yours	Úroveň vybavení musí být %1$s nebo nižší (tvoje: %2$s)
 st_srp_pvb_generic	Zápas s boty teď nelze spustit
 st_srp_pvb_hint	Zápas proti botům, s boty i ve tvém týmu
+st_srp_pvb_hint_ffa	Zápas proti botům, každý proti každému
 st_srp_pvb_in_match	Už jsi v zápase
 st_srp_pvb_in_squad	Nejdřív opusť četu
 st_srp_pvb_maintenance	Brzy začne údržba, nové zápasy s boty se nespustí
 st_srp_pvb_no_answer	Server neodpovídá
 st_srp_pvb_off	Zápasy s boty jsou teď vypnuté
 st_srp_pvb_outdated	Aktualizuj hru
+st_srp_pvb_players	Hráčů: %1$s
 st_srp_pvb_retry	Žádná odpověď, zkus to znovu
 st_srp_pvb_searching	Nejdřív zruš hledání
 st_srp_pvb_team_size	%1$s proti %2$s
@@ -4895,6 +4897,7 @@ st_srp_rooms_join_why_5	Brzy začne údržba serveru. Už se nelze připojit.
 st_srp_rooms_join_why_6	Zápas končí. Zahraješ si ten další.
 st_srp_rooms_join_why_7	Zápas dosáhl limitu hráčů. Připojíš se k dalšímu.
 st_srp_rooms_join_why_8	Zápas teď nemůže přijmout hráče. Připojíš se k dalšímu.
+st_srp_rooms_join_why_9	Zápas je téměř rozhodnutý. Připojíš se k dalšímu.
 st_srp_rooms_late_hint	Noví hráči uvidí místnost a pak vstoupí do zápasu.
 st_srp_rooms_leave	Odejít
 st_srp_rooms_leave_queue	Odejít

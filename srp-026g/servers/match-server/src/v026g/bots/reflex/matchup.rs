@@ -17,10 +17,6 @@ use super::stats::OutrangedStats;
 /// How recently a bot of the team must have seen a target carrying a battery for play 11 to hold ground, ms.
 const BAND_CARRIER_SEEN_MS: u32 = 500;
 
-/// [PR C] A class with no players' range ([`CombatTuning::range_floor_m`]):
-/// past every ceiling, so the ceiling holds.
-pub(crate) const NO_FLOOR_M: f32 = 1_000.0;
-
 /// Play 11: the distance band to an enemy, metres, by the bot's weapon
 /// (`own`) and his (`enemy`): its own weapon's band, then an enemy shotgun
 /// kept at `keep_from_shotgun_m` (by any weapon but a shotgun) and an enemy
@@ -36,7 +32,7 @@ pub(super) fn preferred_band(
         Some(WeaponKind::Shotgun) if own != Some(WeaponKind::Shotgun) => {
             (band.0.max(tuning.keep_from_shotgun_m), band.1)
         }
-        Some(WeaponKind::Sniper) => (band.0, band.1.min(tuning.close_on_sniper_m)),
+        Some(kind) if kind.is_snipers() => (band.0, band.1.min(tuning.close_on_sniper_m)),
         _ => band,
     };
     Some(if adjusted.1 - adjusted.0 >= 5.0 {
@@ -391,6 +387,12 @@ impl Reflex {
         self.hits.last_hit
     }
 
+    /// Whether the bot's last hit came from `who` no longer than `within_ms` ago, as the bot judges it ([`LatestHit`]: the nearest
+    /// enemy it sensed firing then, who may be another than the one who hit).
+    pub(crate) fn hit_by(&self, who: Place, now: u32, within_ms: u32) -> bool {
+        self.hits.latest_hit.is_some_and(|hit| hit.who == who && now.saturating_sub(hit.at) <= within_ms)
+    }
+
     /// [smoke] The sniper that outranges it, retained for [`OUTRANGED_MEMORY_MS`] with sensed posture.
     pub(crate) fn outranged_by(&self) -> Option<OutrangedBy> {
         self.outrange.outranged_by
@@ -516,7 +518,7 @@ impl Reflex {
         } else {
             sit.weapon
         };
-        if own == Some(WeaponKind::Sniper) {
+        if own.is_some_and(WeaponKind::is_snipers) {
             self.outrange.outranged_by = None;
         } else if let Some(prev) = self.outrange.outranged_by {
             let expired = sit.view.clock.saturating_sub(prev.seen_at) > OUTRANGED_MEMORY_MS;
@@ -546,9 +548,9 @@ impl Reflex {
             return;
         }
         let d = track.at().distance_xz(me.feet);
-        let short = own.filter(|&own| own != WeaponKind::Sniper);
+        let short = own.filter(|own| !own.is_snipers());
         // Outranged by a sniper: no step in at him.
-        let by_kind = short.is_some_and(|own| enemy == Some(WeaponKind::Sniper) && d > c.band(own).1 + c.band_slack_m);
+        let by_kind = short.is_some_and(|own| enemy.is_some_and(WeaponKind::is_snipers) && d > c.band(own).1 + c.band_slack_m);
         // [FT1] Outranged by what he did: beyond the trigger's range with the weapon in hand, he hit it lately or kills from
         // the spot he stands on from beyond that range. A bot with a sniper's weapon is never outranged (as by the kind).
         let fact = short

@@ -100,6 +100,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: true,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -176,7 +177,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     }
     let elapsed = cx.view.total_s - cx.view.time_left_s;
-    let Some(theirs) = cx.view.containers.iter().find(|c| c.team != cx.me.team) else {
+    let Some(theirs) = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side)) else {
         return;
     };
     if theirs.batteries == 0 {
@@ -191,7 +192,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     out.extend(raid_candidate(cx, target, u32::from(theirs.id)));
     // Behind late: a second bot raids too (holding gains nothing then). [A296 item 5] Behind with the
     // regroup: the second slot too, a mate for the stop.
-    let call = cx.tuning.mods.raid_regroup.is_some() && cx.sig.score_gap <= -1.0;
+    let call = cx.tuning.mods.raid_regroup.is_some() && cx.sig.score_gap.is_some_and(|gap| gap <= -1.0);
     // [fix-team push, second taker] The push's two takers on their container: one a slot.
     let push_pair = cx.push_takers(target) >= 2;
     if (call || push_pair || cx.sig.behind_late() >= cx.num(n::PAIR_BEHIND)) && theirs.batteries >= 1 {
@@ -400,12 +401,12 @@ fn teammate_raider_entries(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots:
             entries.push(claim.at);
         }
     }
-    if let Some(side) = cx.bot.side {
+    if let Some(side) = cx.bot.map_side {
         for (route_idx, route) in cx.tactics.routes_of(side).enumerate() {
             let claimed = cx
                 .team
                 .route_claims_of_others(cx.me.place, side, route_idx, cx.now, 15_000)
-                .any(|c| Some(c.who) != cx.bot.partner && cx.view.team(cx.me.team).any(|p| p.place == c.who && p.alive));
+                .any(|c| Some(c.who) != cx.bot.partner && cx.view.team(cx.me.side).any(|p| p.place == c.who && p.alive));
             if !claimed {
                 continue;
             }
@@ -474,7 +475,7 @@ fn choose_approach(
     };
     let mut route_candidates: Vec<(f32, f32, usize, bool, Vec<Vec3>)> = cx
         .bot
-        .side
+        .map_side
         .into_iter()
         .flat_map(|side| cx.tactics.routes_of(side).enumerate().map(move |(idx, r)| (side, idx, r)))
         .filter_map(|(side, route_idx, route)| {
@@ -532,7 +533,7 @@ fn choose_approach(
             let raw_cost = price(cx, container, rule, &points);
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.team)
+                .team(cx.me.side)
                 .filter(|p| {
                     p.alive
                         && p.place != cx.me.place
@@ -548,7 +549,7 @@ fn choose_approach(
                 .filter(|c| {
                     Some(c.who) != cx.bot.partner
                         && !standing.contains(&c.who)
-                        && cx.view.team(cx.me.team).any(|p| p.place == c.who && p.alive)
+                        && cx.view.team(cx.me.side).any(|p| p.place == c.who && p.alive)
                 })
                 .count();
             let mates = standing.len() + fresh;
@@ -720,7 +721,7 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
             && super::super::pincer::apart_deg(my_bearing, super::super::pincer::bearing_in(pt, at)) >= 45.0
     };
     cx.team.running.raiders.iter().any(|&(who, pt)| who != cx.me.place && check_pt(pt))
-        || cx.view.team(cx.me.team).any(|p| {
+        || cx.view.team(cx.me.side).any(|p| {
             p.place != cx.me.place
                 && p.alive
                 && p.feet.distance_xz(cx.me.feet) <= call_m
@@ -787,7 +788,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                 .world
                 .grid
                 .locate(p, 3.0)
-                .is_some_and(|node| !cx.tactics.allowed(node, cx.now, cx.bot.side, true))
+                .is_some_and(|node| !cx.tactics.allowed(node, cx.now, cx.bot.map_side, true))
             {
                 log::debug!(
                     "raid: bot {} skipping hazard waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
@@ -823,7 +824,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         } else {
             let mate_by = |m: f32| {
                 cx.view
-                    .team(cx.me.team)
+                    .team(cx.me.side)
                     .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
             };
             *state = match cx.tuning.mods.raid_regroup {
@@ -862,7 +863,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         let d = cx.me.feet.distance_xz(at);
         let mate_by = |m: f32| {
             cx.view
-                .team(cx.me.team)
+                .team(cx.me.side)
                 .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
         };
         match *state {
@@ -1027,12 +1028,12 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// Bot 0 at (40, 0, 30); the enemy's container (68, 0, 30) holds 3;
     /// enemies 1 and 3, `dead` of them dead.
     fn raid(dead: usize) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(40.0, 0.0, 30.0));
         s.enemy(1, 1, Vec3::new(80.0, 0.0, 70.0), None);
         s.enemy(3, 1, Vec3::new(85.0, 0.0, 75.0), None);
@@ -1271,7 +1272,7 @@ mod tests {
         assert!(raids(&s).is_empty());
         // Never in Team Deathmatch.
         let mut s = raid(1);
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         assert!(raids(&s).is_empty());
     }
 

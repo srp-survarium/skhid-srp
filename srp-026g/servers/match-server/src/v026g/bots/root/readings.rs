@@ -1,8 +1,12 @@
 //! A trusted world's word on one place: its hurts, hands, legs and protection, its kit, gun and pockets, its pools and drugs,
 //! and the hits its statistics show. The word on where the body is goes through [`Bots::fixed`] (`fixed/`).
 
+use survarium::v026g::arms_race::Gun as RungGun;
+
 use super::super::motor::Hurt;
 use super::super::pools::{LimbMax, Pools};
+use super::super::side::{Side, Team};
+use super::super::side_states::SideSlot;
 use super::super::view::Place;
 use super::super::{Bots, FallSave, Note, accuracy, body, guns, hands, hit_share, legs, pockets, protection, reflex, sprint_gates, stamina, stock};
 
@@ -41,17 +45,17 @@ impl Bots {
     /// `cheats.enemy_protection_exact`): after a world.
     /// Returns each base entry that added an enemy to a bot's list or moved his end later (bot, enemy, his base's team,
     /// until), for the log; counted for the match's end ([`Self::base_report`]).
-    pub(crate) fn share_protection(&mut self) -> Vec<(Place, Place, u8, u32)> {
+    pub(crate) fn share_protection(&mut self) -> Vec<(Place, Place, Team, u32)> {
         let mut changes = Vec::new();
         for bot in self.bots.iter_mut().flatten() {
-            let mut list = self.tracker.protected_enemies(bot.team, false);
+            let mut list = self.tracker.protected_enemies(bot.side, false);
             // [item 4] An enemy its own senses (or its team's word) last put inside his team's base is protected for the
             // base's duration after that: the fair rule.
             for track in bot.memory.tracks() {
                 let Some((at, time)) = track.own else {
                     continue;
                 };
-                let Some(team) = self.tracker.living_team(track.who).filter(|&team| team != bot.team) else {
+                let Some(team) = self.tracker.living_side(track.who).filter(|&side| side != bot.side).and_then(Side::team) else {
                     continue;
                 };
                 let Some(until) = protection::base_until(&self.bases, team, at, time) else {
@@ -119,9 +123,25 @@ impl Bots {
         // world course/stock updates apply to the active kit.
         bot.features.stock.pantry.new_life(bot.gear.kit);
         // The bar's rates of the kit this life is in, as at a spawn in it.
-        bot.effort.stamina.set_rates(bot.gear.kit_rates.get(bot.gear.kit).copied().unwrap_or(stamina::Rates::LIGHT));
+        bot.effort.stamina.set_rates(bot.gear.rates());
         log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.gear.kit + 1, was + 1);
         bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.gear.kit + 1, was + 1));
+        notes
+    }
+
+    /// [Arms Race] A trusted world shows a living place with the gun of rung `gun` of the ladder in weapon 1's slot, and
+    /// `carried` rounds of it where it says: a bot with another rung's gun has that one from here on ([`Bot::hold_rung`]). The
+    /// client changes the gun by itself, at the kill that ends a rung. A note when it moves.
+    pub(crate) fn hold_rung(&mut self, place: Place, gun: RungGun, carried: Option<u32>, time: u32) -> Vec<Note> {
+        let mut notes = Vec::new();
+        if let Some(Some(bot)) = self.bots.get_mut(place)
+            && bot.hold_rung(gun, carried)
+        {
+            // Another gun, another weight.
+            bot.effort.stamina.set_rates(bot.gear.rates());
+            let held = bot.reflex.held_gun().item;
+            bot.note(&mut notes, time, format!("has gun {} of the ladder: {held}", gun.get() + 1));
+        }
         notes
     }
 
@@ -311,10 +331,10 @@ impl Bots {
     /// A trusted world's bullets fired and hits by place (statistics events 22 and 23, over the kits), for the match's hit share
     /// by shooter ([`hit_share`]): a bot at its life's skill, any other place a human's.
     pub(crate) fn shot_counts(&mut self, counts: &[(u32, u32)]) {
-        let bots = &self.bots;
+        let (bots, sides) = (&self.bots, &self.sides);
         self.hit_share.world(counts, |place| {
             Some(match bots.get(place).and_then(Option::as_ref) {
-                Some(bot) => hit_share::Shooter::Bot { team: bot.team, skill: bot.skill },
+                Some(bot) => hit_share::Shooter::Bot { crew: sides.of(bot.side).crew, skill: bot.skill },
                 None => hit_share::Shooter::Human,
             })
         });
@@ -339,7 +359,7 @@ impl Bots {
                         }
                     }
                     accuracy::Occupant::Bot(accuracy::BotNow {
-                        team: bot.team,
+                        side: bot.side,
                         skill: bot.skill,
                         held: bot.reflex.held_gun().class,
                         aimed,
@@ -369,23 +389,26 @@ impl Bots {
             .body(victim)
             .and_then(|body| body.fix())
             .map_or(0, |fix| fix.inserted);
-        // Per enemy team: the bot that fired at him last, within its tuning's window, and the weapon's nominal damage.
-        let mut best: [Option<(u32, Place, f32)>; 2] = [None, None];
+        // Per side of bots: the bot that fired at him last, within its tuning's window, and the weapon's nominal damage.
+        let mut best: Vec<(SideSlot, u32, Place, f32)> = Vec::new();
         for bot in self.bots.iter().flatten() {
-            let team = usize::from(bot.team & 1);
-            let window = self.tunings.of(bot.team & 1).aim.combat.worth.credit_ms;
+            let slot = self.sides.slot_of(bot.side);
+            let window = self.sides.tuning(slot).aim.combat.worth.credit_ms;
             // [Gap 9] Its own hit marker went in the interval.
             let marked = self.hit_marked.get(bot.place).copied().unwrap_or(false);
             if marked
                 && let Some((at, share)) = bot.reflex.shot_landed(victim, hit_ms, window)
-                && best[team].is_none_or(|(last, ..)| at > last)
             {
-                best[team] = Some((at, bot.place, share));
+                match best.iter_mut().find(|(side, ..)| *side == slot) {
+                    Some(shot) if at > shot.1 => *shot = (slot, at, bot.place, share),
+                    Some(_) => {}
+                    None => best.push((slot, at, bot.place, share)),
+                }
             }
         }
-        for (team, shot) in self.teams.iter_mut().zip(best) {
-            if let Some((_, by, share)) = shot {
-                team.knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
+        for slot in self.sides.slots() {
+            if let Some(&(_, _, by, share)) = best.iter().find(|(side, ..)| *side == slot) {
+                self.sides.side_mut(slot).knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
             }
         }
     }

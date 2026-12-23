@@ -39,7 +39,7 @@ fn contract_refusal(cx: &Ctx, at: Vec3) -> Option<&'static str> {
     let spawner = spawners
         .iter()
         .position(|s| s.item.distance_xz(at) <= CONTRACT_SPAWNER_M && (s.item.y - at.y).abs() <= CONTRACT_SPAWNER_M)?;
-    let row = cx.tactics.contract().rows.iter().find(|r| r.spawner == Some(spawner) && r.team == i32::from(cx.me.team))?;
+    let row = cx.tactics.contract().rows.iter().find(|r| r.spawner == Some(spawner) && cx.me.side.team().is_some_and(|team| r.team == team.index() as i32))?;
     let unflown = |w: &Way| matches!(w, Way::Fails { why: WayFail::Unflown, .. });
     match row.verdict {
         Verdict::Ok => None,
@@ -128,13 +128,13 @@ impl Ctx<'_> {
     /// once it lies on another floor or the zones that never switch off change (another key), or the map's kept ways let this
     /// one go (`carrier_home::KEPT`).
     fn no_way_home_kept(&self, at: Vec3) -> bool {
-        let Some(home) = self.view.container_of(self.me.team).map(|c| c.at) else {
+        let Some(home) = self.own_container().map(|c| c.at) else {
             return false;
         };
         let Some(stand) = self.stand_to_take(at) else {
             return false;
         };
-        let side = self.bot.side;
+        let side = self.bot.map_side;
         // Not kept: no read, so the ways' line's misses stay the fetches' own. A read of a kept way counts there as an ask
         // served (`Tactics::carrier_ways_line`); `carry_way_read` counts these reads, so the fetches' asks served are the
         // difference.

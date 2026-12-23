@@ -4,13 +4,17 @@
 //! the kills that win, or at its time limit, and its result has no team
 //! that won.
 
+use std::collections::HashSet;
+
 use super::*;
 use crate::v026g::registry::LivePhase;
-use crate::v026g::{CreateError, JoinError, MatchEnd};
+use crate::v026g::{CreateError, JoinError, MatchEnd, PlayerResult};
 use survarium::v026g::maps::{self, GameMode};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::rules::state;
+use survarium::v026g::match_msgs::snapshot::event;
 use survarium::v026g::match_msgs::static_info::parse_options;
+use survarium::v026g::twist::{self, Pick, Twist, Version};
 
 /// The free-for-all on level_01 by day.
 fn free_for_all() -> &'static maps::MapMode {
@@ -30,9 +34,11 @@ fn srp_entry() -> Vec<u8> {
 }
 
 /// The lobby's seating of a match: its places on two sides, places 0 and 2
-/// a squad, the places of `driven` the server's own bots.
+/// a squad, the places of `driven` the server's own bots, in a match against
+/// them if there are any.
 fn seated(players: usize, map_id: MapId, driven: &[usize]) -> MatchSetup {
-    let mut made = setup(players, map_id);
+    let made = if driven.is_empty() { setup } else { setup_vs_bots };
+    let mut made = made(players, map_id);
     for place in [0, 2] {
         made.players[place].profile.squad = 1;
     }
@@ -86,36 +92,94 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
 }
 
 /// Every place of a free-for-all is on a side of its own (4 + its place)
-/// and in no squad, whatever the lobby seated it as; its static info
-/// builds, and says the kills that win. The server's bots play none: a
-/// free-for-all with a place of theirs is refused (`bots::objective::
-/// ModeRules::of`: they know two teams only).
+/// and in no squad, whatever the lobby seated it as, a server's bot's too;
+/// its static info builds, and says the kills that win.
 #[test]
 fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    assert!(matches!(
-        registry.create(seated(5, map_id(), &[3, 4])),
-        Err(crate::v026g::registry::CreateError::Map(_))
-    ));
-    let ticket = registry.create(seated(5, map_id(), &[])).unwrap();
-    let (teams, options) = sides(&registry, ticket.match_id);
-    assert_eq!(teams, [4, 5, 6, 7, 8]);
-    assert_eq!(options, [(4, 0), (5, 0), (6, 0), (7, 0), (8, 0)]);
-    for (place, &team) in teams.iter().enumerate() {
-        assert_eq!(team, maps::free_for_all_team(place));
+    for driven in [&[][..], &[3, 4]] {
+        let ticket = registry.create(seated(5, map_id(), driven)).unwrap();
+        let (teams, options) = sides(&registry, ticket.match_id);
+        assert_eq!(teams, [4, 5, 6, 7, 8]);
+        assert_eq!(options, [(4, 0), (5, 0), (6, 0), (7, 0), (8, 0)]);
+        for (place, &team) in teams.iter().enumerate() {
+            assert_eq!(team, maps::free_for_all_team(place));
+        }
+        let formed = registry.formed(ticket.match_id).unwrap();
+        assert_eq!(formed.played.mode(), GameMode::FreeForAll);
+        for (place, made) in formed.places.iter().enumerate() {
+            let bot = driven.contains(&place);
+            assert_eq!(made.driven, bot);
+            // Its players have their seats; a bot has none.
+            let seat = registry.seat(session_of(place)).map(|seat| seat.place);
+            assert_eq!(seat, (!bot).then_some(place as u8));
+        }
+        // srp's entry after the options: tag 3, the kill target.
+        assert_eq!(free_for_all().kills_to_win, 30);
+        assert!(formed.info.options().ends_with(&srp_entry()));
+        registry.end(ticket.match_id);
     }
-    let formed = registry.formed(ticket.match_id).unwrap();
-    assert_eq!(formed.played.mode(), GameMode::FreeForAll);
-    assert_eq!(
-        formed.places.iter().map(|place| place.driven).collect::<Vec<_>>(),
-        [false; 5]
-    );
-    // srp's entry after the options: tag 3, the kill target.
-    assert_eq!(free_for_all().kills_to_win, 30);
-    assert!(formed.info.options().ends_with(&srp_entry()));
-    // Its players have their seats.
-    for place in 0..5 {
-        assert_eq!(registry.seat(session_of(place)).map(|seat| seat.place), Some(place as u8));
+}
+
+/// Every version of the free-for-all offered with the server's bots, wherever they are from, to players of equipment up to
+/// `cap` (0: any) is made on every map it is offered on, on the bots' files of that map. Returns which versions were.
+fn versions_made_with_bots(cap: u8) -> HashSet<Version> {
+    use session::v026g::match_kind::MatchKind;
+    use session::v026g::pvb::{self, EVERYWHERE, bot_project};
+
+    let registry = MatchRegistry::new("127.0.0.1", 1236);
+    let mut made = HashSet::new();
+    for &from in EVERYWHERE {
+        let offered = pvb::maps(from).iter().filter_map(|&id| maps::MatchMap::of(id));
+        for map in offered.filter(|map| map.mode() == GameMode::FreeForAll) {
+            let id = map.map().id;
+            let versions: Vec<Pick> = pvb::versions(map, cap, from).collect();
+            assert!(!versions.is_empty(), "{id} {from:?}");
+            for pick in versions {
+                let played = twist::play(map, cap, pick, &mut |_| 0).expect("an offered version");
+                assert_eq!(bot_project(played.map()), bot_project(map.map()), "{pick:?} of {id}");
+                let mut setup = seated(5, id, &[1, 2, 3, 4]);
+                (setup.played, setup.kind) = (played, MatchKind::WithBots(from));
+                let ticket = registry.create(setup).unwrap_or_else(|error| panic!("{played:?} {from:?}: {error}"));
+                assert_eq!(sides(&registry, ticket.match_id).0, [4, 5, 6, 7, 8]);
+                let formed = registry.formed(ticket.match_id).unwrap();
+                assert_eq!(formed.played, played);
+                let race = formed.equipment.ladder().is_some();
+                assert_eq!(race, pick == Pick::ArmsRace, "{pick:?} of {id}");
+                made.insert(pick.version());
+                registry.end(ticket.match_id);
+            }
+        }
+    }
+    made
+}
+
+/// The versions played on the free-for-all's own maps.
+fn versions_on_its_own_maps() -> HashSet<Version> {
+    let twists = [Twist::Racket, Twist::Cowboy, Twist::Roulette, Twist::Pistols].map(Version::Twist);
+    [Version::Plain].into_iter().chain(twists).collect()
+}
+
+/// Not Catch the Battery and Arms Race, which the tests' data has no map of:
+/// [`on_a_releases_data_server_bots_play_every_version`].
+#[test]
+fn server_bots_play_every_version_on_the_free_for_alls_own_maps() {
+    assert_eq!(versions_made_with_bots(15), versions_on_its_own_maps());
+}
+
+/// `SRP_GAME_DATA=<server-game-data.db> cargo test -p match-server --lib -- --ignored --exact
+/// v026g::tests::free_for_all::on_a_releases_data_server_bots_play_every_version`. The lobby's half:
+/// `lobby_server::v026g::tests::core_tests::rooms_tests::every_version`.
+#[test]
+#[ignore = "needs SRP_GAME_DATA: a release's server game data with Free for All's sizes; run alone"]
+fn on_a_releases_data_server_bots_play_every_version() {
+    survarium::v026g::game_data::init().expect("SRP_GAME_DATA");
+    for cap in [6, 10, 15, 0] {
+        let mut every = versions_on_its_own_maps();
+        every.insert(Version::CatchTheBattery);
+        // Its ladder starts at level 10.
+        every.extend((cap != 6).then_some(Version::ArmsRace));
+        assert_eq!(versions_made_with_bots(cap), every, "equipment up to {cap}");
     }
 }
 
@@ -150,21 +214,24 @@ fn a_timed_batteries_match_takes_server_bots_on_its_offered_maps() {
     }
 }
 
-/// The server's bots play only the offered Player vs Bots maps (`session::v026g::pvb::MAPS`: Batteries, Team
-/// Deathmatch and their Blackout and Faction Wars variants, Timed Batteries and Research on their days) in both PvB and
-/// private bot rooms: an unoffered map (a mode the bots do not play, another level) is refused with server bots and
-/// allowed for players alone.
+/// The server's bots play only the offered Player vs Bots maps (`session::v026g::pvb::MAPS`) in both PvB and
+/// private bot rooms: an unoffered map (here one whose project they do not have) is refused with server bots and allowed
+/// for players alone. A match that is not against them has none on any map.
 #[test]
 fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
     use session::v026g::pvb::MAPS;
+    use survarium::v026g::twist::Played;
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    // A map outside the offered ones: in the tests' data every map of the bots' modes is offered, so a free-for-all.
-    let unoffered = maps::playable_in(GameMode::FreeForAll)
-        .find(|map| !MAPS.contains(&map.id))
-        .expect("an unoffered map")
-        .id;
+    // Every map of the tests' data is offered.
+    let offered = maps::map_mode(MAPS[0]).unwrap();
+    let unoffered = maps::MapMode { project: "level_01/day_99", ..*offered };
+    let on_unoffered = |driven: &[usize]| {
+        let mut setup = seated(5, offered.id, driven);
+        setup.played = Played::plain(maps::fixtures::match_map(unoffered));
+        setup
+    };
 
     for kind in [
         MatchKind::WithBots(BotsFrom::Play),
@@ -178,25 +245,33 @@ fn server_bots_only_play_the_supported_pvb_maps() {
             assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().id, map_id);
             registry.end(ticket.match_id);
         }
-        let mut bad = seated(5, unoffered, &[3, 4]);
+        let mut bad = on_unoffered(&[3, 4]);
         bad.kind = kind;
         assert!(
-            matches!(registry.create(bad), Err(CreateError::Map(id)) if id == unoffered),
-            "unoffered map {unoffered} must be refused for {kind:?}"
+            matches!(registry.create(bad), Err(CreateError::Map(id)) if id == offered.id),
+            "the unoffered map must be refused for {kind:?}"
         );
     }
 
-    let ticket = registry.create(seated(5, unoffered, &[])).unwrap();
-    assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().id, unoffered);
+    for kind in [MatchKind::Normal, MatchKind::PrivateRoom] {
+        for &map_id in MAPS.iter() {
+            let with_bots = MatchSetup { kind, ..seated(5, map_id, &[3, 4]) };
+            assert!(matches!(registry.create(with_bots), Err(CreateError::Map(id)) if id == map_id), "{kind:?}");
+        }
+        let ticket = registry.create(MatchSetup { kind, ..seated(5, offered.id, &[]) }).expect("players alone");
+        registry.end(ticket.match_id);
+    }
+
+    let ticket = registry.create(on_unoffered(&[])).unwrap();
+    assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().project, unoffered.project);
 }
 
-/// A free-for-all takes as many players as any match, the server's bots
-/// counted: the game's 20 places, sides 4 to 23; more is no roster.
+/// A free-for-all takes as many players as any match: the game's 20 places,
+/// sides 4 to 23; more is no roster.
 #[test]
 fn a_free_for_all_takes_as_many_players_as_any_match() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
     assert_eq!(MAX_PLAYERS, 20);
-    // Twenty-one players (no server bots: they play no free-for-all).
     assert_eq!(
         registry.create(seated(MAX_PLAYERS + 1, map_id(), &[])),
         Err(CreateError::Roster(MAX_PLAYERS + 1))
@@ -382,6 +457,26 @@ fn a_free_for_all_ends_when_a_player_has_the_kills_that_win_and_not_one_before()
     bench.assert_no_faults();
 }
 
+/// Thirty kills of one opponent who kills nobody win the match and pay ten: repeated kills are
+/// held to the same limit where each plays alone.
+#[test]
+fn a_free_for_all_won_on_one_passive_opponent_pays_ten_kills() {
+    let mut bench = in_play();
+    let at = bench.clock() / 50 * 50 + 100;
+    let kills = free_for_all().kills_to_win as u16;
+    for client in &mut bench.clients {
+        client.sim.feed_from(at, kills);
+    }
+    assert!(bench.until(12_000, |bench| bench.clients.iter().all(|client| client.closed)));
+    let result = bench.results.try_recv().expect("a result");
+    let player = &result.players[0];
+    assert_eq!((result.end, player.kills), (MatchEnd::ModeRule, kills));
+    let paid = |player: &PlayerResult| player.pay_statistics.as_ref().map(|paid| paid.total(event::KILL));
+    assert_eq!(paid(player), Some(10));
+    assert_eq!(player.statistics.as_ref().map(|played| played.total(event::KILL)), Some(u32::from(kills)));
+    bench.assert_no_faults();
+}
+
 /// What one client claims alone ends no free-for-all.
 #[test]
 fn the_kills_that_win_claimed_by_one_client_alone_end_nothing() {
@@ -464,7 +559,7 @@ fn the_first_terminal_world_owns_the_result_during_the_closing_delay() {
 /// as the lobby gave them.
 #[test]
 fn a_racket_match_arms_every_profile_it_gives_late_joiners_too() {
-    use survarium::v026g::twist::{Armed, Played, Twist};
+    use survarium::v026g::twist::{Armed, Played};
     let gun = |name: &str| {
         Dictionary::shared()
             .item_named(name)
@@ -543,7 +638,7 @@ fn a_pistols_match_gives_everyone_the_same_two_pistol_kits() {
     use survarium::v026g::loadouts::category;
     use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
     use survarium::v026g::pistols::{Band, Pair};
-    use survarium::v026g::twist::{Armed, Played, Twist};
+    use survarium::v026g::twist::{Armed, Played};
     use survarium::v026g::match_msgs::static_info::MatchKit;
     // Every place with three kits, as an account has.
     let three = |mut player: MatchPlayer| {

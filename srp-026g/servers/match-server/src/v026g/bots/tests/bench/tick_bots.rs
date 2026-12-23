@@ -7,7 +7,7 @@ pub(super) fn bots(m: &mut MatchBench, _: &mut Tick) {
     let MatchBench { ref bots, ref game, clock, ref mut by, ref mut stood, .. } = *m;
     for bot in bots.bots.iter().flatten() {
         let body = &game.bodies[bot.place];
-        at_its_play(by, bot, body);
+        at_its_play(by, bot, body, bots.sides.of(bot.side).crew);
         if clock % 1_000 == 0 && body.alive {
             enemies_close_by(stood, game, bot, body);
         }
@@ -24,14 +24,14 @@ fn play_now(bot: &Bot) -> String {
 }
 
 /// The living bots' ticks by play, and those at a spawner's spot.
-fn at_its_play(by: &mut ByPlay, bot: &Bot, body: &Body) {
+fn at_its_play(by: &mut ByPlay, bot: &Bot, body: &Body, crew: Crew) {
     let ByPlay { ref mut search_ticks, ref mut search_deaths, ref mut was_alive, ref mut play_ticks, .. } = *by;
     if body.alive {
         let kind = bot
             .playing.assignment
             .as_ref()
             .map_or("none".to_owned(), |a| format!("{:?}", a.kind));
-        *play_ticks.entry(format!("{kind}/{}", bot.team)).or_default() += 1;
+        *play_ticks.entry(format!("{kind}/{}", crew.index())).or_default() += 1;
     }
     let searching = bot.playing.assignment.as_ref().is_some_and(|a| {
         a.kind == super::super::plays::PlayKind::Collect
@@ -52,10 +52,10 @@ fn enemies_close_by(stood: &mut Stood, game: &Game, bot: &Bot, body: &Body) {
     let (has_frag, fight) = (bot.reflex.frags_left() != Some(0), bot.reflex.target().is_some());
     for (p, enemy) in game.bodies.iter().enumerate() {
         let d = body.feet.distance_xz(enemy.feet);
-        if p == bot.place || !enemy.alive || enemy.team == body.team || !(4.0..=12.0).contains(&d) {
+        if p == bot.place || !enemy.alive || enemy.side == body.side || !(4.0..=12.0).contains(&d) {
             continue;
         }
-        let truth = &mut close_truth[usize::from(body.team)];
+        let truth = &mut close_truth[body.crew.index()];
         truth[0] += 1;
         if !has_frag {
             truth[1] += 1;
@@ -82,7 +82,7 @@ fn no_way_found(stood: &mut Stood, game: &Game, bots: &Bots, bot: &Bot, body: &B
         if no_way_lines[bot.place] < 3 {
             no_way_lines[bot.place] += 1;
             // [#2081] The team's own known trap nearest the feet: how far from the feet and from the goal, and its phase.
-            let own_trap = bots.teams[usize::from(body.team)]
+            let own_trap = bots.sides.of(body.side)
                 .knowledge
                 .trapping.traps
                 .all()
@@ -95,7 +95,7 @@ fn no_way_found(stood: &mut Stood, game: &Game, bots: &Bots, bot: &Bot, body: &B
                 "  NOWAYGOAL t={} place={} team={} play={} target={:?} carrying={} feet=({:.1},{:.1},{:.1}) goal=({:.1},{:.1},{:.1}) own trap {own_trap}",
                 game.tick,
                 bot.place,
-                body.team,
+                body.side.byte(),
                 play_now(bot),
                 bot.playing.assignment.as_ref().map(|a| &a.target),
                 body.carrying.is_some(),
@@ -120,7 +120,7 @@ fn stands_with_a_goal(stood: &mut Stood, clock: u32, bot: &Bot, body: &Body) {
         && body.alive
         && body.feet.distance_xz(at) > within_m
     {
-        let team = usize::from(body.team);
+        let team = body.crew.index();
         goal_ticks[team] += 1;
         // A step walked straight has no route.
         if bot.routing.route.is_none() && !bot.playing.intent.straight {

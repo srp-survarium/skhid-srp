@@ -12,7 +12,9 @@
 //!   with an error that grows with the distance.
 //!
 //! The noticing delay is not here: it is the memory's (`know::Memory`), so
-//! that no layer can skip it.
+//! that no layer can skip it. Nor is what leaves hide: whoever asks for the
+//! percepts says of each man in a clear line whether the bot notices him
+//! ([`sense_looks`]), and one not noticed is heard as a man out of sight.
 
 use mapdata::{RayTree, Vec3};
 
@@ -74,7 +76,7 @@ fn sound_range(kind: SoundKind, base: f32, hearing: f32) -> f32 {
 /// Places whose starved rays are counted one by one; later ones in the last.
 pub(super) const STARVED_PLACES: usize = 32;
 
-/// What a bot's hearing did, by the hearer's team (A122: the game's ranges, `sense.ranges`, change who hears what but leave
+/// What a bot's hearing did (A122: the game's ranges, `sense.ranges`, change who hears what but leave
 /// no mark in a score, so these say whether they ran).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct HeardCounts {
@@ -96,13 +98,19 @@ impl HeardCounts {
     }
 }
 
-/// The rays a poll may still cast at the batteries, and those refused it.
-/// (An enemy in view is tested outside it, [`sense_looks_through`].)
+/// The rays a poll may still cast, all bots together, and those refused it. Three looks take from it:
+/// - at a battery or a spawner's spot farther than `battery_near_m` ([`sense_batteries`]);
+/// - at the floors a carrier's dot may be on (`know::carrier_dot`, Catch the Artifact);
+/// - from the eye and the route's next corners to an enemy's last place (`reflex::SightsUp`), after the think's share
+///   ([`Self::allow`]) is lifted.
+///
+/// The looks at the enemies in view ([`sense_looks`]) and at what lies near are cast outside it and only counted
+/// ([`Self::exempt`]): no bot goes blind because the others took the rays.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RayBudget {
     pub(super) left: u32,
-    /// The rays cast outside the budget this poll, at enemies in view: the
-    /// tally of them.
+    /// The rays cast outside the budget this poll, at enemies in view and at
+    /// batteries and spots within `battery_near_m`: the tally of them.
     pub(super) exempt: u32,
     /// The thinks due in this poll that have not run, the one in turn
     /// included: counted before any ray is cast ([`fair_share`]); 0: not
@@ -112,12 +120,11 @@ pub(super) struct RayBudget {
     /// left.
     allowance: Option<u32>,
     /// Rays asked after the budget ran out or the allowance was spent, by
-    /// team and by place (`player_bots_research.md` B5: a starved look is
-    /// counted, not recorded as "unseen").
-    pub(super) starved_by_team: [u32; 2],
+    /// place (`player_bots_research.md` B5: a starved look is counted, not
+    /// recorded as "unseen").
     pub(super) starved_by_place: [u32; STARVED_PLACES],
-    /// What the poll's hearing did, by the hearer's team.
-    pub(super) heard_by_team: [HeardCounts; 2],
+    /// What the hearing of the think in turn did, until its bot takes it (`BotMeasured::heard`).
+    pub(super) heard: HeardCounts,
 }
 
 impl RayBudget {
@@ -127,16 +134,14 @@ impl RayBudget {
             exempt: 0,
             thinks_left: 0,
             allowance: None,
-            starved_by_team: [0; 2],
             starved_by_place: [0; STARVED_PLACES],
-            heard_by_team: [HeardCounts::default(); 2],
+            heard: HeardCounts::default(),
         }
     }
 
-    /// One ray for the bot `place` of `team`; refused, it is counted.
-    pub(super) fn take(&mut self, place: Place, team: u8) -> bool {
+    /// One ray for the bot `place`; refused, it is counted.
+    pub(super) fn take(&mut self, place: Place) -> bool {
         if self.left == 0 || self.allowance == Some(0) {
-            self.starved_by_team[usize::from(team & 1)] += 1;
             self.starved_by_place[place.min(STARVED_PLACES - 1)] += 1;
             return false;
         }
@@ -149,7 +154,7 @@ impl RayBudget {
 
     /// The rays refused so far.
     pub(super) fn starved(&self) -> u32 {
-        self.starved_by_team.iter().sum()
+        self.starved_by_place.iter().sum()
     }
 
     /// The think in turn may take at most `rays` more ([`fair_share`]);
@@ -167,8 +172,9 @@ const LOOK_RAYS: u32 = Part::SIGHT_ORDER.len() as u32;
 /// (one look at the nearest battery, its three heights).
 const BATTERY_FLOOR_RAYS: u32 = BATTERY_HEIGHTS.len() as u32;
 
-/// The most rays one think takes from the poll's budget: `battery_rays`
-/// looks at a battery's heights. (The enemies in view are tested outside it.)
+/// The most rays one think's battery looks take from the poll's budget:
+/// `battery_rays` looks at a battery's heights. The share is reckoned by
+/// them alone; the other looks that take from it ([`RayBudget`]) are few.
 pub(super) fn think_most(battery_rays: u32) -> u32 {
     battery_rays * BATTERY_HEIGHTS.len() as u32
 }
@@ -224,7 +230,7 @@ fn reach(me: &PlaceView, enemy: &PlaceView, tuning: &SenseTuning) -> Result<(), 
 /// memory. The ray budget running out before any part showed is
 /// [`LookOutcome::Untested`], not a negative. A think's tests of the
 /// enemies in view give it their own [`RayBudget::new`]`(`[`LOOK_RAYS`]`)`
-/// ([`sense_looks_through`]), so they are never starved.
+/// ([`sense_looks`]), so they are never starved.
 #[cfg(test)]
 fn look(
     me: &PlaceView,
@@ -255,7 +261,7 @@ fn ray_test(
 ) -> (LookOutcome, Option<(Vec3, Vec3)>) {
     let mut starved = false;
     let looked = super::aimpoint::look_parts(me.eye(), enemy, sight, veil, || {
-        let given = rays.take(me.place, me.team);
+        let given = rays.take(me.place);
         starved |= !given;
         given
     });
@@ -273,7 +279,7 @@ fn ray_test(
         let fix_enemy = PlaceView { feet: their_fix, ..enemy.clone() };
         let mut fix_starved = false;
         let fix_looked = super::aimpoint::look_parts(fix_eye, &fix_enemy, sight, veil, || {
-            let given = rays.take(me.place, me.team);
+            let given = rays.take(me.place);
             fix_starved |= !given;
             given
         });
@@ -300,6 +306,14 @@ pub(super) fn in_view(from: Vec3, yaw: f32, to: Vec3, view_deg: f32) -> bool {
     angle <= view_deg.to_radians() * 0.5
 }
 
+/// Whether the view of `him` lies within `within_deg` of the line from his eye to `at`.
+pub(super) fn aims_at(him: &PlaceView, at: Vec3, within_deg: f32) -> bool {
+    let to = at - him.eye();
+    let ([x, z], (up, level)) = (forward(him.yaw), him.pitch.sin_cos());
+    let along = to.x * x * level + to.y * up + to.z * z * level;
+    along >= to.length() * within_deg.to_radians().cos()
+}
+
 /// The enemies to look at in turn: those whose sight is live first (a
 /// re-test of what is seen comes before a search for a new enemy), and each
 /// group the longest unchecked first (`tested`: when a ray test of him last
@@ -324,7 +338,7 @@ pub(super) struct LookFrom<'a> {
     pub(super) tuning: &'a SenseTuning,
 }
 
-/// The percepts of the bot alone ([`sense_looks_through`]).
+/// The percepts of the bot alone ([`sense_looks`]).
 #[cfg(test)]
 pub(super) fn sense(
     from: &LookFrom<'_>,
@@ -337,15 +351,30 @@ pub(super) fn sense(
     sense_looks_through(from, cheats, since, order, rays, rng).0
 }
 
-/// The percepts of the bot `from.me` now, the sounds since `since` (`order` gives the enemies to look at first, [`look_order`]), and
-/// with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead, or no part
-/// showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen (`smoke.rs`), and a
-/// look that found him so is [`Miss::Smoke`]. The rays are counted in `rays.exempt`, not taken from it.
+/// [`sense_looks`] of a bot that notices every man at once.
+#[cfg(test)]
 pub(super) fn sense_looks_through(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
     since: u32,
     order: &[Place],
+    rays: &mut RayBudget,
+    rng: &mut Rng,
+) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
+    sense_looks(from, cheats, since, order, |_, _| true, rays, rng)
+}
+
+/// The percepts of the bot `from.me` now, the sounds since `since` (`order` gives the enemies to look at first, [`look_order`]), and
+/// with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead, or no part
+/// showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen (`smoke.rs`), and a
+/// look that found him so is [`Miss::Smoke`]. `notices` is asked of each man some part of whom shows, with the percept he would be:
+/// one it refuses is not seen, his look [`Miss::Leaves`]. The rays are counted in `rays.exempt`, not taken from it.
+pub(super) fn sense_looks(
+    from: &LookFrom<'_>,
+    cheats: &CheatTuning,
+    since: u32,
+    order: &[Place],
+    mut notices: impl FnMut(&PlaceView, &Percept) -> bool,
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
@@ -359,7 +388,7 @@ pub(super) fn sense_looks_through(
         let Some(enemy) = view.place(who) else {
             continue;
         };
-        if enemy.team == me.team {
+        if enemy.side == me.side {
             continue;
         }
         if !enemy.alive || !enemy.present {
@@ -386,8 +415,16 @@ pub(super) fn sense_looks_through(
         let mut own = RayBudget::new(LOOK_RAYS);
         let (outcome, fix_at) = ray_test(me, enemy, view.clock, sight, veil, &mut own);
         rays.exempt += LOOK_RAYS - own.left;
-        looks.push((who, outcome));
         if outcome == LookOutcome::Seen {
+            let mut percept = seen_percept(enemy, view);
+            if let Some((_, at)) = fix_at {
+                percept.at = at;
+            }
+            if !notices(enemy, &percept) {
+                looks.push((who, LookOutcome::Failed(Miss::Leaves)));
+                continue;
+            }
+            out.push(percept);
             #[cfg(test)]
             if let Some((fix_eye, their_fix)) = fix_at {
                 super::smoke::tally::looked_seen(
@@ -404,19 +441,15 @@ pub(super) fn sense_looks_through(
             } else {
                 super::smoke::tally::record_seen(me, enemy, view.clock);
             }
-            let mut percept = seen_percept(enemy, view);
-            if let Some((_, at)) = fix_at {
-                percept.at = at;
-            }
-            out.push(percept);
         }
+        looks.push((who, outcome));
     }
     let hearing = cheats.hearing.max(1.0);
     for sound in view.sounds.iter().filter(|sound| sound.time > since) {
         let Some(enemy) = view.place(sound.from) else {
             continue;
         };
-        if enemy.team == me.team {
+        if enemy.side == me.side {
             continue;
         }
         let base = match sound.kind {
@@ -442,7 +475,7 @@ pub(super) fn sense_looks_through(
             && !by_reach
             && me.feet.distance_xz(sound.at) <= hearing * base
         {
-            rays.heard_by_team[usize::from(me.team & 1)].sounds_refused += 1;
+            rays.heard.sounds_refused += 1;
             if sound.kind == SoundKind::Switch {
                 log::debug!(
                     "switch sound from place {} refused for player {} at {:.1} m (cull {:.1} m)",
@@ -489,13 +522,13 @@ pub(super) fn sense_looks_through(
             let step_m = if crouched { tuning.ranges.crouch_step_m } else { tuning.step_m };
             if !enemy.alive
                 || !enemy.present
-                || enemy.team == me.team
+                || enemy.side == me.side
                 || enemy.speed() <= tuning.step_speed
                 || out.iter().any(|p| p.who == enemy.place)
             {
                 continue;
             }
-            let heard = &mut rays.heard_by_team[usize::from(me.team & 1)];
+            let heard = &mut rays.heard;
             let step_range = sound_range(SoundKind::Sprint, step_m, hearing) * (1.0 - enemy.quiet_steps);
             if distance > step_range {
                 let flat_m = me.feet.distance_xz(enemy.feet);
@@ -671,7 +704,7 @@ pub(super) fn sense_batteries(
             cast += 1;
             let mut seen = None;
             for (k, &up) in heights.iter().enumerate() {
-                if !rays.take(me.place, me.team) {
+                if !rays.take(me.place) {
                     break 'looks;
                 }
                 let point = at + Vec3::new(0.0, up, 0.0);
@@ -726,8 +759,10 @@ pub(super) fn notice_ms(tuning: &SenseTuning, distance: f32, busy: bool, skill_f
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tuning::Tuning;
-    use crate::v026g::bots::view::{Mode, Sound};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::Sound;
 
     /// The tuning with the owner's options off (the bots as they were): what a test of an option's effect starts from.
     fn off() -> Tuning {
@@ -737,7 +772,7 @@ mod tests {
     fn place(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
         PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: place == 0,
             present: true,
             alive: true,
@@ -807,6 +842,24 @@ mod tests {
         );
         assert!(percepts.iter().any(|p| p.who == 1 && p.source == Source::Seen));
         assert_eq!((none.left, none.starved(), none.exempt), (0, 0, 1));
+    }
+
+    /// A man aims at a point when his view, up and down too, lies within the angle of the line from his eye to it.
+    #[test]
+    fn a_man_aims_at_what_his_view_lies_on() {
+        // On a roof 6 m up, the bot 10 m before him on the ground.
+        let mut him = place(1, 1, Vec3::new(0.0, 6.0, 0.0), 0.0);
+        let bot = Vec3::new(0.0, 1.2, 10.0);
+        assert!(!aims_at(&him, bot, 6.0), "level, over the bot's head");
+        him.pitch = -(him.eye().y - bot.y).atan2(10.0);
+        assert!(aims_at(&him, bot, 1.0));
+        for (off_deg, at) in [(5.0f32, true), (7.0, false)] {
+            assert_eq!(aims_at(&PlaceView { pitch: him.pitch + off_deg.to_radians(), ..him.clone() }, bot, 6.0), at, "{off_deg} degrees up");
+        }
+        him.yaw = 0.5;
+        assert!(!aims_at(&him, bot, 6.0), "beside it");
+        him.yaw = std::f32::consts::PI;
+        assert!(!aims_at(&him, bot, 6.0), "away from it");
     }
 
     /// A trap that went off under an enemy is heard like his steps
@@ -1029,13 +1082,11 @@ mod tests {
             &mut rays,
             &mut Rng::new(1),
         );
-        let game = rays.heard_by_team;
         assert_eq!(
-            game[0],
+            rays.heard,
             HeardCounts { steps: 1, steps_crouched: 1, sounds_refused: 1, steps_refused: 1 },
             "the upright mover at 7 m, the crouched at 4 m; the sprint at 17.5 m past its 17 m cull, the crouched below the floor"
         );
-        assert_eq!(game[1], HeardCounts::default(), "counted for the hearer's team");
     }
 
     /// H1b: the cheat's 1.25 never takes a sound past its cull (a sprint 17 m, a reload 9 m).
@@ -1130,7 +1181,7 @@ mod tests {
         use crate::v026g::bots::view::BatteryState;
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut view = view(vec![me.clone()], vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         view.batteries = vec![
             BatteryState::Free(Vec3::new(3.0, 0.3, 10.0)),
             BatteryState::Free(Vec3::new(0.0, 0.3, 25.0)),
@@ -1219,7 +1270,7 @@ mod tests {
         use crate::v026g::bots::view::BatteryState;
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut view = view(vec![me.clone()], vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         // On the floor: its position, the box's centre, 0.12 m up.
         let at = Vec3::new(0.0, 0.12, 10.0);
         view.batteries = vec![BatteryState::Free(at)];
@@ -1272,7 +1323,7 @@ mod tests {
         use crate::v026g::bots::view::BatteryState;
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut view = view(vec![me.clone()], vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         let known = Vec3::new(0.0, 0.3, 10.0);
         let mut team = TeamKnowledge::default();
         team.set_battery(
@@ -1338,7 +1389,7 @@ mod tests {
 
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut v = view(vec![me.clone()], vec![]);
-        v.mode = Mode::Batteries;
+        v.mode = Mode::Teams(TeamMode::Batteries);
         v.clock = 5_000;
         // 2 m ahead: within `battery_near_m` (3 m).
         v.batteries = vec![BatteryState::Free(Vec3::new(0.0, 0.3, 2.0))];
@@ -1369,7 +1420,7 @@ mod tests {
         let open = RayTree::build(&[]);
         v.smoke = Clouds::new(vec![Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: Placed::Arc,
             centre: Vec3::new(0.0, 0.0, 1.0),
             thrown: MatchMs(0),
@@ -1407,7 +1458,7 @@ mod tests {
 
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut v = view(vec![me.clone()], vec![]);
-        v.mode = Mode::Batteries;
+        v.mode = Mode::Teams(TeamMode::Batteries);
         v.clock = 5_000;
         let tuning = SenseTuning::default();
         let spot = LookSpot {
@@ -1444,7 +1495,7 @@ mod tests {
         let open = RayTree::build(&[]);
         v.smoke = Clouds::new(vec![Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: Placed::Arc,
             centre: Vec3::new(0.0, 0.0, 1.0),
             thrown: MatchMs(0),
@@ -1545,7 +1596,7 @@ mod tests {
         let enemy = enemy_ahead(30.0);
         let cloud = |x: f32| Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: crate::v026g::bots::smoke::Placed::Arc,
             centre: Vec3::new(x, 0.0, 15.0),
             thrown: MatchMs(0),
@@ -1607,7 +1658,7 @@ mod tests {
         let (outcome, cast, rays) = rays_for(&wall(), 3);
         assert_eq!((outcome, cast), (LookOutcome::Untested, 3));
         assert_eq!(rays.starved(), 4);
-        assert_eq!((rays.starved_by_team, rays.starved_by_place[0]), ([4, 0], 4));
+        assert_eq!(rays.starved_by_place[0], 4);
         // No ray at all: untested too, with a clear line as well.
         assert_eq!(rays_for(&RayTree::build(&[]), 0).0, LookOutcome::Untested);
     }
@@ -1642,7 +1693,7 @@ mod tests {
             .map(|p| place(p, u8::from(p >= 10), Vec3::new(p as f32 * 0.2, 0.0, 0.0), 0.0))
             .collect();
         let mut view = view(places.clone(), vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         view.batteries = [-3.0, 0.0, 3.0]
             .iter()
             .map(|&x| BatteryState::Free(Vec3::new(x, 0.3, 20.0)))
@@ -1680,13 +1731,15 @@ mod tests {
         let due = [2, 4, 7, 11, 13, 16, 18];
         let (used, rays) = stalled_poll(&due, 30, false);
         assert_eq!(used, [9, 9, 9, 3, 0, 0, 0]);
-        assert_eq!(rays.starved_by_team, [0, 4], "one team starves, always");
+        // The fixture's places 0-9 are team 0's, 10-19 team 1's.
+        let by_team = |rays: &RayBudget| [0..10, 10..20].map(|of_team| rays.starved_by_place[of_team].iter().sum::<u32>());
+        assert_eq!(by_team(&rays), [0, 4], "one team starves, always");
 
         let (used, rays) = stalled_poll(&due, 30, true);
         assert!(used.iter().all(|&n| (BATTERY_FLOOR_RAYS..=5).contains(&n)), "{used:?}");
         assert_eq!(used.iter().sum::<u32>(), 30);
         // Every think was refused something it wanted, the teams alike.
-        assert_eq!(rays.starved_by_team, [3, 4]);
+        assert_eq!(by_team(&rays), [3, 4]);
         let places: Vec<usize> = (0..STARVED_PLACES)
             .filter(|&p| rays.starved_by_place[p] > 0)
             .collect();
@@ -1920,7 +1973,7 @@ mod tests {
         let smoke_tuning = SmokeTuning::default();
         let c = SmokeThrow {
             by: 0,
-            team: 0,
+            side: Side::FIRST,
             press: MatchMs(1_000),
             keys: 0,
             release: None,

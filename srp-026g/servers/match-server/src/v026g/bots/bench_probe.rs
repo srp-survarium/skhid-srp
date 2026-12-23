@@ -12,6 +12,7 @@ use crate::v026g::drive::key;
 use super::apart::{LaneUse, QueueUse};
 use super::plays::Go;
 use super::search::{asks, queue};
+use super::side::Crew;
 use super::view::PlaceView;
 use super::{crossing, life_start, path, threat};
 
@@ -104,6 +105,8 @@ pub(super) struct Probe {
     pub(super) why: u16,
     route: u16,
     found_ring: bool,
+    /// The lives it gave up, stuck beyond doubt (`stuck::Nowhere`), of the match.
+    pub(super) gave_up: u32,
 }
 
 impl Probe {
@@ -127,6 +130,7 @@ impl Probe {
             est: VecDeque::new(),
             mirror: VecDeque::new(),
             asked: asks::Asked::default(),
+            gave_up: 0,
             shut_in: false,
             replan: "none",
             way_ahead: None,
@@ -192,9 +196,9 @@ impl Probe {
     }
 
     /// The walk's route as the pace is settled: whether it has one (`routed`), and a tick walked on a search's way so far.
-    pub(super) fn on_route(&mut self, team: u8, routed: bool, time: u32) {
+    pub(super) fn on_route(&mut self, crew: Crew, routed: bool, time: u32) {
         if self.on_partial && routed {
-            queue::add(team, queue::PARTIAL_TICKS, 1);
+            queue::add(crew, queue::PARTIAL_TICKS, 1);
             self.partial_at = Some(time);
         }
         self.why |= if routed { self.route } else { why::NONE };
@@ -296,19 +300,19 @@ impl Probe {
     }
 
     /// No search this poll: its own goes on (`waiting`), or none was left to it.
-    pub(super) fn starved(&mut self, waiting: bool, team: u8) {
+    pub(super) fn starved(&mut self, waiting: bool, crew: Crew) {
         if !waiting {
-            queue::add(team, queue::STARVED, 1);
+            queue::add(crew, queue::STARVED, 1);
             self.starved_polls += 1;
         }
     }
 
     /// A search granted, and how long it waited for it.
-    pub(super) fn granted(&mut self, team: u8) {
-        queue::add(team, queue::GRANTED, 1);
+    pub(super) fn granted(&mut self, crew: Crew) {
+        queue::add(crew, queue::GRANTED, 1);
         if self.starved_polls > 0 {
-            queue::add(team, queue::WAITED_POLLS, u64::from(self.starved_polls));
-            queue::add(team, queue::WAITED, 1);
+            queue::add(crew, queue::WAITED_POLLS, u64::from(self.starved_polls));
+            queue::add(crew, queue::WAITED, 1);
             self.starved_polls = 0;
         }
     }
@@ -369,10 +373,10 @@ impl Probe {
     }
 
     /// An unstick jump, and whether it walked a search's way so far lately.
-    pub(super) fn unstuck(&self, team: u8, time: u32) {
-        queue::add(team, queue::UNSTICKS, 1);
+    pub(super) fn unstuck(&self, crew: Crew, time: u32) {
+        queue::add(crew, queue::UNSTICKS, 1);
         if self.partial_at.is_some_and(|at| time.saturating_sub(at) <= queue::PARTIAL_RECENT_MS) {
-            queue::add(team, queue::UNSTICKS_PARTIAL, 1);
+            queue::add(crew, queue::UNSTICKS_PARTIAL, 1);
         }
     }
 }

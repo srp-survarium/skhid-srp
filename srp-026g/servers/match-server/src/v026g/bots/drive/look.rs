@@ -20,7 +20,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     #[cfg(test)]
     if over.glance && bot.reflex.marker(time).is_some() {
         use super::super::reflex::hit_marks::{Mark, add};
-        add(me.team, if glance_yields { Mark::LookYielded } else if walks { Mark::LookWalking } else { Mark::LookStanding });
+        add(me.side, if glance_yields { Mark::LookYielded } else if walks { Mark::LookWalking } else { Mark::LookStanding });
     }
     // A use within its reach (a take of a battery, a put-in, a steal): the
     // play's view wins over the reflex's aim, and the reflex neither takes
@@ -45,7 +45,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         .or(match intent.look {
             Look::At(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
             // [take.on_the_move, F7] A take's press on the move looks at its battery by the lead of this tick's eye.
-            Look::Use(p) if intent.use_on_meet == Some(p) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
+            Look::Use(p) if intent.use_on_meet == Some(plays::UseOn::Battery(p)) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
             Look::Use(p) => Some(aim_at(p)),
             _ => None,
         });

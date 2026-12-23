@@ -9,6 +9,8 @@
 
 use mapdata::Vec3;
 
+use super::super::side::Side;
+
 use super::standin_slide::Ground;
 
 /// The ways a body gains height, in the order of [`Climbs::counts`].
@@ -124,8 +126,8 @@ impl StillSteep {
 }
 
 impl Climbs {
-    /// A body of `team` at `place` went from `from` to `to` by `way` at `tick`.
-    pub(crate) fn note(&mut self, way: Way, tick: u32, place: usize, team: u8, from: Vec3, to: Vec3) {
+    /// A body of `side` at `place` went from `from` to `to` by `way` at `tick`.
+    pub(crate) fn note(&mut self, way: Way, tick: u32, place: usize, side: Side, from: Vec3, to: Vec3) {
         let rise = to.y - from.y;
         if rise < MIN_RISE_M {
             return;
@@ -136,7 +138,7 @@ impl Climbs {
             self.over[i] += 1;
             if self.lines.len() < KEPT {
                 self.lines.push(format!(
-                    "climb_over: tick {tick} place {place} team {team} {} rise {rise:.2} limit {:.2} from ({:.2}, {:.2}, {:.2}) to ({:.2}, {:.2}, {:.2})",
+                    "climb_over: tick {tick} place {place} {side} {} rise {rise:.2} limit {:.2} from ({:.2}, {:.2}, {:.2}) to ({:.2}, {:.2}, {:.2})",
                     way.name(),
                     way.limit_m(),
                     from.x,
@@ -179,10 +181,10 @@ mod tests {
     fn a_rise_over_the_ways_limit_is_kept_and_a_small_one_is_not_counted() {
         let mut c = Climbs::default();
         let at = |y| Vec3::new(1.0, y, 2.0);
-        c.note(Way::Walk, 100, 3, 1, at(0.0), at(0.2));
-        c.note(Way::Walk, 100, 3, 1, at(0.0), at(0.7));
-        c.note(Way::Lift, 100, 3, 1, at(0.0), at(1.14));
-        c.note(Way::SprintJump, 100, 3, 1, at(0.0), at(1.14));
+        c.note(Way::Walk, 100, 3, Side::SECOND, at(0.0), at(0.2));
+        c.note(Way::Walk, 100, 3, Side::SECOND, at(0.0), at(0.7));
+        c.note(Way::Lift, 100, 3, Side::SECOND, at(0.0), at(1.14));
+        c.note(Way::SprintJump, 100, 3, Side::SECOND, at(0.0), at(1.14));
         assert_eq!(c.made, [1, 1, 0, 1]);
         assert_eq!(c.over, [0, 1, 0, 0]);
         assert_eq!(c.lines().len(), 1);

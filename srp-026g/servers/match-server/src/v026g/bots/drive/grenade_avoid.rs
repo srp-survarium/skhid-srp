@@ -19,7 +19,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             veil: view.smoke.veil(view.clock, &tuning.smoke),
             stuck: &bot.stuck,
             traps: &bot.features.traps,
-            side: bot.side,
+            side: bot.map_side,
             time,
             objective: intent.objective,
         };

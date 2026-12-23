@@ -111,6 +111,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: true,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -128,14 +129,14 @@ const CAMP_HIGH_MIN_HOLD: f32 = 0.9;
 const CAMP_HIGH_MAX_OTHER_HOLDERS: usize = 2;
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
+    let Some(enemy) = cx.bot.map_side.and_then(|side| cx.enemy_side(side)) else {
         return;
     };
     // A carrier brings the battery home first.
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
-    if cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0 {
+    if cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0) {
         return;
     }
     let running = match cx.bot.current {
@@ -209,7 +210,7 @@ pub(crate) enum State {
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`): the players' research favours the play in one mode.
 fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT)?);
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
@@ -225,24 +226,16 @@ fn weigh_camp_high(mut c: Candidate) -> Option<Candidate> {
 /// spawns; found once for the side and kept `spots_keep_s`.
 fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
     let num = |number| cx.num(number);
-    let key = Tactics::spot_key(PlayKind::HoldExit as u32, cx.bot.side, exit);
+    let key = Tactics::spot_key(PlayKind::HoldExit as u32, cx.bot.map_side, exit);
     let keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     cx.tactics.spots_kept(key, cx.now, keep, || {
-        let enemy = cx.bot.side.and_then(|side| cx.enemy_side(side));
-        let spawns: Vec<Vec3> = cx
-            .tactics
-            .world
-            .map
-            .spawns
-            .iter()
-            .filter(|s| Some(s.team) == enemy)
-            .map(|s| s.position)
-            .collect();
+        let enemy = cx.bot.map_side.and_then(|side| cx.enemy_side(side));
+        let spawns: Vec<Vec3> = cx.tactics.spawns.of_side(enemy).map(|s| s.position).collect();
         let query = SpotQuery {
             sight_to: Some(exit),
             prefer_high: num(n::PREFER_HIGH),
             up_m: num(n::UP_M),
-            side: cx.bot.side,
+            side: cx.bot.map_side,
             samples: num(n::SAMPLES) as usize,
             exposure: Some(cx.tuning.cover.hold_exposure),
             ..SpotQuery::ring(exit, num(n::SPOT_MIN_M), num(n::SPOT_MAX_M))
@@ -272,7 +265,7 @@ fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
 
 /// Whether a spot round `exit` is one this bot may take now, `moved` metres or more from its feet ([`fine_spots`]' test).
 fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
         && at.distance_xz(cx.me.feet) >= moved
         && !cx.spot_taken(at, super::goals::APART_M)
         && cx.can_go(at)
@@ -320,7 +313,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
             let d = cx.me.feet.distance_xz(spot);
             if d <= num(n::REACH_M) {
-                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let Some((lo, hi)) = cx.view.objective().by_mode(HOLD_S) else {
+                    return Step::Failed("a hold of two teams alone");
+                };
                 let (lo, hi) = (num(lo), num(hi));
                 let kills = rng
                     .range(num(n::KILLS_MIN), num(n::KILLS_MAX) + 1.0)
@@ -362,7 +357,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn holds(s: &Scenario) -> Vec<Candidate> {
         let mut out = Vec::new();
@@ -372,7 +367,7 @@ mod tests {
 
     #[test]
     fn one_slot_per_exit_and_none_on_cooldown_or_carrying() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let out = holds(&s);
         assert_eq!(out.len(), s.tactics.exits(1).len());
@@ -383,7 +378,7 @@ mod tests {
         }
         s.last_ran.push((PlayKind::HoldExit, s.view.clock - 10_000));
         assert!(holds(&s).is_empty(), "cooling down");
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0)).carrying = Some(0);
         assert!(holds(&s).is_empty(), "carrying");
     }
@@ -392,7 +387,7 @@ mod tests {
     /// ended within the second); the one it already holds stays offered.
     #[test]
     fn an_exit_with_no_spot_is_not_offered_unless_held() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         // Every spot too near the enemy's spawns.
         s.tuning
@@ -436,7 +431,7 @@ mod tests {
 
     #[test]
     fn it_holds_crouched_by_the_exit_out_of_spawn_and_moves_on_after_a_kill() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let exit = s.tactics.exits(1)[0];
         let (steps, state) = walk(&mut s, 10, 500);
@@ -476,14 +471,14 @@ mod tests {
             s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
             holds(&s)[0].score.get()
         };
-        let (tdm, batteries) = (score(Mode::TeamDeathmatch), score(Mode::Batteries));
+        let (tdm, batteries) = (score(Mode::Teams(TeamMode::TeamDeathmatch)), score(Mode::Teams(TeamMode::Batteries)));
         assert!(batteries < tdm * 0.75, "{tdm} {batteries}");
-        assert!(score(Mode::TimedBatteries) < tdm);
+        assert!(score(Mode::Teams(TeamMode::TimedBatteries)) < tdm);
     }
 
     #[test]
     fn a_battery_mode_hold_is_brief() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let (steps, state) = walk(&mut s, 10, 500);
         let State::Hold { until, .. } = state else {
@@ -505,7 +500,7 @@ mod tests {
     /// A spot its bot proved no way to is left for another fine one.
     #[test]
     fn a_spot_proved_no_way_to_is_left_for_another() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let mut rng = Rng::new(3);
         let exit = TargetRef::Exit(0);
@@ -524,7 +519,7 @@ mod tests {
     #[test]
     fn hold_exit_offers_own_side_camp_high_route_anchors_apart_from_exits() {
         use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let base_count = holds(&s).len();
         // Pick a vantage point >= 15 m from every enemy exit and outside spawn areas.
@@ -551,7 +546,7 @@ mod tests {
     #[test]
     fn hold_exit_camp_high_anchors_respect_multiplier_personality_and_defender_cap() {
         use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let vantage = Vec3::new(30.0, 0.0, 10.0);
         s.tactics.set_routes(vec![HumanRoute {

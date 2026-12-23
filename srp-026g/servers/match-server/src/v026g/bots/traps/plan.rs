@@ -2,7 +2,8 @@
 
 use mapdata::Vec3;
 
-use super::super::{Bot, TeamState};
+use super::super::{Bot, SideState};
+use super::super::side::Side;
 use super::super::know::Track;
 use super::super::plays::PlayKind;
 use super::super::think::Due;
@@ -13,7 +14,7 @@ use super::aim::{press_look, wanted_m};
 use super::camper_job::camper_point;
 use super::habit::{Facts, Refusal, gate, urgent};
 use super::keep_off::{fresh_shut, keep_off, keep_off_open, knows_a_new_trap, take_fields};
-use super::spot::{CarrierWays, Search, Wish, carrier_ways_of, choose_counted, lanes_of, nearest_lane, presence};
+use super::spot::{CarrierWays, Search, Wish, carrier_ways_of, choose_counted, lanes_of, may_lie_at_a_solo_point, nearest_lane, presence};
 #[cfg(test)]
 use super::counts::{camper, defeated, gates, onpass, passes, placing, probe};
 #[cfg(test)]
@@ -24,8 +25,9 @@ use super::spot::{choose, forward_share, homes_of};
 /// A bot slower than this is standing, metres a second.
 const STANDING_MS: f32 = 0.5;
 
-/// A think: whether this bot starts to put a trap down.
-pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut Vec<super::super::Note>) {
+/// A think: whether this bot starts to put a trap down. `others_standing`: the traps the other sides of its crew have standing
+/// (`SideStates::others_standing_traps`); with its own side's, what the crew's limit counts.
+pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_standing: usize, notes: &mut Vec<super::super::Note>) {
     let t = &due.tuning.traps;
     let me = due.me;
     // [A292] The notes of its ticks since the last think (presses, looks ended), at their own times.
@@ -55,7 +57,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     if !matches!(bot.features.traps.habit.state(), State::Idle)
         && let Some(c) = bot.features.traps.look_ctx.as_mut()
     {
-        c.truth_last_m = placing::truth(due.view, me.team, me.feet);
+        c.truth_last_m = placing::truth(due.view, me.side, me.feet);
     }
     if let Err(refusal) = bot.features.traps.habit.may_plan(t) {
         bot.features.traps.tally.may_not(refusal);
@@ -72,7 +74,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     let task_waived = !passing.is_empty() && bot.playing.assignment.as_ref().is_some_and(|a| urgent(a.kind));
     #[cfg(test)]
     if !passing.is_empty() {
-        camper::count(me.team, camper::PASS_WISHED);
+        camper::count(me.side, camper::PASS_WISHED);
     }
     // [fix-team 5 T8 `skill.tactics.traps`] Traps on the enemy's lanes only on the lives its skill gives them; the camper job's
     // trap is the team's (not scaled).
@@ -82,7 +84,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         && !crate::v026g::bots::signals::life_uses(
             bot.life.life_key,
             crate::v026g::bots::tuning::Tactic::Traps,
-            tactics.share(crate::v026g::bots::tuning::Tactic::Traps, bot.skill),
+            tactics.share(crate::v026g::bots::tuning::Tactic::Traps, bot.tactics_skill),
         )
     {
         bot.features.traps.tally.may_not(Refusal::Skill);
@@ -92,13 +94,10 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         && me.feet.distance_xz(at) > j.within_m + t.reach_m + 1.0
     {
         #[cfg(test)]
-        camper::count(me.team, camper::THINK_WALKING);
+        camper::count(me.side, camper::THINK_WALKING);
         return;
     }
-    // A job's play whose job is over (placed, let go, its time out): no trap on the rest of its way.
-    if job.is_none() && bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
-        #[cfg(test)]
-        camper::count(me.team, camper::THINK_JOB_OVER);
+    if job.is_none() && lays_none_here(bot, me) {
         return;
     }
     #[cfg(test)]
@@ -119,7 +118,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         last_hit: bot.hits.fight_hit_ms,
         reloading: reloads(bot, due.now),
         jump_ahead: false,
-        team_standing: state.knowledge.trapping.traps.standing_count(),
+        crew_standing: others_standing + state.knowledge.trapping.traps.standing_count(),
     };
     // The cheap gate first; the route is read only once it passes.
     #[cfg(test)]
@@ -140,17 +139,17 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
             let nearest = seen.iter().map(|s| s.track().at.distance_xz(me.feet)).fold(f32::INFINITY, f32::min);
             point.seen.add(camper, me.crouched(), nearest);
             #[cfg(test)]
-            camper::seen(me.team, camper, me.crouched(), nearest);
+            camper::seen(me.side, camper, me.crouched(), nearest);
         }
         #[cfg(test)]
         {
             gates::count(gates::of(refusal));
             if waiting {
-                onpass::count(me.team, onpass::LOST_GATE);
+                onpass::count(me.side, onpass::LOST_GATE);
             }
             if job.is_some() {
-                camper::count(me.team, camper::THINK_GATE);
-                camper::gate(me.team, gates::of(refusal) - gates::of(Refusal::Play(PlayKind::Collect)));
+                camper::count(me.side, camper::THINK_GATE);
+                camper::gate(me.side, gates::of(refusal) - gates::of(Refusal::Play(PlayKind::Collect)));
             }
         }
         return;
@@ -161,7 +160,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         {
             gates::count(gates::CHANCE);
             if waiting {
-                onpass::count(me.team, onpass::LOST_CHANCE);
+                onpass::count(me.side, onpass::LOST_CHANCE);
             }
         }
         return;
@@ -173,19 +172,19 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         {
             gates::count(gates::JUMP);
             if waiting {
-                onpass::count(me.team, onpass::LOST_JUMP);
+                onpass::count(me.side, onpass::LOST_JUMP);
             }
         }
         return;
     }
     let mates: Vec<(Vec3, [f32; 2])> = due
         .view
-        .team(me.team)
+        .team(me.side)
         .filter(|p| p.place != me.place)
         .map(|p| (p.feet, p.velocity))
         .collect();
     let staying = is_staying(bot, me);
-    let in_spawn = |at: Vec3| due.tactics.in_spawn_area(at, None);
+    let in_spawn = |at: Vec3| due.tactics.in_spawn_area(at, None) || may_lie_at_a_solo_point(&due.tactics.spawns, at);
     // Where the head ray will meet the floor at the look it presses with, from the eye of the pose it has now
     // (a crouched holder lands 0.3 m nearer than a walker): none, and no trap, where no look reaches that far.
     let crouched = bot.playing.intent.crouch;
@@ -200,7 +199,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 {
                     gates::count(gates::NO_LOOK);
                     if job.is_some() {
-                        camper::count(me.team, camper::THINK_NO_LOOK);
+                        camper::count(me.side, camper::THINK_NO_LOOK);
                     }
                 }
                 return;
@@ -235,8 +234,8 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .iter()
         .map(|sp| sp.item)
         .collect();
-    let side = bot.side;
-    let make_ways = || carrier_ways_of(due.tactics, due.view, me.team, side, &spawners);
+    let side = bot.map_side;
+    let make_ways = || carrier_ways_of(due.tactics, due.view, me.side, side, &spawners);
     let carrier_ways = CarrierWays::later(&make_ways);
     // [A324] A sent bot's point is the one wished spot (the calm habit wishes none: a camper's place is the job's); [bot traps
     // T1] a passing bot's, the open points its walk passes.
@@ -256,7 +255,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         staying,
         ahead: &ahead,
         mates: &mates,
-        lanes: lanes_of(t, state),
+        lanes: lanes_of(state),
         own: &own,
         promised: &promised,
         containers: &containers,
@@ -272,14 +271,14 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     // [A145] A spot of a killed holder ahead on the route that no candidate here is on yet: wait for the body to reach it.
     if let Some(wish) = wish {
         #[cfg(test)]
-        defeated::count_team(me.team, defeated::THINKS);
+        defeated::count_team(me.side, defeated::THINKS);
         if !chosen.is_some_and(|c| c.wished) && wish.spots.iter().any(|at| me.feet.distance_xz(*at) > wish.within_m + reach_m + 1.0) {
             #[cfg(test)]
-            defeated::count_team(me.team, defeated::WAITED);
+            defeated::count_team(me.side, defeated::WAITED);
             bot.features.traps.tally.waited_wish();
             #[cfg(test)]
             if job.is_some() {
-                camper::count(me.team, camper::THINK_WAITED);
+                camper::count(me.side, camper::THINK_WAITED);
             }
             return;
         }
@@ -288,13 +287,13 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     #[cfg(test)]
     if waiting {
         if chosen.is_none() {
-            onpass::count(me.team, onpass::LOST_NO_SPOT);
+            onpass::count(me.side, onpass::LOST_NO_SPOT);
         }
         if bot.features.traps.pass_wait.is_some_and(|(_, since)| due.now.saturating_sub(since) >= PASS_WAIT_MS) {
-            onpass::count(me.team, onpass::LOST_STALE);
+            onpass::count(me.side, onpass::LOST_STALE);
         }
     }
-    let lanes = lanes_of(t, state);
+    let lanes = lanes_of(state);
     let here = chosen.map(|c| presence(lanes, c.spot, due.now));
     // Place on the pass: a cell ahead on the route that is richer in enemy lanes than this spot is waited for.
     if !staying && !wished {
@@ -305,13 +304,13 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
             .map(|k| (k, presence(lanes, ahead[k], due.now)))
             .collect();
         #[cfg(test)]
-        onpass::count(me.team, onpass::WEIGHED);
+        onpass::count(me.side, onpass::WEIGHED);
         if let Pass::Wait(i) = on_the_pass(here, &cells.iter().map(|c| c.1).collect::<Vec<_>>(), pass.gain) {
             #[cfg(test)]
             {
-                onpass::count(me.team, onpass::WAIT);
+                onpass::count(me.side, onpass::WAIT);
                 if waiting {
-                    onpass::count(me.team, onpass::WAITED_AGAIN);
+                    onpass::count(me.side, onpass::WAITED_AGAIN);
                 }
             }
             bot.features.traps.pass_wait = Some((ahead[cells[i].0], due.now));
@@ -324,7 +323,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     #[cfg(test)]
     if job.is_some() {
         camper::count(
-            me.team,
+            me.side,
             match chosen {
                 Some(c) if c.wished => camper::THINK_PLANNED,
                 Some(_) => camper::THINK_PLANNED_ELSE,
@@ -336,7 +335,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     if let Some(chosen) = chosen.filter(|c| (job.is_none() && !task_waived) || c.wished) {
         #[cfg(test)]
         if chosen.wished {
-            defeated::count_team(me.team, defeated::PLACED);
+            defeated::count_team(me.side, defeated::PLACED);
             let point = camper_point(&state.knowledge, bot.place).or_else(|| {
                 state.knowledge.trapping.camper_traps.iter().filter(|c| passing.contains(&c.at)).min_by(|a, b| {
                     a.at.distance_xz(chosen.spot).total_cmp(&b.at.distance_xz(chosen.spot))
@@ -346,7 +345,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 camper::planned(bot.place, due.now, point.shooter);
             }
             if job.is_none() {
-                camper::count(me.team, camper::PASS_PLANNED);
+                camper::count(me.side, camper::PASS_PLANNED);
             }
         }
         #[cfg(test)]
@@ -356,7 +355,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 .traps
                 .pass_wait
                 .is_some_and(|(at, since)| due.now.saturating_sub(since) < PASS_WAIT_MS && at.distance_xz(chosen.spot) < PASS_NEAR_M);
-            onpass::placed(me.team, on_pass, here.unwrap_or(0.0));
+            onpass::placed(me.side, on_pass, here.unwrap_or(0.0));
         }
         let on_pass = bot.features.traps.pass_wait.is_some();
         bot.features.traps.pass_wait = None;
@@ -364,7 +363,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         bot.features.traps.tally.planned();
         #[cfg(test)]
         {
-            let truth = placing::truth(due.view, me.team, me.feet);
+            let truth = placing::truth(due.view, me.side, me.feet);
             let track = bot
                 .memory
                 .tracks()
@@ -373,7 +372,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             bot.features.traps.look_ctx = Some(placing::Ctx {
                 place: bot.place,
-                team: me.team,
+                side: me.side,
                 planned: due.now,
                 last: due.now,
                 truth_plan_m: truth,
@@ -401,7 +400,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
             } else {
                 "lane"
             };
-            let homes: Vec<Vec3> = due.tactics.world.map.spawns.iter().filter(|s| Some(s.team) == bot.side).map(|s| s.position).collect();
+            let homes: Vec<Vec3> = due.tactics.spawns.of_side(bot.map_side).map(|s| s.position).collect();
             let (way, to_home) = if homes.is_empty() {
                 ("unknown", 0.0)
             } else {
@@ -422,11 +421,11 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 };
                 (way, d)
             };
-            let share = homes_of(&due.tactics.world.map, bot.side).map_or(-1.0, |(own, enemy)| forward_share(own, enemy, chosen.spot));
+            let share = homes_of(&due.tactics.spawns, bot.map_side).map_or(-1.0, |(own, enemy)| forward_share(own, enemy, chosen.spot));
             bot.features.traps.planned_by = Some((source, way, to_home, share));
         }
         let play = bot.playing.assignment.as_ref().map(|a| a.kind);
-        let near = nearest_lane(lanes_of(t, state), chosen.spot);
+        let near = nearest_lane(lanes_of(state), chosen.spot);
         notes.push(tally::note(
             bot.place,
             due.now,
@@ -576,7 +575,23 @@ pub(super) fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec
 
 /// Whether the bot's reload still runs at `now`.
 fn reloads(bot: &Bot, now: u32) -> bool {
-    bot.reflex.reload_note().is_some_and(|reload| now < reload.until)
+    bot.reflex.reload_state().is_some_and(|(_, until)| now < until)
+}
+
+/// Whether a bot on no job lays no trap where it is, however good the spot: a job's play whose job is over (placed, let go, its time
+/// out) lays none on the rest of its way; and a player alone lays its traps on the ways others use, never beside a place it stays at,
+/// for that would guard its stay (the camper job's trap is on another's way too).
+fn lays_none_here(bot: &mut Bot, me: &PlaceView) -> bool {
+    if bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
+        #[cfg(test)]
+        camper::count(me.side, camper::THINK_JOB_OVER);
+        return true;
+    }
+    let guards = matches!(bot.side, Side::Lone(_)) && is_staying(bot, me);
+    if guards {
+        bot.features.traps.tally.stays();
+    }
+    guards
 }
 
 /// Whether the bot waits at its play's post (`plays::Running::at_post`).

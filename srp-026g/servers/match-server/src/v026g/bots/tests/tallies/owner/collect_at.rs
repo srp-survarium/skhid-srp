@@ -34,7 +34,7 @@ fn death_fields(held: &[HeldLine], killer: Place, stand_in: Option<Place>, feet:
 pub(super) struct CollectAtCounts {
     /// The stand-in human, else the stand-in camper.
     stand_in: Option<Place>,
-    held: [Vec<HeldLine>; 2],
+    held: HeldAgainst,
     /// Each place's last Collect of a battery: the battery's index and when it was read.
     collecting: Vec<Option<(usize, u32)>>,
     kills_seen: usize,
@@ -70,9 +70,7 @@ impl Topic for CollectAtCounts {
     }
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
-        for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.teams.get(team).map(|state| state.knowledge.orders.threat.held.clone()).unwrap_or_default();
-        }
+        self.held.read(bots);
     }
 
     fn end(&mut self, run: &Run, game: &mut Game, _sight: &mapdata::RayTree, _rays: &mut u64) {
@@ -94,8 +92,8 @@ impl Topic for CollectAtCounts {
                 continue;
             };
             let feet = run.recs[victim].last().map_or(body.feet, |r| r.feet);
-            let team = usize::from(body.team).min(1);
-            let add = death_fields(&self.held[team], killer, self.stand_in, feet, at);
+            let team = body.crew.index();
+            let add = death_fields(self.held.of(body.side), killer, self.stand_in, feet, at);
             for c in [self.by_battery.entry(battery).or_default(), &mut self.by_team[team]] {
                 for (n, yes) in c.iter_mut().zip(add) {
                     *n += u64::from(yes);

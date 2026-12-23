@@ -26,7 +26,7 @@ fn school_walk(world: &Arc<World>, delay: u32, until: u32) -> Walk {
         0x6E07,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -58,7 +58,7 @@ fn school_walk(world: &Arc<World>, delay: u32, until: u32) -> Walk {
         }
         let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
-        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
+        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.playing.intent = Intent {

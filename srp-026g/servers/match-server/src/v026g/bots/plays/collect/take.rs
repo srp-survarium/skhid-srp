@@ -38,7 +38,7 @@ const USE_SEEN_WAIT_MS: u32 = 3_000;
 /// Whether a use pressed at `pressed` (0: none yet), whose effect shows
 /// `lasts` ms after the press, has been judged by a world
 /// ([`USE_SEEN_MS`] after that).
-pub(super) fn use_seen(cx: &Ctx, pressed: u32, lasts: u32) -> bool {
+pub(in super::super) fn use_seen(cx: &Ctx, pressed: u32, lasts: u32) -> bool {
     pressed == 0
         || cx.view.world_time >= pressed + lasts + USE_SEEN_MS
         || cx.now >= pressed + lasts + USE_SEEN_WAIT_MS
@@ -719,7 +719,7 @@ fn back_off(cx: &Ctx, at: Vec3, aim: Vec3, from: Option<Vec3>) -> Intent {
 }
 
 /// [take.press_on_meet] The USE presses the drive made for a play's [`Intent::use_on_meet`] (`drive::press_on_meet`) since the
-/// play last asked for none: the battery's position, the first and the last press's tick, and how many.
+/// play last asked for none: where the battery or the artefact lies, the first and the last press's tick, and how many.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct UsePresses {
     pub(crate) at: Vec3,
@@ -729,23 +729,23 @@ pub(crate) struct UsePresses {
 }
 
 impl UsePresses {
-    /// The presses after one at `time` at the battery lying at `at`: a press at another battery begins anew.
+    /// The presses after one at `time` at what lies at `at`: a press at something elsewhere begins anew.
     pub(crate) fn pressed(before: Option<Self>, at: Vec3, time: u32) -> Self {
         match before {
-            Some(p) if p.at_battery(at) => Self { last: time, count: p.count + 1, ..p },
+            Some(p) if p.were_at(at) => Self { last: time, count: p.count + 1, ..p },
             _ => Self { at, first: time, last: time, count: 1 },
         }
     }
 
-    /// Whether they were made at the battery lying at `at`.
-    pub(crate) fn at_battery(&self, at: Vec3) -> bool {
+    /// Whether they were made at what lies at `at`.
+    pub(crate) fn were_at(&self, at: Vec3) -> bool {
         (self.at - at).length() < 0.01
     }
 }
 
 /// The drive's presses at the battery lying at `at` ([`UsePresses`]), if any.
 pub(super) fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
-    cx.bot.use_pressed.filter(|p| p.at_battery(at))
+    cx.bot.use_pressed.filter(|p| p.were_at(at))
 }
 
 /// [take.on_the_move, F7] Whether a fetch of a battery lying at `at`, its take standing at `stand`, walks its last stretch

@@ -4749,12 +4749,14 @@ st_srp_pvb_gear_max	Ausrüstung Niveau muss %1$s oder niedriger sein
 st_srp_pvb_gear_max_yours	Ausrüstung Niveau muss %1$s oder niedriger sein (deins: %2$s)
 st_srp_pvb_generic	Ein Bot-Match kann gerade nicht starten
 st_srp_pvb_hint	Ein Match gegen Bots, auch in deinem Team spielen Bots
+st_srp_pvb_hint_ffa	Ein Match gegen Bots, jeder gegen jeden
 st_srp_pvb_in_match	Du bist bereits in einem Match
 st_srp_pvb_in_squad	Verlasse zuerst deine Abteilung
 st_srp_pvb_maintenance	Die Wartung beginnt bald, keine neuen Bot-Matches
 st_srp_pvb_no_answer	Keine Antwort vom Server
 st_srp_pvb_off	Matches mit Bots sind gerade abgeschaltet
 st_srp_pvb_outdated	Aktualisiere dein Spiel
+st_srp_pvb_players	%1$s Spieler
 st_srp_pvb_retry	Keine Antwort, erneut versuchen
 st_srp_pvb_searching	Brich zuerst die Suche ab
 st_srp_pvb_team_size	%1$s vs. %2$s
@@ -4895,6 +4897,7 @@ st_srp_rooms_join_why_5	Bald Wartung: keine neuen Beitritte.
 st_srp_rooms_join_why_6	Das Match endet: du spielst das nächste.
 st_srp_rooms_join_why_7	Dieses Match hat sein Spielerlimit erreicht. Du spielst im nächsten Match.
 st_srp_rooms_join_why_8	Das Match kann gerade keine Spieler aufnehmen. Du spielst im nächsten Match.
+st_srp_rooms_join_why_9	Das Match ist fast entschieden. Du spielst im nächsten Match.
 st_srp_rooms_late_hint	Wer jetzt beitritt, sieht den Raum, dann geht es ins Match.
 st_srp_rooms_leave	Verlassen
 st_srp_rooms_leave_queue	Verlassen

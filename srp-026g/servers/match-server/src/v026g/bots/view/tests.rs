@@ -1,4 +1,5 @@
 use super::*;
+use crate::v026g::bots::objective::{LoneMode, TeamMode};
 
 fn fix(time: u32, feet: Vec3) -> Fix {
     Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
@@ -27,7 +28,7 @@ fn sprint_sounds(keys: u32, ms: u32, by_body: f32) -> usize {
 /// The tracker [`sprint_sounds`] counts in.
 fn sprint_tracker(keys: u32, ms: u32, by_body: f32) -> Tracker {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     assert!(tracker.fixed(1, fix(1_000, Vec3::new(5.0, 0.0, 5.0)), Some(0.8), &kin, None));
     let mut now = 1_000;
@@ -58,7 +59,7 @@ fn the_sprint_rule_counts_the_sounds_made_and_the_keys_it_kept_quiet() {
 #[test]
 fn a_carrier_guess_counts_the_use_presses_it_read_and_those_ended_short() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]).with_use_ray_m(1.8);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]).with_use_ray_m(1.8);
     tracker.entered(1, true);
     assert!(tracker.fixed(1, fix(1_000, Vec3::new(0.0, 0.0, 0.0)), Some(0.8), &kin, None));
     tracker.used(
@@ -89,7 +90,7 @@ fn the_sprint_sound_follows_the_body_speed() {
 #[test]
 fn a_humans_body_is_reckoned_to_the_clock_and_its_keys_are_heard() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     assert!(tracker.fixed(
         1,
@@ -134,16 +135,16 @@ fn a_humans_body_is_reckoned_to_the_clock_and_its_keys_are_heard() {
 #[test]
 fn a_fresh_enemy_is_protected_for_his_points_time() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1, 1], &[false; 3], vec![(0, Vec3::ZERO); 3]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND, Side::SECOND], &[false; 3], vec![(Team::First, Vec3::ZERO); 3]);
     for place in 0..3 {
         tracker.entered(place, true);
         tracker.fixed(place, fix(1_000, Vec3::new(10.0 * place as f32, 0.0, 10.0)), None, &kin, None);
     }
-    tracker.set_spawn_protection_ms([Some(6_000), Some(6_000)]);
+    tracker.set_spawn_protection(SpawnProtection::Teams([Some(6_000), Some(6_000)]));
     tracker.set_protection(1, Some(9_000), 2_000);
-    assert_eq!(tracker.protected_enemies(0, false), [(1, 6_011), (2, 6_011)]);
-    assert_eq!(tracker.protected_enemies(0, true), [(1, 9_001)]);
-    assert_eq!(tracker.protected_enemies(1, false), [(0, 6_011)]);
+    assert_eq!(tracker.protected_enemies(Side::FIRST, false), [(1, 6_011), (2, 6_011)]);
+    assert_eq!(tracker.protected_enemies(Side::FIRST, true), [(1, 9_001)]);
+    assert_eq!(tracker.protected_enemies(Side::SECOND, false), [(0, 6_011)]);
 }
 
 /// [Gap 13] A world's respawn rule names the waiting places and their respawn times: the tracker keeps the last
@@ -152,7 +153,7 @@ fn a_fresh_enemy_is_protected_for_his_points_time() {
 /// and the mode's plain delay, or at the world's time with the cheat.
 #[test]
 fn the_respawn_times_are_the_last_worlds_and_a_place_due_counts_as_back() {
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1, 1], &[true, false, false], vec![(0, Vec3::ZERO); 3]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND, Side::SECOND], &[true, false, false], vec![(Team::First, Vec3::ZERO); 3]);
     assert_eq!(tracker.respawn_at(1), None);
     tracker.facts(WorldFacts { time: 1_000, respawns: Some(vec![(1, 9_000), (2, 12_000)]), ..WorldFacts::default() });
     assert_eq!((tracker.respawn_at(1), tracker.respawn_at(2), tracker.respawn_at(0)), (Some(9_000), Some(12_000), None));
@@ -166,54 +167,59 @@ fn the_respawn_times_are_the_last_worlds_and_a_place_due_counts_as_back() {
     }
     let clock = Clock { clock: 13_000, time_left_s: 600.0, total_s: 900.0, playing: true };
     let view = tracker.view(&clock, &Kinematics::default(), None);
-    let none = super::super::signals::MatchSignals::read(&view, 0, 1e6, |_| false);
+    let none = super::super::signals::MatchSignals::read(&view, Side::FIRST, 1e6, |_| false);
     assert_eq!((none.alive_theirs, none.enemies_dead), (0, 1.0));
     // With the cheat (`cheats.enemy_respawn_exact`) the enemies' world times: the one due is back.
-    let exact = super::super::signals::MatchSignals::read(&view, 0, 1e6, |p| tracker.back(&view, 0, p, true));
+    let exact = super::super::signals::MatchSignals::read(&view, Side::FIRST, 1e6, |p| tracker.back(&view, Side::FIRST, p, true));
     assert_eq!((exact.alive_theirs, exact.enemies_dead), (1, 0.5));
     // Without it an enemy is back only by his kill-feed death and the plain delay: none known here.
     tracker.set_plain_respawn_ms(8_000);
-    let fair = super::super::signals::MatchSignals::read(&view, 0, 1e6, |p| tracker.back(&view, 0, p, false));
+    let fair = super::super::signals::MatchSignals::read(&view, Side::FIRST, 1e6, |p| tracker.back(&view, Side::FIRST, p, false));
     assert_eq!(fair.alive_theirs, 0);
     // To their own team they are teammates: the world's time, cheat or not.
-    let mates = super::super::signals::MatchSignals::read(&view, 1, 1e6, |p| tracker.back(&view, 1, p, false));
+    let mates = super::super::signals::MatchSignals::read(&view, Side::SECOND, 1e6, |p| tracker.back(&view, Side::SECOND, p, false));
     assert_eq!(mates.alive_ours, 1);
     // An enemy's death in the kill feed 8 s ago (the plain delay) is back; 7 s ago is not.
     let mut fed = view.clone();
     fed.deaths = vec![Death { place: 1, at: Vec3::ZERO, time: 5_000 }, Death { place: 2, at: Vec3::ZERO, time: 6_000 }];
-    let fed_back: Vec<bool> = fed.places.iter().map(|p| tracker.back(&fed, 0, p, false)).collect();
+    let fed_back: Vec<bool> = fed.places.iter().map(|p| tracker.back(&fed, Side::FIRST, p, false)).collect();
     assert_eq!(fed_back, [false, true, false]);
 }
 
-/// [Gap 9] One killer and one victim between two worlds: the death is dated at the killer's last kill time; with two
-/// killers, or a kill time outside the interval, at the world's time.
+/// [Gap 9] A victim's one death at an enemy's hand, that enemy's one kill since the last world: the death is dated at his last kill
+/// time; two deaths, a kill time outside the interval or a world without the table, at the world's time.
 #[test]
 fn a_death_is_dated_at_its_one_killers_kill_time() {
+    use super::super::tests::kill_feed::table_of;
     let kin = Kinematics::default();
-    let run = |stats: Vec<(u32, u32, u32)>, kill_times: Vec<u32>| {
-        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1, 0], &[false; 3], vec![(0, Vec3::ZERO); 3]);
+    let run = |by: Option<&[Place]>, kill_times: Vec<u32>| {
+        let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND, Side::FIRST], &[false; 3], vec![(Team::First, Vec3::ZERO); 3]);
         for place in 0..3 {
             tracker.entered(place, true);
             tracker.fixed(place, fix(1_000, Vec3::new(10.0 * place as f32, 0.0, 10.0)), None, &kin, None);
         }
         tracker.facts(WorldFacts { time: 1_000, stats: vec![(0, 0, 0); 3], ..WorldFacts::default() });
-        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kill_times, ..WorldFacts::default() });
+        let deaths = by.map_or(1, |by| by.len() as u32);
+        let kills = by.map(|by| table_of(3, &by.iter().map(|&by| (1, Some(by))).collect::<Vec<_>>()));
+        let stats = vec![(0, 0, 0), (0, deaths, 0), (0, 0, 0)];
+        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kills, kill_times, ..WorldFacts::default() }).deaths;
         deaths.iter().map(|death| (death.place, death.time)).collect::<Vec<_>>()
     };
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![1_350, 0, 0]), [(1, 1_350)]);
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![900, 0, 0]), [(1, 2_000)], "an older kill");
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![]), [(1, 2_000)], "no kill times");
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (1, 0, 1)], vec![1_350, 0, 1_400]), [(1, 2_000)], "two killers");
+    assert_eq!(run(Some(&[0]), vec![1_350, 0, 0]), [(1, 1_350)]);
+    assert_eq!(run(Some(&[0]), vec![900, 0, 0]), [(1, 2_000)], "an older kill");
+    assert_eq!(run(Some(&[0]), vec![]), [(1, 2_000)], "no kill times");
+    assert_eq!(run(Some(&[0, 2]), vec![1_350, 0, 1_400]), [(1, 2_000)], "two deaths");
+    assert_eq!(run(None, vec![1_350, 0, 0]), [(1, 2_000)], "no table");
 }
 
 #[test]
 fn a_death_in_the_statistics_is_an_event_and_the_user_near_a_battery_carries_it() {
     let kin = Kinematics::default();
     let mut tracker = Tracker::new(
-        Mode::Batteries,
-        &[0, 1],
+        Mode::Teams(TeamMode::Batteries),
+        &[Side::FIRST, Side::SECOND],
         &[false, false],
-        vec![(0, Vec3::ZERO), (1, Vec3::new(50.0, 0.0, 0.0))],
+        vec![(Team::First, Vec3::ZERO), (Team::Second, Vec3::new(50.0, 0.0, 0.0))],
     );
     for place in 0..2 {
         tracker.entered(place, true);
@@ -261,7 +267,7 @@ fn a_death_in_the_statistics_is_an_event_and_the_user_near_a_battery_carries_it(
 #[test]
 fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 0, 1], &[true, true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::FIRST, Side::SECOND], &[true, true, false], vec![]);
     for place in 0..3 {
         tracker.entered(place, true);
     }
@@ -286,7 +292,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 2_000,
         stats: stats([1, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     let death = Death {
         place: 0,
         at: fell,
@@ -309,7 +316,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 3_000,
         stats: stats([2, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert!(new.is_empty());
     // A life a world showed, then its death: its own spot.
     let there = Vec3::new(30.0, 0.0, 2.0);
@@ -323,7 +331,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 5_000,
         stats: stats([3, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert_eq!(new.len(), 1);
     assert_eq!(new[0].at, there);
     // Statistics ahead of the body (the world still has it alive):
@@ -334,7 +343,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 6_000,
         stats: stats([3, 1, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert_eq!(new.len(), 1);
     assert_eq!(new[0].at, Vec3::new(21.0, 0.0, 7.0));
     tracker.fixed(1, dead(7_000), None, &kin, None);
@@ -342,7 +352,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 7_000,
         stats: stats([3, 1, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert!(new.is_empty());
 }
 
@@ -367,10 +378,10 @@ impl AtTheContainer {
     fn new() -> Self {
         let kin = Kinematics::default();
         let mut tracker = Tracker::new(
-            Mode::Batteries,
-            &[1, 1, 0],
+            Mode::Teams(TeamMode::Batteries),
+            &[Side::SECOND, Side::SECOND, Side::FIRST],
             &[true, true, true],
-            vec![(0, Vec3::new(12.0, 0.0, 30.0)), (1, CONTAINER)],
+            vec![(Team::First, Vec3::new(12.0, 0.0, 30.0)), (Team::Second, CONTAINER)],
         );
         for place in 0..3 {
             tracker.entered(place, true);
@@ -673,14 +684,14 @@ fn failed_put_ins_move_no_belief_to_a_teammate_who_pressed_nothing() {
 #[test]
 fn the_bench_jitter_is_a_seeded_bounded_walk_with_small_steps() {
     let tracker = |seed| {
-        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, true], vec![]);
+        let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, true], vec![]);
         tracker.seen_jitter = (150, seed);
         tracker
     };
     let walk = |tracker: &Tracker, place| -> Vec<i32> {
         (0..2_000).map(|k| tracker.jitter(place, 1_000 + k * 50)).collect()
     };
-    let mut off = Tracker::new(Mode::Batteries, &[0, 1], &[true, true], vec![]);
+    let mut off = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, true], vec![]);
     assert_eq!(off.jitter(0, 1_000), 0);
     off.seen_jitter = (0, 7);
     assert_eq!(off.jitter(0, 2_000), 0);
@@ -703,7 +714,7 @@ fn the_bench_jitter_is_a_seeded_bounded_walk_with_small_steps() {
 #[test]
 fn a_players_lateness_is_the_running_mean_of_his_inputs() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     tracker.fixed(1, fix(1_000, Vec3::ZERO), None, &kin, None);
     let clock = Clock {
@@ -731,7 +742,7 @@ fn a_players_lateness_is_the_running_mean_of_his_inputs() {
 #[test]
 fn human_projection_reuses_cache_within_a_tick_and_invalidates_on_change() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     tracker.fixed(1, fix(1_000, Vec3::new(0.0, 0.0, 0.0)), Some(1.0), &kin, None);
     tracker.input(1, 1_050, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
@@ -762,7 +773,7 @@ fn human_projection_reuses_cache_within_a_tick_and_invalidates_on_change() {
 #[test]
 fn reconnecting_human_clears_stale_alive_body() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     tracker.fixed(1, fix(1_000, Vec3::new(10.0, 0.0, 20.0)), Some(1.0), &kin, None);
     tracker.input(1, 1_050, key::FORWARD | key::FIRE, (0.0, 0.0), 0.0, &kin, None);
@@ -788,7 +799,7 @@ fn reconnecting_human_clears_stale_alive_body() {
 fn human_low_stamina_gates_sprint_projection() {
     let kin = Kinematics::default();
     let run = |low_stamina: bool| {
-        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         tracker.entered(1, true);
         tracker.set_low_stamina(1, low_stamina);
         tracker.fixed(1, fix(1_000, Vec3::ZERO), Some(1.0), &kin, None);
@@ -814,7 +825,7 @@ fn hand_cooked_smoke_creates_cloud_at_fuse_expiry_and_ignores_late_release() {
     use super::super::live_grenades::Pockets;
     let kin = Kinematics::default();
     let pockets = Pockets::new([Some((Pocketed::Smoke, 2)), None, None, None, None, None]);
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     tracker.fixed(1, fix(500, Vec3::new(8.0, 0.0, 4.0)), Some(1.0), &kin, None);
     tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
@@ -828,7 +839,7 @@ fn hand_cooked_smoke_creates_cloud_at_fuse_expiry_and_ignores_late_release() {
     assert_eq!(tracker.clouds().len(), 1);
     assert_eq!(tracker.clouds()[0].pours, MatchMs(1_000 + fuse_ms));
     assert!(tracker.clouds()[0].centre.distance_xz(Vec3::new(8.0, 0.0, 4.0)) < 0.1);
-    assert_eq!(tracker.smoke_counts().clouds, [0, 1]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.clouds), [0, 1]);
     // Late release after fuse expiry does not spawn a second cloud.
     tracker.input(1, 1_000 + fuse_ms + 200, 0, (0.0, 0.0), 0.0, &kin, None);
     tracker.launch_grenades(1_000 + fuse_ms + 800, None);
@@ -841,8 +852,8 @@ fn hand_cooked_smoke_creates_cloud_at_fuse_expiry_and_ignores_late_release() {
     tracker.launch_grenades(t2 + fuse_ms, None);
     assert_eq!(tracker.clouds().len(), 2);
     assert_eq!(tracker.clouds()[1].pours, MatchMs(t2 + fuse_ms));
-    assert_eq!(tracker.smoke_counts().clouds, [0, 2]);
-    assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.clouds), [0, 2]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.dropped), [0, 0]);
 }
 
 #[test]
@@ -864,7 +875,7 @@ fn cooked_airburst_frag_and_smoke_resolve_midair_position() {
         None,
         None,
     ]);
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     // Pitch slightly upward (+0.3) so a heavily cooked grenade explodes in mid-air before hitting the floor.
     let mut human_fix = fix(500, Vec3::ZERO);
@@ -891,8 +902,8 @@ fn cooked_airburst_frag_and_smoke_resolve_midair_position() {
     tracker.launch_grenades(13_700, Some(&*world));
     assert_eq!(tracker.clouds().len(), 1);
     assert!(tracker.clouds()[0].centre.z > 3.0 && tracker.clouds()[0].centre.y.abs() < 0.1, "{:?}", tracker.clouds()[0]);
-    assert_eq!(tracker.smoke_counts().clouds, [0, 1]);
-    assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.clouds), [0, 1]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.dropped), [0, 0]);
 }
 
 #[test]
@@ -907,7 +918,7 @@ fn pin_pull_sound_emits_once_for_frag_and_smoke_quick_keys() {
         None,
         None,
     ]);
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(1, true);
     tracker.fixed(1, fix(500, Vec3::new(5.0, 0.0, 5.0)), Some(1.0), &kin, None);
     tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
@@ -932,7 +943,7 @@ fn pin_pull_sound_emits_once_for_frag_and_smoke_quick_keys() {
 #[test]
 fn fix_carrying_updates_hands_and_strips_sprint_before_facts_and_entered_preserves_none_level() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
     tracker.entered(0, true);
     tracker.set_speed_candidates(0, vec![1.05]);
     tracker.set_none_speed_level(0, Some(0.986));
@@ -983,7 +994,7 @@ fn the_battery_clock_is_read_off_the_rule_with_the_maps_battery_count() {
 fn reckoned_enemies_stop_at_the_two_radii_and_friends_pass() {
     let walk = |teams: [u8; 2]| {
         let kin = Kinematics::default();
-        let mut tracker = Tracker::new(Mode::Batteries, &teams, &[false, false], vec![]);
+        let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &Side::of_bytes(&teams), &[false, false], vec![]);
         for place in 0..2 {
             tracker.entered(place, true);
         }
@@ -1015,7 +1026,7 @@ fn reckoned_enemies_stop_at_the_two_radii_and_friends_pass() {
 #[test]
 fn an_enemys_track_from_the_world_on_answers_the_replay_as_the_whole_trail() {
     let kin = Kinematics::default();
-    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[false, false], vec![]);
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[false, false], vec![]);
     tracker.entered(1, true);
     assert!(tracker.fixed(1, fix(1_000, Vec3::new(0.0, 0.0, 0.0)), Some(1.0), &kin, None));
     for now in (1_050..=2_000).step_by(50) {
@@ -1034,4 +1045,79 @@ fn an_enemys_track_from_the_world_on_answers_the_replay_as_the_whole_trail() {
             assert_eq!(all.at(tick), from.at(tick), "world {world} tick {tick}");
         }
     }
+}
+
+/// The standing a match starts with is its mode's: two teams level and both may respawn; every player alone, the rule's own
+/// picture with nothing in it yet, a number a place.
+#[test]
+fn every_mode_starts_its_matchs_standing() {
+    for mode in Mode::ALL {
+        let tracker = Tracker::new(mode, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+        let view = tracker.view(&Clock { clock: 0, time_left_s: 0.0, total_s: 0.0, playing: true }, &Kinematics::default(), None);
+        let want = match mode {
+            Mode::Teams(_) => Standing::Teams { points: [0, 0], can_respawn: [true, true] },
+            Mode::Lone(LoneMode::FreeForAll) => Standing::Lone(LoneShown::Kills { to_win: 30 }),
+            Mode::Lone(LoneMode::CatchTheBattery) => {
+                Standing::Lone(LoneShown::Catch { to_win_ms: 180_000, artefact: ArtefactShown::NotYet, held_ms: vec![0; 2] })
+            }
+            Mode::Lone(LoneMode::ArmsRace) => Standing::Lone(LoneShown::Race { to_battery: 30, ladder_kills: vec![0; 2] }),
+        };
+        assert_eq!(view.standing, want, "{mode:?}");
+    }
+}
+
+/// A world's word on the score stands until another says otherwise, each of the two apart; a lone match's standing takes none.
+#[test]
+fn the_standing_keeps_each_worlds_last_word() {
+    let mut standing = Standing::start(&Mode::Teams(TeamMode::TeamDeathmatch).into(), 2);
+    standing.read(Some([3, 1]), None, None);
+    standing.read(None, Some([false, true]), None);
+    assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
+    standing.read(None, None, None);
+    assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
+    let start = Standing::start(&Mode::Lone(LoneMode::FreeForAll).into(), 2);
+    let mut lone = start.clone();
+    lone.read(Some([3, 1]), Some([false, false]), None);
+    assert_eq!(lone, start);
+}
+
+/// A team reads its points against the other team's and its own right to respawn; a lone side has no one enemy and always
+/// respawns.
+#[test]
+fn a_side_reads_the_standing_as_its_own() {
+    let standing = Standing::Teams { points: [3, 7], can_respawn: [false, true] };
+    assert_eq!(standing.points(Side::FIRST), Some(TeamPoints { ours: 3, theirs: 7 }));
+    assert_eq!(standing.points(Side::SECOND), Some(TeamPoints { ours: 7, theirs: 3 }));
+    assert_eq!([Side::FIRST, Side::SECOND].map(|side| standing.points(side).map(TeamPoints::gap)), [Some(-4.0), Some(4.0)]);
+    assert_eq!([Side::FIRST, Side::SECOND].map(|side| standing.may_respawn(side)), [false, true]);
+    let lone = Standing::Lone(LoneShown::Kills { to_win: 30 });
+    assert_eq!(lone.points(Side::Lone(4)), None);
+    assert!(lone.may_respawn(Side::Lone(4)));
+}
+
+#[test]
+#[should_panic(expected = "place 2 came to the standing of a match of the other shape")]
+fn a_side_of_the_other_shape_stops_the_match() {
+    Standing::start(&Mode::Teams(TeamMode::Batteries).into(), 4).points(Side::Lone(2));
+}
+
+/// What a lone rule shows reaches the view by the worlds' facts, and a world that says nothing of it leaves the last word. On Arms
+/// Race's battery rung the battery, a place its own, is in the hands; Catch the Artifact's carrier has his gun.
+#[test]
+fn a_lone_rules_picture_reaches_the_view_with_the_battery_in_the_hands() {
+    let sides = [Side::Lone(0), Side::Lone(1), Side::Lone(2)];
+    let mut tracker = Tracker::new(Mode::Lone(LoneMode::ArmsRace), &sides, &[true, false, false], vec![]);
+    let clock = Clock { clock: 3_000, time_left_s: 0.0, total_s: 0.0, playing: true };
+    let carrying = |view: &MatchView| [0, 1, 2].map(|place| view.places[place].carrying);
+    let race = LoneShown::Race { to_battery: 30, ladder_kills: vec![0, 30, 29] };
+    tracker.facts(WorldFacts { time: 1_000, lone: Some(race.clone()), ..WorldFacts::default() });
+    tracker.facts(WorldFacts { time: 2_000, points: Some([1, 2]), ..WorldFacts::default() });
+    let view = tracker.view(&clock, &Kinematics::default(), None);
+    assert_eq!(view.standing, Standing::Lone(race));
+    assert_eq!(carrying(&view), [None, Some(1), None]);
+    let mut tracker = Tracker::new(Mode::Lone(LoneMode::CatchTheBattery), &sides, &[true, false, false], vec![]);
+    let catch = LoneShown::catch_for_test(ArtefactShown::Carried { by: 1 }, &[]);
+    tracker.facts(WorldFacts { time: 3_000, lone: Some(catch), ..WorldFacts::default() });
+    let view = tracker.view(&clock, &Kinematics::default(), None);
+    assert_eq!((view.standing.artefact_carrier(), carrying(&view)), (Some(1), [None; 3]));
 }

@@ -9,7 +9,7 @@
 //! walk-off edges, which a script cannot give); the map's falls are in the grid tally of the owner topic of the bench.
 
 use super::{
-    At, Body, Cond, CustomMeter, End, Frame, Gait, Group, Mark, Measure, Script, Side, Span, Spot, Step,
+    At, Body, Camp, Cond, CustomMeter, End, Frame, Gait, Group, Mark, Measure, Script, Span, Spot, Step,
     TEAM_DEATHMATCH, Test, TryStart, WaitFor, Who,
 };
 use crate::v026g::bots::view::Place;
@@ -92,7 +92,7 @@ impl JumpMeter {
     fn bodies<'a>(&self, frame: &'a Frame) -> Vec<&'a Body> {
         match self.who {
             Jumpers::Owner => frame.owner.iter().map(|o| &o.body).collect(),
-            Jumpers::Mates => frame.side(Side::Mates).map(|b| &b.body).collect(),
+            Jumpers::Mates => frame.side(Camp::Mates).map(|b| &b.body).collect(),
         }
     }
 }
@@ -385,8 +385,8 @@ pub(super) fn steps() -> Vec<Step> {
             vector(),
             "Stand still at the marker and watch; two bots go across the upper link and back.",
         )
-        .setup(Who::Nth(Side::Mates, 0), walk_bot(LINK_A_LANE))
-        .setup(Who::Nth(Side::Mates, 1), walk_bot(LINK_A_LANE))
+        .setup(Who::Nth(Camp::Mates, 0), walk_bot(LINK_A_LANE))
+        .setup(Who::Nth(Camp::Mates, 1), walk_bot(LINK_A_LANE))
         .start(&[Cond::After(Span::s(20))])
         .mark(Mark::Spot { at: LINK_A, r_m: WATCH_M, landmark: LINK_A_WAY })
         .end(&[End::OwnerDied])
@@ -401,8 +401,8 @@ pub(super) fn steps() -> Vec<Step> {
             vector(),
             "Stand still at the marker and watch; two bots walk up the low step and back.",
         )
-        .setup(Who::Nth(Side::Mates, 0), walk_bot(STEP_LANE))
-        .setup(Who::Nth(Side::Mates, 1), walk_bot(STEP_LANE))
+        .setup(Who::Nth(Camp::Mates, 0), walk_bot(STEP_LANE))
+        .setup(Who::Nth(Camp::Mates, 1), walk_bot(STEP_LANE))
         .start(&[Cond::After(Span::s(20))])
         .mark(Mark::Spot { at: STEP_FOOT, r_m: WATCH_M, landmark: STEP_WAY })
         .end(&[End::OwnerDied])

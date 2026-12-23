@@ -4749,12 +4749,14 @@ st_srp_pvb_gear_max	Уровень снаряжения должен быть %1
 st_srp_pvb_gear_max_yours	Уровень снаряжения должен быть %1$s или ниже (у вас: %2$s)
 st_srp_pvb_generic	Матч с ботами сейчас начать нельзя
 st_srp_pvb_hint	Бой против ботов, в вашей команде тоже боты
+st_srp_pvb_hint_ffa	Бой против ботов, все против всех
 st_srp_pvb_in_match	Вы уже в матче
 st_srp_pvb_in_squad	Сначала покиньте отряд
 st_srp_pvb_maintenance	Скоро техническое обслуживание, новые матчи с ботами не начнутся
 st_srp_pvb_no_answer	Сервер не отвечает
 st_srp_pvb_off	Матчи с ботами сейчас отключены
 st_srp_pvb_outdated	Обновите игру
+st_srp_pvb_players	Игроков: %1$s
 st_srp_pvb_retry	Нет ответа, попробуйте ещё
 st_srp_pvb_searching	Сначала отмените поиск
 st_srp_pvb_team_size	%1$s на %2$s
@@ -4895,6 +4897,7 @@ st_srp_rooms_join_why_5	Скоро технические работы: новы
 st_srp_rooms_join_why_6	Матч завершается: вы сыграете следующий.
 st_srp_rooms_join_why_7	Этот матч достиг лимита игроков. Вы присоединитесь к следующему матчу.
 st_srp_rooms_join_why_8	Матч сейчас не может принять игроков. Вы присоединитесь к следующему матчу.
+st_srp_rooms_join_why_9	Исход матча почти решён. Вы присоединитесь к следующему матчу.
 st_srp_rooms_late_hint	Кто зайдёт сейчас, увидит комнату, потом попадёт в матч.
 st_srp_rooms_leave	Выйти
 st_srp_rooms_leave_queue	Выйти

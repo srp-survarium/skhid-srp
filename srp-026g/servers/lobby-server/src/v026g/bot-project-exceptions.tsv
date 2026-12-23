@@ -1,34 +1,31 @@
 # Source, variant project, digest of the reviewed pair. See shared_projects_have_only_reviewed_differences.
-# School v0.21 has different collision, spawns, zones and pickup sites. Rain adds lamps.
-level_02/day_2	v021d_level_02/day_2	18fa744c3ab57ff942c9e12c23d9867a
-level_02/day_2	v021d_level_02/evening_2	9299f5604956b111314a91ac67b4e1f1
-level_02/day_2	v021d_level_02/rain_2	e84a6f55124262cd3930884a1a7f9471
-level_02/day_4	v021d_level_02/day_4	8c27fef25fbac7a1355017f9b73c5505
-level_02/day_4	v021d_level_02/evening_4	f4e7b4e1f98ba1330090dd27fb5f7248
-level_02/day_4	v021d_level_02/rain_4	efd2643a791f528a38566912f3ec6c5a
+# Pinned on revision 112's content with ffa-no-way-off-1 over it.
+# School v0.21 has different collision, spawns, zones and pickup sites. Rain adds lamps. Only Team Deathmatch shares.
+level_02/day_4	v021d_level_02/day_4	ad45c1b4a38fd79dc96d5ada12da254a
+level_02/day_4	v021d_level_02/evening_4	065fd2ee44ef4b3cf619efc7c7ba1aab
+level_02/day_4	v021d_level_02/rain_4	7842e9f7cfa2c1f155b847420cd65092
 # Vostok adds a bulb in evening and a bulb with a shade in rain: day_2 and day_4, and the same lamps on the
-# timed batteries (day_3) and Research (day_5) projects.
-level_03/day_2	level_03/evening_2	d5b4df6ab831a813e616c7c8a573e586
-level_03/day_2	level_03/rain_2	98f4f20f3f3bedc849c02e3ad6c53493
-level_03/day_3	level_03/evening_3	a9a7a5919b52830d6ec6cc7076ca8a15
-level_03/day_3	level_03/rain_3	9df996f2cb9600cb4a0bfe7ade2bb99b
-level_03/day_4	level_03/evening_4	4b3c5cb54693538a75019a9f8f432d32
-level_03/day_4	level_03/rain_4	edfb123de410961bf0786b4809d9e103
-level_03/day_5	level_03/evening_5	bae4dea032e40ec747a47d247379b956
-level_03/day_5	level_03/rain_5	10aedecda3707dac95763dedbad0ebb6
+# timed batteries (day_3), Research (day_5) and Free for All (day_8) projects.
+level_03/day_2	level_03/evening_2	ed640e74b81f3fbd9c4c0d26dbbef584
+level_03/day_2	level_03/rain_2	eda88241d3b9028a234f27e571038da2
+level_03/day_3	level_03/evening_3	42e1bc9fa0853455654afb30328f24d6
+level_03/day_3	level_03/rain_3	a36ab3e8519944aff067d1ca3dbc570a
+level_03/day_4	level_03/evening_4	4a7bbdea41cf4ad4acef0da4cff645df
+level_03/day_4	level_03/rain_4	05c4e360687b9928fd50752f5e83f06a
+level_03/day_5	level_03/evening_5	cdddbb1de07c04b1346a7eb3204f038f
+level_03/day_5	level_03/rain_5	3ed7eb7f300c78f441370c317a9eb469
+level_03/day_8	level_03/evening_8	3a903890e320539a46b1d4cf961993ac
+level_03/day_8	level_03/rain_8	8c6e0067a24f32692e3a02b9ce08d424
 # Chemical Plant rain adds two bulbs and shifts their shades by 14 and 45 mm (day_2, and the same on the timed
 # batteries' day_3).
-# Chemical Plant v0.21 also changes anomaly placement. Rain adds lamps.
-level_04/day_2	level_04/rain_2	3fa15ece93e070489b155d903131e68e
-level_04/day_2	v021d_level_04/day_2	387a2d97ba070462b00a7370b749bd14
-level_04/day_2	v021d_level_04/evening_2	f130b278a293be8feac86f595c219d1f
-level_04/day_2	v021d_level_04/rain_2	46f8f96bc6be4bbd4c2d1e9fcb0722b3
-level_04/day_3	level_04/rain_3	d8c904ec58168155acce3622a7baa707
-level_04/day_4	v021d_level_04/day_4	88babb5d8cc2396a627e21ded3748aeb
-level_04/day_4	v021d_level_04/evening_4	44e9d123beae776a6e46b9554e7bea57
-level_04/day_4	v021d_level_04/rain_4	2e388fea29c6c732ff0236140afbacf6
+# Chemical Plant v0.21 also changes anomaly placement. Rain adds lamps. Only Team Deathmatch shares.
+level_04/day_2	level_04/rain_2	32eff39bbcb4ee2d4482686f347264e4
+level_04/day_3	level_04/rain_3	2b52321f831a76dcb158be6ad731ac7a
+level_04/day_4	v021d_level_04/day_4	6ddd37f88748007ad156d9cd96f6aaaf
+level_04/day_4	v021d_level_04/evening_4	907f278b5c882aca4c62e82c4f81033f
+level_04/day_4	v021d_level_04/rain_4	265a5466b0a95faa64a6f8d2f45fd859
 # Fort evening and rain lack the same three groups of barrels, including their walker collision: day_2 and
-# day_4, and the timed batteries (day_3) and Research (day_5) projects.
+# day_4, and the timed batteries (day_3), Research (day_5) and Free for All (day_8) projects.
 level_05/day_2	level_05/evening_2	981b945db9c8f1ae47f23ad3c1491365
 level_05/day_2	level_05/rain_2	981b945db9c8f1ae47f23ad3c1491365
 level_05/day_3	level_05/evening_3	0cc0ac53d1de4d7b1d1edf306d7219e9
@@ -37,17 +34,25 @@ level_05/day_4	level_05/evening_4	d8568ba2b44e56c4f329d8d94f79ae51
 level_05/day_4	level_05/rain_4	d8568ba2b44e56c4f329d8d94f79ae51
 level_05/day_5	level_05/evening_5	ac0fc2b2bb88cfbcdd18a69f31fb4e58
 level_05/day_5	level_05/rain_5	ac0fc2b2bb88cfbcdd18a69f31fb4e58
+level_05/day_8	level_05/evening_8	48fcea4b633b53ac72fe03f6349c5fd3
+level_05/day_8	level_05/rain_8	48fcea4b633b53ac72fe03f6349c5fd3
 # Chemical Plant v0.11 rain adds two shades and two bulbs over covered walkways.
-v011e_level_04/day_2	v011e_level_04/rain_2	e1284c1ca57977475fcf2639831bae16
-v011e_level_04/day_4	v011e_level_04/rain_4	861e953d400334b104813f2c92cef58c
+v011e_level_04/day_2	v011e_level_04/rain_2	75df88a887d003eeb2b02edc10f32478
+v011e_level_04/day_4	v011e_level_04/rain_4	b00b9bcbd1d67c78ea0eceaa9957ae41
+# School and Chemical Plant v0.21, Batteries: by day three more kinds of artefact (758, 759, 760) are in the Keeper of the
+# Artifacts' pool. Rain adds two lamps, each a bulb and a shade, over the containers.
+v021d_level_02/day_2	v021d_level_02/evening_2	bfea133629baba0d0960647deae2b27c
+v021d_level_02/day_2	v021d_level_02/rain_2	92e795c1db3fedf3a0e729b14d6d18b1
+v021d_level_04/day_2	v021d_level_04/evening_2	06c41761063a82839daba95572e36a32
+v021d_level_04/day_2	v021d_level_04/rain_2	98164d1846a212eab647477ccd28f25a
 # London 0.32 evening changes lamps. Its rain layout has separate files.
-v032a_level_09/day_2	v032a_level_09/evening_2	ef64639c8a4ee3e44b98445699017e15
-v032a_level_09/day_3	v032a_level_09/evening_3	c158de9ee8c673b83f8bbc02f8c49fae
-v032a_level_09/day_4	v032a_level_09/evening_4	3fa3da905a051552f103735802c6ef03
+v032a_level_09/day_2	v032a_level_09/evening_2	c85bee0934fb2b091afb064eda4b3281
+v032a_level_09/day_3	v032a_level_09/evening_3	46e0cfb989a37e4a7bfd5d08bf8464b6
+v032a_level_09/day_4	v032a_level_09/evening_4	a063ed6b26bf8606ef2f2e6bce9cd5cb
 # London 0.42 evening and rain add the same lamp and glass.
-v044a_level_09/day_2	v044a_level_09/evening_2	bd033f35b3af48e7da958d1f8b8e5d69
-v044a_level_09/day_2	v044a_level_09/rain_2	bd033f35b3af48e7da958d1f8b8e5d69
-v044a_level_09/day_3	v044a_level_09/evening_3	b05e50a4254830f8fb14844904513e94
-v044a_level_09/day_3	v044a_level_09/rain_3	b05e50a4254830f8fb14844904513e94
-v044a_level_09/day_4	v044a_level_09/evening_4	12609873ec57af5a53539909b4a00e2f
-v044a_level_09/day_4	v044a_level_09/rain_4	12609873ec57af5a53539909b4a00e2f
+v044a_level_09/day_2	v044a_level_09/evening_2	0a6756dc87a463ba5a04eaf4421f1f5a
+v044a_level_09/day_2	v044a_level_09/rain_2	0a6756dc87a463ba5a04eaf4421f1f5a
+v044a_level_09/day_3	v044a_level_09/evening_3	f35e5fac34ef7eb345ef203db538b659
+v044a_level_09/day_3	v044a_level_09/rain_3	f35e5fac34ef7eb345ef203db538b659
+v044a_level_09/day_4	v044a_level_09/evening_4	c2ecd1142e48c3a16a6f7c15c611937e
+v044a_level_09/day_4	v044a_level_09/rain_4	c2ecd1142e48c3a16a6f7c15c611937e

@@ -7,9 +7,10 @@
 //! (`owner-final-local-matches-20261122.md` section 6, row 1).
 //!
 //! Every field is the server's own, read from the worlds:
-//! - the killer: the one enemy whose statistics' kills rose with the death (the kill feed's pairing; none when two rose);
+//! - the killer: the one hand the kill feed gives the death to (`view::KillFeed`: the world's own table, a teammate's hand too), and
+//!   whether the table gives it to no other player: the world's, or the victim's own hand;
 //! - the kind: which of the statistics' kill events rose with it for the killer (`HEADSHOT_KILL`, `MELEE_KILL`,
-//!   `GRENADE_KILL`, `SILENT_KILL`; none of them: a plain kill);
+//!   `GRENADE_KILL`, `SILENT_KILL`; none of them: a plain kill), or that he was a teammate (no kill event);
 //! - the weapon: the kind of the weapon the worlds show in each side's hands (`MatchFeatures::weapons`);
 //! - the posture: each body's keys (crouch, sprint) as its last input held them;
 //! - the pace (TR1): each body's ground speed in the last world that showed it alive, the world's own
@@ -26,7 +27,7 @@ use mapdata::Vec3;
 use super::body::AliveSpeed;
 use super::know::Source;
 use super::reflex::WeaponKind;
-use super::view::{Place, PlaceView};
+use super::view::{Killers, Place, PlaceView};
 use crate::v026g::drive::key;
 
 /// The start of every death line ([`Death::line`]): the bench's decision digest leaves these lines out (they are the log's,
@@ -47,6 +48,8 @@ pub(super) enum KillKind {
     Silent,
     /// A kill and none of the kinds above.
     Plain,
+    /// A teammate's hand: the statistics book no kill.
+    Teammate,
 }
 
 impl KillKind {
@@ -68,6 +71,7 @@ impl KillKind {
             KillKind::Grenade => "grenade",
             KillKind::Silent => "silent",
             KillKind::Plain => "plain",
+            KillKind::Teammate => "teammate",
         }
     }
 }
@@ -77,7 +81,7 @@ pub(super) type KillCounts = [u32; 4];
 
 /// One side of a death, as the worlds last showed it.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Side {
+pub(super) struct Party {
     pub(super) place: Place,
     pub(super) bot: bool,
     /// Where it was (alive); none when no world placed it.
@@ -91,10 +95,10 @@ pub(super) struct Side {
     pub(super) hits: Vec<u32>,
 }
 
-impl Side {
-    /// The side of `p` in the view, at `at` with `speed` (the body's, not the view's: [`Side::speed`]).
-    pub(super) fn of(p: &PlaceView, (at, speed): (Option<Vec3>, Option<AliveSpeed>), weapon: Option<WeaponKind>, hits: Vec<u32>) -> Side {
-        Side {
+impl Party {
+    /// The side of `p` in the view, at `at` with `speed` (the body's, not the view's: [`Party::speed`]).
+    pub(super) fn of(p: &PlaceView, (at, speed): (Option<Vec3>, Option<AliveSpeed>), weapon: Option<WeaponKind>, hits: Vec<u32>) -> Party {
+        Party {
             place: p.place,
             bot: p.bot,
             at,
@@ -183,10 +187,11 @@ impl FirstHit {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Death {
     pub(super) time: u32,
-    pub(super) victim: Side,
-    /// The paired killer; none when the kill feed did not pair one (`killers` then lists whose kills rose).
-    pub(super) killer: Option<Side>,
-    pub(super) killers: Vec<Place>,
+    pub(super) victim: Party,
+    /// The paired killer; none when the kill feed did not pair one (`killers` then says why: all it could be, no other player, or
+    /// not told).
+    pub(super) killer: Option<Party>,
+    pub(super) killers: Killers,
     pub(super) kind: Option<KillKind>,
     pub(super) senses: Senses,
 }
@@ -216,7 +221,7 @@ impl Death {
 
     /// The match log's line (after "the bots at T ms: ").
     pub(super) fn line(&self) -> String {
-        let hits = |s: &Side| match (s.hits.first(), s.hits.last()) {
+        let hits = |s: &Party| match (s.hits.first(), s.hits.last()) {
             (Some(a), Some(b)) => format!("{} hits taken {:.1}-{:.1} s before", s.hits.len(), (self.time.saturating_sub(*a)) as f32 / 1000.0, (self.time.saturating_sub(*b)) as f32 / 1000.0),
             _ => "no hit taken".to_string(),
         };
@@ -234,10 +239,19 @@ impl Death {
                 self.first_hit().unwrap_or(FirstHit::Neither),
                 self.senses_text()
             ),
-            None => format!(
-                "{PREFIX}{} killed, no paired killer (kills rose for {:?}); victim {}, {}; {}",
+            None if self.killers == Killers::NoOthers => format!(
+                "{PREFIX}{} killed by the world or its own hand; victim {}, {}",
                 self.victim.who(),
-                self.killers,
+                self.victim.pose(),
+                hits(&self.victim)
+            ),
+            None => format!(
+                "{PREFIX}{} killed, no paired killer ({}); victim {}, {}; {}",
+                self.victim.who(),
+                match self.killers.places() {
+                    [] => "the world does not say".to_string(),
+                    places => format!("one of {places:?}"),
+                },
                 self.victim.pose(),
                 hits(&self.victim),
                 self.senses_text()
@@ -258,8 +272,9 @@ impl Death {
             "t": self.time,
             "death": {
                 "victim": self.victim.json(),
-                "killer": self.killer.as_ref().map(Side::json),
-                "killers": self.killers,
+                "killer": self.killer.as_ref().map(Party::json),
+                "killers": self.killers.places(),
+                "no_other_player": self.killers == Killers::NoOthers,
                 "range_m": self.range_m(),
                 "kind": self.kind.map(KillKind::name),
                 "first_hit": self.first_hit().map(|f| format!("{f:?}")),
@@ -273,8 +288,8 @@ impl Death {
 mod tests {
     use super::*;
 
-    fn side(place: Place, bot: bool, x: f32, hits: Vec<u32>) -> Side {
-        Side {
+    fn side(place: Place, bot: bool, x: f32, hits: Vec<u32>) -> Party {
+        Party {
             place,
             bot,
             at: Some(Vec3::new(x, 0.0, 0.0)),
@@ -306,7 +321,7 @@ mod tests {
             time: 10_000,
             victim: side(3, true, 0.0, vec![9_000, 9_400]),
             killer: Some(side(9, false, 20.0, vec![])),
-            killers: vec![9],
+            killers: Killers::Places(vec![9]),
             kind: Some(KillKind::Headshot),
             senses: Senses::Track { time: 9_500, source: Source::Seen, sight_since: Some(9_000) },
         };
@@ -323,8 +338,17 @@ mod tests {
         assert_eq!(json["death"]["first_hit"], "Killer");
         assert_eq!(json["death"]["victim"]["speed"], 3.5);
         assert_eq!(json["death"]["victim"]["speed_from"], "world");
-        let unpaired = Death { killer: None, killers: vec![9, 11], kind: None, senses: Senses::Human, ..death };
-        assert!(unpaired.line().starts_with("death: bot 3 killed, no paired killer (kills rose for [9, 11])"), "{}", unpaired.line());
+        let unpaired = Death { killer: None, killers: Killers::Places(vec![9, 11]), kind: None, senses: Senses::Human, ..death };
+        assert!(unpaired.line().starts_with("death: bot 3 killed, no paired killer (one of [9, 11])"), "{}", unpaired.line());
+        let untold = Death { killers: Killers::Untold, ..unpaired.clone() };
+        assert!(untold.line().starts_with("death: bot 3 killed, no paired killer (the world does not say)"), "{}", untold.line());
+        assert_eq!(untold.json()["death"]["no_other_player"], false);
+        let fell = Death { killers: Killers::NoOthers, ..unpaired };
+        assert_eq!(
+            fell.line(),
+            "death: bot 3 killed by the world or its own hand; victim standing, 3.5 m/s, Rifle, 2 hits taken 1.0-0.6 s before"
+        );
+        assert_eq!(fell.json()["death"]["no_other_player"], true);
     }
 
     /// [TR1] A speed the reckoning gave says so, and a side never placed has no speed, no spot and so no range (it used to be
@@ -340,7 +364,7 @@ mod tests {
             time: 10_000,
             victim,
             killer: Some(killer),
-            killers: vec![9],
+            killers: Killers::Places(vec![9]),
             kind: Some(KillKind::Plain),
             senses: Senses::Unknown,
         };

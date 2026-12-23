@@ -1351,7 +1351,7 @@ impl BenchCamper {
         }
         let Due { tactics, me, now, .. } = *due;
         if matches!(self.state, CamperState::Seeking)
-            && let Some(side) = bot.side
+            && let Some(side) = bot.map_side
         {
             self.state = match camper_spot_at(tactics, side, &self.options) {
                 None => CamperState::NoSpot,
@@ -1390,7 +1390,7 @@ impl BenchCamper {
                 (me.feet.distance_xz(*at) <= CAMPER_WITHIN_M).then_some(*at)
             }
             CamperState::Returning { live, .. } => {
-                let Some(side) = bot.side else {
+                let Some(side) = bot.map_side else {
                     return false;
                 };
                 let options = self.options;
@@ -1413,7 +1413,7 @@ impl BenchCamper {
                 (me.feet.distance_xz(at) <= CAMPER_WITHIN_M).then_some(at)
             }
             CamperState::Moving { motion, .. } => {
-                let Some(side) = bot.side else {
+                let Some(side) = bot.map_side else {
                     return false;
                 };
                 bot.control = Driver::BenchCamper;
@@ -1424,7 +1424,7 @@ impl BenchCamper {
         };
         let mut scoped = false;
         if matches!(self.options.watch, Watch::Lane | Watch::Known)
-            && let (Some(spot), Some(side)) = (watched, bot.side)
+            && let (Some(spot), Some(side)) = (watched, bot.map_side)
             && me.speed() < AT_REST_MPS
             && let Some(look) = self.lane_look_from(tactics, side, spot)
         {
@@ -1463,7 +1463,7 @@ mod tests {
     fn me_at(at: Vec3, kills: u32, health: f32, spawned: u32) -> PlaceView {
         PlaceView {
             place: 0,
-            team: 0,
+            side: Side::FIRST,
             bot: true,
             present: true,
             alive: true,

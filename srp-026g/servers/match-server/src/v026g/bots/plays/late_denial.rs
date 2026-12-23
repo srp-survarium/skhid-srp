@@ -92,6 +92,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: true,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -134,7 +135,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {
         return;
     }
-    let Some(theirs) = cx.view.containers.iter().find(|c| c.team != cx.me.team) else {
+    let Some(theirs) = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side)) else {
         return;
     };
     let target = TargetRef::Container(theirs.id);
@@ -322,7 +323,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn denials(s: &Scenario) -> Vec<Candidate> {
         let mut out = Vec::new();
@@ -335,7 +336,7 @@ mod tests {
     #[test]
     fn a_team_far_behind_starts_late_denial_earlier() {
         let scene = |left: f32, ours: u32, theirs: u32| {
-            let mut s = Scenario::field(Mode::Batteries);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
             s.bot(0, 0, Vec3::new(40.0, 0.0, 30.0));
             s.container_count(1, 3);
             s.time_left(left).points(ours, theirs);
@@ -353,13 +354,13 @@ mod tests {
     #[test]
     fn late_denial_is_not_offered_once_a_sprint_there_cannot_beat_the_end() {
         let scene = |x: f32, left: f32| {
-            let mut s = Scenario::field(Mode::Batteries);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
             s.bot(0, 0, Vec3::new(x, 0.0, 30.0));
             s.container_count(1, 3);
             s.time_left(left).points(1, 1);
             denials(&s)
         };
-        let mut near = Scenario::field(Mode::Batteries);
+        let mut near = Scenario::field(Mode::Teams(TeamMode::Batteries));
         near.bot(0, 0, Vec3::new(48.0, 0.0, 30.0));
         let t = timing(&near.cx(0), Vec3::new(68.0, 0.0, 30.0));
         assert!((t.way_m - 25.0).abs() < 1e-3, "{t:?}");
@@ -376,7 +377,7 @@ mod tests {
     /// and its approach ends (`TOO_LATE`); with the time for it, it goes on.
     #[test]
     fn a_denial_too_late_to_reach_the_container_ends() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(12.0, 0.0, 30.0));
         s.container_count(1, 2).points(1, 1);
         s.current = Some((PlayKind::LateDenial, TargetRef::Container(1), s.view.clock));
@@ -394,7 +395,7 @@ mod tests {
     /// it is dropped and the next taken; the container's last is carried away whatever the time.
     #[test]
     fn an_early_take_is_carried_home_and_a_late_one_dropped() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(67.0, 0.0, 30.0));
         s.view.places[0].carrying = Some(2);
         let take = |s: &Scenario| {
@@ -427,7 +428,7 @@ mod tests {
 
     #[test]
     fn steal_steps_in_to_use_near_m_with_into_base() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         // Clear map container use_shapes to exercise the synthetic use_near_m fallback.
         s.tactics = crate::v026g::bots::tactics::Tactics::new(
             crate::v026g::bots::tactics::tests::field_with(|_| {}),
@@ -461,7 +462,7 @@ mod tests {
 
     #[test]
     fn approach_sneaks_within_five_metres_and_steal_guards_use_shapes() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let box_at = Vec3::new(68.0, 0.0, 30.0);
         s.tactics = crate::v026g::bots::tactics::Tactics::new(
             crate::v026g::bots::tactics::tests::field_with(|map| {
@@ -533,7 +534,7 @@ mod tests {
 
     #[test]
     fn running_late_denial_keeps_alarm_on_carry_yields_collect_and_falls_back_to_fire() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let box_at = Vec3::new(68.0, 0.0, 30.0);
         s.bot(0, 0, box_at - Vec3::new(1.0, 0.0, 0.0));
         s.container_count(1, 0); // Even if that was the last battery in their container!

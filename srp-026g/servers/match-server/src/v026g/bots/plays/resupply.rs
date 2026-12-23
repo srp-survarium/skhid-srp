@@ -125,6 +125,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -149,7 +150,7 @@ fn unsafe_here(cx: &Ctx) -> bool {
 /// The bot's team's resupply zones that have a stand, nearest stand first:
 /// the zone's index, the stand and the way to it, metres.
 fn zones(cx: &Ctx) -> Vec<(usize, UseStand, f32)> {
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return Vec::new();
     };
     let mut out: Vec<(usize, UseStand, f32)> = cx
@@ -363,7 +364,7 @@ mod tests {
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The field with a resupply box for side 0 at (20, .., 20) and one for
     /// side 1 at (60, .., 20): 1.7 x 1.0 x 1.3 m, standing on the floor.
@@ -417,7 +418,7 @@ mod tests {
 
     #[test]
     fn a_bot_short_of_rounds_calm_and_near_its_box_is_offered_the_play() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_boxes(&mut s);
         s.bot(0, 0, Vec3::new(35.0, 0.0, 22.0));
         s.ammo = ammo(30);
@@ -448,7 +449,7 @@ mod tests {
 
     #[test]
     fn a_box_far_by_the_way_or_the_switch_off_is_no_offer() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_boxes(&mut s);
         s.bot(0, 0, Vec3::new(75.0, 0.0, 22.0));
         s.ammo = ammo(10);
@@ -476,7 +477,7 @@ mod tests {
 
     #[test]
     fn it_walks_to_a_stand_turns_on_the_box_and_holds_use_to_the_end() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_boxes(&mut s);
         s.bot(0, 0, Vec3::new(35.0, 0.0, 22.0));
         s.ammo = ammo(10);
@@ -507,7 +508,7 @@ mod tests {
 
     #[test]
     fn the_ray_off_the_box_lets_go_of_the_key_and_an_enemy_seen_ends_the_play() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_boxes(&mut s);
         s.bot(0, 0, Vec3::new(35.0, 0.0, 22.0));
         s.ammo = ammo(10);

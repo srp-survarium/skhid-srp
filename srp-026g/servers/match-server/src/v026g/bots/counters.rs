@@ -165,6 +165,8 @@ counters! {
     kept_edges: [Count; 3],
     /// [keys] The walk keys' and the crouch key's changes by the stage that made them.
     key_sources: key_sources::Parts => key_source_lines,
+    /// The worlds with statistics, by whether they say who killed whom (`view::KillFeed`).
+    kill_tables: [Count; 2] = "worlds that say who killed whom" ["yes", "no"],
     /// [landing walk] The walk after flown landings: the landings and two sums in mm/s, the reckoning's then the press forecast's.
     landing_walk: [Count; 6] => landing_walk,
     /// [A388 (e) gap 16] The reckoning's steps crouched by both legs broken with the crouch key up.
@@ -194,6 +196,8 @@ counters! {
     riser_window: [Count; 4] = "flown riser presses held off their window" ["height", "line", "heading", "lead"],
     /// [F42] The steady creep's ticks, and of them those that let the move go.
     steady_creeps: [Count; 2] => steady_creeps,
+    /// The strikes with a carried battery the bots pressed the key for.
+    strikes: () => strikes,
     /// [bot CPU] The sweeps asked of the thread's memo in this match, remembered, and its generations turned ([`note_sweeps`]).
     sweep_memo: [Count; 3] => sweep_memo_line,
     /// [take-off rest] The rests brought onto a jump link's take-off before their ask, by `motor::takeoff_rests::Slot`.
@@ -329,6 +333,14 @@ fn carrier_keep(bots: &Bots, lines: &mut Vec<String>) {
         keep.add(&bot.measured.carrier_keep);
     }
     lines.push(format!("{}{}", nav_log::PREFIX, keep.line()));
+}
+
+/// The strikes the bots pressed the key for (`drive/strike.rs`): Arms Race's line alone, no other mode has one to press.
+fn strikes(bots: &Bots, lines: &mut Vec<String>) {
+    let pressed: u32 = bots.bots.iter().flatten().map(|bot| bot.measured.swings.count).sum();
+    if pressed > 0 {
+        lines.push(format!("{}battery strikes pressed this match: {pressed}", nav_log::PREFIX));
+    }
 }
 
 /// The same error as `cross track`, split by what the body did and by the world's age.
@@ -642,9 +654,10 @@ mod tests {
 
     use super::super::{Trace, Tuning, guns};
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     fn bots(match_id: u32) -> Bots {
-        Bots::new(match_id, survarium::v026g::maps::RuleMode::Batteries, 0, &[0, 1], &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0))
+        Bots::new(match_id, survarium::v026g::maps::RuleMode::Batteries, 0, &[Side::FIRST, Side::SECOND], &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0))
     }
 
     /// `n` of a plain counter, of one with a reader of its own, and of one kept in parts.

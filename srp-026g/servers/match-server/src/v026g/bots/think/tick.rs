@@ -3,21 +3,19 @@
 
 #[cfg(feature = "jump-test")]
 use super::super::jump_test::JumpTest;
-use super::super::{
-    Clock, Made, MatchView, PlaceView, PlayerInput, Searching, Tactics, TeamState, Tracker, Tuning, World, body,
-};
+use super::super::side_states::SideState;
+use super::super::{Clock, Made, MatchView, PlaceView, PlayerInput, Searching, Tactics, Tracker, Tuning, World, body};
 
 /// What the ticks of one bot work on besides the bot itself: borrowed once for all its ticks of the poll, and named as in
-/// [`super::Bots`].
+/// [`super::Bots`], but for its side's state.
 pub(super) struct TickCtx<'a> {
-    /// The bot's team.
-    pub(super) team: u8,
-    /// The tuning of its team.
+    /// What the bot's side shares.
+    pub(super) state: &'a mut SideState,
+    /// The tuning of its side.
     pub(super) tuning: &'a Tuning,
     pub(super) clock: &'a Clock,
     pub(super) view: &'a MatchView,
     pub(super) tracker: &'a mut Tracker,
-    pub(super) teams: &'a mut [TeamState; 2],
     pub(super) tactics: &'a Option<Tactics>,
     /// The map the body is reckoned on.
     pub(super) world: Option<&'a World>,

@@ -62,7 +62,7 @@
 //!   pool holds only maps the server's bots play, the room shows no bots,
 //!   and its match fills each team with them up to the size its maker chose
 //!   (one of Play vs Bots' sizes), its members on a team in
-//!   bots' places ([`Room::bots_for`]). It has a PIN or none (the owner's
+//!   bots' places ([`Room::bot_fill`]). It has a PIN or none (the owner's
 //!   of 2026-12-07: "allow with bots rooms without pins"): without one,
 //!   anyone joins it from the list; it is still its owner's to start.
 //!
@@ -73,6 +73,9 @@
 //!   (the owner's of 2026-12-13: "Let the day maps be both"). A player or
 //!   a squad alone counts down only on a bot card, and then
 //!   [`LONE_COUNTDOWN`] ([`Countdown`]).
+//! - A match with bots where every player is alone is filled to Free for All's own size (`pvb/ffa_default_size`,
+//!   players in all), in a public room and in one made with bots alike, whatever the room's size a side; members past
+//!   it play too. A member who comes while it is played goes in and a bot leaves ([`Room::takes_newcomers`]).
 //! - The standing FFA room ([`Host::Lobby`]; the owner's of
 //!   2026-12-01: "one always open room on lvl 15 which is just ffa
 //!   everywhere", "named FFA-only", "join only"): there with nobody in it,
@@ -90,10 +93,13 @@ use std::time::{Duration, Instant};
 use survarium::v026g::drops::Rng;
 use survarium::v026g::lobby::rooms::{Entry, Players, RoomKind, rules};
 use survarium::v026g::maps::{self, MapId};
-use survarium::v026g::twist::{self, Played};
+use survarium::v026g::twist::{self, Played, Version};
 
 use super::level_stats;
+use super::match_kind::BotsFrom;
+use super::pvb;
 use crate::Strength;
+use crate::matchmaking_policy::{BotFill, OwnFill, TeamFill};
 
 /// How long a pool sent in pieces before a create waits for that create.
 pub const DRAFT_LIFE: Duration = Duration::from_secs(120);
@@ -157,7 +163,7 @@ pub enum Door {
     /// A private room, its owner's to start and arrange: anyone with any
     /// equipment (the owner's of 2026-10-26: no max level) who gives its
     /// PIN, if it has one, and its matches filled with the server's bots
-    /// or not ([`Room::bots_for`]). Two facts apart (the owner's of
+    /// or not ([`Room::bot_fill`]). Two facts apart (the owner's of
     /// 2026-12-07: "allow with bots rooms without pins"); a room of players
     /// alone has a PIN (none is refused at its create, as a public one).
     Private { pin: Option<u16>, players: Players },
@@ -213,6 +219,26 @@ impl Door {
             Door::Private { players, .. } => players,
         }
     }
+
+    /// Where its matches' bots are from, on the room's own row ([`Row::bots_from`]); `None`: players alone.
+    pub fn bots_from(self) -> Option<BotsFrom> {
+        let RoomKind { entry, players } = self.kind();
+        match players {
+            Players::Humans => None,
+            Players::WithBots => Some(BotsFrom::Room(entry)),
+        }
+    }
+
+    /// Whether its free-for-all cards are dealt versions ([`twist::deal`]) or are all plain: the one rule of which
+    /// rooms deal them (decided 2026-12-21). An open room does, and a private one with bots. A private room of
+    /// players alone does not.
+    pub fn deals_versions(self) -> bool {
+        match self {
+            Door::Open { .. } => true,
+            Door::Private { players: Players::WithBots, .. } => true,
+            Door::Private { players: Players::Humans, .. } => false,
+        }
+    }
 }
 
 /// Whose a room is.
@@ -241,11 +267,21 @@ impl Host {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     /// The room's own: humans alone in an open room (a mixed room's PvP
-    /// row), a private room's as its door says ([`Room::bots_for`]).
+    /// row), a private room's as its door says ([`Row::bots_from`]).
     Room,
     /// A mixed room's BOTS row: a public bot round, five a side at its
     /// start ([`BOT_START`]), growing to eight ([`BOT_SIDE`]).
     Bots,
+}
+
+impl Row {
+    /// Where the bots of a match on it are from, in a room behind `door`; `None`: players alone.
+    pub fn bots_from(self, door: Door) -> Option<BotsFrom> {
+        match self {
+            Row::Bots => Some(BotsFrom::Standing),
+            Row::Room => door.bots_from(),
+        }
+    }
 }
 
 /// A card of a vote: its row and what its match plays.
@@ -346,9 +382,9 @@ pub struct Room {
     /// after its mate): the first is its owner.
     pub members: Vec<u32>,
     pub stage: Stage,
-    /// The cards of the vote now; empty while it waits. An open room's
-    /// free-for-all card plays its twist or none, drawn with the card
-    /// ([`Rooms::deal`]); a private room's is plain.
+    /// The cards of the vote now; empty while it waits. A free-for-all
+    /// card plays its twist or none, drawn with the card ([`Rooms::deal`]),
+    /// where the room's cards are dealt any ([`Door::deals_versions`]).
     pub cards: Vec<Card>,
     /// Each voter's card.
     pub votes: HashMap<u32, u8>,
@@ -472,8 +508,9 @@ impl Room {
     /// has a place in it (the owner's of 2026-11-22: a room whose match takes
     /// nobody is not entered; its newcomers queue, and a room is opened for
     /// them). Before it: its members and the bots it would start with
-    /// ([`Self::bots_to_start`]). A private room's newcomer plays its next
-    /// match: its seats alone.
+    /// ([`Self::bots_to_start`]). A private room: its seats alone, whether
+    /// its newcomer goes into the match being played or plays the next
+    /// ([`Self::takes_newcomers`]).
     pub fn free_places(&self) -> usize {
         let seats = self.capacity().saturating_sub(self.members.len());
         if !self.is_open() {
@@ -494,16 +531,38 @@ impl Room {
     }
 
     /// The server's bots its match would start with now: in a mixed room
-    /// whose vote leads to a bot card, five a side less its members
-    /// ([`BOT_START`]: one who comes takes a bot's place, none of them in a
-    /// game yet); none in any other room, and none once its match is played
-    /// (its bots are the match's then).
+    /// whose vote leads to a bot card, those beside its members (one who
+    /// comes takes a bot's place, none of them in a
+    /// game yet), of several cards ahead alike the most; none in any other
+    /// room, and none once its match is played (its bots are the match's
+    /// then).
     pub fn bots_to_start(&self) -> usize {
         match self.stage {
             Stage::Waiting | Stage::Vote { .. } if self.bot_vote_leads() => {
-                (2 * BOT_START).saturating_sub(self.members.len())
+                self.leaders().into_iter().map(|card| self.bots_beside(card)).max().unwrap_or(0)
             }
             _ => 0,
+        }
+    }
+
+    /// The server's bots a match of `card` would start with beside all its members.
+    pub fn bots_beside(&self, card: Card) -> usize {
+        self.bot_fill(card).map_or(0, |fill| fill.start_places().saturating_sub(self.members.len()))
+    }
+
+    /// How the server's bots fill the match of `card` in this room. `None`: players alone, or a match where every
+    /// player is alone with game data that has no Free for All size to fill it to (`pvb/ffa_sizes`).
+    pub fn bot_fill(&self, card: Card) -> Option<BotFill> {
+        card.row.bots_from(self.spec.door)?;
+        match (card.played.mode().sides(), card.row) {
+            (maps::Sides::Teams, Row::Bots) => Some(BotFill::Teams(TeamFill::STANDING)),
+            (maps::Sides::Teams, Row::Room) => {
+                let size = usize::from(self.spec.size);
+                Some(BotFill::Teams(TeamFill { start_a_side: size, cap_a_side: size }))
+            }
+            (maps::Sides::Own, Row::Bots | Row::Room) => rules().pvb.ffa.as_ref().map(|sizes| {
+                BotFill::Own(OwnFill { start_in_all: usize::from(sizes.default()), cap_in_all: self.capacity() })
+            }),
         }
     }
 
@@ -589,14 +648,8 @@ impl Room {
 
     /// Without opposition every possible winner must be a bot map.
     pub fn bot_vote_leads(&self) -> bool {
-        if !self.host.mixed() || self.votes.is_empty() {
-            return false;
-        }
-        let tally = self.tally();
-        let most = tally.iter().copied().max().unwrap_or(0);
-        most > 0
-            && self.cards.iter().zip(tally)
-                .all(|(&card, n)| n < most || card.bots())
+        let leaders = self.leaders();
+        self.host.mixed() && !leaders.is_empty() && leaders.iter().all(|card| card.bots())
     }
 
     /// How long its countdown runs from its start: a lone party's [`LONE_COUNTDOWN`]; the
@@ -611,25 +664,37 @@ impl Room {
         }
     }
 
+    /// The card its match being played is of.
+    fn playing(&self) -> Option<Card> {
+        match self.stage {
+            Stage::InMatch { .. } => self.last,
+            Stage::Waiting | Stage::Vote { .. } => None,
+        }
+    }
+
     pub fn playing_bots(&self) -> bool {
-        matches!(self.stage, Stage::InMatch { .. })
-            && self.last.is_some_and(Card::bots)
+        self.playing().is_some_and(Card::bots)
     }
 
-    pub fn bots_for(&self, seated: [usize; 2]) -> [usize; 2] {
-        if self.with_bots() {
-            seated.map(|on| usize::from(self.spec.size).saturating_sub(on))
-        } else {
-            [0, 0]
+    /// [`Self::bot_fill`] of a `card` where every player is alone; `None` for any other.
+    pub fn own_fill(&self, card: Card) -> Option<OwnFill> {
+        match self.bot_fill(card)? {
+            BotFill::Own(fill) => Some(fill),
+            BotFill::Teams(_) => None,
         }
     }
 
-    pub fn opening_bots(&self, card: Card, seated: [usize; 2]) -> [usize; 2] {
-        if card.bots() {
-            seated.map(|on| BOT_START.saturating_sub(on))
-        } else {
-            self.bots_for(seated)
-        }
+    /// [`Self::own_fill`] of its match being played.
+    pub fn own_fill_played(&self) -> Option<OwnFill> {
+        self.own_fill(self.playing()?)
+    }
+
+    /// Whether its match being played takes members who come now: one of players alone does, one with the server's bots
+    /// where they make room ([`BotsFrom::makes_room`]). No match being played takes none.
+    pub fn takes_newcomers(&self) -> bool {
+        self.playing().is_some_and(|card| {
+            card.row.bots_from(self.spec.door).is_none_or(|from| from.makes_room(card.played.mode().sides()))
+        })
     }
 
     /// Whether a player of equipment level `gear` is let in, and may play
@@ -654,17 +719,31 @@ impl Room {
         tally
     }
 
-    /// The card that leads the vote alone: what the room list shows before
-    /// the start. `None` on a tie or with no votes (the start then draws
-    /// one at random, [`Room::winner`]).
-    pub fn leading(&self) -> Option<Card> {
+    /// The cards ahead in the vote: one, or several alike. None with no
+    /// votes.
+    fn leaders(&self) -> Vec<Card> {
         let tally = self.tally();
-        let most = *tally.iter().max()?;
-        if most == 0 || tally.iter().filter(|&&votes| votes == most).count() > 1 {
-            return None;
+        let most = tally.iter().copied().max().unwrap_or(0);
+        self.cards.iter().zip(tally).filter(|&(_, votes)| votes > 0 && votes == most).map(|(&card, _)| card).collect()
+    }
+
+    /// The card that leads the vote alone. `None` on a tie or with no votes
+    /// (the start then draws one at random, [`Room::winner`]).
+    pub fn leading(&self) -> Option<Card> {
+        match self.leaders()[..] {
+            [card] => Some(card),
+            _ => None,
         }
-        let index = tally.iter().position(|&votes| votes == most)?;
-        self.cards.get(index).copied()
+    }
+
+    /// What its match plays, as the room is shown: the match being played,
+    /// or before one the card that leads alone (no map is shown that may not
+    /// be played).
+    pub fn shown(&self) -> Option<Card> {
+        match self.stage {
+            Stage::InMatch { .. } => self.last,
+            Stage::Waiting | Stage::Vote { .. } => self.leading(),
+        }
     }
 
     /// What the vote chose: the card with the most votes; of several
@@ -910,7 +989,8 @@ impl Rooms {
     /// says (its pool may hold a map played with a twist only, `MapMode::open_play`, played
     /// plain there: [`Self::deal`]); one with bots its `spec`'s size, one of `pvb/sizes` (refused
     /// otherwise), and it keeps
-    /// only the maps of its pool in `bot_maps` (those the server's bots play).
+    /// only the maps of its pool in `bot_maps`: those its bots play ([`pvb::maps`] of its
+    /// [`Door::bots_from`]; an open room's, those of its BOTS row should it have one).
     #[allow(clippy::too_many_arguments)]
     pub fn create(
         &mut self,
@@ -1659,7 +1739,8 @@ impl Rooms {
 
     /// The vote's cards from the pool ([`Self::draw`]), each a map a match
     /// can be played on, and then, in a room behind `door`, each
-    /// free-for-all's twist or none: an open room's (the server's) drawn by
+    /// free-for-all's twist or none, where its cards are dealt any
+    /// ([`Door::deals_versions`]): drawn by
     /// its share after its map, armed for the room ([`twist::deal`]; the
     /// owner, 2026-11-15: "let's make saloon 20%"; a map played with a twist
     /// only draws a twist; no two free-for-all cards of a vote the same, the
@@ -1668,11 +1749,13 @@ impl Rooms {
     /// ("racket on lvl10 room should not give AK-12 and instead AK74N"),
     /// Roulette with a band it allows and a hand of it
     /// (`docs/notes/ffa-roulette.md`), Pistols with such a band and a pair of
-    /// it (`docs/notes/ffa-pistols.md`), a private room's none (the owner,
+    /// it (`docs/notes/ffa-pistols.md`), a private room's of players alone none (the owner,
     /// 2026-11-15: "we can also remove from private lobbies FFA: Saloon and
     /// FFA: Racket"), a map played with a twist only too (the owner, 2026-11-27:
     /// "we removed FFA from them, which is fine for pub lobbies, not for private
-    /// ones"). A pool's id no match can play is no card.
+    /// ones"). A card played with bots draws only what they play there ([`pvb::card_plays`]),
+    /// so the match's start never refuses it.
+    /// A pool's id no match can play is no card.
     /// The lobby's own room's ([`Host::Lobby`]) are every free-for-all version once, in the wiki's
     /// order, each on a map of its pool ([`twist::deal_each`]; the owner, 2026-12-08: "so all FFA
     /// modes are always there"): [`twist::SHARES`]' eight, as many as the wire's most.
@@ -1685,32 +1768,58 @@ impl Rooms {
         door: Door,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Vec<Card> {
+        Self::deal_of(host, pool, bot_pool, door, pvb::card_plays, below)
+    }
+
+    /// [`Self::deal`], what a free-for-all's card plays with bots as `card_plays` has it (the table's,
+    /// [`pvb::card_plays`]; a test's).
+    fn deal_of(
+        host: Host,
+        pool: &[MapId],
+        bot_pool: &[MapId],
+        door: Door,
+        card_plays: impl Fn(maps::MatchMap, Version, BotsFrom) -> bool,
+        below: &mut impl FnMut(usize) -> usize,
+    ) -> Vec<Card> {
         let room = |played| Card { row: Row::Room, played };
         if let (Host::Lobby, Door::Open { max_level }) = (host, door) {
             let maps: Vec<maps::MatchMap> = pool.iter().copied().filter_map(maps::MatchMap::of).collect();
             return twist::deal_each(&maps, max_level, below).into_iter().map(room).collect();
         }
-        let draw: Vec<(Row, MapId)> = match door {
-            Door::Open { .. } if host.mixed() => {
-                let bots = Self::draw(bot_pool, PUBLIC_CARDS / 2, below).into_iter().map(|id| (Row::Bots, id));
-                let humans = Self::draw(pool, PUBLIC_CARDS / 2, below).into_iter().map(|id| (Row::Room, id));
-                bots.chain(humans).collect()
-            }
-            Door::Open { .. } => Self::draw(pool, PUBLIC_CARDS, below).into_iter().map(|id| (Row::Room, id)).collect(),
-            Door::Private { .. } => Self::draw(pool, PRIVATE_CARDS, below).into_iter().map(|id| (Row::Room, id)).collect(),
+        let max_level = door.max_level();
+        // Whether a card on `row`, on a free-for-all's `map`, may play a version of it: players alone, any.
+        let allows = |row: Row, map: maps::MatchMap, version: Version| {
+            row.bots_from(door).is_none_or(|from| card_plays(map, version, from))
         };
-        let (rows, maps): (Vec<Row>, Vec<maps::MatchMap>) = draw
+        let mut draw = |row: Row, pool: &[MapId], cards: usize| -> Vec<(Row, MapId)> {
+            // Not a free-for-all map the row's bots play nothing on: it would be a card lost. Players alone play
+            // something on every map.
+            let something_on = |map| twist::may_play(map, max_level, &|version| allows(row, map, version));
+            let cut = row.bots_from(door).is_some();
+            let pool: Vec<MapId> =
+                pool.iter().copied().filter(|&id| !cut || maps::MatchMap::of(id).is_none_or(something_on)).collect();
+            Self::draw(&pool, cards, below).into_iter().map(|id| (row, id)).collect()
+        };
+        let drawn = match door {
+            Door::Open { .. } if host.mixed() => {
+                [draw(Row::Bots, bot_pool, PUBLIC_CARDS / 2), draw(Row::Room, pool, PUBLIC_CARDS / 2)].concat()
+            }
+            Door::Open { .. } => draw(Row::Room, pool, PUBLIC_CARDS),
+            Door::Private { .. } => draw(Row::Room, pool, PRIVATE_CARDS),
+        };
+        let (rows, maps): (Vec<Row>, Vec<maps::MatchMap>) = drawn
             .into_iter()
             .filter_map(|(row, id)| Some((row, maps::MatchMap::of(id)?)))
             .unzip();
-        let played = match door {
-            Door::Open { max_level } => twist::deal(&maps, max_level, below),
-            Door::Private { .. } => maps.into_iter().map(Played::plain).collect(),
+        let played: Vec<Option<Played>> = if door.deals_versions() {
+            twist::deal(&maps, max_level, &|at, version| allows(rows[at], maps[at], version), below)
+        } else {
+            maps.into_iter().map(Played::plain).map(Some).collect()
         };
         // Deal maps and twists as before, then fix their positions before anyone votes.
         // Both the wire's card indices and the winning vote refer to this same order.
         let mut cards: Vec<_> = rows.into_iter().zip(played)
-            .filter_map(|(row, played)| Some(Card { row, played: played.on_ballot(below)? }))
+            .filter_map(|(row, played)| Some(Card { row, played: played?.on_ballot(below)? }))
             .collect();
         cards.sort_by_key(|card| (!card.bots(), card.mode_order()));
         cards
@@ -2275,6 +2384,7 @@ fn distinct<T: PartialEq>(items: impl IntoIterator<Item = T>) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::matchmaking_policy::BotSeats;
 
     /// The map a card is played on, whatever its weather, mode and version.
     fn location(id: MapId) -> Option<maps::Place> {
@@ -3247,6 +3357,146 @@ mod tests {
         }
     }
 
+    const PIN_BOTS: Door = Door::Private { pin: Some(42), players: Players::WithBots };
+    const OPEN_BOTS: Door = Door::Private { pin: None, players: Players::WithBots };
+    const PIN_PLAYERS: Door = Door::Private { pin: Some(42), players: Players::Humans };
+
+    /// Whose bots a card's match has by its row and the room's door, and which rooms deal a free-for-all's versions:
+    /// every open room, and a private one with bots.
+    #[test]
+    fn a_door_says_whose_bots_play_and_whether_versions_are_dealt() {
+        let open = Door::Open { max_level: 15 };
+        for (door, own, versions) in [
+            (open, None, true),
+            (PIN_BOTS, Some(BotsFrom::Room(Entry::Pin)), true),
+            (OPEN_BOTS, Some(BotsFrom::Room(Entry::Open)), true),
+            (PIN_PLAYERS, None, false),
+        ] {
+            assert_eq!((door.bots_from(), door.deals_versions()), (own, versions), "{door:?}");
+            assert_eq!(Row::Room.bots_from(door), own, "{door:?}");
+        }
+        assert_eq!(Row::Bots.bots_from(open), Some(BotsFrom::Standing));
+    }
+
+    /// With a made-up table that offers Racket with bots from one kind of room alone: only that kind's cards with bots
+    /// play a free-for-all, and Racket at that, whatever the rolls. Any other room with bots has no free-for-all card.
+    /// Cards of players alone are not cut: an open room's play every version, a private room's the plain one.
+    #[test]
+    fn a_card_with_bots_plays_only_the_versions_offered_where_it_is_dealt() {
+        use twist::Twist;
+        let racket = Version::Twist(Twist::Racket);
+        let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+        let open = Door::Open { max_level: 15 };
+        let rooms = [
+            (Host::Player(1), PIN_BOTS, &[][..]),
+            (Host::Player(1), OPEN_BOTS, &[][..]),
+            (Host::Level, open, &free_for_alls[..]),
+            (Host::Player(1), open, &[][..]),
+            (Host::Player(1), PIN_PLAYERS, &[][..]),
+        ];
+        let mut rng = Rng::new(20_261_222);
+        let mut below = |bound: usize| rng.below(bound as u32) as usize;
+        for &place in pvb::EVERYWHERE {
+            let racket_here = |_, version, from| version == racket && from == place;
+            for (host, door, bot_pool) in rooms {
+                // What the cards of the room play, by whose bots they have.
+                let mut played: HashMap<Option<Version>, usize> = HashMap::new();
+                for _ in 0..200 {
+                    for card in Rooms::deal_of(host, &free_for_alls, bot_pool, door, racket_here, &mut below) {
+                        let version = card.played.version();
+                        match card.row.bots_from(door) {
+                            Some(from) => {
+                                assert_eq!((from, version), (place, Some(racket)), "{door:?}");
+                            }
+                            None => *played.entry(version).or_default() += 1,
+                        }
+                    }
+                }
+                let versions = match door {
+                    // The plain one and the four twists: the test data has no map of the other two.
+                    Door::Open { .. } => 5,
+                    Door::Private { players: Players::Humans, .. } => 1,
+                    Door::Private { players: Players::WithBots, .. } => 0,
+                };
+                assert_eq!(played.len(), versions, "{door:?}: {played:?}");
+                assert_eq!(played.contains_key(&Some(Version::Plain)), versions > 0, "{door:?}: {played:?}");
+            }
+        }
+    }
+
+    /// Where the table offers the version, a room with bots does deal it, on as many cards as it has: a map the version
+    /// is not played on takes none. Offered everywhere else, it is on none.
+    #[test]
+    fn a_version_offered_somewhere_is_dealt_there() {
+        let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+        for (host, door, row, place) in [
+            (Host::Player(1), PIN_BOTS, Row::Room, BotsFrom::Room(Entry::Pin)),
+            (Host::Player(1), OPEN_BOTS, Row::Room, BotsFrom::Room(Entry::Open)),
+            (Host::Level, Door::Open { max_level: 15 }, Row::Bots, BotsFrom::Standing),
+        ] {
+            for version in [Version::Plain, Version::Twist(twist::Twist::Racket), Version::Twist(twist::Twist::Pistols)] {
+                let dealt = |here: bool| {
+                    let it_alone = |_, each, from| each == version && (from == place) == here;
+                    Rooms::deal_of(host, &free_for_alls, &free_for_alls, door, it_alone, &mut first)
+                        .into_iter()
+                        .filter(|card| card.row == row)
+                        .map(|card| card.played.version())
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(dealt(true), [Some(version); 4], "{place:?}");
+                assert_eq!(dealt(false), [], "{place:?}");
+            }
+        }
+    }
+
+    /// An open room's cards are the ones dealt before the bots' table (2026-12-22) for the same rolls: each card's map
+    /// and its number in the lobby, then the next roll. Written out by that code.
+    #[test]
+    fn an_open_rooms_cards_are_dealt_as_before() {
+        let all: Vec<MapId> = maps::playable().map(|map| map.id).collect();
+        let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+        // The bots' maps of then: of two teams.
+        let bots: Vec<MapId> =
+            pvb::offered_maps().filter(|map| map.mode.sides() == maps::Sides::Teams).map(|map| map.id).collect();
+        for (host, pool, bot_pool, max_level, dealt) in [
+            (Host::Player(1), &all, &[][..], 15, [
+                (1, [(97, 2), (63, 2), (120, 4), (124, 4), (228, 6), (746, 21), (86, 3), (155, 11)], 5559),
+                (5, [(63, 2), (139, 4), (120, 4), (227, 6), (735, 21), (100, 3), (96, 3), (59, 16)], 528_233),
+                (9, [(73, 2), (132, 4), (220, 6), (734, 21), (104, 3), (88, 3), (70, 3), (157, 9)], 51_895),
+            ]),
+            (Host::Player(1), &free_for_alls, &[][..], 15, [
+                (1, [(49, 8), (155, 10), (58, 18), (161, 9), (157, 15), (55, 9), (47, 16), (53, 9)], 896_065),
+                (5, [(161, 9), (158, 11), (54, 8), (59, 18), (47, 14), (57, 9), (156, 16), (49, 8)], 950_596),
+                (9, [(154, 9), (157, 8), (56, 10), (52, 18), (47, 15), (160, 8), (59, 9), (50, 14)], 332_381),
+            ]),
+            (Host::Player(1), &free_for_alls, &[][..], 10, [
+                (1, [(49, 8), (155, 10), (58, 18), (161, 9), (157, 14), (55, 15), (47, 15), (53, 9)], 125_574),
+                (5, [(161, 9), (158, 11), (54, 8), (59, 18), (47, 14), (57, 9), (156, 15), (49, 14)], 408_234),
+                (9, [(154, 9), (157, 8), (56, 10), (52, 18), (47, 14), (160, 8), (59, 9), (50, 15)], 234_221),
+            ]),
+            (Host::Player(1), &free_for_alls, &[][..], 4, [
+                (1, [(49, 11), (155, 8), (58, 10), (161, 9), (157, 8), (55, 9), (47, 8), (53, 8)], 999_672),
+                (5, [(161, 9), (158, 8), (54, 11), (59, 9), (47, 8), (57, 9), (156, 9), (49, 9)], 337_632),
+                (9, [(154, 9), (157, 8), (56, 10), (52, 9), (47, 9), (160, 8), (59, 8), (50, 10)], 191_658),
+            ]),
+            (Host::Level, &all, &bots[..], 15, [
+                (1, [(85, 2), (133, 4), (241, 6), (68, 3), (124, 4), (220, 6), (745, 21), (80, 3)], 148_585),
+                (5, [(105, 2), (136, 4), (227, 6), (88, 3), (132, 4), (220, 6), (747, 21), (57, 16)], 528_233),
+                (9, [(73, 2), (127, 4), (739, 21), (98, 3), (69, 2), (118, 4), (228, 6), (106, 3)], 707_755),
+            ]),
+        ] {
+            for (seed, cards, next) in dealt {
+                let mut rng = Rng::new(seed);
+                let door = Door::Open { max_level };
+                let now = Rooms::deal(host, pool, bot_pool, door, &mut |bound| rng.below(bound as u32) as usize);
+                let now: Vec<(u16, u8)> =
+                    now.iter().map(|card| (card.played.map().id.get(), card.played.lobby_number())).collect();
+                assert_eq!(now, cards, "{host:?}, level {max_level}, seed {seed}");
+                assert_eq!(rng.below(1_000_000), next, "{host:?}, level {max_level}, seed {seed}: as many rolls");
+            }
+        }
+    }
+
     /// A battery map on each of [`PRIVATE_CARDS`] different places, by id, their
     /// Blackout twins, and a free-for-all on each of the places.
     fn card_places() -> ([MapId; PRIVATE_CARDS], [MapId; PRIVATE_CARDS], [MapId; PRIVATE_CARDS]) {
@@ -4169,12 +4419,13 @@ mod tests {
         assert!(room.with_bots());
         assert_eq!(room.pool, [MapId::new(61), MapId::new(117)]);
         assert_eq!(room.spec.size, 10);
-        assert_eq!(room.bots_for([1, 0]), [9, 10]);
-        assert_eq!(room.bots_for([10, 3]), [0, 7]);
+        let bots_for = |room: &Room, seated| room.bot_fill(plain_map(MapId::new(61))).map(|fill| fill.bots_to_start(seated));
+        assert_eq!(bots_for(room, [1, 0]), Some(BotSeats::Teams([9, 10])));
+        assert_eq!(bots_for(room, [10, 3]), Some(BotSeats::Teams([0, 7])));
         // 8 v 8 as before; a size Play vs Bots does not offer: no room.
         let eight = Spec { size: 8, ..with_bots };
         let key = rooms.create(4, 0, eight, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first).unwrap();
-        assert_eq!(rooms.get(key).unwrap().bots_for([1, 0]), [7, 8]);
+        assert_eq!(bots_for(rooms.get(key).unwrap(), [1, 0]), Some(BotSeats::Teams([7, 8])));
         let seven = Spec { size: 7, ..with_bots };
         assert_eq!(
             rooms.create(5, 0, seven, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first),
@@ -4186,6 +4437,101 @@ mod tests {
             Err(Refused::Bad)
         );
         let plain = room_of(&mut rooms, 3, 8, Some(42), now);
-        assert_eq!(rooms.get(plain).unwrap().bots_for([1, 0]), [0, 0]);
+        assert_eq!(bots_for(rooms.get(plain).unwrap(), [1, 0]), None);
+    }
+
+    /// A plain free-for-all's card on `row`.
+    fn alone_on(row: Row) -> Card {
+        let map = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
+        Card { row, ..plain_map(map.id) }
+    }
+
+    /// Where every player is alone the bots fill the match to Free for All's own size, in a public room and in one made
+    /// with bots of any size a side; members past it play with no bot. Two teams are filled as before.
+    #[test]
+    fn a_free_for_all_card_is_filled_to_its_own_size_in_every_room_with_bots() {
+        let now = Instant::now();
+        let default = usize::from(rules().pvb.ffa.as_ref().expect("the test data's sizes").default());
+        let mut rooms = Rooms::default();
+        let mut keys = vec![(rooms.stand_level(15, POOL.to_vec(), POOL.to_vec(), &mut first).unwrap(), Row::Bots, 16)];
+        for (owner, size) in [(1, 6), (2, 8), (3, 10)] {
+            let door = Door::Private { pin: None, players: Players::WithBots };
+            let made = Spec { door, ..spec(size, None) };
+            let key = rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap();
+            keys.push((key, Row::Room, 2 * usize::from(size)));
+        }
+        for (key, row, capacity) in keys {
+            let card = alone_on(row);
+            let room = rooms.rooms.get_mut(&key).unwrap();
+            let fill = room.bot_fill(card).expect("a fill");
+            assert_eq!(fill, BotFill::Own(OwnFill { start_in_all: default, cap_in_all: capacity }));
+            assert_eq!(fill.bots_to_start([2, 1]), BotSeats::Own(default - 3));
+            for members in [1, 3, default, capacity] {
+                room.members = (1..=members as u32).collect();
+                assert_eq!(room.bots_beside(card), default.saturating_sub(members), "{members} of {capacity}");
+            }
+        }
+        // Players alone: no bots.
+        let humans = room_of(&mut rooms, 9, 8, Some(42), now);
+        assert_eq!(rooms.get(humans).unwrap().bot_fill(alone_on(Row::Room)), None);
+    }
+
+    /// A public room whose vote leads to a free-for-all with bots holds its bots' places in the match's list as a team
+    /// card's does; of a tie of the two, the most either starts with.
+    #[test]
+    fn a_vote_for_a_free_for_all_with_bots_holds_their_places() {
+        let now = Instant::now();
+        let mut rooms = Rooms::default();
+        let key = rooms.stand_level(15, POOL.to_vec(), POOL.to_vec(), &mut first).unwrap();
+        for account in 1..=2 {
+            rooms.join(account, 0, key, now).unwrap();
+        }
+        let room = rooms.rooms.get_mut(&key).unwrap();
+        room.cards[0] = alone_on(Row::Bots);
+        assert_eq!((room.bots_to_start(), room.shown()), (0, None), "no vote yet");
+        assert!(rooms.vote(1, 0));
+        let room = rooms.get(key).unwrap();
+        assert_eq!((room.bots_to_start(), room.free_places()), (8, 10));
+        assert_eq!(room.shown(), Some(alone_on(Row::Bots)));
+        assert!(room.cards[1].bots());
+        assert!(rooms.vote(2, 1));
+        let room = rooms.get(key).unwrap();
+        assert_eq!((room.bots_to_start(), room.shown()), (8, None));
+    }
+
+    /// Who comes while the match is played goes into it: in every match of players alone, a public round of bots, and
+    /// one of a room made with bots where every player is alone. Its two teams play as they started.
+    #[test]
+    fn newcomers_go_into_a_match_with_bots_where_the_bots_make_room() {
+        let now = Instant::now();
+        let mut rooms = Rooms::default();
+        let level = rooms.stand_level(15, POOL.to_vec(), POOL.to_vec(), &mut first).unwrap();
+        let door = |players| Door::Private { pin: Some(42), players };
+        let private = |rooms: &mut Rooms, owner, players| {
+            let made = Spec { door: door(players), ..spec(8, None) };
+            rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap()
+        };
+        let with_bots = private(&mut rooms, 1, Players::WithBots);
+        let humans = private(&mut rooms, 2, Players::Humans);
+        for (key, row, teams, alone) in [
+            (level, Row::Bots, true, true),
+            (level, Row::Room, true, true),
+            (with_bots, Row::Room, false, true),
+            (humans, Row::Room, true, true),
+        ] {
+            assert!(!rooms.get(key).unwrap().takes_newcomers(), "{row:?}: no match yet");
+            for (card, takes) in [(Card { row, ..plain_map(POOL[0]) }, teams), (alone_on(row), alone)] {
+                rooms.started(key, 7, card, &[1], now);
+                let room = rooms.get(key).unwrap();
+                assert_eq!(room.takes_newcomers(), takes, "{card:?}");
+                let filled = card == alone_on(row) && row.bots_from(room.spec.door).is_some();
+                assert_eq!(room.own_fill_played().is_some(), filled, "{card:?}");
+                // Its match over, the card is the last one played and no match to go into.
+                assert_eq!(rooms.match_over(7), Some(key));
+                let room = rooms.get(key).unwrap();
+                assert_eq!((room.last, room.takes_newcomers()), (Some(card), false), "{card:?}");
+                assert_eq!(room.own_fill_played(), None, "{card:?}");
+            }
+        }
     }
 }

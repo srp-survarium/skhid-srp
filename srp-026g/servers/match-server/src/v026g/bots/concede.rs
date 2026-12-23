@@ -16,6 +16,9 @@
 //! off (`ThreatTuning::concede` is `None`) nothing is recorded and every try is offered.
 
 use super::geom::compass_deg;
+use super::side::Side;
+#[cfg(test)]
+use super::side::column;
 use super::threat::{AREA_M, Picture, Role, TeamThreat};
 use super::view::Place;
 use mapdata::Vec3;
@@ -263,18 +266,18 @@ thread_local! {
     static TALLIED: std::cell::Cell<[[u64; TALLIES.len()]; 2]> = const { std::cell::Cell::new([[0; TALLIES.len()]; 2]) };
 }
 
-/// Team `team`'s `t` happened once (the bench's count; nothing live).
+/// `side`'s `t` happened once (the bench's count; nothing live).
 #[cfg(test)]
-pub(super) fn tally(team: u8, t: Tally) {
+pub(super) fn tally(side: Side, t: Tally) {
     TALLIED.with(|cell| {
         let mut all = cell.get();
-        all[usize::from(team & 1)][t as usize] += 1;
+        all[column(side)][t as usize] += 1;
         cell.set(all);
     });
 }
 
 #[cfg(not(test))]
-pub(super) fn tally(_: u8, _: Tally) {}
+pub(super) fn tally(_: Side, _: Tally) {}
 
 /// The [`Tally`]s so far, by team and [`TALLIES`] order.
 #[cfg(test)]
@@ -289,7 +292,7 @@ pub(super) fn tallied() -> [[u64; TALLIES.len()]; 2] {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Logged {
     pub(super) at: u32,
-    pub(super) team: u8,
+    pub(super) side: Side,
     pub(super) shooter: Place,
     pub(super) cause: &'static str,
     pub(super) change: Change,
@@ -302,9 +305,9 @@ thread_local! {
     static LOGGED: std::cell::RefCell<Vec<Logged>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Team `team`'s memory `memory` changed `area` by `change` (none: nothing logged).
+/// `side`'s memory `memory` changed `area` by `change` (none: nothing logged).
 #[cfg(test)]
-fn log(memory: &SpotMemory, team: u8, shooter: Place, area: AreaId, cause: &'static str, change: Change, now: u32) {
+fn log(memory: &SpotMemory, side: Side, shooter: Place, area: AreaId, cause: &'static str, change: Change, now: u32) {
     let Some(a) = memory.get(area).filter(|_| change != Change::None) else {
         return;
     };
@@ -312,7 +315,7 @@ fn log(memory: &SpotMemory, team: u8, shooter: Place, area: AreaId, cause: &'sta
         SpotState::Conceded { until, .. } | SpotState::Down { until, .. } => Some(until),
         SpotState::Open | SpotState::Tried { .. } => None,
     };
-    LOGGED.with(|log| log.borrow_mut().push(Logged { at: now, team, shooter, cause, change, centre: a.at, until }));
+    LOGGED.with(|log| log.borrow_mut().push(Logged { at: now, side, shooter, cause, change, centre: a.at, until }));
 }
 
 /// The changes logged since the last call.
@@ -388,14 +391,14 @@ fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &ConcedeR
     }
 }
 
-/// A bot of team `team` died at `from` to `shooter`, whom the team sensed at `at` lately (the K1 spot's rule,
+/// A bot of `side` died at `from` to `shooter`, whom the team sensed at `at` lately (the K1 spot's rule,
 /// `ThreatSpots::died`), his spot a hold already (`camper-decision-map.md` §2: the deaths that make the hold are how the
 /// team finds him, `facts.rs` counts them apart): a failed try on his area, the one record of a death. A bot that held a
 /// role of a job on his spot (a Flank job, or a Breach on him) failed that job ([`Failed::HolderDown`]); any other failed
 /// what it was doing, `play` (the answer play on him, else a lone peek: [`Failed::Untraded`]; without
 /// [`ConcedeRules::keep_ms`] his death opens the area again, so a death traded before he kills again is undone).
 #[allow(clippy::too_many_arguments, reason = "one death as the kill feed and the team's senses tell it")]
-pub(super) fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3, shooter: Place, at: Vec3, play: TryKind, now: u32, rules: &ConcedeRules) {
+pub(super) fn died(threat: &mut TeamThreat, side: Side, victim: Place, from: Vec3, shooter: Place, at: Vec3, play: TryKind, now: u32, rules: &ConcedeRules) {
     let role = threat
         .jobs
         .iter()
@@ -411,28 +414,28 @@ pub(super) fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3,
     let retry = !matches!(memory.state(area, now), SpotState::Open);
     let change = memory.apply(area, SpotEvent::Failed { kind, from, why }, now, rules);
     #[cfg(test)]
-    log(memory, team, shooter, area, "failed", change, now);
+    log(memory, side, shooter, area, "failed", change, now);
     let job = role.is_some();
-    tally(team, if job { Tally::DeathJob } else { Tally::DeathPeek });
+    tally(side, if job { Tally::DeathJob } else { Tally::DeathPeek });
     if retry {
-        tally(team, if job { Tally::RetryJob } else { Tally::RetryPeek });
+        tally(side, if job { Tally::RetryJob } else { Tally::RetryPeek });
     }
     match change {
-        Change::Conceded => tally(team, Tally::Conceded),
-        Change::ConcededAgain => tally(team, Tally::ConcededAgain),
+        Change::Conceded => tally(side, Tally::Conceded),
+        Change::ConcededAgain => tally(side, Tally::ConcededAgain),
         _ => {}
     }
 }
 
-/// A bot of team `team` died at `from` to `shooter`, sensed at `at`, before his spot was a hold: how the team found him,
+/// A bot of `side` died at `from` to `shooter`, sensed at `at`, before his spot was a hold: how the team found him,
 /// counted toward no concede, but the last try on his area, so the next must differ ([`SpotEvent::Found`]).
-pub(super) fn found(threat: &mut TeamThreat, team: u8, from: Vec3, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
+pub(super) fn found(threat: &mut TeamThreat, side: Side, from: Vec3, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     let memory = &mut threat.spot_memory;
     let area = memory.area_of(at, Some(shooter), now);
     let _change = memory.apply(area, SpotEvent::Found { from }, now, rules);
     #[cfg(test)]
-    log(memory, team, shooter, area, "found", _change, now);
-    tally(team, Tally::DeathBeforeHold);
+    log(memory, side, shooter, area, "found", _change, now);
+    tally(side, Tally::DeathBeforeHold);
 }
 
 /// design-p1c §3 "each retry must differ from the last": whether a try of `kind` aimed at `to` by a bot at `feet` is like
@@ -453,37 +456,37 @@ pub(super) fn like_last(picture: &Picture, to: Vec3, feet: Vec3, kind: TryKind, 
     })
 }
 
-/// Enemy `shooter` died at `now`: team `team`'s areas of his are open again, or keep their tries ([`SpotState::Down`]).
-pub(super) fn shooter_died(threat: &mut TeamThreat, team: u8, shooter: Place, now: u32, rules: &ConcedeRules) {
+/// Enemy `shooter` died at `now`: `side`'s areas of his are open again, or keep their tries ([`SpotState::Down`]).
+pub(super) fn shooter_died(threat: &mut TeamThreat, side: Side, shooter: Place, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]
     let areas = threat.spot_memory.areas_of(shooter);
     let changes = threat.spot_memory.shooter_died(shooter, now, rules);
     #[cfg(test)]
     for (&area, &change) in areas.iter().zip(&changes) {
-        log(&threat.spot_memory, team, shooter, area, "his_death", change, now);
+        log(&threat.spot_memory, side, shooter, area, "his_death", change, now);
     }
     for change in changes {
         match change {
-            Change::Opened => tally(team, Tally::Opened),
-            Change::Downed => tally(team, Tally::Downed),
+            Change::Opened => tally(side, Tally::Opened),
+            Change::Downed => tally(side, Tally::Downed),
             _ => {}
         }
     }
 }
 
-/// Team `team` sensed enemy `shooter` at `at` at `now` (its own senses, as K1's `ThreatSpots::shooter_sensed`): an area of
+/// `side` sensed enemy `shooter` at `at` at `now` (its own senses, as K1's `ThreatSpots::shooter_sensed`): an area of
 /// his that keeps its tries since his death, with `at` in it, takes them up ([`SpotEvent::Returned`]).
-pub(super) fn shooter_sensed(threat: &mut TeamThreat, team: u8, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
+pub(super) fn shooter_sensed(threat: &mut TeamThreat, side: Side, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]
     let area = threat.spot_memory.back_area(shooter, at, now);
     let change = threat.spot_memory.shooter_sensed(shooter, at, now, rules);
     #[cfg(test)]
     if let Some(area) = area {
-        log(&threat.spot_memory, team, shooter, area, "his_return", change, now);
+        log(&threat.spot_memory, side, shooter, area, "his_return", change, now);
     }
     match change {
-        Change::BackConceded => tally(team, Tally::BackConceded),
-        Change::BackTried => tally(team, Tally::BackTried),
+        Change::BackConceded => tally(side, Tally::BackConceded),
+        Change::BackTried => tally(side, Tally::BackTried),
         _ => {}
     }
 }
@@ -743,16 +746,16 @@ mod tests {
     #[test]
     fn two_lone_deaths_to_a_shooter_concede_his_area_until_he_dies() {
         let mut threat = TeamThreat::default();
-        died(&mut threat, 1, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &RULES);
+        died(&mut threat, Side::SECOND, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &RULES);
         assert!(!threat.spot_memory.conceded_at(SPOT, 1_000), "one death");
         // Sensed 2 m off: his area, its centre moved; the answer play's try.
-        died(&mut threat, 1, 4, Vec3::new(21.0, 0.0, 3.0), 7, Vec3::new(2.0, 0.0, 0.0), TryKind::Answer, 5_000, &RULES);
+        died(&mut threat, Side::SECOND, 4, Vec3::new(21.0, 0.0, 3.0), 7, Vec3::new(2.0, 0.0, 0.0), TryKind::Answer, 5_000, &RULES);
         assert!(matches!(threat.spot_memory.last_try(threat.spot_memory.area_at(SPOT).expect("kept")), Some((TryKind::Answer, _, 5_000))));
         assert!(threat.spot_memory.conceded_at(SPOT, 5_000));
         assert!(threat.spot_memory.area_at(Vec3::new(30.0, 0.0, 0.0)).is_none(), "far from it: no area");
-        shooter_died(&mut threat, 1, 8, 6_000, &RULES);
+        shooter_died(&mut threat, Side::SECOND, 8, 6_000, &RULES);
         assert!(threat.spot_memory.conceded_at(SPOT, 6_000), "another enemy's death");
-        shooter_died(&mut threat, 1, 7, 7_000, &RULES);
+        shooter_died(&mut threat, Side::SECOND, 7, 7_000, &RULES);
         assert!(!threat.spot_memory.conceded_at(SPOT, 7_000), "his death opens it");
         assert_eq!(threat.spot_memory.offers(threat.spot_memory.area_at(SPOT).expect("kept"), 7_000), Offer::Any);
     }
@@ -761,14 +764,14 @@ mod tests {
     fn deaths_that_find_him_concede_nothing_but_are_the_last_try() {
         let mut threat = TeamThreat::default();
         for (k, at) in [(1_000, 0.0), (2_000, 1.0), (3_000, 2.0)] {
-            found(&mut threat, 0, Vec3::new(0.0, 0.0, 20.0), 7, Vec3::new(at, 0.0, 0.0), k, &RULES);
+            found(&mut threat, Side::FIRST, Vec3::new(0.0, 0.0, 20.0), 7, Vec3::new(at, 0.0, 0.0), k, &RULES);
         }
         let area = threat.spot_memory.area_at(SPOT).expect("kept");
         assert!(matches!(threat.spot_memory.state(area, 3_000), SpotState::Tried { fails: 0, .. }));
         assert!(matches!(threat.spot_memory.last_try(area), Some((TryKind::Peek, _, 3_000))));
-        died(&mut threat, 0, 3, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 4_000, &RULES);
+        died(&mut threat, Side::FIRST, 3, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 4_000, &RULES);
         assert!(!threat.spot_memory.conceded(area, 4_000), "one counted death");
-        died(&mut threat, 0, 4, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 5_000, &RULES);
+        died(&mut threat, Side::FIRST, 4, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 5_000, &RULES);
         assert!(threat.spot_memory.conceded(area, 5_000));
     }
 
@@ -816,10 +819,10 @@ mod tests {
     #[test]
     fn a_shooter_sensed_back_in_his_kept_area_concedes_it_again() {
         let mut threat = TeamThreat::default();
-        died(&mut threat, 1, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &KEEP);
-        died(&mut threat, 1, 4, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 5_000, &KEEP);
+        died(&mut threat, Side::SECOND, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &KEEP);
+        died(&mut threat, Side::SECOND, 4, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 5_000, &KEEP);
         let area = threat.spot_memory.area_at(SPOT).expect("kept");
-        shooter_died(&mut threat, 1, 7, 7_000, &KEEP);
+        shooter_died(&mut threat, Side::SECOND, 7, 7_000, &KEEP);
         assert_eq!(threat.spot_memory.offers(area, 7_000), Offer::Any, "he is down");
         let m = &mut threat.spot_memory;
         assert_eq!(m.shooter_sensed(8, SPOT, 40_000, &KEEP), Change::None, "another enemy there");

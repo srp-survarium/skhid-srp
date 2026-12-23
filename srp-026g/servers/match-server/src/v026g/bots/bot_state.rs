@@ -8,12 +8,14 @@
 use std::sync::Arc;
 
 use mapdata::Vec3;
+use survarium::v026g::arms_race::{GUNS, Gun as RungGun, Ladder};
+use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
 use super::{
     apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
-    nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, smoke, stamina, stuck,
+    nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, sense, smoke, stamina, stuck,
     threat, unreachable, view_schedule, Assignment, FallSave, Hurt, Intent, JumpWatch, Place, PlayKind, Reflex,
     Route, Running, Unstick, ZoneWalk,
 };
@@ -174,6 +176,8 @@ pub(super) struct BotWalking {
     /// ([`drive::creep_watch`]).
     pub(super) creep: Option<(Vec3, u32)>,
     pub(super) carrier_keeping: bool,
+    /// Since when it has had the battery to win by in this life, by its own ticks (`drive/strike.rs`).
+    pub(super) strikes_since: Option<u32>,
 }
 
 impl BotWalking {
@@ -187,6 +191,7 @@ impl BotWalking {
             held: drive::Held::Free,
             creep: None,
             carrier_keeping: false,
+            strikes_since: None,
         }
     }
 
@@ -203,6 +208,7 @@ impl BotWalking {
             creep,
             // Whether the last drive tick kept off a carrier: the next one sets it.
             carrier_keeping: _,
+            strikes_since,
         } = self;
         *rest = rest::RestWatch::default();
         *lane = apart::Lane::Centre;
@@ -210,6 +216,7 @@ impl BotWalking {
         *view = view_schedule::View::default();
         *held = drive::Held::Free;
         *creep = None;
+        *strikes_since = None;
     }
 }
 
@@ -221,6 +228,8 @@ pub(super) struct BotFreeing {
     /// when it last used it (any life).
     pub(super) self_kill: stuck::SelfKill,
     pub(super) self_killed_at: Option<u32>,
+    /// A player alone: its clock of getting nowhere.
+    pub(super) nowhere: stuck::Nowhere,
 }
 
 impl BotFreeing {
@@ -229,6 +238,7 @@ impl BotFreeing {
             unstick: None,
             self_kill: stuck::SelfKill::default(),
             self_killed_at: None,
+            nowhere: stuck::Nowhere::default(),
         }
     }
 
@@ -239,9 +249,11 @@ impl BotFreeing {
             self_kill,
             // Of any life.
             self_killed_at: _,
+            nowhere,
         } = self;
         *unstick = None;
         *self_kill = stuck::SelfKill::default();
+        *nowhere = stuck::Nowhere::default();
     }
 }
 
@@ -627,25 +639,88 @@ impl BotJumping {
     }
 }
 
-/// Two supplied kits can point at the same stack in the match profile.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reserves {
-    PerKit,
-    Shared,
+/// One of its kits: what it fires and pays in stamina while it wears it, and what the kit has left.
+#[derive(Clone, Copy)]
+pub(super) struct KitArms {
+    pub(super) arms: &'static guns::Arms,
+    /// The rounds of weapon 1's ammo it has left for the match (its storage, `guns::Arms::reserve`): a spawn fills a life's
+    /// rounds from it, and only the rounds fired are gone.
+    pub(super) left: u32,
+    /// The profile's stacks those rounds are (`guns::Arms::ammo_stacks`): kits of the same stacks spend one reserve. `None`: it
+    /// is this kit's alone, whatever the others fire.
+    pub(super) stacks: Option<[Option<u16>; 2]>,
+    /// The stamina rates of a life in it.
+    pub(super) rates: stamina::Rates,
 }
 
-/// Its kits, the one in hand and the next, and what each has left.
+impl KitArms {
+    /// Kit `number` of a profile as the match issued it, whole.
+    pub(super) fn issued(profile: &MatchProfile, number: usize) -> Result<Self, guns::ArmError> {
+        let arms = guns::Arms::issued(profile, number)?;
+        Ok(Self {
+            arms,
+            left: arms.reserve,
+            stacks: Some(guns::Arms::ammo_stacks(profile, number)),
+            rates: stamina::Rates::issued(&profile.items, &profile.kits[number]),
+        })
+    }
+
+    /// Whether the rounds fired in one of the two are gone from the other too.
+    pub(super) fn shares_rounds(&self, other: &Self) -> bool {
+        self.stacks.is_some() && self.stacks == other.stacks
+    }
+}
+
+/// Arms Race: its kit with the gun of each rung of the match's ladder, and the rung whose gun it has.
+pub(super) struct LadderArms {
+    /// By [`RungGun::index`]; the first is its kit as issued.
+    guns: [KitArms; GUNS],
+    held: RungGun,
+}
+
+impl LadderArms {
+    /// Kit `kit` of `profile`, armed by a match of `ladder`, on each rung. The first gun is the one a life begins with.
+    pub(super) fn issued(profile: &MatchProfile, kit: usize, ladder: &Ladder) -> Result<Self, guns::ArmError> {
+        let on = |gun| {
+            let held = guns::on_rung(profile, kit, &ladder.gun(gun)).ok_or(guns::ArmError::NoKit)?;
+            KitArms::issued(&held, kit)
+        };
+        let mut guns = [on(RungGun::FIRST)?; GUNS];
+        for (gun, _) in ladder.guns().skip(1) {
+            guns[gun.index()] = on(gun)?;
+        }
+        Ok(Self { guns, held: RungGun::FIRST })
+    }
+
+    /// The rung whose gun it has.
+    pub(super) fn held(&self) -> RungGun {
+        self.held
+    }
+
+    /// It has the gun of rung `gun` now: its kit with that gun.
+    pub(super) fn hold(&mut self, gun: RungGun) -> KitArms {
+        self.held = gun;
+        self.guns[gun.index()]
+    }
+}
+
+/// How a bot comes to another kit for its next life ([`Bot::pick_kit`](super::Bot::pick_kit)).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum NextKit {
+    /// When the one it has is spent: the fullest of the others.
+    WhenSpent,
+    /// By a draw in every life, kit `n` with `shares[n]`: the match deals everyone the same kits ([`Bots::with_twist`](super::Bots::with_twist)).
+    /// `drawn`: this life's draw is made.
+    Drawn { shares: [f32; MAX_KITS], drawn: bool },
+}
+
+/// Its kits, the one in hand and the next.
 pub(super) struct BotGear {
-    /// Its kits by index (the profile's, `survarium::v026g::loadouts::
-    /// bot_kits` of its tier and role) and the rounds of weapon 1's ammo
-    /// each has left for the match (its storage, `guns::Arms::reserve`):
-    /// a spawn fills a life's rounds from it, and only the rounds fired
-    /// are gone. Empty for a bot of no role.
-    pub(super) kits: Vec<(&'static guns::Arms, u32)>,
-    pub(super) reserves: Reserves,
-    /// The stamina rates of each of its kits, by the same index (`stamina::Rates::of_kit`); empty for a bot of no role
-    /// (the light kit's then). A life's reckoning takes them with `think.stamina_rates` kit.
-    pub(super) kit_rates: Vec<stamina::Rates>,
+    /// Its kits by the world's number, the profile's (a world's `current_index`, a kit choice's value). `None`: the match does
+    /// not load it; every one for a bot of no role.
+    pub(super) kits: [Option<KitArms>; MAX_KITS],
+    /// Arms Race's rungs ([`Bot::hold_rung`]); `None` in a match with no ladder.
+    pub(super) ladder: Option<LadderArms>,
     /// [faster hands] Its kits' technical skills (modifier 47 of its tier's skills, the same in every kit; none for a bot
     /// of no role).
     pub(super) technical: technical_skills::Skills,
@@ -659,24 +734,35 @@ pub(super) struct BotGear {
     /// choice, 0xF3, takes effect at the spawn).
     pub(super) kit: usize,
     pub(super) kit_chosen: usize,
+    pub(super) next_kit: NextKit,
     /// The resupply holds it finished this match (`Intent::resupplied`).
     pub(super) resupplies: u32,
 }
 
 impl BotGear {
-    pub(super) fn new(kits: Vec<(&'static guns::Arms, u32)>, life_carried: u32) -> Self {
+    pub(super) fn new(kits: [Option<KitArms>; MAX_KITS], life_carried: u32) -> Self {
         Self {
             kits,
-            reserves: Reserves::PerKit,
-            kit_rates: Vec::new(),
+            ladder: None,
             technical: technical_skills::Skills::default(),
             life_carried,
             worn_kit_moves: 0,
             client_sway: recoil::ClientSway::Absent,
             kit: 0,
             kit_chosen: 0,
+            next_kit: NextKit::WhenSpent,
             resupplies: 0,
         }
+    }
+
+    /// The kit in hand; `None` for a bot of no role.
+    pub(super) fn worn(&self) -> Option<&KitArms> {
+        self.kits.get(self.kit)?.as_ref()
+    }
+
+    /// The stamina rates of the life in the kit in hand; the light kit's for a bot with no kit (one of no role).
+    pub(super) fn rates(&self) -> stamina::Rates {
+        self.worn().map_or(stamina::Rates::LIGHT, |kit| kit.rates)
     }
 
     /// A new life, after one that left `left` rounds of the kit in hand for the match ([`Bot::kit_left`]).
@@ -686,9 +772,8 @@ impl BotGear {
     pub(super) fn new_life(&mut self, left: u32) {
         let Self {
             kits,
-            reserves,
-            // Its kits' rates, by the kit.
-            kit_rates: _,
+            // A life begins with the gun of the rung it is on.
+            ladder: _,
             // Its tier's skills.
             technical: _,
             life_carried,
@@ -698,19 +783,24 @@ impl BotGear {
             kit,
             // The kit it picked stays picked until it picks another.
             kit_chosen,
+            next_kit,
             resupplies: _,
         } = self;
-        if *reserves == Reserves::Shared {
-            for (_, rounds) in kits.iter_mut() {
-                *rounds = left;
-            }
-        } else if let Some(over) = kits.get_mut(*kit) {
-            over.1 = left;
+        if let NextKit::Drawn { drawn, .. } = next_kit {
+            *drawn = false;
         }
-        *kit = (*kit_chosen).min(kits.len().saturating_sub(1));
         // A bot of no role keeps the rounds it was made with.
-        if let Some(&(arms, left)) = kits.get(*kit) {
-            *life_carried = left.min(arms.primary.1);
+        let Some(over) = kits[*kit] else { return };
+        for (number, each) in kits.iter_mut().enumerate() {
+            if let Some(each) = each
+                && (number == *kit || each.shares_rounds(&over))
+            {
+                each.left = left;
+            }
+        }
+        if let Some(next) = kits[*kit_chosen] {
+            *kit = *kit_chosen;
+            *life_carried = next.left.min(next.arms.primary.1);
         }
     }
 }
@@ -719,10 +809,14 @@ impl BotGear {
 pub(super) struct BotMeasured {
     /// Its target sights that ended, for the match-end log line.
     pub(super) sight_counts: polls::SightCounts,
+    /// [measure] What its hearing did over the match (A122).
+    pub(super) heard: sense::HeardCounts,
     /// Its drift over the match for the match-end table (A294, `nav_drift.rs`): written, never read back.
     pub(super) drift: nav_drift::Tally,
     /// [patch 143] [measure] Its keep-off from enemy carriers' strikes this match, and whether the last tick kept off.
     pub(super) carrier_keep: carrier_strike::KeepCounts,
+    /// [measure] The strikes it pressed the key for (`drive/strike.rs`).
+    pub(super) swings: carrier_strike::Swings,
     /// Rolls for a grenade refused because its kit held no frag (`CombatTuning::grenade_kit_cap`), the lives before this one's
     /// reflex (which counts its own).
     pub(super) frag_rolls_refused: u32,
@@ -746,8 +840,10 @@ impl BotMeasured {
     pub(super) fn new() -> Self {
         Self {
             sight_counts: Default::default(),
+            heard: sense::HeardCounts::default(),
             drift: nav_drift::Tally::default(),
             carrier_keep: carrier_strike::KeepCounts::default(),
+            swings: carrier_strike::Swings::default(),
             frag_rolls_refused: 0,
             empty_reloads: reflex::EmptyReloads::default(),
             gun_reads: guns::GunReads::default(),
@@ -759,13 +855,15 @@ impl BotMeasured {
     }
 
     /// The counts of a life's reflex go to the match's, before another reflex takes its place (a new life's, or its first
-    /// gear's: `Bot::arm`).
+    /// gear's: `Bot::arm_issued`).
     pub(super) fn new_life(&mut self, over: &Reflex) {
         let Self {
             sight_counts: _,
+            heard: _,
             // `Bots::fix_drift_seen` tells it of the new life.
             drift: _,
             carrier_keep: _,
+            swings: _,
             frag_rolls_refused,
             empty_reloads,
             gun_reads,

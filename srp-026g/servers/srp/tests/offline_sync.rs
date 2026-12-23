@@ -5,24 +5,32 @@
 //! again are before its cutoff and give nothing; a match that overlaps the
 //! last one taken is refused. A clock far ahead loses nothing, a drop the
 //! tables cannot give costs the match only its drop, and a sync never claims
-//! an account whose password was reset.
+//! an account whose password was reset. And what the offline server puts into
+//! its journal when a match ends, beside what the real one pays for the same.
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use lobby_server::v026g::Inbox;
 use login_server::offline_sync::{self, Profile, Real, Refused, Sent, SyncError};
 use login_server::sealed::test_key;
 use login_server::v026g::{Endpoint, RevisionGate};
+use match_server::v026g::{MatchEnd, MatchResult, PlayerResult, ResultsSink};
+use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::offline::{
     self as offline_rules, BotMatch, Digest, Journal, Refusal, UnixTime, Verdict,
 };
+use session::v026g::replays::ReplayId;
+use session::v026g::rewards::{Results, Reward};
 use session::v026g::{Account, GameAccounts, pvb};
 use session::{LockExt, SessionStore, UserName};
+use srp::v026g::Settler;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::drops::{Drops, Rng, match_drop};
-use survarium::v026g::maps::MapId;
+use survarium::v026g::maps::{GameMode, MapId};
+use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
 
 /// Team Deathmatch on level_01, a map played against bots.
 const MAP: MapId = MapId::new(117);
@@ -258,4 +266,113 @@ fn a_sync_never_claims_a_reset_password() {
         claimed.map(|signed_in| signed_in.account_id()),
         Ok(account_id)
     );
+}
+
+/// The account the settler's tests below play, and their match.
+const ALICE: u32 = 7;
+const MATCH: u32 = 0x1234;
+
+/// Alice's first match of her day: won against the server's bots, ten minutes long, settled by the server's settler, an
+/// offline one with a `journal`. She was in it for `stays` seconds, each in a place of its own, and left all but the
+/// last. Her reward and her account after it.
+fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
+    let accounts = Arc::new(GameAccounts::new());
+    accounts.get_or_create(ALICE, "Alice").locked().quest_faction = 1;
+    let results = Arc::new(Results::new());
+    let players = stays
+        .iter()
+        .enumerate()
+        .map(|(index, stay)| {
+            let last = index + 1 == stays.len();
+            let mut statistics = PlayerStatistics::default();
+            statistics.events[event::KILL][0] = 9;
+            PlayerResult {
+                place: index as u8,
+                session_id: 100,
+                account_id: ALICE,
+                name: "Alice".into(),
+                team: 0,
+                driven: false,
+                entered: true,
+                present_at_end: last,
+                left: !last,
+                time_in_match_ms: stay * 1000,
+                statistics: Some(statistics),
+                pay_statistics: None,
+                score: 90,
+                kills: 9,
+                deaths: 0,
+                longest_killstreak: 9,
+                kit_changes: 0,
+                supplies: None,
+                weapons: Vec::new(),
+                held: None,
+                climb: None,
+                against_humans: None,
+            }
+        })
+        .collect();
+    Settler::new(Arc::new(SessionStore::new()), accounts.clone(), results.clone(), Inbox::new())
+        .journaling(journal)
+        .match_ended(MatchResult {
+            match_id: MATCH,
+            replay_id: ReplayId::new(MATCH, UNIX_EPOCH),
+            map_id: MAP,
+            mode: GameMode::TeamDeathmatch,
+            twist: None,
+            match_level: 0,
+            end: MatchEnd::ModeRule,
+            winner: Some(0),
+            team_points: [10, 0],
+            round_starts: 0,
+            duration_ms: 600_000,
+            played_ms: Some(600_000),
+            trusted_snapshot_ms: Some(590_000),
+            trusted_by: 1,
+            players,
+            kind: MatchKind::WithBots(BotsFrom::Play),
+        });
+    let report = results.find(MATCH).expect("a settled match");
+    assert_eq!(report.players.len(), 1, "her latest place alone");
+    let account = accounts.get(ALICE).unwrap().locked().clone();
+    (report.player(ALICE).unwrap().reward.clone(), account)
+}
+
+/// The first victory of an account's day, against bots, on the real server and on an offline one: the real one doubles
+/// it and counts the day; the offline one, whose record carries a match's pay alone, does neither.
+#[test]
+fn an_offline_victory_is_not_doubled_and_counts_no_day() {
+    let (online, online_account) = settled(None, &[600]);
+    assert!(online.won && online.daily_bonus && online.daily_experience > 0);
+    assert_eq!(online_account.extras.bonus.day, 1);
+
+    let dir = temp_dir("one-victory");
+    let journal = Arc::new(Journal::open(&dir.join("srp.db")).unwrap());
+    let (offline, offline_account) = settled(Some(journal.clone()), &[600]);
+    assert!(offline.won && !offline.daily_bonus);
+    assert_eq!(offline.experience, online.played_experience());
+    assert_eq!((offline.money, offline.quest_money), (online.money, 0));
+    assert_eq!(offline_account.extras.bonus, Default::default());
+    // It is offered no quest at the match's end either: the settlement does not look at them.
+    assert!(offline_account.quests.is_empty() && !online_account.quests.is_empty());
+    let waiting = journal.waiting(ALICE).unwrap();
+    let [record] = &waiting[..] else {
+        panic!("one record: {waiting:?}");
+    };
+    let record = BotMatch::parse(&record.record).unwrap();
+    assert_eq!((record.silver, record.experience), (offline.money, offline.experience));
+    assert_eq!(
+        record.reputation.map(|paid| (paid.faction.get(), paid.points)),
+        Some((1, offline.reputation))
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The settler gives the rewards every place an account had: the minutes before it left and came back are of its stay
+/// (`rewards::COUNTED_STAY_MS`), though its latest place alone is paid.
+#[test]
+fn the_time_of_a_place_left_counts_for_a_victory_against_bots() {
+    for (stays, counts) in [(&[30][..], false), (&[400, 30][..], true), (&[60, 30][..], false)] {
+        assert_eq!(settled(None, stays).0.daily_bonus, counts, "{stays:?}");
+    }
 }

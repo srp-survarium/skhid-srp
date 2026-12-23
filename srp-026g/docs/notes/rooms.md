@@ -61,7 +61,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
-  - Each vote draws up to four ready Protective Device, Team Deathmatch, Blackout or Faction Wars bot maps
+  - Each vote draws up to four bot maps with ready files, of every mode in the bots' table
+    (`session::v026g::pvb::BOT_PLAYS`; a Free for All card draws its version after its map),
     followed by up to four maps for humans from the whole pool. The row
     of the chosen card (`session::v026g::rooms::Row`) determines whether bots play.
     Each eligible map and weather may appear on both rows of one ballot, once
@@ -90,7 +91,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - After an AFK kick the player can join an existing room again, from the
     list or through Play (#4222). Join match and the automatic countdown
     take a fresh place if the round admits late arrivals. In a room made
-    with bots, newcomers still wait for the next round. The PvB cooldown
+    with bots, newcomers still wait for the next round, unless it is a
+    free-for-all ("With bots", below). The PvB cooldown
     applies only to starting solo PvB and creating a new bot room.
   - Play fills the level rooms where the server's bots may play a public
     round (online, Player vs Bots on, a match at once, eight a side, a map of
@@ -102,6 +104,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     A joining player gets a fresh roster index. The server waits
     until the newcomer has caught up and a bot can leave safely. It keeps
     objective carriers and living bots that cannot respawn.
+  - A card where every player is alone (a free-for-all of any version) has no
+    sides to fill: bots fill the match to Free for All's own size, players in
+    all (`pvb/ffa_default_size`), in every room with bots, whatever the room's size a
+    side (`Room::bot_fill`). Members past it play too, with no bot. For each human
+    who comes a bot leaves: the lowest by the mode's own count, never the
+    leader or the objective's holder (`late_join/retire.rs`); with none left
+    to leave, the human plays beside them. Once the leader has two thirds of
+    the goal nobody comes in any more (reason 9, "Late joins"). The window
+    and the list count such a match's players in all ("10 players").
   - A round has 20 roster indices including departed players, retired bots
     and failed reservations. Once used, an index stays used through the end
     of the map. Further arrivals queue for the next vote. The room list
@@ -272,16 +283,16 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     draws its twist (below). From 2026-11-12 to then the third card was always a free-for-all
     ("ffa should be a third pane always"), and Blackout had that card from 2026-11-02
     (`ffa.md`, "Where it is played").
-  - **A free-for-all card's twist** (`ffa.md`, "Twists"): an open room's (the server's) card
-    draws "FFA: Racket", "FFA: Roulette" (one of its bands, not shown: `ffa-roulette.md`), "FFA:
-    Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
+  - **A free-for-all card's twist** (`ffa.md`, "Twists"): an open room's (the server's) card, and since
+    2026-12-22 a private room's with bots, draws "FFA: Racket", "FFA: Roulette" (one of its bands,
+    not shown: `ffa-roulette.md`), "FFA: Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
     Catch the Battery" (`catch-the-battery.md`: the card then plays that mode's map of its level and
     weather) or none by the shares (Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
     Saloons 5 and 5, plain 20 since 2026-12-02, the owner: "it has more or less the same % other
     common ffa modes have", the numbers mine; Racket 30, Roulette 25, Pistols 10, the Saloons 5 and
     5, plain 25 from 2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own
     names since 2026-11-15, "so people know what they get and can vote based on this"); a private
-    room's is always plain Free for all, and the create window has no twist tick (the owner's of
+    room's of players alone is always plain Free for all, and the create window has no twist tick (the owner's of
     2026-11-15: "we can also remove from private lobbies FFA: Saloon and FFA: Racket"; ticks from
     2026-11-14 to then). A window saved with them loads, the twists' modes left out.
     **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
@@ -295,17 +306,19 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     "The lobby's own room", above).
   - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
-    `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in open rooms alone. An
-    open room's card on it draws a twist alone, by the twists' shares (the map drawn first, as
-    any). A private room may hold it as any map and plays it plain, as its every free-for-all
+    `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in a room whose cards are
+    dealt versions (`Door::deals_versions`): an open room, and a private one with bots. A
+    card there on it draws a twist alone, by the twists' shares (the map drawn first, as
+    any). A private room of players alone may hold it as any map and plays it plain, as its every free-for-all
     (the owner, 2026-11-27: "when creating private room… this is because we removed FFA from
     them, which is fine for pub lobbies, not for private ones"): the create window lists it and
     a private room's pool keeps it. From 2026-11-22 to 2026-11-27 no private room had it.
-  - **The pool the movie is sent** (`S1;M`) lists every entry, each `offered` 1: the movie names
+  - **The pool the movie is sent** (`S1;M`) lists every entry a private room may hold, each `offered` 1,
+    then the maps no create window lists, `offered` 0: Catch the Battery's and Arms Race's own, which a
+    Free for All card draws in a room that deals versions. The movie names
     and draws every card, room and match by it (from 2026-11-22 to 2026-11-27 Military Warehouses
     was left out, and a card on it was empty: no picture, name or mode; the owner, 2026-11-27:
-    "they don't get an icon in room voting"). Its `offered` 0, a map only an open room's card
-    shows and no create window lists, is read by the movie but not sent now.
+    "they don't get an icon in room voting").
   - **Free for All and Blackout are each on one card at the most** (the owner's of 2026-11-12:
     "Make it so blackout cannot be on two cards at the same time"; of 2026-11-22: "there can
     only be one ffa (or none)", plain or with any twist). A case of no mode repeats (above): a
@@ -394,7 +407,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       off, they can be chosen again and stay unticked until ticked.
     - With Player vs Bots enabled (`SRP_PVB`), bots play Batteries, Team Deathmatch and Blackout
       on the eight original levels in each [supported weather](player_bots.md#shared-bot-maps)
-      with ready bot files. Blackout uses the same files as Batteries.
+      with ready bot files. Blackout uses the same files as Batteries. Free for All, since
+      2026-12-22, on maps of its own (`ffa.md`, "With the server's bots").
       The server filters the selected pool to eligible maps and refuses an empty result (code 8).
     - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
       facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire
@@ -418,18 +432,24 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
       members at most (the room's size: 10 v 10 is 20 members, "TEAM 1 k / 10"), and Start
       fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
-      split 3 v 2: 5 and 6 bots). Its match takes no
+      split 3 v 2: 5 and 6 bots). Its match of two teams takes no
       late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
-      bot's place at the next Start. No bot leaves a match being played (a match's 20 places
+      bot's place at the next Start. No bot leaves such a match being played (a match's 20 places
       are never used twice).
-      - Not yet: a newcomer taking a bot's place in the match being played (a bot giving its
+      - Not yet: a newcomer taking a bot's place in such a match being played (a bot giving its
         place up, the newcomer in a new one, built once and removed in c04baf3d0). It fits as
         many as the 20 places leave: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10 (the exe's 20
         profiles); the bot would vanish from the Tab list.
+    - Its free-for-all is a public one's (since 2026-12-22): filled to Free for All's own size and
+      not to the teams' (the teams stay the owner's for the next match of two), and a newcomer goes
+      into it, a bot leaving (`BotsFrom::makes_room`: the one rule, asked by the lobby and the match
+      server).
     - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many (or the
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots with the [common rates](equipment-levels.md).
-      It grants no quest, daily bonus or balance rating. Its
+      Quests and the daily bonus count in it for each player who played it to its end, as in
+      Player vs Bots, one who came into a running match after 3 minutes in it
+      (`player_bots.md` section 8); it moves no balance rating. Its
       results screen takes a drop card (`drop_cards.md`). The kind decides, not its bots: a
       room its members fill has none and still moves no balance rating (the owner's of 2026-11-29:
       "play vs bots is always its enum"). With more than one player in it, the match server
@@ -515,6 +535,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     by not installing their places (`match.md` §33), until another game comes: "The match can't take
     players now. You'll join the next match." (8, since 2026-11-07). The member stays in its
     room and plays its next match, as for 7; it goes in sooner if an upload passes first.
+  - a match with bots where every player is alone, its leader at two thirds of the goal (20 of 30
+    kills): "The match is nearly decided. You'll join the next match." (9, since 2026-12-22). For the
+    rest of the match; players alone, without bots, come in as ever.
   - its own kit or gear unfit: the red mark's text, as before a match (no seconds either).
 - **In the match (Tab list), to do:** a lost player's row stays grey for the 90 s; one who
   left to the lobby, or is lost past the 90 s, has its row removed; coming back after the

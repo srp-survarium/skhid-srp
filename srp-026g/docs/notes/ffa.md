@@ -98,7 +98,9 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
   - The results screen and the Tab list rank by kills, then score, then fewer deaths, then place.
   - The score itself is the game's, as in every mode: 10 a kill, 5 an assist. Team Deathmatch's
     three times a kill is mode 4's alone.
-- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win.
+- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win. With two or more
+  humans in the match, repeated kills of one opponent are held to the limit of every mode
+  (`kill_cap.md`), since 2026-12-22.
   No team-balance rating change. (Its Elo gain for the winners went with the
   rating, 2026-12-08.)
 - **Players:** as many as a match of two teams of the same room: its members who can play (an open
@@ -232,7 +234,7 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
   chooses among candidates (to_center, central, ported, the STALKER maps' ffa-points, a roof spawn's
   place) it still takes the farthest from those it has first, with no minimum. What keeps players
   apart is the respawn's own choice ("Choice", above: a point with a living enemy, or a point given
-  at the same tick, within its enemy radius, 20 m, is not chosen; patch 142's `free_for_all.rs`
+  at the same tick, within its enemy radius, 20 m, is not chosen; patch 142's crate `ffa-spawn`
   measures the same-tick one in 3D), which stays as it is. The lists made before (the 0.31 points'
   move to the centre, London's, the ports', the STALKER maps') were made 12 m apart (Training Camp
   8 m in 3D) and stay as they are.
@@ -415,6 +417,21 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
     spawns, so no way down is checked there. Every one body clear, 2 m from the bonfires' fire
     zones and inside the fence (the nearest 4.1 m from it); 37 hold the rule, 10 have no cover,
     kept as his.
+- **Points nobody can leave** (2026-12-22). Content edit `ffa-no-way-off-1`, last of the lists, takes two solo
+  spawns out; the others keep their point ids, places and order:
+  - Training Camp's 12 at (-0.42, 17.61, -8.18), 47 -> 46 points: a closed island. Flown with the
+    port of the client's body from its 216 edge floors (22,464 walks off, and three kinds of jump),
+    nothing comes to rest on the nearest floor that leads on, (5.0, 13.8, -13.4). The softest landings
+    are 7.1 m down at 11.3 to 11.8 m/s: badly hurt (falls hurt from 9.9 m/s and kill from 12.2). The
+    ground is 16.5 m down. Eleven walks came down nearly unhurt after grazing a steep face: chance,
+    not a way.
+  - Vostok's 95 at (-61.94, 13.52, -19.57) in day, evening and rain, 75 -> 74 points: the
+    `hospital` model's own walls for bodies (walker collision, nothing drawn) stand 7.6 m over the
+    roof all round it, the part broken round the tree included. None of 278,712 walks and jumps from
+    its 480 edge floors gets off.
+  - Every other solo spawn of the ten maps the bots played then (levels 1-8 by day, Experimental Pool, Training Camp) has a way
+    to the ground its map's spawns share, on the bots' own grid. Vostok v0.11's roof spawn, 99, stands on the same
+    building's roof; it was not flown and stays.
 - **London at the owner's picks** (2026-11-16: 50 `where` places on day_8,
   `private/spawn-examples/london-2026-11-16.tsv`). Content edit `ffa-london-picks-1`, from
   `scripts/ffa-mode/london-picks.tsv` (`picks --project level_09/day_8`) and `make_picks_edits.py
@@ -729,8 +746,8 @@ and spatial review; they still need multiplayer playtesting for balance.
       stalker maps 3 times as likely in FFA", "the pick should be first map, then weather"):
       Experimental Pool, Military Warehouses and Training Camp (one weather each) come as often
       as a levels 1-8 map (three).
-    - A room with bots keeps only maps with a bots' map file in its pool: no free-for-all for now
-      (below).
+    - A room with bots keeps only maps with a bots' map file in its pool, a free-for-all's too
+      ("With the server's bots", below).
     - The card can be there whatever the room's size and members: the match seats every member
       who can play, as below. Nothing is offered that a room cannot start.
     - Named in one place with Blackout, `session::v026g::rooms::ONE_CARD_AT_MOST` (`Rooms::draw`).
@@ -739,27 +756,38 @@ and spatial review; they still need multiplayer playtesting for balance.
     seated 10, the others first next time). A late joiner comes in as into a match of two teams.
   - A squad of the room plays it each on his own. A squad alone in an open room waits for a third
     as before any match: the vote does not begin for it, whatever the cards.
-  - A room with bots would fill one with them as a match of two teams (each side to the room's
-    size), had its map a bots' map file.
+  - A room with bots fills one to its own size ("With the server's bots", below).
   - The pool of a create names 256 entries at the most (16 pieces of 16 bits, `lobby::rooms`
     `POOL_BITS`; 160 before): the live data has 167 playable maps with the free-for-alls. The
     lobby movie and the server change together.
   - A room's match with a minimum waits for a player of each side before it starts; a
     free-for-all's for its players alone (`game/start.rs`).
-- **Not played with bots for now** (the owner, 2026-11-13). Its projects are its own and have no
-  bots' map file (`release/bot-data.tsv`, by project). Player vs Bots offers the owner's 16 maps only
-  (`pvb::offered_maps`). A room with bots holds only maps with a bots' map file
-  (`pvb::bot_maps`), so its pool and vote cards have no free-for-all.
 - **Not in plain Play** (a clan match, the old queue): those are matches of two teams.
-- **Bots, given a map file:** the server's bots play it as a Team Deathmatch with no teammates (`bots::view::Side`:
-  one of the two teams, or a place alone; the per-side state is one a place).
-  - Every other living place, bot or human, is a target. What a bot knows (callouts, danger
-    spots) is its own.
-  - No base: it roams (a walkable floor 20 to 60 m off, a look, again), flanks and heals. The team
-    plays (pair up, hunt, retreat to the base's ammo, every battery play) are not offered to it.
-  - Its skill balances by its own duels with humans, which are few in one match.
-  - A bots' map file of an FFA project would have its team-2 points, each a spawn area the
-    bots keep out of (`bots/tactics.rs`): that reading must leave team 2 out first.
+- **With the server's bots** (since 2026-12-22; until then no room with bots and no Player vs Bots match had one):
+  - Where: Player vs Bots, a private room with bots (a PIN or none) and a public room's bot cards. The one list is
+    `session::v026g::pvb::BOT_PLAYS`, a row a version (`What::Lone`: the plain mode, each twist, Catch the Battery, Arms
+    Race) and where it is offered: all seven everywhere.
+  - Maps: those whose solo project the bots have a map of (`bot-projects.tsv`): levels 1 to 8 in their three weathers
+    (the day's files serve all) and the six S.T.A.L.K.E.R. ports. A kit twist, Catch the Battery and Arms Race are
+    played on the same project, so a map has all its versions or none, but for what the map itself has: Close Combat has
+    no Catch the Battery and no Arms Race, and what an open room plays on a map (`srp_twists_only`) holds for the bots
+    everywhere: Racket alone on Station, never the plain mode on Military Warehouses.
+  - Every version from every one of these places, for each equipment bracket, is made by two tests run by hand on a release's game
+    data (the tests' own has no map of Catch the Battery or Arms Race): the lobby's `rooms_tests::every_version` and the
+    match server's `on_a_releases_data_server_bots_play_every_version`. Each names its command.
+  - A card draws its version as in an open room, by the same shares, in a private room with bots too: only a private room of
+    players alone plays every free-for-all plain. In Player vs Bots the player picks the version.
+  - Size: players in all, not a side: 8 or 10 (`pvb/ffa_sizes`, `pvb/ffa_default_size` in the rooms' config). A room fills to the
+    default one whatever its own size (`rooms.md`, "With bots"); in Player vs Bots the player picks it. Game data without
+    these two keys offers no free-for-all with bots.
+  - Every other living place, bot or human, is a bot's target. A bot has no mates and hears no callouts; what it knows is its own.
+  - In Roulette and Pistols everyone has the same kits, and a bot draws one of them for every life (`Bots::with_twist`). Its first
+    life is in the first kit, as everyone's who chose none.
+    - Pistols: the first kit for 65 lives in 100, the second for 35 (`kit.pistols_shares`). They are the players' (MEASURED: 326
+      lives in the 3 recorded matches with two kits of one gun each, December 2026).
+    - Roulette: 69, 21 and 10 (`kit.roulette_shares`). An ESTIMATE: they are those of all 12 recorded matches where everyone had
+      the same guns, 828 lives, and in 7 of these, 413 lives, the kits were the players' own (Saloon's). Two matches at the most
+      are Roulette's, 89 lives, 78 of them in the first kit of one match.
 - A live server with `SRP_MATCH_MODES` set must name 8 for it to be played.
 - **The site's live table** shows a free-for-all's players in all, not "N v N".
 
@@ -833,7 +861,7 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   - A private room's free-for-all is plain (below), and it holds such a map as any other and plays
     it plain (the owner, 2026-11-27: "this is because we removed FFA from them, which is fine for
     pub lobbies, not for private ones"; from 2026-11-22 to then the create window did not list it
-    and a private room's pool left it out). Plain Play and clan matches play no free-for-all; Player vs Bots none either.
+    and a private room's pool left it out). Plain Play and clan matches play no free-for-all.
 - **Station: Racket only** (the owner, 2026-11-27: "make it racket only"). The same key with a twist's
   name: `mode.srp_twists_only = "racket"` in its Free for All config (`ffa/v010b_soc_ug_station_day_8.options`,
   maps_dict 31; `content-edit/ffa-station-racket-1.json`). The server reads the key as
@@ -845,8 +873,8 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     draw keeps Racket's share alone. A private room plays it plain, as every free-for-all there.
   - The vote shows it as any card: the pool the movie is sent lists every entry (#2756), and its
     picture is Station's (`MapRenders.tsv` ONE 19, `Level_soc_ug_station`).
-- **Not in private rooms** (the owner, 2026-11-15: "we can also remove from private lobbies FFA:
-  Saloon and FFA: Racket"; they were ticks of the create window from 2026-11-14, "they are not
+- **Not in private rooms of players alone** (one with bots deals versions since 2026-12-22, above; the
+  owner, 2026-11-15: "we can also remove from private lobbies FFA: Saloon and FFA: Racket"; they were ticks of the create window from 2026-11-14, "they are not
   present in private room creations"): a private room's free-for-all card is always plain Free for
   all (`rooms::Rooms::deal` by the room's door), and the create window has no twist tick: the pool
   offered (`room_pool`) has each free-for-all map once, mode 8. A create window saved with the
@@ -890,6 +918,11 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     (`room_send_to_match`), so the movie knows the twist (`LobbyGameLoad.twist`) before the game
     opens the loading screen and calls `set_mm_level`. Later states (the 2 s poll) keep it; out of
     a room, or a room not in its match, it is none.
+  - A Player vs Bots match is in no room: the menu gives the loading screen the mode of its choice at the
+    server's `ok`, before the game's Play (`LobbyGameLoad.botsTwist`). It goes before the room's, so the
+    rooms' poll does not undo it, until the game leaves the lobby (`show_loading_screen(false)`) or a room's
+    match is made instead (the Play was refused). A player whose place is held since it timed out and who
+    chooses another mode sees that mode's icon on the way back.
 - **The kits:** the server owns what spawns: the static info's profiles, which every game cooks
   each life from. The match server arms every profile it gives (the first players', each late
   joiner's) before the Keeper's draw; the clients, late joiners and replays get the armed ones.
@@ -1029,7 +1062,6 @@ rules, spawns, pay and results, every kit's guns changed by the server.
 - Kills, not score, decide the end, the winner and the ranking, so the top row is the winner.
 - No player minimum (0.31's mode had 3).
 - No FFA-only card filter: a free-for-all card is offered in a room of any size.
-- Player vs Bots offers the day free-for-alls only.
 
 
 ## Review fixes, 2026-11-12

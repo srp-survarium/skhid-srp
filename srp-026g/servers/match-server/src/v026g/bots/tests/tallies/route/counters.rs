@@ -187,6 +187,15 @@ pub(super) fn shots_heard() -> Box<dyn RouteTopic> {
     )
 }
 
+/// How often the bots asked how much of a man leaves hide (`Leaves::hidden`: at a think, of each man in a clear line and each spot
+/// watched), and the answers' time.
+pub(super) fn leaves_asks() -> Box<dyn RouteTopic> {
+    Delta::of(
+        || crate::v026g::bots::know::noticing::asks().to_vec(),
+        |d, line| line.ends.push(format!("leaves_asked {} leaves_asked_us {}", d[0], d[1] / 1_000)),
+    )
+}
+
 /// The holder's picks with the stand-sight rule on, those that kept spots seeing the stand, and
 /// those that fell back to the box rule (`guard_lead::stand_sight`).
 pub(super) fn holder_stand_sight() -> Box<dyn RouteTopic> {
@@ -884,34 +893,6 @@ pub(super) fn off_floor_goals() -> Box<dyn RouteTopic> {
     Delta::of(
         || vec![super::super::path::off_floor_goals::counts()],
         |d, line| line.ends.push(format!("off_floor_goals_no_way {}", d[0])),
-    )
-}
-
-/// The sights begun, those through half a metre of bush or more, and the bush metres of all
-/// (`foliage::through`).
-pub(super) fn foliage() -> Box<dyn RouteTopic> {
-    Delta::of(
-        || super::super::foliage::through::counts().to_vec(),
-        |d, line| {
-            line.ends.push(format!(
-                "foliage_sights {} foliage_sights_through {} foliage_mm {} foliage_added_ms {}",
-                d[0], d[1], d[2], d[3]
-            ));
-        },
-    )
-}
-
-/// With `sense.grass_notice` on: the sights begun, those through half a metre of grass or more, the
-/// grass metres of all, and the delay the grass added (`grass::through`).
-pub(super) fn grass() -> Box<dyn RouteTopic> {
-    Delta::of(
-        || super::super::grass::through::counts().to_vec(),
-        |d, line| {
-            line.ends.push(format!(
-                "grass_sights {} grass_sights_through {} grass_mm {} grass_added_ms {}",
-                d[0], d[1], d[2], d[3]
-            ));
-        },
     )
 }
 

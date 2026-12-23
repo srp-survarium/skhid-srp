@@ -26,7 +26,7 @@
 
 use mapdata::Vec3;
 
-use super::{Ctx, Go, Intent, Look, PlayKind};
+use super::{Ctx, Go, Intent, Look, PlayKind, roam};
 use crate::v026g::bots::view::Place;
 use crate::v026g::bots::path;
 use crate::v026g::bots::rng::Rng;
@@ -68,7 +68,8 @@ fn keeps_apart(kind: PlayKind) -> bool {
         PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort
         | PlayKind::Sneak | PlayKind::Flank | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::LateDenial
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Resupply
-        | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest => false,
+        | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
     }
 }
 
@@ -145,7 +146,7 @@ pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: In
             .any(|c| yields_to(cx.me.place, c.who) && c.at.distance_xz(spot) < APART_M)
             || cx
                 .view
-                .team(cx.me.team)
+                .team(cx.me.side)
                 .any(|p| p.place != cx.me.place && !p.bot && p.feet.distance_xz(spot) < APART_M)
     };
     if let Some(held) = apart.held {
@@ -192,7 +193,7 @@ fn free_point(cx: &Ctx, point: Vec3) -> Option<Vec3> {
         .filter_map(|p| grid.locate(p, 1.5).map(|n| grid.position(n)))
         .filter(|p| (p.y - point.y).abs() < 1.0)
         .filter(|&p| {
-            cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+            cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                 && cx.can_go(p)
                 && !cx.tactics.in_spawn_area(p, None)
                 && !cx.spot_taken(p, APART_M)
@@ -387,18 +388,12 @@ impl Ctx<'_> {
             return false;
         };
         let from = grid.locate(self.me.feet, 1.5).or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == self.bot.side)
-                .find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;
         };
-        tactics.reach(from, self.bot.side, true).way(goal)
+        tactics.reach(from, self.bot.map_side, true).way(goal)
             != crate::v026g::bots::tactics::WayTo::Never
     }
 }
@@ -414,7 +409,7 @@ const CAMP_HIGH_APART_M: f32 = 15.0;
 /// Memoized per `(side, now)` in [`Memo`] so all bots and hold plays share one computation per tick.
 pub(super) fn camp_high_anchors(cx: &Ctx) -> std::sync::Arc<Vec<Vec3>> {
     use crate::v026g::bots::routes::RouteRole;
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return std::sync::Arc::new(Vec::new());
     };
     cx.memo.camp_high_anchors(cx.tactics, cx.now, side, || {
@@ -514,7 +509,7 @@ fn perch_first_of(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec
     perch_count_n(2, in_range.len());
     let mut candidates: Vec<(Vec3, f32)> = Vec::new();
     for p in in_range {
-        if !cx.tactics.fine_goal(p.at, cx.now, cx.bot.side) {
+        if !cx.tactics.fine_goal(p.at, cx.now, cx.bot.map_side) {
             perch_count(3);
             continue;
         }
@@ -792,6 +787,33 @@ pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32
             && no_way_near(no_way_to, at, now))
 }
 
+/// Where the bot last got `headway_m` further on its way to a goal, and when. Roam's numbers, for whichever play asks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Headway {
+    at: Vec3,
+    time: u32,
+}
+
+impl Headway {
+    pub(super) fn new(cx: &Ctx) -> Self {
+        Self {
+            at: cx.me.feet,
+            time: cx.now,
+        }
+    }
+
+    /// Whether the bot has got nowhere for `headway_s` (it stood or went
+    /// round within `headway_m`).
+    pub(super) fn none(&mut self, cx: &Ctx) -> bool {
+        let num = |number| cx.num(number);
+        if cx.me.feet.distance_xz(self.at) > num(roam::n::HEADWAY_M) {
+            *self = Self::new(cx);
+            return false;
+        }
+        cx.now > self.time + (num(roam::n::HEADWAY_S) * 1000.0) as u32
+    }
+}
+
 /// The degrees round `centre` between the ground directions to `a` and to `b` (0-180).
 fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
     let (u, v) = ([a.x - centre.x, a.z - centre.z], [b.x - centre.x, b.z - centre.z]);
@@ -846,7 +868,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::tactics::{Access, Tactics};
     use crate::v026g::bots::drive::REPLAN_MOVED_M;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// [NV5] 18f76552, bot 15: Sneak's via drawn at the bot's feet height, 1.31 m over a floor on a lip. The drive moves the
     /// goal to the floor off the lip (`path::off_lip`, the same 1.31 m down) and holds its no-way proof there; with the play's
@@ -871,7 +893,7 @@ mod tests {
         assert_eq!(drive_goal(&grid, drawn), Some(searched));
         // Handed that point, the drive leaves it as it is.
         assert_eq!(path::off_lip(&grid, searched), None);
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let me = s.bot(0, 0, Vec3::new(2.0, 5.0, 2.0)).clone();
         let now = s.view.clock;
         let proved = [(searched, now + 5_000)];
@@ -897,7 +919,7 @@ mod tests {
     #[test]
     fn a_climb_in_sight_of_a_known_enemy_is_exposed_only_for_a_storey_spot() {
         use crate::v026g::bots::know::Source;
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tactics = crate::v026g::bots::tactics::Tactics::new(crate::v026g::bots::tactics::tests::platform_world(), 1.0);
         s.bot(0, 0, Vec3::new(14.0, 0.0, 24.0));
         let anchor = Vec3::new(26.0, 0.0, 24.0);
@@ -920,7 +942,7 @@ mod tests {
     fn a_wooden_crate_is_no_cover_from_a_known_enemys_bullets_but_a_wall_to_his_sight() {
         use crate::v026g::bots::know::Source;
         use mapdata::{Armor, FaceArmor, RayTree, World};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let base = crate::v026g::bots::tactics::tests::field();
         let (points, triangles) = mapdata::library::PrimitiveShape::Box { half: Vec3::new(0.3, 2.0, 2.0) }.tessellate();
         let centre = Vec3::new(17.0, 2.0, 24.0);
@@ -968,7 +990,7 @@ mod tests {
     /// another play, a post past `partner_m`, or no spot apart: the list as it was.
     #[test]
     fn a_position_plays_spots_keep_apart_from_its_teammates_posts_round_one_point() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let centre = Vec3::new(40.0, 0.0, 30.0);
         s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
         s.bot(3, 0, Vec3::new(12.0, 0.0, 10.0));
@@ -993,7 +1015,7 @@ mod tests {
 
     #[test]
     fn a_spot_is_taken_by_a_teammates_fresh_claim_but_not_the_bots_own() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         let spot = Vec3::new(25.0, 0.0, 30.0);
         let now = s.view.clock;
@@ -1008,7 +1030,7 @@ mod tests {
 
     #[test]
     fn a_claim_not_renewed_expires_and_a_departure_drops_it() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         let spot = Vec3::new(25.0, 0.0, 30.0);
         let now = s.view.clock;
@@ -1025,7 +1047,7 @@ mod tests {
     /// it, to a point clear of the claim, kept; the lower place keeps its spot.
     #[test]
     fn the_higher_place_gives_way_off_a_claimed_spot_after_a_second_and_keeps_to_it() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let spot = Vec3::new(30.0, 0.0, 30.0);
         s.bot(1, 0, spot);
         s.bot(2, 0, Vec3::new(30.5, 0.0, 30.0));
@@ -1074,7 +1096,7 @@ mod tests {
     /// feet whatever the places, and off a bot of a lower place.
     #[test]
     fn a_bot_pairing_up_stands_beside_a_human_mate_not_on_him() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let spot = Vec3::new(30.0, 0.0, 30.0);
         s.human(5, 0, spot);
         s.bot(2, 0, Vec3::new(30.4, 0.0, 30.0));
@@ -1106,7 +1128,7 @@ mod tests {
     /// moved.
     #[test]
     fn a_bot_is_not_moved_off_a_claim_in_the_exempt_cases() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let spot = Vec3::new(30.0, 0.0, 30.0);
         s.bot(1, 0, spot);
         s.bot(2, 0, spot);
@@ -1144,7 +1166,7 @@ mod tests {
         solids.extend(crate::v026g::bots::body::tests::wall_x(60.0, 16.0, 40.0));
         let world = crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {});
         let past = Vec3::new(62.0, 0.0, 38.0);
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         assert!(!s.cx(0).reachable(past, false), "side 0: only through side 1's spawn area");
@@ -1158,7 +1180,7 @@ mod tests {
 
     #[test]
     fn can_go_needs_a_way_and_no_proof_against_it() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         let there = Vec3::new(25.0, 0.0, 30.0);
         assert!(s.cx(0).can_go(there));
@@ -1178,7 +1200,7 @@ mod tests {
     /// 0.5 s. Now it is refused before it is picked; a goal outside the ring is not.
     #[test]
     fn can_go_refuses_a_goal_the_drives_search_refuses_at_once() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.tactics = Tactics::new(crate::v026g::bots::tactics::tests::ringed_island(), 1.0);
         for zone in &mut s.tactics.hazards.zones {
             zone.control = crate::v026g::bots::anomalies::Control::Timer;
@@ -1211,7 +1233,7 @@ mod tests {
 
     #[test]
     fn a_spot_is_repicked_only_when_shut_and_only_to_a_pick() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         let spot = Vec3::new(25.0, 0.0, 30.0);
         let other = Vec3::new(30.0, 0.0, 30.0);
@@ -1236,7 +1258,7 @@ mod tests {
     #[test]
     fn a_hold_pick_takes_a_perch_for_a_share_of_the_picks_and_draws_nothing_without_one() {
         use crate::v026g::bots::routes::{Perch, PerchShare};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         let anchor = Vec3::new(30.0, 0.0, 30.0);
         let ring = vec![Vec3::new(25.0, 0.0, 28.0)];
@@ -1278,7 +1300,7 @@ mod tests {
     #[test]
     fn camp_high_anchors_caps_at_two_and_prioritizes_high_then_reward() {
         use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
         let camp_lo = Vec3::new(26.0, 0.0, 4.0);
         let camp_hi = Vec3::new(26.0, 0.0, 20.0);

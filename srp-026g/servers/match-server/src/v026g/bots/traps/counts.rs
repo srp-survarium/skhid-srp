@@ -1,6 +1,6 @@
 //! The bench's counts of the trap code, one module a subject. No decision reads them.
 
-use super::super::{Bot, TeamState};
+use super::super::{Bot, SideState};
 use super::super::think::Due;
 use super::super::trap_clear::off_route_m;
 use super::super::tuning::TrapTuning;
@@ -20,6 +20,8 @@ use super::look::{OverHeard, TrapLegs, halts_for_look};
 pub(crate) mod camper {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::super::super::side::{Side, column};
 
     pub(crate) const NOTED_JOB: usize = 0;
     pub(crate) const NOTED_BATTERY: usize = 1;
@@ -97,33 +99,33 @@ pub(crate) mod camper {
         static PLANS: std::cell::RefCell<Vec<(usize, u32, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
-    pub(crate) fn count(team: u8, kind: usize) {
-        TEAM[usize::from(team & 1)][kind].fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn count(side: Side, kind: usize) {
+        TEAM[column(side)][kind].fetch_add(1, Ordering::Relaxed);
         MINE.with(|cell| {
             let mut all = cell.get();
-            all[usize::from(team & 1)][kind] += 1;
+            all[column(side)][kind] += 1;
             cell.set(all);
         });
     }
 
     /// Adds `v` to the team's counter `kind`.
-    pub(crate) fn add(team: u8, kind: usize, v: u64) {
-        TEAM[usize::from(team & 1)][kind].fetch_add(v, Ordering::Relaxed);
+    pub(crate) fn add(side: Side, kind: usize, v: u64) {
+        TEAM[column(side)][kind].fetch_add(v, Ordering::Relaxed);
     }
 
     /// The team's counter `kind` at least `v`.
-    pub(crate) fn max(team: u8, kind: usize, v: u64) {
-        TEAM[usize::from(team & 1)][kind].fetch_max(v, Ordering::Relaxed);
+    pub(crate) fn max(side: Side, kind: usize, v: u64) {
+        TEAM[column(side)][kind].fetch_max(v, Ordering::Relaxed);
     }
 
-    pub(crate) fn gate(team: u8, k: usize) {
-        GATE[usize::from(team & 1)][k.min(7)].fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn gate(side: Side, k: usize) {
+        GATE[column(side)][k.min(7)].fetch_add(1, Ordering::Relaxed);
     }
 
     /// An "enemy seen" refusal at the point: its camper among those seen or not, the bot's pose, the nearest seen (metres).
-    pub(crate) fn seen(team: u8, camper: bool, crouched: bool, nearest_m: f32) {
+    pub(crate) fn seen(side: Side, camper: bool, crouched: bool, nearest_m: f32) {
         count(
-            team,
+            side,
             match (camper, crouched) {
                 (true, true) => SEEN_CAMPER_CROUCHED,
                 (true, false) => SEEN_CAMPER_STANDING,
@@ -138,18 +140,19 @@ pub(crate) mod camper {
 
     /// A sent bot died: its team, place, the time, its point's kind, where it died (metres to its point, to his place, and whether
     /// a body standing there shows from his eye), and the point's holder.
-    pub(crate) fn died(team: u8, placer: usize, now: u32, kind: super::super::super::know::CamperTrapKind, at: Option<(f32, f32, bool)>, holder: usize) {
+    pub(crate) fn died(side: Side, placer: usize, now: u32, kind: super::super::super::know::CamperTrapKind, at: Option<(f32, f32, bool)>, holder: usize) {
         let kind = match kind {
             super::super::super::know::CamperTrapKind::Job => "job",
             super::super::super::know::CamperTrapKind::Battery => "battery",
         };
         let at = at.map_or("-".to_string(), |(p, h, seen)| format!("{p:.1}/{h:.1}/{}", if seen { "seen" } else { "hidden" }));
         if let Ok(mut d) = DEATHS.lock() {
+            let team = side.byte();
             d.push(format!("{now}:{placer}:{team}:{kind}:{at}:{holder}"));
         }
     }
 
-    static ARRIVED: Mutex<Vec<(u8, u32, u32)>> = Mutex::new(Vec::new());
+    static ARRIVED: Mutex<Vec<(Side, u32, u32)>> = Mutex::new(Vec::new());
 
     /// [#2081 v6 measure] A sent bot's walk now: its play, its go (metres from the point), its route (its length, its goal's
     /// metres from the point), its hold and pace.
@@ -166,11 +169,11 @@ pub(crate) mod camper {
     }
 
     /// [#2081 v6 measure] Whether this is the first tick the bot sent at `since` to `spot` is at its point.
-    pub(crate) fn arrived(team: u8, spot: u32, since: u32) -> bool {
+    pub(crate) fn arrived(side: Side, spot: u32, since: u32) -> bool {
         ARRIVED.lock().is_ok_and(|mut a| {
-            let new = !a.contains(&(team, spot, since));
+            let new = !a.contains(&(side, spot, since));
             if new {
-                a.push((team, spot, since));
+                a.push((side, spot, since));
             }
             new
         })
@@ -268,12 +271,13 @@ pub(super) mod probe {
 pub(crate) mod placing {
     use std::sync::Mutex;
 
+    use super::super::super::side::Side;
     use super::OverHeard;
 
-    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
     pub(crate) struct Ctx {
         pub(crate) place: usize,
-        pub(crate) team: u8,
+        pub(crate) side: Side,
         pub(crate) planned: u32,
         pub(crate) last: u32,
         pub(crate) truth_plan_m: Option<f32>,
@@ -310,9 +314,9 @@ pub(crate) mod placing {
             };
             let turned = self.turned.map_or("-".to_string(), |at| at.saturating_sub(self.planned).to_string());
             format!(
-                "place {} team {} planned {} last {} look {:.1} s truth_plan {} truth_last {} track {track} over {heard} probe predicted {predicted} halt {halt} turned_ms {turned} halted_ms {}",
+                "place {} {} planned {} last {} look {:.1} s truth_plan {} truth_last {} track {track} over {heard} probe predicted {predicted} halt {halt} turned_ms {turned} halted_ms {}",
                 self.place,
-                self.team,
+                self.side,
                 self.planned,
                 self.last,
                 self.last.saturating_sub(self.planned) as f32 / 1000.0,
@@ -367,8 +371,8 @@ pub(crate) mod placing {
     }
 
     /// The nearest alive enemy body to `feet` in `view`, metres.
-    pub(crate) fn truth(view: &super::super::super::view::MatchView, team: u8, feet: mapdata::Vec3) -> Option<f32> {
-        view.places.iter().filter(|p| p.alive && p.team != team).map(|p| p.feet.distance_xz(feet)).min_by(f32::total_cmp)
+    pub(crate) fn truth(view: &super::super::super::view::MatchView, side: Side, feet: mapdata::Vec3) -> Option<f32> {
+        view.places.iter().filter(|p| p.alive && p.side != side).map(|p| p.feet.distance_xz(feet)).min_by(f32::total_cmp)
     }
 }
 
@@ -573,6 +577,8 @@ pub(crate) mod own_trap_counts {
 pub(crate) mod onpass {
     use std::sync::atomic::{AtomicU64, Ordering};
 
+    use super::super::super::side::{Side, column};
+
     pub(crate) const WEIGHED: usize = 0;
     pub(crate) const WAIT: usize = 1;
     const ON_PASS: usize = 2;
@@ -589,14 +595,14 @@ pub(crate) mod onpass {
     pub(crate) const LOST_STALE: usize = 11;
     static COUNTS: [[AtomicU64; 12]; 2] = [const { [const { AtomicU64::new(0) }; 12] }; 2];
 
-    pub(crate) fn count(team: u8, kind: usize) {
-        COUNTS[usize::from(team & 1)][kind].fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn count(side: Side, kind: usize) {
+        COUNTS[column(side)][kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn placed(team: u8, on_pass: bool, presence: f32) {
+    pub(crate) fn placed(side: Side, on_pass: bool, presence: f32) {
         let (n, sum) = if on_pass { (ON_PASS, PRESENCE_ON_PASS) } else { (AT_FEET, PRESENCE_AT_FEET) };
-        count(team, n);
-        COUNTS[usize::from(team & 1)][sum].fetch_add((presence * 100.0) as u64, Ordering::Relaxed);
+        count(side, n);
+        COUNTS[column(side)][sum].fetch_add((presence * 100.0) as u64, Ordering::Relaxed);
     }
 
     pub(crate) fn line() -> String {
@@ -632,6 +638,8 @@ pub(crate) mod onpass {
 pub(crate) mod defeated {
     use std::sync::atomic::{AtomicU64, Ordering};
 
+    use super::super::super::side::{Side, column};
+
     pub(crate) const THINKS: usize = 0;
     pub(crate) const WAITED: usize = 1;
     pub(crate) const PLACED: usize = 2;
@@ -647,8 +655,8 @@ pub(crate) mod defeated {
     pub(crate) const R_FRIEND: usize = 7;
     static CANDIDATE: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
-    pub(crate) fn count_team(team: u8, kind: usize) {
-        TEAM[usize::from(team & 1)][kind].fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn count_team(side: Side, kind: usize) {
+        TEAM[column(side)][kind].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn count(kind: usize) {
@@ -693,7 +701,7 @@ pub(crate) mod passes {
 
     use mapdata::Vec3;
 
-    use super::{Bot, Due, FIELD_M, TeamState, route_hits};
+    use super::{Bot, Due, FIELD_M, SideState, route_hits};
 
     /// route (none, clear, over a disc) x field has the trap x goal in the disc.
     const CLASSES: usize = 12;
@@ -728,7 +736,7 @@ pub(crate) mod passes {
 
     /// [#2081 v6 measure] Before the keep-off check: whether it has a route, and the route ahead's nearest approach to the nearest
     /// standing own trap within 2 m of the feet.
-    pub(crate) fn route_near(bot: &Bot, due: &Due, state: &TeamState) -> (bool, Option<f32>) {
+    pub(crate) fn route_near(bot: &Bot, due: &Due, state: &SideState) -> (bool, Option<f32>) {
         let feet = due.me.feet;
         let trap = state.knowledge.trapping.traps.standing().map(|k| k.at).filter(|at| at.distance_xz(feet) < 2.0).min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)));
         let near = trap.and_then(|at| {
@@ -741,7 +749,7 @@ pub(crate) mod passes {
         (bot.routing.route.is_some(), near)
     }
 
-    pub(crate) fn observe(bot: &mut Bot, due: &Due, state: &TeamState, pre: (bool, Option<f32>)) {
+    pub(crate) fn observe(bot: &mut Bot, due: &Due, state: &SideState, pre: (bool, Option<f32>)) {
         let feet = due.me.feet;
         // [#2081 FIX 2] Within 3 m of a standing own trap, with a route: the feet off it, by mover.
         if let Some((route, _)) = bot.routing.route.as_ref()
@@ -915,7 +923,7 @@ pub(crate) mod gates {
                 Refusal::Enemy => 3,
                 Refusal::Hit => 4,
                 Refusal::Reloading => 5,
-                Refusal::TeamCap => 6,
+                Refusal::CrewCap => 6,
                 _ => 7,
             }
     }

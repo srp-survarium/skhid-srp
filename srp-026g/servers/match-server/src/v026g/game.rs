@@ -127,8 +127,8 @@ const _: () = assert!(
 use super::afk::{self, Watch};
 use super::battery_cap;
 use super::bots::MatchCounts;
-use super::kill_cap;
 use super::against_humans;
+use super::race::Race;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
@@ -150,7 +150,7 @@ mod live;
 mod rejoin_window;
 mod start;
 use desync_capture::{Captures, ReportLags};
-use late_join::{Admission, LoadingProfile};
+use late_join::{Admission, LoadingProfile, RetireOrder};
 
 /// A tick is final this long after it: the server's event horizon.
 const HORIZON_MS: u32 = 250;
@@ -1239,8 +1239,8 @@ struct Observed {
     standing: Option<Standing>,
     /// By place: what its player has left.
     supplies: Vec<Option<Supplies>>,
-    /// For public replacements, safe bot places in order of preference.
-    retire: [Vec<usize>; 2],
+    /// For public replacements, the bots that may leave, in order.
+    retire: RetireOrder,
 }
 
 /// Something relayed, kept for clients that start from a snapshot.
@@ -1301,8 +1301,6 @@ pub(crate) struct Game {
     mode_end_at: Option<u32>,
     state: Option<Observed>,
     best_streaks: Vec<u16>,
-    /// Who killed whom, as far as the snapshots tell ([`kill_cap`]).
-    kill_pairs: kill_cap::Pairs,
     /// By place: the kit choices relayed for a tick before play began
     /// (`TimelimitRule::before_play`), when a patched game (patch 31)
     /// respawns a live player in the chosen kit where it stands. At most as
@@ -1408,7 +1406,6 @@ impl Game {
             mode_end_at: None,
             state: None,
             best_streaks: vec![0; players],
-            kill_pairs: kill_cap::Pairs::default(),
             kit_changes: vec![0; players],
             load_waits: vec![late_join::LoadWait::First; players],
             install_waits: vec![late_join::InstallWait::Grace; players],
@@ -4653,6 +4650,7 @@ impl Game {
             }
             return Verdict::Refused;
         }
+        self.forget_earlier_finders(index, &mut snapshot);
         // At its time as uploaded, the one a replay knows it by.
         self.record_accepted_world(&snapshot, now);
         // The clock runs on the tick grid [LIKELY the initial world is on
@@ -4682,6 +4680,32 @@ impl Game {
         self.observe(&snapshot, checked, 1);
         self.snapshot = Some(snapshot);
         Verdict::Passed
+    }
+
+    /// Nobody has found a battery in a match's first world: the finders it names are the ones its
+    /// game keeps from the battery match it played before ([`snapshot::Decoded::with_nothing_found`]).
+    /// Every game of the match starts from this world, the one that gave it too, so it is put
+    /// right once, here.
+    fn forget_earlier_finders(&self, index: usize, snapshot: &mut Snapshot) {
+        let Some(decoded) = snapshot::decode(
+            snapshot.time,
+            &snapshot.body,
+            self.snapshot_players(),
+            self.game_mode(),
+            self.batteries(),
+        ) else {
+            return;
+        };
+        let Some(body) = decoded.with_nothing_found() else {
+            return;
+        };
+        log::info!(
+            "Match {:#x}: player {index}'s initial world names the finders of {} batteries, from \
+             the match its game played before; forgotten",
+            self.id,
+            decoded.batteries_found()
+        );
+        snapshot.body = body;
     }
 
     /// What a world that claims to be the initial one has that it can't:
@@ -4780,11 +4804,6 @@ impl Game {
                     .max(player.longest_killstreak)
                     .max(u16::from(player.killstreak));
             }
-            let before = self
-                .state
-                .as_ref()
-                .and_then(|state| state.statistics.as_ref());
-            self.kill_pairs.observe(before, statistics, &teams);
         }
         if let Some(read) = &decoded.rules {
             // The map's respawn points are known from its project: a rule
@@ -5907,6 +5926,11 @@ impl Game {
             .collect()
     }
 
+    /// How far each place is toward the goal in the last trusted snapshot; `None`: a match of two teams, or not known.
+    fn race(&self) -> Option<Race> {
+        Race::of(self.formed.played.map(), self.state.as_ref()?.rules.as_ref()?)
+    }
+
     /// The results from the last trusted snapshot.
     fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
         let state = self.state.as_ref();
@@ -5934,7 +5958,8 @@ impl Game {
         let payment = statistics.map(|played| {
             let payment = super::reward_caps::Payment::of(
                 played,
-                &self.kill_pairs,
+                self.game_mode().sides(),
+                &self.formed.places,
                 super::reward_caps::Objectives::of(self.formed.played.map()),
                 super::reward_caps::Farming::of(
                     self.formed.kind,
@@ -5973,7 +5998,7 @@ impl Game {
         let against_humans = statistics
             .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
-            .map(|deaths| against_humans::of(deaths, &self.formed.places));
+            .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
         let players = self
             .formed
             .places
@@ -6154,11 +6179,9 @@ impl Game {
                 self.id,
                 walkers.bots.pocket_report()
             );
-            log::info!(
-                "Match {:#x}: the bots' Breaches: {}",
-                self.id,
-                walkers.bots.breach_report()
-            );
+            if let Some(breaches) = walkers.bots.breach_report() {
+                log::info!("Match {:#x}: the bots' Breaches: {breaches}", self.id);
+            }
             log::info!(
                 "Match {:#x}: the bots' cover Trades: {}",
                 self.id,
@@ -6206,6 +6229,9 @@ impl Game {
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            for line in self.race().iter().flat_map(|race| race.human_lines(&result.players)) {
+                log::info!("Match {:#x}: {line}; the bots' dial: {}", self.id, walkers.bots.dial_report());
+            }
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {
                 log::info!("Match {:#x}: the bots' {line}", self.id);

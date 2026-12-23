@@ -9,6 +9,7 @@
 use super::test_client as client;
 
 mod afk;
+mod battery_finders;
 mod bots;
 mod driven;
 mod free_for_all;
@@ -108,6 +109,25 @@ fn store() -> Arc<SessionStore> {
     )
 }
 
+/// [`setup`] of a match against the server's bots that Player vs Bots made: only a match against them has any. Whoever
+/// seats them marks their places ([`MatchPlayer::driven`]).
+pub fn setup_vs_bots(players: usize, map_id: MapId) -> MatchSetup {
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    MatchSetup { kind: MatchKind::WithBots(BotsFrom::Play), ..setup(players, map_id) }
+}
+
+/// The server's bots at the places `driven` of `setup`, as the lobby seats them (`play::server_bot`): no account, and a bot's kits.
+/// On a map they can play the match server arms them by the kits issued to them, and one it cannot arm leaves the match without
+/// bots: [`profile`]'s pistol with no ammunition is no such kit.
+pub fn seat_bots(setup: &mut MatchSetup, driven: &[usize]) {
+    use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
+    for &place in driven {
+        let player = &mut setup.players[place];
+        (player.driven, player.session_id, player.account_id) = (true, 0, 0);
+        player.profile = bot_profile(place, player.profile.team, BotRole::nth(place), BotEquipment::of(BotTier::Low, RusherKits::default()));
+    }
+}
+
 /// The bench's sink: the results, and the players removed as idle.
 struct Sink {
     results: Sender<MatchResult>,
@@ -157,33 +177,27 @@ impl Bench {
     /// (`MatchPlayer::bot`) and given clients that simulate nothing
     /// (`Client::idle`, what `srp-bot` runs).
     pub fn with_bots(players: usize, map_id: MapId, settings: Settings, bots: &[usize]) -> Self {
-        Self::with_dialect(players, map_id, settings, bots, &[], false)
+        Self::with_setup(setup(players, map_id), settings, bots, &[], false)
     }
 
-    /// With the server's own bots ([`MatchPlayer::driven`]) at `driven`.
+    /// With the server's own bots ([`seat_bots`]) at `driven`, in a match against them ([`setup_vs_bots`]).
     pub fn with_driven(players: usize, map_id: MapId, settings: Settings, driven: &[usize]) -> Self {
-        Self::with_dialect(players, map_id, settings, &[], driven, false)
+        let mut setup = setup_vs_bots(players, map_id);
+        seat_bots(&mut setup, driven);
+        Self::with_setup(setup, settings, &[], driven, false)
     }
 
     /// As [`Bench::with_driven`], its match id made from `last_id` ([`MatchRegistry::with_last_id`]): the bots' draws,
     /// seeded by the match id, are the same each run.
     pub fn with_driven_from_id(players: usize, map_id: MapId, settings: Settings, driven: &[usize], last_id: u32) -> Self {
         let registry = MatchRegistry::new("127.0.0.1", 1236).with_last_id(last_id);
-        Self::with_registry(registry, setup(players, map_id), settings, &[], driven, false)
+        let mut setup = setup_vs_bots(players, map_id);
+        seat_bots(&mut setup, driven);
+        Self::with_registry(registry, setup, settings, &[], driven, false)
     }
 
     pub fn growing(players: usize, map_id: MapId, settings: Settings) -> Self {
-        Self::with_dialect(players, map_id, settings, &[], &[], true)
-    }
-
-    /// A match of growing rosters with the server's own bots at `driven`.
-    pub fn growing_with_driven(
-        players: usize,
-        map_id: MapId,
-        settings: Settings,
-        driven: &[usize],
-    ) -> Self {
-        Self::with_dialect(players, map_id, settings, &[], driven, true)
+        Self::with_setup(setup(players, map_id), settings, &[], &[], true)
     }
 
     /// A room's match (growing rosters) of places on `teams`, the room
@@ -197,26 +211,21 @@ impl Bench {
         Self::with_setup(setup, settings, &[], &[], true)
     }
 
-    /// A match of one player against the server's own bots at `driven`
-    /// ("Player vs Bots": `MatchKind::WithBots`), of growing rosters.
+    /// [`Self::with_driven`] of growing rosters, as the lobby makes a match.
     pub fn vs_bots(players: usize, map_id: MapId, settings: Settings, driven: &[usize]) -> Self {
-        let mut setup = setup(players, map_id);
-        use session::v026g::match_kind::{BotsFrom, MatchKind};
-        setup.kind = MatchKind::WithBots(BotsFrom::Play);
+        let mut setup = setup_vs_bots(players, map_id);
+        seat_bots(&mut setup, driven);
         Self::with_setup(setup, settings, &[], driven, true)
     }
 
-    fn with_dialect(
-        players: usize,
-        map_id: MapId,
-        settings: Settings,
-        bots: &[usize],
-        driven: &[usize],
-        growing: bool,
-    ) -> Self {
-        Self::with_setup(setup(players, map_id), settings, bots, driven, growing)
+    /// The items of `place` as a world shows them, one for each of its profile (`PlayerState::items`): all untouched.
+    pub fn untouched_items(&self, place: usize) -> Vec<u32> {
+        let formed = self.registry.formed(self.match_id).expect("the match's roster");
+        formed.profiles[place].items.iter().map(|item| item.condition_or_stack).collect()
     }
 
+    /// The match of `setup`. The places of `driven` are marked as the server's bots' with the profiles `setup` gives them: a test
+    /// whose bots play on a map seats them first ([`seat_bots`]).
     fn with_setup(
         setup: MatchSetup,
         settings: Settings,

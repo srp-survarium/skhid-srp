@@ -119,6 +119,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -137,7 +138,7 @@ impl Ctx<'_> {
     fn intercept_is_enemy(&self, place: Place) -> bool {
         self.view
             .place(place)
-            .is_some_and(|p| p.team != self.me.team)
+            .is_some_and(|p| p.side != self.me.side)
     }
 
     /// [Gap 2] The carrier of `battery` as this bot may know him: the view's (the world names every carrier) for its own
@@ -215,14 +216,14 @@ impl Ctx<'_> {
 
     /// His container: his team's, else the one not ours.
     fn intercept_home(&self, carry: &Carry) -> Option<Vec3> {
-        let team = carry
+        let side = carry
             .carrier
             .and_then(|p| self.view.place(p))
-            .map(|p| p.team);
+            .map(|p| p.side);
         self.view
             .containers
             .iter()
-            .find(|c| team.map_or(c.team != self.me.team, |team| c.team == team))
+            .find(|c| side.map_or(!c.is_of(self.me.side), |side| c.is_of(side)))
             .map(|c| c.at)
     }
 
@@ -240,7 +241,7 @@ impl Ctx<'_> {
         ) else {
             return false;
         };
-        if self.tactics.fine_goal(him, self.now, self.bot.side) {
+        if self.tactics.fine_goal(him, self.now, self.bot.map_side) {
             return false;
         }
         let age_ms = self.intercept_him_age(target, &carry);
@@ -312,7 +313,7 @@ impl Ctx<'_> {
         ) else {
             return false;
         };
-        let (Some(ours), Some(his)) = (self.view.container_of(self.me.team), self.intercept_home(carry))
+        let (Some(ours), Some(his)) = (self.own_container(), self.intercept_home(carry))
         else {
             return false;
         };
@@ -377,7 +378,7 @@ impl Ctx<'_> {
     /// the straight way with the detour factor.
     fn intercept_meet_by(&self, him: Vec3, home: Vec3, lead_s: f32, routed: bool, age_ms: u32) -> Option<Vec3> {
         let num = |number| self.num(number);
-        let his_side = self.bot.side.and_then(|side| self.enemy_side(side));
+        let his_side = self.bot.map_side.and_then(|side| self.enemy_side(side));
         let step = num(n::MEET_STEP_M).max(0.5);
         let (his_speed, my_speed) = (num(n::CARRIER_SPEED), num(n::MY_SPEED));
         // Extrapolate stale carrier position forward along his way home so defenders cut off
@@ -421,7 +422,7 @@ impl Ctx<'_> {
             .into_iter()
             .find(|&(his_m, q)| {
                 self.path_dist(q) / my_speed + lead_s <= his_m / his_speed
-                    && self.tactics.fine_goal(q, self.now, self.bot.side)
+                    && self.tactics.fine_goal(q, self.now, self.bot.map_side)
             })
             .map(|(_, q)| q)
     }
@@ -636,7 +637,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                 .looking(Look::At(him)),
         ),
         State::Chase { .. } => {
-            if !cx.tactics.fine_goal(him, cx.now, cx.bot.side) {
+            if !cx.tactics.fine_goal(him, cx.now, cx.bot.map_side) {
                 return Step::Failed("he is in his base");
             }
             Step::Continue(Intent::to(him, Pace::Run).within(num(n::CHASE_REACH_M)))
@@ -651,7 +652,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::{CheatKind, Source};
     use crate::v026g::bots::team::{Asking, Commit, Assignment, assign};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     const THIEF: Vec3 = Vec3::new(22.0, 0.0, 36.0);
     const THEIR_HOME: Vec3 = Vec3::new(68.0, 0.0, 30.0);
@@ -660,7 +661,7 @@ mod tests {
     /// (12, 30) and is at (22, 36), known by the thief cheat; the bot at
     /// (34, 0, 31) stands between him and his container.
     fn scene(theft: bool) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(34.0, 0.0, 31.0));
         s.enemy(1, 1, THIEF, Some(Source::Cheat(CheatKind::Thief)));
         s.view.places[1].carrying = Some(0);

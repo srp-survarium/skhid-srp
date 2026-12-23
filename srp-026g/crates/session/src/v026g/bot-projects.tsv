@@ -1,14 +1,15 @@
 # One independent bot project per line, then the variants that use it (tab-separated).
 # Only the first project needs files. Omit a variant to keep it unavailable.
-# School and Chemical Plant v0.21 share the original layouts in all three weathers.
+# School and Chemical Plant v0.21 share the original Team Deathmatch layouts in all three weathers. Batteries has its own:
+# the containers stand elsewhere, and Chemical Plant's have the other team's ids (`match_server::v026g::file_objectives`).
 # Reviewed differences are pinned in servers/lobby-server/src/v026g/bot-project-exceptions.tsv.
 level_01/day_2	level_01/evening_2	level_01/rain_2
 level_01/day_4	level_01/evening_4	level_01/rain_4
-level_02/day_2	level_02/evening_2	level_02/rain_2	v021d_level_02/day_2	v021d_level_02/evening_2	v021d_level_02/rain_2
+level_02/day_2	level_02/evening_2	level_02/rain_2
 level_02/day_4	level_02/evening_4	level_02/rain_4	v021d_level_02/day_4	v021d_level_02/evening_4	v021d_level_02/rain_4
 level_03/day_2	level_03/evening_2	level_03/rain_2
 level_03/day_4	level_03/evening_4	level_03/rain_4
-level_04/day_2	level_04/evening_2	level_04/rain_2	v021d_level_04/day_2	v021d_level_04/evening_2	v021d_level_04/rain_2
+level_04/day_2	level_04/evening_2	level_04/rain_2
 level_04/day_4	level_04/evening_4	level_04/rain_4	v021d_level_04/day_4	v021d_level_04/evening_4	v021d_level_04/rain_4
 level_05/day_2	level_05/evening_2	level_05/rain_2
 level_05/day_4	level_05/evening_4	level_05/rain_4
@@ -18,6 +19,8 @@ level_07/day_2	level_07/evening_2	level_07/rain_2
 level_07/day_4	level_07/evening_4	level_07/rain_4
 level_08/day_2	level_08/evening_2	level_08/prerain_2
 level_08/day_4	level_08/evening_4	level_08/prerain_4
+v021d_level_02/day_2	v021d_level_02/evening_2	v021d_level_02/rain_2
+v021d_level_04/day_2	v021d_level_04/evening_2	v021d_level_04/rain_2
 # Vostok v0.11 has distinct collision in each weather. Blackout uses the Batteries project.
 v011w_level_03/day_2
 v011w_level_03/day_4
@@ -57,3 +60,20 @@ v032a_level_09/day_5
 v044a_level_09/day_2	v044a_level_09/evening_2	v044a_level_09/rain_2
 v044a_level_09/day_3	v044a_level_09/evening_3	v044a_level_09/rain_3
 v044a_level_09/day_4	v044a_level_09/evening_4	v044a_level_09/rain_4
+# Free for All (day_8) on levels 1 to 8 and the S.T.A.L.K.E.R. ports. Catch the Battery and Arms Race play the same
+# projects, but on Close Combat, which has neither. The other weathers share the day's files, as Team Deathmatch's do,
+# with the same reviewed differences on Vostok and Fort; the ports have one weather.
+level_01/day_8	level_01/evening_8	level_01/rain_8
+level_02/day_8	level_02/evening_8	level_02/rain_8
+level_03/day_8	level_03/evening_8	level_03/rain_8
+level_04/day_8	level_04/evening_8	level_04/rain_8
+level_05/day_8	level_05/evening_8	level_05/rain_8
+level_06/day_8	level_06/evening_8	level_06/rain_8
+level_07/day_8	level_07/evening_8	level_07/rain_8
+level_08/day_8	level_08/evening_8	level_08/prerain_8
+v010b_cs_mp_bath/day_8
+v010b_cs_training_camp/day_8
+v010b_cop_close_combat/day_8
+v010b_cs_mp_firestation/day_8
+v010b_cs_mp_military_1/day_8
+v010b_soc_ug_station/day_8

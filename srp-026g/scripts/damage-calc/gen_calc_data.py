@@ -19,6 +19,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "released-game"))
+import hidden_items  # noqa: E402
 from game_maps import ARTEFACT_HINT  # noqa: E402
 
 source, target = sys.argv[1], sys.argv[2]
@@ -64,10 +65,14 @@ def key_of(file):
     return row["name"] if row and len(stems.get(stem, [])) > 1 else stem
 
 
+# The guns players can come by nowhere are not the page's, nor are their rounds.
+hidden = hidden_items.read(source)
+
+
 def files(prefix):
-    """The configs under `prefix` the dictionary lists."""
+    """The configs under `prefix` the dictionary lists, but those kept from players."""
     return sorted(f for f in os.listdir(source)
-                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg)
+                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg and cfg_of(f) not in hidden)
 
 
 def r(value, digits=6):

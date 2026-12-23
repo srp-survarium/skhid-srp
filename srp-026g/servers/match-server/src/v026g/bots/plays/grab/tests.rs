@@ -1,0 +1,247 @@
+//! Going for the artefact: whether, from where, and what a press leads to.
+
+use super::*;
+use crate::v026g::bots::body::tests::{floor, wall_x};
+use crate::v026g::bots::know::Source;
+use crate::v026g::bots::objective::{LoneMode, Mode};
+use crate::v026g::bots::plays::Go;
+use crate::v026g::bots::plays::collect::UsePresses;
+use crate::v026g::bots::plays::tests::Scenario;
+use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
+
+/// Where the artefact lies in these tests: dropped on the floor (`Params::dropped_at`).
+const AT: Vec3 = Vec3::new(30.0, 0.13, 30.0);
+
+fn lies(at: Vec3, returns_at: u32) -> ArtefactShown {
+    ArtefactShown::Lying { at, returns_at, rule: LoneShown::rule_for_test() }
+}
+
+/// Catch the Artifact on the field: `artefact`, and by place the seconds `held`; the bot, 16 m from [`AT`], and a player it knows
+/// nothing of.
+fn catch(artefact: ArtefactShown, held: &[(usize, u32)]) -> Scenario {
+    let mut s = Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
+    s.view.standing = Standing::Lone(LoneShown::catch_for_test(artefact, held));
+    s.bot(0, 0, Vec3::new(14.0, 0.0, 30.0));
+    s.enemy(1, 1, Vec3::new(75.0, 0.0, 10.0), None);
+    s.number(n::ON, 1.0);
+    s
+}
+
+/// The score the play has for the bot, if it is offered.
+fn score(s: &Scenario) -> Option<f32> {
+    s.candidates(0).iter().find(|c| c.kind == PlayKind::Grab).map(|c| c.score.get())
+}
+
+#[test]
+fn it_is_offered_while_the_artefact_lies_and_can_be_reached_in_time() {
+    let mut s = catch(lies(AT, 360_000), &[]);
+    assert!(score(&s).is_some());
+    s.number(n::ON, 0.0);
+    assert_eq!(score(&s), None, "the bench's switch");
+    for artefact in [lies(AT, 301_000), ArtefactShown::NotYet, ArtefactShown::Carried { by: 1 }] {
+        assert_eq!(score(&catch(artefact, &[])), None, "{artefact:?}");
+    }
+}
+
+/// The nearer an enemy it knows of is to the artefact, the less the bot goes for it; with one there it is no objective any more.
+/// One behind another on held time, or about to win, wants it more.
+#[test]
+fn its_worth_is_the_need_times_the_odds() {
+    let alone = score(&catch(lies(AT, 360_000), &[])).unwrap();
+    let with_enemy = |x: f32| {
+        let mut s = catch(lies(AT, 360_000), &[]);
+        s.enemy(1, 1, Vec3::new(x, 0.0, 30.0), Some(Source::Hud));
+        score(&s).unwrap()
+    };
+    let (level, there) = (with_enemy(46.0), with_enemy(31.0));
+    assert!((level / alone - 0.5).abs() < 0.01, "level: one time in two, {level} of {alone}");
+    // `team::Bands`' floor: under it an objective competes with the roaming.
+    assert!(there < 0.1, "{there}");
+    let behind = score(&catch(lies(AT, 360_000), &[(1, 90)]));
+    let near_the_goal = score(&catch(lies(AT, 360_000), &[(0, 170)]));
+    assert!(behind > Some(alone) && near_the_goal > behind, "{alone} {behind:?} {near_the_goal:?}");
+}
+
+/// The take is the rule's own test with the level the view meets: at the reach's edge, behind a wall, past it.
+#[test]
+fn a_view_takes_by_the_rule() {
+    let rule = LoneShown::rule_for_test();
+    let takes = |tactics: &Tactics, eye: Vec3, to: Vec3| {
+        let way = to - eye;
+        view_takes(rule, &tactics.world.sight, eye, way * (1.0 / way.length()), AT)
+    };
+    let s = catch(ArtefactShown::NotYet, &[]);
+    let eye = |away: f32| AT + Vec3::new(-away, 0.5, 0.0);
+    assert!(takes(&s.tactics, eye(1.9), AT));
+    assert!(!takes(&s.tactics, eye(2.4), AT), "out of the key's reach");
+    assert!(!takes(&s.tactics, eye(1.0), AT + Vec3::new(0.0, 0.0, 0.8)), "the view passes it by");
+    let walled = Tactics::new(field_with_solids(&wall_x(29.5, 25.0, 35.0), |_| {}), 1.0);
+    assert!(!takes(&walled, eye(1.5), AT), "a wall before it");
+}
+
+/// With a margin the press waits: not at the reach's edge, nor with the view on the artefact's rim, where a body a little off its
+/// reckoned place would miss.
+#[test]
+fn on_the_way_the_press_waits_for_a_margin() {
+    let (rule, s) = (LoneShown::rule_for_test(), catch(ArtefactShown::NotYet, &[]));
+    let takes = |away: f32, aim_off: f32, margin_m: f32| {
+        let eye = AT + Vec3::new(-away, 0.5, 0.0);
+        let way = AT + Vec3::new(0.0, 0.0, aim_off) - eye;
+        view_takes_within(rule, &s.tactics.world.sight, eye, way * (1.0 / way.length()), AT, margin_m)
+    };
+    let edge = (0..100).map(|k| 1.5 + k as f32 * 0.01).take_while(|&away| takes(away, 0.0, 0.0)).last().expect("within reach");
+    assert!(!takes(edge, 0.0, 0.2) && takes(edge - 0.25, 0.0, 0.2), "{edge}");
+    assert!(takes(1.5, 0.25, 0.0) && !takes(1.5, 0.25, 0.2), "on its rim");
+}
+
+/// On open ground the first stand is on the bot's side of it, standing; from every stand the rule takes it, by the view straight at
+/// it; the next one is elsewhere. None for one that lies too high.
+#[test]
+fn the_stands_take_it_the_nearest_first() {
+    let s = catch(ArtefactShown::NotYet, &[]);
+    let (cx, rule) = (s.cx(0), LoneShown::rule_for_test());
+    let to_try = stands_to_try(&cx, rule, AT);
+    let first = to_try[0];
+    assert!(!first.crouch && first.feet.x < AT.x, "{first:?}");
+    assert!(to_try[1].feet.distance_xz(first.feet) >= STANDS_APART_M);
+    let all = stands(&s.tactics, rule, AT);
+    assert!(all.len() > to_try.len() && to_try.len() > 2);
+    for stand in &all {
+        let eye = still_eye(stand.feet, stand.crouch);
+        let to = AT - eye;
+        assert!(view_takes(rule, &s.tactics.world.sight, eye, to * (1.0 / to.length()), AT), "{stand:?}");
+    }
+    assert!(stands(&s.tactics, rule, AT + Vec3::new(0.0, 5.0, 0.0)).is_empty());
+}
+
+/// A box with its corners at `low` and `high`: its four sides and its top.
+fn crate_of(low: Vec3, high: Vec3) -> Vec<mapdata::Triangle> {
+    let top = floor(low.x, low.z, high.x, high.z, high.y);
+    let side = |a: (f32, f32), b: (f32, f32)| {
+        let at = |(x, z): (f32, f32), y: f32| Vec3::new(x, y, z);
+        let (p, q, r, t) = (at(a, low.y), at(b, low.y), at(b, high.y), at(a, high.y));
+        [[p, q, r], [p, r, t]].map(|v| mapdata::Triangle { v, walker: mapdata::WalkerBehaviour::BySlope })
+    };
+    let round = [(low.x, low.z), (high.x, low.z), (high.x, high.z), (low.x, high.z), (low.x, low.z)];
+    top.into_iter().chain(round.windows(2).flat_map(|pair| side(pair[0], pair[1]))).collect()
+}
+
+/// On top of a narrow crate too high to jump onto the artefact is offered by the stands beside it, and those alone are tried; a stand the
+/// drive proves no way to is left for another; shut from all of them it is not offered, and the play in hand ends.
+#[test]
+fn on_a_crate_it_is_taken_from_beside() {
+    let (top, mut s) = (2.2, catch(ArtefactShown::NotYet, &[]));
+    let on_top = Vec3::new(30.0, top + 0.13, 30.0);
+    let solids = crate_of(Vec3::new(29.75, 0.0, 29.75), Vec3::new(30.25, top, 30.25));
+    s.play_on(field_with_solids(&solids, solo_points));
+    s.view.standing = Standing::Lone(LoneShown::catch_for_test(lies(on_top, 360_000), &[]));
+    let rule = LoneShown::rule_for_test();
+    let beside = stands_to_try(&s.cx(0), rule, on_top);
+    assert!(score(&s).is_some() && beside.iter().all(|stand| stand.feet.y < 0.1), "{beside:?}");
+    let (target, mut rng) = (TargetRef::Point(on_top), Rng::new(5));
+    let mut state = start(target, &s.cx(0), &mut rng);
+    let mut goes = |s: &Scenario| match step(&mut state, target, &s.cx(0), &mut rng) {
+        Step::Continue(Intent { go: Go::To { at, .. }, .. }) => Some(at),
+        _ => None,
+    };
+    assert_eq!(goes(&s), Some(beside[0].feet));
+    s.no_way_to = vec![(beside[0].feet, s.view.clock + 1_000)];
+    let other = goes(&s).expect("another stand");
+    assert!(s.cx(0).can_go(other), "{other:?}");
+    s.no_way_to = beside.iter().map(|stand| (stand.feet, s.view.clock + 1_000)).collect();
+    assert_eq!((score(&s), goes(&s)), (None, None));
+}
+
+/// In a zone that is on for a second in every 21 (the pulses at 295.75 and 316.95 s) the artefact is gone for whenever the zone is off as the
+/// bot gets there, whatever it is now; and a search of another bot's that met it on keeps nobody away. Where no clock opens
+/// a floor such a search counts.
+#[test]
+fn in_a_zone_that_goes_on_and_off_it_is_gone_for_between_the_pulses() {
+    use crate::v026g::bots::anomalies::{Anomalies, tests::electra_map};
+    let at = Vec3::new(20.0, 0.13, 20.0);
+    let field = |zoned: bool| {
+        let mut s = catch(lies(at, 360_000), &[]);
+        s.play_on(crate::v026g::bots::tactics::tests::field_with(|map| {
+            solo_points(map);
+            if zoned {
+                (map.zones, map.anomalies) = (electra_map().zones, electra_map().anomalies);
+            }
+        }));
+        let cores = Anomalies::new(&s.tactics.world.map, 0x8000_0042);
+        s.tactics.hazards.attach(cores);
+        s
+    };
+    // Whether it is offered at `now`: without such a search, and with one.
+    let offered = |s: &mut Scenario, now: u32| {
+        s.view.clock = now;
+        s.tactics.hazards.advance(now);
+        [Vec::new(), vec![(Vec3::new(20.0, 0.0, 20.0), now + 60_000)]].map(|proofs| {
+            s.no_way_to = proofs;
+            score(s).is_some()
+        })
+    };
+    let mut pulsing = field(true);
+    // It gets there 1.8 to 2.6 s from now, and the floor has to stay off for 4 s more. At 318 s the zone is on.
+    for (now, off_then) in [(300_000, true), (313_000, false), (318_000, true)] {
+        assert_eq!(offered(&mut pulsing, now), [off_then; 2], "{now}");
+    }
+    assert_eq!(offered(&mut field(false), 300_000), [true, false], "no zone: the search counts");
+}
+
+/// A stand is given up a moment after the bot is at it without a press, and sooner or later where it gets no nearer to it; not
+/// while it walks up to it, nor far off.
+#[test]
+fn a_stand_is_given_up_without_headway() {
+    let mut s = catch(lies(AT, 360_000), &[]);
+    // By the metres left at each think, 500 ms apart: the thinks till it is given up.
+    let mut thinks = |walk: &dyn Fn(usize) -> f32| {
+        let mut headway = Headway::new(s.view.clock);
+        (0..40).find(|&k| {
+            s.view.clock += 500;
+            headway.given_up(&s.cx(0), walk(k))
+        })
+    };
+    let at_it = thinks(&|_| 0.2).expect("at the stand");
+    let held_up = thinks(&|_| 2.0).expect("held up on the way");
+    assert!((3..=5).contains(&at_it) && (10..=12).contains(&held_up), "{at_it} {held_up}");
+    assert_eq!(thinks(&|_| 20.0), None);
+    assert!(thinks(&|k| (4.0 - k as f32 * 0.4).max(0.2)).expect("then at it") > 9);
+}
+
+/// The way of a take: at a run to the stand with USE asked of the drive on the way; after the press away as the carrier goes,
+/// without another press; a world that shows it lying there still sends it to the next stand; one that shows the bot with it ends
+/// the play.
+#[test]
+fn after_a_press_it_goes_as_the_carrier_until_a_world_says() {
+    let mut s = catch(lies(AT, 360_000), &[]);
+    let (target, mut rng) = (TargetRef::Point(AT), Rng::new(5));
+    let mut state = start(target, &s.cx(0), &mut rng);
+    let mut go = |s: &Scenario| match step(&mut state, target, &s.cx(0), &mut rng) {
+        Step::Continue(intent) => match intent.go {
+            Go::To { at, .. } => (at, intent.use_on_meet, intent.look),
+            Go::Stay => panic!("it never stands"),
+        },
+        end => panic!("{end:?}"),
+    };
+    let asked = Some(UseOn::Artefact { at: AT, rule: LoneShown::rule_for_test(), margin_m: 0.2 });
+    let (stand, on_meet, look) = go(&s);
+    assert!(stand.distance_xz(AT) < REACH && on_meet == asked && look == Look::Path);
+    s.view.places[0].feet = Vec3::new(27.0, 0.0, 30.0);
+    assert_eq!(go(&s).2, Look::Use(AT));
+    // Pressed: no world since.
+    let pressed = s.view.clock;
+    s.use_pressed = Some(UsePresses { at: AT, first: pressed, last: pressed, count: 1 });
+    let (away, on_meet, _) = go(&s);
+    assert!(away.distance_xz(AT) > 10.0 && on_meet.is_none(), "{away:?}");
+    s.use_pressed = None;
+    s.view.clock += 400;
+    assert_eq!(go(&s).1, None);
+    // A world after the press shows it there still.
+    s.view.clock += 1_000;
+    s.view.world_time = pressed + 500;
+    let (next, on_meet, _) = go(&s);
+    assert!(on_meet == asked && next.distance_xz(AT) < REACH && next.distance_xz(stand) >= STANDS_APART_M, "{next:?}");
+    s.view.standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: 0 }, &[]));
+    assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done(_)));
+}

@@ -88,6 +88,7 @@ pub(super) use survarium::v026g::loadouts::BotTier;
 mod aim;
 mod combat;
 mod cover;
+mod crews;
 mod fire;
 mod friendly_fire;
 mod grid;
@@ -101,13 +102,13 @@ mod motion;
 mod pace;
 mod play;
 mod report;
+mod score;
 mod sense;
 mod smoke;
 mod spacing;
 mod take;
 mod tdm;
 mod team;
-mod teams;
 mod traps;
 mod unstick;
 mod worth;
@@ -132,6 +133,9 @@ pub(super) use cover::Exposure;
 use cover::Share;
 #[cfg(test)]
 pub(super) use cover::SpotCost;
+pub(crate) use crews::CrewTunings;
+#[cfg(test)]
+pub(crate) use crews::FirstHas;
 pub(super) use fire::FireTuning;
 pub(super) use friendly_fire::FriendlyFireTuning;
 #[cfg(test)]
@@ -201,7 +205,6 @@ pub(super) use team::SniperMemory;
 use team::ThinkTuning;
 pub(super) use team::ThreatTuning;
 pub(super) use team::ThroughSmoke;
-pub(crate) use teams::TeamTunings;
 pub(super) use traps::CamperJob;
 pub(super) use traps::KeepOff;
 pub(super) use traps::LaneSource;
@@ -514,8 +517,7 @@ const KEPT_RIGHT: &[&str] = &[
 /// Switches whose old value is a cheat, information no player has (A234, the owner: "Yes, drop cheats"; the rule
 /// "smarter, never cheaters"): the patch never names them either, so the all-off arm keeps the default.
 const NO_CHEATS: &[&str] = &[
-    "/sense/bush_notice",
-    "/sense/grass_notice",
+    "/sense/leaves_s",
 ];
 
 #[cfg(test)]
@@ -672,7 +674,7 @@ mod tests {
     #[test]
     fn the_defaults_are_the_options_the_owner_turned_on() {
         let on = Tuning::default();
-        assert_eq!((on.traps.per_life, on.traps.cap_team), (1, 4));
+        assert_eq!((on.traps.per_life, on.traps.cap_crew), (1, 4));
         assert_eq!(on.cheats.sight_hold_ms, 450);
         assert_eq!(on.unstick.progress_ms, Some(6_000));
         assert_eq!(on.unstick.suicide_after_ms, Some(SUICIDE_AFTER_OWNER_MS));
@@ -902,6 +904,8 @@ mod tests {
         assert_eq!(wrong(|t| t.feel.off_walk_below_m = 0.1), "feel.off_walk_below_m");
         assert_eq!(wrong(|t| t.skill.start = t.skill.max + 1.0), "skill.start");
         assert_eq!(wrong(|t| t.skill.kd_low = 9.0), "skill.kd_*");
+        assert_eq!(wrong(|t| t.skill.lone_kd_low = 9.0), "skill.lone_kd_*");
+        assert_eq!(wrong(|t| t.skill.score.behind_gain = 2.0), "skill.score.behind_gain");
         assert_eq!(wrong(|t| t.aim.wander_s = 0.0), "aim.wander_s");
         assert_eq!(wrong(|t| t.aim.combat.strafe_run_ms = (0, 5)), "aim.combat.strafe_run_ms");
         assert_eq!(wrong(|t| t.aim.combat.recoil_pull = 2.0), "aim.combat.recoil_pull");

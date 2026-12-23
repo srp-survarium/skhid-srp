@@ -8,9 +8,9 @@ use super::{CommanderPass, PlayEnded, update_suspended};
 impl CommanderPass<'_> {
     /// The plays given: the slot rule over every bot's candidates, then each changed bot's new play started.
     pub(super) fn stage_assign(&mut self) {
-        let Self { team, now, view, tactics, tuning, .. } = *self;
+        let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         let notes = &mut *self.notes;
-        let state = &self.teams[usize::from(team)];
+        let state = self.sides.side(slot);
         let (asked, commits) = (&self.asked, &self.commits);
         let asking = asked
             .iter()
@@ -46,7 +46,7 @@ impl CommanderPass<'_> {
         if let Some(top) = top_rule.top(
             view.places
                 .iter()
-                .filter(|p| p.present && p.team != team)
+                .filter(|p| p.present && p.side != side)
                 .map(|p| (p.place, p.kills, p.streak)),
         ) {
             focus.push(top);
@@ -72,14 +72,14 @@ impl CommanderPass<'_> {
                 continue;
             };
             // [PL2] The match-end line's counts.
-            self.teams[usize::from(team)].features.threat.play_counts.add(&decision, bot.playing.assignment.as_ref(), now);
+            self.sides.side_mut(slot).features.threat.play_counts.add(&decision, bot.playing.assignment.as_ref(), now);
             let team::Decision { place, assignment, changed, ranked, .. } = decision;
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
             // interrupter's, and ends with the play resumed or another taken. Check `was_held` from `commits` rather than
             // `team::held_kind` so all `Commit::Held` plays (including `tdm_strike` and `pincer`) suspend cleanly.
             let was_held = commits.iter().any(|&(p, c)| p == place && c == team::Commit::Held);
             update_suspended(
-                &mut self.teams[usize::from(team)].suspended,
+                &mut self.sides.side_mut(slot).suspended,
                 place,
                 &assignment,
                 changed,
@@ -129,8 +129,8 @@ impl CommanderPass<'_> {
             // The new play starts.
             bot.give_way(assignment.kind, now);
             // (Per start: a claim made by an earlier start of this pass is seen by the next.)
-            let state = &self.teams[usize::from(team)];
-            let no_way = bot.routing.no_ways.no_ways_with_team(&state.features.stuck.no_ways, now);
+            let (state, crew) = (self.sides.side(slot), self.sides.crew_of(slot));
+            let no_way = bot.routing.no_ways.no_ways_with_team(&crew.ground.no_ways, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
@@ -138,9 +138,9 @@ impl CommanderPass<'_> {
                 me,
                 bot: BotFacts {
                     personality: bot.personality(tuning),
-                    skill: bot.skill,
+                    skill: bot.tactics_skill,
                     weapon: bot.weapon(&self.features.weapons, tuning),
-                    side: bot.side,
+                    map_side: bot.map_side,
                     current: Some((assignment.kind, assignment.target, now)),
                     last_ran: &bot.playing.last_ran,
                     partner: bot.playing.partner,
@@ -152,6 +152,7 @@ impl CommanderPass<'_> {
                     no_way: bot.routing.no_ways.held(),
                     set_aside: &bot.features.memory.set_aside,
                     failed_stands: &bot.features.memory.failed_stands,
+                    prowling: &bot.features.memory.prowling,
                     use_pressed: bot.playing.use_pressed,
                     dry: bot.reflex.dry(),
                     hit: bot.reflex.last_hit(),
@@ -207,7 +208,7 @@ impl CommanderPass<'_> {
             {
                 let rank = plays::default_tuning(assignment.kind).rank;
                 let tally = if rank == plays::Rank::Objective { super::super::concede::Tally::TakenObjective } else { super::super::concede::Tally::TakenOther };
-                super::super::concede::tally(team, tally);
+                super::super::concede::tally(side, tally);
             }
             if self.trace.enabled() {
                 let left = asked
@@ -252,7 +253,7 @@ impl CommanderPass<'_> {
                     me,
                 );
                 self.trace.line(serde_json::json!({
-                    "t": now, "bot": place, "team": team,
+                    "t": now, "bot": place, "team": side.byte(),
                     "pos": me.feet.to_array(), "health": me.health,
                     "takes": format!("{:?}", assignment.kind),
                     "reason": assignment.reason,
@@ -260,7 +261,8 @@ impl CommanderPass<'_> {
                     "ended": ended.json(was.map(|was| was.kind), now),
                     "top": top,
                     "mods": [state.mods.aggression, state.mods.risk, state.mods.objective_urgency],
-                    "skill": state.skill.skill,
+                    // The dial's now, and what this life plays at since its spawn: its aim and its tactics.
+                    "skill": crew.dial.skill, "life_skill": bot.skill, "life_tactics_skill": bot.tactics_skill.get(),
                 }));
             }
             bot.playing.held_choke = held_choke;
@@ -274,13 +276,13 @@ impl CommanderPass<'_> {
             // its first drive tick on the new play goes for the new play's goal (`Bot::intent_is_current`).
             bot.clocks.next_think = bot.clocks.next_think.min(now);
             bench!(super::super::intent_counts::count(super::super::intent_counts::GIVEN));
-            let knowledge = &mut self.teams[usize::from(team)].knowledge;
-            match (claim, bot.side) {
-                (Some((route, drawn)), Some(side)) => {
-                    knowledge.claim_route(place, side, route, drawn, now);
+            let knowledge = &mut self.sides.side_mut(slot).knowledge;
+            match (claim, bot.map_side) {
+                (Some((route, drawn)), Some(map_side)) => {
+                    knowledge.claim_route(place, map_side, route, drawn, now);
                     // For the log: which path drew the route, the start countdown's opening pass or the commander's pass in play.
                     let how = if self.opening_pass { "opening pass in the countdown" } else { "fresh claim in play" };
-                    bot.note(notes, now, format!("draws route {route} of side {side} ({how})"));
+                    bot.note(notes, now, format!("draws route {route} of side {map_side} ({how})"));
                 }
                 _ => knowledge.release_route(place),
             }

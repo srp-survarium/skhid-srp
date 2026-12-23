@@ -14,7 +14,7 @@
 #
 # Optional environment variables:
 #   SRP_BOT_ROUTES        override bot-routes.json (unset: <SRP_MAPDATA_DIR>/bot-routes.json)
-#   SRP_BOT_FOLIAGE       override bot-foliage.json (unset: <SRP_MAPDATA_DIR>/bot-foliage.json)
+#   SRP_BOT_LEAVES        override bot-leaves.bin (unset: <SRP_MAPDATA_DIR>/bot-leaves.bin, which must be there; off: none)
 #   SRP_BOT_GRASS         override bot-grass.json (unset: <SRP_MAPDATA_DIR>/bot-grass.json)
 #   SRP_BENCH_GRID_CACHE  shared folder of cached bench grids (strongly recommended)
 #   SRP_BENCH_TUNING_A    JSON merge patch for Arm A
@@ -37,14 +37,17 @@
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
-#   MODES                 space-separated modes: tdm batt timed research (default: "tdm batt"; timed = Timed
+#   MODES                 space-separated modes: tdm batt timed research factions, or the lone ones, a run of their own
+#                         (see "Lone play" below; default: "tdm batt"; any other word stops the run; timed = Timed
 #                         batteries, mode 3: SRP_MAPDATA_DIR needs the level_<nn>_day_3.mapdata files;
 #                         research = Research, mode 5: SRP_MAPDATA_DIR needs the level_<nn>_day_5.mapdata
-#                         files, and SRP_GAME_DATA the maps' Research units. A Research bench: MODES=research)
+#                         files, and SRP_GAME_DATA the maps' Research units. A Research bench: MODES=research;
+#                         factions = Faction Wars: the Batteries map with SRP_BENCH_FACTION_WARS=on, the bots armed
+#                         by the server's own faction arming; a build without that setting fails the cell)
 #   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
 #   TIMED_MAPS            the maps of the timed cells (default: MAPS)
 #   CELLS                 a file of these settings to source first (cells-digest-smoke.env,
-#                         cells-digest-checkpoint.env: the refactor gate's digest runs)
+#                         cells-digest-checkpoint.env: the refactor gate's digest runs; cells-ffa.env: lone play)
 #   FINGERPRINT           set to 1 to write each match's per-tick fingerprint (fingerprint-<arm>-<cell>/)
 #   REQUIRE_IDENTICAL     set to 1 to exit 1 unless every cell's decisions (and fingerprints) are
 #                         identical in both arms (digest-compare.py): a refactor's proof
@@ -52,6 +55,26 @@
 #   EVENTS                set to 1 to save events-<arm>-<cell> JSONL folders
 #   CPU_CHECK             set to 1 to run an uncontended JOBS=4 16-map seed 7 check on Arm B
 #   NICE_LEVEL            nice priority for bench workers (default: 10)
+#   SRP_BENCH_TIER, SRP_BENCH_ZONE_DAMAGE, SRP_BENCH_STUCK_EPISODES, SRP_BENCH_GRID_MEMO, SRP_BENCH_HUMAN_DIAL
+#                         passed to both arms when set (offered.env sets none of them: a team run's zones hurt
+#                         nobody and its stuck episodes are not told, unless the caller says so)
+#
+# Lone play (every player for himself): cells ab-read.py reads against the limits of baseline.md, "Lone play".
+#   MODES                 ffa (Free for All), its twists racket cowboy roulette pistols, catch (Catch the Battery),
+#                         race (Arms Race). SRP_MAPDATA_DIR needs the _8 projects' .mapdata files
+#   MAPS                  the level numbers, those of the ported maps too
+#   PLACES                the rooms' sizes, players in all (default: "8 10")
+#   LENGTHS               short: SRP_BENCH_SECONDS, 240 s unset, over MAPS and SEEDS; end: to the rule's end or the
+#                         mode's time limit, over END_MAPS and END_SEEDS (default: short; end: "3 6" and "1 2 3 4")
+#   ARMS                  rooms (default): each room is one arm's. by-place: both arms play in every room, one binary:
+#                         crew 0 by SRP_BENCH_TUNING_A (OFF), crew 1 by SRP_BENCH_TUNING_B (ON), and they change places
+#                         between a seed's two logs, A and B
+#   MIXED_TUNING          JSON merge patch under both crews' tunings of a by-place run: what two crews in one room must
+#                         halve so that the room stays a live one (the trap limit)
+#   CHANGE                what the ON arm changes, where a limit depends on it (ab-read.py --change): aa pace piling evade
+#   SEED_OFFSET_B         added to arm B's seeds (default: 0). An A/A run needs one: equal seeds decide the same
+#   DEALT_TIER            the bots' tier in a race cell without SRP_BENCH_TIER (default: 9-10): the server deals no race
+#                         to a room of the bench's lowest tier, and the cell would fail
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -112,6 +135,14 @@ SIDE1_TUNING_A=${SRP_BENCH_SIDE1_TUNING_A:-${SRP_BENCH_SIDE1_TUNING:-}}
 SIDE1_TUNING_B=${SRP_BENCH_SIDE1_TUNING_B:-${SRP_BENCH_SIDE1_TUNING:-}}
 H2H_TESTED=${H2H_TESTED:-}
 AB_TEAM=${AB_TEAM:-}
+LONE_MODES="ffa racket cowboy roulette pistols catch race"
+PLACES=${PLACES:-"8 10"}
+LENGTHS=${LENGTHS:-short}
+END_MAPS=${END_MAPS:-"3 6"}
+END_SEEDS=${END_SEEDS:-"1 2 3 4"}
+ARMS=${ARMS:-rooms}
+CHANGE=${CHANGE:-}
+SEED_OFFSET_B=${SEED_OFFSET_B:-0}
 case $ONE_SIDE in
 '' | off | 0) ONE_SIDE= ;;
 on | 1) ;;
@@ -128,7 +159,44 @@ fi
 if [[ -n ${SRP_BENCH_HUMAN:-} ]]; then
     [[ $SRP_BENCH_HUMAN =~ ^[0-9]+$ ]] || die "SRP_BENCH_HUMAN: '$SRP_BENCH_HUMAN' is no place number"
 fi
+lone=0 team=0
+for mode in $MODES; do
+    if [[ " $LONE_MODES " == *" $mode "* ]]; then lone=1; else team=1; fi
+done
+((lone + team == 1)) || die "MODES: '$MODES' has team and lone modes: their limits are not the same, run them apart"
+[[ $ARMS == rooms || $ARMS == by-place ]] || die "ARMS: '$ARMS' is no setting: rooms or by-place"
+[[ $SEED_OFFSET_B =~ ^[0-9]+$ ]] || die "SEED_OFFSET_B: '$SEED_OFFSET_B' is no whole number"
+if [[ $lone == 1 ]]; then
+    [[ -z $ONE_SIDE && -z $AB_TEAM ]] || die "SRP_BENCH_ONE_SIDE and AB_TEAM are of two teams: lone play has ARMS=by-place"
+    for word in $LENGTHS; do
+        [[ $word == short || $word == end ]] || die "LENGTHS: '$word' is no length: short or end"
+    done
+else
+    [[ $ARMS == rooms && -z $CHANGE && $SEED_OFFSET_B == 0 ]] || die "ARMS, CHANGE and SEED_OFFSET_B are for lone modes"
+fi
+if [[ $ARMS == by-place ]]; then
+    [[ -z ${BIN_B:-} && -z ${SRC_B:-} ]] || die "ARMS=by-place plays both arms in one process: BIN_A (or SRC_A) alone, the arms by their tunings"
+    [[ -z ${SRP_BENCH_HUMAN:-} ]] || die "ARMS=by-place: a stand-in human would be on one arm's side"
+    [[ " $CHANGE " == *" aa "* || ${SRP_BENCH_TUNING_A:-} != "${SRP_BENCH_TUNING_B:-}" ]] || die "ARMS=by-place: the arms' tunings are the same (an A/A run: CHANGE=aa)"
+fi
+[[ " $CHANGE " != *" aa "* || $SEED_OFFSET_B != 0 ]] || die "CHANGE=aa needs SEED_OFFSET_B: on the same seeds equal arms decide the same"
 [[ -z ${SRP_BENCH_HUMAN_PLAY:-} || -n ${SRP_BENCH_HUMAN:-} ]] || die "SRP_BENCH_HUMAN_PLAY is the stand-in human's: set SRP_BENCH_HUMAN"
+
+# A JSON merge patch (RFC 7386, objects only) over another, either may be empty: the second one's values win.
+merge_tuning() {
+    python3 - "$1" "$2" <<'EOF'
+import json, sys
+def merge(under, over):
+    if not (isinstance(under, dict) and isinstance(over, dict)):
+        return over
+    return under | {k: merge(under.get(k), v) for k, v in over.items()}
+print(json.dumps(merge(*(json.loads(patch or "{}") for patch in sys.argv[1:]))))
+EOF
+}
+if [[ $ARMS == by-place ]]; then
+    CREW0_TUNING=$(merge_tuning "${MIXED_TUNING:-}" "${SRP_BENCH_TUNING_A:-}") || die "MIXED_TUNING or SRP_BENCH_TUNING_A is no JSON"
+    CREW1_TUNING=$(merge_tuning "${MIXED_TUNING:-}" "${SRP_BENCH_TUNING_B:-}") || die "MIXED_TUNING or SRP_BENCH_TUNING_B is no JSON"
+fi
 
 build_test_bin() {
     local src=$1 out_log=$2 exe
@@ -169,6 +237,8 @@ if [[ -z $BBIN ]]; then
         built_b=$(build_test_bin "$SRC_B" "$OUT_DIR/build-B.log")
         cp "$built_b" "$OUT_DIR/BIN-B"
         BBIN="$OUT_DIR/BIN-B"
+    elif [[ $ARMS == by-place || " $CHANGE " == *" aa "* ]]; then
+        BBIN="$ABIN"
     elif [[ -n ${SRP_BENCH_TUNING_B:-} || -n ${SRP_BENCH_TUNING_A:-} || $SIDE1_TUNING_A != "$SIDE1_TUNING_B" ]]; then
         BBIN="$ABIN"
     else
@@ -193,7 +263,7 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
     echo "mapdata $SRP_MAPDATA_DIR"
     echo "game_data $SRP_GAME_DATA"
     [[ -z ${SRP_BOT_ROUTES:-} ]] || echo "routes $SRP_BOT_ROUTES"
-    [[ -z ${SRP_BOT_FOLIAGE:-} ]] || echo "foliage $SRP_BOT_FOLIAGE"
+    [[ -z ${SRP_BOT_LEAVES:-} ]] || echo "leaves $SRP_BOT_LEAVES"
     [[ -z ${SRP_BOT_GRASS:-} ]] || echo "grass $SRP_BOT_GRASS"
     [[ -z ${SRP_BENCH_GRID_CACHE:-} ]] || echo "grid_cache $SRP_BENCH_GRID_CACHE"
     [[ -z ${SRP_BENCH_TUNING_A:-} ]] || echo "tuning_A $SRP_BENCH_TUNING_A"
@@ -210,6 +280,19 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
     echo "maps $MAPS"
     echo "timed_maps $TIMED_MAPS"
     echo "sides $SIDES"
+    if [[ $lone == 1 ]]; then
+        echo "places $PLACES"
+        echo "lengths $LENGTHS"
+        [[ " $LENGTHS " != *" end "* ]] || echo "end_maps $END_MAPS, end_seeds $END_SEEDS"
+        echo "arms $ARMS"
+        [[ -z $CHANGE ]] || echo "change $CHANGE"
+        [[ $SEED_OFFSET_B == 0 ]] || echo "seed_offset_B $SEED_OFFSET_B"
+        [[ $ARMS != by-place ]] || printf 'crew0_tuning %s\ncrew1_tuning %s\n' "$CREW0_TUNING" "$CREW1_TUNING"
+    fi
+    for name in TIER ZONE_DAMAGE STUCK_EPISODES HUMAN_DIAL; do
+        name=SRP_BENCH_$name
+        [[ -z ${!name:-} ]] || echo "$name ${!name}"
+    done
     echo "jobs $JOBS"
     echo "started $(date -u +%FT%TZ)"
 } >"$OUT_DIR/RUN-INFO"
@@ -225,7 +308,7 @@ export BENCH_OUT="$OUT_DIR"
 export BENCH_MAPDATA="$SRP_MAPDATA_DIR"
 export BENCH_GAMEDATA="$SRP_GAME_DATA"
 export BENCH_ROUTES="${SRP_BOT_ROUTES:-}"
-export BENCH_FOLIAGE="${SRP_BOT_FOLIAGE:-}"
+export BENCH_LEAVES="${SRP_BOT_LEAVES:-}"
 export BENCH_GRASS="${SRP_BOT_GRASS:-}"
 export BENCH_GRID_CACHE="${SRP_BENCH_GRID_CACHE:-}"
 export BENCH_TUNING_A="${SRP_BENCH_TUNING_A:-}"
@@ -240,12 +323,24 @@ export BENCH_SIDES="$SIDES"
 export BENCH_EVENTS="$EVENTS"
 export BENCH_FINGERPRINT="$FINGERPRINT"
 export BENCH_NICE="$NICE_LEVEL"
+export BENCH_TIER="${SRP_BENCH_TIER:-}"
+export BENCH_ZONE_DAMAGE="${SRP_BENCH_ZONE_DAMAGE:-}"
+export BENCH_STUCK_EPISODES="${SRP_BENCH_STUCK_EPISODES:-}"
+export BENCH_GRID_MEMO="${SRP_BENCH_GRID_MEMO:-}"
+export BENCH_HUMAN_DIAL="${SRP_BENCH_HUMAN_DIAL:-}"
+export BENCH_ARMS="$ARMS"
+export BENCH_CREW0_TUNING="${CREW0_TUNING:-}"
+export BENCH_CREW1_TUNING="${CREW1_TUNING:-}"
+export BENCH_LONE_CELL="^(${LONE_MODES// /|})([0-9]+)(end)?\$"
+export BENCH_DEALT_TIER="${DEALT_TIER:-9-10}"
+export BENCH_SEED_OFFSET_B="$SEED_OFFSET_B"
 
+# What both workers do: a cell's settings (its mode word, map and seed) from a scrubbed environment, and whether its log
+# is of a match that was played whole and is the cell's.
 # shellcheck disable=SC2016 # variables expand inside each xargs worker subshell
-run_one_worker='
-arm=$1 mode=$2 map=$3 seed=$4
-(
-    set -euo pipefail
+cell_functions='
+cell_settings() {
+    local mode=$1 map=$2 seed=$3 v idx
     while IFS= read -r v; do unset "$v"; done < <(compgen -v SRP_ || true)
     # shellcheck disable=SC1090
     source "$BENCH_PRESET"
@@ -253,7 +348,21 @@ arm=$1 mode=$2 map=$3 seed=$4
     batt) idx=2 ;;
     timed) idx=3 ;;
     research) idx=5 ;;
-    *) idx=4 ;;
+    factions) idx=2; export SRP_BENCH_FACTION_WARS=on ;;
+    tdm) idx=4 ;;
+    *)
+        [[ $mode =~ $BENCH_LONE_CELL ]] || { echo "run-ab.sh: no such mode: $mode (tdm batt timed research factions, or a lone one)" >&2; exit 255; }
+        export SRP_BENCH_PLACES=${BASH_REMATCH[2]} SRP_BENCH_SECONDS=240 SRP_BENCH_ZONE_DAMAGE=1 SRP_BENCH_STUCK_EPISODES=1
+        [[ -z $BENCH_SECONDS ]] || SRP_BENCH_SECONDS=$BENCH_SECONDS
+        [[ -z ${BASH_REMATCH[3]} ]] || SRP_BENCH_SECONDS=match
+        case ${BASH_REMATCH[1]} in
+        ffa) idx=8 ;;
+        catch) idx=19 ;;
+        race) idx=20 ;;
+        *) idx=8; export SRP_BENCH_TWIST=${BASH_REMATCH[1]} ;;
+        esac
+        [[ ${BASH_REMATCH[1]} != race ]] || export SRP_BENCH_TIER=$BENCH_DEALT_TIER
+        ;;
     esac
     export SRP_BENCH_MAPS="$map/$idx"
     export SRP_BENCH_SIDES="$BENCH_SIDES"
@@ -261,14 +370,44 @@ arm=$1 mode=$2 map=$3 seed=$4
     export SRP_MAPDATA_DIR="$BENCH_MAPDATA"
     export SRP_GAME_DATA="$BENCH_GAMEDATA"
     [[ -z $BENCH_ROUTES ]] || export SRP_BOT_ROUTES="$BENCH_ROUTES"
-    [[ -z $BENCH_FOLIAGE ]] || export SRP_BOT_FOLIAGE="$BENCH_FOLIAGE"
+    [[ -z $BENCH_LEAVES ]] || export SRP_BOT_LEAVES="$BENCH_LEAVES"
     [[ -z $BENCH_GRASS ]] || export SRP_BOT_GRASS="$BENCH_GRASS"
     [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
-    [[ -z $BENCH_SECONDS ]] || export SRP_BENCH_SECONDS="$BENCH_SECONDS"
+    [[ -z $BENCH_GRID_MEMO ]] || export SRP_BENCH_GRID_MEMO="$BENCH_GRID_MEMO"
+    [[ -z $BENCH_TIER ]] || export SRP_BENCH_TIER="$BENCH_TIER"
+    [[ -z $BENCH_ZONE_DAMAGE ]] || export SRP_BENCH_ZONE_DAMAGE="$BENCH_ZONE_DAMAGE"
+    [[ -z $BENCH_STUCK_EPISODES ]] || export SRP_BENCH_STUCK_EPISODES="$BENCH_STUCK_EPISODES"
+}
+played() {
+    local mode=$1 log=$2
+    # One test ran and passed: a wrong name runs 0 tests and still says "ok".
+    grep -q "test result: ok. 1 passed" "$log" || return 1
+    # A build that does not know SRP_BENCH_FACTION_WARS plays plain Batteries: no Faction Wars cell.
+    [[ $mode != factions ]] || grep -q "faction wars: tier" "$log" || return 1
+    # Nor does a build without lone play have a lone cell to show. The version is checked by lone_read.py.
+    [[ ! $mode =~ $BENCH_LONE_CELL ]] || grep -q "lone sums: {" "$log"
+}
+'
+
+# shellcheck disable=SC2016 # variables expand inside each xargs worker subshell
+run_one_worker='
+arm=$1 mode=$2 map=$3 seed=$4
+(
+    set -euo pipefail
+    played_seed=$seed
+    [[ $arm == A ]] || played_seed=$((seed + BENCH_SEED_OFFSET_B))
+    cell_settings "$mode" "$map" "$played_seed"
+    [[ -z $BENCH_SECONDS || $mode =~ $BENCH_LONE_CELL ]] || export SRP_BENCH_SECONDS="$BENCH_SECONDS"
     [[ -z $BENCH_ONE_SIDE ]] || export SRP_BENCH_ONE_SIDE=on
     [[ -z $BENCH_HUMAN ]] || export SRP_BENCH_HUMAN="$BENCH_HUMAN"
     [[ -z $BENCH_HUMAN_PLAY ]] || export SRP_BENCH_HUMAN_PLAY="$BENCH_HUMAN_PLAY"
-    if [[ $arm == A ]]; then
+    [[ -z $BENCH_HUMAN_DIAL ]] || export SRP_BENCH_HUMAN_DIAL="$BENCH_HUMAN_DIAL"
+    if [[ $BENCH_ARMS == by-place ]]; then
+        bin=$BENCH_ABIN
+        work=$BENCH_WORK_A
+        export SRP_BENCH_ARMS=by-place SRP_BENCH_TUNING="$BENCH_CREW0_TUNING" SRP_BENCH_SIDE1_TUNING="$BENCH_CREW1_TUNING"
+        [[ $arm == A ]] || SRP_BENCH_ARMS=by-place-swapped
+    elif [[ $arm == A ]]; then
         bin=$BENCH_ABIN
         work=$BENCH_WORK_A
         [[ -z $BENCH_TUNING_A ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_A"
@@ -292,24 +431,39 @@ arm=$1 mode=$2 map=$3 seed=$4
     fi
     log="$BENCH_OUT/$arm-$cell.log"
     (cd "$work" && nice -n "$BENCH_NICE" "$bin" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
-    # One test ran and passed: a wrong name runs 0 tests and still says "ok".
-    grep -q "test result: ok. 1 passed" "$log"
-) || printf "FAILED %s %s m%s s%s %s\n" "$arm" "$mode" "$map" "$seed" "$(date -u +%T)" >>"$BENCH_OUT/FAILED"
+    played "$mode" "$log"
+) || {
+    rc=$?
+    printf "FAILED %s %s m%s s%s %s\n" "$arm" "$mode" "$map" "$seed" "$(date -u +%T)" >>"$BENCH_OUT/FAILED"
+    # 255 (an unknown mode) stops xargs, and with it the run.
+    [[ $rc != 255 ]] || exit 255
+}
 '
 
 echo "== Launching paired A/B bench (JOBS=$JOBS, OUT_DIR=$OUT_DIR) =="
-{
-    for seed in $SEEDS; do
-        for map in $MAPS; do
+# `<word> <map> <seed>` of every cell of the maps $1 and seeds $2; $3 ends a lone cell's word (`end`, or nothing).
+cells() {
+    local seed map mode places
+    for seed in $2; do
+        for map in $1; do
             for mode in $MODES; do
-                [[ $mode != timed || " $TIMED_MAPS " == *" $map "* ]] || continue
-                for arm in A B; do
-                    printf '%s %s %s %s\n' "$arm" "$mode" "$map" "$seed"
-                done
+                if [[ $lone == 1 ]]; then
+                    for places in $PLACES; do
+                        echo "$mode$places$3 $map $seed"
+                    done
+                elif [[ $mode != timed || " $TIMED_MAPS " == *" $map "* ]]; then
+                    echo "$mode $map $seed"
+                fi
             done
         done
     done
-} | xargs -P "$JOBS" -L 1 bash -c "$run_one_worker" _
+}
+{
+    if [[ $lone == 0 || " $LENGTHS " == *" short "* ]]; then cells "$MAPS" "$SEEDS" ""; fi
+    if [[ $lone == 1 && " $LENGTHS " == *" end "* ]]; then cells "$END_MAPS" "$END_SEEDS" end; fi
+} | while read -r word map seed; do
+    printf '%s %s %s %s\n' A "$word" "$map" "$seed" B "$word" "$map" "$seed"
+done | xargs -P "$JOBS" -L 1 bash -c "$cell_functions$run_one_worker" _
 
 echo "finished_ab $(date -u +%FT%TZ)" >>"$OUT_DIR/RUN-INFO"
 
@@ -323,7 +477,7 @@ else
 fi
 
 if [[ $CPU_CHECK == 1 ]]; then
-    echo "== Running clean uncontended JOBS=4 16-map CPU check on Arm B (seed 7) =="
+    echo "== Running clean uncontended JOBS=4 CPU check on Arm B, every map (seed 7) =="
     export BENCH_CPU_OUT="$OUT_DIR/clean-cpu-j4"
     mkdir -p "$BENCH_CPU_OUT"
     # shellcheck disable=SC2016 # variables expand inside each xargs worker subshell
@@ -331,43 +485,23 @@ if [[ $CPU_CHECK == 1 ]]; then
 mode=$1 map=$2
 (
     set -euo pipefail
-    while IFS= read -r v; do unset "$v"; done < <(compgen -v SRP_ || true)
-    # shellcheck disable=SC1090
-    source "$BENCH_PRESET"
-    case $mode in
-    batt) idx=2 ;;
-    timed) idx=3 ;;
-    research) idx=5 ;;
-    *) idx=4 ;;
-    esac
-    export SRP_BENCH_MAPS="$map/$idx"
-    export SRP_BENCH_SIDES="$BENCH_SIDES"
-    export SRP_BENCH_SEED=7
-    export SRP_MAPDATA_DIR="$BENCH_MAPDATA"
-    export SRP_GAME_DATA="$BENCH_GAMEDATA"
-    [[ -z $BENCH_ROUTES ]] || export SRP_BOT_ROUTES="$BENCH_ROUTES"
-    [[ -z $BENCH_FOLIAGE ]] || export SRP_BOT_FOLIAGE="$BENCH_FOLIAGE"
-    [[ -z $BENCH_GRASS ]] || export SRP_BOT_GRASS="$BENCH_GRASS"
-    [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
+    cell_settings "$mode" "$map" 7
     [[ -z $BENCH_TUNING_B ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_B"
     log="$BENCH_CPU_OUT/$mode-m$map-s7.log"
     (cd "$BENCH_WORK_B" && nice -n "$BENCH_NICE" "$BENCH_BBIN" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
-    # One test ran and passed: a wrong name runs 0 tests and still says "ok".
-    grep -q "test result: ok. 1 passed" "$log"
-) || printf "FAILED cpu %s m%s %s\n" "$mode" "$map" "$(date -u +%T)" >>"$BENCH_CPU_OUT/FAILED"
+    played "$mode" "$log"
+) || {
+    rc=$?
+    printf "FAILED cpu %s m%s %s\n" "$mode" "$map" "$(date -u +%T)" >>"$BENCH_CPU_OUT/FAILED"
+    [[ $rc != 255 ]] || exit 255
+}
 '
-    {
-        for map in $MAPS; do
-            for mode in $MODES; do
-                [[ $mode != timed || " $TIMED_MAPS " == *" $map "* ]] || continue
-                printf '%s %s\n' "$mode" "$map"
-            done
-        done
-    } | xargs -P 4 -L 1 bash -c "$run_cpu_worker" _
+    cells "$MAPS" 7 "" | xargs -P 4 -L 1 bash -c "$cell_functions$run_cpu_worker" _
+    if [[ -e "$BENCH_CPU_OUT/FAILED" ]]; then cat "$BENCH_CPU_OUT/FAILED" >&2; fi
 fi
 
 echo "== Scoring results with ab-read.py =="
-python3 "$HERE/ab-read.py" "$OUT_DIR" | tee "$OUT_DIR/ab-read.log"
+python3 "$HERE/ab-read.py" "$OUT_DIR" ${CHANGE:+--change "${CHANGE// /,}"} | tee "$OUT_DIR/ab-read.log"
 if [[ -n $H2H_TESTED ]]; then
     echo "== Scoring the head-to-head with h2h-read.py =="
     python3 "$HERE/h2h-read.py" "$OUT_DIR" --tested "$H2H_TESTED" | tee "$OUT_DIR/h2h-read.log"
@@ -383,5 +517,5 @@ if [[ $REQUIRE_IDENTICAL == 1 ]]; then
 fi
 echo "done $(date -u +%FT%TZ)" >>"$OUT_DIR/RUN-INFO"
 
-[[ ! -e "$OUT_DIR/FAILED" ]] || exit 1
+[[ ! -e "$OUT_DIR/FAILED" && ! -e "$OUT_DIR/clean-cpu-j4/FAILED" ]] || exit 1
 exit "$identical"

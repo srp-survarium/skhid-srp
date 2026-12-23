@@ -379,8 +379,13 @@ fn droppable(
         // and the variants, `super::scopes`), whatever a drop table says.
         .filter(move |item| item.category == category && category != SCOPE_CATEGORY)
         .filter_map(|item| item_params(item.dict_id))
-        // [srp] Nor ammunition: every round is every account's (`docs/notes/ammo.md`).
-        .filter(|params| params.drop_weight > 0 && !super::rounds::is_ammo(params.dict_id))
+        .filter(|params| can_drop(params))
+}
+
+/// Whether a match can drop the item of `params`: it has a drop weight, and is no ammunition [srp]
+/// (every round is every account's, `docs/notes/ammo.md`).
+pub(super) fn can_drop(params: &ItemParams) -> bool {
+    params.drop_weight > 0 && !super::rounds::is_ammo(params.dict_id)
 }
 
 /// What a roll that picked `params` gives, at a rarity from the table

@@ -3,7 +3,7 @@
 //! code; count it wherever a new decision reads an enemy position").
 //!
 //! [`read`] is the helper: a play, a threat job, a grenade or a trap that takes an enemy's position from a [`Track`] calls it with
-//! the bot's team where it reads one. It counts only (in test builds; a live build has an empty function), by the bot's team and by
+//! the bot's side where it reads one. It counts only (in test builds; a live build has an empty function), by the bot's crew and by
 //! the basis of the position. The owner tally prints the counts (`tests/tallies/owner/metrics.rs`).
 //!
 //! A read is **fresh** when the track's source is the team's own senses (sight, hearing, a teammate's word) and was sensed within
@@ -11,6 +11,9 @@
 //! **hud**) or on a cheat (**cheat**).
 
 use super::know::{Source, Track};
+use super::side::Side;
+#[cfg(test)]
+use super::side::column;
 
 /// A track not sensed by the team's own senses within this long is not a basis for a decision, ms.
 pub(super) const UNSEEN_MS: u32 = 15_000;
@@ -61,7 +64,7 @@ pub(super) enum Site {
 #[cfg(test)]
 pub(super) const SITES: usize = 5;
 
-/// The counts, by team, site and basis.
+/// The counts, by crew, site and basis.
 #[cfg(test)]
 pub(super) type Counts = [[[u64; BASES]; SITES]; 2];
 
@@ -96,14 +99,14 @@ pub(super) fn by_play() -> ByPlay {
     BY_PLAY_COUNTS.with(std::cell::Cell::get)
 }
 
-/// A decision of a bot of `team` read `track`'s position at `now`.
+/// A decision of a bot of `side` read `track`'s position at `now`.
 #[cfg(test)]
 #[inline(always)]
-pub(super) fn read(team: u8, site: Site, track: &Track, now: u32) {
+pub(super) fn read(side: Side, site: Site, track: &Track, now: u32) {
     let basis = Basis::of(track, now);
     COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][site as usize][basis as usize] += 1;
+        counts[column(side)][site as usize][basis as usize] += 1;
         c.set(counts);
     });
     let s = match site {
@@ -114,14 +117,14 @@ pub(super) fn read(team: u8, site: Site, track: &Track, now: u32) {
     let play = SCORING.with(std::cell::Cell::get);
     BY_PLAY_COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][s][play][basis as usize] += 1;
+        counts[column(side)][s][play][basis as usize] += 1;
         c.set(counts);
     });
 }
 
 #[cfg(not(test))]
 #[inline(always)]
-pub(super) fn read(_: u8, _: Site, _: &Track, _: u32) {}
+pub(super) fn read(_: Side, _: Site, _: &Track, _: u32) {}
 
 /// The counts so far on this thread.
 #[cfg(test)]
@@ -160,11 +163,11 @@ mod tests {
         assert_eq!(Basis::of(&track(Source::Cheat(super::super::know::CheatKind::Radar), 99_000), 100_000), Basis::Cheat);
     }
 
-    /// A read is counted for the bot's team, at the site, on its basis.
+    /// A read is counted for the bot's crew, at the site, on its basis.
     #[test]
-    fn a_read_is_counted_by_team_site_and_basis() {
+    fn a_read_is_counted_by_crew_site_and_basis() {
         let before = counts();
-        read(1, Site::Near, &track(Source::Hud, 0), 1_000);
+        read(Side::SECOND, Site::Near, &track(Source::Hud, 0), 1_000);
         let after = counts();
         assert_eq!(after[1][Site::Near as usize][Basis::Hud as usize], before[1][Site::Near as usize][Basis::Hud as usize] + 1);
         assert_eq!(after[0], before[0]);

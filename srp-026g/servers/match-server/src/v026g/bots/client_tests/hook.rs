@@ -14,7 +14,7 @@ use crate::v026g::drive::key;
 fn body_of(p: &PlaceView) -> Body {
     Body {
         place: p.place,
-        team: p.team,
+        side: p.side,
         alive: p.alive,
         feet: p.feet,
         health: p.health,

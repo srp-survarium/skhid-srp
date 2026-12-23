@@ -15,7 +15,7 @@ pub(super) fn poll(m: &mut MatchBench) {
 
 /// The poll itself, timed.
 fn polled(m: &mut MatchBench) -> (Vec<Made>, Vec<Note>) {
-    let MatchBench { run: &Run { limit_s, .. }, ref mut bots, limit_ms, clock, ref mut times, ref mut raids, .. } = *m;
+    let MatchBench { map: &MapBench { limit_s, .. }, ref mut bots, limit_ms, clock, ref mut times, ref mut raids, ref mut lone, .. } = *m;
     let clock_now = Clock {
         clock,
         time_left_s: (limit_ms - clock) as f32 / 1000.0,
@@ -24,6 +24,9 @@ fn polled(m: &mut MatchBench) -> (Vec<Made>, Vec<Note>) {
     };
     let (made, notes) = timed_poll(bots, clock_now, times);
     raids.polled(bots, &notes, &made);
+    if let Some(lone) = lone {
+        lone.polled(bots, clock);
+    }
     (made, notes)
 }
 
@@ -48,7 +51,7 @@ fn read(m: &mut MatchBench, note: &Note) {
 
 fn takes_a_play(m: &mut MatchBench, note: &Note) {
     let MatchBench {
-        ref teams,
+        ref seats,
         takes: Takes { ref mut takes_all, .. },
         by: ByPlay { ref mut by_play, ref mut by_team, ref mut last_take, .. },
         ..
@@ -63,7 +66,7 @@ fn takes_a_play(m: &mut MatchBench, note: &Note) {
             .and_then(|s| s.parse().ok())
             .unwrap_or(1.0);
         let is_attack = matches!(kind.as_str(), "Raid" | "Sneak" | "LateDenial");
-        let side = &mut by_team[usize::from(teams[note.place])];
+        let side = &mut by_team[seats[note.place].crew.index()];
         if is_attack {
             side[0] += 1;
         }

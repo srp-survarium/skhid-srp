@@ -13,6 +13,9 @@ The owner's design, 2026-12-13:
   gets a new account, made locally.
 - Offline, everything a bot match does works as it does online: rewards, drops, buying in the shop,
   changing equipment. All of it lives in the local copy.
+- **Not the quests and the daily bonus:** an offline match counts for neither (`rewards::Counts::PayAlone`). The real
+  server takes a match's pay alone and its copy of the account replaces the local one at the next sign-in, so a quest
+  met offline would be open again, and each sign-in would give the day three more doubled victories.
 - **Only the bot rewards of offline matches go back to the real account**: the silver, the experience
   and the items dropped. Purchases, equipment changes and anything else do not.
 - They go back once the real server can be reached. The real server applies them after **light
@@ -170,13 +173,15 @@ GET /bot-data         200, text/plain: one line a file, `<path> <sha256> <size>\
                       server offers none
 GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), or 206 from a
                       single `Range: bytes=<first>-[<last>]` (Content-Range); 404 for any path
-                      not in the list; 503 + Retry-After while 5 downloads of them run
+                      not in the list; 503 + Retry-After while 5 downloads of them run.
+                      `bot-leaves.bin` and `bot-grass.json`, which every map needs, have
+                      4 places of their own, so that the maps never keep them out
 ```
 
 - `<path>` is under the mapdata folder, `/` between its parts, each part of `A-Z a-z 0-9 . _ -`,
   never `.` or `..` (the server lists no other): `<project>.mapdata` (`level_01_day_4.mapdata`)
   and `built/{grid,sight,tactics}-<16 hex>.bin` of each offered map whose built files are there,
-  then `bot-routes.json`, `bot-foliage.json`, `bot-grass.json` when the bots read them. About
+  then `bot-routes.json`, `bot-leaves.bin`, `bot-grass.json` when the bots read them. About
   1.45 GB in all (`release/bot-data.tsv`).
 - The updater puts each file at `game\offline\mapdata\<path>` (`/` as `\`) and checks its sha256.
 - `game\offline\mapdata\bot-data.txt` is the updater's ledger of the files in place: one line a

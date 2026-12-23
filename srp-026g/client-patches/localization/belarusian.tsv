@@ -4749,12 +4749,14 @@ st_srp_pvb_gear_max	Узровень рыштунку павінен быць %1
 st_srp_pvb_gear_max_yours	Узровень рыштунку павінен быць %1$s або ніжэй (у вас: %2$s)
 st_srp_pvb_generic	Матч з ботамі зараз пачаць нельга
 st_srp_pvb_hint	Бой супраць ботаў, у вашай камандзе таксама боты
+st_srp_pvb_hint_ffa	Бой супраць ботаў, усе супраць усіх
 st_srp_pvb_in_match	Вы ўжо ў матчы
 st_srp_pvb_in_squad	Спачатку пакіньце атрад
 st_srp_pvb_maintenance	Хутка тэхнічнае абслугоўванне, новыя матчы з ботамі не пачнуцца
 st_srp_pvb_no_answer	Сервер не адказвае
 st_srp_pvb_off	Матчы з ботамі зараз адключаныя
 st_srp_pvb_outdated	Абнавіце гульню
+st_srp_pvb_players	Гульцоў: %1$s
 st_srp_pvb_retry	Няма адказу, паспрабуйце яшчэ
 st_srp_pvb_searching	Спачатку скасуйце пошук
 st_srp_pvb_team_size	%1$s на %2$s
@@ -4895,6 +4897,7 @@ st_srp_rooms_join_why_5	Хутка тэхнічныя работы: новыя �
 st_srp_rooms_join_why_6	Матч завяршаецца: вы згуляеце наступны.
 st_srp_rooms_join_why_7	Гэты матч дасягнуў ліміту гульцоў. Вы далучыцеся да наступнага матча.
 st_srp_rooms_join_why_8	Матч зараз не можа прыняць гульцоў. Вы далучыцеся да наступнага матча.
+st_srp_rooms_join_why_9	Матч амаль вырашаны. Вы далучыцеся да наступнага матча.
 st_srp_rooms_late_hint	Хто зойдзе зараз, убачыць пакой, потым трапіць у матч.
 st_srp_rooms_leave	Выйсці
 st_srp_rooms_leave_queue	Выйсці

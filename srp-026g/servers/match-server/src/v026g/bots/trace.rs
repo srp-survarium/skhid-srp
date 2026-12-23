@@ -2,7 +2,10 @@
 //! per bot when its play changes and every `trace_every_ms`, with the
 //! time, the pose, the play and its step, the top candidates with each
 //! consideration's input and result, the reason, the team's modifiers, the
-//! skill and the tuning's hash. One line answers "why did it do that".
+//! crew's dial (`skill`), the skill this life plays at (`life_skill`, its
+//! tactics' `life_tactics_skill`) and the tuning's hash. One line answers
+//! "why did it do that". A team's look at the score has a line of its own
+//! (`score_rule`, `commander/score_skill.rs`).
 //!
 //! Written to `<SRP_BOT_TRACE_DIR>/bots_<match>.jsonl` when that is set;
 //! otherwise nothing is kept (the log has the play changes). The traces

@@ -104,23 +104,24 @@ mod tables;
 mod target;
 
 use mapdata::Vec3;
+use survarium::v026g::weapons::{Optic, WeaponParams};
 
 use crate::v026g::drive::key;
 use super::aim_settle;
 use super::guns::{
-    Arms, Handling, MG_CATEGORY, PISTOL_CATEGORY, RIFLE_CATEGORY, SHOTGUN_CATEGORY, SMG_CATEGORY, SNIPER_CATEGORY,
+    Arms, Gun, Handling, MG_CATEGORY, PISTOL_CATEGORY, RIFLE_CATEGORY, SHOTGUN_CATEGORY, SMG_CATEGORY, SNIPER_CATEGORY,
     WeaponClass,
 };
 use super::know::{Memory, TeamKnowledge};
 use super::pitch::Pitch;
 use super::recoil::{Cadence, Recoil};
 use super::rng::Rng;
-use super::signals::mix;
+use super::signals::{TacticsSkill, mix};
 use super::tactics::Tactics;
 use super::tuning::AimTuning;
 use super::view::{MatchView, Place, PlaceView};
 use super::worth::Known;
-use aim::{SightsFrom, bearing_rate, hip_cone_fits, lead, off_by, zoom_error_factor};
+use aim::{SightsFrom, hip_cone_fits, off_by, zoom_error_factor};
 use cover::{Cover, ReloadCover};
 use fire::{FRIEND_NOTE_MS, SPRAY_FIRING_MS, blocked_gate, presses_more, ray_stops};
 use matchup::PoolsHit;
@@ -131,7 +132,7 @@ use state::{
     ReflexThrough, ReflexWait, ReflexWorth,
 };
 
-pub(super) use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield};
+pub(super) use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield, bearing_rate, lead};
 #[cfg(test)]
 pub(super) use cover::{HealNote, HealWhy};
 #[cfg(any(test, feature = "client-test"))]
@@ -141,7 +142,7 @@ pub(super) use gates::{LOST_MS, gate};
 pub(super) use gun::{ReloadNote, ReloadWhy};
 pub(super) use leash::Leashed;
 pub(super) use legs::{Legs, LegsWhy};
-pub(crate) use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
+pub(crate) use matchup::{EnemyShot, OutrangedBy, players_hit_reach_m};
 pub(super) use smoke::PincerEnd;
 #[cfg(test)]
 pub(super) use stats::{StrafeStats, ThroughStats, hit_marks};
@@ -162,6 +163,9 @@ pub(crate) enum WeaponKind {
     Shotgun,
     Rifle,
     Sniper,
+    /// A gun of the snipers' classes with iron sights: a sniper's in all but the band, which is the rifles'. A
+    /// [`Self::Sniper`] to who does not go by the sights ([`Self::read`]).
+    IronSniper,
 }
 
 impl WeaponKind {
@@ -214,6 +218,38 @@ impl WeaponKind {
             WeaponClass::Rifle | WeaponClass::MachineGun => Self::Rifle,
             WeaponClass::Marksman | WeaponClass::Bolt => Self::Sniper,
         }
+    }
+
+    /// The kind of a weapon of class `class` with the sights `optic`.
+    fn of_sights(class: WeaponClass, optic: Optic) -> Self {
+        match (Self::of_class(class), optic) {
+            (Self::Sniper, Optic::Iron { .. }) => Self::IronSniper,
+            (kind, _) => kind,
+        }
+    }
+
+    /// The kind of `gun`, one a bot is armed with.
+    pub(crate) fn of_gun(gun: &Gun) -> Self {
+        Self::of_sights(gun.class, gun.optic)
+    }
+
+    /// The kind of `weapon`, as the game data has it.
+    pub(crate) fn of_weapon(weapon: &WeaponParams) -> Self {
+        Self::of_sights(WeaponClass::of(weapon), weapon.optic)
+    }
+
+    /// This kind to who goes by the sights, or without `by_sights` by the class alone. A bot's own gun ([`super::Bot::weapon`]) and
+    /// the others' ([`super::Bots::set_weapon`]) are both read here, so the same gun is the same in every hand.
+    pub(crate) fn read(self, by_sights: bool) -> Self {
+        match self {
+            Self::IronSniper if !by_sights => Self::Sniper,
+            kind => kind,
+        }
+    }
+
+    /// Whether it is a gun of the snipers' classes, whatever its sights.
+    pub(crate) fn is_snipers(self) -> bool {
+        matches!(self, Self::Sniper | Self::IronSniper)
     }
 
     /// The kind of this weapon came from its category, because its type is
@@ -306,6 +342,8 @@ pub(super) struct Situation<'a> {
     pub(super) tempo: CombatTempo,
     /// [Research] The unit's stands a capturer's play leashed it to (`plays::Leash`, `leash.rs`); none for every other play.
     pub(super) leashed: Option<Leashed<'a>>,
+    /// The bot's skill as its tactics read it (`Bot::tactics_skill`): the grenade's roll ([`Reflex::grenade_roll`]).
+    pub(super) tactics_skill: TacticsSkill,
 }
 
 /// What a think looks at: the bot, its situation (the match view, the team's claims), its memory of the enemies, the time.
@@ -351,6 +389,7 @@ impl<'a> Situation<'a> {
             hit_source: HitSource::HealthFallback,
             tempo: CombatTempo::default(),
             leashed: None,
+            tactics_skill: super::signals::LifeSkill::even(0.5).tactics,
         }
     }
 }
@@ -552,7 +591,8 @@ impl Reflex {
         self.choose(me, None, None, None, memory, now, aim, skill, rng);
     }
 
-    /// At a think: the target, and plays 5, 7, 11, 19, 20 and 21.
+    /// At a think: the target, and plays 5, 7, 11, 19, 20 and 21. `skill` is the aim's and the
+    /// reactions' (`Bot::skill`); the grenade's roll goes by the tactics' ([`Situation::tactics_skill`]).
     #[allow(clippy::too_many_arguments, reason = "the reflex's entry: inside, a think's inputs go as one `ThinkView`")]
     pub(super) fn think_with(
         &mut self,
@@ -599,7 +639,7 @@ impl Reflex {
         if hit {
             self.hits.hit_at = Some(now);
         }
-        self.worth.known = Known::of_enemies(sit.view, sit.team, (me.team, me.place), now, c.worth.told_ms);
+        self.worth.known = Known::of_enemies(sit.view, sit.team, (me.side, me.place), now, c.worth.told_ms);
         self.through.cover_rule = sit.cover;
         let hit_before = self.hits.hit_by;
         self.threats(me, sit.view, memory, now, hit, c);
@@ -657,7 +697,7 @@ impl Reflex {
         self.reload_in_cover(look, c, rng);
         self.cover_steps(me, sit, now, c, rng);
         self.matchup(look, aim, rng);
-        self.grenade_roll(look, aim, skill, rng);
+        self.grenade_roll(look, aim, rng);
         if let Some(leashed) = sit.leashed {
             self.keep_on_leash(leashed);
         }
@@ -691,15 +731,15 @@ impl Reflex {
             // [smoke] A smoke throw under way ends with the life: counted, so every throw begun has its exit.
             #[cfg(test)]
             if let Some(t) = self.smoke.smoke_throw {
-                super::smoke::tally::died(me.team, t.plan.for_use);
+                super::smoke::tally::died(me.side, t.plan.for_use);
             }
             #[cfg(test)]
             if let Some(h) = self.waits.cloud_hold {
-                super::smoke::tally::wait(me.team, h.wait.waits_for, super::smoke::tally::Wait::Died, 1);
+                super::smoke::tally::wait(me.side, h.wait.waits_for, super::smoke::tally::Wait::Died, 1);
             }
             #[cfg(test)]
             if let Some(w) = self.smoke.crossing_watch {
-                super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), super::smoke::tally::Wait::CrossedNever, 1);
+                super::smoke::tally::wait(me.side, super::smoke::WaitsFor::Own(w.for_use), super::smoke::tally::Wait::CrossedNever, 1);
             }
             if self.moment.life.is_some() {
                 // [TR2] A burst under way ends with the life: its record, and those not yet taken, go on to the trace.
@@ -1209,7 +1249,7 @@ impl Reflex {
             }
             #[cfg(test)]
             if spraying {
-                super::smoke::tally::add(me.team, super::smoke::tally::Event::Spray);
+                super::smoke::tally::add(me.side, super::smoke::tally::Event::Spray);
                 super::smoke::tally::sprayed(me.place, now);
             }
         }

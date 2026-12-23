@@ -694,15 +694,11 @@ pub(crate) fn tell(game: &mut Game, bots: &mut Bots, tick: u32) {
     for (place, body) in game.bodies.iter_mut().enumerate() {
         if let Some(Some(bot)) = bots.bots.get(place) {
             body.grenades.choose(bot.gear.kit_chosen);
+            body.heal.kit_next = bot.gear.kit_chosen;
         }
     }
     if !model_on() {
         return;
-    }
-    for (place, body) in game.bodies.iter_mut().enumerate() {
-        if let Some(Some(bot)) = bots.bots.get(place) {
-            body.heal.kit_next = bot.gear.kit_chosen;
-        }
     }
     let Some(seen) = game.seen_at(tick) else {
         return;
@@ -1112,7 +1108,7 @@ mod tests {
             0x50AC,
             survarium::v026g::maps::RuleMode::Batteries,
             0,
-            &teams,
+            &Side::of_bytes(&teams),
             &[true; 8],
             &[None; 8],
             Arc::new(tuning),

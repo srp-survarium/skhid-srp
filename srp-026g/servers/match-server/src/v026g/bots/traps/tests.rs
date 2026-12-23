@@ -2,10 +2,10 @@ use super::*;
 use mapdata::WalkGrid;
 
 use super::aim::{
-    Down, PRESS_SLACK, RAY_MARGIN_M, RELEASE_LEAD_S, clears_own_path, dir, eye_for, look_point, press_of, swept_m,
+    Down, PRESS_SLACK, RAY_MARGIN_M, RELEASE_LEAD_S, aim_of, clears_own_path, dir, eye_for, look_point, press_of, swept_m,
 };
 use super::camper_job::{LEFT_PLAY_GRACE_MS, out_of_his_sight};
-use super::guard::{GuardDisc, guard_max_stop_m};
+use super::guard::{GuardDisc, PROMISE_MARGIN_M, guard_max_stop_m};
 use super::habit::{Aim, Ended, Facts, Out, Press, Refusal, Tick, gate, step};
 use super::keep_off::{field_of, keep_off, keep_off_open};
 use super::look::OverHeard;
@@ -15,15 +15,18 @@ use super::spot::{
     SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
 };
 use crate::v026g::bots::know::{HumanLanes, Track};
-use crate::v026g::bots::plays::PlayKind;
+use crate::v026g::bots::match_spawns::MatchSpawns;
+use crate::v026g::bots::plays::{Intent, Pace, PlayKind};
 use crate::v026g::bots::tactics::Access;
+use crate::v026g::bots::think::Due;
 use crate::v026g::bots::trap_clear::{CLEAR_SLACK_M, INSIDE_FLOOR_M, off_route_m};
 use crate::v026g::bots::tuning::{PressClear, TrapTuning};
 use crate::v026g::bots::view::PlaceView;
 use crate::v026g::bots::{Bot, kin};
 use crate::v026g::bots::plays::tests::Scenario;
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tuning::Check;
-use crate::v026g::bots::view::Mode;
+use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
 fn t() -> TrapTuning {
     crate::v026g::bots::tuning::Tuning::all_off().traps
@@ -40,7 +43,7 @@ fn facts() -> Facts {
         last_hit: None,
         reloading: false,
         jump_ahead: false,
-        team_standing: 0,
+        crew_standing: 0,
     }
 }
 
@@ -66,7 +69,7 @@ fn the_gate_refuses_each_thing_that_calls_the_bot_away() {
     assert_eq!(refused(|f| f.last_hit = Some(95_000)), Refusal::Hit);
     assert_eq!(refused(|f| f.reloading = true), Refusal::Reloading);
     assert_eq!(refused(|f| f.jump_ahead = true), Refusal::Jump);
-    assert_eq!(refused(|f| f.team_standing = 4), Refusal::TeamCap);
+    assert_eq!(refused(|f| f.crew_standing = 4), Refusal::CrewCap);
     // A hit long ago does not count; the plays that wait do not refuse.
     let mut f = facts();
     f.last_hit = Some(90_000);
@@ -82,13 +85,10 @@ fn the_gate_refuses_each_thing_that_calls_the_bot_away() {
     assert_eq!(gate(&f, &t()), Err(Refusal::Enemy));
 }
 
-/// The habit of a kit: none carried is [`Habit::none`], else the stack and the quick-use bit's mask; the counts
-/// of what it did (a life that ended while placing is the harm).
+/// The counts of what a habit did (a life that ended while placing is the harm).
 #[test]
-fn the_habit_comes_from_the_kit_and_counts_what_it_did() {
-    assert_eq!(Habit::of_kit(None), Habit::none());
-    let habit = Habit::of_kit(Some((2, 16)));
-    assert_eq!(habit.kit(), Some(TrapKit { count: 2, key: 0x1_0000 }));
+fn a_habit_counts_what_it_did() {
+    let habit = Habit::carry(TrapKit { count: 2, key: 0x1_0000 });
     assert_eq!(habit.counts(), PlaceCounts { armed: 1, ..PlaceCounts::default() });
     let mut habit = habit;
     habit.new_life();
@@ -113,7 +113,7 @@ fn the_habit_comes_from_the_kit_and_counts_what_it_did() {
 fn the_trap_pocket_holds_what_the_world_shows() {
     let lag = crate::v026g::bots::stock::PRESS_LAG_MS;
     assert_eq!(Habit::none().read(1_000, 2), None, "no trap carried");
-    let mut habit = Habit::of_kit(Some((2, 16)));
+    let mut habit = Habit::carry(TrapKit { count: 2, key: 0x1_0000 });
     assert_eq!(habit.read(1_000, 2), Some(false));
     // Let go of one at 5 s: counted at once.
     habit.left -= 1;
@@ -263,7 +263,7 @@ fn search<'a>(
 
 #[test]
 fn the_spot_is_on_the_enemys_lane_off_the_bots_own_route_and_clear_of_mates() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -329,7 +329,7 @@ fn the_spot_is_on_the_enemys_lane_off_the_bots_own_route_and_clear_of_mates() {
 /// nothing.
 #[test]
 fn no_trap_is_put_on_a_way_home_the_teams_carriers_keep() {
-    let s = Scenario::field(Mode::Batteries);
+    let s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -366,7 +366,7 @@ fn no_trap_is_put_on_a_way_home_the_teams_carriers_keep() {
 /// a mate within the wider guard; the others keep their rules.
 #[test]
 fn a_killed_holders_spot_is_taken_without_lanes_and_with_no_mate_near() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -432,7 +432,7 @@ fn a_wall_makes_the_floor_beside_it_unfit() {
     // The field's wall across x = 40 (z 0 to 25): floor in the open is
     // fit, floor in the wall's lee, with too little open round it, is not,
     // and nor is the field's edge.
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let grid = &s.tactics.world.grid;
     assert!(good_floor(grid, Vec3::new(30.0, 0.0, 10.0), &tuning).is_some());
@@ -447,7 +447,7 @@ fn a_route_over_a_trap_is_dropped_and_one_that_keeps_off_it_is_kept() {
     use crate::v026g::bots::path::{Route, Waypoint};
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(15.0, 0.0, 10.0));
     let me = s.view.places[0].clone();
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
@@ -458,7 +458,7 @@ fn a_route_over_a_trap_is_dropped_and_one_that_keeps_off_it_is_kept() {
         tactics: &s.tactics,
         tuning: &tuning,
     };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let waypoint = |x: f32, z: f32| Waypoint {
         at: Vec3::new(x, 0.0, z),
         node: 0,
@@ -498,7 +498,7 @@ fn a_promised_trap_shuts_its_floors_wider_and_never_shuts_its_placer_in() {
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
     let trap = Vec3::new(25.0, 0.0, 10.0);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, trap + Vec3::new(1.2, 0.0, 0.0));
     let grid = &s.tactics.world.grid;
     let tuning = crate::v026g::bots::tuning::Tuning::default();
@@ -513,7 +513,7 @@ fn a_promised_trap_shuts_its_floors_wider_and_never_shuts_its_placer_in() {
     // The placer 1.2 m off its fresh trap: the floors farther than its feet are opened out to that reach.
     let me = s.view.places[0].clone();
     let due = Due { now: 1_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = field;
     keep_off_open(&mut bot, &due, &tuning.traps);
     assert!(bot.features.traps.keep_off_open.binary_search(&at(1.8)).is_ok(), "the placer is never shut in");
@@ -527,7 +527,7 @@ fn a_promised_trap_shuts_its_floors_wider_and_never_shuts_its_placer_in() {
 fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept() {
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let walls = crate::v026g::bots::body::tests::wall_x(40.0, 27.5, 40.0);
     s.tactics = crate::v026g::bots::tactics::Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(&walls, |_| {}), 1.0);
     let trap = Vec3::new(39.0, 0.0, 26.25);
@@ -540,7 +540,7 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
     list.promise(0, trap, 500);
     let grid = &s.tactics.world.grid;
     let (from, to) = (grid.locate(feet, 1.5).unwrap(), grid.locate(goal, 1.5).unwrap());
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = Arc::new(TrapField::of_ringed_within(&list, grid, 0.0, keep.hard_m));
     // At the clearance: no way.
     assert!(s.tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter(&bot, Vec::new(), Some(from))).is_none(), "no way at 1.47 m");
@@ -592,7 +592,7 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
 fn a_climb_beside_an_own_trap_nearer_than_the_clearance_is_taken_at_its_contact() {
     use crate::v026g::bots::path::{Route, Waypoint};
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let trap = Vec3::new(20.0, 0.0, 20.0);
     let feet = Vec3::new(21.5, 0.0, 14.0);
     s.bot(0, 0, feet);
@@ -601,7 +601,7 @@ fn a_climb_beside_an_own_trap_nearer_than_the_clearance_is_taken_at_its_contact(
     let mut list = TrapList::default();
     list.promise(0, trap, 500);
     let grid = &s.tactics.world.grid;
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = Arc::new(TrapField::of_ringed_within(&list, grid, 0.0, keep.hard_m));
     let waypoint = |x: f32, y: f32, z: f32| Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false };
     // Up the trap's floor 1.5 m off it, then a climb of 1.08 m passing 1.21 m off, then on along the upper floor.
@@ -629,14 +629,14 @@ fn a_climb_beside_an_own_trap_nearer_than_the_clearance_is_taken_at_its_contact(
 /// trap's floor.
 fn lockout_scenario() -> (Scenario, Bot, Vec3) {
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let trap = Vec3::new(20.0, 0.0, 20.0);
     s.bot(0, 0, Vec3::new(26.0, 0.0, 14.0));
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let keep = tuning.traps.keep_off;
     let mut list = TrapList::default();
     list.promise(0, trap, 500);
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = Arc::new(TrapField::of_ringed_within(&list, &s.tactics.world.grid, 0.0, keep.hard_m));
     (s, bot, trap)
 }
@@ -742,7 +742,7 @@ fn a_body_by_its_own_trap_always_finds_a_way_out() {
     use crate::v026g::bots::trap_know::TrapList;
     let trap = Vec3::new(25.0, 0.0, 10.0);
     let feet = trap + Vec3::new(0.70, 0.0, 0.0);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, feet);
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let keep = tuning.traps.keep_off;
@@ -750,7 +750,7 @@ fn a_body_by_its_own_trap_always_finds_a_way_out() {
     list.promise(0, trap, 500);
     let me = s.view.places[0].clone();
     let due = Due { now: 1_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = field_of(&list, &s.tactics.world.grid, 0.0, Some(keep));
     keep_off_open(&mut bot, &due, &tuning.traps);
     let grid = &s.tactics.world.grid;
@@ -768,7 +768,7 @@ fn a_route_within_the_ring_is_searched_again_once_for_each_change_of_the_traps()
     use crate::v026g::bots::path::{Route, Waypoint};
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(15.0, 0.0, 10.0));
     let me = s.view.places[0].clone();
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
@@ -779,7 +779,7 @@ fn a_route_within_the_ring_is_searched_again_once_for_each_change_of_the_traps()
         tactics: &s.tactics,
         tuning: &tuning,
     };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let waypoint = |x: f32, z: f32| Waypoint {
         at: Vec3::new(x, 0.0, z),
         node: 0,
@@ -829,7 +829,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     use crate::v026g::bots::route_filter::RouteFilter;
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let grid = &s.tactics.world.grid;
     let trap = Vec3::new(25.0, 0.0, 10.0);
     let mut list = TrapList::default();
@@ -845,7 +845,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     let way = s.tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter).expect("a way round the trap");
     let feet = grid.position(from);
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = field.clone();
     let kept = own_trap_route(&mut bot, feet, Some(way.clone()), 1_000, &s.tactics, false).expect("the search's way is kept by its check");
     let points = route_points(&kept, feet, f32::MAX);
@@ -853,7 +853,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     // keep_off keeps it, from its start and from each point along it.
     let goal = grid.position(to);
     for k in 0..points.len() {
-        let mut s2 = Scenario::field(Mode::TeamDeathmatch);
+        let mut s2 = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s2.bot(0, 0, points[k]);
         let me = s2.view.places[0].clone();
         let due = Due { now: 1_000, view: &s2.view, me: &me, tactics: &s2.tactics, tuning: &tuning };
@@ -874,7 +874,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     assert!(end.distance_xz(trap) >= OWN_TRAP_CLEAR_M, "{end:?}");
     assert!(end.x < guard.x, "away from the trap: {end:?}");
     assert!(keeps_clear(&route_points(&out, guard, f32::MAX), field.discs(), guard, OWN_TRAP_CLEAR_M));
-    let mut s3 = Scenario::field(Mode::TeamDeathmatch);
+    let mut s3 = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s3.bot(0, 0, Vec3::new(15.0, 0.0, 11.0));
     let me = s3.view.places[0].clone();
     let due = Due { now: 2_000, view: &s3.view, me: &me, tactics: &s3.tactics, tuning: &tuning };
@@ -1197,7 +1197,7 @@ fn a_press_waits_for_the_landing_and_the_steepness_and_says_why() {
 
 #[test]
 fn the_candidates_lie_where_the_look_reaches_for_their_own_floor() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = TrapTuning::default();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -1220,7 +1220,7 @@ fn a_spot_short_of_the_middle_is_refused_with_the_forward_rule() {
     let (own, enemy) = (Vec3::new(0.0, 0.0, 10.0), Vec3::new(100.0, 0.0, 10.0));
     assert!((forward_share(own, enemy, Vec3::new(25.0, 0.0, 10.0)) - 0.25).abs() < 1e-4);
     assert!((forward_share(own, enemy, Vec3::new(50.0, 0.0, 10.0)) - 0.5).abs() < 1e-4);
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let not_spawn = |_: Vec3| false;
     // The enemy's lane by the bot; the bot at a third of the way: no spot with the rule, the same spot without it.
@@ -1243,12 +1243,123 @@ fn a_spot_short_of_the_middle_is_refused_with_the_forward_rule() {
     assert!(past.is_some_and(|c| forward_share(Vec3::new(0.0, 0.0, 10.0), Vec3::new(100.0, 0.0, 10.0), c.spot) >= 0.5), "{past:?}");
 }
 
+/// A bot that plays alone does not wait at its job's point for a trap it cannot lay: it is let go when the room's limit is full, when
+/// its health is too low, and after a few seconds there, and not sent to that place again. A team's bot waits, as ever.
+#[test]
+fn a_player_alone_does_not_wait_at_a_campers_way() {
+    use crate::v026g::bots::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals, TeamKnowledge};
+    use crate::v026g::bots::Assignment;
+    use crate::v026g::bots::plays::TargetRef;
+    use crate::v026g::bots::threat::HeldLine;
+    let t = TrapTuning::default();
+    let (held, at) = (Vec3::new(42.0, 0.0, 10.0), Vec3::new(30.0, 0.0, 10.0));
+    let line = HeldLine::for_test(7, 1, held, &[], Some(1_000));
+    // A bot of `health` at the point for `ms`, passes 500 ms apart: when it was let go, and the places asked no more.
+    let waits = |mode: Mode, traps_left: Option<usize>, health: f32, ms: u32| {
+        let mut s = Scenario::field(mode);
+        s.bot(0, 0, at).health = health;
+        s.bot(1, 1, held);
+        let side = s.view.places[0].side;
+        let mut bot = Bot::new(1, 0, side, None, &crate::v026g::bots::tuning::Tuning::default());
+        bot.playing.assignment =
+            Some(Assignment { kind: PlayKind::TrapSpot, target: TargetRef::ThreatSpot(7), slot: None, score: 1.0, since: 1_000, reason: "test" });
+        let bots = [Some(bot)];
+        let mut k = TeamKnowledge::default();
+        k.trapping.camper_traps.push(CamperTrap {
+            spot: 7,
+            shooter: 1,
+            held,
+            at,
+            kind: CamperTrapKind::Job,
+            state: CamperTrapState::Sent { placer: 0, since: 1_000, placed_before: 0, there: None },
+            hold: CamperHold::Held,
+            seen: SeenRefusals::default(),
+        });
+        let let_go = (1_000..=1_000 + ms).step_by(500).find(|&now| {
+            camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, side, traps_left, std::slice::from_ref(&line), now, 500, &mut Vec::new());
+            camper_point(&k, 0).is_none()
+        });
+        (let_go, k.trapping.camper_no_way)
+    };
+    let (lone, team) = (Mode::Lone(LoneMode::FreeForAll), Mode::Teams(TeamMode::TeamDeathmatch));
+    assert_eq!(waits(lone, Some(1), 1.0, 20_000), (Some(9_500), vec![7]), "it goes, and is not sent there again");
+    assert_eq!(waits(lone, Some(0), 1.0, 20_000), (Some(1_000), vec![]), "the room has all its traps");
+    assert_eq!(waits(lone, Some(1), t.min_health - 0.05, 20_000), (Some(1_000), vec![]), "the habit would refuse it");
+    assert_eq!(waits(team, None, 1.0, 20_000), (None, vec![]));
+}
+
+/// The spawn points of a match of `sides` on the tests' field with one point, of `team`, at `at`.
+fn spawns_at(at: Vec3, team: i32, sides: survarium::v026g::maps::Sides) -> MatchSpawns {
+    use crate::v026g::bots::tactics::tests::field_with;
+    let world = field_with(|map| {
+        map.spawns.truncate(1);
+        (map.spawns[0].position, map.spawns[0].team) = (at, team);
+    });
+    MatchSpawns::of(&world, sides)
+}
+
+/// Whether a bot with a trap plans one on the enemies' lane beside it, by its mode and whether its play has it stay there: a team's
+/// does either way, a bot that plays alone only on its walk past (a trap beside its stay would guard it).
+#[test]
+fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
+    use crate::v026g::bots::side_states::SideStates;
+    use crate::v026g::bots::tuning::{CrewTunings, Tuning};
+    let mut tuning = Tuning::default();
+    tuning.traps.chance = 1.0;
+    tuning.skill.tactics = None;
+    let plans = |mode: Mode, stays: bool| {
+        let mut s = Scenario::field(mode);
+        let me = s.bot(0, 0, Vec3::new(30.0, 0.0, 10.0)).clone();
+        let mut bot = Bot::new(1, 0, me.side, None, &tuning);
+        bot.features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
+        bot.set_intent(if stays { Intent::stay() } else { Intent::to(Vec3::new(36.0, 0.0, 30.0), Pace::Run) });
+        let mut sides = SideStates::new(&[(me.side, true)], CrewTunings::new(Arc::new(tuning.clone())));
+        let state = sides.of_mut(me.side);
+        let lanes = lanes_at(Vec3::new(33.0, 0.0, 10.0), 6, 100_000);
+        state.knowledge.enemies.humans = lanes.clone();
+        state.features.traps.lanes = lanes;
+        let due = Due { now: 100_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
+        think(&mut bot, &due, state, 0, &mut Vec::new());
+        matches!(bot.features.traps.habit.state(), State::Looking { .. })
+    };
+    let (team, lone) = (Mode::Teams(TeamMode::TeamDeathmatch), Mode::Lone(LoneMode::FreeForAll));
+    assert_eq!([(team, true), (team, false), (lone, false), (lone, true)].map(|(mode, stays)| plans(mode, stays)), [true, true, true, false]);
+}
+
+/// A placer that walked on since it chose its spot asks again at the press: no trap is let go of where it may come to lie within
+/// the clear radius of a solo point, the landing's own error counted. Two teams' press asks nothing of their spawn points.
+#[test]
+fn a_press_that_may_land_at_a_solo_point_waits() {
+    use crate::v026g::bots::match_spawns::LONE_CLEAR_M;
+    use survarium::v026g::maps::{SOLO_TEAM, Sides};
+    let t = TrapTuning::default();
+    let feet = Vec3::new(30.0, 0.0, 10.0);
+    let wanted = wanted_m(&t, t.press_landing_m);
+    let look = press_look(false, wanted, 0.0).expect("a look");
+    let spot = feet + Vec3::new(dir(0.0)[0] * look.run_m, 0.0, dir(0.0)[1] * look.run_m);
+    let mut s = Scenario::field(Mode::Lone(LoneMode::FreeForAll));
+    let me = PlaceView { yaw: 0.0, pitch: look.pitch.view(), ..s.bot(0, 0, feet).clone() };
+    let mut bot = Bot::new(1, 0, me.side, None, &crate::v026g::bots::tuning::Tuning::default());
+    bot.features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
+    bot.features.traps.habit.plan(0.0, spot, 1_000);
+    let press = |spawns: &MatchSpawns| match aim_of(&bot, &me, false, &t, None, spawns) {
+        Aim::Look { press, .. } => press,
+        other => panic!("{other:?}"),
+    };
+    // Ahead of the feet: the landing's own few centimetres off the spot are on the same line, so the point lies to its side.
+    let beside = |m: f32| spawns_at(spot + Vec3::new(dir(0.0)[1] * m, 0.0, -dir(0.0)[0] * m), SOLO_TEAM, Sides::Own);
+    assert_eq!(press(&beside(LONE_CLEAR_M - 0.2)), Press::Wait(Why::AtSpawn));
+    assert_eq!(press(&beside(LONE_CLEAR_M + PROMISE_MARGIN_M - 0.2)), Press::Wait(Why::AtSpawn), "it may land nearer");
+    assert_eq!(press(&beside(LONE_CLEAR_M + PROMISE_MARGIN_M + 0.2)), Press::Ready);
+    assert_eq!(press(&spawns_at(spot, 0, Sides::Teams)), Press::Ready);
+}
+
 /// A292 S1: with `lanes: enemies` the trap map takes every enemy the team sensed itself, bot or human; a mate, a cheat or a
 /// report too vague for a cell does not count, and the humans' lanes are not touched.
 #[test]
 fn the_trap_lanes_take_every_sensed_enemy() {
     use crate::v026g::bots::know::{CheatKind, Source};
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     s.bot(1, 1, Vec3::new(20.0, 0.0, 10.0));
     s.human(2, 1, Vec3::new(30.0, 0.0, 10.0));
@@ -1274,7 +1385,7 @@ fn the_trap_lanes_take_every_sensed_enemy() {
         track(2, 70.0, Source::Heard, 20.0),
     ];
     let mut lanes = HumanLanes::default();
-    learn_enemy_lanes(&mut lanes, 0, &s.view, tracks.iter());
+    learn_enemy_lanes(&mut lanes, Side::FIRST, &s.view, tracks.iter());
     let mut who: Vec<_> = lanes.humans.iter().map(|h| h.who).collect();
     who.sort_unstable();
     assert_eq!(who, vec![1, 2], "{lanes:?}");
@@ -1392,7 +1503,7 @@ fn a_trap_lies_where_the_client_puts_it_or_nowhere() {
 /// lie 6, 9, ... 18 m before the spot, on the side of home; a way shorter than `near_m` gives none.
 #[test]
 fn the_way_back_to_a_spot_is_the_stretch_before_it() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let j = crate::v026g::bots::tuning::CamperJob::default();
     let (home, spot) = (Vec3::new(10.0, 0.0, 10.0), Vec3::new(50.0, 0.0, 10.0));
     let points = approach_points(&s.tactics, home, spot, &j);
@@ -1538,7 +1649,7 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     use crate::v026g::bots::threat::HeldLine;
     let world = crate::v026g::bots::tactics::tests::field_with(|map| map.spawns.retain(|s| s.team == 0));
     let tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let held = Vec3::new(42.0, 0.0, 10.0);
     s.human(11, 1, held);
     s.human(12, 1, Vec3::new(60.0, 0.0, 30.0));
@@ -1550,7 +1661,7 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     let mut k = TeamKnowledge::default();
     let mut notes = Vec::new();
     let tick = |k: &mut TeamKnowledge, t: &TrapTuning, view: &crate::v026g::bots::view::MatchView, sources: &[HeldLine], now: u32, notes: &mut Vec<super::super::Note>| {
-        camper_tick(&[], k, view, &tactics, t, 0, sources, now, 500, notes)
+        camper_tick(&[], (k, &mut Vec::new()), view, &tactics, t, Side::FIRST, None, sources, now, 500, notes)
     };
     tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], 1_000, &mut notes);
     let point = *k.trapping.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
@@ -1604,13 +1715,13 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     use crate::v026g::bots::threat::HeldLine;
     let t = TrapTuning::default();
     assert_eq!(t.camper_job.unwrap().max_walk_m, 22.75);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(15.0, 0.0, 10.0));
     let held = Vec3::new(42.0, 0.0, 10.0);
     s.human(11, 1, held);
     let line = HeldLine::for_test(7, 11, held, &[], Some(1_000));
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
-    let bots = vec![Some(Bot::new(1, 0, 0, None, &tuning))];
+    let bots = vec![Some(Bot::new(1, 0, Side::FIRST, None, &tuning))];
     assert!(bots[0].as_ref().unwrap().playing.assignment.is_none(), "on no play");
     let mut k = TeamKnowledge::default();
     k.trapping.camper_traps.push(CamperTrap {
@@ -1619,24 +1730,24 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
         held,
         at: Vec3::new(30.0, 0.0, 10.0),
         kind: CamperTrapKind::Job,
-        state: CamperTrapState::Sent { placer: 0, since: 1_000, placed_before: 0 },
+        state: CamperTrapState::Sent { placer: 0, since: 1_000, placed_before: 0, there: None },
         hold: crate::v026g::bots::know::CamperHold::Held,
         seen: SeenRefusals::default(),
     });
     let mut notes = Vec::new();
-    camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
     assert!(matches!(k.trapping.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
-    camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open);
     assert!(notes.iter().any(|n| n.text.contains("it left the job's play")), "{notes:?}");
     // [bot traps T1] Sent again; its place no longer held: let go (no point sent to it, its play ends), the point kept open
     // and sent to nobody.
-    k.trapping.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0 };
-    camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_100, 500, &mut notes);
+    k.trapping.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0, there: None };
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_100, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
     assert!(camper_point(&k, 0).is_none());
     assert!(notes.iter().any(|n| n.text.contains("bot 0 is let go")), "{notes:?}");
-    camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_200, 500, &mut notes);
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_200, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
 }
 
@@ -1646,10 +1757,10 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
 fn a_bot_whose_walk_passes_an_open_camper_point_wishes_it() {
     use crate::v026g::bots::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
     let t = TrapTuning::default();
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let me = s.view.places[0].clone();
     let route = s.tactics.route(me.feet, Vec3::new(35.0, 0.0, 30.0), 0, Some(0)).expect("a route");
     bot.routing.route = Some((route, Vec3::new(35.0, 0.0, 30.0)));
@@ -1792,7 +1903,7 @@ fn guard_max_stop_m_bounds_actual_forecast_travel_and_rejects_far_traps() {
 
 #[test]
 fn trap_spots_near_containers_and_spawners_are_excluded_and_cut_short_uses_fallback_reach() {
-    let s = Scenario::field(Mode::Batteries);
+    let s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -1930,7 +2041,7 @@ fn the_spot_that_shuts_its_placer_in_is_refused() {
         let (a, b, c, d) = (Vec3::new(x0, 0.0, z), Vec3::new(x1, 0.0, z), Vec3::new(x1, 3.0, z), Vec3::new(x0, 3.0, z));
         [Triangle { v: [a, b, c], walker }, Triangle { v: [a, c, d], walker }]
     };
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let not_spawn = |_: Vec3| false;
     // A corridor 1.5 m wide from x = 0 (its dead end) to x = 12, walls along both sides, in a wider floor.

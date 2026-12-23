@@ -107,8 +107,9 @@ pub(crate) struct Spend {
 pub(crate) enum ZoneErrand {
     /// A take, with this many batteries outside the bases (not in a container).
     Take { outside: usize },
-    /// A carrier's way in, `time_left_s` before the end, the carrier's team `score_gap` points ahead (behind: negative).
-    Carry { time_left_s: f32, score_gap: f32 },
+    /// A carrier's way in, `time_left_s` before the end, the carrier's team `score_gap` points ahead (behind: negative); no gap
+    /// for a lone carrier, whose carry is never the close one.
+    Carry { time_left_s: f32, score_gap: Option<f32> },
     /// [Research] A zone walk in Research: a capturer's way to a unit's stand under zones on all match and its stay there
     /// (level_03's C in toxic gas), and every other walk through zones of the mode.
     Capture,
@@ -184,7 +185,8 @@ impl ZoneSpend {
             ],
             ZoneErrand::Carry { time_left_s, score_gap } => {
                 let late = time_left_s <= self.late_s;
-                [(true, self.carrier), (late, self.late_carrier), (late && score_gap.abs() <= self.close_points, self.deciding_carry)]
+                let close = score_gap.is_some_and(|gap| gap.abs() <= self.close_points);
+                [(true, self.carrier), (late, self.late_carrier), (late && close, self.deciding_carry)]
             }
             // Research's one row.
             ZoneErrand::Capture => return self.capture,
@@ -248,12 +250,12 @@ mod tests {
         assert_eq!(spend.spend(ZoneErrand::Take { outside: 4 }), row(0.60, 0.40));
         assert_eq!(spend.spend(ZoneErrand::Take { outside: 3 }), row(0.75, 0.25));
         assert_eq!(spend.spend(ZoneErrand::Take { outside: 0 }), row(0.75, 0.25));
-        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 600.0, score_gap: -3.0 }), row(0.50, 0.45));
-        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 180.0, score_gap: 4.0 }), row(0.55, 0.33));
+        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 600.0, score_gap: Some(-3.0) }), row(0.50, 0.45));
+        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 180.0, score_gap: Some(4.0) }), row(0.55, 0.33));
         for gap in [-1.0, 0.0, 1.0] {
-            assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: gap }), row(0.75, 0.25), "{gap}");
+            assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: Some(gap) }), row(0.75, 0.25), "{gap}");
         }
-        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: -2.0 }), row(0.55, 0.33));
+        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: Some(-2.0) }), row(0.55, 0.33));
         assert_eq!(spend.spend(ZoneErrand::Capture), spend.capture);
         assert!(spend.check().is_ok());
         let low = ZoneSpend { carrier: row(0.5, 0.1), ..spend };

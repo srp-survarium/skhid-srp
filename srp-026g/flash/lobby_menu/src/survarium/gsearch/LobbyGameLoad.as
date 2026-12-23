@@ -78,6 +78,10 @@ package survarium.gsearch
       // match; 0 none): a free-for-all's twist shows its own icon (SrvGameModeIcons.forTwist).
       private static var _twist:int = 0;
 
+      // The lobby mode of the Player vs Bots match that starts (MatchMakingSettings, its choice granted;
+      // 0 none), which is in no room: it goes before the room's until the game leaves the lobby.
+      private static var _botsTwist:int = 0;
+
       private static var _last:LobbyGameLoad;
 
       private var _icon:uint = 0;
@@ -89,6 +93,22 @@ package survarium.gsearch
             return;
          }
          _twist = value;
+         // a room's match made since: the bots' Play was refused after its choice was granted
+         if(value != 0)
+         {
+            _botsTwist = 0;
+         }
+         showLast();
+      }
+
+      public static function set botsTwist(value:int) : void
+      {
+         _botsTwist = value;
+         showLast();
+      }
+
+      private static function showLast() : void
+      {
          if(_last != null)
          {
             _last.showIcon();
@@ -106,7 +126,7 @@ package survarium.gsearch
 
       private function showIcon() : void
       {
-         this.levelLabel.modeIcon.gotoAndStop(SrvGameModeIcons.forTwist(this._icon,_twist) + 1);
+         this.levelLabel.modeIcon.gotoAndStop(SrvGameModeIcons.forTwist(this._icon,_botsTwist != 0 ? _botsTwist : _twist) + 1);
          this.sortLevelName();
       }
       

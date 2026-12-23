@@ -21,6 +21,7 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
 use super::trade::{CoverCounts, NoCover};
+use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::view::Place;
@@ -194,6 +195,10 @@ pub(crate) struct Memo {
     /// Research's units' stands and watch spots: made at the map's load (`MapLoad`, `LoadPart::UnitSpots`) on a map with
     /// units, none on any other.
     unit_spots: OnceLock<crate::v026g::bots::unit_spots::UnitSpots>,
+    /// The map's look spots, for a player alone ([`Memo::look_spots`]).
+    look_spots: OnceLock<super::ground::LookSpots>,
+    /// The floors Catch the Artifact's artefact is taken from, by where it lies ([`Memo::artefact_stands`]).
+    artefact_stands: QueryMemo<(u32, u32, u32), std::sync::Arc<[super::grab::Stand]>>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -221,8 +226,8 @@ pub(crate) struct Memo {
     bot_take_blocks: Mutex<Option<BotTakeBlocks>>,
     /// [PL1] The cover Trades' spot searches of the last [`COVER_KEEP_MS`] ([`Memo::cover`]).
     covers: Mutex<Vec<KeptCover>>,
-    /// [PL1] The cover Trades' counts by team, for the match-end line (`trade::CoverCounts`, [`Memo::count_cover`]).
-    cover_counts: Mutex<[CoverCounts; 2]>,
+    /// [PL1] The cover Trades' counts by the side that asked, for the match-end line (`trade::CoverCounts`, [`Memo::count_cover`]).
+    cover_counts: Mutex<Vec<(Side, CoverCounts)>>,
     /// [carrier ahead] The carriers' ways home the thinks left to the queue since its last poll ([`Memo::carrier_way_due`]); none
     /// while no queue takes them ([`Memo::take_carrier_wanted`]).
     carrier_wanted: Mutex<Option<Vec<CarrierKey>>>,
@@ -712,12 +717,7 @@ impl Memo {
     pub(super) fn prewarm_entries(&self, tactics: &Tactics, asks: &[(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)]) -> EntryPrewarm {
         let started = std::time::Instant::now();
         let grid = &tactics.world.grid;
-        let mut sides: Vec<i32> = Vec::new();
-        for spawn in &tactics.world.map.spawns {
-            if !sides.contains(&spawn.team) {
-                sides.push(spawn.team);
-            }
-        }
+        let sides = tactics.spawns.sides();
         let mut out = EntryPrewarm { asks: asks.len(), sides: sides.len(), ..EntryPrewarm::default() };
         for spawner in &tactics.world.map.battery_spawners {
             let Some(stand) = tactics.stand_to_take(spawner.item) else {
@@ -732,7 +732,7 @@ impl Memo {
                 continue;
             };
             for &side in &sides {
-                let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|p| grid.locate(p.position, 3.0)) else {
+                let Some(from) = tactics.spawns.of_side(Some(side)).next().and_then(|p| grid.locate(p.position, 3.0)) else {
                     continue;
                 };
                 for (armour, rule) in asks {
@@ -881,12 +881,7 @@ impl Memo {
     pub(crate) fn prewarm_zone_ways(&self, tactics: &Tactics) -> (usize, f32) {
         let started = std::time::Instant::now();
         let grid = &tactics.world.grid;
-        let mut sides: Vec<i32> = Vec::new();
-        for spawn in &tactics.world.map.spawns {
-            if !sides.contains(&spawn.team) {
-                sides.push(spawn.team);
-            }
-        }
+        let sides = tactics.spawns.sides();
         let mut asked = 0;
         for spawner in &tactics.world.map.battery_spawners {
             let Some(stand) = tactics.stand_to_take(spawner.item).and_then(|stand| grid.locate(stand, 3.0)) else {
@@ -1271,15 +1266,19 @@ impl Memo {
         self.covers.lock().unwrap_or_else(PoisonError::into_inner).retain(|k| k.key != (bot, mate, enemy));
     }
 
-    /// [PL1] The cover Trades' counts of `team` (0 or 1; a higher team counts as 1) changed by `count`.
-    pub(super) fn count_cover(&self, team: u8, count: impl FnOnce(&mut CoverCounts)) {
+    /// [PL1] The cover Trades' counts of `side` changed by `count`.
+    pub(super) fn count_cover(&self, side: Side, count: impl FnOnce(&mut CoverCounts)) {
         let mut counts = self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner);
-        count(&mut counts[usize::from(team.min(1))]);
+        let at = counts.iter().position(|(of, _)| *of == side).unwrap_or_else(|| {
+            counts.push((side, CoverCounts::default()));
+            counts.len() - 1
+        });
+        count(&mut counts[at].1);
     }
 
-    /// [PL1] The cover Trades' counts so far, by team.
-    pub(super) fn cover_counts(&self) -> [CoverCounts; 2] {
-        *self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner)
+    /// [PL1] The cover Trades' counts so far, of each side that has one.
+    pub(super) fn cover_counts(&self) -> Vec<(Side, CoverCounts)> {
+        self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// [take.zone_look] Where to look at the spot `item` from when the battery there cannot be taken (a zone): the nearest floor
@@ -1547,12 +1546,7 @@ impl MapLoad {
         units: Option<LoadUnits>,
     ) -> Self {
         let grid = &tactics.world.grid;
-        let mut sides: Vec<i32> = Vec::new();
-        for spawn in &tactics.world.map.spawns {
-            if !sides.contains(&spawn.team) {
-                sides.push(spawn.team);
-            }
-        }
+        let sides = tactics.spawns.sides();
         let mut left = std::collections::VecDeque::new();
         for spawner in &tactics.world.map.battery_spawners {
             let Some(stand) = tactics.stand_to_take(spawner.item).and_then(|stand| grid.locate(stand, 3.0)) else {
@@ -1876,7 +1870,7 @@ impl MapLoad {
             return;
         };
         for &side in &asked.sides {
-            let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|p| grid.locate(p.position, 3.0)) else {
+            let Some(from) = tactics.spawns.of_side(Some(side)).next().and_then(|p| grid.locate(p.position, 3.0)) else {
                 continue;
             };
             for (ask, (armour, rule)) in asked.asks.iter().enumerate() {
@@ -1981,6 +1975,18 @@ impl Memo {
     /// Research's units' stands and watch spots, made at the map's load; none on a map without units.
     pub(crate) fn unit_spots(&self) -> Option<&crate::v026g::bots::unit_spots::UnitSpots> {
         self.unit_spots.get()
+    }
+
+    /// The map's look spots, made at the first ask.
+    pub(super) fn look_spots(&self, tactics: &Tactics) -> &super::ground::LookSpots {
+        self.look_spots.get_or_init(|| super::ground::LookSpots::of(tactics))
+    }
+
+    /// The map's floors that the artefact lying at `at` is taken from, made at the first ask: every bot asks for the same ones at each
+    /// think. The rule is the match's own, one for all of it.
+    pub(super) fn artefact_stands(&self, tactics: &Tactics, rule: &catch_battery_rule::Params, at: Vec3) -> std::sync::Arc<[super::grab::Stand]> {
+        let key = (at.x.to_bits(), at.y.to_bits(), at.z.to_bits());
+        self.artefact_stands.get(std::iter::empty(), key, || super::grab::stands(tactics, rule, at).into())
     }
 
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],
@@ -2133,20 +2139,25 @@ pub(crate) const STOREY_GAP_M: f32 = 2.5;
 impl Ctx<'_> {
     /// The walk to `at` when the bot and `at` are a storey or more apart
     /// ([`STOREY_GAP_M`]): the regions' way between the floors
-    /// ([`Tactics::walk_estimate`]) if longer than [`Ctx::straight_dist`]'s
-    /// guess, which ignores the floor (a battery a storey up
+    /// ([`Tactics::walk_estimate`]) if longer than the straight guess
+    /// ([`super::DETOUR`]), which ignores the floor (a battery a storey up
     /// looked near to everyone under it: 105 plays on School's battery 3,
     /// 58 % of the Collect time in the match). `None` on one level, or
     /// without a floor under either end: the straight guess stands.
     pub(super) fn storey_walk_dist(&self, at: Vec3) -> Option<f32> {
+        self.storey_walk(self.me.feet, at)
+    }
+
+    /// [`Self::storey_walk_dist`] of whoever stands at `feet`.
+    pub(super) fn storey_walk(&self, feet: Vec3, at: Vec3) -> Option<f32> {
         let grid = &self.tactics.world.grid;
-        let from = grid.locate(self.me.feet, 1.5)?;
+        let from = grid.locate(feet, 1.5)?;
         let to = crate::v026g::bots::path::goal_floor(grid, at)?;
         if (grid.position(from).y - grid.position(to).y).abs() < STOREY_GAP_M {
             return None;
         }
         let walk = self.tactics.walk_estimate(from, to)?;
-        Some(walk.max(self.straight_dist(at)))
+        Some(walk.max(feet.distance_xz(at) * super::DETOUR))
     }
 }
 
@@ -2215,7 +2226,7 @@ mod tests {
     #[test]
     fn a_containers_stands_are_one_list_for_every_play() {
         use super::super::tests::Scenario;
-        use crate::v026g::bots::view::Mode;
+        use crate::v026g::bots::objective::{Mode, TeamMode};
         let ours = Vec3::new(12.0, 0.0, 30.0);
         let middle = ours + Vec3::new(0.0, 1.0, 0.0);
         let half = Vec3::new(1.0, 0.85, 0.65);
@@ -2236,7 +2247,7 @@ mod tests {
                 });
             },
         );
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         s.tactics = Tactics::new(world, 1.0);
         let cx = s.cx(0);
@@ -2379,8 +2390,9 @@ mod tests {
     fn take_blocks_given_the_candidates_is_take_blocks_asked() {
         use crate::v026g::bots::plays::collect::{note_take_blocks, take_blocks};
         use crate::v026g::bots::plays::tests::Scenario;
-        use crate::v026g::bots::view::{BatteryState, Mode};
-        let mut s = Scenario::field(Mode::Batteries);
+        use crate::v026g::bots::objective::{Mode, TeamMode};
+        use crate::v026g::bots::view::BatteryState;
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.tactics = hurting(0.01);
         s.battery(BatteryState::Free(IN_ZONE));
         s.battery(BatteryState::Free(Vec3::new(36.6, 0.0, 10.0)));
@@ -2434,7 +2446,7 @@ mod tests {
     #[test]
     fn a_battery_a_storey_up_is_as_far_as_the_way_up() {
         use super::super::tests::Scenario;
-        use crate::v026g::bots::view::Mode;
+        use crate::v026g::bots::objective::{Mode, TeamMode};
         use mapdata::{Triangle, WalkerBehaviour};
         let tri = |v: [Vec3; 3]| Triangle {
             v,
@@ -2451,14 +2463,14 @@ mod tests {
         );
         solids.extend([tri([a, b, c]), tri([a, c, d])]);
         let world = crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {});
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(45.0, 0.0, 30.0));
         s.tactics = Tactics::new(world, 1.0);
         let battery = Vec3::new(50.0, 3.4, 30.0);
         let cx = s.cx(0);
         let walk = cx.storey_walk_dist(battery).expect("a storey apart");
         assert!(walk > 40.0, "the way up is the ramp's: {walk}");
-        assert!(cx.straight_dist(battery) < 10.0);
+        assert!(cx.me.feet.distance_xz(battery) * super::super::DETOUR < 10.0);
         assert_eq!(cx.path_dist(battery), walk, "path_dist is the floor-aware walk");
         // On the platform, one level: the straight guess stands.
         s.view.places[0].feet = Vec3::new(45.0, 3.4, 30.0);

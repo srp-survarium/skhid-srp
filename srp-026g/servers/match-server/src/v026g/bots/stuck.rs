@@ -68,6 +68,7 @@
 #[cfg(test)]
 mod counts;
 mod landings;
+mod nowhere;
 mod walks;
 
 use mapdata::Vec3;
@@ -83,7 +84,10 @@ pub(super) use landings::Lasts;
 pub(super) use landings::{
     Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
 };
+pub(super) use nowhere::{BodySeen, ByWorlds, GivesUp, Nowhere, Proof, ROUND_M, Shown, way_opens};
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};
+#[cfg(test)]
+pub(super) use walks::HeldBy;
 use walks::WalkShut;
 
 /// Worlds this far apart in time…
@@ -234,6 +238,8 @@ pub(super) enum HopelessWhy {
     ShutPocket(mapdata::PocketId),
     /// Caught again and again at this spot.
     Ladder(Vec3),
+    /// A player alone that is stuck beyond doubt ([`Nowhere`]).
+    Nowhere,
 }
 
 /// What a stuck bot does.
@@ -312,6 +318,8 @@ pub(super) struct Stuck {
     last_fast: Option<u32>,
     /// The links it failed since the match last heard ([`Self::tell_failed_links`], `dead_links.rs`).
     failed_links: Vec<super::dead_links::FailedLink>,
+    /// The links it failed last and when, for [`Nowhere`] alone.
+    fails: Vec<(u32, super::dead_links::FailedLink)>,
     /// [unstick.link_made] The route jumps a world showed it up since the match last heard ([`Self::link_made`]).
     made_links: Vec<super::dead_links::FailedLink>,
     /// The match's dead links, as last shared ([`Self::share_dead`]): shut to every search of this body, with its own.
@@ -360,7 +368,7 @@ struct ProgressWindow {
     length: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Spot {
     at: Vec3,
     /// The first time the body was caught here in this run of stucks
@@ -378,6 +386,8 @@ struct Spot {
     /// [NV1] When the last hop was made here, while no world has judged it yet ([`Stuck::seen`]) and no catch here came
     /// after it.
     hop: Option<u32>,
+    /// [slid step] The floors its route went on to at the catches of this run, and at how many ([`Stuck::caught_before`]).
+    before: Vec<(mapdata::NodeId, u32)>,
 }
 
 /// [NV2] Where the body is against a stuck spot since the spot's last catch.
@@ -392,7 +402,7 @@ enum Stay {
 impl Spot {
     /// A spot caught at `time` for the first time, `times` catches counted, marked by `mark`.
     fn new(at: Vec3, time: u32, times: u32, mark: Mark) -> Self {
-        Self { at, first: time, last: time, times, mark, stay: Stay::Still, kept_gap_ms: None, hop: None }
+        Self { at, first: time, last: time, times, mark, stay: Stay::Still, kept_gap_ms: None, hop: None, before: Vec::new() }
     }
 
     fn fell(&self) -> bool {
@@ -831,6 +841,7 @@ impl Stuck {
                 spot.times += 1;
                 // [ladder after a fall] Each genuine route fall starts its catches again: only the stucks after the last fall count.
                 spot.mark = Mark::Marked(None);
+                spot.before.clear();
                 // [NV2] The body fell off it.
                 spot.stay = Stay::Left;
             }
@@ -1230,14 +1241,16 @@ impl Facts {
             self.hopeless
                 .is_some_and(|h| matches!(h.why, HopelessWhy::ShutPocket(_) | HopelessWhy::Pocket))
         });
-        let after = shut.unwrap_or(after);
+        // A player alone stuck beyond doubt: [`Nowhere`]'s own clock ran, with no fight in it.
+        let nowhere = self.hopeless.is_some_and(|h| h.why == HopelessWhy::Nowhere);
+        let after = if nowhere { 0 } else { shut.unwrap_or(after) };
         // The quiet rule, or [A302] its waiver for a bot hopeless that much longer that no hit has come to lately.
         let loud = rule
             .suicide_loud
             .is_some_and(|loud| hopeless_ms >= after.saturating_add(loud.after_ms) && self.hit_quiet_ms >= loud.hit_quiet_ms);
         if hopeless_ms < after {
             Some(SelfKillRefusal::HopelessShort)
-        } else if shut.is_none() && !(self.quiet_ms >= rule.suicide_quiet_ms || loud) {
+        } else if shut.is_none() && !nowhere && !(self.quiet_ms >= rule.suicide_quiet_ms || loud) {
             Some(SelfKillRefusal::Fight)
         } else if self.carrying {
             Some(SelfKillRefusal::Carrying)
@@ -1371,10 +1384,10 @@ pub(super) mod unknown_meant {
     }
 }
 
-/// A team's stuck state, by feature ([`super::features`]).
+/// A crew's memory of bad ground (`side_states::CrewState::ground`): the map's flaws its bots found, which no side keeps secret.
 #[derive(Default)]
-pub(super) struct TeamStuck {
-    /// Goals a bot of the team proved no way to, and until when the team's plays leave them
+pub(super) struct CrewGround {
+    /// Goals a bot of the crew proved no way to, and until when the crew's plays leave them
     /// (`TEAM_NO_WAY_KEEP_MS`).
     pub(super) no_ways: super::unreachable::TeamNoWays,
     /// Where its bots got stuck or fell, for the match ([`TeamSpots`]).

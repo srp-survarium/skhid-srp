@@ -4,27 +4,32 @@
 #[cfg(test)]
 use std::sync::Arc;
 
-use survarium::v026g::loadouts::BotEquipment;
+use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::maps::{Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
+use survarium::v026g::twist::Armed;
 
-use super::super::cheats::CheatClock;
-use super::super::commander::TeamState;
+use crate::v026g::registry::BotIdentity;
+
+use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
-use super::super::features::TeamFeatures;
-use super::super::know::TeamKnowledge;
+use super::super::guns::ArmError;
 use super::super::layers::MapLayers;
+#[cfg(test)]
 use super::super::objective::Mode;
+use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
-use super::super::signals::MatchSignals;
-use super::super::signals::Mods;
+use super::super::side::Side;
+use super::super::side_states::SideStates;
 use super::super::signals::Skill;
 use super::super::trace::Trace;
+#[cfg(test)]
 use super::super::tuning::Tuning;
 use super::super::view::Place;
 use super::super::view::Tracker;
-use super::super::{Bot, Bots, accuracy, foliage, grass, hit_share, kin, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
+use super::super::{Bot, Bots, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
 #[cfg(feature = "jump-test")]
@@ -32,69 +37,73 @@ use super::super::jump_test;
 #[cfg(test)]
 use super::super::tests;
 
+/// The tier a match's bots start from: the highest among them (the lobby gives a match's bots one); the lowest without a bot
+/// that has one.
+fn tier_of(identities: &[Option<BotIdentity>]) -> BotTier {
+    identities.iter().flatten().map(|bot| bot.equipment.tier).max().unwrap_or_default()
+}
+
 impl Bots {
-    /// `teams[place]`, `driven[place]` (a bot's place), `roles[place]` (a
-    /// bot's role by its gear); `mode` and `level` the map's. For tests that name the mode by its id.
+    /// `sides[place]`, `driven[place]` (a bot's place), `roles[place]` (a
+    /// bot's role by its name, in the lowest tier's gear); `mode` and `level` the map's. For tests that name the mode by its id.
     #[cfg(test)]
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named at each test's start")]
     pub(crate) fn new(
         match_id: u32,
         mode: survarium::v026g::maps::RuleMode,
         level: u8,
-        teams: &[u8],
+        sides: &[Side],
         driven: &[bool],
         roles: &[Option<&str>],
         tuning: Arc<Tuning>,
         trace: Trace,
     ) -> Self {
+        use survarium::v026g::loadouts::{BotEquipment, BotRole, RusherKits};
         let mode = Mode::of_rules(mode).expect("a test names a mode the bots play");
-        Self::new_with(match_id, mode, level, teams, driven, roles, tuning::TeamTunings::new(tuning), trace)
+        let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+        let role = |name| BotRole::ALL.into_iter().find(|role| role.name() == name).expect("a test names a role");
+        let identities: Vec<_> = roles.iter().map(|name| name.map(|name| BotIdentity { equipment, role: role(name) })).collect();
+        Self::new_with(match_id, mode, level, sides, driven, &identities, tuning::CrewTunings::new(tuning), trace)
     }
 
-    /// [`Self::new`] with the tuning each team plays by (the bench's one-sided runs give team 1 another).
+    /// The bots of a match: `sides[place]`, `driven[place]` (a bot's place), `identities[place]` (who the bot there is); `rules`
+    /// and `level` the map's (a test may give a mode alone); `tunings` what each crew plays by (the bench's one-sided runs give
+    /// team 1 another).
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
     pub(crate) fn new_with(
         match_id: u32,
-        mode: Mode,
+        rules: impl Into<ModeRules>,
         level: u8,
-        teams: &[u8],
+        sides: &[Side],
         driven: &[bool],
-        roles: &[Option<&str>],
-        tunings: tuning::TeamTunings,
+        identities: &[Option<BotIdentity>],
+        tunings: tuning::CrewTunings,
         trace: Trace,
     ) -> Self {
-        let team_state = |tuning: &Tuning| TeamState {
-            knowledge: TeamKnowledge::default(),
-            mods: Mods::default(),
-            skill: Skill::new(&tuning.skill, BotTier::default()),
-            cheats: CheatClock::default(),
-            signals: MatchSignals::default(),
-            next_commander: 0,
-            last_commander: None,
-            commander_deferred: 0,
-            features: TeamFeatures::default(),
-            suspended: Vec::new(),
-        };
-        let bots = teams
+        let rules = rules.into();
+        let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
+        let states = SideStates::new(&places, tunings);
+        let bots = sides
             .iter()
             .zip(driven)
             .enumerate()
-            .map(|(place, (&team, &driven))| {
-                let role = roles.get(place).copied().flatten();
-                driven.then(|| Bot::new(match_id, place, team, role, tunings.of(team)))
+            .map(|(place, (&side, &driven))| {
+                let role = identities.get(place).copied().flatten().map(|bot| bot.role);
+                driven.then(|| Bot::new(match_id, place, side, role, states.tuning_of(side)))
             })
             .collect();
         Self {
             level,
-            mode,
+            rules,
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(mode, teams, driven, Vec::new()).with_use_ray_m(tunings.match_wide().sense.use_ray_m),
+            tracker: Tracker::new(rules, sides, driven, Vec::new())
+                .with_use_ray_m(states.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
-            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, mode.id(), teams)),
+            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, rules.mode().id(), sides)),
             #[cfg(all(test, not(feature = "client-test")))]
             client_tests: None,
             polls: Default::default(),
@@ -107,10 +116,9 @@ impl Bots {
             shot_ends: 0,
             memo: Default::default(),
             kit_armours: Vec::new(),
-            teams: [team_state(tunings.of(0)), team_state(tunings.of(1))],
+            sides: states,
             bots,
             trace,
-            tunings,
             #[cfg(test)]
             bench_human: None,
             #[cfg(test)]
@@ -119,7 +127,6 @@ impl Bots {
             bench_human_dial: false,
             #[cfg(test)]
             bench_enemy_lanes: tests::EnemyLanes::Off,
-            opened: [false; 2],
             opening_pass: false,
             #[cfg(test)]
             bench_camper: None,
@@ -158,48 +165,56 @@ impl Bots {
     }
 
     /// The bots' tier (the equipment band of the kits the lobby gave
-    /// them): each team's skill starts at the tier's and keeps above its
+    /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
-        for (team, state) in (0u8..).zip(&mut self.teams) {
-            state.skill = Skill::new(&self.tunings.of(team).skill, tier);
+        let shape = self.sides.shape();
+        for crew in self.sides.crews_mut() {
+            crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
         }
         for bot in self.bots.iter_mut().flatten() {
-            bot.skill = self.tunings.of(bot.team).skill.of_tier(tier).start;
+            bot.take_skill(self.sides.crew_of(self.sides.slot_of(bot.side)).life_skill());
         }
         self
     }
 
-    /// The equipment of each bot's gear (`equipments[place]`, read from its
-    /// profile: `survarium::v026g::loadouts::bot_equipment_of`): its kits
-    /// are its role's of that tier and of the kit that tier's rusher wears
-    /// (`Bots::new` gives the lowest tier's), and the skill starts at the
-    /// highest tier among them ([`Bots::with_tier`]; the lobby gives a
-    /// match's bots one tier). Before play.
-    pub(crate) fn with_tiers(mut self, equipments: &[Option<BotEquipment>]) -> Self {
-        for (bot, equipment) in self.bots.iter_mut().zip(equipments) {
-            if let (Some(bot), Some(equipment)) = (bot.as_mut(), equipment) {
-                bot.arm(*equipment);
-            }
+    /// The bots armed by the kits the match issued them (`profiles[place]`, the ones the games were given): 1 to 3 kits, whatever they
+    /// hold. The skill starts at the tier of who they are (`identities[place]`, [`Bots::with_tier`]). With Arms Race's `ladder`, the one
+    /// the profiles were armed with, they have each gun of it they can come to hold too ([`Bots::hold_rung`]). Before play. An error is
+    /// the first place that cannot be armed and why.
+    pub(crate) fn with_issued_kits(
+        mut self,
+        identities: &[Option<BotIdentity>],
+        profiles: &[MatchProfile],
+        ladder: Option<&Ladder>,
+    ) -> Result<Self, (Place, ArmError)> {
+        for bot in self.bots.iter_mut().flatten() {
+            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile, ladder));
+            armed.map_err(|why| (bot.place, why))?;
         }
-        match equipments
-            .iter()
-            .flatten()
-            .map(|equipment| equipment.tier)
-            .max()
-        {
-            Some(tier) => self.with_tier(tier),
-            None => self,
-        }
+        Ok(self.with_tier(tier_of(identities)))
     }
 
-    /// The lobby chose a skill tier and personality for each bot before
-    /// Faction Wars replaced the initial gear with the team's two kits.
-    pub(crate) fn with_faction_kits(mut self, profiles: &[MatchProfile], tier: BotTier) -> Option<Self> {
+    /// How the bots change kits in a match of `twist` (`None`: of no twist). One that deals everyone the same kits has a bot draw
+    /// one of them for every life, as the players there do; a bot that kept the first until it was spent would hold one gun from
+    /// the match's start to its end, and so would every other.
+    pub(crate) fn with_twist(mut self, twist: Option<Armed>) -> Self {
         for bot in self.bots.iter_mut().flatten() {
-            bot.arm_faction(profiles.get(bot.place)?)?;
+            let kit = &self.sides.tuning_of(bot.side).kit;
+            bot.gear.next_kit = match twist {
+                Some(Armed::Roulette(_)) => NextKit::Drawn { shares: kit.roulette_shares, drawn: false },
+                Some(Armed::Pistols(_)) => NextKit::Drawn { shares: kit.pistols_shares, drawn: false },
+                Some(Armed::Racket(_) | Armed::Cowboy(_)) | None => NextKit::WhenSpent,
+            };
         }
-        Some(self.with_tier(tier))
+        self
+    }
+
+    /// Whether the bot at `place` draws a kit for every life ([`Self::with_twist`]).
+    #[cfg(test)]
+    pub(crate) fn draws_its_kits(&self, place: Place) -> bool {
+        let bot = self.bots[place].as_ref().expect("a bot's place");
+        matches!(bot.gear.next_kit, NextKit::Drawn { .. })
     }
 
     /// The speed level each place's profile gives, by place
@@ -260,17 +275,23 @@ impl Bots {
         }
     }
 
-    /// Every place's weapon 1 kind (the matchup, play 11).
+    /// Every place's weapon 1 kind (the matchup, play 11), to the others as [`Self::set_weapon`] has it.
     pub(crate) fn set_weapons(&mut self, weapons: Vec<Option<reflex::WeaponKind>>) {
-        self.features.weapons = weapons;
+        self.features.weapons = weapons.into_iter().map(|weapon| self.to_the_others(weapon)).collect();
     }
 
-    /// [Gap 6] The kind of the weapon a world shows in one place's hands.
+    /// `weapon` as the others read it: by its sights where every player is alone, as a bot there reads its own
+    /// ([`Bot::weapon`]); by its class alone in a match of two teams.
+    fn to_the_others(&self, weapon: Option<reflex::WeaponKind>) -> Option<reflex::WeaponKind> {
+        weapon.map(|kind| kind.read(self.sides.shape() == Sides::Own))
+    }
+
+    /// [Gap 6] The kind of the weapon a world shows in one place's hands, to the others.
     pub(crate) fn set_weapon(&mut self, place: Place, weapon: Option<reflex::WeaponKind>) {
         if self.features.weapons.len() <= place {
             self.features.weapons.resize(place + 1, None);
         }
-        self.features.weapons[place] = weapon;
+        self.features.weapons[place] = self.to_the_others(weapon);
     }
 
     /// Research's units of the match's map (`MapMode::research`): the map's load makes their stands and watch spots
@@ -314,30 +335,25 @@ impl Bots {
     /// The human routes of the match's map and mode (play 17), from
     /// `SRP_BOT_ROUTES`; before [`Self::map_ready`].
     pub(crate) fn set_routes(&mut self, table: &routes::RouteTable) {
-        self.layers.routes = table.for_map(self.level, self.mode.rules());
+        self.layers.routes = table.for_map(self.level, self.rules.mode().rules());
         self.layers.perches = table.perches_for(self.level);
-        self.layers.perch_share = table.perch_share(self.level, self.mode.objective().score());
+        self.layers.perch_share = self.rules.mode().objective().score().and_then(|score| table.perch_share(self.level, score));
     }
 
-    /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].
-    pub(crate) fn set_foliage(&mut self, foliage: foliage::Foliage) {
-        self.layers.foliage = foliage;
-    }
-
-    /// The map's grass (`bot-grass.json`); before [`Self::map_ready`].
-    pub(crate) fn set_grass(&mut self, grass: grass::Grass) {
-        self.layers.grass = grass;
+    /// What hides a man on the map (`bot-leaves.bin`, `bot-grass.json`); before [`Self::map_ready`].
+    pub(crate) fn set_leaves(&mut self, leaves: leaves::Leaves) {
+        self.layers.leaves = leaves;
     }
 
     /// A place added to the match (a late joiner: never a bot).
-    pub(crate) fn push_place(&mut self, team: u8) {
+    pub(crate) fn push_place(&mut self, side: Side) {
         self.bots.push(None);
-        self.tracker.push_place(team);
+        self.tracker.push_place(side);
     }
 
-    /// [Gap 8] The map's spawn protection by team (its respawn points' time, ms).
-    pub(crate) fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
-        self.tracker.set_spawn_protection_ms(by_team);
+    /// [Gap 8] The map's spawn protection (its respawn points' time).
+    pub(crate) fn set_spawn_protection(&mut self, protection: SpawnProtection) {
+        self.tracker.set_spawn_protection(protection);
     }
 
     /// Timed batteries: the stations in play, as the minimap shows them from the match's start (the game's own draw from

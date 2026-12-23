@@ -3,6 +3,7 @@ use super::{
     body, floor_kind_of, kin, lane_draw, motor, path, reflex, sprint_block, threat, trap_react, traps,
 };
 use super::super::pitch::Pitch;
+use super::super::side::Crew;
 
 /// What a drive tick goes by: the body as it is now, the map and the tuning, and the tick's time.
 #[derive(Clone, Copy)]
@@ -16,6 +17,8 @@ pub(crate) struct DriveTick<'a> {
 /// What a drive tick shares with the other bots' ticks: the poll's searches and press forecasts, and the team's lanes.
 pub(crate) struct DriveShared<'a> {
     pub(crate) searching: &'a mut Searching,
+    /// The crew of the bot's side: its lane of the poll's searches.
+    pub(crate) crew: Crew,
     pub(crate) press: &'a mut body::PressMatch,
     pub(crate) lanes: &'a mut lane_draw::TeamLanes,
 }
@@ -31,6 +34,8 @@ pub(super) struct DriveCtx<'a> {
     pub(super) tuning: &'a Tuning,
     pub(super) time: u32,
     pub(super) searching: &'a mut Searching,
+    /// The crew of the bot's side: its lane of the poll's searches.
+    pub(super) crew: Crew,
     pub(super) press: &'a mut body::PressMatch,
     pub(super) lanes: &'a mut lane_draw::TeamLanes,
     pub(super) threat: &'a threat::Picture,
@@ -50,7 +55,7 @@ pub(super) struct DriveCtx<'a> {
     /// [`super::look`]: a use within its reach has the view.
     pub(super) using: bool,
     /// [`super::look`]: the battery whose take was pressed on the move.
-    pub(super) pressed_on_meet: Option<Vec3>,
+    pub(super) pressed_on_meet: Option<super::plays::UseOn>,
     /// [`super::look`]: the yaw and pitch the view turns to, if it leaves the course.
     pub(super) aim: Option<(f32, f32)>,
     /// [`super::trap_habit`]: whether the control lets the bot react.
@@ -134,7 +139,7 @@ impl<'a> DriveCtx<'a> {
         route_prog: &'a mut RouteProgressCache,
     ) -> Self {
         let DriveTick { me, tactics, tuning, time } = tick;
-        let DriveShared { searching, press, lanes } = shared;
+        let DriveShared { searching, crew, press, lanes } = shared;
         // [recoil] The weapon's update first, as the client's; the view is the
         // base pitch and the kick the last tick left (the reflex takes back
         // this tick's rise itself, `Override::pull`).
@@ -181,6 +186,7 @@ impl<'a> DriveCtx<'a> {
             tuning,
             time,
             searching,
+            crew: *crew,
             press,
             lanes,
             threat,

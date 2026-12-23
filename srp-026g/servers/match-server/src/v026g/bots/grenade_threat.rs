@@ -159,7 +159,7 @@ enum Thrower {
 
 impl Thrower {
     fn of(me: &PlaceView, g: &LiveGrenade) -> Self {
-        if g.team == me.team { Self::Mate } else { Self::Enemy }
+        if g.side == me.side { Self::Mate } else { Self::Enemy }
     }
 }
 
@@ -477,10 +477,10 @@ impl Avoid {
     }
 
     /// The enemies' throws whose swing or throw clip its eyes are on this tick ([`ThrowSeen`]: the thrower alive,
-    /// within [`AvoidTuning::see_m`], in its view cone, a line to his chest).
+    /// within [`AvoidTuning::see_m`], in its view cone, a line to his chest). Leaves are not asked: a man who throws gives himself away.
     fn see_throws(&mut self, tick: &Tick, c: &AvoidTuning, around: &dyn Surroundings) {
         self.seen.retain(|(id, _)| tick.grenades.iter().any(|g| id.is(g)));
-        for g in tick.grenades.iter().filter(|g| g.team != tick.me.team) {
+        for g in tick.grenades.iter().filter(|g| g.side != tick.me.side) {
             let id = GrenadeId::of(g);
             let had = self.seen.iter().position(|(seen, _)| *seen == id);
             let Some(showing) = ThrowSeen::showing(g, tick.now) else {
@@ -560,7 +560,7 @@ fn pick_threat(
         if now >= g.blast_at() || !in_zone(rest, g.grenade.splash_m) {
             continue;
         }
-        let saw = seen.iter().find(|(id, _)| id.is(g)).map(|(_, s)| *s).filter(|_| g.team != me.team);
+        let saw = seen.iter().find(|(id, _)| id.is(g)).map(|(_, s)| *s).filter(|_| g.side != me.side);
         // Its blast as the bot knows it: the fuse from the press; from the throw clip's start less the swing
         // when only the throw clip was seen (the latest it can be).
         let blast_at = match saw {
@@ -822,7 +822,7 @@ fn knows(
     c: &AvoidTuning,
     around: &dyn Surroundings,
 ) -> Option<(Notice, u32)> {
-    if g.team == me.team {
+    if g.side == me.side {
         return (now >= launched).then_some((Notice::Told, launched));
     }
     // The thrower seen in his throw clip: from the launch, the arm's last move telling where. His swing alone tells
@@ -863,6 +863,7 @@ impl super::features::Feature for Avoid {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     /// The surroundings of a test: whether a line is clear, and the floor to step to.
     struct Around {
@@ -883,7 +884,7 @@ mod tests {
     fn view(team: u8, feet: Vec3, velocity: [f32; 2]) -> PlaceView {
         PlaceView {
             place: 0,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -913,7 +914,7 @@ mod tests {
     fn grenade() -> LiveGrenade {
         LiveGrenade {
             by: 7,
-            team: 0,
+            side: Side::FIRST,
             press: 1_000,
             phase: Phase::Flying {
                 launched: 2_100,
@@ -1313,7 +1314,7 @@ mod tests {
         // second in slice blasts sooner (press 1_200 -> blast 5_200).
         let later = LiveGrenade {
             by: 5,
-            team: 1,
+            side: Side::SECOND,
             press: 2_000,
             phase: Phase::Flying {
                 launched: 2_200,
@@ -1324,7 +1325,7 @@ mod tests {
         };
         let sooner = LiveGrenade {
             by: 6,
-            team: 1,
+            side: Side::SECOND,
             press: 1_200,
             phase: Phase::Flying {
                 launched: 1_400,
@@ -1348,7 +1349,7 @@ mod tests {
         let mut stats = AvoidStats::default();
         let far_clear = LiveGrenade {
             by: 7,
-            team: 0,
+            side: Side::FIRST,
             press: 2_000,
             phase: Phase::Flying {
                 launched: 2_100,
@@ -1359,7 +1360,7 @@ mod tests {
         };
         let second = LiveGrenade {
             by: 8,
-            team: 0,
+            side: Side::FIRST,
             press: 2_300,
             phase: Phase::Flying {
                 launched: 2_400,
@@ -1389,7 +1390,7 @@ mod tests {
         let mut stats = AvoidStats::default();
         let first = LiveGrenade {
             by: 9,
-            team: 0,
+            side: Side::FIRST,
             press: 2_000,
             phase: Phase::Flying {
                 launched: 2_100,
@@ -1400,7 +1401,7 @@ mod tests {
         };
         let on_escape = LiveGrenade {
             by: 10,
-            team: 0,
+            side: Side::FIRST,
             press: 1_500, // sooner blast!
             phase: Phase::Flying {
                 launched: 1_700,

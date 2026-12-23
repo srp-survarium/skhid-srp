@@ -108,6 +108,13 @@ impl Reflex {
         self.smoke.smoke_notes.push(text);
     }
 
+    /// The senses lost `who` behind leaves (`know::noticing`): a note, and if he is the target the aim fires no longer at the place
+    /// where he was, as at one lost to smoke.
+    pub(crate) fn lost_to_leaves(&mut self, who: Place) {
+        self.smoke.smoke_lost |= self.engage.target == Some(who);
+        self.note_smoke(format!("lost player {who} to leaves"));
+    }
+
     /// [smoke] The quick-use key that throws a smoke from the kit now ([`super::super::view::Tracker::smoke_key`]).
     pub(crate) fn set_smoke_key(&mut self, key: Option<u32>) {
         self.smoke.smoke_key = key;
@@ -158,7 +165,7 @@ impl Reflex {
         let legs = if me.feet.distance_xz(wait.hold) <= HOLD_AT_M { HoldLegs::Standing(me.feet) } else { HoldLegs::Walking };
         self.waits.cloud_hold = Some(CloudHolding { wait, since, until: since.saturating_add(wait.cap_ms), legs });
         #[cfg(test)]
-        super::super::smoke::tally::wait(me.team, wait.waits_for, super::super::smoke::tally::Wait::Begun, 1);
+        super::super::smoke::tally::wait(me.side, wait.waits_for, super::super::smoke::tally::Wait::Begun, 1);
     }
 
     /// [pincer] A hold at a pincer's stage `at` from `now`, looking at `look`, for at most `cap_ms` (a hold under way is replaced).
@@ -258,6 +265,7 @@ impl Reflex {
                 crouched: me.throw_crouched(),
                 launch_ms: arc::launch_after_ms(hold_ms),
             },
+            side: me.side,
         };
         if let Some(aim) = reach.check_aim(plan.aim.yaw, plan.aim.pitch)
             && super::super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
@@ -318,7 +326,7 @@ impl Reflex {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: carrying", t.plan.for_use));
                 #[cfg(test)]
-                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.side, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning if self.hands_broken(now) => {
@@ -326,7 +334,7 @@ impl Reflex {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: hands broken", t.plan.for_use));
                 #[cfg(test)]
-                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.side, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning if self.hit_since(t.started) => {
@@ -334,7 +342,7 @@ impl Reflex {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: hit", t.plan.for_use));
                 #[cfg(test)]
-                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.side, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning
@@ -354,7 +362,7 @@ impl Reflex {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: enemy spotted", t.plan.for_use));
                 #[cfg(test)]
-                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.side, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning
@@ -374,7 +382,7 @@ impl Reflex {
                             t.plan.for_use
                         ));
                         #[cfg(test)]
-                        super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                        super::super::smoke::tally::thrown(me.side, t.plan.for_use, false);
                         return None;
                     };
                     t.plan.aim = aim;
@@ -386,7 +394,7 @@ impl Reflex {
                         self.smoke.smoke_throw = None;
                         self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: the view did not come round", t.plan.for_use));
                         #[cfg(test)]
-                        super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                        super::super::smoke::tally::thrown(me.side, t.plan.for_use, false);
                         return None;
                     }
                 } else {
@@ -398,7 +406,7 @@ impl Reflex {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: the view did not come round", t.plan.for_use));
                 #[cfg(test)]
-                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.side, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning => {}
@@ -412,10 +420,10 @@ impl Reflex {
                 ));
                 #[cfg(test)]
                 {
-                    super::super::smoke::tally::thrown(me.team, t.plan.for_use, true);
+                    super::super::smoke::tally::thrown(me.side, t.plan.for_use, true);
                     super::super::smoke::tally::threw(me.place, now);
                     if let Some(w) = self.smoke.crossing_watch.take() {
-                        super::super::smoke::tally::wait(me.team, super::super::smoke::WaitsFor::Own(w.for_use), super::super::smoke::tally::Wait::CrossedNever, 1);
+                        super::super::smoke::tally::wait(me.side, super::super::smoke::WaitsFor::Own(w.for_use), super::super::smoke::tally::Wait::CrossedNever, 1);
                     }
                     self.smoke.crossing_watch =
                         Some(CrossingWatch { for_use: t.plan.for_use, line: t.plan.line, until: now + CROSSING_WATCH_MS });
@@ -485,8 +493,8 @@ impl Reflex {
             #[cfg(test)]
             {
                 use super::super::smoke::tally::{self, Wait};
-                tally::wait(me.team, w.waits_for, Wait::ended(why), 1);
-                tally::wait(me.team, w.waits_for, Wait::HeldMs, u64::from(now.saturating_sub(h.since)));
+                tally::wait(me.side, w.waits_for, Wait::ended(why), 1);
+                tally::wait(me.side, w.waits_for, Wait::HeldMs, u64::from(now.saturating_sub(h.since)));
             }
             return None;
         }
@@ -561,6 +569,6 @@ impl Reflex {
             return;
         };
         self.smoke.crossing_watch = None;
-        super::super::smoke::tally::wait(me.team, super::super::smoke::WaitsFor::Own(w.for_use), what, 1);
+        super::super::smoke::tally::wait(me.side, super::super::smoke::WaitsFor::Own(w.for_use), what, 1);
     }
 }

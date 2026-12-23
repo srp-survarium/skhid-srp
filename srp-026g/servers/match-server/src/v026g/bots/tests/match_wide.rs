@@ -1,4 +1,4 @@
-//! [A278] The match-wide keys of the tuning: everything `TeamTunings::match_wide` feeds, which the match reads from team 0's
+//! [A278] The match-wide keys of the tuning: everything `SideStates::match_wide` feeds, which the match reads from team 0's
 //! tuning for both teams. The bench's one-sided runs (`SRP_BENCH_ONE_SIDE`) refuse two tunings that set one apart
 //! (`bench.rs`, `one_sided_refusal`): one side's value would run for both, and the two runs of a head-to-head would not be
 //! alike but for what is under test. What reads each key:
@@ -9,6 +9,7 @@
 //! - `sense.use_ray_m` (the match's tactics' use ray, `Tactics::use_ray_m`, and the tracker's, `Tracker::with_use_ray_m`; the
 //!   bench's stand-in takes it too), `aim.combat.fire.weapon_class_by_data` (the stand-in camper's gun);
 //! - `sense.sprint_body_mps` (the held sounds);
+//! - `traps.lone_clear_m` (the match's spawn points, `MatchSpawns::keep_clear`);
 //! - `traps.react.on`, `traps.react.hear`, `traps.react.snap_near_m` (the traps the tracker reads);
 //! - `avoid.bot_pockets`, `avoid.kit_in_use` (the live list's notes; the bench's throws);
 //! - `think.rays_per_poll` (a poll's ray budget), `think.search_queue`, `think.search_floors_per_poll` (a poll's route
@@ -23,12 +24,13 @@
 use super::*;
 
 /// The match-wide keys: a dotted path into the tuning's JSON, a section's name standing for every key under it.
-const MATCH_WIDE: [&str; 8] = [
+const MATCH_WIDE: [&str; 9] = [
     "grid",
     "kin",
     "hazard.margin_m",
     "sense.use_ray_m",
     "sense.sprint_body_mps",
+    "traps.lone_clear_m",
     "traps.react.snap_near_m",
     "think.rays_per_poll",
     "think.search_floors_per_poll",
@@ -92,8 +94,7 @@ fn every_read_of_the_match_wide_tuning_in_the_source_is_listed() {
             files.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
             continue;
         }
-        // `teams.rs`'s own tests read per-team keys from it to show whose tuning it is.
-        if path.extension().is_none_or(|e| e != "rs") || path.ends_with("bots/tuning/teams.rs") {
+        if path.extension().is_none_or(|e| e != "rs") {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();

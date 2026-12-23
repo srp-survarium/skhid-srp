@@ -7,7 +7,8 @@
 //!   view's ray, with a clear line on the bullet mesh; what it takes off is
 //!   the weapon's damage against the target's kit ([`standin_damage`]);
 //! - the weapon each bot holds fires as the client fires it: an automatic
-//!   one at its rate while the trigger is held, any other once a press;
+//!   one at its rate while the trigger is held, any other once a press (a
+//!   gun of fixed bursts its whole burst);
 //!   and kicks as the client kicks ([`super::recoil`]): the shots lift the
 //!   view itself (the base pitch and the kick), a downward turn is taken
 //!   off the kick first, the kick comes back by the weapon's controller;
@@ -22,6 +23,8 @@
 //!   within 0.2 m of a battery's middle, 0.6 m of a use box's; the drop
 //!   key held, or a new fire press, drops it, and the weapon is up again
 //!   its `show_time` later (`Gun::show_ms`); a carrier cannot sprint;
+//! - a match of lone players ([`standin_ffa`]): each spawns where the free-for-all patch's own rule puts him, and the first to the
+//!   map's kills wins; nobody has a mate;
 //! - Team Deathmatch: each death costs the team a ticket; a team out of
 //!   tickets no longer respawns, and loses when its last body dies;
 //! - a world of every body, the statistics and the batteries comes every
@@ -49,16 +52,20 @@ use super::body::{self, Fix, jumped_to, slide, slide_capped};
 use super::guns::{Arms, Gun};
 use super::hazards::{Hazard, Hazards};
 use super::kin::{Blend, Kinematics, TICK_S, forward, to_world};
-use super::recoil::{Cadence, Recoil, kick_of};
+use super::recoil::{Cadence, Recoil, Repeat, kick_of};
 use super::rng::Rng;
+use super::side::Crew;
 use super::trace::Trace;
 use super::tuning::Tuning;
 use super::view::{BatteryState, Clock, WorldFacts};
 use super::*;
 use crate::v026g::drive::{half_value, key};
+use crate::v026g::registry::BotIdentity;
+pub(super) use self::kits::twists::in_a_match_of;
 
 mod architecture;
 mod arrival_height;
+mod artefact_stands;
 mod batteries;
 mod bench;
 mod bench_spread;
@@ -66,6 +73,7 @@ mod blind_walk;
 mod blocked_census;
 mod camper;
 mod dead_links_carry;
+mod dealt_guns;
 mod deep_landing_spots;
 mod door_walk;
 mod drift_replay;
@@ -80,6 +88,7 @@ mod fix_gap;
 mod flight_look;
 pub(crate) mod grid_cache;
 mod grid_digests;
+mod held_body;
 mod held_link_walk;
 mod held_spots;
 mod hot_paths;
@@ -88,10 +97,12 @@ mod hump_deck;
 mod job_spot_stages;
 #[cfg(feature = "jump-test")]
 mod jump_pool;
+pub(super) mod kill_feed;
 mod kits;
 mod late_map;
 mod layer_table;
 mod live_zones;
+mod lone_traps;
 mod match_wide;
 mod motion_fidelity;
 mod narrow_census;
@@ -105,12 +116,15 @@ mod pocket_runs;
 mod press_forecast_cost;
 mod press_forecast_spots;
 mod press_reach;
+mod production_code;
 mod pvb_modes;
 pub(crate) mod real_maps;
 mod reference_replay;
 mod refused_sprint;
 mod rest_spots;
 mod roof_spot;
+mod score_skill;
+mod seats;
 mod settings;
 mod sight;
 mod sneak_to_sprint_link;
@@ -118,15 +132,18 @@ mod soak;
 mod soaks;
 mod sorted;
 mod sorted_use;
+mod spawn_readers;
 mod spot_suite;
 mod stale_intent;
 mod standin;
 mod standin_aim;
 mod standin_body;
 mod standin_capsule;
+mod standin_catch;
 mod standin_client_body;
 mod standin_climb;
 mod standin_damage;
+mod standin_ffa;
 pub(crate) mod standin_fields;
 mod standin_grenade;
 mod standin_heal;
@@ -135,6 +152,7 @@ mod standin_hunter;
 mod standin_jump;
 mod standin_level;
 mod standin_protection;
+mod standin_race;
 mod standin_research;
 mod standin_slide;
 mod standin_smoke;
@@ -153,6 +171,7 @@ mod team_tuning;
 mod trap_react;
 mod trap_release;
 mod traps;
+mod two_team_lines;
 mod unclear_aim;
 pub(crate) mod upper;
 mod view_helper;
@@ -178,6 +197,7 @@ pub(crate) use team_kit::scope as team_kit_scope;
 pub(crate) use standin_watch::{AT_REST_MPS, Watch, lane_look};
 mod view_error;
 pub(crate) use view_error::{FixOf, ViewError};
+use seats::*;
 use settings::*;
 pub(crate) use settings::EnemyLanes;
 /// [lip fixpoint] The bench's settings, for the test-only parts outside `tests` (`body::stays_up`'s dual run).

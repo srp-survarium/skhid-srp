@@ -37,7 +37,7 @@ impl Away {
 pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away {
     let mut nearest: Option<(f32, &PlaceView)> = None;
     let mut at = (0.0f32, 0.0f32);
-    for mate in view.team(me.team) {
+    for mate in view.team(me.side) {
         if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
             continue;
         }
@@ -77,9 +77,9 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
     Away { key, tie }
 }
 
-/// A side of the bot's heading.
+/// A hand of the bot's heading: the side of it a lane lies on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Side {
+pub(super) enum Hand {
     #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Left,
 }
@@ -90,7 +90,7 @@ pub(super) enum Lane {
     #[default]
     Centre,
     #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
-    Over { side: Side, until: u32 },
+    Over { hand: Hand, until: u32 },
 }
 
 /// What a lane did this tick, for the bench's counts by reason.
@@ -265,7 +265,7 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
     let gap_m = params.gap_m.max(stop_m);
     let cone = params.cone_deg.to_radians().cos();
     let mut give = Give::None;
-    for mate in view.team(me.team) {
+    for mate in view.team(me.side) {
         if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
             continue;
         }
@@ -356,6 +356,7 @@ const LEAD_MAX_S: f32 = 0.3;
 #[cfg(test)]
 mod tests {
     use super::super::Vec3;
+    use super::super::side::Side;
     use super::*;
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
@@ -365,7 +366,7 @@ mod tests {
     fn at(place: usize, team: u8, x: f32, z: f32) -> PlaceView {
         PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -676,7 +677,7 @@ mod tests {
         assert_eq!(queue(&behind, &view, 2.0, 1.1, 60.0, false), Give::None);
         let view = view_of(vec![behind.clone(), walking(1, 0.0, 2.5, 4.0)]);
         assert_eq!(queue(&behind, &view, 2.0, 1.1, 60.0, false), Give::None);
-        let view = view_of(vec![behind.clone(), PlaceView { team: 1, ..walking(1, 0.0, 0.8, 4.0) }]);
+        let view = view_of(vec![behind.clone(), PlaceView { side: Side::SECOND, ..walking(1, 0.0, 0.8, 4.0) }]);
         assert_eq!(queue(&behind, &view, 2.0, 1.1, 60.0, false), Give::None);
         let standing = at(0, 0, 0.0, 0.0);
         let view = view_of(vec![standing.clone(), walking(1, 0.0, 0.8, 4.0)]);

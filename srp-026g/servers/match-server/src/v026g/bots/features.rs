@@ -1,6 +1,6 @@
 //! What each feature of the bots keeps, one struct a feature in its own module, and the lists that gather them
-//! ([`BotFeatures`] in a [`Bot`], [`MatchFeatures`] in the match's [`Bots`], [`TeamFeatures`] in a team's
-//! [`TeamState`]).
+//! ([`BotFeatures`] in a [`Bot`], [`MatchFeatures`] in the match's [`Bots`], [`SideFeatures`] in a side's
+//! [`SideState`](super::side_states::SideState)).
 //!
 //! A new feature's state is **its module and one line in a list**: `name: module::State,`, in alphabetical order (a
 //! test reads the lists). The lists make the struct, its `Default` and, for a bot's, the reset at a new life
@@ -12,14 +12,14 @@
 //!
 //! Not every state is here: what several parts of a bot read together is in its sub-states (`bot_state.rs`, each with
 //! its own start and its own reset at a new life, beside its struct: a new field there is a change of that file only), and a
-//! field of `Bots` or `TeamState` is the core (identity, the plays, the knowledge) or waits its turn.
+//! field of `Bots` or `SideState` is the core (identity, the plays, the knowledge) or waits its turn.
 //!
 //! A macro (`macro_rules`, no more) rather than a list of boxed states: a state is read in the hot path by
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.
 
 use super::{
-    Place, artefact_know, body, crossing, dead_links, grenade_threat, guns, lane_draw, plays, reflex, search, stock,
-    stuck, threat, trap_know, traps,
+    Place, artefact_know, body, crossing, dead_links, grenade_threat, guns, lane_draw, plays, reflex, search, stock, threat,
+    trap_know, traps,
 };
 
 /// What a feature may need to know at the start of a bot's new life.
@@ -123,12 +123,10 @@ features! {
 }
 
 features! {
-    /// A team's states, by feature.
-    pub(super) struct TeamFeatures {
+    /// A side's states, by feature.
+    pub(super) struct SideFeatures {
         /// The lanes its bots walk now or walked lately (`lane_draw`).
         lanes: lane_draw::TeamLanes,
-        /// Where its bots got stuck, and the goals they proved no way to (`stuck`).
-        stuck: stuck::TeamStuck,
         /// Where a shooter killed its bots from (`threat`).
         threat: threat::TeamThreat,
         /// The floors of the traps its bots put down, and the armed traps the last world showed (`trap_know`).

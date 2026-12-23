@@ -30,6 +30,31 @@ fn a_route_walks_a_lane_link_on_its_line() {
     assert!((laned.floors.last().unwrap().0 - laned.length()).abs() < 1e-3, "{:?} {}", laned.floors.last(), laned.length());
 }
 
+/// [slid step] Level 1's step, as its bots were caught there: the route goes over the step's top and 0.1 m aside onto a lane's line, all on the
+/// top's floor. The body at the foot, 0.4 to 0.6 m under the top, is found on that short leg and never back; the leg that holds it is the one up
+/// the step.
+#[test]
+fn a_body_under_a_leg_on_the_steps_top_is_held_at_the_leg_up_it() {
+    let point = |x: f32, y: f32, z: f32, node| Waypoint { at: Vec3::new(x, y, z), node, jump: None, low: false };
+    let mut route = Route::new(vec![
+        point(-9.317, 21.38, -56.899, 1),
+        point(-8.817, 22.0, -56.399, 2),
+        point(-8.888, 22.0, -56.328, 2),
+        point(-8.567, 21.9, -56.149, 3),
+    ]);
+    let (up, foot, top) = (Vec3::new(-9.293, 21.547, -56.265), Vec3::new(-9.206, 21.37, -56.589), Vec3::new(-8.85, 22.0, -56.35));
+    route.progress(foot);
+    assert_eq!((route.segment(), route.segment_under(foot)), (0, 0));
+    for feet in [up, foot] {
+        route.progress(feet);
+        assert_eq!((route.segment(), route.segment_under(feet)), (1, 0), "{feet:?}");
+    }
+    assert_eq!(route.segment_under(top), 1, "a body on the top is on the leg it was found on");
+    // A leg on to another floor may be the step the body slides off: it stays the one that holds it, however high it starts.
+    route.progress(Vec3::new(-8.6, 21.9, -56.167));
+    assert_eq!((route.segment(), route.segment_under(foot)), (2, 2));
+}
+
 /// [CPU] A search's floor test is asked once a floor and answers as the test does, a floor past the grid each time.
 #[test]
 fn a_kept_floor_test_asks_each_floor_once_and_answers_as_it() {

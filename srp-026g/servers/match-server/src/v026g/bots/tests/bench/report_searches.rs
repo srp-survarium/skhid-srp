@@ -6,7 +6,7 @@ use super::report::Report;
 /// The route searches: how many, their floors, their time.
 pub(super) fn searches(m: &mut MatchBench, _: &mut Report) {
     let limit_s = m.played_s();
-    let MatchBench { ref teams, ref times, before: Before { searches_before, .. }, .. } = *m;
+    let MatchBench { ref seats, ref times, before: Before { searches_before, .. }, .. } = *m;
     let searches = super::super::path::searches();
     let (searched, failed, search_us) = (
         searches.searches - searches_before.searches,
@@ -56,7 +56,7 @@ pub(super) fn searches(m: &mut MatchBench, _: &mut Report) {
     );
     eprintln!(
         "  grid searches {searched} ({:.1} a bot a second), {failed} failed; {:.2} ms each on average; {:.0} % of the bots' time",
-        searched as f64 / teams.len() as f64 / limit_s as f64,
+        searched as f64 / seats.len() as f64 / limit_s as f64,
         search_us / 1e3 / searched.max(1) as f64,
         search_us / 1e4 / (times.view + times.commander + times.think + times.ticks)
     );

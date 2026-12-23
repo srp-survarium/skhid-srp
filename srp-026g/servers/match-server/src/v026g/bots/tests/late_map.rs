@@ -11,7 +11,7 @@ pub(crate) fn a_bot_spawned_before_the_map_takes_its_side_when_the_map_comes() {
         0x51DE,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, true],
         &[None, None],
         Arc::new(Tuning::default()),
@@ -33,7 +33,7 @@ pub(crate) fn a_bot_spawned_before_the_map_takes_its_side_when_the_map_comes() {
     let first: Vec<Vec3> = (0..2)
         .map(|place| {
             let bot = bots.bots[place].as_ref().expect("a bot");
-            assert_eq!(bot.side, None, "place {place}: no map, no side");
+            assert_eq!(bot.map_side, None, "place {place}: no map, no side");
             bot.life.first_feet.expect("spawned")
         })
         .collect();
@@ -41,12 +41,12 @@ pub(crate) fn a_bot_spawned_before_the_map_takes_its_side_when_the_map_comes() {
     assert!(summary.contains("2 bots spawned before the map"), "{summary}");
     let tactics = bots.tactics().expect("the map");
     for (place, feet) in first.into_iter().enumerate() {
-        let side = bots.bots[place].as_ref().expect("a bot").side;
+        let side = bots.bots[place].as_ref().expect("a bot").map_side;
         assert!(side.is_some(), "place {place}: a side once the map came");
-        assert_eq!(side, tactics.side_at(feet), "place {place}: the side of its first spawn");
+        assert_eq!(side, tactics.spawns.side_at(feet), "place {place}: the side of its first spawn");
     }
     // The two teams spawn apart: the sides differ.
-    assert_ne!(bots.bots[0].as_ref().unwrap().side, bots.bots[1].as_ref().unwrap().side);
+    assert_ne!(bots.bots[0].as_ref().unwrap().map_side, bots.bots[1].as_ref().unwrap().map_side);
 }
 
 /// The map ready before the spawns (the bench, a warm map): the side is read at the spawn as before, and the map's
@@ -59,7 +59,7 @@ pub(crate) fn a_map_ready_before_the_spawns_reads_no_side_late() {
         0x51DE,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, true],
         &[None, None],
         Arc::new(Tuning::default()),

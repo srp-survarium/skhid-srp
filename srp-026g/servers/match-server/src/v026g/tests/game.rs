@@ -23,7 +23,7 @@ use crate::v026g::{DRAW, LateInputs, MatchEnd, Settings};
 
 /// Every client's clock is the match clock's (the pings measured it and
 /// 0xE7 brought it there).
-fn settle(bench: &mut Bench) {
+pub(super) fn settle(bench: &mut Bench) {
     bench.run(4_000);
     let clock = i64::from(bench.clock());
     for (place, client) in bench.clients.iter().enumerate() {
@@ -3951,7 +3951,7 @@ fn repeated_kill_payment_limit_preserves_the_match_result_statistics() {
     let at = bench.clock() / 50 * 50 + 100;
     for client in &mut bench.clients {
         client.sim.points_from = Some((at, [10, 0]));
-        client.sim.kills_from = Some((at, 23));
+        client.sim.feed_from(at, 23);
     }
     assert!(bench.until(12_000, |bench| {
         bench.clients.iter().all(|client| client.closed)

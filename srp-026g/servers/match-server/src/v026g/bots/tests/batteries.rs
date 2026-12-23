@@ -92,7 +92,7 @@ pub(crate) fn a_bot_standing_on_a_battery_steps_off_and_takes_it() {
         0x7A6E,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -202,7 +202,7 @@ pub(crate) fn a_bot_takes_a_battery_from_round_a_wall_its_use_cannot_pass() {
         0x7A6F,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -305,7 +305,7 @@ pub(crate) fn fight_by_a_battery(busy: Busy) -> (Option<u32>, bool, u32) {
         0x7A70,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false, false],
         &[None, None, None],
         Arc::new(tuning),
@@ -440,7 +440,7 @@ pub(crate) fn a_raid_that_gets_there_steals() {
         0x2A1D,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -564,7 +564,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
         0x15AA,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -637,7 +637,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && !bots.teams[0].knowledge.loose.looks.is_empty() {
+        if out.look.is_none() && !bots.sides.of(Side::FIRST).knowledge.loose.looks.is_empty() {
             out.look = Some(clock);
         }
         let (made, _) = bots.poll(Clock {
@@ -771,7 +771,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
         0xF2,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -815,7 +815,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
             game.points[0] = 0;
         }
         if clock == drop_ms {
-            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].team);
+            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].side.byte());
             game.bodies[1].carrying = None;
             out.dropped = Some(clock);
         }
@@ -834,12 +834,12 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && bots.teams[0].knowledge.loose.looks.iter().any(|l| l.theft) {
+        if out.look.is_none() && bots.sides.of(Side::FIRST).knowledge.loose.looks.iter().any(|l| l.theft) {
             out.look = Some(clock);
         }
         if out.seen.is_none()
             && out.dropped.is_some()
-            && bots.teams[0].knowledge.battery(0).is_some()
+            && bots.sides.of(Side::FIRST).knowledge.battery(0).is_some()
         {
             out.seen = Some(clock);
         }
@@ -1004,7 +1004,7 @@ pub(crate) fn f7_run(start: Vec3, seed: u32) -> F7Run {
         seed,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -1127,13 +1127,13 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
         0x7A6E,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(Tuning::default()),
         Trace::none(0),
     );
-    let line = bots.tactics_ready(Tactics::new(world, 1.0));
+    let line = bots.tactics_ready(Arc::new(tactics::TacticsBase::build(world, 1.0)));
     assert!(line.ends_with("the map's load runs in the polls before the bots enter"), "{line}");
     assert!(!bots.has_map() && bots.loading(), "the map waits for its load");
     let mut polls = 0;
@@ -1166,7 +1166,7 @@ fn the_use_stands_made_at_map_load_are_the_first_asks() {
             0x7A6E,
             survarium::v026g::maps::RuleMode::Batteries,
             0,
-            &teams,
+            &Side::of_bytes(&teams),
             &[true, false],
             &[None, None],
             Arc::new(tuning),

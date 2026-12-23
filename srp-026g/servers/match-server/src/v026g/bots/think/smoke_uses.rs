@@ -40,7 +40,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         .outranged_by()
         .is_some_and(|out| view.clock.saturating_sub(out.seen_at) <= smoke::FAIR_SENSED_MS)
     {
-        smoke::tally::add(bot.team, smoke::tally::Event::OutrangedAny);
+        smoke::tally::add(bot.side, smoke::tally::Event::OutrangedAny);
     }
     // The smoke as this bot throws it: at its kit's throw power (modifier 27, skill 203).
     let grenade = smoke::SmokeGrenade::of_game_data().thrown_with(bot.reflex.throw_power());
@@ -78,7 +78,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         && !bot.dangers.lanes.is_empty()
         && view.smoke.all().iter().any(|c| {
             let at = smoke::MatchMs(now);
-            c.team == bot.team && at < c.ends() && at < c.pours.plus(smoke::Forming::of(t).ms(&c.shape))
+            c.side == bot.side && at < c.ends() && at < c.pours.plus(smoke::Forming::of(t).ms(&c.shape))
         })
     {
         let grid = &tactics.world.grid;
@@ -88,7 +88,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         {
             let chest = crossing + chest_over;
             let now_there = |sensed: u32| view.clock.saturating_sub(sensed) <= t.lane_sensed_ms;
-            let planning = view.smoke.planning(view.clock, bot.team, smoke::Forming::of(t));
+            let planning = view.smoke.planning(view.clock, bot.side, smoke::Forming::of(t));
             let veil = view.smoke.veil(view.clock, t);
             let held = bot
                 .dangers.lanes
@@ -134,15 +134,16 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             crouched: me.throw_crouched() || bot.hits.hurt.leg_damage.at(now) == super::super::legs::LegGate::Stand,
             launch_ms: super::super::arc::launch_after_ms(hold_ms),
         },
+        side: me.side,
     };
     let thin = t.thin_m.get();
     // Smoke there already: every cloud live or forming and the team's own in the air, at full size.
-    let planning = view.smoke.planning(view.clock, bot.team, smoke::Forming::of(t));
+    let planning = view.smoke.planning(view.clock, bot.side, smoke::Forming::of(t));
     let smoke_there = |eye: Vec3, point: Vec3| {
         let there = planning.covers(view.clock, t, eye, point);
         #[cfg(test)]
         if there {
-            smoke::tally::add(bot.team, smoke::tally::Event::CloudThere);
+            smoke::tally::add(bot.side, smoke::tally::Event::CloudThere);
         }
         there
     };
@@ -191,15 +192,15 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         // [A291 `smoke.shooter_spot`] No landing covers his line: a smoke on his own spot, if a throw rests there.
         let planned = planned.or_else(|| {
             let spot = smoke::smoke_on_shooter(&reach, eyes[0], crossing, for_use, t.shooter_spot)?;
-            bench!(smoke::tally::add(bot.team, smoke::tally::Event::ShooterSpotPlan));
+            bench!(smoke::tally::add(bot.side, smoke::tally::Event::ShooterSpotPlan));
             Some((spot, Vec::new()))
         });
         // [A291] A held lane whose line no landing covers: no smoke, counted by the shooter's height to the crossing.
         #[cfg(test)]
         if planned.is_none() {
             let height = smoke::Height::of(eyes[0], crossing + chest_over);
-            smoke::tally::height_no_plan(bot.team, height);
-            smoke::tally::no_plan_reason(bot.team, height, smoke::NoPlan::of(&reach, eyes[0], crossing));
+            smoke::tally::height_no_plan(bot.side, height);
+            smoke::tally::no_plan_reason(bot.side, height, smoke::NoPlan::of(&reach, eyes[0], crossing));
         }
         planned
     };
@@ -210,7 +211,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         signals::life_uses(
             bot.life.life_key,
             crate::v026g::bots::tuning::Tactic::Smoke,
-            skill_tactics.share(crate::v026g::bots::tuning::Tactic::Smoke, bot.skill),
+            skill_tactics.share(crate::v026g::bots::tuning::Tactic::Smoke, bot.tactics_skill),
         )
     });
     // Against a sniper that outranges its weapon (play 11's matchup), sensed where he is within `lane_sensed_ms`:
@@ -231,7 +232,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         let eyes = sniper_eyes(me.feet, out, t.sniper_eye_spread_m.get());
         let in_his_sight = eyes.iter().any(|&e| tactics.sees(e, me.feet + chest_over));
         if sprinting {
-            bench!(smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip));
+            bench!(smoke::tally::add(bot.side, smoke::tally::Event::SprintSkip));
             return None;
         }
         if in_his_sight {
@@ -285,7 +286,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     #[cfg(test)]
     if outranged.is_some() {
         smoke::tally::add(
-            bot.team,
+            bot.side,
             if sniper.is_some() { smoke::tally::Event::Outranged } else { smoke::tally::Event::OutrangedNoPlan },
         );
     }
@@ -300,7 +301,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             return None;
         }
         if sprinting {
-            bench!(smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip));
+            bench!(smoke::tally::add(bot.side, smoke::tally::Event::SprintSkip));
             return None;
         }
         let (crossing_s, crossing) = crossing_of(&|p| bot.dangers.smoke_threat.exposed_at(grid, p))?;
@@ -412,7 +413,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
                 .filter_map(|t| {
                     let (at, sensed) = t.own?;
                     if now.saturating_sub(sensed) > TRACK_MAX_AGE_MS
-                        || !view.place(t.who).is_some_and(|p| p.alive && p.team != bot.team)
+                        || !view.place(t.who).is_some_and(|p| p.alive && p.side != bot.side)
                         || smoke::died_since(&view.deaths, t.who, sensed, TRACK_MAX_AGE_MS)
                     {
                         return None;
@@ -469,7 +470,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             }
             super::super::push::Push::Home { carrier, escorts, .. } if escorts.contains(&bot.place) => {
                 let him = view.place(*carrier).filter(|p| p.alive)?;
-                let home = view.container_of(bot.team).map(|c| c.at)?;
+                let home = view.container_of(bot.side.team()?)?.at;
                 let left = him.feet.distance_xz(home);
                 let exit = if left > 1.0 {
                     let f = (left.min(8.0) / left).min(1.0);
@@ -592,8 +593,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if !assigned_steal {
             return None;
         }
-        let enemy_team = 1 - (bot.team & 1);
-        let enemy_box = view.container_of(enemy_team)?;
+        let enemy_box = view.container_of(bot.side.team()?.other())?;
         if enemy_box.batteries == 0 {
             return None;
         }
@@ -601,17 +601,14 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if !(6.0..=26.0).contains(&box_dist) {
             return None;
         }
-        let enemy_spawns = tactics
-            .world
-            .map
-            .spawns
-            .iter()
-            .filter(|s| match bot.side {
-                Some(own) => s.team != own,
-                None => s.team == i32::from(enemy_team),
-            })
-            .map(|s| s.position);
-        let target = smoke::enemy_container_smoke_target(enemy_box.at, enemy_spawns);
+        let target = match bot.map_side {
+            Some(own) => smoke::enemy_container_smoke_target(enemy_box.at, tactics.spawns.of_others(Some(own)).map(|s| s.position)),
+            // Not placed yet: the map side of the container's team has its number.
+            None => {
+                let theirs = enemy_box.team.index() as i32;
+                smoke::enemy_container_smoke_target(enemy_box.at, tactics.spawns.of_side(Some(theirs)).map(|s| s.position))
+            }
+        };
         if !(4.0..=28.0).contains(&me.feet.distance_xz(target)) {
             return None;
         }
@@ -650,8 +647,8 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // a refused plan leaves the next rule to try, and none at all leaves the bot to its play (another crossing later, a
     // frag, the wait, the team's job).
     let exposed_m = tuning.number(plays::collect::n::EXPOSED_M);
-    let own: Vec<(smoke::OwnSpot, Vec3)> = view
-        .container_of(bot.team)
+    let own_box = bot.side.team().and_then(|team| view.container_of(team));
+    let own: Vec<(smoke::OwnSpot, Vec3)> = own_box
         .map(|c| (smoke::OwnSpot::Container, c.at))
         .into_iter()
         // Where the team knows a stolen battery lies (its HUD or a bot's sight, as Collect's `battery_lying`): a battery the
@@ -715,7 +712,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
                 // Check mate smoke claims inside the priority loop so an already-claimed high-priority
                 // plan does not shadow lower-priority unclaimed smoke plans.
                 if knowledge.smoke_claimed(bot.place, plan.at, *against, now, t.claim_m.get(), t.claim_ms) {
-                    bench!(smoke::tally::add(bot.team, smoke::tally::Event::ClaimRefused));
+                    bench!(smoke::tally::add(bot.side, smoke::tally::Event::ClaimRefused));
                     continue;
                 }
                 chosen = Some(found);
@@ -752,7 +749,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // [fix-team 5 T6 `skill.tactics.smoke`] A smoke for itself (across a lane, against a sniper) only on
     // the lives its skill gives one; team-coordinated objective and breach executes stay active.
     if !matches!(plan.for_use, smoke::SmokeUse::ObjectiveActor | smoke::SmokeUse::Breach) && !can_self_smoke {
-        log::debug!("player {} at {now} ms: no smoke of its own this life (skill {:.2})", bot.place, bot.skill);
+        log::debug!("player {} at {now} ms: no smoke of its own this life (skill {:.2})", bot.place, bot.tactics_skill.get());
         return;
     }
     #[cfg(not(test))]
@@ -764,16 +761,16 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         #[cfg(test)]
         {
             smoke::tally::set_role(bot.role.map_or(0, |role| role as usize));
-            smoke::tally::begun(bot.team, plan.for_use);
+            smoke::tally::begun(bot.side, plan.for_use);
             let landing = smoke::Landing::of(&reach, &plan, &stretch, thin);
             let height = smoke::Height::of(plan.line.eye, plan.line.target);
-            smoke::tally::landed(bot.place, bot.team, plan.for_use, threat, now, landing, height);
+            smoke::tally::landed(bot.place, bot.side, plan.for_use, threat, now, landing, height);
             if let Some(shooter) = threat {
-                smoke::tally::shooter_watch(bot.team, shooter, landing.on_shooter, now);
+                smoke::tally::shooter_watch(bot.side, shooter, landing.on_shooter, now);
             }
             if plan.for_use == SmokeUse::AntiSniper {
                 smoke::tally::sniper_smoked(bot.place);
-                smoke::tally::sniper_begun(bot.place, bot.team, now);
+                smoke::tally::sniper_begun(bot.place, bot.side, now);
             }
         }
         let at = plan.at;

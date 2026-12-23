@@ -30,6 +30,7 @@ use mapdata::grid::{Search, SlicedSearch};
 use mapdata::Vec3;
 
 use super::carrier_home::Key;
+use super::side::{Side, Team};
 use super::tactics::Tactics;
 use super::view::BatteryState;
 
@@ -61,8 +62,9 @@ struct Counts {
 
 /// The queue: each team's home and its bots' sides, the batteries' places seen, the keys left, the search under way.
 pub(super) struct CarrierAhead {
-    homes: Vec<(u8, Vec3)>,
-    sides: Vec<(u8, Option<i32>)>,
+    homes: Vec<(Team, Vec3)>,
+    /// The bots' sides, each with its side of the map.
+    sides: Vec<(Side, Option<i32>)>,
     lying: Vec<Option<Vec3>>,
     left: VecDeque<Key>,
     running: Option<(Key, SlicedSearch)>,
@@ -71,9 +73,9 @@ pub(super) struct CarrierAhead {
 
 impl CarrierAhead {
     /// The queue for the containers `containers` (by id, (team, place): each team's home is the first with it, as
-    /// `MatchView::container_of` finds it) and the (team, side) pairs of the bots (`Bot::side`), nothing listed yet.
-    pub(super) fn begin(containers: &[(u8, Vec3)], sides: &[(u8, Option<i32>)]) -> Self {
-        let mut homes: Vec<(u8, Vec3)> = Vec::new();
+    /// `MatchView::container_of` finds it) and the (side, map side) pairs of the bots (`Bot::map_side`), nothing listed yet.
+    pub(super) fn begin(containers: &[(Team, Vec3)], sides: &[(Side, Option<i32>)]) -> Self {
+        let mut homes: Vec<(Team, Vec3)> = Vec::new();
         for &(team, at) in containers {
             if !homes.iter().any(|(t, _)| *t == team) {
                 homes.push((team, at));
@@ -105,8 +107,8 @@ impl CarrierAhead {
                 continue;
             };
             for &(team, home) in &self.homes {
-                for &(_, side) in self.sides.iter().filter(|(t, _)| *t == team) {
-                    let Some(key) = tactics.carrier_key(stand, home, side) else {
+                for &(_, map_side) in self.sides.iter().filter(|(side, _)| *side == Side::Team(team)) {
+                    let Some(key) = tactics.carrier_key(stand, home, map_side) else {
                         continue;
                     };
                     let under_way = self.running.as_ref().is_some_and(|(k, _)| *k == key);
@@ -235,16 +237,17 @@ mod tests {
     use std::sync::Arc;
 
     use mapdata::{BatterySpawner, MapData, Vec3};
+    use survarium::v026g::maps::Sides;
 
     use super::*;
     use crate::v026g::bots::tactics::tests::{box_zone, field_with};
 
     const BATTERIES: [Vec3; 3] = [Vec3::new(10.0, 0.0, 10.0), Vec3::new(60.0, 0.0, 30.0), Vec3::new(30.0, 0.0, 20.0)];
-    const SIDES: [(u8, Option<i32>); 3] = [(0, Some(0)), (1, Some(1)), (1, None)];
+    const SIDES: [(Side, Option<i32>); 3] = [(Side::FIRST, Some(0)), (Side::SECOND, Some(1)), (Side::SECOND, None)];
 
     /// Each team's home is its first container; team 1's second is never one.
-    fn containers() -> Vec<(u8, Vec3)> {
-        vec![(0, Vec3::new(6.0, 0.0, 20.0)), (1, Vec3::new(74.0, 0.0, 20.0)), (1, Vec3::new(70.0, 0.0, 5.0))]
+    fn containers() -> Vec<(Team, Vec3)> {
+        vec![(Team::First, Vec3::new(6.0, 0.0, 20.0)), (Team::Second, Vec3::new(74.0, 0.0, 20.0)), (Team::Second, Vec3::new(70.0, 0.0, 5.0))]
     }
 
     fn world(zoned: bool) -> Arc<mapdata::World> {
@@ -285,12 +288,12 @@ mod tests {
             let mut no_way = 0;
             for battery in BATTERIES {
                 let stand = think_tactics.stand_to_take(battery).expect("a stand");
-                for (team, side) in SIDES {
-                    let home = containers().iter().find(|(t, _)| *t == team).unwrap().1;
-                    let made = ahead_tactics.carrier_static_way(stand, home, side, false);
-                    let searched = think_tactics.carrier_static_way(stand, home, side, true);
-                    assert!(made.is_some(), "kept ahead: {battery:?} {side:?}");
-                    assert_eq!(made, searched, "zoned {zoned}: {battery:?} {side:?}");
+                for (side, map_side) in SIDES {
+                    let home = containers().iter().find(|&&(team, _)| Side::Team(team) == side).unwrap().1;
+                    let made = ahead_tactics.carrier_static_way(stand, home, map_side, false);
+                    let searched = think_tactics.carrier_static_way(stand, home, map_side, true);
+                    assert!(made.is_some(), "kept ahead: {battery:?} {map_side:?}");
+                    assert_eq!(made, searched, "zoned {zoned}: {battery:?} {map_side:?}");
                     no_way += usize::from(searched == Some(None));
                 }
             }
@@ -337,7 +340,7 @@ mod tests {
         let tactics = Tactics::new(world(false), 1.0);
         let home = containers()[0].1;
         let keys = BATTERIES.map(|at| tactics.carrier_key(tactics.stand_to_take(at).unwrap(), home, Some(0)).unwrap());
-        let mut ahead = CarrierAhead::begin(&containers(), &[(0, Some(0))]);
+        let mut ahead = CarrierAhead::begin(&containers(), &[(Side::FIRST, Some(0))]);
         ahead.watch(&tactics, &BATTERIES.map(BatteryState::Free));
         ahead.run(&tactics, 37);
         let left = |ahead: &CarrierAhead| ahead.left.iter().copied().collect::<Vec<_>>();
@@ -361,7 +364,7 @@ mod tests {
     #[test]
     fn a_carriers_way_serves_the_next_match_on_the_map() {
         let base = Arc::new(crate::v026g::bots::tactics::TacticsBase::build(world(false), 1.0));
-        let (first, second) = (Tactics::of(base.clone()), Tactics::of(base));
+        let (first, second) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base, Sides::Teams));
         // Battery 2 (in the field's middle) has a way to team 0's home.
         let stand = first.stand_to_take(BATTERIES[2]).unwrap();
         let home = containers()[0].1;
@@ -371,7 +374,7 @@ mod tests {
         let asks = second.carrier_way_counts();
         assert_eq!((asks.kept, asks.ahead, asks.missed, asks.searched), (1, 0, 0, 0));
         assert_eq!(first.carrier_way_counts().searched, 1);
-        let mut ahead = CarrierAhead::begin(&containers(), &[(1, Some(1))]);
+        let mut ahead = CarrierAhead::begin(&containers(), &[(Side::SECOND, Some(1))]);
         ahead.watch(&first, &[BatteryState::Free(BATTERIES[1])]);
         run_out(&mut ahead, &first, 5_000);
         let stand1 = first.stand_to_take(BATTERIES[1]).unwrap();

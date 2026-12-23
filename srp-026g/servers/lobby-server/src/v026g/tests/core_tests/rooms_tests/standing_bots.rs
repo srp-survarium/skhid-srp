@@ -1,38 +1,40 @@
 use super::*;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 
-fn with_maps() -> World {
+pub(super) fn with_maps() -> World {
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = world
         .core
         .room_entries()
         .iter()
-        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id) && of_two_teams(entry.map_id))
         .map(|entry| entry.map_id)
         .take(4)
         .collect();
-    assert_eq!(world.core.settings.pvb.bot_maps_ready().len(), 4);
+    assert_eq!(world.core.settings.pvb.bot_maps_ready(&[BotsFrom::Standing]).len(), 4);
     world
 }
 
 /// Run alone because game data is initialized once per process.
 #[test]
-#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and the v0.11 and v0.21 bot maps in all three weathers"]
+#[ignore = "requires SRP_GAME_DATA with Free for All's sizes, all eight FFA variants and the v0.11 and v0.21 bot maps in all three weathers"]
 fn release_data_has_four_complete_ballots() {
     use crate::v026g::pvb;
 
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     let projects = session::v026g::pvb::bot_projects();
-    assert_eq!(projects.len(), 50);
+    // Free for All's fourteen among them, which its versions share.
+    assert_eq!(projects.len(), 66);
     let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for project in projects {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(pvb::offered_maps(), &dir);
-    assert_eq!(all.len(), 213);
+    // 213 of two teams; 30 free-for-alls, and as many maps of Catch the Battery and of Arms Race but Close Combat's.
+    assert_eq!(all.len(), 213 + 30 + 2 * 29);
     assert_eq!(all, pvb::MAPS.as_slice());
     // Vostok has independent weather files. Chemical Plant shares day across
     // the three weathers. Both variants use the Batteries file in each.
@@ -45,8 +47,9 @@ fn release_data_has_four_complete_ballots() {
         (9, maps::weather::RAIN, maps::GameMode::Batteries, 1),
         (9, maps::weather::DAY, maps::GameMode::Research, 1),
         (32, maps::weather::DAY, maps::GameMode::TimedBatteries, 3),
-        // The originals and their v0.21 ports both lose the same source.
-        (2, maps::weather::DAY, maps::GameMode::Batteries, 18),
+        // The v0.21 ports share the originals' Team Deathmatch files, and have their own for Batteries.
+        (2, maps::weather::DAY, maps::GameMode::Batteries, 9),
+        (25, maps::weather::DAY, maps::GameMode::Batteries, 9),
         (4, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 6),
     ] {
         let source = maps::find(level, weather, mode).unwrap().project;
@@ -62,7 +65,7 @@ fn release_data_has_four_complete_ballots() {
     std::fs::remove_dir_all(&dir).unwrap();
     world.core.settings.pvb.bot_maps = all;
     let entries = world.core.room_entries();
-    for (level, original) in [(12, 12), (33, 33), (25, 2), (31, 4), (9, 9), (32, 32)] {
+    for level in [12, 33, 25, 31, 9, 32] {
         let choices: Vec<_> = pvb::offered_maps().filter(|map| map.level == level).collect();
         assert_eq!(choices.len(), if level == 32 { 9 } else { 12 });
         for map in choices {
@@ -70,12 +73,19 @@ fn release_data_has_four_complete_ballots() {
                 (33, _) | (9, maps::weather::RAIN) => map.weather,
                 _ => maps::weather::DAY,
             };
-            let source = maps::find(original, weather, map.mode).unwrap();
+            let of_level = match (level, map.mode) {
+                (25, maps::GameMode::TeamDeathmatch) => 2,
+                (31, maps::GameMode::TeamDeathmatch) => 4,
+                _ => level,
+            };
+            let source = maps::find(of_level, weather, map.mode).unwrap();
             assert_eq!(pvb::bot_project(map), source.project);
             assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
         }
     }
-    assert_eq!(entries.iter().filter(|entry| entry.bots).count(), pvb::MAPS.len());
+    // A room's pool has no map of Catch the Battery's or Arms Race's own: a free-for-all's card draws them.
+    let drawn = |map: &&maps::MapMode| matches!(map.mode, maps::GameMode::CatchTheBattery | maps::GameMode::ArmsRace);
+    assert_eq!(entries.iter().filter(|entry| entry.bots).count(), pvb::offered_maps().filter(|map| !drawn(map)).count());
     world.advance(Duration::from_secs(2));
     let rooms = &world.core.rooms;
     assert_eq!(rooms.len(), 4);
@@ -92,9 +102,10 @@ fn assert_level_ballots(rooms: &session::v026g::rooms::Rooms) {
         for (index, &card) in room.cards.iter().enumerate() {
             assert_eq!(card.bots(), index < 4);
         }
-        // The bot row's four cards show four of the bots' six modes, each once (the draw takes a mode no card shows).
+        // The bot row's four cards show four of the bots' modes, each once (the draw takes a mode no card shows).
         let mut modes: Vec<_> = room.cards.iter().filter(|card| card.bots()).map(|card| card.played.mode()).collect();
-        assert!(modes.iter().all(|&mode| crate::v026g::pvb::bots_play(mode)), "level {cap}: {modes:?}");
+        let mut bots = room.cards.iter().filter(|card| card.bots());
+        assert!(bots.all(|card| session::v026g::pvb::plays(&card.played, BotsFrom::Standing)), "level {cap}: {modes:?}");
         modes.sort_by_key(|mode| mode.lobby_number());
         modes.dedup();
         assert_eq!(modes.len(), 4, "level {cap} bot row: four modes");
@@ -139,14 +150,9 @@ fn three_permanent_levels_and_ffa_but_play_only_fills_level_rooms() {
 #[test]
 fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
     let mut world = with_maps();
-    // Even a configuration that lists every room map cannot add non-bot maps.
-    world.core.settings.pvb.bot_maps = world
-        .core
-        .room_entries()
-        .iter()
-        .map(|entry| entry.map_id)
-        .collect();
-    let ready = world.core.settings.pvb.bot_maps_ready();
+    // Even a configuration that lists every map there is cannot add non-bot maps.
+    world.core.settings.pvb.bot_maps = maps::all().iter().map(|map| map.id).collect();
+    let ready = world.core.settings.pvb.bot_maps_ready(&[BotsFrom::Standing]);
     assert!(ready.len() > PUBLIC_CARDS);
     assert!(ready.len() < world.core.settings.pvb.bot_maps.len());
     // A built map that the lobby does not list would have a blank card.
@@ -170,7 +176,7 @@ fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
     }
     let room = world.core.rooms.get(key).unwrap();
     assert!(!room.pool.contains(&hidden) && !room.bot_pool.contains(&hidden));
-    assert!(room.cards[..4].iter().all(|card| card.played.armed().is_none()));
+    assert!(room.cards[..4].iter().all(|card| session::v026g::pvb::plays(&card.played, BotsFrom::Standing)));
     let voted = rows(&mut world, alice, ROOM_VOTE_BASE + 7, 1);
     let winner = offered[7];
     assert!(
@@ -257,6 +263,7 @@ fn bot_vote_starts_solo(mode: maps::GameMode) {
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::offered_maps()
         .filter(|map| map.weather == maps::weather::EVENING)
         .filter(|map| !matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research))
+        .filter(|map| of_two_teams(map.id))
         .map(|map| map.id)
         .collect();
     let alice = world.connect("Alice");

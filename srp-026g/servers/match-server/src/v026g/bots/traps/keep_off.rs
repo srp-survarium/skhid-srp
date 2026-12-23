@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use mapdata::{NodeId, Vec3, WalkGrid};
 
-use super::super::{Bot, TeamState};
+use super::super::{Bot, SideState};
 use super::super::route_end::RouteEnd;
 use super::super::route_filter::RouteFilter;
 use super::super::think::Due;
@@ -27,7 +27,7 @@ pub(crate) const TRIGGER_M: f32 = 0.6;
 /// cell shut a floor 1.025 m off, which closed every corridor under 2 m.
 pub(crate) const FIELD_M: f32 = TRIGGER_M + 0.15;
 
-impl TeamState {
+impl SideState {
     /// The team's field again if its list changed; whether it did.
     /// [keep_off] With `keep_off` the field shuts its floors within `hard_m` ([`OWN_TRAP_CLEAR_M`]), else within [`FIELD_M`].
     /// [#2081] No narrower fallback field: a search's route is checked by the same clearance ([`own_trap_route`]).
@@ -42,7 +42,7 @@ impl TeamState {
     }
 }
 
-/// The field of the standing traps of `list` ([`TeamState::refresh_traps`]).
+/// The field of the standing traps of `list` ([`SideState::refresh_traps`]).
 pub(super) fn field_of(list: &super::super::trap_know::TrapList, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) -> Arc<TrapField> {
     match keep_off {
         Some(k) => {
@@ -61,9 +61,9 @@ pub(super) struct MineFields {
     field: Arc<TrapField>,
 }
 
-/// [G61] The trap fields `bot` keeps off: its team's ([`TeamState::refresh_traps`]), and with them the traps only it knows
+/// [G61] The trap fields `bot` keeps off: its team's ([`SideState::refresh_traps`]), and with them the traps only it knows
 /// ([`BotState::mine`]) while one of those stands, built once for each version of the two lists.
-pub(crate) fn take_fields(bot: &mut Bot, state: &TeamState, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) {
+pub(crate) fn take_fields(bot: &mut Bot, state: &SideState, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) {
     let traps = &mut bot.features.traps;
     if traps.mine.standing_count() == 0 {
         traps.mine_fields = None;
@@ -312,7 +312,7 @@ pub(super) fn fresh_shut(bot: &mut Bot, due: &Due, ring_m: f32) {
 
 /// [#2081] Whether a standing trap of the team is missing from `bot`'s field and the bot is its placer or sees its placer's body now
 /// (`aimpoint::body_shows`, the sense's body parts from its eye).
-pub(super) fn knows_a_new_trap(bot: &Bot, due: &Due, state: &TeamState) -> bool {
+pub(super) fn knows_a_new_trap(bot: &Bot, due: &Due, state: &SideState) -> bool {
     let mine = bot.features.traps.field.discs();
     state.knowledge.trapping.traps.standing().filter(|k| !mine.iter().any(|d| d.distance_xz(k.at) < 0.05)).any(|k| {
         k.by == bot.place

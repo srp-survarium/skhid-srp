@@ -13,7 +13,7 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
         0x51A7,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(Tuning::default()),
@@ -45,7 +45,7 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
             && bot.playing.assignment.is_some()
         {
             bot.end_play(clock, "the test asks for another play", &mut Vec::new());
-            bots.teams[0].next_commander = clock;
+            bots.sides.of_mut(Side::FIRST).clock.next = clock;
         }
         let before = bots.bots[0].as_ref().map(|bot| (bot.playing.plays_given, bot.clocks.next_think));
         let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });

@@ -18,6 +18,8 @@ package survarium.constants
       
       public static const ENDING:int = 6;
       public static const PLAYER_LIMIT:int = 7;
+      public static const NO_WORLD:int = 8;
+      public static const RACE_LATE:int = 9;
       
       public function JoinHold()
       {

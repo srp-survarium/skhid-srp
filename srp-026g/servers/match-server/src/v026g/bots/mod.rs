@@ -73,7 +73,6 @@ mod death_log;
 mod encode;
 mod escape;
 mod field_source;
-pub mod foliage;
 mod friends;
 pub mod grass;
 mod grenade_threat;
@@ -99,6 +98,7 @@ pub(super) mod live_grenades;
 mod live_zones;
 pub mod maps;
 pub mod maps_cache;
+mod match_spawns;
 pub(super) mod motor;
 mod nav_drift;
 mod nav_log;
@@ -121,10 +121,14 @@ mod rng;
 mod route_end;
 pub mod route_filter;
 pub mod routes;
+mod score_skill;
 mod sense;
 pub(super) mod shot_reach;
+pub(super) mod side;
+mod side_states;
 mod signals;
 mod smoke;
+mod spawn_check;
 pub(super) mod sprint_gates;
 pub(super) mod stamina;
 pub(super) mod stock;
@@ -171,6 +175,7 @@ mod geom;
 #[cfg(test)]
 mod hold_trace;
 mod layers;
+pub mod leaves;
 mod pace;
 #[cfg(test)]
 mod pair_counts;
@@ -188,15 +193,12 @@ use mapdata::NodeId;
 use mapdata::Vec3;
 use mapdata::World;
 use survarium::v026g::loadouts::BotRole;
-#[cfg(test)]
-use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
 use body::Fix;
-use cheats::CheatClock;
-use commander::TeamState;
 use control::Driver;
 pub(super) use counters::MatchCounts;
 #[cfg(test)]
@@ -216,7 +218,6 @@ use encode::Decision;
 use encode::Encoder;
 use features::BotFeatures;
 use features::MatchFeatures;
-use features::TeamFeatures;
 use know::DangerSpot;
 use know::LookSpot;
 use know::Loss;
@@ -232,6 +233,7 @@ use motor::Pose;
 use motor::RoutePress;
 use motor::Walked;
 use objective::Mode;
+use objective::ModeRules;
 use path::Route;
 use plays::BotFacts;
 use plays::Ctx;
@@ -256,10 +258,15 @@ use search::Searching;
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 use sense::RayBudget;
+use side::Crew;
+use side::Side;
+#[cfg(test)]
+use side::column;
+use side_states::SideSlot;
+use side_states::SideState;
+use side_states::SideStates;
 use signals::Duel;
 use signals::MatchSignals;
-use signals::Mods;
-use signals::Skill;
 use stuck::Recovery;
 use stuck::Stuck;
 use tactics::Tactics;
@@ -398,7 +405,7 @@ struct Unstick {
 /// One bot.
 struct Bot {
     place: Place,
-    team: u8,
+    side: Side,
     rng: Rng,
     encoder: Encoder,
     motor: Motor,
@@ -406,10 +413,13 @@ struct Bot {
     memory: Memory,
     stuck: Stuck,
     personality: usize,
-    /// The skill it took at its last spawn.
+    /// The skill it took at its last spawn, as its aim and its reactions read it (`signals::LifeSkill::aim`): the hit rate, the
+    /// noticing, the turn. No tactic reads it: that is [`Self::tactics_skill`].
     skill: f32,
+    /// The same life's skill as its tactics read it (`signals::LifeSkill::tactics`).
+    tactics_skill: signals::TacticsSkill,
     /// Its map side (the spawns' team it first came out of).
-    side: Option<i32>,
+    map_side: Option<i32>,
     /// Who has the body: its play, the bench's stand-in camper or a client test's script (`control.rs`).
     control: Driver,
     /// Its role, read from its gear (`Bots::new`'s `roles`).
@@ -475,7 +485,8 @@ struct Loading {
 /// A match's bots.
 pub(super) struct Bots {
     level: u8,
-    mode: Mode,
+    /// The match's mode with its map's numbers.
+    rules: ModeRules,
     /// Whose the battery containers are, by id, as the server's game
     /// data has the map (`MapMode::container_teams`); without it, as the
     /// built map has them ([`Self::with_container_teams`]).
@@ -486,9 +497,6 @@ pub(super) struct Bots {
     /// The static info's seed (`registry::static_id`): every anomaly's
     /// random stream starts from it (`anomalies.rs`).
     static_seed: u32,
-    /// The tuning each team plays by: `tunings.of(team)` for a decision, `tunings.match_wide()` for what exists once
-    /// for both teams ([`tuning::TeamTunings`]).
-    tunings: tuning::TeamTunings,
     /// The real-map bench's human stand-in (`SRP_BENCH_HUMAN`, CG-12):
     /// the plays take this bot for a human, and its commander gives it
     /// [`Self::bench_human_takes`] whenever that is a candidate.
@@ -505,8 +513,6 @@ pub(super) struct Bots {
     /// **model**): every body of the other team counts as a human in [`know::HumanLanes`]; nothing else reads it.
     #[cfg(test)]
     bench_enemy_lanes: tests::EnemyLanes,
-    /// Teams whose opening commander pass of the start countdown was made (`roam.fresh_claims`).
-    opened: [bool; 2],
     /// The commander's pass in progress is the start countdown's (for its notes).
     opening_pass: bool,
     /// The real-map bench's stand-in camper (`SRP_BENCH_CAMPER`, `campers.md` K1 §4, `tests/camper_move.rs`): one bot holds a
@@ -545,7 +551,8 @@ pub(super) struct Bots {
     /// [crossing prewarm] Each place's kits' armours against zones ([`Self::set_kit_armours`]): what its crossings can be
     /// asked with all match, made at map load ([`Self::crossing_asks`]).
     kit_armours: Vec<Vec<std::sync::Arc<zone_cost::ZoneArmour>>>,
-    teams: [TeamState; 2],
+    /// What each side's bots share, and each crew's, with the tuning each plays by ([`SideStates`]).
+    sides: SideStates,
     bots: Vec<Option<Bot>>,
     trace: Trace,
     /// The map's layers told before the map is built ([`layers`]).
@@ -623,7 +630,7 @@ impl Bots {
             && let Some(bot) = slot.take()
         {
             self.trace.line(serde_json::json!({
-                "t": time, "bot": place, "team": bot.team, "left": true,
+                "t": time, "bot": place, "team": bot.side.byte(), "left": true,
             }));
         }
         for bot in self.bots.iter_mut().flatten() {
@@ -632,8 +639,8 @@ impl Bots {
                 bot.playing.partner = None;
             }
         }
-        for team in &mut self.teams {
-            team.knowledge.forget(place);
+        for state in self.sides.iter_mut() {
+            state.knowledge.forget(place);
         }
     }
 
@@ -669,7 +676,7 @@ impl Bots {
             input.actions,
             turn,
             0.0,
-            &self.tunings.match_wide().kin,
+            &self.sides.match_wide().kin,
             world.as_deref(),
         );
     }
@@ -775,15 +782,15 @@ impl Bots {
         self.tactics.as_mut().or(self.loading.as_mut().map(|l| &mut l.tactics))
     }
 
-    /// Whether the other team's bodies all count as humans for `team`'s lanes (the bench's model; never in the game).
-    fn bench_enemy_human_lanes(&self, team: u8) -> bool {
+    /// Whether the enemies' bodies all count as humans for `side`'s lanes (the bench's model; never in the game).
+    fn bench_enemy_human_lanes(&self, side: Side) -> bool {
         #[cfg(test)]
         {
-            self.bench_enemy_lanes.applies_to(team)
+            self.bench_enemy_lanes.applies_to(side)
         }
         #[cfg(not(test))]
         {
-            let _ = team;
+            let _ = side;
             false
         }
     }
@@ -820,7 +827,7 @@ impl Bots {
             self.load_poll(now, &mut notes);
         }
         let world = self.tactics.as_ref().map(|t| t.world.clone());
-        self.tracker.held_sounds(now, self.tunings.match_wide().sense.sprint_body_mps);
+        self.tracker.held_sounds(now, self.sides.match_wide().sense.sprint_body_mps);
         self.tracker.note_listings(true);
         self.tell_kit();
         self.tracker.launch_grenades(now, world.as_deref());
@@ -829,25 +836,20 @@ impl Bots {
         }
         let view = self
             .tracker
-            .view(&clock, &self.tunings.match_wide().kin, world.as_deref());
-        if self.tactics.is_some() {
-            for team in 0..2u8 {
-                if self.commander_due(team, &clock, &view) {
-                    bench!(bench_work::set(bench_work::Who::Team(team)));
-                    self.commander(team, &view, &mut notes);
-                    bench!(bench_work::set(bench_work::Who::Shared));
-                }
-            }
-        }
-        let mut rays = RayBudget::new(self.tunings.match_wide().think.rays_per_poll);
+            .view(&clock, &self.sides.match_wide().kin, world.as_deref());
+        self.commanders(&clock, &view, |bots, slot| {
+            bench!(bench_work::set(bench_work::Who::Side(bots.sides.side(slot).side)));
+            bots.commander(slot, &view, &mut notes);
+            bench!(bench_work::set(bench_work::Who::Shared));
+        });
+        let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);
-        let claims_on = [true, true];
         self.each_bot(&view, |bots, index| {
             // Before play begins: no plays, no routes, only rest.
             if clock.playing {
                 bots.think(index, &view, &mut rays, &mut notes);
             }
-            bots.sync_route_claim(index, now, claims_on);
+            bots.sync_route_claim(index, now);
             bots.ticks(index, &clock, &view, &mut made);
             if let Some(bot) = bots.bots[index].as_mut()
                 && let Some(text) = bot.routing.dropped.take()
@@ -856,26 +858,7 @@ impl Bots {
             }
             bots.zone_walk_note(index, now, &mut notes);
             bots.nav_notes(index, &mut notes);
-            // A kit picked before play begins would respawn the bot where
-            // it stands at once (the games' patch 31), not at its next
-            // life: the bot picks once play has begun, for its next life.
-            if clock.playing
-                && let Some(bot) = bots.bots[index].as_mut()
-                && bot.life.entered.is_some()
-                && let Some((kit, left, other)) = bot.pick_kit()
-            {
-                bot.note(
-                    &mut notes,
-                    now,
-                    format!(
-                        "picks kit {} for its next life: kit {} has {left} rounds left, kit {} {other}",
-                        kit + 1,
-                        bot.gear.kit + 1,
-                        kit + 1
-                    ),
-                );
-                bots.features.kit_choices.push((bot.place, kit as u8));
-            }
+            bots.next_kit(index, &clock, &mut notes);
         });
         bench!(bench_work::set(bench_work::Who::Idle));
         self.polls.record(now, &rays);
@@ -884,35 +867,62 @@ impl Bots {
         (made, notes)
     }
 
+    /// The poll's commander passes, each given to `each` (which runs it) in the order they run; none before the map is the bots'.
+    /// Which sides, and in what order, is the commanders' clock's, by the match's shape (`commander/clock.rs`). The one loop of
+    /// [`Self::poll`] and of the bench's timed copy of it.
+    fn commanders(&mut self, clock: &Clock, view: &MatchView, mut each: impl FnMut(&mut Bots, SideSlot)) {
+        if self.tactics.is_none() {
+            return;
+        }
+        match self.sides.shape() {
+            // In slot order, each asked right before its own pass: team 1's turn reads team 0's pass of this poll.
+            Sides::Teams => {
+                for slot in self.sides.slots() {
+                    if self.team_due(slot, clock, view) {
+                        each(self, slot);
+                    }
+                }
+            }
+            // Chosen before the first runs: a lone pass writes no other side's clock.
+            Sides::Own => {
+                for slot in self.lone_due(clock, view) {
+                    each(self, slot);
+                }
+            }
+        }
+    }
+
     /// A poll's bots, each given to `each` in the route-search queue's order
-    /// (`search::Searching`): the poll's searches and floors first, the
-    /// searches under way going on, each team done once its last bot went
-    /// (its rest the other's), and the searches under way going on again at
-    /// the poll's end on what both teams left (`SearchQueue::Fair`). The one
-    /// loop of [`Self::poll`] and of the bench's timed copy of it.
+    /// (`search::Searching`, a lane a crew): the poll's searches and floors
+    /// first, the searches under way going on, each crew done once its last bot
+    /// went (its rest the other lanes'), and the searches under way going on
+    /// again at the poll's end on what the lanes left. The one loop of
+    /// [`Self::poll`] and of the bench's timed copy of it.
     fn each_bot(&mut self, view: &MatchView, mut each: impl FnMut(&mut Bots, usize)) {
-        let floors = self.tunings.match_wide().think.search_floors_per_poll as usize;
-        self.features.searching.new_poll(floors, search::living(&self.bots, view));
+        let floors = self.sides.match_wide().think.search_floors_per_poll as usize;
+        self.features.searching.new_poll(floors, &search::living(&self.bots, &self.sides, view));
         // [CPU] The bench's split of a poll (`bench_cpu`): the queue's slices. Timing only.
         #[cfg(test)]
         let queue_span = bench_cpu::Span::begin();
         self.go_on_searching();
         #[cfg(test)]
         queue_span.end(bench_cpu::Part::Queue);
-        let mut to_go = [0usize; 2];
+        let crew_of = |bots: &Bots, side: Side| bots.sides.of(side).crew;
+        let mut to_go = [0usize; Crew::MOST];
         for bot in self.bots.iter().flatten() {
-            to_go[usize::from(bot.team & 1)] += 1;
+            to_go[crew_of(self, bot.side).index()] += 1;
         }
-        for index in self.features.searching.order(&self.bots) {
-            let Some(team) = self.bots[index].as_ref().map(|b| b.team) else {
+        for index in self.features.searching.order(&self.bots, &self.sides) {
+            let Some(side) = self.bots[index].as_ref().map(|b| b.side) else {
                 continue;
             };
-            bench!(bench_work::set(bench_work::Who::Team(team)));
+            bench!(bench_work::set(bench_work::Who::Side(side)));
             each(self, index);
-            let left = &mut to_go[usize::from(team & 1)];
+            let crew = crew_of(self, side);
+            let left = &mut to_go[crew.index()];
             *left = left.saturating_sub(1);
             if *left == 0 {
-                self.features.searching.team_done(team);
+                self.features.searching.crew_done(crew);
             }
         }
         bench!(bench_work::set(bench_work::Who::Shared));
@@ -926,64 +936,15 @@ impl Bots {
         bench!(self.features.searching.count_idle());
     }
 
-    /// Whether `team`'s commander runs in this poll: when its time has come and play has begun; and, with `roam.fresh_claims` on, once
-    /// in the start countdown, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) before go,
-    /// while the bots rest (no think runs before play begins).
-    fn commander_due(&mut self, team: u8, clock: &Clock, view: &MatchView) -> bool {
-        if clock.clock < self.teams[usize::from(team)].next_commander {
-            return false;
-        }
-        self.opening_pass = !clock.playing;
-        if clock.playing {
-            // Avoid running both teams' commanders on the exact same poll after a simultaneous
-            // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
-            // keeping the match-start opening pass symmetric (team 1 has not run yet).
-            if team == 1
-                && self.teams[0].last_commander == Some(clock.clock)
-                && self.teams[1].last_commander.is_some()
-                && self.teams[1].commander_deferred < 2
-            {
-                let tick_ms = survarium::v026g::match_msgs::TICK_MS;
-                let c0 = self.tuning_of(0).think.commander_ms;
-                let c1 = self.tuning_of(1).think.commander_ms;
-                if c0 == c1 && c0 > tick_ms {
-                    let deferred_to = clock.clock.saturating_add(tick_ms);
-                    self.teams[1].next_commander = deferred_to;
-                    self.teams[1].commander_deferred += 1;
-                    log::trace!(
-                        "commander: team 1 deferred from {} ms to {} ms (team 0 ran on this tick, deferred={})",
-                        clock.clock,
-                        deferred_to,
-                        self.teams[1].commander_deferred
-                    );
-                    return false;
-                }
-            }
-            return true;
-        }
-        // Once, when the team's bots are in the match (alive in the view), not before.
-        let opening = !self.opened[usize::from(team)]
-            && self
-                .bots
-                .iter()
-                .flatten()
-                .any(|b| b.team == team && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
-        self.opened[usize::from(team)] |= opening;
-        opening
-    }
-
-    /// A bot's drawn route is the team's to count while its run is on it, and not a moment after (`roam.fresh_claims`): the run
+    /// A bot's drawn route is the side's to count while its run is on it, and not a moment after (`roam.fresh_claims`): the run
     /// ended for any reason (a new play, death, arrival, a replan), the claim goes in the same poll.
-    fn sync_route_claim(&mut self, index: usize, now: u32, on: [bool; 2]) {
+    fn sync_route_claim(&mut self, index: usize, now: u32) {
         let Some(bot) = self.bots[index].as_ref() else {
             return;
         };
-        if !on.get(usize::from(bot.team)).copied().unwrap_or(false) {
-            return;
-        }
-        let knowledge = &mut self.teams[usize::from(bot.team)].knowledge;
-        match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.side) {
-            (Some((route, drawn)), Some(side)) => knowledge.claim_route(bot.place, side, route, drawn, now),
+        let knowledge = &mut self.sides.of_mut(bot.side).knowledge;
+        match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.map_side) {
+            (Some((route, drawn)), Some(map_side)) => knowledge.claim_route(bot.place, map_side, route, drawn, now),
             _ => knowledge.release_route(bot.place),
         }
     }
@@ -1010,27 +971,27 @@ impl Bots {
         self.tracker.place_override = Some((place, kin, world));
     }
 
-    /// The tuning team `team` plays by: the match's (the bench's one-sided
+    /// The tuning `side` plays by: its crew's (the bench's one-sided
     /// runs give team 1 another).
-    fn tuning_of(&self, team: u8) -> Arc<Tuning> {
-        self.tunings.of(team).clone()
+    fn tuning_of(&self, side: Side) -> Arc<Tuning> {
+        self.sides.tuning_of(side).clone()
     }
 
-    /// The tuning the bot at `place` of `team` plays by: its team's, except the bench's stand-in camper, who plays by a fixed one
+    /// The tuning the bot at `place` of `side` plays by: its side's, except the bench's stand-in camper, who plays by a fixed one
     /// (`BenchCamper::tuning`) so that the two runs of a head-to-head bench face the same opponent.
     #[cfg_attr(not(test), allow(unused_variables))]
-    fn tuning_for(&self, place: Place, team: u8) -> Arc<Tuning> {
+    fn tuning_for(&self, place: Place, side: Side) -> Arc<Tuning> {
         #[cfg(test)]
         if let Some(camper) = self.bench_camper.as_ref().filter(|camper| camper.place() == place) {
             return camper.tuning().clone();
         }
-        self.tuning_of(team)
+        self.tuning_of(side)
     }
 
-    /// The tuning of what exists once for both teams (see [`tuning::TeamTunings::match_wide`]): for the server's map
-    /// build and the bench's per-poll setup, never for a decision of a bot or a team ([`Self::tuning_of`]).
+    /// The tuning of what exists once for the match (see [`SideStates::match_wide`]): for the server's map
+    /// build and the bench's per-poll setup, never for a decision of a bot or a side ([`Self::tuning_of`]).
     pub(super) fn match_wide_tuning(&self) -> &Tuning {
-        self.tunings.match_wide()
+        self.sides.match_wide()
     }
 
 }

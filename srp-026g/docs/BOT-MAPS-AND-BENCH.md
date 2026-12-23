@@ -1,11 +1,11 @@
 # Bot maps, local server setup, and A/B benching
 
 This guide covers the complete local pipeline for Player vs Bots (PvB) in `srp-026g`: building
-`server-game-data.db`, dumping `.mapdata` geometry, generating foliage/grass occlusion and optional
+`server-game-data.db`, dumping `.mapdata` geometry, generating the leaves and grass files and optional
 human-routes tables, prebuilding bot grids/sight trees/tactics, running paired local A/B benches,
 and verifying the pre-release bot gate.
 
-All game assets (`resources.db`, patches, `.mapdata`, `bot-foliage.json`, `bot-grass.json`,
+All game assets (`resources.db`, patches, `.mapdata`, `bot-leaves.bin`, `bot-grass.json`,
 `bot-routes.json`, and `built/` caches) are proprietary game data or player recordings and **must
 stay outside git**. Keep them in a local data directory (referred to below as `$BOT_DATA`).
 
@@ -60,8 +60,11 @@ directly from `release/patches.tsv`).
 `mapdata-dump` extracts collision meshes, bullet materials, spawns, battery containers, and
 anomalies from `resources.db` (and any map-modifying patches in mount order).
 
-PvB offers the day variant of all 8 levels in Batteries (`day_2`, mode 2) and Team Deathmatch
-(`day_4`, mode 4) — 16 projects total:
+These 16 projects are the team bench's: the day of all 8 levels in Batteries (`day_2`, mode 2) and Team
+Deathmatch (`day_4`, mode 4). Every project the offered maps need is a first name of a line of
+`crates/session/src/v026g/bot-projects.tsv`; what is offered is `session::v026g::pvb::BOT_PLAYS`. Lone play
+(Free for All and its versions) is on projects of its own, `day_8` of the levels, `v010b_cs_mp_bath/day_8` and
+`v010b_cs_training_camp/day_8`, dumped the same way.
 
 | Level | Real map name | Projects |
 |---|---|---|
@@ -74,7 +77,7 @@ PvB offers the day variant of all 8 levels in Batteries (`day_2`, mode 2) and Te
 | `level_07` | Vector Laboratory | `level_07/day_2`, `level_07/day_4` |
 | `level_08` | Cologne | `level_08/day_2`, `level_08/day_4` |
 
-Build and dump all 16 offered projects:
+Build and dump all 16:
 
 ```bash
 cd srp-026g
@@ -94,17 +97,17 @@ done
 If any release patch modifies level geometry or server objects (for example, `v011e-vostok-anomalies`
 or map-layout patches), pass those patches in mount order with repeatable `--patch <file>` flags.
 
-## 4. Generate `bot-foliage.json` and `bot-grass.json`
+## 4. Generate `bot-leaves.bin` and `bot-grass.json`
 
-Bushes without collision hulls and tall grass are not in the bullet mesh, so bots would see through
-them without occlusion tables. Generate both files with `scripts/foliage-volumes/foliage_volumes.py`:
+Leaves and tall grass are not in the bullet mesh, so bots would see through them. Generate both files
+with `scripts/foliage-volumes/foliage_volumes.py` (the leaves need numpy, and about 2 minutes for all maps):
 
 ```bash
 cd srp-026g
 python3 -I scripts/foliage-volumes/foliage_volumes.py \
   ./target/release/srp-game-data \
   /path/to/resources.db \
-  "$BOT_DATA/mapdata/bot-foliage.json"
+  "$BOT_DATA/mapdata/bot-leaves.bin"
 
 python3 -I scripts/foliage-volumes/foliage_volumes.py --grass \
   ./target/release/srp-game-data \
@@ -113,7 +116,8 @@ python3 -I scripts/foliage-volumes/foliage_volumes.py --grass \
 ```
 
 When placed inside `SRP_MAPDATA_DIR` with those filenames, `srp` loads them automatically (override
-with `SRP_BOT_FOLIAGE` / `SRP_BOT_GRASS`, or set to `off` to disable). See
+with `SRP_BOT_LEAVES` / `SRP_BOT_GRASS`, or set to `off` to disable). Without `bot-leaves.bin` no map is
+offered against bots. See
 `scripts/foliage-volumes/README.md` for details.
 
 ## 5. Generate optional `bot-routes.json`
@@ -261,6 +265,23 @@ python3 srp-026g/scripts/bot-bench/ab-read.py "$BOT_DATA/ab-my-change"
 See `srp-026g/scripts/bot-bench/README.md` for tuning-only A/B runs (`SRP_BENCH_TUNING_B`),
 event-trace capture (`EVENTS=1`), and all environment overrides.
 
+### Lone play (Free for All, its twists, Catch the Battery, Arms Race)
+
+These have cells and limits of their own: `CELLS=cells-ffa.env`, read against `baseline.md`, "Lone play". The settings of the
+bench they go by (all in `bots/tests/settings.rs`):
+
+| setting | what |
+|---|---|
+| `SRP_BENCH_MAPS=<level>/8`, `/19`, `/20` | Free for All, Catch the Battery, Arms Race; all three on the level's `_8` project (`level_<nn>_day_8.mapdata`, `v010b_cs_mp_bath_day_8`, `v010b_cs_training_camp_day_8`) |
+| `SRP_BENCH_PLACES` | the players in all; a lone match does not read `SRP_BENCH_SIDES` |
+| `SRP_BENCH_ARMS` | unset: a room of one arm. `by-place`, `by-place-swapped`: both arms in one room, crew 0 by `SRP_BENCH_TUNING`, crew 1 by `SRP_BENCH_SIDE1_TUNING` |
+| `SRP_BENCH_SECONDS=match` | the mode's own time limit; a lone match also ends at its goal |
+| `SRP_BENCH_TWIST` | the kits of a twist, dealt by the server's own arming |
+| `SRP_BENCH_RACE_KILLS` | an Arms Race begins with so many ladder kills made by everyone (30 is the battery's rung): a short cell of its end |
+
+`run-ab.sh` sets them from its own words (`MODES`, `PLACES`, `ARMS`, `LENGTHS`). The bench's grid cache needs the `_8` projects'
+grids: a cold one is built in the first cell that needs it, which takes up to an hour.
+
 ## 8. Pre-release bot-gate checklist
 
 As required by `AGENTS.md` ("Bot safety and release gate"), any release touching bot-impacting
@@ -280,6 +301,8 @@ code or data is **BLOCKED** until every item below passes:
    - `CPU-OK`: clean `JOBS=4` 16-map mean `<= 50 ms/s`, no new thread-CPU poll spike regression
      above `30,000 us`
    - `verdict stuck: SPREAD` (no `LOCKOUT` or `LOOP` regression)
+   - For a change that lone play sees (its plays, `bots/objective.rs`, spawns, kits, the dial): also the lone cells
+     (`CELLS=cells-ffa.env`), `verdict lone <version>: PASS` for each version the change reaches
 3. **Prebuilt bot maps and manifest**:
    - Whenever `server-game-data.db`, `crates/mapdata/`, or any `grid_key` input changed, run
      `release/build-bot-maps` and commit `release/bot-data.tsv`.

@@ -98,6 +98,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -159,7 +160,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             BatteryState::Free(_) if running => true,
             BatteryState::Carried(carrier) if running => carrier
                 .and_then(|p| cx.view.place(p))
-                .is_none_or(|p| p.team != cx.me.team),
+                .is_none_or(|p| p.side != cx.me.side),
             _ if !running => cx
                 .battery_lying(battery)
                 .is_some_and(|at| cx.can_take(at) && cx.ambush_worth(at)),
@@ -198,7 +199,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let query = SpotQuery {
         sight_to: Some(pickup),
         unseen_by: enemy.map(|t| t.at),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: num(n::SPOT_SAMPLES) as usize,
         ..SpotQuery::ring(pickup, num(n::HIDE_MIN_M), num(n::HIDE_MAX_M))
     };
@@ -247,7 +248,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if !matches!(lying, Some(BatteryState::Free(_))) =>
         {
             let (pickup, until) = (*pickup, *until);
-            let ours = |p: Place| cx.view.place(p).is_some_and(|p| p.team == cx.me.team);
+            let ours = |p: Place| cx.view.place(p).is_some_and(|p| p.side == cx.me.side);
             match lying {
                 Some(BatteryState::Carried(carrier)) if !carrier.is_some_and(ours) => {
                     let more = rng.range(num(n::AFTER_PICKUP_MIN_S), num(n::AFTER_PICKUP_MAX_S));
@@ -306,14 +307,15 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::team::{Asking, Commit, assign};
-    use crate::v026g::bots::view::{Mode, still_eye};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::still_eye;
 
     const BATTERY: Vec3 = Vec3::new(30.0, 0.0, 10.0);
 
     /// A battery at (30, 10) west of the wall, an enemy coming from the
     /// east at (60, 10), the bot at (8, 10).
     fn scene(known: bool) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(8.0, 0.0, 10.0));
         s.battery(BatteryState::Free(BATTERY));
         s.enemy(
@@ -353,7 +355,7 @@ mod tests {
         s.view.places[0].carrying = Some(0);
         assert!(ambushes(&s, 0).is_empty());
         let mut s = scene(true);
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         assert!(ambushes(&s, 0).is_empty());
     }
 
