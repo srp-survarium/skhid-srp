@@ -32,6 +32,7 @@
 //!   vector of 0), every pixel of it;
 //! - the class of each surface where the object flag was, and its previous
 //!   view depth in the target's fourth channel.
+//!
 //! Nothing a match computes: the picture only.
 
 #![forbid(unsafe_code)]
@@ -674,7 +675,7 @@ pub fn on_material_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// needs no alpha test of its own (the game's copy at 0x1C02A2 binds no
 /// texture for one). Every other pass keeps the game's LESS_EQUAL.
 fn depth_function(ctx: &mut Context<'_>, site: MotionCompile) -> Flow<NoExit> {
-    let own = OWN_VERTEX.with(ctx.thread(), |slot| core::mem::take(slot));
+    let own = OWN_VERTEX.with(ctx.thread(), core::mem::take);
     motion_vectors::set_depth_test(ctx, site, if own { DepthTest::Equal } else { DepthTest::LessEqual });
     Flow::Skip
 }

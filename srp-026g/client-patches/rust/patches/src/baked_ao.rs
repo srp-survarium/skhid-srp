@@ -503,16 +503,6 @@ fn tell(thread: &Thread, fault: Fault, map: &LoadedMap) {
     log::line(&[Piece::Text(line.text())]);
 }
 
-/// The menu's line under the switch while the loaded map has no bake to switch on (a dictionary key).
-pub(crate) fn unavailable(thread: &Thread) -> Option<&'static CStr> {
-    STATE.with(thread, |state| match (state.grid.map(), state.bake()) {
-        (_, Bake::Whole) if state.faults.unrecorded() => Some(c"st_srp_baked_ao_faulty"),
-        (None, _) | (_, Bake::Coming | Bake::Whole) => None,
-        (_, Bake::Never) => Some(c"st_srp_baked_ao_none"),
-        (_, Bake::Faulty) => Some(c"st_srp_baked_ao_faulty"),
-    })
-}
-
 /// `stage_gbuffer::execute` draws the first person's models, the grass and the particles, then the world's models
 /// (0x177CAE..0x177CD2): the fourth target is bound from before the first to after the second `render_models`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

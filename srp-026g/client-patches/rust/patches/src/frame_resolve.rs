@@ -128,7 +128,7 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let thread = ctx.thread();
     emission::begin_frame();
-    let readers = READERS.with(thread, |slot| core::mem::take(slot));
+    let readers = READERS.with(thread, core::mem::take);
     let pushed = JITTER.with(thread, |slot| slot.take());
     let sampled = hud_options::sampling(thread).is_some();
     let jitter = match pushed {
