@@ -629,9 +629,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 values,
             });
             let (fine_places, _) =
-                ao_bake::charts::pack(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
+                ao_bake::blocks::in_pages(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
             let (coarse_places, _) =
-                ao_bake::charts::pack(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
+                ao_bake::blocks::in_pages(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
             let mut bundles: Vec<ao_grid::surface::BundleEntry> = Vec::new();
             let mut entries = Vec::new();
             for (at, (visual, id, _, _, counts)) in blocks.iter().enumerate() {
@@ -645,17 +645,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         bundles.push(ao_grid::surface::BundleEntry { id: bundle, len });
                         bundles.len() - 1
                     });
-                let place = |place: ao_bake::charts::Place| ao_grid::surface::Place {
-                    page: place.page,
-                    at: place.at,
-                };
                 entries.push(ao_grid::surface::BlockEntry {
                     visual: *visual,
                     position: scene.visuals[*visual as usize].array(),
                     bundle: index as u32,
                     offset,
-                    fine: place(fine_places[at]),
-                    coarse: place(coarse_places[at]),
+                    fine: fine_places[at],
+                    coarse: coarse_places[at],
                     counts: *counts,
                 });
             }

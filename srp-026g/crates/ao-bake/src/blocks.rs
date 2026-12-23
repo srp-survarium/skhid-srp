@@ -159,18 +159,19 @@ struct Image {
 const ROWS: u32 = 15 * PAGE;
 
 impl Image {
-    /// One the rectangles `sizes` fit in: about square, or when that is more than a page, a page wide and as many pages
-    /// high as they take, none across a page's line. `None` past [`ROWS`].
+    /// One the rectangles `sizes` fit in: at most about twice as long one way as the other, or when that is more than a
+    /// page, a page wide and as many pages high as they take, none across a page's line. Its width is a power of two,
+    /// so that the pages take the images with no gap between them ([`in_pages`]). `None` past [`ROWS`].
     fn of(sizes: &[[u32; 2]]) -> Option<Self> {
         let area: u64 = sizes
             .iter()
             .map(|size| u64::from(size[0]) * u64::from(size[1]))
             .sum();
         let widest = sizes.iter().map(|size| size[0]).max().unwrap_or(0);
-        let mut width = (((area as f64).sqrt() * 1.1) as u32)
+        let mut width = ((area as f64).sqrt() as u32)
             .max(widest)
             .max(4)
-            .next_multiple_of(4)
+            .next_power_of_two()
             .min(PAGE);
         loop {
             let (places, height) = strip(sizes, width);
@@ -297,6 +298,57 @@ pub struct Block {
     pub counts: surface::Counts,
 }
 
+/// Places the blocks' images in pages of [`PAGE`]; returns each one's place and the number of pages. The widest come first,
+/// each at a multiple of its width: widths are powers of two, so what is above one's columns ends at one height, and
+/// only a page's end stays empty. One higher than a page starts a page and goes on over the next.
+pub fn in_pages(sizes: &[[u32; 2]]) -> (Vec<Place>, u32) {
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|&index| (std::cmp::Reverse(sizes[index]), index));
+    let mut places = vec![
+        Place {
+            page: 0,
+            at: [0, 0]
+        };
+        sizes.len()
+    ];
+    // Each page's used rows, by column of 4 texels.
+    let mut used: Vec<Vec<u32>> = Vec::new();
+    for index in order {
+        let [width, height] = sizes[index];
+        assert!(
+            width.is_power_of_two() && (4..=PAGE).contains(&width),
+            "an image {width} wide"
+        );
+        if height > PAGE {
+            places[index].page = used.len() as u32;
+            for part in 0..height.div_ceil(PAGE) {
+                let rows = (height - part * PAGE).min(PAGE);
+                used.push(vec![rows; (PAGE / 4) as usize]);
+            }
+            continue;
+        }
+        let columns = (width / 4) as usize;
+        let room = used.iter().enumerate().find_map(|(page, used)| {
+            used.chunks(columns)
+                .enumerate()
+                .map(|(at, chunk)| (chunk[0], at))
+                .min()
+                .filter(|&(rows, _)| rows + height <= PAGE)
+                .map(|(rows, at)| (page, at, rows))
+        });
+        let (page, at, rows) = room.unwrap_or_else(|| {
+            used.push(vec![0; (PAGE / 4) as usize]);
+            (used.len() - 1, 0, 0)
+        });
+        used[page][at * columns..][..columns].fill(rows + height);
+        places[index] = Place {
+            page: page as u32,
+            at: [at as u32 * width, rows],
+        };
+    }
+    (places, used.len() as u32)
+}
+
 /// The most pages of a kind the records name.
 const PAGES: u32 = 32;
 
@@ -312,7 +364,7 @@ pub fn pages(placed: &[Placed], charts: &[Chart], counts: &Counts) -> Result<[u3
             }
         }
     }
-    let pages = sizes.map(|sizes| pack(&sizes).1);
+    let pages = sizes.map(|sizes| in_pages(&sizes).1);
     let bytes = counts.memory(pages);
     if pages.iter().any(|&pages| pages > PAGES) || bytes > MOST_MEMORY {
         return Err(Error::TooMuch { pages, bytes });
@@ -661,10 +713,10 @@ mod tests {
     }
 
     #[test]
-    fn rectangles_fit_an_image_about_square() {
+    fn rectangles_fit_an_image_a_power_of_two_wide() {
         let sizes = [[100, 50], [30, 50], [60, 20], [0, 0], [130, 10]];
         let Image { places, size } = Image::of(&sizes).unwrap();
-        assert!(size[0] % 4 == 0 && size[1] % 4 == 0 && size[0] >= 130);
+        assert!(size[0].is_power_of_two() && size[1] % 4 == 0 && size[0] >= 130);
         for (a, (pa, sa)) in places.iter().zip(&sizes).enumerate() {
             assert!(pa[0] + sa[0] <= size[0] && pa[1] + sa[1] <= size[1]);
             for (pb, sb) in places.iter().zip(&sizes).skip(a + 1) {
@@ -691,9 +743,30 @@ mod tests {
             );
         }
         // Beside a smaller block's: the small one goes under the large one's last part.
-        let (places, pages) = pack(&[[200, 300], image.size]);
+        let (places, pages) = in_pages(&[[256, 300], image.size]);
         assert_eq!((places[1].page, places[1].at, pages), (0, [0, 0], 3));
         assert_eq!((places[0].page, places[0].at), (2, [0, 132]));
         assert!(Image::of(&vec![[130, 130]; 16 * 31 * 31]).is_none());
+    }
+
+    #[test]
+    fn images_fill_the_pages_with_none_over_another() {
+        let sizes: Vec<[u32; 2]> = (0..600u32)
+            .map(|at| [4 << (at * 7 % 11), 4 + 4 * (at * 37 % 400)])
+            .chain([[PAGE, PAGE + 40], [PAGE, 3000]])
+            .collect();
+        let (places, pages) = in_pages(&sizes);
+        let mut taken = vec![vec![false; (PAGE * PAGE / 16) as usize]; pages as usize];
+        for (place, [width, height]) in places.iter().zip(&sizes) {
+            for y in (0..*height).step_by(4) {
+                let (page, y) = (place.page + y / PAGE, (place.at[1] + y % PAGE) / 4);
+                for x in place.at[0] / 4..(place.at[0] + width) / 4 {
+                    let at = &mut taken[page as usize][(y * PAGE / 4 + x) as usize];
+                    assert!(!std::mem::replace(at, true));
+                }
+            }
+        }
+        let texels: u32 = sizes.iter().map(|size| size[0] * size[1]).sum();
+        assert!(pages <= texels.div_ceil(PAGE * PAGE) + 1, "{pages} pages");
     }
 }
