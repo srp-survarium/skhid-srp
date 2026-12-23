@@ -49,18 +49,16 @@ pub(crate) struct CatchRule {
 }
 
 fn position(at: Vec3) -> Position {
-    Position::from_metres([at.x, at.y, at.z]).expect("a body stands on the map")
+    Position::from_metres([at.x, at.y, at.z]).unwrap_or_else(|| panic!("a body is at {at:?}, on no map"))
 }
 
-/// The ground under `feet`, where an artefact let go of there comes to lie: his own floor, or, for one in the air, the first thing
-/// straight down.
+/// The ground under `feet`, where an artefact let go of there comes to lie, as the game has it (exe patch 78's ray,
+/// `HuntWorld::ground_under`): the first thing straight down from a little over them. A body at the edge of a platform hangs over it, and
+/// the artefact falls to the platform's foot.
 fn ground_under(world: &World, feet: Vec3) -> Vec3 {
-    const ON_IT_M: f32 = 0.5;
-    if world.grid.locate_within(feet, ON_IT_M, ON_IT_M).is_some_and(|floor| feet.y - world.grid.position(floor).y <= ON_IT_M) {
-        return feet;
-    }
-    let from = feet + Vec3::new(0.0, ON_IT_M, 0.0);
-    let down = world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 100.0);
+    const OVER_M: f32 = 0.23;
+    let from = feet + Vec3::new(0.0, OVER_M, 0.0);
+    let down = world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 200.0);
     down.map_or(feet, |down| from - Vec3::new(0.0, down, 0.0))
 }
 
@@ -288,14 +286,16 @@ mod tests {
         assert_eq!(rule.holds, [Hold { by: 0, from: 61_000, until: Some(62_000), died: false }]);
     }
 
-    /// Let go of in the air it comes to lie on the ground straight down, on the ground at his feet.
+    /// It lies on the ground under its carrier, on his feet or in the air. At the edge of a platform one whose middle hangs over it lets it
+    /// fall to the platform's foot, one whose middle stands on it does not.
     #[test]
     fn it_falls_to_the_ground_under_its_carrier() {
-        let world = super::super::lone_field();
-        let on = |y: f32| ground_under(&world, Vec3::new(20.0, y, 12.0));
-        assert_eq!(on(0.2), Vec3::new(20.0, 0.2, 12.0), "he stands there");
-        for y in [0.8, 2.0, 9.0] {
-            assert!((on(y) - Vec3::new(20.0, 0.0, 12.0)).length() < 0.01, "{y} m up: {:?}", on(y));
+        use super::super::super::body::tests::floor;
+        use super::super::super::tactics::tests::field_with_solids;
+        let world = field_with_solids(&floor(10.0, 5.0, 15.0, 10.0, 0.8), |_| {});
+        let falls_to = |x: f32, y: f32| ground_under(&world, Vec3::new(x, y, 7.0)).y;
+        for (x, y, ground_m) in [(20.0, 0.0, 0.0), (20.0, 2.0, 0.0), (20.0, 9.0, 0.0), (14.9, 0.8, 0.8), (15.1, 0.8, 0.0)] {
+            assert!((falls_to(x, y) - ground_m).abs() < 0.01, "from ({x}, {y}): {}", falls_to(x, y));
         }
     }
 

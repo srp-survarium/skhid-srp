@@ -38,16 +38,29 @@ impl Length {
     }
 }
 
-/// Why a match of `sides` cannot be played with `settings`: one of them is about the other shape of match.
-fn shape_refusal(settings: &BenchSettings, sides: Sides) -> Option<String> {
-    let (others, shape) = match sides {
-        Sides::Teams => (&["SRP_BENCH_ARMS"][..], "two teams (SRP_BENCH_ONE_SIDE gives team 1 its own tuning)"),
-        Sides::Own => (
-            &["SRP_BENCH_CAMPER", "SRP_BENCH_ONE_SIDE", "SRP_BENCH_START", "SRP_BENCH_UPGRADES_ONLY"][..],
-            "lone players (SRP_BENCH_ARMS makes a room two arms)",
-        ),
+/// The settings of a match of two teams alone.
+const OF_TEAMS: [&str; 3] = ["SRP_BENCH_ONE_SIDE", "SRP_BENCH_START", "SRP_BENCH_UPGRADES_ONLY"];
+/// The stand-in camper's settings that Catch the Artifact's holder (`standin_holder.rs`) does not read: they are about a team's camper.
+const OF_A_TEAMS_CAMPER: [&str; 9] = [
+    "SRP_BENCH_CAMPER_ARRIVE",
+    "SRP_BENCH_CAMPER_AT",
+    "SRP_BENCH_CAMPER_DWELL_S",
+    "SRP_BENCH_CAMPER_FLANK_ONLY",
+    "SRP_BENCH_CAMPER_LEAVE",
+    "SRP_BENCH_CAMPER_MOVE",
+    "SRP_BENCH_CAMPER_RETURN",
+    "SRP_BENCH_CAMPER_SIDE",
+    "SRP_BENCH_CAMPER_START",
+];
+
+/// Why a match of `mode` cannot be played with `settings`: one of them is about another shape of match.
+fn shape_refusal(settings: &BenchSettings, mode: RuleMode) -> Option<String> {
+    let (others, shape) = match (mode, mode.sides()) {
+        (_, Sides::Teams) => (vec!["SRP_BENCH_ARMS"], "two teams (SRP_BENCH_ONE_SIDE gives team 1 its own tuning)"),
+        (RuleMode::CatchTheBattery, Sides::Own) => ([&OF_TEAMS[..], &OF_A_TEAMS_CAMPER].concat(), "Catch the Artifact"),
+        (_, Sides::Own) => ([&OF_TEAMS[..], &["SRP_BENCH_CAMPER"]].concat(), "lone players (SRP_BENCH_ARMS makes a room two arms)"),
     };
-    let set: Vec<&str> = others.iter().copied().filter(|name| settings.flag(name)).collect();
+    let set: Vec<&str> = others.into_iter().filter(|name| settings.flag(name)).collect();
     (!set.is_empty()).then(|| format!("{} is no setting of a match of {shape}", set.join(", ")))
 }
 
@@ -109,7 +122,7 @@ impl Run {
                 (3, RuleMode::TimedBatteries),
             ]);
         for &(level, mode) in &maps {
-            if let Some(refusal) = shape_refusal(bench_settings(), mode.sides()) {
+            if let Some(refusal) = shape_refusal(bench_settings(), mode) {
                 panic!("map {level}/{mode}: {refusal}");
             }
         }
@@ -281,9 +294,13 @@ mod tests {
     /// A setting of the other shape of match stops the run: it would change nothing and the run would look as if it had.
     #[test]
     fn a_setting_of_the_other_shape_refuses_the_run() {
-        let refused = |name: &str, sides| shape_refusal(&BenchSettings::from_pairs(&[(name, "1")]), sides).is_some();
-        assert!(refused("SRP_BENCH_ARMS", Sides::Teams) && !refused("SRP_BENCH_ARMS", Sides::Own));
-        assert!(refused("SRP_BENCH_ONE_SIDE", Sides::Own) && !refused("SRP_BENCH_ONE_SIDE", Sides::Teams));
-        assert!(refused("SRP_BENCH_CAMPER", Sides::Own) && !refused("SRP_BENCH_HUMAN", Sides::Own));
+        let refused = |name: &str, mode| shape_refusal(&BenchSettings::from_pairs(&[(name, "1")]), mode).is_some();
+        let (teams, lone, catch) = (RuleMode::TeamDeathmatch, RuleMode::ArmsRace, RuleMode::CatchTheBattery);
+        assert!(refused("SRP_BENCH_ARMS", teams) && !refused("SRP_BENCH_ARMS", lone));
+        assert!(refused("SRP_BENCH_ONE_SIDE", lone) && refused("SRP_BENCH_ONE_SIDE", catch) && !refused("SRP_BENCH_ONE_SIDE", teams));
+        // The stand-in camper plays in team matches and holds the artefact in Catch; where nothing lies to hold he would be a bot.
+        assert!(refused("SRP_BENCH_CAMPER", lone) && !refused("SRP_BENCH_CAMPER", catch) && !refused("SRP_BENCH_CAMPER", teams));
+        assert!(refused("SRP_BENCH_CAMPER_MOVE", catch) && !refused("SRP_BENCH_CAMPER_MOVE", teams));
+        assert!(!refused("SRP_BENCH_CAMPER_SPOT", catch) && !refused("SRP_BENCH_HUMAN", lone));
     }
 }

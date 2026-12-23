@@ -16,6 +16,10 @@ Portable local A/B bench kit for Player vs Bots (`v026g::bots::tests::real_bot_c
 - `test_ab_read.py`, `test_lone_read.py`, `test_open_fire_read.py`, `test_run_ab.py` (Linux: run-ab.sh with a stand-in for the test binary): unit
   tests (`python3 -m unittest discover -s srp-026g/scripts/bot-bench -p 'test_*.py'`, registered as `tools/check bot-bench`).
 - `cells-ffa.env` (`CELLS=...`): lone play's cells.
+- `cells-catch-holder.env`, `cells-catch-spots.env`: Catch the Artifact with a stand-in who takes the artefact to a corner and stays there, at the
+  corner his own rule picks or at four recorded ones; `holder_read.py` reads what came of his holds, in a bench log and in the live server's.
+- The bots have the live server's settings: `bot-routes.json` beside the maps (`SRP_BOT_ROUTES=off` plays without), and the skill of each tier, which
+  is the build's own default.
 - `cells-digest-smoke.env`, `cells-digest-checkpoint.env` (`CELLS=...`): the refactor gate's digest runs, with Timed
   batteries (mode 3), Research (mode 5) and Faction Wars cells; `FINGERPRINT=1` writes each match's per-tick fingerprint
   (`SRP_BENCH_FINGERPRINT`) and `REQUIRE_IDENTICAL=1` fails the run unless every cell decided the same in both arms.

@@ -11,6 +11,7 @@ impl CommanderPass<'_> {
         let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
         let mut asked_lines: Vec<(Place, Vec<super::super::nav_log::Line>)> = Vec::new();
         let mut asked_offers: Vec<(Place, Vec<(threat::Role, threat::Offer)>)> = Vec::new();
+        let mut asked_grabs: Vec<(Place, plays::grab::Answer)> = Vec::new();
         let mut blocks = Vec::new();
         // Bots with no fresh hold on a slot (`team::HOLD_FRESH_MS`): a way
         // to their goal or their play's target failed lately, or a carrier.
@@ -42,6 +43,7 @@ impl CommanderPass<'_> {
                 memo: self.memo,
                 lines: Default::default(),
                 offers: Default::default(),
+                grab: Default::default(),
             };
             let _take_scope = self.memo.bot_take_scope(bot.place, now);
             let mut candidates = Vec::new();
@@ -55,6 +57,7 @@ impl CommanderPass<'_> {
             asked_lines.push((bot.place, cx.lines.take()));
             // [A391] The job role offers the candidates made, for the bot's last offers (written back with the lines).
             asked_offers.push((bot.place, cx.offers.take()));
+            asked_grabs.extend(cx.grab.get().map(|answer| (bot.place, answer)));
             #[cfg(test)]
             if let Some(a) = bot.playing.assignment.as_ref()
                 && !candidates.iter().any(|c| c.kind == a.kind && c.target == a.target)
@@ -147,6 +150,9 @@ impl CommanderPass<'_> {
                     bot.dangers.offers.note(role, offer);
                 }
             }
+        }
+        for (place, answer) in asked_grabs {
+            self.features.holds.asked(place, answer);
         }
         self.asked = asked;
         self.blocks = blocks;

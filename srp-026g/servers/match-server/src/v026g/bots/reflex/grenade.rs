@@ -122,6 +122,11 @@ impl Reflex {
         std::mem::take(&mut self.grenades.throw_notes)
     }
 
+    /// [play 20] The place of the grenade let go since the last call.
+    pub(crate) fn take_let_go(&mut self) -> Option<Vec3> {
+        self.grenades.let_go_at.take()
+    }
+
     /// Squad frag execute order at `at` until `until`: bypasses roll lockout and selects `PlaceSource::Order` (`chance = 1.0`).
     pub(crate) fn throw_first_at(&mut self, at: Vec3, until: u32) {
         self.grenades.breach_throw_until = Some(until);
@@ -910,6 +915,7 @@ impl Reflex {
                     if !matches!(throw.pick, ArcPick::Away { .. }) {
                         self.grenades.flushed_frag = Some((throw.spot, throw.at, blast));
                     }
+                    self.grenades.let_go_at = Some(throw.at);
                     self.grenades.thrown += 1;
                     self.grenades.grenade_stats.nth[(self.grenades.thrown as usize - 1).min(2)] += 1;
                     self.grenades.grenade_stats.thrown_from[throw.source.index()] += 1;

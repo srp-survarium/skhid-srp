@@ -358,6 +358,7 @@ impl Scenario {
             memo: &self.memo,
             lines: Default::default(),
             offers: Default::default(),
+            grab: Default::default(),
         }
     }
 

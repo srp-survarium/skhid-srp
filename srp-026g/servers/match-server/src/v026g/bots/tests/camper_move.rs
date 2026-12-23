@@ -31,7 +31,7 @@ use crate::v026g::bots::know::Track;
 use crate::v026g::bots::plays::{Go, Intent, Look, Pace};
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::think::Due;
-use crate::v026g::bots::view::PlaceView;
+use crate::v026g::bots::view::{LoneShown, PlaceView, Standing};
 
 /// Where the stand-in camper's spot is (`SRP_BENCH_CAMPER_AT`): the old rule over every route point of his side, or only those
 /// near what the owner's cases hold (an-anticamper §8.1).
@@ -269,6 +269,9 @@ fn in_exit_band(spawns: &[Vec3], at: Vec3) -> bool {
 /// The camper's first spot by [`CamperAt`] over [`camper_candidates`]; none if no route point of his side that sees the other
 /// side lies near the anchors.
 pub(crate) fn camper_spot_at(tactics: &Tactics, side: i32, options: &CamperOptions) -> CamperSpot {
+    if let Some(at) = options.fixed {
+        return Some((at, 0));
+    }
     camper_pool(tactics, side, options).pick(options.rule, |_| true)
 }
 
@@ -1068,6 +1071,8 @@ pub(crate) enum CamperState {
     Moving { start: Vec3, sees: u32, motion: Box<CamperMotion> },
     /// [A290] Not a camper: the pre-aiming stand-in human on these hooks (`SRP_BENCH_HUMAN_PLAY=hunter`, [`Hunt`]).
     Hunting(Box<Hunt>),
+    /// In Catch the Artifact: he holds his spot while he has the artefact, and goes for it while it lies ([`Holder`]).
+    Catching(Box<Holder>),
 }
 
 /// [`ReturnRule::Live`] After a death the live camper of 6+ player matches is back within 1 m of the point he held (where a
@@ -1304,10 +1309,17 @@ impl BenchCamper {
         }
     }
 
+    /// The spot of the hold he has just begun in Catch the Artifact ([`Holder::find_spot`]), looked for between the bots' polls.
+    pub(crate) fn find_spot(&mut self, tactics: &Tactics, now: u32) {
+        if let CamperState::Catching(holder) = &mut self.state {
+            holder.find_spot(tactics, now);
+        }
+    }
+
     /// The spot he began at and how many route points it sees, once found.
     pub(crate) fn first_spot(&self) -> Option<(Vec3, u32)> {
         match &self.state {
-            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) => None,
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Catching(_) => None,
             CamperState::Still { at, sees } => Some((*at, *sees)),
             CamperState::Returning { start, sees, .. } | CamperState::Moving { start, sees, .. } => Some((*start, *sees)),
         }
@@ -1317,6 +1329,9 @@ impl BenchCamper {
     pub(crate) fn line(&self) -> String {
         if let CamperState::Hunting(hunt) = &self.state {
             return format!("hunter: place {} {}", self.place, hunt.line());
+        }
+        if let CamperState::Catching(holder) = &self.state {
+            return format!("holder: place {} {}", self.place, holder.line());
         }
         let spot = match &self.state {
             CamperState::Seeking => "not looked for yet".to_string(),
@@ -1346,8 +1361,13 @@ impl BenchCamper {
             bot.reflex.bench_open_cover();
         }
         bot.reflex.bench_head_share(self.options.head_share);
-        if let CamperState::Hunting(hunt) = &mut self.state {
-            return hunt.drive(due, bot);
+        if matches!(self.state, CamperState::Seeking) && matches!(due.view.standing, Standing::Lone(LoneShown::Catch { .. })) {
+            self.state = CamperState::Catching(Box::new(Holder::new(self.options)));
+        }
+        match &mut self.state {
+            CamperState::Hunting(hunt) => return hunt.drive(due, bot),
+            CamperState::Catching(holder) => return holder.drive(due, bot),
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Still { .. } | CamperState::Returning { .. } | CamperState::Moving { .. } => {}
         }
         let Due { tactics, me, now, .. } = *due;
         if matches!(self.state, CamperState::Seeking)
@@ -1377,7 +1397,7 @@ impl BenchCamper {
         }
         // The spot he watches the lane from, if he is where a watch is held.
         let watched = match &mut self.state {
-            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) => return false,
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Catching(_) => return false,
             CamperState::Still { at, .. } => {
                 bot.control = Driver::BenchCamper;
                 bot.set_intent(Intent {

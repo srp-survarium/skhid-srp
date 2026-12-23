@@ -173,6 +173,7 @@ impl CommanderPass<'_> {
                 memo: self.memo,
                 lines: Default::default(),
                 offers: Default::default(),
+                grab: Default::default(),
             };
             let mut rng = bot.rng.clone();
             let running = plays::start(

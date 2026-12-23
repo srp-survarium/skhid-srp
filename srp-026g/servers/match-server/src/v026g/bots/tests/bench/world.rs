@@ -129,12 +129,18 @@ fn kits_in_use(m: &mut MatchBench) {
 
 /// What the world says beyond the bodies (`Bots::facts`).
 fn said(m: &mut MatchBench, parts: &mut [Duration; 3], facts: WorldFacts) {
-    let MatchBench { ref mut bots, ref mut game, ref mut decisions, ref mut carry, takes: Takes { ref mut theft_looks, .. }, .. } = *m;
+    let MatchBench {
+        ref mut bots, ref mut game, ref mut decisions, ref mut events, ref mut carry, takes: Takes { ref mut theft_looks, .. }, ..
+    } = *m;
     let handling = thread_cpu();
     let notes = bots.facts(facts);
     parts[2] += thread_cpu() - handling;
     for note in notes {
         decisions.note(&note);
+        // How each death came about: the readers of a run have no log of the server's.
+        if note.text.starts_with(crate::v026g::bots::death_log::PREFIX) {
+            events.note(&note);
+        }
         carry.note(&note);
         if note.text.contains("its thief no longer carrying it") {
             *theft_looks += 1;

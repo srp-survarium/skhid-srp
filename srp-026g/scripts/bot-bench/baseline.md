@@ -115,6 +115,22 @@ with both arms by place (`ARMS=by-place`).
 | a carrier's hold | at least 10 s | GUESS | rooms, `catch` | median of a take, short cells | Evade |
 | a carrier's hold, ON over OFF | at least 1.15 | GUESS | both, `catch`, `CHANGE=evade` | the same median, ON's over OFF's | Evade |
 | matches the hold ends | at least 25 % | GUESS | rooms, `catch` | of the end cells: ended by 180 s of holding, not the clock | the mode's own end |
+| he dies once in | at most 25 s | | rooms, `HOLDER` | the time he held the artefact over his deaths meanwhile | people's holders: 20 s |
+| his hold, mean | at most 22 s | | rooms, `HOLDER` | all his holds, the match's end cutting one off | people: 18 s |
+| of it in holds of 30 s and more | at most 60 % | | rooms, `HOLDER` | of the time he held it | people: 47 % |
+| his share of the holding | at most 40 % | | rooms, `HOLDER` | his held time over everyone's | people: 30 to 46 % for the best of a match |
+| matches he wins by the hold | at most 34 % | | rooms, `HOLDER` | of the end cells | one in three; people's full rooms ended by the hold in two of three, by the best of eight to eleven |
+| the first of them | at least 400 s | | rooms, `HOLDER` | the shortest match he won so; none won is a pass | people: 625 and 670 s |
+| others' deaths at his door for each of his | at most 1.20 | | rooms, `HOLDER` | within 15 m of him, one world in 5 s, as the people's were read | people: 0.8 |
+| who came to him, ended by him | at most 40 % | GUESS | rooms, `HOLDER` | of the lives seen for 2 s in his hold that came within 10 m on his floor | a man who comes ready wins half his duels or more |
+| his kills he hit first | at most 60 % | GUESS | rooms, `HOLDER` | of his kills while he held it | the same |
+| grenades at his place, a minute | at least 1.00 | GUESS | rooms, `HOLDER` | a bot's grenade thrown at a place within 8 m of him, over the time he held it | a man in a corner is a grenade's mark |
+| in the ring round him, on his floor | at least 40 % | | rooms, `HOLDER` | of the others seen 10 to 20 m from him, one world in 5 s | people: 43 % |
+| lies and is offered to nobody, a match | at most 0 s | | rooms, `HOLDER` | time the artefact lay with a bot within 30 m and Grab offered to no bot, in spells of 10 s and more | the bots take it wherever a person can |
+| lies after his hold | at most 10 s | | rooms, `HOLDER` | median | people: 10 s |
+| a bot holder dies once in | at least 20 s | | rooms, `HOLDER`, `CHANGE=hold` | as for him, of the bots' holds | people's holders: 20 s |
+| the others' deaths a minute each | 1.70 to 2.40 | | rooms, `HOLDER` | while anybody holds it, one world in 5 s | people 2.1, the bots of the four live matches 2.0: it is not to move |
+| the holder no person, off level | at most 2 spreads | | rooms, `HOLDER_AS_BOT=B`, `CHANGE=mark` | how far apart the arms are in the first, the seventh and the eighth of these limits: the farthest, in standard errors of the difference | nothing may read who is a person |
 | matches at the battery rung | at least 25 % | GUESS | rooms, `race` | of the end cells: a body on the battery rung before 15:00 | 30 own-gun kills at 1.1 a place-minute is near the clock |
 | of those, ended by a strike | at least 50 % | GUESS | rooms, `race` | of the end cells at the battery rung, ten or more | Strike |
 | strikes landed | at least 20 % | GUESS | rooms, `race` | of the strikes pressed, ten or more, end cells. One wins the match, so this is at most five swings for each match won | Strike |
@@ -125,6 +141,28 @@ Each version is read alone, against all of these but the other modes' own; so a 
 **a twist's pace is a `SIGN`, not a gate** (the first four lines). The stand-in's bullets go by the tier's role kit of a gun, or by a plain
 one where no role has it, and a twist deals about 50 guns that no role has: its pace says how the bots move and shoot, not how strong the
 gun is. What decides for a twist are the zeros, the shares and the CPU.
+
+**A holder who stays** (`HOLDER`, `cells-catch-holder.env`, 2026-12-23). The bots' own holder runs about the map with the artefact and is dead
+in 13 s, so rooms of bots alone, or with a stand-in who plays as a bot, never show a man who takes it to a corner and stays there. In four live
+matches such a man won each time, in 262 to 488 s. These rows are read in cells whose place 0 is him, and there alone; the mode's
+other rows are of the bots among themselves and are read in cells without him. Most of the limits are from three full matches between people,
+read by the same yardstick; the GUESSES are said so. His numbers against the bots of 2026-12-23 stand beside the arms' in the reader's own
+table (`holder_read.py`, which also reads them from the live server's match-end line).
+
+What the settings of a run do to the limits:
+- **The routes** (`bot-routes.json`). The team gate's numbers above were recorded with them (its header names the file), and the live server has them.
+  The team runs of the Free for All release left them out, in both arms: every one from 2026-12-22 05:22Z to 2026-12-23 00:17Z (the gates of its
+  parts, the whole branch against main, Research and Batteries by themselves, the 16-room CPU run). The script's help said it took the file by
+  itself, and it did not; it does now. What those runs said of one arm against the other stands, for bots without routes; their counts are not to
+  be set beside a run with them. Untouched: all team runs up to 2026-12-18 and the decision digests of that release, which name the file. The file
+  has no route of a lone mode, so lone play's runs and limits stand as they are.
+- **The hit model** (`SRP_BENCH_HIT_MODEL`). Every limit above but those of the holder was recorded with it unset: a shot hits within 0.45 m of the
+  chest. `on` is the game's: the player's hit shapes, the bullet's flight, the bot's own error of place. In Catch the Artifact on School and
+  levels 7 and 8, highest tier, the bots off the hold died 2.43 times a living minute with it unset, 2.05 with it on, and 1.92 in the live
+  matches there; of these, from beyond 20 m 0.95, 0.67 and 0.40 times. So with it unset a run's fights are too many and too
+  far. The holder's cells have it on. No other limit has been read with it: a run that sets it is not to be read against them.
+- **The skill of the tiers.** The admin page's numbers are the build's own defaults since 2026-12-22 (`SkillTuning`): 0.5 for the lowest tier, 0.6, 0.75.
+  A run says nothing of them and moves no limit.
 
 What the table leaves to the reader's rules:
 - A number the log does not have is `NOT-MEASURED`. A share with an even part of under 10 events, a share of under 10 strikes or matches
