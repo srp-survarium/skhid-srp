@@ -2211,6 +2211,144 @@ mod tests {
         assert_eq!(own[before.len()..], ["Z;10"]);
     }
 
+    /// The rows the rooms window is checked on (`scripts/rooms-start/server_rows.tsv`, read by RoomsHarness's
+    /// `checkServerRows` and `checkAsks`) are the server's own: `<case>\t<place>\t<row>`, as a game is handed them.
+    /// The last case goes the other way, the window's create as the server reads it. A row changed on purpose:
+    /// `SRP_WRITE_GOLDEN=<that file> cargo test -p survarium --lib the_rows_the_rooms_window_is_checked_on`.
+    #[test]
+    fn the_rows_the_rooms_window_is_checked_on_are_the_servers() {
+        use crate::v026g::lobby::client_model::{Client, Decoded};
+        let mut client = Client::signed_in();
+        let mut text = String::from("case\tplace\trow\n");
+        let mut told = |case: &str, message: Result<ServerMessage, WireError>| match client.receive(&message.unwrap()).unwrap() {
+            Decoded::EloList(rows) => {
+                for (row, place, ..) in rows {
+                    text.push_str(&format!("{case}\t{place}\t{row}\n"));
+                }
+            }
+            other => panic!("not a ranking list: {other:?}"),
+        };
+
+        // Rudnya's Batteries by day and in the evening, Team Deathmatch, Freeze Tag, which the bots do not play, and the
+        // free-for-all; then a map only shown.
+        let entry = |id: u16, weather: u8, mode: u8, bots: bool| PoolEntry {
+            map_id: MapId::new(id),
+            level: 1,
+            weather,
+            mode,
+            extra: false,
+            bots,
+        };
+        let offered =
+            [entry(61, 1, 2, true), entry(63, 3, 2, true), entry(117, 1, 4, true), entry(114, 1, 12, false), entry(46, 1, 8, true)];
+        told("pool", room_pool(&offered, &[entry(600, 1, 19, false)], 0));
+
+        // The last room: with bots, without the evening and Team Deathmatch; of players alone.
+        let form = RoomForm {
+            saved: true,
+            size: 8,
+            min_side: 1,
+            max_level: 0,
+            wait: 30,
+            tiles_on: vec![true, false, true, true, true],
+            modes_off: vec![4],
+            pin: Some(42),
+            kind: PrivateKind::WithBots { size: 6, version: Some(Pick::Pistols) },
+        };
+        told("form.bots", room_form(&form));
+        let players =
+            RoomForm { tiles_on: vec![true; 5], modes_off: Vec::new(), pin: None, kind: PrivateKind::Players, ..form };
+        told("form.players", room_form(&players));
+
+        // Nothing wrong, and each reason a match does not start or a room with bots is not made, out of a room and in one.
+        let member = |name: &str, owner: bool| Member {
+            gear: 3,
+            owner,
+            me: owner,
+            in_match: false,
+            fit: Fit::Yes,
+            away: false,
+            squad: None,
+            name: name.to_owned(),
+        };
+        let view = RoomView {
+            mixed: None,
+            key: 1001,
+            level: 3,
+            max_level: 0,
+            size: 8,
+            wait: 30,
+            phase: RoomPhase::Waiting,
+            secs: 0,
+            owner: true,
+            pool: 5,
+            serial: 1,
+            kind: RoomKind { entry: Entry::Open, players: Players::WithBots },
+            cards: [(61, 2), (63, 2), (117, 4), (46, 18)]
+                .map(|(id, mode)| Card { shown: Shown { map_id: MapId::new(id), mode, matchup: None }, votes: 0, mine: false })
+                .into(),
+            members: vec![member("Alice", true), member("Bob", false), member("Carol", false)],
+            last: None,
+            next_map: 0,
+            min_players: 1,
+            switch: None,
+            join_in: None,
+            join_hold: None,
+            teams: Some(vec![0, 1, 0]),
+            own_players: None,
+        };
+        for code in [
+            RoomCode::None,
+            RoomCode::BotsAtLimit { running: 5, most: 5 },
+            RoomCode::BotsNotReady,
+            RoomCode::BotsPause { secs: 245 },
+            RoomCode::NotMade,
+            RoomCode::TooFew { ready: 1, needed: 2 },
+        ] {
+            told(&format!("out.{}", code.number()), room_state(None, code, None));
+            told(&format!("in.{}", code.number()), room_state(Some(&view), code, None));
+        }
+
+        // Two rooms with bots in their matches: one a newcomer plays in, one where they wait for the next.
+        let row = RoomRow {
+            key: 1001,
+            level: 3,
+            max_level: 0,
+            size: 8,
+            players: 3,
+            phase: RoomPhase::InMatch,
+            secs: 65,
+            map_id: Some(MapId::new(61)),
+            kind: view.kind,
+            name: "Alice".to_owned(),
+            bots: 13,
+            free: 13,
+            own_players: None,
+            to_play: 4,
+        };
+        let next = RoomRow { key: 1002, name: "Dave".to_owned(), to_play: 0, ..row.clone() };
+        told("list", room_list(&[row, next], 2, 0, 32));
+
+        // Arms Race on the first map of the pool, 8 a side, anyone may join.
+        let create = "S1C;B;1;8;20";
+        let made = RoomCreate {
+            pin: None,
+            kind: PrivateKind::WithBots { size: 8, version: Some(Pick::ArmsRace) },
+            pool: PoolPick::default().with(0),
+        };
+        assert_eq!(RoomCreate::parse(create), Some(Ok(made)));
+        text.push_str(&format!("create\t0\t{create}\n"));
+
+        if let Some(path) = std::env::var_os("SRP_WRITE_GOLDEN") {
+            std::fs::write(path, &text).unwrap();
+            return;
+        }
+        assert!(
+            text == include_str!("../../../../../scripts/rooms-start/server_rows.tsv"),
+            "the server writes other rows than the rooms window is checked on (scripts/rooms-start/server_rows.tsv):\n{text}"
+        );
+    }
+
     /// The list's row of a room keeps each field at its place: an own sides' match's players, empty in any other, then how
     /// many would play. A long name gives way to the counts after it.
     #[test]

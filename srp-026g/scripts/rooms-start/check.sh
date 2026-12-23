@@ -6,7 +6,8 @@
 # playing its match; its two team columns, a member in the other after a move; no "N v N" and no
 # max level for a private room (its info line, the facts beside the list); the list's three parts and
 # what a newcomer finds in each room; the create window: each choice of bots, PIN, modes and maps, what
-# is greyed, counted and still needed for it, a free-for-all's version, the player's last room, a press on
+# is greyed, counted and still needed for it, the server's own rows of all this (server_rows.tsv, held to
+# what it writes by a test of survarium), each reason of 18 to 22 in every language, a free-for-all's version, the player's last room, a press on
 # the PIN putting the caret after it; squads' icons (docs/notes/squads.md)
 # after their names in the room and the list's side panel, ours green, the names not moved; a
 # squad soldier's greyed Join, New room and "IN SQUAD" Play. Then in
@@ -32,6 +33,16 @@ harness_work "${2:-}"
 
 # The texts the exe gives the movie (set_localization_data), from the dictionaries.
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
+# The server's own rows (survarium's lobby/rooms.rs writes them and holds the file to them): ROWS[case].
+"${PYTHON:-python3}" - "$here/server_rows.tsv" "$work/ServerRows.as" <<'PY'
+import json, sys
+rows = {}
+for line in open(sys.argv[1], encoding='utf-8').read().splitlines()[1:]:
+    case, place, row = line.split('\t')
+    rows.setdefault(case, []).append({'place': int(place), 'nickname': row})
+with open(sys.argv[2], 'w', encoding='utf-8') as out:
+    out.write('package\n{\n   public class ServerRows\n   {\n      public static const ROWS:Object = %s;\n   }\n}\n' % json.dumps(rows))
+PY
 harness_compile "$here/RoomsHarness.as" 1280,720 -source-path+="$work"
 # Big enough for the 1920x1080 run of the cards (Ruffle's window has its menu bar too).
 harness_display 1920x1300

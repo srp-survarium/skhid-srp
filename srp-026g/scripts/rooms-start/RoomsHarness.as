@@ -39,6 +39,8 @@ package
    //   the maps' count; "Only" leaves one mode; the weathers' heads tick a column; what a room
    //   still needs is said beside Create and Play now; "Only"'s tip covers nothing of its button;
    //   the versions' list closes on a press anywhere else;
+   // - all of it from the server's own rows too (server_rows.tsv), and a text for each reason of 18 to
+   //   22 in every language;
    // - squads (docs/notes/squads.md, the owner's of 2026-10-31): a pair both in the room shows
    //   the match's squad icon (its frame by the pair's number) after each name, ours green and
    //   another's tan, in the room's view and the list's side panel; every name keeps its place
@@ -1784,6 +1786,97 @@ package
          checkVersions();
          checkLastRoom();
          checkReasons();
+         checkServerRows();
+      }
+
+      // What each reason of the server's says, with the numbers its rows carry (server_rows.tsv).
+      private static const SERVER_REASONS:Object = {
+         "18": "The most bot matches at a time are already running (5/5), try again in a minute",
+         "19": "Bots cannot play this map now. Pick another.",
+         "20": "Inactive in a bot match. New room with bots in 4:05.",
+         "21": "The match could not be made. Try again.",
+         "22": "Can play now: 1, needed: 2."
+      };
+
+      // The rows the server writes itself (server_rows.tsv: a test of survarium holds the file to them), read by
+      // the window: the pool's sizes, which take newcomers and how many play a free-for-all; the last
+      // room's bots and version; why no match started, beside Create and in the room, whose cards and
+      // members are read past the reason's numbers; whom a match in the list takes.
+      private function checkServerRows() : void
+      {
+         var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
+         var Loc:Object = domain.getDefinition("survarium.data.LocalizationData");
+         var Text:Object = domain.getDefinition("survarium.rooms.RoomsText");
+         var say:Object = HarnessText.DATA.english;
+         var rows:Object = ServerRows.ROWS;
+         var opened:Function = function(form:String):void
+         {
+            Win.take(rows["out.0"]);
+            tell(["S1;L;0;0"]);
+            Win.take(rows[form]);
+            pressButton(say.st_srp_rooms_new);
+         };
+         Win.take(rows["pool"]);
+         tell(["S1;F;0;8;1;0;30;;;0;0", "E;0;31"]);
+         tell(["S1;L;0;0"]);
+         pressButton(say.st_srp_rooms_new);
+         createForm("server's rows, no last room", 8, "Up to 16 players can join, even mid-match.", 1, "2 / 2", null);
+         var sizes:Array = named(win, /^bots:/).map(function(box:Sprite, ... rest):String { return box.name; });
+         if(sizes.join() != "bots:0,bots:6,bots:8" || createText("10 players") == null)
+            failures.push("server's rows: the pool's sizes read as " + sizes.join() + ", a free-for-all's 10 players " + (createText("10 players") != null));
+         pressButton("Back");
+         opened("form.bots");
+         createForm("server's rows, last room with bots", 6, "Up to 12 players can join, even mid-match.", 1, "1 / 2", null);
+         var version:Array = [];
+         walk(named(win, /^versions:open$/)[0], [], version, 0);
+         if(pinField().text != "0042" || version[0].text != Text.modeName(18))
+            failures.push("server's rows, last room with bots: PIN " + pinField().text + ", version " + version[0].text);
+         pressButton("Back");
+         opened("form.players");
+         createForm("server's rows, last room of players alone", 0, null, 0, "2 / 2", "st_srp_rooms_need_pin");
+         pressButton("Back");
+         // Nothing missing: a reason is said beside Create.
+         opened("form.bots");
+         var said:Array = [];
+         for(var code:int = 18; code <= 22; code++)
+         {
+            Win.take(rows["out." + code]);
+            var out:Boolean = createText(SERVER_REASONS[code]) != null;
+            Win.take(rows["in.0"]);
+            Win.take(rows["in." + code]);
+            var cards:Array = [];
+            voteCards(win, cards);
+            var inside:Boolean = createText(SERVER_REASONS[code]) != null;
+            var members:Boolean = createText("Bob") != null && createText("Carol") != null;
+            said.push(code + (out ? " said" : " not said") + " beside Create," + (inside ? " said" : " not said") + " in the room, " + cards.length + " cards");
+            if(!out || !inside || cards.length != 4 || !members)
+               failures.push("server's rows, reason " + said[said.length - 1] + (members ? "" : ", no Bob or Carol"));
+            Win.take(rows["out.0"]);
+            tell(["S1;L;0;0"]);
+            pressButton(say.st_srp_rooms_new);
+            // Its numbers, in every language.
+            var numbers:Array = rows["out." + code].length > 1 ? String(rows["out." + code][1].nickname).split(";") : ["X", "0", "0"];
+            for each(var language:String in HarnessText.LANGUAGES)
+            {
+               Loc.setData(HarnessText.DATA[language]);
+               var text:String = Text.codeText(code, int(numbers[1]), int(numbers[2]));
+               if(text.length < 5 || text.indexOf("#") >= 0 || text.indexOf("%") >= 0 || language != "english" && text == SERVER_REASONS[code])
+                  failures.push("reason " + code + ", " + language + ": \"" + text + "\"");
+            }
+            Loc.setData(say);
+         }
+         trace("ROOMS server's rows, reasons: " + said.join("; "));
+         pressButton("Back");
+         Win.take(rows["list"]);
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         var takes:Array = [rowOf(texts, "Alice"), rowOf(texts, "Dave")].map(function(row:Object, ... rest):String
+         {
+            return row != null ? row.cells.join(", ") : "no row";
+         });
+         trace("ROOMS server's rows, the list: [" + takes.join("], [") + "]");
+         if(takes[0].indexOf("4 open") < 0 || takes[1].indexOf("joins next match") < 0)
+            failures.push("server's rows, the list: " + takes.join("; "));
       }
 
       // Why no room or no match was made is told once: said beside Create, or in the room, and still
@@ -1828,7 +1921,8 @@ package
       {
          var say:Object = HarnessText.DATA.english;
          var asked:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("HarnessExternal").calls;
-         var room:String = "find_players S1C;B;1;8;20";
+         // The create a test of survarium reads as this room.
+         var room:String = "find_players " + ServerRows.ROWS["create"][0].nickname;
          var start:String = "request_players_range " + loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsWire").START + " 1";
          Object(win).show(true);
          // Opened before the server's pool is in: nothing to choose yet, then as any first room.
