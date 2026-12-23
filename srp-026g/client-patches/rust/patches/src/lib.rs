@@ -285,6 +285,8 @@ pub mod quiet_log;
 pub mod modifier_clash;
 // patch 494: a sound already over when it is played after a stall is not started
 pub mod stale_sounds;
+// patch 497: a character's part with nothing to bake is not asked to be baked
+pub mod plain_parts;
 
 pub mod replay_file;
 pub mod free_for_all;

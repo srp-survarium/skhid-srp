@@ -989,6 +989,11 @@ vostok::render::texture_loaded_frame	parameters	0xC	ptr<vostok::render::bake_par
 vostok::render::texture_loaded_frame	surface	0x10	ptr<vostok::render::render_surface_instance>	its [ebp+10h]: the surface
 vostok::render::texture_loaded_frame	query	0x14	ptr<vostok::resources::query_result_for_cook>	its [ebp+14h]: the query
 vostok::render::base_texture_loaded_frame	diffuse	0x10	ptr<u8>	on_base_texture_loaded's [ebp+10h] (its third argument): the surface's diffuse texture name, a C string or 0 (0x12E128 mov edi,[ebp+10h], joined with the _camo suffixes by 0x328D30; 0x12E1B9 again for its _aoac, none when 0, 0x12E1C8)
+vostok::render::bake_decals_frame	surface	-0x10	u32	bake_decals' (0x129830) record in its loop, which is its surface's index in the model instance (0x129932 mov edx,[ebp-10h] / mov [esi+4],edx)
+vostok::render::bake_decals_frame	model	0x10	ptr<survarium::scene_model>	its third argument: the model instance's holder, +108h the instance (0x1298F8)
+vostok::render::bake_decals_part	parameters	-0x790	obj<vostok::render::cook_parameters>	bake_decals' ESI: a record's parameters + 790h (0x129982 lea eax,[esi-790h])
+vostok::render::bake_decals_part	bake	0x128	u8	the record's bake flag (record +0C04h, 0x1298EB)
+vostok::render::type_textures_baked_frame	parameters	0x18	ptr<vostok::render::bake_parameters>	on_type_textures_baked's (0x134450) [esp+18h] past its three pushes: the four types' copies of the bake's parameters, the first (freed at 0x134545)
 vostok::resources::finish_query_frame	query	0x4	ptr<vostok::resources::query_result_for_cook>	finish_query_impl's (0xF0D00, stdcall) first argument at its start: the query
 vostok::resources::finish_query_frame	result	0x8	u32	its second: the result (1 error, 2 postponed, 3 success, 4 requery, 5 out of memory)
 vostok::resources::finish_query_frame	assert_on_fail	0xC	u32	its third: assert on fail
@@ -1041,6 +1046,7 @@ vostok::render::bake_parameters_copy	size	0x140	size	the part of on_textures_loa
 vostok::render::cook_parameters	layers	0x0	obj<vostok::render::cook_layer>	a camouflage_decal_cook_parameters (8B8h bytes, its constructor 0x119760, the decal editor's and patch 44's): the first of its three layers, two decals' then the camouflage's (weapon_decals_026g.asm LAYER_SIZE)
 vostok::render::cook_parameters	surface	0x794	u32	the index of the model's surface it bakes (patch 44's bake_surface, the decal editor 0x2641A0)
 vostok::render::cook_parameters	scale	0x798	f32	the camouflage's scale on the surface (patch 44: data/camo_scale, else 4.0 as every stock bake)
+vostok::render::cook_parameters	model	0x790	ptr<vostok::render::model_instance>	the model instance whose surface it bakes (patch 44's bake_surface, bake_decals 0x129920)
 vostok::render::cook_parameters	name	0x7A4	obj<vostok::buffer_string>	its baked files' name, before the type's letter (patch 44 and the decal editor write it; user_data/streamed_textures/<name><letter>.dds)
 vostok::render::cook_parameters	camouflage	0x4E0	obj<vostok::render::cook_layer>	the camouflage's layer, the third after the two decals' (layers + 2 x 270h): its four names at +40h..+1E4h (P+520h, +5ACh, +638h, +6C4h; 0x119760 constructs them apart from the decal layers), which the character's cook fills from data/camouflage (0x204BEC..0x204D54: the name, `_nmap`, no fresnel, `_smap`); its own +0 matrix is not constructed (0x119760 leaves 4E0h..520h)
 vostok::render::cook_parameters	camouflage_matrix	0x750	f32	the first of a float4x4's 16 f32 after the camouflage's names, the identity (0x119760 copies 0x33390's); the character's cook never writes it
@@ -2895,6 +2901,10 @@ vostok::render::res_gs	hardware	0x4	ptr<vostok::render::gs_hardware>	its hardwar
 vostok::render::res_ps	hardware	0x4	ptr<vostok::render::ps_hardware>	its hardware shader's holder (0x13C02B)
 vostok::render::res_ps	textures	0xC	ptr<vostok::render::res_texture_list>	its texture list (renderer-026g.md 3.1), what the predicate compares second (0x13C12F..0x13C137)
 vostok::render::ps_hardware	shader	0x8	u32	the hardware pixel shader, compared by its address alone: the entry's +0Ch, the predicate's first order (0x13C02E, 0x13C11F..0x13C129)
+vostok::render::ps_hardware	texture_names	0x8F8	ptr<vostok::render::shader_texture_name>	the names of the shader's textures, begin: entry i names texture i of the res_ps' list (the baker's translate_query finds t_base so, 0x12D73E..0x12D8DE)
+vostok::render::ps_hardware	texture_names_end	0x8FC	ptr<vostok::render::shader_texture_name>	their end (0x12D744)
+vostok::render::shader_texture_name	name	0x0	ptr<u8>	a C string, 0 none (0x12D774): t_base, t_normal...
+vostok::render::shader_texture_name	size	0x54	size	an entry (0x12D8D2 add eax,54h)
 vostok::render::vs_hardware	shader	0x8	u32	the hardware vertex shader (res_xs_hw<vs_data>, 5D20h bytes from the render's allocator, 0x3C27B9): its ID3D11VertexShader, 0 until create_hw_shader 0x3DE8A0 made it; the destructor 0x3C7D50 releases it
 vostok::render::create_shader_frame	source	0x40	ptr<vostok::render::shader_source_node>	resource_manager::create_xs_hw_impl's (0x3C24F0, 0x3C2B60, 0x3C31D0: one frame) node of the binaries' tree for the shader's name and configuration, by ESP in its body (mov [esp+40h],edi at 0x3C25BB, 0x3C329B; read again at 0x3C35C4)
 vostok::render::shader_source_node	source	0x138	ptr<vostok::render::binary_shader_source>	a node of an effect's binaries (effect_cook::on_binary_shaders' map by name, stage and configuration, the key at +10h): its binary_shader_source (create_xs_hw_impl's mov eax,[edi+138h], 0x3C3578)
@@ -2907,6 +2917,7 @@ vostok::render::res_texture_list	begin	0x4	ptr<vostok::render::texture_list_entr
 vostok::render::res_texture_list	end	0x8	ptr<vostok::render::texture_list_entry>	their end; compare takes (end - begin) >> 2 (sar) textures
 vostok::render::texture_list_entry	texture	0x0	u32	a texture of the list, compared by its address alone (unsigned, 0x3D89A7)
 vostok::render::texture_list_entry	size	0x4	size	a texture's pointer
+vostok::render::texture_list_entry	resource	0x0	ptr<vostok::render::res_texture>	the same texture as an object (get_texture 0x3D71D0 gives it to the baker, 0x12D7AC)
 scaleform::image_source	vtable	0x0	u32	a Scaleform::Render::ImageSource, what an image is made from (a movie's bitmap tag: GFx::ZlibImageSource 0x8C38F8 for DefineBitsLossless, JPEG::WrapperImageSource 0x8BD8D0 over a MemoryBufferJpegImageWithZlibAlphas for DefineBitsJPEG3; a file's: PNG, TGA, DDS, SIF, JPEG): only passed back to its virtuals (GetSize +14h)
 scaleform::image_create_args	heap	0x4	ptr<scaleform::memory_heap>	ImageCreateArgs::pHeap: the heap the image is made in, 0 for the global one; for a movie's bitmap tag the movie's data heap, MovieData "<file>" (LoadProcess::AddImageResource 0x56B522: [[process+20h]+1Ch], the heap MovieDataDef's constructor made at 0x5524AA and gave its LoadTaskData, 0x551C96; ImageCreator::CreateImage 0x50A418 copies it from the info's +4)
 scaleform::image_create_args	manager	0x8	ptr<scaleform::texture_manager>	ImageCreateArgs::pManager: the creator's texture manager (ImageCreator::CreateImage 0x50A403: the creator's +0Ch, the renderer's, flash_factory::build_movie 0x2AEAEC); not 0 at scaleform.image_decode_only
@@ -3235,6 +3246,7 @@ survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h u
 vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)
 vostok::render::stage_lights	shadow_width	0x220	f32	shadow_map_size after scaling the 1024 texel map (0x1937EF..0x193808 and 0x193EFB..0x193F01), supplied to the host at +180h
 vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView, 0 none (render_forward_lighting 0x192E83, 0x192EA8)
+vostok::render::res_texture	name	0x98	ptr<u8>	its name, a C string (`character/human/x/x_torso`), 0 none: the diffuse name the baker gives on_base_texture_loaded (0x12D7B5)
 vostok::render::material_effects	use_olta	0xB	u8	the material's g_stage/effect/use_olta (on_effect_ready 0x1368C8: cmp dword [eax],0 / setne al / mov [ebx+0Bh],al); the constructor zeroes it (0x16ADC5) and no exe code reads it
 vostok::render::scene_view	sorted_probes_end	0x16CF8	ptr<vostok::render::probe_slot>	the end of the frame's sorted probes (+16CF4h)
 vostok::render::scene_view	gloss_multiplier	0x2DC	f32	what stage_gbuffer::render_models sends its programs as smoothness_multiplier (0x17758C), LIKELY the weather's wetness (renderer-026g.md 3.2)

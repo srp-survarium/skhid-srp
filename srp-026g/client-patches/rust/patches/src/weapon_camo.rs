@@ -14,13 +14,12 @@
 //!   with no decal no `n` texture is baked at all;
 //! - a weapon with decals and no camouflage gets its decals alone.
 //!
-//! A character part's bake asks for its own only when the game data has
-//! that texture (`bake_cache::own_layer`, read at the start): the STK2
-//! outfits, the exoskeleton bodies and the premium looks have none, and
-//! each of their bakes asked for three textures that are not there (a
-//! failed cook logged for each). Then only its `_aoac` is asked for
-//! (`mask_only`), as when the game's request failed: on_textures_loaded
-//! skips a failed result (0x12E632), so the bake is the same.
+//! A character part's bake asks for its own only when the game data has that
+//! texture (`bake_cache::own_layer`, read at the start): the STK2 outfits, the
+//! exoskeleton bodies, the premium looks and the helmets have none. Without one
+//! there is no camouflage layer, so no `_aoac` either: the bake reads that mask
+//! only for a camouflage. A part with nothing to bake at all is not asked for
+//! (patch 497, plain_parts.rs).
 //!
 //! It also names a weapon's baked files (`weapon_camo.bake_name`, once patch
 //! 44 has filled a surface's parameters): [`BakedName`], a fixed 22
@@ -55,8 +54,8 @@ pub fn on_own_camouflage(ctx: &mut Context<'_>) -> Flow<WeaponCamoOnOwnCamouflag
         (Asker::Character, ..) => OwnLayer::NotKnown,
     };
     match own {
-        OwnLayer::NotInGameData if OwnCamouflage::mask_only(ctx) => Flow::Exit(WeaponCamoOnOwnCamouflageExit::MaskOnly),
-        OwnLayer::NotInGameData | OwnLayer::InGameData | OwnLayer::NotKnown => Flow::Continue,
+        OwnLayer::NotInGameData => Flow::Exit(WeaponCamoOnOwnCamouflageExit::NoLayer),
+        OwnLayer::InGameData | OwnLayer::NotKnown => Flow::Continue,
     }
 }
 

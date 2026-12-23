@@ -350,7 +350,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/console_paste.rs`, `src/console_paste.toml`, `src/vostok/text_edit.rs`, `src/vostok/clipboard.rs`, `check_console_paste_026g.py` | Patch 157: Ctrl+V (and Shift+Insert) pastes the clipboard's first line at the caret of the console's line (`../docs/notes/console-paste.md`): a lohook at the engine's stub `ui_text_edit::paste_from_clipboard` (0x3482C0); printable ASCII only, cut to the line's max length; its check makes a text edit with the game's own code and takes every key through its bindings in both exes (needs Unicorn) |
 | `rust/patches/src/head_clearance.rs`, `src/head_clearance.toml`, `src/vostok/camera.rs` (`given_eye`), `check_head_clearance_026g.py` | Patch 158: the first-person eye stays out of the level's surfaces (`../docs/notes/head-clearance.md`): a lohook at update_camera's eye (`camera.eye`, 0x1F3643, after the ragdoll's), for a living player's own eye in modes 0 and 4: one ray from 0.4 m under the eye over the body's axis to 0.12 m past the eye against the level's shot collision; a hit puts the view's eye 0.12 m short of it at once, eased back at 6/s; the view alone, nothing a match computes; its check runs update_camera in both exes (needs Unicorn) |
 | `rust/patches/src/aim_pose.rs`, `src/aim_pose.toml`, `src/vostok/aim.rs`, `check_aim_pose_026g.py` | Patch 172: the aimed view is aligned to the gun's idle pose, as 0.45a6's (`../docs/notes/aim-pose.md`): a lohook in process_hands_ik before its calculate_aim_alignment (`hands_ik.aim_alignment`, 0x295AA5) moves the weapon's aim locator from its bone into the model at the idle pose, the first aimed frame the idle clip alone poses the gun; a fire clip's kick of that bone is then seen in sights and scopes; drawing only, nothing a match computes |
-| `rust/patches/src/quiet_log.rs`, `src/quiet_log.toml`, `src/vostok/game_log.rs` | Patch 174: the engine's log (and the console, which shows it) without the engine's lines that tell nothing: a lohook at logging::log_message's start returns at once for seven known formats (README, "The engine's log without the lines that tell nothing") |
+| `rust/patches/src/quiet_log.rs`, `src/quiet_log.toml`, `src/vostok/game_log.rs` | Patch 174: the engine's log (and the console, which shows it) without the engine's lines that tell nothing: a lohook at logging::log_message's start returns at once for seven known formats (README, "The engine's log without the lines that tell nothing"), and a failed camouflage bake's line names the bake |
 | `audio_device_026g.c`, `audio_device_026g.h`, `audio_device_engine_026g.c`, `test_audio_device_026g.c` | Patch 100: the sound follows the audio output device (XAudio2's engine and voices proxied, made again on the default device after a lost device or a new default); the test runs the core on i686 under the sanitizers against a made-up XAudio2 that keeps its rules (no Unicorn) |
 | `rust/patches/src/sound_voices.rs`, `src/sound_voices.toml`, `src/vostok/voices.rs`, `check_sound_voices_026g.py` | Patch 96: shots no longer go silent under heavy fire (`../docs/notes/sound_voices.md`): the game world's sound scene has 1024 sound instances and propagators (`SOUND_POOLS`, game_world::load 0x1F8DB6/0x1F8DBD), and a sound refused a voice takes the voice of the quietest one playing when that one is less than half as loud (a lohook after create_sound_voice, 0x5CAB0), and the source voice walk is bounded to one pass (`sound_voices_026g.asm`, 0x5E5E7, 0x631D9, 0x59F8E); the check runs the voice loop from that site on made-up scenes with a model of the world's voice pool, and the self-test's `test_sound_pools` (needs Unicorn) |
 | `check_stage_focus_026g.py` | Runs the original's and patch 52's Stage focus getter (Scaleform's `stage.focus`, 0x771FA0) on a made-up movie: focused objects of each kind, none, one without its ActionScript object (the lobby's crash of 2026-10-22) (needs Unicorn) |
@@ -378,7 +378,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/text_input.rs`, `check_text_input_026g.py` | Patch 52: ignore a character event whose Scaleform text field has lost its AS3 receiver; reproduces the PIN-entry crash and checks native register/stack behavior (needs Unicorn) |
 | `rust/patches/src/particle_room.rs`, `src/particle_room.toml`, `src/vostok/effect_presenter.rs`, `check_particle_room_026g.py` | Patch 122: the game world's particle presenters hold 32 effects, not six (README "Room for a presenter's particle effects"): five lohooks, a heap room per presenter, no entry for a play into a full list; its check runs the constructors, push_back, deserialize's local list, the swap and a play in the original and the build (needs Unicorn) |
 | `weapon_camo_026g.asm`, `weapon_camo_026g.section.bin` | The source of patch 44's code (a weapon wears the camouflage its item holds) and that code assembled for `.srpw` (0xA42A000), the three pages after the death camera's, which `patch_026g.py` reads (a section of its own until 2026-12, now the last three pages of `.srpc`). Assembling the source again gives the same bytes |
-| `rust/patches/src/weapon_camo.rs`, `weapon_camo.toml` | Patch 44's part in the baker (Rust, one lohook at `bake.own_camouflage`, 0x12E124): a weapon's bake takes only the camouflage textures its patch names (the colours and the `_smap`, not the `_nmap`, a cloth's weave), never the surface's own `<diffuse>_camo...`; a character part's asks for its own only when the game data has it (else its `_aoac` alone, exit `mask_only` 0x12E1C8: the same bake; `bake_cache` reads the archives' own layers at the start; `../docs/notes/missing-textures.md`); `check_weapon_camo_026g.py` runs the site |
+| `rust/patches/src/weapon_camo.rs`, `weapon_camo.toml` | Patch 44's part in the baker (Rust, one lohook at `bake.own_camouflage`, 0x12E124): a weapon's bake takes only the camouflage textures its patch names (the colours and the `_smap`, not the `_nmap`, a cloth's weave), never the surface's own `<diffuse>_camo...`; a character part's asks for its own only when the game data has it (else it has no camouflage layer, and no `_aoac` is asked for: the same bake; `bake_cache` reads the archives' own layers at the start; `../docs/notes/missing-textures.md`); a gun's glass, not drawn into the G-buffer, is not asked to be baked; `check_weapon_camo_026g.py` runs the site |
+| `rust/patches/src/plain_parts.rs`, `plain_parts.toml` | Patch 497: a character's part with nothing to bake is not asked to be baked (README, "A part with nothing to bake is not baked"); `check_plain_parts_026g.py` |
 | `research_026g.asm`, `research_arena/`, `../crates/research-rule/` | Patch 53 (Research): four aligned assembly entries, the integer rules in Rust, and the cook, rule slots and UI integration in Rust |
 | `link_026g.py` | The arena's linker (below, "The arena"): every block's C and NASM sources compiled to ELF32 objects and linked by GNU ld at `.srpx`'s VA, at every build, its generated sources written first; it prints the blocks and the arena's SHA-256 (`--symbols` every symbol's VA, `--generate` only the generated sources). Needs gcc (`-m32`), GNU ld and NASM 2.16 (`nix develop ./srp-026g`) |
 | `section_guard_026g.py` | The section guard of the Unicorn checks (below, "The arena"): `python section_guard_026g.py check_<patch>_026g.py <exe>` runs a check with the built exe's section protections watched, which the checks themselves do not model: a write into a section that is not writable (`.text`, `.rdata`, `.srp`, `.srpc`, `.srpx`), by the emulated code or by a stub of the check, and an instruction run in `.srpd` or `.srpxd` (needs Unicorn) |
@@ -7544,7 +7545,9 @@ start), "atmosphere recalculated (...)" (each scene and weather change), "QOS_CO
 (each connection), "Console command [..] not found for options_item" (the stock options no variable
 backs, eight a start), "<file>, new id = N" (an error for a baked texture loaded from its folder: patch
 70's cache hit) and "cook of '' [quid N][class 107] failed" (the camouflage baker's query of a type it
-bakes nothing for, with no name, one or two a baked surface; any other failed cook is written). Every
+bakes nothing for, with no name, one or two a baked surface; any other failed cook is written, and the
+bake's own, "cook of '' [quid N][class 108] failed", says which bake: "(camouflage bake of <its files'
+name>)"). Every
 other line is written as before; nothing a match computes changes. The engine's own filter
 (`logging_rule <channel> <verbosity>`, user.cfg) takes a whole channel at a level, and these share
 theirs with lines that matter. `../docs/notes/client_patch.md` section 3.95. Not run in a game.
@@ -11047,3 +11050,34 @@ counts, physics calculations and saved worlds are unchanged.
 `tools/check sponge` runs all five constructor paths through holder creation,
 then exercises expiry and delayed destruction in Unicorn, including two
 sensors sharing one body. See [the native trace](../docs/notes/client_patch.md#3154-physics-reference-lifetime).
+
+## A part with nothing to bake is not baked (patch 497, unreleased)
+
+"cook of '' [quid N][class 108] failed" was the console's commonest warning: 8577 in the owner's
+hundred logs of 2026-12-12..22, up to 459 a game, 172 in half a minute at the most. bake_decals (0x129830) asks
+for a camouflage bake of each part whose item has `camo_available`, worn plain too, for the surface's own
+`<diffuse>_camo`, `_camo_nmap` or `_camo_smap`. 104 parts have none of the three (56 torsos and 48 legs of
+504: the premium looks, the STK2 outfits, the exoskeleton bodies, Black Market 5's jacket): their bake
+could only fail, after five queries and the loads of the part's textures, and the character's model waited
+for it. The part is drawn with its own textures either way. A stock fault, once a part for each character
+made; no loop.
+
+`plain_parts.rs`, one lohook at `bake.part` (0x1298EB): a part with no decal and no camouflage, whose
+surface's G-buffer diffuse (read by the baker's own steps, `vostok/baker.rs` `Part`) has none of the three
+in the game data (`bake_cache::own_layer`), goes to the loop's next part (0x1299A3). Any other is asked for
+as before, as is every one when the game data's list was not read. Nothing a match computes. Checked with
+`check_plain_parts_026g.py` (Unicorn; `tools/check plain-parts`). Not run in a game.
+
+## Three warnings with their cause in the code (patch 498, unreleased)
+
+`LOG_CAUSES` and `LOG_LINE_ENDS` (`../docs/notes/log-errors.md`), bytes in place:
+
+- a map with no portal system (282 of the 292 projects) is no failure: its query says it may find nothing
+  (0x1F85BC, query_resources' assert_on_fail 0), as the engine's other such queries do;
+- the player's and the free camera's key handlers no longer run `serialize_player_state` and
+  `deserialize_player_state`, console commands this build does not have. The second's default key is P, the
+  voice key;
+- eight lines of the login and lobby links ended with a line break of their own, so an empty line of the
+  same colour followed each.
+
+Not run in a game.

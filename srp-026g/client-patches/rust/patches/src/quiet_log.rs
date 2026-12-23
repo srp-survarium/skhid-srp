@@ -28,6 +28,10 @@
 //!   no condition for every grass world it makes (each map load, a lobby
 //!   scene with grass). 0.30a3's grass cook no longer has it.
 //!
+//! One line is told what it is about: "cook of '' [quid N][class 108] failed", the bake of a
+//! part's or a weapon's camouflage none of whose textures could be made (its surface has no
+//! `_aoac`, say), says which: ` (camouflage bake of <its files' name>)`. It stays a warning.
+//!
 //! And two lines the engine writes as errors for its ordinary work are
 //! written as information (the owner, 2026-12-22: "why there is still red in
 //! console"; the console draws an error red):
@@ -39,12 +43,24 @@
 
 #![forbid(unsafe_code)]
 
+use crate::vostok::baker;
 use crate::vostok::crc32;
 use crate::vostok::game_log::{self, Line};
-use crate::vostok::{Context, Flow, Lock, QuietLogOnMessageExit};
+use crate::vostok::{Context, Flow, Lock, NoExit, QuietLogOnMessageExit};
 
 /// The missing glyphs written, by their line's CRC-32 (any thread logs).
 static WRITTEN: Lock<Written> = Lock::new(Written { lines: [None; WRITTEN_LINES], next: 0 });
+
+/// The bake [`on_none_baked`] saw fail, until its line is written.
+static NONE_BAKED: Lock<Option<BakeName>> = Lock::new(None);
+
+/// `bake.none_baked`: the game is about to fail a camouflage bake's query, whose line is written
+/// before this thread returns from it.
+pub fn on_none_baked(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let name = baker::none_baked(ctx).map(|name| BakeName::of(name.to_bytes()));
+    NONE_BAKED.with(ctx.thread(), |kept| *kept = name);
+    Flow::Continue
+}
 
 pub fn on_message(ctx: &mut Context<'_>) -> Flow<QuietLogOnMessageExit> {
     let fate = match game_log::line(ctx) {
@@ -55,6 +71,12 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<QuietLogOnMessageExit> {
         line => fate(line),
     };
     match fate {
+        Fate::Named => {
+            if let Some(name) = NONE_BAKED.with(ctx.thread(), Option::take) {
+                game_log::add_to_query(ctx, &[b" (camouflage bake of ", name.bytes(), b")"]);
+            }
+            Flow::Continue
+        }
         Fate::Quiet => Flow::Exit(QuietLogOnMessageExit::Quiet),
         Fate::Information => {
             game_log::as_information(ctx);
@@ -69,6 +91,8 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<QuietLogOnMessageExit> {
 enum Fate {
     /// Written as its caller gave it.
     Written,
+    /// Written with what it is about added.
+    Named,
     /// Written as information, not as the error its caller made it.
     Information,
     /// Not written.
@@ -84,7 +108,8 @@ fn fate(line: Line<'_>) -> Fate {
         | Line::UnboundOption
         | Line::BakedTextureLoaded
         | Line::GrassCooked => Fate::Quiet,
-        Line::CookFailed { query } if nameless_type_query(query) => Fate::Quiet,
+        Line::CookFailed { query } if nameless(query, b"][class 107]") => Fate::Quiet,
+        Line::CookFailed { query } if nameless(query, b"][class 108]") => Fate::Named,
         Line::MatchLeft | Line::DisconnectStarted => Fate::Information,
         Line::CookFailed { .. } | Line::MissingGlyph { .. } | Line::Other => Fate::Written,
     }
@@ -111,11 +136,31 @@ impl Written {
     }
 }
 
+/// A query with no name, `'' [quid N][class C]`, of the class `class` ends it with: 107 (6Bh) one
+/// type's texture of a camouflage bake, 108 (6Ch) the bake.
+fn nameless(query: &[u8], class: &[u8]) -> bool {
+    query.starts_with(b"'' [quid ") && query.ends_with(class)
+}
 
-/// A camouflage_decal_texture_type_baker_cook's query (class 107, 6Bh) with
-/// no name: `'' [quid N][class 107]`.
-fn nameless_type_query(query: &[u8]) -> bool {
-    query.starts_with(b"'' [quid ") && query.ends_with(b"][class 107]")
+/// A bake's files' name, as much of it as its line has room for.
+struct BakeName {
+    text: [u8; Self::LONGEST],
+    len: usize,
+}
+
+impl BakeName {
+    const LONGEST: usize = 160;
+
+    fn of(name: &[u8]) -> BakeName {
+        let len = name.len().min(Self::LONGEST);
+        let mut text = [0; Self::LONGEST];
+        text[..len].copy_from_slice(&name[..len]);
+        BakeName { text, len }
+    }
+
+    fn bytes(&self) -> &[u8] {
+        &self.text[..self.len]
+    }
 }
 
 #[cfg(test)]
@@ -129,6 +174,7 @@ mod tests {
         assert_eq!(cook("'unused string' [quid 212119][class 116]"), Fate::Written);
         assert_eq!(cook("'resources/textures/a' [quid 3][class 107]"), Fate::Written);
         assert_eq!(cook("'' [quid 3][class 1070]"), Fate::Written);
+        assert_eq!(cook("'' [quid 684359][class 108]"), Fate::Named);
         assert_eq!(fate(Line::Other), Fate::Written);
         assert_eq!(fate(Line::MissingGlyph { glyph: b"Missing" }), Fate::Written);
         assert_eq!(fate(Line::DisplayMode), Fate::Quiet);
@@ -139,6 +185,12 @@ mod tests {
     fn the_games_own_close_of_a_match_is_information() {
         assert_eq!(fate(Line::MatchLeft), Fate::Information);
         assert_eq!(fate(Line::DisconnectStarted), Fate::Information);
+    }
+
+    #[test]
+    fn a_bakes_name_is_cut_at_its_room() {
+        assert_eq!(BakeName::of(b"duty_03_torso_s1").bytes(), b"duty_03_torso_s1");
+        assert_eq!(BakeName::of(&[b'a'; 300]).bytes(), &[b'a'; BakeName::LONGEST]);
     }
 
     #[test]

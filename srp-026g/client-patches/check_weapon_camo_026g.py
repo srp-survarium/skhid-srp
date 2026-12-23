@@ -77,7 +77,7 @@ GAME_ALLOCATOR, ALLOCATION_NAME = 0x1F1D9C4, 0xAC1228
 TYPE_ID = 0x7E57
 P_SIZE = 0x8B8
 MAX_SURFACES = 16                       # weapon_camo_026g.asm: the surfaces baked at most
-STUBS = {0xF6C00: ("key_exists", 0), 0xF6B10: ("child", 0), 0x159700: ("get_all_surfaces", 8),
+STUBS = {0xF6C00: ("key_exists", 0), 0xF6B10: ("child", 0), 0x159700: ("get_all_surfaces", 8), 0x158870: ("material_effects", 0),
          0xE4F90: ("allocate", 4), 0xE45B0: ("appendf", 0), 0x119590: ("type_id", 0),
          0xE5B60: ("query_resources", 0), 0x1539D0: ("deallocate", 0), 0xE0210: ("destroyed", 0)}
 STOP_AT, HEAP, STACK = 0x30000000, 0x31000000, 0x32000000
@@ -143,6 +143,7 @@ class Run:
         self.nodes = {}                  # table node -> {key: child record}
         self.calls, self.error = [], None
         self.surfaces = 0
+        self.glass = ()                  # the surfaces not drawn into the G-buffer
         self.fill = FILLS[0]             # what an allocated block holds
 
     def word(self, at, value):
@@ -224,11 +225,13 @@ class Run:
             for i in range(self.surfaces):
                 if end + 4 > cap:
                     return self.fail("get_all_surfaces: the vector is full")
-                self.word(end, 0x5F000000 + i)
+                self.word(end, self.surface(i))
                 end += 4
             self.word(vector + 4, end)
             self.calls.append((name, model, (cap - begin) // 4))
             return self.ret(sp, taken)
+        if name == "material_effects":
+            return self.ret(sp, 0, self.read(reg(UC_X86_REG_EAX) + 0x60))
         if name == "allocate":
             size, allocator, where = reg(UC_X86_REG_EAX), reg(UC_X86_REG_ESI), arg(0)
             block = self.alloc((self.fill * (size // len(self.fill) + 1))[:size])
@@ -266,6 +269,16 @@ class Run:
             self.word(slot, 0)
             return self.ret(sp, taken)
         return self.fail(f"{name} from {caller:#x}")
+
+    def surface(self, index):
+        """A surface instance, its surface and the surface's material effects, the G-buffer's among them."""
+        effects = self.alloc(b"\0" * 0x100)
+        self.word(effects + 0x2C, 0 if index in self.glass else self.alloc(b"\0" * 0x10))
+        surface = self.alloc(b"\0" * 0x80)
+        self.word(surface + 0x60, effects)
+        instance = self.alloc(b"\0" * 0x40)
+        self.word(instance + 0x38, surface)
+        return instance
 
     def layers(self, p):
         """P's three layers (two decals', the camouflage's): each its matrix's
@@ -503,6 +516,14 @@ def main():
         named = lambda r: [c[9][0]["name"] for c in r.calls if c[0] == "query_resources"]
         say(named(again) == named(run) and len(set(named(run))) == want,
             f"{title}: the same names from blocks that held other bytes, one a surface: {named(again)}")
+    run = Run(build)
+    run.surfaces, run.glass = 3, (1,)
+    model, render = make_render(run, references=5)
+    run.site(config(run, weapon({"camouflage": CAMO})), model, dict(REGS))
+    asked = [c[9][3] for c in run.calls if c[0] == "query_resources"]
+    given_back = [c for c in run.calls if c[0] == "deallocate"]
+    say(asked == [0, 2] and len(given_back) == 1 and run.read(render + 0xD0) == 7,
+        f"a gun's glass, not drawn into the G-buffer: not asked for, its block and reference given back ({asked})")
     say(original[BAKE_FRESNEL_SKIP - base.IMAGE_BASE - 0x1000 + 0x400:][:6] == bytes.fromhex("0f846a010000"),
         "the fresnel bake's `je 0x12E25A` (0x12E0EA): the place of a bake with no camouflage layer")
     weapon_bake = "srpw1_0123456789abcdef"      # a weapon's (BakedName), the baker tells it by its start

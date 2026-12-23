@@ -61,8 +61,9 @@ A static scan of what players mount (resources.db and every patch to 90), not on
   of the looks the owner picked on 2026-12-07. Not done; a look decision.
 - **The fix.** `bake_cache`'s start reads each archive's file table (resources.db's 10 MB too) and
   keeps the keys of `textures/**/*_camo{,_nmap,_fmap,_smap}.dds` (409 in revision 90's data);
-  `weapon_camo` sends a character's bake whose own texture is not among them to `mask_only`
-  (0x12E1C8): its `_aoac` alone, the bake's inputs and bytes as before. Not read (an archive not
+  `weapon_camo` gives a character's bake whose own texture is not among them no camouflage layer
+  (0x12E25A; until 2026-12-23 `mask_only` still asked for its `_aoac`), the bake's bytes as before,
+  and patch 497 asks for no bake of a plain part that has none of the three. Not read (an archive not
   read, a folder link under `textures`, more than 2048): every one asked for, as before.
 
 ## `user_data/streamed_textures/...` (group 3): not missing textures
