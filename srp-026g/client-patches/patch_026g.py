@@ -3052,6 +3052,20 @@ POSITION_PRECISION = (
     (0x162952 + 41, b"\x05", b"\x02"),
 )
 
+# The lamps' shadow maps in 32 bits (patch 495, README; renderer-026g.md 4.3). They were R16_TYPELESS
+# (DXGI 53), a D16 depth: under a lamp's projection (near = range / 1000 for a spot) its step is 4.5 cm
+# at 5.5 m. R32_TYPELESS (39) is drawn as D32_FLOAT and read as R32_FLOAT by the engine's own view
+# tables (0x3D257C, 0x3D0D38). The five shared maps (stage_lights' constructor), a static_shadows
+# lamp's kept ones where they are first made (0x1C97D0) and where their size changed (0x1C9A40), each
+# with its second try; render_target's constructor lets 39 through as a depth format in place of
+# 55 (D16_UNORM), which nothing asks for; bytes_per_pixel's table gives 39 four bytes. No relocation
+# is under the sites.
+LAMP_SHADOW_DEPTH = tuple((va, bytes.fromhex("6a35"), bytes.fromhex("6a27")) for va in (
+    0x18EF86, 0x18EFD3, 0x18F026, 0x18F073, 0x18F0BB, 0x1C98D4, 0x1C999B, 0x1C9AF6, 0x1C9B49)) + (
+    (0x3D1F48, bytes.fromhex("83ff37"), bytes.fromhex("83ff27")),
+    (0x162952 + 39, b"\x05", b"\x02"),
+)
+
 # Hardware sRGB albedo (patch 427). Give RT 13 its own typed format.
 # Both views inherit it. As for patch 343, mark the new format as four
 # bytes in the format table. No present-colour operations may touch this
@@ -5364,6 +5378,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
+                    patch(data, *change)
+                for change in LAMP_SHADOW_DEPTH:
                     patch(data, *change)
                 for change in SRGB_ALBEDO:
                     patch(data, *change)
