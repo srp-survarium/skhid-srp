@@ -579,9 +579,8 @@ InPlay`), the occupant counter carried by every variant.
 `Away{last_kit}` carries the kit the place last chose: a snapshot holds a
 place's next kit (+0Dh) only while it is in play (restore 0x2D2A24..0x2D2A37),
 so a game that started while the place was away has the lowest kit there.
-The server gives such a game `last_kit` when it loads, and the game reads it
-at the entry (`game/kit_choices.rs`, client patch 424). A choice sent for the
-entry tick itself comes too late: the respawn rule runs before the places.
+The entry back re-relays `last_kit` for the entry tick (#448's fix, made a
+field of the state instead of a separate vector).
 
 ### 3.7 Per-message coverage
 
@@ -658,7 +657,7 @@ Server -> client:
    places in play with their next kit (+0Dh), the rules, the objects, the
    physics, the effects. **Not carried:** an empty place's next kit; a
    battery count no world holds (match.md 28). The server makes up for each
-   (the last kit choices, `game/kit_choices.rs`).
+   (#448's kit re-relay).
 7. **Generations.** 0xE5 is taken only for a strictly newer generation,
    0xE8 for an equal or newer one; every resync is the next generation.
 
