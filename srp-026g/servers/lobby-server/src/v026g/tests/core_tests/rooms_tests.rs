@@ -3040,7 +3040,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
         room.spec.door,
         session::v026g::rooms::Door::Private {
             pin: Some(42),
-            players: survarium::v026g::lobby::rooms::Players::Humans,
+            players: session::v026g::rooms::PrivatePlayers::Humans,
         }
     );
     assert_eq!(form(&mut world, alice).0[5], "0042");
@@ -3066,14 +3066,14 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
     let with_bots = RoomCreate {
         pin: Some(7),
-        kind: PrivateKind::WithBots { size: 8 },
+        kind: PrivateKind::WithBots { size: 8, version: None },
         pool,
     };
     // A size Play vs Bots does not offer: refused (code 8), no room. 10 was one until 2026-12-23, and a server's cap may
     // still be 10: an older movie that asks for it is refused the same way.
     world.core.settings.pvb.max_team_size = 10;
     for size in [7, 10] {
-        let asked = RoomCreate { kind: PrivateKind::WithBots { size }, ..with_bots };
+        let asked = RoomCreate { kind: PrivateKind::WithBots { size, version: None }, ..with_bots };
         assert_eq!(create_in_one(&mut world, carol, &asked.text()), [["S1;N;8;0;0"]], "{size} v {size}");
         assert!(world.core.rooms.of(world.ids[carol].0).is_none());
     }
@@ -3124,10 +3124,10 @@ fn a_room_with_bots_without_a_pin_is_joined_from_the_list() {
         .parse()
         .unwrap();
     let bob = world.connect("Bob");
-    let bots_pin = make(&mut world, bob, Some(2), PrivateKind::WithBots { size: 8 });
+    let bots_pin = make(&mut world, bob, Some(2), PrivateKind::WithBots { size: 8, version: None });
     let bots_pin: u32 = bots_pin[KEY].parse().unwrap();
     let carol = world.connect("Carol");
-    let open = make(&mut world, carol, None, PrivateKind::WithBots { size: 8 });
+    let open = make(&mut world, carol, None, PrivateKind::WithBots { size: 8, version: None });
     // Its state: no PIN in its head, its `B` row, its owner's teams (`A`).
     assert_eq!(open[13], "0", "{open:?}");
     let open: u32 = open[KEY].parse().unwrap();
@@ -3192,7 +3192,7 @@ fn private_bot_room_selects_mode(mode: maps::GameMode) {
     let alice = world.connect("Alice");
     let create = RoomCreate {
         pin: None,
-        kind: PrivateKind::WithBots { size: 6 },
+        kind: PrivateKind::WithBots { size: 6, version: None },
         pool: PoolPick::default().with(index),
     };
     let answers = create_in_one(&mut world, alice, &create.text());
@@ -3264,7 +3264,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     for bad_id in [unbuilt, unoffered] {
         let create = RoomCreate {
             pin: Some(1111),
-            kind: PrivateKind::WithBots { size: 8 },
+            kind: PrivateKind::WithBots { size: 8, version: None },
             pool: PoolPick::default().with(index_of(bad_id)),
         };
         assert_eq!(
@@ -3282,7 +3282,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     // The mixed pool keeps the three supported modes.
     let mixed = RoomCreate {
         pin: Some(2222),
-        kind: PrivateKind::WithBots { size: 8 },
+        kind: PrivateKind::WithBots { size: 8, version: None },
         pool: [bat_id, tdm_id, unbuilt, blackout, evening, unoffered]
             .into_iter()
             .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),
