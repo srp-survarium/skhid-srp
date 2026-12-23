@@ -261,7 +261,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   the minimum stops the countdown. Mixed rooms recheck readiness when
   equipment changes. If the
   match cannot start, the countdown restarts, full (a lone player's too), and the
-  room keeps its votes.
+  room keeps its votes. Every member is told why, once, with its next state (since 2026-12-23; the
+  codes 9 and 18 to 22, `lobby.md`): a maintenance near, as many matches with bots as the server
+  allows, the bots without that map, too few who can play (an owner alone whose kit can not), or no
+  match made at the match server. A private room's owner has it as the answer to its Start.
   - **Each card is drawn from pools: mode, then map, then weather** (the owner's of 2026-11-15:
     "the mode/map picks should come from pools, that means if research was chosen, it cannot be
     chosen again", "that means no map repeats", "no mode repeats"; earlier that day: "make 3 new
@@ -461,8 +464,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
         round.
     - Its free-for-all is a public one's: filled to Free for All's own size and not to the teams'
       (the teams stay the owner's for the next match of two).
-    - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many (or the
-      mode off), Start does nothing (logged).
+    - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many Start
+      makes no match and says so with the two numbers (code 18; until 2026-12-23 the log alone did),
+      as it says why for every other reason (next).
     - It pays as Player vs Bots with the [common rates](equipment-levels.md).
       Quests and the daily bonus count in it for each player who played it to its end, as in
       Player vs Bots, one who came into a running match after 3 minutes in it

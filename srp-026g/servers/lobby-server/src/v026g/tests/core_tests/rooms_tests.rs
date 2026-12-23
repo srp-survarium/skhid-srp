@@ -21,6 +21,7 @@ mod alone_with_bots;
 mod every_version;
 mod free_for_all;
 mod made_with_bots;
+mod not_started;
 mod scaling;
 mod squads;
 mod standing_bots;

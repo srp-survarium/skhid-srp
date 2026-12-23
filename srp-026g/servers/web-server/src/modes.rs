@@ -403,18 +403,14 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
     }
 }
 
-/// The free-for-all against the server's bots: the line of its versions and sizes, where every version has bots
+/// The free-for-all against the server's bots: the line of its versions and its size, where every version has bots
 /// (`session::v026g::pvb`); none without its sizes in the game data.
 fn free_for_all_with_bots(lang: Lang) -> Option<String> {
     let ffa = room_rules().pvb.ffa.as_ref()?;
     let everywhere = |what| pvb::EVERYWHERE.iter().all(|&from| pvb::offers(what, from));
     let versions = twist::versions_in_order();
     versions.into_iter().all(|pick| everywhere(pvb::What::Lone(pick.version()))).then(|| {
-        let sizes: Vec<String> = ffa.sizes().iter().map(u8::to_string).collect();
-        lang.tf(
-            "With bots: every version. Player vs Bots: {0} players in all. Rooms: bots fill the match to {1}.",
-            &[("0", &sizes.join(" / ")), ("1", &ffa.default().to_string())],
-        )
+        lang.tf("With bots: every version. Bots fill the match to {0} players.", &[("0", &ffa.default().to_string())])
     })
 }
 
@@ -704,15 +700,15 @@ mod tests {
         assert_eq!(latin_letters("Набор AK"), "Набор AK");
     }
 
-    /// The free-for-all's section says where it is played with bots, in which versions and sizes: the game data's.
+    /// The free-for-all's section says where it is played with bots, in which versions and size: the game data's.
     #[test]
-    fn the_free_for_all_with_bots_has_its_sizes() {
+    fn the_free_for_all_with_bots_has_its_size() {
         let ffa = room_rules().pvb.ffa.as_ref().expect("the tests' data has them");
-        assert_eq!((ffa.sizes(), ffa.default()), (&[8, 10][..], 10));
+        assert_eq!(ffa.default(), 10);
         let page = body(Lang::En, &Pools::every_playable());
         assert!(page.contains(
             "<li>Private rooms without bots: plain FFA only.</li>\
-             <li>With bots: every version. Player vs Bots: 8 / 10 players in all. Rooms: bots fill the match to 10.</li>"
+             <li>With bots: every version. Bots fill the match to 10 players.</li>"
         ));
         assert_eq!(page.matches("With bots: ").count(), 1, "the free-for-all's line alone");
     }
