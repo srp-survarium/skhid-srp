@@ -2857,6 +2857,7 @@ vostok::render::backend	depth_stencil_dirty	0x75	u8	set when m_zb changed, for t
 vostok::render::backend	render_output	0x29A0	ptr<vostok::render::res_render_output>	m_render_output, the output the frame presents to (set_render_output 0x11B6E3)
 vostok::render::res_render_output	depth_stencil_view	0xD4	u32	m_base_zb: its own depth-stencil's view at the back buffer's size (update_depth_stencil_buffer 0x3D0175, an ID3D11DepthStencilView)
 vostok::render::render_target	references	0x0	u32	its references, plain adds (new_rt's inc [eax] 0x162A3F / add [eax],-1 0x162A53, then resource_manager::release 0x3BFBC0 at 0)
+vostok::render::render_target	resource	0xC	ptr<d3d11::hw_resource>	the target's texture on the device, a counted reference beside its res_texture's own +1ACh (render_target::create 0x3D1EEE makes it there, its view +14h of it 0x3D2467 and gives it to set_hw_texture 0x3D2567)
 vostok::render::render_target	depth_stencil_view	0x18	u32	m_zrt: a depth-stencil target's view (render_target::create 0x3D23DD, CreateDepthStencilView), 0 for a colour target
 vostok::render::render_target	texture	0x1C	ptr<vostok::render::res_texture>	m_texture: the target as a texture (new_rt reads it at 0x162A78)
 vostok::render::set_size_targets_frame	width	0x4	u32	render_output_window::set_size's create_targets arguments at 0x119B2B: the force at [esp], the width the targets are made at

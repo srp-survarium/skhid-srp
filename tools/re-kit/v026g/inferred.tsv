@@ -984,6 +984,7 @@ va	status	ref_021d	name
 0x001c80c0	inferred-medium	0x00139611	vostok::buffer_vector<vostok::math::float3>::push_back
 0x001c81c0	inferred-medium	0x001396b8	vostok::buffer_vector<vostok::render::culling::aab_rect>::push_back
 0x001c92f0	inferred-medium	0x001397c3	vostok::math::curve_line_color::evaluate
+0x001c9a40	inferred-high		vostok::render::light::fit_static_shadow_buffers [descriptive]
 0x001cbb70	inferred-medium	0x0013afad	vostok::render::pack_direction
 0x001cd400	inferred-medium	0x0013c698	vostok::render::skeleton_mesh_gpu_skinning_4weights::load
 0x001cd5f0	inferred-medium	0x0013c7f5	vostok::render::skeleton_mesh_gpu_skinning_3weights::load

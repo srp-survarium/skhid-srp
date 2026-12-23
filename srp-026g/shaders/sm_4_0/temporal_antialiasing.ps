@@ -240,36 +240,48 @@ Around around_of(int2 pixel, int2 last, float2 centre, float2 size, Past here, f
 {
     Around o = (Around)0;
     float least = depth;
+    // Few pixels have a step or a hit beside them: each kind is found first, a bit a neighbour, and only those looked at.
+    uint stepped = 0;
     [unroll] for (int pair = 0; pair < 8; pair += 2)
     {
-        int3 a0 = at_of(pixel, pair, last), a1 = at_of(pixel, pair + 1, last);
-        float2 sides = float2(t_position.Load(a0).x, t_position.Load(a1).x);
-        float2 steps = depth_steps(depth, sides);
+        float2 sides = float2(t_position.Load(at_of(pixel, pair, last)).x, t_position.Load(at_of(pixel, pair + 1, last)).x);
+        uint2 steps = depth_steps(depth, sides) > 0;
         least = min(least, min(sides.x, sides.y));
-        o.edge = o.edge || any(steps > 0);
-        // A nearer surface that moved apart from this one covered it a frame ago, or its edge did.
-        // A farther one leaves this pixel's history its own.
-        [branch] if (steps.x > 0 && apart(centre, size, here, sides.x, t_object_motion_vectors.Load(a0)))
-        {
-            o.parted = true;
-            o.uncovered = o.uncovered || sides.x < depth;
-        }
-        [branch] if (steps.y > 0 && apart(centre, size, here, sides.y, t_object_motion_vectors.Load(a1)))
-        {
-            o.parted = true;
-            o.uncovered = o.uncovered || sides.y < depth;
-        }
+        stepped |= steps.x << pair | steps.y << (pair + 1);
         if (pair < 4)
             o.slope += min(abs(sides.x - depth), abs(sides.y - depth));
     }
+    o.edge = stepped != 0;
+    // A nearer surface that moved apart from this one covered it a frame ago, or its edge did.
+    // A farther one leaves this pixel's history its own.
+    [loop] for (uint side = 0; stepped != 0; ++side, stepped >>= 1)
+    {
+        [branch] if (stepped & 1)
+        {
+            int3 a = at_of(pixel, side, last);
+            float beside = t_position.Load(a).x;
+            [flatten] if (apart(centre, size, here, beside, t_object_motion_vectors.Load(a)))
+            {
+                o.parted = true;
+                o.uncovered = o.uncovered || beside < depth;
+            }
+        }
+    }
     // What this frame's samples hit nearer than any centre around: thinner than a pixel. It is the
     // pixel's own share as long as it moves with the pixel's surface.
-    [unroll] for (int i = -1; i < 8; ++i)
+    uint hits = 0;
+    [unroll] for (int i = 0; i < 9; ++i)
     {
-        int3 a = i < 0 ? int3(pixel, 0) : at_of(pixel, max(i, 0), last);
-        float hit = t_sampled_depth.Load(a).x;
-        [branch] if (!is_sky(hit) && hit < least * (1 - DEPTH_STEP) - o.slope)
-            o.thin = max(o.thin, apart(centre, size, here, hit, t_sampled_motion.Load(a)) ? 0 : CYCLE);
+        float hit = t_sampled_depth.Load(i < 8 ? at_of(pixel, min(i, 7), last) : int3(pixel, 0)).x;
+        hits |= !is_sky(hit) && hit < least * (1 - DEPTH_STEP) - o.slope ? 1u << i : 0;
+    }
+    [loop] for (uint j = 0; hits != 0; ++j, hits >>= 1)
+    {
+        [branch] if (hits & 1)
+        {
+            int3 a = j < 8 ? at_of(pixel, min(j, 7), last) : int3(pixel, 0);
+            o.thin = max(o.thin, apart(centre, size, here, t_sampled_depth.Load(a).x, t_sampled_motion.Load(a)) ? 0 : CYCLE);
+        }
     }
     // A slope is a surface's own only: across a step it would let the other surface in.
     o.slope = o.edge ? min(o.slope, DEPTH_STEP * depth) : o.slope;
@@ -344,7 +356,9 @@ History history_of(Past here, int2 last, float slope, float gain)
             [unroll] for (int y = 0; y < 4; ++y)
                 [unroll] for (int x = 0; x < 4; ++x)
                 {
-                    float3 t = shown(t_history.Load(int3(clamp(base + int2(x - 1, y - 1), 0, last), 0)).rgb, gain);
+                    // The four in the middle are read already.
+                    float3 t = x == 1 && y == 1 ? a.rgb : x == 2 && y == 1 ? b.rgb : x == 1 && y == 2 ? c.rgb : x == 2 && y == 2 ? d.rgb
+                             : shown(t_history.Load(int3(clamp(base + int2(x - 1, y - 1), 0, last), 0)).rgb, gain);
                     cubic += t * (w[x].x * w[y].y);
                 }
             h.colour = clamp(cubic, min(min(a, b), min(c, d)).rgb, max(max(a, b), max(c, d)).rgb);

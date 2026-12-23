@@ -120,6 +120,7 @@ install = "on_demand"
 [[hook]]
 site = "samplers.pixel"
 handler = "on_pixel_sampler"
+gate = "Surfaces"
 install = "on_demand"
 
 # The 2D drawing (the console, the renderer's statistics, the vostok ui) in

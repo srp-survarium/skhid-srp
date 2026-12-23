@@ -847,6 +847,7 @@ va	name	source	ret_cleanup	result
 0x001c9370	vostok::render::light::light	manual	4	EAX (32bits): light receiver
 0x001c9710	vostok::render::light::on_render_options_changed	manual	0	
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	manual	8	
+0x001c9a40	vostok::render::light::fit_static_shadow_buffers [descriptive]	manual	4	nothing; the kept shadow maps (light+2BCh, one for a spot, six for a point) are made again when their size is not 400h >> EAX; a light without static_shadows (+271h) is left alone
 0x001c9d40	vostok::render::light::remove_collision	manual	0	
 0x001c9dc0	vostok::render::light::is_cast_shadows	manual	0	AL (8bits): boolean shadow predicate; upper24 EAX unspecified
 0x001c9fe0	vostok::render::light::on_properties_changed	manual	4	
