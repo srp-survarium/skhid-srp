@@ -34,7 +34,32 @@ fn sqrt(x: f32) -> f32 {
     core::f32::math::sqrt(x)
 }
 
-/// The largest whole number not over `x`.
+/// The largest whole number not over `x`. Its own, because the game's executable has no `floorf` to link with.
 fn floor(x: f32) -> f32 {
-    core::f32::math::floor(x)
+    // from here on every number is a whole one
+    const WHOLE: f32 = 8_388_608.0;
+    if x.is_nan() || x.abs() >= WHOLE {
+        return x;
+    }
+    let cut = x as i32 as f32;
+    match cut {
+        // this keeps the sign of a zero
+        _ if cut == x => x,
+        _ if cut > x => cut - 1.0,
+        _ => cut,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    #[test]
+    fn floor_is_the_librarys() {
+        let near = [0.0, 0.5, 1.0, 1.5, 0.99999994, 8_388_607.5, 8_388_608.0, 1e20, f32::INFINITY, f32::MIN_POSITIVE];
+        let steps = (0..400_000).map(|n| f32::from_bits(n * 10_007));
+        for x in near.into_iter().chain(steps).flat_map(|x| [x, -x]) {
+            assert_eq!(super::floor(x).to_bits(), x.floor().to_bits(), "{x}");
+        }
+    }
 }
