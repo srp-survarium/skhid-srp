@@ -1,9 +1,9 @@
 //! The collision shapes of the game, as patches 471 (convex_cast) and 472 (ray_cast) read them, and the object they
 //! belong to. Every kind the game makes: a box, a sphere, an upright cylinder and a capsule (create_bt_primitive,
-//! 0.10b's collision_shapes.cpp), a mesh of one part (create_btBvhTriangleMeshShape 0x7A6E0) and a compound of those
-//! four (create_compound_shape 0x7A460, new_compound_shape_from_hit_targets_config 0x71080, new_bt_element_joint
-//! 0x70F40). The executable has no other but Bullet's own triangle and hull, which never stand in the world. Everything
-//! stays in Bullet's frame (z negated).
+//! 0.10b's collision_shapes.cpp), a mesh of one part (create_btBvhTriangleMeshShape 0x7A6E0) and a compound of any of
+//! those: a model's primitives with its mesh as the last child (the collision cook, 0x832E5..0x834B1), a body's hit
+//! targets (0x71080), a joint's elements (0x70F40). The executable has no other but Bullet's own triangle and hull, which
+//! never stand in the world. Everything stays in Bullet's frame (z negated).
 
 use core::marker::PhantomData;
 
@@ -78,26 +78,30 @@ pub struct Mesh<'a> {
     _shape: PhantomData<&'a ()>,
 }
 
-/// Primitives, each at a place of its own (a btCompoundShape).
+/// Shapes, each at a place of its own (a btCompoundShape).
 pub struct Compound<'a> {
     native: raw::BtCompoundShape,
     _shape: PhantomData<&'a ()>,
 }
 
 /// One of a compound's shapes.
+#[derive(Clone, Copy)]
 pub struct Child<'a> {
+    /// Its place in the compound's array; a ray's callback may be told another ([`Child::reported_as`]).
+    pub number: u32,
     /// Where it stands in the compound.
     pub place: Transform,
-    pub shape: Primitive<'a>,
+    native: raw::BtCollisionShape,
+    _shape: PhantomData<&'a ()>,
 }
 
 /// Where on an object a hit is.
-pub enum Spot<'a> {
-    /// On the one shape it has.
-    Shape,
-    Triangle { part: u32, triangle: u32 },
-    /// On a compound's child, by the number its callback is told.
-    Child { number: u32, shape: Primitive<'a> },
+#[derive(Clone, Copy)]
+pub struct Spot<'a> {
+    /// The child it is on, of an object that is a compound.
+    pub child: Option<Child<'a>>,
+    /// The triangle, of a mesh: its part and its number.
+    pub triangle: Option<(u32, u32)>,
 }
 
 // BroadphaseNativeTypes
@@ -108,10 +112,11 @@ const CYLINDER: u32 = 13;
 const MESH: u32 = 21;
 const COMPOUND: u32 = 31;
 
-impl QueriedShape<'_> {
-    pub fn read(&self) -> Shape<'_> {
-        let native = self.native;
-        // SAFETY: a shape the game handed the call, alive while it runs; its type says its class.
+impl<'a> Shape<'a> {
+    /// # Safety
+    /// `native` is a btCollisionShape that lives as long as `'a`.
+    unsafe fn of(native: raw::BtCollisionShape) -> Shape<'a> {
+        // SAFETY: alive (this function's contract); its type says its class.
         unsafe {
             match read(native.shape_type()) {
                 BOX | SPHERE | CAPSULE | CYLINDER => Shape::Primitive(Primitive { native, _shape: PhantomData }),
@@ -120,6 +125,25 @@ impl QueriedShape<'_> {
                 other => panic!("shapes: the game makes no shape of type {other}"),
             }
         }
+    }
+}
+
+impl QueriedShape<'_> {
+    pub fn read(&self) -> Shape<'_> {
+        // SAFETY: a shape the game handed the call, alive while it runs.
+        unsafe { Shape::of(self.native) }
+    }
+}
+
+impl<'a> Child<'a> {
+    pub fn shape(&self) -> Shape<'a> {
+        // SAFETY: a compound's own shape, which lives as long as the compound (`Compound::child`).
+        unsafe { Shape::of(self.native) }
+    }
+
+    /// The same child under the number its hits are reported with.
+    pub fn reported_as(self, number: u32) -> Child<'a> {
+        Child { number, ..self }
     }
 }
 
@@ -144,7 +168,8 @@ impl Primitive<'_> {
                     let up = Axis::from_index(read(convex.up_axis()) as i32).expect("shapes: a capsule along an axis");
                     ConvexShape::Capsule { implicit, scaling: floats(convex.scaling()), margin, up }
                 }
-                _ => ConvexShape::CylinderY { implicit, margin },
+                CYLINDER => ConvexShape::CylinderY { implicit, margin },
+                other => unreachable!("shapes: a primitive of type {other}"),
             }
         }
     }
@@ -225,26 +250,28 @@ impl<'a> TreeNode<'a> {
     }
 }
 
-impl Compound<'_> {
+impl<'a> Compound<'a> {
     /// Goes through the children whose boxes meet what is asked for.
-    pub fn walk(&self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(u32, Child<'_>)) {
+    pub fn walk(&self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(Child<'a>)) {
         // SAFETY: a compound's tree, made with it (0x8A2C1); it has no root while the compound has no child.
         let root = unsafe { self.native.tree().expect("shapes: a compound with its tree").root() };
         let Some(native) = root else { return };
         walk_children(TreeNode { native, _tree: PhantomData }, TreeNode::read, meets, |number| {
-            visit(number, self.child(number));
+            visit(self.child(number));
         });
     }
 
-    fn child(&self, number: u32) -> Child<'_> {
-        // SAFETY: the compound's own array of children, `number` held against its count; a child's shape is one of the
-        // four primitives (create_bt_primitive), and lives as long as the compound.
+    fn child(&self, number: u32) -> Child<'a> {
+        // SAFETY: the compound's own array of children, `number` held against its count; a child's shape lives as long as
+        // the compound.
         unsafe {
             assert!(number < read(self.native.child_count()));
             let child = self.native.children().expect("shapes: a compound with its children").at(number as usize);
             Child {
+                number,
                 place: transform(child.transform()),
-                shape: Primitive { native: child.shape().expect("shapes: a child's shape"), _shape: PhantomData },
+                native: child.shape().expect("shapes: a child's shape"),
+                _shape: PhantomData,
             }
         }
     }
@@ -261,20 +288,21 @@ struct SpotInfo {
 
 impl QueriedObject<'_> {
     /// Hands a hit on this object to its callback: `give` gets the addresses of the object and of the hit's
-    /// LocalShapeInfo (0: none), good while it runs. The object's shape is the child that was hit meanwhile, as the
-    /// callbacks find it in the original (0xA2FC2, 0xA142A).
+    /// LocalShapeInfo (0: none), good while it runs. The info names the triangle where there is one, and only else the
+    /// child (0xA1071, 0xA2BF1). The object's shape is the child that was hit meanwhile, as the callbacks find it in the
+    /// original (0xA2FC2, 0xA142A).
     pub(super) fn hit<R>(&mut self, spot: &Spot<'_>, give: impl FnOnce(u32, u32) -> R) -> R {
         let info = match *spot {
-            Spot::Shape => return give(self.native.address(), 0),
-            Spot::Triangle { part, triangle } => SpotInfo { part, number: triangle, is_child: 0 },
-            Spot::Child { number, .. } => SpotInfo { part: u32::MAX, number, is_child: 1 },
+            Spot { triangle: Some((part, number)), .. } => Some(SpotInfo { part, number, is_child: 0 }),
+            Spot { child: Some(child), .. } => Some(SpotInfo { part: u32::MAX, number: child.number, is_child: 1 }),
+            Spot { child: None, triangle: None } => None,
         };
-        let at = (&raw const info) as u32;
-        let Spot::Child { shape, .. } = spot else { return give(self.native.address(), at) };
+        let at = info.as_ref().map_or(0, |info| (&raw const *info) as u32);
+        let Some(child) = spot.child else { return give(self.native.address(), at) };
         // SAFETY: the object the game handed the call, alive while it runs, and a shape of its own compound's.
         unsafe {
             let whole = self.native.shape();
-            self.native.set_shape(Some(shape.native));
+            self.native.set_shape(Some(child.native));
             let answer = give(self.native.address(), at);
             self.native.set_shape(whole);
             answer

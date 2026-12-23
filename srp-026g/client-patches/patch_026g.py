@@ -5242,10 +5242,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                         + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS \
                         + REPLAY_LINK_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
-                    # Both compound walks' final heap frees displace inc [gNumAlignedFree].
-                    # Its four-byte operand is now a jump displacement / padding.
-                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
-                    if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
+                    if neutralize_relocs(data, [(va, va + len(expected))]):
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
                 patch_section_value(data, slot, old, struct.pack("<I", arena_target(linked, symbol)))

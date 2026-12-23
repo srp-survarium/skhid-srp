@@ -9034,9 +9034,12 @@ at each start answers for the whole function, with everything it used to call, i
 A hit still goes to the game's callback (`addSingleResult`). While a child of a compound is reported, the object holds
 that child's shape, as in the original: callbacks read it.
 
-**No way back to Bullet's code.** The game makes seven shapes: a box, a sphere, an upright round cylinder, a capsule, a triangle inside a
-mesh, a mesh of one part (`create_btBvhTriangleMeshShape` 0x7A6E0) and a compound of the first four. The port knows
-these. Any other stops the game with a message that names the shape's type.
+**No way back to Bullet's code.** The game makes a box, a sphere, an upright cylinder, a capsule, a mesh of one part
+(`create_btBvhTriangleMeshShape` 0x7A6E0) with its triangles, and a compound of any of these: a model's primitives with its
+mesh as the last child (the collision cook, 0x832E5..0x834B1; 60 to 390 placed objects a map). Any other shape stops the
+game with a message that names its type. A compound's child is asked like a whole object, as the original does by calling
+itself, so a compound in a compound works too, though the game makes none. A few of the maps' cylinders are not round:
+their contacts are a round one's in the original too, only their box is not.
 
 Patches 262, 264, 268, 403 and 404 are gone with their checks. What they saved is plain code now: a mesh node's box in
 SSE2, no allocation, no rotation where nothing turns, and a triangle's cast that ends once it is past the closest hit.
@@ -9046,9 +9049,10 @@ of allocations.
 `tools/check object-queries` runs both functions of both exes natively: rays and sweeps at each primitive, at a mesh of
 one triangle (a character's capsule or cylinder where the maps are), and at meshes and compounds of up to 300 leaves whose
 triangles are far larger than their boxes, so that every leaf that is asked shows as a hit. Each once with every hit
-taken, once with the bound at the first hit's own fraction, one bit over and one under. It compares every hit handed on, in
+taken, once with the bound at the first hit's own fraction, one bit over and one under. A tenth of a compound's children
+are meshes, half of the last ones, and one in twenty is a compound. It compares every hit handed on, in
 order, the callback, the object, the inputs, the registers, the stack and the modes. Then it changes the original's own code
-in 17 places, one at a time ("past" into "past or at"), and must tell each of those from the original.
+in 21 places, one at a time (mostly "past" into "past or at"), and must tell each of those from the original.
 Five seeds, 432,000 rays and sweeps: the same.
 
 One difference, only with broken numbers: for a sweep that starts or ends 10^19 m away, the original can report a point
