@@ -431,11 +431,30 @@ that light in the tint's place, one page a weather. Direct light stays the game'
   means mixed by the probes' shares of the point: nothing jumps where one probe takes over from another, and a room lit evenly
   stays as it was. `alone` holds it over the ambient light the game draws there, so the traced light stands in its place. The bake
   prints how much the game's light is changed at the middle point and at the ends, and the places where it is changed most.
+- **Where two probes overlap** (`spread`). The game draws s1 E1(n) + s2 E2(n): the shares and each probe's light on this normal. The
+  texel multiplies it by T / (s1 m1(n) + s2 m2(n)): the traced light over the mixed means of the surfaces that face this way. Let
+  k = E / m be how far the authors' light stands over the traced one, by probe and facing. What is drawn is T times the k of both,
+  mixed by s m and not by s alone. So:
+  - in one probe alone k is that probe's: all of its own direction stays, and the trace adds only what differs between
+    surfaces that face the same way;
+  - in an overlap k lies between the two, for each facing by itself, and goes from one to the other without a step. The
+    probe in whose reach the trace found more light counts for more than its share. Against each probe's light spread by its own
+    mean, half way, the light is 1 + (a - 1)/(a + 1) (b - 1)/(b + 1) times as much, with a = m2/m1 and b = k2/k1: right where the
+    probes agree in either, 1.11 with both 2, 0.89 with 2 and 1/2, 1.36 with both 4;
+  - a and b hang on the facing, so this factor can differ between a floor and a wall at one place: by that much, there, a
+    probe's own direction is not kept.
+  In the pictures' views a second probe has over 5 % of 12 % of Vector's surface and 8 % of the Radar Station's evening, and the
+  two probes' levels there differ 9.9 and 2.7 times at the middle point. How much of that the traced means follow (a and b
+  apart) is not measured yet.
+  Spreading each probe's light by its own mean, T (s1 E1/m1 + s2 E2/m2) over the game's light, would leave nothing of this. Not built.
 - **Where `alone` is off.** The game's ambient light is nowhere black, so the division always has an answer: within 25 m of a
   spawn the least is 0.016 on Vector's day (median 0.074) and 0.010 on the Radar Station's evening (0.19). But a probe's light can
   end on a line, and a coarse texel is 20 cm wide: read half way between four texels, light over the game's is off by more than
   0.1 of itself at 2.9 % of 20,766 points on Vector and 0.8 % of 28,135 on the Radar Station, by more than a quarter at 1.1 and
-  0.15 %. A pass that adds the light in place of the game's would not have that. Not built.
+  0.15 %. It shows as a bright line beside a dark one along the border, up to 5 and 0.55 times the light (the Radar Station's
+  sphere of light by the console room). If `alone` is ever chosen, the page has to hold the light itself and the pass to draw it in place
+  of the game's: a factor over a sharp edge is good for a comparison only. `spread` divides by means that step at the same borders,
+  by as much as the traced means of the two probes differ.
 - **Lamps that break** are in the light, as in a new game, and stay in it: their part would need a page of its own.
 - **The screen's targets** take 16 bytes a pixel, 59 MB at 2560 x 1440. R11G11B10F for the seen side's light (4), RGBA8 for the
   other side's over it (4) and R8G8 for the two shares (2) would be 37 MB, with a target always bound (0 is black there).
