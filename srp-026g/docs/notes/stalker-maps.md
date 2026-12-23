@@ -59,13 +59,12 @@ places: ground that the spawn points lead to and that lies outside the walls.
 | Station | north-east wall (223.4, 32.0) | a sprinting jump |
 | Station | north wall of the east yard (266, -26.3) | a sprinting jump past the end of the panel |
 | Station | east wall (289.2, -82.3) | a sprinting jump past the end of the panel |
-| Station | east wall (288.2, -71.2) | a walk through the sheet's corner |
 
 `ffa-stalker-walls-1.json` puts boxes that stop bodies only (cgroup 2,
 cmask 4) behind the sheets there, in the two Free for All projects alone: one
-on Close Combat, ten on Station. Each has its near face 2 cm outside its
+on Close Combat, eight on Station. Each has its near face 2 cm outside its
 sheet, so nobody in the arena meets it, and bullets and grenades pass as
-before. An eleventh box on Station stands inside the arena: it fills the concrete
+before. A ninth box on Station stands inside the arena: it fills the concrete
 ring at (221.1, -12.5, -63.9), 1.77 m across and 1.89 m deep, where whoever
 jumped in had no way out for the rest of the match. Its top is level with the
 ring's. Fire Station and Military Warehouses have no such place. A new map of
