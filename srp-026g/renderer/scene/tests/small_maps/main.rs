@@ -11,7 +11,7 @@ use proptest::prelude::*;
 use scene::draws::{Kind, Level};
 use scene::geometry::Colours;
 use scene::ids::Id;
-use scene::material::{Amount, Casts, Light, Reflectance, Sides};
+use scene::material::{Amount, Casts, Reflectance, Sides};
 use scene::space::{Facing, Own};
 use scene::{Built, Map, MapError, Slot, Unseen, build};
 
@@ -289,10 +289,10 @@ fn what_a_material_says_is_light_and_ids() {
     };
     // 0.5 to the 2.2 is 0.21764.
     let near = |light: f32, wanted: f32| (light - wanted).abs() < 1e-5 * wanted;
-    let Light([red, green, blue]) = material.base.colour;
+    let [red, green, blue] = material.base.colour.shares();
     assert!(near(red, 0.217_638) && green == 1.0 && blue == 0.0 && material.base.alpha == 0.25);
     assert!(near(material.specular, 0.435_275));
-    let Light([red, ..]) = material.emission.expect("it glows").light;
+    let [red, ..] = material.emission.expect("it glows").light.shares();
     assert!(near(red, 1.741_101), "{red}");
     assert_eq!(material.fresnel, Amount::Same(Reflectance(0.04)));
     assert_eq!(material.relief, None);
@@ -340,6 +340,23 @@ fn what_cannot_be_in_a_map_is_refused_by_name() {
     assert_eq!(
         cube,
         "material_instances/m0.material: textures/t0.dds for Base is no flat picture"
+    );
+
+    let dark = error(&whole, &|files| {
+        let glow = [
+            ("use_emissive", Boolean(true)),
+            ("use_emissive_map", Boolean(false)),
+            ("use_emissive_flickering", Boolean(false)),
+            ("constant_emissive", plan::white(1.0)),
+            ("constant_emissive_multiplier", Float(-2.0)),
+        ];
+        files
+            .0
+            .insert("material_instances/m0.material".into(), solid(&glow));
+    });
+    assert!(
+        dark.starts_with("material_instances/m0.material: a colour whose light is [-2.0, "),
+        "{dark}"
     );
 
     let mut flat = whole.clone();

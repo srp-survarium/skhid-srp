@@ -37,7 +37,7 @@ macro_rules! ids {
     )*};
 }
 
-// The largest map has 2,206 placed models, 483 models, 2,020 meshes and 702 textures (scene.md, 2).
+// Of all maps' the most are 2,271 placed models, 500 models, 2,054 meshes and 671 textures (scene.md, 2).
 ids! {
     /// A placed model, by its place in the project's `render_visuals`. The baked shade and the breakable lamps name it
     /// by the same number.

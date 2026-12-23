@@ -196,10 +196,10 @@ impl<F: Files> Reader<'_, F> {
         };
         let emission = match emission {
             Some(emission) => {
-                let Light(colour) = self.light(emission.paint.colour)?;
+                let colour = self.light(emission.paint.colour)?.shares();
                 Some(Emission {
                     texture: self.optional(Slot::Emission, emission.paint.texture.as_ref())?,
-                    light: Light(colour.map(|share| share * emission.multiplier)),
+                    light: self.shares(colour.map(|share| share * emission.multiplier))?,
                     flicker: emission.flicker,
                 })
             }
@@ -256,7 +256,7 @@ impl<F: Files> Reader<'_, F> {
             layers: self.layers(layers)?,
             roughness: self.amount(Slot::Roughness, roughness)?,
             fresnel: self.amount(Slot::Fresnel, fresnel)?,
-            specular: self.light(*specular_colour)?.0[0] * specular_multiplier[0],
+            specular: self.light(*specular_colour)?.shares()[0] * specular_multiplier[0],
             specular_map,
             normal: self.optional(Slot::Normal, normal.as_ref())?,
             detail_normal,
@@ -372,14 +372,15 @@ impl<F: Files> Reader<'_, F> {
 
     /// The game raises what the author saw to 2.2 (0x1BFCB0).
     fn light(&self, Authored([red, green, blue, _]): Authored) -> Result<Light, MapError> {
-        let colour = [red, green, blue];
-        if colour.iter().any(|share| *share < 0.0) {
-            return Err(MapError::NoColour {
-                material: self.path.clone(),
-                colour,
-            });
-        }
-        Ok(Light(colour.map(|share| f64::from(share).powf(2.2) as f32)))
+        // Of a number less than 0 the power is no number.
+        self.shares([red, green, blue].map(|share| f64::from(share).powf(2.2) as f32))
+    }
+
+    fn shares(&self, shares: [f32; 3]) -> Result<Light, MapError> {
+        Light::new(shares).ok_or_else(|| MapError::NoLight {
+            material: self.path.clone(),
+            shares,
+        })
     }
 }
 

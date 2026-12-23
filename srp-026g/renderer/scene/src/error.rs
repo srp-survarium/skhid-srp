@@ -32,9 +32,8 @@ pub enum MapError {
         slot: Slot,
         texture: Path,
     },
-    /// The game would make a light of it that is no number.
-    #[error("{material}: the colour {colour:?} is less than black")]
-    NoColour { material: Path, colour: [f32; 3] },
+    #[error("{material}: a colour whose light is {shares:?}, which is none")]
+    NoLight { material: Path, shares: [f32; 3] },
     /// Such a model has no thickness, and its normals no direction.
     #[error("{project}: render_visuals[{still}], {model}, has a scale of 0")]
     Flat {

@@ -69,9 +69,23 @@ impl Material {
     }
 }
 
-/// Red, green and blue as light, which can be added and multiplied. None is negative.
+/// Red, green and blue as light, which can be added and multiplied. Each is a finite number and not negative.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Light(pub [f32; 3]);
+pub struct Light([f32; 3]);
+
+impl Light {
+    /// `None`: this is no light.
+    pub fn new(shares: [f32; 3]) -> Option<Self> {
+        let whole = shares
+            .iter()
+            .all(|share| share.is_finite() && *share >= 0.0);
+        whole.then_some(Self(shares))
+    }
+
+    pub fn shares(self) -> [f32; 3] {
+        self.0
+    }
+}
 
 /// The texture, or white, times the numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
