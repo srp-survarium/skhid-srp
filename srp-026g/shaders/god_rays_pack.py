@@ -19,7 +19,7 @@ import json
 from pathlib import Path
 import struct
 
-from point_light_pack import ENDIF, LIGHTING, checksum, instructions, listed_pack, program
+from point_light_pack import ENDIF, LIGHTING, instructions, listed_pack, with_words, words_of
 
 FAMILY = 'shaders/sm_4_0/god_rays.ps/'
 VERSION = '1'
@@ -42,9 +42,7 @@ TEST = (
 
 def tested(blob):
     """The stored program with the test around its only loop."""
-    start = 4 + 264 * struct.unpack_from('<I', blob)[0]
-    dxbc = blob[start:]
-    chunk, words = program(dxbc)
+    words = words_of(blob)
     code = [words[i:i + (op >> 24 & 127)] for i, op in instructions(words)]
     kinds = [op[0] & 0x7ff for op in code]
     if kinds.count(LOOP) != 1 or kinds.count(ENDLOOP) != 1:
@@ -55,16 +53,7 @@ def tested(blob):
     if sum(op[0] & 0x7ff == SAMPLE_L for op in inside) != 1:
         raise ValueError('expected one read of the mask')
     updated = [w for op in (words[:2], *code[:first], TEST, *inside, (ENDIF,), *code[last + 1:]) for w in op]
-    updated[1] = len(updated)
-    # Replace SHDR; only the trailing STAT chunk moves.
-    end = chunk + 8 + len(words) * 4
-    result = bytearray(dxbc[:chunk + 8] + struct.pack(f'<{len(updated)}I', *updated) + dxbc[end:])
-    struct.pack_into('<I', result, 24, len(result))
-    struct.pack_into('<I', result, 32 + 4 * 4, chunk + 8 + len(updated) * 4)
-    struct.pack_into('<I', result, chunk + 4, len(updated) * 4)
-    result[4:20] = checksum(result)
-    program(result)
-    return blob[:start] + result
+    return with_words(blob, updated)
 
 
 def main():

@@ -31,7 +31,8 @@ import subprocess
 import sys
 import tempfile
 
-from point_light_pack import ENDIF, HERE, LIGHTING, checksum, instructions, listed_pack, program, windows
+from point_light_pack import HERE, LIGHTING, instructions, listed_pack, program, windows, with_words, words_of
+from unmarked import unmarked_first
 
 SOURCE = HERE / 'stock/sm_4_0/complex_post_process_blend.ps'
 FAMILY = 'shaders/sm_4_0/complex_post_process_blend.ps/'
@@ -40,11 +41,6 @@ VERSION = '3'
 OPCODE = 0x7ff
 SAMPLE_L = 0x48
 FIRST_DCL = 0x58
-IF, ELSE = 0x1f, 0x12
-IF_NZ, IF_Z, ELSE_TOKEN = 0x0304001f, 0x0300001f, 0x01000012
-EQ = 0x08000018
-MARKER = (0x0020803a, 1, 18)    # atmosphere_parameters3.w
-LEAST_MARKER = 32000.0
 
 
 def dxbc_at(blob):
@@ -74,52 +70,12 @@ def parts(dxbc):
     return words[2:code], words[read + (words[read] >> 24 & 127):]
 
 
-def unmarked_first(words):
-    """The program with the last `else` of its markers' tests, the game's own curve, ahead of them all."""
-    ops = [(i, words[i:i + (op >> 24 & 127)]) for i, op in instructions(words)]
-    tests = [n for n, (_, op) in enumerate(ops) if op[0] == EQ and op[3:6] == MARKER]
-    markers = [struct.unpack('<f', struct.pack('<I', ops[n][1][7]))[0] for n in tests]
-    if not tests or min(map(abs, markers)) <= LEAST_MARKER or any(ops[n + 1][1][0] != IF_NZ for n in tests):
-        raise ValueError('expected tests of the markers')
-    # The `else` and the `endif` of the last test; each test is in the `else` of the one before.
-    depth, n, other = 1, tests[-1] + 2, None
-    while True:
-        kind = ops[n][1][0] & OPCODE
-        depth += (kind == IF) - (ops[n][1][0] == ENDIF)
-        if kind == ELSE and depth == 1:
-            other = n
-        if not depth:
-            break
-        n += 1
-    ends = ops[n:n + len(tests)]
-    if other is None or any(op[0] != ENDIF for _, op in ends):
-        raise ValueError('expected each test in the else of the one before')
-    scratch = ops[tests[0]][1][2]
-    least = struct.unpack('<I', struct.pack('<f', LEAST_MARKER))[0]
-    test = (0x09000031, 0x00100012, scratch, 0x00004001, least, 0x8020803a, 0x81, 1, 18,    # lt scratch.x, least, |marker|
-            IF_Z, 0x0010000a, scratch)
-    own = words[ops[other][0] + 1:ops[n][0]]
-    first, last = ops[tests[0]][0], ends[-1][0] + 1
-    return words[:first] + test + own + (ELSE_TOKEN,) + words[first:last] + (ENDIF,) + words[last:]
-
-
 def with_end(blob, old, new):
     """A blob whose program ends with the words `old`, ending with `new` instead, and asks for no marker first."""
-    start = dxbc_at(blob)
-    dxbc = blob[start:]
-    chunk, words = program(dxbc)
+    words = words_of(blob)
     if words[-len(old):] != old:
         raise ValueError('the program does not end as the stock one')
-    updated = unmarked_first(words[:len(words) - len(old)] + new)
-    size = len(updated)
-    code = struct.pack(f'<{size}I', words[0], size, *updated[2:])
-    dxbc = bytearray(dxbc[:chunk + 8] + code + dxbc[chunk + 8 + len(words) * 4:])
-    # The container and SHDR change size; only the trailing STAT chunk moves.
-    struct.pack_into('<I', dxbc, 24, len(dxbc))
-    struct.pack_into('<I', dxbc, 32 + 4 * 4, chunk + 8 + size * 4)
-    struct.pack_into('<I', dxbc, chunk + 4, size * 4)
-    dxbc[4:20] = checksum(dxbc)
-    return blob[:start] + dxbc
+    return with_words(blob, unmarked_first(words[:len(words) - len(old)] + new))
 
 
 def main():
