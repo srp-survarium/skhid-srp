@@ -26,7 +26,7 @@ use super::side::Side;
 use super::view::{BatteryState, MatchView, Place, Standing};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
-pub(super) use marked::Trail;
+pub(super) use marked::{Stay, Trail};
 pub(super) use memory::{
     CheatKind, LookOutcome, Memory, Miss, Percept, SIGHT_GRACE_MS, SIGHT_UNTESTED_MS, SeenTrack, SightWindow, Source, Track, living,
 };
@@ -1265,11 +1265,16 @@ impl TeamKnowledge {
         self.marked = Marked::world(self.marked.take(), own, before, view, now);
     }
 
+    /// The stay of the man on every map, if he stays.
+    pub(super) fn marked_stay(&self) -> Option<Stay> {
+        self.marked.as_ref()?.stay()
+    }
+
     /// Where the enemy at `who` stays, as far as this side knows: a man on every map by his dot ([`Trail`]); a battery's carrier by the
     /// side's senses of the last `window_ms`, all within `still_m` ([`Self::carrier_still`]).
     pub(super) fn stays(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
         match &self.marked {
-            Some(marked) if marked.who == who => marked.stay(),
+            Some(marked) if marked.who == who => marked.stay().map(|stay| stay.at),
             _ => self.carrier_still(who, now, window_ms, still_m),
         }
     }

@@ -40,7 +40,7 @@ pub(super) fn nearest_heard_or_told(memory: &Memory, feet: Vec3, now: u32, fresh
 /// An enemy sensed staying at one place.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Camp {
-    who: Place,
+    pub(super) who: Place,
     pub(super) at: Vec3,
     pub(super) since: u32,
     pub(super) last: u32,

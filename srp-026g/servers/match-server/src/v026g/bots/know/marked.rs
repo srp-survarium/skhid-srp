@@ -85,11 +85,19 @@ impl Marked {
         Some(marked)
     }
 
-    /// Where he stays: his dot now, at the height the side has him at; none while he does not, or it has no height for him.
-    pub(super) fn stay(&self) -> Option<Vec3> {
+    /// None while he does not stay, or the side has no height for him.
+    pub(super) fn stay(&self) -> Option<Stay> {
         let &(_, [x, z]) = self.trail.dots.back().filter(|_| self.trail.stays())?;
-        self.height.map(|y| Vec3::new(x, y, z))
+        self.height.map(|y| Stay { who: self.who, at: Vec3::new(x, y, z) })
     }
+}
+
+/// The marked man stays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) struct Stay {
+    pub(in super::super) who: Place,
+    /// His dot now, at the height the side has him at.
+    pub(in super::super) at: Vec3,
 }
 
 /// The man whose dot marks him to `side`: he has the prize, and is none of its own.

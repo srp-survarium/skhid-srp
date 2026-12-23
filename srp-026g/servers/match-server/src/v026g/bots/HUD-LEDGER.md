@@ -158,7 +158,7 @@ artefact lies it takes with its height (a player who knows the map's places read
   without him.
 - `Standing::artefact_carrier` → `know::Marked` (`know/marked.rs`), a side's own record of him, read at every world whether its bot
   lives or not: his dots, whether he stays where he is, and the height the artefact lay at when he took it. Asked by
-  `TeamKnowledge::stays`.
+  `TeamKnowledge::stays`; `TeamKnowledge::marked_stay` → a place the grenade roll weighs (`reflex/grenade.rs`), never the gun's aim.
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
 - `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
   `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).
