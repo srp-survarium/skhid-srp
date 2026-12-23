@@ -327,6 +327,16 @@ package
             var screen:Rectangle = new Rectangle(0, 0, stage.stageWidth, stage.stageHeight);
             var board:Rectangle = panel.getBounds(stage);
             require(screen.containsRect(board), "the window inside the screen: " + board);
+            // every match row has a kind: one without would be listed uncoloured under a heading of its own
+            var kindless:Array = [];
+            for each (var match:Object in rows)
+            {
+                if (match.group_id != CHAT && match.group_id != LOBBY && kindOf(match.action_id) == -1)
+                {
+                    kindless.push(int(match.action_id).toString(16).toUpperCase() + "h (" + match.label + ")");
+                }
+            }
+            require(kindless.length == 0, "actions without a kind (SrpKeysWindow.KINDS): " + kindless.join(", "));
             // the lists: every match row (not the lobby's or the chat's), by kind (the exe's order inside)
             var shown:Array = children(WINDOW + "_row_");
             var expected:Array = [];
@@ -341,7 +351,7 @@ package
                 require(shown[i].name == WINDOW + "_row_" + expected[i].action_id, "row " + i + ": " + shown[i].name + ", not "
                     + expected[i].label);
             }
-            for (var reticle:int = 0x5C; reticle <= 0x60; reticle++)
+            for (var reticle:int = 0x5C; reticle <= 0x61; reticle++)
             {
                 require(body.getChildByName(WINDOW + "_row_" + reticle) != null,"reticle control " + reticle);
             }
@@ -352,11 +362,6 @@ package
                 && shown[nearby + 2].name == WINDOW + "_row_" + 0x5B && shown[nearby].x == shown[nearby + 2].x,
                 "the voice keys together in one column: nearby, team radio, all ("
                 + (nearby == -1 ? "no nearby row" : shown.slice(nearby, nearby + 3).map(function(s:*, i:int, a:Array):String { return s.name; }).join(", ")) + ")");
-            for each (row in rows)
-            {
-                require(row.group_id == CHAT || row.group_id == LOBBY || kindOf(row.action_id) != -1, "the action "
-                    + row.action_id + " (" + row.label + ") has a kind (SrpKeysWindow.KINDS)");
-            }
             // every bound row's action on its key
             for each (row in rows)
             {
