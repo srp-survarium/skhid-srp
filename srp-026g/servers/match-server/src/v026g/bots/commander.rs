@@ -241,7 +241,7 @@ fn bot_facts<'a>(
     _tactics: &Tactics,
     tuning: &'a Tuning,
     weapons: &'a [Option<reflex::WeaponKind>],
-    no_way: &'a [(Vec3, u32)],
+    no_way: &'a super::unreachable::NoWays,
     shut_landings: &'a [super::stuck::Shut],
 ) -> BotFacts<'a> {
     let in_take = bot
@@ -268,7 +268,8 @@ fn bot_facts<'a>(
         pantry: &bot.features.stock.pantry,
         pools: bot.features.stock.pools,
         zone_armour: &bot.features.crossing.armour,
-        no_way_to: no_way,
+        no_way_to: no_way.all(),
+        own_no_way_to: no_way.own(),
         no_way: bot.routing.no_ways.held(),
         set_aside: &bot.features.memory.set_aside,
         failed_stands: &bot.features.memory.failed_stands,

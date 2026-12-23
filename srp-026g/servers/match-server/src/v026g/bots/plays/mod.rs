@@ -671,6 +671,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) zone_armour: &'a std::sync::Arc<super::zone_cost::ZoneArmour>,
     /// Goals its searches proved no way to lately, and until when.
     pub(super) no_way_to: &'a [(Vec3, u32)],
+    /// Those of them its own searches proved, its crew's left out: for the log alone (`grab::Closed`).
+    pub(super) own_no_way_to: &'a [(Vec3, u32)],
     /// Goal the motor is currently backing off after a failed or own-trap-refused search (`NoWayMemory::held`).
     pub(super) no_way: Option<(Vec3, u32)>,
     /// Plays that failed at once at a target, and until when they are
