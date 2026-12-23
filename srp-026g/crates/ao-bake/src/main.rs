@@ -395,7 +395,10 @@ fn main() -> Result<(), Error> {
             continue;
         };
         let light = match arguments.light {
-            Some(join) => Some(OwnLight::load(join, &mut resources, project)?),
+            Some(join) => {
+                let [_, highest] = scene.bounds();
+                Some(OwnLight::load(join, &mut resources, project, highest.y)?)
+            }
             None => None,
         };
         // Each project has a light of its own.
@@ -536,19 +539,21 @@ impl Grids {
 /// A project's own light, and how it is joined to the game's.
 struct OwnLight {
     join: Light,
-    lights: Lights,
     shine: Shine,
 }
 
 impl OwnLight {
-    fn load(join: Light, resources: &mut Resources, project: &str) -> Result<Self, Error> {
+    /// Of a project whose faces are up to `highest` metres high.
+    fn load(
+        join: Light,
+        resources: &mut Resources,
+        project: &str,
+        highest: f32,
+    ) -> Result<Self, Error> {
         let lights = Lights::load(resources, project)?;
-        let shine = Shine::of(&lights, &Sky::load(resources, project)?);
-        Ok(Self {
-            join,
-            lights,
-            shine,
-        })
+        let shine = Shine::of(lights, &Sky::load(resources, project)?, highest)
+            .map_err(|error| format!("{project}: {error}"))?;
+        Ok(Self { join, shine })
     }
 }
 
@@ -639,7 +644,7 @@ fn bake_project(
                 .filter_map(|(point, seen)| seen.then_some(*point))
                 .collect();
             let views = traced.look(&seen);
-            (Means::of(&light.lights, &seen, &views), seen, views)
+            (Means::of(&light.shine.lights, &seen, &views), seen, views)
         });
         let join = |at, normal, there| {
             let (light, (means, ..)) = (light?, means.as_ref()?);
@@ -647,7 +652,7 @@ fn bake_project(
                 Light::Spread => Join::Spread(means),
                 Light::Alone => Join::Alone,
             };
-            join.holds(&light.lights, at, normal, there)
+            join.holds(&light.shine.lights, at, normal, there)
         };
         if let Some((_, points, views)) = &means {
             say_light(points, views, join);

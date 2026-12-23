@@ -1590,6 +1590,7 @@ pub(crate) mod tests {
                 eyes: &eyes,
                 gives: &vec![Gives::default(); faces.len()],
                 shine: &Shine::none(),
+                around: None,
             };
             let up = Vec3::new(0.0, 1.0, 0.0);
             let own = Point {

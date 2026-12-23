@@ -59,8 +59,9 @@ layout(buffer_reference, scalar, buffer_reference_align = 8) buffer Scene {
     // Of the faces by their numbers; the first `solids` have no skin.
     Faces lit; Skins skins; Maps maps; Bytes texels;
     Directions directions; Ways ways;
-    // The map's own light: its lamps and sun, and the sky's by direction (shine.rs, Sky).
-    Lamps lamps; Directions sky;
+    // The map's own light: its lamps and sun, the sky's by direction (shine.rs, SkyMap), and with `square_roots` the
+    // ambient light of the faces by their numbers (shine.rs, around).
+    Lamps lamps; Directions sky; Directions around;
     // The cells where an eye can be (eyes.rs, Eyes).
     Pairs held; Bytes away;
     vec3 low; ivec3 cells; ivec3 blocks; float cell; int block;
@@ -80,7 +81,7 @@ Way way;
 // What the map's own light is found by, read once for every lane: lavapipe reads a lane's constants also in a loop none of
 // them is in, and then by an address it has not set.
 Lamps lamps;
-Directions skies;
+Directions skies, arounds;
 uint lamp_count, sky_side;
 bool square_roots;
 rayQueryEXT ray, sight;
@@ -348,8 +349,8 @@ vec3 falls(Lamp lamp, vec3 at, vec3 off, vec3 normal) {
     return lamp.glow * share;
 }
 
-// shine.rs, Lit::on: the light of the lamps and the sun on a face at `at`, on the side of `normal`.
-vec3 lights_on(vec3 at, vec3 normal) {
+// shine.rs, Shine::on: the light of the lamps and the sun on the face `number` at `at`, on the side of `normal`.
+vec3 lights_on(uint number, vec3 at, vec3 normal) {
     vec3 rest = vec3(0.0), sun = vec3(0.0);
     for (uint i = 0; i < lamp_count; i++) {
         Lamp lamp = lamps.it[i];
@@ -358,8 +359,9 @@ vec3 lights_on(vec3 at, vec3 normal) {
         else rest += light;
     }
     if (!square_roots) return rest + sun;
-    vec3 root = min(sqrt(clamp(sun / 8.0, 0.0, 1.0)) + sqrt(clamp(rest / 8.0, 0.0, 1.0)), 1.0);
-    return root * root * 8.0;
+    vec3 around = arounds.it[number];
+    vec3 root = min(sqrt(clamp(sun / 8.0, 0.0, 1.0)) + sqrt(clamp((rest + around) / 8.0, 0.0, 1.0)), 1.0);
+    return root * root * 8.0 - around;
 }
 
 // shine.rs, SkyMap::along
@@ -380,8 +382,8 @@ vec3 shines(uint number, vec3 at, vec3 d, float t, uint index) {
         vec3 normal = dot(face.normal, d) > 0.0 ? -face.normal : face.normal;
         at += d * t;
         left *= face.tint;
-        light += left * face.back * lights_on(at, normal);
-        if (face.through > 0.0) light += left * face.through * lights_on(at, -normal);
+        light += left * face.back * lights_on(number, at, normal);
+        if (face.through > 0.0) light += left * face.through * lights_on(number, at, -normal);
         left *= face.back + face.through;
         d = onward(face, normal, index, bounce);
         at += normal * OFF;
@@ -530,6 +532,7 @@ void main() {
     way = scene.ways.it[p.way];
     lamps = scene.lamps;
     skies = scene.sky;
+    arounds = scene.around;
     lamp_count = scene.lamp_count;
     sky_side = scene.sky_side;
     square_roots = scene.square_roots != 0;

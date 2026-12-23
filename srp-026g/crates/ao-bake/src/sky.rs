@@ -259,6 +259,17 @@ impl Sky {
         }
     }
 
+    /// Up to this height [`at`](Self::at) says the same for every point.
+    pub fn same_up_to(&self) -> f32 {
+        match &self.clouds {
+            Some(Clouds {
+                look: Look::V026g { haze, .. },
+                ..
+            }) if haze.dust.density > 0.0 => haze.base,
+            _ => f32::INFINITY,
+        }
+    }
+
     /// `atmosphere.ps`.
     fn clear(&self, direction: Vec3) -> Rgb {
         let Some((corners, shares)) = self.dome.at(direction) else {

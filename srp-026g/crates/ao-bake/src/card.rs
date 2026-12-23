@@ -22,7 +22,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::bvh::{AlphaMap, Face, Sides, Skin, Test, WEIGHT_CUT};
 use crate::eyes::{self, BLOCK, CELL, Eyes};
-use crate::lights::{Diffuse, Kind, PointShadows, Source, Sum};
+use crate::lights::{Diffuse, Kind, PointShadows, Source};
 use crate::look::{EYES, FAR, Point, STRIDE, View, Way};
 use crate::math::Vec3;
 use crate::paint::Gives;
@@ -678,6 +678,8 @@ struct Laid<'a> {
     through: bool,
     /// The model whose own it is; 0: the scene's.
     model: u32,
+    /// Its place among the scene's faces and, after them, the models' own.
+    number: usize,
 }
 
 impl Laid<'_> {
@@ -898,6 +900,7 @@ struct Header {
     ways: u64,
     lamps: u64,
     sky: u64,
+    around: u64,
     held: u64,
     away: u64,
     low: Vec3,
@@ -966,6 +969,7 @@ struct Held<'a> {
     _top: Tree<'a>,
     _runs: Vec<Tree<'a>>,
     _faces: [Memory<'a>; 2],
+    _around: Option<Memory<'a>>,
 }
 
 /// A project's faces on the card, and the places for its eyes.
@@ -1019,7 +1023,12 @@ impl<'a> Scene<'a> {
             directions.extend_from_slice(&way.directions);
         }
         let held: Vec<[u32; 2]> = eyes.held.iter().map(|&held| words(held)).collect();
-        let lamps: Vec<_> = shine.lamps.iter().filter_map(CardLamp::of).collect();
+        let lamps = shine.lights.sources.iter().filter_map(CardLamp::of);
+        let lamps: Vec<_> = lamps.collect();
+        let all: Vec<&Face> = (faces.iter())
+            .chain(own.iter().flat_map(|own| &own.faces))
+            .collect();
+        let around = shine.around(&all, threads);
         let rest = [
             card.upload(&map_list)?,
             card.upload(&texels)?,
@@ -1049,21 +1058,25 @@ impl<'a> Scene<'a> {
             stride: STRIDE as u32,
             lamp_count: lamps.len() as u32,
             sky_side: shine.sky.side() as u32,
-            square_roots: u32::from(shine.sum == Sum::SquareRoots),
+            square_roots: u32::from(around.is_some()),
             ..Header::zeroed()
         };
         let none = vec![false; faces.len()];
+        let hold = |through: &[bool]| {
+            let around = around.as_deref();
+            Self::hold(card, header, maps, (faces, gives), own, around, through)
+        };
         let mut scene = Self {
             card,
             ways: ways.len() as u32,
-            held: Self::hold(card, header, maps, (faces, gives), own, &none)?,
+            held: hold(&none)?,
             _rest: rest,
             idle: Mutex::new(Vec::new()),
             through: Vec::new(),
         };
         scene.through = scene.looked_through(faces, threads);
         if scene.through.contains(&true) {
-            scene.held = Self::hold(card, header, maps, (faces, gives), own, &scene.through)?;
+            scene.held = hold(&scene.through)?;
         }
         Ok(scene)
     }
@@ -1075,20 +1088,24 @@ impl<'a> Scene<'a> {
         maps: &[AlphaMap],
         (faces, gives): (&[Face], &[Gives]),
         own: &[Own],
+        around: Option<&[Vec3]>,
         through: &[bool],
     ) -> Result<Held<'a>, vk::Result> {
         assert_eq!(faces.len(), gives.len(), "each face gives light back");
         // Those a ray stops at, one-sided and two-sided; those with a skin, the same; the models' own.
         let mut kinds: [Vec<Laid<'_>>; 5] = Default::default();
-        for ((face, &gives), &through) in faces.iter().zip(gives).zip(through) {
+        for (number, ((face, &gives), &through)) in faces.iter().zip(gives).zip(through).enumerate()
+        {
             let skin = through || face.skin != Skin::Solid;
             kinds[2 * usize::from(skin) + usize::from(face.sides == Sides::Both)].push(Laid {
                 face,
                 gives,
                 through,
                 model: 0,
+                number,
             });
         }
+        let mut before = faces.len();
         for own in own {
             assert_ne!(own.model, 0, "0 is no model");
             assert_eq!(
@@ -1096,12 +1113,16 @@ impl<'a> Scene<'a> {
                 own.gives.len(),
                 "each face gives light back"
             );
-            kinds[4].extend(own.faces.iter().zip(&own.gives).map(|(face, &gives)| Laid {
-                face,
-                gives,
-                through: false,
-                model: own.model,
-            }));
+            kinds[4].extend((before..).zip(own.faces.iter().zip(&own.gives)).map(
+                |(number, (face, &gives))| Laid {
+                    face,
+                    gives,
+                    through: false,
+                    model: own.model,
+                    number,
+                },
+            ));
+            before += own.faces.len();
         }
         // The masks `look.comp` knows them by, and whether a ray may pass their backs or fronts.
         const ONE_SIDED: &[(u8, bool)] = &[(1, true)];
@@ -1135,9 +1156,16 @@ impl<'a> Scene<'a> {
         );
         let skins = card.upload(&skins)?;
         let lit = card.upload(&laid.iter().map(CardFace::of).collect::<Vec<_>>())?;
+        let around = around
+            .map(|around| {
+                let laid = laid.iter().map(|laid| around[laid.number]);
+                card.upload(&laid.collect::<Vec<_>>())
+            })
+            .transpose()?;
         let header = Header {
             tree: top.address,
             lit: lit.address,
+            around: around.as_ref().map_or(0, |around| around.address),
             skins: skins.address,
             solids: solids as u32,
             ..header
@@ -1147,6 +1175,7 @@ impl<'a> Scene<'a> {
             _top: top,
             _runs: runs,
             _faces: [skins, lit],
+            _around: around,
         })
     }
 
@@ -1270,7 +1299,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::bvh::{Blend, Bvh, Mask, Mix};
     use crate::eyes::tests::room;
-    use crate::lights::{self, Falloff, Glow, Spot, Sun};
+    use crate::lights::{
+        self, Ambient, Effect, Facing, Falloff, Glow, Lights, Shape, Spot, Sum, Sun,
+    };
     use crate::look::Plain;
     use crate::shine::SkyMap;
     use crate::volume::Box3;
@@ -1337,7 +1368,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A sun, lamps of both kinds with and without shadows, and a sky that is another by every direction.
+    /// A sun, lamps of both kinds with and without shadows, an ambient light that goes by the place and the normal, and a
+    /// sky that is another by every direction.
     fn shine() -> Shine {
         let lamp = |kind| Source {
             name: String::new(),
@@ -1380,8 +1412,18 @@ pub(crate) mod tests {
             faces: [true, true, false, true, true, true],
             passes: 0.1,
         };
-        Shine {
-            lamps: vec![
+        let ambient = Kind::Ambient(Ambient {
+            effect: Effect::Adds([0.4, 0.9, 1.6]),
+            shape: Shape::Sphere {
+                place: Vec3::new(5.0, 1.0, 3.0),
+                radius: 6.0,
+                power: 1.0,
+                facing: Facing::Smart,
+            },
+        });
+        let lights = Lights {
+            sources: vec![
+                lamp(ambient),
                 point(Vec3::new(2.0, 2.0, 2.5), Diffuse::V026g, faces),
                 point(Vec3::new(6.5, 1.0, 5.5), Diffuse::ByEye, PointShadows::None),
                 spot(Vec3::new(3.0, 2.8, 5.0), Some(0.2)),
@@ -1393,7 +1435,12 @@ pub(crate) mod tests {
                     shadows: true,
                 })),
             ],
+            probes: Vec::new(),
+            left_out: Vec::new(),
             sum: Sum::SquareRoots,
+        };
+        Shine {
+            lights,
             sky: SkyMap::new(16, |direction| {
                 direction.array().map(|part| 0.3 + 0.2 * part)
             }),
@@ -1479,12 +1526,15 @@ pub(crate) mod tests {
         .unwrap();
 
         let bvh = Bvh::build(&faces, maps.to_vec());
+        let around = |faces: &[Face]| shine.around(&faces.iter().collect::<Vec<_>>(), 1);
+        let of_faces = around(&faces);
         let plain = Plain {
             bvh: &bvh,
             through: scene.through(),
             eyes: &eyes,
             gives: &gives,
             shine: &shine,
+            around: of_faces.as_deref(),
         };
         let through =
             |face: &Face| eyes::asked(face, 0).any(|point| plain.seen(&point, &eyes::asking()));
@@ -1524,12 +1574,14 @@ pub(crate) mod tests {
         let of_model = points(7);
         let all: Vec<Face> = faces.iter().chain(&own).copied().collect();
         let bvh = Bvh::build(&all, maps.to_vec());
+        let of_all = around(&all);
         let both = Plain {
             bvh: &bvh,
             through: &vec![false; all.len()],
             eyes: &eyes,
             gives: &[gives, own_gives].concat(),
             shine: &shine,
+            around: of_all.as_deref(),
         };
         close(&scene.look(&of_model), &says(&both, &of_model));
     }

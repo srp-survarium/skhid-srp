@@ -439,6 +439,7 @@ pub(crate) mod tests {
             eyes: &eyes,
             gives: &gives,
             shine: &Shine::none(),
+            around: None,
         };
         let views = scene.look(&[point(0), point(1)]);
         for (at, view) in views.iter().enumerate() {

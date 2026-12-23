@@ -445,6 +445,27 @@ that light in the tint's place, one page a weather. Direct light stays the game'
   point traced by itself, against the page times the fine share, sums over the floor (`a_near_face_takes_the_light_away_once`): at the
   corner 0.99, under and around the slab 1.02 to 1.04, both 1.00 to 1.01. Without the division 0.84, 0.65 to 0.67 and 0.78. At
   the slab's sharp edge one texel can be off by 0.11: 20 cm points do not follow it.
+- **0.11's sum** (`Shine::around`). A 0.11 weather adds the sun and the rest of a place's light by their square roots, so a
+  sunlit wall is brighter than the two together. The face a ray meets gives back what the sun and the lamps make of the game's
+  ambient light on it: sum(lamps + A, sun) - A, with A by `Lights::ambient` on the side the sun shines on, and one A a face (the
+  square of the mean root over places 2 m apart, at most 36).
+  - *No bounce twice.* The probes' pictures in A hold bounced light, so A itself is taken off again: the rays go on and bring that
+    light. What is left of A is only how much brighter it makes the sun, 2 sqrt(sun (lamps + A)). In the shade, by lamps alone and
+    in a plain sum A changes nothing. The test is a hall with a hole in its roof
+    (`the_ambient_light_is_in_what_the_sun_gives_and_not_counted_itself`): the shade gets nothing of A, and what comes to the
+    ceiling over three faces is more by exactly what a sunlit place is.
+  - *Where it is off.* The game multiplies A by the shade, which is not known where a ray meets a face: at a share of 0.5 what A
+    adds is 1.4 times too much, in the open it is right. For `alone` A stands for the traced light that will be in its place.
+  - *How much.* Much: the Radar Station's sun is weak beside its ambient light. On its evening a sunlit place has 0.10 of the sun and
+    0.35 of A (green, the middle by area), and so gives back 4.7 times what the sun alone would (3.5 to 6.3 for eight tenths of the
+    sunlit area), 4.4 times in all; on `v011w_level_03/day_4` 3.0 times. At a share of 0.5 the 4.7 would be 3.6. Reckoning A for its
+    2.1 million faces takes 2 s on two threads.
+- **One sky a map.** 0.26g's clouds are seen through dust that thins over `mie_fog_base_height`, so the sky is another for a
+  place over that. `Shine::of` refuses a map with a face over it. None has: Vector's faces end at 38 m and its evening's sky changes over 75 m, and 0.11's clouds have no dust.
+- **Projects with no light of their own yet.** 94 of 292 have another build's sky, marked by its `mie_fog_base_height`, which `Sky::load`
+  refuses: all of `v021d_level_01` to `_06`, `v032a_level_09`, `v044a_level_09` and `v069d_shooting_range`. 10 more place things over the
+  height where their sky changes, by the placements' own heights: `level_06/rain_*` (six; 50 m, a thing at 51) and `lobby_scene/{camp_069,
+  chapel,day,stk2_bunker}` (0 m). A face can be higher than its model's place, so there may be more. Only `--light` asks for a sky.
 - **Joined to the probes** (`join.rs`). The probes' pictures have the lamps and the sun in them, at a level the authors chose for
   each (baked-light.md): traced light added to them would count those twice. `spread` spreads each source of the game's ambient
   light anew: the probes, the ambient lights that add (Vector's day has 33 of them) and what lies under the probes (0.11's skylight). With
