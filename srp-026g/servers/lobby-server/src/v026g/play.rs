@@ -519,10 +519,9 @@ impl Core<'_> {
     /// What each side's lead counts for in a running match
     /// (`Weights::lead`).
     fn lead_now(&self, running: &Running, live: Option<&LiveView>) -> [Strength; 2] {
-        let mode = running.map.mode().rules();
         live.and_then(|live| live.points)
             .map_or([Strength::ZERO; 2], |points| {
-                self.settings.balance.lead(mode, points)
+                self.settings.balance.lead(running.map.map(), points)
             })
     }
 

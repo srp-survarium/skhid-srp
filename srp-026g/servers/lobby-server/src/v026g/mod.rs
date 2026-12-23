@@ -63,7 +63,8 @@
 //! - `SRP_BALANCE_BATTERY_LEAD` (default 0.55), `SRP_BALANCE_TICKET_LEAD`
 //!   (0.2): in a match being played, what a battery and a ticket of lead
 //!   count for, in players (a late joiner goes to the side that counts for
-//!   less: `rooms`);
+//!   less: `rooms`); an Artifact Hunt's point counts for a battery's part by
+//!   its goal (two batteries' at a goal of 5);
 //! - `SRP_MIN_PATCH_REVISION` (default none; not a number from 0 to 255,
 //!   or one under the newest patch of the game data, stops srp
 //!   (`check_min_patch_revision`)): a game older than that patch revision
