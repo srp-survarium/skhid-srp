@@ -289,6 +289,11 @@ open. A ray that met a face within 2 m is not cast again for the sky. The grids'
 Of two faces at the very same distance (a sheet's two sides) the one towards the ray counts. Before, the walk's
 order chose, and it decides whether a point is inside a solid.
 
+Against the bake before (Vector `day_4`, whole map): 13,637 of 91.0 M texels of the received share differ,
+5,869 by more than 16 of 255, the most 213, mean 0.003; of the blocked parts and the sky under 0.01 % each.
+Those looked at in three models lie buried against other geometry, where the two rules for equal distances
+part.
+
 **From project to project** (`reuse.rs`):
 
 - **One box.** The projects of a run share the box that holds each one's (the play box: where the finest
@@ -298,7 +303,8 @@ order chose, and it decides whether a point is inside a solid.
   within reach of it. Else its values are kept; of its sky, only the rays that met a face that is gone, or
   meet a new one, are cast again (each ray's outcome is kept). With no difference at all nothing is cast.
 - **Between runs.** `--past <file>` keeps the last project's rays for the next run. It takes over only what
-  has the same box: the same projects, or `--box`.
+  has the same box: the same projects, or `--box`. It is written after every project that traced
+  something. A change of what a ray counts must raise `MARK` in `reuse.rs`: a file of the old rule is refused.
 - **Grids**: a grid of the same geometry and layout as a project before is written again without a bake.
 - **The pack.** `crates/ao-bake/pack.py <pack folder> <version>` writes the manifest over what a run with
   `--out <pack folder>/files` left (one pack for the two levels, `baked-ao-maps`).
