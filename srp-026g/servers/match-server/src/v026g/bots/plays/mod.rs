@@ -403,8 +403,12 @@ pub(super) enum Look {
     /// The way it goes.
     Path,
     /// At a point (a pickup point held, a door watched), moving or not:
-    /// the view goes a metre above it, at a body's height.
+    /// the view goes a metre above it, at a body's height. On a walk it is a glance off the course ([`super::view_schedule`]).
     At(Vec3),
+    /// The same at a place where it expects a man: the view stays on it on a walk too, as a person comes at a corner where he knows
+    /// somebody sits.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the play that comes at a man who stays sets it next"))]
+    Watch(Vec3),
     /// At the point itself: an object to use, which the use's ray from the
     /// eye must hit (`base_player::detect_usable_object`, 2 m, PROVEN), as
     /// a battery lying on the floor.

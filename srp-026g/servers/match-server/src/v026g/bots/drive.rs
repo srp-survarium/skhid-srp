@@ -376,7 +376,8 @@ fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, on: Option<plays::Us
 }
 
 /// Whether a tick's look is urgent and bypasses [`view_schedule::View`] (`ViewRule::Schedule`): a use, a shot,
-/// aimed sights, a seen target, or an active/pinned frag or smoke throw (so the schedule never wipes throw aim).
+/// aimed sights, a seen target, an active/pinned frag or smoke throw (so the schedule never wipes throw aim), or a place where it
+/// expects a man.
 fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_held: bool, look: Look) -> bool {
     using
         || over.fire
@@ -384,7 +385,7 @@ fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_h
         || has_target
         || view_held
         || over.legs.is_some_and(|l| matches!(l.why, LegsWhy::Throwing | LegsWhy::ThrowStep | LegsWhy::ThrowingSmoke))
-        || matches!(look, Look::Use(_))
+        || matches!(look, Look::Use(_) | Look::Watch(_))
 }
 
 /// What the flags of a play's [`Intent`] allow this tick, each as one rule in one place: `drive_tick` reads
