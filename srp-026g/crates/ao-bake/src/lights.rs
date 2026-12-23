@@ -96,7 +96,10 @@ pub enum Light {
 /// ([`Lights::ambient`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct AmbientAt {
+    /// The sum of its parts.
     pub light: Rgb,
+    /// What each source adds, tinted and changed with the height.
+    pub parts: Vec<(Part, Rgb)>,
     /// The probes that light it, by their place in [`Lights::probes`], each with the part of its light that is left
     /// under the probes drawn after it; the ambient lights go over them all.
     pub probes: Vec<(usize, f32)>,
@@ -104,6 +107,17 @@ pub struct AmbientAt {
     pub rest: f32,
     /// What lights that part: 0.11e's skylight. `None`: nothing, the target is cleared to black (0x13C777).
     pub under: Option<Rgb>,
+}
+
+/// A source of the ambient light.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Part {
+    /// By its place in [`Lights::probes`].
+    Probe(usize),
+    /// What is under the probes ([`AmbientAt::under`]).
+    Under,
+    /// An ambient light that adds, by its place in [`Lights::sources`].
+    Added(usize),
 }
 
 /// The way from a point to a source that casts shadows.
@@ -584,14 +598,9 @@ impl Lights {
             }
         }
         probes.reverse();
-        let mut light = [0.0; 3];
-        for &(index, share) in &probes {
-            let of = self.probes[index].light(surface);
-            light = std::array::from_fn(|i| light[i] + of[i] * share);
-        }
         let mut under = None;
-        let (mut tint, mut added, mut scale) = ([1.0; 3], [0.0; 3], [1.0; 3]);
-        for source in &self.sources {
+        let (mut tint, mut added, mut scale) = ([1.0; 3], Vec::new(), [1.0; 3]);
+        for (index, source) in self.sources.iter().enumerate() {
             if !matches!(
                 source.kind,
                 Kind::Ambient(_) | Kind::HeightAmbient(_) | Kind::Skylight(_)
@@ -600,16 +609,28 @@ impl Lights {
             }
             match source.at(surface) {
                 Light::Tints { toward, share } => tint = mixed(tint, toward, share),
-                Light::Adds(light) => added = std::array::from_fn(|i| added[i] + light[i]),
+                Light::Adds([0.0, 0.0, 0.0]) => {}
+                Light::Adds(light) => added.push((Part::Added(index), light)),
                 Light::Under(light) => under = Some(light),
                 Light::Scales(factor) => scale = factor,
             }
         }
-        let under_part = under.unwrap_or_default();
+        let tinted = |light: Rgb, share: f32| std::array::from_fn(|i| light[i] * share * tint[i]);
+        let mut parts: Vec<(Part, Rgb)> = probes
+            .iter()
+            .map(|&(index, share)| {
+                let light = self.probes[index].light(surface);
+                (Part::Probe(index), tinted(light, share))
+            })
+            .collect();
+        parts.extend(under.map(|light| (Part::Under, tinted(light, rest))));
+        parts.extend(added);
+        for (_, light) in &mut parts {
+            *light = std::array::from_fn(|i| light[i] * scale[i]);
+        }
         AmbientAt {
-            light: std::array::from_fn(|i| {
-                ((light[i] + under_part[i] * rest) * tint[i] + added[i]) * scale[i]
-            }),
+            light: std::array::from_fn(|i| parts.iter().map(|(_, light)| light[i]).sum()),
+            parts,
             probes,
             rest,
             under,
@@ -1567,6 +1588,9 @@ mod tests {
         // Grey gives 0.25 · 0.96 times each multiplier: 0.36 in all. The wide tint makes it red, the near one half as
         // red; 0.5 red is added; half way up the height takes half.
         near(sum.light, [(0.36 * 0.5 + 0.5) / 2.0, 0.0, 0.0]);
+        let parts: Vec<_> = sum.parts.iter().map(|part| part.0).collect();
+        assert_eq!(parts, [Part::Probe(0), Part::Probe(1), Part::Added(2)]);
+        near(sum.parts[2].1, [0.25, 0.0, 0.0]);
         let outside = lights.ambient(&surface([0.0, 3.0, 0.0], [0.0, 1.0, 0.0]));
         assert_eq!((outside.probes, outside.rest), (vec![], 1.0));
         let Light::Adds(sun) = lights.sources[4].at(&surface([0.0; 3], [0.0, 1.0, 0.0])) else {
