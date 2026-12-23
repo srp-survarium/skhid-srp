@@ -1,5 +1,5 @@
 //! Prints the lights of a game folder's projects (`lights.rs`): how many of each kind, with `--each` every one, and with
-//! `--at` the light of a point with nothing around it.
+//! `--at` the light of a point with nothing around it; with `--sky` the light of the sky along a direction.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -9,6 +9,7 @@ use ao_bake::lights::{Effect, Glow, Kind, LeftOut, Light, Lights, PointShadows, 
 use ao_bake::math::Vec3;
 use ao_bake::probes::Volume;
 use ao_bake::scene::Resources;
+use ao_bake::sky::Sky;
 use clap::Parser;
 
 #[derive(Parser)]
@@ -25,6 +26,20 @@ struct Arguments {
     /// The light at a point with a normal (made unit), of a surface that mirrors 4 %: x,y,z,nx,ny,nz; more of them after.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     at: Vec<f32>,
+    /// The sky's light along a direction (made unit): x,y,z; more of them after.
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    sky: Vec<f32>,
+}
+
+fn directions(sky: &[f32]) -> Result<Vec<Vec3>, String> {
+    let (directions, []) = sky.as_chunks::<3>() else {
+        return Err("--sky takes x,y,z".to_owned());
+    };
+    let unit = |&direction| {
+        let direction = Vec3::from_array(direction);
+        direction * (1.0 / direction.dot(direction).sqrt())
+    };
+    Ok(directions.iter().map(unit).collect())
 }
 
 fn surfaces(at: &[f32]) -> Result<Vec<Surface>, String> {
@@ -59,6 +74,7 @@ fn what(source: &Source) -> (&'static str, bool, Option<Glow>) {
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
     let at = surfaces(&arguments.at)?;
+    let ways = directions(&arguments.sky)?;
     let mut resources = Resources::of_game(&arguments.game)?;
     let projects = if arguments.project.is_empty() {
         resources.projects()
@@ -124,6 +140,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                     && light != [0.0; 3]
                 {
                     println!("    {} adds {light:?}", source.name);
+                }
+            }
+        }
+        if !ways.is_empty() {
+            match Sky::load(&mut resources, &project) {
+                Ok(sky) => {
+                    for &way in &ways {
+                        println!("  sky along {:?}: {:?}", way.array(), sky.at(way));
+                    }
+                }
+                Err(error) => {
+                    println!("{error}");
+                    failed += 1;
                 }
             }
         }

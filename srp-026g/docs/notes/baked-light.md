@@ -2,7 +2,7 @@
 
 `crates/ao-bake/src/lights.rs` reads every light of a project as 0.26g draws it, `probes.rs` its environment probes. The
 formulas' places in the exe and the programs are in their comments; `map-lights --game <folder> [--project <project>]
-[--each] [--at x,y,z,nx,ny,nz]` prints them.
+[--each] [--at x,y,z,nx,ny,nz] [--sky x,y,z]` prints them. `sky.rs` gives the sky's light along a direction.
 
 **Units.** What a light program adds to the diffuse accumulator, linear. A surface sends back albedo times it: no program
 divides by π.
@@ -10,6 +10,9 @@ divides by π.
 **The order of a point's light.** Black (0x13C777), on 0.11e's weathers their skylight; the probes, widest `radius` first,
 each mixed over the rest by its alpha; the ambient lights that tint, then those that add; the height's factor and the shade;
 the lamps; the sun in the composition. On 0.11e's weathers the sun and the rest are added as square roots (`Sum`).
+
+**A lamp's end.** In our builds' point and spot programs the light is 0 from the range on. The game's own programs keep
+0.001 of the base there, up to 5 % beyond the range; the module follows ours.
 
 **Checked.** The sm_4 code of the mounted programs, run step by step on the processor with the constants the exe sends, against
 the module (2026-12-23): the ambient sum at 400 points of Vector `level_07/day_4` and 400 of `v011w_level_03_evn/evening_4`,
@@ -30,6 +33,39 @@ So bounced light laid over the probes would count the lamps and the sun twice, a
 subtracted, for its level is a matter of taste. It can be spread anew: the probes' light times the traced light at the point
 over its mean on the surface the probe lights, the means mixed by the probes' shares (`AmbientAt::probes`). A room lit evenly
 keeps its brightness.
+
+**The sky** (`sky.rs`, `Sky::at`).
+
+- What it is: the two scattering tables (`make_mie_rayleigh_texture.ps`), the dome that reads them (`atmosphere.ps`), the
+  layer of clouds over it (`atmosphere_clouds.ps`, blended by alpha). It is drawn into the same target as the lit surfaces,
+  so its units are theirs. It is drawn where the stencil is 0; the composition and the fog over distance only where it is not
+  (0x1D28FA). Rain, particles, local fog volumes and the screen's own effects (god rays) go over it and are not in here.
+- The domes' corners, texture places and tangent frames are the exe's (0x1D1C60, 0x1D0810), compared with what its
+  constructors make. The clouds' texture is stored by the sRGB curve (the last byte of its `.dds`), the normals and the
+  probes' cubes are not.
+- Checked 2026-12-23 on Vector `level_07/day_4`: the mounted programs run step by step at 400 directions, no difference
+  over 0.05 %.
+- The moment: the clouds turn, on Vector once in 1000 s. The module has them at `scene_time` 0. The probes' cubes show them
+  there too (found to about 0.5 s). Over a turn the sky's light on level ground goes from 0.24/0.35/0.49 to 0.28/0.40/0.53;
+  it is 0.26/0.38/0.52 at 0 and in the mean.
+- Read: 0.26g's own sky with clouds blended by alpha. A project with another one fails with the setting's name: a mie fog
+  before the clouds (it goes by the eye's height), the stratosphere, the sun's disc, clouds that multiply, 0.11e's programs,
+  another build's look.
+
+**The probes' cubes do not hold the live sky.** Vector's sharp cubes are the same programs' picture in the same scale, with
+another sun:
+
+- The scale is 1. The clear sky goes with the tables' number to the power 1.4, the skylight on the clouds with the number
+  itself; both give 5, with no factor left (skylight alone: 5.03, 5.00, 4.97 in red, green and blue).
+- The live frame has 3 there (`sun_intensity`). The sun's colour in the cubes, from the glow and from the lit clouds, is
+  about 5.1/3.1/1.5, the live one 2.86/2.14/1.45. So the cubes' sky lights level ground 1.8 times as much as the live one.
+- Why is open. Either the project had `sun_intensity` 5 and a redder `sun_color` when they were made, or the editor went by
+  0.23h's rule, whose exe feeds the tables with `atmosphere_rayleighSun_multiplier` (0x125706 there), 5 in this project.
+- With those numbers the module's arithmetic gives the cubes back where a ray from the probe leaves the map, over 30 degrees
+  from the sun: half of the texels within 3.3 % in red, 1.2 % in green and 1 % in blue. Nearer the sun the cubes are redder
+  (median 12 %), most likely the god rays.
+- The cubes' smaller levels are blurred for rough reflections: they mix the sky with what stands before it. Only the largest
+  shows a direction.
 
 **Not read, or not in it.**
 

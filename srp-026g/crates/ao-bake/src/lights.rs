@@ -136,7 +136,8 @@ impl Glow {
     }
 }
 
-/// How the light falls off: `max(1 - (distance / range)², 0.001)^power` (`point_light.h`, point_light_impl).
+/// How the light falls off: `(1 - (distance / range)²)^power`, as our builds' programs have it. The game's own ones keep
+/// 0.001 of that base (`point_light.h`), so there a lamp goes on past its range, to the end of the body it is drawn as.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Falloff {
     pub range: f32,
@@ -145,9 +146,12 @@ pub struct Falloff {
 
 impl Falloff {
     fn at(self, square_distance: f32) -> f32 {
-        (1.0 - (square_distance / (self.range * self.range)).min(1.0))
-            .max(0.001)
-            .powf(self.power)
+        let base = 1.0 - (square_distance / (self.range * self.range)).min(1.0);
+        if base == 0.0 {
+            0.0
+        } else {
+            base.powf(self.power)
+        }
     }
 }
 
@@ -316,15 +320,15 @@ impl Sum {
     }
 }
 
-fn scaled(light: Rgb, factor: f32) -> Rgb {
+pub(crate) fn scaled(light: Rgb, factor: f32) -> Rgb {
     light.map(|value| value * factor)
 }
 
-fn mixed(from: Rgb, to: Rgb, share: f32) -> Rgb {
+pub(crate) fn mixed(from: Rgb, to: Rgb, share: f32) -> Rgb {
     std::array::from_fn(|i| from[i] + (to[i] - from[i]) * share)
 }
 
-fn length(v: Vec3) -> f32 {
+pub(crate) fn length(v: Vec3) -> f32 {
     v.dot(v).sqrt()
 }
 
@@ -353,18 +357,10 @@ impl Point {
         (axis * 2 + usize::from(away[axis] < 0.0), away[axis].abs())
     }
 
-    /// It is drawn as a sphere a twentieth wider than its range (0x1CB4BE), with shadows as a cube (0x19365A).
-    fn drawn_at(&self, point: Vec3) -> bool {
-        match self.shadows {
-            PointShadows::None => length(point - self.place) <= self.falloff.range * 1.05,
-            PointShadows::Faces { .. } => self.face(point).1 <= self.falloff.range.max(0.1),
-        }
-    }
-
     fn at(&self, surface: &Surface) -> Rgb {
         let to = self.place - surface.point;
         let distance = length(to);
-        if distance == 0.0 || !self.drawn_at(surface.point) {
+        if distance == 0.0 {
             return [0.0; 3];
         }
         let cosine = to.dot(surface.normal) / distance;
@@ -647,7 +643,7 @@ struct Programs {
 }
 
 /// A map of another build is known to the programs by an impossible `mie_fog_base_height`, from here on out either way.
-const MARKED: f32 = 32_000.0;
+pub(crate) const MARKED: f32 = 32_000.0;
 
 impl Programs {
     fn of(resources: &mut Resources, config: &ConfigValue) -> Result<Self, Error> {
@@ -704,7 +700,7 @@ fn kind_of(object: &ConfigValue) -> Result<&str, Error> {
     text(object, "game_object_type")
 }
 
-fn environment(config: &ConfigValue) -> Result<&ConfigValue, Error> {
+pub(crate) fn environment(config: &ConfigValue) -> Result<&ConfigValue, Error> {
     let mut found = None;
     for object in objects(config)? {
         if kind_of(object)? == "environment" && found.replace(object).is_some() {
@@ -731,7 +727,7 @@ fn particle_lights(lib: &str, read: &mut impl Read) -> Result<bool, Error> {
         .map_err(|error| Error(format!("{path}: {error:?}")))
 }
 
-fn number(table: &ConfigValue, key: &str) -> Result<f32, Error> {
+pub(crate) fn number(table: &ConfigValue, key: &str) -> Result<f32, Error> {
     let value = table.f32_at(key).map_err(|error| Error(error.0))?;
     if value.is_finite() {
         Ok(value)
@@ -740,18 +736,18 @@ fn number(table: &ConfigValue, key: &str) -> Result<f32, Error> {
     }
 }
 
-fn text<'a>(table: &'a ConfigValue, key: &str) -> Result<&'a str, Error> {
+pub(crate) fn text<'a>(table: &'a ConfigValue, key: &str) -> Result<&'a str, Error> {
     table.str_at(key).map_err(|error| Error(error.0))
 }
 
-fn switch(table: &ConfigValue, key: &str) -> Result<bool, Error> {
+pub(crate) fn switch(table: &ConfigValue, key: &str) -> Result<bool, Error> {
     table
         .get(key)
         .and_then(ConfigValue::as_bool)
         .ok_or_else(|| Error(format!("no switch `{key}`")))
 }
 
-fn or<T>(
+pub(crate) fn or<T>(
     table: &ConfigValue,
     key: &str,
     missing: T,
@@ -771,7 +767,7 @@ fn vector(table: &ConfigValue, key: &str) -> Result<Vec3, Error> {
 }
 
 /// A colour's first three numbers, as they stand.
-fn colour(table: &ConfigValue, key: &str) -> Result<Rgb, Error> {
+pub(crate) fn colour(table: &ConfigValue, key: &str) -> Result<Rgb, Error> {
     match table.get(key) {
         Some(&(ConfigValue::Float3([r, g, b]) | ConfigValue::Float4([r, g, b, _]))) => {
             Ok([r, g, b])
@@ -781,7 +777,7 @@ fn colour(table: &ConfigValue, key: &str) -> Result<Rgb, Error> {
 }
 
 /// The game's own gamma (0x3A9B0 with 2.2), not the textures' sRGB.
-fn linear(colour: Rgb) -> Rgb {
+pub(crate) fn linear(colour: Rgb) -> Rgb {
     colour.map(|value| value.powf(2.2))
 }
 
@@ -1073,7 +1069,7 @@ fn rows(placed: &Placement, place: Vec3) -> Result<[Vec3; 3], Error> {
 }
 
 /// The sun's way: `environment_sun_direction`, 0x34E020, from the azimuth and the height in degrees.
-fn sun_direction(environment: &ConfigValue) -> Result<Vec3, Error> {
+pub(crate) fn sun_direction(environment: &ConfigValue) -> Result<Vec3, Error> {
     let (around, along) = number(environment, "sun_position_azimut")?
         .to_radians()
         .sin_cos();
@@ -1338,7 +1334,7 @@ fn parse(config: &ConfigValue, programs: &Programs, mut read: impl Read) -> Resu
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     // The numbers of the first three tests are what the game's own programs write for these inputs, their code run
@@ -1381,6 +1377,10 @@ mod tests {
         let shadow = lamp.shadow(Vec3::new(6.0, 5.0, 2.0)).unwrap();
         assert_eq!(shadow.toward, Vec3::new(-1.0, 0.0, 0.0));
         assert_eq!(shadow.reach, 4.0 - POINT_NEAR);
+        let above =
+            |distance: f32| lamp.at(&self::surface([2.0, 5.0 - distance, 2.0], [0.0, 1.0, 0.0]));
+        assert!(above(7.99)[0] > 0.0);
+        assert_eq!(above(8.0), [0.0; 3]);
     }
 
     #[test]
@@ -1440,14 +1440,14 @@ mod tests {
         );
     }
 
-    fn table(entries: &[(&str, ConfigValue)]) -> ConfigValue {
+    pub(crate) fn table(entries: &[(&str, ConfigValue)]) -> ConfigValue {
         let entries = entries
             .iter()
             .map(|(key, value)| ((*key).to_owned(), value.clone()));
         ConfigValue::Named(entries.collect())
     }
 
-    fn string(value: &str) -> ConfigValue {
+    pub(crate) fn string(value: &str) -> ConfigValue {
         ConfigValue::String(value.to_owned())
     }
 
