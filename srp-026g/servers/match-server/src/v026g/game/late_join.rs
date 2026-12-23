@@ -282,6 +282,7 @@ impl Game {
             self.peers.push(None);
             self.best_streaks.push(0);
             self.kit_changes.push(0);
+            self.round_lives.push_place();
             self.load_waits.push(LoadWait::First);
             self.install_waits.push(InstallWait::Grace);
             self.push_driven_place(formed.places[place].team);
