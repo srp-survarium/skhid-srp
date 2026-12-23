@@ -15,6 +15,7 @@ mod driven;
 mod free_for_all;
 mod desync_capture;
 mod game;
+mod kit_choices;
 mod late_join;
 mod late_join_edge_cases;
 mod resync_gate;
