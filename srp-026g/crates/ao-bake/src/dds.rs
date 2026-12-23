@@ -1,4 +1,4 @@
-//! The alpha channel of a DDS texture, at the mip level whose longer side is at most [`SIDE`] texels: what the game's
+//! One channel (the alpha, or a mask's red) of a DDS texture, at the mip level whose longer side is at most [`SIDE`] texels: what the game's
 //! alpha test reads, coarse enough for rays that ask how open a quarter-metre cell is.
 
 use crate::bvh::AlphaMap;
@@ -12,6 +12,13 @@ pub enum Alpha {
     Map(AlphaMap),
     /// A format this does not decode, or a file cut short: named for the bake's report.
     Unread(String),
+}
+
+/// The channel to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Channel {
+    Alpha,
+    Red,
 }
 
 #[derive(Clone, Copy)]
@@ -117,12 +124,42 @@ fn block_alpha(format: Format, block: &[u8]) -> [u8; 16] {
     }
 }
 
-pub fn alpha(data: &[u8]) -> Alpha {
+/// The sixteen reds of a block, rows from the top: of its colour half, two 5-bit reds and two bits a texel.
+fn block_red(format: Format, block: &[u8]) -> [u8; 16] {
+    let (three_colours, colours) = match format {
+        Format::Dxt1 => (true, &block[..8]),
+        _ => (false, &block[8..16]),
+    };
+    let ends = [0, 2].map(|at| u16::from_le_bytes([colours[at], colours[at + 1]]));
+    let [first, second] = ends.map(|end| u32::from(end >> 11) * 255 / 31);
+    let picks = u32::from_le_bytes([colours[4], colours[5], colours[6], colours[7]]);
+    core::array::from_fn(|texel| {
+        let red = match (picks >> (2 * texel)) & 3 {
+            0 => first,
+            1 => second,
+            pick if three_colours && ends[0] <= ends[1] => {
+                if pick == 2 {
+                    (first + second) / 2
+                } else {
+                    0
+                }
+            }
+            2 => (2 * first + second) / 3,
+            _ => (first + 2 * second) / 3,
+        };
+        red as u8
+    })
+}
+
+pub fn read(data: &[u8], channel: Channel) -> Alpha {
     if data.len() < 128 || &data[..4] != b"DDS " {
         return Alpha::Unread("not a DDS file".into());
     }
     let (format, mut at) = match format(data) {
-        Ok((Format::NoAlpha, _)) => return Alpha::Opaque,
+        Ok((Format::NoAlpha, _)) if channel == Channel::Alpha => return Alpha::Opaque,
+        Ok((Format::NoAlpha | Format::Bytes { .. }, _)) if channel == Channel::Red => {
+            return Alpha::Unread("a mask in a format whose red this does not read".into());
+        }
         Ok(found) => found,
         Err(why) => return Alpha::Unread(why),
     };
@@ -156,7 +193,10 @@ pub fn alpha(data: &[u8]) -> Alpha {
             };
             let across = width.div_ceil(4) as usize;
             for (index, block) in level.chunks_exact(size).enumerate() {
-                let alphas = block_alpha(format, block);
+                let alphas = match channel {
+                    Channel::Alpha => block_alpha(format, block),
+                    Channel::Red => block_red(format, block),
+                };
                 let (left, top) = (index % across * 4, index / across * 4);
                 for (texel, alpha) in alphas.into_iter().enumerate() {
                     let (x, y) = (left + texel % 4, top + texel / 4);
@@ -194,7 +234,7 @@ mod tests {
         let mut block = vec![255, 0];
         block.extend_from_slice(&picks.to_le_bytes()[..6]);
         block.extend_from_slice(&[0; 8]);
-        let Alpha::Map(map) = alpha(&file(b"DXT5", 4, 4, &block)) else {
+        let Alpha::Map(map) = read(&file(b"DXT5", 4, 4, &block), Channel::Alpha) else {
             panic!("no map")
         };
         assert_eq!(&map.texels()[..4], [255, 0, 218, 255]);
@@ -202,16 +242,30 @@ mod tests {
     }
 
     #[test]
+    fn a_masks_red_is_its_blocks_colours() {
+        // Red 31 of 31 over red 0: texel 0 is the first, 1 the second, 2 and 3 a third of the way from each.
+        let block = [0, 0xF8, 0, 0, 0b1110_0100, 0, 0, 0];
+        let Alpha::Map(map) = read(&file(b"DXT1", 4, 4, &block), Channel::Red) else {
+            panic!("no map")
+        };
+        assert_eq!(&map.texels()[..4], [255, 0, 170, 85]);
+        assert!(matches!(
+            read(&file(b"ATI1", 4, 4, &[0; 8]), Channel::Red),
+            Alpha::Unread(_)
+        ));
+    }
+
+    #[test]
     fn a_dxt1_block_is_clear_only_at_its_fourth_colour_in_three_colour_mode() {
         // first <= second: three colours and clear. Texel 0 picks 3 (clear), texel 1 picks 2.
         let block = [0, 0, 1, 0, 0b1011, 0, 0, 0];
-        let Alpha::Map(map) = alpha(&file(b"DXT1", 4, 4, &block)) else {
+        let Alpha::Map(map) = read(&file(b"DXT1", 4, 4, &block), Channel::Alpha) else {
             panic!("no map")
         };
         assert_eq!(&map.texels()[..3], [0, 255, 255]);
         // first > second: four colours, none clear.
         let block = [1, 0, 0, 0, 0b1011, 0, 0, 0];
-        let Alpha::Map(map) = alpha(&file(b"DXT1", 4, 4, &block)) else {
+        let Alpha::Map(map) = read(&file(b"DXT1", 4, 4, &block), Channel::Alpha) else {
             panic!("no map")
         };
         assert_eq!(map.lowest(), 255);
@@ -220,14 +274,14 @@ mod tests {
     #[test]
     fn a_format_with_no_alpha_is_opaque_and_an_unknown_one_is_named() {
         assert!(matches!(
-            alpha(&file(b"ATI2", 4, 4, &[0; 16])),
+            read(&file(b"ATI2", 4, 4, &[0; 16]), Channel::Alpha),
             Alpha::Opaque
         ));
         assert!(
-            matches!(alpha(&file(b"XXXX", 4, 4, &[0; 16])), Alpha::Unread(why) if why == "format XXXX")
+            matches!(read(&file(b"XXXX", 4, 4, &[0; 16]), Channel::Alpha), Alpha::Unread(why) if why == "format XXXX")
         );
         assert!(matches!(
-            alpha(&file(b"DXT5", 8, 8, &[0; 16])),
+            read(&file(b"DXT5", 8, 8, &[0; 16]), Channel::Alpha),
             Alpha::Unread(_)
         ));
     }

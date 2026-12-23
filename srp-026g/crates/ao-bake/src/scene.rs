@@ -23,8 +23,8 @@ use resources_db::Archive;
 use resources_db::overlay::Overlay;
 use sha2::{Digest, Sha256};
 
-use crate::bvh::{AlphaMap, Face, Skin};
-use crate::dds::{self, Alpha};
+use crate::bvh::{AlphaMap, Blend, Face, Mask, Sides, Skin, Test};
+use crate::dds::{self, Alpha, Channel};
 use crate::math::{Placement, Vec3};
 
 #[derive(Debug)]
@@ -119,16 +119,38 @@ impl Resources {
     }
 }
 
-/// What a surface is to ambient light, by its material.
+/// How the game draws a surface, by its material.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Material {
+struct Material {
+    drawn: Drawn,
+    /// `two_sided` of its G-buffer effect (the exe's 0x135F9B reads it last, over the other stages').
+    sides: Sides,
+}
+
+/// Where a surface is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Drawn {
     /// Drawn into the G-buffer whole.
     Solid,
     /// Drawn into the G-buffer where its diffuse texture's alpha (map `map` of the scene's) is at least `reference`
     /// (the alpha test's), or see-through under it (one-layer transparency).
     Cutout { map: u32, reference: u8 },
+    /// Drawn into the G-buffer where its vertices' blend weight passes.
+    Blended(Blend),
     /// Not in the G-buffer (glass and the other blended materials).
     Clear,
+}
+
+impl Material {
+    /// Whether its surfaces have texels of their own: not the cards an alpha test cuts leaves and wires out of. A
+    /// sheet the vertex blend alone cuts lies on a floor or a wall and is read as one.
+    fn has_texels(self) -> bool {
+        match self.drawn {
+            Drawn::Solid => true,
+            Drawn::Blended(blend) => blend.test == Test::Weight,
+            Drawn::Cutout { .. } | Drawn::Clear => false,
+        }
+    }
 }
 
 /// The opacity from which a one-layer-transparency material's texel is a surface.
@@ -139,13 +161,19 @@ const OLTA_OPAQUE: f32 = 0.975;
 struct Textures {
     maps: Vec<AlphaMap>,
     /// A texture's map; `None` for one that is opaque (or was not read, and is taken for opaque).
-    by_name: HashMap<String, Option<u32>>,
+    by_name: HashMap<(String, Channel), Option<u32>>,
     unread: BTreeMap<String, String>,
 }
 
 impl Textures {
-    fn map(&mut self, resources: &mut Resources, texture: &str) -> Result<Option<u32>, Error> {
-        if let Some(&known) = self.by_name.get(texture) {
+    fn map(
+        &mut self,
+        resources: &mut Resources,
+        texture: &str,
+        channel: Channel,
+    ) -> Result<Option<u32>, Error> {
+        let name = (texture.to_owned(), channel);
+        if let Some(&known) = self.by_name.get(&name) {
             return Ok(known);
         }
         let found = match resources.read(&format!("textures/{texture}.dds"))? {
@@ -154,7 +182,7 @@ impl Textures {
                     .insert(texture.to_owned(), "no such texture".into());
                 None
             }
-            Some(data) => match dds::alpha(&data) {
+            Some(data) => match dds::read(&data, channel) {
                 Alpha::Opaque => None,
                 Alpha::Map(map) => {
                     self.maps.push(map);
@@ -166,7 +194,7 @@ impl Textures {
                 }
             },
         };
-        self.by_name.insert(texture.to_owned(), found);
+        self.by_name.insert(name, found);
         Ok(found)
     }
 }
@@ -183,32 +211,85 @@ fn material_of(
         .and_then(|stages| stages.get("g_stage"))
         .and_then(|stage| stage.get("effect"))
     else {
-        return Ok(Material::Clear);
+        return Ok(Material {
+            drawn: Drawn::Clear,
+            sides: Sides::Front,
+        });
     };
     let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
     let flag = |key: &str| value(key).and_then(ConfigValue::as_bool) == Some(true);
+    let number = |key: &str| value(key).and_then(ConfigValue::as_f32);
+    let sides = if flag("two_sided") {
+        Sides::Both
+    } else {
+        Sides::Front
+    };
+    let texture = value("texture_diffuse")
+        .and_then(ConfigValue::as_str)
+        .unwrap_or("");
+    let alpha_test = flag("use_alpha_test").then(|| number("alpha_ref").unwrap_or(0.5));
+    // Which of the vertex blend's cuts the pixel program is compiled with; technique 1 alone mixes two textures.
+    let technique = value("vertex_blend_technique").and_then(ConfigValue::as_i32);
+    let test = match (technique, alpha_test) {
+        (Some(2), None) => Some(Test::Weight),
+        (Some(2), Some(reference)) => Some(Test::Product(reference)),
+        (Some(1), Some(reference)) if flag("alpha_test_consider_vertex_blend") => {
+            Some(Test::Between(reference))
+        }
+        _ => None,
+    };
+    if let Some(test) = test {
+        let mask = if flag("use_tiled_vertex_blended_mask") {
+            let name = value("texture_vertex_blended_tiled_mask")
+                .and_then(ConfigValue::as_str)
+                .unwrap_or("");
+            // Degrees, as the exe turns them (0x1DF849).
+            let turn = number("constant_tiled_mask_uv_rotation")
+                .unwrap_or(0.0)
+                .to_radians();
+            textures
+                .map(resources, name, Channel::Red)?
+                .map(|map| Mask {
+                    map,
+                    scale: number("constant_tiled_mask_uv_scale").unwrap_or(1.0),
+                    sine: turn.sin(),
+                    cosine: turn.cos(),
+                })
+        } else {
+            None
+        };
+        return Ok(Material {
+            drawn: Drawn::Blended(Blend {
+                mask,
+                alpha: textures.map(resources, texture, Channel::Alpha)?,
+                falloff: number("constant_vertex_blended_falloff").unwrap_or(1.0),
+                strength: number("constant_vertex_blended_strength").unwrap_or(1.0),
+                test,
+            }),
+            sides,
+        });
+    }
     // One-layer transparency (`use_olta`: window glass in the G-buffer) lets light through wherever its texture
     // is not opaque; its texels of [`OLTA_OPAQUE`] and above are surfaces (a frame, a bar), as the game draws them.
     let reference = if flag("use_olta") {
         OLTA_OPAQUE
-    } else if flag("use_alpha_test") {
-        value("alpha_ref")
-            .and_then(ConfigValue::as_f32)
-            .unwrap_or(0.5)
+    } else if let Some(reference) = alpha_test {
+        reference
     } else {
-        return Ok(Material::Solid);
+        return Ok(Material {
+            drawn: Drawn::Solid,
+            sides,
+        });
     };
     let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
-    let texture = value("texture_diffuse")
-        .and_then(ConfigValue::as_str)
-        .unwrap_or("");
-    Ok(match textures.map(resources, texture)? {
+    let drawn = match textures.map(resources, texture, Channel::Alpha)? {
         // The test cuts nothing of a texture whose every alpha passes it.
         Some(map) if textures.maps[map as usize].lowest() < reference => {
-            Material::Cutout { map, reference }
+            Drawn::Cutout { map, reference }
         }
-        _ => Material::Solid,
-    })
+        _ => Drawn::Solid,
+    };
+    Ok(Material { drawn, sides })
 }
 
 /// One surface's mesh in its model's frame.
@@ -217,6 +298,8 @@ struct Mesh {
     /// The vertices' normals as the game's vertex program reads them (bytes z, y, x, each `* 2 - 1`), not unit.
     normals: Vec<Vec3>,
     uvs: Vec<[f32; 2]>,
+    /// The vertices' blend weights: the colour's alpha, or the texture coordinate's u in a mesh with no colours.
+    weights: Vec<f32>,
     triangles: Vec<[u16; 3]>,
 }
 
@@ -294,6 +377,9 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
                                 Vec3::new(float(0), float(4), float(8)),
                                 Vec3::new(signed(14), signed(13), signed(12)),
                                 [uv(24), uv(26)],
+                                vertex
+                                    .get(31)
+                                    .map_or_else(|| uv(24), |&alpha| f32::from(alpha) / 255.0),
                             )
                         })
                         .collect::<Vec<_>>(),
@@ -340,12 +426,14 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
         vertices: Vec::new(),
         normals: Vec::new(),
         uvs: Vec::new(),
+        weights: Vec::new(),
         triangles,
     };
-    for (vertex, normal, uv) in vertices {
+    for (vertex, normal, uv, weight) in vertices {
         mesh.vertices.push(vertex);
         mesh.normals.push(normal);
         mesh.uvs.push(uv);
+        mesh.weights.push(weight);
     }
     Ok(mesh)
 }
@@ -424,7 +512,7 @@ fn load_model(
         };
         match parse_mesh(&data) {
             Ok(mesh) if lod > 0 => {
-                if material != Material::Clear {
+                if material.drawn != Drawn::Clear {
                     *model
                         .each
                         .entry("triangles of less detailed levels")
@@ -439,13 +527,14 @@ fn load_model(
                 }
             }
             Ok(mesh) => {
-                let name = match material {
-                    Material::Solid => "solid triangles",
-                    Material::Cutout { .. } => "alpha-tested triangles",
-                    Material::Clear => "blended triangles (left out)",
+                let name = match material.drawn {
+                    Drawn::Solid => "solid triangles",
+                    Drawn::Cutout { .. } => "alpha-tested triangles",
+                    Drawn::Blended(_) => "triangles cut by their vertices' blend",
+                    Drawn::Clear => "blended triangles (left out)",
                 };
                 *model.each.entry(name).or_default() += mesh.triangles.len();
-                if material != Material::Clear {
+                if material.drawn != Drawn::Clear {
                     *model
                         .once
                         .entry(if mesh.volume() >= 0.0 {
@@ -573,7 +662,7 @@ impl Resources {
                 .and_then(|entry| entry.get("material_name"))
                 .and_then(ConfigValue::as_str)
                 .unwrap_or("");
-            if material_of(self, &mut textures, material)? == Material::Clear {
+            if material_of(self, &mut textures, material)?.drawn == Drawn::Clear {
                 continue;
             }
             let path = format!("{folder}/render/{surface}/converted_model");
@@ -807,10 +896,11 @@ impl Scene {
                 } else {
                     (&mut lesser, &mut lesser_normals)
                 };
-                if *lod > 0 && *material != Material::Solid {
+                let texels = material.has_texels();
+                if *lod > 0 && !texels {
                     continue;
                 }
-                if *material == Material::Solid {
+                if texels {
                     all_placed.push(Placed {
                         visual: visual_index as u32,
                         model: lib.to_owned(),
@@ -829,17 +919,23 @@ impl Scene {
                         *triangle
                     }
                     .map(usize::from);
-                    let skin = match *material {
-                        Material::Cutout { map, reference } => Skin::Cutout {
+                    let skin = match material.drawn {
+                        Drawn::Cutout { map, reference } => Skin::Cutout {
                             uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]],
                             map,
                             reference,
                         },
-                        Material::Solid | Material::Clear => Skin::Solid,
+                        Drawn::Blended(blend) => Skin::Blended {
+                            uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]],
+                            weights: [mesh.weights[a], mesh.weights[b], mesh.weights[c]],
+                            blend,
+                        },
+                        Drawn::Solid | Drawn::Clear => Skin::Solid,
                     };
                     into.push(Face {
                         corners: [placed[a], placed[b], placed[c]],
                         skin,
+                        sides: material.sides,
                     });
                     into_normals.push([turned[a], turned[b], turned[c]]);
                 }
@@ -878,16 +974,7 @@ impl Scene {
         }
         let mut hasher = Sha256::new();
         for face in &faces {
-            for value in face.corners.iter().flat_map(|corner| corner.array()) {
-                hasher.update(value.to_le_bytes());
-            }
-            if let Skin::Cutout { uv, map, reference } = face.skin {
-                for value in uv.iter().flatten() {
-                    hasher.update(value.to_le_bytes());
-                }
-                hasher.update(map.to_le_bytes());
-                hasher.update([reference]);
-            }
+            crate::reuse::write_face(face, u64::from, &mut hasher).expect("a hasher takes all");
         }
         for map in &textures.maps {
             hasher.update(map.texels());
@@ -902,8 +989,13 @@ impl Scene {
         {
             for face in faces.iter_mut().chain(&mut lesser) {
                 face.corners.swap(1, 2);
-                if let Skin::Cutout { uv, .. } = &mut face.skin {
-                    uv.swap(1, 2);
+                match &mut face.skin {
+                    Skin::Solid => {}
+                    Skin::Cutout { uv, .. } => uv.swap(1, 2),
+                    Skin::Blended { uv, weights, .. } => {
+                        uv.swap(1, 2);
+                        weights.swap(1, 2);
+                    }
                 }
             }
             for corners in normals.iter_mut().chain(&mut lesser_normals) {

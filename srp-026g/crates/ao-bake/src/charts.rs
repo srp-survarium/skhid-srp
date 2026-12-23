@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::bvh::Face;
 use crate::math::Vec3;
+use crate::reuse::parallel;
 use crate::scene::Placed;
 use crate::volume::Box3;
 
@@ -604,22 +605,56 @@ pub fn of_scene(
     faces: &[Face],
     lesser: &[Face],
     lattice: &Lattice,
+    threads: usize,
+) -> Vec<Chart> {
+    // A placed model's surfaces are a run of the placed ones, and none of their charts names another model's.
+    let mut models = Vec::new();
+    let mut first = 0;
+    for run in placed.chunk_by(|a, b| a.visual == b.visual) {
+        models.push(first..first + run.len());
+        first += run.len();
+    }
+    let mut charts: Vec<Chart> = Vec::new();
+    for own in parallel(threads, models.len(), |at| {
+        let model = models[at].clone();
+        of_model(&placed[model.clone()], model.start, faces, lesser, lattice)
+    }) {
+        let base = charts.len() as u32;
+        charts.extend(own.into_iter().map(|mut chart| {
+            for tile in &mut chart.tiles {
+                if let Some([other, _]) = &mut tile.from {
+                    *other += base;
+                }
+            }
+            chart
+        }));
+    }
+    charts
+}
+
+/// The charts of one placed model, whose surfaces are `placed`, the first of them the scene's `first`; the charts
+/// their tiles read are counted from its own first.
+fn of_model(
+    placed: &[Placed],
+    first_surface: usize,
+    faces: &[Face],
+    lesser: &[Face],
+    lattice: &Lattice,
 ) -> Vec<Chart> {
     let mut charts: Vec<Chart> = Vec::new();
-    // The detailed level's tiles of the placed model at hand: (axis, down, at) to (chart, tile).
+    // The detailed level's tiles: (axis, down, at) to (chart, tile).
     let mut detailed: HashMap<(u8, bool, [i32; 2]), Vec<[u32; 2]>> = HashMap::new();
-    let mut visual = None;
     let of = |surface: &Placed| {
         &(if surface.lod == 0 { faces } else { lesser })
             [surface.first..surface.first + surface.count]
     };
     for (index, surface) in placed.iter().enumerate() {
-        if visual != Some(surface.visual) {
-            visual = Some(surface.visual);
-            detailed.clear();
-        }
         let first = charts.len();
-        charts.extend(of_surface(index as u32, of(surface), lattice));
+        charts.extend(of_surface(
+            (first_surface + index) as u32,
+            of(surface),
+            lattice,
+        ));
         if surface.lod == 0 {
             for (chart_index, chart) in charts.iter().enumerate().skip(first) {
                 for (tile_index, tile) in chart.tiles.iter().enumerate() {
@@ -645,7 +680,7 @@ pub fn of_scene(
                     if has.level != tile.level {
                         return false;
                     }
-                    let their_faces = of(&placed[theirs.surface as usize]);
+                    let their_faces = of(&placed[theirs.surface as usize - first_surface]);
                     let same = |level: u8, needs: &Rect, has: &Rect| {
                         let spacing = lattice.spacing_of(level);
                         let squares = (lattice.tile() / spacing).round() as i32;
@@ -736,12 +771,13 @@ pub fn count(placed: &[Placed], charts: &[Chart]) -> Counts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::Skin;
+    use crate::bvh::{Sides, Skin};
 
     fn face(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Face {
         Face {
             corners: [a, b, c].map(Vec3::from_array),
             skin: Skin::Solid,
+            sides: Sides::Front,
         }
     }
 
@@ -882,6 +918,7 @@ mod tests {
             &faces,
             &lesser,
             &lattice(),
+            2,
         );
         assert_eq!(charts.len(), 4);
         let from = |chart: usize| {

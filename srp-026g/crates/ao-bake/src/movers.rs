@@ -12,7 +12,7 @@ use std::f32::consts::PI;
 
 use ao_grid::movers::{Box3, MOST_BOXES};
 
-use crate::bvh::{Bvh, Face, Skin};
+use crate::bvh::{Bvh, Face, Sides, Skin};
 use crate::math::Vec3;
 
 pub fn length(v: Vec3) -> f32 {
@@ -234,6 +234,7 @@ pub fn boxes(triangles: &[([Vec3; 3], u8)]) -> Vec<Box3> {
         .map(|&(corners, _)| Face {
             corners,
             skin: Skin::Solid,
+            sides: Sides::Front,
         })
         .collect();
     let mesh = Bvh::build(&faces, Vec::new());

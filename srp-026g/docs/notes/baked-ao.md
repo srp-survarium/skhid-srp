@@ -35,11 +35,31 @@ What the bake leaves out, by what it is:
 No render visual of the shipped maps moves. A breakable lamp is two visuals at one place (whole and
 broken), both far smaller than a cell.
 
-An alpha-tested surface (`g_stage.effect.use_alpha_test`) occludes where the game draws it: a ray that
-meets one reads its diffuse texture's alpha (`texture_diffuse`, DXT1, DXT3 or DXT5, at the mip level of
-at most 256 texels) at the hit and passes where it is under the material's `alpha_ref`. They are 44 % and
-52 % of the two maps' triangles (every material of the 0.11 port has the test on), so they cannot be
-left out; a texture whose every alpha passes makes its surfaces plain solids.
+**Where the game draws a surface** is what the bake takes it for (`bvh::Skin`, one test for every ray), by its
+G-buffer material (`g_stage.effect`), as `gbuffer_pass.ps` discards:
+
+| The material | A ray passes where |
+|---|---|
+| no alpha test, `vertex_blend_technique` 0 or 1 | nowhere |
+| `use_alpha_test` | the diffuse alpha is under `alpha_ref` |
+| `use_olta` (panes in the G-buffer) | the diffuse alpha is under 0.975 |
+| technique 2, no alpha test | `w < 0.4` |
+| technique 2, alpha test | `w * alpha < alpha_ref` |
+| technique 1, alpha test, `alpha_test_consider_vertex_blend` | `1 + (alpha - 1) * w < alpha_ref` |
+
+`w = saturate(pow(|v|, (1 - mask)^2 * falloff) * strength)`: `v` is the vertex colour's alpha (byte 31 of a 32-byte
+vertex; a mesh of 28-byte vertices has none and gives its texture coordinate's u), `mask` the red of
+`texture_vertex_blended_tiled_mask` at the coordinate turned about (0.5, 0.5) by `constant_tiled_mask_uv_rotation`
+DEGREES (0x1DF849: times 1/180, times pi) and scaled by `constant_tiled_mask_uv_scale`, or the diffuse alpha without a
+tiled mask. PROVEN (the exe's effect compile 0x1DDD50, the recovered program). Textures are read at the mip level of at
+most 256 texels. Until 2026-12-23 technique 2 was not known here: litter, dirt and moss sheets (16 materials on Vector's
+`day_4`, none on Radar 0.11's) were whole sheets, and the floor under the parts the game cuts away was black. Such a
+sheet with no alpha test keeps texels of its own; an alpha-tested surface has none and reads the grid.
+
+Not decided: `flora/flora_korni_vc` (one surface on Vector) asks for a tiled mask and names none; the bake uses the
+diffuse alpha there. The bake prints it as a texture it could not read.
+
+Which side is drawn is the material's `two_sided` (0x135F9B: the G-buffer stage's, over the other stages'): section 2.
 
 ## 2. The bake (`crates/ao-bake`)
 
@@ -70,6 +90,17 @@ patches). Projects of one geometry and box (a map's weathers) are baked once.
   and the texture's filter mixes it into the surface beside it: it takes the mean of the cells with a
   meaning around it, three cells deep. The models' winding is the same throughout (the most meshes'
   enclosed volume says which way faces out).
+- **For whom a face is there** (`eyes.rs`). A one-sided face is drawn to the eyes on its front only. A pillar's top a
+  centimetre under a ceiling faces the ceiling: seen from below the game draws the ceiling through it, so it must not
+  close it. A room's wall faces the floor beside it in the same way and must. So each point is looked at for the eyes that
+  see it: a face closes a direction for an eye unless that eye looks through the face at that very place (it is on the
+  undrawn side, with nothing drawn between). The point's value is the mean over up to 16 of its eyes. Its eyes are the
+  ends of its own rays, which pass what is not drawn to someone beyond; an eye can be in the 0.25 m cells that a flood
+  from the spawn points reaches (0.25 m clear of faces to the sides, never more than 8 m over a floor), 1.06 m (a
+  crouched player's eye) to 3 m over a floor, to a cell. What is over a room's ceiling has not the room's floor: the
+  void under a roof has eyes only where it has a floor and the height. Where no face around a point can be looked through (all but about a twentieth of the texels) this is the
+  nearest face's value, and the beams' stands unchanged. What a tile keeps for the next project is the value before this
+  step: where eyes can be is each project's own.
 - **Time.** 93 s for `level_07` (2.7 M triangles, 24.7 M cells, 13.7 M of them near geometry) and
   190 to 220 s for a `v011w_level_03` project on a 24-thread Ryzen 9 5900X. A layer picture
   (`--picture-y <height>`) shows a bake without the game.
@@ -293,28 +324,47 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 - **A map is whole or absent:** `frame` answers `Baked` only with the grids ready, the surface ready and this
   frame's G-buffer recorded; on a baked map anything less is `Absent`, full light (the table before section 4).
 
-### 6.4 A level's projects in one run (2026-12-22; code, not yet run on a map)
+### 6.4 How the rays are cast, and a level's projects in one run (2026-12-23)
 
 `ao-bake --game <folder> --project <a> --project <b> ... --texels 0.05 --out <folder>` bakes a level's
-projects one after another:
+projects one after another.
 
-- **One box.** The projects of a run share the box that holds each one's (the play box: where the
-  finest lattice is, and the near grid's volume). Their lattices are then the same, and a placed
-  model among the same faces bakes to the same block in every one of them.
-- **Kept from project to project.** A placed model's texels but for the sky depend on its own
-  surfaces, the lattice, the rays and the occluding faces within the rays' reach of its box
-  (`texels::key`, a digest of exactly those). A model whose digest a project before had is not cast
-  again: its fine values and blocked directions are taken as they were, and only the sky's share
-  (which any face of the scene can change) is looked for.
-- **Grids** are half a metre a cell by default now (they are read by moving things, not by walls),
-  the far grid as before; a grid of the same geometry and layout as a project before is written
-  again without a bake.
+**Beams** (`beam.rs`). Texels of one 8 by 8 block whose normals are alike cast their rays together: for each
+of the 256 directions up to 64 rays walk a tree of eight children a node, AVX2 testing a node's eight boxes
+at once against the space the whole beam sweeps. At a leaf each ray is tested by itself, by the scalar
+walk's own operations (`bvh.rs`), so its nearest distance is the same to the bit (a test compares the two).
+Before its directions a block finds the parts of the tree within reach and over its plane; with none it is
+open. A ray that met a face within 2 m is not cast again for the sky. The grids' cells go by eights.
+
+Of two faces at the very same distance (a sheet's two sides) the one towards the ray counts. Before, the walk's
+order chose, and it decides whether a point is inside a solid.
+
+Against the bake before (Vector `day_4`, whole map): 13,637 of 91.0 M texels of the received share differ,
+5,869 by more than 16 of 255, the most 213, mean 0.003; of the blocked parts and the sky under 0.01 % each.
+Those looked at in three models lie buried against other geometry, where the two rules for equal distances
+part.
+
+**From project to project** (`reuse.rs`):
+
+- **One box.** The projects of a run share the box that holds each one's (the play box: where the finest
+  lattice is, and the near grid's volume), so their lattices are the same.
+- **Order.** Each project follows the one whose faces differ least from its own.
+- **A tile** of a placed model the project before had too is traced again only when a face that differs is
+  within reach of it. Else its values are kept; of its sky, only the rays that met a face that is gone, or
+  meet a new one, are cast again (each ray's outcome is kept). With no difference at all nothing is cast.
+- **Between runs.** `--past <file>` keeps the last project's rays for the next run. It takes over only what
+  has the same box: the same projects, or `--box`. It is written after every project that traced
+  something. A change of what a ray counts must raise `MARK` in `reuse.rs`: a file of the old rule is refused.
+- **Grids**: a grid of the same geometry and layout as a project before is written again without a bake.
 - **The pack.** `crates/ao-bake/pack.py <pack folder> <version>` writes the manifest over what a run with
   `--out <pack folder>/files` left (one pack for the two levels, `baked-ao-maps`).
 - **Threads.** A third of the machine's by default (`--threads`); run it at the lowest priority.
 
-The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects) and the 0.11 Vostok
-Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
+`--sample <n>` bakes every n-th tile and writes the raw values, to time and compare builds; `bake-compare
+<folder> <folder> <project>` says how far apart two finished bakes are.
+
+The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects: six geometries, its weathers
+are the same) and the 0.11 Vostok Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
 
 ### 6.5 What was open, from the code (2026-12-22)
 

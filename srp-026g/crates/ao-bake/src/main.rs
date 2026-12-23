@@ -13,6 +13,7 @@ use std::time::Instant;
 use ao_bake::bake::{self, Settings};
 use ao_bake::math::Vec3;
 use ao_bake::picture;
+use ao_bake::reuse::{self, Past};
 use ao_bake::scene::{Resources, Scene};
 use ao_bake::volume::{Box3, Reach};
 use ao_grid::Map;
@@ -92,9 +93,24 @@ struct Arguments {
     /// Also say how much surface the box holds, sampled at each of these spacings in metres.
     #[arg(long)]
     surface: Vec<f32>,
+    /// Only bake every this many tiles of the projects' texels, say how long it took, and write their values to a file
+    /// a project (`<level>-<project>.sample`) in the folder `--out`: to time and compare builds.
+    #[arg(long, requires = "texels", requires = "out")]
+    sample: Option<usize>,
+    /// What a run keeps of its last project's texels, in this file, for the next run to start from: only what changed
+    /// since is traced. The next run must have the same box (the same projects, or --box) to take anything over.
+    #[arg(long, requires = "texels", requires = "out")]
+    past: Option<PathBuf>,
     /// Threads to cast rays on: a third of the machine's unless told otherwise (a bake runs beside other work).
     #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, |all| (usize::from(all) / 3).max(1)))]
     threads: usize,
+}
+
+/// The texels of the project before, for one of the same models with its eyes in the same places.
+struct Seen {
+    models: Vec<[u8; 32]>,
+    eyes: u64,
+    values: Vec<Vec<ao_bake::texels::Values>>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -145,26 +161,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let of_scene =
         |scene: &Scene| Box3::of_scene(scene, reach).ok_or("the project places no solid model");
+    let mut seen: Option<Seen> = None;
+    let mut past = match &arguments.past {
+        Some(path) if path.exists() => {
+            let past = Past::load(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            println!("{}: {} placed models", path.display(), past.models.len());
+            Some(past)
+        }
+        _ => None,
+    };
     // The projects of a run (a level's weathers and modes) have one box, the one that holds each one's: their
     // lattices are then the same, and what they share bakes to the same bytes.
+    // They are baked in the order in which each differs least from the one before.
+    let mut projects = arguments.project.clone();
     let shared =
         if arguments.volume.is_none() && arguments.project.len() > 1 && arguments.out.is_some() {
             let mut all: Option<Box3> = None;
+            let mut sets = Vec::new();
             for project in &arguments.project {
-                let one = of_scene(&Scene::load(&mut resources, project)?)?;
+                let scene = Scene::load(&mut resources, project)?;
+                let one = of_scene(&scene)?;
+                sets.push(reuse::set(reuse::digests(&scene.faces, &scene.maps)));
                 all = Some(all.map_or(one, |all| Box3 {
                     min: all.min.min(one.min),
                     max: all.max.max(one.max),
                 }));
             }
+            projects = reuse::order(
+                &sets,
+                past.as_ref()
+                    .map(|past| reuse::set(past.digests.clone()))
+                    .as_deref(),
+            )
+            .into_iter()
+            .map(|at| arguments.project[at].clone())
+            .collect();
+            println!("in this order: {}", projects.join(" "));
             all
         } else {
             None
         };
-    // What each placed model's texels kept, by what they depend on: a level's projects share most of them.
-    let mut kept_models: std::collections::HashMap<[u8; 32], Vec<Vec<ao_bake::texels::Kept>>> =
-        std::collections::HashMap::new();
-    for project in &arguments.project {
+    for project in &projects {
         if arguments.census {
             let mut census = ao_bake::scene::census(&mut resources, project)?;
             let placements = std::mem::take(&mut census.placements);
@@ -182,7 +219,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
         let started = Instant::now();
-        let scene = Scene::load(&mut resources, project)?;
+        let mut scene = Scene::load(&mut resources, project)?;
         println!("{project}: geometry {}", hex(&scene.digest));
         for (name, count) in &scene.counts {
             println!("  {count:>9} {name}");
@@ -242,8 +279,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 near: volume,
                 step: arguments.margin,
             };
-            let charts =
-                ao_bake::charts::of_scene(&scene.placed, &scene.faces, &scene.lesser, &lattice);
+            let charts = ao_bake::charts::of_scene(
+                &scene.placed,
+                &scene.faces,
+                &scene.lesser,
+                &lattice,
+                arguments.threads,
+            );
             let counts = ao_bake::charts::count(&scene.placed, &charts);
             println!(
                 "  charts of {spacing} m in {:.1} s: {} solid surfaces ({} of level 0), {} triangles, {} charts, {} tiles, {} table entries",
@@ -293,20 +335,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let Some(out) = &arguments.out else { continue };
-        // The occluding faces by place (for the texels' keys), then the tree the rays walk.
-        let near = arguments
-            .texels
-            .map(|_| ao_bake::texels::Near::new(&scene.faces, &scene.maps));
-        let bvh = ao_bake::bvh::Bvh::build(&scene.faces, scene.maps);
-        if let (Some(spacing), Some(near)) = (arguments.texels, near) {
+        let maps = std::mem::take(&mut scene.maps);
+        let bvh = ao_bake::bvh::Bvh::build(&scene.faces, maps.clone());
+        let eyes = ao_bake::eyes::Eyes::of(&scene.faces, &scene.spawns, &volume);
+        // Made at its first use: a project like the one before needs none.
+        let views = std::cell::LazyCell::new(|| {
+            let started = Instant::now();
+            let views = ao_bake::eyes::Views::new(&scene.faces, &bvh, &eyes, arguments.threads);
+            println!(
+                "  {} cells where an eye can be, {} faces of {} looked through, in {:.1} s",
+                eyes.count(),
+                views.count(),
+                scene.faces.len(),
+                started.elapsed().as_secs_f32()
+            );
+            views
+        });
+        if let Some(spacing) = arguments.texels {
             let started = Instant::now();
             let lattice = ao_bake::charts::Lattice {
                 spacing,
                 near: volume,
                 step: arguments.margin,
             };
-            let charts =
-                ao_bake::charts::of_scene(&scene.placed, &scene.faces, &scene.lesser, &lattice);
+            let charts = ao_bake::charts::of_scene(
+                &scene.placed,
+                &scene.faces,
+                &scene.lesser,
+                &lattice,
+                arguments.threads,
+            );
             let counts = ao_bake::charts::count(&scene.placed, &charts);
             println!(
                 "  {} charts, {} tiles, {} fine texels, {} coarse, charted in {:.1} s",
@@ -333,6 +391,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 rays: arguments.rays,
                 sky_reach: across.dot(across).sqrt(),
                 threads: arguments.threads,
+                every: arguments.sample.unwrap_or(1),
             };
             let meshes = ao_bake::texels::Meshes {
                 faces: &scene.faces,
@@ -358,60 +417,133 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 models.push((visual, surfaces.clone(), chart..chart + run));
                 (surface, chart) = (surfaces.end, chart + run);
             }
-            // What a model kept from a project before, when it stands among the same faces here.
-            let keys: Vec<[u8; 32]> = models
+            let keys = reuse::parallel(arguments.threads, models.len(), |at| {
+                let own: Vec<_> = scene.placed[models[at].1.clone()]
+                    .iter()
+                    .map(|placed| (placed, meshes.of(placed)))
+                    .collect();
+                ao_bake::texels::key(&lattice, &settings, &own)
+            });
+            // What each model's charts kept from the project before, and the faces that differ from it.
+            let digests = reuse::digests(&scene.faces, &maps);
+            let changes = match &past {
+                Some(past) => past.changes(&scene.faces, &maps, &digests),
+                None => ao_bake::texels::Changes::none(),
+            };
+            let mut before = past.take().map(|past| past.models).unwrap_or_default();
+            let kept: Vec<_> = models
                 .iter()
-                .map(|(_, surfaces, _)| {
-                    let own: Vec<_> = scene.placed[surfaces.clone()]
-                        .iter()
-                        .map(|placed| (placed, meshes.of(placed)))
-                        .collect();
-                    ao_bake::texels::key(&lattice, &settings, &own, &near)
+                .zip(&keys)
+                .flat_map(|((_, _, run), key)| match before.remove(key) {
+                    Some(tiles) => tiles.into_iter().map(Some).collect(),
+                    None => vec![None; run.len()],
                 })
                 .collect();
-            let mut known: Vec<Option<&[ao_bake::texels::Kept]>> = vec![None; charts.len()];
-            let mut reused = 0;
-            for ((_, _, run), key) in models.iter().zip(&keys) {
-                if let Some(kept) = kept_models.get(key) {
-                    reused += 1;
-                    for (at, tiles) in run.clone().zip(kept) {
-                        known[at] = Some(tiles.as_slice());
-                    }
-                }
-            }
-            drop(near);
-            let (values, kept) = ao_bake::texels::bake(
-                &charts,
-                &scene.placed,
-                &lattice,
-                meshes,
-                &bvh,
-                &settings,
-                &known,
-            );
-            drop(known);
-            let mut kept = kept.into_iter();
-            for ((_, _, run), key) in models.iter().zip(&keys) {
-                let tiles: Vec<_> = kept.by_ref().take(run.len()).collect();
-                kept_models.entry(*key).or_insert(tiles);
-            }
             println!(
-                "  texels baked in {:.1} s; {reused} of {} placed models kept from a project before",
-                started.elapsed().as_secs_f32(),
-                models.len()
+                "  {} faces the project before had not, {} it alone had",
+                changes.added.len(),
+                changes.removed.len()
             );
+            let same = seen.take().filter(|seen| {
+                changes.is_empty() && (&seen.models, seen.eyes) == (&keys, eyes.digest())
+            });
+            let (values, kept, shares) = match (same, kept.iter().all(Option::is_some)) {
+                (Some(seen), true) => (
+                    seen.values,
+                    kept.into_iter().flatten().collect(),
+                    ao_bake::texels::Shares {
+                        whole: 1,
+                        ..Default::default()
+                    },
+                ),
+                _ => ao_bake::texels::bake(
+                    &charts,
+                    &scene.placed,
+                    &lattice,
+                    meshes,
+                    &views,
+                    &settings,
+                    kept,
+                    &changes,
+                    |progress| println!("  texels: {progress}"),
+                ),
+            };
+            let mut kept = kept.into_iter();
+            past = Some(Past {
+                faces: scene.faces.clone(),
+                maps,
+                digests,
+                models: models
+                    .iter()
+                    .zip(&keys)
+                    .map(|((_, _, run), key)| (*key, kept.by_ref().take(run.len()).collect()))
+                    .collect(),
+            });
+            let all = (shares.traced + shares.sky + shares.whole).max(1) as f64;
+            println!(
+                "  texels baked in {:.1} s; of their fine ones {:.2} % traced, {:.2} % kept with their sky looked over, {:.2} % kept whole",
+                started.elapsed().as_secs_f32(),
+                100.0 * shares.traced as f64 / all,
+                100.0 * shares.sky as f64 / all,
+                100.0 * shares.whole as f64 / all
+            );
+            // Kept from the first project on; not written again where nothing differed.
+            if let (Some(path), Some(past)) = (&arguments.past, &past)
+                && shares.traced + shares.sky > 0
+            {
+                let started = Instant::now();
+                // Whole or not at all: a run ended while it writes leaves the file as it was.
+                let whole = path.with_extension("writing");
+                past.save(&whole)?;
+                std::fs::rename(&whole, path)?;
+                println!(
+                    "  {} ({} bytes), kept in {:.1} s",
+                    path.display(),
+                    std::fs::metadata(path)?.len(),
+                    started.elapsed().as_secs_f32()
+                );
+            }
+            if arguments.sample.is_some() {
+                println!("  sample baked in {:.2} s", started.elapsed().as_secs_f32());
+                let mut file = Vec::new();
+                for tile in values.iter().flatten() {
+                    file.extend_from_slice(&tile.fine);
+                }
+                file.extend(
+                    values
+                        .iter()
+                        .flatten()
+                        .flat_map(|tile| &tile.coarse)
+                        .flatten(),
+                );
+                std::fs::write(
+                    out.join(format!("{}.sample", project.replace('/', "-"))),
+                    file,
+                )?;
+                continue;
+            }
             let started = Instant::now();
             let mut store = ao_bake::blocks::Store::open(&out.join("baked_ao/store"))?;
             let mut blocks = Vec::new();
-            for (visual, surfaces, run) in &models {
-                if let Some(block) = ao_bake::blocks::of_visual(
+            for block in reuse::parallel(arguments.threads, models.len(), |at| {
+                let (visual, surfaces, run) = &models[at];
+                ao_bake::blocks::of_visual(
                     *visual,
                     &scene.placed,
                     surfaces.clone(),
                     &charts[run.clone()],
                     run.start,
                     &values,
-                )? {
+                )
+            }) {
+                if let Some(block) = block? {
+                    // The game refuses a whole map for one block its reader does not take.
+                    ao_grid::surface::Block::parse(&block.bytes).map_err(|error| {
+                        format!(
+                            "the block of visual {} does not read back: {error}",
+                            block.visual
+                        )
+                    })?;
                     store.put(&block)?;
                     blocks.push((
                         block.visual,
@@ -423,6 +555,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             store.finish()?;
+            seen = Some(Seen {
+                models: keys,
+                eyes: eyes.digest(),
+                values,
+            });
             let (fine_places, fine_pages) =
                 ao_bake::charts::pack(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
             let (coarse_places, coarse_pages) =
@@ -557,6 +694,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut key = ao_grid::volume_header(&layout, 0).to_vec();
         key.extend_from_slice(&settings.reach.to_le_bytes());
         key.extend_from_slice(&scene.digest);
+        key.extend_from_slice(&eyes.digest().to_le_bytes());
         if let Some(file) = baked.get(&key) {
             if let Some(folder) = out.parent() {
                 std::fs::create_dir_all(folder)?;
@@ -567,7 +705,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let started = Instant::now();
         let directed = bake::directed_layout(&layout);
-        let near = bake::bake(&bvh, &scene.faces, &layout, &directed, &settings)?;
+        let near = bake::bake(&views, &scene.faces, &layout, &directed, &settings)?;
         println!(
             "  baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded; {} directed cells, {} inside solids",
             started.elapsed().as_secs_f32(),
@@ -580,7 +718,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let started = Instant::now();
         let far_directed = bake::directed_layout(&far_layout);
         let far = bake::bake(
-            &bvh,
+            &views,
             &scene.faces,
             &far_layout,
             &far_directed,
