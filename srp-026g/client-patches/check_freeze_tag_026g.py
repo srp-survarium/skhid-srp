@@ -14,6 +14,10 @@ import check_hide_ui_026g as hide
 import check_kit_change_026g as kits
 from check_ragdoll_026g import DEATH_QUERIES
 
+# Patch 423's sounds of the Metro weapons (loop_audio.rs), asked for in any match, each on its own.
+METRO_QUERIES = [[(f"weapons/metro/{name}", 256)] for name in (
+    "flamethrower_pilot_loop", "flamethrower_jet_start_0", "flamethrower_jet_loop", "flamethrower_jet_end_0",
+    "tikhar_hiss_loop", "railgun_hum_loop", "gatling_step_0", "fire_pool_loop", "flamethrower_dry")]
 FREEZE = blackout.empty_options(blackout.srpx((6, b"\x01")))
 PLAIN = blackout.empty_options(b"")
 LENGTH = 201
@@ -157,6 +161,9 @@ class Run(ffa.Run):
             p = ffa.player(i)
             self.make_player(i, team, i, (float(i), 0.0, 0.0))
             self.word(p + 0x120, ffa.CORE)
+            # his place's own reference, which every player of a match has: core_active_player (0x2D0B08) adds one,
+            # its caller takes it back, and at none left the game destroys him (0xE0210)
+            self.word(p + 0xD0, 1)
             self.word(p + 0x350, ffa.DATA + 0x1000)
             self.word(p + 0x2E0, ffa.DATA + 0xC000 + 0x100 * i)
             self.emu.mem_write(p + 0x33C, b"\x01\x00\x00\x01")
@@ -565,8 +572,9 @@ def main():
     r.word(ffa.player(0) + 0x498, hit_model)
     r.word(ffa.player(0) + 0xF290, model)
     r.word(CAMERA_INPUT + 0x358, 2)
-    # Asked once after patch 196's recordings, never answered until now.
-    assert [paths for paths, _, _ in r.queries] == [*DEATH_QUERIES, [("fx/artifacts/human_frozen", 61)] * 20], r.queries
+    # Asked once, after patch 196's recordings and before patch 423's sounds; never answered until now.
+    assert [paths for paths, _, _ in r.queries] == [*DEATH_QUERIES, [("fx/artifacts/human_frozen", 61)] * 20,
+                                                    *METRO_QUERIES], r.queries
     tag = 2                              # the particles' query word (resources.rs PARTICLES_WORD)
     answer = GLOW + 0x220000
     r.word(answer + 0x38, 20)

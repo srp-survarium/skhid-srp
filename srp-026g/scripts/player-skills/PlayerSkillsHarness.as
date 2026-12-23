@@ -35,6 +35,8 @@ package {
   private var asks:Array=[], ownChanged:Function;
   private var info:Object, viewer:Object;
   private var props:Array;
+  // The viewer's own builds, as the presets list's rows give them (LocalPlayerProfile.takePresets).
+  private static const BUILDS:Array=["S;1;0;101.2","S;2;0;201.1","S;3;0;","S;4;0;","S;5;0;"];
   // The player's ranks: three branches with points, 52 spent.
   private static const RANKS:Object={101:5,102:5,103:3,111:1,105:2,106:4,107:2,201:5,202:3,211:5,212:5,301:3,302:4,311:2,312:3};
   public function PlayerSkillsHarness() {
@@ -183,7 +185,7 @@ package {
    // the viewer's own builds, as srp's list gives them, and the own window listening to them
    check(Builds.changed!=null,"the own window listens to the builds");
    check(own.buildBar!=null,"the own window has its builds' row");
-   Builds.take({ranks:[{"101":2},{"201":1},{},{},{}],icons:[0,0,0,0,0]},0,0,-1);
+   Builds.take(Builds.parseRows(BUILDS),0,0,-1);
    own.fillSkillsProperties(props);
    var names:Array=["physical_skills_name","sniper_skills_name","medicial_skills_name","engineering_skills_name","knowledge_skills_name"];
    var progress:Array=[];
@@ -318,7 +320,7 @@ package {
    w.chooseBuild(1);w.chooseBuild(4);
    check(Builds.shown()==0,"no build chosen: "+Builds.shown());
    // srp's list again: the own window's, not this one's
-   Builds.take({ranks:[{"101":2},{"201":1},{},{},{}],icons:[0,0,0,0,0]},1,0,-1);
+   Builds.take(Builds.parseRows(BUILDS),1,0,-1);
    var s:Object={};
    for(var i:int=0;i<w.numChildren;i++) {var k:Object=w.getChildAt(i);if(k is DisplayObjectContainer) for(var j:int=0;j<k.numChildren;j++) {var r:Object=k.getChildAt(j);if(r is C("SrvSkillRendererCh") && r.data) s[r.data.id]=r.data.newValue;}}
    check(s[101]==5,"the viewed ranks stay after a list: 101 has "+s[101]);

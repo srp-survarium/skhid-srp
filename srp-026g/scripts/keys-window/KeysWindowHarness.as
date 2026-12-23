@@ -234,6 +234,8 @@ package
             menu.set_values(1, [{id: 0, value: 0}, {id: 1, value: 1.25}]);
             menu.srp_check_option("srp_mouse_vertical_locked", "Lock vertical sensitivity", "1");
             menu.srp_slider_option("srp_mouse_vertical", "Vertical sensitivity", "100");
+            // patch 258's Key hold time, which the window has under the kinds' chips once the exe answered (SrpHoldTime)
+            menu.srp_slider_option("srp_hold_time", "Key hold time", "40", "20", "100", "40");
         }
 
         // root.srp_hud_texts with a dictionary's texts of the window (the HUD group's own left empty).
