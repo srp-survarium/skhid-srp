@@ -10,6 +10,11 @@
 //! view (the owner, 2026-12-22: "I would expect on to be only"), and every reader of the two targets reads it.
 //! With the Ambient occlusion setting Off the stage draws nothing, as on any map.
 //!
+//! Nothing stands in for the bake ([`occlusion`]). While a baked map's files load, or when one of them is missing or
+//! refused, its occlusion is absent: full light, never the screen's. A surface whose own part is wrong is absent alone
+//! ([`ABSENT`](ao_grid::surface::ABSENT)), and so is the movers' shade. Each such [`Fault`] is one red console line a
+//! map load, naming the map. A map that was never baked is one too, and draws the game's own occlusion.
+//!
 //! The grids are what a thing without texels of its own reads at its place (a player, a prop that moves, a
 //! masked card). A static surface has texels: `ao-bake` also writes the project's index
 //! (`baked_ao/<project>.aosurf`) and the bundles of its placed models' blocks (`baked_ao/store/`,
@@ -44,8 +49,8 @@ use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::{self, RenderSceneId, StageSite};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::ssao;
-use crate::vostok::world::loaded_map;
-use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao_methods_vtable_handle};
+use crate::vostok::world::{LoadedMap, loaded_map};
+use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, Thread, baked_ao_methods_vtable_handle};
 
 const NAME: &CStr = c"srp_baked_ao_status";
 
@@ -61,6 +66,7 @@ const V011_ENCODE: f32 = 102.0 / 255.0;
 /// Which map a grid is for.
 #[derive(Clone, Copy)]
 struct Map {
+    loaded: LoadedMap,
     project: ProjectId,
     scene: RenderSceneId,
     /// The project's render visuals, read only while the grid's state names this map (the project is alive
@@ -70,22 +76,42 @@ struct Map {
 
 /// The loaded map's texels (its map is the grid's).
 enum Texels {
-    /// No map, or a map whose grids were not asked for.
+    /// No map.
     None,
     /// Its index was asked of the resources.
     Asked(Serial),
-    Without(NoTexels),
+    /// The game data has no index for it.
+    NoFile,
+    /// Its [`Fault`] is told: the map has no baked occlusion until it is loaded again.
+    Faulty,
     /// The index's bytes are in; the render thread has yet to make the pages and tables.
     Indexed(IndexFile),
     Loading(Loading, Bundle),
-    Ready(Surface, Movers),
+    Ready(Surface, Casting),
+}
+
+/// What the things that are not in the bake cast on a loaded map.
+enum Casting {
+    Movers(Movers),
+    /// Its [`Fault`] is told: they cast nothing until the map is loaded again.
+    Faulty,
+}
+
+impl Casting {
+    fn movers(&mut self) -> Option<&mut Movers> {
+        match self {
+            Casting::Movers(movers) => Some(movers),
+            Casting::Faulty => None,
+        }
+    }
 }
 
 /// The movers' shapes: one file for every map, asked for with the first map and kept.
 enum Shapes {
     NotAsked,
     Asked(Serial),
-    Without,
+    /// Not in the game data, or not one this build reads: its [`Fault`] is every map's.
+    Without(Fault),
     In(ShapesFile),
 }
 
@@ -98,13 +124,177 @@ enum Bundle {
     Arrived(BundleFile),
 }
 
+/// A part of the baked occlusion, as a fault names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NoTexels {
-    NoFile,
-    /// A bundle the index names is not in the game data.
-    NoBundle,
-    Refused(surface::Refused),
+enum Part {
+    Grids,
+    Index,
+    Bundle(ao_grid::surface::Id),
+    Surface,
+    Movers,
+    RecordTarget,
+}
+
+/// Why a part is not there though its files are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Why {
+    Missing,
+    /// Not of a format this build reads, or damaged.
+    Unreadable,
+    Memory,
+    /// The render device made no texture, buffer or view of its size.
+    Device,
+    /// The render device changed under it.
     DeviceLost,
+}
+
+/// What of a map's baked occlusion is not drawn, and why: a red console line each, once a map load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fault {
+    /// The game data has neither grids nor an index for the map: it was never baked.
+    NeverBaked,
+    /// The whole map's, or for [`Part::Movers`] the movers' shade alone.
+    Part(Part, Why),
+    /// The map's render visuals are not the baked ones.
+    OtherMap,
+    /// The grids and the surface were baked from different geometry.
+    OtherGeometry,
+    /// A G-buffer program that does not write the triangle's record.
+    Program(ProgramName),
+    /// A drawn model that is not the baked one, by its render visual: its surfaces have no occlusion.
+    Model(u32),
+    /// A model that movers.shapes does not have, by its key: it casts nothing.
+    Shape(u64),
+    /// More persons in the scene than have a number: those past it lack their own body's shade.
+    Crowded,
+}
+
+impl From<Refused> for Why {
+    fn from(refused: Refused) -> Why {
+        match refused {
+            Refused::File(_) => Why::Unreadable,
+            Refused::Memory => Why::Memory,
+            Refused::Device => Why::Device,
+        }
+    }
+}
+
+impl From<surface::Refused> for Why {
+    fn from(refused: surface::Refused) -> Why {
+        match refused {
+            surface::Refused::File(_) | surface::Refused::Block => Why::Unreadable,
+            surface::Refused::Memory => Why::Memory,
+            surface::Refused::Device => Why::Device,
+        }
+    }
+}
+
+impl Fault {
+    fn write(self, map: &str, line: &mut Line) {
+        let file = |line: &mut Line, ending: &str| {
+            line.push("resources/baked_ao/");
+            line.push(map);
+            line.push(ending);
+        };
+        line.push("baked occlusion, ");
+        line.push(map);
+        line.push(": ");
+        match self {
+            Fault::NeverBaked => line.push("this map was never baked (no .aogrid, no .aosurf); the game's own occlusion is drawn"),
+            Fault::Part(part, why) => {
+                match part {
+                    Part::Grids => file(line, ".aogrid"),
+                    Part::Index => file(line, ".aosurf"),
+                    Part::Bundle(id) => {
+                        line.push("resources/baked_ao/store/");
+                        for digit in digits(&id) {
+                            line.push(core::str::from_utf8(&[digit]).unwrap_or("?"));
+                        }
+                        line.push(".aobundle");
+                    }
+                    Part::Surface => line.push("its surface's pages and tables"),
+                    Part::Movers => line.push("resources/baked_ao/movers.shapes"),
+                    Part::RecordTarget => line.push("the target of the triangles' records"),
+                }
+                line.push(match why {
+                    Why::Missing => " is missing",
+                    Why::Unreadable => " is not one this build reads",
+                    Why::Memory => ": no memory",
+                    Why::Device => ": the render device refused it",
+                    Why::DeviceLost => ": the render device changed",
+                });
+                line.push(if part == Part::Movers { "; people and things cast no occlusion" } else { "; no occlusion is drawn" });
+            }
+            Fault::OtherMap => line.push("its .aosurf was baked from other render models than the map has; no occlusion is drawn"),
+            Fault::OtherGeometry => line.push("its .aogrid and .aosurf are of different bakes; no occlusion is drawn"),
+            Fault::Program((name, len)) => {
+                line.push("the G-buffer program ");
+                line.push(core::str::from_utf8(&name[..len]).unwrap_or("?"));
+                line.push(" does not write the triangle's record (pack surface-id); no occlusion is drawn");
+            }
+            Fault::Model(visual) => {
+                line.push("render model ");
+                line.number(visual);
+                line.push(" is not the baked one; it has no occlusion (nor has any other such model)");
+            }
+            Fault::Shape(key) => {
+                line.push("a model is not in movers.shapes, key ");
+                for at in (0..16).rev() {
+                    line.push(core::str::from_utf8(&[HEX[(key >> (4 * at)) as usize & 15]]).unwrap_or("?"));
+                }
+                line.push("; it casts no occlusion (nor does any other such model)");
+            }
+            Fault::Crowded => line.push("more people in the scene than can be told apart; those past the 64th lack their own body's shade"),
+        }
+    }
+}
+
+const HEX: &[u8; 16] = b"0123456789abcdef";
+
+fn digits(id: &ao_grid::surface::Id) -> [u8; 32] {
+    core::array::from_fn(|at| HEX[usize::from(if at % 2 == 0 { id[at / 2] >> 4 } else { id[at / 2] & 15 })])
+}
+
+/// The loaded map's faults, one of a kind.
+struct Faults {
+    list: [Option<Fault>; Faults::MOST],
+    /// How many of them the console was told.
+    told: usize,
+}
+
+impl Faults {
+    /// More than one map can have: one of each kind, a part's each its own.
+    const MOST: usize = 16;
+    const NONE: Faults = Faults { list: [None; Faults::MOST], told: 0 };
+
+    fn add(&mut self, fault: Fault) {
+        let same = |known: &Fault| match (known, &fault) {
+            (Fault::Part(a, _), Fault::Part(b, _)) => core::mem::discriminant(a) == core::mem::discriminant(b),
+            _ => core::mem::discriminant(known) == core::mem::discriminant(&fault),
+        };
+        for slot in &mut self.list {
+            match slot {
+                Some(known) if same(known) => return,
+                Some(_) => {}
+                None => {
+                    *slot = Some(fault);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// The G-buffer pass cannot write the records, without which nothing of a whole bake is drawn.
+    fn unrecorded(&self) -> bool {
+        self.list.iter().flatten().any(|fault| matches!(fault, Fault::Program(_) | Fault::Part(Part::RecordTarget, _)))
+    }
+
+    /// The next one the console was not told of.
+    fn untold(&mut self) -> Option<Fault> {
+        let fault = self.list.get(self.told).copied().flatten()?;
+        self.told += 1;
+        Some(fault)
+    }
 }
 
 /// The loaded map's grid.
@@ -113,43 +303,67 @@ enum Grid {
     NoMap,
     /// Its file was asked of the resources.
     Asked(Map, Serial),
-    /// The game data has no grid for it, or one this build cannot use.
-    Without(Map, Why),
+    /// The game data has no grid for it.
+    NoFile(Map),
+    /// Its [`Fault`] is told: the map has no baked occlusion until it is loaded again.
+    Faulty(Map),
     /// Its file's bytes are in; the render thread has yet to make the texture.
     Arrived(Map, GridFile),
     Filling(Map, Fill),
     Ready(Map, Textures),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Why {
-    NoFile,
-    Refused(Refused),
-    /// The render device changed under the texture.
-    DeviceLost,
-}
-
 impl Grid {
     fn map(&self) -> Option<Map> {
         match self {
             Grid::NoMap => None,
-            Grid::Asked(map, _) | Grid::Without(map, _) | Grid::Arrived(map, _) | Grid::Filling(map, _) | Grid::Ready(map, _) => Some(*map),
+            Grid::Asked(map, _) | Grid::NoFile(map) | Grid::Faulty(map) | Grid::Arrived(map, _) | Grid::Filling(map, _) | Grid::Ready(map, _) => Some(*map),
         }
     }
 }
 
+/// The G-buffer's fourth target.
+enum Record {
+    None,
+    Made(IdTarget),
+    /// The device refused one of this size.
+    Refused([u32; 2]),
+}
+
+/// What the occlusion stage draws of a scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Occlusion {
+    /// The game's own levels: a map that was never baked, no match's map, or the player switched the bake off.
+    Game,
+    /// The map's bake.
+    Baked,
+    /// Full light: a baked map whose bake is not whole, or not yet.
+    Absent,
+}
+
+/// How far the map's bake is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bake {
+    Never,
+    /// Its files are being read or made textures.
+    Coming,
+    Faulty,
+    Whole,
+}
+
 struct State {
     grid: Grid,
+    faults: Faults,
     /// The next query's serial.
     serial: Serial,
-    /// What the occlusion target holds for "open" in the frame being drawn from the grids; none in any other frame.
-    drawing: Option<f32>,
+    /// What the occlusion target holds for "open" on the scene being drawn, and what is drawn into it.
+    drawing: (Occlusion, f32),
     texels: Texels,
     shapes: Shapes,
     /// A surface whose map is gone: the render thread lets it go (its views may be bound until then).
     leaving: Option<Surface>,
     /// The G-buffer's fourth target, made when a map's surface is first drawn, made again at another size.
-    id: Option<IdTarget>,
+    id: Record,
     /// Whether this frame's G-buffer wrote the triangles' records: the map's surface is drawn.
     recorded: bool,
     /// How many `render_models` are still to draw with the fourth target bound in this frame's G-buffer stage.
@@ -158,15 +372,90 @@ struct State {
 
 static STATE: Lock<State> = Lock::new(State {
     grid: Grid::NoMap,
+    faults: Faults::NONE,
     serial: Serial::FIRST,
-    drawing: None,
+    drawing: (Occlusion::Game, 1.0),
     texels: Texels::None,
     shapes: Shapes::NotAsked,
     leaving: None,
-    id: None,
+    id: Record::None,
     recorded: false,
     recording: Recording::Done,
 });
+
+impl State {
+    fn bake(&self) -> Bake {
+        match (&self.grid, &self.texels) {
+            (Grid::NoFile(_), Texels::NoFile) => Bake::Never,
+            (Grid::Faulty(_), _) | (_, Texels::Faulty) => Bake::Faulty,
+            // One file of the two; until the other's answer is in, a missing one says nothing.
+            (Grid::NoFile(_), Texels::Asked(_)) | (Grid::Asked(..), Texels::NoFile) => Bake::Coming,
+            (Grid::NoFile(_), _) | (_, Texels::NoFile) => Bake::Faulty,
+            (Grid::Ready(..), Texels::Ready(..)) => Bake::Whole,
+            _ => Bake::Coming,
+        }
+    }
+
+    /// Both of the map's files were asked and one of the answers came: what is missing is known once both are in.
+    fn answered(&mut self) {
+        match (&self.grid, &self.texels) {
+            (Grid::NoFile(_), Texels::NoFile) => self.faults.add(Fault::NeverBaked),
+            (Grid::NoFile(_) | Grid::Asked(..), Texels::Asked(_)) | (Grid::Asked(..), Texels::NoFile) => {}
+            (Grid::NoFile(_), _) => self.faults.add(Fault::Part(Part::Grids, Why::Missing)),
+            (_, Texels::NoFile) => self.faults.add(Fault::Part(Part::Index, Why::Missing)),
+            _ => {}
+        }
+        let asked = matches!(self.grid, Grid::Asked(..)) || matches!(self.texels, Texels::Asked(_));
+        if let Shapes::Without(fault) = self.shapes
+            && !asked
+            && self.bake() != Bake::Never
+        {
+            self.faults.add(fault);
+        }
+    }
+
+    /// The map's surface has a fault: it has none until it is loaded again.
+    fn surface_fault(&mut self, fault: Fault) -> Texels {
+        self.faults.add(fault);
+        Texels::Faulty
+    }
+}
+
+/// What the stage draws of the scene `drawn`: the bake's or nothing on a baked map, the game's own on any other.
+fn occlusion(bake: Bake, recorded: bool, on: bool, of_map: bool) -> Occlusion {
+    match bake {
+        _ if !of_map || !on => Occlusion::Game,
+        Bake::Never => Occlusion::Game,
+        Bake::Whole if recorded => Occlusion::Baked,
+        Bake::Whole | Bake::Coming | Bake::Faulty => Occlusion::Absent,
+    }
+}
+
+/// Runs `f` on the state; what it found wrong is told to the console after, in red.
+fn with_state<R>(thread: &Thread, f: impl FnOnce(&mut State) -> R) -> R {
+    let result = STATE.with(thread, f);
+    while let Some((fault, map)) = STATE.with(thread, |state| state.grid.map().and_then(|map| Some((state.faults.untold()?, map.loaded)))) {
+        tell(thread, fault, &map);
+    }
+    result
+}
+
+fn tell(thread: &Thread, fault: Fault, map: &LoadedMap) {
+    let mut line = Line::new();
+    fault.write(map.name(), &mut line);
+    console::game_error(thread, line.c_str());
+    log::line(&[Piece::Text(line.text())]);
+}
+
+/// The menu's line under the switch while the loaded map has no bake to switch on (a dictionary key).
+pub(crate) fn unavailable(thread: &Thread) -> Option<&'static CStr> {
+    STATE.with(thread, |state| match (state.grid.map(), state.bake()) {
+        (_, Bake::Whole) if state.faults.unrecorded() => Some(c"st_srp_baked_ao_faulty"),
+        (None, _) | (_, Bake::Coming | Bake::Whole) => None,
+        (_, Bake::Never) => Some(c"st_srp_baked_ao_none"),
+        (_, Bake::Faulty) => Some(c"st_srp_baked_ao_faulty"),
+    })
+}
 
 /// `stage_gbuffer::execute` draws the first person's models, the grass and the particles, then the world's models
 /// (0x177CAE..0x177CD2): the fourth target is bound from before the first to after the second `render_models`.
@@ -225,7 +514,8 @@ pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let index_serial = serial.next();
         let shapes_serial = index_serial.next();
         state.serial = shapes_serial.next();
-        state.grid = Grid::Asked(Map { project: project.id(), scene, visuals: project.baked_visuals() }, serial);
+        state.grid = Grid::Asked(Map { loaded, project: project.id(), scene, visuals: project.baked_visuals() }, serial);
+        state.faults = Faults::NONE;
         retire(state);
         state.texels = Texels::Asked(index_serial);
         let ask = matches!(state.shapes, Shapes::NotAsked);
@@ -244,13 +534,13 @@ pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The map's texels are let go: a surface that may be drawn goes to the render thread for that.
 fn retire(state: &mut State) {
-    if let Texels::Ready(surface, _) = core::mem::replace(&mut state.texels, Texels::None) {
-        if let Some(older) = state.leaving.replace(surface) {
-            // Two maps gone with no frame drawn between them: the older one's views may still be bound, so it
-            // is never released rather than released under the render thread.
-            log::line(&[Piece::Text("baked_ao: a map's surface was not let go before the next map's; kept")]);
-            core::mem::forget(older);
-        }
+    if let Texels::Ready(surface, _) = core::mem::replace(&mut state.texels, Texels::None)
+        && let Some(older) = state.leaving.replace(surface)
+    {
+        // Two maps gone with no frame drawn between them: the older one's views may still be bound, so it
+        // is never released rather than released under the render thread.
+        log::line(&[Piece::Text("baked_ao: a map's surface was not let go before the next map's; kept")]);
+        core::mem::forget(older);
     }
 }
 
@@ -263,20 +553,17 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let (_, id) = loading.wanted()?;
         let mut name = [0u8; 6 + 32];
         name[..6].copy_from_slice(b"store/");
-        for (at, byte) in id.iter().enumerate() {
-            name[6 + 2 * at] = b"0123456789abcdef"[usize::from(byte >> 4)];
-            name[7 + 2 * at] = b"0123456789abcdef"[usize::from(byte & 15)];
-        }
+        name[6..].copy_from_slice(&digits(&id));
         path(&name, b".aobundle\0", &mut room)?;
         let serial = state.serial;
         state.serial = serial.next();
         *bundle = Bundle::Asked(serial);
         Some((serial, name))
     });
-    if let Some((serial, name)) = asked {
-        if let Some(path) = path(&name, b".aobundle\0", &mut room) {
-            resources::query_data(thread, path, serial, crate::vostok::baked_ao_on_loaded_entry());
-        }
+    if let Some((serial, name)) = asked
+        && let Some(path) = path(&name, b".aobundle\0", &mut room)
+    {
+        resources::query_data(thread, path, serial, crate::vostok::baked_ao_on_loaded_entry());
     }
     Flow::Continue
 }
@@ -301,108 +588,74 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     });
     match asked {
         Some(Asked::Index) => {
-            let file = results.data(tag, |bytes| match bytes {
-                Some(bytes) => IndexFile::copy_of(bytes).map_err(NoTexels::Refused),
-                None => Err(NoTexels::NoFile),
-            });
-            STATE.with(thread, |state| {
+            let file = results.data(tag, |bytes| bytes.map(IndexFile::copy_of));
+            with_state(thread, |state| {
                 if matches!(state.texels, Texels::Asked(asked) if asked == serial) {
                     state.texels = match file {
-                        Ok(file) => Texels::Indexed(file),
-                        Err(why) => no_texels(why),
+                        Some(Ok(file)) => Texels::Indexed(file),
+                        Some(Err(refused)) => state.surface_fault(Fault::Part(Part::Index, refused.into())),
+                        None => Texels::NoFile,
                     };
+                    state.answered();
                 }
             });
-            return;
         }
         Some(Asked::Bundle) => {
-            let file = results.data(tag, |bytes| match bytes {
-                Some(bytes) => BundleFile::copy_of(bytes).map_err(NoTexels::Refused),
-                None => Err(NoTexels::NoBundle),
-            });
-            STATE.with(thread, |state| {
-                let texels = core::mem::replace(&mut state.texels, Texels::None);
-                state.texels = match (texels, file) {
-                    (Texels::Loading(loading, Bundle::Asked(asked)), Ok(file)) if asked == serial => Texels::Loading(loading, Bundle::Arrived(file)),
-                    (Texels::Loading(_, Bundle::Asked(asked)), Err(why)) if asked == serial => no_texels(why),
-                    (other, _) => other,
+            let file = results.data(tag, |bytes| bytes.map(BundleFile::copy_of));
+            with_state(thread, |state| {
+                let Texels::Loading(loading, bundle @ Bundle::Asked(_)) = &mut state.texels else { return };
+                let why = match file {
+                    Some(Ok(file)) => {
+                        *bundle = Bundle::Arrived(file);
+                        return;
+                    }
+                    Some(Err(refused)) => refused.into(),
+                    None => Why::Missing,
                 };
+                let (_, id) = loading.wanted().expect("the bundle asked for");
+                state.texels = state.surface_fault(Fault::Part(Part::Bundle(id), why));
             });
-            return;
         }
         Some(Asked::Shapes) => {
-            let file = results.data(tag, |bytes| bytes.map(ShapesFile::copy_of));
-            let shapes = match file {
+            let shapes = match results.data(tag, |bytes| bytes.map(ShapesFile::copy_of)) {
                 Some(Ok(file)) => Shapes::In(file),
-                None => {
-                    log::line(&[Piece::Text("baked_ao: no movers.shapes in the game data; every map's occlusion is the screen's")]);
-                    Shapes::Without
-                }
-                Some(Err(_)) => {
-                    log::line(&[Piece::Text("baked_ao: movers.shapes is not one this build reads; every map's occlusion is the screen's")]);
-                    Shapes::Without
-                }
+                Some(Err(refused)) => Shapes::Without(Fault::Part(Part::Movers, refused.into())),
+                None => Shapes::Without(Fault::Part(Part::Movers, Why::Missing)),
             };
-            STATE.with(thread, |state| state.shapes = shapes);
-            return;
+            with_state(thread, |state| {
+                state.shapes = shapes;
+                state.answered();
+            });
         }
-        Some(Asked::Grids) => {}
-        None => return,
+        Some(Asked::Grids) => {
+            let file = results.data(tag, |bytes| bytes.map(GridFile::copy_of));
+            with_state(thread, |state| {
+                // A query of a map since gone, or asked again: its bytes are let go.
+                let Grid::Asked(map, asked) = state.grid else { return };
+                if asked != serial {
+                    return;
+                }
+                state.grid = match file {
+                    Some(Ok(file)) => {
+                        let [[x, y, z], [fx, fy, fz]] = file.layouts().map(|layout| layout.cells());
+                        log::line(&[
+                            Piece::Text("baked_ao: the map's grid file, bytes "), Piece::Dec(file.size() as u32), Piece::Text(", near cells "),
+                            Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y), Piece::Text(" x "), Piece::Dec(z), Piece::Text(", far cells "),
+                            Piece::Dec(fx), Piece::Text(" x "), Piece::Dec(fy), Piece::Text(" x "), Piece::Dec(fz),
+                        ]);
+                        Grid::Arrived(map, file)
+                    }
+                    Some(Err(refused)) => {
+                        state.faults.add(Fault::Part(Part::Grids, refused.into()));
+                        Grid::Faulty(map)
+                    }
+                    None => Grid::NoFile(map),
+                };
+                state.answered();
+            });
+        }
+        None => {}
     }
-    let file = results.data(tag, |bytes| match bytes {
-        Some(bytes) => GridFile::copy_of(bytes).map_err(Why::Refused),
-        None => Err(Why::NoFile),
-    });
-    STATE.with(thread, |state| {
-        // A query of a map since gone, or asked again: its bytes are let go.
-        let Grid::Asked(map, asked) = state.grid else { return };
-        if asked != serial {
-            return;
-        }
-        state.grid = match file {
-            Ok(file) => {
-                let [[x, y, z], [fx, fy, fz]] = file.layouts().map(|layout| layout.cells());
-                log::line(&[
-                    Piece::Text("baked_ao: the map's grid file, bytes "), Piece::Dec(file.size() as u32), Piece::Text(", near cells "),
-                    Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y), Piece::Text(" x "), Piece::Dec(z), Piece::Text(", far cells "),
-                    Piece::Dec(fx), Piece::Text(" x "), Piece::Dec(fy), Piece::Text(" x "), Piece::Dec(fz),
-                ]);
-                Grid::Arrived(map, file)
-            }
-            Err(why) => {
-                said_without(why);
-                Grid::Without(map, why)
-            }
-        };
-    });
-}
-
-fn said_without(why: Why) {
-    let text = match why {
-        Why::NoFile => "baked_ao: no grid for this map in the game data; its occlusion is the screen's alone",
-        Why::Refused(Refused::File(_)) => "baked_ao: the map's grid file is not one this build reads; not used",
-        Why::Refused(Refused::Memory) => "baked_ao: no memory for the map's grid; not used",
-        Why::Refused(Refused::Device) => "baked_ao: the render device made no 3D texture for the map's grid; not used",
-        Why::DeviceLost => "baked_ao: the render device changed; the map's grid is let go",
-    };
-    log::line(&[Piece::Text(text)]);
-}
-
-/// Says why the map has no texels, and is that state.
-fn no_texels(why: NoTexels) -> Texels {
-    let text = match why {
-        NoTexels::NoFile => "baked_ao: no surface index for this map in the game data; its occlusion is the screen's",
-        NoTexels::NoBundle => "baked_ao: a bundle of this map's surface is not in the game data; not used",
-        NoTexels::Refused(surface::Refused::File(_)) => "baked_ao: a file of the map's surface is not one this build reads; not used",
-        NoTexels::Refused(surface::Refused::Block) => "baked_ao: a block of the map's surface is not the one its index names; not used",
-        NoTexels::Refused(surface::Refused::Memory) => "baked_ao: no memory for the map's surface; not used",
-        NoTexels::Refused(surface::Refused::Device) => "baked_ao: the render device made no pages or tables for the map's surface; not used",
-        NoTexels::Refused(surface::Refused::Project) => "baked_ao: the map's render visuals or its grids are not of the surface's bake; its surface is not used",
-        NoTexels::Refused(surface::Refused::Model) => "baked_ao: a drawn model is not the baked one; the map's surface is let go",
-        NoTexels::DeviceLost => "baked_ao: the render device changed; the map's surface is let go",
-    };
-    log::line(&[Piece::Text(text)]);
-    Texels::Without(why)
 }
 
 fn gone(ctx: &Context<'_>, project: Option<ProjectId>) {
@@ -419,76 +672,21 @@ fn gone(ctx: &Context<'_>, project: Option<ProjectId>) {
 /// while the map's whole baked occlusion is drawn, the fourth target takes the triangles' records.
 pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let drawn = render_stage::drawn_scene(ctx, StageSite::GbufferTargets);
-    STATE.with(ctx.thread(), |state| {
+    with_state(ctx.thread(), |state| {
         if let Some(surface) = state.leaving.take() {
             surface::not_drawing(ctx);
             drop(surface);
         }
-        let map = state.grid.map();
-        state.texels = match core::mem::replace(&mut state.texels, Texels::None) {
-            Texels::Indexed(index) => match map {
-                Some(map) if !Surface::of_project(index.index(), map.visuals) => no_texels(NoTexels::Refused(surface::Refused::Project)),
-                Some(_) => match Loading::begin(ctx, index) {
-                    Ok(loading) => Texels::Loading(loading, Bundle::Wanted),
-                    Err(refused) => no_texels(NoTexels::Refused(refused)),
-                },
-                None => Texels::None,
-            },
-            Texels::Loading(mut loading, Bundle::Arrived(file)) => {
-                let mut sent = 0;
-                loop {
-                    match loading.feed(ctx, &file) {
-                        Fed::More(bytes) if sent + bytes < FRAME_BYTES => sent += bytes,
-                        Fed::More(_) => break Texels::Loading(loading, Bundle::Arrived(file)),
-                        Fed::Bundle if loading.wanted().is_some() => break Texels::Loading(loading, Bundle::Wanted),
-                        Fed::Bundle => break ready(ctx, loading),
-                        Fed::Lost => break no_texels(NoTexels::DeviceLost),
-                        Fed::Refused(refused) => break no_texels(NoTexels::Refused(refused)),
-                    }
-                }
-            }
-            // A map with an index and no bundle at all has nothing to wait for.
-            Texels::Loading(loading, Bundle::Wanted) if loading.wanted().is_none() => ready(ctx, loading),
-            Texels::Ready(surface, _) if !surface.usable(ctx) => {
-                surface::not_drawing(ctx);
-                no_texels(NoTexels::DeviceLost)
-            }
-            other => other,
-        };
+        load(ctx, state);
         // The grids and the surface are one bake's: of the same geometry.
-        if let (Grid::Ready(_, textures), Texels::Ready(surface, _)) = (&state.grid, &state.texels) {
-            if textures.geometry() != surface.geometry() {
-                surface::not_drawing(ctx);
-                state.texels = no_texels(NoTexels::Refused(surface::Refused::Project));
-            }
+        if let (Grid::Ready(_, textures), Texels::Ready(surface, _)) = (&state.grid, &state.texels)
+            && textures.geometry() != surface.geometry()
+        {
+            surface::not_drawing(ctx);
+            state.texels = state.surface_fault(Fault::OtherGeometry);
         }
         let on = crate::hud_options::baked_ao(ctx.thread()) && ssao::drawn();
-        let whole = matches!((&state.grid, &state.shapes, map), (Grid::Ready(..), Shapes::In(_), Some(map)) if on && drawn == Some(map.scene));
-        // A map's surface is about to be recorded by programs of which one does not write the record: the game
-        // data's G-buffer programs are not the pack surface-id's. The game stops, saying which.
-        if whole && matches!(state.texels, Texels::Ready(..)) {
-            if let Some((name, len)) = WITHOUT_RECORD.with(ctx.thread(), |first| *first) {
-                let name = core::str::from_utf8(&name[..len]).unwrap_or("?");
-                log::line(&[Piece::Text("baked_ao: the G-buffer program "), Piece::Text(name), Piece::Text(" does not write the triangle's record (no SV_Target3): the pack surface-id is not whole in this game data")]);
-                panic!("a G-buffer pixel program without the record's output");
-            }
-        }
-        state.recorded = match &state.texels {
-            Texels::Ready(surface, _) if whole => {
-                let size = surface::frame_size(ctx);
-                if state.id.as_ref().map(IdTarget::size) != size {
-                    state.id = size.and_then(|size| IdTarget::make(ctx, size));
-                }
-                match &state.id {
-                    Some(id) if surface.drawing(ctx) => {
-                        id.bind(ctx);
-                        true
-                    }
-                    _ => false,
-                }
-            }
-            _ => false,
-        };
+        state.recorded = on && matches!(&state.grid, Grid::Ready(map, _) if drawn == Some(map.scene)) && record(ctx, state);
         state.recording = if state.recorded { Recording::FirstPerson } else { Recording::Done };
         if !state.recorded {
             surface::not_drawing(ctx);
@@ -497,23 +695,96 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every bundle is in: the surface, and room for the movers of its map.
-fn ready(ctx: &Context<'_>, loading: Loading) -> Texels {
-    let surface = loading.finish();
-    match Movers::make(ctx, &surface) {
-        Ok(movers) => {
-            log::line(&[Piece::Text("baked_ao: the map's surface is loaded, video memory KiB "), Piece::Dec(((surface.bytes() + movers.bytes()) >> 10) as u32)]);
-            Texels::Ready(surface, movers)
+/// The map's surface, a frame's step further.
+fn load(ctx: &Context<'_>, state: &mut State) {
+    let map = state.grid.map();
+    state.texels = match core::mem::replace(&mut state.texels, Texels::None) {
+        Texels::Indexed(index) => match map {
+            Some(map) if !Surface::of_project(index.index(), map.visuals) => state.surface_fault(Fault::OtherMap),
+            Some(_) => match Loading::begin(ctx, index) {
+                Ok(loading) => Texels::Loading(loading, Bundle::Wanted),
+                Err(surface::Refused::Block) => state.surface_fault(Fault::Part(Part::Index, Why::Unreadable)),
+                Err(refused) => state.surface_fault(Fault::Part(Part::Surface, refused.into())),
+            },
+            None => Texels::None,
+        },
+        Texels::Loading(mut loading, Bundle::Arrived(file)) => {
+            let (_, id) = loading.wanted().expect("the bundle that came");
+            let mut sent = 0;
+            loop {
+                match loading.feed(ctx, &file) {
+                    Fed::More(bytes) if sent + bytes < FRAME_BYTES => sent += bytes,
+                    Fed::More(_) => break Texels::Loading(loading, Bundle::Arrived(file)),
+                    Fed::Bundle if loading.wanted().is_some() => break Texels::Loading(loading, Bundle::Wanted),
+                    Fed::Bundle => break ready(ctx, state, loading),
+                    Fed::Lost => break state.surface_fault(Fault::Part(Part::Surface, Why::DeviceLost)),
+                    Fed::Refused(refused) => break state.surface_fault(Fault::Part(Part::Bundle(id), refused.into())),
+                }
+            }
         }
-        Err(refused) => no_texels(NoTexels::Refused(refused)),
+        // A map with an index and no bundle at all has nothing to wait for.
+        Texels::Loading(loading, Bundle::Wanted) if loading.wanted().is_none() => ready(ctx, state, loading),
+        Texels::Ready(surface, _) if !surface.usable(ctx) => {
+            surface::not_drawing(ctx);
+            state.surface_fault(Fault::Part(Part::Surface, Why::DeviceLost))
+        }
+        other => other,
+    };
+}
+
+/// The fourth target is bound for the map's surface: true when each pixel's record is written this frame.
+fn record(ctx: &Context<'_>, state: &mut State) -> bool {
+    let Texels::Ready(surface, _) = &state.texels else { return false };
+    // With one program that does not write it, a pixel it draws would keep the record of what was drawn there before.
+    if let Some(name) = WITHOUT_RECORD.with(ctx.thread(), |first| *first) {
+        state.faults.add(Fault::Program(name));
+        return false;
     }
+    let Some(size) = surface::frame_size(ctx) else { return false };
+    let made = match &state.id {
+        Record::Made(id) => id.size() == size,
+        Record::Refused(refused) => *refused == size,
+        Record::None => false,
+    };
+    if !made {
+        state.id = Record::None;
+        state.id = IdTarget::make(ctx, size).map_or(Record::Refused(size), Record::Made);
+    }
+    let Record::Made(id) = &state.id else {
+        state.faults.add(Fault::Part(Part::RecordTarget, Why::Device));
+        return false;
+    };
+    if !surface.drawing(ctx) {
+        state.faults.add(Fault::Part(Part::Surface, Why::Memory));
+        return false;
+    }
+    id.bind(ctx);
+    true
+}
+
+/// Every bundle is in: the surface, and room for the movers of its map.
+fn ready(ctx: &Context<'_>, state: &mut State, loading: Loading) -> Texels {
+    let surface = loading.finish();
+    let casting = match Movers::make(ctx, &surface) {
+        Ok(movers) => Casting::Movers(movers),
+        Err(refused) => {
+            state.faults.add(Fault::Part(Part::Movers, refused.into()));
+            Casting::Faulty
+        }
+    };
+    let movers = if let Casting::Movers(movers) = &casting { movers.bytes() } else { 0 };
+    log::line(&[Piece::Text("baked_ao: the map's surface is loaded, video memory KiB "), Piece::Dec(((surface.bytes() + movers) >> 10) as u32)]);
+    Texels::Ready(surface, casting)
 }
 
 /// `model.added`: a model enters the scene.
 pub fn on_model_added(ctx: &mut Context<'_>) -> Flow<NoExit> {
     STATE.with(ctx.thread(), |state| {
-        if let Texels::Ready(_, movers) = &mut state.texels {
-            movers.added(ctx);
+        if let Texels::Ready(_, casting) = &mut state.texels {
+            surface::model_added(ctx);
+            if let Casting::Movers(movers) = casting {
+                movers.added(ctx);
+            }
         }
     });
     Flow::Continue
@@ -551,13 +822,22 @@ pub fn on_pixel_created(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// `gbuffer.draw` for a surface instance `baked_draw_026g.asm` does not know: its window is found and bound.
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    STATE.with(ctx.thread(), |state| {
-        let (Texels::Ready(surface, movers), Some(map)) = (&mut state.texels, state.grid.map()) else { return };
-        if let Drawn::Refused(refused) = surface.drawn(ctx, map.visuals, movers) {
-            // On the render thread: nothing of the surface is bound once this returns.
-            surface::not_drawing(ctx);
-            state.recorded = false;
-            state.texels = no_texels(NoTexels::Refused(refused));
+    with_state(ctx.thread(), |state| {
+        let (Texels::Ready(surface, casting), Some(map)) = (&mut state.texels, state.grid.map()) else { return };
+        match surface.drawn(ctx, map.visuals, casting.movers()) {
+            Drawn::Entered => {}
+            Drawn::OtherModel(visual) => state.faults.add(Fault::Model(visual)),
+            Drawn::NoPerson(refused) => {
+                surface::views_changed(ctx);
+                *casting = Casting::Faulty;
+                state.faults.add(Fault::Part(Part::Movers, refused.into()));
+            }
+            Drawn::Refused(refused) => {
+                // On the render thread: nothing of the surface is bound once this returns.
+                surface::not_drawing(ctx);
+                state.recorded = false;
+                state.texels = state.surface_fault(Fault::Part(Part::Surface, refused.into()));
+            }
         }
     });
     Flow::Continue
@@ -593,20 +873,16 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// At the occlusion stage's start, each frame it draws, on the render thread: a file whose bytes came is made
-/// textures, a few layers a frame. True when this frame's occlusion is the grids': whole textures of the scene
-/// `drawn`, with the switch on. `alpha`: the scene is a 0.11 weather's.
-pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool) -> bool {
-    STATE.with(ctx.thread(), |state| {
-        state.grid = match core::mem::replace(&mut state.grid, Grid::NoMap) {
+/// textures, a few layers a frame. What this frame's occlusion is, for the scene `drawn`; `alpha`: a 0.11 weather's.
+pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool) -> Occlusion {
+    with_state(ctx.thread(), |state| {
+        let (grid, why) = match core::mem::replace(&mut state.grid, Grid::NoMap) {
             Grid::Arrived(map, file) => match Fill::begin(ctx, file) {
-                Ok(fill) => Grid::Filling(map, fill),
-                Err(refused) => {
-                    said_without(Why::Refused(refused));
-                    Grid::Without(map, Why::Refused(refused))
-                }
+                Ok(fill) => (Grid::Filling(map, fill), None),
+                Err(refused) => (Grid::Faulty(map), Some(refused.into())),
             },
             Grid::Filling(map, fill) => match fill.send(ctx, FRAME_BYTES) {
-                Filled::Partly(fill) => Grid::Filling(map, fill),
+                Filled::Partly(fill) => (Grid::Filling(map, fill), None),
                 Filled::Whole(textures) => {
                     let [[x, y, z], [fx, fy, fz]] = textures.layouts().map(|layout| layout.cells());
                     log::line(&[
@@ -614,135 +890,160 @@ pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool
                         Piece::Text(" x "), Piece::Dec(z), Piece::Text(", far cells "), Piece::Dec(fx), Piece::Text(" x "), Piece::Dec(fy),
                         Piece::Text(" x "), Piece::Dec(fz), Piece::Text(", video memory KiB "), Piece::Dec((textures.bytes() >> 10) as u32),
                     ]);
-                    Grid::Ready(map, textures)
+                    (Grid::Ready(map, textures), None)
                 }
-                Filled::Lost => {
-                    said_without(Why::DeviceLost);
-                    Grid::Without(map, Why::DeviceLost)
-                }
+                Filled::Lost => (Grid::Faulty(map), Some(Why::DeviceLost)),
             },
-            Grid::Ready(map, textures) if !textures.usable(ctx) => {
-                said_without(Why::DeviceLost);
-                Grid::Without(map, Why::DeviceLost)
-            }
-            other => other,
+            Grid::Ready(map, textures) if !textures.usable(ctx) => (Grid::Faulty(map), Some(Why::DeviceLost)),
+            other => (other, None),
         };
-        // The map's occlusion is drawn whole: its grids, and its surface, which this frame's G-buffer recorded.
-        let ours = state.recorded && matches!(&state.grid, Grid::Ready(map, _) if drawn == Some(map.scene));
-        state.drawing = ours.then_some(if alpha { V011_ENCODE } else { 1.0 });
-        ours
+        state.grid = grid;
+        if let Some(why) = why {
+            state.faults.add(Fault::Part(Part::Grids, why));
+        }
+        let of_map = drawn.is_some() && state.grid.map().map(|map| map.scene) == drawn;
+        let drawing = occlusion(state.bake(), state.recorded, crate::hud_options::baked_ao(ctx.thread()), of_map);
+        state.drawing = (drawing, if alpha { V011_ENCODE } else { 1.0 });
+        drawing
     })
 }
 
-/// The baked draw's program is bound (`ssao.filter_applied` in a frame [`frame`] answered true for): it gets the
-/// grids, the surface, the movers and its constants. In the glass layer's run (patch 447) the frame's records are of
-/// what is behind the panes: a pane reads the grids at its place, and takes no mover's shade.
+/// The baked draw's program is bound (`ssao.filter_applied` in a frame that is not the game's own): it gets the
+/// grids, the surface, the movers and its constants, or, where the bake is absent, full light alone. In the glass
+/// layer's run (patch 447) the frame's records are of what is behind the panes: a pane reads the grids at its place,
+/// and takes no mover's shade.
 pub(crate) fn shade(ctx: &Context<'_>) {
     let scene = !crate::glass_layer::lighting(ctx.thread());
-    STATE.with(ctx.thread(), |state| {
-        let (Grid::Ready(map, textures), Some(encode)) = (&state.grid, state.drawing) else { return };
-        stage::shade(ctx, textures, encode);
-        let (Texels::Ready(surface, movers), Shapes::In(shapes), Some(id)) = (&mut state.texels, &state.shapes, &state.id) else { return };
-        surface.shade(ctx, id, scene);
-        if !scene {
+    with_state(ctx.thread(), |state| {
+        let (Grid::Ready(map, textures), Texels::Ready(surface, casting), Record::Made(id), (Occlusion::Baked, encode)) =
+            (&state.grid, &mut state.texels, &state.id, state.drawing)
+        else {
+            stage::absent(ctx, state.drawing.1);
             return;
-        }
-        if let Err(refused) = movers.cast(ctx, surface, map.visuals, shapes, id) {
-            // This frame is drawn without them; the next ones are the screen's.
-            state.texels = no_texels(NoTexels::Refused(refused));
+        };
+        stage::shade(ctx, textures, encode);
+        surface.shade(ctx, id, scene);
+        movers::none(ctx);
+        let (true, Shapes::In(shapes), Casting::Movers(movers)) = (scene, &state.shapes, &mut *casting) else { return };
+        match movers.cast(ctx, surface, map.visuals, shapes, id) {
+            Ok(missing) => {
+                if let Some(key) = missing.shape {
+                    state.faults.add(Fault::Shape(key));
+                }
+                if missing.crowded {
+                    state.faults.add(Fault::Crowded);
+                }
+            }
+            Err(refused) => {
+                surface::views_changed(ctx);
+                *casting = Casting::Faulty;
+                state.faults.add(Fault::Part(Part::Movers, refused.into()));
+            }
         }
     });
 }
 
-/// After the draws of a frame [`frame`] answered true for: the grids and the surface are off the context again.
+/// After the draws of a frame that is not the game's own: the grids and the surface are off the context again.
 pub(crate) fn drawn(ctx: &Context<'_>) {
     stage::unbound(ctx);
     surface::unbound(ctx);
     movers::unbound(ctx);
 }
 
-/// What the console is told of the loaded map's grid.
+/// What the console is told of the loaded map's bake.
 fn describe(state: &State, on: bool, line: &mut Line) {
     line.push("baked occlusion: ");
-    line.push(if on { "on; " } else { "off; " });
+    line.push(if on { "on; " } else { "off (the game's own is drawn); " });
+    let Some(map) = state.grid.map() else {
+        line.push("no map loaded");
+        return;
+    };
+    line.push(map.loaded.name());
+    line.push(match state.bake() {
+        Bake::Never => " was never baked: the game's own occlusion is drawn",
+        Bake::Coming => " is loading: no occlusion until it is whole",
+        Bake::Faulty => " has a bake that is not whole: no occlusion is drawn",
+        Bake::Whole if state.faults.unrecorded() => " is baked, but its surfaces cannot be told apart: no occlusion is drawn",
+        Bake::Whole => " is baked",
+    });
     match &state.grid {
-        Grid::NoMap => line.push("no map loaded"),
-        Grid::Asked(..) => line.push("the map's grid is being read"),
-        Grid::Without(_, Why::NoFile) => line.push("this map has no grids (screen-space occlusion)"),
-        Grid::Without(_, Why::Refused(Refused::File(_))) => line.push("this map's grid file is not one this build reads"),
-        Grid::Without(_, Why::Refused(Refused::Memory)) => line.push("no memory for this map's grid"),
-        Grid::Without(_, Why::Refused(Refused::Device)) => line.push("the render device made no 3D texture for this map's grid"),
-        Grid::Without(_, Why::DeviceLost) => line.push("the render device changed; this map's grid was let go"),
-        Grid::Arrived(_, file) => {
-            line.push("the map's grid file is in, bytes ");
-            line.number(file.size() as u32);
-        }
         Grid::Filling(_, fill) => {
-            line.push("the map's grid is filling, layers left ");
+            line.push("; grid layers left ");
             line.number(fill.left());
         }
-        Grid::Ready(_, texture) => {
-            let [near, far] = texture.layouts();
-            let [x, y, z] = near.cells();
-            line.push("the map's grids are loaded, near ");
-            line.number(x);
-            line.push(" x ");
-            line.number(y);
-            line.push(" x ");
-            line.number(z);
-            line.push(" cells of ");
-            line.fixed(near.cell(), 2);
-            line.push(" m, far cells of ");
-            line.fixed(far.cell(), 2);
-            line.push(" m, ");
-            line.number((texture.bytes() >> 20) as u32);
-            line.push(" MiB of video memory");
-            line.push(if state.drawing.is_some() { "; the occlusion is drawn from them" } else { "; not drawn from them" });
+        Grid::Ready(_, textures) => {
+            line.push("; grids, cells of ");
+            line.fixed(textures.layouts()[0].cell(), 2);
+            line.push(" m, MiB ");
+            line.number((textures.bytes() >> 20) as u32);
         }
+        _ => {}
     }
-    line.push("; ");
     match &state.texels {
-        Texels::None => line.push("no surface asked for"),
-        Texels::Asked(_) => line.push("the map's surface index is being read"),
-        Texels::Without(NoTexels::NoFile) => line.push("this map has no surface (screen-space occlusion)"),
-        Texels::Without(_) => line.push("this map's surface is not used (the log says why)"),
-        Texels::Indexed(_) => line.push("the map's surface index is in"),
         Texels::Loading(loading, _) => {
-            line.push("the map's surface is loading, bundles left ");
+            line.push("; bundles left ");
             line.number(loading.left());
         }
         Texels::Ready(surface, _) => {
-            line.push("the map's surface is loaded, ");
+            line.push("; surface, MiB ");
             line.number((surface.bytes() >> 20) as u32);
-            line.push(" MiB of video memory");
-            line.push(if state.recorded { "; its records are drawn" } else { "; not drawn" });
+            line.push(if state.recorded { ", drawn" } else { ", not drawn" });
         }
-    }
-    line.push("; ");
-    match &state.shapes {
-        Shapes::NotAsked => line.push("no movers' shapes asked for"),
-        Shapes::Asked(_) => line.push("the movers' shapes are being read"),
-        Shapes::Without => line.push("no movers' shapes (screen-space occlusion; the log says why)"),
-        Shapes::In(file) => {
-            line.push("the movers' shapes are in, KiB ");
-            line.number((file.size() >> 10) as u32);
-        }
+        _ => {}
     }
 }
 
-/// The console executes `srp_baked_ao_status`: it says what the loaded map has.
+/// The console executes `srp_baked_ao_status`: it says what the loaded map has, and again what is wrong with it.
 pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, _: &ConsoleArguments<'_>) {
     let thread = command.thread();
     let on = crate::hud_options::baked_ao(thread);
     let mut line = Line::new();
-    STATE.with(thread, |state| describe(state, on, &mut line));
+    let (map, faults) = STATE.with(thread, |state| {
+        describe(state, on, &mut line);
+        (state.grid.map().map(|map| map.loaded), state.faults.list)
+    });
     console::game_line(thread, line.c_str());
     log::line(&[Piece::Text(line.text())]);
+    if let Some(map) = map {
+        faults.into_iter().flatten().for_each(|fault| tell(thread, fault, &map));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_baked_map_never_draws_the_games_occlusion_while_it_is_on() {
+        for recorded in [false, true] {
+            for bake in [Bake::Coming, Bake::Faulty, Bake::Whole] {
+                let drawn = occlusion(bake, recorded, true, true);
+                assert_eq!(drawn, if bake == Bake::Whole && recorded { Occlusion::Baked } else { Occlusion::Absent });
+                assert_eq!(occlusion(bake, recorded, false, true), Occlusion::Game);
+                assert_eq!(occlusion(bake, recorded, true, false), Occlusion::Game);
+            }
+            assert_eq!(occlusion(Bake::Never, recorded, true, true), Occlusion::Game);
+        }
+    }
+
+    #[test]
+    fn a_fault_is_told_once() {
+        let mut faults = Faults::NONE;
+        let bundle = |id| Fault::Part(Part::Bundle([id; 16]), Why::Missing);
+        for fault in [bundle(1), Fault::Model(3), Fault::Model(4), bundle(2), Fault::Part(Part::Movers, Why::Missing)] {
+            faults.add(fault);
+        }
+        assert_eq!([(); 4].map(|()| faults.untold()), [Some(bundle(1)), Some(Fault::Model(3)), Some(Fault::Part(Part::Movers, Why::Missing)), None]);
+        faults.add(Fault::Model(5));
+        assert_eq!(faults.untold(), None);
+    }
+
+    #[test]
+    fn a_fault_names_the_map_and_the_file() {
+        let mut line = Line::new();
+        Fault::Part(Part::Bundle([0xA5; 16]), Why::Missing).write("v011w_level_03_rain/rain_ah", &mut line);
+        assert_eq!(line.text(), "baked occlusion, v011w_level_03_rain/rain_ah: resources/baked_ao/store/a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5.aobundle is missing; no occlusion is drawn");
+    }
 
     #[test]
     fn a_map_names_its_grid_file() {

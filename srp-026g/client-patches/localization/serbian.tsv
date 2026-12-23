@@ -4052,7 +4052,9 @@ st_srp_attach_unfit	Ne ide uz nastavak cevi ili rukohvat oružja.
 st_srp_attachments	Dodaci
 st_srp_back_armor	Oklop leđa
 st_srp_backpedal_speed	Brzina kretanja unazad
+st_srp_baked_ao_faulty	Pečeno senčenje ove mape nedostaje ili je oštećeno: senčenja nema. Razlog piše u konzoli.
 st_srp_baked_ao_hint	Senke u uglovima potiču iz same mape, ako ih mapa ima.\n+ Ne menjaju se dok se osvrćeš.\n- Zauzima video memoriju.
+st_srp_baked_ao_none	Ova mapa nema pečeno senčenje: crta se obično senčenje igre.
 st_srp_baked_ao_option	Pečeno senčenje
 st_srp_ban_reason_account_trading	Prodaja ili pokušaj prodaje naloga.
 st_srp_ban_reason_administration	Odluka administracije.

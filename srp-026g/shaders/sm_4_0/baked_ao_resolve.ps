@@ -53,7 +53,7 @@ float4 baked_ao_far;            // the far grid's
 float4 baked_ao_far_at;
 float4 baked_ao_far_dir;
 float4 baked_ao_far_dir_at;
-float4 baked_ao_shade;          // x the occlusion target's "open"
+float4 baked_ao_shade;          // x the occlusion target's "open"; y 1 when the map's bake is absent: full light
 float4 baked_ao_lattice;        // x the finest spacing, y a tile's side (metres), z 1 with a surface to read
 
 cbuffer static_globals : register(b1)
@@ -88,6 +88,8 @@ Texture2DArray<float> t_surface_sky : register(t49);
 #define FIRST_PERSON 0xFFFFFFFD
 // A person's record is FIRST_PERSON less its number, 1 to PEOPLE.
 #define PEOPLE 64
+// A model that is not the baked one: full light.
+#define ABSENT (FIRST_PERSON - PEOPLE - 1)
 #define PAGE 4096.0
 #define ROW 4096
 #define TILE 128
@@ -143,6 +145,8 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 #if DIRECTIONAL
     result.directional = float4(0.5, 0.5, 0.5, 0);
 #endif
+    [branch] if (baked_ao_shade.y > 0)
+        return result;
     int3 pixel = int3(position.xy, 0);
     float z = t_position.Load(pixel).x;
     // Nothing drawn at the pixel: the sky.
@@ -154,6 +158,11 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     // The view ray through the pixel (x right, y up, z ahead), as ssao_contact.ps's view_point.
     float3 world = mul(m_V2W, float4(float3((tc.x * 2.0 - 1.0) / m_P[0][0], (1.0 - tc.y * 2.0) / m_P[1][1], 1.0) * z, 1.0));
     float3 normal = mul((float3x3)m_V2W, facing_at(pixel));
+
+    // In the glass layer's run the record is not the pane's: the pane has none.
+    uint record = baked_ao_lattice.z > 0.0 ? t_surface_id.Load(pixel).x : 0;
+    [branch] if (record == ABSENT)
+        return result;
 
     // Metres to the near grid's nearest face, negative outside it.
     float3 within = world * baked_ao_near.xyz + baked_ao_near_at.xyz;
@@ -171,11 +180,9 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     // The blocked directions' part along the surface, by the same reckoning.
     float3 blocked = -0.75 * (mean - normal * along);
 
-    // In the glass layer's run the record is not the pane's: the pane has none.
-    uint record = baked_ao_lattice.z > 0.0 ? t_surface_id.Load(pixel).x : 0;
     bool person = record >= FIRST_PERSON - PEOPLE && record < FIRST_PERSON;
     bool texels = false;
-    [branch] if (record != 0 && record < FIRST_PERSON - PEOPLE)
+    [branch] if (record != 0 && record < ABSENT)
     {
         uint4 chart = t_surface_charts.Load(int3((record - 1) % ROW, (record - 1) / ROW, 0));
         uint axis = chart.x & 3;

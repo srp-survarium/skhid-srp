@@ -32,7 +32,7 @@
 //! Each spatial filter's compile appends technique 4: the draw of a frame
 //! whose map has baked occlusion (patch 446, baked_ao.rs). Such a frame draws
 //! no SSDO, no search and no temporal pass at any quality, with or without
-//! r_ssao_use_filtering.
+//! r_ssao_use_filtering; where the map's bake is not whole it draws full light.
 //! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
@@ -52,6 +52,7 @@
 
 use core::ffi::CStr;
 
+use crate::baked_ao::Occlusion;
 use crate::vostok::effect_compile::{self, CompilerId, End, ROUNDS};
 use crate::vostok::render_stage::{self, StageSite};
 use crate::vostok::ssao::{self, CompileSite, Filter, Pass, Reader};
@@ -241,6 +242,7 @@ pub fn on_end_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndBentExit
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Frame {
     Native,
+    /// A baked map's, its occlusion or full light where that is absent.
     Baked,
     AwaitTemporal,
     Prime,
@@ -338,17 +340,17 @@ pub fn on_spatial(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSpatialExit>
 pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
     let scene = render_stage::drawn_scene(ctx, StageSite::SsaoDecode);
     let alpha = crate::v011w_render::uses_alpha_lighting(ctx, scene);
-    let baked = crate::baked_ao::frame(ctx, scene, alpha);
+    let ours = crate::baked_ao::frame(ctx, scene, alpha) != Occlusion::Game;
     let temporal = ssao::temporal(ctx);
     let frame = FRAME.with(ctx.thread(), |current| {
-        *current = current.next(baked, temporal);
+        *current = current.next(ours, temporal);
         *current
     });
     if matches!(frame, Frame::Baked | Frame::Prime) {
         ssao::spatial_only(ctx);
     }
     // A baked frame's one program reads the full-resolution depth.
-    let read = !baked
+    let read = !ours
         && (ssao::reads_half_position(ctx, Reader::Ssao)
             || (ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo)));
     if read {

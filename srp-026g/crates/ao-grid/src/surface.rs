@@ -72,6 +72,8 @@ pub const PEOPLE: u32 = 64;
 pub const fn person(number: u32) -> u32 {
     FIRST_PERSON - number
 }
+/// The record of a surface whose model is not the one that was baked: no occlusion is known of it. The game writes it.
+pub const ABSENT: u32 = FIRST_PERSON - PEOPLE - 1;
 /// The most triangles a mesh of an occluding render visual has (the game's window of [`BAKED`] is as long).
 pub const MOST_TRIANGLES: u32 = 1 << 17;
 pub const INDEX_HEADER_LEN: usize = 88;

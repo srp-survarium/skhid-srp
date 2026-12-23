@@ -4052,7 +4052,9 @@ st_srp_attach_unfit	Не спалучаецца з дульнай прылада
 st_srp_attachments	Абвес
 st_srp_back_armor	Браня спіны
 st_srp_backpedal_speed	Хуткасць руху назад
+st_srp_baked_ao_faulty	Запечанае зацяненне гэтай карты адсутнічае або пашкоджана: зацянення няма. Прычына ўказана ў кансолі.
 st_srp_baked_ao_hint	Цені ў кутах бяруцца з самой карты, калі карта іх мае.\n+ Не змяняюцца, калі азіраешся.\n- Займае відэапамяць.
+st_srp_baked_ao_none	У гэтай карты няма запечанага зацянення: малюецца звычайнае зацяненне гульні.
 st_srp_baked_ao_option	Запечанае зацяненне
 st_srp_ban_reason_account_trading	Продаж або спроба продажу ўліковага запісу.
 st_srp_ban_reason_administration	Рашэнне адміністрацыі.

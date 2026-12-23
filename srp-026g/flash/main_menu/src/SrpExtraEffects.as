@@ -15,8 +15,9 @@ package
     public class SrpExtraEffects
     {
         private static const TONE:String = "srp_tone_mapping";
+        private static const BAKED:String = "srp_baked_ao";
         private static const HDR:String = "srp_hdr_output";
-        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa", "srp_baked_ao",
+        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa", BAKED,
             "srp_wide_bloom", "srp_smooth_reflections", TONE, HDR];
         private static const LABEL:uint = 0xD5DDD8;
         private static const BODY:uint = 0xB9C4C1;
@@ -146,6 +147,8 @@ package
             var row:SrpEffectChoice = rows[NAMES.indexOf(name)];
             if (name == TONE || name == HDR) row.answer(values, values.slice(4));
             else row.answer(values, choices);
+            // The loaded map has no bake, or a damaged one: the answer says which.
+            if (name == BAKED) need(name, values.length > 4 ? values[4] : null);
             refresh();
         }
 

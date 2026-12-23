@@ -125,6 +125,8 @@ impl<'t> ConsoleArguments<'t> {
 
 /// The level of a line: info (as the console's own echo of a line, 0x1D67F).
 const INFO: u32 = 4;
+/// An error: the console draws it red.
+const ERROR: u32 = 2;
 /// A warning (the log's verbosities: 2 error, 3 warning, 4 info; 0x111910).
 const WARNING: u32 = 3;
 
@@ -149,6 +151,11 @@ pub fn game_line(thread: &Thread, text: &CStr) {
 /// [`game_line`] as a warning: the log and the console mark it.
 pub fn game_warning(thread: &Thread, text: &CStr) {
     log_line(thread, text, WARNING);
+}
+
+/// [`game_line`] as an error: the console draws it red.
+pub fn game_error(thread: &Thread, text: &CStr) {
+    log_line(thread, text, ERROR);
 }
 
 fn log_line(_: &Thread, text: &CStr, level: u32) {

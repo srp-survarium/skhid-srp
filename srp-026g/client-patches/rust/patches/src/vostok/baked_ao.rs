@@ -35,7 +35,7 @@ const SLOT: u32 = 40;
 /// A map's volumes: the near grid's open and directed, the far grid's.
 const VOLUMES: usize = 4;
 /// The draw's constants: each volume's two ([`placed`]), in the volumes' order, and x what the occlusion target
-/// holds for "open".
+/// holds for "open", y 1 when the map's bake is absent.
 const NAMES: [&CStr; 2 * VOLUMES + 1] = [
     c"baked_ao_near", c"baked_ao_near_at", c"baked_ao_near_dir", c"baked_ao_near_dir_at",
     c"baked_ao_far", c"baked_ao_far_at", c"baked_ao_far_dir", c"baked_ao_far_dir_at",
@@ -414,6 +414,13 @@ pub fn shade(ctx: &Context<'_>, textures: &Textures, encode: f32) {
         pair.copy_from_slice(&placed(texture.layout));
     }
     values[2 * VOLUMES] = [encode, 0.0, 0.0, 0.0];
+    constants(ctx, values);
+}
+
+/// The bound program (the baked draw's) reads nothing and writes full light, `encode`.
+pub fn absent(ctx: &Context<'_>, encode: f32) {
+    let mut values = [[0.0; 4]; NAMES.len()];
+    values[2 * VOLUMES] = [encode, 1.0, 0.0, 0.0];
     constants(ctx, values);
 }
 

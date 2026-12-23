@@ -1527,7 +1527,11 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         } else {
             VulkanOptions::running(thread).shown(setting.name)
         };
+        let mut room = [0; 0x200];
+        let without = if core::ptr::eq(setting, &BAKED_AO) { crate::baked_ao::unavailable(thread) } else { None };
         match running {
+            // a fifth value: why the loaded map has nothing to switch on
+            Some(running) if let Some(key) = without => call.answer(c"root.srp_check_option", &[setting.name, label, saved, running, call.translate(key, &mut room)]),
             Some(running) => call.answer(c"root.srp_check_option", &[setting.name, label, saved, running]),
             None => call.answer(c"root.srp_check_option", &[setting.name, label, saved]),
         };

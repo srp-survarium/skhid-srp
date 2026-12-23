@@ -85,7 +85,24 @@ stores files of the same bytes once, so a map's weathers cost one grid.
 Projects differ by mode (other props, other spawn points and so another box): `level_07`'s 18 projects
 are 6 grids, `v011w_level_03`'s 15 projects 15.
 
-## 4. The game (patch 446, `baked_ao.rs`): as built 2026-12-22
+### What a frame draws (`baked_ao::occlusion`, 2026-12-23)
+
+| The scene | Its occlusion | The console, once a map load |
+|---|---|---|
+| no match's map (the lobby) | the game's own | nothing |
+| a map with neither `.aogrid` nor `.aosurf` | the game's own levels | a red line: never baked |
+| a baked map with `srp_baked_ao off` | the game's own levels | nothing |
+| a baked map whose files are still being read | full light | nothing |
+| a baked map, whole | the bake's | nothing |
+| the same with a file missing or refused, the surface of other models, the two of different bakes, the render device's or the memory's refusal, or a G-buffer program without the record | full light | a red line: the map, the part, why |
+
+Nothing of the screen's stands in for the bake. Two faults take less than the map: a drawn model that is not the
+baked one has the record `ABSENT` on all its surfaces, which is full light, and without the movers' shapes the
+things that are not in the bake cast nothing. Each is a red line too (one for each kind of fault: the first model).
+`srp_baked_ao_status` says them again. The Settings' row shows a line for a map without a bake, or with a faulty
+one, and its switch is off while it does. The lines are `Fault::write`'s; the log has them as well.
+
+## 4. The game (patch 446, `baked_ao.rs`): as built 2026-12-22, before the resolve of section 5
 
 The rule it is built to (the owner, 2026-12-22): on a map with baked data, no occlusion comes from the
 screen: "I would expect on to be only". A map has complete baked data or the feature is off for that
@@ -233,7 +250,7 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   `original->surfaces[k]`, original +12Ch); the original's LOD table (+128h) is four counts and, at
   +4, +8, +0Ch, the lists of record indices of LOD 0, 1, 2 (`get_surfaces` 0x16F472..0x16F486). The
   bake names a surface by (visual, LOD, place in the LOD's list); the game checks each one's triangle
-  count against the file's and refuses the whole file on any difference.
+  count against the file's; a model that differs has no occlusion (`ABSENT`).
 - **No instancing.** `backend::render_indexed_instanced` (0x3C9260) has one caller (0x1CCD06, the
   grass); `r_instancing` has no reader.
 - **Not read yet:** the grass's G-buffer effect; which passes besides `render_models` draw with the
@@ -271,8 +288,8 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   (`model.added`) has its records' entries forgotten: it may have a freed model's addresses.
 - **The resolve** reads the id target at t44 and the tables and pages at t45..t49; a pixel with a
   record takes its values from the pages, any other from the grids.
-- **A map is whole or off:** `frame` answers true only with the grids ready, the surface ready, the
-  movers' shapes (section 7) read and this frame's G-buffer recorded.
+- **A map is whole or absent:** `frame` answers `Baked` only with the grids ready, the surface ready and this
+  frame's G-buffer recorded; on a baked map anything less is `Absent`, full light (the table before section 4).
 
 ### 6.4 A level's projects in one run (2026-12-22; code, not yet run on a map)
 
@@ -302,7 +319,8 @@ Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
 - **A drawn model and its placement.** `Surface::of_project` compares the project's render visuals with
   the index: their count and each block's position, bit for bit. `resolve` then takes the visual whose
   model holder's render instance is the drawn instance, and checks every baked surface's place in its
-  level's list and its triangle count. Any difference refuses the map's surface as a whole.
+  level's list and its triangle count. Another count or position of the visuals refuses the map's surface as a
+  whole; another model is absent alone (`ABSENT`).
 - **`SV_PrimitiveID` past a geometry shader.** The case does not exist. `res_effect::apply_pass`
   (0x3D7230) always sets the three stages (vertex 0x3DB270, geometry 0x3DB050, pixel 0x3DAF80), so a pass
   without a geometry shader runs with none; the only geometry program of the game data and the packs is
@@ -433,8 +451,8 @@ to the map's collision pops at a door's edge; a distance map around each body (a
 still triangles within 2 m in a list the program can draw, which the game does not keep outside its own models' batches. It would be a
 file or pass of its own: the baked grids and texels stay as they are.
 
-**Without a bake** a map has the game's own occlusion (patch 240's choice), whole, movers with it. A game without
-`movers.shapes` draws every map so, and the log says it.
+**Without a bake** a map has the game's own occlusion (patch 240's choice), whole, movers with it. In a game without
+`movers.shapes` people and things cast nothing on a baked map, and the console says it in red.
 
 The sky's share is baked and has no reader yet: the skylight and the probes' diffuse take the received
 share as they took the screen's.

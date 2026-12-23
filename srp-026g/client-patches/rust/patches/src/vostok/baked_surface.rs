@@ -26,7 +26,7 @@ use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut};
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use ao_grid::surface::{BAKED, BlockEntry, Chart, Counts, FIRST_PERSON, Index, MOST_TRIANGLES, MOVER, PAGE, Tile, block_at};
+use ao_grid::surface::{ABSENT, BAKED, BlockEntry, Chart, Counts, FIRST_PERSON, Index, MOST_TRIANGLES, MOVER, PAGE, Tile, block_at};
 
 use super::back_buffer::succeeded;
 use super::baked_ao::{Bytes, Com, device};
@@ -48,10 +48,6 @@ pub enum Refused {
     Memory,
     /// The render device made no texture, buffer or view of the sizes asked.
     Device,
-    /// The project's render visuals are not the baked ones (their count, a position).
-    Project,
-    /// A drawn model's surfaces are not the baked model's (a level's list, a triangle count).
-    Model,
 }
 
 /// A project's index in memory of ours, parsed.
@@ -417,14 +413,16 @@ pub struct Surface {
     blocks: Array<BlockInfo>,
     /// What the bake has of each render visual: [`NOT_BAKED`], [`NO_BLOCK`] or its block + 1.
     visuals: Array<u32>,
-    /// Windows as long as any mesh, each of one record: [`BAKED`], [`MOVER`], [`FIRST_PERSON`].
+    /// Windows as long as any mesh, each of one record: [`BAKED`], [`MOVER`], [`FIRST_PERSON`], [`ABSENT`]. A longer
+    /// mesh's triangles past the end read 0, a draw without a model, which is shaded as [`BAKED`] and [`MOVER`] are.
     occluder: Viewed,
     mover: Viewed,
     first_person: Viewed,
+    absent: Viewed,
     /// The drawn models that are occluders of the bake, by their instance's address (open addressing, a power of two).
     models: Array<Model>,
-    /// The drawn models' records' windows (indices into `windows` + 1, or [`BAKED`]: `occluder`), a model's after
-    /// another's.
+    /// The drawn models' records' windows (indices into `windows` + 1, [`BAKED`]: `occluder`, or [`ABSENT`]:
+    /// `absent`), a model's after another's.
     by_record: Array<u32>,
     by_record_used: u32,
     spacing: f32,
@@ -522,6 +520,7 @@ impl Loading {
             occluder: table(device, MOST_TRIANGLES, R32_UINT, 4)?,
             mover: table(device, MOST_TRIANGLES, R32_UINT, 4)?,
             first_person: table(device, MOST_TRIANGLES, R32_UINT, 4)?,
+            absent: table(device, MOST_TRIANGLES, R32_UINT, 4)?,
             models: Array::zeroed(models).ok_or(Refused::Memory)?,
             by_record: Array::zeroed(occluders.max(1) * 8).ok_or(Refused::Memory)?,
             by_record_used: 0,
@@ -535,13 +534,13 @@ impl Loading {
                     + u64::from(view.coarse_pages.max(1)) * (page + page / 2)
                     + u64::from(totals.triangles) * 4
                     + (u64::from(totals.charts) + u64::from(totals.tiles)) * 16
-                    + 3 * u64::from(MOST_TRIANGLES) * 4
+                    + 4 * u64::from(MOST_TRIANGLES) * 4
             },
             device,
         };
         let mut scratch = Bytes::allocate(largest.max(MOST_TRIANGLES as usize * 4)).ok_or(Refused::Memory)?;
         let marks = &mut scratch.get_mut()[..MOST_TRIANGLES as usize * 4];
-        for (window, record) in [(&surface.occluder, BAKED), (&surface.mover, MOVER), (&surface.first_person, FIRST_PERSON)] {
+        for (window, record) in [(&surface.occluder, BAKED), (&surface.mover, MOVER), (&surface.first_person, FIRST_PERSON), (&surface.absent, ABSENT)] {
             marks.as_chunks_mut::<4>().0.fill(record.to_le_bytes());
             update(context, window.resource, 0, Region { left: 0, top: 0, front: 0, right: marks.len() as u32, bottom: 1, back: 1 }, marks, marks.len() as u32);
         }
@@ -725,9 +724,13 @@ impl ProjectVisuals {
 
 /// What a drawn surface instance came to.
 pub enum Drawn {
-    /// Entered in the draws' table (with its window, or with none).
+    /// Entered in the draws' table.
     Entered,
-    /// The model is the project's render visual but not the baked one.
+    /// Entered as [`ABSENT`]: its model is the project's render visual of this number, but not the baked one.
+    OtherModel(u32),
+    /// Entered as [`MOVER`]: no window for a person's own record.
+    NoPerson(Refused),
+    /// Not entered: no memory for its model's windows.
     Refused(Refused),
 }
 
@@ -812,11 +815,11 @@ impl Surface {
     }
 
     /// `gbuffer.draw` for a surface instance the draws' table does not hold: finds its window and enters it.
-    pub fn drawn(&mut self, ctx: &Context<'_>, project: ProjectVisuals, movers: &mut Movers) -> Drawn {
+    pub fn drawn(&mut self, ctx: &Context<'_>, project: ProjectVisuals, movers: Option<&mut Movers>) -> Drawn {
         // SAFETY: the site's EDX is the surface instance render_models is drawing (0x1777E2), alive for the draw.
         let Some(record) = (unsafe { raw::site::gbuffer_draw::surface(ctx) }) else { return Drawn::Entered };
-        let view = match self.window(ctx, record, project, movers) {
-            Ok(view) => view,
+        let (view, drawn) = match self.window(ctx, record, project, movers) {
+            Ok(found) => found,
             Err(refused) => return Drawn::Refused(refused),
         };
         SRP_BAKED_DRAW.draws.with(ctx.thread(), |slot| {
@@ -825,50 +828,43 @@ impl Surface {
                 draws.bind(view);
             }
         });
-        Drawn::Entered
+        drawn
     }
 
-    /// The view for a drawn surface record.
-    fn window(&mut self, ctx: &Context<'_>, record: raw::RenderSurfaceInstance, project: ProjectVisuals, movers: &mut Movers) -> Result<*mut c_void, Refused> {
+    /// The view for a drawn surface record, and what it came to.
+    fn window(&mut self, ctx: &Context<'_>, record: raw::RenderSurfaceInstance, project: ProjectVisuals, mut movers: Option<&mut Movers>) -> Result<(*mut c_void, Drawn), Refused> {
+        let mover = self.mover.view.0.as_ptr();
         // SAFETY: a surface record being drawn: its model instance is alive, and when its vtable is the static
         // instance's, so are its original, its records and its levels' lists (assign_original 0x16ED80 made
         // them before the instance was added to a scene).
         unsafe {
-            let Some(model) = record.model() else { return self.window_of_mover(record) };
-            if let Some(view) = movers.window(ctx, model)? {
-                return Ok(view);
+            let Some(model) = record.model() else { return Ok((mover, Drawn::Entered)) };
+            if let Some(movers) = movers.as_mut() {
+                match movers.window(ctx, model) {
+                    Ok(Some(view)) => return Ok((view, Drawn::Entered)),
+                    Ok(None) => {}
+                    Err(refused) => return Ok((mover, Drawn::NoPerson(refused))),
+                }
             }
-            if model.vtable().read() != raw::image::STATIC_INSTANCE_VTABLE || movers.knows(model.address()) {
-                return self.window_of_mover(record);
+            if model.vtable().read() != raw::image::STATIC_INSTANCE_VTABLE || movers.is_some_and(|movers| movers.knows(model.address())) {
+                return Ok((mover, Drawn::Entered));
             }
-            let found = match self.model(model.address()) {
-                Some(found) => found,
+            let (found, drawn) = match self.model(model.address()) {
+                Some(found) => (found, Drawn::Entered),
                 None => match self.resolve(model, project)? {
                     Some(found) => found,
-                    None => return self.window_of_mover(record),
+                    None => return Ok((mover, Drawn::Entered)),
                 },
             };
             let at = record.address().wrapping_sub(found.records) / raw::RenderSurfaceInstance::SIZE as u32;
-            if at >= found.count {
-                return Err(Refused::Model);
-            }
-            Ok(match self.by_record.get()[(found.first + at) as usize] {
-                BAKED if mesh_triangles(record)? > MOST_TRIANGLES => return Err(Refused::Model),
+            // A record outside its model's own is none the bake can know.
+            let window = if at < found.count { self.by_record.get()[(found.first + at) as usize] } else { ABSENT };
+            let view = match window {
                 BAKED => self.occluder.view.0.as_ptr(),
+                ABSENT => self.absent.view.0.as_ptr(),
                 window => self.windows.get()[window as usize - 1],
-            })
-        }
-    }
-
-    /// The view for a drawn surface record of a model that is not in the bake.
-    ///
-    /// # Safety
-    /// `record` is a surface record being drawn.
-    unsafe fn window_of_mover(&self, record: raw::RenderSurfaceInstance) -> Result<*mut c_void, Refused> {
-        // SAFETY: the caller's.
-        match unsafe { mesh_triangles(record) }? {
-            0..=MOST_TRIANGLES => Ok(self.mover.view.0.as_ptr()),
-            _ => Err(Refused::Model),
+            };
+            Ok((view, drawn))
         }
     }
 
@@ -885,59 +881,49 @@ impl Surface {
         }
     }
 
-    /// The render visual `model` is of, if it is one of the bake's occluders: its records' views worked out and kept.
+    /// The render visual `model` is of, if it is one of the bake's occluders: its records' views worked out and kept,
+    /// all of them [`ABSENT`] when it is not the baked model.
     ///
     /// # Safety
     /// `model` is a static instance being drawn; the project is alive.
-    unsafe fn resolve(&mut self, model: raw::ModelInstance, project: ProjectVisuals) -> Result<Option<Model>, Refused> {
+    unsafe fn resolve(&mut self, model: raw::ModelInstance, project: ProjectVisuals) -> Result<Option<(Model, Drawn)>, Refused> {
         // SAFETY: the caller's.
         unsafe {
             // Its block's surfaces; an occluder without a block has none.
-            let baked = match self.visual(project, model).map(|at| self.visuals.get()[at as usize]) {
-                None | Some(NOT_BAKED) => return Ok(None),
-                Some(NO_BLOCK) => 0..0,
-                Some(block) => {
+            let Some(visual) = self.visual(project, model) else { return Ok(None) };
+            let baked = match self.visuals.get()[visual as usize] {
+                NOT_BAKED => return Ok(None),
+                NO_BLOCK => 0..0,
+                block => {
                     let info = self.blocks.get()[block as usize - 1];
                     info.surfaces..info.surfaces + info.count
                 }
             };
             let instance = model.static_render();
-            let records = instance.surfaces().ok_or(Refused::Model)?;
+            // Without records nothing of it is drawn.
+            let Some(records) = instance.surfaces() else { return Ok(None) };
             let record_count = u32::from(instance.surface_count().read());
-            let lods = instance.original().and_then(|original| original.lods()).ok_or(Refused::Model)?;
             let first = self.by_record_used;
             while (first + record_count) as usize > self.by_record.get().len() {
                 if !self.by_record.grow() {
                     return Err(Refused::Memory);
                 }
             }
+            let slots = &mut self.by_record.get_mut()[first as usize..(first + record_count) as usize];
             // What the block does not name of the model (its masked cards, at every level) occludes in the bake too.
-            self.by_record.get_mut()[first as usize..(first + record_count) as usize].fill(BAKED);
-            for surface in baked {
-                let baked = self.surfaces.get()[surface as usize];
-                let list = match baked.lod {
-                    0 => lods.list0(),
-                    1 => lods.list1(),
-                    2 => lods.list2(),
-                    _ => return Err(Refused::Model),
-                };
-                // The level's list has the surface's place, and the record there is a mesh of as many triangles.
-                if list.is_null() || u16::from(read(lods.counts().add(usize::from(baked.lod)))) <= baked.place {
-                    return Err(Refused::Model);
+            slots.fill(BAKED);
+            let same = baked.into_iter().all(|surface| match baked_record(instance, records, record_count, self.surfaces.get()[surface as usize]) {
+                Some(at) => {
+                    // A record two levels share keeps the first level's window: the same mesh, the same texels.
+                    if slots[at] == BAKED {
+                        slots[at] = surface + 1;
+                    }
+                    true
                 }
-                let at = u32::from(read(list.add(usize::from(baked.place))));
-                if at >= record_count {
-                    return Err(Refused::Model);
-                }
-                let mesh = records.at(at as usize).surface().ok_or(Refused::Model)?;
-                if mesh.triangles().read() != baked.triangles {
-                    return Err(Refused::Model);
-                }
-                // A record two levels share keeps the first level's window: the same mesh, the same texels.
-                let slot = &mut self.by_record.get_mut()[(first + at) as usize];
-                if *slot == BAKED {
-                    *slot = surface + 1;
-                }
+                None => false,
+            });
+            if !same {
+                slots.fill(ABSENT);
             }
             self.by_record_used = first + record_count;
             let found = Model { instance: model.address(), records: records.address(), first, count: record_count };
@@ -948,7 +934,7 @@ impl Surface {
                 at = (at + 1) & mask;
             }
             models[at] = found;
-            Ok(Some(found))
+            Ok(Some((found, if same { Drawn::Entered } else { Drawn::OtherModel(visual) })))
         }
     }
 
@@ -967,13 +953,36 @@ impl Surface {
     }
 }
 
+/// The place among a model's `count` records of the one the bake's surface `baked` is of: the level's list has the
+/// surface's place, and the record there is a mesh of as many triangles. None when the model is another.
+///
+/// # Safety
+/// `instance` is a static instance being drawn, `records` its records.
+unsafe fn baked_record(instance: raw::StaticRenderModelInstance, records: raw::RenderSurfaceInstance, count: u32, baked: SurfaceInfo) -> Option<usize> {
+    // SAFETY: the caller's: its original and its levels' lists live as long as it.
+    unsafe {
+        let lods = instance.original()?.lods()?;
+        let list = match baked.lod {
+            0 => lods.list0(),
+            1 => lods.list1(),
+            2 => lods.list2(),
+            _ => return None,
+        };
+        if list.is_null() || u16::from(read(lods.counts().add(usize::from(baked.lod)))) <= baked.place {
+            return None;
+        }
+        let at = u32::from(read(list.add(usize::from(baked.place))));
+        (at < count && mesh_triangles(records.at(at as usize)) == baked.triangles).then_some(at as usize)
+    }
+}
+
 /// How many triangles a drawn surface record's mesh has.
 ///
 /// # Safety
-/// `record` is a surface record being drawn.
-pub(super) unsafe fn mesh_triangles(record: raw::RenderSurfaceInstance) -> Result<u32, Refused> {
+/// `record` is a surface record of a live model.
+pub(super) unsafe fn mesh_triangles(record: raw::RenderSurfaceInstance) -> u32 {
     // SAFETY: the caller's: its mesh is alive.
-    unsafe { Ok(record.surface().ok_or(Refused::Model)?.triangles().read()) }
+    unsafe { record.surface().map_or(0, |mesh| mesh.triangles().read()) }
 }
 
 /// Writes a constant where the bound program has it: after a technique's apply, on the render thread.
@@ -1033,7 +1042,7 @@ pub fn not_drawing(ctx: &Context<'_>) {
 }
 
 /// Views the draws' table holds are to be another's, or gone: it forgets every instance, and none is bound.
-pub(super) fn views_changed(ctx: &Context<'_>) {
+pub fn views_changed(ctx: &Context<'_>) {
     SRP_BAKED_DRAW.draws.with(ctx.thread(), |slot| {
         if let Some(draws) = slot.as_mut() {
             draws.bind(null_mut());
@@ -1042,14 +1051,11 @@ pub(super) fn views_changed(ctx: &Context<'_>) {
     });
 }
 
-/// The surface records of a model that enters a scene may be where those of one that left were: what the draws' table
-/// has of them is forgotten.
-///
-/// # Safety
-/// `model` is a live model instance, on the render thread.
-pub(super) unsafe fn entered(ctx: &Context<'_>, model: raw::ModelInstance) {
-    // SAFETY: the caller's.
-    let Some((records, count)) = (unsafe { super::movers::records(model) }) else { return };
+/// `model.added`: the surface records of a model that enters a scene may be where those of one that left were: what the
+/// draws' table has of them is forgotten.
+pub fn model_added(ctx: &Context<'_>) {
+    // SAFETY: the site's ESI is add_model's model, which it holds a reference of, on the render thread.
+    let Some((records, count)) = (unsafe { raw::site::model_added::model(ctx).and_then(|model| super::movers::records(model)) }) else { return };
     SRP_BAKED_DRAW.draws.with(ctx.thread(), |slot| {
         if let Some(draws) = slot.as_mut() {
             for at in 0..count {
