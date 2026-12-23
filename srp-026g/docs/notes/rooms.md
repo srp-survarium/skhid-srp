@@ -432,16 +432,16 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       "BOT * PIN or just BOT"), where a PIN room's says "PIN". The list has them in parts
       ("The list's table", below).
     - **The list's order** (the owner's of 2026-12-06 and 2026-12-07: "properly sorted BOT comes
-      first, so others could join in when there is free space"): open level-15 rooms, open
-      level-10 rooms, level-5 rooms, FFA-only, other open rooms, BOT, BOT · PIN, PIN, each by key
+      first, so others could join in when there is free space"): open rooms of Level 3, of
+      Level 2, of Level 1, FFA-only, other open rooms, BOT, BOT · PIN, PIN, each by key
       (`ListGroup`).
     - Its team size is its maker's (since 2026-11-29; 8 v 8 for all of them from 2026-11-05):
-      turned on, "With bots" shows a box a size under it, the sizes Play vs Bots offers
-      (`pvb/sizes`: 6 v 6 and 8 v 8; 10 v 10 too until 2026-12-23: its match gives all its 20
-      places at the start and takes no newcomer), its
-      first (`pvb/default_size`, 8) checked; the pool's header tells them
-      (`S1;M;<total>;<page>;<sizes>;<first>`) and the create carries the one chosen
-      (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
+      the window's first row has the sizes Play vs Bots offers (`pvb/sizes`: 6 v 6 and 8 v 8;
+      10 v 10 too until 2026-12-23: its match gives all its 20 places at the start and takes
+      no newcomer), at first `pvb/default_size` (8) or that of the maker's last room; the
+      pool's header tells them (`S1;M;<total>;<page>;<sizes>;<first>;<taking newcomers>;<free
+      for all>`) and the create carries the one chosen
+      (`S1C;B<PIN>;<pool>;<size>[;<version>]`); any other is refused (code 8). A team takes that many
       members at most (the room's size: 8 v 8 is 16 members, "TEAM 1 k / 8"), and Start
       fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
       split 3 v 2: 5 and 6 bots).
@@ -477,7 +477,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       The match server's stall rule of Play
       vs Bots (its one player uploads no world) does not apply to it then either: the others
       upload.
-    - Its settings are not kept for the next create window (its pool is the bots' maps only).
+    - **Its free-for-all's version** may be chosen (since 2026-12-23; the create's last field):
+      every free-for-all card of the room plays it then, on the maps that have it, ballot after
+      ballot (`rooms::Versions::Chosen`). With none chosen each card is dealt one, no two alike.
+    - **It is its maker's next create window** like a room without bots (since 2026-12-23; until
+      then it kept nothing): one room is kept, the last made by hand, with its size and version
+      if it had bots (`room_settings.rs`). A map or mode the bots do not play counts as left out
+      by nobody.
   - Open rooms and Play keep their size, players to start, max level and countdown.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):
   one layout through the vote. Before the vote, and while no card leads alone (the server then

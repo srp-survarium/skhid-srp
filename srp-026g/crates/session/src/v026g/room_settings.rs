@@ -3,8 +3,10 @@
 //! owner's of 2026-10-20: "when you set up your room with the specific
 //! levels, specific maps and game modes is for it to persist next time").
 //! Its PIN too, typed in the window's field (the owner's of 2026-11-19:
-//! "remember your last pin and have it pretyped"). A room Play made is not
-//! one made by hand: it keeps nothing.
+//! "remember your last pin and have it pretyped"). One room is kept, the
+//! last, with bots or without (with bots since 2026-12-23; until then one
+//! with bots kept nothing): the window opens as that one. A room Play made is
+//! not one made by hand: it keeps nothing.
 //!
 //! The window chooses its pool by tile (a map and a weather, every mode of
 //! it) and by mode; an entry of the pool is in when both are. What is kept
@@ -16,8 +18,11 @@
 //! player's equipment now (never under it), when the window asks
 //! ([`form`]).
 
-use survarium::v026g::lobby::rooms::{PoolEntry, RoomForm, rules};
+use survarium::v026g::lobby::rooms::{Entry, PoolEntry, PrivateKind, RoomForm, RoomSpec, rules};
 use survarium::v026g::maps::MapId;
+
+use super::match_kind::BotsFrom;
+use super::pvb;
 
 /// A map (`maps::MapMode::level`) and a weather: a tile of the window.
 pub type Tile = (u8, u8);
@@ -41,6 +46,10 @@ pub struct RoomSettings {
     pub modes_off: Vec<u8>,
     /// Its PIN, 0 to `PIN_MAX`; none for a room without one.
     pub pin: Option<u16>,
+    /// Who played its matches: with bots, their team size and the
+    /// free-for-all's version chosen. [`Self::size`] is the window's for an
+    /// open room, whoever plays.
+    pub kind: PrivateKind,
 }
 
 fn tile(entry: &PoolEntry) -> Tile {
@@ -59,6 +68,15 @@ fn tiles(entries: &[PoolEntry]) -> Vec<(Tile, bool)> {
     tiles
 }
 
+/// Those of `entries` a room of `kind` may hold: with bots, what they play.
+fn of_kind(kind: PrivateKind, entries: &[PoolEntry]) -> Vec<PoolEntry> {
+    let holds = |entry: &&PoolEntry| match kind {
+        PrivateKind::Players => true,
+        PrivateKind::WithBots { .. } => entry.bots,
+    };
+    entries.iter().filter(holds).copied().collect()
+}
+
 /// The modes of `entries`, each once in the order they come.
 fn modes(entries: &[PoolEntry]) -> Vec<u8> {
     let mut modes: Vec<u8> = Vec::new();
@@ -74,16 +92,10 @@ impl RoomSettings {
     /// What a room made by hand is kept as: its settings, its PIN and its
     /// pool (`maps_dict` ids) as the pool offered now (`entries`) names them.
     /// A tile is in when an entry of it is, a mode when an entry of it is:
-    /// the same tiles and modes give the same pool back.
-    pub fn of_room(
-        size: u8,
-        min_side: u8,
-        max_level: u8,
-        wait: u8,
-        pin: Option<u16>,
-        pool: &[MapId],
-        entries: &[PoolEntry],
-    ) -> Self {
+    /// the same tiles and modes give the same pool back. A tile or a mode a
+    /// room of its kind cannot hold was not left out by its maker.
+    pub fn of_room(spec: RoomSpec, kind: PrivateKind, pin: Option<u16>, pool: &[MapId], entries: &[PoolEntry]) -> Self {
+        let entries = &of_kind(kind, entries)[..];
         let chosen: Vec<&PoolEntry> = entries
             .iter()
             .filter(|entry| pool.contains(&entry.map_id))
@@ -103,14 +115,15 @@ impl RoomSettings {
             .filter(|&mode| !chosen.iter().any(|entry| entry.mode == mode))
             .collect();
         Self {
-            size,
-            min_side,
-            max_level,
-            wait,
+            size: spec.size,
+            min_side: spec.min_side,
+            max_level: spec.max_level,
+            wait: spec.wait,
             tiles_off,
             tiles_on,
             modes_off,
             pin,
+            kind,
         }
     }
 }
@@ -136,20 +149,24 @@ pub fn defaults(entries: &[PoolEntry]) -> RoomForm {
             .collect(),
         modes_off: Vec::new(),
         pin: None,
+        kind: PrivateKind::Players,
     }
 }
 
 /// What the create window starts with, for an account that kept `saved`
 /// (none: the defaults), whose equipment level is `gear` now, the pool
-/// offered being `entries`. Its values are within today's ranges (the
-/// nearest wait; a max level under `gear` raised to it). A choice that
-/// leaves no entry in (what it had is no longer offered) gives the
-/// default pool, its settings kept.
-pub fn form(saved: Option<&RoomSettings>, entries: &[PoolEntry], gear: u8) -> RoomForm {
+/// offered being `entries` and the team sizes with bots `bot_sizes`. Its
+/// values are within today's ranges (the
+/// nearest wait and team size with bots; a max level under `gear` raised to
+/// it). A choice that leaves no entry in (what it had is no longer offered)
+/// gives the default pool, its settings kept. A room with bots while the
+/// server's bots play no map is one of players alone.
+pub fn form(saved: Option<&RoomSettings>, entries: &[PoolEntry], bot_sizes: &[u8], gear: u8) -> RoomForm {
     let defaults = defaults(entries);
     let Some(saved) = saved else {
         return defaults;
     };
+    let kind = kind_now(saved.kind, entries, bot_sizes);
     let tiles = tiles(entries);
     let tile_on = |entry: &PoolEntry| {
         let tile_ = tile(entry);
@@ -165,10 +182,11 @@ pub fn form(saved: Option<&RoomSettings>, entries: &[PoolEntry], gear: u8) -> Ro
         .into_iter()
         .filter(|mode| saved.modes_off.contains(mode))
         .collect();
+    let held = of_kind(kind, entries);
     let any = entries
         .iter()
         .zip(&tiles_on)
-        .any(|(entry, &on)| on && !modes_off.contains(&entry.mode));
+        .any(|(entry, &on)| on && !modes_off.contains(&entry.mode) && held.contains(entry));
     let (tiles_on, modes_off) = if any {
         (tiles_on, modes_off)
     } else {
@@ -183,7 +201,21 @@ pub fn form(saved: Option<&RoomSettings>, entries: &[PoolEntry], gear: u8) -> Ro
         tiles_on,
         modes_off,
         pin: saved.pin,
+        kind,
     }
+}
+
+/// `saved` as a room may be made now: the team size offered nearest its own, its version while the bots play it.
+fn kind_now(saved: PrivateKind, entries: &[PoolEntry], bot_sizes: &[u8]) -> PrivateKind {
+    let PrivateKind::WithBots { size, version } = saved else {
+        return PrivateKind::Players;
+    };
+    let nearest = bot_sizes.iter().copied().min_by_key(|&each| each.abs_diff(size));
+    let Some(size) = nearest.filter(|_| entries.iter().any(|entry| entry.bots)) else {
+        return PrivateKind::Players;
+    };
+    let from = BotsFrom::Room(Entry::Pin);
+    PrivateKind::WithBots { size, version: version.filter(|pick| pvb::offers(pvb::What::Lone(pick.version()), from)) }
 }
 
 /// A max level within the rules: at most `level_most`; one under the
@@ -230,11 +262,15 @@ mod tests {
         ]
     }
 
-    /// The entries a form puts in: tile in, mode not out.
+    fn spec(size: u8, min_side: u8, max_level: u8, wait: u8) -> RoomSpec {
+        RoomSpec { size, max_level, wait, min_side }
+    }
+
     fn ids(ids: &[u16]) -> Vec<MapId> {
         ids.iter().copied().map(MapId::new).collect()
     }
 
+    /// The entries a form puts in: tile in, mode not out.
     fn chosen(form: &RoomForm, entries: &[PoolEntry]) -> Vec<u16> {
         entries
             .iter()
@@ -254,28 +290,28 @@ mod tests {
             survarium::v026g::maps::GameMode::Blackout.lobby_number(),
             false,
         ));
-        let form = form(None, &entries, 4);
+        let form = form(None, &entries, &[], 4);
         assert!(form.modes_off.is_empty());
         assert!(chosen(&form, &entries).contains(&255));
         // Left out once, kept out: a room made without it gives that back.
-        let kept = RoomSettings::of_room(8, 1, 0, 30, None, &ids(&[10, 11, 12, 20, 21]), &entries);
+        let kept = RoomSettings::of_room(spec(8, 1, 0, 30), PrivateKind::Players, None, &ids(&[10, 11, 12, 20, 21]), &entries);
         assert_eq!(
             kept.modes_off,
             vec![survarium::v026g::maps::GameMode::Blackout.lobby_number()]
         );
-        let again = super::form(Some(&kept), &entries, 4);
+        let again = super::form(Some(&kept), &entries, &[], 4);
         assert!(!chosen(&again, &entries).contains(&255));
         // Settings kept before Blackout was offered: it is in, as any mode
         // added later (no schema step needed).
-        let before = RoomSettings::of_room(8, 1, 0, 30, None, &ids(&[10, 11, 12, 20, 21]), &pool());
-        let now = super::form(Some(&before), &entries, 4);
+        let before = RoomSettings::of_room(spec(8, 1, 0, 30), PrivateKind::Players, None, &ids(&[10, 11, 12, 20, 21]), &pool());
+        let now = super::form(Some(&before), &entries, &[], 4);
         assert!(chosen(&now, &entries).contains(&255));
     }
 
     #[test]
     fn nothing_kept_gives_the_defaults() {
         let entries = pool();
-        let form = form(None, &entries, 4);
+        let form = form(None, &entries, &[], 4);
         assert_eq!(
             form,
             RoomForm {
@@ -287,6 +323,7 @@ mod tests {
                 tiles_on: vec![true, true, true, true, true, false],
                 modes_off: Vec::new(),
                 pin: None,
+                kind: PrivateKind::Players,
             }
         );
     }
@@ -297,11 +334,11 @@ mod tests {
         // School (2) left out, the experimental map put in, deathmatch (4)
         // out: Rudnya by day and evening, the experimental map, in mode 2;
         // its PIN 0042.
-        let kept = RoomSettings::of_room(9, 2, 6, 45, Some(42), &ids(&[10, 12, 30]), &entries);
+        let kept = RoomSettings::of_room(spec(9, 2, 6, 45), PrivateKind::Players, Some(42), &ids(&[10, 12, 30]), &entries);
         assert_eq!(kept.tiles_off, [(2, 1)]);
         assert_eq!(kept.tiles_on, [(9, 1)]);
         assert_eq!(kept.modes_off, [4]);
-        let form = form(Some(&kept), &entries, 3);
+        let form = form(Some(&kept), &entries, &[], 3);
         assert_eq!(
             (
                 form.saved,
@@ -317,7 +354,7 @@ mod tests {
         assert_eq!(chosen(&form, &entries), [10, 12, 30]);
         // Every mode and the whole pool: nothing differs from the defaults.
         let all =
-            RoomSettings::of_room(8, 1, 0, 30, None, &ids(&[10, 11, 12, 20, 21, 30]), &entries);
+            RoomSettings::of_room(spec(8, 1, 0, 30), PrivateKind::Players, None, &ids(&[10, 11, 12, 20, 21, 30]), &entries);
         assert_eq!(
             (all.tiles_off.len(), all.tiles_on.len(), all.modes_off.len()),
             (0, 1, 0)
@@ -331,14 +368,14 @@ mod tests {
     }
 
     fn form_of(kept: &RoomSettings, entries: &[PoolEntry]) -> RoomForm {
-        form(Some(kept), entries, 0)
+        form(Some(kept), entries, &[], 0)
     }
 
     #[test]
     fn a_map_no_longer_offered_is_dropped_and_a_new_one_starts_as_the_defaults() {
         let entries = pool();
         // School left out, the experimental map in.
-        let kept = RoomSettings::of_room(8, 1, 0, 30, None, &ids(&[10, 11, 12, 30]), &entries);
+        let kept = RoomSettings::of_room(spec(8, 1, 0, 30), PrivateKind::Players, None, &ids(&[10, 11, 12, 30]), &entries);
         // Later: the experimental map gone, Rudnya's evening gone; a new map
         // (3) and a new experimental one (10) offered.
         let later = vec![
@@ -354,7 +391,7 @@ mod tests {
         assert_eq!(chosen(&form, &later), [10, 11, 40]);
         // A mode no longer offered is dropped too.
         let only_deathmatch = vec![entry(11, 1, 1, 4, false), entry(21, 2, 1, 4, false)];
-        let no_tdm = RoomSettings::of_room(8, 1, 0, 30, None, &ids(&[10, 12, 20]), &entries);
+        let no_tdm = RoomSettings::of_room(spec(8, 1, 0, 30), PrivateKind::Players, None, &ids(&[10, 12, 20]), &entries);
         assert_eq!(no_tdm.modes_off, [4]);
         let left = vec![entry(10, 1, 1, 2, false), entry(20, 2, 1, 2, false)];
         assert_eq!(form_of(&no_tdm, &left).modes_off, Vec::<u8>::new());
@@ -363,6 +400,38 @@ mod tests {
         assert_eq!(chosen(&form, &only_deathmatch), [11, 21]);
         assert_eq!(form.modes_off, Vec::<u8>::new());
         assert!(form.saved);
+    }
+
+    /// The last room was one with bots: the window opens as it, its size and its version with it. The maps and modes its
+    /// bots do not play are not left out by its maker: a room of players alone from there has them.
+    #[test]
+    fn a_room_with_bots_comes_back_as_it_was_made() {
+        use survarium::v026g::twist::Pick;
+        let mut entries = pool();
+        // They play mode 2 everywhere but on the experimental map, and no deathmatch (4).
+        for entry in &mut entries {
+            entry.bots = entry.mode == 2 && !entry.extra;
+        }
+        let kind = PrivateKind::WithBots { size: 10, version: Some(Pick::Racket) };
+        let kept = RoomSettings::of_room(spec(8, 1, 0, 30), kind, None, &ids(&[10, 12]), &entries);
+        assert_eq!((&kept.tiles_off[..], &kept.modes_off[..]), (&[(2, 1)][..], &[][..]));
+        let form = super::form(Some(&kept), &entries, &[6, 8, 10], 0);
+        assert_eq!((form.saved, form.size, form.kind), (true, 8, kind));
+        assert_eq!(chosen(&form, &entries), [10, 11, 12]);
+        // 10 a side no longer offered: the nearest.
+        let form = super::form(Some(&kept), &entries, &[6, 8], 0);
+        assert_eq!(form.kind, PrivateKind::WithBots { size: 8, version: Some(Pick::Racket) });
+        // Its bots play none of what it had: every map again.
+        for entry in &mut entries {
+            entry.bots &= entry.level == 2;
+        }
+        let form = super::form(Some(&kept), &entries, &[6, 8, 10], 0);
+        assert_eq!((form.kind, chosen(&form, &entries)), (kind, vec![10, 11, 12, 20, 21]));
+        // No bots now.
+        for entry in &mut entries {
+            entry.bots = false;
+        }
+        assert_eq!(super::form(Some(&kept), &entries, &[6, 8, 10], 0).kind, PrivateKind::Players);
     }
 
     /// The lobby movie's create window opens with every mode and the pool

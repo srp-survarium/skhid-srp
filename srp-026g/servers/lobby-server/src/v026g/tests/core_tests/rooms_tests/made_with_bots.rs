@@ -28,7 +28,7 @@ impl Made {
         let mut world = with_maps();
         let owner = world.connect("Alice");
         let pool = (0..world.core.room_entries().len()).fold(PoolPick::default(), PoolPick::with);
-        let create = RoomCreate { pin: Some(PIN), kind: PrivateKind::WithBots { size }, pool };
+        let create = RoomCreate { pin: Some(PIN), kind: PrivateKind::WithBots { size, version: None }, pool };
         let answers = create_in_one(&mut world, owner, &create.text());
         let key = header(&answers[0])[KEY].parse().unwrap();
         Self { world, key, size: usize::from(size), owner, playing: None, present: 0 }
@@ -218,4 +218,34 @@ fn a_squad_takes_bots_places_on_one_team() {
     let seats = &room.running().seats;
     let teams = [dave, erin].map(|member| seats.iter().find(|seat| seat.0 == room.world.ids[member].1).unwrap().1);
     assert_eq!(teams, [1, 1]);
+}
+
+/// Offline (`Profile::Offline`, `srp_offline`), where no public room is there, a player's own room with bots plays its match
+/// as online: made alone and started at once, it needs no other way to a match against bots.
+#[test]
+fn offline_a_room_with_bots_starts_its_match() {
+    let mut room = Made::new(6);
+    room.world.core.settings.profile = crate::v026g::Profile::Offline;
+    room.world.advance(Duration::from_secs(1));
+    room.starts();
+    assert_eq!(room.humans(), [1, 0]);
+}
+
+/// The list counts the bots of a player's own room while its match is played, beside its people: a newcomer's place comes
+/// out of theirs. Before the match it says none.
+#[test]
+fn the_list_counts_the_bots_in_the_match_of_a_players_own_room() {
+    const BOTS: usize = 10;
+    let bots = |room: &mut Made| {
+        let list = rows(&mut room.world, room.owner, ROOMS_LIST, 32);
+        let row = list.iter().find(|row| row.starts_with(&format!("{};", room.key))).expect("its row");
+        row.split(';').nth(BOTS).unwrap().parse::<usize>().unwrap()
+    };
+    let mut room = Made::new(8);
+    assert_eq!(bots(&mut room), 0);
+    room.starts();
+    assert_eq!(bots(&mut room), 15);
+    let bob = room.comes("Bob");
+    assert!(room.goes_in(bob).is_some());
+    assert_eq!(bots(&mut room), 14);
 }

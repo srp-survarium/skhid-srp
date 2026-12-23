@@ -93,7 +93,7 @@ use session::v026g::match_kind::BotsFrom;
 use session::v026g::presets::{self, Offer};
 use session::v026g::room_settings::{self, RoomSettings};
 use session::v026g::rooms::{
-    self as model, Door, Due, Host, QueueChoice, Refused, Row, Spec, Stage, Waiting,
+    self as model, Door, Due, Host, PrivatePlayers, QueueChoice, Refused, Row, Spec, Stage, Waiting,
 };
 use session::v026g::{matchmaking, quests, rules};
 use session::{LockExt, QueuePool, Strength};
@@ -202,15 +202,15 @@ impl ListGroup {
         };
         match room.spec.door {
             Door::Private {
-                players: Players::WithBots,
+                players: PrivatePlayers::WithBots { .. },
                 pin: None,
             } => Self::WithBots,
             Door::Private {
-                players: Players::WithBots,
+                players: PrivatePlayers::WithBots { .. },
                 pin: Some(_),
             } => Self::WithBotsPin,
             Door::Private {
-                players: Players::Humans,
+                players: PrivatePlayers::Humans,
                 ..
             } => Self::Pin,
             Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
@@ -719,7 +719,7 @@ impl Core<'_> {
                 let form = {
                     let account = who.account.locked();
                     let gear = matchmaking::gear_level(&account, quests::now());
-                    room_settings::form(account.room_settings.as_ref(), &entries, gear)
+                    room_settings::form(account.room_settings.as_ref(), &entries, &self.settings.pvb.sizes(), gear)
                 };
                 self.send_made(who.addr, wire::room_form(&form));
             }
@@ -1161,8 +1161,8 @@ impl Core<'_> {
                             );
                             return;
                         }
-                        wire::PrivateKind::Players => (Players::Humans, default.size),
-                        wire::PrivateKind::WithBots { size } => {
+                        wire::PrivateKind::Players => (PrivatePlayers::Humans, default.size),
+                        wire::PrivateKind::WithBots { size, version } => {
                             if !self.settings.pvb.sizes().contains(&size) {
                                 log::info!(
                                     "{}: create a room with bots in one request: refused (size {size} not offered; allowed {:?})",
@@ -1182,7 +1182,7 @@ impl Core<'_> {
                                 self.send_room_state(who, RoomCode::Bad, now);
                                 return;
                             }
-                            (Players::WithBots, size)
+                            (PrivatePlayers::WithBots { version }, size)
                         }
                     };
                     let door = Door::Private {
@@ -1200,12 +1200,10 @@ impl Core<'_> {
                         pool: create.pool.of(&self.room_map_ids()),
                     };
                     match self.room_create(who, spec, made, now) {
-                        // A room with bots keeps nothing: its pool is the bots' maps only.
-                        Ok(key) if players == Players::Humans => {
+                        Ok(key) => {
                             self.room_remember(who, key, spec);
                             RoomCode::None
                         }
-                        Ok(_) => RoomCode::None,
                         Err(refused) => code_of(refused),
                     }
                 }
@@ -1248,7 +1246,10 @@ impl Core<'_> {
                             wire::Entry::Open => None,
                             wire::Entry::Pin => Some(taken_pin()?),
                         },
-                        players,
+                        players: match players {
+                            Players::Humans => PrivatePlayers::Humans,
+                            Players::WithBots => PrivatePlayers::WithBots { version: None },
+                        },
                     },
                 };
                 let bot_maps = self.bot_maps_behind(door);
@@ -1299,8 +1300,9 @@ impl Core<'_> {
                 "{}{}",
                 pin.map_or("no PIN", |_| "PIN"),
                 match players {
-                    Players::Humans => "",
-                    Players::WithBots => ", with bots",
+                    PrivatePlayers::Humans => String::new(),
+                    PrivatePlayers::WithBots { version: None } => ", with bots".to_owned(),
+                    PrivatePlayers::WithBots { version: Some(version) } => format!(", with bots, free for all {version:?}"),
                 }
             )),
         };
@@ -1343,21 +1345,20 @@ impl Core<'_> {
     /// 2026-10-20), its PIN too (2026-11-19: pretyped). A room Play makes
     /// keeps nothing. The settings as the window sent them (`spec`): a
     /// private room's size and players to start are not its own (it has
-    /// none), but the window's, kept for its next open room.
+    /// none), but the window's, kept for its next open room; one with bots
+    /// has its size, kept beside them (since 2026-12-23).
     fn room_remember(&self, who: &Who, key: u32, spec: RoomSpec) {
         let Some(room) = self.rooms.get(key) else {
             return;
         };
-        let pin = room.spec.door.pin();
-        let settings = RoomSettings::of_room(
-            spec.size,
-            spec.min_side,
-            spec.max_level,
-            spec.wait,
-            pin,
-            &room.pool,
-            &self.room_entries(),
-        );
+        let (kind, spec) = match room.spec.door {
+            Door::Private { players: PrivatePlayers::WithBots { version }, .. } => (
+                wire::PrivateKind::WithBots { size: room.spec.size, version },
+                RoomSpec { size: wire::rules().default.size, ..spec },
+            ),
+            Door::Private { players: PrivatePlayers::Humans, .. } | Door::Open { .. } => (wire::PrivateKind::Players, spec),
+        };
+        let settings = RoomSettings::of_room(spec, kind, room.spec.door.pin(), &room.pool, &self.room_entries());
         let mut account = who.account.locked();
         if account.room_settings.as_ref() != Some(&settings) {
             account.room_settings = Some(settings);
@@ -2010,7 +2011,7 @@ impl Core<'_> {
             .collect()
     }
 
-    /// A mixed room's bots: before the vote ends those its match would start
+    /// A room's bots. A mixed room's before the vote ends: those its match would start
     /// with ([`model::Room::bots_to_start`], the places they hold in its match's
     /// list). Once the match starts only bots still present, leaving the
     /// room's member list human.
@@ -2066,7 +2067,7 @@ impl Core<'_> {
                     map_id,
                     kind: room.spec.door.kind(),
                     name: self.room_name(room),
-                    bots: if room.host.mixed() { self.standing_bots(room, now) } else { 0 },
+                    bots: self.standing_bots(room, now),
                     free: room.free_places() as u8,
                     own_players: self.own_players(room, now),
                     to_play: room.places_to_play() as u8,

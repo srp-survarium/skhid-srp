@@ -173,7 +173,28 @@ pub enum Door {
     /// or not ([`Room::bot_fill`]). Two facts apart (the owner's of
     /// 2026-12-07: "allow with bots rooms without pins"); a room of players
     /// alone has a PIN (none is refused at its create, as a public one).
-    Private { pin: Option<u16>, players: Players },
+    Private { pin: Option<u16>, players: PrivatePlayers },
+}
+
+/// Who plays a private room's matches, as its maker chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrivatePlayers {
+    /// Its members alone. Its free-for-all is played plain.
+    Humans,
+    /// Its members and the server's bots. Every free-for-all of it is played in `version`; `None`: each card in one
+    /// dealt to it.
+    WithBots { version: Option<twist::Pick> },
+}
+
+/// What the free-for-all cards of a room play: the one rule of which rooms deal their versions (decided 2026-12-21).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Versions {
+    /// The plain free-for-all: a private room of players alone.
+    Plain,
+    /// A version each, dealt ([`twist::deal`]): an open room, and a private one with bots.
+    Dealt,
+    /// This one all of them: a private room with bots whose maker chose it (since 2026-12-23).
+    Chosen(twist::Pick),
 }
 
 impl Door {
@@ -204,9 +225,9 @@ impl Door {
     pub fn kind(self) -> RoomKind {
         match self {
             Door::Open { .. } => RoomKind::OPEN,
-            Door::Private { pin, players } => RoomKind {
+            Door::Private { pin, .. } => RoomKind {
                 entry: pin.map_or(Entry::Open, |_| Entry::Pin),
-                players,
+                players: self.players(),
             },
         }
     }
@@ -222,8 +243,8 @@ impl Door {
     /// Who plays its matches.
     pub fn players(self) -> Players {
         match self {
-            Door::Open { .. } => Players::Humans,
-            Door::Private { players, .. } => players,
+            Door::Open { .. } | Door::Private { players: PrivatePlayers::Humans, .. } => Players::Humans,
+            Door::Private { players: PrivatePlayers::WithBots { .. }, .. } => Players::WithBots,
         }
     }
 
@@ -236,14 +257,12 @@ impl Door {
         }
     }
 
-    /// Whether its free-for-all cards are dealt versions ([`twist::deal`]) or are all plain: the one rule of which
-    /// rooms deal them (decided 2026-12-21). An open room does, and a private one with bots. A private room of
-    /// players alone does not.
-    pub fn deals_versions(self) -> bool {
+    /// What its free-for-all cards play.
+    pub fn versions(self) -> Versions {
         match self {
-            Door::Open { .. } => true,
-            Door::Private { players: Players::WithBots, .. } => true,
-            Door::Private { players: Players::Humans, .. } => false,
+            Door::Open { .. } | Door::Private { players: PrivatePlayers::WithBots { version: None }, .. } => Versions::Dealt,
+            Door::Private { players: PrivatePlayers::WithBots { version: Some(version) }, .. } => Versions::Chosen(version),
+            Door::Private { players: PrivatePlayers::Humans, .. } => Versions::Plain,
         }
     }
 }
@@ -391,7 +410,7 @@ pub struct Room {
     pub stage: Stage,
     /// The cards of the vote now; empty while it waits. A free-for-all
     /// card plays its twist or none, drawn with the card ([`Rooms::deal`]),
-    /// where the room's cards are dealt any ([`Door::deals_versions`]).
+    /// where the room's cards are dealt any ([`Door::versions`]).
     pub cards: Vec<Card>,
     /// Each voter's card.
     pub votes: HashMap<u32, u8>,
@@ -1003,7 +1022,8 @@ impl Rooms {
     /// plain there: [`Self::deal`]); one with bots its `spec`'s size, one of `pvb/sizes` (refused
     /// otherwise), and it keeps
     /// only the maps of its pool in `bot_maps`: those its bots play ([`pvb::maps`] of its
-    /// [`Door::bots_from`]; an open room's, those of its BOTS row should it have one).
+    /// [`Door::bots_from`]; an open room's, those of its BOTS row should it have one), of the
+    /// free-for-all's those with the version its maker chose.
     #[allow(clippy::too_many_arguments)]
     pub fn create(
         &mut self,
@@ -1038,7 +1058,7 @@ impl Rooms {
     ) -> Result<u32, Refused> {
         match spec.door {
             Door::Private {
-                players: Players::WithBots,
+                players: PrivatePlayers::WithBots { version },
                 ..
             } => {
                 // Its maker's size, one Play vs Bots offers: bots fill each
@@ -1046,10 +1066,18 @@ impl Rooms {
                 if !rules().pvb.sizes.contains(&spec.size) {
                     return Err(Refused::Bad);
                 }
-                pool.retain(|id| bot_maps.contains(id));
+                let from = spec.door.bots_from();
+                let has_version = |id: MapId| {
+                    let (Some(version), Some(from), Some(map)) = (version, from, maps::MatchMap::of(id)) else {
+                        return true;
+                    };
+                    map.mode() != maps::GameMode::FreeForAll
+                        || pvb::versions(map, spec.door.max_level(), from).any(|each| each == version)
+                };
+                pool.retain(|&id| bot_maps.contains(&id) && has_version(id));
             }
             Door::Private {
-                players: Players::Humans,
+                players: PrivatePlayers::Humans,
                 ..
             } => spec.size = PRIVATE_SIZE,
             Door::Open { .. } => {}
@@ -1752,7 +1780,7 @@ impl Rooms {
     /// The vote's cards from the pool ([`Self::draw`]), each a map a match
     /// can be played on, and then, in a room behind `door`, each
     /// free-for-all's twist or none, where its cards are dealt any
-    /// ([`Door::deals_versions`]): drawn by
+    /// ([`Door::versions`]): drawn by
     /// its share after its map, armed for the room ([`twist::deal`]; the
     /// owner, 2026-11-15: "let's make saloon 20%"; a map played with a twist
     /// only draws a twist; no two free-for-all cards of a vote the same, the
@@ -1823,10 +1851,19 @@ impl Rooms {
             .into_iter()
             .filter_map(|(row, id)| Some((row, maps::MatchMap::of(id)?)))
             .unzip();
-        let played: Vec<Option<Played>> = if door.deals_versions() {
-            twist::deal(&maps, max_level, &|at, version| allows(rows[at], maps[at], version), below)
-        } else {
-            maps.into_iter().map(Played::plain).map(Some).collect()
+        let played: Vec<Option<Played>> = match door.versions() {
+            Versions::Dealt => {
+                twist::deal(&maps, max_level, &|at, version| allows(rows[at], maps[at], version), below)
+            }
+            Versions::Plain => maps.into_iter().map(Played::plain).map(Some).collect(),
+            // The room's pool holds only maps that have it (`create_with_pool`).
+            Versions::Chosen(version) => maps
+                .into_iter()
+                .map(|map| match map.mode() {
+                    maps::GameMode::FreeForAll => twist::play(map, max_level, version, below),
+                    _ => Some(Played::plain(map)),
+                })
+                .collect(),
         };
         // Deal maps and twists as before, then fix their positions before anyone votes.
         // Both the wire's card indices and the winning vote refer to this same order.
@@ -2421,7 +2458,7 @@ mod tests {
             wait: 30,
             door: pin.map_or(Door::Open { max_level: 0 }, |pin| Door::Private {
                 pin: Some(pin),
-                players: Players::Humans,
+                players: PrivatePlayers::Humans,
             }),
             min_players: 2,
         }
@@ -3294,8 +3331,8 @@ mod tests {
                 assert!(cards.iter().filter(|card| mode_of(card.played.map().id) == Some(mode)).count() <= 1);
             }
         }
-        let private = Door::Private { pin: Some(42), players: Players::Humans };
-        let bots = Door::Private { pin: None, players: Players::WithBots };
+        let private = Door::Private { pin: Some(42), players: PrivatePlayers::Humans };
+        let bots = Door::Private { pin: None, players: BOTS };
         for door in [private, bots] {
             assert_eq!(Rooms::deal(host, &pool, &[], door, &mut first).len(), 4);
         }
@@ -3360,7 +3397,7 @@ mod tests {
                 }
             }
         }
-        for players in [Players::Humans, Players::WithBots] {
+        for players in [PrivatePlayers::Humans, BOTS] {
             let door = Door::Private { pin: None, players };
             let cards = Rooms::deal(Host::Level, &pool, &[], door, &mut below);
             assert!(cards.iter().map(|c| c.played.mode()).eq(order));
@@ -3368,22 +3405,26 @@ mod tests {
         }
     }
 
-    const PIN_BOTS: Door = Door::Private { pin: Some(42), players: Players::WithBots };
-    const OPEN_BOTS: Door = Door::Private { pin: None, players: Players::WithBots };
-    const PIN_PLAYERS: Door = Door::Private { pin: Some(42), players: Players::Humans };
+    /// A private room with bots whose maker chose no version.
+    const BOTS: PrivatePlayers = PrivatePlayers::WithBots { version: None };
+    const PIN_BOTS: Door = Door::Private { pin: Some(42), players: BOTS };
+    const OPEN_BOTS: Door = Door::Private { pin: None, players: BOTS };
+    const PIN_PLAYERS: Door = Door::Private { pin: Some(42), players: PrivatePlayers::Humans };
 
     /// Whose bots a card's match has by its row and the room's door, and which rooms deal a free-for-all's versions:
     /// every open room, and a private one with bots.
     #[test]
     fn a_door_says_whose_bots_play_and_whether_versions_are_dealt() {
         let open = Door::Open { max_level: 15 };
+        let racket = Door::Private { pin: None, players: PrivatePlayers::WithBots { version: Some(twist::Pick::Racket) } };
         for (door, own, versions) in [
-            (open, None, true),
-            (PIN_BOTS, Some(BotsFrom::Room(Entry::Pin)), true),
-            (OPEN_BOTS, Some(BotsFrom::Room(Entry::Open)), true),
-            (PIN_PLAYERS, None, false),
+            (open, None, Versions::Dealt),
+            (PIN_BOTS, Some(BotsFrom::Room(Entry::Pin)), Versions::Dealt),
+            (OPEN_BOTS, Some(BotsFrom::Room(Entry::Open)), Versions::Dealt),
+            (racket, Some(BotsFrom::Room(Entry::Open)), Versions::Chosen(twist::Pick::Racket)),
+            (PIN_PLAYERS, None, Versions::Plain),
         ] {
-            assert_eq!((door.bots_from(), door.deals_versions()), (own, versions), "{door:?}");
+            assert_eq!((door.bots_from(), door.versions()), (own, versions), "{door:?}");
             assert_eq!(Row::Room.bots_from(door), own, "{door:?}");
         }
         assert_eq!(Row::Bots.bots_from(open), Some(BotsFrom::Standing));
@@ -3426,11 +3467,53 @@ mod tests {
                 let versions = match door {
                     // The plain one and the four twists: the test data has no map of the other two.
                     Door::Open { .. } => 5,
-                    Door::Private { players: Players::Humans, .. } => 1,
-                    Door::Private { players: Players::WithBots, .. } => 0,
+                    Door::Private { players: PrivatePlayers::Humans, .. } => 1,
+                    Door::Private { players: PrivatePlayers::WithBots { .. }, .. } => 0,
                 };
                 assert_eq!(played.len(), versions, "{door:?}: {played:?}");
                 assert_eq!(played.contains_key(&Some(Version::Plain)), versions > 0, "{door:?}: {played:?}");
+            }
+        }
+    }
+
+    /// A room with bots whose maker chose a version plays every free-for-all of it so, ballot after ballot, and holds of
+    /// the free-for-all's maps those that have it; its other modes are dealt as ever. A version no map chosen has makes no
+    /// room.
+    #[test]
+    fn a_room_with_bots_plays_the_version_its_maker_chose() {
+        let now = Instant::now();
+        let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+        let bots: Vec<MapId> = pvb::maps(BotsFrom::Room(Entry::Open)).to_vec();
+        let mut rng = Rng::new(20_261_223);
+        let mut below = |bound: usize| rng.below(bound as u32) as usize;
+        let mut rooms = Rooms::default();
+        let made = |version| Spec { door: Door::Private { pin: None, players: PrivatePlayers::WithBots { version } }, ..spec(8, None) };
+        let has = |id: MapId, version| {
+            pvb::versions(maps::MatchMap::of(id).unwrap(), 0, BotsFrom::Room(Entry::Open)).any(|each| each == version)
+        };
+        for (owner, version) in (1..).zip(twist::versions_in_order()) {
+            let with_it: Vec<MapId> =
+                bots.iter().copied().filter(|&id| free_for_alls.contains(&id) && has(id, version)).collect();
+            let pool = [&bots[..], &free_for_alls[..]].concat();
+            let key = rooms.create_with_pool(owner, 0, made(Some(version)), pool.clone(), &bots, 50, &mut below).unwrap();
+            let room = rooms.get(key).unwrap();
+            let kept: Vec<MapId> = room.pool.iter().copied().filter(|id| free_for_alls.contains(id)).collect();
+            assert!(kept.iter().all(|id| with_it.contains(id)), "{version:?}");
+            assert!(room.pool.iter().any(|id| !free_for_alls.contains(id)), "{version:?}: the other modes stay");
+            let alone = rooms.create_with_pool(owner, 0, made(Some(version)), with_it.clone(), &bots, 50, &mut below);
+            if with_it.is_empty() {
+                // The test data has no map of it.
+                assert_eq!(alone, Err(Refused::Bad), "{version:?}");
+                continue;
+            }
+            let key = alone.unwrap();
+            for _ in 0..3 {
+                let cards = rooms.get(key).unwrap().cards.clone();
+                assert!(!cards.is_empty());
+                assert!(cards.iter().all(|card| card.played.version() == Some(version.version())), "{version:?}: {cards:?}");
+                let room = rooms.rooms.get_mut(&key).unwrap();
+                room.cards.clear();
+                rooms.tick(now, &mut below, |_| true, no_squads);
             }
         }
     }
@@ -4409,7 +4492,7 @@ mod tests {
         let with_bots = Spec {
             door: Door::Private {
                 pin: Some(42),
-                players: Players::WithBots,
+                players: BOTS,
             },
             ..spec(8, None)
         };
@@ -4469,7 +4552,7 @@ mod tests {
         let mut rooms = Rooms::default();
         let mut keys = vec![(rooms.stand_level(15, POOL.to_vec(), POOL.to_vec(), &mut first).unwrap(), Row::Bots, 16)];
         for (owner, size) in [(1, 6), (2, 8)] {
-            let door = Door::Private { pin: None, players: Players::WithBots };
+            let door = Door::Private { pin: None, players: BOTS };
             let made = Spec { door, ..spec(size, None) };
             let key = rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap();
             keys.push((key, Row::Room, 2 * usize::from(size)));
@@ -4525,9 +4608,9 @@ mod tests {
             let made = Spec { door: door(players), ..spec(size, None) };
             rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap()
         };
-        let six = private(&mut rooms, 1, 6, Players::WithBots);
-        let eight = private(&mut rooms, 2, 8, Players::WithBots);
-        let humans = private(&mut rooms, 3, 8, Players::Humans);
+        let six = private(&mut rooms, 1, 6, BOTS);
+        let eight = private(&mut rooms, 2, 8, BOTS);
+        let humans = private(&mut rooms, 3, 8, PrivatePlayers::Humans);
         let sized = |a_side| Some(TeamFill { a_side });
         for (key, row, teams, bots) in [
             (level, Row::Bots, sized(level_size().into()), true),
@@ -4561,7 +4644,7 @@ mod tests {
         let now = Instant::now();
         let mut rooms = Rooms::default();
         for (owner, size, newcomers) in [(1, 6, 8), (2, 8, 4)] {
-            let door = Door::Private { pin: Some(42), players: Players::WithBots };
+            let door = Door::Private { pin: Some(42), players: BOTS };
             let made = Spec { door, ..spec(size, None) };
             let key = rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap();
             let seats = 2 * usize::from(size) - 1;
