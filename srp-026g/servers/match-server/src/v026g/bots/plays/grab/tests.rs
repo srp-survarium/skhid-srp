@@ -1,5 +1,7 @@
 //! Going for the artefact: whether, from where, and what a press leads to.
 
+use std::sync::Arc;
+
 use super::*;
 use crate::v026g::bots::body::tests::{floor, wall_x};
 use crate::v026g::bots::know::Source;
@@ -8,7 +10,7 @@ use crate::v026g::bots::plays::Go;
 use crate::v026g::bots::plays::collect::UsePresses;
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::tactics::Tactics;
-use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
+use crate::v026g::bots::tactics::tests::{field_with_level, solo_points};
 
 /// Where the artefact lies in these tests: dropped on the floor (`Params::dropped_at`).
 const AT: Vec3 = Vec3::new(30.0, 0.13, 30.0);
@@ -69,15 +71,20 @@ fn a_view_takes_by_the_rule() {
     let rule = LoneShown::rule_for_test();
     let takes = |tactics: &Tactics, eye: Vec3, to: Vec3| {
         let way = to - eye;
-        view_takes(rule, &tactics.world.sight, eye, way * (1.0 / way.length()), AT)
+        view_takes(rule, &tactics.world.grid, eye, way * (1.0 / way.length()), AT)
     };
     let s = catch(ArtefactShown::NotYet, &[]);
     let eye = |away: f32| AT + Vec3::new(-away, 0.5, 0.0);
     assert!(takes(&s.tactics, eye(1.9), AT));
     assert!(!takes(&s.tactics, eye(2.4), AT), "out of the key's reach");
     assert!(!takes(&s.tactics, eye(1.0), AT + Vec3::new(0.0, 0.0, 0.8)), "the view passes it by");
-    let walled = Tactics::new(field_with_solids(&wall_x(29.5, 25.0, 35.0), |_| {}), 1.0);
+    let walled = Tactics::new(field_with_level(&wall_x(29.5, 25.0, 35.0), |_| {}), 1.0);
     assert!(!takes(&walled, eye(1.5), AT), "a wall before it");
+    // The game asks the walkers' level alone: a bush that stops bullets and sight is none of it.
+    let field = Arc::try_unwrap(field_with_level(&[], |_| {})).ok().expect("a new world");
+    let bush = mapdata::RayTree::build(&wall_x(29.5, 25.0, 35.0));
+    let bushy = Tactics::new(mapdata::World::assemble(field.map, field.grid, bush.into()).into(), 1.0);
+    assert!(!bushy.world.sight.visible(eye(1.5), AT) && takes(&bushy, eye(1.5), AT), "a bush before it");
 }
 
 /// With a margin the press waits: not at the reach's edge, nor with the view on the artefact's rim, where a body a little off its
@@ -88,7 +95,7 @@ fn on_the_way_the_press_waits_for_a_margin() {
     let takes = |away: f32, aim_off: f32, margin_m: f32| {
         let eye = AT + Vec3::new(-away, 0.5, 0.0);
         let way = AT + Vec3::new(0.0, 0.0, aim_off) - eye;
-        view_takes_within(rule, &s.tactics.world.sight, eye, way * (1.0 / way.length()), AT, margin_m)
+        view_takes_within(rule, &s.tactics.world.grid, eye, way * (1.0 / way.length()), AT, margin_m)
     };
     let edge = (0..100).map(|k| 1.5 + k as f32 * 0.01).take_while(|&away| takes(away, 0.0, 0.0)).last().expect("within reach");
     assert!(!takes(edge, 0.0, 0.2) && takes(edge - 0.25, 0.0, 0.2), "{edge}");
@@ -110,7 +117,7 @@ fn the_stands_take_it_the_nearest_first() {
     for stand in &all {
         let eye = still_eye(stand.feet, stand.crouch);
         let to = AT - eye;
-        assert!(view_takes(rule, &s.tactics.world.sight, eye, to * (1.0 / to.length()), AT), "{stand:?}");
+        assert!(view_takes(rule, &s.tactics.world.grid, eye, to * (1.0 / to.length()), AT), "{stand:?}");
     }
     assert!(stands(&s.tactics, rule, AT + Vec3::new(0.0, 5.0, 0.0)).is_empty());
 }
@@ -134,7 +141,7 @@ fn on_a_crate_it_is_taken_from_beside() {
     let (top, mut s) = (2.2, catch(ArtefactShown::NotYet, &[]));
     let on_top = Vec3::new(30.0, top + 0.13, 30.0);
     let solids = crate_of(Vec3::new(29.75, 0.0, 29.75), Vec3::new(30.25, top, 30.25));
-    s.play_on(field_with_solids(&solids, solo_points));
+    s.play_on(field_with_level(&solids, solo_points));
     s.view.standing = Standing::Lone(LoneShown::catch_for_test(lies(on_top, 360_000), &[]));
     let rule = LoneShown::rule_for_test();
     let beside = stands_to_try(&s.cx(0), rule, on_top);
