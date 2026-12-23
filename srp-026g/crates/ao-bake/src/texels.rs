@@ -876,7 +876,13 @@ fn signed(part: f32) -> u8 {
 pub fn key(lattice: &Lattice, settings: &Settings, surfaces: &[(&Placed, Mesh<'_>)]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
-    for value in [lattice.spacing, lattice.step, settings.full, settings.reach] {
+    for value in [
+        lattice.spacing,
+        lattice.step,
+        settings.full,
+        settings.reach,
+        settings.sky_reach,
+    ] {
         hasher.update(value.to_le_bytes());
     }
     for corner in [lattice.near.min, lattice.near.max] {
@@ -884,7 +890,9 @@ pub fn key(lattice: &Lattice, settings: &Settings, surfaces: &[(&Placed, Mesh<'_
             hasher.update(value.to_le_bytes());
         }
     }
-    hasher.update((settings.rays as u64).to_le_bytes());
+    for value in [settings.rays, settings.every] {
+        hasher.update((value as u64).to_le_bytes());
+    }
     for (placed, mesh) in surfaces {
         hasher.update([placed.lod]);
         hasher.update(placed.place.to_le_bytes());
