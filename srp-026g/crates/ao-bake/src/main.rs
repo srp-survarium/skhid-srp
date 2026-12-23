@@ -511,7 +511,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Some(sights) => format!(
                             "{} are looked through in one alone, {} blocks of cells with other eyes",
                             sights.turned.len(),
-                            sights.cells.len()
+                            sights.cells.len() / 12
                         ),
                         None => "its eyes are in another box".to_owned(),
                     }

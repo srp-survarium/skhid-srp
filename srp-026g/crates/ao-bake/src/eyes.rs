@@ -19,6 +19,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
 use std::simd::cmp::SimdPartialOrd;
 use std::simd::f32x8;
+use std::simd::num::SimdFloat;
 
 use crate::beam::{Beam, Lanes, PACKETS, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{AlphaMap, Bvh, Crossing, Face, Sides, Skin};
@@ -36,6 +37,8 @@ const FLOOR: f32 = 3.0;
 /// The farthest a floor is under a place a player passes (a fall), metres: the flood does not go round the world's edge
 /// to its underside.
 const FALL: f32 = 8.0;
+/// How much nearer than a change what comes before it must be, metres: more than any rounding.
+const NEARER: f32 = 0.01;
 /// How far a ray looks for an eye, metres.
 const FAR: f32 = 40.0;
 
@@ -271,17 +274,28 @@ impl Eyes {
         let [w, h, _] = self.blocks;
         let blocks: Vec<Face> = (0..self.held.len())
             .filter(|&index| self.held[index] != other.held[index])
-            .map(|index| {
+            .flat_map(|index| {
                 let at = [index % w, index / w % h, index / (w * h)];
-                let corner = |k: usize| {
-                    let along = at.map(|at| ((at + k) * BLOCK) as f32 * CELL);
+                // Its six sides, each of two triangles over the corners `0..8` (a bit an axis).
+                let corner = move |k: usize| {
+                    let along =
+                        [0, 1, 2].map(|axis| ((at[axis] + (k >> axis & 1)) * BLOCK) as f32 * CELL);
                     self.low + Vec3::from_array(along)
                 };
-                Face {
-                    corners: [corner(0), corner(1), corner(0)],
-                    skin: Skin::Solid,
-                    sides: Sides::Both,
-                }
+                (0..3).flat_map(move |axis| {
+                    let (u, v) = (1 << ((axis + 1) % 3), 1 << ((axis + 2) % 3));
+                    [0, 1 << axis].into_iter().flat_map(move |from| {
+                        [
+                            [from, from + u, from + v],
+                            [from + u + v, from + u, from + v],
+                        ]
+                        .map(|corners| Face {
+                            corners: corners.map(corner),
+                            skin: Skin::Solid,
+                            sides: Sides::Both,
+                        })
+                    })
+                })
             })
             .collect();
         Some(Bvh::build(&blocks, Vec::new()))
@@ -421,25 +435,9 @@ impl Span {
     }
 }
 
-/// How far around it a look for the eyes went, past the reach of its points.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Went {
-    /// Every way between two places that a face could have been in, with what is within reach of the points.
-    pub faces: Span,
-    /// The ways that found no place for an eye and no face.
-    pub cells: Span,
-}
-
-impl Went {
-    pub const NOWHERE: Self = Self {
-        faces: Span::NONE,
-        cells: Span::NONE,
-    };
-}
-
-impl Default for Went {
+impl Default for Span {
     fn default() -> Self {
-        Self::NOWHERE
+        Self::NONE
     }
 }
 
@@ -618,7 +616,7 @@ impl<'a> Views<'a> {
     /// What each of the points `origins` (at most [`RAYS`], beside each other) meets along each of its directions, in
     /// their order; `None` where that is the plain look's: no face it meets first is ever looked through, or no eye
     /// sees the point. `rays` gives the points' rays along direction `0..count`, a packet of them at a time; `over`: as
-    /// for [`Beam::new`]. `went` is widened by where the look went.
+    /// for [`Beam::new`]. `to` is widened by the eyes found.
     ///
     /// The one way to look for the eyes: everything that bakes calls it.
     #[allow(clippy::too_many_arguments)]
@@ -630,12 +628,12 @@ impl<'a> Views<'a> {
         count: usize,
         rays: impl Fn(usize, usize) -> Rays,
         looking: &Looking,
-        went: &mut Went,
+        to: &mut Span,
         stack: &mut Stack,
     ) -> Vec<Option<Vec<Toward>>> {
         eight_wide(
             #[inline(always)]
-            || self.look_inlined(origins, wanted, over, count, rays, looking, went, stack),
+            || self.look_inlined(origins, wanted, over, count, rays, looking, to, stack),
         )
     }
 
@@ -649,7 +647,7 @@ impl<'a> Views<'a> {
         count: usize,
         rays: impl Fn(usize, usize) -> Rays,
         looking: &Looking,
-        went: &mut Went,
+        to: &mut Span,
         stack: &mut Stack,
     ) -> Vec<Option<Vec<Toward>>> {
         let mut out: Vec<Option<Vec<Toward>>> = vec![None; origins.len()];
@@ -693,33 +691,48 @@ impl<'a> Views<'a> {
         let far = Beam::new(&self.wide, origins, FAR, over);
         let mut found: Vec<Vec<Option<Vec3>>> = vec![Vec::new(); origins.len()];
         for direction in 0..count {
-            let mut places = [None; RAYS];
             for (packet, own) in packets.iter_mut().enumerate() {
                 *own = rays(direction, packet);
                 own.asked &= first[packet];
-                for lane in (0..WIDTH).filter(|&lane| own.asked.test(lane)) {
+                own.distance = f32x8::splat(looking.reach);
+            }
+            let asked: [Lanes; PACKETS] = core::array::from_fn(|packet| {
+                packets
+                    .get(packet)
+                    .map_or(Lanes::splat(false), |own| own.asked)
+            });
+            // Most are hidden by a face close by, and an eye is looked for no farther than that.
+            all.seen(packets, looking.skip, stack);
+            let mut places = [None; RAYS];
+            for (packet, own) in packets.iter_mut().enumerate() {
+                for lane in (0..WIDTH).filter(|&lane| asked[packet].test(lane)) {
                     let point = packet * WIDTH + lane;
+                    let end = if own.asked.test(lane) {
+                        FAR
+                    } else {
+                        own.distance[lane]
+                    };
                     let place = self
                         .eyes
-                        .along(origins[point], own.direction.get(lane), FAR);
-                    // A face at the very place hides it too.
-                    own.distance[lane] = place.map_or(FAR, |(_, distance)| distance.next_up());
-                    places[point] = Some(place.map(|(at, _)| at));
+                        .along(origins[point], own.direction.get(lane), end);
+                    own.asked.set(lane, place.is_some());
+                    if let Some((at, distance)) = place {
+                        // A face at the very place hides it too.
+                        own.distance[lane] = distance.next_up();
+                        places[point] = Some(at);
+                    }
                 }
             }
             far.seen(packets, looking.skip, stack);
-            for (point, place) in places.iter().enumerate() {
-                let Some(place) = *place else { continue };
-                let (own, lane) = (&packets[point / WIDTH], point % WIDTH);
-                let hidden = !own.asked.test(lane);
-                // Up to a face that hides it, what is farther does not matter; without one, up to the eye.
-                let end = origins[point] + own.direction.get(lane) * own.distance[lane];
-                if hidden || place.is_some() {
-                    went.faces.add(end);
-                } else {
-                    went.cells.add(end);
+            for (point, found) in found.iter_mut().enumerate() {
+                let (packet, lane) = (point / WIDTH, point % WIDTH);
+                if asked[packet].test(lane) {
+                    let place = places[point].filter(|_| packets[packet].asked.test(lane));
+                    if let Some(at) = place {
+                        to.add(at);
+                    }
+                    found.push(place);
                 }
-                found[point].push(place.filter(|_| !hidden));
             }
         }
         let mut seen = [Lanes::splat(false); PACKETS];
@@ -768,6 +781,65 @@ impl<'a> Views<'a> {
             }
         }
         out
+    }
+
+    /// Whether the eyes of points looked at in another scene are theirs in this one: along each of their rays an eye or
+    /// a face that hides what is beyond it comes before the first of `changed`, the faces and the boxes of cells that
+    /// only one of the two scenes has. No such face may be within reach of the points, and no point in such a box.
+    #[allow(clippy::too_many_arguments)]
+    pub fn stand(
+        &self,
+        origins: &[Vec3],
+        over: Option<(Vec3, f32)>,
+        count: usize,
+        rays: impl Fn(usize, usize) -> Rays,
+        changed: [&Wide; 3],
+        looking: &Looking,
+        stack: &mut Stack,
+    ) -> bool {
+        let changed = changed.map(|wide| Beam::new(wide, origins, FAR, over));
+        if changed.iter().all(Beam::is_clear) {
+            return true;
+        }
+        let near = Beam::new(&self.wide, origins, looking.reach, over);
+        let far = Beam::new(&self.wide, origins, FAR, over);
+        let mut packets = [Rays::NONE; PACKETS];
+        let packets = &mut packets[..origins.len().div_ceil(WIDTH)];
+        (0..count).all(|direction| {
+            for (packet, own) in packets.iter_mut().enumerate() {
+                *own = rays(direction, packet);
+                own.distance = f32x8::splat(FAR);
+            }
+            for beam in &changed {
+                beam.walk::<false>(packets, 0.0, stack);
+            }
+            // The first change along each; a ray that meets none is as it was.
+            let mut first = [f32x8::splat(0.0); PACKETS];
+            let mut any = false;
+            for (own, first) in packets.iter_mut().zip(&mut first) {
+                own.asked &= own.distance.simd_lt(f32x8::splat(FAR));
+                *first = own.distance - f32x8::splat(NEARER);
+                own.distance = first.simd_min(f32x8::splat(looking.reach));
+                any |= own.asked.any();
+            }
+            if !any {
+                return true;
+            }
+            near.seen(packets, looking.skip, stack);
+            for (packet, (own, first)) in packets.iter_mut().zip(&first).enumerate() {
+                own.distance = *first;
+                let asked = own.asked;
+                for lane in (0..WIDTH).filter(|&lane| asked.test(lane)) {
+                    let origin = origins[packet * WIDTH + lane];
+                    let place = self
+                        .eyes
+                        .along(origin, own.direction.get(lane), first[lane]);
+                    own.asked.set(lane, place.is_none());
+                }
+            }
+            far.seen(packets, looking.skip, stack);
+            !packets.iter().any(|own| own.asked.any())
+        })
     }
 
     /// What a point meets along each of its rays for `eyes`.
@@ -1069,7 +1141,7 @@ mod tests {
                 ..Rays::NONE
             },
             looking,
-            &mut Went::NOWHERE.clone(),
+            &mut Span::NONE.clone(),
             &mut Stack::new(),
         )
     }

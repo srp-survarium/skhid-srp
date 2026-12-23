@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use crate::beam::{Beam, Eight, Lanes, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{Bvh, Face, Sides};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
-use crate::eyes::{CLOSED, Looking, Span, Views, Went};
+use crate::eyes::{CLOSED, Looking, Span, Views};
 use crate::math::Vec3;
 use crate::scene::Placed;
 
@@ -114,6 +114,11 @@ impl Point {
             ..self
         }
     }
+}
+
+/// Whether a point of such a received share (`None`: in a solid, by its rays) is buried unless an eye sees it.
+fn buried(share: Option<u8>) -> bool {
+    share.is_none_or(|open| open < byte(CLOSED))
 }
 
 /// How far off its face a point's rays start, metres.
@@ -718,10 +723,8 @@ impl Baker<'_> {
     ) -> Looked {
         let mut looked = Looked::default();
         let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
-        // What is buried by its rays or closed all round, unless an eye sees it.
-        let closed = byte(CLOSED);
-        let fine_buried = |index: u32| kept.fine[index as usize].is_none_or(|open| open < closed);
-        let coarse_buried = |index: u32| kept.open[index as usize].is_none_or(|open| open < closed);
+        let fine_buried = |index: u32| buried(kept.fine[index as usize]);
+        let coarse_buried = |index: u32| buried(kept.open[index as usize]);
         let any = (0..kept.fine.len() as u32).any(fine_buried)
             || (0..kept.open.len() as u32).any(coarse_buried);
         if !any && !self.views.touches(low, high) {
@@ -730,14 +733,14 @@ impl Baker<'_> {
         let axis = usize::from(chart.axis);
         let spacing = self.lattice.spacing_of(tile.level);
         let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
-        let (width, went) = (tile.fine.size[0], &mut looked.went);
+        let (width, to) = (tile.fine.size[0], &mut looked.to);
         self.look_for_eyes(
             &fine,
             fine_buried,
             width,
             skip,
             None,
-            went,
+            to,
             stack,
             |index, view| {
                 looked
@@ -753,7 +756,7 @@ impl Baker<'_> {
             width,
             skip,
             sky,
-            went,
+            to,
             stack,
             |index, view| {
                 let blocked = view.near.map(|(_, blocked)| {
@@ -770,26 +773,59 @@ impl Baker<'_> {
     /// differences are none within reach of the tile.
     fn stands(
         &self,
-        looked: &Looked,
+        (kept, looked): (&Kept, &Looked),
         changes: &Changes,
-        [added, removed]: [&Wide; 2],
+        [added, removed, cells]: [&Wide; 3],
         (chart, tile, mesh): (&Chart, &Tile, Mesh<'_>),
+        skip: f32,
         stack: &mut Stack,
     ) -> bool {
         let Some(sights) = &changes.sights else {
             return false;
         };
+        if sights.turned.is_empty() && changes.is_empty() && sights.cells.is_empty() {
+            return true;
+        }
         let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
         let near = Span { low, high };
-        let faces = near.with(&looked.went.faces);
-        let cells = faces.with(&looked.went.cells);
-        let no_eyes = looked.went == Went::NOWHERE;
-        if sights.turned.touches(near.low, near.high)
-            || changes.added.touches(faces.low, faces.high)
-            || changes.removed.touches(faces.low, faces.high)
-            || (!no_eyes && sights.cells.touches(cells.low, cells.high))
+        let met = |tree: &Bvh, span: &Span| tree.touches(span.low, span.high);
+        let apart = [&changes.added, &changes.removed];
+        // The tile's box, with what is beside it, is wider than a block of cells: a ray that starts in a block is in a
+        // tile that meets the block's sides.
+        let (low, high) = around(chart, tile, mesh, self.lattice, 0.0);
+        if met(&sights.turned, &near)
+            || met(&sights.cells, &Span { low, high })
+            || apart.iter().any(|tree| met(tree, &near))
         {
             return false;
+        }
+        // By a face someone looks through each point is looked at, and the eyes then look at what is near it.
+        let open = self.views.touches(near.low, near.high);
+        if open && apart.iter().any(|tree| met(tree, &near.with(&looked.to))) {
+            return false;
+        }
+        let trees = [added, removed, cells];
+        let spacing = self.lattice.spacing_of(tile.level);
+        for (rect, spacing, shares) in [
+            (&tile.fine, spacing, &kept.fine),
+            (
+                &tile.coarse,
+                self.lattice.spacing_of(tile.level + COARSE),
+                &kept.open,
+            ),
+        ] {
+            if !open && !shares.iter().any(|&share| buried(share)) {
+                continue;
+            }
+            let mut points = self.points(chart, tile, rect, spacing, mesh);
+            for (point, &share) in points.iter_mut().zip(shares) {
+                if !open && !buried(share) {
+                    *point = None;
+                }
+            }
+            if !self.same_eyes(&points, rect.size[0], skip, trees, stack) {
+                return false;
+            }
         }
         if looked.coarse.is_empty() || changes.is_empty() {
             return true;
@@ -805,6 +841,51 @@ impl Baker<'_> {
             eight_wide(
                 #[inline(always)]
                 || self.meets_none(points, [added, removed], stack),
+            )
+        })
+    }
+
+    /// Whether the eyes of a rectangle's points are those they were before what is in `changed` changed.
+    fn same_eyes(
+        &self,
+        points: &[Option<Point>],
+        width: u8,
+        skip: f32,
+        changed: [&Wide; 3],
+        stack: &mut Stack,
+    ) -> bool {
+        let looking = Looking {
+            full: self.settings.full,
+            reach: self.settings.reach,
+            skip,
+            sky: None,
+        };
+        runs(points, usize::from(width)).iter().all(|run| {
+            let together: Vec<Point> = run
+                .iter()
+                .filter_map(|&index| points[index as usize])
+                .collect();
+            let origins: Vec<Vec3> = together
+                .iter()
+                .map(|point| point.at + point.face * LIFT)
+                .collect();
+            let frames: Vec<Frames> = together.chunks(WIDTH).map(Frames::new).collect();
+            eight_wide(
+                #[inline(always)]
+                || {
+                    self.views.stand(
+                        &origins,
+                        plane(&together, &origins),
+                        self.directions.len(),
+                        #[inline(always)]
+                        |direction, packet: usize| {
+                            frames[packet].rays(self.directions[direction], self.settings.reach)
+                        },
+                        changed,
+                        &looking,
+                        stack,
+                    )
+                },
             )
         })
     }
@@ -848,7 +929,7 @@ impl Baker<'_> {
         width: u8,
         skip: f32,
         sky: Option<f32>,
-        went: &mut Went,
+        to: &mut Span,
         stack: &mut Stack,
         mut seen: impl FnMut(u32, View),
     ) {
@@ -879,7 +960,7 @@ impl Baker<'_> {
                     frames[packet].rays(self.directions[direction], self.settings.reach)
                 },
                 &looking,
-                went,
+                to,
                 stack,
             );
             for (at, toward) in towards.into_iter().enumerate() {
@@ -1005,14 +1086,8 @@ impl Looked {
                 file.write_all(&value.to_le_bytes())?;
             }
         }
-        if self.went == Went::NOWHERE {
-            return file.write_all(&[0]);
-        }
-        file.write_all(&[1])?;
-        for span in [&self.went.faces, &self.went.cells] {
-            for value in span.low.iter().chain(&span.high) {
-                file.write_all(&value.to_le_bytes())?;
-            }
+        for value in self.to.low.iter().chain(&self.to.high) {
+            file.write_all(&value.to_le_bytes())?;
         }
         Ok(())
     }
@@ -1038,17 +1113,11 @@ impl Looked {
                 Ok((index, u.is_finite().then_some([u, v]), sky))
             })
             .collect::<std::io::Result<_>>()?;
-        let mut went = Went::NOWHERE;
-        let mut any = [0; 1];
-        file.read_exact(&mut any)?;
-        if any != [0] {
-            for span in [&mut went.faces, &mut went.cells] {
-                for value in span.low.iter_mut().chain(&mut span.high) {
-                    *value = f32::from_le_bytes(four(file)?);
-                }
-            }
+        let mut to = Span::NONE;
+        for value in to.low.iter_mut().chain(&mut to.high) {
+            *value = f32::from_le_bytes(four(file)?);
         }
-        Ok(Self { fine, coarse, went })
+        Ok(Self { fine, coarse, to })
     }
 }
 
@@ -1292,7 +1361,8 @@ pub struct Looked {
     fine: Vec<(u32, Option<u8>)>,
     /// Coarse points, with their blocked parts and sky.
     coarse: Vec<(u32, Option<[f32; 2]>, f32)>,
-    went: Went,
+    /// The box of the eyes found.
+    to: Span,
 }
 
 /// All a tile keeps for the next project.
@@ -1417,6 +1487,8 @@ pub fn bake(
     let directions = hemisphere(settings.rays);
     let bvh = views.bvh();
     let (added, removed) = (Wide::new(&changes.added), Wide::new(&changes.removed));
+    let cells = changes.sights.as_ref().map(|sights| &sights.cells);
+    let cells = cells.map_or_else(|| Wide::new(&Bvh::build(&[], Vec::new())), Wide::new);
     let baker = Baker {
         lattice,
         views,
@@ -1516,7 +1588,15 @@ pub fn bake(
             let looked = if surface.occludes {
                 looked
                     .filter(|looked| {
-                        baker.stands(looked, changes, trees, (chart, tile, mesh), stack)
+                        let trees = [&added, &removed, &cells];
+                        baker.stands(
+                            (&kept, looked),
+                            changes,
+                            trees,
+                            (chart, tile, mesh),
+                            skip,
+                            stack,
+                        )
                     })
                     .unwrap_or_else(|| {
                         shares.looked = texels(place);

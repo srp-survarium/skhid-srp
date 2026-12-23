@@ -366,11 +366,16 @@ part.
 **The look for the eyes** (`eyes.rs`, `Views::look`) is a second pass over the tiles, with its own share done
 in the progress lines. A block's points look together, by beams, to the bit as each alone (a test compares the
 two): which of them have a face somebody looks through before them, their eyes, and what each eye leaves
-closed. What it finds is kept with the tile, with how far it went: the box of the ways to the eyes and to
-the faces that hide them, and the box of the ways with neither. It is taken over when no face within reach of the
-tile changed or became one that is (or is not) looked through, no face changed in either box and no eye cell in
-the second (`Baker::stands`). A bake after another project equals one after none (a test; and Vector `day_8`,
-`day_5` and `day_2` after `day_4`, every 200th tile, to the byte).
+closed. What it finds is kept with the tile, with the box of the
+eyes found. It is taken over (`Baker::stands`) when no face within reach of the tile changed or became one that is
+(or is not) looked through, and along every ray that looks for an eye an eye or a hiding face comes before the first
+thing that changed, a face or a block of eye cells (`Views::stand`). By a face that is looked through, no change
+may lie between the tile and its eyes either. A bake after another project equals one after none, to the byte: a test,
+and samples of both levels.
+
+What is beside a chart (the ring of texels around it) is asked so that of two faces at one place the one towards the
+ray counts. Until 2026-12-23 it was the first in the scene's tree, which is another tree in the next project: one tile of
+the sample differed between a bake after another project and one after none.
 
 **Buried points.** A point takes its neighbours' value when most of its rays end on the back of a face within
 1 m, or it is under 5 % open, *and* no eye sees it along any of its rays. The sides of the faces around it do not

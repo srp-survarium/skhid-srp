@@ -5,7 +5,7 @@
 use ao_bake::{
     beam::{Rays, Stack},
     bvh::{Bvh, Sides},
-    eyes::{Eyes, Looking, Views, Went},
+    eyes::{Eyes, Looking, Span, Views},
     math::Vec3,
     reuse::parallel,
     scene::{Resources, Scene},
@@ -123,7 +123,7 @@ fn main() {
                             own.len(),
                             |direction, _| Rays::one(own[direction]),
                             &looking,
-                            &mut Went::NOWHERE.clone(),
+                            &mut Span::NONE.clone(),
                             &mut Stack::new(),
                         )
                         .remove(0)

@@ -23,7 +23,7 @@ use ao_grid::Layout;
 
 use crate::beam::{Beam, Eight, Lanes, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::Face;
-use crate::eyes::{CLOSED, Looking, Views, Went};
+use crate::eyes::{CLOSED, Looking, Span, Views};
 use crate::math::Vec3;
 use crate::reuse::parallel;
 
@@ -281,7 +281,7 @@ fn for_eyes(
             skip: 0.0,
             sky: sky.then_some(settings.sky_reach),
         },
-        &mut Went::NOWHERE.clone(),
+        &mut Span::NONE.clone(),
         stack,
     );
     for ((out, towards), wanted) in seen.iter_mut().zip(towards).zip(wanted) {
