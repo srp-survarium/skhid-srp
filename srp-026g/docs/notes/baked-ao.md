@@ -367,11 +367,18 @@ part.
 **The look for the eyes** (`eyes.rs`, `Views::look`) is a second pass over the tiles, with its own share done
 in the progress lines. A block's points look together, by beams, to the bit as each alone (a test compares the
 two): which of them have a face somebody looks through before them, their eyes, and what each eye leaves
-closed. What it finds is kept with the tile, with how far it went: the box of the ways to the eyes and to
-the faces that hide them, and the box of the ways with neither. It is taken over when no face within reach of the
-tile changed or became one that is (or is not) looked through, no face changed in either box and no eye cell in
-the second (`Baker::stands`). A bake after another project equals one after none (a test; and Vector `day_8`,
-`day_5` and `day_2` after `day_4`, every 200th tile, to the byte).
+closed. What it finds is kept with the tile, with the box of the
+eyes found. It is taken over (`Baker::stands`) when no face within reach of the tile changed or became one that is
+(or is not) looked through, and along every ray that looks for an eye an eye or a hiding face comes before the first
+thing that changed, a face or a block of eye cells (`Views::stand`). By a face that is looked through, no change
+may lie between the tile and its eyes either. A bake after another project equals one after none, to the byte: a test,
+and samples of both levels.
+
+The proof found two faults, both mended 2026-12-23. A texel beside a chart took its place on the nearest triangle by
+bringing the weights inside, which on a long sliver (21 m by 0.1 m) is metres along it: such texels had the shade of
+another place, and a change by that place was not within reach of their tile. It now takes the triangle's nearest place.
+And of two faces at one place under such a texel the first in the scene's tree counted, which is another tree in
+the next project; now the one towards the ray does.
 
 **Buried points.** A point takes its neighbours' value when most of its rays end on the back of a face within
 1 m, or it is under 5 % open, *and* no eye sees it along any of its rays. The sides of the faces around it do not

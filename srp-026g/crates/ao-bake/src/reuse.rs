@@ -576,11 +576,6 @@ mod tests {
                 .collect()
         };
         hall.extend(sheets(120, 0.0, x));
-        // A floor with a sheet over it farther off than an eye is looked for: nothing changes for it.
-        for height in [0.0, 0.1] {
-            let far = |a: f32, b: f32| v(100.0 + a, height, b);
-            hall.extend(quad(far(0., 0.), far(0., z), far(z, z), far(z, 0.)));
-        }
         let one: Vec<Face> = hall.iter().copied().chain(sheets(6, 1.0, 4.0)).collect();
         let across = |x: f32| quad(v(x, 0., 0.), v(x, y, 0.), v(x, y, z), v(x, 0., z));
         let mut two = hall.clone();
