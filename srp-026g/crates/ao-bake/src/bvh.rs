@@ -140,6 +140,15 @@ pub enum Sides {
     Both,
 }
 
+impl Sides {
+    pub fn count(self) -> usize {
+        match self {
+            Self::Front => 1,
+            Self::Both => 2,
+        }
+    }
+}
+
 /// A corner's value carried to the weights `u` and `v` of the second and third corners.
 fn across(corners: [f32; 3], u: f32, v: f32) -> f32 {
     (1.0 - u - v) * corners[0] + u * corners[1] + v * corners[2]
@@ -367,6 +376,31 @@ impl Builder {
 }
 
 impl Bvh {
+    /// The tree of a few faces of a scene whose maps are `maps`: it holds the maps they read alone.
+    pub fn of_some(faces: &[Face], maps: &[AlphaMap]) -> Self {
+        let mut own: Vec<u32> = Vec::new();
+        let mut place = |map: &mut u32| {
+            let at = own.iter().position(|&held| held == *map);
+            *map = at.unwrap_or_else(|| {
+                own.push(*map);
+                own.len() - 1
+            }) as u32;
+        };
+        let mut faces = faces.to_vec();
+        for face in &mut faces {
+            match &mut face.skin {
+                Skin::Solid => {}
+                Skin::Cutout { map, .. } => place(map),
+                Skin::Blended { blend, .. } => {
+                    blend.mask.iter_mut().for_each(|mask| place(&mut mask.map));
+                    blend.alpha.iter_mut().for_each(&mut place);
+                }
+            }
+        }
+        let maps = own.iter().map(|&map| maps[map as usize].clone()).collect();
+        Self::build(&faces, maps)
+    }
+
     pub fn build(faces: &[Face], maps: Vec<AlphaMap>) -> Self {
         Self::over(faces, maps.into())
     }

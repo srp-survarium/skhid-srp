@@ -17,7 +17,12 @@ fn main() {
         .collect();
     let bvh = Bvh::build(&scene.faces, scene.maps.clone());
     let mut owner = vec![u32::MAX; scene.faces.len()];
-    for (i, p) in scene.placed.iter().enumerate().filter(|(_, p)| p.lod == 0) {
+    for (i, p) in scene
+        .placed
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.lod == 0 && p.occludes)
+    {
         owner[p.first..p.first + p.count].fill(i as u32);
     }
     let divide: usize = a[5].parse().unwrap();
@@ -57,6 +62,7 @@ fn main() {
                     let r = |m: &Model| {
                         m.read(
                             m.record(p.visual, p.lod, p.place, hit.face - p.first as u32),
+                            d.dot(hit.normal) > 0.0,
                             at,
                         )
                         .map_or(60, |r| g(r.received))

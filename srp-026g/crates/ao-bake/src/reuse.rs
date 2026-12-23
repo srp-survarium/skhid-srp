@@ -599,6 +599,8 @@ mod tests {
             place: 0,
             first: 0,
             count: hall.len(),
+            thin: false,
+            occludes: true,
         }];
         let volume = Box3 {
             min: v(-1.0, -1.0, -1.0),

@@ -12,7 +12,7 @@
 //! their bones), the surfaces whose material is not drawn into the G-buffer (blended glass: light passes, and panes
 //! break), and the see-through texels of one-layer-transparency materials (window glass in the G-buffer).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::fs::File;
 use std::io::BufReader;
@@ -94,6 +94,12 @@ impl Resources {
             .map_err(|error| Error(format!("{path}: {error}")))
     }
 
+    /// The plants' files of a project folder.
+    pub fn vegetation(&self, folder: &str) -> Vec<String> {
+        let of = |path: &&String| path.starts_with(&format!("{folder}/")) && path.ends_with(".veg");
+        self.paths.keys().filter(of).cloned().collect()
+    }
+
     fn config(&mut self, path: &str) -> Result<Option<ConfigValue>, Error> {
         match self.read(path)? {
             Some(bytes) => ConfigValue::parse(&bytes)
@@ -125,6 +131,8 @@ struct Material {
     drawn: Drawn,
     /// `two_sided` of its G-buffer effect (the exe's 0x135F9B reads it last, over the other stages').
     sides: Sides,
+    /// Whether light comes through it (`use_ttranslucency`): leaves.
+    thin: bool,
 }
 
 /// Where a surface is drawn.
@@ -139,18 +147,6 @@ enum Drawn {
     Blended(Blend),
     /// Not in the G-buffer (glass and the other blended materials).
     Clear,
-}
-
-impl Material {
-    /// Whether its surfaces have texels of their own: not the cards an alpha test cuts leaves and wires out of. A
-    /// sheet the vertex blend alone cuts lies on a floor or a wall and is read as one.
-    fn has_texels(self) -> bool {
-        match self.drawn {
-            Drawn::Solid => true,
-            Drawn::Blended(blend) => blend.test == Test::Weight,
-            Drawn::Cutout { .. } | Drawn::Clear => false,
-        }
-    }
 }
 
 /// The opacity from which a one-layer-transparency material's texel is a surface.
@@ -214,6 +210,7 @@ fn material_of(
         return Ok(Material {
             drawn: Drawn::Clear,
             sides: Sides::Front,
+            thin: false,
         });
     };
     let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
@@ -224,6 +221,7 @@ fn material_of(
     } else {
         Sides::Front
     };
+    let thin = flag("use_ttranslucency");
     let texture = value("texture_diffuse")
         .and_then(ConfigValue::as_str)
         .unwrap_or("");
@@ -267,6 +265,7 @@ fn material_of(
                 test,
             }),
             sides,
+            thin,
         });
     }
     // One-layer transparency (`use_olta`: window glass in the G-buffer) lets light through wherever its texture
@@ -279,6 +278,7 @@ fn material_of(
         return Ok(Material {
             drawn: Drawn::Solid,
             sides,
+            thin,
         });
     };
     let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
@@ -289,7 +289,7 @@ fn material_of(
         }
         _ => Drawn::Solid,
     };
-    Ok(Material { drawn, sides })
+    Ok(Material { drawn, sides, thin })
 }
 
 /// One surface's mesh in its model's frame.
@@ -777,6 +777,22 @@ pub struct Placed {
     /// 0, of [`Scene::lesser`] for the others.
     pub first: usize,
     pub count: usize,
+    /// Whether light comes through it: leaves, whose texels are coarser (`charts::THIN`).
+    pub thin: bool,
+    /// Whether its model is among the occluders: not a breakable fixture's, whole or broken.
+    pub occludes: bool,
+}
+
+impl Placed {
+    /// Its part of what is held by [`Scene::faces`]' or [`Scene::lesser`]'s index.
+    pub fn of<'a, T>(&self, detailed: &'a [T], lesser: &'a [T]) -> &'a [T] {
+        let list = if self.lod == 0 && self.occludes {
+            detailed
+        } else {
+            lesser
+        };
+        &list[self.first..self.first + self.count]
+    }
 }
 
 /// A project's static occluders in the map frame.
@@ -823,8 +839,9 @@ impl Scene {
         let mut models: HashMap<String, Model> = HashMap::new();
         let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
         // The render visuals the breakable fixtures' patch shows, hides or moves (`srp_lamps`, lamps.rs: a fixture's
-        // intact and broken models, its loose pieces): they are not static, and no part of the bake.
-        let mut changing = std::collections::HashSet::new();
+        // intact and broken models, its loose pieces): they are not static and occlude nothing. The two models stand still
+        // while they are shown and have texels.
+        let (mut changing, mut loose) = (HashSet::new(), HashSet::new());
         for row in config
             .get("srp_lamps")
             .and_then(|lamps| lamps.get("lamps"))
@@ -840,6 +857,9 @@ impl Scene {
                             Error(format!("{path}: a fixture's visual with no index"))
                         })?;
                     changing.insert(index as usize);
+                    if list == "loose" {
+                        loose.insert(index as usize);
+                    }
                 }
             }
         }
@@ -869,9 +889,10 @@ impl Scene {
                 *counts.entry(name).or_default() += count;
             }
             visual_positions.push(position);
-            if changing.contains(&visual_index) {
+            if loose.contains(&visual_index) {
                 continue;
             }
+            let occludes = !changing.contains(&visual_index);
             let placement = Placement::new(position, angles, scale);
             for Surface {
                 mesh,
@@ -891,26 +912,22 @@ impl Scene {
                     .iter()
                     .map(|&normal| placement.apply_normal(normal))
                     .collect();
-                let (into, into_normals) = if *lod == 0 {
+                let (into, into_normals) = if *lod == 0 && occludes {
                     (&mut faces, &mut normals)
                 } else {
                     (&mut lesser, &mut lesser_normals)
                 };
-                let texels = material.has_texels();
-                if *lod > 0 && !texels {
-                    continue;
-                }
-                if texels {
-                    all_placed.push(Placed {
-                        visual: visual_index as u32,
-                        model: lib.to_owned(),
-                        surface: name.clone(),
-                        lod: *lod,
-                        place: *place,
-                        first: into.len(),
-                        count: mesh.triangles.len(),
-                    });
-                }
+                all_placed.push(Placed {
+                    visual: visual_index as u32,
+                    model: lib.to_owned(),
+                    surface: name.clone(),
+                    lod: *lod,
+                    place: *place,
+                    first: into.len(),
+                    count: mesh.triangles.len(),
+                    thin: material.thin,
+                    occludes,
+                });
                 for triangle in &mesh.triangles {
                     // A mirroring placement turns the winding: the stored order then faces the other way.
                     let [a, b, c] = if placement.mirrors {
@@ -940,7 +957,7 @@ impl Scene {
                     into_normals.push([turned[a], turned[b], turned[c]]);
                 }
             }
-            if model.meshes.iter().any(|surface| surface.lod == 0) {
+            if occludes && model.meshes.iter().any(|surface| surface.lod == 0) {
                 positions.push(position);
             }
         }
@@ -1060,7 +1077,7 @@ pub struct Census {
     /// Surfaces with over 65,535 / 3 triangles' worth of indices cannot grow: the most vertices a surface has.
     pub most_vertices: usize,
     /// Each placement: its model and its position, rotation and scale's bits.
-    pub placements: std::collections::HashSet<(String, [u32; 9])>,
+    pub placements: HashSet<(String, [u32; 9])>,
 }
 
 pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error> {
@@ -1076,7 +1093,7 @@ pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error>
         placed: visuals.len(),
         ..Census::default()
     };
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     for visual in &visuals {
         let Some(lib) = visual.get("lib_name").and_then(ConfigValue::as_str) else {
             continue;
