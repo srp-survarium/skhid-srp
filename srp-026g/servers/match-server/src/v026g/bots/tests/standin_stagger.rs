@@ -26,6 +26,8 @@ pub(crate) const MAX: f32 = 0.5;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Stagger {
     hits: Vec<(u32, f32)>,
+    /// When each hit of this life was.
+    taken: Vec<u32>,
 }
 
 impl Stagger {
@@ -33,6 +35,7 @@ impl Stagger {
     pub(crate) fn hit(&mut self, tick: u32, power: f32) {
         self.hits.retain(|&(at, _)| tick < at + DURATION_MS);
         self.hits.push((tick, power));
+        self.taken.push(tick);
     }
 
     /// The share taken off the speed at `tick`: the hits younger than [`DURATION_MS`] summed, at most [`MAX`].
@@ -50,8 +53,15 @@ impl Stagger {
         &self.hits
     }
 
+    /// Every hit of this life up to `tick`. A world of the bench has those of its last half second alone, and is a second after the one
+    /// before; the death record (`death_log`) would miss half of them, and with them who hit first.
+    pub(crate) fn taken(&self, tick: u32) -> impl Iterator<Item = u32> + '_ {
+        self.taken.iter().copied().filter(move |&at| at <= tick)
+    }
+
     pub(crate) fn reset(&mut self) {
         self.hits.clear();
+        self.taken.clear();
     }
 }
 

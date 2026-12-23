@@ -82,7 +82,7 @@
 #   HOLDER                Catch the Artifact with the stand-in who takes the artefact to a corner and stays there (cells-catch-holder.env):
 #                         his place, in both arms. He is a person to the plays; HOLDER_AS_BOT=B leaves that word out in arm B,
 #                         so that CHANGE=mark shows whether anything reads it. SRP_BENCH_CAMPER_{AIM,CROUCH,GUN,HEAD,HOLD_FIRE,
-#                         SCOPED,SPOT,WATCH} and SRP_BENCH_CATCH_DROP are passed on
+#                         SCOPED,SPOT,WATCH} are passed on
 #   HOLDER_SPOTS          `<map>=<x>,<y>,<z> ...`: his spot on a map (if he took it within 53 m), a replay of a recorded hold; several: one a seed,
 #                         in turn (cells-catch-spots.env). A map of the run without one stops it
 #   DEALT_TIER            the bots' tier in a race cell without SRP_BENCH_TIER (default: 9-10): the server deals no race
@@ -148,8 +148,8 @@ SIDE1_TUNING_B=${SRP_BENCH_SIDE1_TUNING_B:-${SRP_BENCH_SIDE1_TUNING:-}}
 H2H_TESTED=${H2H_TESTED:-}
 AB_TEAM=${AB_TEAM:-}
 LONE_MODES="ffa racket cowboy roulette pistols catch race"
-# The stand-in camper's settings the holder reads, and where the artefact falls.
-HOLDER_SETTINGS="CAMPER_AIM CAMPER_CROUCH CAMPER_GUN CAMPER_HEAD CAMPER_HOLD_FIRE CAMPER_SCOPED CAMPER_SPOT CAMPER_WATCH CATCH_DROP"
+# The stand-in camper's settings the holder reads.
+HOLDER_SETTINGS="CAMPER_AIM CAMPER_CROUCH CAMPER_GUN CAMPER_HEAD CAMPER_HOLD_FIRE CAMPER_SCOPED CAMPER_SPOT CAMPER_WATCH"
 PLACES=${PLACES:-"8 10"}
 LENGTHS=${LENGTHS:-short}
 END_MAPS=${END_MAPS:-"3 6"}

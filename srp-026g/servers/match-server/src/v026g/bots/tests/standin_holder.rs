@@ -9,7 +9,8 @@
 //!   he was still within 9 s, and he was still for 78 % of the time he held it. He went back to the spot of an earlier hold whenever he took it that
 //!   near to it again (4, 3, 2 and 2 holds a spot). So: the nearest spot he had if it is within [`NEAR_M`], else the best of the floors within
 //!   that by the camper's own rule ([`pick_spot`]). A map of lone players has no human routes, by which that rule measures; the middles of
-//!   its regions stand in for their points ([`ground_points`]). With `SRP_BENCH_CAMPER_SPOT_AT` his spot is that one before any other, if he
+//!   its regions stand in for their points ([`ground_points`]). By them no floor near by is seen from fewer than the spot he took in 5 of the
+//!   7 corners he settled in live. With `SRP_BENCH_CAMPER_SPOT_AT` his spot is that one before any other, if he
 //!   took it no farther from it than he ever carried it to a spot live ([`CARRIED_M`]).
 //! - **He watches the way in**, or the place of an enemy he knows (`SRP_BENCH_CAMPER_WATCH`), and answers from where he stands.
 //! - **Another has it: he goes after him** ([`Errand::After`]) by the dot every map shows, at a run to the end, his view on the place for the
@@ -41,9 +42,6 @@ const NEAR_M: f32 = 25.0;
 const CARRIED_M: f32 = 53.0;
 /// Any other is to be got to by a walk of at most this, metres, in the regions' own coarse measure.
 const WALK_M: f32 = 50.0;
-/// So much more of a walk he takes for a nook that one point fewer of the ground sees, metres. Live he settled 9 m from where he took it
-/// and in 3 s (medians), not in the best corner far and wide; the number is the one that comes to that on the live maps.
-const LOOK_WORTH_M: f32 = 6.0;
 /// The floors his spot is chosen among are this far apart, metres.
 const APART_M: f32 = 2.5;
 /// The points it is measured by are this far apart on one storey, metres.
@@ -522,14 +520,14 @@ fn spots_near(tactics: &Tactics, points: &[Vec3], took: Vec3, options: &CamperOp
     candidates_among(tactics, &floors, points, options.rule, options.crouch).into_iter().zip(walks).collect()
 }
 
-/// His spot among `near`, by the camper's rule; a nook is no farther off than it is worth ([`LOOK_WORTH_M`]).
+/// His spot among `near`, by the camper's rule; of the nooks the fewest see, the nearest.
 fn pick_near(rule: SpotRule, near: &[(Candidate, f32)]) -> Option<Vec3> {
     if rule != SpotRule::Nook {
         let candidates: Vec<Candidate> = near.iter().map(|&(candidate, _)| candidate).collect();
         return pick_spot(rule, &candidates).map(|(at, _)| at);
     }
-    let cost = |(spot, walk_m): &(Candidate, f32)| spot.seen as f32 * LOOK_WORTH_M + walk_m;
-    near.iter().filter(|(spot, _)| spot.sees > 0).min_by(|a, b| cost(a).total_cmp(&cost(b))).map(|(spot, _)| spot.at)
+    let nooks = near.iter().filter(|(spot, _)| spot.sees > 0);
+    nooks.min_by(|(a, a_m), (b, b_m)| a.seen.cmp(&b.seen).then(a_m.total_cmp(b_m))).map(|(spot, _)| spot.at)
 }
 
 #[cfg(test)]
@@ -661,13 +659,12 @@ mod tests {
         assert!(go.use_on_meet.is_some() && matches!(fetch.way, Way::Open { .. }));
     }
 
-    /// A nook seen from fewer points is worth a longer walk, but not any walk; one that sees nothing is none.
+    /// The nook the fewest see, and of two alike the nearer; one that sees nothing is none.
     #[test]
-    fn a_nook_is_seen_from_few_and_near() {
+    fn a_nook_is_seen_from_few() {
         let of = |x: f32, sees, seen, walk_m| (Candidate { at: Vec3::new(x, 0.0, 0.0), sees, seen }, walk_m);
-        let spots = [of(1.0, 9, 9, 0.0), of(2.0, 2, 2, 10.0), of(3.0, 4, 1, 10.0 + 2.0 * LOOK_WORTH_M), of(4.0, 0, 0, 0.0)];
-        assert_eq!(pick_near(SpotRule::Nook, &spots).map(|at| at.x), Some(2.0));
-        assert_eq!(pick_near(SpotRule::Nook, &spots[2..]).map(|at| at.x), Some(3.0));
+        let spots = [of(1.0, 9, 9, 0.0), of(2.0, 4, 2, 20.0), of(3.0, 2, 2, 10.0), of(4.0, 0, 0, 0.0)];
+        assert_eq!(pick_near(SpotRule::Nook, &spots).map(|at| at.x), Some(3.0));
         assert_eq!(pick_near(SpotRule::Nook, &spots[3..]), None);
         assert_eq!(pick_near(SpotRule::Most, &spots).map(|at| at.x), Some(1.0));
     }

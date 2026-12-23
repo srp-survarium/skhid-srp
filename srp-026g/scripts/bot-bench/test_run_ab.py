@@ -132,11 +132,11 @@ class RunAb(unittest.TestCase):
         rc, text, out = self.run_ab(BIN_B=str(self.binary), CELLS="cells-catch-spots.env", END_MAPS="7 8", EVENTS="0", HOLDER_AS_BOT="B", CHANGE="mark")
         self.assertEqual(rc, 0, text)
         cells = self.cells(out)
-        self.assertEqual(sorted(cells), sorted(f"{arm}-catch10end-m{level}-s{seed}" for arm in "AB" for level in (7, 8) for seed in (1, 2)))
+        self.assertEqual(sorted(cells), sorted(f"{arm}-catch10end-m{level}-s{seed}" for arm in "AB" for level in (7, 8) for seed in (1, 2, 3, 4)))
         first, second = cells["A-catch10end-m7-s1"], cells["A-catch10end-m7-s2"]
         self.assertEqual([first["CAMPER_SPOT_AT"], second["CAMPER_SPOT_AT"]], ["13.5,11.6,-25.6", "-7.3,20.9,37.3"])
-        self.assertEqual({cells[f"A-catch10end-m8-s{seed}"]["CAMPER_SPOT_AT"] for seed in (1, 2)}, {"30.9,32.9,15.3"})
-        holder = {"CAMPER": "0", "CAMPER_SPOT": "nook", "CAMPER_CROUCH": "1", "CAMPER_WATCH": "known", "CATCH_DROP": "ray", "SECONDS": "match", "HUMAN": "0"}
+        self.assertEqual({cells[f"A-catch10end-m8-s{seed}"]["CAMPER_SPOT_AT"] for seed in (1, 2, 3, 4)}, {"30.9,32.9,15.3"})
+        holder = {"CAMPER": "0", "CAMPER_SPOT": "nook", "CAMPER_CROUCH": "1", "CAMPER_WATCH": "known", "SECONDS": "match", "HUMAN": "0"}
         holder |= {"CAMPER_AIM": "hunter", "TIER": "13-15", "HIT_MODEL": "on"}
         self.assertEqual(first | holder, first)
         self.assertNotIn("HUMAN", cells["B-catch10end-m7-s1"])

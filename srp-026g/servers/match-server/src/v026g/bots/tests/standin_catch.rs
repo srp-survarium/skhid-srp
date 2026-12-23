@@ -46,54 +46,19 @@ pub(crate) struct CatchRule {
     pub(crate) holds: Vec<Hold>,
     /// The times it appeared at another place after lying untouched.
     pub(crate) returns: u32,
-    drop: FallsTo,
 }
 
 fn position(at: Vec3) -> Position {
     Position::from_metres([at.x, at.y, at.z]).unwrap_or_else(|| panic!("a body is at {at:?}, on no map"))
 }
 
-/// Where an artefact let go of comes to lie (`SRP_BENCH_CATCH_DROP`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum FallsTo {
-    /// On his own floor; for a body in the air on the first thing straight down.
-    #[default]
-    HisFloor,
-    /// As the game has it (exe patch 78's ray, `HuntWorld::ground_under`): the first thing straight down from [`Self::OVER_M`] over his
-    /// feet. A body at the edge of a platform hangs over it, and the artefact falls to the platform's foot.
-    Ray,
-}
-
-impl FallsTo {
+/// The ground under `feet`, where an artefact let go of there comes to lie, as the game has it (exe patch 78's ray,
+/// `HuntWorld::ground_under`): the first thing straight down from a little over them. A body at the edge of a platform hangs over it, and
+/// the artefact falls to the platform's foot.
+fn ground_under(world: &World, feet: Vec3) -> Vec3 {
     const OVER_M: f32 = 0.23;
-
-    /// Unset: [`Self::HisFloor`]; `ray`; anything else is refused.
-    fn parse(value: Option<&str>) -> Result<Self, String> {
-        match value {
-            None | Some("floor") => Ok(Self::HisFloor),
-            Some("ray") => Ok(Self::Ray),
-            Some(other) => Err(format!("SRP_BENCH_CATCH_DROP={other:?}: floor or ray")),
-        }
-    }
-
-    fn from_env() -> Self {
-        Self::parse(super::bench_settings().var("SRP_BENCH_CATCH_DROP").ok().as_deref()).unwrap_or_else(|e| panic!("{e}"))
-    }
-}
-
-/// The ground under `feet`, where an artefact let go of there comes to lie, by `drop`.
-fn ground_under(world: &World, feet: Vec3, drop: FallsTo) -> Vec3 {
-    const ON_IT_M: f32 = 0.5;
-    if drop == FallsTo::Ray {
-        let from = feet + Vec3::new(0.0, FallsTo::OVER_M, 0.0);
-        let down = world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 200.0);
-        return down.map_or(feet, |down| from - Vec3::new(0.0, down, 0.0));
-    }
-    if world.grid.locate_within(feet, ON_IT_M, ON_IT_M).is_some_and(|floor| feet.y - world.grid.position(floor).y <= ON_IT_M) {
-        return feet;
-    }
-    let from = feet + Vec3::new(0.0, ON_IT_M, 0.0);
-    let down = world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 100.0);
+    let from = feet + Vec3::new(0.0, OVER_M, 0.0);
+    let down = world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 200.0);
     down.map_or(feet, |down| from - Vec3::new(0.0, down, 0.0))
 }
 
@@ -122,7 +87,6 @@ impl CatchRule {
             free_before_take: Vec::new(),
             holds: Vec::new(),
             returns: 0,
-            drop: FallsTo::from_env(),
         }
     }
 
@@ -217,10 +181,10 @@ impl Game {
     pub(super) fn catch_tick(&mut self) {
         let Self { ref bodies, ref world, ref mut lone, tick, .. } = *self;
         if let Some(LoneRule { goal: Goal::Catch(rule), won, .. }) = lone {
-            let (carrier, drop) = (rule.carrier(), rule.drop);
+            let carrier = rule.carrier();
             let at = |(place, body): (Place, &Body)| {
                 let fell = !body.alive && carrier == Some(place);
-                (if fell { ground_under(world, body.feet, drop) } else { body.feet }, body.alive)
+                (if fell { ground_under(world, body.feet) } else { body.feet }, body.alive)
             };
             let bodies: Vec<(Vec3, bool)> = bodies.iter().enumerate().map(at).collect();
             rule.tick(&bodies, tick);
@@ -238,7 +202,7 @@ impl Game {
         };
         for (place, body) in self.bodies.iter().enumerate().filter(|(_, body)| body.alive) {
             if pressed[place] & key::DROP != 0 {
-                rule.drop_key(place, ground_under(&self.world, body.feet, rule.drop), tick);
+                rule.drop_key(place, ground_under(&self.world, body.feet), tick);
             }
             if pressed[place] & key::USE != 0 {
                 let (eye, dir) = Self::use_ray(body);
@@ -322,29 +286,17 @@ mod tests {
         assert_eq!(rule.holds, [Hold { by: 0, from: 61_000, until: Some(62_000), died: false }]);
     }
 
-    /// Let go of in the air it comes to lie on the ground straight down, on the ground at his feet.
+    /// It lies on the ground under its carrier, on his feet or in the air. At the edge of a platform one whose middle hangs over it lets it
+    /// fall to the platform's foot, one whose middle stands on it does not.
     #[test]
     fn it_falls_to_the_ground_under_its_carrier() {
-        let world = super::super::lone_field();
-        let on = |y: f32| ground_under(&world, Vec3::new(20.0, y, 12.0), FallsTo::HisFloor);
-        assert_eq!(on(0.2), Vec3::new(20.0, 0.2, 12.0), "he stands there");
-        for y in [0.8, 2.0, 9.0] {
-            assert!((on(y) - Vec3::new(20.0, 0.0, 12.0)).length() < 0.01, "{y} m up: {:?}", on(y));
-        }
-    }
-
-    /// The game's own drop: a body on a platform whose middle hangs over its edge lets it fall to the platform's foot, one whose middle
-    /// stands on it does not.
-    #[test]
-    fn at_an_edge_it_falls_to_the_foot_of_the_platform() {
         use super::super::super::body::tests::floor;
         use super::super::super::tactics::tests::field_with_solids;
         let world = field_with_solids(&floor(10.0, 5.0, 15.0, 10.0, 0.8), |_| {});
-        let falls_to = |x: f32, drop| ground_under(&world, Vec3::new(x, 0.8, 7.0), drop).y;
-        assert!((falls_to(14.9, FallsTo::Ray) - 0.8).abs() < 0.01 && falls_to(15.1, FallsTo::Ray).abs() < 0.01);
-        assert!((falls_to(15.1, FallsTo::HisFloor) - 0.8).abs() < 0.01, "the old model");
-        assert_eq!((FallsTo::parse(None), FallsTo::parse(Some("ray"))), (Ok(FallsTo::HisFloor), Ok(FallsTo::Ray)));
-        assert!(FallsTo::parse(Some("yes")).is_err());
+        let falls_to = |x: f32, y: f32| ground_under(&world, Vec3::new(x, y, 7.0)).y;
+        for (x, y, ground_m) in [(20.0, 0.0, 0.0), (20.0, 2.0, 0.0), (20.0, 9.0, 0.0), (14.9, 0.8, 0.8), (15.1, 0.8, 0.0)] {
+            assert!((falls_to(x, y) - ground_m).abs() < 0.01, "from ({x}, {y}): {}", falls_to(x, y));
+        }
     }
 
     /// In the stand-in's own tick: a body that looks at the artefact takes it with the use key and keeps his gun, the world shows
