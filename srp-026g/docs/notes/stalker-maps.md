@@ -92,7 +92,7 @@ its row of `release/content.tsv`. The list must stay the last that edits
   south gateways and its west stash pair (team 0's `stash2`, team 1's
   `stash5`, at about (-20.0, -9.6) and (-20.8, -9.8)) is 11 m outside the
   fence: Team Deathmatch there needs its own boundary first.
-- Bots: no bots' map data for these maps (`release/bot-data.tsv`).
+- Bots: their map files are of Free for All's projects alone (`day_8`, `player_bots.md`, "Shared bot maps").
 
 | maps_dict id | level (`map_id`) | project / HUD key | map | source | loading id |
 | ---: | ---: | --- | --- | --- | ---: |
