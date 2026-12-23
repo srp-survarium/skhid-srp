@@ -1,12 +1,12 @@
 //! The stand-in camper in Catch the Artifact (`SRP_BENCH_CAMPER=<place>` on a map of mode 19): the person who takes the artefact to a
 //! corner and stays there. The bots among themselves have no such holder: theirs runs about the map with it (`plays::evade`).
 //!
-//! What he does was read from four live matches of 23 December 2026 against bots (18 holds and 12 deaths of a person who won all four):
+//! What he does was read from four live matches of 23 December 2026 against bots (18 holds of the people who won all four, and 17 lives begun after a death):
 //! - **It lies: he goes for it** ([`Fetch`]), and takes it by the mode's own rule from the nearest floor that rule allows, with none of
 //!   the margins the bots' play adds (`plays::grab::stands`): a person takes it wherever the game lets him. The walk is the drive's,
 //!   which ends none at the very edge of a floor and enters no zone that is on, so a place with no other floor he leaves as the bots do.
-//! - **He has it: to his spot, and there** ([`Hold`]). The live spots lay 0 to 26 m from where he took it (one of 14 farther, 53 m), and he
-//!   was still there after 0 to 9 s, for 78 % of the time he held it. He went back to the spot of an earlier hold whenever he took it that
+//! - **He has it: to his spot, and there** ([`Hold`]). The live spots lay 0 to 26 m from where he took it (one of the 18 farther, 53 m), in most
+//!   he was still within 9 s, and he was still for 78 % of the time he held it. He went back to the spot of an earlier hold whenever he took it that
 //!   near to it again (4, 3, 2 and 2 holds a spot). So: the spot he had if it is within [`NEAR_M`], else the best of the floors within that
 //!   by the camper's own rule ([`pick_spot`]). A map of lone players has no human routes, by which that rule measures; the middles of
 //!   its regions stand in for their points ([`ground_points`]). With `SRP_BENCH_CAMPER_SPOT_AT` his spot is that one, wherever he took it.
