@@ -12,6 +12,7 @@ pub mod charts;
 pub mod dds;
 pub mod eyes;
 pub mod games;
+pub mod join;
 pub mod lights;
 pub mod look;
 pub mod math;

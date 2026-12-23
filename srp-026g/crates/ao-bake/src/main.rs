@@ -23,11 +23,14 @@ use ao_bake::card::{self, Card};
 use ao_bake::charts::{Chart, Lattice};
 use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
-use ao_bake::look::Way;
+use ao_bake::join::{Join, Means};
+use ao_bake::lights::Lights;
+use ao_bake::look::{Point, View, Way};
 use ao_bake::math::Vec3;
+use ao_bake::paint::brightness;
 use ao_bake::picture;
 use ao_bake::scene::{Placed, Resources, Scene};
-use ao_bake::shine::Shine;
+use ao_bake::shine::{Shine, Sky};
 use ao_bake::texels;
 use ao_bake::threads::parallel;
 use ao_bake::volume::{Box3, Reach};
@@ -81,6 +84,12 @@ struct Arguments {
     /// How many faces after one another give the light on them back to what they close. 0: what is closed is black.
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u32).range(0..=4))]
     bounces: u32,
+    /// Bake the map's own light too: what its lamps and its sun give the other faces, and its sky's.
+    #[arg(long, requires = "texels")]
+    light: Option<Light>,
+    /// How many faces after one another that light is followed over.
+    #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..=4))]
+    light_faces: u32,
     /// How far past the placed models' middle the grid reaches along x and z, metres.
     #[arg(long, default_value_t = 8.0)]
     margin: f32,
@@ -131,6 +140,15 @@ struct Arguments {
     /// Threads for the processor's part: a third of the machine's unless told otherwise (a bake runs beside other work).
     #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, |all| (usize::from(all) / 3).max(1)))]
     threads: usize,
+}
+
+/// How the map's own light is joined to the ambient light its authors gave it (`join.rs`).
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum Light {
+    /// The probes' light, spread anew by it: a room lit evenly keeps its brightness.
+    Spread,
+    /// It alone, in place of the probes' and the ambient lights'.
+    Alone,
 }
 
 fn lattice(spacing: f32, near: Box3, arguments: &Arguments) -> Lattice {
@@ -375,7 +393,12 @@ fn main() -> Result<(), Error> {
         let (Some(out), Some(card)) = (&arguments.out, &card) else {
             continue;
         };
-        if let Some(same) = baked.get(&scene.digest) {
+        let light = match arguments.light {
+            Some(join) => Some((join, Lights::load(&mut resources, project)?)),
+            None => None,
+        };
+        // Each project has a light of its own.
+        if let Some(same) = baked.get(&scene.digest).filter(|_| light.is_none()) {
             for kind in ["aosurf", "aogrid"] {
                 let of = |project: &str| out.join(format!("baked_ao/{project}.{kind}"));
                 if of(same).exists() {
@@ -385,7 +408,16 @@ fn main() -> Result<(), Error> {
             println!("  the same geometry as {same}'s: its files");
             continue;
         }
-        bake_project(&arguments, card, project, &scene, &volume, &layout, out)?;
+        bake_project(
+            &arguments,
+            card,
+            project,
+            &scene,
+            light.as_ref(),
+            &volume,
+            &layout,
+            out,
+        )?;
         if arguments.sample.is_none() {
             baked.insert(scene.digest, project);
         }
@@ -501,11 +533,13 @@ impl Grids {
 }
 
 /// Bakes a project's files: its surfaces' texels with `--texels`, and its grids.
+#[allow(clippy::too_many_arguments)]
 fn bake_project(
     arguments: &Arguments,
     card: &Card,
     project: &str,
     scene: &Scene,
+    light: Option<&(Light, Lights)>,
     volume: &Box3,
     layout: &Layout,
     out: &Path,
@@ -528,7 +562,7 @@ fn bake_project(
         reach: arguments.reach,
         rays: arguments.rays,
         bounces: arguments.bounces,
-        lamps: 0,
+        lamps: light.map_or(0, |_| arguments.light_faces),
         threads: arguments.threads,
         every: arguments.sample.unwrap_or(1),
     };
@@ -536,6 +570,10 @@ fn bake_project(
     let of_texels = texels::Ways::new(&settings, &mut ways);
     let of_near = bake::Ways::new(&grids.near, &mut ways);
     let of_far = bake::Ways::new(&grids.far, &mut ways);
+    let shine = light.map_or_else(Shine::none, |(_, lights)| {
+        println!("  the sky's light is not read yet: the map's own light is without it");
+        Shine::of(lights, Sky::new(1, |_| [0.0; 3]))
+    });
     let traced = card::Scene::new(
         card,
         &scene.faces,
@@ -543,7 +581,7 @@ fn bake_project(
         &scene.maps,
         &texels::own_models(&scene.placed, &meshes),
         &eyes,
-        &Shine::none(),
+        &shine,
         &ways,
         arguments.threads,
     )?;
@@ -576,6 +614,26 @@ fn bake_project(
             pages[1],
             counts.memory(pages) as f64 / 1e6
         );
+        let means = light.map(|(_, lights)| {
+            let points = of_texels.spread(&scene.placed, &meshes, &scene.maps, EACH);
+            let points = points.iter().zip(traced.seen(&points));
+            let seen: Vec<_> = points
+                .filter_map(|(point, seen)| seen.then_some(*point))
+                .collect();
+            let views = traced.look(&seen);
+            (Means::of(lights, &seen, &views), seen, views)
+        });
+        let join = |at, normal, there| {
+            let ((join, lights), (means, ..)) = (light?, means.as_ref()?);
+            let join = match join {
+                Light::Spread => Join::Spread(means),
+                Light::Alone => Join::Alone,
+            };
+            join.holds(lights, at, normal, there)
+        };
+        if let Some((_, points, views)) = &means {
+            say_light(points, views, join);
+        }
         let started = Instant::now();
         let values = texels::bake(
             &charts,
@@ -586,7 +644,7 @@ fn bake_project(
             &traced,
             of_texels,
             &settings,
-            None,
+            light.map(|_| texels::Light { holds: &join }),
             |progress| println!("  texels: {progress}"),
         );
         println!("  texels baked in {:.1} s", started.elapsed().as_secs_f32());
@@ -613,6 +671,48 @@ fn bake_project(
         [&of_near, &of_far],
         out,
     )
+}
+
+/// One point to this many square metres of the surfaces is what the light's means are taken over.
+const EACH: f32 = 0.5;
+
+/// Says what the texels hold of the map's own light at the points its means were taken over: how far the game's light
+/// there is changed, and where the most.
+fn say_light(points: &[Point], views: &[View], holds: impl Fn(Vec3, Vec3, Vec3) -> Option<Vec3>) {
+    let mut held: Vec<(f32, Vec3)> = points
+        .iter()
+        .zip(views)
+        .filter(|(_, view)| view.light > texels::LEAST)
+        .map(|(point, view)| {
+            let there = view.shine * (1.0 / view.light);
+            let held = holds(point.at, point.normal, there);
+            (
+                held.map_or(f32::INFINITY, |held| brightness(held.array())),
+                point.at,
+            )
+        })
+        .collect();
+    held.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let of = |share: f64| {
+        held.get((held.len() as f64 * share) as usize)
+            .map_or(0.0, |one| one.0)
+    };
+    println!(
+        "  the map's own light at {} points an eye sees: the game's times {:.2} at the middle one, {:.2} at 1 %, {:.2} at 10 %, {:.2} at 90 %, {:.2} at 99 %",
+        held.len(),
+        of(0.5),
+        of(0.01),
+        of(0.1),
+        of(0.9),
+        of(0.99)
+    );
+    for from in [4.0, 16.0, 64.0, f32::INFINITY] {
+        let over = &held[held.partition_point(|one| one.0 < from)..];
+        println!("    {from} times or more at {}", over.len());
+        for (times, at) in over.iter().step_by((over.len() / 8).max(1)) {
+            println!("      {times:.0} at {:.1} {:.1} {:.1}", at.x, at.y, at.z);
+        }
+    }
 }
 
 /// Puts the texels into the store's blocks, and writes the project's index of them.

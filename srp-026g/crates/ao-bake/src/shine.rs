@@ -2,7 +2,7 @@
 //! that leave the map. It is what bounces; a surface's direct light is the game's, drawn for each pixel.
 
 use crate::bvh::Bvh;
-use crate::lights::{Kind, Light, Rgb, Source, Sum, Surface};
+use crate::lights::{Kind, Light, Lights, Rgb, Source, Sum, Surface};
 use crate::look::{ENDLESS, OFF};
 use crate::math::Vec3;
 
@@ -68,6 +68,17 @@ pub struct Shine {
 }
 
 impl Shine {
+    /// A map's. Its lamps that break shine too, as in a new game.
+    pub fn of(lights: &Lights, sky: Sky) -> Self {
+        let lamp =
+            |source: &&Source| matches!(source.kind, Kind::Point(_) | Kind::Spot(_) | Kind::Sun(_));
+        Self {
+            lamps: lights.sources.iter().filter(lamp).cloned().collect(),
+            sum: lights.sum,
+            sky,
+        }
+    }
+
     /// A map with no light of its own.
     pub fn none() -> Self {
         Self {

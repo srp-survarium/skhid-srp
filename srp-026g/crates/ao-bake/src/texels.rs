@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::bc6h::half;
-use crate::bvh::{Bvh, Face, Sides};
+use crate::bvh::{AlphaMap, Bvh, Face, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::look::{Point, View, Way};
@@ -187,7 +187,12 @@ impl Seen<'_> {
         let (held, _) = self.nearest(p)?;
         let held = held.map(|w| w.max(1e-3));
         let sum = held[0] + held[1] + held[2];
-        let held = held.map(|w| w / sum);
+        Some((plane, self.place(held.map(|w| w / sum))))
+    }
+
+    /// Its place by its corners' weights.
+    fn place(&self, held: [f32; 3]) -> Place {
+        let [a, b, c] = self.face.corners;
         let at = a * held[0] + b * held[1] + c * held[2];
         let face = (b - a).cross(c - a);
         let face = face * (1.0 / face.dot(face).sqrt());
@@ -206,7 +211,7 @@ impl Seen<'_> {
         if normal.dot(face) < 0.2 {
             normal = face;
         }
-        Some((plane, Place { at, normal, face }))
+        Place { at, normal, face }
     }
 
     /// The weights of the triangle's place nearest to `(u, v)`, along the axis, and how far off that is: 0 inside.
@@ -360,6 +365,63 @@ impl Ways {
             fine: footprint(0),
             coarse: footprint(settings.lamps),
         }
+    }
+
+    /// Points spread evenly over the drawn sides of the scene's surfaces, one to `each` square metres, that look as a coarse
+    /// texel's own.
+    pub fn spread(
+        &self,
+        placed: &[Placed],
+        meshes: &Meshes<'_>,
+        maps: &[AlphaMap],
+        each: f32,
+    ) -> Vec<Point> {
+        let mut points = Vec::new();
+        let (mut area, mut count) = (0.0, 0.0f64);
+        for one in placed.iter().filter(|one| one.lod == 0 && one.occludes) {
+            let Mesh { faces, normals, .. } = meshes.of(one);
+            for (face, normals) in faces.iter().zip(normals) {
+                let [a, b, c] = face.corners;
+                let cross = (b - a).cross(c - a);
+                area += 0.5 * cross.dot(cross).sqrt() / each;
+                while area >= 1.0 {
+                    area -= 1.0;
+                    // Over the unit square evenly, however many there are; its far half folded onto the triangle.
+                    count += 1.0;
+                    let [u, v] =
+                        [0.754_877_666_2, 0.569_840_291].map(|step| (count * step).fract() as f32);
+                    let [u, v] = if u + v > 1.0 {
+                        [1.0 - u, 1.0 - v]
+                    } else {
+                        [u, v]
+                    };
+                    if face.skin.passes(maps, u, v) {
+                        continue;
+                    }
+                    let seen = Seen {
+                        face,
+                        normals,
+                        axis: 0,
+                    };
+                    let place = seen.place([1.0 - u - v, u, v]);
+                    let mut add = |place: Place| {
+                        points.push(Point {
+                            at: place.at + place.face * LIFT,
+                            skip: 0.0,
+                            normal: place.normal,
+                            way: self.coarse.own,
+                            face: place.face,
+                            model: 0,
+                        });
+                    };
+                    add(place);
+                    if face.sides == Sides::Both {
+                        add(place.turned());
+                    }
+                }
+            }
+        }
+        points
     }
 }
 
@@ -804,7 +866,7 @@ fn footprints(
 }
 
 /// The least received share the map's own light is divided by: under it the two are a few rays each.
-const LEAST: f32 = 0.02;
+pub const LEAST: f32 = 0.02;
 
 /// A tile's bytes: its fine rectangle's texels and its coarse one's, with the coarse ones' places for the map's own light.
 fn values(
