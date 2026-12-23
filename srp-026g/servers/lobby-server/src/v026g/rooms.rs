@@ -3334,10 +3334,10 @@ mod tests {
             Some(log::Level::Error)
         ]);
         // By the pages the movie asks for, which hold the maps only shown too.
-        assert_eq!([level(449, 58), level(450, 58)], [None, Some(log::Level::Warn)]);
-        assert_eq!([level(481, 58), level(482, 58)], [Some(log::Level::Warn), Some(log::Level::Error)]);
-        let (_, note) = pool_note(500, 30).unwrap();
-        assert!(note.contains("500 maps to choose and 30 only shown: room for 10 more"), "{note}");
+        assert_eq!([level(400, 329), level(400, 330)], [None, Some(log::Level::Warn)]);
+        assert_eq!([level(400, 361), level(400, 362)], [Some(log::Level::Warn), Some(log::Level::Error)]);
+        let (_, note) = pool_note(500, 250).unwrap();
+        assert!(note.contains("500 maps to choose and 250 only shown: room for 12 more"), "{note}");
     }
 
     #[test]
