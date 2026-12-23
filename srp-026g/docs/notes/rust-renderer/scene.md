@@ -1,0 +1,464 @@
+# The scene: what has to be read to draw a map, and how it lies in memory
+
+First round, 2026-12-23: reading and design, no code. Topic of `renderer/AGENTS.md` layer `scene`.
+
+How to read it:
+
+- An address is in the 0.26g executable (image base 10000h). "note N" is a section of `docs/notes/renderer-026g.md`.
+- A number without a source is a count from the game's data: stock `resources.db` and the 89 patches of the local
+  full build (up to 199, so more than players have). Rudnya 0.69 is pack `rudnya-069d@14` laid over it: that map left
+  the game on 2026-12-12 (`release/content.tsv`, `drop` rows).
+- Maps: Vector `level_07`, London 0.32 `v032a_level_09`, Radar Station `level_03`, Rudnya 0.69 `v069d_level_01`,
+  each `day_4`. "Largest of all" is over the `day_4` (else the first) variant of 34 projects: 29 levels and 5 lobby scenes.
+- Readers: `ao-bake` and `ao-grid` are on the branch of the baked occlusion, not yet on `main`.
+
+## In short
+
+1. The data is small and still. The largest map has 2,206 placed models, 2,139 surfaces, 90.5 MiB of geometry. No model
+   placed by a map moves by itself, but for wind and particles. What a frame reads for culling is 57 KB.
+2. Textures are the weight: 629 to 1,032 MiB a map with all mips, against the 256 MiB the game allows itself today.
+3. The file's own bytes suit WebGPU. Vertices, u16 indices, BC1 and BC3 blocks go to the card as they are.
+4. Four crates, two scripts and resource-porter each know parts of these formats, and most kinds have no reader at all. One
+   crate, `game-files`, should define each format once.
+5. The same surface is placed 1.9 (Rudnya) to 3.6 times (Vector) on the average, and the game draws each placement by itself.
+   With an instance table, the 3,445 most detailed surfaces of Vector are 947 draws.
+
+## 1. Every kind of data
+
+"Left" is the work to a typed reader that a renderer can use. S: the format is known, one type and its parser. M: many keys, and
+some meaning still to be read in the exe. L: a part of its own.
+
+| Kind | File | Read today by | Read by nobody of ours | Left |
+|---|---|---|---|---|
+| Placement | `projects/<level>/<variant>/client_project`, `render_visuals[]`: `lib_name`, `position`, `rotation`, `scale` | `ao-bake/src/scene.rs:960` `Scene::load`; `mapdata/src/project.rs:763` `MapData::from_config` (collision objects, not visuals) | `sectors` | S |
+| Still models | `models/<lib>.model/settings`; `render/<surface>/export_properties`; `render/<surface>/converted_model` | `scene.rs:586` `load_model`, `:463` `parse_mesh`, `:719` `bounding_box` | tangent, binormal, the colour's RGB, `lod_switching`, `material_settings_1..6` | S |
+| Skinned models | `models/<lib>.skinned_model/...` the same, and `skeleton`, `bind_pose` | `scene.rs:849` `skinned_triangles` (positions and one bone, for rigid movers); resource-porter `v069d_skinned.rs`, `skeleton_animation.rs` | normals, weights and UVs as a renderer needs them | S |
+| Terrain | A still model with vertex blending. The own effect `g_stage_terrain` (7 textures, 2 constants, note 3.4) is in 29 materials and on none of the four maps; the 0.11 Radar Station has it | as still models | the terrain effect's texture set | S |
+| Trees | Still models: `wind_motion` 1, 2 or 3 (852 materials), alpha test, translucency (267). No SpeedTree file is in the archive | as still models; `use_ttranslucency` in `scene.rs:303` `material_of` | the wind's parameters | S |
+| Grass | `.veg` beside the project: chunk 0x58 positions, 0x59 normals (float3 each); 0x4D, 0x4E for the editor. Layers in the client object `vegetation` | `scripts/foliage-volumes/foliage_volumes.py`; bots `grass.rs` (a derived file); `resources-db/src/checked.rs:271` walks its files | the placement as the game makes it (section 1.1) | S |
+| Decals | client object `decal`; material with stage `decals` (209 materials) | only the material's file, for the check of files | all | S |
+| Particles, effects | client object `particle`; `particles/<name>.particle`, 451 files | nobody | all: 3,303 emitters, 23 kinds of action | L |
+| Water | material effect `forward_default_simpe_water` (29 materials) on a still model | `ao-bake` leaves it out as not solid | all | M |
+| Glass, other blended | stage `forward` (`forward_default` 525 materials, `blend_mode` 0 to 3) | as above | all | M |
+| Sky, clouds | client object `environment`: `sky_clouds_*`, `stratosphere_*`; textures 4096x1024 BC3. The dome is code (0x1D1C60) | nobody | all. Clouds, sun and moon pictures are not read in the exe either (note 8) | M |
+| Fog, weather, wind, grading, bloom | the same object, 77 to 113 keys a map, 113 distinct on the four; `volume_fog` objects | nobody | all | M |
+| Sun | `environment`: `sun_position_azimut`, `sun_angle`, `sun_color`, `sun_intensity`, `sun_size`, `sun_shadow_*` | nobody | all | S |
+| Lamps | client object `light` (0x291720, 0x34F940, 0x1BD7F0) | nobody | all | S |
+| Breakable lamps | our key `srp_lamps`: intact and broken visuals, loose pieces, by index | `ao-bake` (which visuals change); patch code in the game | the pieces' motion, from outside | S |
+| Probes | client object `environment_probe` (0x28F3B0); cube `<texture>.dds` and `<texture>_diffuse.dds` | nobody. resource-porter `dds_cube.rs` reads the cube's file | all | S |
+| Ambient lights | client object `ambient_light` (0x2907A0, 0x181EB0) | nobody | all | S |
+| Ambient volumes | the pass exists (0x182220, note 5.2). No project of the 66 surveyed has an object of that kind | - | nothing to read | - |
+| Wires | client object `wire_set` (0x293E90) | nobody | all | S |
+| Materials | `material_instances/<name>.material`, 6,735 files, all parsed in the count | `scene.rs:303` `material_of`, `:228` `paint_of` (about ten keys) | the other keys: 178 of `g_stage_default` alone | M (the `materials` note) |
+| Textures | `textures/<name>.dds`; `.options` is the build's recipe, not needed | `ao-bake/src/dds.rs`: one mip, decoded on the processor | all mips as blocks, cube, volume, the sRGB byte | S |
+| Poses | from outside. Clips: `animations/*.b-spline` with `.bones_names`, 2,546 each; `.skeleton` 88 | resource-porter `skeleton_animation.rs`; `resources-db/src/clips.rs:23` (length only) | not the renderer's | - |
+| Weapons, modules | skinned models `models/weapons/...` (2,241 of 3,023). Which module sits where: `crates/weapon-modules`, `weapon-kit` | the kit crates, not the meshes | the meshes, as skinned models | S |
+| Camouflage, decals on people | baked at run time into textures from `_aoac` masks and layers (`weapon-camo.md`, `baked-textures.md`) | nobody | the baking pass | M |
+| Baked shade | `baked_ao/<project>.aogrid`, `.aosurf`, `movers.shapes`, `.aobundle` | `crates/ao-grid` (`lib.rs`, `surface.rs`, `movers.rs`) | nothing | done |
+
+### 1.1 Facts settled in this round
+
+- **sRGB is a byte in the file, and it counts.** A texture file is the DDS and one more byte (all 16,335 flat BC files
+  have exactly one). `on_texture_loaded_res_impl` reads it (0x3BD25F) and drops it from the size (0x3BD273). It chooses the
+  view's format: 0x3D0A80 gives BC1 47h or 48h, BC2 4Ah or 4Bh, BC3 4Dh or 4Eh, the second being `_SRGB`; a pooled
+  texture has both views and 0x3BD508..0x3BD52D takes one. The option that could switch it off (key 0xAA58F0) is on by
+  default: the program sets it to "1" at its start (0x85A9F2, string 0x9DB51C). No command line is needed.
+- **The placement of grass can be computed exactly.** `grass_world::initialize` (0x160A90) makes, for each tuft, the
+  model, the turn and the scale from three generators (0x2247B24, 0x2247B28, 0x2247B30), each `x = x * 8088405h + 1`,
+  value `(x * 100000h >> 32) / 2^20`. The world's constructor sets them to 0 (0x15F974..0x15F986), so each match
+  has the same grass. Layer byte +8 turns the tuft to the face's normal, +9 gives the random turn, +0Ch the scale's
+  range. The turn's generator runs only for layers that have it, the other two for every tuft; so the layers' order
+  matters.
+- **Mesh files have more chunks than the game reads.** Kind 3 is vertices, 4 is indices, and 0x16EA30 asks for these two
+  only. 360 of 3,000 sampled also have 6Eh and 72h, 171 have 6Eh and 71h: figures of the port tools' source builds. A reader
+  skips them by name, not as "unknown".
+- **The layout is stated in the data.** `export_properties.type` and the stride agree in all 2,500 sampled: 0 is 28 bytes,
+  2 is 32, 44 is 36, 45 is 40, 46 is 44, 47 is 48. So the type is parsed into an enum and the stride is checked against it.
+- **A model's variant is in its name.** `render_model_cook::translate_query` reads the number behind a `[` (0x1232A6..0x1232DC, to byte
+  +125h) and the cook then asks for `material_settings_<n>` instead of `material_settings` (0x12399A..0x1239B4). 137 models have such
+  tables. No placement on the four maps uses one. So a model's id is made of its path and this number.
+- `is_terrain` and `excluded_surfaces` in `settings` do not occur as strings in the exe: the game does not read them.
+- A probe's cube is the key `texture` only (0x28F48D). With that key no probe of any map lacks its file. No switched-on
+  texture of the four maps is missing. 44, 29, 30 and 10 textures are named by a switch that is off, and missing: a
+  reader must ask for a texture only when its switch is on.
+
+## 2. Real amounts
+
+| | Vector | London 0.32 | Radar St. | Rudnya 0.69 | Largest of all |
+|---|---|---|---|---|---|
+| Placed models | 2,206 | 2,104 | 870 | 730 | 2,206 |
+| ...non-uniform or mirrored scale | 45 | 530 | 10 | 257 | |
+| Distinct models | 325 | 472 | 198 | 285 | 478 |
+| ...placed once | 113 | 326 | 102 | 184 | |
+| ...with a second level of detail | 120 | 355 | 132 | 217 | |
+| Surfaces, all levels | 1,407 | 2,139 | 1,112 | 1,091 | 2,139 |
+| Placed surfaces, level 0 | 3,445 | 3,194 | 1,428 | 1,511 | 3,445 |
+| Placed surfaces, level 1 / 2 | 1,600 / 471 | 2,250 / 1,023 | 968 / 589 | 1,222 / 504 | |
+| Distinct surfaces, level 0 | 947 | 1,181 | 611 | 783 | |
+| Triangles placed, level 0 | 2,721,229 | 3,492,568 | 1,832,140 | 1,335,024 | 3,492,568 |
+| Triangles distinct, level 0 | 1,033,864 | 2,278,226 | 853,189 | 727,180 | 2,278,226 |
+| Vertices, 28-byte layout | 1,561,462 | 2,647,453 | 1,202,890 | 628,775 | |
+| Vertices, 32-byte layout (colour) | 389,282 | 133,216 | 249,398 | 395,958 | |
+| Indices (u16) | 3,947,295 | 8,235,951 | 3,582,354 | 2,648,094 | 8,235,951 |
+| Geometry, MiB | 61.1 | 90.5 | 46.6 | 33.9 | 90.5 |
+| Largest surface: vertices / triangles | 30,584 / 16,373 | 35,001 / 40,686 | 30,808 / 21,876 | 23,196 / 15,632 | 35,003 / 45,991 |
+| Level 0 surfaces of 128 triangles or fewer | 248 | 326 | 162 | 189 | |
+| Materials (models, decals, grass) | 230 | 316 | 231 | 277 | 323 |
+| ...distinct sets of switches | 133 | 104 | 102 | 54 | 133 |
+| Textures switched on | 520 | 702 | 565 | 572 | |
+| ...all mips, MiB | 688.5 | 1,032.0 | 629.2 | 755.8 | |
+| ...mips up to 1024 / 512, MiB | 442 / 118 | 545 / 157 | 451 / 134 | 480 / 129 | |
+| ...mips up to 64, MiB | 1.9 | 2.5 | 2.1 | 2.1 | |
+| Lamps: point / spot | 15 / 1 | 6 / 32 | 0 / 16 | 0 / 0 | 38 |
+| Probes / their cubes / MiB | 73 / 71 / 35.7 | 166 / 157 / 16.3 | 36 / 35 / 13.3 | 70 / 70 / 35.1 | 166 |
+| Ambient lights | 64 | 221 | 122 | 288 | 288 |
+| Decals / their materials | 2 / 1 | 270 / 44 | 86 / 35 | 16 / 7 | 270 |
+| Particle placements / systems | 11 / 1 | 183 / 34 | 31 / 8 | 3 / 1 | 183 |
+| Grass layers / tufts | 9 / 7,379 | 3 / 24,421 | 11 / 90,879 | 12 / 28,548 | 15 / 120,000 |
+| Wire sets / points | 0 | 16 / 192 | 0 | 5 / 110 | 16 / 462 |
+| Volume fogs | 0 | 0 | 0 | 1 | 2 |
+| Placed skinned effects | 0 | 23 | 0 | 0 | 23 |
+
+120,000 tufts are on two converted 0.10b maps; of the maps players know, the Radar Station's 90,879 is the most.
+
+Check of the count: 2,206 placed models and 2.72 M triangles on Vector are also what `baked-ao.md` has.
+
+**Textures by format.** All 26,114 files of the archive: BC1 10,047 flat and 2 cubes; BC3 6,288 flat, 9,737 cubes, 1
+volume; 32-bit raw 15 flat and 23 volumes; 8-bit raw 1 flat. No BC2, BC4, BC5, BC6H or BC7. Every flat BC file is a
+power of two on both sides except two under `environment_probes/`, and all are multiples of 4. The mips of the four maps'
+textures stop at 4x4. All 32-bit raw files are BGRA. The largest file is 22.4 MB (raw 4096x1024 with 9 mips, three skies).
+
+**Textures by class** (format, size, mips; sRGB is a view and not a class, section 6):
+
+| | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---|---|---|---|
+| Classes | 18 | 22 | 19 | 20 |
+| Largest: BC1 1024², textures | 208 | 232 | 217 | 238 |
+| Next: BC3 1024² | 151 | 143 | 159 | 153 |
+| Most classes in one material | 4 | 5 | 5 | 5 |
+| Distinct sets of classes over the materials | 40 | 48 | 40 | 44 |
+| Most textures in one material | 8 | 8 | 8 | 8 |
+
+So a texture array a class is possible within WebGPU (256 layers), and materials fall into 40 to 48 binding groups
+and not 230 to 316. It is close: 238 of 256 for the map alone, before players' things. Whether to do so is for the `gpu` note.
+
+**Skinned models:**
+
+| | Models | Surfaces, median / most | Vertices, median / most |
+|---|---|---|---|
+| Pieces of a character | 477 | 1 / 5 | 1,988 / 7,414 |
+| Ported pieces | 287 | 1 / 5 | 1,235 / 57,315 |
+| Weapons with 0.69's bodies (`remodel_069`) | 552 | 3 / 11 | 5,451 / 30,576 |
+
+A skeleton has 80 matrix slots (note 2.2). In a match of 20 with all kits made, 30 to 60 skins existed and the whole
+vertex pool held 58 to 92 MiB (`client_patch.md`, the table of patch 164). How many are drawn at once was not counted.
+
+## 3. The scene in memory
+
+### 3.1 Principles
+
+- **A thing is an index.** `StillId`, `MovableId`, `ModelId`, `PartId` (one surface of one level of a model),
+  `MaterialId`, `TextureId`, `LampId`, `ProbeId`, `DecalId`, `TuftId`. Each is a newtype of `u16` or `u32`. The largest map
+  has 2,206 stills and 2,139 parts, so `u16` is enough for all but `TuftId`. The builder refuses a map that does not fit, by name.
+- `StillId` is the index in the project's `render_visuals`. The baked shade and `srp_lamps` name visuals by the same index.
+- **Three owners by how often they change:** `Map` (written at loading, then only read), `Changing` (written on an event),
+  `Frame<'frame>` (written each frame, from an arena). A pass gets `&Map` and `&Changing`; only the events' function
+  gets `&mut Changing`.
+- **The draw list is made at loading,** not in a frame: one row for each placed surface of each level, sorted by
+  pipeline, binding group, part. A frame only decides which rows are visible, reading forwards. Rows of the same part lie
+  together, so they join to one instanced draw (two where some placements are mirrored): 3,445 to 947 on Vector, 3,194 to 1,181 on
+  London at level 0. The game
+  itself instances only grass (0x1CCD06). WebGPU has first-instance in direct draws; in indirect ones it is an optional feature.
+
+### 3.2 Still: `Map`
+
+Bytes for Vector / London 0.32, the two largest.
+
+| Column | Element | Bytes each | Count | Bytes | Read by |
+|---|---|---|---|---|---|
+| `stills.box_` | centre and half size in the world, six `f32` columns | 24 | 2,206 / 2,104 | 52 K / 49 K | culling: camera, sun cascades, lamps' shadows |
+| `stills.model` | `ModelId` | 2 | same | 4 K / 4 K | choice of level |
+| `models.levels` | rule and three part ranges | 32 | 325 / 472 | 10 K / 15 K | choice of level |
+| `stills.world` (card) | 3x4 matrix | 48 | 2,206 / 2,104 | 103 K / 99 K | vertex stage: depth, G-buffer, shadows, forward |
+| `draws` | `StillId`, `PartId`, sort key | 8 | 5,516 / 6,467 | 43 K / 51 K | every geometry pass |
+| `parts.range` | first index, index count, first vertex, layout | 16 | 1,407 / 2,139 | 22 K / 33 K | every geometry pass |
+| `parts.material` | `MaterialId` | 2 | same | 3 K / 4 K | building the draw list only |
+| `parts.texel_density` | `f32`, today 0x1C83B0 at load | 4 | same | 6 K / 9 K | choice of mips |
+| `materials.row` (card) | the numbers of its effect | from `materials` | 230 / 316 | | G-buffer, forward, decals |
+| `materials.textures` | `TextureId` by slot | 16 | 230 / 316 | 4 K / 5 K | choice of mips; binding at loading |
+| `textures.shape` | class, sRGB | 4 | 520 / 702 | 2 K / 3 K | loading, choice of mips |
+| `textures.place` | archive, offset, size | 16 | same | 8 K / 11 K | streaming only |
+| `lamps` (card) | place, direction, colour, range, cone, shadow | 64 to 96 | 16 / 38 | 4 K at most | lamps, their shadows |
+| `probes` (card) | box or ball, inverse matrix, cube, falloff | 96 | 73 / 166 | 7 K / 16 K | ambient pass, forward |
+| `ambient` (card) | shape, matrix, colour | 80 | 64 / 221 | 5 K / 18 K | ambient pass |
+| `decals` (card) | inverse box matrix, material, priority | 64 | 2 / 270 | 17 K at most | decal pass |
+| `tufts` (card) | place 12, normal 4, turn and scale 4, model and layer 4 | 24 | 7,379 / 24,421 | 173 K / 572 K; Radar St. 2.1 M | grass |
+| `tuft_patches` | box and tuft range of a 16 m patch (0x160470) | 32 | by map | | grass culling |
+| `names` | paths, for errors and the debug view | - | all | cold | no pass |
+| Positions (card) | `f32` x 3 | 12 | 1.95 M / 2.78 M | 22.3 M / 31.8 M | depth, shadows, all others |
+| Normal, tangent, binormal, UV (card) | 3 x `unorm8x4`, `float16x2` | 16 | same | 29.8 M / 42.4 M | G-buffer, forward; shadows of cut-out surfaces for the UV |
+| Colour (card) | `unorm8x4` | 4 | 389 K / 133 K | 1.5 M / 0.5 M | blended materials |
+| Indices (card) | `u16` | 2 | 3.95 M / 8.24 M | 7.5 M / 15.7 M | all |
+
+The sizes of lamp, probe, ambient and decal rows are of their fields as the exe reads them, padded to 16; the `lights` note
+sets the final ones.
+
+- **Hot for the processor** is `box_` and `model`: 26 bytes a still, 57 KB on Vector, several stills a step with `std::simd`.
+- **Positions apart from the rest.** A depth or shadow pass then reads 12 bytes a vertex and not 28. The file has them
+  together. The split is made when the map is prepared (section 5) and costs nothing at loading.
+- **All three basis vectors stay.** The game keeps tangent and binormal as authored and does not rebuild one from the others
+  (note 2.2). Packing them would be a difference with a row of its own. The same for smaller positions: 8 bytes instead of 12 would
+  save 7.4 MiB on Vector and 10.6 on London, for cracks to be ruled out first. Not proposed now.
+- One vertex and one index buffer for a map: 90.5 MiB at most in all, under WebGPU's 256 MiB a buffer and 128 MiB a
+  storage binding. Indices stay `u16`: no surface has more than 35,003 vertices.
+- Mirrored placements turn the winding (`baked-ao.md` 1). WebGPU has the front face in the pipeline, so it is a bit of the sort key.
+
+The rule of the levels of detail, as an enum and not three numbers with a type (0x16EEC0, `fov_lod.md`):
+
+```rust
+enum LevelRule {
+    Distance([Metres; 3]),        // lod_switching.type 0
+    ShareOfScreen([Share; 3]),    // lod_switching.type 1
+}
+```
+
+The numbers are the model's own, or with `default_params` the game's (0x16EF08, table 0xA7A808): 20 / 40 / 240 metres, 0.4 / 0.2 / 0.001 of the
+screen. Of 1,482 sampled still models with the key, 997 use the defaults. A missing third number is 240 metres or 0.001
+(0x124F99..0x124FB3). Past the third number the level is 3: no surfaces by the data, but the game then takes a lower level where
+the count it finds is 0, and that count is never written (`fov_lod.md`, LIKELY): open 3. A level with no surfaces is
+replaced by the next more detailed one (0x16F3E6..0x16F40D).
+
+### 3.3 On an event: `Changing`
+
+| Column | Element | Bytes | Written when | Read by |
+|---|---|---|---|---|
+| `stills.shown` | bit a still | 276 for Vector | a lamp breaks: the intact visual off, the broken one on | culling |
+| `lamps.lit` | bit a lamp | 8 | the same event | lamps |
+| `ambient.lit` | bit an ambient light | 36 at most (288) | the same event, where the glow is an ambient light of its own (`breakable_lamps.md`) | ambient pass |
+| `probes.share` | `f32` a probe | 664 at most (166) | the same event: a lamp's part of its room's probe goes out (`breakable_lamps.md`) | ambient pass |
+| `movables` | dense rows: model, box, `StillId` it came from or none | 32 each | a lamp's loose piece starts, a thing is dropped or picked up, a player joins or dies | culling |
+
+- 752 of Vector's 2,206 visuals belong to breakable lamps (`baked-ao.md` 6.1). They stand still while they are shown, so they stay
+  in `stills`. Only the loose pieces become movables.
+- The maps' data has no door and no other kind of moving object. A new kind of moving thing is a movable.
+- One event is one enum value (`LampBroken(LampId)`, `Dropped { .. }`, `Taken(MovableId)`), one function applies it. The
+  baked shade and the shadow caches listen to the same event.
+- A `MovableId` is an index with a generation, so an id of a thing that is gone is an error and not another thing.
+
+### 3.4 Each frame: `Frame<'frame>`
+
+| Column | Element | Bytes | Written by | Read by |
+|---|---|---|---|---|
+| `movables.world`, and the last frame's | 3x4 matrix, twice | 96 a movable | the host, from the game's poses | vertex stage, motion vectors |
+| `palettes`, and the last frame's | 80 matrices of 48 bytes, twice | 7,680 a skeleton | the host | vertex stage |
+| `visible` | bit a draw, one row a view | 832 a view (6,467 draws, whole cache lines) | culling | the pass of that view |
+| `instances` | `u16` or `u32` a visible draw | 26 K at most a view | culling | vertex stage |
+| particles | by emitter | from their note | simulation | particle passes |
+| lamps' flicker | `f32` a lamp | 152 | host | lamps |
+
+- The game may leave a palette from an earlier frame in place (note 2.2, 0x24754F..0x247592). The host has to state it: a
+  pose is `Fresh` or `Kept`, and `Kept` has no motion.
+- Each view's rows start on their own cache line (64 bytes), so views can be culled on different threads.
+- Capacities at loading: draws and stills from the map, movables and skeletons from the match's bound. That bound is open 4.
+
+## 4. One reader for all
+
+### 4.1 What there is
+
+| Code | Reads | Used by |
+|---|---|---|
+| `crates/resources-db` | the archive, the overlay of patches; `checked.rs` walks project, grass, models, materials, textures | server, tools |
+| `crates/binary-config-parser` | the config format, into a tree with an owned `String` a key and value | nearly all |
+| `crates/mapdata`: `resources.rs` (119 lines), `config.rs`, `library.rs:367` `chunk`, `:382` `face_surfaces`, `project.rs` | its own `Resources` over `resources-db`, collision meshes, the project's objects | bots, server |
+| `crates/ao-bake`: `scene.rs:43` `Resources`, models, meshes, materials; `dds.rs` | a second `Resources` over the same, what a bake needs | the bake |
+| `scripts/foliage-volumes`, `scripts/content-edit` | `.veg`, configs, in Python | the bots' data, content |
+| resource-porter (own repository): `archive.rs`, `binary_config.rs`, `material_conversion.rs`, `skeleton_animation.rs`, `dds_cube.rs`, `dds_bc3.rs` | archive and configs again, other builds' formats | packs |
+
+### 4.2 Proposal: `crates/game-files`
+
+One crate that knows 0.26g's formats and nothing else. No GPU, no file system, no thread, `#![forbid(unsafe_code)]`, builds for
+WebAssembly. Not under `renderer/`: the server, the bots and the bake use it too. `renderer/scene` builds the columns of
+section 3 from it.
+
+```rust
+/// Where bytes come from. The host opens files; this crate never does.
+pub trait Files {
+    fn stamp(&self, path: &Path) -> Option<Stamp>;                         // size and checksum of the archive's table
+    fn read<'b>(&mut self, path: &Path, into: &'b mut Vec<u8>) -> Result<&'b [u8], ReadError>;
+}
+
+// One function a format. Each borrows from the bytes and returns a whole value or an error with file and field.
+impl<'bytes> Project<'bytes>  { pub fn parse(bytes: &'bytes [u8]) -> Result<Self, ProjectError>; }
+impl<'bytes> Model<'bytes>    { pub fn parse(..) }     // settings: levels, rule, materials of its surfaces
+impl<'bytes> Mesh<'bytes>     { pub fn parse(..) }     // enum of the six layouts, indices proven in range
+impl<'bytes> Material<'bytes> { pub fn parse(..) }     // stages as enums, a texture only where its switch is on
+impl<'bytes> Texture<'bytes>  { pub fn parse(..) }     // format, shape, sRGB, the range of each mip
+impl<'bytes> Grass<'bytes>    { pub fn parse(..) }
+impl Particles, Skeleton, Clip, Collision ...
+```
+
+- That is the whole API: `Files`, a type and a `parse` a format, one error enum a format. `Config` stays inside: past the crate
+  nobody sees a key as a string.
+- The config reader works in place. The format allows it: a value is 24 bytes with offsets into the same file. Text is
+  windows-1251, so it is borrowed where it is ASCII and converted where not.
+- A number may be stored as int or float for the same key (seen in the materials). The reader takes both, in one place.
+- An unknown object kind, effect, stage or key is an error with its name (rule 8). The key lists above are the first closed set. Known
+  and unused keys are listed as such, so that a count of "read" against "in the file" is a test over the whole archive.
+
+### 4.3 What moves
+
+| Step | From | To | What proves it |
+|---|---|---|---|
+| 1 | `binary-config-parser` reading (its writer stays) | `game-files::config`, borrowed | the same tree for every config of the archive |
+| 2 | `mapdata::resources`, `ao-bake::Resources`, `checked::Files` | one `Files` for `resources_db::Overlay` | the same paths and bytes |
+| 3 | `ao-bake`: `parse_mesh`, `skinned_triangles`, `triangle_count`, `bounding_box`, settings, material keys, `dds.rs` | `mesh`, `model`, `material`, `texture` | the bake's scene digest is unchanged on every map |
+| 4 | `checked.rs`' own walk | the same types | the same list of files |
+| 5 | `mapdata`: `chunk`, `face_surfaces`, the project's objects | `collision`, `project` | `MapData::to_bytes` is the same for every map |
+| 6 | `foliage_volumes.py`'s `.veg` | `grass` | the same volumes |
+| 7 | resource-porter | takes the crate for 0.26g's side, keeps other builds' formats | its packs byte for byte |
+
+- Interpretation stays with its user: what is an occluder in `ao-bake`, what a bot can walk on in `mapdata`. Only the format moves.
+- Step 5 needs care. The bots' grids are named by a digest of `mapdata`'s own source (`crates/mapdata-srchash`), and a change
+  there can ask for a rebuild of all bot maps. The digest follows only what a grid's build reaches, and reading the project is meant to be outside it. Run its
+  `--diff` before the step; do the step alone.
+- The renderer needs steps 1 to 3 only. They come first; 4 to 7 can follow one at a time.
+
+## 5. Loading
+
+### 5.1 What a load reads today's way
+
+| | Vector | London 0.32 | Radar St. |
+|---|---|---|---|
+| Configs: project, settings, export properties, materials | 2,294 files, 6.3 MiB | 3,400, 9.4 MiB | 1,742, 6.0 MiB |
+| Geometry | 1,413 files, 61.6 MiB | 2,140, 94.2 MiB | 1,114, 46.9 MiB |
+| Textures named by the materials | 556 files, 729 MiB | 744, 1,099 MiB | 590, 652 MiB |
+| Probes | 142 files, 35.7 MiB | 314, 16.3 MiB | 70, 13.3 MiB |
+| Files in all | 4,405 | 6,598 | 3,516 |
+| Reads when neighbours in the archive are joined | 731 | 835 | 707 |
+| ...and gaps up to 64 KiB are read over | 447 | 366 | 460 |
+
+So textures are 88 to 91 % of the bytes. Configs and geometry are 53 to 104 MiB, but 2,900 to 5,500 of the files.
+Rudnya 0.69 was read from loose files, so it has no row of joined reads: 3,755 files, 840 MiB.
+
+Files in the archive are not aligned: 99,051 of 222,067 in `resources.db` start at an odd byte. Nothing in it can be used in place as
+`f32` or `u32`; every byte is copied once at least. The aim is: once.
+
+### 5.2 The path of a texture
+
+1. The table gives archive, offset, size. `Texture::parse` needs the first 128 bytes and the last one.
+2. The host reads the file straight into mapped staging memory. This is the only copy by the processor.
+3. The card copies mip by mip into the texture. The mips lie in the file as WebGPU wants them: rows without gaps, largest first.
+   WebGPU wants rows of a multiple of 256 bytes, which holds for BC1 from 128 texels, BC3 and raw from 64; the 128-byte header keeps the
+   blocks at a legal offset. The smaller mips are 1.9 to
+   2.5 MiB of a whole map (up to 64) and are laid out anew by the processor.
+
+Mips are ordered largest first, so the small ones are the file's end: one read of the tail gives a texture that can be drawn. A map
+can start with all tails (2.5 MiB) and bring the rest by need. The game streams too (0x154FA0, textures of five mips or more).
+
+### 5.3 The prepared map
+
+All but the textures becomes one block of bytes, by one function:
+
+`prepare(files, level) -> Prepared` : sections, each aligned to 256 bytes, little-endian, no pointers, only ids and offsets.
+
+| Section | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---|---|---|---|
+| Positions | 22.3 MiB | 31.8 | 16.6 | 11.7 |
+| Basis and UV | 29.8 | 42.4 | 22.2 | 15.6 |
+| Colour | 1.5 | 0.5 | 1.0 | 1.5 |
+| Indices | 7.5 | 15.7 | 6.8 | 5.1 |
+| Tufts | 0.2 | 0.6 | 2.1 | 0.7 |
+| Columns of section 3.2, without materials' rows | under 0.4 | under 0.4 | under 0.4 | under 0.4 |
+| Texture places, pipeline list | under 0.1 | under 0.1 | under 0.1 | under 0.1 |
+
+- **Textures are not in it.** They are blocks already, and a copy would cost up to 1 GiB a map. It holds their places in the archives.
+- **One file a level, not a variant.** The variants of a level share nearly all: Vector's 18 variants use 357 models, `day_4` alone 325; the
+  Radar Station 236 and 198. Geometry, parts, models, materials a level; placement, lamps, probes, grass, sky a variant.
+- **On disk**, geometry of every variant: 5 to 96 MiB a level, 1.2 GiB for all 28 levels and the lobby in the archives of this data, 0.8 GiB if a
+  surface that several levels use is stored once.
+- **Freshness:** the file holds its format's version and the stamp (size, checksum) of every file it was made from. The archive's table
+  has both, so the test reads no content. Any difference: it is made again. It is a cache and never a second source.
+- **What it saves:** 2,900 to 5,500 small files and their parsing become one read of 34 to 91 MiB that goes to the card as it is. How many
+  seconds that is, was not measured (open 1). So the first version calls `prepare` at every load and writes nothing. The file
+  comes when a measurement asks for it; the bytes are the same.
+- **The pipelines** of a map follow from its materials: 54 to 133 distinct sets of switches on the four maps, before passes are counted. The list is a
+  section, so the host builds them while textures load.
+- A tool runs `prepare` over every map and variant at a release. There the limits are checked (rules 19 and 25), not at a player's.
+
+### 5.4 In the 32-bit game
+
+Known: with a world in and the old renderer running, 1,061 to 1,095 MiB of address space were free (patch 164's table, Wine and DXVK). A match's video budget for textures is 256 MiB
+(`texture_pool.rs:81`).
+
+| Data | Way | Address space |
+|---|---|---|
+| Archives (`resources.db` alone is larger than 4 GiB) | never mapped whole; plain reads | 0 |
+| Prepared map | read in pieces into the staging ring; no view needed | 0 beyond the ring |
+| Geometry | staging ring to the card; no copy kept | 0 |
+| Textures | staging ring to the card; no copy kept | 0 |
+| Staging ring | fixed, 16 MiB. The largest texture of the four maps is 5.6 MB (clouds). A larger mip goes in bands of rows: the raw skies have one of 16 MiB | 16 MiB |
+| Columns of section 3 | plain memory | under 1 MiB, Radar Station 3 |
+
+- The 64-bit program may map the prepared file whole; the format allows both.
+- What stays on the card is all with a budget: geometry up to 90.5 MiB, probes up to 35.7, textures by the setting. All mips up to 512 are
+  118 to 157 MiB, up to 1024 are 442 to 545. So the 256 MiB of today are met with 512 everywhere and larger ones by need.
+- When the new renderer is chosen, the old one must not load its textures and buffers as well. That is the boundary's task; the numbers here hold only then.
+- wgpu's own use of address space in a 32-bit process is not known (open 2).
+
+## 6. Texture formats
+
+| Shipped | wgpu / WebGPU | Without BC |
+|---|---|---|
+| BC1, BC3 flat, all mips | `Bc1RgbaUnorm`, `Bc3RgbaUnorm`, each with `Srgb`; feature `texture-compression-bc` | see below |
+| BC3 cubes (probes: 256 to 16, diffuse 16) | the same feature | see below |
+| BC3 volume, 1 file (`engine/`, 1 MiB) | needs `texture-compression-bc-sliced-3d` | decode it when prepared, for both: 4 times the size |
+| Raw 32-bit flat and volume (grading 16³ with 3 mips) | `Bgra8Unorm`, always there | same |
+| Raw 8-bit, 1 file (`ui/`) | `R8Unorm`, always there | same |
+
+- **sRGB:** the texture is made in the plain format with the sRGB one as a second view format. So one array holds both, and the material picks the view.
+- **Is BC there?** WebGPU promises one of two: BC, or both ETC2 and ASTC. The game itself has nothing but BC1 and BC3,
+  so each card it runs on has them, and wgpu 27 always offers the feature on D3D12 (`wgpu-hal/src/dx12/adapter.rs:371`). So for the program: BC is required, and its absence is an error with a clear text, not a second path (rule 2).
+- **For the browser on phones and tablets** the blocks have to be changed to ASTC or ETC2 when the map is prepared, by a tool, into a set of
+  their own. Decoding to raw instead is 8 times the size for BC1 and 4 for BC3: 1,032 MiB of London would be more than 4 GiB. Not before the browser build is
+  begun; nothing in the design depends on it, because `Texture` names its format by an enum.
+- No new compression of what the game ships: BC1 and BC3 stay bit for bit.
+- The alpha of a probe's cube is a divisor (`(c²).rgb / (c²).a`, note 5.3). Filtering happens on the encoded values, in the game as in
+  WebGPU. The new renderer keeps that, or has a row.
+
+WebGPU limits that matter here, defaults: texture side 8,192; array layers 256; 16 sampled textures a stage; 4 bind groups; 256 MiB a buffer; 128 MiB a storage
+binding; 8 storage buffers a stage. The largest texture of the archive is 4,096.
+
+## 7. The first map viewer, in order
+
+A marked reader exists and has only to move (section 4.3).
+
+| | Step | Needs | Reader |
+|---|---|---|---|
+| 1 | Grey geometry, one level of detail, a free camera | archive, config, project, settings, meshes | exists |
+| 2 | Diffuse texture, sRGB, alpha test, two sides | material's basic keys, DDS mips as blocks | material keys exist; mips new, small |
+| 3 | G-buffer: normal, gloss, fresnel, detail normal, vertex blend | the G-buffer's keys, colour, basis | weights exist; the rest new |
+| 4 | Levels of detail, culling, instancing | boxes, `lod_switching` | boxes exist |
+| 5 | Sun, its shadow, sky colour, exposure, grading | `environment` | new |
+| 6 | Probes, ambient lights | two object kinds, cubes | new, small |
+| 7 | Baked shade | `baked_ao/` | exists (`ao-grid`) |
+| 8 | Lamps and their shadows | `light` | new, small |
+| 9 | Grass, wind | `.veg`, layers, placement of 1.1 | new, small |
+| 10 | Decals, wires | two object kinds | new, small |
+| 11 | Glass, water, sky dome, fog | forward effects | new |
+| 12 | Particles | `.particle` | new, large |
+| 13 | A posed character with a gun | skinned mesh, skeleton, a pose | exists in resource-porter |
+
+Steps 1 to 4 can be compared with the old picture's depth, normal and albedo stages, before any light is right. That is the first
+point at which a comparison says something. Vector first (most placements), London second (most geometry, 530 odd scales), Radar Station for grass.
+
+## 8. Open
+
+| | Question | What settles it |
+|---|---|---|
+| 1 | How long the parts of a load take: reading, parsing, upload | a timed run of `prepare` over the four maps on a quiet machine, cold and warm |
+| 2 | Address space wgpu and its driver take in a 32-bit process, on D3D12 and Vulkan | a 32-bit test program that uploads London, `VirtualQuery` before and after |
+| 3 | Whether a still model past its last distance is drawn or not. The data say not; the game's fourth count is memory nobody fills | the count's value in a running game, for the models with a visible third number; then a row in "Differences" |
+| 4 | Most skeletons, movables and particles alive in a match | a counter in the game over some recorded matches |
+| 5 | Where a surface's flags "drawn" and "casts a sun shadow" (record +44h) come from in the data | their writers, from `on_materials_loaded` 0x1242B0 on |
+| 6 | Clouds, sun and moon pictures: how they are drawn | reading the forward sky's callers (note 8 says not read) |
+| 7 | `level/01/background/back_chaes` and `back_buildings` name a surface with an empty name at level 0 (both Rudnyas): is it an error to a strict reader? | nothing is drawn for it in any case; the content is to be corrected, or the empty name gets its own case |
