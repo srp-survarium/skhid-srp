@@ -3,6 +3,7 @@
 use crate::math::Vec3;
 
 /// A texture's alpha, for the faces drawn through an alpha test.
+#[derive(Clone)]
 pub struct AlphaMap {
     width: u32,
     height: u32,
@@ -64,28 +65,28 @@ pub struct Face {
 }
 
 #[derive(Clone, Copy)]
-struct Node {
-    min: [f32; 3],
-    max: [f32; 3],
+pub(crate) struct Node {
+    pub(crate) min: [f32; 3],
+    pub(crate) max: [f32; 3],
     /// A leaf's first triangle, or an inner node's right child (its left child is the next node).
-    at: u32,
+    pub(crate) at: u32,
     /// A leaf's triangle count; 0 for an inner node.
-    count: u32,
+    pub(crate) count: u32,
 }
 
 /// A face as the hit test wants it: a corner and two edges.
 #[derive(Clone, Copy)]
-struct Triangle {
-    a: Vec3,
-    edge1: Vec3,
-    edge2: Vec3,
-    skin: Skin,
+pub(crate) struct Triangle {
+    pub(crate) a: Vec3,
+    pub(crate) edge1: Vec3,
+    pub(crate) edge2: Vec3,
+    pub(crate) skin: Skin,
 }
 
 pub struct Bvh {
-    nodes: Vec<Node>,
-    triangles: Vec<Triangle>,
-    maps: Vec<AlphaMap>,
+    pub(crate) nodes: Vec<Node>,
+    pub(crate) triangles: Vec<Triangle>,
+    pub(crate) maps: Vec<AlphaMap>,
 }
 
 /// The nearest face a ray meets.
@@ -291,6 +292,24 @@ impl Bvh {
 
     pub fn is_empty(&self) -> bool {
         self.triangles.is_empty()
+    }
+
+    /// Whether a face's box touches the one from `low` to `high`, or nearly (a leaf's box is taken for its faces').
+    pub fn touches(&self, low: [f32; 3], high: [f32; 3]) -> bool {
+        let mut stack = vec![0u32];
+        while let Some(index) = stack.pop() {
+            let Some(node) = self.nodes.get(index as usize) else {
+                continue;
+            };
+            if (0..3).any(|axis| node.max[axis] < low[axis] || node.min[axis] > high[axis]) {
+                continue;
+            }
+            if node.count > 0 {
+                return true;
+            }
+            stack.extend([index + 1, node.at]);
+        }
+        false
     }
 
     /// The nearest face the ray from `origin` along the unit `direction` meets within `reach`.

@@ -358,7 +358,7 @@ mod tests {
             },
             step: 8.0,
         };
-        let charts = charts::of_scene(&placed, &faces, &[], &lattice);
+        let charts = charts::of_scene(&placed, &faces, &[], &lattice, 2);
         let bvh = Bvh::build(&faces, Vec::new());
         let settings = Settings {
             full: 1.0,
@@ -366,6 +366,7 @@ mod tests {
             rays: 128,
             sky_reach: 100.0,
             threads: 2,
+            every: 1,
         };
         let meshes = texels::Meshes {
             faces: &faces,
@@ -373,7 +374,17 @@ mod tests {
             lesser: &[],
             lesser_normals: &[],
         };
-        let (values, _) = texels::bake(&charts, &placed, &lattice, meshes, &bvh, &settings, &[]);
+        let (values, _, _) = texels::bake(
+            &charts,
+            &placed,
+            &lattice,
+            meshes,
+            &bvh,
+            &settings,
+            Vec::new(),
+            &texels::Changes::none(),
+            |_| (),
+        );
         let out = std::env::temp_dir().join(format!("ao-bake-verify-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
         let mut store = Store::open(&out.join("baked_ao/store")).unwrap();

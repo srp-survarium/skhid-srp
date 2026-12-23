@@ -731,7 +731,9 @@ impl<'a> Block<'a> {
             .map(|surface| u64::from(surface.triangles))
             .sum::<u64>()
             == u64::from(sizes.triangles)
-            && block.triangles().all(|record| record <= sizes.charts || record == BAKED)
+            && block
+                .triangles()
+                .all(|record| record <= sizes.charts || record == BAKED)
             && block.tiles().all(inside)
             && block.charts().all(|chart| match chart {
                 Chart::One { tile, .. } => inside(tile),
@@ -1004,6 +1006,17 @@ mod tests {
             Err(Error::Short)
         );
         assert_eq!(block_at(&bundle, 4), Err(Error::Short));
+        // A triangle without texels, of an occluder.
+        let at = BUNDLE_HEADER_LEN + BLOCK_HEADER_LEN + SURFACE_LEN;
+        let mut masked = bundle.clone();
+        masked[at + 4..at + 8].copy_from_slice(&BAKED.to_le_bytes());
+        assert_eq!(
+            block_at(&masked, BUNDLE_HEADER_LEN as u32)
+                .unwrap()
+                .triangles()
+                .collect::<Vec<_>>(),
+            [1, BAKED]
+        );
         // A triangle of a chart the block does not have; a rectangle past the image.
         let at = BUNDLE_HEADER_LEN + BLOCK_HEADER_LEN + SURFACE_LEN;
         let mut broken = bundle.clone();

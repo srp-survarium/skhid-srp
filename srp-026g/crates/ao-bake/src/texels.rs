@@ -12,11 +12,16 @@
 //! at the same point), and else the nearest point of the chart's triangles. A point inside a solid (most of its
 //! directions end on the back of a face within `full`) has no value of its own and takes its neighbours'.
 
-use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::simd::cmp::SimdPartialOrd;
+use std::simd::num::SimdFloat;
+use std::simd::{Select, f32x8};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
-use crate::bvh::{Bvh, Face, Skin};
+use crate::beam::{Beam, Eight, Lanes, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
+use crate::bvh::{Bvh, Face};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::math::Vec3;
 use crate::scene::Placed;
@@ -32,6 +37,17 @@ pub struct Settings {
     /// How far a direction above the horizon looks for a face before it is the sky's, metres.
     pub sky_reach: f32,
     pub threads: usize,
+    /// Every which tile to bake: 1 for all of them, more to time and compare a sample.
+    pub every: usize,
+}
+
+impl Settings {
+    /// Whether a tile is among those baked: the same ones in every project of a level.
+    fn picks(&self, chart: &Chart, tile: &Tile) -> bool {
+        let [u, v] = tile.at.map(i32::unsigned_abs);
+        (chart.triangles.len() + chart.triangles[0] as usize + (7 * u + 13 * v) as usize)
+            .is_multiple_of(self.every)
+    }
 }
 
 /// A tile's values, in its rectangles' order.
@@ -76,11 +92,6 @@ fn frame(normal: Vec3) -> (Vec3, Vec3) {
     )
 }
 
-fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
-    let t = ((value - low) / (high - low)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// A surface point to bake.
 #[derive(Clone, Copy, Debug)]
 struct Point {
@@ -94,63 +105,337 @@ struct Point {
 /// How far off its face a point's rays start, metres.
 const LIFT: f32 = 0.002;
 
-/// What a point sees of the faces within reach: the received share and the blocked directions' mean; `None`
-/// inside a solid. `skip`: the backs of faces nearer than this are passed through (a less detailed mesh lies a
-/// little inside the detailed one that occludes).
-fn seen(
-    bvh: &Bvh,
-    point: &Point,
+/// What a point sees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct View {
+    /// The received share and the blocked directions' mean, of the faces within reach; `None` inside a solid.
+    near: Option<(f32, Vec3)>,
+    /// The share of its directions above the horizon that meet no face up to `sky_reach`: 1 for a point with no
+    /// direction above it.
+    sky: f32,
+}
+
+/// The rays above the horizon that met a face, for each run of points, each direction and each packet of the run: a
+/// bit a lane. What another project's faces change of the sky is found from it.
+type Shut = Vec<u8>;
+
+/// What each of `points` (at most [`RAYS`], beside each other) sees. `skip`: the backs of faces nearer than this are
+/// passed through by what looks within reach (a less detailed mesh lies a little inside the detailed one that
+/// occludes). `sky`: also look for the sky, and add what is shut to it.
+#[allow(clippy::too_many_arguments)]
+fn views(
+    wide: &Wide<'_>,
+    points: &[Point],
     directions: &[Vec3],
     settings: &Settings,
     skip: f32,
-) -> Option<(f32, Vec3)> {
-    let (tangent, bitangent) = frame(point.normal);
-    let origin = point.at + point.face * LIFT;
-    let (mut open, mut blocked, mut counted, mut inside) =
-        (0.0f32, Vec3::default(), 0usize, 0usize);
-    for local in directions {
-        let direction = tangent * local.x + bitangent * local.y + point.normal * local.z;
-        // Under the face's own plane the surface itself is in the way: not a direction of this point.
-        if direction.dot(point.face) <= 0.02 {
-            continue;
-        }
-        counted += 1;
-        let share = match bvh.nearest_past(origin, direction, settings.reach, skip) {
-            Some(hit) => {
-                inside += usize::from(hit.from_inside && hit.distance < settings.full);
-                smoothstep(settings.full, settings.reach, hit.distance)
-            }
-            None => 1.0,
-        };
-        open += share;
-        blocked = blocked + direction * (1.0 - share);
-    }
-    if counted == 0 || inside * 2 > counted {
-        return None;
-    }
-    let scale = 1.0 / counted as f32;
-    Some((open * scale, blocked * scale))
+    sky: Option<&mut Shut>,
+    stack: &mut Stack,
+) -> [View; RAYS] {
+    eight_wide(
+        #[inline(always)]
+        || views_inlined(wide, points, directions, settings, skip, sky, stack),
+    )
 }
 
-/// The share of a point's directions above the horizon that meet no face up to `sky_reach`: 1 for a point with
-/// no direction above it.
-fn sky(bvh: &Bvh, point: &Point, directions: &[Vec3], settings: &Settings) -> f32 {
-    let (tangent, bitangent) = frame(point.normal);
-    let origin = point.at + point.face * LIFT;
-    let (mut up, mut clear) = (0usize, 0usize);
-    for local in directions {
-        let direction = tangent * local.x + bitangent * local.y + point.normal * local.z;
-        if direction.dot(point.face) <= 0.02 || direction.y <= 0.0 {
-            continue;
+/// The frames eight points' directions stand in.
+struct Frames {
+    used: Lanes,
+    tangent: Eight,
+    bitangent: Eight,
+    normal: Eight,
+    face: Eight,
+}
+
+impl Frames {
+    #[inline(always)]
+    fn new(points: &[Point]) -> Self {
+        let of = |pick: fn(&Point) -> Vec3| {
+            Eight::of((0..WIDTH).map(|lane| pick(points.get(lane).unwrap_or(&points[0]))))
+        };
+        Self {
+            used: Lanes::from_array(core::array::from_fn(|lane| lane < points.len())),
+            tangent: of(|point| frame(point.normal).0),
+            bitangent: of(|point| frame(point.normal).1),
+            normal: of(|point| point.normal),
+            face: of(|point| point.face),
         }
-        up += 1;
-        clear += usize::from(!bvh.any(origin, direction, settings.sky_reach));
     }
-    if up == 0 {
-        1.0
-    } else {
-        clear as f32 / up as f32
+
+    /// The points' rays along the direction `local` of the half sphere: those over each one's own face.
+    #[inline(always)]
+    fn rays(&self, local: Vec3, reach: f32) -> Rays {
+        let [x, y, z] = local.array().map(f32x8::splat);
+        let (t, b, n) = (&self.tangent, &self.bitangent, &self.normal);
+        let direction = Eight {
+            x: t.x * x + b.x * y + n.x * z,
+            y: t.y * x + b.y * y + n.y * z,
+            z: t.z * x + b.z * y + n.z * z,
+        };
+        Rays {
+            direction,
+            // Under the face's own plane the surface itself is in the way: not a direction of this point.
+            asked: self.used & direction.dot(&self.face).simd_gt(f32x8::splat(0.02)),
+            distance: f32x8::splat(reach),
+            inside: Lanes::splat(false),
+        }
     }
+}
+
+/// The plane none of the points' rays go under, when they are of one face: its normal and its height along it.
+fn plane(points: &[Point], origins: &[Vec3]) -> Option<(Vec3, f32)> {
+    let face = points[0].face;
+    points.iter().all(|point| point.face == face).then(|| {
+        (
+            face,
+            origins
+                .iter()
+                .map(|at| face.dot(*at))
+                .fold(f32::INFINITY, f32::min),
+        )
+    })
+}
+
+/// What has been counted of eight points.
+#[derive(Clone, Copy, Default)]
+struct Packet {
+    open: f32x8,
+    blocked: Eight,
+    counted: f32x8,
+    inside: f32x8,
+    up: f32x8,
+    clear: f32x8,
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn views_inlined(
+    wide: &Wide<'_>,
+    points: &[Point],
+    directions: &[Vec3],
+    settings: &Settings,
+    skip: f32,
+    sky: Option<&mut Shut>,
+    stack: &mut Stack,
+) -> [View; RAYS] {
+    let mut sky = sky;
+    let origins: Vec<Vec3> = points
+        .iter()
+        .map(|point| point.at + point.face * LIFT)
+        .collect();
+    let over = plane(points, &origins);
+    let near = Beam::new(wide, &origins, settings.reach, over);
+    let far = sky
+        .is_some()
+        .then(|| Beam::new(wide, &origins, settings.sky_reach, over));
+    let frames: Vec<Frames> = points.chunks(WIDTH).map(Frames::new).collect();
+    let mut packets = vec![Packet::default(); frames.len()];
+    let mut rays = [Rays::NONE; RAYS / WIDTH];
+    let rays = &mut rays[..packets.len()];
+    let (zero, one) = (f32x8::splat(0.0), f32x8::splat(1.0));
+    let (full, reach) = (f32x8::splat(settings.full), f32x8::splat(settings.reach));
+    for &local in directions {
+        for (frames, rays) in frames.iter().zip(rays.iter_mut()) {
+            *rays = frames.rays(local, settings.reach);
+        }
+        if !near.is_clear() {
+            near.walk::<false>(rays, skip, stack);
+        }
+        for (packet, rays) in packets.iter_mut().zip(rays.iter()) {
+            packet.counted += rays.asked.select(one, zero);
+            packet.inside += (rays.inside & rays.distance.simd_lt(full)).select(one, zero);
+            // No face met: the distance is the reach, whose share is 1.
+            let t = ((rays.distance - full) / (reach - full)).simd_clamp(zero, one);
+            let share = t * t * (f32x8::splat(3.0) - f32x8::splat(2.0) * t);
+            packet.open += rays.asked.select(share, zero);
+            let shut = rays.asked.select(one - share, zero);
+            packet.blocked.x += rays.direction.x * shut;
+            packet.blocked.y += rays.direction.y * shut;
+            packet.blocked.z += rays.direction.z * shut;
+        }
+        if let (Some(far), Some(shut)) = (&far, &mut sky) {
+            let mut any = false;
+            let mut ups = [Lanes::splat(false); RAYS / WIDTH];
+            for ((packet, rays), all) in packets.iter_mut().zip(rays.iter_mut()).zip(&mut ups) {
+                let up = rays.asked & rays.direction.y.simd_gt(zero);
+                *all = up;
+                packet.up += up.select(one, zero);
+                // What met a face within reach does not see the sky.
+                rays.asked = up & rays.distance.simd_ge(reach);
+                rays.distance = f32x8::splat(settings.sky_reach);
+                any |= rays.asked.any();
+            }
+            if any && !far.is_clear() {
+                far.walk::<true>(rays, 0.0, stack);
+            }
+            for ((packet, rays), up) in packets.iter_mut().zip(rays.iter()).zip(ups) {
+                packet.clear += rays.asked.select(one, zero);
+                shut.push((up & !rays.asked).to_bitmask() as u8);
+            }
+        }
+    }
+    core::array::from_fn(|index| {
+        let (at, lane) = (index / WIDTH, index % WIDTH);
+        let Some(packet) = packets.get(at) else {
+            return View {
+                near: None,
+                sky: 1.0,
+            };
+        };
+        let (counted, inside) = (packet.counted[lane], packet.inside[lane]);
+        let scale = 1.0 / counted;
+        let blocked = Vec3::new(
+            packet.blocked.x[lane],
+            packet.blocked.y[lane],
+            packet.blocked.z[lane],
+        );
+        let up = packet.up[lane];
+        View {
+            near: (counted > 0.0 && inside * 2.0 <= counted)
+                .then(|| (packet.open[lane] * scale, blocked * scale)),
+            sky: if up == 0.0 {
+                1.0
+            } else {
+                packet.clear[lane] / up
+            },
+        }
+    })
+}
+
+/// The sky of points another scene had too. `shut` is what [`views`] found shut there; `added` and `removed` are the
+/// faces only this scene has and only that one had. A ray that was open is shut by an added face alone; one that was
+/// shut stays so unless it met a removed face, and is asked again of the whole scene if it did. `None`: no ray meets a
+/// face that differs, all is as it was.
+#[allow(clippy::too_many_arguments)]
+fn sky_again(
+    wide: &Wide<'_>,
+    [added, removed]: [&Wide<'_>; 2],
+    points: &[Point],
+    directions: &[Vec3],
+    settings: &Settings,
+    shut: &mut [u8],
+    stack: &mut Stack,
+) -> Option<[f32; RAYS]> {
+    eight_wide(
+        #[inline(always)]
+        || {
+            let origins: Vec<Vec3> = points
+                .iter()
+                .map(|point| point.at + point.face * LIFT)
+                .collect();
+            let over = plane(points, &origins);
+            let [added, removed] =
+                [added, removed].map(|wide| Beam::new(wide, &origins, settings.sky_reach, over));
+            if added.is_clear() && removed.is_clear() {
+                return None;
+            }
+            let far = Beam::new(wide, &origins, settings.sky_reach, over);
+            let frames: Vec<Frames> = points.chunks(WIDTH).map(Frames::new).collect();
+            let mut counts = [[f32x8::splat(0.0); 2]; RAYS / WIDTH];
+            let (zero, one) = (f32x8::splat(0.0), f32x8::splat(1.0));
+            let mut changed = false;
+            for (&local, shut) in directions.iter().zip(shut.chunks_mut(frames.len())) {
+                let mut first = [Rays::NONE; RAYS / WIDTH];
+                let (mut opened, mut closed) = (first, first);
+                let (mut any_open, mut any_shut) = (false, false);
+                for (at, frames) in frames.iter().enumerate() {
+                    let mut rays = frames.rays(local, settings.sky_reach);
+                    rays.asked &= rays.direction.y.simd_gt(zero);
+                    let was = Lanes::from_bitmask(u64::from(shut[at]));
+                    first[at] = rays;
+                    opened[at] = Rays {
+                        asked: rays.asked & !was,
+                        ..rays
+                    };
+                    closed[at] = Rays {
+                        asked: rays.asked & was,
+                        ..rays
+                    };
+                    any_open |= opened[at].asked.any();
+                    any_shut |= closed[at].asked.any();
+                }
+                let open_before = opened;
+                if any_open && !added.is_clear() {
+                    added.walk::<true>(&mut opened[..frames.len()], 0.0, stack);
+                }
+                let shut_before = closed;
+                if any_shut && !removed.is_clear() {
+                    removed.walk::<true>(&mut closed[..frames.len()], 0.0, stack);
+                }
+                // Those that met a removed face: asked of all there is now.
+                let mut asked = false;
+                for at in 0..frames.len() {
+                    let met = shut_before[at].asked & !closed[at].asked;
+                    closed[at] = Rays {
+                        asked: met,
+                        ..first[at]
+                    };
+                    asked |= met.any();
+                    changed |= (open_before[at].asked & !opened[at].asked).any();
+                }
+                if asked && !far.is_clear() {
+                    far.walk::<true>(&mut closed[..frames.len()], 0.0, stack);
+                }
+                for at in 0..frames.len() {
+                    // Open: what stayed open, and what no longer meets a face.
+                    let open = opened[at].asked | closed[at].asked;
+                    changed |= closed[at].asked.any();
+                    counts[at][0] += first[at].asked.select(one, zero);
+                    counts[at][1] += open.select(one, zero);
+                    shut[at] = (first[at].asked & !open).to_bitmask() as u8;
+                }
+            }
+            changed.then(|| {
+                core::array::from_fn(|index| {
+                    let [up, clear] = counts[index / WIDTH].map(|count| count[index % WIDTH]);
+                    if up == 0.0 { 1.0 } else { clear / up }
+                })
+            })
+        },
+    )
+}
+
+/// A block's side in texels: the points of one are near enough each other to go together.
+const BLOCK: usize = 8;
+/// The least cosine between the normals of points that go together, and the most metres between them.
+const ALIKE: f32 = 0.9;
+const BESIDE: f32 = 2.0;
+
+/// The points of a rectangle in runs that go together: of one block of it, their normals not far apart.
+fn runs(points: &[Option<Point>], width: usize) -> Vec<Vec<u32>> {
+    let height = points.len().checked_div(width).unwrap_or(0);
+    let mut runs: Vec<Vec<u32>> = Vec::new();
+    for top in (0..height).step_by(BLOCK) {
+        for left in (0..width).step_by(BLOCK) {
+            let first = runs.len();
+            // Four by two at a time: a packet's points are beside each other.
+            for place in 0..BLOCK * BLOCK {
+                let (packet, lane) = (place / WIDTH, place % WIDTH);
+                let (x, y) = (
+                    left + packet % 2 * 4 + lane % 4,
+                    top + packet / 2 * 2 + lane / 4,
+                );
+                if x >= width || y >= height {
+                    continue;
+                }
+                let index = y * width + x;
+                let Some(point) = &points[index] else {
+                    continue;
+                };
+                let alike = |run: &&mut Vec<u32>| {
+                    points[run[0] as usize].is_some_and(|head| {
+                        let apart = head.at - point.at;
+                        head.normal.dot(point.normal) > ALIKE && apart.dot(apart) < BESIDE * BESIDE
+                    })
+                };
+                match runs[first..].iter_mut().find(alike) {
+                    Some(run) => run.push(index as u32),
+                    None => runs.push(vec![index as u32]),
+                }
+            }
+        }
+    }
+    runs
 }
 
 /// A triangle of a chart seen along the chart's axis, with what a point on it needs.
@@ -247,6 +532,7 @@ pub struct Meshes<'a> {
 struct Baker<'a> {
     lattice: &'a Lattice,
     bvh: &'a Bvh,
+    wide: &'a Wide<'a>,
     directions: &'a [Vec3],
     settings: &'a Settings,
 }
@@ -312,83 +598,194 @@ impl Baker<'_> {
         out
     }
 
-    /// One tile's values. `skip`: how far behind the detailed level's faces its mesh may lie.
+    /// What each point of a rectangle sees; `None` where there is no point. `sky`: as for [`views`].
+    fn look(
+        &self,
+        points: &[Option<Point>],
+        width: u8,
+        skip: f32,
+        mut sky: Option<&mut Shut>,
+        stack: &mut Stack,
+    ) -> Vec<Option<View>> {
+        let mut out = vec![None; points.len()];
+        for run in runs(points, usize::from(width)) {
+            let together: Vec<Point> = run
+                .iter()
+                .filter_map(|&index| points[index as usize])
+                .collect();
+            let seen = views(
+                self.wide,
+                &together,
+                self.directions,
+                self.settings,
+                skip,
+                sky.as_deref_mut(),
+                stack,
+            );
+            for (index, view) in run.into_iter().zip(seen) {
+                out[index as usize] = Some(view);
+            }
+        }
+        out
+    }
+
+    /// Brings what a tile kept from the scene before to this one, none of whose differences is within reach of it:
+    /// its sky alone can have changed.
+    fn update(
+        &self,
+        kept: &mut Kept,
+        changes: [&Wide<'_>; 2],
+        coarse_points: &[Option<Point>],
+        width: u8,
+        stack: &mut Stack,
+    ) {
+        let mut from = 0;
+        for run in runs(coarse_points, usize::from(width)) {
+            let together: Vec<Point> = run
+                .iter()
+                .filter_map(|&index| coarse_points[index as usize])
+                .collect();
+            let len = self.directions.len() * run.len().div_ceil(WIDTH);
+            let shut = &mut kept.shut[from..from + len];
+            from += len;
+            if let Some(sky) = sky_again(
+                self.wide,
+                changes,
+                &together,
+                self.directions,
+                self.settings,
+                shut,
+                stack,
+            ) {
+                for (index, sky) in run.into_iter().zip(sky) {
+                    kept.sky[index as usize] = sky;
+                }
+            }
+        }
+    }
+
+    /// The points of a tile's coarse rectangle.
+    fn coarse_points(&self, chart: &Chart, tile: &Tile, mesh: Mesh<'_>) -> Vec<Option<Point>> {
+        self.points(
+            chart,
+            tile,
+            &tile.coarse,
+            self.lattice.spacing_of(tile.level + COARSE),
+            mesh,
+        )
+    }
+
+    /// One tile, all of it traced. `skip`: how far behind the detailed level's faces its mesh may lie.
     fn tile(
         &self,
         chart: &Chart,
         tile: &Tile,
         mesh: Mesh<'_>,
         skip: f32,
-        known: Option<&Kept>,
-    ) -> (Values, Kept) {
-        let (lattice, bvh, directions, settings) =
-            (self.lattice, self.bvh, self.directions, self.settings);
+        stack: &mut Stack,
+    ) -> Kept {
         let axis = usize::from(chart.axis);
-        let coarse_points = self.points(
-            chart,
-            tile,
-            &tile.coarse,
-            lattice.spacing_of(tile.level + COARSE),
-            mesh,
+        let coarse_points = self.coarse_points(chart, tile, mesh);
+        let mut shut = Shut::new();
+        let looked = self.look(
+            &coarse_points,
+            tile.coarse.size[0],
+            skip,
+            Some(&mut shut),
+            stack,
         );
-        // What the faces within reach give: baked, or kept from a project that had the model among the same faces.
-        let kept = match known {
-            Some(kept) => kept.clone(),
-            None => {
-                let fine_points = self.points(
-                    chart,
-                    tile,
-                    &tile.fine,
-                    lattice.spacing_of(tile.level),
-                    mesh,
-                );
-                let mut fine: Vec<Option<[f32; 1]>> = fine_points
-                    .iter()
-                    .map(|point| {
-                        point
-                            .as_ref()
-                            .and_then(|point| seen(bvh, point, directions, settings, skip))
-                            .map(|(open, _)| [open])
-                    })
-                    .collect();
-                // A whole rectangle inside a solid is seen by no one; closed.
-                fill(
-                    &mut fine,
-                    tile.fine.size,
-                    |index| tile.fine.texels[index] != Texel::Unused,
-                    [0.0],
-                );
-                let blocked = coarse_points
-                    .iter()
-                    .map(|point| {
-                        point
-                            .as_ref()
-                            .and_then(|point| seen(bvh, point, directions, settings, skip))
-                            .map(|(_, blocked)| {
-                                let blocked = blocked.array();
-                                [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
-                            })
-                    })
-                    .collect();
-                Kept {
-                    fine: fine
-                        .into_iter()
-                        .map(|value| value.map_or(0, |[open]| byte(open)))
-                        .collect(),
-                    blocked,
-                }
+        let spacing = self.lattice.spacing_of(tile.level);
+        let fine_points = self.points(chart, tile, &tile.fine, spacing, mesh);
+        let mut fine: Vec<Option<[f32; 1]>> = self
+            .look(&fine_points, tile.fine.size[0], skip, None, stack)
+            .into_iter()
+            .map(|view| view?.near.map(|(open, _)| [open]))
+            .collect();
+        // A whole rectangle inside a solid is seen by no one; closed.
+        fill(
+            &mut fine,
+            tile.fine.size,
+            |index| tile.fine.texels[index] != Texel::Unused,
+            [0.0],
+        );
+        Kept {
+            fine: fine
+                .into_iter()
+                .map(|value| value.map_or(0, |[open]| byte(open)))
+                .collect(),
+            blocked: looked
+                .iter()
+                .map(|view| {
+                    let (_, blocked) = (*view)?.near?;
+                    let blocked = blocked.array();
+                    Some([blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]])
+                })
+                .collect(),
+            sky: looked
+                .iter()
+                .map(|view| view.map_or(0.0, |view| view.sky))
+                .collect(),
+            shut,
+        }
+    }
+}
+
+impl Kept {
+    /// Writes it for another run: [`Kept::read`] reads it back.
+    pub fn write(&self, file: &mut impl Write) -> std::io::Result<()> {
+        for len in [self.fine.len(), self.sky.len(), self.shut.len()] {
+            file.write_all(&(len as u32).to_le_bytes())?;
+        }
+        file.write_all(&self.fine)?;
+        for (blocked, sky) in self.blocked.iter().zip(&self.sky) {
+            // A point inside a solid has no parts: no number.
+            for value in blocked.unwrap_or([f32::NAN; 2]).iter().chain([sky]) {
+                file.write_all(&value.to_le_bytes())?;
             }
+        }
+        file.write_all(&self.shut)
+    }
+
+    pub fn read(file: &mut impl Read) -> std::io::Result<Self> {
+        let mut words = [[0u8; 4]; 3];
+        for word in &mut words {
+            file.read_exact(word)?;
+        }
+        let [fine, coarse, shut] = words.map(|word| u64::from(u32::from_le_bytes(word)));
+        let mut bytes = |len: u64| {
+            let mut bytes = Vec::new();
+            if file.by_ref().take(len).read_to_end(&mut bytes)? as u64 != len {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+            }
+            Ok(bytes)
         };
-        // The sky is the whole scene's: every project's own.
-        let mut coarse: Vec<Option<[f32; 3]>> = coarse_points
-            .iter()
-            .zip(&kept.blocked)
-            .map(|(point, blocked)| match (point, blocked) {
-                (Some(point), Some([u, v])) => {
-                    Some([*u, *v, sky(bvh, point, directions, settings)])
-                }
-                _ => None,
+        let fine = bytes(fine)?;
+        let points = bytes(coarse * 12)?;
+        let shut = bytes(shut)?;
+        let (blocked, sky) = points
+            .chunks_exact(12)
+            .map(|point| {
+                let part =
+                    |at: usize| f32::from_le_bytes(point[at..at + 4].try_into().expect("four"));
+                let blocked = [part(0), part(4)];
+                (blocked[0].is_finite().then_some(blocked), part(8))
             })
+            .unzip();
+        Ok(Self {
+            fine,
+            blocked,
+            sky,
+            shut,
+        })
+    }
+
+    /// The values the files hold.
+    fn values(&self, tile: &Tile) -> Values {
+        let mut coarse: Vec<Option<[f32; 3]>> = self
+            .blocked
+            .iter()
+            .zip(&self.sky)
+            .map(|(blocked, &sky)| blocked.map(|[u, v]| [u, v, sky]))
             .collect();
         fill(
             &mut coarse,
@@ -396,8 +793,8 @@ impl Baker<'_> {
             |index| tile.coarse.texels[index] != Texel::Unused,
             [0.0, 0.0, 0.0],
         );
-        let values = Values {
-            fine: kept.fine.clone(),
+        Values {
+            fine: self.fine.clone(),
             coarse: coarse
                 .into_iter()
                 .map(|value| {
@@ -406,8 +803,7 @@ impl Baker<'_> {
                     })
                 })
                 .collect(),
-        };
-        (values, kept)
+        }
     }
 }
 
@@ -475,116 +871,9 @@ fn signed(part: f32) -> u8 {
     (128.0 + 127.0 * part).round().clamp(1.0, 255.0) as u8
 }
 
-/// The scene's occluding faces by where they are, to name the ones near a placed model.
-pub struct Near {
-    /// A digest of each face: its corners and how it stops a ray.
-    digests: Vec<u64>,
-    boxes: Vec<[Vec3; 2]>,
-    /// The faces whose box touches each cell of [`Near::CELL`] metres.
-    cells: HashMap<[i32; 3], Vec<u32>>,
-}
-
-impl Near {
-    const CELL: f32 = 8.0;
-
-    fn cell(point: Vec3) -> [i32; 3] {
-        point
-            .array()
-            .map(|coordinate| (coordinate / Self::CELL).floor() as i32)
-    }
-
-    /// Over `faces`, whose cut-out skins name `maps`.
-    pub fn new(faces: &[Face], maps: &[crate::bvh::AlphaMap]) -> Self {
-        use std::hash::{Hash, Hasher};
-        let of_map: Vec<u64> = maps
-            .iter()
-            .map(|map| {
-                let mut hasher = std::hash::DefaultHasher::new();
-                (map.width(), map.texels()).hash(&mut hasher);
-                hasher.finish()
-            })
-            .collect();
-        let (mut digests, mut boxes) = (
-            Vec::with_capacity(faces.len()),
-            Vec::with_capacity(faces.len()),
-        );
-        let mut cells: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
-        for (index, face) in faces.iter().enumerate() {
-            let mut hasher = std::hash::DefaultHasher::new();
-            for corner in face.corners {
-                corner.array().map(f32::to_bits).hash(&mut hasher);
-            }
-            if let Skin::Cutout { uv, map, reference } = face.skin {
-                (
-                    uv.map(|pair| pair.map(f32::to_bits)),
-                    of_map[map as usize],
-                    reference,
-                )
-                    .hash(&mut hasher);
-            }
-            digests.push(hasher.finish());
-            let [a, b, c] = face.corners;
-            let (low, high) = (a.min(b).min(c), a.max(b).max(c));
-            boxes.push([low, high]);
-            let (from, to) = (Self::cell(low), Self::cell(high));
-            for x in from[0]..=to[0] {
-                for y in from[1]..=to[1] {
-                    for z in from[2]..=to[2] {
-                        cells.entry([x, y, z]).or_default().push(index as u32);
-                    }
-                }
-            }
-        }
-        Self {
-            digests,
-            boxes,
-            cells,
-        }
-    }
-
-    /// The digests of the faces whose box is within `reach` of the box from `low` to `high`, sorted.
-    pub fn of(&self, low: Vec3, high: Vec3, reach: f32) -> Vec<u64> {
-        let margin = Vec3::new(reach, reach, reach);
-        let (low, high) = (low - margin, high + margin);
-        let (from, to) = (Self::cell(low), Self::cell(high));
-        let mut found = Vec::new();
-        for x in from[0]..=to[0] {
-            for y in from[1]..=to[1] {
-                for z in from[2]..=to[2] {
-                    found.extend(self.cells.get(&[x, y, z]).into_iter().flatten().copied());
-                }
-            }
-        }
-        found.sort_unstable();
-        found.dedup();
-        let apart = |face: &u32| {
-            let [face_low, face_high] = self.boxes[*face as usize];
-            let (a, b, c, d) = (
-                face_low.array(),
-                face_high.array(),
-                low.array(),
-                high.array(),
-            );
-            (0..3).any(|axis| b[axis] < c[axis] || a[axis] > d[axis])
-        };
-        let mut digests: Vec<u64> = found
-            .iter()
-            .filter(|face| !apart(face))
-            .map(|&face| self.digests[face as usize])
-            .collect();
-        digests.sort_unstable();
-        digests
-    }
-}
-
-/// What a placed model's kept values depend on, as a digest: the lattice, the rays, its own surfaces (their level,
-/// place, triangles and normals) and every occluding face of the scene within the rays' reach of it.
-pub fn key(
-    lattice: &Lattice,
-    settings: &Settings,
-    surfaces: &[(&Placed, Mesh<'_>)],
-    near: &Near,
-) -> [u8; 32] {
+/// A digest of what a placed model's texels are but for the scene around it: the lattice, the rays, and its own
+/// surfaces (their level, place, triangles and normals).
+pub fn key(lattice: &Lattice, settings: &Settings, surfaces: &[(&Placed, Mesh<'_>)]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     for value in [lattice.spacing, lattice.step, settings.full, settings.reach] {
@@ -596,26 +885,17 @@ pub fn key(
         }
     }
     hasher.update((settings.rays as u64).to_le_bytes());
-    let mut low = Vec3::new(f32::INFINITY, f32::INFINITY, f32::INFINITY);
-    let mut high = Vec3::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
     for (placed, mesh) in surfaces {
         hasher.update([placed.lod]);
         hasher.update(placed.place.to_le_bytes());
         hasher.update((mesh.faces.len() as u64).to_le_bytes());
         for (face, normals) in mesh.faces.iter().zip(mesh.normals) {
-            for corner in face.corners {
-                low = low.min(corner);
-                high = high.max(corner);
-            }
             for vector in face.corners.iter().chain(normals) {
                 for value in vector.array() {
                     hasher.update(value.to_le_bytes());
                 }
             }
         }
-    }
-    for digest in near.of(low, high, settings.reach) {
-        hasher.update(digest.to_le_bytes());
     }
     hasher.finalize().into()
 }
@@ -636,18 +916,84 @@ impl<'a> Meshes<'a> {
     }
 }
 
-/// What a tile bakes to from the faces within reach of it alone: its fine values, and its coarse points' blocked
-/// parts (`None`: a point inside a solid). The same for the same model among the same faces, whatever else the
-/// project has; the sky's share is not in it.
+/// What a tile's rays found, before it is made bytes: what the next project takes over where the scene around the tile
+/// is the same.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kept {
     fine: Vec<u8>,
+    /// Each coarse point's blocked parts; `None`: a point inside a solid.
     blocked: Vec<Option<[f32; 2]>>,
+    sky: Vec<f32>,
+    shut: Shut,
+}
+
+/// The faces a project has and the one before it had not, and the other way round.
+pub struct Changes {
+    pub added: Bvh,
+    pub removed: Bvh,
+}
+
+impl Changes {
+    /// Of a project after none, or after one of the same faces.
+    pub fn none() -> Self {
+        Self {
+            added: Bvh::build(&[], Vec::new()),
+            removed: Bvh::build(&[], Vec::new()),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty()
+    }
+
+    /// Whether one is within reach of a tile.
+    fn reach(
+        &self,
+        chart: &Chart,
+        tile: &Tile,
+        mesh: Mesh<'_>,
+        lattice: &Lattice,
+        reach: f32,
+    ) -> bool {
+        let axis = usize::from(chart.axis);
+        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for &triangle in &tile.triangles {
+            for corner in mesh.faces[triangle as usize].corners {
+                for (axis, value) in corner.array().into_iter().enumerate() {
+                    low[axis] = low[axis].min(value);
+                    high[axis] = high[axis].max(value);
+                }
+            }
+        }
+        // A tile's points are at most a coarse square outside it and its triangles.
+        let beside = lattice.spacing_of(tile.level + COARSE);
+        for k in 0..2 {
+            let across = (axis + 1 + k) % 3;
+            let from = tile.at[k] as f32 * lattice.tile();
+            low[across] = low[across].max(from);
+            high[across] = high[across].min(from + lattice.tile());
+        }
+        // Along the axis a point beside a triangle is as much farther as its plane rises: no more than the plane goes
+        // across, twice, since the axis is the one the normal leans to most.
+        let margin = reach + 3.0 * beside;
+        let (low, high) = (low.map(|v| v - margin), high.map(|v| v + margin));
+        self.added.touches(low, high) || self.removed.touches(low, high)
+    }
+}
+
+/// How many fine texels of a project were traced, taken over with their sky looked for again, and taken over whole.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Shares {
+    pub traced: u64,
+    pub sky: u64,
+    pub whole: u64,
 }
 
 /// Every chart's tiles' values, in the charts' and tiles' order; a tile that reads another's texels has none.
-/// `known[chart]`, when there is one, is what that chart's tiles kept from an earlier bake of the same model
-/// among the same faces: only the sky is looked for again. Also returns what each tile keeps.
+/// `kept[chart]`, when there is one, is what that chart's tiles kept from the project before, and `changes` what
+/// differs between the two scenes: a tile with no difference within reach keeps its near values, and its sky but for the
+/// rays that meet a difference. Also returns what each tile keeps for the next project.
+#[allow(clippy::too_many_arguments)]
 pub fn bake(
     charts: &[Chart],
     placed: &[Placed],
@@ -655,81 +1001,156 @@ pub fn bake(
     meshes: Meshes<'_>,
     bvh: &Bvh,
     settings: &Settings,
-    known: &[Option<&[Kept]>],
-) -> (Vec<Vec<Values>>, Vec<Vec<Kept>>) {
-    let Meshes {
-        faces,
-        normals,
-        lesser,
-        lesser_normals,
-    } = meshes;
+    kept: Vec<Option<Vec<Kept>>>,
+    changes: &Changes,
+    progress: impl Fn(Progress) + Sync,
+) -> (Vec<Vec<Values>>, Vec<Vec<Kept>>, Shares) {
     let directions = hemisphere(settings.rays);
+    let (wide, added, removed) = (
+        Wide::new(bvh),
+        Wide::new(&changes.added),
+        Wide::new(&changes.removed),
+    );
     let baker = Baker {
         lattice,
         bvh,
+        wide: &wide,
         directions: &directions,
         settings,
     };
-    let mut out: Vec<(Vec<Values>, Vec<Kept>)> = charts
+    let mut before = kept.into_iter();
+    // A tile is a thread's turn: a chart can be a whole ground.
+    let mut turns = Vec::new();
+    for (index, chart) in charts.iter().enumerate() {
+        let mut kept = before.next().flatten().map(Vec::into_iter);
+        for (at, tile) in chart.tiles.iter().enumerate() {
+            // A tile a sample left out kept nothing.
+            let kept = kept
+                .as_mut()
+                .and_then(Iterator::next)
+                .filter(|kept| !kept.fine.is_empty());
+            if tile.from.is_none() && settings.picks(chart, tile) {
+                turns.push((index, at, Mutex::new(kept)));
+            }
+        }
+    }
+    let texels = |&(index, at, _): &(usize, usize, Mutex<Option<Kept>>)| {
+        charts[index].tiles[at].fine.texels.len() as u64
+    };
+    // What is known to need no rays is not in the share done.
+    let total = turns
         .iter()
-        .map(|chart| {
-            (
-                vec![Values::default(); chart.tiles.len()],
-                vec![Kept::default(); chart.tiles.len()],
-            )
-        })
-        .collect();
-    let next = AtomicUsize::new(0);
-    {
-        // A chart's lock is taken once, by the thread that drew its number.
-        let slots: Vec<Mutex<&mut (Vec<Values>, Vec<Kept>)>> =
-            out.iter_mut().map(Mutex::new).collect();
-        std::thread::scope(|scope| {
-            for _ in 0..settings.threads.max(1) {
-                scope.spawn(|| {
-                    loop {
-                        let index = next.fetch_add(1, Ordering::Relaxed);
-                        let (Some(chart), Some(slot)) = (charts.get(index), slots.get(index))
-                        else {
-                            break;
-                        };
-                        let surface = &placed[chart.surface as usize];
-                        let (from, from_normals) = if surface.lod == 0 {
-                            (faces, normals)
-                        } else {
-                            (lesser, lesser_normals)
-                        };
-                        let range = surface.first..surface.first + surface.count;
-                        let mesh = Mesh {
-                            faces: &from[range.clone()],
-                            normals: &from_normals[range],
-                        };
-                        let mut slot = slot.lock().unwrap();
-                        for (at, one) in chart.tiles.iter().enumerate() {
-                            if one.from.is_some() {
-                                continue;
-                            }
+        .filter(|turn| turn.2.lock().unwrap().is_none())
+        .map(texels)
+        .sum();
+    let (next, done) = (AtomicUsize::new(0), AtomicU64::new(0));
+    let shares = Mutex::new(Shares::default());
+    let out: Vec<Mutex<Option<(Values, Kept)>>> = turns.iter().map(|_| Mutex::new(None)).collect();
+    let started = Instant::now();
+    let said = Mutex::new(Instant::now());
+    std::thread::scope(|scope| {
+        for _ in 0..settings.threads.max(1) {
+            scope.spawn(|| {
+                let mut stack = Stack::new();
+                let mut own = Shares::default();
+                loop {
+                    let turn = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((index, at, kept)) = turns.get(turn) else {
+                        break;
+                    };
+                    let chart = &charts[*index];
+                    let surface = &placed[chart.surface as usize];
+                    let mesh = meshes.of(surface);
+                    let tile = &chart.tiles[*at];
+                    let len = tile.fine.texels.len() as u64;
+                    let before = kept.lock().unwrap().take();
+                    let known = before.is_some();
+                    let kept = match before
+                        .filter(|_| !changes.reach(chart, tile, mesh, lattice, settings.reach))
+                    {
+                        Some(kept) if changes.is_empty() => {
+                            own.whole += len;
+                            kept
+                        }
+                        Some(mut kept) => {
+                            own.sky += len;
+                            let points = baker.coarse_points(chart, tile, mesh);
+                            baker.update(
+                                &mut kept,
+                                [&added, &removed],
+                                &points,
+                                tile.coarse.size[0],
+                                &mut stack,
+                            );
+                            kept
+                        }
+                        None => {
+                            own.traced += len;
                             // A less detailed mesh's points may lie under the detailed one's faces by what it leaves out.
                             let skip = if surface.lod == 0 {
                                 0.0
                             } else {
-                                2.0 * lattice.spacing_of(one.level)
+                                2.0 * lattice.spacing_of(tile.level)
                             };
-                            let known = known
-                                .get(index)
-                                .copied()
-                                .flatten()
-                                .and_then(|tiles| tiles.get(at));
-                            let (values, kept) = baker.tile(chart, one, mesh, skip, known);
-                            slot.0[at] = values;
-                            slot.1[at] = kept;
+                            baker.tile(chart, tile, mesh, skip, &mut stack)
                         }
+                    };
+                    *out[turn].lock().unwrap() = Some((kept.values(tile), kept));
+                    if !known {
+                        done.fetch_add(len, Ordering::Relaxed);
                     }
-                });
-            }
-        });
+                    if let Ok(mut said) = said.try_lock()
+                        && said.elapsed() >= SAY
+                    {
+                        *said = Instant::now();
+                        progress(Progress {
+                            done: done.load(Ordering::Relaxed),
+                            total,
+                            elapsed: started.elapsed(),
+                        });
+                    }
+                }
+                let mut all = shares.lock().unwrap();
+                all.traced += own.traced;
+                all.sky += own.sky;
+                all.whole += own.whole;
+            });
+        }
+    });
+    let mut values: Vec<Vec<Values>> = Vec::with_capacity(charts.len());
+    let mut keeps: Vec<Vec<Kept>> = Vec::with_capacity(charts.len());
+    for chart in charts {
+        values.push(vec![Values::default(); chart.tiles.len()]);
+        keeps.push(vec![Kept::default(); chart.tiles.len()]);
     }
-    out.into_iter().unzip()
+    for ((index, at, _), slot) in turns.into_iter().zip(out) {
+        let baked = slot.into_inner().unwrap();
+        (values[index][at], keeps[index][at]) = baked.expect("every turn was taken");
+    }
+    (values, keeps, shares.into_inner().unwrap())
+}
+
+/// How often a long bake says how far it is.
+const SAY: Duration = Duration::from_secs(10);
+
+/// How far a bake is, in the fine texels that no project before had.
+#[derive(Clone, Copy, Debug)]
+pub struct Progress {
+    pub done: u64,
+    pub total: u64,
+    pub elapsed: Duration,
+}
+
+impl std::fmt::Display for Progress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let share = self.done as f64 / self.total.max(1) as f64;
+        let elapsed = self.elapsed.as_secs_f64();
+        write!(f, "{:.0} % in {elapsed:.0} s", 100.0 * share)?;
+        if share > 0.01 {
+            write!(f, ", about {:.0} s left", elapsed * (1.0 / share - 1.0))?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -822,7 +1243,7 @@ mod tests {
             },
             step: 8.0,
         };
-        let charts = charts::of_scene(&placed, &faces, &[], &lattice);
+        let charts = charts::of_scene(&placed, &faces, &[], &lattice, 2);
         let bvh = Bvh::build(&faces, Vec::new());
         let settings = Settings {
             full: 1.0,
@@ -830,6 +1251,7 @@ mod tests {
             rays: 256,
             sky_reach: 100.0,
             threads: 2,
+            every: 1,
         };
         let meshes = Meshes {
             faces: &faces,
@@ -837,13 +1259,52 @@ mod tests {
             lesser: &[],
             lesser_normals: &[],
         };
-        let (values, kept) = bake(&charts, &placed, &lattice, meshes, &bvh, &settings, &[]);
-        // Baked again with everything but the sky kept: the same values.
-        let known: Vec<Option<&[Kept]>> = kept.iter().map(|tiles| Some(tiles.as_slice())).collect();
-        assert_eq!(
-            bake(&charts, &placed, &lattice, meshes, &bvh, &settings, &known).0,
-            values
+        let bake = |bvh: &Bvh, kept, changes: &Changes| {
+            bake(
+                &charts,
+                &placed,
+                &lattice,
+                meshes,
+                bvh,
+                &settings,
+                kept,
+                changes,
+                |_| (),
+            )
+        };
+        let (values, kept, shares) = bake(&bvh, Vec::new(), &Changes::none());
+        assert_eq!((shares.sky, shares.whole), (0, 0));
+        // Baked again with everything kept: the same values, and no ray.
+        let again = |kept: &Vec<Vec<Kept>>| kept.iter().cloned().map(Some).collect::<Vec<_>>();
+        let (same, _, shares) = bake(&bvh, again(&kept), &Changes::none());
+        assert_eq!(same, values);
+        assert_eq!((shares.traced, shares.sky), (0, 0));
+        // A roof over a part of it, then without the roof: as baked from nothing, and most of it kept.
+        let roof = quad(
+            v(2.0, 6.0, -1.0),
+            v(5.0, 6.0, -1.0),
+            v(5.0, 6.0, 2.0),
+            v(2.0, 6.0, 2.0),
         );
+        let roofed: Vec<Face> = faces.iter().chain(&roof).copied().collect();
+        let under = Bvh::build(&roofed, Vec::new());
+        let (whole, whole_kept, _) = bake(&under, Vec::new(), &Changes::none());
+        assert_ne!(whole, values);
+        let changes = Changes {
+            added: Bvh::build(&roof, Vec::new()),
+            ..Changes::none()
+        };
+        let (added, added_kept, shares) = bake(&under, again(&kept), &changes);
+        assert_eq!(added, whole);
+        assert_eq!(added_kept, whole_kept);
+        assert!(shares.sky > 0, "{shares:?}");
+        let changes = Changes {
+            removed: Bvh::build(&roof, Vec::new()),
+            ..Changes::none()
+        };
+        let (removed, removed_kept, _) = bake(&bvh, again(&added_kept), &changes);
+        assert_eq!(removed, values);
+        assert_eq!(removed_kept, kept);
         // The floor's chart is seen along y: u is z, v is x. Its tile from (z 0, x 0).
         let floor = charts.iter().position(|chart| chart.axis == 1).unwrap();
         let at = charts[floor]
