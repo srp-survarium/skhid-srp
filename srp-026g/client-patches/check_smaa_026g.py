@@ -121,9 +121,9 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     keys = ['st_options_off', 'st_options_fxaa', 'st_options_2taa']
     menu(stock, keys, {0: 0, 1: 1, 2: 2})
-    # The sharpest picture first: Off, SMAA 1x, FXAA, SMAA T2x, TAA.
-    menu(patched, ['st_options_off', 'st_options_smaa', 'st_options_fxaa', 'st_options_smaa_t2x', 'st_options_2taa'],
-         {0: 0, 3: 1, 1: 2, 4: 3, 2: 4})
+    # The menu's order: Off, FXAA, SMAA 1x, SMAA T2x, TAA; each command value at its place.
+    menu(patched, ['st_options_off', 'st_options_fxaa', 'st_options_smaa', 'st_options_smaa_t2x', 'st_options_2taa'],
+         {0: 0, 1: 1, 3: 2, 4: 3, 2: 4})
     compiles(stock, patched)
     for method in (0, 1, 2, 3, 4, 100, 4, 3, 1, 2, 0):
         draw(stock, method, False)

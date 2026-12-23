@@ -191,7 +191,7 @@ st_already_exist_clan_string	Такое імя ўжо зарэзервавана
 st_already_has_status_clan_team	Гулец ужо запрошаны або з'яўляецца членам кланавай каманды.
 st_already_in_clan_team	Гулец ужо ў камандзе.
 st_already_in_inventory	Гэты прадмет вамі ўжо набыты. Усё адно жадаеце зрабіць пакупку?
-st_ambient_occlusion_options	Якасць зацянення (АО)
+st_ambient_occlusion_options	Зацяненне кутоў (AO)
 st_ammo	Боепрыпас
 st_ammo_127x54_pt_description	Апісанне пакуль недаступнае.
 st_ammo_127x54_pt_name	12.7x54 ПТ
@@ -3358,7 +3358,7 @@ st_options_friends	Сябры:
 st_options_fxaa	FXAA
 st_options_game	Гульня:
 st_options_gameplay	Гульня
-st_options_hbao	HDAO
+st_options_hbao	Сярэдне
 st_options_high	Высока
 st_options_lobby	Лобі:
 st_options_low	Нізка
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Аптымальныя налады
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Гук
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Нізка
+st_options_ssdo	Высока
 st_options_ultra	Ультра
 st_options_video	Графіка
 st_options_voice	Голас:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Змяшчае наступныя прадметы:\
 st_sr3m_bundle_name	Набор СР-3М "Віхор"
 st_sr3m_description	Апісанне пакуль недаступнае.
 st_sr3m_name	СР-3М "Віхор"
-st_srp_aa_fxaa_hint	+ FXAA: гладкія краі; амаль не ўплывае на FPS\n- FXAA: мякчэй за SMAA 1x; тонкія лініі ўсё роўна мігцяць
-st_srp_aa_off_hint	+ Выкл: самая выразная выява; не ўплывае на FPS\n- Выкл: зубчастыя краі; тонкія лініі і трава мігцяць
-st_srp_aa_smaa_hint	+ SMAA 1x: выразныя гладкія краі; амаль не ўплывае на FPS\n- SMAA 1x: тонкія далёкія лініі рвуцца і мігцяць
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: тонкія лініі цэлыя; трава стабільней\n- SMAA T2x: крыху мякчэй; рухомае можа двоіцца на кадр; крыху мацней уплывае на FPS
-st_srp_aa_taa_hint	+ TAA: найстабільнейшыя лініі і трава; амаль не ўплывае на FPS\n- TAA: самы мяккі, асабліва ў руху; за рухомым можа цягнуцца след
+st_srp_aa_fxaa_hint	FXAA: краі гладкія, выява ў цэлым мякчэйшая; тонкае мігціць. Найменш зніжае FPS.
+st_srp_aa_off_hint	Выкл: самая выразная выява, але краі зубчастыя, а тонкае мігціць. Не ўплывае на FPS.
+st_srp_aa_smaa_hint	SMAA 1x: краі гладкія, выява выразная; тонкае мігціць. Крыху зніжае FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: мігцення мала, амаль гэтак жа выразна; рухомае можа на міг дваіцца. Мацней зніжае FPS.
+st_srp_aa_taa_hint	TAA (лепш для большасці): мігцення найменш, але выява самая мяккая; за рухомым бывае след. Мацней зніжае FPS.
 st_srp_aim_movement	Хуткасць пры прыцэльванні
 st_srp_ak74_legs	Сошкі
 st_srp_ak74_legs_desc	AK-74 · Сошкі
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Куля
 st_srp_ammo_socom16_desc	Бранябойныя патроны 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характарыстыкі патронаў
-st_srp_antialiasing_hint	Згладжвае краі прадметаў. Ад Выкл да TAA: стабільней, але мякчэй.
-st_srp_ao_quality_hint	Зацямняе вуглы і месцы судакранання прадметаў.\n+ HDAO змяншае мігценне. SSDO ўлічвае і прамое святло.\n- SSDO найбольш нагружае відэакарту.
+st_srp_antialiasing_hint	Згладжвае зубчастыя, «лесвічкай», краі прадметаў.\nДраты, парэнчы і трава яшчэ і мігцяць у руху: гэта памяншаюць SMAA T2x і TAA.
+st_srp_ao_quality_hint	Зацямняе куты, шчыліны і зямлю пад прадметамі, куды святло амаль не трапляе. Выкл: рэчы нібы лунаюць.\nНізка (SSAO): мяккі цень у такіх месцах.\nСярэдне (HDAO): той жа цень, але раўнейшы; можа менш мігцець.\nВысока (SSDO): там слабейшае і святло лямпаў і сонца. Найбольш зніжае FPS.
 st_srp_armor_zone_arms	Рукі
 st_srp_armor_zone_back	Спіна
 st_srp_armor_zone_chest	Грудзі і шыя
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Не спалучаецца з дульнай прылада
 st_srp_attachments	Абвес
 st_srp_back_armor	Браня спіны
 st_srp_backpedal_speed	Хуткасць руху назад
-st_srp_baked_ao_faulty	Запечанае зацяненне гэтай карты адсутнічае або пашкоджана: зацянення няма. Прычына ўказана ў кансолі.
-st_srp_baked_ao_hint	Цені ў кутах бяруцца з самой карты, калі карта іх мае.\n+ Не змяняюцца, калі азіраешся.\n- Займае відэапамяць.
-st_srp_baked_ao_none	У гэтай карты няма запечанага зацянення: малюецца звычайнае зацяненне гульні.
-st_srp_baked_ao_option	Запечанае зацяненне
 st_srp_ban_reason_account_trading	Продаж або спроба продажу ўліковага запісу.
 st_srp_ban_reason_administration	Рашэнне адміністрацыі.
 st_srp_ban_reason_advertising	Рэклама.
@@ -4146,7 +4142,7 @@ st_srp_desk_take	Узяць гэтую зброю
 st_srp_distance_detail_hint	На якой адлегласці бачныя дэталі прадметаў і травы.\n+ На максімуме абрысы прадметаў і ценяў радзей змяняюцца рэзка.\n- На адкрытай мясцовасці частата кадраў можа знізіцца.
 st_srp_drop_skin	Скін
 st_srp_effects_apply	Змяняецца пасля «Ужыць».
-st_srp_effects_back	Да якасці
+st_srp_effects_back	Назад да графікі
 st_srp_effects_button	Дадатковыя эфекты
 st_srp_equipment029_bm_back_6_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_bm_back_6_name	Заплечнік вартавога
@@ -4413,7 +4409,7 @@ st_srp_graphics_preset_hint	Змяняе адразу некалькі нала�
 st_srp_grenade_throw_time	Час кідка гранаты
 st_srp_grip_slot	Рукаяць
 st_srp_hdr_output	Выхад HDR
-st_srp_hdr_output_hint	Белы колер інтэрфейсу ў кд/м². Поўны экран без рамкі.\n+ Ярчэйшыя блікі на дысплеях HDR.\n- Больш відэапамяці.
+st_srp_hdr_output_hint	Ярчэйшае святло на HDR-маніторы. Лік — яркасць меню і тэксту, большасці падыдзе 200.\n+ Лямпы, агонь і неба ярчэйшыя, чым на звычайным экране.\n- Зніжае FPS і займае відэапамяць. Поўны экран стане акном без рамкі.
 st_srp_hide_quests_option	Схаваць заданні
 st_srp_hide_scores_option	Схаваць ачкі гульцоў
 st_srp_hit_markers_all	Усе хітмаркеры
@@ -4777,8 +4773,8 @@ st_srp_regeneration_delay	Рэгенерацыя праз
 st_srp_regeneration_label	Рэген
 st_srp_regeneration_stamina	Аднаўленне энергіі
 st_srp_regeneration_to	Рэгенерацыя да %1$s за
-st_srp_render_scale	Маштаб 3D-рэндэрынгу
-st_srp_render_scale_hint	Маштаб 3D-сцэны. Інтэрфейс без змен.\n+ 67% і 85% патрабуюць TAA і малююць менш пікселяў.\n- Тонкія краі могуць мігацець. Вышэй за 100% раўней, але павольней.
+st_srp_render_scale	Маштаб рэндэрынгу
+st_srp_render_scale_hint	Наколькі падрабязна малюецца 3D-свет. Інтэрфейс без змен.\n+ 125% і 150%: раўнейшыя краі, менш мігцення. 85% і 67%: могуць падняць FPS на слабой відэакарце.\n- 125% і 150% моцна зніжаюць FPS. 85% і 67% больш размытыя і патрабуюць TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Як гульня кіруе відэакартай. Дзейнічае пасля перазапуску.\n+ Vulkan: плаўней на некаторых ПК\n- Vulkan бярэ больш памяці і можа вылятаць на некаторых AMD
@@ -5019,16 +5015,16 @@ st_srp_skill_points_anomalies	Ачкі ведаў свету
 st_srp_skill_points_survival	Ачкі навыкаў выжывання
 st_srp_skill_points_technical	Ачкі тэхнічных навыкаў
 st_srp_skills	Навыкі
-st_srp_smooth_reflections_hint	Адлюстраванні на гладкіх паверхнях пры высокай якасці асвятлення.\n+ Больш дэталяў на мокрых вуліцах і падлозе.\n- Прабелы па краях экрана.
+st_srp_smooth_reflections_hint	Паўней адлюстроўвае свет у мокрых вуліцах і гладкай падлозе.\n+ Адлюстраванні больш цэльныя і трымаюць форму.\n- Зніжае FPS, найбольш там, дзе шмат мокрага. Каля краёў экрана адлюстраванні абрываюцца.
 st_srp_smooth_reflections_option	Адлюстраванні
-st_srp_specular_aa_hint	Пашырае блікі на няроўных паверхнях.\n+ Менш мігацення ў руху.\n- Мякчэйшыя адлюстраванні.
+st_srp_specular_aa_hint	Прыбірае дробныя яркія іскры на бліскучым і няроўным: метале, мокрай цэгле.\n+ Менш мігцення ў руху.\n- Бляск і адлюстраванні мякчэйшыя. Можа крыху знізіць FPS.
 st_srp_specular_aa_option	Згладжванне блікаў
 st_srp_speed_label	Хуткасць
 st_srp_speed_title	Хуткасць руху: %1$s
 st_srp_stamina_hit_loss	Страта цягавітасці ад трапленняў
 st_srp_static_minimap_option	Статычная мінікарта
 st_srp_stays_with	Не здымаецца, пакуль стаіць: %1$s
-st_srp_sun_contact_hint	Дадае кароткія цені каля асветленых сонцам прадметаў.\n+ Лепш бачна, дзе прадметы стаяць на зямлі.\n- Большая нагрузка на відэакарту.
+st_srp_sun_contact_hint	Дадае тонкі цень там, дзе прадметы на сонцы дакранаюцца да зямлі або адзін да аднаго.\n+ Дробныя рэчы не здаюцца завіслымі ў паветры.\n- Крыху зніжае FPS. Каля краёў экрана такія цені могуць знікаць.
 st_srp_sun_contact_option	Кантактныя цені ад сонца
 st_srp_tank_autostart_option	Уключаць балон пры адраджэнні
 st_srp_tank_key	{USE_OXYGEN_TANK}
@@ -5081,7 +5077,7 @@ st_srp_texture_filtering_hint	Выразнасць тэкстур пад вуг�
 st_srp_tone_mapping	Танальная карэкцыя
 st_srp_tone_mapping_classic	Звычайная
 st_srp_tone_mapping_filmic	Кінаэфект
-st_srp_tone_mapping_hint	Падладжвае яркасць сцэны пад экран.\n+ Кінаэфект захоўвае колеры і змякчае змены яркасці.\n- Іншая кантраснасць.
+st_srp_tone_mapping_hint	Як выглядаюць вельмі яркія і вельмі цёмныя месцы. Звычайная: як у арыгінальнай гульні.\n+ Кінаэфект: яркае святло захоўвае колер, а лямпа ў кадры менш зацямняе астатняе.\n- Кінаэфект: іншы кантраст, насычаныя колеры бываюць цямнейшыя. FPS амаль не мяняецца.
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s дз
 st_srp_unit_hours	%1$s гадз
@@ -5175,7 +5171,7 @@ st_srp_weight_penalty	%1$s% штраф за вагу
 st_srp_weight_speed	Хуткасць перамяшчэння
 st_srp_weight_sprint_stamina	Выдаткі энергіі на спрынт
 st_srp_weight_title	Уплыў вагі
-st_srp_wide_bloom_hint	Пашырае арэол вакол яркіх агнёў.\n+ Больш плыўнае ззянне ў руху.\n- Мякчэйшыя блікі.
+st_srp_wide_bloom_hint	Змяняе ззянне вакол лямпаў, агню і іншых яркіх агнёў.\n+ Ззянне рухаецца плаўна, а не скача, калі рухаецеся вы або святло.\n- Яркія месцы выглядаюць мякчэй. FPS амаль не мяняецца.
 st_srp_wide_bloom_option	Шырокае ззянне
 st_srp_world_fov_option	Поле зроку свету
 st_stamina_boost_name	Другое дыханне

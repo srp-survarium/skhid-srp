@@ -9,8 +9,8 @@
 //! resolve averages it with the frame before (frame_resolve; renderer-026g.md
 //! 10.1, "The temporal resolve"). SMAA then finds the edges of that mean.
 //!
-//! The list goes from the sharpest picture to the steadiest (the owner,
-//! 2026-12-22). user.cfg keeps the method's value, as the console sets it;
+//! The list goes from the least FPS cost up, the two that calm flicker
+//! last (2026-12-23). user.cfg keeps the method's value, as the console sets it;
 //! the menu's row shows its place in the list.
 
 #![forbid(unsafe_code)]
@@ -94,8 +94,8 @@ impl Method {
         }
     }
 
-    /// The key of its "+" and "-" lines, which the row's hint shows under its
-    /// own line (hud_options' `srp_hud_texts`).
+    /// The key of its line, which the row's hint shows under its own
+    /// (hud_options' `srp_hud_texts`).
     const fn hint(self) -> &'static CStr {
         match self {
             Method::Off => c"st_srp_aa_off_hint",
@@ -112,9 +112,9 @@ impl Method {
     }
 }
 
-/// The Antialiasing row's choices, the sharpest picture first, the
-/// steadiest last.
-const LIST: [Method; 5] = [Method::Off, Method::Smaa, Method::Fxaa, Method::SmaaT2x, Method::Taa];
+/// The Antialiasing row's choices: none, the two that smooth edges only
+/// (the cheaper first), the two that calm flicker too (the steadiest last).
+const LIST: [Method; 5] = [Method::Off, Method::Fxaa, Method::Smaa, Method::SmaaT2x, Method::Taa];
 
 /// The list's label keys, one thin pointer a choice, as the stock table at
 /// 0xA742E8.

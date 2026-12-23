@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Patch 446 (the Rust patch baked_ao, rust/patches/src/baked_ao.rs): the console command
-`srp_baked_ao_status` (docs/notes/baked-ao.md).
+"""Patch 446's console commands (docs/notes/baked-ao.md): `srp_baked_ao_status` (the Rust patch baked_ao,
+rust/patches/src/baked_ao.rs) and the switch `srp_baked_ao` (hud_options.rs).
 
     python check_baked_ao_026g.py <original survarium.exe>
 
@@ -11,8 +11,11 @@ own code runs the rest: on_configs_loaded's start and the console's execute. Che
 - on_configs_loaded's start: `srp_baked_ao_status` registered once in the console's list, a cc_delegate whose
   vtable is our copy of cc_delegate's (RTTI and every slot the game's but execute, ours in the arena); the
   original has no such command;
-- the line with no map loaded and the option at its default: "baked occlusion: on; no map loaded; no surface
-  asked for; no movers' shapes asked for", to the game's log and to srp_patches.log; the original logs "unknown command [%s]".
+- the line with no map loaded, the switch on: "baked occlusion: on; no map loaded", to the game's log and to
+  srp_patches.log; the original logs "unknown command [%s]".
+- `srp_baked_ao`: not in the list at on_configs_loaded's start (a user.cfg from when it was a saved setting must not
+  reach it), registered once after user.cfg as a cc_delegate of ours, whose save writes nothing; `off` and `on`
+  switch, a line without either says which it is, and the status line follows.
 
 Says nothing about a map's files, the render device or the stage's draw: those need a game (the headless loads
 of docs/notes/baked-ao.md).
@@ -24,8 +27,8 @@ import check_console_where_026g as where
 import check_language_026g as language
 from check_console_where_026g import check
 
-NAME = "srp_baked_ao_status"
-LINE = b"baked occlusion: on; no map loaded; no surface asked for; no movers' shapes asked for"
+NAME, SWITCH = "srp_baked_ao_status", "srp_baked_ao"
+LINE = b"baked occlusion: on; no map loaded"
 
 
 def main():
@@ -58,6 +61,19 @@ def main():
           "to srp_patches.log")
     writes, _ = old.execute(NAME)
     check(len(writes) == 1 and writes[0]["format"] == b"unknown command [%s]", f"the original: unknown command [{NAME}]")
+
+    check(SWITCH not in new.commands(), f"configs.start: no `{SWITCH}` while user.cfg runs")
+    new.texts()
+    switch = new.commands().get(SWITCH)
+    check(switch is not None and new.read(new.read(switch) + 4) >= arena, f"after user.cfg: `{SWITCH}` in the list, execute ours")
+    head = new.read(language.LIST_HEAD)
+    new.texts()
+    check(new.read(language.LIST_HEAD) == head, "after user.cfg again: registered once")
+    for line, state in (("", b"on"), (" off", b"off"), ("", b"off"), (" 1", b"off"), (" on", b"on")):
+        writes, _ = new.execute(SWITCH + line)
+        check([write["argument"] for write in writes] == [b"srp_baked_ao is " + state], f"`{SWITCH}{line}`: is {state.decode()}")
+        writes, _ = new.execute(NAME)
+        check(writes[0]["argument"].startswith(b"baked occlusion: " + state), f"{NAME} after it: {state.decode()}")
 
 
 if __name__ == "__main__":
