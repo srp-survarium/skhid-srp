@@ -531,6 +531,79 @@ mod tests {
         assert!(kept > 50_000 && shown > 5_000, "{kept} {shown}");
     }
 
+    /// A thing beside the view, none of it on the screen, with its ball kept from the frame before.
+    struct Beside {
+        still: Still,
+        room: Vec<[f32; 4]>,
+        listed: Vec<Listed>,
+    }
+
+    impl Beside {
+        const VIEW: View = View {
+            to_view: Affine([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]),
+            scale: [1.0, 1.0],
+            size: [1024, 1024],
+        };
+        const REACH: f32 = 2.0;
+
+        fn new() -> Self {
+            Beside { still: Still::default(), room: vec![[0.0; 4]; 4096], listed: vec![Listed::default(); 4] }
+        }
+
+        /// Whether this frame's list has the thing `key`, a box of a metre, `past` metres beyond the screen's right
+        /// edge at 10 m; None: it is not in the scene.
+        fn casts(&mut self, thing: Option<(u64, f32)>) -> bool {
+            let mut list = List::new(&mut self.room, &mut self.listed, Self::VIEW, Self::REACH);
+            if let Some((key, past)) = thing {
+                let half = if key == 1 { 0.5 } else { 0.05 };
+                let shape = Box3 { bone: 0, centre: [0.0; 3], half: [half; 3], solid: 1.0 };
+                let world = Affine([[1.0, 0.0, 0.0, 10.5 + past], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 10.0]]);
+                list.still(&mut self.still, key, world, || core::iter::once((shape, world))).unwrap();
+            }
+            list.finish().unwrap().is_some()
+        }
+    }
+
+    /// What is tested is where the thing's shade can fall, not where the thing is.
+    #[test]
+    fn a_thing_off_the_screen_casts_on_what_is_on_it() {
+        // The box's nearest face is that far off the edge: within the 2 m of the bake's rule it casts, each frame.
+        for past in [0.01, 0.5, 1.0, 1.4] {
+            let mut beside = Beside::new();
+            for _ in 0..3 {
+                assert!(beside.casts(Some((1, past))), "{past}");
+            }
+        }
+        let mut beside = Beside::new();
+        for _ in 0..3 {
+            assert!(!beside.casts(Some((1, 8.0))));
+        }
+    }
+
+    /// What happens to a thing nobody sees is in the list of that same frame.
+    #[test]
+    fn a_thing_changed_off_the_screen_is_as_it_is_now() {
+        let mut beside = Beside::new();
+        let far = Some((1, 8.0));
+        let near = Some((1, 0.5));
+        // Moved near while it was left out, and away again.
+        assert!(!beside.casts(far) && !beside.casts(far));
+        assert!(beside.casts(near));
+        assert!(!beside.casts(far));
+        // Broken where it stands: another model at the same matrix, too small to reach the screen, and whole again.
+        assert!(beside.casts(near));
+        assert!(!beside.casts(Some((2, 3.0))) && !beside.casts(Some((2, 3.0))));
+        assert!(beside.casts(Some((1, 0.5))));
+        assert!(!beside.casts(Some((2, 3.0))));
+        // Gone from the scene, and back.
+        assert!(beside.casts(near));
+        assert!(!beside.casts(None));
+        assert!(beside.casts(near));
+        // The same place turned into another thing while both were left out.
+        assert!(!beside.casts(Some((2, 0.9 + 8.0))));
+        assert!(beside.casts(near));
+    }
+
     /// Over balls all around a camera, every point of one that is on the screen is in the ball's tiles.
     #[test]
     fn a_balls_tiles_hold_all_of_it() {
