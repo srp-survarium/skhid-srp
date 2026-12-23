@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Стварыць
 st_srp_rooms_enter_anyway	Увайсці так
 st_srp_rooms_enter_empty	У пусты пакой
 st_srp_rooms_exit	Выйсці
+st_srp_rooms_experimental	досв.
 st_srp_rooms_in_match	Гуляюць
 st_srp_rooms_in_queue	У чарзе
 st_srp_rooms_join	Увайсці
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Выйсці
 st_srp_rooms_leave_queue	Выйсці
 st_srp_rooms_leave_room	Выйсці
 st_srp_rooms_level	Узровень
+st_srp_rooms_map	Карта
 st_srp_rooms_map_by_vote	Карта выбіраецца галасаваннем
 st_srp_rooms_map_mode	Карта і рэжым
 st_srp_rooms_maps	Карты
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Пуста: увайсці можа любы
 st_srp_rooms_play_now	Гуляць зараз
 st_srp_rooms_players	Гульцы
 st_srp_rooms_playing	Ідзе матч
+st_srp_rooms_pool	Пул
 st_srp_rooms_pool_hint	Галасаванне бярэ 4 карткі з іх.
+st_srp_rooms_private_room	Прыватны пакой: да 20 гульцоў; каманды і старт за вамі.
 st_srp_rooms_queue	Чарга
 st_srp_rooms_queue_room	Чарга ў пакой
 st_srp_rooms_room	Пакой

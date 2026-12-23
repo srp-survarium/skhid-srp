@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Napravi
 st_srp_rooms_enter_anyway	Ipak uđi
 st_srp_rooms_enter_empty	Uđi u praznu sobu
 st_srp_rooms_exit	Izađi
+st_srp_rooms_experimental	eksp.
 st_srp_rooms_in_match	U igri
 st_srp_rooms_in_queue	U redu
 st_srp_rooms_join	Pridruži se
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Napusti
 st_srp_rooms_leave_queue	Napusti red
 st_srp_rooms_leave_room	Napusti
 st_srp_rooms_level	Nivo
+st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa se bira glasanjem
 st_srp_rooms_map_mode	Mapa i režim
 st_srp_rooms_maps	Mape
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Prazno: može ući bilo ko
 st_srp_rooms_play_now	Igraj odmah
 st_srp_rooms_players	Igrači
 st_srp_rooms_playing	Meč je u toku
+st_srp_rooms_pool	Izbor mapa
 st_srp_rooms_pool_hint	Za glasanje se biraju 4 od ovih.
+st_srp_rooms_private_room	Privatna soba: do 20 igrača; ti sastavljaš timove i pokrećeš meč.
 st_srp_rooms_queue	Red
 st_srp_rooms_queue_room	Stani u red za sobu
 st_srp_rooms_room	Soba
