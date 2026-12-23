@@ -426,35 +426,55 @@ that light in the tint's place, one page a weather. Direct light stays the game'
   corner 0.99, under and around the slab 1.02 to 1.04, both 1.00 to 1.01. Without the division 0.84, 0.65 to 0.67 and 0.78. At
   the slab's sharp edge one texel can be off by 0.11: 20 cm points do not follow it.
 - **Joined to the probes** (`join.rs`). The probes' pictures have the lamps and the sun in them, at a level the authors chose for
-  each (baked-light.md): traced light added to them would count those twice. `spread` holds the light over its mean on what the
-  probe lights, by the six ways a surface can face (a probe gives a floor more than a ceiling, and so does the traced light), the
-  means mixed by the probes' shares of the point: nothing jumps where one probe takes over from another, and a room lit evenly
-  stays as it was. `alone` holds it over the ambient light the game draws there, so the traced light stands in its place. The bake
-  prints how much the game's light is changed at the middle point and at the ends, and the places where it is changed most.
-- **Where two probes overlap** (`spread`). The game draws s1 E1(n) + s2 E2(n): the shares and each probe's light on this normal. The
-  texel multiplies it by T / (s1 m1(n) + s2 m2(n)): the traced light over the mixed means of the surfaces that face this way. Let
-  k = E / m be how far the authors' light stands over the traced one, by probe and facing. What is drawn is T times the k of both,
-  mixed by s m and not by s alone. So:
-  - in one probe alone k is that probe's: all of its own direction stays, and the trace adds only what differs between
-    surfaces that face the same way;
-  - in an overlap k lies between the two, for each facing by itself, and goes from one to the other without a step. The
-    probe in whose reach the trace found more light counts for more than its share. Against each probe's light spread by its own
-    mean, half way, the light is 1 + (a - 1)/(a + 1) (b - 1)/(b + 1) times as much, with a = m2/m1 and b = k2/k1: right where the
-    probes agree in either, 1.11 with both 2, 0.89 with 2 and 1/2, 1.36 with both 4;
-  - a and b hang on the facing, so this factor can differ between a floor and a wall at one place: by that much, there, a
-    probe's own direction is not kept.
-  In the pictures' views a second probe has over 5 % of 12 % of Vector's surface and 8 % of the Radar Station's evening, and the
-  two probes' levels there differ 9.9 and 2.7 times at the middle point. How much of that the traced means follow (a and b
-  apart) is not measured yet.
-  Spreading each probe's light by its own mean, T (s1 E1/m1 + s2 E2/m2) over the game's light, would leave nothing of this. Not built.
+  each (baked-light.md): traced light added to them would count those twice. `spread` spreads each source of the game's ambient
+  light anew: the probes, the ambient lights that add (Vector's day has 33 of them) and what lies under the probes (0.11's skylight). With
+  c the light a source gives at the point (`AmbientAt::parts`: with its share, tinted and by the height), T the traced light there and m
+  that light's mean on what the source lights, the texel holds sum(c T / m) / sum(c). So each source gives as much as before in all, a room
+  lit evenly stays as it was, and where two overlap each is spread by its own mean and nothing jumps.
+- **The means** are of the points an eye sees, one to half a square metre, each counted by the light the source gives it, and apart by the six
+  ways a surface can face: a probe gives a floor another light than a ceiling, and so does the traced light. One mean for all ways would
+  count that twice. So all of a probe's own direction stays, also where two overlap, and the trace adds what differs between
+  surfaces that face the same way. A source whose mean is black has nothing to be spread by and stays as it is.
+  (The mixed means of a first form, T / sum(s m), were off in an overlap by 1 + (a - 1)/(a + 1) (b - 1)/(b + 1) half way, a and b the
+  ratios of the two probes' means and of their light over it: 1.11 with both 2, 1.36 with both 4.) `alone` holds T over all of the
+  ambient light the game draws there, so the traced light stands in its place.
+- **The colour** (`spread`). Red, green and blue go apart, each over its own mean: a source keeps the authors' colour as it keeps their
+  brightness, and the trace adds how the colour differs from place to place (redder by the rusty wall, bluer by the window). On Vector the
+  probes' pictures were made under another sun than the live one, 5.1/3.1/1.5 for 2.86/2.14/1.45 (baked-light.md): a probe that sees
+  much of it is redder than the live sun would make it, against green up to 1.23 times in red and 0.71 times in blue where all of its light
+  is the sun's. `spread` leaves that as it is in the game today. The reasons: a floor lit evenly gets the game's own light back in
+  colour too, whatever probes meet on it; the room looks as warm as its authors left it; and a moving thing, which has the probe's light only,
+  matches the wall beside it. The other way would be the authors' brightness with the trace's colour, sum(|c| T / |m|) with | | the
+  brightness: right for the live sun, but every room would change its hue, two probes of different colour over one floor too, and
+  what the trace does not know (glass, things that glow) would be missing from the colour. Not built.
+- The bake prints how much the game's light is changed at the middle point and at the ends, and the places where it is changed most.
 - **Where `alone` is off.** The game's ambient light is nowhere black, so the division always has an answer: within 25 m of a
   spawn the least is 0.016 on Vector's day (median 0.074) and 0.010 on the Radar Station's evening (0.19). But a probe's light can
   end on a line, and a coarse texel is 20 cm wide: read half way between four texels, light over the game's is off by more than
   0.1 of itself at 2.9 % of 20,766 points on Vector and 0.8 % of 28,135 on the Radar Station, by more than a quarter at 1.1 and
   0.15 %. It shows as a bright line beside a dark one along the border, up to 5 and 0.55 times the light (the Radar Station's
-  sphere of light by the console room). If `alone` is ever chosen, the page has to hold the light itself and the pass to draw it in place
-  of the game's: a factor over a sharp edge is good for a comparison only. `spread` divides by means that step at the same borders,
-  by as much as the traced means of the two probes differ.
+  dark room behind the glass wall). If `alone` is ever chosen, the page has to hold the light itself and the pass to draw it in place
+  of the game's: a factor over a sharp edge is good for a comparison only. `spread` can show the same lines: its factor steps where
+  the sources' shares do, by as much as T / m of the one differs from that of the other.
+- **Next, if the lines show (not built): the light itself, in place of the game's.** The coarse page holds sum(c T / m) (for `alone` T) and not
+  its ratio to sum(c), and nothing is multiplied over an edge.
+  - *The pass.* One full-screen draw at the end of the ambient stage, after the shade is multiplied in (renderer-026g.md 5, after
+    step 6) and before the lamps: at a pixel with a record it writes the stored light of the side seen times its share, and that of the other side
+    times its share and the translucency, over what `accum_diffuse` has (blend ONE, SRC_ALPHA; elsewhere black and alpha 1).
+    The two targets of the resolve hold those six numbers as they are. The page's format, the file and the video memory stay.
+    Reflections (`accum_specular`) stay the game's.
+  - *What it takes away.* The game reads its ambient light by the pixel's own normal, a texel has one normal: the relief of
+    normal maps would be gone from the ambient light. How much that is: where players are, a pixel's normal 20 degrees off its
+    face's changes the light at most 1.05 times at the middle point and 1.24 at nine tenths of them on Vector's day, 1.34 and 2.07 on the
+    Radar Station's evening, where the probes are more one-sided.
+  - *Where the relief can come from.* The blocked direction (BC5, there already) says from where light is closed off, not from where it comes:
+    it costs nothing and gives relief only where something stands near. The direction most of the traced light comes from, by the same rays
+    and so for no more tracing: a BC5 page more, 16.8 MB a coarse page, 34 MB on either map (Vector 227 MB, the Radar Station 266 of the
+    268 the bound allows). Or the game's own: the stored light times its ambient light by the pixel's normal over the same by the
+    surface's, which takes the probes' programs twice a pixel and keeps a (smaller) step at a probe's border.
+  - *What else changes.* Tints and the height's factor are in the stored light, so an ambient box's edge of 10 cm becomes one of 20. A probe
+    that the game exchanges when its lamp breaks (4 on the Radar Station's evening, none on Vector's day) no longer changes the still
+    surfaces. Moving things and grass keep the game's light, and its jumps.
 - **Lamps that break** are in the light, as in a new game, and stay in it: their part would need a page of its own.
 - **The screen's targets** take 16 bytes a pixel, 59 MB at 2560 x 1440. R11G11B10F for the seen side's light (4), RGBA8 for the
   other side's over it (4) and R8G8 for the two shares (2) would be 37 MB, with a target always bound (0 is black there).
