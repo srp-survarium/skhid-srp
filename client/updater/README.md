@@ -506,9 +506,11 @@ runs the state machine in `logic/src/offline.rs` through `exe/src/offline.rs`.
 1. Refuses what PLAY refuses, with PLAY's box (`patches::ready`: the folder's files not those the
    last update checked), a relay file that cannot be read included; and, in the game's language, a
    folder without `srp_offline.exe`. Closes a game of this folder left running, as PLAY does. Never
-   downloads, never takes the install lock. Without the bots' files ("The bots' data") nothing starts:
-   the press is saved, and the launcher, whose updater runs again once this one ends, downloads them.
-   No answer of the server, or too little free space (the files and the 5 GB the game needs): a box.
+   downloads, never takes the install lock. With the bots' files
+   missing, changed on the server or not to be played ("The bots' data") nothing starts: the click is
+   saved, and the launcher, whose updater runs again once this one ends, downloads them. Without an
+   answer of the server the files that still play are played, else a box; a box also with too little
+   free space (the download and the 5 GB the game needs).
 2. The real server: the route PLAY would take, without its check (a download with
    `updater_skhid.relay`: the relay when chosen, or when PLAY last went through it on Automatic, else
    direct), else the `-server=` of PLAY's options. None known (a build with its server built in and no
@@ -537,27 +539,39 @@ PLAY refuses; a server that cannot start; a folder PLAY refuses; none there).
 
 Player vs Bots offline needs the bots' map files, `game\offline\mapdata\` (5.7 GB, 261 files on
 2026-12-23: the maps' `.mapdata`, the built grids, sight and tactics, the routes;
-`srp-026g/docs/notes/offline-mode.md`, "The bots' data"). Only a player who pressed OFFLINE gets them
-(the owner, 2026-12-23): `updater_skhid.offline` beside the updater keeps the wish
-(`logic/src/bot_data.rs`, `Wish`):
+`srp-026g/docs/notes/offline-mode.md`, "The bots' data"). Nothing of them is downloaded,
+hashed or deleted without a click on the launcher's button (the owner, 2026-12-23), for a new version of
+them neither: each run asks for the list alone (27 KB). `updater_skhid.botdownload` beside the updater
+keeps what is left (`logic/src/bot_data.rs`, `Left`):
 
-| Wish | From | The updater |
+| State | From | The updater |
 |---|---|---|
-| none | OFFLINE never pressed | downloads, hashes and deletes nothing. It asks only for the list, for the size the button's tooltip says; with files of an earlier version in place, not even that: they stay and are played |
-| `wanted` | OFFLINE without the files | downloads them at every start until all are in place |
-| `kept` | all in place, or OFFLINE with an earlier version's files | keeps them in line with the list, quietly |
+| nothing | every listed file in place, or no list seen yet | nothing |
+| `seen <left>` | the list has files the ledger (below) lacks, or has in another version: their bytes | nothing; the button asks |
+| `clicked <total> <left>` | the button clicked for them | downloads those files, in later runs too, until all are in place |
 
-Files are "there" once the ledger (below) names a `.mapdata`: the list is sorted, so these come after
-the files every map needs and all the built ones, and each one that lands is a map that can be played.
+The launcher's button is told what it is (message `0D`, `bot_data::button`):
 
-The launcher's button is told what it is (message `0D`, `bot_data::button`): "INSTALL OFFLINE" without
-the files; "42 % OFFLINE", of all the listed bytes, during the first download; else "OFFLINE". When the
-server stops answering during the first download it is "OFFLINE" if a map can be played, else "INSTALL
-OFFLINE" again. The list is asked again every 15 s until it comes. The first download does not start
-with less free space than its files and the 5 GB the game needs. To stop wanting offline mode, delete
-`updater_skhid.offline`.
+| The button | When |
+|---|---|
+| "DOWNLOAD OFFLINE" | something is left to download, for everyone; its tooltip says how much |
+| "... OFFLINE", "42 % OFFLINE" | clicked: waiting, then the per cent of that download |
+| "OFFLINE" | nothing left; or the server does not answer and the files in place still play |
 
-For `wanted` and `kept` the update brings the folder in line with the server's list (`exe/src/bot_data.rs`, the
+Whether files play with the installed game is the offline server's own word: `srp_offline check`
+(`srp::offline::plays_bots`) runs the check its lobby offers the maps by (each `.mapdata` read, the keys
+of its built files worked out, those files and the map's leaves looked for) up to the first map that
+passes, 0; none: 1. That is about a second, and up to half a minute when no map passes. The updater asks
+after the update, and once for each server and state of the files (`updater_skhid.botcheck`). Files that
+do not play show the download without a connection too; a click then says that files have to be
+downloaded, and the download starts by itself once the server answers.
+
+A download does not start with less free space than it and the 5 GB the game needs. Files the list no
+longer has are deleted at the end of a clicked download, so that one broken off leaves the old files
+playable; a list that only drops files asks for no click. To stop a download that was clicked, delete
+`updater_skhid.botdownload`.
+
+A clicked download brings the folder in line with the server's list (`exe/src/bot_data.rs`, the
 rules in `logic/src/bot_data.rs`), after it said "The latest version of the game is installed", in
 the pauses of the server's watch (`gate.rs`): it never keeps PLAY off, and the watch goes on meanwhile.
 
@@ -577,9 +591,11 @@ the pauses of the server's watch (`gate.rs`): it never keeps PLAY off, and the w
   20); a click on PLAY closes the launcher, which stops it, and the next start goes on. Not while
   "Server maintenance..." holds PLAY off.
 
-Checked: `logic/src/bot_data.rs`'s tests (paths, the list, the record, what is done with a file, the
-wish and the button); `tests/check_offline.py` (OFFLINE without the files, with and without a server);
-`tests/test_bot_data.py` under Wine (nothing downloaded before OFFLINE was pressed; downloaded after "latest" with PLAY on; nothing read again at the
+Checked: `logic/src/bot_data.rs`'s tests (paths, the list, the record, what is done with a file,
+what is left, the button); `tests/check_offline.py` (OFFLINE with files missing, changed or not to be
+played, with and without a server);
+`tests/test_bot_data.py` under Wine (nothing downloaded before a click, a
+changed file alone after it, the button without a server; downloaded after "latest" with PLAY on; nothing read again at the
 next start; a file gone from the list deleted, a changed one downloaded, another file of the folder
 kept; a damaged file the ledger named downloaded again, a partial one resumed, a ledger file no longer
 listed deleted; no list).

@@ -1750,6 +1750,9 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
         Server(Url, SiteRoute),
     }
     loop {
+        if matches!(done, Done::Failed(_) | Done::Offline(_)) && session.pipe.is_some() {
+            bot_data::silent(session, layout);
+        }
         let (caption, message, retry) = match (&done, session.trouble.clone()) {
             // A file blocked by Windows Security or held by another program:
             // PLAY stays off; the box says what to do, and Retry runs the

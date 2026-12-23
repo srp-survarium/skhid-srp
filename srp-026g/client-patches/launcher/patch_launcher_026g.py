@@ -326,7 +326,7 @@ RELOCATED_OPERANDS = [
 # (LANGID, CREATE ACCOUNT's caption, OFFLINE's)
 CAPTION, SHOP_CAPTION = 0xC3, 0xC4
 CAPTIONS = [
-    (0x0409, "CREATE\nACCOUNT", "OFFLINE\nINSTALL"),
+    (0x0409, "CREATE\nACCOUNT", "OFFLINE\nDOWNLOAD"),
     (0x0419, "РЕГИСТРАЦИЯ", "ОФЛАЙН\nСКАЧАТЬ"),
     (0x0422, "РЕЄСТРАЦІЯ", "ОФЛАЙН\nСКАЧАТИ"),
     (0x0407, "REGISTIRIEREN", "OFFLINE\nLADEN"),

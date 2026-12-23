@@ -2210,7 +2210,7 @@ perf_click:
 ; PLAY's colour as PLAY's, in the smaller font of its "UPDATING...". Nothing
 ; enables or disables it: it is there whatever the updater says, servers
 ; down included. Until offline mode's files are there it says so in two lines
-; of the same font, "INSTALL / OFFLINE", then "42 % / OFFLINE" (message 0D,
+; of the same font, "DOWNLOAD / OFFLINE", then "42 % / OFFLINE" (message 0D,
 ; `bots_message`; the updater's `bot_data::Button`).
 
 FORM_OFFLINE            equ 0x670       ; Facebook's control
@@ -2444,8 +2444,10 @@ offline_clean:
         ret     4
 
 ; ebp = the form, ebx = DELTA: the caption into the button's three clean
-; pictures: "OFFLINE", or over it "INSTALL", "..." or "42 %". String 0C3h has
-; the two words, a line each. eax, ecx, edx, esi, edi changed.
+; pictures: "OFFLINE", or over it "DOWNLOAD", "..." or "42 %". String 0C3h
+; has the two words, a line each. The font is Calibri; where another stands
+; in for it (Wine) and "DOWNLOAD" is too wide, the same one narrower, of the
+; same height, whatever the button says now. eax, ecx, edx, esi, edi changed.
 LINE                    equ 0x21        ; DT_CENTER | DT_SINGLELINE
 UPPER                   equ 6           ; the two lines' tops
 LOWER                   equ 31
@@ -2453,7 +2455,14 @@ CAPTION_FONT            equ 0           ; locals
 CAPTION_NUMBER          equ 4           ; "100 %"
 CAPTION_TEXT            equ 20
 CAPTION_CHARS           equ 64
-CAPTION_LOCALS          equ CAPTION_TEXT + 2*CAPTION_CHARS
+CAPTION_SIZE            equ CAPTION_TEXT + 2*CAPTION_CHARS
+CAPTION_DC              equ CAPTION_SIZE + 8
+CAPTION_LENGTH          equ CAPTION_DC + 4
+CAPTION_LOCALS          equ CAPTION_LENGTH + 4
+CAPTION_ROOM            equ 122         ; of the 124 pixels between the frames
+WIDEST                  equ 14          ; the first average character width tried
+IAT_CreateFontW         equ 0x3B080
+IAT_GetTextExtentPoint32W equ 0x3B040
 
 offline_paint:
         sub     esp, CAPTION_LOCALS
@@ -2469,12 +2478,57 @@ offline_paint:
         jne     .word
         mov     word [edi], 0
         add     edi, 2                  ; the second word
-        lea     esi, [esp + CAPTION_FONT]
-        lea     eax, [ebx + CALIBRI]
+        or      eax, -1
+.char:  inc     eax
+        cmp     word [edi + eax*2], 0
+        jne     .char
+        mov     [esp + CAPTION_LENGTH], eax
+        push    0
+        call    [ebx + IAT_CreateCompatibleDC]
+        mov     [esp + CAPTION_DC], eax
+        xor     esi, esi                ; the font's own width
+.font:  lea     eax, [ebx + CALIBRI]
+        push    eax                     ; as MAKE_FONT, but for the width
+        xor     eax, eax
+        push    eax
+        push    6
+        push    eax
+        push    eax
+        push    1
+        push    eax
+        push    eax
         push    eax
         push    FONT_BOLD
+        push    eax
+        push    eax
+        push    esi
         push    CAPTION_HEIGHT
-        call    MAKE_FONT
+        call    [ebx + IAT_CreateFontW]
+        mov     [esp + CAPTION_FONT], eax
+        push    eax
+        push    dword [esp + 4 + CAPTION_DC]
+        call    [ebx + IAT_SelectObject]
+        push    eax                     ; the DC's own, put back after
+        and     dword [esp + 4 + CAPTION_SIZE], 0
+        lea     eax, [esp + 4 + CAPTION_SIZE]
+        push    eax
+        push    dword [esp + 8 + CAPTION_LENGTH]
+        push    edi
+        push    dword [esp + 16 + CAPTION_DC]
+        call    [ebx + IAT_GetTextExtentPoint32W]
+        push    dword [esp + 4 + CAPTION_DC]
+        call    [ebx + IAT_SelectObject]
+        cmp     dword [esp + CAPTION_SIZE], CAPTION_ROOM
+        jle     .fits
+        push    dword [esp + CAPTION_FONT]
+        call    [ebx + IAT_DeleteObject]
+        test    esi, esi
+        jnz     .less
+        mov     esi, WIDEST + 1
+.less:  dec     esi
+        jmp     .font
+.fits:  push    dword [esp + CAPTION_DC]
+        call    [ebx + IAT_DeleteDC]
         lea     ecx, [esp + CAPTION_FONT]
         lea     edx, [esp + CAPTION_TEXT]
         mov     eax, [ebx + BOTS_KIND]
@@ -2984,11 +3038,11 @@ get_ru:         dw __utf16__('Подготовка к скачиванию...'),
 get_uk:         dw __utf16__('Підготовка до завантаження...'), 0
 get_de:         dw __utf16__('Offline-Download wird vorbereitet...'), 0
 get_pl:         dw __utf16__('Przygotowanie pobierania...'), 0
-bots_en:        dw __utf16__('Bot matches without a connection. One-time download'), 0
-bots_ru:        dw __utf16__('Матчи с ботами без сети. Скачивается один раз'), 0
-bots_uk:        dw __utf16__('Матчі з ботами без мережі. Завантажується один раз'), 0
-bots_de:        dw __utf16__('Bot-Matches ohne Verbindung. Einmaliger Download'), 0
-bots_pl:        dw __utf16__('Mecze z botami bez sieci. Pobierane raz'), 0
+bots_en:        dw __utf16__('Bot matches without a connection. Needs a download'), 0
+bots_ru:        dw __utf16__('Матчи с ботами без сети. Нужно скачать'), 0
+bots_uk:        dw __utf16__('Матчі з ботами без мережі. Треба завантажити'), 0
+bots_de:        dw __utf16__('Bot-Matches ohne Verbindung. Download nötig'), 0
+bots_pl:        dw __utf16__('Mecze z botami bez sieci. Trzeba pobrać'), 0
 bots_waiting:   dw __utf16__('...'), 0
 
         align   4, db 0
