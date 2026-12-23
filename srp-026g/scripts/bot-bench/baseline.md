@@ -151,9 +151,11 @@ table (`holder_read.py`, which also reads them from the live server's match-end 
 
 What the settings of a run do to the limits:
 - **The routes** (`bot-routes.json`). The team gate's numbers above were recorded with them (its header names the file), and the live server has them.
-  The team gate runs of the Free for All release (2026-12-22) left them out: the script's help said it took them by itself, and it did not. It does
-  now, so a team run is again what the numbers above are of. It is not to be compared with those runs. The file has no route of a lone
-  mode, so lone play's limits stand as they are.
+  The team runs of the Free for All release left them out, in both arms: every one from 2026-12-22 05:22Z to 2026-12-23 00:17Z (the gates of its
+  parts, the whole branch against main, Research and Batteries by themselves, the 16-room CPU run). The script's help said it took the file by
+  itself, and it did not; it does now. What those runs said of one arm against the other stands, for bots without routes; their counts are not to
+  be set beside a run with them. Untouched: all team runs up to 2026-12-18 and the decision digests of that release, which name the file. The file
+  has no route of a lone mode, so lone play's runs and limits stand as they are.
 - **The skill of the tiers.** The admin page's numbers are the build's own defaults since 2026-12-22 (`SkillTuning`): 0.5 for the lowest tier, 0.6, 0.75.
   A run says nothing of them and moves no limit.
 
