@@ -44,6 +44,7 @@ fn a_carrier_is_still_when_his_places_keep_within_their_error() {
     }
     let still = team.carrier_still(1, 21_000, 20_000, 3.0).expect("still");
     assert!(still.distance_xz(at) < 3.0, "{still:?}");
+    assert_eq!(team.stays(1, 21_000, 20_000, 3.0), Some(still), "nobody is on every map: the senses' word");
     assert_eq!(team.carrier_still(1, 19_000, 20_000, 3.0), None, "too short");
     assert_eq!(team.carrier_still(2, 21_000, 20_000, 3.0), None);
     // Walking home at 1.5 m/s on the same cheat: not still.

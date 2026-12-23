@@ -6,19 +6,19 @@
 //! read from the log's own lines, a part of which is held back.
 //!
 //! - **A hold** ([`Hold`]): from the world that first shows its holder to the first that shows it over.
-//! - **A holder stays** ([`Running::stays`]) while his dot has moved under [`STAY_M`] in [`STAY_MS`]. The dot has no height, so the
-//!   measure is flat.
+//! - **A holder stays** by the rule the bots know him by ([`Trail`]).
 //! - **On his floor** is within [`FLOOR_M`] of his height.
 //! - **Round him** ([`Round`]): the yardstick that matches between people were read by, whose worlds come every 3 to 5 s: one world in
 //!   [`LOOK_MS`], a death being a man alive in one of them and dead in the next.
 //! - **It lies** ([`Lying`]), and for how long of that a bot lived within [`NEAR_ARTEFACT_M`] while no bot was offered it: a line in the
 //!   log once a spell says which test refused each of them.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
 use mapdata::Vec3;
 
 use super::death_log::Death;
+use super::know::Trail;
 use super::plays::grab::{Answer, Refusal};
 use super::view::{ArtefactShown, LoneShown, MatchView, Place, Standing};
 use super::{Bots, Note};
@@ -32,9 +32,6 @@ pub(super) fn note(time: u32, text: String) -> Note {
     Note::log(usize::MAX, time, text)
 }
 
-/// A holder whose dot has moved less than this in [`STAY_MS`] stays, metres.
-const STAY_M: f32 = 5.0;
-const STAY_MS: u32 = 10_000;
 /// A body within this of another's height is on his floor, metres.
 const FLOOR_M: f32 = 2.5;
 /// A life this near the holder and on his floor came to him, metres ...
@@ -129,8 +126,9 @@ struct Running {
     from: u32,
     /// Its last world.
     until: u32,
-    /// Where he was, by world: those of the last [`STAY_MS`] and the one before them.
-    dots: VecDeque<(u32, Vec3)>,
+    /// Where its last world had him.
+    feet: Option<Vec3>,
+    trail: Trail,
     stays_ms: u32,
     tally: Tally,
     /// The others' lives going on, by place.
@@ -139,31 +137,16 @@ struct Running {
 
 impl Running {
     fn new(by: Place, now: u32) -> Self {
-        Self { by, from: now, until: now, dots: VecDeque::new(), stays_ms: 0, tally: Tally::default(), lives: BTreeMap::new() }
-    }
-
-    /// Where the last world had him.
-    fn feet(&self) -> Option<Vec3> {
-        self.dots.back().map(|&(_, at)| at)
-    }
-
-    /// Whether he stayed at the last world.
-    fn stays(&self) -> bool {
-        let (Some(&(first, _)), Some(&(last, at))) = (self.dots.front(), self.dots.back()) else {
-            return false;
-        };
-        last - first >= STAY_MS && self.dots.iter().all(|(_, dot)| dot.distance_xz(at) < STAY_M)
+        Self { by, from: now, until: now, feet: None, trail: Trail::default(), stays_ms: 0, tally: Tally::default(), lives: BTreeMap::new() }
     }
 
     fn world(&mut self, now: u32, bodies: &[Body]) {
         let Some(his) = bodies.iter().find(|body| body.place == self.by && body.alive).map(|body| body.feet) else {
             return;
         };
-        self.dots.push_back((now, his));
-        while self.dots.get(1).is_some_and(|&(at, _)| at + STAY_MS <= now) {
-            self.dots.pop_front();
-        }
-        if self.stays() {
+        self.feet = Some(his);
+        self.trail.world(now, [his.x, his.z]);
+        if self.trail.stays() {
             self.stays_ms += now - self.until;
         }
         self.until = now;
@@ -344,7 +327,7 @@ impl Holds {
             Now::Lies(lying) => self.lying.push(Lying { until: now, taken_by, ..lying }),
             Now::Held(running) => {
                 let lives = bodies.iter().any(|body| body.place == running.by && body.alive);
-                let end = if lives { End::LetGo } else { End::Death { staying: running.stays() } };
+                let end = if lives { End::LetGo } else { End::Death { staying: running.trail.stays() } };
                 self.holds.push(running.over(now, end));
             }
         }
@@ -402,10 +385,10 @@ impl Holds {
     pub(super) fn grenade(&mut self, by: Place, at: Vec3) {
         if let Now::Held(running) = &mut self.now
             && by != running.by
-            && running.feet().is_some_and(|his| (at - his).length() <= GRENADE_M)
+            && running.feet.is_some_and(|his| (at - his).length() <= GRENADE_M)
         {
             running.tally.grenades += 1;
-            running.tally.grenades_staying += u32::from(running.stays());
+            running.tally.grenades_staying += u32::from(running.trail.stays());
         }
     }
 
@@ -560,8 +543,8 @@ mod tests {
         worlds(&mut holds, (46, 50), lies(beside(20.0)), |_| vec![dead(HE), body(1, beside(40.0))]);
         worlds(&mut holds, (51, 60), carried(1), |_| vec![dead(HE), body(1, beside(20.0))]);
         let json = holds.json().expect("a match with the artefact");
-        // He stays from the world of 15 s to that of 37 s, when his dot is 4 m on.
-        assert_eq!(values(&json["holds"][0], ["by", "s", "end", "died_staying", "stays_s"]), json!([0, 41.0, "death", false, 23.0]));
+        // He stays from the world of 15 s to that of 40 s, when his dot is 10 m on.
+        assert_eq!(values(&json["holds"][0], ["by", "s", "end", "died_staying", "stays_s"]), json!([0, 41.0, "death", false, 26.0]));
         assert_eq!(values(&json["holds"][1], ["by", "s", "end"]), json!([1, 9.0, "match"]));
         let lying = [0, 1].map(|k| values(&json["lying"][k], ["s", "left_by", "taken_by"]));
         assert_eq!(lying, [json!([5.0, null, 0]), json!([5.0, 0, 1])]);
