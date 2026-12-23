@@ -100,6 +100,18 @@ QUERY_RESOURCES = 0xE5B60
 DEATH_TAKES = [f"animations/death/v021d/scream_0{i}_m" for i in range(1, 5)] + [
     "animations/death/v069d/bm_01/death/death_05"]
 DEATH_QUERIES = [[(path, 256)] for path in DEATH_TAKES]
+# What patches 421 and 422 (flamethrower.rs, projectiles.rs) ask for at a match's first drawn frame, whatever weapons
+# are in it, and patch 423 (loop_audio.rs) after them: each path on its own, a particle once for each of its places.
+METRO_ASSET_QUERIES = [[query] for query in (
+    [("burning", 109)] + [("weapons/metro/napalm_pool", 61)] * 24 + [("weapons/metro/flamethrower_jet", 61)] * 24
+    + [("weapons/metro/flamethrower_pilot", 61)] * 8
+    + [(f"weapons/attach/metro/ammo/{model}_{i:02}", 15) for model, count in
+       (("helsing_bolt_fly", 16), ("tikhar_ball_fly", 16), ("railgun_slug_fly", 8), ("helsing_bolt_stuck", 32))
+       for i in range(count)]
+    + [("weapons/metro/helsing_whistle", 256)])]
+METRO_SOUND_QUERIES = [[(f"weapons/metro/{name}", 256)] for name in (
+    "flamethrower_pilot_loop", "flamethrower_jet_start_0", "flamethrower_jet_loop", "flamethrower_jet_end_0",
+    "tikhar_hiss_loop", "railgun_hum_loop", "gatling_step_0", "fire_pool_loop", "flamethrower_dry")]
 WORLD_PLAY_SOUND = 0x25B940
 POST_SITE, POST_NEXT = 0x2477DF, 0x2477E8
 RENDER_SITE, RENDER_NEXT = 0x15A950, 0x15A957

@@ -12,12 +12,8 @@ import check_free_for_all_026g as ffa
 import check_blackout_026g as blackout
 import check_hide_ui_026g as hide
 import check_kit_change_026g as kits
-from check_ragdoll_026g import DEATH_QUERIES
+from check_ragdoll_026g import DEATH_QUERIES, METRO_SOUND_QUERIES
 
-# Patch 423's sounds of the Metro weapons (loop_audio.rs), asked for in any match, each on its own.
-METRO_QUERIES = [[(f"weapons/metro/{name}", 256)] for name in (
-    "flamethrower_pilot_loop", "flamethrower_jet_start_0", "flamethrower_jet_loop", "flamethrower_jet_end_0",
-    "tikhar_hiss_loop", "railgun_hum_loop", "gatling_step_0", "fire_pool_loop", "flamethrower_dry")]
 FREEZE = blackout.empty_options(blackout.srpx((6, b"\x01")))
 PLAIN = blackout.empty_options(b"")
 LENGTH = 201
@@ -574,7 +570,7 @@ def main():
     r.word(CAMERA_INPUT + 0x358, 2)
     # Asked once, after patch 196's recordings and before patch 423's sounds; never answered until now.
     assert [paths for paths, _, _ in r.queries] == [*DEATH_QUERIES, [("fx/artifacts/human_frozen", 61)] * 20,
-                                                    *METRO_QUERIES], r.queries
+                                                    *METRO_SOUND_QUERIES], r.queries
     tag = 2                              # the particles' query word (resources.rs PARTICLES_WORD)
     answer = GLOW + 0x220000
     r.word(answer + 0x38, 20)
