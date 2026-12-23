@@ -591,7 +591,7 @@ fn a_visible_target_never_lapses_with_think_gaps_of_200_to_400_ms() {
 /// noticed later than in the open, and later still when they hide more.
 #[test]
 fn the_delay_of_a_sight_follows_the_leaves() {
-    let look = |time, hidden| Look { who: 3, at: Vec3::default(), time, hidden, open_ms: 400, given_away: GivenAway::Not, fired: None };
+    let look = |time, hidden| Look { who: 3, at: Vec3::default(), time, hidden, open_ms: 400, given_away: GivenAway::Not, expected: false, fired: None };
     let noticed_at = |then: f32| {
         let mut memory = Memory::default();
         memory.set_sight_window(SightWindow::refreshed());
@@ -613,7 +613,7 @@ fn the_delay_of_a_sight_follows_the_leaves() {
 #[test]
 fn a_heard_place_is_known_to_the_leaves_and_a_told_one_is_not() {
     let at = Vec3::new(20.0, 0.0, 0.0);
-    let look = |time| Look { who: 3, at, time, hidden: 0.5, open_ms: 400, given_away: GivenAway::Not, fired: None };
+    let look = |time| Look { who: 3, at, time, hidden: 0.5, open_ms: 400, given_away: GivenAway::Not, expected: false, fired: None };
     let first_sight = |source| {
         let mut memory = Memory::default();
         let report = Percept { who: 3, at, error_m: 1.0, time: 1_000, source, busy: false };

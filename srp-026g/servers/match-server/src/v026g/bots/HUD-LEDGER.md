@@ -157,7 +157,8 @@ artefact lies it takes with its height (a player who knows the map's places read
   took it, then where the side's bot saw or heard him, and from there the nearest floor at his dot; not one the bot has had in sight
   without him for as long as it takes to notice a man. Asked by `TeamKnowledge::stays`; `TeamKnowledge::marked_stay` → a place the
   grenade roll weighs (`reflex/grenade.rs`) and the place Prowl comes at (`plays/at_stay.rs`: a floor that sees it, and the view held
-  on it over the last of the walk). A look at a place where a man is expected, never the gun's aim.
+  on it over the last of the walk). A look at a place where a man is expected, never the gun's aim. `TeamKnowledge::shown_at` → `think.rs`:
+  a man seen about where the map shows him is noticed as soon as one who moves (`know/noticing.rs`).
 - `TeamKnowledge::carrier_dot` (`know/minimap.rs`): at each think the dot, on that floor, as a percept of `Source::Hud`, for every other
   side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
