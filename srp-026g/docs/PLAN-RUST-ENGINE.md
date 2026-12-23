@@ -21,7 +21,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 0 | Ground: compare two builds tick by tick on replays; how Rust gets into the game (arena or DLL) | open |
 | 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
 | 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
-| 1c | Physics: the character controller | **in work**: the whole step is in the game (patch 473), by the code the bots walk by. Its proof is being run |
+| 1c | Physics: the character controller | **in work**: the whole step is in the game (patch 473), by the code the bots walk by. Its check is written, not run on a built exe |
 | 1d | Physics: thrown and dropped things | **in work**: the physics world's whole tick is in the game (patch 474), with a rigid body step of our own. Not proven yet |
 | 1e | Physics: what the match asks its world | **in work**: rays, blasts, traps that are put down and sensors (patch 475). Its check is written, not run on a built exe |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |

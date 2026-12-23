@@ -9001,7 +9001,8 @@ taken, once with the bound at the first hit's own fraction, one bit over and one
 are meshes, half of the last ones, and one in twenty is a compound. It compares every object the callback is asked about and every hit handed on, in
 order, the callback, the object, the inputs, the registers, the stack and the modes. Then it changes the original's own code
 in 38 places, one at a time (mostly "past" into "past or at"), and must tell each of those from the original.
-Five seeds, 432,000 rays and sweeps: the same.
+Five seeds, 432,000 rays and sweeps were the same while patches 471 and 472 stood one call lower (`objectQuerySingle` and
+`rayTestSingle`); the walk through the world's own trees has not run in a built exe yet.
 
 ## A body's walk step, in Rust (patch 473, unreleased)
 
