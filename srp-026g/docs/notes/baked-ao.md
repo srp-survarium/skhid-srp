@@ -367,11 +367,16 @@ the others where the scene has its model.
 **Pose and list** (`vostok/movers.rs`). The scene's models are the vector at scene+9B358Ch (`add_model` 0x14FE60,
 `remove_model` 0x14FF60, render thread), whether or not the view has them. World matrix instance+14Ch, palette
 skeleton+229Ch (inverse bind x bone, 0x15A590): what this frame's G-buffer was drawn with, ragdolls too. The logic makes no bones
-for a player whose held item no view drew (`player::mt_draw` 0x247513, instance+110h), so a mover within 4 m of the
-view is marked seen: its pose is right from the next frame.
+for a player whose model no view drew the frame before (`player::mt_draw` 0x247513, its model's instance+110h), and which
+players' shade a frame shows is not known when it decides: the frame's camera is set by the camera player's own mt_draw
+(0x24754A.. update_camera 0x1F3480), a task beside the others' (`game_world::tick` 0x1F7C90..0x1F7D7F). So every person of the
+scene is marked seen every frame, and has every frame's pose. Only its first frame in the scene has none before it. The
+cost is the pose of the players no view has: at most what the game does when all of them are in view.
 
 Each frame the list goes into a 512-wide RGBA32F texture at t50 (256 KB, doubled when full): a head for each 64 x 64
-pixel tile, then the bodies. **The cull is safe:** a body is left out of a tile only where its whole share is
+pixel tile, then the bodies. The list is made once a frame, at the size the scene is drawn at; the glass layer's run reads it at
+the window's size, which is another one below 100 % (renderer-026g.md 10.1), so the program finds its tile by the place on the
+screen. **The cull is safe:** a body is left out of a tile only where its whole share is
 provably under 1/512: each part's is at most (r/d)^2, and nothing past 2 m counts. So no tile edge or reach edge can
 step by one of 255.
 
@@ -397,9 +402,33 @@ instructions, 1,263 executed at a median pixel of that crowded list and 5,298 at
 
 **What a hidden player's shade shows.** A standing person takes about 4 % of a floor's ambient light at 1 m, 1.5 % at
 1.5 m, nothing at 2 m; sunlight and lamps are not touched. It is there on the visible side of a corner, as a real
-one is. The formula does not know that a wall stands between: through a thin wall (4 cm) where a real one gives 0 it
-leaves at most 2 % (body touching the wall; mean 0.3 %), 0.9 % with the body 40 cm off. The reach is the bake's
-(`ao-bake`'s distances, in the map's index).
+one is. The reach is the bake's (`ao-bake`'s distances, in the map's index).
+
+**It leaks through a thin wall.** The formula does not know that a wall stands between. `mover-check --walls`: a person beside a 4 cm
+wall of a room 3 m high, and what the formula takes on the wall's other side, in percent of the whole ambient light; a real person takes
+nothing there. Most (mean over the surface within 1.5 m):
+
+| Receiver on the far side | 5 cm from the wall | 40 cm | 1 m |
+|---|---|---|---|
+| the wall's own other face | 0 | 0 | 0 |
+| the map (its texels): floor | 0.3 (0.1) | 0.1 | 0 |
+| ceiling | 0.1 | 0 | 0 |
+| facing along the wall | 0.9 (0.1) | 0.2 | 0 |
+| facing the wall | 1.1 (0.2) | 0.4 | 0 |
+| a player, item, prop, grass or pane (the grids): facing the wall | **15.7 (3.2)** | 7.9 (1.6) | 1.3 (0.2) |
+| facing along it | 5.0 (0.2) | 2.8 | 0.3 |
+| facing up | 4.3 (0.3) | 2.3 | 0.2 |
+| facing away | 0 | 0 | 0 |
+
+The map's surfaces are held by their own texels: what the wall closes is known there. What reads the grids gets half-metre
+cells, which mix both sides of a wall, so within half a metre of one it is told that light comes through, and the person takes
+part of that light. (The rows of the grids are reckoned with cells of 0.5 and 1 m laid at four offsets, without the filling of
+cells inside a solid.) No finer reading of the grids closes it, and neither does the first-order form of what they hold
+(open + 3 mean.d): it takes away half the shade of a person who stands on open floor. What is missing is whether the map lies
+between this person and this point. A ray a body to the map's collision pops at a door's edge; a distance map around each body
+(as a point lamp's shadow) does not, but needs the map's still triangles within 2 m in a list the program can draw or read, which
+the game does not keep outside its own models' batches. It would be a file or pass of its own: the baked grids and texels stay as
+they are.
 
 **Without a bake** a map has the game's own occlusion (patch 240's choice), whole, movers with it. A game without
 `movers.shapes` draws every map so, and the log says it.

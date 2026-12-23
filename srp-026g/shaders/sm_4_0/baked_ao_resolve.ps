@@ -210,7 +210,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     received = saturate(received);
     float4 cast = float4(0, 0, 0, 1);
     [branch] if (record != FIRST_PERSON)
-        cast = movers(position.xy, world, normal, record != MOVER, received, blocked);
+        cast = movers(tc, world, normal, record != MOVER, received, blocked);
     received *= cast.w;
     result.visibility = received * baked_ao_shade.x;
 #if DIRECTIONAL

@@ -13,15 +13,17 @@
 //! capsules of `ao_grid::movers::PERSON`; any other model is looked up in the shapes' file by its bounds and its
 //! surfaces' triangle counts.
 //!
-//! The logic makes no bones for a player whose held item no view saw (`player::mt_draw` 0x247513), and leaves the
-//! body where it was. Its shade can be seen all the same, so [`Movers::cast`] marks the movers near the view as seen
-//! (+110h, as `stage_visibility` does at 0x1B6ABB for those it draws): the next frame has their pose.
+//! The logic makes no bones for a player whose model no view saw the frame before (`player::mt_draw` 0x247513, the
+//! model's instance +110h), and leaves the body where it was. Its shade can be seen all the same, and which players it can
+//! be of is not known when it decides: this frame's camera is set by the camera player's own mt_draw (update_camera
+//! 0x1F3480), a task beside the others'. So [`Movers::cast`] marks every person of the scene as seen, each frame (as
+//! `stage_visibility` does at 0x1B6ABB for those it draws): all of them have each frame's pose, whatever the view turns to.
 
 use core::ffi::c_void;
 use core::ptr::null;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use ao_grid::casting::{Affine, List, Listed, ROW, Screen, TILE, View};
+use ao_grid::casting::{Affine, List, Listed, ROW, TILE, View};
 use ao_grid::movers::{Box3, Capsule, PERSON, PERSON_BONES, Shapes, key};
 
 use super::baked_ao::{Bytes, device};
@@ -89,8 +91,6 @@ const R32G32B32A32_FLOAT: u32 = 2;
 /// The list's place in `baked_ao_resolve.ps`, and its constant.
 const SLOT: u32 = 50;
 const CONSTANT: &core::ffi::CStr = c"baked_ao_movers";
-/// A held item this near the view has its player's body (1 m around the item at most) in reach of a shown point (2 m).
-const POSED: f32 = 4.0;
 
 static HOST: Lock<Option<Host>> = Lock::new(None);
 
@@ -279,7 +279,7 @@ impl Movers {
                 }
                 // SAFETY: as above.
                 let world = Affine::of_rows(&unsafe { floats(model.world()) });
-                if view.screen([world.0[0][3], world.0[1][3], world.0[2][3]], POSED) != Screen::Nowhere {
+                if matches!(kind, Kind::Person) {
                     // SAFETY: as above; the logic's threads read the word too, which the game writes with an xchg.
                     unsafe { AtomicU32::from_ptr(model.seen()) }.store(frames.wrapping_add(1), Ordering::Release);
                 }
@@ -310,7 +310,7 @@ impl Movers {
                 let sent = &self.texels.raw()[..rows * ROW * 16];
                 update(context, self.table.texture.resource, 0, region, sent, (ROW * 16) as u32);
                 let [full, reach] = surface.distances();
-                [1.0 / TILE as f32, view.tiles()[0] as f32, full, reach]
+                [view.size[0] as f32 / TILE as f32, view.size[1] as f32 / TILE as f32, full, reach]
             }
         };
         Some(())

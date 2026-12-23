@@ -16,7 +16,10 @@
 //   numbers  four a place: the things' places
 // A place counts float4s; "the first of the numbers" counts single floats.
 
-float4 baked_ao_movers;         // x 1 / a tile's side in pixels (0: nothing to cast), y tiles across; zw the bake's rule of distance: full to, none from
+// xy the frame in tiles, not whole ones (0: nothing to cast); zw the bake's rule of distance: full to, none from. The list
+// is the frame's, of the size it was drawn at; the glass layer's run may have the window's, so a tile is found by the
+// place on the screen, not by the pixel.
+float4 baked_ao_movers;
 
 Texture2D<float4> t_movers : register(t50);
 
@@ -197,7 +200,7 @@ void cast_thing(uint place, float3 world, float3 normal, bool boxes, float recei
 }
 
 // Everything that reaches the pixel. xyz the closed directions' sum (map frame), w the share of `received` left.
-float4 movers(float2 pixel, float3 world, float3 normal, bool boxes, float received, float3 blocked)
+float4 movers(float2 tc, float3 world, float3 normal, bool boxes, float received, float3 blocked)
 {
     float left = 1;
     float3 towards = 0;
@@ -206,8 +209,8 @@ float4 movers(float2 pixel, float3 world, float3 normal, bool boxes, float recei
         uint3 head = (uint3)mover_at(0).xyz;
         [loop] for (uint i = 0; i < head.y; ++i)
             cast_thing((uint)mover_number(head.z + i), world, normal, boxes, received, blocked, left, towards);
-        uint2 tile = (uint2)(pixel * baked_ao_movers.x);
-        uint2 run = (uint2)mover_at(head.x + tile.y * (uint)baked_ao_movers.y + tile.x).xy;
+        uint2 tile = (uint2)(tc * baked_ao_movers.xy);
+        uint2 run = (uint2)mover_at(head.x + tile.y * (uint)ceil(baked_ao_movers.x) + tile.x).xy;
         [loop] for (uint j = 0; j < run.y; ++j)
             cast_thing((uint)mover_number(run.x + j), world, normal, boxes, received, blocked, left, towards);
     }

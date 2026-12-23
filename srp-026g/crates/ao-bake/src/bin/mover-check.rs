@@ -4,6 +4,7 @@
 //! mover-check                                      a box, a capsule and a ball by a floor and a wall
 //! mover-check --game <game folder> --model <part of a model's folder> ...     a model's boxes against its mesh
 //! mover-check --poses <folder>                     posed people (scripts/mover-shapes/pose.py) against theirs
+//! mover-check --walls                              a standing person's shade past a wall: where a real one gives none
 //! ```
 //!
 //! Every line is over the points of a floor or a wall around the thing: the rays' share, then the formula's error.
@@ -27,6 +28,8 @@ struct Arguments {
     model: Vec<String>,
     #[arg(long)]
     poses: Option<PathBuf>,
+    #[arg(long)]
+    walls: bool,
 }
 
 const FULL: f32 = 1.0;
@@ -609,8 +612,124 @@ fn people(folder: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The grids' read at a point as `baked_ao_resolve.ps` does it: the received share and the blocked directions' part along
+/// the surface, from half-metre cells of the open share and metre cells of the open directions' mean.
+fn of_grid(baked: &Bvh, corner: Vec3, point: Vec3, normal: Vec3) -> (f32, Vec3) {
+    let rays = ao_bake::bake::directions(512);
+    let cell = |centre: Vec3| {
+        let (open, mean) = rays.iter().fold((0.0, Vec3::default()), |(open, mean), &ray| {
+            let left = 1.0 - baked.nearest(centre, ray, REACH).map_or(0.0, |hit| near(hit.distance));
+            (open + left, mean + ray * left)
+        });
+        (open / rays.len() as f32, mean * (1.0 / rays.len() as f32))
+    };
+    let read = |size: f32| {
+        let at = (point + normal * (0.75 * size) - corner) * (1.0 / size) - Vec3::new(0.5, 0.5, 0.5);
+        let low = Vec3::new(at.x.floor(), at.y.floor(), at.z.floor());
+        let part = at - low;
+        (0..8).fold((0.0, Vec3::default()), |(open, mean), corner_of| {
+            let step = [0, 1, 2].map(|axis| (corner_of >> axis & 1) as f32);
+            let weight = [part.x, part.y, part.z]
+                .iter()
+                .zip(step)
+                .map(|(&part, step)| if step > 0.0 { part } else { 1.0 - part })
+                .product::<f32>();
+            let centre = corner + (low + Vec3::new(step[0] + 0.5, step[1] + 0.5, step[2] + 0.5)) * size;
+            let (o, m) = cell(centre);
+            (open + o * weight, mean + m * weight)
+        })
+    };
+    let (open, mean) = (read(0.5).0, read(1.0).1);
+    let along = mean.dot(normal);
+    ((open + 2.0 * along).clamp(0.0, 1.0), (mean - normal * along) * -0.75)
+}
+
+/// A person beside a wall 4 cm thick in a room 3 m high, and what the formula still takes, as a share of all the light, on
+/// the wall's other side, where a real one takes nothing.
+fn walls() {
+    let body: Vec<Capsule> = PERSON
+        .iter()
+        .map(|c| Capsule {
+            a: Vec3::new(c.a[0], c.a[1], c.a[2]),
+            a_radius: c.a_radius,
+            b: Vec3::new(c.b[0], c.b[1], c.b[2]),
+            b_radius: c.b_radius,
+        })
+        .collect();
+    let beside = body.iter().map(|c| (c.a.x + c.a_radius).max(c.b.x + c.b_radius)).fold(0.0, f32::max);
+    for gap in [0.05f32, 0.4, 1.0] {
+        let x = beside + gap;
+        let slab = |centre, half| box_faces(&Turned { centre, axes: AXES, half });
+        let mut faces = slab(Vec3::new(x + 0.02, 1.5, 0.0), [0.02, 1.5, 6.0]);
+        faces.extend(slab(Vec3::new(0.0, -0.1, 0.0), [6.0, 0.1, 6.0]));
+        faces.extend(slab(Vec3::new(0.0, 3.1, 0.0), [6.0, 0.1, 6.0]));
+        let baked = Bvh::build(&faces, Vec::new());
+        println!("a wall {:.0} cm from the body:", 100.0 * gap);
+        let x = x + 0.04;
+        let taken = |point: Vec3, normal: Vec3, received: f32, along: Vec3| {
+            let (part, towards) = person(&body, point, normal);
+            (part * (received - 4.0 * along.dot(towards)).clamp(0.0, 1.0)).min(received)
+        };
+        let show = |name: &str, mut values: Vec<(f32, Vec3)>| {
+            values.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let at = |part: usize| values.get(values.len() * part / 100).map_or(0.0, |value| value.0);
+            let (most, place) = values.first().copied().unwrap_or_default();
+            let mean = values.iter().map(|value| value.0).sum::<f32>() / values.len().max(1) as f32;
+            println!(
+                "  {name:58} mean {mean:.4}, 1 in 20 past {:.4}, most {most:.4} at {:.2} m from the wall, {:.1} m up",
+                at(5), place.x - x, place.y
+            );
+        };
+        let spread = |from: f32, till: f32, count: usize| (0..count).map(move |i| from + (till - from) * (i as f32 + 0.5) / count as f32);
+        for (name, normal, ys) in [
+            ("the map's floor", UP, vec![0.0]),
+            ("the map's ceiling", UP * -1.0, vec![3.0]),
+            ("the map, facing along the wall", AXES[2], spread(0.0, 3.0, 12).collect()),
+            ("the map, facing the wall", AXES[0] * -1.0, spread(0.0, 3.0, 12).collect()),
+            ("the wall's own other face", AXES[0], spread(0.0, 3.0, 12).collect()),
+        ] {
+            let mut values = Vec::new();
+            for &y in &ys {
+                for dx in spread(0.0, 1.5, 15) {
+                    for z in spread(-1.5, 1.5, if ys.len() > 1 { 7 } else { 20 }) {
+                        let point = Vec3::new(if name.starts_with("the wall") { x } else { x + dx }, y, z);
+                        let (closed, mean) = counted(&baked, point, normal);
+                        values.push((taken(point, normal, 1.0 - closed, mean - normal * mean.dot(normal)), point));
+                    }
+                }
+            }
+            show(name, values);
+        }
+        for (name, normal) in [
+            ("a player, prop, grass or pane, facing the wall", AXES[0] * -1.0),
+            ("the same, facing away from it", AXES[0]),
+            ("the same, facing along it", AXES[2]),
+            ("the same, facing up", UP),
+        ] {
+            let mut values = Vec::new();
+            // The grid's lines lie anywhere against the wall.
+            for phase in [0.0, 0.25, 0.5, 0.75] {
+                for y in spread(0.0, 1.8, 5) {
+                    for dx in spread(0.05, 1.25, 6) {
+                        for z in [-0.6, 0.0, 0.3] {
+                            let point = Vec3::new(x + dx, y, z);
+                            let (received, along) = of_grid(&baked, Vec3::new(phase - 8.0, -2.0, -8.0), point, normal);
+                            values.push((taken(point, normal, received, along), point));
+                        }
+                    }
+                }
+            }
+            show(name, values);
+        }
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = Arguments::parse();
+    if arguments.walls {
+        walls();
+        return Ok(());
+    }
     if let Some(folder) = &arguments.poses {
         return people(folder);
     }
