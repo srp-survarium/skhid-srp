@@ -131,6 +131,11 @@ impl Marked {
         }
     }
 
+    /// Whether the map shows him within `metres` of `at`, whatever its height: the floor is the side's guess.
+    pub(super) fn is_near(&self, at: Vec3, metres: f32) -> bool {
+        self.trail.dots.back().is_some_and(|&(_, dot)| apart_m(dot, [at.x, at.z]) <= metres)
+    }
+
     /// None while he does not stay, or the side has no height for him.
     pub(super) fn stay(&self) -> Option<Stay> {
         let ((_, since), &(_, [x, z])) = (self.trail.home?, self.trail.dots.back()?);

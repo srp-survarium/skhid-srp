@@ -154,6 +154,7 @@ of him and do about it is one fact and its readers (`bots/know/marked.rs`):
 - **A bot that goes for him** (`plays/at_stay.rs`, for Prowl) ends its walk on a floor that sees his place, of any storey, where its
   gun fights well. It comes there with its view on the place, watches for 6 s, and goes in with its view on the place, once for each
   floor he may be on. Where it sees him from that floor it fights him from there.
+- **Seen about where the map shows him** he is noticed as soon as a man who moves, and the leaves' part of it is halved.
 - **A grenade** may go at his place by the roll every camper's place has (`reflex/grenade.rs`).
 
 A bot that holds it is come at in the same way.

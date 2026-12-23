@@ -1264,6 +1264,11 @@ impl TeamKnowledge {
         self.marked = Marked::world(self.marked.take(), own, before, view, now);
     }
 
+    /// Whether every map shows `who` about `at`: a bot that sees him there expected him.
+    pub(super) fn shown_at(&self, who: Place, at: Vec3) -> bool {
+        self.marked.as_ref().is_some_and(|marked| marked.who == who && marked.is_near(at, noticing::KNOWN_M))
+    }
+
     /// The stay of the man on every map, if he stays.
     pub(super) fn marked_stay(&self) -> Option<Stay> {
         self.marked.as_ref()?.stay()
