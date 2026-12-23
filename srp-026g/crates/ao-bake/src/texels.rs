@@ -555,7 +555,6 @@ pub struct Meshes<'a> {
 /// What the texels are baked against.
 struct Baker<'a> {
     lattice: &'a Lattice,
-    bvh: &'a Bvh,
     views: &'a Views<'a>,
     wide: &'a Wide,
     directions: &'a [Vec3],
@@ -573,7 +572,8 @@ impl Baker<'_> {
         spacing: f32,
         mesh: Mesh<'_>,
     ) -> Vec<Option<Point>> {
-        let (tile_side, bvh) = (self.lattice.tile(), self.bvh);
+        let (tile_side, wide) = (self.lattice.tile(), self.wide);
+        let mut stack = Stack::new();
         let Mesh { faces, normals } = mesh;
         let axis = usize::from(chart.axis);
         let squares = (tile_side / spacing).round() as i32;
@@ -616,10 +616,11 @@ impl Baker<'_> {
                             .map(|(plane, point)| {
                                 let point = side(point);
                                 // Where the triangle's plane continues: on a surface there (the next chart's), or not.
-                                match bvh.nearest(
+                                match wide.nearest(
                                     plane + point.face * CONTINUES,
                                     point.face * -1.0,
                                     2.0 * CONTINUES,
+                                    &mut stack,
                                 ) {
                                     Some(hit) if !hit.from_inside => Point {
                                         at: plane + point.face * (CONTINUES - hit.distance),
@@ -1418,7 +1419,6 @@ pub fn bake(
     let (added, removed) = (Wide::new(&changes.added), Wide::new(&changes.removed));
     let baker = Baker {
         lattice,
-        bvh,
         views,
         wide: views.wide(),
         directions: &directions,

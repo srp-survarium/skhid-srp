@@ -450,21 +450,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 counts.memory([fine_pages, coarse_pages]) as f64 / 1e6
             );
             let started = Instant::now();
-            // No face is farther from a face than the scene is long.
-            let (mut low, mut high) = (
-                Vec3::new(f32::INFINITY, f32::INFINITY, f32::INFINITY),
-                Vec3::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY),
+            // No face is farther from a face than the scene is long; the same for every scene of a run, whose texels it
+            // is one of the marks of.
+            let mut sky_reach = 4096.0f32;
+            let faces = scene.faces.iter().flat_map(|face| face.corners);
+            let (low, high) = faces.fold(
+                (
+                    Vec3::from_array([f32::INFINITY; 3]),
+                    Vec3::from_array([f32::NEG_INFINITY; 3]),
+                ),
+                |(low, high), corner| (low.min(corner), high.max(corner)),
             );
-            for corner in scene.faces.iter().flat_map(|face| face.corners) {
-                low = low.min(corner);
-                high = high.max(corner);
+            while sky_reach < (high - low).dot(high - low).sqrt() {
+                sky_reach *= 2.0;
             }
-            let across = high - low;
             let settings = ao_bake::texels::Settings {
                 full: arguments.full,
                 reach: arguments.reach,
                 rays: arguments.rays,
-                sky_reach: across.dot(across).sqrt(),
+                sky_reach,
                 threads: arguments.threads,
                 every: arguments.sample.unwrap_or(1),
             };

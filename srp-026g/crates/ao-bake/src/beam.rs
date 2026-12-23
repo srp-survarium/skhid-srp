@@ -17,7 +17,7 @@ use std::simd::num::SimdFloat;
 use std::simd::{Mask, Select, f32x8};
 use std::sync::Arc;
 
-use crate::bvh::{AlphaMap, Bvh, Crossing, Sides, Skin};
+use crate::bvh::{AlphaMap, Bvh, Crossing, Hit, Sides, Skin};
 use crate::math::Vec3;
 
 pub const WIDTH: usize = 8;
@@ -185,6 +185,30 @@ impl Wide {
 }
 
 impl Wide {
+    /// The nearest face one ray meets nearer than `reach`. Of two at the same distance the one towards the ray, as for
+    /// a beam's: [`Bvh::nearest`] takes the one its tree has first, which another scene's tree may not.
+    pub fn nearest(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        reach: f32,
+        stack: &mut Stack,
+    ) -> Option<Hit> {
+        let mut rays = [Rays {
+            distance: f32x8::splat(reach),
+            ..Rays::one(direction)
+        }];
+        eight_wide(
+            #[inline(always)]
+            || Beam::once(self, &[origin]).walk::<false>(&mut rays, 0.0, stack),
+        );
+        let [ray] = rays;
+        (ray.distance[0] < reach).then(|| Hit {
+            distance: ray.distance[0],
+            from_inside: ray.inside.test(0),
+        })
+    }
+
     /// Where a face hides a ray's origin from an eye `reach` along it, if one does: any that is drawn to an eye beyond
     /// it, but for the backs nearer than `skip`. There is one when [`Bvh::hidden_from`] is less than `reach`.
     #[inline(always)]
@@ -1047,6 +1071,25 @@ mod tests {
             }
         }
         assert!(met > 1000 && missed > 1000, "{met} {missed}");
+    }
+
+    #[test]
+    fn of_two_faces_at_one_place_the_one_towards_the_ray_is_met_whichever_is_first() {
+        let v = Vec3::new;
+        let [a, b, c] = [v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)];
+        let mut faces = [[a, b, c], [a, c, b]].map(|corners| Face {
+            corners,
+            skin: Skin::Solid,
+            sides: Sides::Front,
+        });
+        for _ in 0..2 {
+            let wide = Wide::new(&Bvh::build(&faces, Vec::new()));
+            let (from, down) = (v(0.2, 0.5, 0.2), v(0.0, -1.0, 0.0));
+            let hit = wide.nearest(from, down, 2.0, &mut Stack::new()).unwrap();
+            assert_eq!((hit.distance, hit.from_inside), (0.5, false));
+            assert!(wide.nearest(from, down, 0.5, &mut Stack::new()).is_none());
+            faces.reverse();
+        }
     }
 
     #[test]

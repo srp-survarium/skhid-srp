@@ -478,6 +478,15 @@ pub struct Toward {
     pub sky: f32,
 }
 
+/// Brings the faces a ray crosses in order: the nearest first, without the backs that are passed. Which of two at one
+/// place comes first says nothing: the ray is closed there by either.
+fn in_order(direction: Vec3, looking: &Looking, crossings: &mut Vec<Crossing>) {
+    crossings.retain(|crossing| {
+        crossing.distance >= looking.skip || direction.dot(crossing.normal) < 0.0
+    });
+    crossings.sort_unstable_by(|a, b| a.distance.total_cmp(&b.distance));
+}
+
 /// The received share under which a point is closed all round. One that no eye sees either is buried, whichever way the
 /// faces around it are wound and drawn, and has no value of its own.
 pub const CLOSED: f32 = 0.05;
@@ -747,7 +756,7 @@ impl<'a> Views<'a> {
                 let own = &packets[point / WIDTH];
                 if own.asked.test(point % WIDTH) {
                     let direction = own.direction.get(point % WIDTH);
-                    self.in_order(origins[point], direction, looking, met);
+                    in_order(direction, looking, met);
                     crossed[point].add(direction, met);
                 }
             }
@@ -759,32 +768,6 @@ impl<'a> Views<'a> {
             }
         }
         out
-    }
-
-    /// The faces a ray crosses within reach, brought in order: the nearest first, without the backs that are passed.
-    #[inline(always)]
-    fn in_order(
-        &self,
-        origin: Vec3,
-        direction: Vec3,
-        looking: &Looking,
-        crossings: &mut Vec<Crossing>,
-    ) {
-        let counts = |crossing: &Crossing| {
-            crossing.distance >= looking.skip || direction.dot(crossing.normal) < 0.0
-        };
-        let back = |crossing: &Crossing| direction.dot(crossing.normal) > 0.0;
-        crossings.retain(counts);
-        crossings.sort_unstable_by(|a, b| a.distance.total_cmp(&b.distance));
-        if crossings
-            .windows(2)
-            .any(|two| two[0].distance == two[1].distance && back(&two[0]) != back(&two[1]))
-        {
-            // Two sides at one place: the order of the tree says which counts.
-            self.bvh
-                .crossings(origin, direction, looking.reach, crossings);
-            crossings.retain(counts);
-        }
     }
 
     /// What a point meets along each of its rays for `eyes`.
