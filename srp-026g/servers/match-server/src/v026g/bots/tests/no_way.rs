@@ -19,6 +19,13 @@ pub(crate) fn a_goal_one_bot_found_no_way_to_is_left_by_its_team() {
     team.learn_no_ways(&[(near, 40_000 + NO_WAY_KEEP_MS)], 41_000);
     assert_eq!(team.kept_no_ways(), [(goal, 40_000 + TEAM_NO_WAY_KEEP_MS)]);
     const { assert!(TEAM_NO_WAY_KEEP_MS >= 3 * NO_WAY_KEEP_MS) };
+    // A mate is asked with it as its team's, beside its own.
+    let mut mate = unreachable::NoWayMemory::default();
+    let other = Vec3::new(60.0, 0.0, 10.0);
+    mate.prove_no_way(other, 41_000);
+    let asked = mate.no_ways_with_team(&team, 41_000);
+    let (own, teams) = ((other, 41_000 + NO_WAY_KEEP_MS), (goal, 40_000 + TEAM_NO_WAY_KEEP_MS));
+    assert_eq!((asked.own(), asked.all()), (&[own][..], &[own, teams][..]));
 }
 
 /// A play's goal its bot proved no way to is shut while the proof holds

@@ -61,6 +61,8 @@ pub(crate) struct Scenario {
     pub(super) pools: Option<Pools>,
     pub(super) zone_armour: std::sync::Arc<crate::v026g::bots::zone_cost::ZoneArmour>,
     pub(super) no_way_to: Vec<(Vec3, u32)>,
+    /// Whose proofs those are: its own, or its crew's.
+    pub(super) no_ways_are_the_crews: bool,
     pub(super) no_way: Option<(Vec3, u32)>,
     pub(super) dry: bool,
     /// `BotFacts::hit` (item 15).
@@ -145,6 +147,7 @@ impl Scenario {
             pools: None,
             zone_armour: Default::default(),
             no_way_to: Vec::new(),
+            no_ways_are_the_crews: false,
             no_way: None,
             dry: false,
             hit: None,
@@ -334,6 +337,7 @@ impl Scenario {
                 pools: self.pools,
                 zone_armour: &self.zone_armour,
                 no_way_to: &self.no_way_to,
+                own_no_way_to: if self.no_ways_are_the_crews { &[] } else { &self.no_way_to },
                 no_way: self.no_way,
                 set_aside: &[],
                 failed_stands: &self.failed_stands,

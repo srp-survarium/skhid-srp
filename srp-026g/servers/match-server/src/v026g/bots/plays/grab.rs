@@ -23,7 +23,7 @@ use catch_battery_rule::{Params, Position, REACH, View};
 use super::collect::use_seen;
 use super::{
     Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, UseOn, Vec3,
-    considerations, evade,
+    considerations, evade, goals,
 };
 use crate::v026g::bots::curve::Score;
 use crate::v026g::bots::objective::Progress;
@@ -120,7 +120,9 @@ pub(in super::super) enum Refusal {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in super::super) struct ShutStands {
     zone: u32,
-    no_way: u32,
+    no_way_ever: u32,
+    own_proof: u32,
+    crews_proof: u32,
     no_route: u32,
 }
 
@@ -130,7 +132,9 @@ impl ShutStands {
         match closed {
             None => return true,
             Some(Closed::Zone) => self.zone += 1,
-            Some(Closed::NoWay) => self.no_way += 1,
+            Some(Closed::NoWayEver) => self.no_way_ever += 1,
+            Some(Closed::OwnProof) => self.own_proof += 1,
+            Some(Closed::CrewsProof) => self.crews_proof += 1,
             Some(Closed::NoRoute) => self.no_route += 1,
         }
         false
@@ -144,8 +148,9 @@ impl std::fmt::Display for Refusal {
             Self::SetAside => write!(f, "given up lately"),
             Self::Unfit => write!(f, "fit for no such play"),
             Self::NoStand => write!(f, "no floor takes it"),
-            Self::Shut(ShutStands { zone, no_way, no_route }) => {
-                write!(f, "every stand shut (zones {zone}, no way {no_way}, no route {no_route})")
+            Self::Shut(ShutStands { zone, no_way_ever, own_proof, crews_proof, no_route }) => {
+                write!(f, "every stand shut (zones {zone}, no way ever {no_way_ever}, no way by its own search {own_proof}, ")?;
+                write!(f, "by its crew's {crews_proof}, no route {no_route})")
             }
             Self::Worthless => write!(f, "worth nothing to it"),
         }
@@ -254,8 +259,13 @@ fn open_stands<'a>(cx: &'a Ctx, rule: &Params, at: Vec3) -> impl Iterator<Item =
 enum Closed {
     /// A zone is on there as it comes, or its floor is no floor for it.
     Zone,
-    /// It has no way there ([`goes`]).
-    NoWay,
+    /// The floors have no way there for it, whatever a search found ([`Ctx::reachable`]).
+    NoWayEver,
+    /// A search of its own found none lately ([`Ctx::no_way_lately`]).
+    OwnProof,
+    /// None of its own did, but its crew keeps such a proof: a mate's, or its own of longer ago
+    /// (`unreachable::TeamNoWays`; the bots of a mode without teams are one crew).
+    CrewsProof,
     /// The drive's search would find none at once ([`Ctx::search_refuses`]).
     NoRoute,
 }
@@ -265,19 +275,26 @@ fn closed(cx: &Ctx, feet: Vec3) -> Option<Closed> {
     let floor = cx.tactics.world.grid.locate(feet, 0.1);
     if !floor.is_some_and(|floor| cx.tactics.allowed_on_arrival(floor, cx.me.feet, cx.now, cx.bot.map_side, false)) {
         Some(Closed::Zone)
-    } else if !goes(cx, feet) {
-        Some(Closed::NoWay)
     } else {
-        cx.search_refuses(feet, true).then_some(Closed::NoRoute)
+        no_way(cx, feet).or_else(|| cx.search_refuses(feet, true).then_some(Closed::NoRoute))
     }
 }
 
-/// Whether this bot has a way to the stand at `feet` ([`Ctx::can_go`]). In zones that go on and off by a known clock (level_03's electric
-/// core: on for a second in every 21) a search that found none proves nothing: it met them on, though it be another bot's, and the
-/// whole crew would leave the artefact there for a minute. What counts there is whether they are off as this bot comes.
-fn goes(cx: &Ctx, feet: Vec3) -> bool {
+/// What says that this bot has no way to the stand at `feet`; none: it has one ([`Ctx::can_go`]). In zones that go on and off by a known
+/// clock (level_03's electric core: on for a second in every 21) a search that found none proves nothing: it met them on, though it be
+/// another bot's, and the whole crew would leave the artefact there for a minute. What counts there is whether they are off as this bot
+/// comes.
+fn no_way(cx: &Ctx, feet: Vec3) -> Option<Closed> {
     let floor = cx.tactics.world.grid.locate(feet, 0.1);
-    if floor.is_some_and(|floor| cx.tactics.hazards.clock_known(floor)) { cx.reachable(feet, false) } else { cx.can_go(feet) }
+    if !cx.reachable(feet, false) {
+        Some(Closed::NoWayEver)
+    } else if floor.is_some_and(|floor| cx.tactics.hazards.clock_known(floor)) || !cx.no_way_lately(feet) {
+        None
+    } else if goals::no_way_near(cx.bot.own_no_way_to, feet, cx.now) {
+        Some(Closed::OwnProof)
+    } else {
+        Some(Closed::CrewsProof)
+    }
 }
 
 /// Those of [`open_stands`] to try, in this order: standing before crouched, then the nearest to the bot; one of each neighbourhood,
@@ -405,7 +422,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     }
     // The drive found no way to it: those it can go to now, from the first.
     if let State::Take { stand: Some(stand), .. } = *state
-        && !goes(cx, stand.feet)
+        && no_way(cx, stand.feet).is_some()
     {
         *state = State::take(cx, rule, at, 0);
     }
