@@ -13,9 +13,12 @@
 
 #[cfg(test)]
 mod build;
+pub mod chunk;
 mod config;
 mod fault;
 mod files;
+pub mod mesh;
+pub mod model;
 mod names;
 pub mod project;
 pub mod space;
@@ -23,5 +26,7 @@ pub mod space;
 pub use config::Text;
 pub use fault::{Fault, ParseError};
 pub use files::{Files, Path, PathError, ReadError, Stamp};
+pub use mesh::{Mesh, MeshProperties};
+pub use model::{Model, ModelProperties};
 pub use names::{Asked, MaterialName, SkeletonName, SkinnedName, StillName, TextureName, Variant};
 pub use project::Project;
