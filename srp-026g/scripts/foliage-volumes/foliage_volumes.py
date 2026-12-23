@@ -58,9 +58,10 @@ BOT_PROJECTS = Path(__file__).resolve().parents[2] / 'crates/session/src/v026g/b
 # The maps ported from S.T.A.L.K.E.R. draw their trees and bushes as part of the level. The foliage pictures of those chunks (the
 # file name of texture_diffuse): branches and needles, and bark, stumps and planks, which stand in the level's own collision.
 LEAVES = {'trees_vetkagreen1', 'trees_vetkagreen3', 'trees_vetkagreen5', 'trees_vetkabig', 'trees_vetkasux2',
-          'trees_sosna', 'trees_sosna_sux', 'trees_dub', 'trees_elka'}
+          'trees_vetkasux1_v', 'trees_sosna', 'trees_sosna_sux', 'trees_sosna_low', 'trees_sosna_sux_low', 'trees_dub',
+          'trees_elka', 'trees_elka_sux', 'trees_orex', 'trees_a_bush'}
 WOOD = {'trees_bark_a_01', 'trees_bark_a_02', 'trees_bark_sosna_01', 'trees_bark_sosna_02', 'trees_bark_sux_mox',
-        'trees_dub_bark', 'trees_spil', 'wood_collect'}
+        'trees_dub_bark', 'trees_byaka1', 'trees_spil', 'wood_collect'}
 MAGIC, VERSION = b'SRPLEAVE', 1
 GRASS_MIN_M = 0.6
 # `--check`'s exit status when projects are missing: another one says that the file could not be checked.
