@@ -26,6 +26,9 @@ pub struct Bounds {
 }
 
 impl Bounds {
+    /// No box: what a ray moves along its way.
+    pub const NONE: Bounds = Bounds { min: [0.0; 3], max: [0.0; 3] };
+
     /// Whether two boxes meet; touching counts (`Intersect`, 0xA596A).
     pub fn meets(&self, other: &Bounds) -> bool {
         !AXES.iter().any(|&k| other.max[k] < self.min[k] || self.max[k] < other.min[k])

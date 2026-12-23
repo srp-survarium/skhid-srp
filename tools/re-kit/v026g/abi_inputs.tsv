@@ -6583,7 +6583,7 @@ va	name	location	role	basis
 0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+4	the result, a LocalRayResult: +0 the object, +4 the shape info, +10h the normal, +20h the fraction	observed
 0x00084190	vostok::physics::character_step_down_sweep_test_callback::hit_shape_rotation	EDI	the quaternion out	observed
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	ECX	the callback	observed
-0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+4	the LocalConvexResult: +0 the object, +4 the shape info or null, +10h the normal, +20h the point, +30h the fraction	observed
+0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult: +0 the object, +4 the shape info or null, +10h the normal, +20h the point, +30h the fraction	observed
 0x00084810	vostok::physics::character_step_down_sweep_test_callback::get_normal_via_ray_test	EAX	the callback	observed
 0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	ESI	the ring	observed
 0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
@@ -8911,3 +8911,31 @@ va	name	location	role	basis
 0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	ECX	the visitor	observed
 0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	entry ESP+4	the part of the mesh	observed
 0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	entry ESP+8	the triangle's number in its part	observed
+0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	ECX	the callback	observed
+0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00077320	vostok::physics::bullet_physics_world::object_query::object_query_callback::addSingleResult	ECX	the callback	observed
+0x00077320	vostok::physics::bullet_physics_world::object_query::object_query_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00077320	vostok::physics::bullet_physics_world::object_query::object_query_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000869d0	vostok::physics::character_up_sweep_test_callback::addSingleResult	ECX	the callback	observed
+0x000869d0	vostok::physics::character_up_sweep_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x000869d0	vostok::physics::character_up_sweep_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00087b40	vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult	ECX	the callback	observed
+0x00087b40	vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00087b40	vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00088380	jump_vertical_test_callback::addSingleResult	ECX	the callback	observed
+0x00088380	jump_vertical_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00088380	jump_vertical_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00088c90	vostok::physics::character_slide_sweep_test_callback::addSingleResult	ECX	the callback	observed
+0x00088c90	vostok::physics::character_slide_sweep_test_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x00088c90	vostok::physics::character_slide_sweep_test_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000895f0	vostok::physics::character_move_sweep_callback::addSingleResult	ECX	the callback	observed
+0x000895f0	vostok::physics::character_move_sweep_callback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x000895f0	vostok::physics::character_move_sweep_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	ECX	the callback	observed
+0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000a2be0	LocalInfoAdder::addSingleResult	ECX	the callback	observed
+0x000a2be0	LocalInfoAdder::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
+0x000a2be0	LocalInfoAdder::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed

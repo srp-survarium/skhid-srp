@@ -308,10 +308,7 @@ kept, the right bytes cleaned):
   used to name;
 - `splice`: the function's convention entry plus a trampoline (the relocated
   prologue, checked branch-free, then a jump past the start our jump
-  replaced), which the handler's `Original` calls. A function that takes
-  arguments in registers has its own entry, which puts them all on the stack
-  for the shim, and a trampoline that loads them again
-  (`check_shape_trees_026g.py` runs both);
+  replaced), which the handler's `Original` calls;
 - `code`: a hand-written cave the site jumps to, linked into `patches.code`
   with a byte limit (the escape hatch for what no typed kind fits);
 - `lohook`: a detour jumped to from a span (>= 5 bytes, branch-free so
