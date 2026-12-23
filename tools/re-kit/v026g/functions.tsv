@@ -3285,3 +3285,17 @@ va	status	ref_021d	name
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
 0x00283d30	verified		survarium::lobby_camera::on_mouse_move
+0x00021890	observed		vostok::render::one_way_render_channel::recycle_commands [descriptive]
+0x00117e70	observed		vostok::render::engine::world::clear_streaming
+0x00118ac0	observed		vostok::render::engine::world::update_decal [on a model, descriptive]
+0x00118b20	observed		vostok::render::engine::world::update_decal [through 0x150E40, descriptive]
+0x00119190	observed		vostok::intrusive_ptr::c_ptr [descriptive]
+0x0014ad30	observed		vostok::render::renderer_context::release_scene_and_view [descriptive]
+0x00159dd0	observed		vostok::render::create_bind_matrix [descriptive]
+0x00159fb0	observed		vostok::render::skeleton_render_model::get_bind_pose [descriptive]
+0x0015e470	observed		vostok::render::environment_properties::operator=
+0x002464f0	observed		survarium::victory_item::show_dropped_model [descriptive]
+0x00259b00	observed		survarium::post_process_key_frame::post_process_key_frame [descriptive]
+0x002a8480	observed		survarium::post_process_game_effect_presenter::add_effect [descriptive]
+0x002a6b20	observed		vostok::render::environment_properties::lerp
+0x002a9460	observed		vostok::render::environment_keyframes::properties_at

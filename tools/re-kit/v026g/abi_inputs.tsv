@@ -8847,3 +8847,44 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x0001f190	vostok::render::world::end_frame_logic	ECX	render::world	observed
+0x00021890	vostok::render::one_way_render_channel::recycle_commands [descriptive]	ECX	the channel	observed
+0x00021890	vostok::render::one_way_render_channel::recycle_commands [descriptive]	entry ESP+4	pointer to the counted scene or view whose command list (+108h) is gone through	observed
+0x00117e70	vostok::render::engine::world::clear_streaming	ECX	engine::world, not read	observed
+0x00117e70	vostok::render::engine::world::clear_streaming	entry ESP+4	pointer to the scene handle	observed
+0x00118ac0	vostok::render::engine::world::update_decal [on a model, descriptive]	entry ESP+4	pointer to the scene handle	observed
+0x00118ac0	vostok::render::engine::world::update_decal [on a model, descriptive]	entry ESP+8	decal id	observed
+0x00118ac0	vostok::render::engine::world::update_decal [on a model, descriptive]	entry ESP+12	decal properties	observed
+0x00118ac0	vostok::render::engine::world::update_decal [on a model, descriptive]	entry ESP+16	pointer to the handle of the model it sits on (its vtable+4Ch gives the matrix, 0x151036)	observed
+0x00118b20	vostok::render::engine::world::update_decal [through 0x150E40, descriptive]	entry ESP+4	pointer to the scene handle	observed
+0x00118b20	vostok::render::engine::world::update_decal [through 0x150E40, descriptive]	entry ESP+8	decal id	observed
+0x00118b20	vostok::render::engine::world::update_decal [through 0x150E40, descriptive]	entry ESP+12	decal properties	observed
+0x00119190	vostok::intrusive_ptr::c_ptr [descriptive]	ECX	the counted pointer	observed
+0x0014ad30	vostok::render::renderer_context::release_scene_and_view [descriptive]	EAX	the renderer context: scene +416Ch, counted pointer +4170h	observed
+0x0014d080	vostok::render::decal_properties::decal_properties	entry ESP+4	the decal properties to construct	observed
+0x0015b130	vostok::render::make_ui_vertices	EAX	pointer to the text's place, two floats	observed
+0x0015b130	vostok::render::make_ui_vertices	EDI	the font (its vtable+8, +0Ch, +10h are asked for sizes)	observed
+0x0015b130	vostok::render::make_ui_vertices	entry ESP+8	NUL-terminated text	observed
+0x00159dd0	vostok::render::create_bind_matrix [descriptive]	EAX	nine floats of a bone: position, rotation, scale	observed
+0x00159dd0	vostok::render::create_bind_matrix [descriptive]	ECX	out: the scale, which load_bind_pose does not use	observed
+0x00159dd0	vostok::render::create_bind_matrix [descriptive]	entry ESP+4	out matrix	observed
+0x00159fb0	vostok::render::skeleton_render_model::get_bind_pose [descriptive]	EAX	count of bones, not checked against the model's	observed
+0x00159fb0	vostok::render::skeleton_render_model::get_bind_pose [descriptive]	entry ESP+4	skeleton render model	observed
+0x00159fb0	vostok::render::skeleton_render_model::get_bind_pose [descriptive]	entry ESP+8	out array of float4x4	observed
+0x0015e470	vostok::render::environment_properties::operator=	EDI	source environment	observed
+0x0015e470	vostok::render::environment_properties::operator=	ESI	destination environment	observed
+0x002464f0	survarium::victory_item::show_dropped_model [descriptive]	EAX	the victory item (model instance +2E0h, scene owner +2E4h)	observed
+0x00259b00	survarium::post_process_key_frame::post_process_key_frame [descriptive]	AL	1: values the table does not name get the defaults	observed
+0x00259b00	survarium::post_process_key_frame::post_process_key_frame [descriptive]	entry ESP+4	the key frame to construct (270h bytes, time +26Ch)	observed
+0x00259b00	survarium::post_process_key_frame::post_process_key_frame [descriptive]	entry ESP+8	binary config table "properties"	observed
+0x00259b00	survarium::post_process_key_frame::post_process_key_frame [descriptive]	entry ESP+12	time (float)	observed
+0x002a6b20	vostok::render::environment_properties::lerp	EDI	first environment	observed
+0x002a6b20	vostok::render::environment_properties::lerp	EAX	out environment, constructed here	observed
+0x002a6b20	vostok::render::environment_properties::lerp	entry ESP+4	second environment	observed
+0x002a6b20	vostok::render::environment_properties::lerp	entry ESP+8	factor (float)	observed
+0x002a8480	survarium::post_process_game_effect_presenter::add_effect [descriptive]	ECX	the playing effect: emitter +0Ch, start +20h, length +24h, key frames +4Ch	observed
+0x002a8480	survarium::post_process_game_effect_presenter::add_effect [descriptive]	EAX	the tick's arguments, time +14h	observed
+0x002a8480	survarium::post_process_game_effect_presenter::add_effect [descriptive]	entry ESP+4	the post-process presenter	observed
+0x002a9460	vostok::render::environment_keyframes::properties_at	EDX	the key frames, 270h bytes each, time +26Ch	observed
+0x002a9460	vostok::render::environment_keyframes::properties_at	EAX	out environment	observed
+0x002a9460	vostok::render::environment_keyframes::properties_at	XMM0	time (float)	observed
