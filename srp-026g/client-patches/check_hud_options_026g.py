@@ -994,7 +994,8 @@ def renderer(original, patched, expect):
     rx = (AMD, vk_version(1, 4, 315), 2, "AMD Radeon RX 7800 XT")
     radeon_igpu = (AMD, vk_version(1, 4, 315), 1, "AMD Radeon(TM) Graphics")
     files = [("CreateFileA", DXVK_DIR + name, 3) for name in DXVK]
-    opened = [("CreateFileA", USER_CFG, 3)]
+    # user.cfg read, then the render scale's sites written (their FlushInstructionCache looked up)
+    opened = [("CreateFileA", USER_CFG, 3), ("GetModuleHandleA", "kernel32.dll")]
     marker = [("CreateFileA", "dxvk.pending", 3)]
     mark = [("CreateFileA", "dxvk.pending", 2)]
     unmark = [("DeleteFileA", "dxvk.pending")]
