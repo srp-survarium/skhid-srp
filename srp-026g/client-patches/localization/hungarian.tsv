@@ -5077,7 +5077,7 @@ st_srp_texture_filtering_hint	A ferdén nézett textúrák élessége.\n+ 16x me
 st_srp_tone_mapping	Tónusleképezés
 st_srp_tone_mapping_classic	Klasszikus
 st_srp_tone_mapping_filmic	Filmes
-st_srp_tone_mapping_hint	Hogyan látszanak a nagyon fényes és nagyon sötét helyek. Klasszikus: mint az eredeti játékban.\n+ Filmes: az erős fény megtartja a színét, egy lámpa kevésbé sötétíti el a többit.\n- Filmes: más kontraszt, az élénk színek sötétebbek lehetnek. Az FPS szinte nem változik.
+st_srp_tone_mapping_hint	Hogyan látszanak a fényes és sötét helyek. Klasszikus: mint az eredeti játékban.\n+ Filmes: az erős fény megtartja a színét, egy lámpa kevésbé sötétíti el a többit.\n- Filmes: más kontraszt, az élénk színek sötétebbek. Az FPS szinte nem változik.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s nap
 st_srp_unit_hours	%1$s óra
