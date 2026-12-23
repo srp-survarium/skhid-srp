@@ -66,29 +66,31 @@ const MARGIN_M: f32 = 0.2;
 const PRESS_SHOWS_MS: u32 = 300;
 /// A floor is left for the next one after so long at it without a press, ms ...
 const NO_PRESS_MS: u32 = 1_500;
-/// ... and a way is given up after so long without getting nearer, ms.
-const STALLED_MS: u32 = 8_000;
+/// ... and a way is given up after he has stood so long short of its end, ms, ...
+const STOOD_MS: u32 = 8_000;
+/// ... or, to his spot, has been so long on it. Live he was there within 9 s but once, in 37.
+const CARRY_MS: u32 = 40_000;
 
-/// How he gets on to where he goes.
+/// Whether he gets on: by whether he moves, for a way that goes round leads away from its end at first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Headway {
-    /// The nearest he was to it, metres, and since when.
-    nearest_m: f32,
+    begun: u32,
+    /// The place he has not left by a step yet, and since when.
+    at: Vec3,
     since: u32,
 }
 
 impl Headway {
-    /// Nearer by this is headway, metres.
-    const STEP_M: f32 = 0.3;
+    const STEP_M: f32 = 1.0;
 
-    fn new(now: u32) -> Self {
-        Self { nearest_m: f32::INFINITY, since: now }
+    fn new(feet: Vec3, now: u32) -> Self {
+        Self { begun: now, at: feet, since: now }
     }
 
-    /// He is `far_m` from it now; how long he has got no nearer, ms.
-    fn stalled_ms(&mut self, now: u32, far_m: f32) -> u32 {
-        if far_m < self.nearest_m - Self::STEP_M {
-            *self = Self { nearest_m: far_m, since: now };
+    /// How long he has stood, ms, now that he is at `feet`.
+    fn stood_ms(&mut self, feet: Vec3, now: u32) -> u32 {
+        if (feet - self.at).length() > Self::STEP_M {
+            (self.at, self.since) = (feet, now);
         }
         now.saturating_sub(self.since)
     }
@@ -106,7 +108,7 @@ struct TakeFrom {
 struct Fetch {
     at: Vec3,
     rule: &'static Params,
-    /// How many floors he left again: a press missed from there, or he got no nearer to it.
+    /// How many floors he left again: a press missed from there, or he did not get there.
     left: usize,
     way: Way,
 }
@@ -128,7 +130,7 @@ impl Way {
         if floors.is_empty() {
             Self::Shut { beside: nearest_open(tactics, &open, at), again: now + LOOK_AGAIN_MS }
         } else {
-            Self::Open { floors, headway: Headway::new(now) }
+            Self::Open { floors, headway: Headway::new(feet, now) }
         }
     }
 }
@@ -140,14 +142,13 @@ impl Fetch {
 
     /// None: he can come nowhere near it, and plays on.
     fn intent(&mut self, tactics: &Tactics, me: &PlaceView, now: u32) -> Option<Intent> {
-        // The floor he goes to is given up when he gets no nearer to it, and all of them are looked at anew when it shuts.
+        // The floor he goes to is given up when he stands short of it, and all of them are looked at anew when it shuts.
         let shut = match &mut self.way {
             Way::Open { floors, headway } => {
                 // Round and round: the artefact goes to another place within a minute.
                 let floor = floors[self.left % floors.len()];
-                let far_m = me.feet.distance_xz(floor.feet);
-                let patience_ms = if far_m <= AT_FLOOR_M * 2.0 { NO_PRESS_MS } else { STALLED_MS };
-                if headway.stalled_ms(now, far_m) > patience_ms {
+                let patience_ms = if me.feet.distance_xz(floor.feet) <= AT_FLOOR_M * 2.0 { NO_PRESS_MS } else { STOOD_MS };
+                if headway.stood_ms(me.feet, now) > patience_ms {
                     self.left += 1;
                     true
                 } else {
@@ -221,6 +222,15 @@ enum Hold {
     At { spot: Spot, headway: Headway },
 }
 
+/// How he is to his spot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Settled {
+    There(Spot),
+    OnTheWay,
+    /// He does not get to it.
+    Stuck(Vec3),
+}
+
 /// What he is about.
 #[derive(Clone, Debug, PartialEq)]
 enum Errand {
@@ -245,18 +255,18 @@ enum Errand {
 pub(crate) struct Holder {
     options: CamperOptions,
     errand: Errand,
-    /// The spots of his holds, in the order he found them.
+    /// The spots of his holds, in the order he found them, and those he did not get to: he tries none of them again.
     spots: Vec<Spot>,
+    refused: Vec<Vec3>,
     /// The points a spot is measured by, once he looks for one.
     points: Vec<Vec3>,
     /// The presses in a row that missed the artefact where it lies.
     missed: usize,
     /// Since when he holds the scope on the way in (`CamperOptions::scoped`).
     scoped_since: Option<u32>,
-    /// For the log: his holds, how far off his spot was at each, metres, and the spots he could not get to.
+    /// For the log: his holds, and how far off each spot was that he chose, metres.
     holds: u32,
     carried_m: Vec<f32>,
-    unreached: u32,
 }
 
 /// What of the match his next errand hangs on.
@@ -276,12 +286,12 @@ impl Holder {
             options,
             errand: Errand::Play,
             spots: Vec::new(),
+            refused: Vec::new(),
             points: Vec::new(),
             missed: 0,
             scoped_since: None,
             holds: 0,
             carried_m: Vec::new(),
-            unreached: 0,
         }
     }
 
@@ -349,7 +359,15 @@ impl Holder {
                 fetch.intent(tactics, me, now)
             }
             Errand::Pressed { hold, .. } | Errand::Hold(hold) => {
-                let there = hold.settle(me, now, &mut self.unreached);
+                let there = match hold.settle(me.feet, now) {
+                    Settled::There(spot) => Some(spot),
+                    Settled::OnTheWay => None,
+                    Settled::Stuck(at) => {
+                        self.refused.push(at);
+                        *hold = Hold::Choosing { took: me.feet };
+                        None
+                    }
+                };
                 scoped = there.is_some() && options.watch != Watch::Around;
                 Some(hold.intent(there, &options, enemy))
             }
@@ -375,9 +393,17 @@ impl Holder {
             self.points = ground_points(tactics);
         }
         let far_m = |at: &Vec3| at.distance_xz(took);
-        let given = self.options.fixed.filter(|at| far_m(at) <= CARRIED_M);
-        let had = || self.spots.iter().map(|spot| spot.at).filter(|at| far_m(at) <= NEAR_M).min_by(|a, b| far_m(a).total_cmp(&far_m(b)));
-        let near = || pick_near(self.options.rule, &spots_near(tactics, &self.points, took, &self.options));
+        let open = |at: &Vec3| !self.refused.contains(at);
+        let given = self.options.fixed.filter(|at| far_m(at) <= CARRIED_M && open(at));
+        let had = || {
+            let near = self.spots.iter().map(|spot| spot.at).filter(|at| far_m(at) <= NEAR_M && open(at));
+            near.min_by(|a, b| far_m(a).total_cmp(&far_m(b)))
+        };
+        let near = || {
+            let mut near = spots_near(tactics, &self.points, took, &self.options);
+            near.retain(|(spot, _)| open(&spot.at));
+            pick_near(self.options.rule, &near)
+        };
         let at = given.or_else(had).or_else(near).unwrap_or(took);
         let spot = self.spots.iter().find(|spot| spot.at == at).copied().unwrap_or_else(|| {
             let spot = Spot { at, way_in: lane_look_among(tactics, &self.points, at, self.options.crouch) };
@@ -385,33 +411,30 @@ impl Holder {
             spot
         });
         self.carried_m.push(far_m(&at));
-        *hold = Hold::At { spot, headway: Headway::new(now) };
+        *hold = Hold::At { spot, headway: Headway::new(took, now) };
     }
 
     /// The log line: what he did.
     pub(crate) fn line(&self) -> String {
         let spots: Vec<String> = self.spots.iter().map(|Spot { at, .. }| format!("({:.1}, {:.1}, {:.1})", at.x, at.y, at.z)).collect();
         let carried: Vec<String> = self.carried_m.iter().map(|m| format!("{m:.0}")).collect();
-        format!("holds {}, spots {}, carried m {}, not got to {}", self.holds, spots.join(" "), carried.join(" "), self.unreached)
+        format!("holds {}, spots {}, carried m {}, not got to {}", self.holds, spots.join(" "), carried.join(" "), self.refused.len())
     }
 }
 
 impl Hold {
-    /// The spot he is at, if he is. One he gets no nearer to is given up for where he stands (`unreached` counts it).
-    fn settle(&mut self, me: &PlaceView, now: u32, unreached: &mut u32) -> Option<Spot> {
+    /// How a man at `feet` is to his spot.
+    fn settle(&mut self, feet: Vec3, now: u32) -> Settled {
         let Self::At { spot, headway } = self else {
-            return None;
+            return Settled::OnTheWay;
         };
-        let far_m = me.feet.distance_xz(spot.at);
-        if far_m <= CAMPER_WITHIN_M {
-            return Some(*spot);
+        if feet.distance_xz(spot.at) <= CAMPER_WITHIN_M {
+            // From here on a fight may take him a step off it, and he goes back.
+            *headway = Headway::new(feet, now);
+            return Settled::There(*spot);
         }
-        if headway.stalled_ms(now, far_m) > STALLED_MS {
-            *unreached += 1;
-            (spot.at, *headway) = (me.feet, Headway::new(now));
-            return Some(*spot);
-        }
-        None
+        let stuck = headway.stood_ms(feet, now) > STOOD_MS || now.saturating_sub(headway.begun) > CARRY_MS;
+        if stuck { Settled::Stuck(spot.at) } else { Settled::OnTheWay }
     }
 
     /// `there`: his spot, if he is at it. He watches the enemy he knows, else the way in.
@@ -609,30 +632,43 @@ mod tests {
         let mut he = Holder::new(CamperOptions { fixed: Some(given), ..CamperOptions::OFF });
         assert_eq!(spot_of(&mut he, Vec3::new(45.0, 0.0, 12.0)), given);
         assert_eq!(spot_of(&mut he, far), second, "too far from it");
+        he.refused.push(given);
+        assert_ne!(spot_of(&mut he, Vec3::new(45.0, 0.0, 12.0)), given, "he did not get there");
     }
 
-    /// At his spot he crouches and watches as the settings say; on his way there he runs; a spot he gets no nearer to is given up for
-    /// where he stands.
+    /// At his spot he crouches and watches as the settings say; on his way there he runs.
     #[test]
     fn at_his_spot_he_watches_the_way_in() {
         let spot = Spot { at: Vec3::new(20.0, 0.0, 12.0), way_in: Some(Vec3::new(30.0, 0.5, 12.0)) };
         let options = CamperOptions { crouch: true, watch: Watch::Known, ..CamperOptions::OFF };
-        let mut hold = Hold::At { spot, headway: Headway::new(0) };
-        let mut unreached = 0;
-        let far = man(Vec3::new(10.0, 0.0, 12.0));
-        assert_eq!(hold.settle(&far, 0, &mut unreached), None);
+        let hold = Hold::At { spot, headway: Headway::new(spot.at, 0) };
         let on_the_way = hold.intent(None, &options, None);
         assert!(!on_the_way.crouch && on_the_way.look == Look::Path);
-        let there = hold.settle(&man(spot.at), 1_000, &mut unreached);
-        assert_eq!(there, Some(spot));
-        let quiet = hold.intent(there, &options, None);
+        let quiet = hold.intent(Some(spot), &options, None);
         assert!(quiet.crouch && quiet.look == Look::At(Vec3::new(30.0, 0.5, 12.0)) && quiet.hold != 0);
-        let known = hold.intent(there, &options, Some(Vec3::new(20.0, 0.0, 20.0)));
+        let known = hold.intent(Some(spot), &options, Some(Vec3::new(20.0, 0.0, 20.0)));
         assert_eq!(known.look, Look::At(Vec3::new(20.0, KNOWN_LOOK_M, 20.0)));
-        assert_eq!(hold.intent(there, &CamperOptions::OFF, None).look, Look::Around);
-        assert_eq!(hold.settle(&far, 2_000, &mut unreached), None);
-        let gave_up = hold.settle(&far, 2_000 + 2 * STALLED_MS, &mut unreached);
-        assert_eq!((gave_up.map(|spot| spot.at), unreached), (Some(far.feet), 1));
+        assert_eq!(hold.intent(Some(spot), &CamperOptions::OFF, None).look, Look::Around);
+    }
+
+    /// He gets on to his spot while he moves, though it be away from it; he does not once he stands, or takes too long. A step off it in a
+    /// fight is no way he is stuck on.
+    #[test]
+    fn a_way_round_is_headway_and_standing_is_not() {
+        let spot = Spot { at: Vec3::new(20.0, 0.0, 12.0), way_in: None };
+        let at_x = |x: f32| Vec3::new(x, 0.0, 12.0);
+        let hold = |now| Hold::At { spot, headway: Headway::new(at_x(10.0), now) };
+        let mut round = hold(0);
+        for s in 1..=12 {
+            assert_eq!(round.settle(at_x(10.0 - 2.0 * s as f32), s * 1_000), Settled::OnTheWay, "{s} s");
+        }
+        assert_eq!(round.settle(at_x(-14.0), 12_000 + STOOD_MS + 1), Settled::Stuck(spot.at));
+        assert_eq!(hold(0).settle(at_x(0.0), CARRY_MS + 1), Settled::Stuck(spot.at));
+        let mut there = hold(0);
+        assert_eq!(there.settle(spot.at, 5_000), Settled::There(spot));
+        assert_eq!(there.settle(spot.at, 60_000), Settled::There(spot));
+        assert_eq!(there.settle(at_x(21.2), 60_100), Settled::OnTheWay);
+        assert_eq!(Hold::Choosing { took: spot.at }.settle(spot.at, 0), Settled::OnTheWay);
     }
 
     /// The floors to take it from, the nearest first, are no farther than the bots' own stands; with none open he waits by it, and looks again.
