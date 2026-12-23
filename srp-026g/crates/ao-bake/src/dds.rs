@@ -3,7 +3,7 @@
 //! a smaller one ([`COLOURS`]), for a face's brightness.
 
 use crate::bvh::AlphaMap;
-use crate::paint::Picture;
+use crate::paint::{Curve, Picture};
 use crate::probes::{bc1, bc3};
 
 pub const SIDE: u32 = 256;
@@ -231,6 +231,14 @@ impl Level<'_> {
     }
 }
 
+fn curve(data: &[u8]) -> Curve {
+    if data.last() == Some(&1) {
+        Curve::Srgb
+    } else {
+        Curve::Plain
+    }
+}
+
 /// The width and the texels of a DXT1 or DXT5 texture's level `halved` times smaller than the largest, linear from 0 to 1.
 pub(crate) fn linear(data: &[u8], halved: u32) -> Result<(usize, Vec<[f32; 4]>), String> {
     let longer = word(data, 12).max(word(data, 16)).unwrap_or(0);
@@ -240,8 +248,7 @@ pub(crate) fn linear(data: &[u8], halved: u32) -> Result<(usize, Vec<[f32; 4]>),
         Format::Dxt5 => level.unpacked(bc3),
         _ => return Err("a format this does not read".into()),
     };
-    // The game's own mark, the byte after the picture: 1 for a texture stored by the sRGB curve.
-    if data.last() == Some(&1) {
+    if curve(data) == Curve::Srgb {
         for value in texels.iter_mut().flat_map(|texel| &mut texel[..3]) {
             *value = if *value <= 0.04045 {
                 *value / 12.92
@@ -278,7 +285,7 @@ pub fn picture(data: &[u8], of: Texels) -> Result<Picture, String> {
             })
         }),
     };
-    let picture = Picture::new(level.width as usize, texels).ok_or("no texels")?;
+    let picture = Picture::new(level.width as usize, texels, curve(data)).ok_or("no texels")?;
     Ok(match of {
         Texels::All => picture,
         Texels::Drawn => picture.by_opacity(COLOURS as usize),
@@ -304,7 +311,8 @@ pub fn read(data: &[u8], channel: Channel) -> Alpha {
         }
         format => level.unpacked(|block| match channel {
             Channel::Alpha => block_alpha(format, block),
-            Channel::Red => block_colours(format, block).map(|[red, ..]| red),
+            Channel::Red => block_colours(format, block)
+                .map(|[red, ..]| (curve(data).sampled(red) * 255.0).round() as u8),
         }),
     };
     AlphaMap::new(level.width, level.height, texels)
@@ -357,6 +365,12 @@ mod tests {
             panic!("no map")
         };
         assert_eq!(&map.texels()[..4], [255, 0, 170, 85]);
+        // Marked as sRGB: what the program gets is linear.
+        let marked = [file(b"DXT1", 4, 4, &block), vec![1]].concat();
+        let Alpha::Map(map) = read(&marked, Channel::Red) else {
+            panic!("no map")
+        };
+        assert_eq!([0, 1, 3].map(|at| map.texels()[at]), [255, 0, 23]);
         assert!(matches!(
             read(&file(b"ATI1", 4, 4, &[0; 8]), Channel::Red),
             Alpha::Unread(_)

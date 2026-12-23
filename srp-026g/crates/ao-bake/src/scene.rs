@@ -1,8 +1,8 @@
 //! A map project's static geometry: the faces the game draws for it that never move.
 //!
 //! `projects/<level>/<weather>_<mode>/client_project` lists every placed model in `render_visuals[]`
-//! (`lib_name`, `position`, `rotation`, `scale`). A model is `models/<lib_name>.model`: its `settings` name the
-//! surfaces of its most detailed level (`lod_hierrarchy.LOD0.surfaces`) and each surface's material
+//! (`visual_name` or `lib_name`, `position`, `rotation`, `scale`). A model is `models/<name>.model`: its `settings` name
+//! the surfaces of its most detailed level (`lod_hierrarchy.LOD0.surfaces`) and each surface's material
 //! (`material_settings.<surface>.material_name`, a `material_instances/<name>.material`); a surface's mesh is
 //! `render/<surface>/converted_model`, chunks of `u32 kind, u32 size`: 3 the vertices (`u32 count`, then `count`
 //! vertices of 28 or 32 bytes: the position's three floats first, the texture coordinate's two half floats at 24),
@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use crate::bvh::{AlphaMap, Blend, Face, Mask, Mix, Sides, Skin, Test, write_face};
 use crate::dds::{self, Alpha, Channel, Texels};
 use crate::math::{Placement, Vec3};
-use crate::paint::{Gives, Paint, Picture};
+use crate::paint::{Detail, Gives, Over, Paint, Picture, Second, Tint, TintBy};
 
 #[derive(Debug)]
 pub struct Error(pub String);
@@ -236,87 +236,189 @@ impl Textures {
     }
 }
 
-/// How the material of a G-buffer effect colours its surface.
-fn paint_of(
-    resources: &mut Resources,
-    textures: &mut Textures,
-    effect: &ConfigValue,
-    mix: Option<Mix>,
-) -> Result<Option<Paint>, Error> {
-    let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
-    let flag = |key: &str| value(key).and_then(ConfigValue::as_bool) == Some(true);
-    let number = |key: &str| value(key).and_then(ConfigValue::as_f32);
-    let name = |key: &str| value(key).and_then(ConfigValue::as_str).unwrap_or("");
-    let mut picture = |texture: &str, of: Texels| textures.picture(resources, texture, of);
-    if value("texture_diffuse_0").is_some() {
-        let Some(mask) = picture(name("texture_mask"), Texels::All)? else {
-            return Ok(None);
-        };
-        let mut layers = [(0, 1.0); 4];
-        for (at, layer) in layers.iter_mut().enumerate() {
-            let texture = name(&format!("texture_diffuse_{at}"));
-            let Some(picture) = picture(texture, Texels::All)? else {
-                return Ok(None);
-            };
-            let tile = number(&format!("constant_tile_{at}")).unwrap_or(1.0);
-            *layer = (picture, tile);
-        }
-        let detail = if flag("use_tdetail") {
-            let Some(picture) = picture(name("texture_detail_0"), Texels::All)? else {
-                return Ok(None);
-            };
-            Some((picture, number("constant_detail_tile_0").unwrap_or(1.0)))
+/// A material's effect in the G-buffer, read as the game compiles it (0x1DDD50, the ground's 0x1E47C0).
+struct Effect<'a> {
+    material: &'a str,
+    fields: &'a ConfigValue,
+}
+
+impl<'a> Effect<'a> {
+    fn value(&self, key: &str) -> Option<&'a ConfigValue> {
+        self.fields.get(key).and_then(|entry| entry.get("value"))
+    }
+
+    fn need<T>(&self, key: &str, read: impl Fn(&'a ConfigValue) -> Option<T>) -> Result<T, Error> {
+        let value = self.value(key).and_then(read);
+        value.ok_or_else(|| Error(format!("{}: `{key}` is not there", self.material)))
+    }
+
+    fn flag(&self, key: &str) -> bool {
+        self.value(key).and_then(ConfigValue::as_bool) == Some(true)
+    }
+
+    fn number(&self, key: &str) -> Result<f32, Error> {
+        self.need(key, ConfigValue::as_f32)
+    }
+
+    /// A colour as the game sends it to its programs: to the power of 2.2 (0x1DFA08, 0x1BFCB0).
+    fn colour(&self, key: &str) -> Result<[f32; 3], Error> {
+        self.need(key, |value| match value {
+            ConfigValue::Float4([r, g, b, _]) => Some([r, g, b].map(|part| part.powf(2.2))),
+            _ => None,
+        })
+    }
+
+    /// A texture's name; an empty one is the game's own (0x3D98F9).
+    fn texture(&self, key: &str) -> Result<&'a str, Error> {
+        let name = self.need(key, ConfigValue::as_str)?;
+        Ok(if name.is_empty() {
+            "editor/default"
+        } else {
+            name
+        })
+    }
+
+    /// The diffuse texture, for a material that has one.
+    fn diffuse(&self) -> Result<Option<&'a str>, Error> {
+        self.flag("use_tdiffuse")
+            .then(|| self.texture("texture_diffuse"))
+            .transpose()
+    }
+
+    /// How its vertices' weights are sharpened, for a material that blends by them.
+    fn mix(&self, resources: &mut Resources, textures: &mut Textures) -> Result<Mix, Error> {
+        let mask = if self.flag("use_tiled_vertex_blended_mask") {
+            let name = self.texture("texture_vertex_blended_tiled_mask")?;
+            // Degrees, as the exe turns them (0x1DF849).
+            let turn = self.number("constant_tiled_mask_uv_rotation")?.to_radians();
+            let scale = self.number("constant_tiled_mask_uv_scale")?;
+            let map = textures.map(resources, name, Channel::Red)?;
+            map.map(|map| Mask {
+                map,
+                scale,
+                sine: turn.sin(),
+                cosine: turn.cos(),
+            })
         } else {
             None
         };
-        return Ok(Some(Paint::Ground {
-            mask,
-            layers,
-            detail,
-        }));
-    }
-    let tint = match value("constant_diffuse_attenuation_color") {
-        Some(ConfigValue::Float4([r, g, b, _])) if flag("use_diffuse_attenuation") => {
-            let much = number("constant_diffuse_attenuation_color_multiplier").unwrap_or(1.0);
-            [r, g, b].map(|value| value * much)
-        }
-        _ => [1.0; 3],
-    };
-    // Its alpha is its opacity for these alone.
-    let of = if flag("use_alpha_test") || flag("use_olta") {
-        Texels::Drawn
-    } else {
-        Texels::All
-    };
-    let diffuse = if flag("use_tdiffuse") {
-        let Some(picture) = picture(name("texture_diffuse"), of)? else {
-            return Ok(None);
+        let alpha = match self.diffuse()? {
+            Some(diffuse) => textures.map(resources, diffuse, Channel::Alpha)?,
+            None => None,
         };
-        Some(picture)
-    } else {
-        None
-    };
-    let second = match mix {
-        Some(mix) if flag("use_vertex_blended_diffuse") => {
-            let texture = name("texture_vertex_blended_diffuse");
-            let Some(picture) = picture(texture, Texels::All)? else {
+        Ok(Mix {
+            mask,
+            alpha,
+            falloff: self.number("constant_vertex_blended_falloff")?,
+            strength: self.number("constant_vertex_blended_strength")?,
+        })
+    }
+
+    /// How it colours its surface; `mix` for one that mixes a second texture in.
+    fn paint(
+        &self,
+        resources: &mut Resources,
+        textures: &mut Textures,
+        mix: Option<Mix>,
+    ) -> Result<Option<Paint>, Error> {
+        let mut picture = |texture: &str, of: Texels| textures.picture(resources, texture, of);
+        if self.value("texture_diffuse_0").is_some() {
+            let Some(mask) = picture(self.texture("texture_mask")?, Texels::All)? else {
                 return Ok(None);
             };
-            Some((picture, mix))
+            let mut layers = [(0, 1.0); 4];
+            for (at, layer) in layers.iter_mut().enumerate() {
+                let texture = self.texture(&format!("texture_diffuse_{at}"))?;
+                let Some(picture) = picture(texture, Texels::All)? else {
+                    return Ok(None);
+                };
+                *layer = (picture, self.number(&format!("constant_tile_{at}"))?);
+            }
+            let detail = if self.flag("use_tdetail") {
+                let Some(picture) = picture(self.texture("texture_detail_0")?, Texels::All)? else {
+                    return Ok(None);
+                };
+                Some(Detail {
+                    picture,
+                    tile: self.number("constant_detail_tile_0")?,
+                    over: match self.need("terrain_blend_mode", ConfigValue::as_i32)? {
+                        0 => Over::Half,
+                        1 => Over::Overlay,
+                        other => {
+                            return Err(Error(format!(
+                                "{}: a ground's blend mode {other}",
+                                self.material
+                            )));
+                        }
+                    },
+                })
+            } else {
+                None
+            };
+            return Ok(Some(Paint::Ground {
+                mask,
+                layers,
+                detail,
+            }));
         }
-        _ => None,
-    };
-    let translucency = if flag("use_ttranslucency") {
-        textures.map(resources, name("texture_translucency"), Channel::Red)?
-    } else {
-        None
-    };
-    Ok(Some(Paint::Surface {
-        tint,
-        diffuse,
-        second,
-        translucency,
-    }))
+        // Its alpha is its opacity for these alone.
+        let of = if self.flag("use_alpha_test") || self.flag("use_olta") {
+            Texels::Drawn
+        } else {
+            Texels::All
+        };
+        let diffuse = match self.diffuse()? {
+            Some(diffuse) => {
+                let Some(picture) = picture(diffuse, of)? else {
+                    return Ok(None);
+                };
+                Some(picture)
+            }
+            None => None,
+        };
+        let second = match mix {
+            Some(mix) => {
+                let texture = self.texture("texture_vertex_blended_diffuse")?;
+                let Some(picture) = picture(texture, Texels::All)? else {
+                    return Ok(None);
+                };
+                Some(Second {
+                    picture,
+                    tile: self.number("constant_vertex_blended_textures_tile")?,
+                    mix,
+                })
+            }
+            None => None,
+        };
+        let tint = if self.flag("use_masked_diffuse_color") {
+            // A name in spite of its key.
+            let mask = self.texture("use_diffuse_color_mask_texture")?;
+            let by = if self.flag("use_constant_mask_color") {
+                TintBy::Colour(self.colour("constant_diffuse_color_mask_color")?)
+            } else {
+                TintBy::hue(self.number("constant_diffuse_masked_hue")?)
+            };
+            let Some(mask) = textures.map(resources, mask, Channel::Red)? else {
+                return Ok(None);
+            };
+            Some(Tint { mask, by })
+        } else {
+            None
+        };
+        let translucency = if self.flag("use_ttranslucency") {
+            let name = self.texture("texture_translucency")?;
+            textures.map(resources, name, Channel::Red)?
+        } else {
+            None
+        };
+        Ok(Some(Paint::Surface {
+            base: self.colour("constant_diffuse")?,
+            diffuse,
+            tint,
+            second,
+            translucency,
+        }))
+    }
 }
 
 fn material_of(
@@ -325,7 +427,7 @@ fn material_of(
     name: &str,
 ) -> Result<Material, Error> {
     let config = resources.config(&format!("material_instances/{name}.material"))?;
-    let Some(effect) = config
+    let Some(fields) = config
         .as_ref()
         .and_then(|config| config.get("material"))
         .and_then(|stages| stages.get("g_stage"))
@@ -338,100 +440,70 @@ fn material_of(
             paint: None,
         });
     };
-    let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
-    let flag = |key: &str| value(key).and_then(ConfigValue::as_bool) == Some(true);
-    let number = |key: &str| value(key).and_then(ConfigValue::as_f32);
-    let sides = if flag("two_sided") {
-        Sides::Both
-    } else {
-        Sides::Front
+    let effect = Effect {
+        material: name,
+        fields,
     };
-    let thin = flag("use_ttranslucency");
-    let texture = value("texture_diffuse")
-        .and_then(ConfigValue::as_str)
-        .unwrap_or("");
-    let alpha_test = flag("use_alpha_test").then(|| number("alpha_ref").unwrap_or(0.5));
     // Which of the vertex blend's cuts the pixel program is compiled with; technique 1 alone mixes two textures.
-    let technique = value("vertex_blend_technique").and_then(ConfigValue::as_i32);
+    let technique = effect
+        .value("vertex_blend_technique")
+        .and_then(ConfigValue::as_i32);
+    let mix = if matches!(technique, Some(1 | 2)) {
+        Some(effect.mix(resources, textures)?)
+    } else {
+        None
+    };
+    let paint = effect.paint(resources, textures, mix.filter(|_| technique == Some(1)))?;
+    let material = |drawn: Drawn| Material {
+        drawn,
+        sides: if effect.flag("two_sided") {
+            Sides::Both
+        } else {
+            Sides::Front
+        },
+        thin: effect.flag("use_ttranslucency"),
+        paint,
+    };
+    // One without a number is cut at a quarter (0x1DEE03).
+    let alpha_test = effect
+        .flag("use_alpha_test")
+        .then(|| match effect.value("alpha_ref") {
+            Some(_) => effect.number("alpha_ref"),
+            None => Ok(0.25),
+        })
+        .transpose()?;
     let test = match (technique, alpha_test) {
         (Some(2), None) => Some(Test::Weight),
         (Some(2), Some(reference)) => Some(Test::Product(reference)),
-        (Some(1), Some(reference)) if flag("alpha_test_consider_vertex_blend") => {
+        (Some(1), Some(reference)) if effect.flag("alpha_test_consider_vertex_blend") => {
             Some(Test::Between(reference))
         }
         _ => None,
     };
-    let mix = if matches!(technique, Some(1 | 2)) {
-        let mask = if flag("use_tiled_vertex_blended_mask") {
-            let name = value("texture_vertex_blended_tiled_mask")
-                .and_then(ConfigValue::as_str)
-                .unwrap_or("");
-            // Degrees, as the exe turns them (0x1DF849).
-            let turn = number("constant_tiled_mask_uv_rotation")
-                .unwrap_or(0.0)
-                .to_radians();
-            textures
-                .map(resources, name, Channel::Red)?
-                .map(|map| Mask {
-                    map,
-                    scale: number("constant_tiled_mask_uv_scale").unwrap_or(1.0),
-                    sine: turn.sin(),
-                    cosine: turn.cos(),
-                })
-        } else {
-            None
-        };
-        Some(Mix {
-            mask,
-            alpha: textures.map(resources, texture, Channel::Alpha)?,
-            falloff: number("constant_vertex_blended_falloff").unwrap_or(1.0),
-            strength: number("constant_vertex_blended_strength").unwrap_or(1.0),
-        })
-    } else {
-        None
-    };
-    let paint = paint_of(
-        resources,
-        textures,
-        effect,
-        mix.filter(|_| technique == Some(1)),
-    )?;
     if let (Some(mix), Some(test)) = (mix, test) {
-        return Ok(Material {
-            drawn: Drawn::Blended(Blend { mix, test }),
-            sides,
-            thin,
-            paint,
-        });
+        return Ok(material(Drawn::Blended(Blend { mix, test })));
     }
     // One-layer transparency (`use_olta`: window glass in the G-buffer) lets light through wherever its texture
     // is not opaque; its texels of [`OLTA_OPAQUE`] and above are surfaces (a frame, a bar), as the game draws them.
-    let reference = if flag("use_olta") {
-        OLTA_OPAQUE
+    let (texture, reference) = if effect.flag("use_olta") {
+        (Some(effect.texture("texture_transparency")?), OLTA_OPAQUE)
     } else if let Some(reference) = alpha_test {
-        reference
+        (effect.diffuse()?, reference)
     } else {
-        return Ok(Material {
-            drawn: Drawn::Solid,
-            sides,
-            thin,
-            paint,
-        });
+        return Ok(material(Drawn::Solid));
     };
     let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
-    let drawn = match textures.map(resources, texture, Channel::Alpha)? {
+    let map = match texture {
+        Some(texture) => textures.map(resources, texture, Channel::Alpha)?,
+        None => None,
+    };
+    Ok(material(match map {
         // The test cuts nothing of a texture whose every alpha passes it.
         Some(map) if textures.maps[map as usize].lowest() < reference => {
             Drawn::Cutout { map, reference }
         }
         _ => Drawn::Solid,
-    };
-    Ok(Material {
-        drawn,
-        sides,
-        thin,
-        paint,
-    })
+    }))
 }
 
 /// One surface's mesh in its model's frame.
@@ -602,36 +674,56 @@ struct Model {
     each: BTreeMap<&'static str, usize>,
 }
 
+/// The model a placement is drawn as: `visual_name` where it has one, else `lib_name` (0x22C611).
+fn asked(visual: &ConfigValue) -> Option<&str> {
+    (visual.get("visual_name").or_else(|| visual.get("lib_name"))).and_then(ConfigValue::as_str)
+}
+
+/// The model's folder, and the key in its settings of the materials its name asks for: `<model>[<number>]` for others
+/// than its first (`translate_query`, 0x1232A6).
+fn folder_and_materials(name: &str) -> (String, String) {
+    match name.strip_suffix(']').and_then(|name| name.split_once('[')) {
+        Some((model, number)) => (
+            format!("models/{model}.model"),
+            format!("material_settings_{number}"),
+        ),
+        None => (format!("models/{name}.model"), "material_settings".into()),
+    }
+}
+
+/// The names of a level's surfaces: a list, or a table's keys.
+fn surfaces_of<'a>(settings: &'a ConfigValue, level: &str) -> Vec<&'a str> {
+    let surfaces = settings
+        .get("lod_hierrarchy")
+        .and_then(|levels| levels.get(level))
+        .and_then(|level| level.get("surfaces"));
+    match surfaces {
+        Some(ConfigValue::Indexed(names)) => names.iter().filter_map(ConfigValue::as_str).collect(),
+        Some(table) => table
+            .entries()
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect(),
+        None => Vec::new(),
+    }
+}
+
 fn load_model(
     resources: &mut Resources,
     textures: &mut Textures,
-    lib: &str,
+    name: &str,
 ) -> Result<Model, Error> {
     let mut model = Model::default();
-    let folder = format!("models/{lib}.model");
+    let (folder, materials) = folder_and_materials(name);
     let Some(settings) = resources.config(&format!("{folder}/settings"))? else {
         model.once.insert("models with no settings", 1);
         return Ok(model);
-    };
-    let of_lod = |name: &str| -> Vec<&str> {
-        settings
-            .get("lod_hierrarchy")
-            .and_then(|lods| lods.get(name))
-            .and_then(|lod| lod.get("surfaces"))
-            .map(|surfaces| {
-                surfaces
-                    .children()
-                    .into_iter()
-                    .filter_map(ConfigValue::as_str)
-                    .collect()
-            })
-            .unwrap_or_default()
     };
     let surfaces: Vec<(u8, u16, &str)> = ["LOD0", "LOD1", "LOD2"]
         .into_iter()
         .zip(0u8..)
         .flat_map(|(name, lod)| {
-            of_lod(name)
+            surfaces_of(&settings, name)
                 .into_iter()
                 .zip(0u16..)
                 .map(move |(surface, place)| (lod, place, surface))
@@ -642,7 +734,7 @@ fn load_model(
     }
     for (lod, place, surface) in surfaces {
         let material_name = settings
-            .get("material_settings")
+            .get(&materials)
             .and_then(|materials| materials.get(surface))
             .and_then(|entry| entry.get("material_name"))
             .and_then(ConfigValue::as_str)
@@ -787,23 +879,17 @@ impl Resources {
             })
             .unwrap_or(0);
         let settings = self.config(&format!("{folder}/settings"))?;
-        let detailed: Vec<String> = settings
+        let detailed = settings
             .as_ref()
-            .and_then(|settings| settings.get("lod_hierrarchy"))
-            .and_then(|lods| lods.get("LOD0"))
-            .and_then(|lod| lod.get("surfaces"))
-            .map(ConfigValue::children)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|name| name.as_str().map(str::to_owned))
-            .collect();
+            .map(|settings| surfaces_of(settings, "LOD0"))
+            .unwrap_or_default();
         let mut textures = Textures::default();
         let mut triangles = Vec::new();
         for surface in detailed {
             let material = settings
                 .as_ref()
                 .and_then(|settings| settings.get("material_settings"))
-                .and_then(|materials| materials.get(&surface))
+                .and_then(|materials| materials.get(surface))
                 .and_then(|entry| entry.get("material_name"))
                 .and_then(ConfigValue::as_str)
                 .unwrap_or("");
@@ -912,7 +998,7 @@ fn skinned_triangles(data: &[u8]) -> Option<Vec<([Vec3; 3], u8)>> {
 pub struct Placed {
     /// The render visual's index in the project.
     pub visual: u32,
-    /// The model (`lib_name`) and the surface's name in it.
+    /// The model as its placement asks for it, and the surface's name in it.
     pub model: String,
     pub surface: String,
     /// Its material (`material_instances/<this>.material`).
@@ -1020,10 +1106,8 @@ impl Scene {
         let mut positions = Vec::new();
         let mut visual_positions = Vec::new();
         for (visual_index, visual) in visuals.iter().enumerate() {
-            let lib = visual
-                .get("lib_name")
-                .and_then(ConfigValue::as_str)
-                .ok_or_else(|| Error(format!("{path}: a render visual with no lib_name")))?;
+            let lib = asked(visual)
+                .ok_or_else(|| Error(format!("{path}: a render visual with no model")))?;
             let position = float3(visual, "position")
                 .ok_or_else(|| Error(format!("{path}: {lib} has no position")))?;
             let angles = float3(visual, "rotation").unwrap_or_default();
@@ -1288,6 +1372,45 @@ mod tests {
         assert_eq!(half(0), 0.0);
         assert_eq!(half(0x0001), 2f32.powi(-24));
     }
+
+    fn table<T>(rows: &[(&str, T)], value: impl Fn(&T) -> ConfigValue) -> ConfigValue {
+        let rows = rows.iter().map(|(name, of)| ((*name).into(), value(of)));
+        ConfigValue::Named(rows.collect())
+    }
+
+    #[test]
+    fn a_placement_is_the_model_and_the_materials_its_visual_name_says() {
+        let text = |text: &&str| ConfigValue::String((*text).into());
+        let plain = table(&[("lib_name", "house")], text);
+        assert_eq!(asked(&plain), Some("house"));
+        let other = table(&[("lib_name", "house"), ("visual_name", "shed[2]")], text);
+        assert_eq!(asked(&other), Some("shed[2]"));
+        let of = |name| folder_and_materials(name);
+        let named = |folder: &str, key: &str| (folder.to_owned(), key.to_owned());
+        assert_eq!(
+            of("house"),
+            named("models/house.model", "material_settings")
+        );
+        assert_eq!(
+            of("shed[2]"),
+            named("models/shed.model", "material_settings_2")
+        );
+    }
+
+    #[test]
+    fn a_levels_surfaces_are_a_list_or_a_tables_keys() {
+        let list = ConfigValue::Indexed(vec![ConfigValue::String("wall".into())]);
+        let keys = table(&[("far", 0)], |&number| ConfigValue::Integer(number));
+        let level = |surfaces: &ConfigValue| table(&[("surfaces", surfaces.clone())], Clone::clone);
+        let levels = table(
+            &[("LOD0", level(&list)), ("LOD1", level(&keys))],
+            Clone::clone,
+        );
+        let settings = table(&[("lod_hierrarchy", levels)], Clone::clone);
+        assert_eq!(surfaces_of(&settings, "LOD0"), ["wall"]);
+        assert_eq!(surfaces_of(&settings, "LOD1"), ["far"]);
+        assert!(surfaces_of(&settings, "LOD2").is_empty());
+    }
 }
 
 /// What a per-texel carrier would have to unwrap: a project's distinct models by level of detail and vertex layout.
@@ -1324,7 +1447,7 @@ pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error>
     };
     let mut seen = HashSet::new();
     for visual in &visuals {
-        let Some(lib) = visual.get("lib_name").and_then(ConfigValue::as_str) else {
+        let Some(lib) = asked(visual) else {
             continue;
         };
         let mut placement = [0; 9];
@@ -1338,23 +1461,12 @@ pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error>
             continue;
         }
         census.models += 1;
-        let folder = format!("models/{lib}.model");
+        let (folder, _) = folder_and_materials(lib);
         let Some(settings) = resources.config(&format!("{folder}/settings"))? else {
             continue;
         };
         for (level, name) in ["LOD0", "LOD1", "LOD2"].into_iter().enumerate() {
-            let surfaces: Vec<&str> = settings
-                .get("lod_hierrarchy")
-                .and_then(|lods| lods.get(name))
-                .and_then(|lod| lod.get("surfaces"))
-                .map(|surfaces| {
-                    surfaces
-                        .children()
-                        .into_iter()
-                        .filter_map(ConfigValue::as_str)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let surfaces = surfaces_of(&settings, name);
             if level > 0 && !surfaces.is_empty() {
                 census.with_lod[level - 1] += 1;
             }

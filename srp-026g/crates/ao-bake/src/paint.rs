@@ -2,6 +2,7 @@
 //! (`gbuffer_pass.ps`, `terrain_gbuffer_pass.ps`; a detail texture's mean is 1, so it is left out), linear, one a face: its
 //! brightness, and its tint beside that.
 
+use std::f32::consts::PI;
 use std::sync::LazyLock;
 
 use bytemuck::{Pod, Zeroable};
@@ -9,17 +10,58 @@ use bytemuck::{Pod, Zeroable};
 use crate::bvh::{AlphaMap, Mix, Skin, across};
 use crate::math::Vec3;
 
-/// A texture's colours (red, green, blue, alpha), encoded, at a small mip level.
+/// How a texture keeps its colours: the byte after its file's picture (0x3BD25F).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Curve {
+    Plain,
+    Srgb,
+}
+
+impl Curve {
+    /// What a program that samples the texture gets of a byte.
+    pub fn sampled(self, byte: u8) -> f32 {
+        match self {
+            Self::Plain => f32::from(byte) / 255.0,
+            Self::Srgb => SRGB[usize::from(byte)],
+        }
+    }
+
+    fn stored(self, sampled: f32) -> u8 {
+        let stored = match self {
+            Self::Plain => sampled,
+            Self::Srgb if sampled <= 0.003_130_8 => sampled * 12.92,
+            Self::Srgb => 1.055 * sampled.powf(1.0 / 2.4) - 0.055,
+        };
+        (stored * 255.0).round() as u8
+    }
+}
+
+static SRGB: LazyLock<[f32; 256]> = LazyLock::new(|| {
+    core::array::from_fn(|byte| {
+        let stored = byte as f32 / 255.0;
+        if stored <= 0.040_45 {
+            stored / 12.92
+        } else {
+            linear(stored)
+        }
+    })
+});
+
+/// A texture's colours (red, green, blue, alpha) at a small mip level.
 pub struct Picture {
     width: usize,
     texels: Vec<[u8; 4]>,
+    curve: Curve,
 }
 
 impl Picture {
     /// `None` unless `texels` are whole rows of `width`, at least one.
-    pub fn new(width: usize, texels: Vec<[u8; 4]>) -> Option<Self> {
-        (width > 0 && !texels.is_empty() && texels.len().is_multiple_of(width))
-            .then_some(Self { width, texels })
+    pub fn new(width: usize, texels: Vec<[u8; 4]>, curve: Curve) -> Option<Self> {
+        (width > 0 && !texels.is_empty() && texels.len().is_multiple_of(width)).then_some(Self {
+            width,
+            texels,
+            curve,
+        })
     }
 
     /// The same at most `side` texels long, each the mean light of those it is made of by their opacity.
@@ -39,36 +81,30 @@ impl Picture {
                 // What is cut away everywhere has a colour too: a weight next to none.
                 let weight = f32::from(alpha).max(1e-3);
                 for (light, value) in light.iter_mut().zip([r, g, b]) {
-                    *light += weight * LINEAR[usize::from(value)];
+                    *light += weight * self.curve.sampled(value);
                 }
                 opacity += weight;
                 count += 1;
             }
-            let [r, g, b] = light.map(|light| (encoded(light / opacity) * 255.0).round() as u8);
+            let [r, g, b] = light.map(|light| self.curve.stored(light / opacity));
             [r, g, b, (opacity / count as f32).round() as u8]
         };
         Self {
             width: across,
             texels: (0..across * down).map(texel).collect(),
+            curve: self.curve,
         }
     }
 
-    /// The colour at a texture coordinate; the texture repeats.
-    fn at(&self, [u, v]: [f32; 2]) -> [u8; 4] {
+    /// What a program gets at a texture coordinate; the texture repeats.
+    fn at(&self, [u, v]: [f32; 2]) -> [f32; 4] {
         let height = self.texels.len() / self.width;
         let texel = |coordinate: f32, side: usize| {
             (((coordinate - coordinate.floor()) * side as f32) as usize).min(side - 1)
         };
-        self.texels[texel(v, height) * self.width + texel(u, self.width)]
-    }
-
-    fn linear(&self, uv: [f32; 2]) -> [f32; 3] {
-        let [r, g, b, _] = self.at(uv);
-        [r, g, b].map(|value| LINEAR[usize::from(value)])
-    }
-
-    fn encoded(&self, uv: [f32; 2]) -> [f32; 4] {
-        self.at(uv).map(|value| f32::from(value) / 255.0)
+        let [r, g, b, alpha] = self.texels[texel(v, height) * self.width + texel(u, self.width)];
+        let [r, g, b] = [r, g, b].map(|byte| self.curve.sampled(byte));
+        [r, g, b, f32::from(alpha) / 255.0]
     }
 }
 
@@ -76,14 +112,6 @@ impl Picture {
 fn linear(encoded: f32) -> f32 {
     ((encoded + 0.055) / 1.055).powf(2.4)
 }
-
-/// `linear` undone.
-fn encoded(linear: f32) -> f32 {
-    1.055 * linear.powf(1.0 / 2.4) - 0.055
-}
-
-static LINEAR: LazyLock<[f32; 256]> =
-    LazyLock::new(|| core::array::from_fn(|value| linear(value as f32 / 255.0)));
 
 /// A colour's brightness.
 pub fn brightness([r, g, b]: [f32; 3]) -> f32 {
@@ -95,20 +123,91 @@ pub fn brightness([r, g, b]: [f32; 3]) -> f32 {
 pub enum Paint {
     Surface {
         /// `solid_color_specular`.
-        tint: [f32; 3],
+        base: [f32; 3],
         /// None for a material with no diffuse texture.
         diffuse: Option<u32>,
-        /// The second texture its vertices' weights mix in.
-        second: Option<(u32, Mix)>,
+        tint: Option<Tint>,
+        second: Option<Second>,
         /// The texture (its red) of the share of the light on one side that is seen on the other: leaves.
         translucency: Option<u32>,
     },
-    /// The four layers by the mask's channels, and the detail texture that is half of it; each with how often it repeats.
+    /// The four layers by the mask's channels, each with how often it repeats.
     Ground {
         mask: u32,
         layers: [(u32, f32); 4],
-        detail: Option<(u32, f32)>,
+        detail: Option<Detail>,
     },
+}
+
+/// The texture that goes over the whole ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Detail {
+    pub picture: u32,
+    pub tile: f32,
+    pub over: Over,
+}
+
+/// `terrain_blend_mode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    /// 0: half of each.
+    Half,
+    /// 1: under a half it darkens the layers, over it it lightens them.
+    Overlay,
+}
+
+impl Over {
+    fn of(self, layers: f32, detail: f32) -> f32 {
+        match self {
+            Self::Half => 0.5 * (layers + detail),
+            Self::Overlay if detail < 0.5 => 2.0 * layers * detail,
+            Self::Overlay => 1.0 - 2.0 * (1.0 - detail) * (1.0 - layers),
+        }
+    }
+}
+
+/// Another colour where a mask (a map's red) says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tint {
+    pub mask: u32,
+    pub by: TintBy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TintBy {
+    /// What the colour is multiplied by.
+    Colour([f32; 3]),
+    /// `hue_matrix_component_x`, whose parts the matrix's other two rows have in another order.
+    Hue([f32; 3]),
+}
+
+impl TintBy {
+    /// The colour's hue turned by so many half turns (0x1DF03C).
+    pub fn hue(half_turns: f32) -> Self {
+        let (sine, cosine) = (half_turns * PI).sin_cos();
+        let row = Vec3::new(cosine, 1.0 - cosine - sine, 1.0 - cosine + sine);
+        Self::Hue((row * (1.0 / row.dot(row).sqrt())).array())
+    }
+
+    fn of(self, [r, g, b]: [f32; 3]) -> [f32; 3] {
+        match self {
+            Self::Colour([x, y, z]) => [r * x, g * y, b * z],
+            Self::Hue([x, y, z]) => [
+                r * x + g * z + b * y,
+                r * y + g * x + b * z,
+                r * z + g * y + b * x,
+            ],
+        }
+    }
+}
+
+/// The second texture a material's vertices' weights mix in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Second {
+    pub picture: u32,
+    /// How often it repeats where the first does once.
+    pub tile: f32,
+    pub mix: Mix,
 }
 
 /// The shares of the light that falls on a face's one side which leave it: from that side, and from the other.
@@ -175,44 +274,57 @@ impl Paint {
         let tiled = |tile: f32| uv.map(|coordinate| coordinate * tile);
         match self {
             Self::Surface {
-                tint,
+                base,
                 diffuse,
+                tint,
                 second,
                 translucency,
             } => {
-                let picture = |picture: u32| pictures[picture as usize].linear(uv);
-                let mut colour = diffuse.map_or([1.0; 3], picture);
-                for (colour, tint) in colour.iter_mut().zip(tint) {
-                    *colour *= tint;
+                let picture = |picture: u32, uv| {
+                    let [r, g, b, _] = pictures[picture as usize].at(uv);
+                    [r, g, b]
+                };
+                let red = |map: u32| f32::from(maps[map as usize].at(uv)) / 255.0;
+                let mix = |from: [f32; 3], to: [f32; 3], share: f32| {
+                    core::array::from_fn(|at| from[at] + (to[at] - from[at]) * share)
+                };
+                let diffuse = diffuse.map_or([1.0; 3], |diffuse| picture(diffuse, uv));
+                let mut colour = core::array::from_fn(|at| base[at] * diffuse[at]);
+                if let Some(Tint { mask, by }) = tint {
+                    colour = mix(colour, by.of(colour), red(*mask));
                 }
-                if let Some((second, mix)) = second {
-                    let weight = mix.weight(maps, weight, uv);
-                    let second = picture(*second);
-                    for (colour, second) in colour.iter_mut().zip(second) {
-                        *colour = second + (*colour - second) * weight;
-                    }
+                if let Some(second) = second {
+                    let weight = second.mix.weight(maps, weight, uv);
+                    let other = picture(second.picture, tiled(second.tile));
+                    colour = mix(other, colour, weight);
                 }
-                let passes = |map: u32| f32::from(maps[map as usize].at(uv)) / 255.0;
-                Gives::of(colour, translucency.map_or(0.0, passes))
+                // What the G-buffer's colour holds.
+                let colour = colour.map(|part| part.abs().min(1.0));
+                Gives::of(colour, translucency.map_or(0.0, red))
             }
             Self::Ground {
                 mask,
                 layers,
                 detail,
             } => {
-                let shares = pictures[*mask as usize].encoded(uv);
+                let shares = pictures[*mask as usize].at(uv);
                 let whole = shares.iter().sum::<f32>().max(1e-3);
                 let mut colour = [0.0; 3];
                 for (share, (picture, tile)) in shares.iter().zip(layers) {
-                    let layer = pictures[*picture as usize].encoded(tiled(*tile));
+                    let layer = pictures[*picture as usize].at(tiled(*tile));
                     for (colour, layer) in colour.iter_mut().zip(layer) {
                         *colour += share / whole * layer;
                     }
                 }
-                if let Some((detail, tile)) = detail {
-                    let detail = pictures[*detail as usize].encoded(tiled(*tile));
+                if let Some(Detail {
+                    picture,
+                    tile,
+                    over,
+                }) = detail
+                {
+                    let detail = pictures[*picture as usize].at(tiled(*tile));
                     for (colour, detail) in colour.iter_mut().zip(detail) {
-                        *colour = 0.5 * (*colour + detail);
+                        *colour = over.of(*colour, detail);
                     }
                 }
                 Gives::of(colour.map(linear), 0.0)
@@ -237,7 +349,7 @@ mod tests {
                 }
             })
         };
-        let picture = Picture::new(8, (0..8).flat_map(row).collect()).unwrap();
+        let picture = Picture::new(8, (0..8).flat_map(row).collect(), Curve::Srgb).unwrap();
         let small = picture.by_opacity(2);
         assert_eq!((small.width, small.texels.len()), (2, 4));
         assert!(
@@ -251,15 +363,45 @@ mod tests {
     }
 
     #[test]
+    fn a_mask_says_where_the_other_colour_is() {
+        let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
+        let colour = [0.3, 0.6, 0.9];
+        assert!(near(TintBy::hue(0.0).of(colour), colour));
+        // Half a turn: a third of each part less than two thirds of the other two.
+        assert!(near(TintBy::hue(1.0).of(colour), [0.9, 0.6, 0.3]));
+        let maps = [AlphaMap::new(1, 1, vec![51]).unwrap()];
+        let by = TintBy::Colour([0.0, 0.5, 1.0]);
+        let paint = Paint::Surface {
+            base: [0.4; 3],
+            diffuse: None,
+            tint: Some(Tint { mask: 0, by }),
+            second: None,
+            translucency: None,
+        };
+        let gives = paint.gives(&[], &maps, [[0.0; 2]; 3], [1.0; 3], &Skin::Solid);
+        let colour = (gives.tint * gives.back).array();
+        assert!(near(colour, [0.32, 0.36, 0.4]), "{gives:?}");
+    }
+
+    #[test]
+    fn a_detail_texture_darkens_and_lightens_the_ground() {
+        assert_eq!(Over::Half.of(0.5, 0.25), 0.375);
+        assert_eq!(Over::Overlay.of(0.5, 0.25), 0.25);
+        assert_eq!(Over::Overlay.of(0.5, 0.75), 0.75);
+        assert_eq!(Over::Overlay.of(0.25, 0.75), 0.625);
+    }
+
+    #[test]
     fn a_face_gives_back_its_materials_brightness() {
         let pictures = [
-            Picture::new(1, vec![[255, 255, 255, 255]]).unwrap(),
-            Picture::new(2, vec![[0, 0, 0, 255], [188, 188, 188, 255]]).unwrap(),
+            Picture::new(1, vec![[255, 255, 255, 255]], Curve::Srgb).unwrap(),
+            Picture::new(2, vec![[0, 0, 0, 255], [188, 188, 188, 255]], Curve::Srgb).unwrap(),
         ];
         let maps = [AlphaMap::new(1, 1, vec![51]).unwrap()];
         let paint = Paint::Surface {
-            tint: [0.5; 3],
+            base: [0.5; 3],
             diffuse: Some(1),
+            tint: None,
             second: None,
             translucency: Some(0),
         };
@@ -284,18 +426,44 @@ mod tests {
             strength: 1.0,
         };
         let paint = Paint::Surface {
-            tint: [0.5; 3],
+            base: [0.5; 3],
             diffuse: Some(1),
-            second: Some((0, mix)),
+            tint: None,
+            second: Some(Second {
+                picture: 0,
+                tile: 1.0,
+                mix,
+            }),
             translucency: None,
         };
         let gives = paint.gives(&pictures, &maps, uv, [0.0; 3], &Skin::Solid);
         assert!((gives.back - 1.0).abs() < 1e-3, "{gives:?}");
-        // Half black and half red: nearly the red's tint (the game's black is 0.0008 of white).
-        let pictures = [Picture::new(2, vec![[0, 0, 0, 255], [255, 0, 0, 255]]).unwrap()];
+        // The second texture in its right half where it repeats twice, in its left where it repeats once.
+        let across = |tile: f32| Paint::Surface {
+            base: [1.0; 3],
+            diffuse: None,
+            tint: None,
+            second: Some(Second {
+                picture: 1,
+                tile,
+                mix,
+            }),
+            translucency: None,
+        };
+        let uv = [[0.26, 0.0], [0.49, 0.0], [0.26, 1.0]];
+        let back = |tile| {
+            across(tile)
+                .gives(&pictures, &maps, uv, [0.0; 3], &Skin::Solid)
+                .back
+        };
+        assert!(back(1.0) < 0.001 && (back(2.0) - 0.5).abs() < 0.005);
+        // Half black and half red: the red's tint.
+        let pictures =
+            [Picture::new(2, vec![[0, 0, 0, 255], [255, 0, 0, 255]], Curve::Srgb).unwrap()];
         let paint = Paint::Surface {
-            tint: [1.0; 3],
+            base: [1.0; 3],
             diffuse: Some(0),
+            tint: None,
             second: None,
             translucency: None,
         };
