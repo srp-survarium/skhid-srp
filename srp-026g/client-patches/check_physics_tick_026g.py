@@ -16,7 +16,7 @@ second thing in the way in some. 80 ticks. What must hold:
 - the flight up to the tick in which one of the two first touches something is the original's, bit for bit. A tick that
   is cut into parts no longer than 50 ms flies on by itself: the original drops what is left of a sixtieth of a second;
 - after that the two part, because contacts are found otherwise (docs/PLAN-RUST-ENGINE.md, Differences). So the ends are
-  compared as crowds: how many are lost under the ground, how far from the first touch they lie, how fast they still are,
+  compared as crowds: how many stop dead, how many are lost under the ground, how far from the first touch they lie, how fast they still are,
   how many batteries sleep, whether a touch was told, and when.
 
 Enemies: two to four controllers walk at and past each other over flat ground. Bit for bit, every tick: a pair of one
@@ -774,12 +774,13 @@ def check_thrown(seed, group, original, built, program=None):
                              f"{touched}: {was[free].place} {was[free].linear}, built {now[free].place} {now[free].linear}")
             start = was[max(min(touches) - 1, 0)].place
             ends = []
-            for life in (was, now):
-                end = life[-1]
+            for life, touch in zip((was, now), touches):
+                end, came = life[-1], life[touch - 1].linear if touch else thrown[:3]
+                then = life[min(touch + 1, THROWN.ticks - 1)].linear
                 here = max(abs(end.place[0]), abs(end.place[2])) < case.yard.half - 1.0
                 under = here and end.place[1] < case.yard.height(end.place[0], end.place[2]) - 0.02
                 ends.append(dict(
-                    here=here, under=under, far=math.dist(start, end.place), speed=math.hypot(*end.linear),
+                    here=here, under=under, dead=math.hypot(*then) < 0.35 * math.hypot(*came), far=math.dist(start, end.place), speed=math.hypot(*end.linear),
                     asleep=next((t for t, after in enumerate(life) if after.activation == 2), None),
                     told=next((t for t, after in enumerate(life) if after.told), None)))
             rows.append(dict(what=case.what, kind=kind, yard=case.yard.what, touched=touched, touches=touches, free=free is None, was=ends[0],
@@ -813,10 +814,27 @@ def check_enemies(seed, group, original, built):
     return seen, lines
 
 
+def part_of(values, part):
+    return sorted(values)[min(int(part * len(values)), len(values) - 1)]
+
+
 def crowd(values):
-    values = sorted(values)
-    pick = lambda part: values[min(int(part * len(values)), len(values) - 1)]
-    return f"{pick(0.5):.2f} {pick(0.9):.2f} {values[-1]:.2f}"
+    return f"{part_of(values, 0.5):.2f} {part_of(values, 0.9):.2f} {max(values):.2f}"
+
+
+def feels_otherwise(rows):
+    """What a player would feel of a kind of throw: how far a grenade goes on, and how often it stops where it lands."""
+    for what in ("throw", "lob", "down", "drop"):
+        own = [r for r in rows if r["what"] == what]
+        far, dead = ([[r[side][key] for r in own] for side in ("was", "now")] for key in ("far", "dead"))
+        middles, shares = [part_of(v, 0.5) for v in far], [sum(v) / len(v) for v in dead]
+        print(f"  {what:6} stops dead: {shares[0]:.0%} -> {shares[1]:.0%}")
+        # a crowd of a few hundred scatters by itself
+        room = 0.15 + 2.0 / math.sqrt(len(own))
+        if abs(middles[1] - middles[0]) > room * max(middles[0], 1.0):
+            yield f"a {what} goes on {middles[1]:.2f} m, not {middles[0]:.2f}"
+        if abs(shares[1] - shares[0]) > room / 3:
+            yield f"{shares[1]:.0%} of all {what}s stop dead, not {shares[0]:.0%}"
 
 
 def main():
@@ -854,6 +872,7 @@ def main():
         far, speed = ([crowd([r[side][key] for r in own]) for side in ("was", "now")] for key in ("far", "speed"))
         print(f"  {' '.join(what):16} {len(own):15} | {far[0]:>17} -> {far[1]:>17} | {speed[0]:>17} -> {speed[1]:>17} | "
               f"{crowd([r['apart'] for r in own])}")
+    wrong += feels_otherwise(rows)
     print(f"under the ground: {sum(r['was']['under'] for r in rows)} -> {sum(r['now']['under'] for r in rows)}")
     batteries = [r for r in rows if r["kind"] == BATTERY]
     slept = [[r[side]["asleep"] for r in batteries if r[side]["asleep"] is not None] for side in ("was", "now")]
@@ -871,7 +890,7 @@ def main():
         wrong.append(f"{seen['cases that part']} crowds of enemies part")
     if wrong:
         sys.exit("FAIL: " + "; ".join(wrong))
-    print("ok: things fly as in the original to the bit, and enemies part as in the original")
+    print("ok: things fly as in the original to the bit and land as its do, and enemies part as in the original")
 
 
 if __name__ == "__main__":
