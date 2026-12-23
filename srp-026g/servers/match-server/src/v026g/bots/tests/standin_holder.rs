@@ -228,10 +228,16 @@ enum Errand {
     /// Nobody can have it yet: he plays as any bot.
     Play,
     /// `by` has it: he goes after him.
-    After { by: Place },
+    After {
+        by: Place,
+    },
     Fetch(Fetch),
     /// He pressed at `when`, and no world after it has come yet: a person sees at once that he has it.
-    Pressed { at: Vec3, when: u32, hold: Hold },
+    Pressed {
+        at: Vec3,
+        when: u32,
+        hold: Hold,
+    },
     Hold(Hold),
 }
 
@@ -266,16 +272,7 @@ struct Shown {
 
 impl Holder {
     pub(crate) fn new(options: CamperOptions) -> Self {
-        Self {
-            options,
-            errand: Errand::Play,
-            spots: Vec::new(),
-            points: Vec::new(),
-            missed: 0,
-            scoped_since: None,
-            holds: 0,
-            unreached: 0,
-        }
+        Self { options, errand: Errand::Play, spots: Vec::new(), points: Vec::new(), missed: 0, scoped_since: None, holds: 0, unreached: 0 }
     }
 
     /// What he is about now, from what he was about and what the match shows: every case of the two.
@@ -463,7 +460,11 @@ fn take_floors(tactics: &Tactics, open: impl Fn(mapdata::NodeId) -> bool, rule: 
 /// Whether a man may stand on `node` for good and get away from it.
 fn fit(tactics: &Tactics, node: mapdata::NodeId) -> bool {
     let grid = &tactics.world.grid;
-    tactics.walkable(node) && grid.returns(node) && grid.can_stand(node) && tactics.past_fixed_zones(node) && !tactics.near_lethal_zone(node)
+    tactics.walkable(node)
+        && grid.returns(node)
+        && grid.can_stand(node)
+        && tactics.past_fixed_zones(node)
+        && !tactics.near_lethal_zone(node)
 }
 
 /// Those of `floors` that are `apart_m` from each other on one storey, the first ones kept.
@@ -622,7 +623,9 @@ mod tests {
         let floors = take_floors(&tactics, |_| true, rule, AT, me);
         let stands = grab::stands(&tactics, rule, AT);
         assert!(!floors.is_empty() && !floors[0].crouch, "{floors:?}");
-        assert!(floors[0].feet.distance_xz(me) <= stands.iter().map(|stand| stand.feet.distance_xz(me)).fold(f32::INFINITY, f32::min) + 0.3);
+        assert!(
+            floors[0].feet.distance_xz(me) <= stands.iter().map(|stand| stand.feet.distance_xz(me)).fold(f32::INFINITY, f32::min) + 0.3
+        );
         assert!(take_floors(&tactics, |_| false, rule, AT, me).is_empty());
         let up = AT + Vec3::new(0.0, 6.0, 0.0);
         let mut fetch = Fetch::new(&tactics, rule, up, me, 0, 0);
