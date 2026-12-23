@@ -233,8 +233,12 @@ differences says, and Bullet's native code is unreachable.
   push, one body at a time, and two bodies that touch are pushed apart after that.
 - Why not Rapier: it wants its own copy of a map's meshes in a 32-bit process that is short of room, and an allocator, which
   the arena has not; and its contacts are kept between steps too.
-- Proof: the flight and the first step on a contact against the original's `stepSimulation` on the real processor; after
-  that where a throw ends, as a spread over many throws, because two contact finders part at the first bounce.
+- A mesh is asked for its triangles as Bullet asks: by a box without the mesh's margin. So the swept ball sees a floor only
+  when its middle comes within 4 cm of it, and one throw in two skids on where the other half stops dead. `Reach` holds
+  how each kind of thing is asked. With one box for all, 18 % of the throws on flat ground went the other way.
+- Proof: `check_physics_tick_026g.py`. The game's own functions make the world, on the real processor, in both exes: the
+  flight bit for bit, enemies who walk into each other bit for bit, and after the first touch the ends of thousands of throws
+  as a spread. With `--crate` it holds the crate alone against the original in seconds, before there is an exe.
 
 ### 2. The match
 
@@ -420,8 +424,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1b | A shape that turns on its way (`object_query`, `adjust_foot_transform`): its turn | The last bit of a sine, a cosine or an arccosine, for about one input in a million | Our own functions, the same on every player's machine. The original's come from the processor and the C library | patch 471 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
 | 1c | A walk past a door, a box or another thing that moved: the body may stop or stand differently | The original could answer from one of a body's last 257 sweeps of a kind, if one had started and ended at the very same place; Rust asks the world | The original's caches are not emptied when things move. The cause is read in the code, not measured | patch 473 |
-| 1d | Where a grenade, the Sponge or a battery goes after it first touches something | Not measured yet. The flight before is the original's to the bit | Contacts are found in every step and not kept, and more of them at once: a body's ends, not one new point a step | patch 474 |
+| 1d | Where a grenade, the Sponge or a battery goes after it first touches something | One throw: a median 0.2 m elsewhere after 4 s, now and then it stops where the original rolls on (1 to 2 % of throws). All throws: the same spread. From the first touch a throw ends a median 2.4 m away in both, a lob 1.7 in both, a dropped battery 0.5 m (0.7). The flight before is the original's to the bit | Contacts are found in every step and not kept, and more of them at once: a body's ends, not one new point a step | patch 474 |
 | 1d | A step that is no whole number of sixtieths of a second (a part of a tick) | The original drops the rest of the time, up to 16 ms; Rust flies all of it, in steps no longer than a sixtieth. A whole tick is the same three steps | A thing's flight must not hang on how a tick was cut | patch 474 |
-| 1d | What a moving thing is stopped by | The original finds it by a box that is brought up to date once a tick; Rust asks where the thing is, every step | A fast thing left its box within the tick | patch 474 |
+| 1d | What a moving thing is stopped by | The original finds it by a box that is brought up to date once a tick; Rust asks where the thing is, every step. Of 4,300 things the original lost one through a thin floor, Rust none | A fast thing left its box within the tick | patch 474 |
 | 1d | The notice of a contact | One a tick, of the deepest place, where the thing is after the tick. The original gives one for each thing it touches, from where it was before the last step | Contacts are not kept. The game's listeners remember one contact alone | patch 474 |
 | 1d | Two enemies who walked into each other | Whether they did may part in the last bit of the distance (0.76 m) | Two upright segments, written as such and not as any two | patch 474 |

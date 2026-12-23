@@ -10,8 +10,7 @@ use physics::cast::{Cast, Sweep, compose};
 use physics::controller::in_each_other;
 use physics::pair_detector::{self, Transform, WorldShape};
 use physics::ray::ConvexShape;
-use physics::thrown::{self, Body, Met as Touched, Scene, Standing, Touch};
-use physics::trees::Bounds;
+use physics::thrown::{self, Body, Met as Touched, Reach, Scene, Standing, Touch};
 
 use crate::convex_cast;
 use crate::vostok::OrigTickPhysicsForWorldTickOnTick as Original;
@@ -90,9 +89,10 @@ impl<'t> Scene for Things<'_, 't> {
         self.world.moving(one).is_stopped_by_moving(&self.world.moving(other))
     }
 
-    fn standing(&self, which: usize, within: &Bounds, mut visit: impl FnMut(&Standing<Met<'t>>)) {
+    fn standing(&self, which: usize, within: &Reach, mut visit: impl FnMut(&Standing<Met<'t>>)) {
         let thing = self.world.moving(which);
-        self.everything.walk(|bounds| within.meets(bounds), |found| {
+        let near = within.in_world();
+        self.everything.walk(|bounds| near.meets(bounds), |found| {
             let object = found.object();
             if object.stands() && thing.is_stopped_by(found) {
                 let around = Around { object: &object, friction: object.friction() };
@@ -124,13 +124,13 @@ struct Around<'a, 't> {
 }
 
 impl<'t> Around<'_, 't> {
-    /// Goes through the parts of a shape within a box: the whole object's, or a compound's `child`.
+    /// Goes through the parts of a shape within reach: the whole object's, or a compound's `child`.
     fn stand(
         &self,
         shape: &Shape<'t>,
         place: &Transform,
         child: Option<Child<'t>>,
-        within: &Bounds,
+        within: &Reach,
         visit: &mut impl FnMut(&Standing<Met<'t>>),
     ) {
         let mut part = |shape: WorldShape, margin: f32, triangle: Option<(u32, u32)>| {
@@ -142,11 +142,11 @@ impl<'t> Around<'_, 't> {
                 let side = primitive.side();
                 part(side.shape, side.margin, None);
             }
-            Shape::Mesh(mesh) => mesh.within(&within.seen_from(place), |of, triangle| {
+            Shape::Mesh(mesh) => mesh.within(&within.in_mesh(place, mesh.margin()), |of, triangle| {
                 part(mesh.triangle(of, triangle).into(), mesh.margin(), Some((of, triangle)));
             }),
             Shape::Compound(compound) => {
-                let seen = within.seen_from(place);
+                let seen = within.in_compound(place);
                 compound.walk(|bounds| seen.meets(bounds), |child| {
                     self.stand(&child.shape(), &compose(place, &child.place), Some(child), within, visit);
                 });

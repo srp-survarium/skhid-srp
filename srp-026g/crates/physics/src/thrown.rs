@@ -28,12 +28,12 @@
 
 use engine_math::Vec3;
 
-use crate::cast::Turning;
+use crate::cast::{Turning, compose};
 use crate::closest_points::{self, closest_points};
 use crate::motion::{Motion, integrate};
 use crate::pair_detector::{ClosestPointInput, Detector, Margins, Penetration, Transform, Triangle, WorldShape};
 use crate::penetration::Convex;
-use crate::ray::ConvexShape;
+use crate::ray::{ConvexShape, inverse};
 use crate::sqrt;
 use crate::trees::Bounds;
 
@@ -48,6 +48,8 @@ const LARGEST_TURN: f32 = core::f32::consts::FRAC_PI_2;
 const ALLOWED_PENETRATION_M: f32 = 0.04;
 /// `gContactBreakingThreshold`: how near a thing is touched, as a share of how far the thing reaches (0x8E560).
 const NEAR: f32 = 0.02;
+/// The same as metres: by how much every box in the world is larger than what is in it (0x9FF67).
+const CONTACT_M: f32 = 0.02;
 /// `m_erp`: the share of a penetration a step pushes out.
 const PUSHED_OUT: f32 = 0.2;
 /// `m_numIterations` as the game sets it (0x74B20).
@@ -137,6 +139,42 @@ pub struct Touch<M> {
     pub normal: Vec3,
 }
 
+/// Where to look for what a thing may touch. What is near but not asked for is not touched, and the original asks each
+/// kind of thing its own way.
+#[derive(Clone, Copy, Debug)]
+pub struct Reach {
+    shape: ConvexShape,
+    place: Transform,
+}
+
+impl Reach {
+    /// The box that meets the box of what the thing may touch, in the world.
+    pub fn in_world(&self) -> Bounds {
+        self.about(&self.place, CONTACT_M)
+    }
+
+    /// The box that meets a child's box, in the frame of a compound at `place` (`btCompoundCollisionAlgorithm`).
+    pub fn in_compound(&self, place: &Transform) -> Bounds {
+        self.about(&self.seen_from(place), 0.0)
+    }
+
+    /// The box that meets a triangle's box, in the frame of a mesh at `place` (`setTimeStepAndCounters` 0xC5710). A
+    /// triangle's box is without the mesh's margin: so a thing that comes down on a floor touches it when it is in the
+    /// margin, not when it is only near.
+    pub fn in_mesh(&self, place: &Transform, margin: f32) -> Bounds {
+        self.about(&self.seen_from(place), margin)
+    }
+
+    fn seen_from(&self, place: &Transform) -> Transform {
+        compose(&inverse(place), &self.place)
+    }
+
+    fn about(&self, place: &Transform, around: f32) -> Bounds {
+        let (min, max) = self.shape.aabb(place);
+        Bounds { min: min.map(|low| low - around), max: max.map(|high| high + around) }
+    }
+}
+
 /// The things and what stands around them.
 pub trait Scene {
     type Stands: Copy;
@@ -149,11 +187,12 @@ pub trait Scene {
     /// Whether two of the things touch at all.
     fn touch_each_other(&self, one: usize, other: usize) -> bool;
 
-    /// Goes through what stands within a box and stops this thing.
-    fn standing(&self, which: usize, within: &Bounds, visit: impl FnMut(&Standing<Self::Stands>));
+    /// Goes through what stands within reach and stops this thing.
+    fn standing(&self, which: usize, within: &Reach, visit: impl FnMut(&Standing<Self::Stands>));
 
-    /// When a ball on its way from one place to another first meets what stops this thing, as a share of the way: a
-    /// hit counts when `takes` its normal.
+    /// When a ball on its way from one place to another first meets what stops this thing, standing or another thing, as
+    /// a share of the way: a hit counts when `takes` its normal. A mesh offers a triangle when the ball meets the
+    /// triangle's box, which is without the mesh's margin.
     fn sweep(
         &self,
         which: usize,
@@ -291,9 +330,8 @@ impl Body {
         shape.motion_disc(margin) * NEAR
     }
 
-    fn bounds(&self, around: f32) -> Bounds {
-        let (min, max) = self.make.shape.aabb(&self.place);
-        Bounds { min: min.map(|low| low - around), max: max.map(|high| high + around) }
+    fn reach(&self) -> Reach {
+        Reach { shape: self.make.shape, place: self.place }
     }
 }
 
@@ -367,7 +405,7 @@ impl<M: Copy> Contacts<M> {
 fn contacts<S: Scene>(scene: &S, which: usize, body: &Body) -> Contacts<Met<S::Stands>> {
     let near = body.near();
     let mut contacts = Contacts::new(near);
-    scene.standing(which, &body.bounds(near), |standing| {
+    scene.standing(which, &body.reach(), |standing| {
         let friction = body.make.friction * standing.friction;
         meet(body, &standing.shape, standing.margin, &standing.place, near, |normal, at, distance| {
             contacts.offer(Contact { normal, at, distance, friction, met: Met::Standing(standing.met) });
@@ -645,7 +683,7 @@ fn push_apart(a: &mut Body, b: &mut Body, dt: f32) -> bool {
         return false;
     }
     let near = a.near().min(b.near());
-    if !a.bounds(near).meets(&b.bounds(near)) {
+    if !a.reach().in_world().meets(&b.reach().in_world()) {
         return false;
     }
     let mut contacts = Contacts::new(near);
@@ -701,7 +739,7 @@ mod tests {
             true
         }
 
-        fn standing(&self, _: usize, _: &Bounds, mut visit: impl FnMut(&Standing<usize>)) {
+        fn standing(&self, _: usize, _: &Reach, mut visit: impl FnMut(&Standing<usize>)) {
             for (met, triangle) in self.triangles.iter().enumerate() {
                 let shape = WorldShape::Triangle(*triangle);
                 visit(&Standing { shape, margin: MARGIN, place: IDENTITY, friction: 0.5, met });

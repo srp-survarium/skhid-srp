@@ -68,6 +68,8 @@ const GOES_THROUGH: u32 = 4;
 
 // m_activationState1
 const ACTIVE: u32 = 1;
+/// Active too: what the original writes within a step.
+const FAST: u32 = 0;
 const ASLEEP: u32 = 2;
 /// Slow for long enough; asleep at the original's next step.
 const TIRED: u32 = 3;
@@ -222,7 +224,7 @@ impl<'t> Moving<'t> {
             let vector = |at| Vec3::from_array(floats(at));
             let slow = Slow { linear: read(b.slow_linear()), angular: read(b.slow_angular()) };
             let (tires, state) = match read(object.activation()) {
-                ACTIVE | TIRED => (Some(slow), State::Awake { slow_for: read(object.slow_for()) }),
+                ACTIVE | FAST | TIRED => (Some(slow), State::Awake { slow_for: read(object.slow_for()) }),
                 ASLEEP => (Some(slow), State::Asleep),
                 RESTLESS => (None, State::Awake { slow_for: 0.0 }),
                 other => panic!("physics_world: a body in state {other}"),
