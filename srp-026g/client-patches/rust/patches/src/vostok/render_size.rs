@@ -1,7 +1,7 @@
 //! The scaled scene depth and viewport, and colour targets of our own. The window owns the HUD depth target.
 
 use core::marker::PhantomData;
-use core::ptr::{null, read, write};
+use core::ptr::{null, read, swap, write};
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use super::context::{Context, Reg};
@@ -319,6 +319,34 @@ pub(super) fn show_at_window(thread: &Thread, context: raw::RendererContext, ren
         wetness.set_stage(stage);
     }
     table
+}
+
+/// What was drawn into each of the two is the other's from here on, without a
+/// copy: their textures and views change places, the targets and whatever
+/// holds them stay. Both are of one size and format, and neither is bound.
+/// The context has copies of its table's views: [`take_targets_again`] next.
+pub(super) fn exchange(one: raw::RenderTarget, other: raw::RenderTarget) {
+    // SAFETY: two whole colour targets on the render thread, out of any
+    // pool. Each of the four words is a counted reference its object lets go
+    // when it ends, so a swap leaves every count right.
+    unsafe {
+        let (a, b) = (one.texture().expect("a target's texture"), other.texture().expect("a target's texture"));
+        let (resource, texture) = (one.resource(), a.hw_resource());
+        one.set_resource(other.resource());
+        other.set_resource(resource);
+        a.set_hw_resource(b.hw_resource());
+        b.set_hw_resource(texture);
+        swap(one.view(), other.view());
+        swap(a.shader_view(), b.shader_view());
+    }
+}
+
+/// After [`exchange`]: the context's own textures, which its effects bind by
+/// name, are its table's again.
+pub(super) fn take_targets_again(context: raw::RendererContext, table: raw::RenderTargetTable) {
+    // SAFETY: the context's current table, between two draws of the frame, no
+    // target bound; forced, as neither the table nor its size changed.
+    unsafe { raw::engine_set_target_context(Some(context), Some(table), 1) };
 }
 
 /// `to`'s place holds `from`'s target, with a reference of its own.
