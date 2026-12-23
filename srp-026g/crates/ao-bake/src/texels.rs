@@ -125,7 +125,7 @@ type Shut = Vec<u8>;
 /// occludes). `sky`: also look for the sky, and add what is shut to it.
 #[allow(clippy::too_many_arguments)]
 fn views(
-    wide: &Wide<'_>,
+    wide: &Wide,
     points: &[Point],
     directions: &[Vec3],
     settings: &Settings,
@@ -211,7 +211,7 @@ struct Packet {
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 fn views_inlined(
-    wide: &Wide<'_>,
+    wide: &Wide,
     points: &[Point],
     directions: &[Vec3],
     settings: &Settings,
@@ -309,8 +309,8 @@ fn views_inlined(
 /// face that differs, all is as it was.
 #[allow(clippy::too_many_arguments)]
 fn sky_again(
-    wide: &Wide<'_>,
-    [added, removed]: [&Wide<'_>; 2],
+    wide: &Wide,
+    [added, removed]: [&Wide; 2],
     points: &[Point],
     directions: &[Vec3],
     settings: &Settings,
@@ -534,7 +534,7 @@ struct Baker<'a> {
     lattice: &'a Lattice,
     bvh: &'a Bvh,
     views: &'a Views<'a>,
-    wide: &'a Wide<'a>,
+    wide: &'a Wide,
     directions: &'a [Vec3],
     settings: &'a Settings,
 }
@@ -636,7 +636,7 @@ impl Baker<'_> {
     fn update(
         &self,
         kept: &mut Kept,
-        changes: [&Wide<'_>; 2],
+        changes: [&Wide; 2],
         coarse_points: &[Option<Point>],
         width: u8,
         stack: &mut Stack,
@@ -668,63 +668,100 @@ impl Baker<'_> {
 
     /// Looks again, for the eyes that see them, at the points of a tile by which there is a face someone looks through.
     /// Where eyes can be is another project's own, so this is no part of what a tile keeps for it.
-    fn see(&self, chart: &Chart, tile: &Tile, mesh: Mesh<'_>, skip: f32, kept: &mut Kept) {
+    fn see(
+        &self,
+        chart: &Chart,
+        tile: &Tile,
+        mesh: Mesh<'_>,
+        skip: f32,
+        kept: &mut Kept,
+        stack: &mut Stack,
+    ) {
         let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
         if !self.views.touches(low, high) {
             return;
         }
         let axis = usize::from(chart.axis);
-        let looking = |sky| Looking {
+        let spacing = self.lattice.spacing_of(tile.level);
+        let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
+        self.look_for_eyes(&fine, tile.fine.size[0], skip, None, stack, |index, view| {
+            kept.fine[index] = view.near.map(|(open, _)| byte(open));
+        });
+        let coarse = self.coarse_points(chart, tile, mesh);
+        let sky = Some(self.settings.sky_reach);
+        self.look_for_eyes(&coarse, tile.coarse.size[0], skip, sky, stack, |index, view| {
+            kept.sky[index] = view.sky;
+            kept.blocked[index] = view.near.map(|(_, blocked)| {
+                let blocked = blocked.array();
+                [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
+            });
+        });
+    }
+
+    /// Tells `seen` what the points of a rectangle see for the eyes that see them, each with its index, where that is
+    /// not the plain look's.
+    fn look_for_eyes(
+        &self,
+        points: &[Option<Point>],
+        width: u8,
+        skip: f32,
+        sky: Option<f32>,
+        stack: &mut Stack,
+        mut seen: impl FnMut(usize, View),
+    ) {
+        let looking = Looking {
             full: self.settings.full,
             reach: self.settings.reach,
             inside: self.settings.full,
             skip,
             sky,
         };
-        let look = |point: Point, looking: &Looking| {
-            let (tangent, bitangent) = frame(point.normal);
-            let directions: Vec<Vec3> = self
-                .directions
+        for run in runs(points, usize::from(width)) {
+            let together: Vec<Point> = run
                 .iter()
-                .map(|local| tangent * local.x + bitangent * local.y + point.normal * local.z)
-                .filter(|direction| direction.dot(point.face) > 0.02)
+                .filter_map(|&index| points[index as usize])
                 .collect();
-            let towards = self
-                .views
-                .look(point.at + point.face * LIFT, &directions, looking)?;
-            let scale = 1.0 / directions.len() as f32;
-            let (mut open, mut inside, mut blocked) = (0.0, 0.0, Vec3::default());
-            let (mut up, mut clear) = (0.0, 0.0);
-            for (&direction, toward) in directions.iter().zip(&towards) {
-                open += toward.open;
-                inside += toward.inside;
-                blocked = blocked + direction * (1.0 - toward.open);
-                if direction.y > 0.0 {
-                    up += 1.0;
-                    clear += toward.sky;
+            let origins: Vec<Vec3> = together
+                .iter()
+                .map(|point| point.at + point.face * LIFT)
+                .collect();
+            let frames: Vec<Frames> = together.chunks(WIDTH).map(Frames::new).collect();
+            let towards = self.views.look(
+                &origins,
+                plane(&together, &origins),
+                self.directions.len(),
+                #[inline(always)]
+                |direction, packet: usize| {
+                    frames[packet].rays(self.directions[direction], self.settings.reach)
+                },
+                &looking,
+                stack,
+            );
+            for (at, toward) in towards.into_iter().enumerate() {
+                let Some(toward) = toward else { continue };
+                let scale = 1.0 / toward.len() as f32;
+                let (mut open, mut inside, mut blocked) = (0.0, 0.0, Vec3::default());
+                let (mut up, mut clear) = (0.0, 0.0);
+                let own = self
+                    .directions
+                    .iter()
+                    .map(|&local| frames[at / WIDTH].rays(local, self.settings.reach))
+                    .filter(|rays| rays.asked.test(at % WIDTH))
+                    .map(|rays| rays.direction.get(at % WIDTH));
+                for (direction, toward) in own.zip(&toward) {
+                    open += toward.open;
+                    inside += toward.inside;
+                    blocked = blocked + direction * (1.0 - toward.open);
+                    if direction.y > 0.0 {
+                        up += 1.0;
+                        clear += toward.sky;
+                    }
                 }
-            }
-            Some(View {
-                near: (inside * scale <= 0.5).then_some((open * scale, blocked * scale)),
-                sky: if up == 0.0 { 1.0 } else { clear / up },
-            })
-        };
-        let spacing = self.lattice.spacing_of(tile.level);
-        let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
-        for (value, point) in kept.fine.iter_mut().zip(fine) {
-            if let Some(view) = point.and_then(|point| look(point, &looking(None))) {
-                *value = view.near.map(|(open, _)| byte(open));
-            }
-        }
-        let coarse = self.coarse_points(chart, tile, mesh);
-        for (index, point) in coarse.into_iter().enumerate() {
-            let sky = looking(Some(self.settings.sky_reach));
-            if let Some(view) = point.and_then(|point| look(point, &sky)) {
-                kept.sky[index] = view.sky;
-                kept.blocked[index] = view.near.map(|(_, blocked)| {
-                    let blocked = blocked.array();
-                    [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
-                });
+                let view = View {
+                    near: (inside * scale <= 0.5).then_some((open * scale, blocked * scale)),
+                    sky: if up == 0.0 { 1.0 } else { clear / up },
+                };
+                seen(run[at] as usize, view);
             }
         }
     }
@@ -1103,16 +1140,12 @@ pub fn bake(
 ) -> (Vec<Vec<Values>>, Vec<Vec<Kept>>, Shares) {
     let directions = hemisphere(settings.rays);
     let bvh = views.bvh();
-    let (wide, added, removed) = (
-        Wide::new(bvh),
-        Wide::new(&changes.added),
-        Wide::new(&changes.removed),
-    );
+    let (added, removed) = (Wide::new(&changes.added), Wide::new(&changes.removed));
     let baker = Baker {
         lattice,
         bvh,
         views,
-        wide: &wide,
+        wide: views.wide(),
         directions: &directions,
         settings,
     };
@@ -1194,7 +1227,7 @@ pub fn bake(
                         }
                     };
                     let mut seen = kept.clone();
-                    baker.see(chart, tile, mesh, skip, &mut seen);
+                    baker.see(chart, tile, mesh, skip, &mut seen, &mut stack);
                     *out[turn].lock().unwrap() = Some((seen.values(tile), kept));
                     if !known {
                         done.fetch_add(len, Ordering::Relaxed);
