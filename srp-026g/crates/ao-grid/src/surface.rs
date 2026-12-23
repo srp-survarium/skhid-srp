@@ -731,7 +731,7 @@ impl<'a> Block<'a> {
             .map(|surface| u64::from(surface.triangles))
             .sum::<u64>()
             == u64::from(sizes.triangles)
-            && block.triangles().all(|record| record <= sizes.charts)
+            && block.triangles().all(|record| record <= sizes.charts || record == BAKED)
             && block.tiles().all(inside)
             && block.charts().all(|chart| match chart {
                 Chart::One { tile, .. } => inside(tile),
