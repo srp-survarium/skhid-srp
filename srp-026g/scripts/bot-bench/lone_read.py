@@ -26,6 +26,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
+import holder_read
+from holder_read import Room
+
 TWISTS = ("racket", "cowboy", "roulette", "pistols")
 VERSIONS = ("ffa", *TWISTS, "catch", "race")
 CELL = re.compile(rf"^({'|'.join(VERSIONS)})(\d+)(end)?-m(\d+)-s(\d+)$")
@@ -40,6 +43,8 @@ CHANGES = {
     "pace": "the pace of the game is the change's aim: the room-against-room limits of pace are not read",
     "piling": "the solo loop's two rules against piling on one fight",
     "evade": "the carrier's play in Catch the Battery",
+    "hold": "a bot that has the artefact holds a place too: how long such a one lives is read",
+    "mark": "nothing but a word: arm B's stand-in who holds the artefact is no person to the plays (HOLDER_AS_BOT=B)",
 }
 # A share of fewer events than this, or with an even part of fewer, says nothing (it is TOO-FEW, not a pass).
 MIN_EXPECTED = 10
@@ -283,6 +288,19 @@ class Run:
     def on_matches(self, end: bool | None = False) -> list[Match]:
         """The matches of `on`, each once."""
         return list({id(part.match): part.match for part in self.on(end)}.values())
+
+    @property
+    def held(self) -> bool:
+        """Whether a stand-in takes the artefact to a corner and stays there."""
+        return any(match.lone.get("holder") is not None for match in self.on_matches(end=None))
+
+    def holder_rooms(self) -> tuple[list[Room], list[Room]]:
+        """The arms' rooms with such a holder, OFF and ON."""
+        arms = ([match for match in arm.values()] for arm in (self.a, self.b))
+        return tuple([room for match in arm if (room := Room.of_bench(match.lone))] for arm in arms)
+
+    def on_rooms(self) -> list[Room]:
+        return [room for match in self.on_matches(end=None) if (room := Room.of_bench(match.lone))]
 
 
 def share(parts: Iterable[Part], field: str, whole: str) -> tuple[float, float]:
@@ -561,6 +579,55 @@ def read_goal_share(run: Run) -> Reading:
     return Reading(sum(match.at_goal for match in matches) / len(matches), f"{len(matches)} end cells")
 
 
+def holder(counter: str) -> Callable[[Run], Reading]:
+    """The reading of one of holder_read.py's counters, all the ON rooms together."""
+    def read(run: Run) -> Reading:
+        ratio = holder_read.COUNTERS[counter].of(run.on_rooms())
+        if ratio.value is None:
+            raise TooFew(f"0 {holder_read.COUNTERS[counter].over}")
+        spread = f", spread {ratio.spread:.2g}" if math.isfinite(ratio.spread) else ""
+        return Reading(ratio.value, f"{ratio.over:.0f} {holder_read.COUNTERS[counter].over}{spread}")
+    return read
+
+
+def read_lying_after_him(run: Run) -> Reading:
+    return median_of(holder_read.lying_after_him(run.on_rooms()), "times")
+
+
+def wins(run: Run) -> tuple[list[float], int]:
+    """When he won by the hold, s, and of how many matches played to their end."""
+    if not (rooms := [room for match in run.on_matches(end=True) if (room := Room.of_bench(match.lone))]):
+        raise NotMeasured("no end cells")
+    return [room.won_at_s for room in rooms if room.won_at_s is not None], len(rooms)
+
+
+def read_his_wins(run: Run) -> Reading:
+    won, of = wins(run)
+    return Reading(len(won) / of, f"{of} end cells")
+
+
+def read_his_first_win(run: Run) -> Reading:
+    won, of = wins(run)
+    return Reading(min(won, default=math.inf), f"{len(won)} wins in {of} end cells")
+
+
+# What must not hang on the word that the holder is a person.
+MARKED = ("he dies once in, s", "others' deaths at his door for each of his", "who came to him, ended by him")
+
+
+def read_mark(run: Run) -> Reading:
+    """How far apart the arms' counters are, in spreads of their difference: the farthest of three."""
+    apart = {}
+    for name in MARKED:
+        off, on = (holder_read.COUNTERS[name].of(rooms) for rooms in run.holder_rooms())
+        spread = math.hypot(off.spread, on.spread)
+        if off.value is None or on.value is None or not math.isfinite(spread) or not spread:
+            raise TooFew(f"{name}: {off.over:.0f} and {on.over:.0f} {holder_read.COUNTERS[name].over}")
+        apart[name] = abs(on.value - off.value) / spread
+    worst = max(apart, key=apart.get)
+    return Reading(apart[worst], worst)
+
+
 def at_the_rung(run: Run) -> list[Match]:
     """The end cells in which a body reached the battery rung (null: none did)."""
     for match in run.on_matches(end=True):
@@ -629,6 +696,8 @@ class Gate:
     never: tuple[str, ...] = ()
     # The versions in which the number is shown beside the limit and decides nothing.
     sign: tuple[str, ...] = ()
+    # Read only in a run whose stand-in holds the artefact, or only in one without: of the bots among themselves. None: in both.
+    held: bool | None = None
 
     def absent(self, run: Run) -> str | None:
         """Why the gate is not one of this run's, or None."""
@@ -638,11 +707,18 @@ class Gate:
             return f"read with CHANGE={self.only}"
         if stopped := [change for change in self.never if change in run.changes]:
             return f"not read with CHANGE={stopped[0]}"
+        if self.held is not None and self.held != run.held:
+            return "no stand-in holds the artefact" if self.held else "read of the bots alone, without a holder"
         return None if self.needs.held(run) else self.needs.value
 
 
 def all_but(version: str) -> tuple[str, ...]:
     return tuple(v for v in VERSIONS if v != version)
+
+
+def of_a_holder(name: str, limit: Limit, read: Callable[[Run], Reading], **more: Any) -> Gate:
+    """A limit of the cells whose stand-in takes the artefact to a corner and stays there."""
+    return Gate(name, limit, read, versions=("catch",), needs=Needs.ANY, held=True, **more)
 
 
 SAME_PACE = Limit(0.90, 1.10, Unit.RATIO)
@@ -654,7 +730,7 @@ GATES: tuple[Gate, ...] = (
     Gate("mixed room, worst map's pace", at_least(0.90, Unit.RATIO), read_worst_map_pace, kinds=BY_PLACE, never=("aa",),
          sign=TWISTS),
     Gate("room against room, pace", SAME_PACE, read_pace, never=("aa", "pace"), sign=TWISTS),
-    Gate("room against room, time to the goal", SAME_PACE, read_goal_time, needs=Needs.END, never=("aa", "pace"), sign=TWISTS),
+    Gate("room against room, time to the goal", SAME_PACE, read_goal_time, needs=Needs.END, never=("aa", "pace"), sign=TWISTS, held=False),
     Gate("zone deaths", NONE, read_zone_deaths, kinds=BOTH_KINDS, needs=Needs.ANY),
     Gate("lockouts and loops", NONE, read_stuck, needs=Needs.ANY),
     Gate("CPU, clean mean of a size", at_most(50, Unit.MS_A_SECOND), read_cpu_mean, needs=Needs.CLEAN_CPU),
@@ -680,17 +756,35 @@ GATES: tuple[Gate, ...] = (
     Gate("three on one", at_most(0.10, Unit.SHARE), read_piling, guess=True),
     Gate("three on one, ON less OFF", at_most(0, Unit.SHARE), read_piling_change, only="piling"),
     Gate("the human's share of shots", EVEN_HAND, lambda run: read_human(run, "bot_shots_at_him", "bot_shots"), guess=True,
-         needs=Needs.HUMAN),
+         needs=Needs.HUMAN, held=False),
     Gate("the human's share of traps", EVEN_HAND, lambda run: read_human(run, "trap_catches_of_him", "trap_catches"), guess=True,
-         needs=Needs.HUMAN),
+         needs=Needs.HUMAN, held=False),
     Gate("the dial in its band", at_least(0.80, Unit.SHARE), read_dial_band, guess=True, needs=Needs.DIAL),
     Gate("the dial out of its bracket", NONE, read_dial_bracket, guess=True, needs=Needs.DIAL),
-    Gate("the artefact lies", at_most(0.30, Unit.SHARE), read_untaken, guess=True, versions=("catch",)),
-    Gate("from lying to taken", at_most(20, Unit.SECONDS), read_time_to_take, guess=True, versions=("catch",)),
-    Gate("a carrier's hold", at_least(10, Unit.SECONDS), read_hold, guess=True, versions=("catch",)),
+    Gate("the artefact lies", at_most(0.30, Unit.SHARE), read_untaken, guess=True, versions=("catch",), held=False),
+    Gate("from lying to taken", at_most(20, Unit.SECONDS), read_time_to_take, guess=True, versions=("catch",), held=False),
+    Gate("a carrier's hold", at_least(10, Unit.SECONDS), read_hold, guess=True, versions=("catch",), held=False),
     Gate("a carrier's hold, ON over OFF", at_least(1.15, Unit.RATIO), read_hold_change, guess=True, kinds=BOTH_KINDS,
-         versions=("catch",), only="evade"),
-    Gate("matches the hold ends", at_least(0.25, Unit.SHARE), read_goal_share, guess=True, versions=("catch",), needs=Needs.END),
+         versions=("catch",), only="evade", held=False),
+    Gate("matches the hold ends", at_least(0.25, Unit.SHARE), read_goal_share, guess=True, versions=("catch",), needs=Needs.END,
+         held=False),
+    of_a_holder("he dies once in", at_most(25, Unit.SECONDS), holder("he dies once in, s")),
+    of_a_holder("his hold, mean", at_most(22, Unit.SECONDS), holder("his hold, mean, s")),
+    of_a_holder("of it in holds of 30 s and more", at_most(0.60, Unit.SHARE), holder("of it in holds of 30 s and more")),
+    of_a_holder("his share of the holding", at_most(0.40, Unit.SHARE), holder("his share of the holding")),
+    of_a_holder("matches he wins by the hold", at_most(0.34, Unit.SHARE), read_his_wins),
+    of_a_holder("the first of them", at_least(400, Unit.SECONDS), read_his_first_win),
+    of_a_holder("others' deaths at his door for each of his", at_most(1.2, Unit.RATIO),
+                holder("others' deaths at his door for each of his")),
+    of_a_holder("who came to him, ended by him", at_most(0.40, Unit.SHARE), holder("who came to him, ended by him"), guess=True),
+    of_a_holder("his kills he hit first", at_most(0.60, Unit.SHARE), holder("his kills he hit first"), guess=True),
+    of_a_holder("grenades at his place, a minute", at_least(1, Unit.RATIO), holder("grenades at his place, a minute"), guess=True),
+    of_a_holder("in the ring round him, on his floor", at_least(0.40, Unit.SHARE), holder("in the ring round him, on his floor")),
+    of_a_holder("lies and is offered to nobody, a match", at_most(0, Unit.SECONDS), holder("lies and is offered to nobody, s a match")),
+    of_a_holder("lies after his hold", at_most(10, Unit.SECONDS), read_lying_after_him),
+    of_a_holder("a bot holder dies once in", at_least(20, Unit.SECONDS), holder("a bot holder dies once in, s"), only="hold"),
+    of_a_holder("the others' deaths a minute each", Limit(1.7, 2.4, Unit.RATIO), holder("the others' deaths a minute each")),
+    of_a_holder("the holder no person, off level", at_most(2, Unit.SPREADS), read_mark, only="mark"),
     Gate("matches at the battery rung", at_least(0.25, Unit.SHARE), read_rung, guess=True, versions=("race",), needs=Needs.END),
     Gate("of those, ended by a strike", at_least(0.50, Unit.SHARE), read_strike_ends, guess=True, versions=("race",), needs=Needs.END),
     Gate("strikes landed", at_least(0.20, Unit.SHARE), read_strikes_landed, guess=True, versions=("race",), needs=Needs.END),
@@ -812,6 +906,12 @@ def rooms_table(run: Run) -> list[str]:
     return [*lines, f"  {HUMANS}"]
 
 
+def holder_lines(run: Run) -> list[str]:
+    """Every counter of the holder who stays, both arms', beside the matches he is made after."""
+    off, on = run.holder_rooms()
+    return [f"  a holder who stays ({len(off)} and {len(on)} matches):", *holder_read.table({"OFF": off, "ON": on})]
+
+
 def print_verdict(verdict: Verdict, out: Any = sys.stdout) -> None:
     run = verdict.run
     matches = sum(len(arm) for arm in (run.a, run.b))
@@ -834,7 +934,7 @@ def print_verdict(verdict: Verdict, out: Any = sys.stdout) -> None:
     if absent := [f"{result.gate.name} ({result.note})" for result in verdict.results if result.status == "not here"]:
         print(f"  not in this run: {'; '.join(absent)}", file=out)
     if run.parts(end=None):
-        for line in (*stuck_lines(run), *rooms_table(run)):
+        for line in (*(holder_lines(run) if run.held else ()), *stuck_lines(run), *rooms_table(run)):
             print(line, file=out)
     missed = [result.gate.name for result in verdict.results if result.status in ("FAIL", "NOT-MEASURED", "TOO-FEW")]
     print(f"verdict lone {run.version}: {verdict.word}{f' ({chr(59).join(missed)})' if missed else ''}", file=out)

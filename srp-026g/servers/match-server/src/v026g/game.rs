@@ -6229,6 +6229,9 @@ impl Game {
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            if let Some(holds) = walkers.bots.holds_report() {
+                log::info!("Match {:#x}: the artefact's holds: {holds}", self.id);
+            }
             for line in self.race().iter().flat_map(|race| race.human_lines(&result.players)) {
                 log::info!("Match {:#x}: {line}; the bots' dial: {}", self.id, walkers.bots.dial_report());
             }

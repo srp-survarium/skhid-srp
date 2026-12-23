@@ -92,6 +92,32 @@ def lone_log(
     return "\n".join(lines) + "\n"
 
 
+def held_room(
+    held_s: float, *, wins: bool = False, came_ended: int = 1, door: int = 2,
+) -> dict[str, Any]:
+    """The lone sums of a match to its end whose place 0 takes the artefact to a corner twice, `held_s` each time, and dies there."""
+    def hold(by: int, seconds: float, **more: float) -> dict[str, Any]:
+        counts = {"kills": 0, "hit_first": 0, "came": 0, "came_ended": 0, "grenades": 0, "grenades_staying": 0}
+        return {"by": by, "from_s": 0.0, "s": seconds, "end": "death", "died_staying": True, "stays_s": 0.0} | counts | more
+    def spell(seconds: float, left_by: int | None, taken_by: int | None, unoffered: float = 0.0) -> dict[str, Any]:
+        return {"at": [0.0, 0.0, 0.0], "from_s": 0.0, "s": seconds, "left_by": left_by, "taken_by": taken_by, "unoffered_s": unoffered}
+    round_him = {"by": 0, "held_s": 40.0, "his_deaths": 2, "others_s": 240.0, "others_deaths": 8, "door_deaths": door, "ring": 10, "ring_on_floor": 4}
+    held = {"kills": 1, "hit_first": 0, "came": 2, "grenades": held_s / 40}
+    return {
+        "holder": 0,
+        "played_s": 300.0,
+        "ended_by": "goal" if wins else "clock",
+        "catch": {"lying_s": 48.0, "lying_to_taken_s": [6.0], "holds_s": [[held_s]], "held_by_place_s": [2 * held_s, held_s / 2, held_s / 2]},
+        "holds": {
+            "people": [0],
+            "holds": [hold(0, held_s, **held | {"hit_first": 1, "came_ended": came_ended}), hold(1, held_s / 2), hold(0, held_s, **held), hold(2, held_s / 2)],
+            # The last one is cut off by the match's end, and 4 s of it nobody was offered it.
+            "lying": [spell(5.0, None, 0), spell(6.0, 0, 1, 12.0), spell(2.0, 1, 0), spell(10.0, 0, 2), spell(1.0, 0, None, 4.0)],
+            "round": [round_him],
+        },
+    }
+
+
 class Folder:
     """A run folder's two arms."""
 
@@ -414,6 +440,54 @@ class Versions(LoneReadTest):
         self.assertAlmostEqual(self.value(verdict, "a carrier's hold, ON over OFF"), 11.5 / 11)
         self.assertEqual(self.status(verdict, "a carrier's hold, ON over OFF"), "FAIL")
         self.assertEqual(self.status(verdict, "matches the hold ends"), "PASS")
+        self.assertEqual(self.status(verdict, "he dies once in"), "not here")
+
+    def test_a_holder_who_stays(self) -> None:
+        for seed in (1, 2, 3, 4):
+            self.folder.rooms(f"catch10end-m7-s{seed}", held_room(50.0, wins=True), held_room(20.0, wins=seed == 1))
+        verdict = self.folder.read()
+        # Of the bots among themselves: not read with him in the room.
+        for gate in ("matches the hold ends", "room against room, time to the goal"):
+            self.assertEqual(self.status(verdict, gate), "not here")
+        read = {result.gate.name: (result.status, result.reading and round(result.reading.value, 3)) for result in verdict.results if result.gate.held}
+        self.assertEqual(read, {
+            "he dies once in": ("PASS", 20.0),
+            "his hold, mean": ("PASS", 20.0),
+            "of it in holds of 30 s and more": ("PASS", 0.0),
+            "his share of the holding": ("FAIL", 0.667),
+            "matches he wins by the hold": ("PASS", 0.25),
+            "the first of them": ("FAIL", 300.0),
+            "others' deaths at his door for each of his": ("PASS", 1.0),
+            "who came to him, ended by him": ("PASS", 0.25),
+            "his kills he hit first": ("PASS", 0.5),
+            "grenades at his place, a minute": ("PASS", 1.5),
+            "in the ring round him, on his floor": ("PASS", 0.4),
+            "lies and is offered to nobody, a match": ("FAIL", 12.0),
+            "lies after his hold": ("PASS", 8.0),
+            "a bot holder dies once in": ("not here", None),
+            "the others' deaths a minute each": ("PASS", 2.0),
+            "the holder no person, off level": ("not here", None),
+        })
+        out = io.StringIO()
+        lone_read.print_verdict(verdict, out)
+        self.assertRegex(out.getvalue(), r"he dies once in, s +50 +20 +51 +20")
+        self.assertEqual(self.value(self.folder.read("hold"), "a bot holder dies once in"), 10.0)
+
+    def test_a_holder_who_never_dies_misses_the_limit(self) -> None:
+        room = held_room(20.0)
+        for hold in room["holds"]["holds"]:
+            hold["end"] = "match"
+        self.folder.rooms("catch10end-m7-s1", b=room)
+        verdict = self.folder.read()
+        self.assertEqual(self.status(verdict, "he dies once in"), "FAIL")
+        # None won: the first win is not before 400 s.
+        self.assertEqual(self.status(verdict, "the first of them"), "PASS")
+
+    def test_a_word_that_changes_nothing(self) -> None:
+        for seed, (a, b) in enumerate(((20.0, 22.0), (24.0, 21.0), (22.0, 23.0)), 1):
+            self.folder.rooms(f"catch10end-m7-s{seed}", held_room(a, came_ended=seed), held_room(b, came_ended=4 - seed, door=2 + seed))
+        self.assertEqual(self.status(self.folder.read(), "the holder no person, off level"), "not here")
+        self.assertEqual(self.status(self.folder.read("mark"), "the holder no person, off level"), "FAIL")
 
     def test_arms_race(self) -> None:
         def race(at: float | None, pressed: int, landed: int, by: str) -> dict[str, Any]:

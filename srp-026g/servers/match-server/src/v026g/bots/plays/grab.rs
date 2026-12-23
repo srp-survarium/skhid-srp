@@ -15,6 +15,8 @@
 //! - **The stand** ([`stands`], [`open_stands`]): a floor from which the rule takes it (it may lie on a shelf or a crate no way leads
 //!   onto) and to which this bot can go, the nearest first. The next one as the drive finds no way there, after a while at it
 //!   without a press, or without getting nearer.
+//! - **Why not** ([`Refusal`]): the test that kept the play from the bot, for the log's line about an artefact that nobody is offered
+//!   (`holds`).
 
 use catch_battery_rule::{Params, Position, REACH, View};
 
@@ -90,29 +92,103 @@ fn lying(cx: &Ctx) -> Option<Lying> {
     }
 }
 
+/// What a bot was told when it was asked whether it goes for the lying artefact. For the log alone (`holds`): no decision reads it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) enum Answer {
+    Offered,
+    Refused(Refusal),
+}
+
+/// The test that kept the play from a bot, the first that did.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) enum Refusal {
+    /// Its walk there takes longer than the artefact still lies there.
+    TooFar { walk_s: f32, left_s: f32 },
+    /// It gave this artefact up lately, its way there proved shut ([`Ctx::set_aside`]).
+    SetAside,
+    /// Out of rounds, or another test of every play ([`Ctx::candidate`]).
+    Unfit,
+    /// No floor of the bots takes it by the view straight at it ([`stands`]).
+    NoStand,
+    /// It can go to none of them now.
+    Shut(ShutStands),
+    /// Its worth to it is nothing.
+    Worthless,
+}
+
+/// The stands a bot cannot go to now, by what shuts them ([`Closed`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in super::super) struct ShutStands {
+    zone: u32,
+    no_way: u32,
+    no_route: u32,
+}
+
+impl ShutStands {
+    /// Counts what shuts a stand; whether nothing does.
+    fn open(&mut self, closed: Option<Closed>) -> bool {
+        match closed {
+            None => return true,
+            Some(Closed::Zone) => self.zone += 1,
+            Some(Closed::NoWay) => self.no_way += 1,
+            Some(Closed::NoRoute) => self.no_route += 1,
+        }
+        false
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooFar { walk_s, left_s } => write!(f, "a walk of {walk_s:.0} s and it lies there {left_s:.0} s more"),
+            Self::SetAside => write!(f, "given up lately"),
+            Self::Unfit => write!(f, "fit for no such play"),
+            Self::NoStand => write!(f, "no floor takes it"),
+            Self::Shut(ShutStands { zone, no_way, no_route }) => {
+                write!(f, "every stand shut (zones {zone}, no way {no_way}, no route {no_route})")
+            }
+            Self::Worthless => write!(f, "worth nothing to it"),
+        }
+    }
+}
+
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.num(n::ON) <= 0.0 {
         return;
     }
-    let Some(Lying { at, returns_at, rule }) = lying(cx) else {
+    let Some(lying) = lying(cx) else {
         return;
     };
+    let offer = offer(cx, lying);
+    cx.grab.set(Some(match offer {
+        Ok(_) => Answer::Offered,
+        Err(why) => Answer::Refused(why),
+    }));
+    out.extend(offer);
+}
+
+/// The play for this bot, or the test that keeps it from it.
+fn offer(cx: &Ctx, Lying { at, returns_at, rule }: Lying) -> Result<Candidate, Refusal> {
     // The walk to it takes longer than it lies there.
-    let walk_ms = cx.path_dist(at) / cx.tuning.kin.walk[0] * 1000.0;
-    if walk_ms > returns_at.saturating_sub(cx.now) as f32 {
-        return;
+    let (walk_ms, left_ms) = (cx.path_dist(at) / cx.tuning.kin.walk[0] * 1000.0, returns_at.saturating_sub(cx.now) as f32);
+    if walk_ms > left_ms {
+        return Err(Refusal::TooFar { walk_s: walk_ms / 1000.0, left_s: left_ms / 1000.0 });
     }
-    let Some(mut candidate) = cx.candidate(PlayKind::Grab, TargetRef::Point(at), None) else {
-        return;
+    let target = TargetRef::Point(at);
+    let Some(mut candidate) = cx.candidate(PlayKind::Grab, target, None) else {
+        return Err(if cx.set_aside(PlayKind::Grab, target) { Refusal::SetAside } else { Refusal::Unfit });
     };
     // The way there last: it costs the most.
-    if open_stands(cx, rule, at).next().is_none() {
-        return;
+    let all = cx.memo.artefact_stands(cx.tactics, rule, at);
+    if all.is_empty() {
+        return Err(Refusal::NoStand);
+    }
+    let mut shut = ShutStands::default();
+    if !all.iter().any(|stand| shut.open(closed(cx, stand.feet))) {
+        return Err(Refusal::Shut(shut));
     }
     candidate.score = Score::new(candidate.score.get() * need(cx) * first(cx, at));
-    if !candidate.score.is_zero() {
-        out.push(candidate);
-    }
+    if candidate.score.is_zero() { Err(Refusal::Worthless) } else { Ok(candidate) }
 }
 
 /// How much this bot needs the artefact, `[NEED_LEAST, 1]`: by how far the longest holder is ahead of it, or by its own held time
@@ -169,13 +245,31 @@ pub(in super::super) fn stands(tactics: &Tactics, rule: &Params, at: Vec3) -> Ve
 
 /// Those of [`stands`] this bot can go to now.
 fn open_stands<'a>(cx: &'a Ctx, rule: &Params, at: Vec3) -> impl Iterator<Item = Stand> + 'a {
-    let (tactics, all) = (cx.tactics, cx.memo.artefact_stands(cx.tactics, rule, at));
-    let open = move |feet: Vec3| {
-        let floor = tactics.world.grid.locate(feet, 0.1);
-        let allowed = floor.is_some_and(|floor| tactics.allowed_on_arrival(floor, cx.me.feet, cx.now, cx.bot.map_side, false));
-        allowed && goes(cx, feet) && !cx.search_refuses(feet, true)
-    };
-    (0..all.len()).map(move |k| all[k]).filter(move |stand| open(stand.feet))
+    let all = cx.memo.artefact_stands(cx.tactics, rule, at);
+    (0..all.len()).map(move |k| all[k]).filter(move |stand| closed(cx, stand.feet).is_none())
+}
+
+/// What keeps a bot from a stand now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Closed {
+    /// A zone is on there as it comes, or its floor is no floor for it.
+    Zone,
+    /// It has no way there ([`goes`]).
+    NoWay,
+    /// The drive's search would find none at once ([`Ctx::search_refuses`]).
+    NoRoute,
+}
+
+/// What keeps this bot from the stand at `feet` now; none: it can go there. The cheapest test first.
+fn closed(cx: &Ctx, feet: Vec3) -> Option<Closed> {
+    let floor = cx.tactics.world.grid.locate(feet, 0.1);
+    if !floor.is_some_and(|floor| cx.tactics.allowed_on_arrival(floor, cx.me.feet, cx.now, cx.bot.map_side, false)) {
+        Some(Closed::Zone)
+    } else if !goes(cx, feet) {
+        Some(Closed::NoWay)
+    } else {
+        cx.search_refuses(feet, true).then_some(Closed::NoRoute)
+    }
 }
 
 /// Whether this bot has a way to the stand at `feet` ([`Ctx::can_go`]). In zones that go on and off by a known clock (level_03's electric

@@ -137,6 +137,9 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
+        if let Some(at) = bot.reflex.take_let_go() {
+            self.features.holds.grenade(bot.place, at);
+        }
         self_kill(&due, bot, body, &self.memo, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
@@ -1201,6 +1204,7 @@ fn decide(
         memo,
         lines: Default::default(),
         offers: Default::default(),
+        grab: Default::default(),
     };
     let mut rng = bot.rng.clone();
     bench!(super::hold_trace::at(me.feet));

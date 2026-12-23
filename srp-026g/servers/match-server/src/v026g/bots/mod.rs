@@ -82,6 +82,7 @@ pub(super) mod hands;
 pub(super) mod hazards;
 mod hit_kind;
 mod hit_share;
+mod holds;
 pub(super) mod jump_arc;
 mod jump_carry;
 #[cfg(feature = "jump-test")]

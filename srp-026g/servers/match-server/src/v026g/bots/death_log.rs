@@ -197,6 +197,11 @@ pub(super) struct Death {
 }
 
 impl Death {
+    /// Whether its paired killer opened the fight: the victim took the first hit.
+    pub(super) fn killer_hit_first(&self) -> bool {
+        self.first_hit() == Some(FirstHit::Killer)
+    }
+
     /// None without a paired killer, or when either side was never placed.
     fn range_m(&self) -> Option<f32> {
         let killer = self.killer.as_ref()?;

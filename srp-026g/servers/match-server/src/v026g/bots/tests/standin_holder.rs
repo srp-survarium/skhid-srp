@@ -1,0 +1,551 @@
+//! The stand-in camper in Catch the Artifact (`SRP_BENCH_CAMPER=<place>` on a map of mode 19): the person who takes the artefact to a
+//! corner and stays there. The bots among themselves have no such holder: theirs runs about the map with it (`plays::evade`).
+//!
+//! What he does was read from four live matches of 23 December 2026 against bots (18 holds and 12 deaths of a person who won all four):
+//! - **It lies: he goes for it** ([`Fetch`]), and takes it by the mode's own rule from the nearest floor that rule allows, with none of
+//!   the margins the bots' play adds (`plays::grab::stands`): a person takes it wherever the game lets him. The walk is the drive's,
+//!   which ends none at the very edge of a floor and enters no zone that is on, so a place with no other floor he leaves as the bots do.
+//! - **He has it: to his spot, and there** ([`Hold`]). The live spots lay 0 to 26 m from where he took it (one of 14 farther, 53 m), and he
+//!   was still there after 0 to 9 s, for 78 % of the time he held it. He went back to the spot of an earlier hold whenever he took it that
+//!   near to it again (4, 3, 2 and 2 holds a spot). So: the spot he had if it is within [`NEAR_M`], else the best of the floors within that
+//!   by the camper's own rule ([`pick_spot`]). A map of lone players has no human routes, by which that rule measures; the middles of
+//!   its regions stand in for their points ([`ground_points`]). With `SRP_BENCH_CAMPER_SPOT_AT` his spot is that one, wherever he took it.
+//! - **He watches the way in**, or the place of an enemy he knows (`SRP_BENCH_CAMPER_WATCH`), and answers from where he stands.
+//! - **Another has it, or nobody can: he plays as any bot** of his tuning, which hunts the holder by his dot. So he does till his world
+//!   shows it lying again: after a death he goes straight back for it.
+//!
+//! He knows what a person knows: the artefact's place and its holder's dot, which every map shows, and what his own senses and memory
+//! hold. His aim is the camper's (`SRP_BENCH_CAMPER_AIM`). Bench only: nothing of the release build changes.
+
+use catch_battery_rule::{Params, REACH};
+
+use super::camper_move::nearest_known;
+use super::*;
+use crate::v026g::bots::control::Driver;
+use crate::v026g::bots::path;
+use crate::v026g::bots::pitch::Pitch;
+use crate::v026g::bots::plays::{Go, Intent, Look, Pace, UseOn, grab};
+use crate::v026g::bots::tactics::{Tactics, WayTo};
+use crate::v026g::bots::think::Due;
+use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing, still_eye};
+
+/// His spot is this near where he took the artefact, metres.
+pub(crate) const NEAR_M: f32 = 25.0;
+/// ... by a walk of at most this, metres, in the regions' own coarse measure.
+const WALK_M: f32 = 50.0;
+/// The floors his spot is chosen among are this far apart, metres.
+const APART_M: f32 = 2.5;
+/// The points it is measured by are this far apart on one storey, metres.
+const POINTS_APART_M: f32 = 6.0;
+const STOREY_M: f32 = 2.5;
+/// He looks at the artefact from here on, metres.
+const LOOK_M: f32 = 5.0;
+/// He is at the floor to take it from within this, metres.
+const AT_FLOOR_M: f32 = 0.3;
+/// On the way he presses only once the view takes it from this far beside his place too, metres: a body at a run is a few decimetres off
+/// where it is reckoned to be. Standing he presses at once.
+const MARGIN_M: f32 = 0.2;
+/// A press shows in a world this much later than it, ms: if that one has the artefact lying there still, it missed.
+const PRESS_SHOWS_MS: u32 = 300;
+/// A floor is left for the next one after so long at it without a press, ms ...
+const NO_PRESS_MS: u32 = 1_500;
+/// ... and a way is given up after so long without getting nearer, ms.
+const STALLED_MS: u32 = 8_000;
+
+/// How he gets on to where he goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Headway {
+    /// The nearest he was to it, metres, and since when.
+    nearest_m: f32,
+    since: u32,
+}
+
+impl Headway {
+    /// Nearer by this is headway, metres.
+    const STEP_M: f32 = 0.3;
+
+    fn new(now: u32) -> Self {
+        Self { nearest_m: f32::INFINITY, since: now }
+    }
+
+    /// He is `far_m` from it now; how long he has got no nearer, ms.
+    fn stalled_ms(&mut self, now: u32, far_m: f32) -> u32 {
+        if far_m < self.nearest_m - Self::STEP_M {
+            *self = Self { nearest_m: far_m, since: now };
+        }
+        now.saturating_sub(self.since)
+    }
+}
+
+/// A floor he takes the artefact from, and how he stands there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TakeFrom {
+    feet: Vec3,
+    crouch: bool,
+}
+
+/// On his way to the artefact lying `at`.
+#[derive(Clone, Debug, PartialEq)]
+struct Fetch {
+    at: Vec3,
+    rule: &'static Params,
+    /// Where he takes it from, the best first; never empty.
+    floors: Vec<TakeFrom>,
+    /// How many of them he left again.
+    left: usize,
+    headway: Headway,
+}
+
+impl Fetch {
+    /// `left`: the floors a press missed from.
+    fn new(tactics: &Tactics, rule: &'static Params, at: Vec3, feet: Vec3, left: usize, now: u32) -> Self {
+        let mut floors = take_floors(tactics, rule, at, feet);
+        if floors.is_empty() {
+            floors.push(TakeFrom { feet: at, crouch: false });
+        }
+        Self { at, rule, floors, left, headway: Headway::new(now) }
+    }
+
+    /// Round and round: it goes to another place within a minute.
+    fn floor(&self) -> TakeFrom {
+        self.floors[self.left % self.floors.len()]
+    }
+
+    fn intent(&mut self, me: &PlaceView, now: u32) -> Intent {
+        let far_m = me.feet.distance_xz(self.floor().feet);
+        let patience_ms = if far_m <= AT_FLOOR_M * 2.0 { NO_PRESS_MS } else { STALLED_MS };
+        if self.headway.stalled_ms(now, far_m) > patience_ms {
+            (self.left, self.headway) = (self.left + 1, Headway::new(now));
+        }
+        let (floor, at) = (self.floor(), self.at);
+        let margin_m = if me.speed() < AT_REST_MPS { 0.0 } else { MARGIN_M };
+        let go = Intent::to(floor.feet, Pace::Run).within(AT_FLOOR_M).using_on_meet(UseOn::Artefact { at, rule: self.rule, margin_m });
+        if (at - me.eye()).length() > LOOK_M {
+            return go;
+        }
+        let go = go.looking(Look::Use(at));
+        if floor.crouch { go.crouched() } else { go }
+    }
+}
+
+/// His spot, and what he watches from it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Spot {
+    at: Vec3,
+    /// A point along the way in; none: nobody can come into his sight.
+    way_in: Option<Vec3>,
+}
+
+/// He has it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hold {
+    /// Since here, and has no spot yet: the bench finds it outside the bots' poll ([`Holder::find_spot`]), whose cost it measures.
+    Choosing { took: Vec3 },
+    /// To his spot, and there.
+    At { spot: Spot, headway: Headway },
+}
+
+/// What he is about.
+#[derive(Clone, Debug, PartialEq)]
+enum Errand {
+    /// Another has it, or nobody can: he plays as any bot.
+    Play,
+    Fetch(Fetch),
+    /// He pressed at `when`, and no world after it has come yet: a person sees at once that he has it.
+    Pressed { at: Vec3, when: u32, hold: Hold },
+    Hold(Hold),
+}
+
+/// The stand-in who holds the artefact.
+#[derive(Clone, Debug)]
+pub(crate) struct Holder {
+    options: CamperOptions,
+    errand: Errand,
+    /// The spot of his last hold.
+    spot: Option<Spot>,
+    /// The points a spot is measured by, once he looks for one.
+    points: Vec<Vec3>,
+    /// The presses in a row that missed the artefact where it lies.
+    missed: usize,
+    /// Since when he holds the scope on the way in (`CamperOptions::scoped`).
+    scoped_since: Option<u32>,
+    /// For the log: his holds, the spots he found, and those he could not get to.
+    holds: u32,
+    spots: Vec<Vec3>,
+    unreached: u32,
+}
+
+/// What of the match his next errand hangs on.
+struct Shown {
+    artefact: ArtefactShown,
+    /// Whether he is the one who has it.
+    his: bool,
+    /// The time of the last press at the artefact where it lies.
+    pressed: Option<u32>,
+    /// The time of the last world.
+    world_ms: u32,
+}
+
+impl Holder {
+    pub(crate) fn new(options: CamperOptions) -> Self {
+        Self {
+            options,
+            errand: Errand::Play,
+            spot: None,
+            points: Vec::new(),
+            missed: 0,
+            scoped_since: None,
+            holds: 0,
+            spots: Vec::new(),
+            unreached: 0,
+        }
+    }
+
+    /// What he is about now, from what he was about and what the match shows: every case of the two.
+    fn turn(&mut self, shown: &Shown, me: &PlaceView, tactics: &Tactics, now: u32) {
+        let fetch = |rule, at, missed| Errand::Fetch(Fetch::new(tactics, rule, at, me.feet, missed, now));
+        self.errand = match (std::mem::replace(&mut self.errand, Errand::Play), shown.artefact) {
+            (_, ArtefactShown::NotYet) => Errand::Play,
+            (Errand::Pressed { hold, .. }, ArtefactShown::Carried { .. }) if shown.his => {
+                self.holds += 1;
+                Errand::Hold(hold)
+            }
+            (Errand::Hold(hold), ArtefactShown::Carried { .. }) if shown.his => Errand::Hold(hold),
+            (Errand::Play | Errand::Fetch(_), ArtefactShown::Carried { .. }) if shown.his => {
+                self.holds += 1;
+                Errand::Hold(Hold::Choosing { took: me.feet })
+            }
+            (_, ArtefactShown::Carried { .. }) => Errand::Play,
+            (Errand::Pressed { at, when, hold }, ArtefactShown::Lying { at: lies, .. })
+                if at == lies && shown.world_ms < when + PRESS_SHOWS_MS =>
+            {
+                Errand::Pressed { at, when, hold }
+            }
+            (Errand::Pressed { at, .. }, ArtefactShown::Lying { at: lies, rule, .. }) if at == lies => {
+                self.missed += 1;
+                fetch(rule, at, self.missed)
+            }
+            (Errand::Fetch(going), ArtefactShown::Lying { at, .. }) if going.at == at => match shown.pressed {
+                Some(when) => Errand::Pressed { at, when, hold: Hold::Choosing { took: me.feet } },
+                None => Errand::Fetch(going),
+            },
+            (_, ArtefactShown::Lying { at, rule, .. }) => {
+                self.missed = 0;
+                fetch(rule, at, 0)
+            }
+        };
+    }
+
+    /// His think: true when it set his intent, false when his play goes on.
+    pub(in crate::v026g::bots) fn drive(&mut self, due: &Due, bot: &mut Bot) -> bool {
+        let Due { now, me, tactics, view, .. } = *due;
+        let artefact = match view.standing {
+            Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
+            Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Standing::Teams { .. } => ArtefactShown::NotYet,
+        };
+        let pressed = if let ArtefactShown::Lying { at, .. } = artefact {
+            bot.playing.use_pressed.filter(|press| press.were_at(at)).map(|press| press.last)
+        } else {
+            None
+        };
+        let shown = Shown { artefact, his: view.standing.artefact_carrier() == Some(me.place), pressed, world_ms: view.world_time };
+        self.turn(&shown, me, tactics, now);
+        let (options, enemy) = (self.options, nearest_known(bot.memory.tracks(), me.feet, now));
+        let mut scoped = false;
+        let intent = match &mut self.errand {
+            Errand::Play => None,
+            Errand::Fetch(fetch) => {
+                // The drive asks one press at a time: the last one missed, or was at another place.
+                bot.playing.use_pressed = None;
+                Some(fetch.intent(me, now))
+            }
+            Errand::Pressed { hold, .. } | Errand::Hold(hold) => {
+                let there = hold.settle(me, now, &mut self.unreached);
+                scoped = there.is_some() && options.watch != Watch::Around;
+                Some(hold.intent(there, &options, enemy))
+            }
+        };
+        self.scoped_since = scoped.then(|| self.scoped_since.unwrap_or(now));
+        bot.reflex.bench_scoped(self.scoped_since.filter(|_| options.scoped));
+        bot.control = if intent.is_some() { Driver::BenchCamper } else { Driver::Own };
+        if let Some(intent) = intent {
+            bot.set_intent(intent);
+        }
+        intent.is_some()
+    }
+
+    /// His spot for the hold he has just begun, if he has none yet: the one of the settings, the one he had, or the best near by.
+    pub(crate) fn find_spot(&mut self, tactics: &Tactics, now: u32) {
+        let (Errand::Pressed { hold, .. } | Errand::Hold(hold)) = &mut self.errand else {
+            return;
+        };
+        let Hold::Choosing { took } = *hold else {
+            return;
+        };
+        if self.points.is_empty() {
+            self.points = ground_points(tactics);
+        }
+        let near = |spot: &Spot| self.options.fixed == Some(spot.at) || self.options.fixed.is_none() && spot.at.distance_xz(took) <= NEAR_M;
+        let spot = self.spot.filter(near).unwrap_or_else(|| {
+            let at = self.options.fixed.or_else(|| spot_near(tactics, &self.points, took, &self.options)).unwrap_or(took);
+            self.spots.push(at);
+            Spot { at, way_in: lane_look_among(tactics, &self.points, at, self.options.crouch) }
+        });
+        self.spot = Some(spot);
+        *hold = Hold::At { spot, headway: Headway::new(now) };
+    }
+
+    /// The log line: what he did.
+    pub(crate) fn line(&self) -> String {
+        let spots: Vec<String> = self.spots.iter().map(|at| format!("({:.1}, {:.1}, {:.1})", at.x, at.y, at.z)).collect();
+        format!("holds {}, spots {}, not got to {}", self.holds, spots.join(" "), self.unreached)
+    }
+}
+
+impl Hold {
+    /// The spot he is at, if he is. One he gets no nearer to is given up for where he stands (`unreached` counts it).
+    fn settle(&mut self, me: &PlaceView, now: u32, unreached: &mut u32) -> Option<Spot> {
+        let Self::At { spot, headway } = self else {
+            return None;
+        };
+        let far_m = me.feet.distance_xz(spot.at);
+        if far_m <= CAMPER_WITHIN_M {
+            return Some(*spot);
+        }
+        if headway.stalled_ms(now, far_m) > STALLED_MS {
+            *unreached += 1;
+            (spot.at, *headway) = (me.feet, Headway::new(now));
+            return Some(*spot);
+        }
+        None
+    }
+
+    /// `there`: his spot, if he is at it. He watches the enemy he knows, else the way in.
+    fn intent(&self, there: Option<Spot>, options: &CamperOptions, enemy: Option<Vec3>) -> Intent {
+        let Self::At { spot, .. } = self else {
+            return Intent::stay();
+        };
+        let go = Intent { go: Go::To { at: spot.at, within_m: CAMPER_WITHIN_M }, pace: Pace::Run, ..Intent::stay() };
+        let Some(Spot { way_in, .. }) = there else {
+            return go.looking(Look::Path);
+        };
+        let known = enemy.filter(|_| options.watch == Watch::Known).map(|at| at + Vec3::new(0.0, KNOWN_LOOK_M, 0.0));
+        let look = known.or(way_in).filter(|_| options.watch != Watch::Around);
+        let hold = if look.is_some() { crate::v026g::drive::key::AIM } else { 0 };
+        Intent { crouch: options.crouch, look: look.map_or(Look::Around, Look::At), hold, ..go }
+    }
+}
+
+/// `Look::At` goes a metre over its point: this over a man's feet it is on his chest and head, metres.
+const KNOWN_LOOK_M: f32 = 0.3;
+
+/// The floors the mode's rule takes the artefact lying at `at` from, by the view as straight at it as a view goes down: those he has a
+/// plain way to first, then standing before crouched, then the nearest to `feet`.
+fn take_floors(tactics: &Tactics, rule: &Params, at: Vec3, feet: Vec3) -> Vec<TakeFrom> {
+    let grid = &tactics.world.grid;
+    let steepest = Pitch::new(-1.0).elevation();
+    let takes = |from: &TakeFrom| {
+        let eye = still_eye(from.feet, from.crouch);
+        let to = at - eye;
+        let flat = to.x.hypot(to.z).max(1e-3);
+        let (up, along) = to.y.atan2(flat).max(steepest).sin_cos();
+        let forward = Vec3::new(to.x / flat * along, up, to.z / flat * along);
+        grab::view_takes(rule, &tactics.world.sight, eye, forward, at)
+    };
+    let from = grid.locate(feet, 1.5);
+    let plain = |node: mapdata::NodeId| from.is_some_and(|from| from == node || tactics.reach(from, None, false).way(node) == WayTo::Plain);
+    let mut floors: Vec<(bool, TakeFrom)> = grid
+        .floors_in([at.x - REACH, at.z - REACH, at.x + REACH, at.z + REACH])
+        .filter(|&node| tactics.walkable(node))
+        .flat_map(|node| {
+            let floor = grid.position(node);
+            // Where the drive ends a walk to it.
+            let stands_at = path::off_lip(grid, floor).unwrap_or(floor);
+            [false, true].map(|crouch| (plain(node), TakeFrom { feet: stands_at, crouch }))
+        })
+        .filter(|(_, floor)| takes(floor))
+        .collect();
+    let away = |floor: &TakeFrom| floor.feet.distance_xz(feet);
+    floors.sort_by(|(plain_a, a), (plain_b, b)| plain_b.cmp(plain_a).then(a.crouch.cmp(&b.crouch)).then(away(a).total_cmp(&away(b))));
+    let mut apart: Vec<TakeFrom> = Vec::new();
+    for (_, floor) in floors {
+        if !apart.iter().any(|other| other.crouch == floor.crouch && other.feet.distance_xz(floor.feet) < 0.8) {
+            apart.push(floor);
+        }
+    }
+    apart
+}
+
+/// Whether a man may stand on `node` for good and get away from it.
+fn fit(tactics: &Tactics, node: mapdata::NodeId) -> bool {
+    let grid = &tactics.world.grid;
+    tactics.walkable(node) && grid.returns(node) && grid.can_stand(node) && tactics.past_fixed_zones(node) && !tactics.near_lethal_zone(node)
+}
+
+/// Those of `floors` that are `apart_m` from each other on one storey, the first ones kept.
+fn thinned(floors: impl Iterator<Item = Vec3>, apart_m: f32) -> Vec<Vec3> {
+    let mut kept: Vec<Vec3> = Vec::new();
+    for at in floors {
+        if !kept.iter().any(|other| (other.y - at.y).abs() < STOREY_M && other.distance_xz(at) < apart_m) {
+            kept.push(at);
+        }
+    }
+    kept
+}
+
+/// The places men come by on a map of lone players, which has no human routes: the middles of its regions.
+pub(crate) fn ground_points(tactics: &Tactics) -> Vec<Vec3> {
+    let (grid, regions) = (&tactics.world.grid, tactics.regions());
+    let middles = (0..regions.len() as u32).map(|region| regions.middle(region));
+    thinned(middles.filter(|&node| fit(tactics, node)).map(|node| grid.position(node)), POINTS_APART_M)
+}
+
+/// The floors within [`NEAR_M`] of `took`, and a short walk from it, with what each sees of `points` and is seen from.
+pub(crate) fn spots_near(tactics: &Tactics, points: &[Vec3], took: Vec3, options: &CamperOptions) -> Vec<Candidate> {
+    let grid = &tactics.world.grid;
+    let Some(from) = grid.locate(took, 1.5) else {
+        return Vec::new();
+    };
+    let near = |node: &mapdata::NodeId| {
+        let at = grid.position(*node);
+        at.distance_xz(took) <= NEAR_M && fit(tactics, *node) && path::off_lip(grid, at).is_none()
+    };
+    let around = grid.floors_in([took.x - NEAR_M, took.z - NEAR_M, took.x + NEAR_M, took.z + NEAR_M]).filter(near);
+    let floors: Vec<Vec3> = thinned(around.map(|node| grid.position(node)), APART_M)
+        .into_iter()
+        .filter(|&at| grid.locate(at, 0.5).and_then(|node| tactics.walk_estimate(from, node)).is_some_and(|walk_m| walk_m <= WALK_M))
+        .collect();
+    candidates_among(tactics, &floors, points, options.rule, options.crouch)
+}
+
+/// The best of [`spots_near`] by the camper's rule.
+fn spot_near(tactics: &Tactics, points: &[Vec3], took: Vec3, options: &CamperOptions) -> Option<Vec3> {
+    pick_spot(options.rule, &spots_near(tactics, points, took, options)).map(|(at, _)| at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v026g::bots::tactics::tests::{field, field_with_solids, solo_points};
+
+    /// Where it lies in these tests: dropped on the field's floor, west of its wall.
+    const AT: Vec3 = Vec3::new(20.0, 0.13, 12.0);
+
+    fn lies(at: Vec3) -> ArtefactShown {
+        ArtefactShown::Lying { at, returns_at: 600_000, rule: LoneShown::rule_for_test() }
+    }
+
+    fn shown(artefact: ArtefactShown, pressed: Option<u32>, world_ms: u32) -> Shown {
+        Shown { artefact, his: artefact == ArtefactShown::Carried { by: 0 }, pressed, world_ms }
+    }
+
+    fn man(feet: Vec3) -> PlaceView {
+        let mut scenario = crate::v026g::bots::plays::tests::Scenario::field(crate::v026g::bots::objective::Mode::Lone(
+            crate::v026g::bots::objective::LoneMode::CatchTheBattery,
+        ));
+        scenario.bot(0, 0, feet);
+        scenario.view.places[0].clone()
+    }
+
+    /// Every step of a hold: he goes for it, presses, goes off with it before a world says so, holds it, dies and goes for it again;
+    /// a press that missed sends him to another floor; another's hold is his play's.
+    #[test]
+    fn he_fetches_it_holds_it_and_goes_back_for_it() {
+        let tactics = Tactics::new(field(), 1.0);
+        let mut he = Holder::new(CamperOptions::OFF);
+        let me = man(Vec3::new(10.0, 0.0, 12.0));
+        let mut turn = |he: &mut Holder, artefact, pressed, world_ms| {
+            he.turn(&shown(artefact, pressed, world_ms), &me, &tactics, world_ms);
+            he.errand.clone()
+        };
+        assert_eq!(turn(&mut he, ArtefactShown::NotYet, None, 0), Errand::Play);
+        assert!(matches!(turn(&mut he, lies(AT), None, 1_000), Errand::Fetch(Fetch { left: 0, .. })));
+        // The world of the press itself shows it lying there still.
+        for world_ms in [2_000, 2_100] {
+            assert!(matches!(turn(&mut he, lies(AT), Some(2_000), world_ms), Errand::Pressed { when: 2_000, .. }));
+        }
+        assert!(matches!(turn(&mut he, lies(AT), None, 3_000), Errand::Fetch(Fetch { left: 1, .. })), "it missed: another floor");
+        turn(&mut he, lies(AT), Some(4_000), 4_000);
+        assert_eq!(turn(&mut he, ArtefactShown::Carried { by: 0 }, None, 5_000), Errand::Hold(Hold::Choosing { took: me.feet }));
+        he.find_spot(&tactics, 5_000);
+        assert!(matches!(turn(&mut he, ArtefactShown::Carried { by: 0 }, None, 6_000), Errand::Hold(Hold::At { .. })));
+        // Dead and back, it lies where he fell; then another has it.
+        let fell = Vec3::new(25.0, 0.13, 30.0);
+        assert!(matches!(turn(&mut he, lies(fell), None, 20_000), Errand::Fetch(Fetch { at, left: 0, .. }) if at == fell));
+        assert_eq!(turn(&mut he, ArtefactShown::Carried { by: 1 }, None, 21_000), Errand::Play);
+        assert_eq!(he.holds, 1);
+    }
+
+    /// He keeps the spot he had while he takes it near by, looks for another where he takes it far off, and holds the one of the settings
+    /// wherever he took it.
+    #[test]
+    fn his_spot_is_near_where_he_took_it_and_the_same_again() {
+        let tactics = Tactics::new(field(), 1.0);
+        let spot_of = |he: &mut Holder, took: Vec3| {
+            he.errand = Errand::Hold(Hold::Choosing { took });
+            he.find_spot(&tactics, 0);
+            let Errand::Hold(Hold::At { spot, .. }) = he.errand else { panic!("{:?}", he.errand) };
+            spot.at
+        };
+        let mut he = Holder::new(CamperOptions::OFF);
+        let first = spot_of(&mut he, Vec3::new(20.0, 0.0, 12.0));
+        assert!(first.distance_xz(Vec3::new(20.0, 0.0, 12.0)) <= NEAR_M);
+        assert_eq!(spot_of(&mut he, first + Vec3::new(2.0, 0.0, 0.0)), first);
+        let far = Vec3::new(75.0, 0.0, 12.0);
+        let second = spot_of(&mut he, far);
+        assert!(second != first && second.distance_xz(far) <= NEAR_M, "{first:?} {second:?}");
+        assert_eq!(he.spots, [first, second]);
+        let fixed = Vec3::new(5.0, 0.0, 5.0);
+        let mut he = Holder::new(CamperOptions { fixed: Some(fixed), ..CamperOptions::OFF });
+        assert_eq!([spot_of(&mut he, far), spot_of(&mut he, Vec3::new(20.0, 0.0, 12.0))], [fixed; 2]);
+    }
+
+    /// At his spot he crouches and watches as the settings say; on his way there he runs; a spot he gets no nearer to is given up for
+    /// where he stands.
+    #[test]
+    fn at_his_spot_he_watches_the_way_in() {
+        let spot = Spot { at: Vec3::new(20.0, 0.0, 12.0), way_in: Some(Vec3::new(30.0, 0.5, 12.0)) };
+        let options = CamperOptions { crouch: true, watch: Watch::Known, ..CamperOptions::OFF };
+        let mut hold = Hold::At { spot, headway: Headway::new(0) };
+        let mut unreached = 0;
+        let far = man(Vec3::new(10.0, 0.0, 12.0));
+        assert_eq!(hold.settle(&far, 0, &mut unreached), None);
+        let on_the_way = hold.intent(None, &options, None);
+        assert!(!on_the_way.crouch && on_the_way.look == Look::Path);
+        let there = hold.settle(&man(spot.at), 1_000, &mut unreached);
+        assert_eq!(there, Some(spot));
+        let quiet = hold.intent(there, &options, None);
+        assert!(quiet.crouch && quiet.look == Look::At(Vec3::new(30.0, 0.5, 12.0)) && quiet.hold != 0);
+        let known = hold.intent(there, &options, Some(Vec3::new(20.0, 0.0, 20.0)));
+        assert_eq!(known.look, Look::At(Vec3::new(20.0, KNOWN_LOOK_M, 20.0)));
+        assert_eq!(hold.intent(there, &CamperOptions::OFF, None).look, Look::Around);
+        assert_eq!(hold.settle(&far, 2_000, &mut unreached), None);
+        let gave_up = hold.settle(&far, 2_000 + 2 * STALLED_MS, &mut unreached);
+        assert_eq!((gave_up.map(|spot| spot.at), unreached), (Some(far.feet), 1));
+    }
+
+    /// The floors to take it from, the nearest first, are no farther than the bots' own stands; with none he goes to it all the same.
+    #[test]
+    fn he_takes_it_from_every_floor_the_rule_allows() {
+        let world = field_with_solids(&[], solo_points);
+        let tactics = Tactics::new(world, 1.0);
+        let rule = LoneShown::rule_for_test();
+        let me = Vec3::new(10.0, 0.0, 12.0);
+        let floors = take_floors(&tactics, rule, AT, me);
+        let stands = grab::stands(&tactics, rule, AT);
+        assert!(!floors.is_empty() && !floors[0].crouch, "{floors:?}");
+        assert!(floors[0].feet.distance_xz(me) <= stands.iter().map(|stand| stand.feet.distance_xz(me)).fold(f32::INFINITY, f32::min) + 0.3);
+        assert!(take_floors(&tactics, rule, AT + Vec3::new(0.0, 6.0, 0.0), me).is_empty());
+        let up = AT + Vec3::new(0.0, 6.0, 0.0);
+        assert_eq!(Fetch::new(&tactics, rule, up, me, 0, 0).floors, [TakeFrom { feet: up, crouch: false }]);
+    }
+
+    /// The nook rule takes the spot fewest see; of two alike the one that sees more.
+    #[test]
+    fn a_nook_is_seen_from_few() {
+        let of = |x: f32, sees, seen| Candidate { at: Vec3::new(x, 0.0, 0.0), sees, seen };
+        let spots = [of(1.0, 9, 9), of(2.0, 2, 2), of(3.0, 4, 2), of(4.0, 0, 0)];
+        assert_eq!(pick_spot(SpotRule::Nook, &spots).map(|(at, _)| at.x), Some(3.0));
+        assert_eq!(pick_spot(SpotRule::Nook, &spots[3..]), None);
+    }
+}

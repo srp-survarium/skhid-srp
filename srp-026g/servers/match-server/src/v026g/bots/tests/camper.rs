@@ -18,6 +18,8 @@ pub(crate) enum SpotRule {
     /// Of those that see some, one that sees many and is seen from few:
     /// seen over sees under [`HIDDEN_RATIO`] (else the lowest ratio).
     Hidden,
+    /// Of those that see some, the one seen from the fewest: a corner that is come at from close by.
+    Nook,
 }
 
 /// A hidden spot is seen from fewer than this share of what it sees
@@ -99,6 +101,18 @@ pub(crate) struct CamperOptions {
     /// [A302 calibration] `SRP_BENCH_CAMPER_HEAD=<share>`: that share of his targets aimed at the head first
     /// (`aimpoint::Sight::head_first`), the owner's 26 % headshots (A287) at most; unset: the bots' order, chest first.
     pub(crate) head_share: Option<f32>,
+    /// `SRP_BENCH_CAMPER_SPOT_AT=x,y,z`: his spot, whatever the rule says: a replay of a hold that was recorded.
+    pub(crate) fixed: Option<Vec3>,
+}
+
+/// A spot of the settings: its three coordinates, metres.
+fn fixed_spot(text: &str) -> Result<Vec3, String> {
+    let refused = || format!("SRP_BENCH_CAMPER_SPOT_AT={text:?}: x,y,z in metres");
+    let numbers: Vec<f32> = text.split(',').map(|n| n.trim().parse()).collect::<Result<_, _>>().map_err(|_| refused())?;
+    match numbers[..] {
+        [x, y, z] if [x, y, z].iter().all(|n: &f32| n.is_finite()) => Ok(Vec3::new(x, y, z)),
+        _ => Err(refused()),
+    }
 }
 
 /// Where the standing camper (no [`MoveOptions`]) goes after a death (`SRP_BENCH_CAMPER_RETURN`).
@@ -137,6 +151,7 @@ impl CamperOptions {
         hold_fire: false,
         scoped: false,
         head_share: None,
+        fixed: None,
     };
 
     /// The environment's ([`bench_settings`]); a value it does not know refuses the run.
@@ -150,7 +165,8 @@ impl CamperOptions {
         let rule = match get("SRP_BENCH_CAMPER_SPOT").as_deref() {
             None | Some("most") => SpotRule::Most,
             Some("hidden") => SpotRule::Hidden,
-            Some(other) => return Err(format!("SRP_BENCH_CAMPER_SPOT={other:?}: most or hidden")),
+            Some("nook") => SpotRule::Nook,
+            Some(other) => return Err(format!("SRP_BENCH_CAMPER_SPOT={other:?}: most, hidden or nook")),
         };
         let crouch = match get("SRP_BENCH_CAMPER_CROUCH").as_deref() {
             None | Some("0") => false,
@@ -190,6 +206,7 @@ impl CamperOptions {
                     _ => return Err(format!("SRP_BENCH_CAMPER_HEAD={v:?}: a share from 0 to {OWNER_HEAD_SHARE} (the owner's)")),
                 },
             },
+            fixed: get("SRP_BENCH_CAMPER_SPOT_AT").as_deref().map(fixed_spot).transpose()?,
         })
     }
 }
@@ -274,6 +291,7 @@ pub(crate) fn pick_spot(rule: SpotRule, candidates: &[Candidate]) -> CamperSpot 
                 seeing().min_by(|a, b| ratio(a).total_cmp(&ratio(b)).then(most(b, a)))
             })
         }
+        SpotRule::Nook => seeing().min_by(|a, b| a.seen.cmp(&b.seen).then(most(b, a))),
     };
     best.map(|c| (c.at, c.sees))
 }
@@ -305,7 +323,17 @@ pub(crate) fn camper_candidates(
         }
         kept
     };
-    let (mine, theirs) = (points(side), points(1 - side));
+    candidates_among(tactics, &points(side), &points(1 - side), rule, crouched)
+}
+
+/// Each of `mine` with how many of `theirs` it sees and, for the rules that ask, is seen from ([`pick_spot`] takes one).
+pub(crate) fn candidates_among(
+    tactics: &super::tactics::Tactics,
+    mine: &[Vec3],
+    theirs: &[Vec3],
+    rule: SpotRule,
+    crouched: bool,
+) -> Vec<Candidate> {
     let sight = &tactics.world.sight;
     // The eye of the stance is the game's (`view::eye_height`).
     let eye_up = super::view::still_eye(Vec3::ZERO, crouched);
@@ -318,8 +346,8 @@ pub(crate) fn camper_candidates(
                 .filter(near)
                 .filter(|&&q| super::aimpoint::shows(eye, super::aimpoint::BodyAt::facing(q, false, eye), sight, || true))
                 .count() as u32;
-            // Seen from only matters to the hidden rule, and only where it sees some.
-            let seen = if rule == SpotRule::Hidden && sees > 0 {
+            // Seen from matters to these rules alone, and only where it sees some.
+            let seen = if matches!(rule, SpotRule::Hidden | SpotRule::Nook) && sees > 0 {
                 let standing = super::view::still_eye(Vec3::ZERO, false);
                 theirs
                     .iter()
@@ -416,8 +444,12 @@ pub(crate) fn the_camper_options_refuse_an_unknown_value() {
     assert_eq!(all.returns, ReturnRule::Live);
     let leaving = with(&[("SRP_BENCH_CAMPER_MOVE", "live"), ("SRP_BENCH_CAMPER_LEAVE", "live")]).expect("known values");
     assert_eq!(leaving.moving, Some(MoveOptions::Live(LiveLeave::PerKill)));
+    let replay = with(&[("SRP_BENCH_CAMPER_SPOT", "nook"), ("SRP_BENCH_CAMPER_SPOT_AT", "-10.6, 25.1,126.2")]).expect("known values");
+    assert_eq!((replay.rule, replay.fixed), (SpotRule::Nook, Some(Vec3::new(-10.6, 25.1, 126.2))));
     for bad in [
         ("SRP_BENCH_CAMPER_SPOT", "hiden"),
+        ("SRP_BENCH_CAMPER_SPOT_AT", "1.0,2.0"),
+        ("SRP_BENCH_CAMPER_SPOT_AT", "1.0,2.0,here"),
         ("SRP_BENCH_CAMPER_CROUCH", "yes"),
         ("SRP_BENCH_CAMPER_GUN", "short"),
         ("SRP_BENCH_CAMPER_AT", "batery"),
@@ -441,7 +473,7 @@ pub(crate) fn the_options_off_are_the_old_spot_and_the_hidden_rule_finds_one() {
     let mut tactics = super::tactics::Tactics::new(super::tactics::tests::field(), 1.0);
     tactics.set_routes(camper_routes());
     assert_eq!(camper_spot_by(&tactics, 0, SpotRule::Most, false), camper_spot(&tactics, 0));
-    assert_eq!(CamperOptions::OFF, CamperOptions { rule: SpotRule::Most, crouch: false, long_gun: false, moving: None, at: CamperAt::Free, watch: Watch::Around, side: CamperSide::Given, start: CamperStart::Spawn, returns: ReturnRule::Always, hold_fire: false, scoped: false, head_share: None });
+    assert_eq!(CamperOptions::OFF, CamperOptions { rule: SpotRule::Most, crouch: false, long_gun: false, moving: None, at: CamperAt::Free, watch: Watch::Around, side: CamperSide::Given, start: CamperStart::Spawn, returns: ReturnRule::Always, hold_fire: false, scoped: false, head_share: None, fixed: None });
     for crouched in [false, true] {
         let hidden = camper_spot_by(&tactics, 0, SpotRule::Hidden, crouched).expect("a spot");
         assert!(hidden.1 > 0);

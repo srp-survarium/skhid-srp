@@ -144,6 +144,7 @@ impl Bots {
             // [fix-team logging] The death's record, for the match log and the bot trace (`death_log.rs`): logging only.
             let record = self.death_record(a, hands, (&before, &after), &kill_kinds, new_deaths.iter().find(|d| d.place == a.place), time);
             self.trace.line(record.json());
+            self.features.holds.death(&record);
             notes.push(super::death_log::note(usize::MAX, time, record.line()));
             // The kill feed's spot: where the body was last reckoned alive
             // (the world showing the death has it without feet, and was
@@ -395,6 +396,7 @@ impl Bots {
                 _ => {}
             }
         }
+        self.artefact_shown(&after, time, &mut notes);
         // [fix-team logging] The kills by kind of this world: the next one's deaths are told against them.
         if !kill_kinds.is_empty() {
             self.kill_kinds = kill_kinds;

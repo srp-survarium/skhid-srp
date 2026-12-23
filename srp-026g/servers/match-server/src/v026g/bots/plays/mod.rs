@@ -796,6 +796,9 @@ pub(super) struct Ctx<'a> {
     /// [A391] The job role offers the commander's poll made (`job_offer`, from the plays' candidates), for the bot's
     /// [`super::threat::LastOffers`] once the poll lets go of the bots. Written, never read back by a decision.
     pub(super) offers: std::cell::RefCell<Vec<(super::threat::Role, super::threat::Offer)>>,
+    /// What the bot was told of the lying artefact (`grab`), for the match's word on one that nobody is offered (`holds`) once
+    /// the poll lets go of the bots. Written, never read back by a decision.
+    pub(super) grab: std::cell::Cell<Option<grab::Answer>>,
 }
 
 /// [bot traps] The nav lines' key of [`Ctx::never_a_way`]'s refusals, with the goal's region in the low bits.
