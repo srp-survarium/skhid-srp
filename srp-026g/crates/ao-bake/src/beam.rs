@@ -6,12 +6,13 @@
 //! once against the space the whole beam sweeps; that test only ever says too much. At a leaf every ray is tested by
 //! itself, eight at once, against the leaf's box and then its triangles, by the operations of [`Bvh::nearest_past`]
 //! in their order. A ray that enters a leaf's box enters every box around it, so it meets here the triangles it
-//! meets there. Which of two faces at the very same distance it names can differ, and nothing else.
+//! meets there. Of two faces at the very same distance (a sheet's two sides) it names the one that faces the ray,
+//! where [`Bvh::nearest_past`] names the one its walk comes to first; nothing else differs.
 //!
 //! Before its directions, a patch finds the parts of the tree within reach of it and over its plane once
 //! ([`Beam::new`]). With none, every ray of it is open.
 
-use std::simd::cmp::SimdPartialOrd;
+use std::simd::cmp::{SimdPartialEq, SimdPartialOrd};
 use std::simd::num::SimdFloat;
 use std::simd::{Mask, Select, f32x8};
 
@@ -24,8 +25,11 @@ pub const RAYS: usize = 64;
 const PACKETS: usize = RAYS / WIDTH;
 /// The parts of the tree a patch starts from, at most.
 const PARTS: usize = 64;
+/// How much farther than a ray's nearest face a box is still opened, metres: over the rounding between a face's
+/// distance and its box's, so that every face at the nearest distance is seen whatever the order.
+const LEVEL: f32 = 0.0005;
 /// What a beam's space is widened by, metres: over what rounding can move a box or a ray in a map.
-const SLACK: f32 = 0.002;
+const SLACK: f32 = 0.0005;
 
 pub type Lanes = Mask<i32, WIDTH>;
 
@@ -470,7 +474,7 @@ impl<'a> Beam<'a> {
             }
             most.to_array().into_iter().fold(0.0f32, |a, b| if b > a { b } else { a })
         };
-        let mut reach = farthest(packets);
+        let mut reach = farthest(packets) + LEVEL;
         let inverse: [[f32x8; 3]; PACKETS] = core::array::from_fn(|at| {
             packets
                 .get(at)
@@ -485,7 +489,7 @@ impl<'a> Beam<'a> {
             stack.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
         }
         while let Some((part, near)) = stack.pop() {
-            if near >= reach {
+            if near > reach {
                 continue;
             }
             match part {
@@ -506,7 +510,7 @@ impl<'a> Beam<'a> {
                         );
                     }
                     if met {
-                        reach = farthest(packets);
+                        reach = farthest(packets) + LEVEL;
                     }
                 }
             }
@@ -526,14 +530,14 @@ impl<'a> Beam<'a> {
         let mut any = false;
         let zero = f32x8::splat(0.0);
         let one = f32x8::splat(1.0);
-        let (mut near, mut far) = (zero, rays.distance);
+        let (mut near, mut far) = (zero, rays.distance + f32x8::splat(LEVEL));
         for (axis, (from, &inverse)) in origin.axes().into_iter().zip(inverse).enumerate() {
             let t0 = (f32x8::splat(leaf.min[axis]) - from) * inverse;
             let t1 = (f32x8::splat(leaf.max[axis]) - from) * inverse;
             near = larger(near, smaller(t0, t1));
             far = smaller(far, larger(t0, t1));
         }
-        let entered = rays.asked & near.simd_le(far) & near.simd_lt(rays.distance);
+        let entered = rays.asked & near.simd_le(far);
         if !entered.any() {
             return false;
         }
@@ -565,7 +569,7 @@ impl<'a> Beam<'a> {
                 & v.simd_ge(zero)
                 & (u + v).simd_le(one)
                 & t.simd_gt(zero)
-                & t.simd_lt(rays.distance)
+                & (t.simd_lt(rays.distance) | (t.simd_eq(rays.distance) & rays.inside & !back))
                 & !(back & t.simd_lt(f32x8::splat(skip)));
             if !met.any() {
                 continue;
