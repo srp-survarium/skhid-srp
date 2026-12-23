@@ -286,10 +286,10 @@ fn views_inlined(
                 any |= rays.asked.any();
             }
             if any && !far.is_clear() {
-                far.walk::<true>(rays, 0.0, stack);
+                far.walk::<true>(rays, skip, stack);
             }
             if let Some(itself) = &itself {
-                itself.walk::<true>(rays, 0.0, stack);
+                itself.walk::<true>(rays, skip, stack);
             }
             for ((packet, rays), up) in packets.iter_mut().zip(rays.iter()).zip(ups) {
                 packet.clear += rays.asked.select(one, zero);
@@ -336,6 +336,7 @@ fn sky_again(
     points: &[Point],
     directions: &[Vec3],
     settings: &Settings,
+    skip: f32,
     shut: &mut [u8],
     stack: &mut Stack,
 ) -> Option<[f32; RAYS]> {
@@ -397,7 +398,7 @@ fn sky_again(
                     changed |= (open_before[at].asked & !opened[at].asked).any();
                 }
                 if asked && !far.is_clear() {
-                    far.walk::<true>(&mut closed[..frames.len()], 0.0, stack);
+                    far.walk::<true>(&mut closed[..frames.len()], skip, stack);
                 }
                 for at in 0..frames.len() {
                     // Open: what stayed open, and what no longer meets a face.
@@ -675,6 +676,7 @@ impl Baker<'_> {
         changes: [&Wide; 2],
         coarse_points: &[Option<Point>],
         width: u8,
+        skip: f32,
         stack: &mut Stack,
     ) {
         let mut from = 0;
@@ -692,6 +694,7 @@ impl Baker<'_> {
                 &together,
                 self.directions,
                 self.settings,
+                skip,
                 shut,
                 stack,
             ) {
@@ -1486,7 +1489,7 @@ pub fn bake(
                     } else {
                         shares.sky = len;
                         let points = baker.coarse_points(chart, tile, mesh);
-                        baker.update(&mut kept, trees, &points, tile.coarse.size[0], stack);
+                        baker.update(&mut kept, trees, &points, tile.coarse.size[0], skip, stack);
                     }
                     (kept, Some(looked))
                 }
