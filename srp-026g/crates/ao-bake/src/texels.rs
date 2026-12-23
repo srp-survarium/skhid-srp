@@ -13,9 +13,13 @@
 //! directions end on the back of a face within `full`) has no value of its own and takes its neighbours'.
 
 use std::collections::HashMap;
+use std::simd::cmp::SimdPartialOrd;
+use std::simd::num::SimdFloat;
+use std::simd::{Select, f32x8};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::beam::{Beam, Eight, Lanes, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{Bvh, Face, Skin};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::math::Vec3;
@@ -32,6 +36,8 @@ pub struct Settings {
     /// How far a direction above the horizon looks for a face before it is the sky's, metres.
     pub sky_reach: f32,
     pub threads: usize,
+    /// Every which tile to bake: 1 for all of them, more to time and compare a sample.
+    pub every: usize,
 }
 
 /// A tile's values, in its rectangles' order.
@@ -76,11 +82,6 @@ fn frame(normal: Vec3) -> (Vec3, Vec3) {
     )
 }
 
-fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
-    let t = ((value - low) / (high - low)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// A surface point to bake.
 #[derive(Clone, Copy, Debug)]
 struct Point {
@@ -94,63 +95,220 @@ struct Point {
 /// How far off its face a point's rays start, metres.
 const LIFT: f32 = 0.002;
 
-/// What a point sees of the faces within reach: the received share and the blocked directions' mean; `None`
-/// inside a solid. `skip`: the backs of faces nearer than this are passed through (a less detailed mesh lies a
-/// little inside the detailed one that occludes).
-fn seen(
-    bvh: &Bvh,
-    point: &Point,
+/// What a point sees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct View {
+    /// The received share and the blocked directions' mean, of the faces within reach; `None` inside a solid.
+    near: Option<(f32, Vec3)>,
+    /// The share of its directions above the horizon that meet no face up to `sky_reach`: 1 for a point with no
+    /// direction above it.
+    sky: f32,
+}
+
+/// What is asked of points.
+#[derive(Clone, Copy, PartialEq)]
+enum Ask {
+    Near,
+    Sky,
+    Both,
+}
+
+/// What each of `points` (at most [`RAYS`], beside each other) sees. `skip`: the backs of faces nearer than this are
+/// passed through by what looks within reach (a less detailed mesh lies a little inside the detailed one that
+/// occludes).
+fn views(
+    wide: &Wide<'_>,
+    points: &[Point],
     directions: &[Vec3],
     settings: &Settings,
     skip: f32,
-) -> Option<(f32, Vec3)> {
-    let (tangent, bitangent) = frame(point.normal);
-    let origin = point.at + point.face * LIFT;
-    let (mut open, mut blocked, mut counted, mut inside) =
-        (0.0f32, Vec3::default(), 0usize, 0usize);
-    for local in directions {
-        let direction = tangent * local.x + bitangent * local.y + point.normal * local.z;
-        // Under the face's own plane the surface itself is in the way: not a direction of this point.
-        if direction.dot(point.face) <= 0.02 {
-            continue;
-        }
-        counted += 1;
-        let share = match bvh.nearest_past(origin, direction, settings.reach, skip) {
-            Some(hit) => {
-                inside += usize::from(hit.from_inside && hit.distance < settings.full);
-                smoothstep(settings.full, settings.reach, hit.distance)
-            }
-            None => 1.0,
-        };
-        open += share;
-        blocked = blocked + direction * (1.0 - share);
-    }
-    if counted == 0 || inside * 2 > counted {
-        return None;
-    }
-    let scale = 1.0 / counted as f32;
-    Some((open * scale, blocked * scale))
+    ask: Ask,
+    stack: &mut Stack,
+) -> [View; RAYS] {
+    eight_wide(
+        #[inline(always)]
+        || views_inlined(wide, points, directions, settings, skip, ask, stack),
+    )
 }
 
-/// The share of a point's directions above the horizon that meet no face up to `sky_reach`: 1 for a point with
-/// no direction above it.
-fn sky(bvh: &Bvh, point: &Point, directions: &[Vec3], settings: &Settings) -> f32 {
-    let (tangent, bitangent) = frame(point.normal);
-    let origin = point.at + point.face * LIFT;
-    let (mut up, mut clear) = (0usize, 0usize);
+/// A packet's points: the frame its directions stand in, and what has been counted.
+#[derive(Clone, Copy)]
+struct Packet {
+    used: Lanes,
+    tangent: Eight,
+    bitangent: Eight,
+    normal: Eight,
+    face: Eight,
+    open: f32x8,
+    blocked: Eight,
+    counted: f32x8,
+    inside: f32x8,
+    up: f32x8,
+    clear: f32x8,
+}
+
+#[inline(always)]
+fn views_inlined(
+    wide: &Wide<'_>,
+    points: &[Point],
+    directions: &[Vec3],
+    settings: &Settings,
+    skip: f32,
+    ask: Ask,
+    stack: &mut Stack,
+) -> [View; RAYS] {
+    let origins: Vec<Vec3> = points.iter().map(|point| point.at + point.face * LIFT).collect();
+    // The points of one face lie in a plane that none of their rays go under.
+    let face = points[0].face;
+    let over = points
+        .iter()
+        .all(|point| point.face == face)
+        .then(|| (face, origins.iter().map(|at| face.dot(*at)).fold(f32::INFINITY, f32::min)));
+    let near = (ask != Ask::Sky).then(|| Beam::new(wide, &origins, settings.reach, over));
+    let far = (ask != Ask::Near).then(|| Beam::new(wide, &origins, settings.sky_reach, over));
+    let mut packets: Vec<Packet> = points
+        .chunks(WIDTH)
+        .map(|chunk| {
+            let of = |pick: fn(&Point) -> Vec3| {
+                Eight::of((0..WIDTH).map(|lane| pick(chunk.get(lane).unwrap_or(&chunk[0]))))
+            };
+            Packet {
+                used: Lanes::from_array(core::array::from_fn(|lane| lane < chunk.len())),
+                tangent: of(|point| frame(point.normal).0),
+                bitangent: of(|point| frame(point.normal).1),
+                normal: of(|point| point.normal),
+                face: of(|point| point.face),
+                open: f32x8::splat(0.0),
+                blocked: Eight::default(),
+                counted: f32x8::splat(0.0),
+                inside: f32x8::splat(0.0),
+                up: f32x8::splat(0.0),
+                clear: f32x8::splat(0.0),
+            }
+        })
+        .collect();
+    let mut rays = [Rays::NONE; RAYS / WIDTH];
+    let rays = &mut rays[..packets.len()];
+    let (zero, one) = (f32x8::splat(0.0), f32x8::splat(1.0));
+    let (full, reach) = (f32x8::splat(settings.full), f32x8::splat(settings.reach));
     for local in directions {
-        let direction = tangent * local.x + bitangent * local.y + point.normal * local.z;
-        if direction.dot(point.face) <= 0.02 || direction.y <= 0.0 {
-            continue;
+        let [x, y, z] = local.array().map(f32x8::splat);
+        for (packet, rays) in packets.iter().zip(rays.iter_mut()) {
+            let (t, b, n) = (&packet.tangent, &packet.bitangent, &packet.normal);
+            let direction = Eight {
+                x: t.x * x + b.x * y + n.x * z,
+                y: t.y * x + b.y * y + n.y * z,
+                z: t.z * x + b.z * y + n.z * z,
+            };
+            *rays = Rays {
+                direction,
+                // Under the face's own plane the surface itself is in the way: not a direction of this point.
+                asked: packet.used & direction.dot(&packet.face).simd_gt(f32x8::splat(0.02)),
+                distance: reach,
+                inside: Lanes::splat(false),
+            };
         }
-        up += 1;
-        clear += usize::from(!bvh.any(origin, direction, settings.sky_reach));
+        if let Some(near) = &near {
+            if !near.is_clear() {
+                near.walk::<false>(rays, skip, stack);
+            }
+            for (packet, rays) in packets.iter_mut().zip(rays.iter()) {
+                packet.counted += rays.asked.select(one, zero);
+                packet.inside += (rays.inside & rays.distance.simd_lt(full)).select(one, zero);
+                // No face met: the distance is the reach, whose share is 1.
+                let t = ((rays.distance - full) / (reach - full)).simd_clamp(zero, one);
+                let share = t * t * (f32x8::splat(3.0) - f32x8::splat(2.0) * t);
+                packet.open += rays.asked.select(share, zero);
+                let shut = rays.asked.select(one - share, zero);
+                packet.blocked.x += rays.direction.x * shut;
+                packet.blocked.y += rays.direction.y * shut;
+                packet.blocked.z += rays.direction.z * shut;
+            }
+        }
+        if let Some(far) = &far {
+            let mut any = false;
+            for (packet, rays) in packets.iter_mut().zip(rays.iter_mut()) {
+                let up = rays.asked & rays.direction.y.simd_gt(zero);
+                packet.up += up.select(one, zero);
+                // What met a face within reach does not see the sky.
+                rays.asked = up & rays.distance.simd_ge(reach);
+                rays.distance = f32x8::splat(settings.sky_reach);
+                any |= rays.asked.any();
+            }
+            if any && !far.is_clear() {
+                far.walk::<true>(rays, 0.0, stack);
+            }
+            for (packet, rays) in packets.iter_mut().zip(rays.iter()) {
+                packet.clear += rays.asked.select(one, zero);
+            }
+        }
     }
-    if up == 0 {
-        1.0
-    } else {
-        clear as f32 / up as f32
+    core::array::from_fn(|index| {
+        let (at, lane) = (index / WIDTH, index % WIDTH);
+        let Some(packet) = packets.get(at) else {
+            return View {
+                near: None,
+                sky: 1.0,
+            };
+        };
+        let (counted, inside) = (packet.counted[lane], packet.inside[lane]);
+        let scale = 1.0 / counted;
+        let blocked = Vec3::new(
+            packet.blocked.x[lane],
+            packet.blocked.y[lane],
+            packet.blocked.z[lane],
+        );
+        let up = packet.up[lane];
+        View {
+            near: (counted > 0.0 && inside * 2.0 <= counted)
+                .then(|| (packet.open[lane] * scale, blocked * scale)),
+            sky: if up == 0.0 {
+                1.0
+            } else {
+                packet.clear[lane] / up
+            },
+        }
+    })
+}
+
+/// A block's side in texels: the points of one are near enough each other to go together.
+const BLOCK: usize = 8;
+/// The least cosine between the normals of points that go together, and the most metres between them.
+const ALIKE: f32 = 0.9;
+const BESIDE: f32 = 2.0;
+
+/// The points of a rectangle in runs that go together: of one block of it, their normals not far apart.
+fn runs(points: &[Option<Point>], width: usize) -> Vec<Vec<u32>> {
+    let height = points.len().checked_div(width).unwrap_or(0);
+    let mut runs: Vec<Vec<u32>> = Vec::new();
+    for top in (0..height).step_by(BLOCK) {
+        for left in (0..width).step_by(BLOCK) {
+            let first = runs.len();
+            // Four by two at a time: a packet's points are beside each other.
+            for place in 0..BLOCK * BLOCK {
+                let (packet, lane) = (place / WIDTH, place % WIDTH);
+                let (x, y) = (left + packet % 2 * 4 + lane % 4, top + packet / 2 * 2 + lane / 4);
+                if x >= width || y >= height {
+                    continue;
+                }
+                let index = y * width + x;
+                let Some(point) = &points[index] else {
+                    continue;
+                };
+                let alike = |run: &&mut Vec<u32>| {
+                    points[run[0] as usize].is_some_and(|head| {
+                        let apart = head.at - point.at;
+                        head.normal.dot(point.normal) > ALIKE && apart.dot(apart) < BESIDE * BESIDE
+                    })
+                };
+                match runs[first..].iter_mut().find(alike) {
+                    Some(run) => run.push(index as u32),
+                    None => runs.push(vec![index as u32]),
+                }
+            }
+        }
     }
+    runs
 }
 
 /// A triangle of a chart seen along the chart's axis, with what a point on it needs.
@@ -247,6 +405,7 @@ pub struct Meshes<'a> {
 struct Baker<'a> {
     lattice: &'a Lattice,
     bvh: &'a Bvh,
+    wide: &'a Wide<'a>,
     directions: &'a [Vec3],
     settings: &'a Settings,
 }
@@ -312,6 +471,36 @@ impl Baker<'_> {
         out
     }
 
+    /// What each point of a rectangle sees; `None` where there is no point.
+    fn look(
+        &self,
+        points: &[Option<Point>],
+        width: u8,
+        skip: f32,
+        ask: Ask,
+        stack: &mut Stack,
+    ) -> Vec<Option<View>> {
+        let mut out = vec![None; points.len()];
+        let mut together = Vec::with_capacity(RAYS);
+        for run in runs(points, usize::from(width)) {
+            together.clear();
+            together.extend(run.iter().filter_map(|&index| points[index as usize]));
+            let seen = views(
+                self.wide,
+                &together,
+                self.directions,
+                self.settings,
+                skip,
+                ask,
+                stack,
+            );
+            for (index, view) in run.into_iter().zip(seen) {
+                out[index as usize] = Some(view);
+            }
+        }
+        out
+    }
+
     /// One tile's values. `skip`: how far behind the detailed level's faces its mesh may lie.
     fn tile(
         &self,
@@ -320,9 +509,9 @@ impl Baker<'_> {
         mesh: Mesh<'_>,
         skip: f32,
         known: Option<&Kept>,
+        stack: &mut Stack,
     ) -> (Values, Kept) {
-        let (lattice, bvh, directions, settings) =
-            (self.lattice, self.bvh, self.directions, self.settings);
+        let lattice = self.lattice;
         let axis = usize::from(chart.axis);
         let coarse_points = self.points(
             chart,
@@ -331,6 +520,12 @@ impl Baker<'_> {
             lattice.spacing_of(tile.level + COARSE),
             mesh,
         );
+        let ask = if known.is_some() {
+            Ask::Sky
+        } else {
+            Ask::Both
+        };
+        let looked = self.look(&coarse_points, tile.coarse.size[0], skip, ask, stack);
         // What the faces within reach give: baked, or kept from a project that had the model among the same faces.
         let kept = match known {
             Some(kept) => kept.clone(),
@@ -342,14 +537,10 @@ impl Baker<'_> {
                     lattice.spacing_of(tile.level),
                     mesh,
                 );
-                let mut fine: Vec<Option<[f32; 1]>> = fine_points
-                    .iter()
-                    .map(|point| {
-                        point
-                            .as_ref()
-                            .and_then(|point| seen(bvh, point, directions, settings, skip))
-                            .map(|(open, _)| [open])
-                    })
+                let mut fine: Vec<Option<[f32; 1]>> = self
+                    .look(&fine_points, tile.fine.size[0], skip, Ask::Near, stack)
+                    .into_iter()
+                    .map(|view| view?.near.map(|(open, _)| [open]))
                     .collect();
                 // A whole rectangle inside a solid is seen by no one; closed.
                 fill(
@@ -358,16 +549,12 @@ impl Baker<'_> {
                     |index| tile.fine.texels[index] != Texel::Unused,
                     [0.0],
                 );
-                let blocked = coarse_points
+                let blocked = looked
                     .iter()
-                    .map(|point| {
-                        point
-                            .as_ref()
-                            .and_then(|point| seen(bvh, point, directions, settings, skip))
-                            .map(|(_, blocked)| {
-                                let blocked = blocked.array();
-                                [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
-                            })
+                    .map(|view| {
+                        let (_, blocked) = (*view)?.near?;
+                        let blocked = blocked.array();
+                        Some([blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]])
                     })
                     .collect();
                 Kept {
@@ -380,14 +567,12 @@ impl Baker<'_> {
             }
         };
         // The sky is the whole scene's: every project's own.
-        let mut coarse: Vec<Option<[f32; 3]>> = coarse_points
+        let mut coarse: Vec<Option<[f32; 3]>> = looked
             .iter()
             .zip(&kept.blocked)
-            .map(|(point, blocked)| match (point, blocked) {
-                (Some(point), Some([u, v])) => {
-                    Some([*u, *v, sky(bvh, point, directions, settings)])
-                }
-                _ => None,
+            .map(|(view, blocked)| {
+                let (view, [u, v]) = ((*view)?, (*blocked)?);
+                Some([u, v, view.sky])
             })
             .collect();
         fill(
@@ -664,9 +849,11 @@ pub fn bake(
         lesser_normals,
     } = meshes;
     let directions = hemisphere(settings.rays);
+    let wide = Wide::new(bvh);
     let baker = Baker {
         lattice,
         bvh,
+        wide: &wide,
         directions: &directions,
         settings,
     };
@@ -687,6 +874,7 @@ pub fn bake(
         std::thread::scope(|scope| {
             for _ in 0..settings.threads.max(1) {
                 scope.spawn(|| {
+                    let mut stack = Stack::new();
                     loop {
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let (Some(chart), Some(slot)) = (charts.get(index), slots.get(index))
@@ -706,7 +894,7 @@ pub fn bake(
                         };
                         let mut slot = slot.lock().unwrap();
                         for (at, one) in chart.tiles.iter().enumerate() {
-                            if one.from.is_some() {
+                            if one.from.is_some() || !(index + at).is_multiple_of(settings.every) {
                                 continue;
                             }
                             // A less detailed mesh's points may lie under the detailed one's faces by what it leaves out.
@@ -720,7 +908,7 @@ pub fn bake(
                                 .copied()
                                 .flatten()
                                 .and_then(|tiles| tiles.get(at));
-                            let (values, kept) = baker.tile(chart, one, mesh, skip, known);
+                            let (values, kept) = baker.tile(chart, one, mesh, skip, known, &mut stack);
                             slot.0[at] = values;
                             slot.1[at] = kept;
                         }
@@ -830,6 +1018,7 @@ mod tests {
             rays: 256,
             sky_reach: 100.0,
             threads: 2,
+            every: 1,
         };
         let meshes = Meshes {
             faces: &faces,

@@ -92,6 +92,10 @@ struct Arguments {
     /// Also say how much surface the box holds, sampled at each of these spacings in metres.
     #[arg(long)]
     surface: Vec<f32>,
+    /// Only bake every this many tiles of the first project's texels, say how long it took, and write their values to
+    /// `--out`, a file here: to time and compare builds.
+    #[arg(long, requires = "texels", requires = "out")]
+    sample: Option<usize>,
     /// Threads to cast rays on: a third of the machine's unless told otherwise (a bake runs beside other work).
     #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, |all| (usize::from(all) / 3).max(1)))]
     threads: usize,
@@ -333,6 +337,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 rays: arguments.rays,
                 sky_reach: across.dot(across).sqrt(),
                 threads: arguments.threads,
+                every: arguments.sample.unwrap_or(1),
             };
             let meshes = ao_bake::texels::Meshes {
                 faces: &scene.faces,
@@ -390,6 +395,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &known,
             );
             drop(known);
+            if arguments.sample.is_some() {
+                println!("  sample baked in {:.2} s", started.elapsed().as_secs_f32());
+                let mut file = Vec::new();
+                for tile in values.iter().flatten() {
+                    file.extend_from_slice(&tile.fine);
+                }
+                file.extend(values.iter().flatten().flat_map(|tile| &tile.coarse).flatten());
+                std::fs::write(out, file)?;
+                return Ok(());
+            }
             let mut kept = kept.into_iter();
             for ((_, _, run), key) in models.iter().zip(&keys) {
                 let tiles: Vec<_> = kept.by_ref().take(run.len()).collect();

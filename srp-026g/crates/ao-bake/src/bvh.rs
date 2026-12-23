@@ -64,28 +64,28 @@ pub struct Face {
 }
 
 #[derive(Clone, Copy)]
-struct Node {
-    min: [f32; 3],
-    max: [f32; 3],
+pub(crate) struct Node {
+    pub(crate) min: [f32; 3],
+    pub(crate) max: [f32; 3],
     /// A leaf's first triangle, or an inner node's right child (its left child is the next node).
-    at: u32,
+    pub(crate) at: u32,
     /// A leaf's triangle count; 0 for an inner node.
-    count: u32,
+    pub(crate) count: u32,
 }
 
 /// A face as the hit test wants it: a corner and two edges.
 #[derive(Clone, Copy)]
-struct Triangle {
-    a: Vec3,
-    edge1: Vec3,
-    edge2: Vec3,
-    skin: Skin,
+pub(crate) struct Triangle {
+    pub(crate) a: Vec3,
+    pub(crate) edge1: Vec3,
+    pub(crate) edge2: Vec3,
+    pub(crate) skin: Skin,
 }
 
 pub struct Bvh {
-    nodes: Vec<Node>,
-    triangles: Vec<Triangle>,
-    maps: Vec<AlphaMap>,
+    pub(crate) nodes: Vec<Node>,
+    pub(crate) triangles: Vec<Triangle>,
+    pub(crate) maps: Vec<AlphaMap>,
 }
 
 /// The nearest face a ray meets.
