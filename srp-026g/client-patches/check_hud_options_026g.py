@@ -111,10 +111,10 @@ SETTINGS = {"srp_hide_scores": "Hide player scores",
             "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU",
             "srp_tank_autostart": "Start oxygen tank on respawn", "srp_borderless": "Borderless",
             "srp_perf_readout": "Performance readout", "srp_perf_collect": "Measure performance",
-            "srp_sun_contact": "Sun contact shadows",
-            "srp_specular_aa": "Specular AA",
+            "srp_sun_contact": "Fine sun shadows",
+            "srp_specular_aa": "Highlight smoothing",
             "srp_wide_bloom": "Wide bloom",
-            "srp_smooth_reflections": "Reflections"}
+            "srp_smooth_reflections": "Detailed reflections"}
 # the checkboxes on until user.cfg says otherwise
 ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
@@ -165,10 +165,10 @@ language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_
                          "st_srp_borderless_option": b"Borderless",
                          "st_srp_perf_readout_option": b"Performance readout",
                          "st_srp_perf_collect_option": b"Measure performance",
-                         "st_srp_sun_contact_option": b"Sun contact shadows",
-                         "st_srp_specular_aa_option": b"Specular AA",
+                         "st_srp_sun_contact_option": b"Fine sun shadows",
+                         "st_srp_specular_aa_option": b"Highlight smoothing",
                          "st_srp_wide_bloom_option": b"Wide bloom",
-                         "st_srp_smooth_reflections_option": b"Reflections",
+                         "st_srp_smooth_reflections_option": b"Detailed reflections",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
                          "st_srp_vulkan_tear_free": b"Tear-free with vsync off",
                          "st_srp_vulkan_dedicated_gpu": b"Prefer the dedicated GPU",

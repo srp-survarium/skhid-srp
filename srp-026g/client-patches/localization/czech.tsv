@@ -5016,7 +5016,7 @@ st_srp_skill_points_survival	Body dovedností přežití
 st_srp_skill_points_technical	Body technických dovedností
 st_srp_skills	Dovednosti
 st_srp_smooth_reflections_hint	Úplněji zrcadlí svět v mokrých ulicích a hladkých podlahách.\n+ Odrazy jsou celistvější a drží tvar.\n- Stojí FPS, nejvíc tam, kde je hodně mokro. U okrajů obrazovky se odrazy přeruší.
-st_srp_smooth_reflections_option	Odrazy
+st_srp_smooth_reflections_option	Podrobné odrazy
 st_srp_specular_aa_hint	Tlumí drobné jasné jiskření na lesklých nerovných věcech: kovu, mokrých cihlách.\n+ Méně blikání v pohybu.\n- Lesk a odrazy jsou měkčí. Může stát trochu FPS.
 st_srp_specular_aa_option	Vyhlazení odlesků
 st_srp_speed_label	Rychlost
@@ -5025,7 +5025,7 @@ st_srp_stamina_hit_loss	Ztráta výdrže od zásahů
 st_srp_static_minimap_option	Pevná minimapa
 st_srp_stays_with	Zůstává, dokud je nasazeno: %1$s
 st_srp_sun_contact_hint	Přidá tenký stín tam, kde se věci na slunci dotýkají země nebo sebe navzájem.\n+ Malé věci nevypadají, že se vznášejí.\n- Stojí trochu FPS. U okrajů obrazovky mohou tyto stíny mizet.
-st_srp_sun_contact_option	Kontaktní stíny slunce
+st_srp_sun_contact_option	Drobné stíny slunce
 st_srp_tank_autostart_option	Zapnout kyslík při oživení
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Rychlost sebrání baterie a doplnění u bedny s municí:

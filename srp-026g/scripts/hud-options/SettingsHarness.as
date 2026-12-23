@@ -1039,18 +1039,18 @@ package
         }
 
         // A choice that needs another row (SrpNeeds), in English and Croatian (its lines are the longest) at
-        // the three UI scales: Reflections (Extra effects) and Motion blur disabled with their
+        // the three UI scales: Detailed reflections (Extra effects) and Motion blur disabled with their
         // saved values while the rows they need do not serve, each explanation naming the need in that row's
         // own texts; 67% TAA dimmed, its hint saying so; each back as soon as a row serves; picking 85% sets
         // Antialiasing to TAA; Cancel and Apply as before, no saved choice changed. Then every language's
         // lines inside the help column and the window. Shots (check.sh's need-*.png): English at UI scale 1
-        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Reflections.
+        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Detailed reflections.
         // check.sh's texts from NEEDS: the line, the five rows' labels, Minimal, Low, Medium, High, FXAA,
         // TAA, the three occlusion levels, 3D render scale.
         private static const NEEDS:int = 120;
         private static const NEED_CASES:Array = [[1, 0], [1.5, 0], [2, 0], [1, 10], [1.5, 10], [2, 10]];
-        private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Wide bloom",
-            "Reflections", "Tone mapping"];
+        private static const EFFECT_LABELS:Array = ["Fine sun shadows", "Highlight smoothing", "Wide bloom",
+            "Detailed reflections", "Tone mapping"];
 
         // The Graphics tab with the rows SrpNeeds reads in language `t` and the game's choices, Motion blur
         // High, every effect on, 67% TAA saved; the combined client's texts with the need's line.
@@ -1130,7 +1130,7 @@ package
             step(c._antialias, 0);
             scaleOff("with antialiasing off again");
 
-            // The effects page: Reflections need their row.
+            // The effects page: Detailed reflections need their row.
             var button:* = c.getChildByName("_srp_show_effects");
             var page:* = c.getChildByName("_srp_effects_page");
             click(button);
@@ -1233,7 +1233,7 @@ package
                 checkNeeds(settings, step + 1, done);
                 return;
             }
-            // The shots: the main page with Motion blur's hint, then Extra effects on Reflections.
+            // The shots: the main page with Motion blur's hint, then Extra effects on Detailed reflections.
             var c:* = settings.settings_content;
             var shot:String = language == 0 ? "en" : "hr";
             c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
@@ -1255,7 +1255,7 @@ package
         }
 
         // Each language: Motion blur's and 67% TAA's hints with their needs shown inside the window, and
-        // Reflections' line inside the help column (needsCase's checks at UI scale 1).
+        // Detailed reflections' line inside the help column (needsCase's checks at UI scale 1).
         private function checkNeedTips(settings:*, language:int, done:Function):void
         {
             if (language == texts.length)
