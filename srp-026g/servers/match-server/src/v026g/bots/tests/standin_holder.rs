@@ -11,8 +11,12 @@
 //!   by the camper's own rule ([`pick_spot`]). A map of lone players has no human routes, by which that rule measures; the middles of
 //!   its regions stand in for their points ([`ground_points`]). With `SRP_BENCH_CAMPER_SPOT_AT` his spot is that one, wherever he took it.
 //! - **He watches the way in**, or the place of an enemy he knows (`SRP_BENCH_CAMPER_WATCH`), and answers from where he stands.
-//! - **Another has it, or nobody can: he plays as any bot** of his tuning, which hunts the holder by his dot. So he does till his world
-//!   shows it lying again: after a death he goes straight back for it.
+//! - **Another has it: he goes after him** ([`Errand::After`]) by the dot every map shows, the last metres with his sights up on the place, as
+//!   the hunter goes at a man he knows (`standin_hunter`). Live he was 20 m from the bot that had it when that hold ended (median of 17) and
+//!   took it himself after 12 of 22 of them. A fight on the way is his play's and his reflex's.
+//! - **Nobody can have it yet: he plays as any bot** of his tuning.
+//!
+//! After a death he goes straight on with what his world shows: back for it, or after the one who has it.
 //!
 //! He knows what a person knows: the artefact's place and its holder's dot, which every map shows, and what his own senses and memory
 //! hold. His aim is the camper's (`SRP_BENCH_CAMPER_AIM`). Bench only: nothing of the release build changes.
@@ -20,6 +24,7 @@
 use catch_battery_rule::{Params, REACH};
 
 use super::camper_move::nearest_known;
+use super::standin_hunter::{go_at, in_fight};
 use super::*;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::path;
@@ -148,8 +153,10 @@ enum Hold {
 /// What he is about.
 #[derive(Clone, Debug, PartialEq)]
 enum Errand {
-    /// Another has it, or nobody can: he plays as any bot.
+    /// Nobody can have it yet: he plays as any bot.
     Play,
+    /// `by` has it: he goes after him.
+    After { by: Place },
     Fetch(Fetch),
     /// He pressed at `when`, and no world after it has come yet: a person sees at once that he has it.
     Pressed { at: Vec3, when: u32, hold: Hold },
@@ -211,11 +218,11 @@ impl Holder {
                 Errand::Hold(hold)
             }
             (Errand::Hold(hold), ArtefactShown::Carried { .. }) if shown.his => Errand::Hold(hold),
-            (Errand::Play | Errand::Fetch(_), ArtefactShown::Carried { .. }) if shown.his => {
+            (Errand::Play | Errand::After { .. } | Errand::Fetch(_), ArtefactShown::Carried { .. }) if shown.his => {
                 self.holds += 1;
                 Errand::Hold(Hold::Choosing { took: me.feet })
             }
-            (_, ArtefactShown::Carried { .. }) => Errand::Play,
+            (_, ArtefactShown::Carried { by }) => Errand::After { by },
             (Errand::Pressed { at, when, hold }, ArtefactShown::Lying { at: lies, .. })
                 if at == lies && shown.world_ms < when + PRESS_SHOWS_MS =>
             {
@@ -254,6 +261,10 @@ impl Holder {
         let mut scoped = false;
         let intent = match &mut self.errand {
             Errand::Play => None,
+            Errand::After { by } => {
+                let dot = bot.memory.tracks().iter().find(|track| track.who == *by).map(|track| track.at);
+                dot.filter(|_| !in_fight(bot)).map(|at| go_at(at, at.distance_xz(me.feet)))
+            }
             Errand::Fetch(fetch) => {
                 // The drive asks one press at a time: the last one missed, or was at another place.
                 bot.playing.use_pressed = None;
@@ -450,7 +461,7 @@ mod tests {
     }
 
     /// Every step of a hold: he goes for it, presses, goes off with it before a world says so, holds it, dies and goes for it again;
-    /// a press that missed sends him to another floor; another's hold is his play's.
+    /// a press that missed sends him to another floor; he goes after another who has it.
     #[test]
     fn he_fetches_it_holds_it_and_goes_back_for_it() {
         let tactics = Tactics::new(field(), 1.0);
@@ -474,8 +485,10 @@ mod tests {
         // Dead and back, it lies where he fell; then another has it.
         let fell = Vec3::new(25.0, 0.13, 30.0);
         assert!(matches!(turn(&mut he, lies(fell), None, 20_000), Errand::Fetch(Fetch { at, left: 0, .. }) if at == fell));
-        assert_eq!(turn(&mut he, ArtefactShown::Carried { by: 1 }, None, 21_000), Errand::Play);
+        assert_eq!(turn(&mut he, ArtefactShown::Carried { by: 1 }, None, 21_000), Errand::After { by: 1 });
+        assert_eq!(turn(&mut he, ArtefactShown::Carried { by: 2 }, None, 22_000), Errand::After { by: 2 });
         assert_eq!(he.holds, 1);
+        assert_eq!(turn(&mut he, ArtefactShown::Carried { by: 0 }, None, 23_000), Errand::Hold(Hold::Choosing { took: me.feet }));
     }
 
     /// He keeps the spot he had while he takes it near by, looks for another where he takes it far off, and holds the one of the settings

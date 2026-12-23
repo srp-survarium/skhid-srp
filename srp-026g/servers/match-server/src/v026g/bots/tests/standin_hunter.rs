@@ -164,40 +164,44 @@ pub(crate) struct Hunt {
     pub(crate) playing: u32,
 }
 
+/// Whether he is in a fight: his reflex on a target he sees.
+pub(crate) fn in_fight(bot: &Bot) -> bool {
+    let sees = |who| bot.memory.tracks().iter().any(|t| t.who == who && t.sight_since.is_some());
+    bot.reflex.target().is_some_and(sees)
+}
+
+/// How he goes at an enemy he knows of at `at`, `far_m` off.
+pub(crate) fn go_at(at: Vec3, far_m: f32) -> Intent {
+    let go = Intent { go: Go::To { at, within_m: HUNT_STOP_M }, ..Intent::stay() };
+    if far_m <= HUNT_WALK_M {
+        Intent { pace: Pace::Walk, look: Look::At(at), hold: go.hold | key::AIM, ..go }
+    } else {
+        Intent { pace: Pace::Run, look: Look::Path, ..go }
+    }
+}
+
 impl Hunt {
     /// His think: true when it set his intent (hunting), false when his play and reflex go on (a fight, no enemy known).
     pub(crate) fn drive(&mut self, due: &Due, bot: &mut Bot) -> bool {
         let Due { me, now, .. } = *due;
-        let tracks = bot.memory.tracks();
-        let in_fight = bot
-            .reflex
-            .target()
-            .is_some_and(|target| tracks.iter().any(|t| t.who == target && t.sight_since.is_some()));
-        if in_fight {
+        if in_fight(bot) {
             self.fighting += 1;
             bot.control = Driver::Own;
             return false;
         }
-        let Some(at) = nearest_known(tracks, me.feet, now) else {
+        let Some(at) = nearest_known(bot.memory.tracks(), me.feet, now) else {
             self.playing += 1;
             bot.control = Driver::Own;
             return false;
         };
-        let near = at.distance_xz(me.feet) <= HUNT_WALK_M;
+        let far_m = at.distance_xz(me.feet);
         bot.control = Driver::BenchCamper;
-        let mut intent = Intent {
-            go: Go::To { at, within_m: HUNT_STOP_M },
-            pace: if near { Pace::Walk } else { Pace::Run },
-            look: if near { Look::At(at) } else { Look::Path },
-            ..Intent::stay()
-        };
-        if near {
-            intent.hold |= key::AIM;
+        if far_m <= HUNT_WALK_M {
             self.sights_up += 1;
         } else {
             self.running += 1;
         }
-        bot.set_intent(intent);
+        bot.set_intent(go_at(at, far_m));
         true
     }
 
