@@ -340,9 +340,18 @@ projects in one run.
 
 **The card.** The rays are traced by the graphics card (`card.rs`, `look.comp`: Vulkan ray queries). A card without them
 is refused; nothing else stands in for it. The rule itself is said once more, plainly, ray by ray on the processor
-(`look.rs`, `Plain`): the tests hold the card to it, and nothing else uses it. While one of the
-games named in `--games` runs (`games.rs`: a name a line, `*` for any end, `!` for one that does not count) the card gets
-pieces of a quarter the size, one at a time, and rests after each as long as it took.
+(`look.rs`, `Plain`): the tests hold the card to it, and nothing else uses it.
+
+- **Structures.** The faces are laid out by kind (one-sided or two-sided; those a ray stops at, those it asks the program
+  about), each kind sorted by place and cut into runs of 65,536. A run is a structure of its own, a few milliseconds to build.
+- **Points.** A lane of the card has a point of its own. A point looked at for its eyes (below) has a group of 32 lanes, which
+  find the eyes and share the directions: such a point follows thousands of rays, and one lane took up to 0.2 s for them.
+- **Beside a game.** While one of the games named in `--games` runs (`games.rs`: a name a line, `*` for any end, `!` for one that
+  does not count) the card gets one piece at a time, as many points as took 5 ms by the last piece's time, and rests after each as
+  long as it took. The queue is one for computing alone, at the lowest priority.
+- **The same bytes.** Two bakes of `level_07/day_4` on an RTX 3060 Ti gave the same files, one with 6 threads and in part beside
+  a game, one with 12 and none. What a point sees hangs on nothing but the point, and threads' results are put in order. Another
+  card or driver may build its structures otherwise, and then choose another of two faces at one place.
 
 **One box.** The projects of a run share the box that holds each one's, so their lattices are the same. Projects that are
 the same in all a bake is made of (`Scene::digested`: faces, normals, what they give back, cutting maps, placed models, spawn points) are baked once and their files copied. Nothing is taken over from one
