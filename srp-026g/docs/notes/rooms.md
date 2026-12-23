@@ -421,13 +421,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       first, so others could join in when there is free space"): open level-15 rooms, open
       level-10 rooms, level-5 rooms, FFA-only, other open rooms, BOT, BOT · PIN, PIN, each by key
       (`ListGroup`).
-    - Its team size is its maker's (the owner's of 2026-11-29: "they cannot choose to play
-      10vs10"; 8 v 8 for all of them from 2026-11-05): turned on, "With bots" shows a box a
-      size under it, the sizes Play vs Bots offers (`pvb/sizes`: 6 v 6, 8 v 8, 10 v 10), its
+    - Its team size is its maker's (since 2026-11-29; 8 v 8 for all of them from 2026-11-05):
+      turned on, "With bots" shows a box a size under it, the sizes Play vs Bots offers
+      (`pvb/sizes`: 6 v 6 and 8 v 8; 10 v 10 too until 2026-12-23: its match gives all its 20
+      places at the start and takes no newcomer), its
       first (`pvb/default_size`, 8) checked; the pool's header tells them
       (`S1;M;<total>;<page>;<sizes>;<first>`) and the create carries the one chosen
       (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
-      members at most (the room's size: 10 v 10 is 20 members, "TEAM 1 k / 10"), and Start
+      members at most (the room's size: 8 v 8 is 16 members, "TEAM 1 k / 8"), and Start
       fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
       split 3 v 2: 5 and 6 bots).
     - **A newcomer takes a bot's place while the match is played** (teams since 2026-12-23,
@@ -440,8 +441,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
         place is open, else to the other; one who came during the match goes beside its squad
         mate, else to the team with fewer people. The owner's arrangement stays for the next
         match; only one who came during this one is listed on the team it played on.
-      - A match has 20 places and never gives one twice: 8 newcomers in 6 v 6, 4 in 8 v 8, none
-        in 10 v 10. The next one is let into the room, told the match has reached its player
+      - A match has 20 places and never gives one twice: 8 newcomers in 6 v 6, 4 in 8 v 8. The next one is let into the room, told the match has reached its player
         limit (`J;-1;7`), and takes a bot's place at the next Start.
       - Its bots wait for their map before they enter, however long it loads, as in a public
         round.

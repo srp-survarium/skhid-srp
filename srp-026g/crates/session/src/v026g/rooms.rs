@@ -1041,9 +1041,8 @@ impl Rooms {
                 players: Players::WithBots,
                 ..
             } => {
-                // Its maker's size, one Play vs Bots offers (the owner's of
-                // 2026-11-29: "they cannot choose to play 10vs10"): bots fill
-                // each team to it, a team takes no more.
+                // Its maker's size, one Play vs Bots offers: bots fill each
+                // team to it, a team takes no more.
                 if !rules().pvb.sizes.contains(&spec.size) {
                     return Err(Refused::Bad);
                 }
@@ -4402,7 +4401,7 @@ mod tests {
 
     /// A private room made with bots keeps only the bots' maps of its pool
     /// and fills each team with them to the size its maker chose, one Play vs
-    /// Bots offers (10 v 10 too); no other room has any.
+    /// Bots offers; no other room has any.
     #[test]
     fn a_room_with_bots_keeps_their_maps_and_fills_its_teams() {
         let now = Instant::now();
@@ -4412,7 +4411,7 @@ mod tests {
                 pin: Some(42),
                 players: Players::WithBots,
             },
-            ..spec(10, None)
+            ..spec(8, None)
         };
         let key = rooms
             .create(
@@ -4430,19 +4429,22 @@ mod tests {
         let room = rooms.get(key).unwrap();
         assert!(room.with_bots());
         assert_eq!(room.pool, [MapId::new(61), MapId::new(117)]);
-        assert_eq!(room.spec.size, 10);
+        assert_eq!(room.spec.size, 8);
         let bots_for = |room: &Room, seated| room.bot_fill(plain_map(MapId::new(61))).map(|fill| fill.bots_to_start(seated));
-        assert_eq!(bots_for(room, [1, 0]), Some(BotSeats::Teams([9, 10])));
-        assert_eq!(bots_for(room, [10, 3]), Some(BotSeats::Teams([0, 7])));
-        // 8 v 8 as before; a size Play vs Bots does not offer: no room.
-        let eight = Spec { size: 8, ..with_bots };
-        let key = rooms.create(4, 0, eight, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first).unwrap();
-        assert_eq!(bots_for(rooms.get(key).unwrap(), [1, 0]), Some(BotSeats::Teams([7, 8])));
-        let seven = Spec { size: 7, ..with_bots };
-        assert_eq!(
-            rooms.create(5, 0, seven, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first),
-            Err(Refused::Bad)
-        );
+        assert_eq!(bots_for(room, [1, 0]), Some(BotSeats::Teams([7, 8])));
+        assert_eq!(bots_for(room, [8, 3]), Some(BotSeats::Teams([0, 5])));
+        // 6 v 6 too; a size Play vs Bots does not offer (10 v 10 since 2026-12-23): no room.
+        let six = Spec { size: 6, ..with_bots };
+        let key = rooms.create(4, 0, six, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first).unwrap();
+        assert_eq!(bots_for(rooms.get(key).unwrap(), [1, 0]), Some(BotSeats::Teams([5, 6])));
+        for size in [7, 10] {
+            let made = Spec { size, ..with_bots };
+            assert_eq!(
+                rooms.create(5, 0, made, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first),
+                Err(Refused::Bad),
+                "{size} v {size}"
+            );
+        }
         // None of the bots' maps in its pool: no room.
         assert_eq!(
             rooms.create(2, 0, with_bots, &POOL, &[MapId::new(63)], &[MapId::new(61)], 50, now, &mut first),
@@ -4466,7 +4468,7 @@ mod tests {
         let default = usize::from(rules().pvb.ffa.as_ref().expect("the test data's sizes").default());
         let mut rooms = Rooms::default();
         let mut keys = vec![(rooms.stand_level(15, POOL.to_vec(), POOL.to_vec(), &mut first).unwrap(), Row::Bots, 16)];
-        for (owner, size) in [(1, 6), (2, 8), (3, 10)] {
+        for (owner, size) in [(1, 6), (2, 8)] {
             let door = Door::Private { pin: None, players: Players::WithBots };
             let made = Spec { door, ..spec(size, None) };
             let key = rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap();
@@ -4553,13 +4555,12 @@ mod tests {
     }
 
     /// A private room whose match has given its 20 places has none to play in, though whoever comes is let in for the next
-    /// match. 6 v 6 with bots takes 8 newcomers, 8 v 8 4, 10 v 10 none; a member who waits outside the match holds a place
-    /// of it.
+    /// match. 6 v 6 with bots takes 8 newcomers, 8 v 8 4; a member who waits outside the match holds a place of it.
     #[test]
     fn a_private_rooms_places_to_play_are_those_left_in_its_match() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
-        for (owner, size, newcomers) in [(1, 6, 8), (2, 8, 4), (3, 10, 0)] {
+        for (owner, size, newcomers) in [(1, 6, 8), (2, 8, 4)] {
             let door = Door::Private { pin: Some(42), players: Players::WithBots };
             let made = Spec { door, ..spec(size, None) };
             let key = rooms.create(owner, 0, made, &POOL, &POOL, &POOL, 50, now, &mut first).unwrap();
@@ -4583,12 +4584,10 @@ mod tests {
                 assert_eq!(places(&rooms), left, "{size} v {size}: it is in");
             }
             // One leaves its room and match: its place is used, its seat is free.
-            if newcomers > 0 {
-                rooms.leave(100 * owner);
-                assert_eq!(places(&rooms), (0, seats - newcomers + 1));
-            }
+            rooms.leave(100 * owner);
+            let seats = seats - newcomers + 1;
+            assert_eq!(places(&rooms), (0, seats));
             assert_eq!(rooms.match_over(7), Some(key));
-            let seats = seats - newcomers + usize::from(newcomers > 0);
             assert_eq!(places(&rooms), (seats, seats));
         }
     }
