@@ -23,7 +23,7 @@ use core::ffi::c_void;
 use core::ptr::null;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use ao_grid::casting::{Affine, Bodies, List, Listed, Numbered, ROW, TILE, View};
+use ao_grid::casting::{Affine, Bodies, List, Listed, Numbered, ROW, Still, TILE, View};
 use ao_grid::movers::{Box3, Capsule, PERSON, PERSON_BONES, Shapes, key};
 use ao_grid::surface::{MOST_TRIANGLES, PEOPLE, person};
 
@@ -88,6 +88,8 @@ const OTHERS: usize = 2048;
 const ROWS: usize = 32;
 /// D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION: past it there is no list.
 const MOST_ROWS: usize = 16384;
+/// How many of a frame's things without bones have their ball kept for the next: Vector has some 750.
+const STILLS: usize = 2048;
 const R32G32B32A32_FLOAT: u32 = 2;
 /// The least length of a person's records.
 const SHORTEST: u32 = 1 << 14;
@@ -154,6 +156,8 @@ pub struct Movers {
     /// The list, [`Table::rows`] rows, and room for as many movers as it has.
     texels: Array<[f32; 4]>,
     listed: Array<Listed>,
+    /// By the order the frame's list takes them in: the same from frame to frame while no model enters or leaves.
+    stills: Array<Still>,
     table: Table,
     people: People,
 }
@@ -266,6 +270,7 @@ impl Movers {
             models: Models { known: Array::zeroed(known).ok_or(Refused::Memory)?, entries: 0 },
             texels: Array::zeroed(ROWS * ROW).ok_or(Refused::Memory)?,
             listed: Array::zeroed(ROW).ok_or(Refused::Memory)?,
+            stills: Array::zeroed(STILLS).ok_or(Refused::Memory)?,
             table: Table::make(ROWS)?,
             people: People { bodies: Bodies::NONE, windows: [const { None }; PEOPLE as usize] },
         })
@@ -331,6 +336,7 @@ impl Movers {
         let mut missing = Missing::default();
         let used = loop {
             let mut list = List::new(self.texels.get_mut(), self.listed.get_mut(), view, reach);
+            let mut stills = self.stills.get_mut().iter_mut();
             let mut fits = true;
             for at in 0..count {
                 // SAFETY: as above: element `at` of the vector.
@@ -351,8 +357,14 @@ impl Movers {
                 let palette = unsafe { Palette::of(model) };
                 let posed = |bone: u32| palette.bone(bone).then(&world);
                 let done = match kind {
-                    Kind::Person => list.mover(person_number(self.people.number(ctx, model), &mut missing), PERSON.iter().map(|&part: &Capsule| (part, posed(u32::from(part.bone)))), core::iter::empty()),
-                    Kind::Boxes(key) => list.mover(0, core::iter::empty(), shapes.shapes.of(key).into_iter().flatten().map(|part: Box3| (part, posed(part.bone)))),
+                    Kind::Person => list.mover(person_number(self.people.number(ctx, model), &mut missing), PERSON.iter().map(|&part: &Capsule| (part, posed(u32::from(part.bone)))), core::iter::empty()).map(drop),
+                    Kind::Boxes(key) => {
+                        let boxes = || shapes.shapes.of(key).into_iter().flatten().map(|part: Box3| (part, posed(part.bone)));
+                        match palette {
+                            Palette::Still => list.still(stills.next().unwrap_or(&mut Still::Unlisted), key, world, boxes),
+                            Palette::Bones(..) => list.mover(0, core::iter::empty(), boxes()).map(drop),
+                        }
+                    }
                     Kind::Unknown(key) => {
                         missing.shape.get_or_insert(key);
                         Ok(())

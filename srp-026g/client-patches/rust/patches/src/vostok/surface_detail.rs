@@ -11,7 +11,7 @@ use core::ffi::c_void;
 use core::ptr::{null_mut, write, NonNull};
 
 use super::sync::{Lock, ThreadBound};
-use super::{Context, Thread};
+use super::{hud_options_gate_Surfaces as SURFACES, Context, GateState, Thread};
 use crate::raw;
 
 /// A D3D11_SAMPLER_DESC as words; MipLODBias is the fifth.
@@ -43,6 +43,18 @@ enum Detail {
     Finer(ThreadBound<Finer>),
 }
 
+/// Whether the surfaces are being drawn with the finer states: outside their
+/// draws, and at the window's own size always, `samplers.pixel` costs a compare.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Surfaces {
+    Own,
+    Finer,
+}
+
+impl GateState for Surfaces {
+    const INACTIVE: Self = Self::Own;
+}
+
 static DETAIL: Lock<Detail> = Lock::new(Detail::Own(None));
 
 /// The next draw sets its samplers on the device again.
@@ -67,6 +79,7 @@ pub fn begin(thread: &Thread, bias: f32) {
             ThreadBound::new(thread, Finer { bias, made: [const { None }; STATES] })
         }));
     });
+    SURFACES.update(thread, |surfaces| *surfaces = Surfaces::Finer);
     samplers_again();
 }
 
@@ -83,6 +96,7 @@ pub fn end(thread: &Thread) {
         }
     });
     if ended {
+        SURFACES.update(thread, |surfaces| *surfaces = Surfaces::Own);
         samplers_again();
     }
 }

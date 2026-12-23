@@ -676,6 +676,8 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
         if let Some(surface) = state.leaving.take() {
             surface::not_drawing(ctx);
             drop(surface);
+            // The next map without a bake has no use for it; one with a bake makes it again.
+            state.id = Record::None;
         }
         load(ctx, state);
         // The grids and the surface are one bake's: of the same geometry.

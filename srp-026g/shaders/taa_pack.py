@@ -65,7 +65,7 @@ def main():
         program.chunks[b'RDEF'] = engine.chunks[b'RDEF']
         blob = stock[:header] + program.finish()[4:]
     pack = {
-        'format_version': 1, 'id': 'temporal-aa', 'version': '29', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'temporal-aa', 'version': '31', 'target_build': '0.26g',
         'description': 'The temporal resolve of exe patch 451, drawn in HDR before anything transparent, built by srp-026g/shaders/taa_pack.py. Blob SHA-256 '
                        + hashlib.sha256(blob).hexdigest(),
         'base_db_sha256': STOCK_DB,

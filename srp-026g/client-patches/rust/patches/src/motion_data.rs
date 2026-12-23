@@ -37,6 +37,7 @@
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
+use core::num::NonZeroU32;
 
 use crate::vostok::effect_compile::MaterialPass;
 use crate::vostok::motion_data_gate_Repeat as REPEAT;
@@ -195,25 +196,31 @@ impl Epoch {
 /// What was noted of things by their address, in the current epoch or the
 /// one before: older notes are dead and their places free.
 struct Notes<V: Copy, const N: usize> {
-    places: [Option<(u32, Epoch, V)>; N],
+    /// Whose note each place holds and when it was made. Apart from the
+    /// values: most lookups find nothing, and pass over all in reach.
+    places: [Option<(NonZeroU32, Epoch)>; N],
+    /// The value of each place that holds a note.
+    values: [V; N],
 }
 
 /// How many places from an address's own one hold or take its note.
 const REACH: usize = 48;
 
 impl<V: Copy, const N: usize> Notes<V, N> {
-    const fn new() -> Self {
-        Notes { places: [None; N] }
+    /// `unused` fills the places without a note.
+    const fn new(unused: V) -> Self {
+        Notes { places: [None; N], values: [unused; N] }
     }
 
-    fn run(address: u32) -> impl Iterator<Item = usize> {
+    fn run(address: NonZeroU32) -> impl Iterator<Item = usize> {
+        let address = address.get();
         let first = ((address >> 4) ^ (address >> 16)) as usize % N;
         (0..REACH).map(move |step| (first + step) % N)
     }
 
-    fn get(&self, address: u32) -> Option<(Epoch, V)> {
+    fn get(&self, address: NonZeroU32) -> Option<(Epoch, V)> {
         Self::run(address).find_map(|at| match self.places[at] {
-            Some((noted, epoch, value)) if noted == address => Some((epoch, value)),
+            Some((noted, epoch)) if noted == address => Some((epoch, self.values[at])),
             _ => None,
         })
     }
@@ -221,12 +228,13 @@ impl<V: Copy, const N: usize> Notes<V, N> {
     /// Notes `value` of `address` at `now`, over its own older note or a dead
     /// one. With every place in reach alive the first is taken: its thing
     /// then reads as not noted, which is the answer for most.
-    fn put(&mut self, address: u32, now: Epoch, value: V) {
+    fn put(&mut self, address: NonZeroU32, now: Epoch, value: V) {
         let alive = |epoch: Epoch| epoch == now || epoch.before(now);
         let own = Self::run(address).find(|&at| matches!(self.places[at], Some((noted, ..)) if noted == address));
-        let free = || Self::run(address).find(|&at| !matches!(self.places[at], Some((_, epoch, _)) if alive(epoch)));
+        let free = || Self::run(address).find(|&at| !matches!(self.places[at], Some((_, epoch)) if alive(epoch)));
         let at = own.or_else(free).unwrap_or_else(|| Self::run(address).next().expect("a run has a first place"));
-        self.places[at] = Some((address, now, value));
+        self.places[at] = Some((address, now));
+        self.values[at] = value;
     }
 }
 
@@ -308,7 +316,7 @@ impl Motion {
     }
 }
 
-static MOTION: Lock<Motion> = Lock::new(Motion { epoch: Epoch(0), worlds: Notes::new(), posed: Notes::new() });
+static MOTION: Lock<Motion> = Lock::new(Motion { epoch: Epoch(0), worlds: Notes::new(Was::Added), posed: Notes::new(()) });
 
 /// Whether the bone update running now is a skeleton's first in its epoch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -757,7 +765,7 @@ mod tests {
 
     #[test]
     fn a_model_was_where_the_pass_before_drew_it() {
-        let mut motion = Motion { epoch: Epoch(7), worlds: Notes::new(), posed: Notes::new() };
+        let mut motion = Motion { epoch: Epoch(7), worlds: Notes::new(Was::Added), posed: Notes::new(()) };
         let model = MatrixId::test(0x1000);
         let [a, b, c] = [1.0, 2.0, 3.0].map(|x| translation(x, 0.0, 0.0));
         // two moves before a frame: from where the last one drew it

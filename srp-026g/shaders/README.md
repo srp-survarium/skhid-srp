@@ -21,6 +21,8 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/aberration.ps`, `overdose_pack.py` | the last post-process pass (aberration, sharpen, grain) as 0.26g draws it, and exe patch 94's overdose while `aberration_parameters.w` carries it; `overdose_pack.py <stock resources.db> <new pack folder>` builds the pack `overdose-view` (the four permutations with the aberration). |
 | `sm_4_0/ssdo.ps`, `sm_4_0/ssao_filter_upsample.ps`, `ssao_filter_pack.py` | Directional occlusion reads full-precision depth at the centre of each sampled texel. The 3 × 3 upsample filter below post-process High keeps the centre SSDO tap when all nine neighbours are too close. A sky pixel (the far plane's depth) takes no taps in the first and the centre tap alone in the second, with and without SSDO (renderer-026g.md 5.6). Build `ssao-filter` with `tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
+| `god_rays_pack.py` | The live `god_rays.ps` (three-maps-021-lighting's, a falloff for each weather marker) with its reads of the mask only where the falloff leaves something of them, by its bytecode. Build with `tools/dev python3 srp-026g/shaders/god_rays_pack.py <three-maps-021-lighting pack folder> <new pack folder>`. |
+| `unmarked_pack.py`, `unmarked.py` | `three-maps-021-lighting`'s atmosphere on geometry, sky and clouds, which ask for 18 weather markers on every pixel, with one test ahead of them: a weather without a marker goes straight to the game's own instructions, which stay token for token. `unmarked.py` also serves `post_blend_pack.py`. Build with `tools/dev python3 srp-026g/shaders/unmarked_pack.py <three-maps-021-lighting pack folder> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
@@ -111,12 +113,17 @@ among them; no texture read), the `movc` a `mov`. The picture is the same for ev
 below 0.1 the `movc` took the colour without the vignette; above it the same nine instructions run
 on the same values, after one `if_nz` more (the lobby, whose power is 3).
 
+The lighting pack's program asks for each map's marker (`atmosphere_parameters3.w`) in turn on every
+pixel, and has the game's own curve in the last `else`. Every marker is further than 32000 from 0, so
+the pack asks that once, first: without a marker the game's curve is taken at once. With one the program
+is as before, after one test more.
+
 Which program draws the blend, and what the pack changes:
 
 | Permutation | Live program | In the pack |
 |---|---|---|
-| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | no |
-| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define |
+| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | that program with the game's curve first |
+| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define, and the game's curve first |
 | quality 3 with the bokeh depth of field, without and with its image | the stock ones | the stock include records with the DXBC compiled with the define |
 
 Vostok Radar Station (v0.11)'s weathers draw 0.11e's blend instead (`v011w/`, exe patch 350): another
@@ -129,8 +136,8 @@ tools/dev python3 srp-026g/shaders/post_blend_pack.py <stock resources.db> <thre
 compiles the source as stock, stops unless all 12 programs are the shipped bytecode, then builds the
 pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
 operations name the lighting pack's programs by hash. When those programs change, rebuild
-`post-blend` over the listed lighting pack as a new version. `post-blend@2` keeps the shooting
-range exposure profile (marker 33021) in all four variants that use the lighting pack. The two
+`post-blend` over the listed lighting pack as a new version. `post-blend@2` and later keep the shooting
+range exposure profile (marker 33021) in all ten variants that use the lighting pack. The two
 quality 3 bokeh variants still use the stock programs.
 
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)

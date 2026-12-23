@@ -2414,7 +2414,7 @@ window's table back. `hud_options/render_size.rs` holds which part a frame is in
 | Drawn | At | Reads |
 | --- | --- | --- |
 | slots 0 to 12: shadows, G-buffer, decals, wetness, AO, probes, lights, sun, sky, composition and its reflections, fog; the emission | the samples | their own table |
-| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the G-buffer (10, 13, 15) and the decals too |
+| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the normals (10) and the decals too: the glass's AO reads them beside a pane, nothing the other two |
 | the resolve: 55, and 31 and 15.y always | the window's | samples: 55, 9, 18, 31, 15 of the first table; the window's 9 and 18; its history and kept depth |
 | slot 13, the sky's forward stage | the window's | the window's depth |
 | slot 14, water | the window's; its reflection (6) half of that | 55, 56 (its copy), 9, 31 (foam), 15.y (gloss), 71, 72 |
@@ -2427,14 +2427,20 @@ window's table back. `hud_options/render_size.rs` holds which part a frame is in
 | slot 22, the foreground | the window's | depth |
 | slot 23, post-process: bloom, lenses, motion blur, eye adaptation, sharpening | the window's and its halvings | 55, 18, 9 of the window; 59 to 70 |
 
-**The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@29). A sample counts for a pixel when it
+**What is kept is exchanged, not copied.** At 100 % the samples' depth (9) and motion (18) are kept for the resolve, and the
+picture goes from 56 into 55, by the two targets changing textures (`render_size::exchange`): the `render_target`'s
+resource +0Ch and view +14h, its `res_texture`'s +1ACh and +1B4h, all that its destructor 0x3D25C0 lets go. The context
+then takes its table again, forced. Every pixel of 9 is written after it (0x176940 binds no depth-stencil, so the
+copy's stencil test passes everywhere) and 18 is cleared.
+
+**The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@31). A sample counts for a pixel when it
 fell on the pixel (within half a pixel of its centre) and does not move apart from the surface there: that is the
 surface's share of the pixel, an edge's smoothness; or, from further off, when it is the pixel's own surface: of its
 class (patch 450), of its motion within half a pixel, and on its plane. One over the depth is linear on the
 screen over a plane, so the plane is known from the pixels beside: the slope of a side whose next two pixels are
 on one line with this one. A first-person surface is compared in its own depth. The weight is exp(-4 d²), d in the window's
 pixels; the history's w holds the weight gathered, at most one cycle's (2π), 1.5 where it was resampled
-between texels. The light and the gloss that water and the 0.11 rain read are gathered the same way.
+between texels. The light and the gloss that water and the 0.11 rain read are gathered by the same draw, of the same samples.
 
 **The jitter** has 8 places for each window pixel a sample stands for: 12 at 85 %, 18 at 67 % (Halton 2, 3).
 By arithmetic a still pixel has 5 to 11 samples of its own in a cycle and waits 5 frames at most (85 %: 6
