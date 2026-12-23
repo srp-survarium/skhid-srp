@@ -132,10 +132,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       One gold line says what the choice means: its rewards, how many players, and whether they
       can join while a match is played (the sizes the header names; none from an older server).
     - **PIN**, its hint saying whether it is needed.
-    - **Modes**: a box each, "Only" (its tip "Play only this mode") for one alone, All and None.
+    - **Modes**: a box each, "Only" (its tip "Play only this mode", at the button's right) for one
+      alone, All and None.
       One the bots do not play is greyed in its place with bots, and ticked again without them.
       Free for all with bots says how many play it in all and has its **version** under it: any
-      (each card draws one) or one for every free-for-all of the room, the create's last field.
+      (each card draws one) or one for every free-for-all of the room, the create's last field. Its
+      list closes on a choice or on any other press, which still does what it is on.
     - On the right **the maps**, a row each: its box takes all its pictures, a picture is the
       map in a weather, a weather's head takes its column. The hour before the rain has the
       rain's place (no map has both). A map none of the chosen modes is played on is greyed and
@@ -144,9 +146,22 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       (the create, then Start as soon as the room's state is in). What the room still needs, or
       why the server refused it, is said beside the buttons, which are greyed until then. Why a
       match did not start is said in the room's banner. The server tells a reason once; it stays
-      8 s over the states that follow, or until the next press.
+      8 s over the states that follow, or until the next press. Before the server's list of
+      maps is in there is nothing to choose or press, and "Checking…" is said there.
+    - Pressed in a room, or in a room's queue, New room leaves neither: the server takes the
+      player out of them once the create is made (`Rooms::create_with_pool`, after its checks),
+      so a refused one leaves them where they were.
     - It opens as the player's last room (below); without one with bots at the server's first
       size, so that Play now is one click.
+    - The match settings' **Player vs Bots** (under PvP, `MatchMakingSettings.as`) opens it too,
+      always with bots: as the last room when that had bots, else as without one. It is greyed,
+      the reason in its tip, for whom no room can be made (a squad's soldier, a maintenance near)
+      and while the server plays no match with bots (none of its maps is theirs).
+    - **Server and window meet in a check:** `scripts/rooms-start/server_rows.tsv` holds the rows
+      the server writes for the window (the pool, the last room, a room and why no match started,
+      the list) and a create it reads. A test of `survarium` holds the file to the writers, and
+      `scripts/rooms-start/check.sh` has the window read it. A row changed on one side alone
+      fails one of the two.
   - **One request** (the owner's of 2026-11-20: "a single very fast request"): Create sends
     the PIN, With bots and the pool's entries at once (the game's player search carries the
     text, `lobby.md` §2.16.3) and the room comes with its answer, about half a second later

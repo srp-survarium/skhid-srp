@@ -593,6 +593,20 @@ package survarium.rooms
             return RoomsText.modeName(mode);
         }
 
+        // The server plays no match with bots now: its list of maps is in, and none is the bots'.
+        public function botsOff():Boolean
+        {
+            return poolIn() && botSizes().length == 0;
+        }
+
+        // The match settings' "Player vs Bots": New room, with bots chosen.
+        public function newRoomWithBots():void
+        {
+            if (!_shown)
+                show(true);
+            createView.onNewWithBots();
+        }
+
         public function quickPlay():void
         {
             _code = RoomCode.NONE;
@@ -834,7 +848,7 @@ package survarium.rooms
         }
 
         // Every page of the pool is in.
-        private function poolIn():Boolean
+        internal function poolIn():Boolean
         {
             return _poolTotal >= 0 && _pool.length + _onlyShown.length >= _poolTotal;
         }
@@ -977,9 +991,7 @@ package survarium.rooms
                     ask(RoomsWire.POOL + page + 1, RoomsWire.POOL_ASK_ROWS);
                 else
                 {
-                    // A create window opened before the pool: its tiles as
-                    // the defaults have them (none were shown to choose).
-                    createView.defaultPool();
+                    createView.poolCame();
                     // The pool names the form's tiles: the form now.
                     if (_formWanted)
                         askForm();
@@ -1114,8 +1126,11 @@ package survarium.rooms
                 RoomsLook.markSquads(_room.members, squads);
                 // The loading screen's icon of a free-for-all's twist: the match the room is in.
                 LobbyGameLoad.twist = _room.phase == RoomPhase.IN_MATCH ? _room.lastMode : 0;
-                var codeChanged:Boolean = codeTold(head.length > 16 ? int(head[16]) : RoomCode.NONE, rows,
-                    was != null && was.key == _room.key);
+                var said:int = head.length > 16 ? int(head[16]) : RoomCode.NONE;
+                // Still in the room we were in: a create refused, as with no room (`N`).
+                if (said > RoomCode.NONE && was != null && was.key == _room.key)
+                    createView.notMade();
+                var codeChanged:Boolean = codeTold(said, rows, was != null && was.key == _room.key);
                 applyPlay();
                 var parts:Array = [];
                 for (var q:int = 0; q < rows.length; q++)

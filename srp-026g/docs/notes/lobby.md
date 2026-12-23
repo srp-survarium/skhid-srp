@@ -356,7 +356,7 @@ Code: `push.rs` `matches_now` / `join_answer` / `JoinCode`, `dispatch.rs` `reser
 
 #### 2.16.2 "Player vs Bots", on `3B` / 0x91: srp's own (contract B1/B2, 2026-10-16)
 
-**An extension of srp, as §2.16.1: srp's changed lobby movie asks, a stock game never does.** One player plays against the match server's own bots (`player_bots.md` §8): the movie's match settings panel has a "Player vs Bots" choice with a team size and a map. The rules, the settings and the owner's decisions are `servers/lobby-server/src/v026g/pvb.rs`; this is the wire.
+**An extension of srp, as §2.16.1: srp's lobby movies until 2026-12-24 ask, a stock game never does.** One player plays against the match server's own bots (`player_bots.md` §8): those movies' match settings panel had a "Player vs Bots" choice with a team size and a map. Since then the panel's "Player vs Bots" opens the rooms' New room with bots chosen (§2.16.3, `rooms.md`), and nothing of the movie asks what follows; the server still answers it. The rules, the settings and the owner's decisions are `servers/lobby-server/src/v026g/pvb.rs`; this is the wire.
 
 Requests (`request_players_range(start, count)`, `int` arguments, as §2.16.1):
 
@@ -396,7 +396,7 @@ Play (`2F`) with a choice held: the rule is checked again and the match is made 
 
 A match made by Player vs Bots never takes a late joiner (its teams are fixed); a room's with bots does (`rooms.md`).
 
-Code: `push.rs` `pvb_status` / `pvb_choose_ok` / `pvb_choose_no` / `PvbChoice` / `PvbCode`, `dispatch.rs` `reserved_ranking`, `pvb.rs`, `play.rs` `play` / `launch`, `session::Matchmaking::seat_solo`. Tests: `lobby/tests/writers.rs` `player_vs_bots_rows_are_ranking_rows_at_their_starts`, `a_free_for_alls_versions_are_one_row_no_older_menu_shows` and `a_player_vs_bots_choice_carries_its_modes_number`, `core_tests/pvb_tests.rs`, the movie's `scripts/pvb-menu/check.sh`, `v026g_end_to_end.rs` `a_player_against_the_servers_bots_plays_a_match_to_the_results`. The contract as the movie's builder has it: `private/pvb-mode/CONTRACT-PVB.md` (not in this repository).
+Code: `push.rs` `pvb_status` / `pvb_choose_ok` / `pvb_choose_no` / `PvbChoice` / `PvbCode`, `dispatch.rs` `reserved_ranking`, `pvb.rs`, `play.rs` `play` / `launch`, `session::Matchmaking::seat_solo`. Tests: `lobby/tests/writers.rs` `player_vs_bots_rows_are_ranking_rows_at_their_starts`, `a_free_for_alls_versions_are_one_row_no_older_menu_shows` and `a_player_vs_bots_choice_carries_its_modes_number`, `core_tests/pvb_tests.rs`, `v026g_end_to_end.rs` `a_player_against_the_servers_bots_plays_a_match_to_the_results`. The contract as the movie's builder has it: `private/pvb-mode/CONTRACT-PVB.md` (not in this repository).
 
 #### 2.16.3 Rooms (the players' "servers"), on `3B` / 0x91: srp's own (contract S1, 2026-10-16)
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check.sh <lobby_menu.swf> [work dir]: the lobby's transient windows (docs/notes/transient-windows.md)
 # in Ruffle (CPU only: lavapipe on its own virtual X display, never the GPU). TransientHarness.as
-# makes the lobby movie's own root, History, bottom bar, top bar (the match settings under Play and
-# their dropdowns) and rooms window, and checks: History closed by the shop, the rooms window and a
+# makes the lobby movie's own root, History, bottom bar, top bar (the match settings under Play, a
+# dropdown put into them) and rooms window, and checks: History closed by the shop, the rooms window and a
 # press on Settings, opened again, kept with nothing else opened; one transient at a time (a
 # dropdown inside the match settings keeps them); a press outside closes them and still arrives;
 # Esc closes the top one first; the match settings on the transient layer over the rooms window,

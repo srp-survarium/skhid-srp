@@ -568,7 +568,9 @@ level). A player of any equipment level (at most `pvb/max_gear` of `rooms.tsv`, 
 5 until 2026-10-23; the bots wear the equipment of the player's tier, `pvb-tiers.md`),
 alone (no squad), not searching, not in a
 match, chooses a size (6, 8 or 10 a side) and a map in the changed lobby
-movie (`lobby.md` §2.16.2); its Play then makes the match at once:
+movie (`lobby.md` §2.16.2; since 2026-12-24 only a movie from before then asks for
+one, the movie's "Player vs Bots" now opens a room with bots, `rooms.md`); its Play
+then makes the match at once:
 
 - no queue, no rule of two parties, no gather window, no levels:
   `Matchmaking::seat_solo` seats it alone on team 0, the teams fixed;

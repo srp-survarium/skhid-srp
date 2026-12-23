@@ -95,6 +95,8 @@ changing a language never touches an `.as` file.
   (`press "Switch sight" ({SCOPE_NEXT})`, `Pick up ({USE})`). Movies get the texts with the keys
   in, again whenever the bindings change. A key the game does not let the player bind (Tab's
   list, Alt, Shift in the lobby's cards) stays written out.
+- **A text players have stays**, also once no movie names it (most `st_srp_pvb_*`, of the lobby's
+  old Player vs Bots menu): the content build refuses to drop one of the live dictionaries.
 - **The check** fails a key a movie names that the dictionaries lack, an `st_srp_` key
   named by another movie (it is not given srp's texts), any text with braces but a key
   of `KEY_ACTIONS`, and a text naming a key whose dictionary lacks its default key's or

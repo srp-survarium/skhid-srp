@@ -301,9 +301,8 @@ package
          expect("a press on History's button is its own (it stays until its click)",historyOpen());
       }
 
-      // A dropdown in the match settings, made as their bot-match ones are
-      // (MatchMakingSettings.pvbNewMenu), with three rows.
-      private function pvbMenu() : *
+      // A dropdown put into the match settings (they have none of their own), with three rows.
+      private function settingsMenu() : *
       {
          if(dropdown != null)
             return dropdown;
@@ -348,10 +347,10 @@ package
          expect("History opening closes the match settings",settingsClosed() && historyOpen());
          pressHistory();
          pressArrow();
-         var menu:* = pvbMenu();
+         var menu:* = settingsMenu();
          if(menu == null)
          {
-            expect("the match settings have their bot-match dropdowns",false);
+            expect("a dropdown in the match settings",false);
             return;
          }
          menu.open();
@@ -404,7 +403,7 @@ package
          expect("Esc closes History",historyClosed());
          lobby.has_active_window();
          pressArrow();
-         var menu:* = pvbMenu();
+         var menu:* = settingsMenu();
          if(menu != null)
          {
             menu.open();
