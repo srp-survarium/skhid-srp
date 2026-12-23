@@ -350,6 +350,8 @@ pub struct Landing {
     pub on: LandingGround,
     /// How fast the body came down at the step's start, m/s: a fall's damage is reckoned from it.
     pub speed: f32,
+    /// The normal of what it stands on as its owner is told: the step's, before its end rounds it to millimetres.
+    pub normal: Vec3,
 }
 
 impl Landing {

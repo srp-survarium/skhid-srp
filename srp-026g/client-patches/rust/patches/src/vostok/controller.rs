@@ -5,7 +5,9 @@
 
 use engine_math::Vec3;
 use physics::controller::{Controller, Landing, StepNotes};
+use physics::motion::through_quaternion;
 
+use super::closest_points::transform;
 use super::context::Context;
 use super::hook::{Handle, Thread};
 use super::shapes::Candidate;
@@ -87,8 +89,8 @@ impl<'t> SteppedController<'t> {
 
     /// Puts the body back as its step left it, and tells the owner of `told`.
     ///
-    /// The order is the executable's: the owner hears of a landing when all but the body's place is the step's
-    /// (0x7EA67 in step_down, before player_step writes +0B0h).
+    /// The order is the executable's: the owner hears of a landing (0x7EA67 in step_down) while the body still stands
+    /// where the step began and nothing is rounded yet.
     pub fn finish(&mut self, before: &Controller, body: &Controller, notes: &StepNotes, told: Option<Landing>) {
         let c = self.native;
         // SAFETY: as in `body`; the step is this controller's writer until it ends. The two engine functions are given
@@ -97,20 +99,28 @@ impl<'t> SteppedController<'t> {
             write_floats(c.last_position(), notes.start.to_array());
             write_floats(c.working_position(), body.pos.to_array());
             write_floats(c.velocity(), body.velocity.to_array());
-            write_floats(c.support_normal(), body.contact_normal.to_array());
             write_floats(c.ceiling_slide(), body.slide.to_array());
             write_floats(c.ceiling_normal(), body.ceiling_normal.to_array());
             c.crouched().write(u8::from(body.crouched));
             c.can_stand().write(u8::from(body.can_stand));
-            // The capsule is cut for the step and made whole after it (0x7CA5D, 0x7E7DB), and made anew for another
-            // stance (0x7F23A, 0x7F24B); each time its object is given the shape again and its pairs start over.
-            if !notes.skipped || body.crouched != before.crouched {
+            // Another stance is another capsule (0x7F23A, 0x7F24B). The original also cuts it for a step and makes it
+            // whole again (0x7CA5D, 0x7E7DB): nothing reads it between the two.
+            if body.crouched != before.crouched {
                 let size = if body.crouched { c.crouching() } else { c.standing() };
                 raw::engine_set_capsule(size, Some(c));
+                // and the facing goes through a quaternion and back (0x7F2D6)
+                let facing = c.object().transform();
+                let [x, y, z] = through_quaternion(&transform(facing).basis).map(|[x, y, z]| [x, y, z, 0.0]);
+                write_floats(facing.basis().add(0), x);
+                write_floats(facing.basis().add(4), y);
+                write_floats(facing.basis().add(8), z);
             }
             if let Some(landing) = told {
+                write_floats(c.position(), notes.start.to_array());
+                write_floats(c.support_normal(), landing.normal.to_array());
                 raw::engine_call_landing(c.landing().cast(), landing.speed);
             }
+            write_floats(c.support_normal(), body.contact_normal.to_array());
             write_floats(c.position(), body.origin.to_array());
             // What the logic asks of a step is asked of one (0x7B7BA).
             write_floats(c.walk(), [0.0; 4]);

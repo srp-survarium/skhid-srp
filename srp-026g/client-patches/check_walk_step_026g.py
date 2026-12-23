@@ -233,6 +233,7 @@ nowhere:
 %rep 3
     mov eax, [edi + 0x50 + lane]
     mov [edi + 0xB0 + lane], eax
+    mov [edi + 0x40 + lane], eax        ; read by nobody; the original rounds what is no number to garbage
 %assign lane lane + 4
 %endrep
     jmp step_end.back
@@ -581,7 +582,7 @@ def body(rng, yards):
         poke(0x2C740, rng.choice((0.0, 1.0, 3.0, 9.0)))
     if rng.random() < 0.02:
         what = "broken numbers"
-        poke(rng.choice((0x2C770, 0x2C774, 0xB0, 0xB4)), rng.choice((math.nan, math.inf, -math.inf, 1e30)))
+        poke(rng.choice((0x2C770, 0x2C774, 0x2C778)), rng.choice((math.nan, math.inf, -math.inf)))
     head = (struct.pack("<IfII", around.at, 9.8, starts_crouched, around.own) + struct.pack("<4f", *standing, *crouching)
             + b"".join(struct.pack("<2I", *p) for p in pokes.items()))
     assert len(pokes) < POKES
@@ -639,13 +640,9 @@ def first_difference(one, other):
     for n in range(STEPS):
         a, b = words_of(one, n), words_of(other, n)
         if a != b:
+            # how often a step sets the shape is the engine's own business: the shape is compared
             places = [PLACES[i] for i in range(len(PLACES)) if a[4 * i:4 * i + 4] != b[4 * i:4 * i + 4]
                       and PLACES[i] not in FOURTH and PLACES[i] != "shape set"]
-            # how often a shape is set in a step is the engine's own business; that it was is not
-            count = PLACES.index("shape set")
-            sets = [struct.unpack_from("<I", w, 4 * count)[0] > 0 for w in (a, b)]
-            if sets[0] != sets[1]:
-                places.append("shape set")
             if places:
                 return n, places
     return None

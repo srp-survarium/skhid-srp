@@ -319,6 +319,9 @@ impl Controller {
                 (((sv * UP.z) * be) + ((pv2 * UP.z) * al)) + h.z,
             );
         }
+        if let Some(landing) = &mut notes.landing {
+            landing.normal = self.contact_normal;
+        }
         self.round_to_mm(W::FRAME);
         self.stay_somewhere(start);
         self.walk = Vec3::ZERO;
@@ -340,6 +343,7 @@ impl Controller {
     fn stay_somewhere(&mut self, start: Vec3) {
         if !self.origin.is_finite() && start.is_finite() {
             self.origin = start;
+            self.pos = start;
         }
     }
 
@@ -811,7 +815,7 @@ impl Controller {
     fn step_down(&mut self, world: &impl World, step: f32, slow: bool, sb: Vec3, w: Vec3, p1: Vec3, adt: Vec3, dt: f32, s: &Settings, notes: &mut StepNotes) {
         let v = self.velocity;
         // 0x7E4F9 and 0x7E660, in two orders of the products; with up = (0, 1, 0) both are these bits.
-        let landing = |on| Some(Landing { on, speed: -((v.y * UP.y + v.z * UP.z) + v.x * UP.x) });
+        let landing = |on| Some(Landing { on, speed: -((v.y * UP.y + v.z * UP.z) + v.x * UP.x), normal: Vec3::ZERO });
         let tick = self.tick;
         let d0 = if slow {
             -s.additional_down_speed
