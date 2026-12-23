@@ -171,7 +171,7 @@ pub(crate) fn in_fight(bot: &Bot) -> bool {
 }
 
 /// How he goes at an enemy he knows of at `at`, `far_m` off.
-pub(crate) fn go_at(at: Vec3, far_m: f32) -> Intent {
+fn go_at(at: Vec3, far_m: f32) -> Intent {
     let go = Intent { go: Go::To { at, within_m: HUNT_STOP_M }, ..Intent::stay() };
     if far_m <= HUNT_WALK_M {
         Intent { pace: Pace::Walk, look: Look::At(at), hold: go.hold | key::AIM, ..go }

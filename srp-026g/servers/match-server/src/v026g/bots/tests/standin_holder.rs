@@ -4,7 +4,7 @@
 //! What he does was read from four live matches of 23 December 2026 against bots (18 holds of the people who won all four, and 17 lives begun after a death):
 //! - **It lies: he goes for it** ([`Fetch`]), and takes it by the mode's own rule from the nearest floor that rule allows, with none of
 //!   the margins the bots' play adds (`plays::grab::stands`): a person takes it wherever the game lets him. The walk is the drive's,
-//!   which ends none at the very edge of a floor and enters no zone that is on, so a place with no other floor he leaves as the bots do.
+//!   which ends none at the very edge of a floor and enters no zone that is on: with no other floor he waits as near to it as he can come.
 //! - **He has it: to his spot, and there** ([`Hold`]). The live spots lay 0 to 26 m from where he took it (one of the 18 farther, 53 m), in most
 //!   he was still within 9 s, and he was still for 78 % of the time he held it. He went back to the spot of an earlier hold whenever he took it that
 //!   near to it again (4, 3, 2 and 2 holds a spot). So: the nearest spot he had if it is within [`NEAR_M`], else the best of the floors within
@@ -12,9 +12,9 @@
 //!   its regions stand in for their points ([`ground_points`]). With `SRP_BENCH_CAMPER_SPOT_AT` his spot is that one before any other, if he
 //!   took it no farther from it than he ever carried it to a spot live ([`CARRIED_M`]).
 //! - **He watches the way in**, or the place of an enemy he knows (`SRP_BENCH_CAMPER_WATCH`), and answers from where he stands.
-//! - **Another has it: he goes after him** ([`Errand::After`]) by the dot every map shows, the last metres with his sights up on the place, as
-//!   the hunter goes at a man he knows (`standin_hunter`). Live he was 20 m from the bot that had it when that hold ended (median of 17) and
-//!   took it himself after 12 of 22 of them. A fight on the way is his play's and his reflex's.
+//! - **Another has it: he goes after him** ([`Errand::After`]) by the dot every map shows, at a run to the end, his view on the place for the
+//!   last metres. Live he was 20 m from the bot that had it when that hold ended (median of 17) and took it himself after 12 of 22 of them.
+//!   A fight on the way is his play's and his reflex's.
 //! - **Nobody can have it yet: he plays as any bot** of his tuning.
 //!
 //! After a death he goes straight on with what his world shows: back for it, or after the one who has it.
@@ -25,12 +25,12 @@
 use catch_battery_rule::{Params, REACH};
 
 use super::camper_move::nearest_known;
-use super::standin_hunter::{go_at, in_fight};
+use super::standin_hunter::in_fight;
 use super::*;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::path;
 use crate::v026g::bots::pitch::Pitch;
-use crate::v026g::bots::plays::{Go, Intent, Look, Pace, UseOn, grab};
+use crate::v026g::bots::plays::{EscapeWhy, Go, Intent, Look, Pace, UseOn, grab};
 use crate::v026g::bots::tactics::{Tactics, WayTo};
 use crate::v026g::bots::think::Due;
 use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing, still_eye};
@@ -46,6 +46,17 @@ const APART_M: f32 = 2.5;
 /// The points it is measured by are this far apart on one storey, metres.
 const POINTS_APART_M: f32 = 6.0;
 const STOREY_M: f32 = 2.5;
+/// He runs, for the artefact and after another who has it, as people do: a sprint wherever the way lets him, without the sights and the
+/// side steps of a fight (live he was over 4.5 m/s in 34 of 100 steps of a second, the bots in 11). He answers all the same.
+const SPRINT: Pace = Pace::Escape(EscapeWhy::Zone);
+/// Where no floor to take it from is open he waits on the nearest that is, at most this far from it, metres, ...
+const BESIDE_M: f32 = 25.0;
+const BESIDE_WITHIN_M: f32 = 1.0;
+/// ... and looks again so often, ms.
+const LOOK_AGAIN_MS: u32 = 1_000;
+/// He has his view on the place of the one who has it from here on, metres, and goes on till he is there.
+const AFTER_LOOK_M: f32 = 15.0;
+const AFTER_WITHIN_M: f32 = 2.0;
 /// He looks at the artefact from here on, metres.
 const LOOK_M: f32 = 5.0;
 /// He is at the floor to take it from within this, metres.
@@ -97,43 +108,101 @@ struct TakeFrom {
 struct Fetch {
     at: Vec3,
     rule: &'static Params,
-    /// Where he takes it from, the best first; never empty.
-    floors: Vec<TakeFrom>,
-    /// How many of them he left again.
+    /// How many floors he left again: a press missed from there, or he got no nearer to it.
     left: usize,
-    headway: Headway,
+    way: Way,
+}
+
+/// How he goes for it.
+#[derive(Clone, Debug, PartialEq)]
+enum Way {
+    /// To one of the floors open to him that he can take it from, the best first; never empty.
+    Open { floors: Vec<TakeFrom>, headway: Headway },
+    /// None of them is open: a zone is on there, or no way leads there. As near to it as he can come (none: nowhere near), and there
+    /// he looks again at `again`.
+    Shut { beside: Option<Vec3>, again: u32 },
+}
+
+impl Way {
+    fn look(tactics: &Tactics, rule: &Params, at: Vec3, feet: Vec3, now: u32) -> Self {
+        let open = open_to(tactics, feet, now);
+        let floors = take_floors(tactics, &open, rule, at, feet);
+        if floors.is_empty() {
+            Self::Shut { beside: nearest_open(tactics, &open, at), again: now + LOOK_AGAIN_MS }
+        } else {
+            Self::Open { floors, headway: Headway::new(now) }
+        }
+    }
 }
 
 impl Fetch {
-    /// `left`: the floors a press missed from.
     fn new(tactics: &Tactics, rule: &'static Params, at: Vec3, feet: Vec3, left: usize, now: u32) -> Self {
-        let mut floors = take_floors(tactics, rule, at, feet);
-        if floors.is_empty() {
-            floors.push(TakeFrom { feet: at, crouch: false });
-        }
-        Self { at, rule, floors, left, headway: Headway::new(now) }
+        Self { at, rule, left, way: Way::look(tactics, rule, at, feet, now) }
     }
 
-    /// Round and round: it goes to another place within a minute.
-    fn floor(&self) -> TakeFrom {
-        self.floors[self.left % self.floors.len()]
+    /// None: he can come nowhere near it, and plays on.
+    fn intent(&mut self, tactics: &Tactics, me: &PlaceView, now: u32) -> Option<Intent> {
+        // The floor he goes to is given up when he gets no nearer to it, and all of them are looked at anew when it shuts.
+        let shut = match &mut self.way {
+            Way::Open { floors, headway } => {
+                // Round and round: the artefact goes to another place within a minute.
+                let floor = floors[self.left % floors.len()];
+                let far_m = me.feet.distance_xz(floor.feet);
+                let patience_ms = if far_m <= AT_FLOOR_M * 2.0 { NO_PRESS_MS } else { STALLED_MS };
+                if headway.stalled_ms(now, far_m) > patience_ms {
+                    self.left += 1;
+                    true
+                } else {
+                    !tactics.world.grid.locate(floor.feet, 0.5).is_some_and(open_to(tactics, me.feet, now))
+                }
+            }
+            Way::Shut { again, .. } => now >= *again,
+        };
+        if shut {
+            self.way = Way::look(tactics, self.rule, self.at, me.feet, now);
+        }
+        let at = self.at;
+        match &self.way {
+            Way::Open { floors, .. } => {
+                let floor = floors[self.left % floors.len()];
+                let margin_m = if me.speed() < AT_REST_MPS { 0.0 } else { MARGIN_M };
+                let go = Intent::to(floor.feet, SPRINT).within(AT_FLOOR_M).using_on_meet(UseOn::Artefact { at, rule: self.rule, margin_m });
+                if (at - me.eye()).length() > LOOK_M {
+                    return Some(go);
+                }
+                let go = Intent { pace: Pace::Run, ..go }.looking(Look::Use(at));
+                Some(if floor.crouch { go.crouched() } else { go })
+            }
+            Way::Shut { beside, .. } => beside.map(|beside| {
+                let there = me.feet.distance_xz(beside) <= BESIDE_WITHIN_M;
+                Intent::to(beside, SPRINT).within(BESIDE_WITHIN_M).looking(if there { Look::Around } else { Look::Path })
+            }),
+        }
     }
+}
 
-    fn intent(&mut self, me: &PlaceView, now: u32) -> Intent {
-        let far_m = me.feet.distance_xz(self.floor().feet);
-        let patience_ms = if far_m <= AT_FLOOR_M * 2.0 { NO_PRESS_MS } else { STALLED_MS };
-        if self.headway.stalled_ms(now, far_m) > patience_ms {
-            (self.left, self.headway) = (self.left + 1, Headway::new(now));
-        }
-        let (floor, at) = (self.floor(), self.at);
-        let margin_m = if me.speed() < AT_REST_MPS { 0.0 } else { MARGIN_M };
-        let go = Intent::to(floor.feet, Pace::Run).within(AT_FLOOR_M).using_on_meet(UseOn::Artefact { at, rule: self.rule, margin_m });
-        if (at - me.eye()).length() > LOOK_M {
-            return go;
-        }
-        let go = go.looking(Look::Use(at));
-        if floor.crouch { go.crouched() } else { go }
+/// Which floors a man at `feet` can go to now: a plain way leads there, and no zone is on there as he comes.
+fn open_to(tactics: &Tactics, feet: Vec3, now: u32) -> impl Fn(mapdata::NodeId) -> bool + '_ {
+    let ways = tactics.world.grid.locate(feet, 1.5).map(|from| (from, tactics.reach(from, None, false)));
+    move |node| {
+        ways.as_ref().is_some_and(|(from, reach)| *from == node || reach.way(node) == WayTo::Plain)
+            && tactics.allowed_on_arrival(node, feet, now, None, false)
     }
+}
+
+/// The `open` floor nearest to `at` a man can wait on, within [`BESIDE_M`] of it.
+fn nearest_open(tactics: &Tactics, open: impl Fn(mapdata::NodeId) -> bool, at: Vec3) -> Option<Vec3> {
+    let grid = &tactics.world.grid;
+    grid.floors_in([at.x - BESIDE_M, at.z - BESIDE_M, at.x + BESIDE_M, at.z + BESIDE_M])
+        .filter(|&node| tactics.walkable(node) && !tactics.near_lethal_zone(node) && open(node))
+        .map(|node| grid.position(node))
+        .min_by(|a, b| (*a - at).length().total_cmp(&(*b - at).length()))
+}
+
+/// How he goes after the one who has it, his dot at `at`, `far_m` off.
+fn go_after(at: Vec3, far_m: f32) -> Intent {
+    let go = Intent { go: Go::To { at, within_m: AFTER_WITHIN_M }, pace: SPRINT, look: Look::Path, ..Intent::stay() };
+    if far_m <= AFTER_LOOK_M { Intent { pace: Pace::Run, look: Look::At(at), ..go } } else { go }
 }
 
 /// His spot, and what he watches from it.
@@ -264,12 +333,13 @@ impl Holder {
             Errand::Play => None,
             Errand::After { by } => {
                 let dot = bot.memory.tracks().iter().find(|track| track.who == *by).map(|track| track.at);
-                dot.filter(|_| !in_fight(bot)).map(|at| go_at(at, at.distance_xz(me.feet)))
+                let open = |at: &Vec3| tactics.world.grid.locate(*at, 1.5).is_some_and(open_to(tactics, me.feet, now));
+                dot.filter(|at| !in_fight(bot) && open(at)).map(|at| go_after(at, at.distance_xz(me.feet)))
             }
             Errand::Fetch(fetch) => {
                 // The drive asks one press at a time: the last one missed, or was at another place.
                 bot.playing.use_pressed = None;
-                Some(fetch.intent(me, now))
+                fetch.intent(tactics, me, now)
             }
             Errand::Pressed { hold, .. } | Errand::Hold(hold) => {
                 let there = hold.settle(me, now, &mut self.unreached);
@@ -364,27 +434,25 @@ pub(crate) fn takes_from(sight: &mapdata::RayTree, rule: &Params, feet: Vec3, cr
     grab::view_takes(rule, sight, eye, forward, at)
 }
 
-/// The floors the mode's rule takes the artefact lying at `at` from, by the view as straight at it as a view goes down: those he has a
-/// plain way to first, then standing before crouched, then the nearest to `feet`.
-fn take_floors(tactics: &Tactics, rule: &Params, at: Vec3, feet: Vec3) -> Vec<TakeFrom> {
+/// The `open` floors the mode's rule takes the artefact lying at `at` from, by the view as straight at it as a view goes down: standing
+/// before crouched, then the nearest to `feet`.
+fn take_floors(tactics: &Tactics, open: impl Fn(mapdata::NodeId) -> bool, rule: &Params, at: Vec3, feet: Vec3) -> Vec<TakeFrom> {
     let grid = &tactics.world.grid;
-    let from = grid.locate(feet, 1.5);
-    let plain = |node: mapdata::NodeId| from.is_some_and(|from| from == node || tactics.reach(from, None, false).way(node) == WayTo::Plain);
-    let mut floors: Vec<(bool, TakeFrom)> = grid
+    let mut floors: Vec<TakeFrom> = grid
         .floors_in([at.x - REACH, at.z - REACH, at.x + REACH, at.z + REACH])
-        .filter(|&node| tactics.walkable(node))
+        .filter(|&node| tactics.walkable(node) && open(node))
         .flat_map(|node| {
             let floor = grid.position(node);
             // Where the drive ends a walk to it.
-            let stands_at = path::off_lip(grid, floor).unwrap_or(floor);
-            [false, true].map(|crouch| (plain(node), TakeFrom { feet: stands_at, crouch }))
+            let feet = path::off_lip(grid, floor).unwrap_or(floor);
+            [false, true].map(|crouch| TakeFrom { feet, crouch })
         })
-        .filter(|(_, floor)| takes_from(&tactics.world.sight, rule, floor.feet, floor.crouch, at))
+        .filter(|floor| takes_from(&tactics.world.sight, rule, floor.feet, floor.crouch, at))
         .collect();
     let away = |floor: &TakeFrom| floor.feet.distance_xz(feet);
-    floors.sort_by(|(plain_a, a), (plain_b, b)| plain_b.cmp(plain_a).then(a.crouch.cmp(&b.crouch)).then(away(a).total_cmp(&away(b))));
+    floors.sort_by(|a, b| a.crouch.cmp(&b.crouch).then(away(a).total_cmp(&away(b))));
     let mut apart: Vec<TakeFrom> = Vec::new();
-    for (_, floor) in floors {
+    for floor in floors {
         if !apart.iter().any(|other| other.crouch == floor.crouch && other.feet.distance_xz(floor.feet) < 0.8) {
             apart.push(floor);
         }
@@ -544,20 +612,26 @@ mod tests {
         assert_eq!((gave_up.map(|spot| spot.at), unreached), (Some(far.feet), 1));
     }
 
-    /// The floors to take it from, the nearest first, are no farther than the bots' own stands; with none he goes to it all the same.
+    /// The floors to take it from, the nearest first, are no farther than the bots' own stands; with none open he waits by it, and looks again.
     #[test]
     fn he_takes_it_from_every_floor_the_rule_allows() {
         let world = field_with_solids(&[], solo_points);
         let tactics = Tactics::new(world, 1.0);
         let rule = LoneShown::rule_for_test();
         let me = Vec3::new(10.0, 0.0, 12.0);
-        let floors = take_floors(&tactics, rule, AT, me);
+        let floors = take_floors(&tactics, |_| true, rule, AT, me);
         let stands = grab::stands(&tactics, rule, AT);
         assert!(!floors.is_empty() && !floors[0].crouch, "{floors:?}");
         assert!(floors[0].feet.distance_xz(me) <= stands.iter().map(|stand| stand.feet.distance_xz(me)).fold(f32::INFINITY, f32::min) + 0.3);
-        assert!(take_floors(&tactics, rule, AT + Vec3::new(0.0, 6.0, 0.0), me).is_empty());
+        assert!(take_floors(&tactics, |_| false, rule, AT, me).is_empty());
         let up = AT + Vec3::new(0.0, 6.0, 0.0);
-        assert_eq!(Fetch::new(&tactics, rule, up, me, 0, 0).floors, [TakeFrom { feet: up, crouch: false }]);
+        let mut fetch = Fetch::new(&tactics, rule, up, me, 0, 0);
+        let Way::Shut { beside: Some(beside), again: LOOK_AGAIN_MS } = fetch.way else { panic!("{:?}", fetch.way) };
+        assert!(beside.distance_xz(up) < 1.0, "{beside:?}");
+        assert_eq!(fetch.intent(&tactics, &man(me), 0).map(|intent| intent.go), Some(Go::To { at: beside, within_m: BESIDE_WITHIN_M }));
+        fetch.at = AT;
+        let go = fetch.intent(&tactics, &man(me), LOOK_AGAIN_MS).expect("a way is open now");
+        assert!(go.use_on_meet.is_some() && matches!(fetch.way, Way::Open { .. }));
     }
 
     /// The nook rule takes the spot fewest see; of two alike the one that sees more.
