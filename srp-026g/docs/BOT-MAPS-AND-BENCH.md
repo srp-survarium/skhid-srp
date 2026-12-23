@@ -124,7 +124,8 @@ offered against bots. See
 
 `bot-routes.json` (format 2) supplies human flanking routes and high-ground perches for play 17
 (`bots/routes.rs`). **Bots run without it** (falling back to roaming toward enemy exits), so this
-step is optional for local development.
+step is optional for local development. A bench of the team modes needs it, for the live server has it:
+`run-ab.sh` stops without it unless it is told to (`SRP_BOT_ROUTES=off`).
 
 If you have `.srprec` match recordings, extract per-match tables with `srp-rec-table` and build a
 format-2 table with `scripts/bot-routes/extract_routes.py`:
