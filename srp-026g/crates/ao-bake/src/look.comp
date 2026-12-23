@@ -8,7 +8,9 @@
 #extension GL_EXT_shader_8bit_storage : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
 
+// Each lane has a point of its own; for the eyes a group has one point, whose directions its lanes share.
 layout(local_size_x = 32) in;
+const uint LANES = gl_WorkGroupSize.x;
 
 // What is asked of the points (card.rs, Work).
 const uint LOOK = 0;     // what the nearest faces say; `eyes` not 0 where they are to be looked for
@@ -30,31 +32,28 @@ struct Skin {
 };
 // What any face is to the light that falls on it: its unit normal, the shares of it that leave the face on the same side
 // and on the other (paint.rs, Gives).
-struct Face { vec3 normal; float back; float through; };
+struct Lit { vec3 normal; float back; float through; };
 const uint SOLID = 0, CUTOUT = 1, WEIGHT = 2, PRODUCT = 3, BETWEEN = 4;
 
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Points { Point it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Views { View it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Skins { Skin it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Maps { Map it[]; };
-layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Faces { Face it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Faces { Lit it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Bytes { uint8_t it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Directions { vec3 it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Ways { Way it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Pairs { uvec2 it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 8) buffer Scene {
     uint64_t tree;
-    Skins skins; Maps maps; Bytes texels;
+    // Of the faces by their numbers; the first `solids` have no skin.
+    Faces lit; Skins skins; Maps maps; Bytes texels;
     Directions directions; Ways ways;
     // The cells where an eye can be (eyes.rs, Eyes).
     Pairs held; Bytes away;
     vec3 low; ivec3 cells; ivec3 blocks; float cell; int block;
     float far; uint most; uint stride;
-    // Where the skins of each instance's faces begin.
-    uint skins_of[3];
-    uvec2 faces;
-    // Where the faces of each instance's two geometries begin.
-    uint faces_of[6];
+    uint solids;
 };
 layout(push_constant, scalar) uniform Push { Scene scene; Points points; Views views; uint count; };
 
@@ -94,10 +93,10 @@ bool passes(Skin s, vec2 at) {
     return 1.0 + (alpha - 1.0) * weight < s.reference;
 }
 
-// The skin of the face a query has met: what is committed, or its candidate.
-#define SKIN(query, committed) \
-    scene.skins.it[scene.skins_of[rayQueryGetIntersectionInstanceCustomIndexEXT(query, committed)] \
-        + rayQueryGetIntersectionPrimitiveIndexEXT(query, committed)]
+// The number of the face a query has met: what is committed, or its candidate. An instance has the number of its first.
+#define FACE(query, committed) \
+    (rayQueryGetIntersectionInstanceCustomIndexEXT(query, committed) + rayQueryGetIntersectionPrimitiveIndexEXT(query, committed))
+#define SKIN(query, committed) scene.skins.it[FACE(query, committed) - scene.solids]
 // Goes over the faces a query meets: a candidate is a face with a skin, which `stops` may let it pass.
 #define TRACE(query, stops) \
     while (rayQueryProceedEXT(query)) { \
@@ -127,7 +126,7 @@ float nearest(vec3 at, float skip, vec3 d, float to) {
 
 // Whether the face `nearest` met is one an eye looks through somewhere.
 bool met_through() {
-    return rayQueryGetIntersectionGeometryIndexEXT(ray, true) == 1 && SKIN(ray, true).through != 0;
+    return FACE(ray, true) >= scene.solids && SKIN(ray, true).through != 0;
 }
 
 // How far along the point's ray an eye that looks back along it still sees the point: up to the nearest face that is drawn
@@ -217,9 +216,7 @@ const uint STEPS[2 * BOUNCES] = {
 float leaving(vec3 at, vec3 d, float t, uint index) {
     float light = 0.0, left = 1.0;
     for (uint bounce = 0; bounce < min(way.bounces, BOUNCES); bounce++) {
-        uint first = scene.faces_of[2 * rayQueryGetIntersectionInstanceCustomIndexEXT(ray, true)
-            + rayQueryGetIntersectionGeometryIndexEXT(ray, true)];
-        Face face = Faces(scene.faces).it[first + rayQueryGetIntersectionPrimitiveIndexEXT(ray, true)];
+        Lit face = scene.lit.it[FACE(ray, true)];
         float u = float((index + 1) * STEPS[2 * bounce] >> 8) / 16777216.0;
         float v = float((index + 1) * STEPS[2 * bounce + 1] >> 8) / 16777216.0;
         vec3 normal = dot(face.normal, d) > 0.0 ? -face.normal : face.normal;
@@ -244,33 +241,48 @@ float leaving(vec3 at, vec3 d, float t, uint index) {
     return light;
 }
 
-void main() {
-    uint index = gl_GlobalInvocationID.x;
-    if (index >= count) return;
-    p = points.it[index];
-    way = scene.ways.it[p.way];
-    mat3 turn = frame(p.normal);
-    vec3 eyes[16];
-    uint found = 0, most = WORK == LOOK ? 0 : WORK == SEEN ? 1 : min(scene.most, 16);
-    for (uint i = 0; i < way.count && found < most; i++) {
-        vec3 d = turn * scene.directions.it[way.first + i * scene.stride % way.count];
-        if (!(dot(d, p.face) > way.over)) continue;
-        float distance = along(d, hidden_from(d, scene.far));
-        if (distance >= 0.0) eyes[found++] = p.at + d * distance;
+// How far along the point's direction of number `index`, as the search for its eyes goes, one sees it; -1: none.
+float eye_along(mat3 turn, uint index, out vec3 d) {
+    d = turn * scene.directions.it[way.first + index * scene.stride % way.count];
+    return dot(d, p.face) > way.over ? along(d, hidden_from(d, scene.far)) : -1.0;
+}
+
+const uint EYES = 16;
+shared vec3 eyes[EYES];
+shared uint found;
+shared vec4 places[LANES];
+
+// Finds the first of the point's eyes, `scene.most` at most.
+void find_eyes(mat3 turn) {
+    uint lane = gl_LocalInvocationIndex, most = min(scene.most, EYES);
+    if (lane == 0) found = 0;
+    for (uint first = 0; first < way.count; first += LANES) {
+        barrier();
+        if (found == most) break;
+        barrier();
+        vec3 d = vec3(0.0);
+        float distance = first + lane < way.count ? eye_along(turn, first + lane, d) : -1.0;
+        places[lane] = vec4(p.at + d * distance, distance);
+        barrier();
+        for (uint i = 0; lane == 0 && i < LANES && found < most; i++)
+            if (places[i].w >= 0.0) eyes[found++] = places[i].xyz;
     }
+    barrier();
+}
+
+// What some of a point's directions say together: sums, but for `near`; `asked` is how many they are.
+struct Part { View view; float asked; };
+
+// Of the directions from `first` on, `step` apart.
+Part look(mat3 turn, uint first, uint step) {
     View view;
-    view.eyes = found;
-    if (WORK == SEEN || (WORK == FOR_EYES && found == 0)) {
-        views.it[index].eyes = found;
-        return;
-    }
     view.open = view.light = 0.0;
     view.lit = vec3(0.0);
     view.blocked = vec3(0.0);
     view.near = way.reach;
-    view.met = view.inside = 0;
+    view.met = view.inside = view.eyes = 0;
     float asked = 0.0;
-    for (uint i = 0; i < way.count; i++) {
+    for (uint i = first; i < way.count; i += step) {
         vec3 d = turn * scene.directions.it[way.first + i];
         if (!(dot(d, p.face) > way.over)) continue;
         asked += 1.0;
@@ -286,13 +298,20 @@ void main() {
             bool through = way.eyes != 0 && p.model == 0 && met_through();
             if (through && WORK == LOOK) view.eyes = 1;
             bool each = through && WORK == FOR_EYES;
-            uint times = each ? found : 1;
+            uint times = each ? found : 1, before = ~0u;
+            float leaves = 0.0;
             for (uint eye = 0; eye < times; eye++) {
                 if (each) t = closes(d, way.reach, eyes[eye]);
                 float share = t < 0.0 ? 1.0 : open_at(t);
                 open += share;
                 light += share;
-                if (share < 1.0) light += (1.0 - share) * leaving(p.at, d, t, i);
+                if (share < 1.0) {
+                    // Most eyes have the same face there.
+                    uint face = FACE(ray, true);
+                    if (face != before) leaves = leaving(p.at, d, t, i);
+                    before = face;
+                    light += (1.0 - share) * leaves;
+                }
             }
             open /= float(times);
             light /= float(times);
@@ -302,10 +321,60 @@ void main() {
         view.lit += d * light;
         view.blocked += d * (1.0 - open);
     }
-    float scale = 1.0 / max(asked, 1.0);
-    view.open *= scale;
-    view.light *= scale;
-    view.lit *= scale;
-    view.blocked *= scale;
-    views.it[index] = view;
+    return Part(view, asked);
+}
+
+View whole(Part all) {
+    float scale = 1.0 / max(all.asked, 1.0);
+    all.view.open *= scale;
+    all.view.light *= scale;
+    all.view.lit *= scale;
+    all.view.blocked *= scale;
+    return all.view;
+}
+
+shared Part parts[LANES];
+
+void for_eyes(uint index) {
+    mat3 turn = frame(p.normal);
+    find_eyes(turn);
+    if (found == 0) {
+        if (gl_LocalInvocationIndex == 0) views.it[index].eyes = 0;
+        return;
+    }
+    parts[gl_LocalInvocationIndex] = look(turn, gl_LocalInvocationIndex, LANES);
+    barrier();
+    if (gl_LocalInvocationIndex != 0) return;
+    Part all = parts[0];
+    for (uint i = 1; i < LANES; i++) {
+        Part part = parts[i];
+        all.asked += part.asked;
+        all.view.open += part.view.open;
+        all.view.light += part.view.light;
+        all.view.lit += part.view.lit;
+        all.view.blocked += part.view.blocked;
+        all.view.near = min(all.view.near, part.view.near);
+        all.view.met += part.view.met;
+        all.view.inside += part.view.inside;
+    }
+    all.view.eyes = found;
+    views.it[index] = whole(all);
+}
+
+void main() {
+    uint index = WORK == FOR_EYES ? gl_WorkGroupID.x : gl_GlobalInvocationID.x;
+    if (index >= count) return;
+    p = points.it[index];
+    way = scene.ways.it[p.way];
+    if (WORK == FOR_EYES) {
+        for_eyes(index);
+    } else if (WORK == LOOK) {
+        views.it[index] = whole(look(frame(p.normal), 0, 1));
+    } else {
+        mat3 turn = frame(p.normal);
+        bool seen = false;
+        vec3 d;
+        for (uint i = 0; i < way.count && !seen; i++) seen = eye_along(turn, i, d) >= 0.0;
+        views.it[index].eyes = uint(seen);
+    }
 }

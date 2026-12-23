@@ -340,8 +340,9 @@ projects in one run.
 
 **The card.** The rays are traced by the graphics card (`card.rs`, `look.comp`: Vulkan ray queries). A card without them
 is refused; nothing else stands in for it. The rule itself is said once more, plainly, ray by ray on the processor
-(`look.rs`, `Plain`): the tests hold the card to it, and nothing else uses it. The card does no work while one of the
-games named in `--games` runs (`games.rs`: a name a line, `*` for any end, `!` for one that does not count).
+(`look.rs`, `Plain`): the tests hold the card to it, and nothing else uses it. While one of the
+games named in `--games` runs (`games.rs`: a name a line, `*` for any end, `!` for one that does not count) the card gets
+pieces of a quarter the size, one at a time, and rests after each as long as it took.
 
 **One box.** The projects of a run share the box that holds each one's, so their lattices are the same. Projects that are
 the same in all a bake is made of (`Scene::digested`: faces, normals, what they give back, cutting maps, placed models, spawn points) are baked once and their files copied. Nothing is taken over from one

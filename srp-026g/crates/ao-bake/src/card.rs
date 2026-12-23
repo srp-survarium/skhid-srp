@@ -15,7 +15,7 @@
 use std::ffi::CStr;
 use std::marker::PhantomData;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ash::{khr, vk};
 use bytemuck::{Pod, Zeroable};
@@ -71,22 +71,30 @@ enum Work {
 impl Work {
     const ALL: [Self; 3] = [Self::Look, Self::ForEyes, Self::Seen];
 
-    /// How many points go in one piece: some milliseconds of the card's time.
-    fn piece(self, pace: Pace) -> usize {
-        let whole = match self {
+    /// The most points in one piece.
+    fn piece(self) -> usize {
+        match self {
             Self::Look | Self::Seen => PIECE,
             Self::ForEyes => PIECE / 8,
-        };
-        match pace {
-            Pace::Alone => whole,
-            Pace::Beside => whole / 4,
+        }
+    }
+
+    /// The points one of the program's groups takes.
+    fn group(self) -> usize {
+        match self {
+            Self::Look | Self::Seen => 32,
+            Self::ForEyes => 1,
         }
     }
 }
 
 const PIECE: usize = 1 << 15;
-/// The points one program's group takes (`local_size_x`).
-const GROUP: u32 = 32;
+/// How long a piece is to take beside a game.
+const SHORT: Duration = Duration::from_millis(5);
+/// The most faces in one structure: the card builds it in some milliseconds.
+const RUN: usize = 1 << 16;
+/// The most bytes copied to the card in one piece.
+const COPIED: u64 = 1 << 24;
 
 const EXTENSIONS: [&CStr; 4] = [
     khr::acceleration_structure::NAME,
@@ -100,7 +108,7 @@ const EXTENSIONS: [&CStr; 4] = [
 pub enum Pace {
     /// Nothing else needs it.
     Alone,
-    /// Beside a game: one small piece at a time, and as long a rest after it as it took.
+    /// Beside a game: one short piece at a time, and as long a rest after it as it took.
     Beside,
 }
 
@@ -335,12 +343,21 @@ impl Card {
             vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::STORAGE_BUFFER,
             vk::MemoryPropertyFlags::DEVICE_LOCAL,
         )?;
-        let region = [vk::BufferCopy::default().size(to.size)];
-        // SAFETY: both buffers are of that size and live until the copy is done.
-        Lane::new(self)?.run((self.pace)(), |commands| unsafe {
-            self.device
-                .cmd_copy_buffer(commands, from.memory.buffer, to.buffer, &region);
-        })?;
+        let mut lane = Lane::new(self)?;
+        let mut at = 0;
+        while at < to.size {
+            let size = COPIED.min(to.size - at);
+            let region = [vk::BufferCopy::default()
+                .src_offset(at)
+                .dst_offset(at)
+                .size(size)];
+            // SAFETY: both buffers are `to.size` long, which the region stays in, and live until the copy is done.
+            lane.run((self.pace)(), |commands| unsafe {
+                self.device
+                    .cmd_copy_buffer(commands, from.memory.buffer, to.buffer, &region);
+            })?;
+            at += size;
+        }
         Ok(to)
     }
 }
@@ -447,12 +464,12 @@ impl<'a> Lane<'a> {
         Ok(lane)
     }
 
-    /// Has the card do what `record` puts into the commands, and waits until it is done.
+    /// Has the card do what `record` puts into the commands, and waits until it is done; returns how long that took.
     fn run(
         &mut self,
         pace: Pace,
         record: impl FnOnce(vk::CommandBuffer),
-    ) -> Result<(), vk::Result> {
+    ) -> Result<Duration, vk::Result> {
         let (device, commands, done) = (&self.card.device, self.commands, [self.done]);
         let once = vk::CommandBufferBeginInfo::default()
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
@@ -479,20 +496,23 @@ impl<'a> Lane<'a> {
             device.cmd_pipeline_barrier(commands, from, to, none, &barrier, &[], &[]);
             device.end_command_buffer(commands)?;
             let queue = self.card.queue.lock().unwrap();
+            let given = Instant::now();
             device.queue_submit(*queue, &submit, done[0])?;
-            match pace {
+            // Beside a game every thread's work waits while this one holds the queue.
+            let held = match pace {
                 Pace::Alone => {
                     drop(queue);
-                    device.wait_for_fences(&done, true, u64::MAX)?;
+                    None
                 }
-                // Every thread's work waits while this one holds the queue.
-                Pace::Beside => {
-                    let given = Instant::now();
-                    device.wait_for_fences(&done, true, u64::MAX)?;
-                    std::thread::sleep(given.elapsed());
-                }
+                Pace::Beside => Some(queue),
+            };
+            device.wait_for_fences(&done, true, u64::MAX)?;
+            let took = given.elapsed();
+            if held.is_some() {
+                std::thread::sleep(took);
             }
-            device.reset_fences(&done)
+            device.reset_fences(&done)?;
+            Ok(took)
         }
     }
 }
@@ -524,19 +544,17 @@ impl Drop for Tree<'_> {
 }
 
 impl<'a> Tree<'a> {
-    /// The structure of `kind` over `parts`, each with how many triangles or instances it has.
+    /// The structure of `kind` over the `count` triangles or instances of `geometry`.
     fn build(
         card: &'a Card,
         kind: vk::AccelerationStructureTypeKHR,
-        parts: &[(vk::AccelerationStructureGeometryKHR<'_>, u32)],
+        geometry: vk::AccelerationStructureGeometryKHR<'_>,
+        count: u32,
     ) -> Result<Self, vk::Result> {
         /// More than any card asks a scratch buffer's address to be a multiple of.
         const ALIGNED: u64 = 256;
-        let geometries: Vec<_> = parts.iter().map(|part| part.0).collect();
-        let counts: Vec<u32> = parts.iter().map(|part| part.1).collect();
-        let range =
-            |&count| vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(count);
-        let ranges: Vec<_> = counts.iter().map(range).collect();
+        let geometries = [geometry];
+        let range = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(count)];
         let info = vk::AccelerationStructureBuildGeometryInfoKHR::default()
             .ty(kind)
             .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
@@ -544,10 +562,10 @@ impl<'a> Tree<'a> {
             .geometries(&geometries);
         let mut sizes = vk::AccelerationStructureBuildSizesInfoKHR::default();
         let on_card = vk::AccelerationStructureBuildTypeKHR::DEVICE;
-        // SAFETY: there is a count for each part.
+        // SAFETY: there is a count for the one geometry.
         unsafe {
             card.trees
-                .get_acceleration_structure_build_sizes(on_card, &info, &counts, &mut sizes);
+                .get_acceleration_structure_build_sizes(on_card, &info, &[count], &mut sizes);
         }
         let own = vk::MemoryPropertyFlags::DEVICE_LOCAL;
         let size = sizes.acceleration_structure_size;
@@ -572,11 +590,11 @@ impl<'a> Tree<'a> {
             .scratch_data(vk::DeviceOrHostAddressKHR {
                 device_address: scratch.address.next_multiple_of(ALIGNED),
             });
-        // SAFETY: the sizes are those the driver asked for; what the parts lie in is borrowed by the caller through the
+        // SAFETY: the sizes are those the driver asked for; what the geometry lies in is held by the caller through the
         // call, and `run` waits for the build.
         Lane::new(card)?.run((card.pace)(), |commands| unsafe {
             card.trees
-                .cmd_build_acceleration_structures(commands, &[info], &[&ranges]);
+                .cmd_build_acceleration_structures(commands, &[info], &[&range]);
         })?;
         let of =
             vk::AccelerationStructureDeviceAddressInfoKHR::default().acceleration_structure(it);
@@ -585,48 +603,40 @@ impl<'a> Tree<'a> {
         Ok(tree)
     }
 
-    /// Over triangles in two parts: those every ray stops at, and those with a skin.
-    fn of_faces(card: &'a Card, parts: [&[Face]; 2]) -> Result<Self, vk::Result> {
-        let mut held = Vec::new();
-        for faces in parts {
-            let usage = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR;
-            let mut corners = Mapped::<[Vec3; 3]>::new(card, faces.len(), usage)?;
-            for (corners, face) in corners.slice().iter_mut().zip(faces) {
-                *corners = face.corners;
-            }
-            held.push(corners);
+    /// Over triangles: those with a `skin` ask the program whether a ray stops at them.
+    fn of_faces(card: &'a Card, faces: &[Laid<'_>], skin: bool) -> Result<Self, vk::Result> {
+        let usage = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR;
+        let mut corners = Mapped::<[Vec3; 3]>::new(card, faces.len(), usage)?;
+        for (corners, laid) in corners.slice().iter_mut().zip(faces) {
+            *corners = laid.face.corners;
         }
-        let stops = [
-            vk::GeometryFlagsKHR::OPAQUE,
-            vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION,
-        ];
-        let part = |(corners, stops): (&Mapped<'_, [Vec3; 3]>, _)| {
-            let count = corners.len as u32;
-            let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
-                .vertex_format(vk::Format::R32G32B32_SFLOAT)
-                .vertex_stride(size_of::<Vec3>() as u64)
-                .max_vertex((3 * count).saturating_sub(1))
-                .index_type(vk::IndexType::NONE_KHR)
-                .vertex_data(vk::DeviceOrHostAddressConstKHR {
-                    device_address: corners.memory.address,
-                });
-            let geometry = vk::AccelerationStructureGeometryKHR::default()
-                .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
-                .flags(stops)
-                .geometry(vk::AccelerationStructureGeometryDataKHR { triangles });
-            (geometry, count)
-        };
-        let parts: Vec<_> = held.iter().zip(stops).map(part).collect();
+        let count = faces.len() as u32;
+        let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
+            .vertex_format(vk::Format::R32G32B32_SFLOAT)
+            .vertex_stride(size_of::<Vec3>() as u64)
+            .max_vertex((3 * count).saturating_sub(1))
+            .index_type(vk::IndexType::NONE_KHR)
+            .vertex_data(vk::DeviceOrHostAddressConstKHR {
+                device_address: corners.memory.address,
+            });
+        let geometry = vk::AccelerationStructureGeometryKHR::default()
+            .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
+            .flags(if skin {
+                vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION
+            } else {
+                vk::GeometryFlagsKHR::OPAQUE
+            })
+            .geometry(vk::AccelerationStructureGeometryDataKHR { triangles });
         let kind = vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL;
-        Self::build(card, kind, &parts)
+        Self::build(card, kind, geometry, count)
     }
 
-    /// Over other structures: each with the number its faces' skins are found by, the mask rays pick it by, and whether
-    /// they may pass its backs or fronts.
+    /// Over other structures: each with the number of its first face, the mask rays pick it by, and whether they may pass
+    /// its backs or fronts.
     fn of_trees(card: &'a Card, parts: &[(&Tree<'_>, u32, u8, bool)]) -> Result<Self, vk::Result> {
         let usage = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR;
         let mut instances = Mapped::<[u32; 16]>::new(card, parts.len(), usage)?;
-        for (words, &(tree, number, mask, culled)) in instances.slice().iter_mut().zip(parts) {
+        for (words, &(tree, first, mask, culled)) in instances.slice().iter_mut().zip(parts) {
             let flags = if culled {
                 vk::GeometryInstanceFlagsKHR::empty()
             } else {
@@ -634,11 +644,12 @@ impl<'a> Tree<'a> {
             };
             // VkAccelerationStructureInstanceKHR: three rows of the placement, the number and the mask, the flags, the
             // structure's address.
+            assert!(first < 1 << 24, "the number has 24 bits");
             *words = [0; 16];
             for axis in 0..3 {
                 words[5 * axis] = 1f32.to_bits();
             }
-            words[12] = number | u32::from(mask) << 24;
+            words[12] = first | u32::from(mask) << 24;
             words[13] = flags.as_raw() << 24;
             words[14] = tree.address as u32;
             words[15] = (tree.address >> 32) as u32;
@@ -652,7 +663,31 @@ impl<'a> Tree<'a> {
             .geometry_type(vk::GeometryTypeKHR::INSTANCES)
             .geometry(vk::AccelerationStructureGeometryDataKHR { instances: data });
         let kind = vk::AccelerationStructureTypeKHR::TOP_LEVEL;
-        Self::build(card, kind, &[(geometry, parts.len() as u32)])
+        Self::build(card, kind, geometry, parts.len() as u32)
+    }
+}
+
+/// A face as the scene lays it out on the card.
+#[derive(Clone, Copy)]
+struct Laid<'a> {
+    face: &'a Face,
+    gives: Gives,
+    /// Whether an eye looks through it somewhere.
+    through: bool,
+    /// The model whose own it is; 0: the scene's.
+    model: u32,
+}
+
+impl Laid<'_> {
+    /// A number that is near for faces near each other: the metres of its middle along the axes, their bits in turn.
+    fn place(&self) -> u64 {
+        let [a, b, c] = self.face.corners;
+        let middle = (a + b + c) * (1.0 / 3.0);
+        let [x, y, z] = [middle.x, middle.y, middle.z].map(|at| (at + 2048.0) as u64);
+        (0..12)
+            .flat_map(|bit| [x, y, z].map(|at| at >> bit & 1))
+            .enumerate()
+            .fold(0, |place, (at, bit)| place | bit << at)
     }
 }
 
@@ -678,7 +713,7 @@ struct CardSkin {
     normal: Vec3,
 }
 
-/// What any face is to the light that falls on it (`Face` in `look.comp`).
+/// What any face is to the light that falls on it (`Lit` in `look.comp`).
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 struct CardFace {
@@ -687,31 +722,31 @@ struct CardFace {
 }
 
 impl CardFace {
-    fn of(face: &Face, gives: Gives) -> Self {
-        let [a, b, c] = face.corners;
+    fn of(laid: &Laid<'_>) -> Self {
+        let [a, b, c] = laid.face.corners;
         let normal = (b - a).cross(c - a);
         // One with no size is met by no ray.
         let length = normal.dot(normal).sqrt().max(f32::MIN_POSITIVE);
         Self {
             normal: normal * (1.0 / length),
-            gives,
+            gives: laid.gives,
         }
     }
 }
 
 impl CardSkin {
-    fn of(face: &Face, through: bool, model: u32) -> Self {
-        let [a, b, c] = face.corners;
+    fn of(laid: &Laid<'_>) -> Self {
+        let [a, b, c] = laid.face.corners;
         let plain = Self {
-            through: u32::from(through),
-            model,
+            through: u32::from(laid.through),
+            model: laid.model,
             map: -1,
             alpha: -1,
             normal: (b - a).cross(c - a),
             ..Self::default()
         };
         // `kind` as `look.comp` names them.
-        match face.skin {
+        match laid.face.skin {
             Skin::Solid => plain,
             Skin::Cutout { uv, map, reference } => Self {
                 kind: 1,
@@ -778,6 +813,7 @@ struct CardWay {
 #[repr(C)]
 struct Header {
     tree: u64,
+    lit: u64,
     skins: u64,
     maps: u64,
     texels: u64,
@@ -793,10 +829,7 @@ struct Header {
     far: f32,
     most: u32,
     stride: u32,
-    skins_of: [u32; 3],
-    /// Two words, for its place: an address begins at any word there.
-    faces: [u32; 2],
-    faces_of: [u32; 6],
+    solids: u32,
     end: u32,
 }
 
@@ -830,6 +863,8 @@ struct Asked<'a> {
     lane: Lane<'a>,
     points: Mapped<'a, Point>,
     views: Mapped<'a, View>,
+    /// How many points of each [`Work`] take the card [`SHORT`], by the last of its pieces.
+    short: [usize; 3],
 }
 
 impl<'a> Asked<'a> {
@@ -839,6 +874,7 @@ impl<'a> Asked<'a> {
             lane: Lane::new(card)?,
             points: Mapped::new(card, PIECE, usage)?,
             views: Mapped::new(card, PIECE, usage)?,
+            short: Work::ALL.map(|work| work.piece() / 16),
         })
     }
 }
@@ -846,7 +882,8 @@ impl<'a> Asked<'a> {
 /// The header a program finds everything by, and what it names that depends on which faces are looked through.
 struct Held<'a> {
     header: Memory<'a>,
-    _trees: [Tree<'a>; 4],
+    _top: Tree<'a>,
+    _runs: Vec<Tree<'a>>,
     _faces: [Memory<'a>; 2],
 }
 
@@ -949,70 +986,75 @@ impl<'a> Scene<'a> {
         own: &[Own],
         through: &[bool],
     ) -> Result<Held<'a>, vk::Result> {
-        // One-sided and two-sided, of each those a ray stops at and those with a skin.
-        let mut parts: [[Vec<Face>; 2]; 2] = Default::default();
-        let mut skins: [Vec<CardSkin>; 3] = Default::default();
-        // Of each of the three structures, the same two parts.
-        let mut lit: [Vec<CardFace>; 6] = Default::default();
         assert_eq!(faces.len(), gives.len(), "each face gives light back");
+        // Those a ray stops at, one-sided and two-sided; those with a skin, the same; the models' own.
+        let mut kinds: [Vec<Laid<'_>>; 5] = Default::default();
         for ((face, &gives), &through) in faces.iter().zip(gives).zip(through) {
-            let side = usize::from(face.sides == Sides::Both);
-            let skinned = through || face.skin != Skin::Solid;
-            parts[side][usize::from(skinned)].push(*face);
-            lit[2 * side + usize::from(skinned)].push(CardFace::of(face, gives));
-            if skinned {
-                skins[side].push(CardSkin::of(face, through, 0));
+            let skin = through || face.skin != Skin::Solid;
+            kinds[2 * usize::from(skin) + usize::from(face.sides == Sides::Both)].push(Laid {
+                face,
+                gives,
+                through,
+                model: 0,
+            });
+        }
+        for own in own {
+            assert_ne!(own.model, 0, "0 is no model");
+            assert_eq!(
+                own.faces.len(),
+                own.gives.len(),
+                "each face gives light back"
+            );
+            kinds[4].extend(own.faces.iter().zip(&own.gives).map(|(face, &gives)| Laid {
+                face,
+                gives,
+                through: false,
+                model: own.model,
+            }));
+        }
+        // The masks `look.comp` knows them by, and whether a ray may pass their backs or fronts.
+        const ONE_SIDED: &[(u8, bool)] = &[(1, true)];
+        const BOTH: &[(u8, bool)] = &[(2, false), (4, true)];
+        const MODELS: &[(u8, bool)] = &[(8, true)];
+        let seen_as = [ONE_SIDED, BOTH, ONE_SIDED, BOTH, MODELS];
+        let solids = kinds[0].len() + kinds[1].len();
+        let (mut runs, mut of) = (Vec::new(), Vec::new());
+        let mut first = 0;
+        for (kind, laid) in kinds.iter_mut().enumerate() {
+            laid.sort_by_cached_key(Laid::place);
+            for run in laid.chunks(RUN) {
+                runs.push(Tree::of_faces(card, run, first >= solids)?);
+                of.push((first as u32, seen_as[kind]));
+                first += run.len();
             }
         }
-        let mut models = Vec::new();
-        for Own {
-            model,
-            faces,
-            gives,
-        } in own
-        {
-            assert_ne!(*model, 0, "0 is no model");
-            assert_eq!(faces.len(), gives.len(), "each face gives light back");
-            let faced = faces.iter().zip(gives);
-            lit[5].extend(faced.map(|(face, &gives)| CardFace::of(face, gives)));
-            models.extend_from_slice(faces);
-            skins[2].extend(faces.iter().map(|face| CardSkin::of(face, false, *model)));
-        }
-        let skins_of = [0, skins[0].len(), skins[0].len() + skins[1].len()].map(|at| at as u32);
-        let skins = skins.concat();
+        let laid = kinds.concat();
+        let parts: Vec<_> = (runs.iter().zip(of))
+            .flat_map(|(tree, (first, seen_as))| {
+                seen_as
+                    .iter()
+                    .map(move |&(mask, culled)| (tree, first, mask, culled))
+            })
+            .collect();
+        let top = Tree::of_trees(card, &parts)?;
+        let skins: Vec<_> = laid[solids..].iter().map(CardSkin::of).collect();
         assert!(
             (skins.iter().flat_map(CardSkin::maps)).all(|map| (map as usize) < maps.len()),
             "every map a face is cut by is the scene's"
         );
-        let [one, both] = &parts;
-        let one = Tree::of_faces(card, one.each_ref().map(Vec::as_slice))?;
-        let both = Tree::of_faces(card, both.each_ref().map(Vec::as_slice))?;
-        let models = Tree::of_faces(card, [&[], &models])?;
-        // The numbers and masks `look.comp` knows them by.
-        let top = [
-            (&one, 0, 1, true),
-            (&both, 1, 2, false),
-            (&both, 1, 4, true),
-            (&models, 2, 8, true),
-        ];
-        let top = Tree::of_trees(card, &top)?;
-        let mut first = 0;
-        let faces_of = lit.each_ref().map(|part| {
-            first += part.len() as u32;
-            first - part.len() as u32
-        });
-        let (skins, lit) = (card.upload(&skins)?, card.upload(&lit.concat())?);
+        let skins = card.upload(&skins)?;
+        let lit = card.upload(&laid.iter().map(CardFace::of).collect::<Vec<_>>())?;
         let header = Header {
             tree: top.address,
+            lit: lit.address,
             skins: skins.address,
-            skins_of,
-            faces: words(lit.address),
-            faces_of,
+            solids: solids as u32,
             ..header
         };
         Ok(Held {
             header: card.upload(&[header])?,
-            _trees: [one, both, models, top],
+            _top: top,
+            _runs: runs,
             _faces: [skins, lit],
         })
     }
@@ -1081,10 +1123,19 @@ impl<'a> Scene<'a> {
         while views.len() < points.len() {
             let pace = (self.card.pace)();
             let left = &points[views.len()..];
-            let piece = &left[..left.len().min(work.piece(pace))];
+            let most = match pace {
+                Pace::Alone => work.piece(),
+                Pace::Beside => asked.short[work as usize],
+            };
+            let piece = &left[..left.len().min(most)];
             asked.points.slice()[..piece.len()].copy_from_slice(piece);
-            self.trace(work, pace, &mut asked, piece.len() as u32)
+            let took = self
+                .trace(work, pace, &mut asked, piece.len() as u32)
                 .unwrap_or_else(|error| failed(error));
+            if pace == Pace::Beside {
+                let short = SHORT.as_secs_f32() / took.as_secs_f32() * piece.len() as f32;
+                asked.short[work as usize] = (short as usize).clamp(work.group(), work.piece() / 4);
+            }
             views.extend_from_slice(&asked.views.slice()[..piece.len()]);
         }
         self.idle.lock().unwrap().push(asked);
@@ -1097,7 +1148,7 @@ impl<'a> Scene<'a> {
         pace: Pace,
         asked: &mut Asked<'a>,
         count: u32,
-    ) -> Result<(), vk::Result> {
+    ) -> Result<Duration, vk::Result> {
         let push = Push {
             scene: self.held.header.address,
             points: asked.points.memory.address,
@@ -1116,7 +1167,7 @@ impl<'a> Scene<'a> {
             let device = &card.device;
             device.cmd_bind_pipeline(commands, compute, card.programs[work as usize]);
             device.cmd_push_constants(commands, card.layout, stage, 0, push);
-            device.cmd_dispatch(commands, count.div_ceil(GROUP), 1, 1);
+            device.cmd_dispatch(commands, count.div_ceil(work.group() as u32), 1, 1);
         })
     }
 }
