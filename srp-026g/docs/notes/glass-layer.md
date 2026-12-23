@@ -371,7 +371,7 @@ the AO's targets and histories, which nothing after the water reads.
   (a shard is each triangle with its reversed copy: gap 0).
 - The AO's history is not kept: the temporal filter (`ssao_filter_upsample_temporal.ps`) takes it only where
   its mask's y is over 0, and target 22 is one channel (R8, 0x163734), so it never does, at any level or on
-  the 0.11 maps; the Horizon and baked paths have no history. A pack that made it work (`ssao-filter@7`, not
+  the 0.11 maps; the baked path has no history. A pack that made it work (`ssao-filter@7`, not
   installed) would need the run to put the frame's back.
 
 ## What the layer does not draw, and says so
