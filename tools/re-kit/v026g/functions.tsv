@@ -3285,3 +3285,7 @@ va	status	ref_021d	name
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
 0x00283d30	verified		survarium::lobby_camera::on_mouse_move
+0x00248130	observed		survarium::booby_trap::insert
+0x003046f0	observed	0x001e9cc8	survarium::booby_trap_core::load
+0x00304e80	observed	0x001ea06a	survarium::booby_trap_core::insert
+0x003056d0	observed		survarium::booby_trap_core::explode
