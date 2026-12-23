@@ -57,6 +57,25 @@ pub enum Skin {
     },
 }
 
+impl Skin {
+    /// Whether a ray that meets the face at the weights `u` and `v` of its second and third corners goes on through it.
+    /// The one place that says so: both walks (this module's and `beam`'s) ask it.
+    #[inline(always)]
+    pub fn passes(&self, maps: &[AlphaMap], u: f32, v: f32) -> bool {
+        match self {
+            Self::Solid => false,
+            Self::Cutout { uv, map, reference } => {
+                let w = 1.0 - u - v;
+                let at = [
+                    w * uv[0][0] + u * uv[1][0] + v * uv[2][0],
+                    w * uv[0][1] + u * uv[1][1] + v * uv[2][1],
+                ];
+                maps[*map as usize].at(at) < *reference
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Face {
     /// Its normal `(b - a) × (c - a)` faces out of the model.
@@ -427,15 +446,8 @@ impl Bvh {
                 if t <= 0.0 || t >= best || (det < 0.0 && t < skip) {
                     continue;
                 }
-                if let Skin::Cutout { uv, map, reference } = triangle.skin {
-                    let w = 1.0 - u - v;
-                    let at = [
-                        w * uv[0][0] + u * uv[1][0] + v * uv[2][0],
-                        w * uv[0][1] + u * uv[1][1] + v * uv[2][1],
-                    ];
-                    if self.maps[map as usize].at(at) < reference {
-                        continue;
-                    }
+                if triangle.skin.passes(&self.maps, u, v) {
+                    continue;
                 }
                 best = t;
                 hit = Some(Hit {

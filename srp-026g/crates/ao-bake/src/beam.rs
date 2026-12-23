@@ -480,16 +480,25 @@ impl<'a> Beam<'a> {
     #[inline(always)]
     pub fn walk<const FIRST: bool>(&self, packets: &mut [Rays], skip: f32, stack: &mut Stack) {
         let sweep = Sweep::new(self.low, self.high, packets);
+        // How far the rays that still ask look; `None` when none does.
         let farthest = |packets: &[Rays]| {
+            if !packets.iter().any(|rays| rays.asked.any()) {
+                return None;
+            }
             let mut most = f32x8::splat(0.0);
             for rays in packets {
                 most = larger(most, rays.asked.select(rays.distance, most));
             }
-            most.to_array()
-                .into_iter()
-                .fold(0.0f32, |a, b| if b > a { b } else { a })
+            Some(
+                most.to_array()
+                    .into_iter()
+                    .fold(0.0f32, |a, b| if b > a { b } else { a }),
+            )
         };
-        let mut reach = farthest(packets) + LEVEL;
+        let Some(far) = farthest(packets) else {
+            return;
+        };
+        let mut reach = far + LEVEL;
         let inverse: [[f32x8; 3]; PACKETS] = core::array::from_fn(|at| {
             packets.get(at).map_or([f32x8::splat(0.0); 3], |rays| {
                 rays.direction.axes().map(|d| f32x8::splat(1.0) / d)
@@ -520,7 +529,10 @@ impl<'a> Beam<'a> {
                             self.leaf::<FIRST>(leaf, &self.origins[at], &inverse[at], rays, skip);
                     }
                     if met {
-                        reach = farthest(packets) + LEVEL;
+                        let Some(far) = farthest(packets) else {
+                            return;
+                        };
+                        reach = far + LEVEL;
                     }
                 }
             }
@@ -584,21 +596,11 @@ impl<'a> Beam<'a> {
             if !met.any() {
                 continue;
             }
-            if !triangle.solid
-                && let Skin::Cutout { uv, map, reference } = &self.wide.skins[index]
-            {
-                let map = &self.wide.maps[*map as usize];
+            if !triangle.solid {
+                let skin = &self.wide.skins[index];
                 for lane in 0..WIDTH {
-                    if met.test(lane) {
-                        let (u, v) = (u[lane], v[lane]);
-                        let w = 1.0 - u - v;
-                        let at = [
-                            w * uv[0][0] + u * uv[1][0] + v * uv[2][0],
-                            w * uv[0][1] + u * uv[1][1] + v * uv[2][1],
-                        ];
-                        if map.at(at) < *reference {
-                            met.set(lane, false);
-                        }
+                    if met.test(lane) && skin.passes(self.wide.maps, u[lane], v[lane]) {
+                        met.set(lane, false);
                     }
                 }
                 if !met.any() {

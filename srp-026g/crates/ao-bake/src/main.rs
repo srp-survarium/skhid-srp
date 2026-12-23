@@ -452,6 +452,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 100.0 * shares.sky as f64 / all,
                 100.0 * shares.whole as f64 / all
             );
+            // Kept from the first project on; not written again where nothing differed.
+            if let (Some(path), Some(past)) = (&arguments.past, &past)
+                && shares.traced + shares.sky > 0
+            {
+                let started = Instant::now();
+                // Whole or not at all: a run ended while it writes leaves the file as it was.
+                let whole = path.with_extension("writing");
+                past.save(&whole)?;
+                std::fs::rename(&whole, path)?;
+                println!(
+                    "  {} ({} bytes), kept in {:.1} s",
+                    path.display(),
+                    std::fs::metadata(path)?.len(),
+                    started.elapsed().as_secs_f32()
+                );
+            }
             if arguments.sample.is_some() {
                 println!("  sample baked in {:.2} s", started.elapsed().as_secs_f32());
                 let mut file = Vec::new();
@@ -740,17 +756,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  {}", path.display());
             }
         }
-    }
-    if let (Some(path), Some(past)) = (&arguments.past, &past) {
-        // Whole or not at all: a run ended while it writes leaves the file as it was.
-        let whole = path.with_extension("writing");
-        past.save(&whole)?;
-        std::fs::rename(&whole, path)?;
-        println!(
-            "{} ({} bytes)",
-            path.display(),
-            std::fs::metadata(path)?.len()
-        );
     }
     Ok(())
 }

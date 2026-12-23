@@ -57,21 +57,79 @@ pub fn digests(faces: &[Face], maps: &[AlphaMap]) -> Vec<u64> {
     faces
         .iter()
         .map(|face| {
-            let mut hasher = DefaultHasher::new();
-            for corner in face.corners {
-                corner.array().map(f32::to_bits).hash(&mut hasher);
-            }
-            if let Skin::Cutout { uv, map, reference } = face.skin {
-                (
-                    uv.map(|pair| pair.map(f32::to_bits)),
-                    of_map[map as usize],
-                    reference,
-                )
-                    .hash(&mut hasher);
-            }
-            hasher.finish()
+            let mut hasher = Hashed(DefaultHasher::new());
+            write_face(face, |map| of_map[map as usize], &mut hasher).expect("a hasher takes all");
+            hasher.0.finish()
         })
         .collect()
+}
+
+/// A hasher as a file.
+struct Hashed(DefaultHasher);
+
+impl Write for Hashed {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.write(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Writes all a face is, its alpha map as `map` names it: what tells it from another and what a file keeps of it are
+/// the same bytes. It takes the face apart whole, so that a field added to one has to be written here.
+fn write_face(face: &Face, map: impl Fn(u32) -> u64, file: &mut impl Write) -> std::io::Result<()> {
+    let Face { corners, skin } = face;
+    for value in corners.iter().flat_map(|corner| corner.array()) {
+        file.write_all(&value.to_le_bytes())?;
+    }
+    match skin {
+        Skin::Solid => file.write_all(&[0]),
+        Skin::Cutout {
+            uv,
+            map: own,
+            reference,
+        } => {
+            file.write_all(&[1, *reference])?;
+            file.write_all(&map(*own).to_le_bytes())?;
+            for value in uv.iter().flatten() {
+                file.write_all(&value.to_le_bytes())?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Reads what [`write_face`] wrote with the maps by their numbers, of which there are `maps`.
+fn read_face(maps: u32, file: &mut impl Read) -> std::io::Result<Face> {
+    let mut corners = [Vec3::default(); 3];
+    for corner in &mut corners {
+        *corner = Vec3::new(float(file)?, float(file)?, float(file)?);
+    }
+    let mut byte = || {
+        let mut byte = [0; 1];
+        file.read_exact(&mut byte).map(|()| byte[0])
+    };
+    let skin = match byte()? {
+        0 => Skin::Solid,
+        1 => {
+            let reference = byte()?;
+            let map = u64::from(word(file)?) | u64::from(word(file)?) << 32;
+            let map = u32::try_from(map)
+                .ok()
+                .filter(|&map| map < maps)
+                .ok_or_else(|| wrong("a face of an alpha map there is not"))?;
+            let mut uv = [[0.0; 2]; 3];
+            for value in uv.iter_mut().flatten() {
+                *value = float(file)?;
+            }
+            Skin::Cutout { uv, map, reference }
+        }
+        _ => return Err(wrong("a face of a kind there is not")),
+    };
+    Ok(Face { corners, skin })
 }
 
 /// The digests as a set: sorted, each once.
@@ -159,20 +217,7 @@ impl Past {
             file.write_all(map.texels())?;
         }
         for face in &self.faces {
-            for value in face.corners.iter().flat_map(|corner| corner.array()) {
-                file.write_all(&value.to_le_bytes())?;
-            }
-            // How many maps it is cut out by, then the one.
-            match face.skin {
-                Skin::Solid => file.write_all(&[0])?,
-                Skin::Cutout { uv, map, reference } => {
-                    file.write_all(&[1, reference])?;
-                    file.write_all(&map.to_le_bytes())?;
-                    for value in uv.iter().flatten() {
-                        file.write_all(&value.to_le_bytes())?;
-                    }
-                }
-            }
+            write_face(face, u64::from, &mut file)?;
         }
         for (key, charts) in &self.models {
             file.write_all(key)?;
@@ -212,32 +257,7 @@ impl Past {
             .collect::<Result<Vec<_>, _>>()?;
         let mut faces = Vec::new();
         for _ in 0..face_count {
-            let mut corners = [Vec3::default(); 3];
-            for corner in &mut corners {
-                *corner = Vec3::new(float(file)?, float(file)?, float(file)?);
-            }
-            let mut cut = [0; 1];
-            file.read_exact(&mut cut)?;
-            let skin = if cut == [0] {
-                Skin::Solid
-            } else {
-                let mut reference = [0; 1];
-                file.read_exact(&mut reference)?;
-                let map = word(file)?;
-                if map >= map_count {
-                    return Err(wrong("a face of an alpha map there is not"));
-                }
-                let mut uv = [[0.0; 2]; 3];
-                for value in uv.iter_mut().flatten() {
-                    *value = float(file)?;
-                }
-                Skin::Cutout {
-                    uv,
-                    map,
-                    reference: reference[0],
-                }
-            };
-            faces.push(Face { corners, skin });
+            faces.push(read_face(map_count, file)?);
         }
         let mut models = HashMap::new();
         for _ in 0..model_count {
@@ -287,6 +307,45 @@ impl Past {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_file_keeps_reads_back() {
+        let v = Vec3::new;
+        let face = |skin| Face {
+            corners: [v(1.0, 2.0, 3.0), v(4.0, 5.0, -6.0), v(7.5, 8.0, 9.0)],
+            skin,
+        };
+        let faces = vec![
+            face(Skin::Solid),
+            face(Skin::Cutout {
+                uv: [[0.0, 0.5], [1.0, 2.0], [3.0, -4.0]],
+                map: 1,
+                reference: 77,
+            }),
+        ];
+        let maps: Vec<AlphaMap> = [vec![1, 2], vec![3, 4]]
+            .map(|alpha| AlphaMap::new(2, 1, alpha).unwrap())
+            .into();
+        let past = Past {
+            digests: digests(&faces, &maps),
+            faces,
+            maps,
+            models: HashMap::from([([3; 32], vec![vec![Kept::default()], Vec::new()])]),
+        };
+        assert_ne!(past.digests[0], past.digests[1]);
+        let path = std::env::temp_dir().join(format!("ao-bake-past-{}", std::process::id()));
+        past.save(&path).unwrap();
+        let read = Past::load(&path).unwrap();
+        // A file cut short is refused.
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &bytes[..bytes.len() - 9]).unwrap();
+        let short = Past::load(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(short.is_err());
+        assert_eq!((read.faces, read.digests), (past.faces, past.digests));
+        assert_eq!(read.models, past.models);
+        assert_eq!(read.maps[1].texels(), [3, 4]);
+    }
 
     #[test]
     fn the_nearest_project_is_next() {
