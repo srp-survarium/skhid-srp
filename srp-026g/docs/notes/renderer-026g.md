@@ -555,7 +555,7 @@ and the pack:
 | level_04/day_4, 19 lamps | 37.2 -> 45.4 m2 | 81.2 -> 0.20 m2 |
 
 Radar's light through walls is its data, not the lookup: 13 of its lamps' records carry `z_bias` 0.001, which under
-this projection is about 2.3 m at 5 m, so nothing within that of a surface shades it. Without it 693 -> about 50 m2.
+this projection is about 2.3 m at 5 m, so nothing within that of a surface shades it. Without it the pack leaves 74 m2 (of 685).
 What is left elsewhere is the filter's own width, 2 texels past a caster's edge.
 
 **Where a light adds nothing** (pack `light-skip`, `SRP_SKIP_UNLIT` in the sources): both terms are
