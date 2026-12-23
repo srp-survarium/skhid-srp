@@ -393,6 +393,27 @@ same rule. Measured on the samples of Vector and the Radar Station (every 200th 
 | texels closed all round that no eye sees, over 16 lighter than their own value | 2.3 % | 0.7 % |
 | of these with an eye at 2,048 rays in place of 256 | 13 % (over 8 rays: 0.9 %) | 10 % (1.3 %) |
 
+**A texel stands for what eyes see of it.** The rule above alone darkened open floor beside litter (the owner's report of
+2026-12-23, `quick-vector3` against the first bake of format 4): a floor point under a leaf that one grazing ray joins to an
+eye kept its own dark value, and the 5 cm filter spread it as a round spot over the floor around, where rays cast at each pixel show none.
+Under a flat thing up to 5 cm over the floor eyes have 12 % of a point's directions, beside it 58 %.
+So where a face lies within two texels of a texel (`Baker::near`), its value is the mean over the points of its
+filter footprint: four a texel, a quarter texel to either side of each centre (`Baker::between`), and the texel's own, which
+lies on the surface itself. Each is weighted by the filter's
+share of the texel there and by the number of its rays on which an eye sees it (`Sight::seen`; the directions go by
+their cosine, so that number is the part of the views of the surface). A footprint with no seen point gives no value and the texel is filled from its
+neighbours. The same goes for the blocked part and the sky. Each of the five lots has a fifth of the rays, turned from the
+others, so a texel costs what it did. The points were half a texel apart at first: a leaf as wide as a texel then covers all of them or has them on its edge. Without the own point the side of a cable (1.9 cm high) had one point, 0.7 mm over the floor, and was black where it is 0.4 open.
+What this cannot show is a shade narrower than a texel: the sliver beside a leaf 1 cm over the floor is as wide as the leaf is high.
+Vector's floor within 20 cm of a flat thing (65,847 points, weighted by the part of their directions on which an eye sees them), against rays:
+
+| | `quick-vector3` | without the footprints | with them |
+|---|---|---|---|
+| mean error | 0.030 | 0.031 | 0.025 |
+| too dark by more than 0.15 | 1.03 % | 4.34 % | 1.12 % |
+| too dark by more than 0.3 | 0.06 % | 1.69 % | 0.04 % |
+| too light by more than 0.15 | 4.04 % | 1.22 % | 2.31 % |
+
 **Eyes in hollow things.** A cell that holds a drawn place of a cut face (leaves, wires, a drum of a cut
 material) has no eye, and the flood does not go through it. Unlike a wall it keeps no cell beside it free. The
 cells fall by 3 % on Vector and 2 % on Radar, the faces looked through by half and by a quarter.
@@ -498,7 +519,11 @@ Exact data for it would be a value at each blade's root, which is a point of the
 **Video memory.** At most 256 MiB for a map's surface (`MOST_MEMORY`); `blocks::pages` refuses more before the first ray.
 A block's images are a power of two wide, so blocks fill a page's columns with no gap (`blocks::in_pages`; rows of
 square images left half of every page empty).
-@@MEMORY@@
+Vector 143 MB (10 fine pages, 2 coarse; its other projects up to 145), the Radar Station 182 MB (14 and 2; up to 184), each with its
+record tables. Vector's two grids add 5 MB, the second target two bytes a pixel (7 MB at 2560x1440).
+`day_4` of the other maps by `--charts 0.05`: 26 to 214 MB, `v021d_level_04` 255 MB. Two are over the bound (256 MiB, 268 MB) and
+are not baked: London, `v032a_level_09` 326 MB (27 and 3 pages) and `v044a_level_09` 293 MB (24 and 3). Two ways for them: a
+bound of 384 MiB, or a coarser finest texel. Shorter coarse pages are the first thing to try.
 
 ## 7. What is not in the bake (compiled and linked 2026-12-23; not yet run in the game)
 
