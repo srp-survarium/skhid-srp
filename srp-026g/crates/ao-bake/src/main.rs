@@ -200,14 +200,14 @@ fn main() -> Result<(), Error> {
         }
         (None, None) => return Err("give --game or --db".into()),
     };
+    if let Some(folder) = &arguments.check {
+        return check(&mut resources, &folder.join("baked_ao"));
+    }
     if arguments.project.is_empty() {
         for project in resources.projects() {
             println!("{project}");
         }
         return Ok(());
-    }
-    if let Some(folder) = &arguments.check {
-        return check(&mut resources, &folder.join("baked_ao"));
     }
     let reach = Reach {
         margin: arguments.margin,
