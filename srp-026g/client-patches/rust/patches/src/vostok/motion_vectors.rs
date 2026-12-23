@@ -21,29 +21,18 @@ pub type Matrix = [f32; 16];
 pub struct MotionDraw {
     frame: raw::MotionVectorDrawFrame,
     pub drawn: Drawn,
-    /// Its world matrix this frame.
-    pub world: Matrix,
-    /// The view matrix this frame draws with.
-    pub view: Matrix,
 }
 
 impl MotionDraw {
     pub fn at(ctx: &Context<'_>) -> Option<MotionDraw> {
         // SAFETY: the site's EBP is the surface render_models draws, alive
-        // for the pass, and its ESP render_models' frame: its matrix of this
-        // frame (+28h) and the previous transform it made just before
-        // (+0F0h, 0x1B1A15) and reads just after (0x1B1A1D), its stage
-        // (+138h), whose renderer context holds the frame's view matrix.
+        // for the pass, and its ESP render_models' frame: the previous
+        // transform it made just before (+0F0h, 0x1B1A15) and reads just
+        // after (0x1B1A1D).
         unsafe {
             let surface = raw::site::motion_vectors_previous::surface(ctx)?;
             let frame = raw::site::motion_vectors_previous::frame(ctx)?;
-            let context = frame.stage()?.context()?;
-            Some(MotionDraw {
-                frame,
-                drawn: Drawn::of_surface(surface),
-                world: floats(frame.current()),
-                view: floats(context.view()),
-            })
+            Some(MotionDraw { frame, drawn: Drawn::of_surface(surface) })
         }
     }
 
