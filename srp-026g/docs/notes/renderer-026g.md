@@ -461,6 +461,10 @@ picks the size. PROVEN.
 Patch 495 makes them `R32_TYPELESS` (drawn as D32_FLOAT, read as R32_FLOAT), the kept maps of a
 `static_shadows` lamp (0x1C97D0, 0x1C9A40) too: D16's step at depth z is z^2 / (near * 65536), 4.5 cm at
 5.5 m for a spot of range 10.3, 1.5 cm at 5 m for a point light's face.
+They come from the render targets' pool, whose rows for them are of that format too
+(`allocate_rt_pool` 0x11AAE0: 200 maps of 256, one each of 1024 to 64; some 55 MB in place of the 28 MB of
+D16). A size or a format the pool has none of is logged as "out of rt pool" in red and made apart. A lamp's
+kept maps go back when it is destroyed (0x1C9660), when they are made again at another size (0x1C9A40).
 
 **Samplers** (`register_samplers` 0x157730): `s_shmap_local` = filter 95h
 `COMPARISON_MIN_MAG_MIP_LINEAR` (a bilinear 2x2 compare per tap), address CLAMP; `s_shmap`

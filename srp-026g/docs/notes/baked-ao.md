@@ -123,7 +123,7 @@ are 6 grids, `v011w_level_03`'s 15 projects 15.
 | no match's map (the lobby) | the game's own | nothing |
 | a map with neither `.aogrid` nor `.aosurf` | the game's own levels | a red line: never baked |
 | a baked map with `srp_baked_ao off` | the game's own levels | nothing |
-| a baked map whose files are still being read | full light | nothing |
+| a baked map whose files are still being read (Ambient occlusion switched on in the match; a load waits, 6.3) | full light | nothing |
 | a baked map, whole | the bake's | nothing |
 | the same with a file missing or refused, the surface of other models, the two of different bakes, the render device's or the memory's refusal, or a G-buffer program without the record | full light | a red line: the map, the part, why |
 
@@ -304,11 +304,26 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   (`srp_lamps` in the project: 752 of Vector's 2206, 114 of the Radar Station's 1290). They neither
   occlude nor have texels; they read the grids.
 - **Loading** (`baked_ao.rs` `Texels`, `vostok/baked_surface.rs`): the index is asked with the grids
-  at `project.insert`; `gbuffer.targets_set` (the render thread, every frame the G-buffer stage
-  draws) checks the project's render visuals against it (count, each block's position, bit for bit),
-  makes two texture arrays of 4096² pages (the sky's share, which nothing reads yet, is not sent) and three buffers, and feeds an arrived bundle's blocks,
-  2 MiB a frame; `game.tick` asks for the next bundle. One bundle is in the process's memory at a
-  time.
+  when the game asks for the match's project (`game_world.load`, 0x1F8CA0: a live match's, a late
+  join's and a replay's). `render.frame_ended` (the render thread, after every frame, the loading
+  screen's too) makes two texture arrays of 4096² pages (the sky's share, which nothing reads yet, is
+  not sent) and three buffers, and feeds the blocks of the bundles that came; `game.tick` asks for the
+  next ones. While the map loads four bundles are asked for or in the process's memory at a time and
+  a frame sends all that came; with the setting switched on in a match, one and 2 MiB a frame. At
+  `project.insert` the project's render visuals are checked against the index (count, each block's
+  position, bit for bit).
+- **The loading screen stays until the bake is whole** (2026-12-23; the owner: "for a first few seconds
+  AO didn't load fully and the picture changes, I wonder whther this can happen before loading"). It
+  goes down inside the end of the level's own query (on_project_loaded 0x1F8650, on_match_ready
+  0x27AA20, set_game_project 0x1F83D0). `resources.query_ready` knows that query by its callback (the
+  word 0x9FC054) and, while a file of the bake is on its way or being made a texture, puts it back at
+  the end of its thread's finished queries (`vostok::dispatch::Level`): the next dispatch finds it
+  again, the others end as always. No time limit: each file asked is answered, a missing one too, and
+  a refused file, texture or device is a fault, so the wait ends (the red line, full light as before).
+  With Ambient occlusion Off, on a map never baked and at the engine's last dispatch nothing waits. To
+  the match it is a load that takes longer: the link is served, 0xDA goes when the level ends, and the
+  server lets others in without it after its 30 s (`LOADING_GRACE`, `late_join.rs`). The log says how
+  long a level waited: "baked_ao: the level waited for its bake, ms".
 - **Drawing.** At `gbuffer.targets_set`, while the map's grids and surface are whole and its scene
   is the one drawn, the patch's R32_UINT target (of the G-buffer's size, cleared to 0) becomes the
   backend's fourth target. `gbuffer.draw` (0x1777F4, every surface `render_models` draws) runs
@@ -440,6 +455,8 @@ drawn in a baked frame (`ssao.search`).
   boxes), found by a key of the model's bounds and its surfaces' triangle counts, which the game's model holds
   too. **It is built again when a release changes or adds a model**; a model it lacks casts nothing and is named by its key
   in the log.
+- A hanging wire (`object_wire`: 16 on the 0.11 Radar, up to 33 on level_01) is a model the game makes itself, in no
+  file. It casts nothing: it is 3 to 7 cm across, and takes 1.5 to 3.5 % of the light 1 m under it.
 
 **The closed forms** (`shaders/sm_4_0/baked_ao_shapes.h`, `ao_bake::movers`): the cosine-weighted share of the half
 sphere that a box closes is its polygon's clipped at the horizon (Lambert's formula), exact; a capsule's is that of

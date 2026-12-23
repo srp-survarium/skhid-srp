@@ -1,6 +1,7 @@
-# Patch 446: a map's ambient occlusion from its baked grids (baked_ao.rs;
-# docs/notes/baked-ao.md). The grids' file is asked when a match's project
-# is inserted and made 3D textures on the render thread; patch 240's
+# Patch 446: a map's ambient occlusion from its bake (baked_ao.rs;
+# docs/notes/baked-ao.md). Its files are asked when a match's project is
+# asked for and made textures on the render thread while the loading
+# screen is up, which stays until the bake is whole; patch 240's
 # occlusion stage then draws its targets from them (ao_contact.rs calls
 # this patch's `frame`, `shade` and `drawn` at its own sites).
 name = "baked_ao"
@@ -15,6 +16,17 @@ order = 20
 site = "stage_lights.constructed"
 handler = "on_constructed"
 order = 9
+
+# a match's project is about to be asked for: its bake's files too
+[[hook]]
+site = "game_world.load"
+handler = "on_load"
+
+# the level's query done: it waits for the bake (after patch 411's own hook, which may leave it for the next frame)
+[[hook]]
+site = "resources.query_ready"
+handler = "on_query_ready"
+order = 1
 
 [[hook]]
 site = "project.insert"
@@ -35,11 +47,17 @@ order = 9
 site = "resources.query_done"
 handler = "on_loaded"
 
-# the bundle a loading surface wants is asked for (the game's thread)
+# the bundles a loading surface wants are asked for (the game's thread)
 [[hook]]
 site = "game.tick"
 handler = "on_tick"
 order = 21
+
+# a frame over, one of the loading screen too: what came of the files is made textures
+[[hook]]
+site = "render.frame_ended"
+handler = "on_frame_ended"
+order = 1
 
 [[hook]]
 site = "gbuffer.targets_set"

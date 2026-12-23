@@ -10271,6 +10271,13 @@ Cost: 2 bytes a texel. The shared maps 2.7 -> 5.3 MiB; the kept ones, 256 texels
 lamps, 1 spot) 9.9 -> 19.8 MiB, Vostok Radar 0.11 (18 spots) 2.3 -> 4.5 MiB. 24 bits (D24S8) take the same
 32 and bring a stencil no one clears.
 
+All of them come from the render targets' pool (allocate_rt_pool 0x11AAE0, filled at the start), which only
+has what it was filled with: with the maps alone in the new format, each was refused ("out of rt pool", red:
+15 at the start, 79 at Vector's load, 18 at the Radar's) and made apart, while the pool's own stood unused. The
+six rows these maps alone ask for are of the new format too: 200 of 256 (128 with 1 GB of video memory or less),
+one each of 1024, 512, 256, 128 and 64. The pool's part of the video memory goes from 28 to 55 MB, and nothing is
+made at a load or when a lamp's maps are made again in a match; a lamp gives its maps back when it is destroyed.
+
 Checked: the built exe's bytes and both view tables' entries for 39. Not run in the game.
 
 ## The view depth in 32 bits (patch 343, unreleased)

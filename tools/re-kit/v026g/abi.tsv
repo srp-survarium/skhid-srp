@@ -3807,3 +3807,10 @@ va	name	source	ret_cleanup	result
 0x0030a6c0	survarium::reinforcement_storm_game_effect_presenter::set_core [descriptive]	manual	4	none: finds the core's respawn rule in +18824h..+18828h, kept at +4
 0x0030a560	survarium::reinforcement_storm_game_effect_presenter::clear [descriptive]	manual	0	none: the factor back to 1, in the respawn rule too
 0x0034f750	vostok::render::request_environment_textures [descriptive]	manual	12	none: a request {name, class 67h} a texture the environment's config names, and its user data (22591F8h for the three of 0x91D540, else 22591C8h)
+0x003d2670	vostok::render::render_target_pool::take [descriptive]	manual	4	EAX the free slot of that description, now taken; 0 when the pool has none of its format, size and use (render_target::create logs "out of rt pool" and makes one)
+0x003d26d0	vostok::render::render_target_pool::give_back [descriptive]	manual	0	AL 1 when the target was the pool's: its slot is free; 0 when it was made apart
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	manual	4	none
+0x003d27a0	vostok::render::render_target_pool::make_target [descriptive]	manual	4	EAX the made target's record
+0x001c9760	vostok::render::light::release_static_shadow_buffers [descriptive]	manual	0	none; the kept shadow maps (+2BCh, one for a spot, six for a point) and their views (+2D4h) let go
+0x001c9660	vostok::render::light::~light	manual	0	none
+0x0011aae0	vostok::render::resource_pools::allocate_rt_pool	manual	0	none; called once at the renderer's start
