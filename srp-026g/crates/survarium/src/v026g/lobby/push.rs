@@ -843,8 +843,12 @@ const STATUS_OVER: &str = "a bot status header longer than a row's name";
 pub const PVB_STATUS_VERSION: &str = "B1";
 /// The first field of the row of a choice's answer.
 pub const PVB_CHOOSE_VERSION: &str = "B2";
-/// The most maps of a status: one status header and they fit in the u8 row count of a 91 reply. The lobby chooses which
-/// when it offers more (`lobby_server::v026g::pvb::fit_menu`).
+/// The step from the start of a status to its next page's ([`PvbAsk`]).
+const PVB_PAGE_STEP: u32 = 1000;
+/// The first field of the header of [`pvb_status_page`].
+pub const PVB_PAGE_VERSION: &str = "B3";
+/// The most maps of a status and of each page after it: a header and they fit in the u8 row count of a 91 reply. The
+/// lobby chooses which come first (`lobby_server::v026g::pvb::menu_pages`).
 pub const PVB_MAP_ROWS: usize = u8::MAX as usize - 1;
 /// Menus of before 2026-12-16 request 100 rows or fewer and show the modes they do not know as
 /// Batteries ([`older_menus_know`]).
@@ -909,9 +913,32 @@ pub struct PvbStatus {
     pub default_map: MapId,
 }
 
+/// What a start from [`PVB_STATUS_START`] to before [`PVB_CHOOSE_BASE`] asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PvbAsk {
+    /// [`PVB_STATUS_START`]: [`pvb_status`].
+    Status,
+    /// `PVB_STATUS_START + 1000 × page`: the page of the maps after a status that was full ([`pvb_status_page`]).
+    More(NonZeroU16),
+}
+
+impl PvbAsk {
+    /// `None` for a start that is none of these.
+    pub fn of_start(start: u32) -> Option<Self> {
+        let offset = start.checked_sub(PVB_STATUS_START).filter(|_| start < PVB_CHOOSE_BASE)?;
+        if !offset.is_multiple_of(PVB_PAGE_STEP) {
+            return None;
+        }
+        let page = u16::try_from(offset / PVB_PAGE_STEP).ok()?;
+        Some(NonZeroU16::new(page).map_or(Self::Status, Self::More))
+    }
+}
+
 /// A map of [`pvb_status`]: one row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PvbMap {
+    /// Its place among all the maps offered, from 1: the menu's order, whatever page it comes in.
+    pub at: u16,
     pub map_id: MapId,
     /// `maps::MapMode`'s level and weather.
     pub level: u8,
@@ -955,8 +982,8 @@ const fn older_menus_know(mode: GameMode) -> bool {
 ///   in all), only when it has some ([`SizeOffer::ffa`]: else the header is the one of
 ///   before them). Every menu reads fields 1 to 8 by their place and nothing after
 ///   them, so an older one takes this header as it took the shorter one;
-/// - row `i` from 1, a map: `place = PVB_STATUS_START + i`, `name =
-///   "<map_id>;<level>;<mode>;<free>[;<weather>]"`;
+/// - then a row a map: `place = PVB_STATUS_START +` its place in the menu ([`PvbMap::at`]), so row `i` of a list that is
+///   whole is at `i`; `name = "<map_id>;<level>;<mode>;<free>[;<weather>]"`;
 /// - a free-for-all's map: `"F;<map_id>;<level>;<modes>;<free>[;<weather>]"`, `modes` the lobby
 ///   numbers of its versions ([`LobbyMode::number`]) joined by `.` (`8.9.16.20`). One row for all of
 ///   them: a row each would be over the reply's 254. No menu before it takes a row whose
@@ -964,8 +991,8 @@ const fn older_menus_know(mode: GameMode) -> bool {
 ///
 /// Day omits weather. Requests for up to 32 rows get the original daytime list, and up to 100 no
 /// mode those menus do not know ([`older_menus_know`]); later menus ask for the full u8 row count.
-/// At most `count` rows (the header always), so [`PVB_MAP_ROWS`] maps at most: what is past them is left out, never the
-/// whole list refused.
+/// At most `count` rows (the header always), so [`PVB_MAP_ROWS`] maps at most, never the whole list refused. The maps
+/// past them are in the pages after it ([`pvb_status_page`]): a full reply says there may be some.
 /// A map is 52 bytes at most; a header longer than [`limits::NAME`] is an error, not cut.
 pub fn pvb_status(
     status: &PvbStatus,
@@ -1010,28 +1037,47 @@ pub fn pvb_status(
         (count > PVB_DAY_ONLY_ROWS || map.weather == day)
             && (count > PVB_LEGACY_ROWS || known(&map.plays))
     });
-    rows.extend(visible.take(most).map(|map| {
-        let mut name = match &map.plays {
-            PvbPlays::Teams(mode) => {
-                format!("{};{};{};{}", map.map_id, map.level, mode.lobby_number(), map.free)
-            }
-            PvbPlays::Versions(modes) => {
-                let numbers: Vec<u8> = modes.iter().map(|mode| mode.number()).collect();
-                format!("F;{};{};{};{}", map.map_id, map.level, joined(&numbers), map.free)
-            }
-        };
-        if map.weather != day {
-            name.push(';');
-            name.push_str(&map.weather.to_string());
-        }
-        row(name)
-    }));
-    let placed: Vec<(u32, &Ranked)> = rows
-        .iter()
-        .enumerate()
-        .map(|(index, row)| (PVB_STATUS_START + index as u32, row))
-        .collect();
+    // Menus of before the pages take the rows as they come, whatever their places: the ones of before 2026-12-16 are
+    // told some of the maps alone, at places without a gap.
+    let mut places = vec![PVB_STATUS_START];
+    for (index, map) in visible.take(most).enumerate() {
+        let at = if count > PVB_LEGACY_ROWS { map.at } else { index as u16 + 1 };
+        places.push(PVB_STATUS_START + u32::from(at));
+        rows.push(row(pvb_map_row(map)));
+    }
+    let placed: Vec<(u32, &Ranked)> = places.into_iter().zip(&rows).collect();
     elo_rows(&placed)
+}
+
+/// `91` as the answer to a start of [`PvbAsk::More`]: a header at that start, `B3;<page>`, and the maps of that page as
+/// [`pvb_status`] has its own, [`PVB_MAP_ROWS`] at most. A page past the last is the header alone, so that a menu
+/// that asks for one waits for nothing.
+pub fn pvb_status_page(page: NonZeroU16, maps: &[PvbMap]) -> Result<ServerMessage, WireError> {
+    if maps.iter().any(|map| u32::from(map.map_id.get()) >= PVB_SIZE_STEP) {
+        return Err(WireError::BadValue(BOT_MAP_OVER));
+    }
+    let row = |name: String| Ranked { name, favourite: None };
+    let header = PVB_STATUS_START + PVB_PAGE_STEP * u32::from(page.get());
+    let mut rows = vec![(header, row(format!("{PVB_PAGE_VERSION};{page}")))];
+    rows.extend(maps.iter().take(PVB_MAP_ROWS).map(|map| (PVB_STATUS_START + u32::from(map.at), row(pvb_map_row(map)))));
+    let placed: Vec<(u32, &Ranked)> = rows.iter().map(|(place, row)| (*place, row)).collect();
+    elo_rows(&placed)
+}
+
+/// A map's row in a status and in its pages.
+fn pvb_map_row(map: &PvbMap) -> String {
+    let mut name = match &map.plays {
+        PvbPlays::Teams(mode) => format!("{};{};{};{}", map.map_id, map.level, mode.lobby_number(), map.free),
+        PvbPlays::Versions(modes) => {
+            let numbers: Vec<String> = modes.iter().map(|mode| mode.number().to_string()).collect();
+            format!("F;{};{};{};{}", map.map_id, map.level, numbers.join("."), map.free)
+        }
+    };
+    if map.weather != super::super::maps::weather::DAY {
+        name.push(';');
+        name.push_str(&map.weather.to_string());
+    }
+    name
 }
 
 /// What a choice's start asks for. Whether the server offers it is the lobby's to say.

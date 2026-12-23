@@ -40,8 +40,11 @@ package survarium.gsearch
       // the rooms' first start (RoomsWire): the starts of every choice are before it
       public static const PVB_END:int = 2060000000;
       
-      // The status header and all map choices fit in one unsigned byte count.
+      // The most rows of one answer, whose count is a byte: a header and 254 maps. A list that fills it goes on in
+      // pages, each asked for by its own start, PVB_STATUS + page * PVB_PAGE_STEP (pvbNext).
       public static const PVB_ROWS:int = 255;
+      
+      public static const PVB_PAGE_STEP:int = 1000;
       
       public static const PVB_WAIT_MS:int = 6000;
       
@@ -186,7 +189,7 @@ package survarium.gsearch
       
       protected var pvbSizeChosen:Object;
       
-      // What the server offers, a row for each mode of each map (pvbStatus): {id, level, mode, free, weather}.
+      // What the server offers, a row for each mode of each map (pvbOffer): {id, level, mode, free, weather, at}.
       protected var pvbMaps:Array;
       
       protected var pvbMapKey:String;
@@ -202,6 +205,10 @@ package survarium.gsearch
       protected var pvbAskedAt:int;
       
       protected var pvbHeardAt:int;
+      
+      // The page of the list waited for: {page, at (when it was asked for), maps (those that came before it), first (the
+      // map the server shows first)}. null: the list is whole.
+      protected var pvbMore:Object;
       
       protected var pvbChoosing:Boolean;
       
@@ -252,7 +259,7 @@ package survarium.gsearch
                   {
                      taken = true;
                   }
-                  else if(name.indexOf("B1;") == 0 || name.indexOf("B2;") == 0)
+                  else if(name.indexOf("B1;") == 0 || name.indexOf("B2;") == 0 || name.indexOf("B3;") == 0)
                   {
                      taken = true;
                   }
@@ -471,6 +478,7 @@ package survarium.gsearch
             this.pvbAsking = false;
             this.pvbAskedAt = 0;
             this.pvbHeardAt = 0;
+            this.pvbMore = null;
             this.pvbChoosing = false;
             this.pvbChooseAt = 0;
             this.pvbWasVisible = false;
@@ -1333,6 +1341,11 @@ package survarium.gsearch
                      this.pvbAnswer(name);
                      return;
                   }
+                  if(name.indexOf("B3;") == 0)
+                  {
+                     this.pvbPage(name,rows);
+                     return;
+                  }
                }
                i++;
             }
@@ -1345,10 +1358,7 @@ package survarium.gsearch
       protected function pvbStatus(head:String, rows:Array) : void
       {
          var f:Array = head.split(";");
-         var i:int = 0;
-         var maps:Array = [];
          var defMap:int = -1;
-         var keepMap:Boolean = false;
          var now:int = getTimer();
          if(f.length < 2)
          {
@@ -1370,15 +1380,58 @@ package survarium.gsearch
          this.pvbRunMax = f.length > 8 ? this.pvbNumber(f[8]) : -1;
          this.pvbSizeLists[RoomsText.OWN] = f.length > 10 ? this.pvbSizeList(f[9]) : [];
          this.pvbSizeDefaults[RoomsText.OWN] = f.length > 10 ? this.pvbNumber(f[10]) : -1;
-         i = 0;
-         while(i < rows.length)
+         this.pvbAsking = false;
+         this.pvbHeardAt = now;
+         this.pvbNext(0,rows,[],defMap,now);
+      }
+      
+      // A page of the list after the status (`B3;<page>`, then maps as the status has them); any but the one waited for
+      // is an older ask's.
+      protected function pvbPage(head:String, rows:Array) : void
+      {
+         var more:Object = this.pvbMore;
+         if(more == null || this.pvbNumber(head.split(";")[1]) != int(more.page))
          {
-            if(rows[i])
-            {
-               maps = maps.concat(this.pvbRowsOf(String(rows[i].nickname)));
-            }
-            i++;
+            return;
          }
+         this.pvbNext(int(more.page),rows,more.maps as Array,int(more.first),getTimer());
+      }
+      
+      // Page `page` of the list came (0: the status) after `before`, the maps of the pages before it. One that is full
+      // may not be the last: the next is asked for, and the list shown stays till it is in; the first list there is
+      // shows as far as it came. A server from before the pages has no answer to it (onPvbFrame).
+      protected function pvbNext(page:int, rows:Array, before:Array, first:int, now:int) : void
+      {
+         var maps:Array = before.concat(this.pvbMapsOf(rows));
+         this.pvbMore = null;
+         if(rows.length >= MatchMakingSettings.PVB_ROWS)
+         {
+            this.pvbMore = {
+               "page":page + 1,
+               "at":now,
+               "maps":maps,
+               "first":first
+            };
+            this.pvbRequest(MatchMakingSettings.PVB_STATUS + (page + 1) * MatchMakingSettings.PVB_PAGE_STEP,MatchMakingSettings.PVB_ROWS);
+         }
+         if(this.pvbMore == null || this.pvbMaps.length == 0)
+         {
+            this.pvbOffer(maps,first);
+         }
+         else
+         {
+            this.pvbFillMenus(false);
+         }
+         this.pvbButtons();
+      }
+      
+      // The maps offered, in the menu's order whatever pages they came in. The mode and map chosen stay if they are still
+      // there, else the server's first map (`first`), else the first of all.
+      protected function pvbOffer(maps:Array, first:int) : void
+      {
+         var i:int = 0;
+         var keepMap:Boolean = false;
+         maps.sortOn("at",Array.NUMERIC);
          this.pvbMaps = maps;
          this.pvbMode = this.pvbModeIn(maps);
          i = 0;
@@ -1396,9 +1449,9 @@ package survarium.gsearch
             i = 0;
             while(i < maps.length)
             {
-               if(int(maps[i].id) == defMap)
+               if(int(maps[i].id) == first)
                {
-                  this.pvbMap = defMap;
+                  this.pvbMap = first;
                }
                i++;
             }
@@ -1407,16 +1460,30 @@ package survarium.gsearch
                this.pvbMode = int(this.pvbMapRow(this.pvbMap,this.pvbMode).mode);
             }
          }
-         this.pvbAsking = false;
-         this.pvbHeardAt = now;
          this.pvbFillMenus(false);
-         this.pvbButtons();
+      }
+      
+      // The rows of pvbMaps of an answer's rows.
+      protected function pvbMapsOf(rows:Array) : Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < rows.length)
+         {
+            if(rows[i])
+            {
+               out = out.concat(this.pvbRowsOf(String(rows[i].nickname),Number(rows[i].place) - MatchMakingSettings.PVB_STATUS));
+            }
+            i++;
+         }
+         return out;
       }
       
       // A status row's rows of pvbMaps: a map's `<id>;<level>;<mode>;<free>[;<weather>]`, or a free-for-all's map's
       // `F;<id>;<level>;<modes>;<free>[;<weather>]`, a row for each of its modes (`8.9.16`). A mode Modes.tsv has not
-      // is not listed: the menu could not name it. None for a row that is neither.
-      protected function pvbRowsOf(name:String) : Array
+      // is not listed: the menu could not name it. None for a row that is neither. `at` orders them: the row's place in
+      // the menu (`place`), then its modes as the row has them.
+      protected function pvbRowsOf(name:String, place:Number) : Array
       {
          var out:Array = [];
          var f:Array = name.split(";");
@@ -1445,7 +1512,8 @@ package survarium.gsearch
                   "level":this.pvbNumber(f[1]),
                   "mode":this.pvbNumber(modes[i]),
                   "free":this.pvbNumber(f[3]),
-                  "weather":f.length > 4 ? this.pvbNumber(f[4]) : 1
+                  "weather":f.length > 4 ? this.pvbNumber(f[4]) : 1,
+                  "at":place * 100 + i
                });
             }
             i++;
@@ -1567,6 +1635,10 @@ package survarium.gsearch
                   this.pvbButtons();
                }
             }
+            if(this.pvbMore != null && (now - int(this.pvbMore.at) >= MatchMakingSettings.PVB_WAIT_MS || now < int(this.pvbMore.at)))
+            {
+               this.pvbGiveUp();
+            }
             if(this.pvbChoosing && (now - this.pvbChooseAt >= MatchMakingSettings.PVB_WAIT_MS || now < this.pvbChooseAt))
             {
                this.pvbChoosing = false;
@@ -1586,6 +1658,15 @@ package survarium.gsearch
          catch(err:Error)
          {
          }
+      }
+      
+      // The page waited for does not come (a server from before the pages): the maps that came are the list.
+      protected function pvbGiveUp() : void
+      {
+         var more:Object = this.pvbMore;
+         this.pvbMore = null;
+         this.pvbOffer(more.maps as Array,int(more.first));
+         this.pvbButtons();
       }
       
       protected function pvbDemoSetup() : void

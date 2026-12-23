@@ -119,9 +119,15 @@ package
       // The status as the server answers it: the header, a row a map.
       public function tell(header:String, maps:Array) : void
       {
-         var rows:Array = [{"nickname":header,"place":STATUS,"ranking":0,"ranking_diff":0}];
+         answer(STATUS,header,maps,null);
+      }
+
+      // An answer at `start`: a header, then a row a map at its place in the menu (`places`; null: 1, 2, ...).
+      public function answer(start:int, header:String, maps:Array, places:Array) : void
+      {
+         var rows:Array = [{"nickname":header,"place":start,"ranking":0,"ranking_diff":0}];
          for(var i:int = 0; i < maps.length; i++)
-            rows.push({"nickname":maps[i],"place":STATUS + 1 + i,"ranking":0,"ranking_diff":0});
+            rows.push({"nickname":maps[i],"place":STATUS + (places == null ? 1 + i : places[i]),"ranking":0,"ranking_diff":0});
          domain.getDefinition("survarium.gsearch.MatchMakingSettings").pvbTake(rows);
       }
 

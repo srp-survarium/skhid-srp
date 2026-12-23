@@ -5,6 +5,7 @@ package
    import flash.events.Event;
    import flash.events.TextEvent;
    import flash.text.TextField;
+   import flash.utils.getTimer;
    import flash.utils.getQualifiedClassName;
 
    // The Player vs Bots menu's modes and maps in the lobby movie (PvbMenu), which are the server's rows:
@@ -17,11 +18,14 @@ package
    //   the game's Play on the server's `ok` (with the exe's calls recorded, HarnessExternal);
    // - the loading screen of the match it starts: the version's own icon, whatever the rooms' poll says
    //   meanwhile, until the game leaves the lobby or a room's match is made instead;
+   // - a list longer than one answer: the next page asked for, the list shown kept till the last is in, then every map
+   //   in the menu's order; an answer to an older ask ignored; a server that has no pages, its list after 6 s; the
+   //   first list of all at once; a list that is no full answer asks for nothing more;
    // - a version the next status has not (the player's level changed): the free-for-all on that map;
    //   Roulette by another band's number: Roulette still;
    // - every language: each mode's name inside a row of the menu;
    // - the base commit's movie (`old`), if it knows no `F` row: as without those rows. One that does
-   //   has nothing to compare: a change's own checks are the new movie's.
+   //   shows the first page of a longer list as a list of its own, if it knows no pages.
    // Prints "MENU ..." lines (trace) and ends with "MENU RESULT pass" or "MENU RESULT fail: ...".
    public class PvbMenuHarness extends Sprite
    {
@@ -83,6 +87,7 @@ package
                checkOld();
             else
             {
+               checkFirst();
                checkModes();
                checkUnknown();
                checkSizes();
@@ -90,13 +95,142 @@ package
                checkIcons();
                checkGone();
                checkLanguages();
+               checkPages();
+               return;
             }
          }
          catch(err:Error)
          {
             failures.push("threw: " + err + " " + err.getStackTrace());
          }
+         done();
+      }
+
+      private function done() : void
+      {
          finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
+      }
+
+      // The maps of a full status, a header and 254: Team Deathmatch's 200, then the batteries' 54. Two maps of
+      // Artifact Hunt stand between them in the menu, at the places 201 and 202.
+      private static function full() : Array
+      {
+         var out:Array = [];
+         for(var i:int = 0; i < 254; i++)
+            out.push((400 + i) + ";" + (1 + i % 8) + ";" + (i < 200 ? 4 : 2) + ";5");
+         return out;
+      }
+
+      private static function fullPlaces() : Array
+      {
+         var out:Array = [];
+         for(var i:int = 0; i < 254; i++)
+            out.push(i < 200 ? i + 1 : i + 3);
+         return out;
+      }
+
+      private static const HUNTS:Array = ["300;1;13;5","301;1;13;5;3"];
+
+      private static const HUNT_PLACES:Array = [201,202];
+
+      private static const PAGE:int = PvbMenu.STATUS + 1000;
+
+      private static const ASKED:String = "request_players_range 2050001000 255";
+
+      // What the menu asked for since the last look.
+      private function calls() : String
+      {
+         var External:* = menu.domain.getDefinition("HarnessExternal");
+         var out:Array = [];
+         for each(var call:String in External.calls)
+         {
+            // its own poll of the status
+            if(call != "request_players_range 2050000000 255")
+               out.push(call);
+         }
+         External.calls = [];
+         return out.join("|");
+      }
+
+      // The first list of all shows as far as it came.
+      private function checkFirst() : void
+      {
+         calls();
+         menu.answer(PvbMenu.STATUS,HEADER,full(),fullPlaces());
+         same("the first list shows at once",ids(1),"4 2");
+         same("and the next page is asked for",calls(),ASKED);
+         menu.answer(PAGE,"B3;1",HUNTS,HUNT_PLACES);
+         same("the whole list, in the menu's order",ids(1),"4 13 2");
+         same("nothing more is asked for",calls(),"");
+         menu.chooseMode(2);
+      }
+
+      private function checkPages() : void
+      {
+         menu.tell(HEADER,TEAMS.concat(ALONE));
+         menu.chooseMode(ARMS_RACE);
+         menu.chooseMode(2);
+         calls();
+         var before:String = menu.state();
+         menu.tell(HEADER,full().slice(1));
+         same("a list of 253 maps is whole",calls() + ids(1),"4 2");
+         menu.tell(HEADER,TEAMS.concat(ALONE));
+         same("a short list again",calls() + menu.state(),before);
+         // Two pages after a full status: the list shown stays till the last is in.
+         menu.answer(PvbMenu.STATUS,HEADER,full(),fullPlaces());
+         same("a full list asks for its next page",calls(),ASKED);
+         same("and leaves the list shown",menu.state(),before);
+         menu.answer(PAGE + 1000,"B3;2",HUNTS,HUNT_PLACES);
+         same("a page not waited for changes nothing",calls() + menu.state(),before);
+         var second:Array = [];
+         var places:Array = [];
+         for(var i:int = 0; i < 254; i++)
+         {
+            second.push((700 + i) + ";" + (1 + i % 8) + ";5;5");
+            places.push(257 + i);
+         }
+         menu.answer(PAGE,"B3;1",second,places);
+         same("a full page asks for the one after it",calls(),"request_players_range 2050002000 255");
+         same("and leaves the list shown too",menu.state(),before);
+         menu.answer(PAGE + 1000,"B3;2",HUNTS,HUNT_PLACES);
+         same("the last page: every mode in the menu's order",calls() + ids(1),"4 13 2 5");
+         menu.chooseMode(13);
+         same("the maps of the last page",ids(2),"300 301");
+         menu.chooseId(menus[2],301);
+         menu.chooseMode(5);
+         same("the maps of the page between",ids(2).split(" ").length + " " + ids(2).split(" ")[253],"254 953");
+         menu.chooseMode(13);
+         menu.chooseId(menus[2],301);
+         // The next poll: what is chosen on a later page stays chosen, before its page is in and after.
+         menu.answer(PvbMenu.STATUS,HEADER,full(),fullPlaces());
+         same("the map chosen stays while its page is on the way",ids(2).split(" ")[menus[2].selectedIndex],"301");
+         menu.answer(PAGE,"B3;1",HUNTS,HUNT_PLACES);
+         same("and after it",ids(1) + " " + ids(2).split(" ")[menus[2].selectedIndex],"4 13 2 301");
+         menu.answer(PAGE,"B3;1",HUNTS,HUNT_PLACES);
+         same("a page come twice changes nothing",ids(1) + " " + ids(2),"4 13 2 300 301");
+         // A list that ends with a full answer: the page after it is a header alone.
+         calls();
+         menu.answer(PvbMenu.STATUS,HEADER,full(),null);
+         menu.answer(PAGE,"B3;1",[],[]);
+         same("a header alone ends the list",calls() + " " + ids(1),ASKED + " 4 2");
+         // A server from before the pages answers a full list and nothing after it.
+         menu.tell(HEADER,TEAMS.concat(ALONE));
+         menu.chooseMode(2);
+         calls();
+         menu.answer(PvbMenu.STATUS,HEADER,full(),null);
+         same("no answer to the page: the list shown stays",calls() + " " + menu.state(),ASKED + " " + before);
+         var at:int = getTimer();
+         addEventListener(Event.ENTER_FRAME,function(e:Event):void
+         {
+            var waited:int = getTimer() - at;
+            if(waited < 5000 && ids(1) == "4 2")
+               failures.push("the page given up after " + waited + " ms");
+            else if(waited < 8000 && ids(1) != "4 2")
+               return;
+            removeEventListener(Event.ENTER_FRAME,arguments.callee);
+            same("and after 6 s it is what came",ids(1),"4 2");
+            done();
+         });
       }
 
       private function same(what:String, got:String, want:String) : void
@@ -301,7 +435,17 @@ package
       {
          if(Object(menu.domain.getDefinition("survarium.gsearch.MatchMakingSettings")).hasOwnProperty("PVB_MODE_STEP"))
          {
-            trace("MENU the base's movie lists the versions itself: nothing to compare");
+            if(Object(menu.domain.getDefinition("survarium.gsearch.MatchMakingSettings")).hasOwnProperty("PVB_PAGE_STEP"))
+            {
+               trace("MENU the base's movie knows the pages itself: nothing to compare");
+               return;
+            }
+            menu.answer(PvbMenu.STATUS,HEADER,full(),null);
+            var whole:String = menu.state();
+            trace("MENU an old movie: modes " + menu.shown(menus[1]) + ", " + menus[2].dataProvider.length + " maps");
+            menu.answer(PvbMenu.STATUS,HEADER,TEAMS,null);
+            menu.answer(PvbMenu.STATUS,HEADER,full(),fullPlaces());
+            same("an old movie with a longer list's first page",menu.state(),whole);
             return;
          }
          menu.tell(HEADER,TEAMS);

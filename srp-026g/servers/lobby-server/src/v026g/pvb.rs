@@ -12,7 +12,8 @@
 //!    bot matches running and the most at once, the sizes and the maps
 //!    offered with their free slots ([`lobby::pvb_status`]), a free-for-all's
 //!    with the versions a match of the player's level may play there
-//!    ([`menu_versions`]).
+//!    ([`menu_versions`]). One reply holds 254 maps: more come in pages,
+//!    each asked for by its own start ([`lobby::PvbAsk`], [`menu_pages`]).
 //! 2. **Choose** (`3B 00 <PVB_CHOOSE_BASE + mode × 100000 + size × 1000 +
 //!    map> 1`, [`lobby::PvbChoice`]): checked by the same rule
 //!    ([`Core::pvb_fit`]); `B2;ok` holds the choice for the player for
@@ -69,6 +70,7 @@
 //!
 //! Paid matches use the same level-15 rates as PvP.
 
+use std::num::NonZeroU16;
 use std::time::{Duration, Instant};
 
 use session::v026g::match_kind::BotsFrom;
@@ -363,29 +365,20 @@ impl Config {
                 bot_maps.len()
             );
         }
-        let config = Self { bot_maps, map_files, ..self };
-        if config.enabled
-            && let Some(note) = left_out_note(&fit_menu(config.menu_rows(EquipmentLevel::Three.cap(), 0)).left_out)
-        {
-            log::error!("Player vs Bots: {note}");
-        }
-        config
+        Self { bot_maps, map_files, ..self }
     }
 
     /// The rows of every map the menu of a player whose matches are of `max_level` offers, in the menu's order: the
     /// modes of two teams first, as before the free-for-all. `free` is [`PvbMap::free`].
     fn menu_rows(&self, max_level: u8, free: u32) -> Vec<PvbMap> {
-        let row = |map: MatchMap| {
-            let MapMode { id, level, weather, .. } = *map.map();
-            let plays = menu_plays(map, max_level)?;
-            Some(PvbMap { map_id: id, level, weather, free, plays })
-        };
-        let (mut maps, lone): (Vec<PvbMap>, Vec<PvbMap>) = menu_maps()
+        let (teams, lone): (Vec<_>, Vec<_>) = menu_maps()
             .filter(|map| self.map_files.ready(map.map()).is_ok())
-            .filter_map(row)
-            .partition(|map| matches!(map.plays, PvbPlays::Teams(_)));
-        maps.extend(lone);
-        maps
+            .filter_map(|map| Some((map.map(), menu_plays(map, max_level)?)))
+            .partition(|(_, plays)| matches!(plays, PvbPlays::Teams(_)));
+        (1..)
+            .zip(teams.into_iter().chain(lone))
+            .map(|(at, (&MapMode { id, level, weather, .. }, plays))| PvbMap { at, map_id: id, level, weather, free, plays })
+            .collect()
     }
 
     /// [A197] The maps a room whose bots are from one of `places` may hold now: [`Self::bot_maps`] restricted to the maps
@@ -429,33 +422,18 @@ fn menu_maps() -> impl Iterator<Item = MatchMap> {
     session::v026g::pvb::maps(BotsFrom::Play).iter().filter_map(|&id| MatchMap::of(id))
 }
 
-/// The rows of the menu, those a status has room for and the rest ([`fit_menu`]), each in the menu's order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Menu {
-    kept: Vec<PvbMap>,
-    left_out: Vec<PvbMap>,
-}
-
-/// `rows` as a status can hold them ([`lobby::PVB_MAP_ROWS`]). Of too many the newest are left out, so that none a player
-/// knows goes for a new one: the maps of the mode added last ([`session::v026g::pvb::added`]), of a mode the rain before
-/// the evening before the day, of those the last.
-fn fit_menu(rows: Vec<PvbMap>) -> Menu {
-    let mut oldest_first: Vec<usize> = (0..rows.len()).collect();
-    // Stable: of rows alike the first stays.
-    oldest_first.sort_by_key(|&at| {
-        let row = &rows[at];
-        (session::v026g::pvb::added(mode_of(row)), maps::weather::list_place(row.weather))
-    });
-    let mut kept = vec![false; rows.len()];
-    for &at in oldest_first.iter().take(lobby::PVB_MAP_ROWS) {
-        kept[at] = true;
-    }
-    let mut menu = Menu::default();
-    for (row, kept) in rows.into_iter().zip(kept) {
-        let part = if kept { &mut menu.kept } else { &mut menu.left_out };
-        part.push(row);
-    }
-    menu
+/// `rows` in the pages they are sent in, [`lobby::PVB_MAP_ROWS`] each: the status', then those after it. A game that
+/// knows no pages shows the first alone, so the newest maps come last, and none a player knows goes for a new one: the
+/// maps of the mode added last ([`session::v026g::pvb::added`]), of a mode the rain after the evening after the day, of
+/// those the last. A page is in the menu's order.
+fn menu_pages(mut rows: Vec<PvbMap>) -> Vec<Vec<PvbMap>> {
+    rows.sort_by_key(|row| (session::v026g::pvb::added(mode_of(row)), maps::weather::list_place(row.weather), row.at));
+    let page = |rows: &[PvbMap]| {
+        let mut page = rows.to_vec();
+        page.sort_by_key(|row| row.at);
+        page
+    };
+    rows.chunks(lobby::PVB_MAP_ROWS).map(page).collect()
 }
 
 /// The mode of a row's map.
@@ -464,28 +442,6 @@ fn mode_of(row: &PvbMap) -> maps::GameMode {
         PvbPlays::Teams(mode) => mode,
         PvbPlays::Versions(_) => maps::GameMode::FreeForAll,
     }
-}
-
-/// What the log says of the rows [`fit_menu`] left out: how many, and of which modes. `None`: every row fits.
-fn left_out_note(left_out: &[PvbMap]) -> Option<String> {
-    if left_out.is_empty() {
-        return None;
-    }
-    let mut by_mode: Vec<(maps::GameMode, usize)> = Vec::new();
-    for mode in left_out.iter().map(mode_of) {
-        match by_mode.iter_mut().find(|(each, _)| *each == mode) {
-            Some((_, count)) => *count += 1,
-            None => by_mode.push((mode, 1)),
-        }
-    }
-    let modes: Vec<String> = by_mode.iter().map(|(mode, count)| format!("{count} of {mode:?}")).collect();
-    Some(format!(
-        "the menu holds {} maps and {} are offered: {} left out, {}",
-        lobby::PVB_MAP_ROWS,
-        lobby::PVB_MAP_ROWS + left_out.len(),
-        left_out.len(),
-        modes.join(", ")
-    ))
 }
 
 /// The room level of a match against bots, which its player makes alone: the cap of an open room of its equipment
@@ -711,14 +667,8 @@ impl Core<'_> {
         self.pvb_forget_old(now);
         let code = self.pvb_fit(who, now).err().unwrap_or(PvbCode::Allowed);
         let numbers = self.pvb_numbers(who, now);
-        let free = if self.settings.pvb.enabled {
-            numbers.max_matches.saturating_sub(numbers.running)
-        } else {
-            0
-        };
         let sizes = self.settings.pvb.offer();
-        // What is left out was said at the start ([`Config::with_built`]).
-        let maps = fit_menu(self.settings.pvb.menu_rows(room_level(numbers.gear), free)).kept;
+        let maps = self.pvb_page(numbers, 0);
         let status = PvbStatus { code, numbers, sizes, default_map: DEFAULT_MAP };
         log::debug!(
             "{}: vs bots status: code {} ({}), gear {} of {}, {} of {} bot matches",
@@ -731,6 +681,22 @@ impl Core<'_> {
             numbers.max_matches
         );
         self.send_made(who.addr, lobby::pvb_status(&status, &maps, count));
+    }
+
+    /// `3B 00 <PVB_STATUS_START + 1000 × page> <count>`: the maps after a full status ([`lobby::pvb_status_page`]).
+    pub(super) fn pvb_status_page(&mut self, who: &Who, page: NonZeroU16, now: Instant) {
+        let maps = self.pvb_page(self.pvb_numbers(who, now), usize::from(page.get()));
+        self.send_made(who.addr, lobby::pvb_status_page(page, &maps));
+    }
+
+    /// The maps of page `page` of the menu ([`menu_pages`]) for the asker `numbers` are of; none past the last.
+    fn pvb_page(&self, numbers: PvbNumbers, page: usize) -> Vec<PvbMap> {
+        let free = if self.settings.pvb.enabled {
+            numbers.max_matches.saturating_sub(numbers.running)
+        } else {
+            0
+        };
+        menu_pages(self.settings.pvb.menu_rows(room_level(numbers.gear), free)).into_iter().nth(page).unwrap_or_default()
     }
 
     /// `3B 00 <PVB_CHOOSE_BASE + mode × 100000 + size × 1000 + map> <count>`: a
@@ -937,9 +903,6 @@ mod tests {
                 assert_eq!(map.project, twin.project);
             }
         }
-        // The versions of a free-for-all are one row.
-        let rows = menu_maps().filter_map(|map| menu_plays(map, 15)).count();
-        assert!(rows <= survarium::v026g::lobby::PVB_MAP_ROWS, "{rows} rows");
         let vostok = maps::find(33, maps::weather::DAY, maps::GameMode::Batteries);
         // Older game data may have only some of the ported modes and weathers.
         // Check each playable choice against the dictionary independently of the aliases.
@@ -1051,6 +1014,7 @@ mod tests {
     fn rows_of(mode: maps::GameMode, count: usize) -> impl Iterator<Item = PvbMap> {
         let weathers = [maps::weather::DAY, maps::weather::EVENING, maps::weather::RAIN];
         (0..count).map(move |at| PvbMap {
+            at: at as u16 + 1,
             map_id: MapId::new(at as u16 + 1),
             level: (at / 3) as u8 + 1,
             weather: weathers[at % 3],
@@ -1059,42 +1023,47 @@ mod tests {
         })
     }
 
-    /// A menu of as many maps as a status holds is whole; one of more loses the newest, and the log's note names them.
-    #[test]
-    fn a_menu_too_long_leaves_out_the_newest_maps_and_says_which() {
-        use maps::GameMode::{ArtefactHunt, TeamDeathmatch};
-        let known = |count: usize| rows_of(TeamDeathmatch, count);
-        let menu = fit_menu(known(254).collect());
-        assert_eq!((menu.kept.len(), menu.left_out.len()), (254, 0));
-        assert_eq!(left_out_note(&menu.left_out), None);
-        // The bots' table has no Artifact Hunt: it is newer than every mode there, wherever its rows stand.
-        assert_eq!(session::v026g::pvb::added(ArtefactHunt), BOT_PLAYS.len());
-        let menu = fit_menu(rows_of(ArtefactHunt, 1).chain(known(254)).collect());
-        assert_eq!(menu.kept, known(254).collect::<Vec<_>>());
-        assert_eq!(
-            left_out_note(&menu.left_out).as_deref(),
-            Some("the menu holds 254 maps and 255 are offered: 1 left out, 1 of ArtefactHunt")
-        );
-        // Of a mode the rain goes first, then the evening, the last level's before the others': the day stays longest.
-        let menu = fit_menu(rows_of(ArtefactHunt, 9).chain(known(250)).collect());
-        let left: Vec<(u8, u8)> = menu.left_out.iter().map(|row| (row.level, row.weather)).collect();
-        let (evening, rain) = (maps::weather::EVENING, maps::weather::RAIN);
-        assert_eq!(left, [(1, rain), (2, evening), (2, rain), (3, evening), (3, rain)]);
-        assert_eq!(menu.kept.len(), 254);
-        // More modes than one.
-        let menu = fit_menu(known(260).chain(rows_of(ArtefactHunt, 2)).collect());
-        assert_eq!(
-            left_out_note(&menu.left_out).as_deref(),
-            Some("the menu holds 254 maps and 262 are offered: 8 left out, 6 of TeamDeathmatch, 2 of ArtefactHunt")
-        );
+    /// `rows` one after another in one menu.
+    fn placed(rows: impl Iterator<Item = PvbMap>) -> Vec<PvbMap> {
+        (1..).zip(rows).map(|(at, row)| PvbMap { at, ..row }).collect()
     }
 
-    /// The menu of the game data in use fits, and is the offer's own order.
+    /// The first page holds as many maps as a status does, the oldest; the pages together every map once, each in the
+    /// menu's order.
     #[test]
-    fn the_menu_of_the_data_is_whole() {
+    fn a_menu_too_long_for_one_reply_goes_on_in_pages_the_newest_maps_last() {
+        use maps::GameMode::{ArtefactHunt, TeamDeathmatch};
+        let known = |count: usize| rows_of(TeamDeathmatch, count);
+        let whole = placed(known(254));
+        assert_eq!(menu_pages(whole.clone()), [whole]);
+        assert!(menu_pages(Vec::new()).is_empty());
+        // The bots' table has no Artifact Hunt: it is newer than every mode there, wherever its rows stand.
+        assert_eq!(session::v026g::pvb::added(ArtefactHunt), BOT_PLAYS.len());
+        let rows = placed(rows_of(ArtefactHunt, 1).chain(known(254)));
+        assert_eq!(menu_pages(rows.clone()), [rows[1..].to_vec(), rows[..1].to_vec()]);
+        // Of a mode the rain comes last, before it the evening, the last level's after the others'.
+        let rows = placed(rows_of(ArtefactHunt, 9).chain(known(250)));
+        let pages = menu_pages(rows.clone());
+        let (evening, rain) = (maps::weather::EVENING, maps::weather::RAIN);
+        let second: Vec<(u8, u8)> = pages[1].iter().map(|row| (row.level, row.weather)).collect();
+        assert_eq!(second, [(1, rain), (2, evening), (2, rain), (3, evening), (3, rain)]);
+        // More pages than two, and every map in one of them.
+        let rows = placed(known(500).chain(rows_of(ArtefactHunt, 100)));
+        let pages = menu_pages(rows.clone());
+        assert_eq!(pages.iter().map(Vec::len).collect::<Vec<_>>(), [254, 254, 92]);
+        assert!(pages.iter().all(|page| page.is_sorted_by_key(|row| row.at)));
+        let mut all = pages.concat();
+        all.sort_by_key(|row| row.at);
+        assert_eq!(all, rows);
+    }
+
+    /// The menu of the game data in use, whole and in the offer's own order in one page.
+    #[test]
+    fn the_menu_of_the_data_is_one_page() {
         let rows = Config::default().menu_rows(15, 0);
         assert!(!rows.is_empty());
-        assert_eq!(fit_menu(rows.clone()), Menu { kept: rows, left_out: Vec::new() });
+        assert_eq!(rows.iter().map(|row| usize::from(row.at)).collect::<Vec<_>>(), (1..=rows.len()).collect::<Vec<_>>());
+        assert_eq!(menu_pages(rows.clone()), [rows]);
     }
 
     /// What Player vs Bots offers: the team sizes cut by the cap on a side's players as before

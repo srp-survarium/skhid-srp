@@ -160,6 +160,12 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     assert_eq!(legacy[0].len(), 25);
     assert_eq!(legacy[0][9].0, "117;1;4;5");
     assert_eq!(legacy[0][17].0, "219;1;6;5");
+    // The test data's menu is whole in its status: the page after it is a header alone, but an answer.
+    let page = |page: u32| (format!("B3;{page}"), PVB_STATUS_START + 1000 * page);
+    for asked in [1, 999] {
+        assert_eq!(answered(&mut world, alice, PVB_STATUS_START + 1000 * asked, u8::MAX), [[page(asked)]]);
+    }
+    assert!(answered(&mut world, alice, PVB_STATUS_START + 1, u8::MAX).is_empty(), "no page's start");
 
     let (ticket, team) = play_vs_bots(&mut world, alice, 8, MapId::new(61));
     assert_eq!(team, 0);

@@ -771,6 +771,7 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     };
     let maps = [
         PvbMap {
+            at: 1,
             map_id: MapId::new(61),
             level: 1,
             weather: 1,
@@ -778,6 +779,7 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
             plays: PvbPlays::Teams(GameMode::Batteries),
         },
         PvbMap {
+            at: 2,
             map_id: MapId::new(220),
             level: 1,
             weather: 3,
@@ -785,6 +787,7 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
             plays: PvbPlays::Teams(GameMode::Blackout),
         },
         PvbMap {
+            at: 3,
             map_id: MapId::new(138),
             level: 8,
             weather: 1,
@@ -834,7 +837,10 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         1
     );
     // The bot menu can request more rows than a regular ranking page.
-    let choices = vec![maps[0].clone(); PVB_MAP_ROWS];
+    let listed = |count: usize| -> Vec<PvbMap> {
+        (1..=count).map(|at| PvbMap { at: at as u16, ..maps[0].clone() }).collect()
+    };
+    let choices = listed(PVB_MAP_ROWS);
     for count in [100, u8::MAX] {
         let rows = read(&mut client, pvb_status(&status, &choices, count).unwrap());
         assert_eq!(rows.len(), usize::from(count));
@@ -842,7 +848,7 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     }
     // A list too long is cut, never refused: a refused one is no answer, and the menu offers nothing then.
     for over in [1, 2, 300] {
-        let rows = read(&mut client, pvb_status(&status, &vec![maps[0].clone(); PVB_MAP_ROWS + over], u8::MAX).unwrap());
+        let rows = read(&mut client, pvb_status(&status, &listed(PVB_MAP_ROWS + over), u8::MAX).unwrap());
         assert_eq!(rows.len(), PVB_MAP_ROWS + 1);
     }
     let wide = PvbStatus {
@@ -940,6 +946,7 @@ fn a_player_vs_bots_choice_carries_its_modes_number() {
 #[test]
 fn a_free_for_alls_versions_are_one_row_no_older_menu_shows() {
     let map = |modes: &[LobbyMode], weather| PvbMap {
+        at: 1,
         map_id: MapId::new(300),
         level: 3,
         weather,
@@ -966,6 +973,43 @@ fn a_free_for_alls_versions_are_one_row_no_older_menu_shows() {
     }
     let wide = PvbMap { map_id: MapId::new(999), level: u8::MAX, weather: u8::MAX, free: u32::MAX, ..map(&all, 1) };
     assert_eq!(names(&[wide], u8::MAX)[0].len(), 52);
+}
+
+/// The maps a status has no room for come in the pages after it, each asked for by its own start: a header with the
+/// page's number, then rows as the status', each at the map's place in the whole menu.
+#[test]
+fn the_maps_after_a_full_status_come_in_pages_of_their_own_starts() {
+    let page = |page| NonZeroU16::new(page).unwrap();
+    assert_eq!(PvbAsk::of_start(PVB_STATUS_START), Some(PvbAsk::Status));
+    assert_eq!(PvbAsk::of_start(2_050_001_000), Some(PvbAsk::More(page(1))));
+    assert_eq!(PvbAsk::of_start(2_050_999_000), Some(PvbAsk::More(page(999))));
+    for none in [PVB_STATUS_START - 1, PVB_STATUS_START + 1, 2_050_001_001, PVB_CHOOSE_BASE, rooms::ROOMS_FIRST] {
+        assert_eq!(PvbAsk::of_start(none), None, "{none}");
+    }
+    let map = |at, weather| PvbMap {
+        at,
+        map_id: MapId::new(300 + at),
+        level: 1,
+        weather,
+        free: 5,
+        plays: PvbPlays::Teams(GameMode::ArtefactHunt),
+    };
+    let mut client = Client::signed_in();
+    let mut read = |message| match client.receive(&message).unwrap() {
+        Decoded::EloList(rows) => rows,
+        other => panic!("not a ranking list: {other:?}"),
+    };
+    // The places are the menu's, not the page's: the first page has the others.
+    assert_eq!(read(pvb_status_page(page(1), &[map(2, 3), map(3, 2), map(6, 2)]).unwrap()), [
+        ("B3;1".into(), 2_050_001_000, 0, 0),
+        ("302;1;13;5;3".into(), 2_050_000_002, 0, 0),
+        ("303;1;13;5;2".into(), 2_050_000_003, 0, 0),
+        ("306;1;13;5;2".into(), 2_050_000_006, 0, 0),
+    ]);
+    // Past the last page: an answer still.
+    assert_eq!(read(pvb_status_page(page(2), &[]).unwrap()), [("B3;2".into(), 2_050_002_000, 0, 0)]);
+    let full: Vec<PvbMap> = (1..=300).map(|at| map(at, 1)).collect();
+    assert_eq!(read(pvb_status_page(page(1), &full).unwrap()).len(), PVB_MAP_ROWS + 1);
 }
 
 /// The status header's Free for All sizes are its last two fields, there only when the game data

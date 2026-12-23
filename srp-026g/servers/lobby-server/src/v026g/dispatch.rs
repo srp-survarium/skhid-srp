@@ -624,7 +624,7 @@ impl Core<'_> {
     /// `3B 00 <start> <count>` with a start of [`lobby::RESERVED_START`] or
     /// more: srp's own requests, which only its changed lobby movie makes
     /// (the stock ranking page asks for no index past the count of ranked
-    /// players). [`lobby::PVB_STATUS_START`] and
+    /// players). [`lobby::PVB_STATUS_START`], its pages' starts ([`lobby::PvbAsk`]) and
     /// a start from [`lobby::PVB_CHOOSE_BASE`] to
     /// [`lobby::PVB_CHOOSE_LAST`] with the status and the choice of a
     /// match against bots (`pvb`), a rooms' start (`lobby::rooms::ROOMS_FIRST`
@@ -680,9 +680,10 @@ impl Core<'_> {
             self.room_request(who, request, now);
             return;
         }
-        if start == lobby::PVB_STATUS_START {
-            self.pvb_status(who, count, now);
-            return;
+        match lobby::PvbAsk::of_start(start) {
+            Some(lobby::PvbAsk::Status) => return self.pvb_status(who, count, now),
+            Some(lobby::PvbAsk::More(page)) => return self.pvb_status_page(who, page, now),
+            None => {}
         }
         if (lobby::PVB_CHOOSE_BASE..=lobby::PVB_CHOOSE_LAST).contains(&start) {
             self.pvb_choose(who, start, now);

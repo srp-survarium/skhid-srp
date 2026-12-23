@@ -88,8 +88,8 @@ pub const EVERYWHERE: &[BotsFrom] =
 /// What the server's bots play, and where: the one list. A row taken out is gone from the Player vs Bots menu, the
 /// rooms' bot cards, the match server and the offline server alike. The maps are those of the row's mode whose bot
 /// project is in `bot-projects.tsv`. The match server also checks its objective rules (`bots::objective`), and
-/// `bots::tests::pvb_modes` that every mode here is played there. A new row goes last: a menu too full for every map
-/// leaves out those of the last rows first ([`added`]).
+/// `bots::tests::pvb_modes` that every mode here is played there. A new row goes last: of a menu too long for one reply
+/// a game from before its pages shows the first alone, the maps of the last rows left out first ([`added`]).
 pub const BOT_PLAYS: &[BotPlay] = &[
     BotPlay { what: What::team(GameMode::Batteries), from: EVERYWHERE },
     BotPlay { what: What::team(GameMode::TimedBatteries), from: EVERYWHERE },
