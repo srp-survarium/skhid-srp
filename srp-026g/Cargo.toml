@@ -12,6 +12,7 @@ members = [
   "crates/catch-battery-rule",
   "crates/arms-race-rule",
   "crates/ffa-spawn",
+  "crates/game-files",
   "crates/resources-db",
   "crates/session",
   "crates/artefact-carry",
