@@ -642,7 +642,7 @@ Decals, grading and curve are meant to be equal.
 | 6 | How many lights particles make at once | a count of the library's calls to add a light (cut.md 8.2) in recorded matches |
 | 7 | How a decal blends normals (into a copy, encoded) | the decal programs |
 | 8 | Whether hands and gun cast sun or lamp shadows today, and the player's own body | the casters' mask in 0x1750C0 and 0x193AFA for the first person's models |
-| 9 | Whether the sun's direction, `sky_shadows_*` (moving cloud shadows, on in 10 of the 19 weathers that have the key) or the fog change during a match | the values of `set_environment_properties` in cut.md's recording (its step 1) |
+| 9 | Settled: the sun's direction, `sky_shadows_*` and the fog do not change during a match (cut.md 2b). A still thing's sun shadow is drawn once | - |
 | 10 | Texture layers that Vulkan drivers of players' cards allow | the adapter's limits, in the players' reports |
 | 11 | Error of a pane reading the grid and not its texels | both, offline, over Vector's 576 panes |
 | 12 | Coarse-only bake for cards with little memory | the bake's work: a received share at 20 cm |

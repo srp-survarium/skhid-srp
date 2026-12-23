@@ -293,7 +293,7 @@ va	name	source	ret_cleanup	result
 0x00117ce0	vostok::render::engine::world::~world	manual	0	
 0x00117e50	vostok::render::engine::world::reload_shaders	manual	0	
 0x00117e60	vostok::render::engine::world::reload_modified_textures	manual	0	
-0x00117e90	vostok::render::engine::world::begin_render_options_changing	manual		
+0x00117e90	vostok::render::engine::world::begin_render_options_changing	manual	4	tail jump to 0x3CF200 (ret 4)
 0x00118000	vostok::render::engine::world::end_render_options_changing	manual	24	
 0x001182e0	vostok::render::engine::world::set_view_matrix	manual	8	
 0x00118300	vostok::render::engine::world::set_projection_matrix	manual	8	
@@ -309,7 +309,7 @@ va	name	source	ret_cleanup	result
 0x00118a00	vostok::render::engine::world::add_tracer	manual	12	
 0x00118a30	vostok::render::engine::world::update_tracer	manual	12	
 0x00118a70	vostok::render::engine::world::remove_tracer	manual	8	
-0x00118ae0	vostok::render::engine::world::update_skeleton_decal	manual		
+0x00118ae0	vostok::render::engine::world::update_skeleton_decal	manual	20	tail jump to scene::update_skeleton_decal 0x151170 (ret 14h)
 0x00118af0	vostok::render::engine::world::update_decal	manual	12	
 0x00118b50	vostok::render::engine::world::remove_decal	manual	8	
 0x00118b70	vostok::render::engine::world::update_environment_probe	manual	16	
@@ -555,9 +555,9 @@ va	name	source	ret_cleanup	result
 0x0015a4f0	vostok::render::skeleton_render_model_instance::update	manual		
 0x0015a520	vostok::render::skeleton_render_model_instance::set_constants	manual	8	
 0x0015a590	vostok::render::skeleton_render_model_instance::update_render_matrices	manual	16	
-0x0015a9a0	vostok::render::skeleton_render_model_instance::get_locators_count	manual		
-0x0015a9b0	vostok::render::skeleton_render_model_instance::get_locator	manual		
-0x0015a9c0	vostok::render::skeleton_render_model_instance::get_locator	manual		
+0x0015a9a0	vostok::render::skeleton_render_model_instance::get_locators_count	manual	0	EAX: zero-extended 16-bit locator count (tail jump to the model, vtable+24h)
+0x0015a9b0	vostok::render::skeleton_render_model_instance::get_locator	manual	8	AL: true, by index without a bounds check (tail jump to the model, vtable+2Ch, 0x158580)
+0x0015a9c0	vostok::render::skeleton_render_model_instance::get_locator	manual	8	AL: true when the name is found, else false and nothing written (tail jump to the model, vtable+28h, 0x1585B0)
 0x0015a9d0	vostok::render::skeleton_render_model_instance::get_bind_pose	manual	8	
 0x0015aa60	vostok::render::skeleton_render_model_instance::get_bone_matrix	manual	12	EAX (32bits): output matrix pointer
 0x0015ab00	vostok::render::skeleton_render_model_instance::get_bone_direction	manual	16	EAX (32bits): output three-float pointer
@@ -651,9 +651,9 @@ va	name	source	ret_cleanup	result
 0x0016f320	vostok::render::static_render_model_instance::get_surfaces_count	manual	4	EAX (32bits): zero-extended indexed byte count
 0x0016f340	vostok::render::static_render_model_instance::calculate_screen_factor	manual	8	
 0x0016f390	vostok::render::static_render_model_instance::get_surfaces	manual	28	
-0x0016f5c0	vostok::render::static_render_model_instance::get_locators_count	manual		
-0x0016f5d0	vostok::render::static_render_model_instance::get_locator	manual		
-0x0016f5e0	vostok::render::static_render_model_instance::get_locator	manual		
+0x0016f5c0	vostok::render::static_render_model_instance::get_locators_count	manual	0	EAX: zero-extended 16-bit locator count (tail jump to the model, vtable+24h)
+0x0016f5d0	vostok::render::static_render_model_instance::get_locator	manual	8	AL: true, by index without a bounds check (tail jump to the model, vtable+2Ch, 0x158580)
+0x0016f5e0	vostok::render::static_render_model_instance::get_locator	manual	8	AL: true when the name is found, else false and nothing written (tail jump to the model, vtable+28h, 0x1585B0)
 0x0016f5f0	vostok::render::static_render_model_instance::get_surface_stats	manual	8	
 0x0016f660	vostok::render::static_render_model_instance::add_sectors_holder	manual	24	
 0x001714f0	vostok::render::renderer_context::pop_v	manual	0	
@@ -3797,3 +3797,20 @@ va	name	source	ret_cleanup	result
 0x00261510	survarium::options_item_float::fill_data	manual	4	none; the slider's Scaleform data: snapInterval its own +18h (the controls tab's sensitivity item 0.05, 0x9CC878 at 0x262CA1), minimum and maximum its console command's (+8h, a cc_float: +44h least, +48h most; mouse_sensitivity's 0.01 and 10)
 0x00261760	survarium::options_item_float::scaleform_call	manual	4	none; the movie's double stored as the pending float (+1Ch) and answered as it is: no snap, no range (the console command's setter keeps its range at apply, 0x2616E0)
 0x003b9d90	vostok::input::platform::mouse::process	manual	4	none; the poll's state to the input world's handlers in priority order: each changed button a press or a release, a held one, then the move to each handler's on_mouse_move (vtable+0Ch: the input world, x +4h, y +8h, the wheel +0Ch) until one answers 1, only when one of the three is not 0 (0x3B9EF8..0x3B9F08): input_world::tick runs it right after execute (0x3B7C72)
+0x0001f190	vostok::render::world::end_frame_logic	manual	0	none; runs render_on_end_frame, then raises the finished-frame count [ECX+160h]+28h by one (0x1F1B3)
+0x00021890	vostok::render::one_way_render_channel::recycle_commands [descriptive]	manual	4	none; keeps the list's commands whose +54h is above channel+0A8h, gives the others back, empties the handle's list (+108h, +10Ch)
+0x00117e70	vostok::render::engine::world::clear_streaming	manual	4	none
+0x00118ac0	vostok::render::engine::world::update_decal [on a model, descriptive]	manual	16	none; removes the decal of this id, then adds it relative to the model's matrix (0x151010)
+0x00118b20	vostok::render::engine::world::update_decal [through 0x150E40, descriptive]	manual	12	none; removes the decal of this id, then adds it (0x150E40)
+0x00119190	vostok::intrusive_ptr::c_ptr [descriptive]	manual	0	EAX: [ECX]; its address is also the "not null" value of the handles' tests
+0x0014ad30	vostok::render::renderer_context::release_scene_and_view [descriptive]	manual	0	none; calls the scene's [+9B7688h] vtable+50h, then lets go of the counted pointer +4170h; called once, at the end (0x16589)
+0x0014d080	vostok::render::decal_properties::decal_properties	manual	4	
+0x0015b130	vostok::render::make_ui_vertices	manual	0	
+0x00159dd0	vostok::render::create_bind_matrix [descriptive]	manual	0	none; rotation x translation (create_rotation, create_translation, multiply_affine); caller pops
+0x00159fb0	vostok::render::skeleton_render_model::get_bind_pose [descriptive]	manual	8	none; inverts each stored inverse bind matrix (model+140h) into the array
+0x0015e470	vostok::render::environment_properties::operator=	manual	0	none; copies the environment, its counted textures too
+0x002464f0	survarium::victory_item::show_dropped_model [descriptive]	manual	0	none; sends the model to the scene and poses it at its bind pose (update_model 0x246570, bind pose 0x2465E7, update_skeleton 0x246601)
+0x00259b00	survarium::post_process_key_frame::post_process_key_frame [descriptive]	manual	12	none
+0x002a6b20	vostok::render::environment_properties::lerp	manual	0	EAX: the out record; each value a + (b - a) * t; caller pops
+0x002a8480	survarium::post_process_game_effect_presenter::add_effect [descriptive]	manual	4	none; adds one effect's environment at this time into the presenter's sum (+8)
+0x002a9460	vostok::render::environment_keyframes::properties_at	manual	0	EAX: the out record; an exact hit on a frame's time copies it, otherwise lerp 0x2A6B20 of its neighbours
