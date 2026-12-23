@@ -26,7 +26,7 @@
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
 // the rectangle holds). The fine page gives the received share, the coarse ones the blocked directions' parts
 // along the chart's axes and the sky's share. A pixel with no chart (a thing that moves, a masked card, the
-// first person) reads the grids at its place, as above.
+// first person) reads the grids at its place, as above; one with a chart never does.
 //
 // `baked_ao_shade.x` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
@@ -155,8 +155,10 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float2 size;
     t_position.GetDimensions(size.x, size.y);
     float2 tc = position.xy / size;
-    // The view ray through the pixel (x right, y up, z ahead), as ssao_contact.ps's view_point.
-    float3 world = mul(m_V2W, float4(float3((tc.x * 2.0 - 1.0) / m_P[0][0], (1.0 - tc.y * 2.0) / m_P[1][1], 1.0) * z, 1.0));
+    // The view ray through the pixel (x right, y up, z ahead). The projection's third column is the frame's jitter
+    // (temporal anti-aliasing): without it the place would move by up to half a pixel's width at its distance.
+    float2 ray = (float2(tc.x * 2.0 - 1.0, 1.0 - tc.y * 2.0) - float2(m_P[0][2], m_P[1][2])) / float2(m_P[0][0], m_P[1][1]);
+    float3 world = mul(m_V2W, float4(float3(ray, 1.0) * z, 1.0));
     float3 normal = mul((float3x3)m_V2W, facing_at(pixel));
 
     // In the glass layer's run the record is not the pane's: the pane has none.
@@ -194,29 +196,39 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
             // Its tiles' table: `across` by `down` from the tile of indices (chart.y, chart.z).
             int across = (chart.x >> 3) & 0x3FFF;
             int down = chart.x >> 17;
-            int2 at = clamp(int2(tile) - int2(chart.yz), 0, int2(across, down) - 1);
-            tile = float2(int2(chart.yz) + at);
-            uint entry = chart.w + at.y * across + at.x;
-            places = t_surface_tiles.Load(int3(entry % ROW, entry / ROW, 0));
+            int2 home = clamp(int2(tile) - int2(chart.yz), 0, int2(across, down) - 1);
+            // A tile the chart does not reach has no points: the pixel's place fell a hair outside its triangle's
+            // tiles (the depth's precision at a tile's line). Its triangle is past the nearest line, the other
+            // axis's or both.
+            float2 off = uv - (float2(int2(chart.yz) + home) + 0.5) * baked_ao_lattice.y;
+            int2 over = off < 0 ? -1 : 1;
+            int2 nearest = abs(off.x) > abs(off.y) ? int2(1, 0) : int2(0, 1);
+            places = 0;
+            [loop] for (uint i = 0; i < 4 && (places.y >> 16) == 0; ++i)
+            {
+                int2 by = (i & 1 ? nearest : 0) + (i & 2 ? 1 - nearest : 0);
+                int2 at = clamp(home + by * over, 0, int2(across, down) - 1);
+                tile = float2(int2(chart.yz) + at);
+                uint entry = chart.w + at.y * across + at.x;
+                places = t_surface_tiles.Load(int3(entry % ROW, entry / ROW, 0));
+            }
         }
-        // A tile the chart does not reach has no points: the pixel's place fell a hair outside its triangle's
-        // tiles (the depth's precision at a tile's line), and it keeps the grids' value.
-        [branch] if ((places.y >> 16) != 0)
-        {
-            texels = true;
-            float2 within = uv - tile * baked_ao_lattice.y;
-            uint level = places.x >> 29;
-            float spacing = baked_ao_lattice.x * (1u << level);
-            received = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level), 0);
-            float3 coarse = texel(within, places.z, places.w, spacing * (1 << COARSE), TILE >> (level + COARSE));
-            float2 parts = t_surface_blocked.SampleLevel(s_linear, coarse, 0) * (255.0 / 127.0) - (128.0 / 127.0);
-            // Along the chart's u and v; the part along its own axis is what keeps the whole in the surface.
-            float3 n = axis == 0 ? normal.yzx : axis == 1 ? normal.zxy : normal.xyz;
-            float third = -(parts.x * n.x + parts.y * n.y) / (abs(n.z) < 0.3 ? (n.z < 0.0 ? -0.3 : 0.3) : n.z);
-            float3 held = float3(parts, third);
-            blocked = axis == 0 ? held.zxy : axis == 1 ? held.yzx : held.xyz;
-            blocked -= normal * dot(blocked, normal);
-        }
+        // A triangle has a tile with points within the depth's precision of each of its pixels; none is no bake.
+        [branch] if ((places.y >> 16) == 0)
+            return result;
+        texels = true;
+        float2 within = uv - tile * baked_ao_lattice.y;
+        uint level = places.x >> 29;
+        float spacing = baked_ao_lattice.x * (1u << level);
+        received = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level), 0);
+        float3 coarse = texel(within, places.z, places.w, spacing * (1 << COARSE), TILE >> (level + COARSE));
+        float2 parts = t_surface_blocked.SampleLevel(s_linear, coarse, 0) * (255.0 / 127.0) - (128.0 / 127.0);
+        // Along the chart's u and v; the part along its own axis is what keeps the whole in the surface.
+        float3 n = axis == 0 ? normal.yzx : axis == 1 ? normal.zxy : normal.xyz;
+        float third = -(parts.x * n.x + parts.y * n.y) / (abs(n.z) < 0.3 ? (n.z < 0.0 ? -0.3 : 0.3) : n.z);
+        float3 held = float3(parts, third);
+        blocked = axis == 0 ? held.zxy : axis == 1 ? held.yzx : held.xyz;
+        blocked -= normal * dot(blocked, normal);
     }
 
     // Of what the bake leaves open the things that are not in it close their share.

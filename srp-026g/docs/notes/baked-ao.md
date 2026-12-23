@@ -287,7 +287,9 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   `FIRST_PERSON`. `gbuffer.models_drawn` empties the slot. A model that enters the scene
   (`model.added`) has its records' entries forgotten: it may have a freed model's addresses.
 - **The resolve** reads the id target at t44 and the tables and pages at t45..t49; a pixel with a
-  record takes its values from the pages, any other from the grids.
+  record takes its values from the pages, any other from the grids. Its place is by the frame's own projection,
+  jitter and all. Where the depth's precision puts it a hair past its triangle's last tile, the tile across that
+  line is read (the nearest line's, the other axis's, both).
 - **A map is whole or absent:** `frame` answers `Baked` only with the grids ready, the surface ready and this
   frame's G-buffer recorded; on a baked map anything less is `Absent`, full light (the table before section 4).
 
@@ -372,7 +374,7 @@ none from 2 m) at the part's nearest point.
 | Pixel | Takes the shade of | Casts |
 |---|---|---|
 | the map, read from its texels | every mover | in the bake |
-| the map without texels (`BAKED`), or where a chart's tile is not reached | nothing | in the bake |
+| the map without texels (`BAKED`) | nothing | in the bake |
 | a person (its own record) | its own body | its shape |
 | item, prop (`MOVER`) | nothing | its shape |
 | grass, particles (0) | nothing | nothing |
