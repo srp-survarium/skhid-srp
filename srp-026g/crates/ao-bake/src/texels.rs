@@ -684,18 +684,32 @@ impl Baker<'_> {
         let axis = usize::from(chart.axis);
         let spacing = self.lattice.spacing_of(tile.level);
         let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
-        self.look_for_eyes(&fine, tile.fine.size[0], skip, None, stack, |index, view| {
-            kept.fine[index] = view.near.map(|(open, _)| byte(open));
-        });
+        self.look_for_eyes(
+            &fine,
+            tile.fine.size[0],
+            skip,
+            None,
+            stack,
+            |index, view| {
+                kept.fine[index] = view.near.map(|(open, _)| byte(open));
+            },
+        );
         let coarse = self.coarse_points(chart, tile, mesh);
         let sky = Some(self.settings.sky_reach);
-        self.look_for_eyes(&coarse, tile.coarse.size[0], skip, sky, stack, |index, view| {
-            kept.sky[index] = view.sky;
-            kept.blocked[index] = view.near.map(|(_, blocked)| {
-                let blocked = blocked.array();
-                [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
-            });
-        });
+        self.look_for_eyes(
+            &coarse,
+            tile.coarse.size[0],
+            skip,
+            sky,
+            stack,
+            |index, view| {
+                kept.sky[index] = view.sky;
+                kept.blocked[index] = view.near.map(|(_, blocked)| {
+                    let blocked = blocked.array();
+                    [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
+                });
+            },
+        );
     }
 
     /// Tells `seen` what the points of a rectangle see for the eyes that see them, each with its index, where that is

@@ -40,7 +40,13 @@ pub struct Eyes {
     low: Vec3,
     cells: [usize; 3],
     can: Vec<bool>,
+    /// For each block of [`BLOCK`] cells a side, how many blocks away the nearest one with such a cell is, the way a
+    /// king goes; 0: itself.
+    blocks: [usize; 3],
+    away: Vec<u8>,
 }
+
+const BLOCK: usize = 4;
 
 impl Eyes {
     pub fn of(faces: &[Face], spawns: &[Vec3], volume: &Box3) -> Self {
@@ -50,6 +56,8 @@ impl Eyes {
             low: volume.min,
             cells,
             can: Vec::new(),
+            blocks: cells.map(|side| side.div_ceil(BLOCK)),
+            away: Vec::new(),
         };
         let count = cells[0] * cells[1] * cells[2];
         let (mut wall, mut floor) = (vec![false; count], vec![false; count]);
@@ -127,7 +135,43 @@ impl Eyes {
         eyes.can = (0..count)
             .map(|index| reached[index] && f32::from(over[index]) * CELL <= FLOOR)
             .collect();
+        eyes.away = eyes.apart();
         eyes
+    }
+
+    /// `away` of the cells there are.
+    fn apart(&self) -> Vec<u8> {
+        let ([w, h, _], [bw, bh, bd]) = (self.cells, self.blocks);
+        let mut away = vec![u8::MAX; bw * bh * bd];
+        for (index, _) in self.can.iter().enumerate().filter(|&(_, &can)| can) {
+            let [x, y, z] = [index % w, index / w % h, index / (w * h)].map(|k| k / BLOCK);
+            away[(z * bh + y) * bw + x] = 0;
+        }
+        // Once from the first block on and once from the last back, each from the neighbours already gone over: between
+        // the two, every way a king takes.
+        let count = away.len();
+        for back in [false, true] {
+            for turn in 0..count {
+                let index = if back { count - 1 - turn } else { turn };
+                let at = [index % bw, index / bw % bh, index / (bw * bh)];
+                let mut least = away[index];
+                for step in 0..13 {
+                    // The 13 of the 27 about a block that come before it; mirrored, those after it.
+                    let mut beside = [step % 3, step / 3 % 3, step / 9];
+                    if back {
+                        beside = beside.map(|k| 2 - k);
+                    }
+                    let to: [usize; 3] =
+                        core::array::from_fn(|k| (at[k] + beside[k]).wrapping_sub(1));
+                    if (0..3).all(|k| to[k] < self.blocks[k]) {
+                        let there = away[(to[2] * bh + to[1]) * bw + to[0]];
+                        least = least.min(there.saturating_add(1));
+                    }
+                }
+                away[index] = least;
+            }
+        }
+        away
     }
 
     /// How many cells there are.
@@ -148,10 +192,13 @@ impl Eyes {
             low: Vec3::default(),
             cells: [0; 3],
             can: Vec::new(),
+            blocks: [0; 3],
+            away: Vec::new(),
         }
     }
 
-    fn index(&self, at: Vec3) -> Option<usize> {
+    #[inline(always)]
+    fn cell(&self, at: Vec3) -> Option<[usize; 3]> {
         let at = (at - self.low).array();
         let mut cell = [0; 3];
         for axis in 0..3 {
@@ -161,7 +208,16 @@ impl Eyes {
             }
             cell[axis] = place as usize;
         }
-        Some((cell[2] * self.cells[1] + cell[1]) * self.cells[0] + cell[0])
+        Some(cell)
+    }
+
+    #[inline(always)]
+    fn index_of(&self, [x, y, z]: [usize; 3]) -> usize {
+        (z * self.cells[1] + y) * self.cells[0] + x
+    }
+
+    fn index(&self, at: Vec3) -> Option<usize> {
+        self.cell(at).map(|cell| self.index_of(cell))
     }
 
     /// The eye that sees `origin` along `direction` through what is not drawn to it, if there is one.
@@ -182,16 +238,28 @@ impl Eyes {
     }
 
     /// The first place on a ray, nearer than `end`, where an eye can be, and how far along it.
+    #[inline(always)]
     fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<(Vec3, f32)> {
-        let mut distance = CELL;
-        while distance < end {
+        // In half cells, so that a place is the same however it was come to.
+        let mut step = 2u32;
+        loop {
+            let distance = step as f32 * (0.5 * CELL);
+            if distance >= end {
+                return None;
+            }
             let at = origin + direction * distance;
-            if self.can.get(self.index(at)?) == Some(&true) {
+            let cell = self.cell(at)?;
+            if self.can[self.index_of(cell)] {
                 return Some((at, distance));
             }
-            distance += 0.5 * CELL;
+            let [x, y, z] = cell.map(|k| k / BLOCK);
+            let away = self.away[(z * self.blocks[1] + y) * self.blocks[0] + x];
+            // Along no axis does a ray pass more blocks than it is long; one half cell less, for the rounding.
+            step += match away {
+                0 | 1 => 1,
+                away => (u32::from(away) - 1) * 2 * BLOCK as u32 - 1,
+            };
         }
-        None
     }
 }
 

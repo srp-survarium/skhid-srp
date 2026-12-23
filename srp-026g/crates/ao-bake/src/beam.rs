@@ -484,12 +484,7 @@ pub type Stack = Vec<(Part, f32)>;
 impl<'a> Beam<'a> {
     /// Of the points `origins` (at most [`RAYS`]) whose rays look `reach` far. `over`: a direction and the least
     /// value along it that any point of any of their rays has.
-    pub fn new(
-        wide: &'a Wide,
-        origins: &[Vec3],
-        reach: f32,
-        over: Option<(Vec3, f32)>,
-    ) -> Self {
+    pub fn new(wide: &'a Wide, origins: &[Vec3], reach: f32, over: Option<(Vec3, f32)>) -> Self {
         assert!(origins.len() <= RAYS);
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for origin in origins {

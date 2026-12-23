@@ -528,9 +528,7 @@ pub fn bake(
                 stack,
             );
             if settings.points <= 1 {
-                for_eyes(
-                    views, &centres, directions, settings, sky, &mut seen, stack,
-                );
+                for_eyes(views, &centres, directions, settings, sky, &mut seen, stack);
             }
             seen
         }
