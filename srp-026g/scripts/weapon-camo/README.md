@@ -41,6 +41,9 @@ The aoac: G the mask, B the plain texture's fine shading on painted parts (×4, 
 its broad shading (to 0.3, 1 elsewhere), so the camouflage keeps the part's wear and edges. DXT1
 with mips, the stock files' header.
 
+A dial and a bowstring (`UNPAINTED`) stay bare too, whole textures. A surface with no G-buffer
+texture (glass) has no mask, and the exe asks for no bake of it (`weapon_camo.rs`).
+
 ## Making the packs
 
 A full build of `weapon-modules` (`../weapon-modules/make_pack.sh`, step 3) makes its masks. When
@@ -59,6 +62,20 @@ weapon-modules@19: 239 textures of 102 bodies, 207 in `weapon-modules@21` and 32
 To look at the masks: `weapon_camo.py <bundle> <aoac .options> <out> --previews <folder> --camo
 <camouflage .dds>` writes, per texture, the plain texture, the mask and the bake the game makes
 (`bake()`, checked against the game's own bake of the AK-12 with the City camouflage).
+
+## The Metro guns
+
+`metro-weapons-camo@1` (40 textures) and `metro-weapons-hard-camo@1` (30) are the masks of the 14
+workshop guns, which `metro-weapons@2` and `metro-weapons-hard@1` gave `camo_available` and no
+`_aoac`: a camouflage on one showed nothing, and each bake logged failed cooks
+(`docs/notes/log-errors.md`). The first holds one mask more, the premium AK-74N's short magazine.
+The bundle is the models of `metro-models.txt` with their materials and textures, taken out of the
+game data (`srp-game-data get`); the kept ones are the masks the game data lacked:
+
+```bash
+python3 -I weapon_camo.py <bundle> <aoac .options> <out> --models metro-models.txt \
+    --keep <the missing masks> --pack metro-weapons-camo@1
+```
 
 ## Earlier packs
 
