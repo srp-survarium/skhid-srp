@@ -9036,7 +9036,7 @@ that child's shape, as in the original: callbacks read it.
 
 **No way back to Bullet's code.** The game makes a box, a sphere, an upright cylinder, a capsule, a mesh of one part
 (`create_btBvhTriangleMeshShape` 0x7A6E0) with its triangles, and a compound of any of these: a model's primitives with its
-mesh as the last child (the collision cook, 0x832E5..0x834B1; 60 to 390 placed objects a map). Any other shape stops the
+mesh as the last child (the collision cook, 0x832E5..0x834B1; 76 to 387 placed objects on each of the 12 maps counted). Any other shape stops the
 game with a message that names its type. A compound's child is asked like a whole object, as the original does by calling
 itself, so a compound in a compound works too, though the game makes none. A few of the maps' cylinders are not round:
 their contacts are a round one's in the original too, only their box is not.
