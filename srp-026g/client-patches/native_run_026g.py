@@ -39,7 +39,8 @@ class Job:
 
 
 class Runner:
-    def __init__(self):
+    def __init__(self, seconds=600):
+        self.seconds = seconds
         self._folder = tempfile.TemporaryDirectory(prefix="native-run-")
         self.folder = Path(self._folder.name)
         self.program = self.folder / "native_run"
@@ -51,7 +52,15 @@ class Runner:
         image, request, answers = (self.folder / name for name in ("exe", "job", "answers"))
         image.write_bytes(exe)
         request.write_bytes(job.bytes(repeats))
-        done = subprocess.run([self.program, image, request, answers], capture_output=True, text=True, timeout=600)
+        done = subprocess.run([self.program, image, request, answers], capture_output=True, text=True,
+                              timeout=self.seconds)
+        words = done.stderr.split()
+        if done.returncode and len(words) > 11 and all(len(w) == 8 for w in words):
+            signal, case, eip, address, *kept = (int(w, 16) for w in words)
+            names = ("edi", "esi", "ebp", "esp", "ebx", "edx", "ecx", "eax")
+            raise RuntimeError(f"case {case} stopped by signal {signal} at {eip:X}, address {address:X}, "
+                               f"{' '.join(f'{n} {v:X}' for n, v in zip(names, kept))}, "
+                               f"called from {' '.join(f'{v:X}' for v in kept[8:])}")
         if done.returncode:
             raise RuntimeError(f"native_run ended with {done.returncode}: {done.stderr}")
         return answers.read_bytes()

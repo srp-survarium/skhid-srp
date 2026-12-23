@@ -9,9 +9,8 @@
 //! both) meets nothing and is silent. 0.69d starts from the material its
 //! character controller touched (+612Eh, from its step-down sweep), lets the
 //! ray's hit replace it, and is silent when it has neither. So here:
-//! [`crate::vostok::contact`] keeps what each controller's step-down sweep
-//! touched (the sweep's own hit, read where its callback takes it); a step
-//! whose ray met nothing steps on that, at the foot. A touched face without a
+//! [`crate::vostok::contact`] keeps what each controller's walk step ended on
+//! (patch 473 hands it over); a step whose ray met nothing steps on that, at the foot. A touched face without a
 //! material (most walker faces: `walker_col_s`, `coll_restrictSG`; 0.69d's
 //! too, which is silent there) takes the hittable surface at the touch's
 //! height beside it, its model's own collision (the strip's beam, a stair's
@@ -36,11 +35,11 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::contact::{self, Touch};
+use crate::vostok::contact::Touch;
 use crate::vostok::log::{parts, Piece, Piece::*};
 use crate::vostok::memory_profile::environment;
 use crate::vostok::step::{Body, Caller, Hit, Look, Next, OnStep, PairSound, Placed, View};
-use crate::vostok::{Context, Flow, GameCell, NoExit, StepGroundOnGroundExit, Thread};
+use crate::vostok::{Context, Flow, GameCell, StepGroundOnGroundExit, Thread};
 
 /// How far under a touched face without a material its own surface may lie,
 /// metres. Walk 3 (the owner, 2026-11-16, Chemical Plant: "sometimes when
@@ -211,30 +210,6 @@ pub fn on_ground(ctx: &mut Context<'_>) -> Flow<StepGroundOnGroundExit> {
     step.go_on(ctx, next)
 }
 
-/// The step-down sweep's callback takes a hit as its first (`step_down.first`).
-pub fn on_sweep_first(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    contact::first(ctx);
-    Flow::Continue
-}
-
-/// The same, as its second (`step_down.second`).
-pub fn on_sweep_second(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    contact::second(ctx);
-    Flow::Continue
-}
-
-/// The step-down sweep's answer (`step_down.result`).
-pub fn on_sweep_result(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    contact::result(ctx);
-    Flow::Continue
-}
-
-/// The step-down sweep answered from its cache (`step_down.cached`).
-pub fn on_sweep_cached(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    contact::cached(ctx);
-    Flow::Continue
-}
-
 /// Signed centimetres: the sign, then the magnitude.
 fn centimetres(metres: f32) -> [Piece<'static>; 2] {
     let cm = (metres * 100.0) as i32;
@@ -352,8 +327,8 @@ fn near_pieces<'o>(found: Option<Near>, out: &'o mut [Piece<'static>; 11]) -> &'
 const BODY_PIECES: usize = 39;
 
 /// The step log's body: `; root x y z cm, foot-root dx dy dz cm; support y
-/// <x100>, velocity y <cm/s>, [jump flag, ]on_ground|off the ground; contact
-/// <material> at x y z cm|no contact` (`jump flag, ` only while the
+/// <x100>, velocity y <cm/s>, [crouched, ]on_ground|off the ground; contact
+/// <material> at x y z cm|no contact` (`crouched, ` only while the
 /// controller's +203h is set).
 fn body_pieces<'o>(body: Body, foot: [f32; 3], out: &'o mut [Piece<'static>; BODY_PIECES]) -> &'o [Piece<'static>] {
     let [rx, ry, rz] = body.root;
@@ -367,7 +342,7 @@ fn body_pieces<'o>(body: Body, foot: [f32; 3], out: &'o mut [Piece<'static>; BOD
         Text(" cm; support y x100 "), m, n,
         Text(", velocity y "), o, p,
         Text(" cm/s, "),
-        Text(if body.jump_flag { "jump flag, " } else { "" }),
+        Text(if body.crouched { "crouched, " } else { "" }),
         Text(if body.on_ground() { "on_ground" } else { "off the ground" }),
         Text(""), Text(""), Text(""), Text(""), Text(""), Text(""), Text(""), Text(""), Text(""), Text(""), Text(""),
         Text(""),

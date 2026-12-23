@@ -1,22 +1,46 @@
-//! Patch 472: a ray at one object, by `crates/physics` in place of the game's Bullet (docs/PLAN-RUST-ENGINE.md, part
-//! 1b): btCollisionWorld::rayTestSingle whole. The same results: check_object_queries_026g.py runs both.
+//! Patch 472: a ray, through the world or at one object, by `crates/physics` in place of the game's Bullet
+//! (docs/PLAN-RUST-ENGINE.md, parts 1b and 1c): btCollisionWorld::rayTest and rayTestSingle whole. The same results:
+//! check_object_queries_026g.py runs both.
 
 #![forbid(unsafe_code)]
 
-use physics::pair_detector::Transform;
+use physics::motion::IDENTITY;
+use physics::pair_detector::{Transform, Vec3};
 use physics::ray::{
     ConvexRay, RayFlags, TriangleRay, bridge_normal, compose_child, compound_ray, mesh_ray, ray_convex, ray_triangle,
 };
 use physics::trees::{Bounds, Ray};
 
-use crate::vostok::OrigRayTestSingleForRayCastOnRayTestSingle as Original;
-use crate::vostok::ray_cast::RayHits;
-use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedShape, Shape, Spot};
+use crate::vostok::ray_cast::{RayHits, TakesRay};
+use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld, Shape, Spot};
+use crate::vostok::{
+    OrigRayTestSingleForRayCastOnRayTestSingle as OriginalAtOne, OrigRayTestWorldForRayCastOnRayTestWorld as Original,
+};
+
+/// A ray through the world: every hit closer than the callback has, on an object it wants, goes to it.
+pub fn on_ray_test_world(
+    _original: &Original,
+    world: &mut QueriedWorld<'_>,
+    start: &mut QueriedPoint<'_>,
+    end: &mut QueriedPoint<'_>,
+    callback: &mut RayHits<'_>,
+) {
+    let way = Way::between(start.read(), end.read());
+    let ray = Ray::through_world(way.from.origin, way.to.origin);
+    world.walk(|bounds| ray.meets(bounds), |found| {
+        // no hit is closer than one at the start
+        if callback.closest() != 0.0 && callback.wants(found) {
+            let mut object = found.object();
+            let (shape, place) = (object.shape(), object.place());
+            way.try_at(&mut object, &shape, &place, None, callback);
+        }
+    });
+}
 
 /// A ray at one object: every hit closer than the callback has goes to it.
 #[allow(clippy::too_many_arguments)]
 pub fn on_ray_test_single(
-    _original: &Original,
+    _original: &OriginalAtOne,
     from: &mut Place<'_>,
     to: &mut Place<'_>,
     object: &mut QueriedObject<'_>,
@@ -29,20 +53,25 @@ pub fn on_ray_test_single(
 }
 
 /// The ray's two ends.
-struct Way {
+pub struct Way {
     from: Transform,
     to: Transform,
 }
 
 impl Way {
+    pub fn between(from: Vec3, to: Vec3) -> Way {
+        let at = |origin| Transform { origin, ..IDENTITY };
+        Way { from: at(from), to: at(to) }
+    }
+
     /// The ray at one shape of the object, the whole or a compound's `child`.
-    fn try_at(
+    pub fn try_at(
         &self,
         object: &mut QueriedObject<'_>,
         shape: &Shape<'_>,
         place: &Transform,
         child: Option<Child<'_>>,
-        callback: &mut RayHits<'_>,
+        callback: &mut impl TakesRay,
     ) {
         let (from, to) = (&self.from, &self.to);
         match shape {

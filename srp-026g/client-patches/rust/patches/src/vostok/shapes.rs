@@ -1,5 +1,5 @@
-//! The collision shapes of the game, as patches 471 (convex_cast) and 472 (ray_cast) read them, and the object they
-//! belong to. Every kind the game makes: a box, a sphere, an upright cylinder and a capsule (create_bt_primitive,
+//! The collision shapes of the game, as patches 471 (convex_cast) and 472 (ray_cast) read them, the object they belong
+//! to and the world it is in. Every kind the game makes: a box, a sphere, an upright cylinder and a capsule (create_bt_primitive,
 //! 0.10b's collision_shapes.cpp), a mesh of one part (create_btBvhTriangleMeshShape 0x7A6E0) and a compound of any of
 //! those: a model's primitives with its mesh as the last child (the collision cook, 0x832E5..0x834B1), a body's hit
 //! targets (0x71080), a joint's elements (0x70F40). The executable has no other but Bullet's own triangle and hull, which
@@ -9,10 +9,13 @@ use core::marker::PhantomData;
 
 use physics::pair_detector::{Axis, Transform, Triangle, Vec3};
 use physics::ray::ConvexShape;
-use physics::trees::{Bounds, ChildNode, ChildNodeKind, Grid, MeshNode, MeshNodeKind, walk_children, walk_mesh};
+use physics::trees::{Bounds, Grid, MeshNode, MeshNodeKind, Node, NodeKind, walk, walk_mesh};
+
+use physics::controller::WalkerBehaviour;
 
 use super::closest_points::{Side, transform};
 use super::hook::{Handle, Thread};
+use super::step::GroundMaterial;
 use super::world::{floats, read};
 use crate::raw;
 
@@ -49,6 +52,17 @@ handles! {
     QueriedShape(BtCollisionShape);
     /// A place (a btTransform).
     Place(BtTransform);
+    /// A point (a btVector3).
+    QueriedPoint(BtVector3);
+    /// Everything a ray or a sweep can meet (a btCollisionWorld).
+    QueriedWorld(BtCollisionWorld);
+}
+
+impl QueriedPoint<'_> {
+    pub fn read(&self) -> Vec3 {
+        // SAFETY: a point the game handed the call, alive while it runs.
+        unsafe { floats(self.native.parts()) }
+    }
 }
 
 impl Place<'_> {
@@ -148,6 +162,12 @@ impl<'a> Child<'a> {
 }
 
 impl Primitive<'_> {
+    /// Whether it is round every way it is met: a sphere or a capsule.
+    pub fn is_ball(&self) -> bool {
+        // SAFETY: as in `side`.
+        matches!(unsafe { read(self.native.shape_type()) }, SPHERE | CAPSULE)
+    }
+
     /// As the closest points take it.
     pub fn side(&self) -> Side {
         // SAFETY: alive as long as this value (its `PhantomData`).
@@ -225,40 +245,42 @@ impl Mesh<'_> {
     }
 }
 
-/// A node of a compound's tree, alive as long as the walk.
-#[derive(Clone, Copy, PartialEq)]
-struct TreeNode<'a> {
-    native: raw::BtDbvtNode,
-    _tree: PhantomData<&'a ()>,
-}
-
-impl<'a> TreeNode<'a> {
-    fn read(self) -> ChildNode<TreeNode<'a>> {
-        let near = |native| TreeNode { native, _tree: PhantomData };
-        // SAFETY: a node reached from the root of a living tree; nothing changes the tree while it is walked.
-        unsafe {
-            let volume = self.native.volume();
-            ChildNode {
+/// Goes through the leaves of a tree of boxes that meet what is asked for; `visit` gets what `held` reads of a leaf.
+///
+/// # Safety
+/// The tree is alive, and nothing changes it before the walk ends.
+unsafe fn walk_tree<L>(
+    tree: raw::BtDbvt,
+    held: impl Fn(raw::BtDbvtNode) -> L,
+    meets: impl Fn(&Bounds) -> bool,
+    visit: impl FnMut(L),
+) {
+    // SAFETY: the nodes reached from the root of a living tree (this function's contract).
+    unsafe {
+        let Some(root) = tree.root() else { return };
+        let node = |at: raw::BtDbvtNode| {
+            let volume = at.volume();
+            Node {
                 bounds: Bounds { min: floats(volume.lowest()), max: floats(volume.highest()) },
-                parent: self.native.parent().map(near),
-                kind: match (self.native.first(), self.native.second()) {
-                    (Some(first), Some(second)) => ChildNodeKind::Inner { first: near(first), second: near(second) },
-                    _ => ChildNodeKind::Leaf(read(self.native.child())),
+                parent: at.parent(),
+                kind: match at.second() {
+                    Some(second) => NodeKind::Inner { first: at.first().expect("shapes: a node's first child"), second },
+                    None => NodeKind::Leaf(held(at)),
                 },
             }
-        }
+        };
+        walk(root, node, meets, visit);
     }
 }
 
 impl<'a> Compound<'a> {
     /// Goes through the children whose boxes meet what is asked for.
     pub fn walk(&self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(Child<'a>)) {
-        // SAFETY: a compound's tree, made with it (0x8A2C1); it has no root while the compound has no child.
-        let root = unsafe { self.native.tree().expect("shapes: a compound with its tree").root() };
-        let Some(native) = root else { return };
-        walk_children(TreeNode { native, _tree: PhantomData }, TreeNode::read, meets, |number| {
-            visit(self.child(number));
-        });
+        // SAFETY: a compound's tree, made with it (0x8A2C1), and never changed by a query.
+        unsafe {
+            let tree = self.native.tree().expect("shapes: a compound with its tree");
+            walk_tree(tree, |leaf| read(leaf.child()), meets, |number| visit(self.child(number)));
+        }
     }
 
     fn child(&self, number: u32) -> Child<'a> {
@@ -286,7 +308,68 @@ struct SpotInfo {
     is_child: u32,
 }
 
-impl QueriedObject<'_> {
+/// An object whose box a ray or a sweep of the world goes through (its btBroadphaseProxy): its callback says whether
+/// it is asked.
+pub struct Candidate<'t> {
+    proxy: raw::BtBroadphaseProxy,
+    _call: PhantomData<&'t Thread>,
+}
+
+impl<'t> Candidate<'t> {
+    pub(super) fn raw(&self) -> raw::BtBroadphaseProxy {
+        self.proxy
+    }
+
+    /// Whether an asker of `group` that wants the groups of `mask` meets it, and it them (the needsCollision of most
+    /// callbacks, 0x73D70).
+    pub fn meets(&self, group: u16, mask: u16) -> bool {
+        // SAFETY: a proxy of the world's, which is alive while the call runs.
+        unsafe { read(self.proxy.group()) & mask != 0 && read(self.proxy.mask()) & group != 0 }
+    }
+
+    pub fn object(&self) -> QueriedObject<'t> {
+        // SAFETY: a proxy of the world's; an object takes its proxy with it when it leaves the world.
+        let native = unsafe { self.proxy.object() }.expect("shapes: a proxy of an object");
+        QueriedObject { native, _call: PhantomData }
+    }
+}
+
+impl<'t> QueriedWorld<'t> {
+    /// Goes through the objects whose boxes meet what is asked for. The world's broadphase is a btAxisSweep3, which
+    /// hands rays to the two trees it keeps beside its axes (0x94C70, 0xB4FE0): the tree of what moved lately, then
+    /// that of what did not.
+    pub fn walk(&self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(&Candidate<'t>)) {
+        // SAFETY: the world the game handed the call, alive while it runs, with the broadphase and the trees it was made
+        // with; no query changes them.
+        unsafe {
+            let axes = self.native.broadphase().expect("shapes: a world with its broadphase");
+            let trees = axes.trees().expect("shapes: a broadphase with its trees");
+            for tree in [trees.lately_moved(), trees.settled()] {
+                let held = |leaf: raw::BtDbvtNode| leaf.proxy().expect("shapes: a leaf of an object");
+                walk_tree(tree, held, &meets, |proxy| visit(&Candidate { proxy, _call: PhantomData }));
+            }
+        }
+    }
+}
+
+impl<'t> QueriedObject<'t> {
+    /// What it is made of.
+    pub fn shape(&self) -> Shape<'t> {
+        // SAFETY: the object is in the world, alive while the call runs; so is the shape it was given.
+        unsafe { Shape::of(self.native.shape().expect("shapes: an object with its shape")) }
+    }
+
+    /// Where it stands.
+    pub fn place(&self) -> Transform {
+        // SAFETY: as in `shape`.
+        unsafe { transform(self.native.transform()) }
+    }
+
+    /// A place on it that was met.
+    pub fn met(&self, spot: &Spot<'t>) -> Met<'t> {
+        Met { native: self.native, spot: *spot, _call: PhantomData }
+    }
+
     /// Hands a hit on this object to its callback: `give` gets the addresses of the object and of the hit's
     /// LocalShapeInfo (0: none), good while it runs. The info names the triangle where there is one, and only else the
     /// child (0xA1071, 0xA2BF1). The object's shape is the child that was hit meanwhile, as the callbacks find it in the
@@ -306,6 +389,55 @@ impl QueriedObject<'_> {
             let answer = give(self.native.address(), at);
             self.native.set_shape(whole);
             answer
+        }
+    }
+}
+
+/// What a sweep met: an object, and where on it.
+#[derive(Clone, Copy)]
+pub struct Met<'t> {
+    native: raw::BtCollisionObject,
+    spot: Spot<'t>,
+    _call: PhantomData<&'t Thread>,
+}
+
+impl<'t> Met<'t> {
+    pub fn object(&self) -> QueriedObject<'t> {
+        QueriedObject { native: self.native, _call: PhantomData }
+    }
+
+    pub fn spot(&self) -> &Spot<'t> {
+        &self.spot
+    }
+
+    /// The number its object keeps the spot's face data under, and whether that is a child's: none for an object that is
+    /// one primitive.
+    fn number(&self) -> Option<(u32, bool)> {
+        match self.spot {
+            Spot { triangle: Some((_, number)), .. } => Some((number, false)),
+            Spot { child: Some(child), .. } => Some((child.number, true)),
+            Spot { child: None, triangle: None } => None,
+        }
+    }
+
+    /// How a body may walk on it: by its slope where nothing says (0x84561..0x84582).
+    pub fn walker(&self) -> WalkerBehaviour {
+        let Some((number, of_child)) = self.number() else { return WalkerBehaviour::BySlope };
+        // SAFETY: an object of the world's, alive while the call runs, and with it the game's object that made it; the
+        // number is one of its own shape's.
+        WalkerBehaviour::from_u8(unsafe {
+            let made_by = self.native.user().expect("shapes: an object of the game's");
+            raw::engine_walker_behaviour(Some(made_by), number, u32::from(of_child))
+        })
+    }
+
+    /// Its material; of an object that is one primitive, its first part's.
+    pub fn material(&self) -> Option<GroundMaterial> {
+        let (number, of_child) = self.number().unwrap_or((0, true));
+        // SAFETY: as in `walker`.
+        unsafe {
+            let made_by = self.native.user()?;
+            Some(GroundMaterial::of(raw::engine_triangle_material(Some(made_by), number, u32::from(of_child))))
         }
     }
 }

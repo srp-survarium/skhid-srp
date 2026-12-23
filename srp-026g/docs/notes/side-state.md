@@ -225,7 +225,7 @@ design): checked, harmless.**
   then lies invisible and cannot be taken (alike in every game).
 - vostok/deserialize.rs: the clamps of indices and counts in world bytes (death and fire animations,
   ammunition ids, magazine, fire queue).
-- controller_position.rs:21-35: a non-finite step end is put back to the start.
+- crates/physics controller/step.rs `stay_somewhere`: a non-finite step end is put back to the start.
 - They are deterministic for the same bytes. **Fix:** one log line per clamp, with the object, field,
   value and bound.
 
@@ -292,7 +292,7 @@ address is never reused without passing release (0x24B190). weapon_pickup's copi
 | weapon_kit.rs:8-10, :62, :77 | the kit's records | stock, silent | log |
 | attachments.rs:62-66, :95-98 | a gun's fit | stock weapon | already picture; log once |
 | vostok/deserialize.rs (several) | indices and counts in world bytes | clamped to 0 or capacity | log each clamp |
-| controller_position.rs:21-35 | a non-finite step | the start | log |
+| crates/physics controller/step.rs `stay_somewhere` | a non-finite step | the start | log |
 | free_for_all.rs:145-147 | spawn history | empty | panic (patch 87 refuses such R3 worlds already) |
 | vostok/statistics.rs:526-527, battery_progress.rs:51-53, :60 | a battery's life | empty or new | panic or log |
 | research lib.rs:647-649, :886 | the rule state; the config | reset; mode off | panic; refuse the match |

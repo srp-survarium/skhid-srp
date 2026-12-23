@@ -510,6 +510,7 @@ dependencies = [
  "artefact-carry",
  "binary-config-parser",
  "clap",
+ "engine-math",
  "mapdata-srchash",
  "physics",
  "resources-db",

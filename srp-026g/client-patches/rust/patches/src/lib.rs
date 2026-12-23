@@ -203,7 +203,6 @@ pub mod sign_in_cipher;
 pub mod offline;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;
-pub mod controller_position;
 pub mod tick_parts;
 pub mod player_kit;
 pub mod start_at_once;
@@ -374,6 +373,7 @@ pub mod model_sort;
 pub mod closest_points;
 pub mod convex_cast;
 pub mod ray_cast;
+pub mod walk_step;
 // patch 355: the cook's room keeps 24 MiB of its 112; three fixed arenas are made in the rest, not reserved
 pub mod cook_room;
 // patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena
