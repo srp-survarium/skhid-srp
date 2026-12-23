@@ -22,6 +22,7 @@ pub mod mesh;
 pub mod model;
 mod names;
 pub mod project;
+pub mod skeleton;
 pub mod space;
 pub mod texture;
 
@@ -33,4 +34,5 @@ pub use mesh::{Mesh, MeshProperties};
 pub use model::{Model, ModelProperties};
 pub use names::{Asked, MaterialName, SkeletonName, SkinnedName, StillName, TextureName, Variant};
 pub use project::Project;
+pub use skeleton::{BindPose, Skeleton};
 pub use texture::Texture;
