@@ -534,7 +534,11 @@ impl Controller {
     /// the normal is made horizontal. The fraction and normal.
     pub fn move_sweep(&self, world: &impl World, from: Vec3, to: Vec3, test: MoveTest, s: &Settings) -> Option<(f32, Vec3)> {
         let d = to - from;
-        let l2 = (d.z * d.z + d.x * d.x) + d.y * d.y;
+        // each test sums the length its own way (0x8655B..0x86581, 0x85C44..0x85C6A)
+        let l2 = match test {
+            MoveTest::Simple => (d.z * d.z + d.x * d.x) + d.y * d.y,
+            MoveTest::Complex => (d.z * d.z + d.y * d.y) + d.x * d.x,
+        };
         let inv = 1.0 / sqrt(l2);
         let dir = Vec3::new(d.x * inv, inv * d.y, inv * d.z);
         let (r, hh) = self.dims;
