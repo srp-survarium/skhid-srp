@@ -1302,7 +1302,7 @@ mod artefact_hunt_tests {
     use super::artefact_hunt_play_ends;
     use artefact_hunt_rule::{BaseDef, Event, Params, RawParams, RawShape, Rule, Spawner, Time};
 
-    fn params() -> Params {
+    pub(super) fn params() -> Params {
         let raw = RawParams {
             match_time: 900,
             time_needed_to_continue_match: 90,
