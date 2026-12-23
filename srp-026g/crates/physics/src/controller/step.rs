@@ -319,6 +319,9 @@ impl Controller {
                 (((sv * UP.z) * be) + ((pv2 * UP.z) * al)) + h.z,
             );
         }
+        if let Some(landing) = &mut notes.landing {
+            landing.normal = self.contact_normal;
+        }
         self.round_to_mm(W::FRAME);
         self.stay_somewhere(start);
         self.walk = Vec3::ZERO;
@@ -340,6 +343,7 @@ impl Controller {
     fn stay_somewhere(&mut self, start: Vec3) {
         if !self.origin.is_finite() && start.is_finite() {
             self.origin = start;
+            self.pos = start;
         }
     }
 
@@ -530,7 +534,11 @@ impl Controller {
     /// the normal is made horizontal. The fraction and normal.
     pub fn move_sweep(&self, world: &impl World, from: Vec3, to: Vec3, test: MoveTest, s: &Settings) -> Option<(f32, Vec3)> {
         let d = to - from;
-        let l2 = (d.z * d.z + d.x * d.x) + d.y * d.y;
+        // each test sums the length its own way (0x8655B..0x86581, 0x85C44..0x85C6A)
+        let l2 = match test {
+            MoveTest::Simple => (d.z * d.z + d.x * d.x) + d.y * d.y,
+            MoveTest::Complex => (d.z * d.z + d.y * d.y) + d.x * d.x,
+        };
         let inv = 1.0 / sqrt(l2);
         let dir = Vec3::new(d.x * inv, inv * d.y, inv * d.z);
         let (r, hh) = self.dims;
@@ -564,7 +572,11 @@ impl Controller {
             return sweep(self.capsule(), from, to).map(|(t, n, _)| (t, n));
         }
         let m = s.move_step_margin;
-        let (fmain, nmain, pmain) = sweep(Shape::Cylinder { half_height: r + hh, radius: r, margin: m }, from, to)?;
+        // `btCylinderShape::setMargin` (0xA9040, called at 0x85C23) puts the margin on the core and takes it off again,
+        // which rounds; the top check's lower cylinder has none of it (0x86234..0x86242).
+        let core = |size: f32| (size + m) - m;
+        let main = Shape::Cylinder { half_height: core(r + hh), radius: core(r), margin: m };
+        let (fmain, nmain, pmain) = sweep(main, from, to)?;
         let hgt = (UP.z * (pmain.z - from.z) + UP.y * (pmain.y - from.y)) + UP.x * (pmain.x - from.x);
         if !(hgt > hh) {
             return Some((fmain, nmain));
@@ -751,11 +763,15 @@ impl Controller {
         }
         // 0x7D864..0x7D88A: the console's test whatever the sprint byte.
         match self.move_sweep(world, p1, q, self.console_move_test(s), s) {
-            Some((f, _)) => self.pos = Vec3::new(p1.x * (1.0 - f) + q.x * f, p1.y * (1.0 - f) + q.y * f, p1.z * (1.0 - f) + q.z * f),
+            Some((f, wall)) => {
+                // 0x7D88C, 0x7D8AD: the test's normal goes where the slide's own is
+                *n = wall;
+                self.pos = Vec3::new(p1.x * (1.0 - f) + q.x * f, p1.y * (1.0 - f) + q.y * f, p1.z * (1.0 - f) + q.z * f);
+            }
             None => self.pos = q,
         }
         // 0x7D96C: the step down writes this slide's own normal (its +20h); with no hit reported (0x7D973) the slide ends
-        // there, slid (0x7D9A8), the normal whatever the step down left in it.
+        // there, slid (0x7D9A8), the normal whatever the wall and the step down left in it.
         match self.step_down_test(world, dist, sb, s2, p1, s) {
             DownTest::Missed => return true,
             DownTest::RetryMissed { normal } => {
@@ -811,7 +827,7 @@ impl Controller {
     fn step_down(&mut self, world: &impl World, step: f32, slow: bool, sb: Vec3, w: Vec3, p1: Vec3, adt: Vec3, dt: f32, s: &Settings, notes: &mut StepNotes) {
         let v = self.velocity;
         // 0x7E4F9 and 0x7E660, in two orders of the products; with up = (0, 1, 0) both are these bits.
-        let landing = |on| Some(Landing { on, speed: -((v.y * UP.y + v.z * UP.z) + v.x * UP.x) });
+        let landing = |on| Some(Landing { on, speed: -((v.y * UP.y + v.z * UP.z) + v.x * UP.x), normal: Vec3::ZERO });
         let tick = self.tick;
         let d0 = if slow {
             -s.additional_down_speed
