@@ -8,14 +8,16 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 
+use updater_logic::bot_data::{self as bot_data_logic, List};
 use updater_logic::offline::{self as logic, Action, Ended, Event, Offline, Outcome, Phase};
 use updater_logic::pipe::{FromLauncher, ToLauncher, state};
 use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 
+use crate::http::{self, HttpError};
 use crate::install::Layout;
 use crate::log::log;
 use crate::pipe::Pipe;
-use crate::{exit, leftover, patches, play, route, text, win};
+use crate::{bot_data, exit, leftover, patches, play, route, text, win};
 
 pub fn run(arguments: &[String]) -> u32 {
     let (play_arguments, pipe) = logic::launch(arguments);
@@ -33,6 +35,7 @@ pub fn run(arguments: &[String]) -> u32 {
     crate::log::start(&layout);
     log!("---- updater {} offline in {}", env!("CARGO_PKG_VERSION"), layout.exe_dir);
     let language = win::game_language(&layout.user_dir).unwrap_or(0);
+    let files = bot_data::pressed(&layout);
     // The folders PLAY refuses, with its words; and the server of its own.
     if let Err(message) = patches::ready(&layout) {
         crate::message_box(&message);
@@ -52,6 +55,11 @@ pub fn run(arguments: &[String]) -> u32 {
             return exit::FAILED;
         }
     };
+    if let Err(ledger) = files
+        && let Some(code) = to_download(&layout, language, &ledger)
+    {
+        return code;
+    }
     let game = format!("{}\\survarium_skhid.exe", layout.exe_dir);
     while !leftover::close(&game) {
         if !crate::retry_box(text::TITLE, updater_logic::leftover::cannot_close(Some(language))) {
@@ -96,6 +104,38 @@ pub fn run(arguments: &[String]) -> u32 {
         Outcome::Played | Outcome::Cancelled => exit::OK,
         Outcome::Failed => exit::FAILED,
     }
+}
+
+/// OFFLINE without the bots' files: the wish is noted, and the launcher
+/// starts its updater again once this one ends, which downloads them. Says
+/// what stands in the way. `None`: the server has none to give, so offline
+/// mode starts without them.
+fn to_download(layout: &Layout, language: u32, ledger: &List) -> Option<u32> {
+    let answer = crate::server(layout).and_then(|server| {
+        http::get_briefly(&route::decide("offline"), &server, "/bot-data", bot_data_logic::MAX_LIST, &mut |_, _| true)
+            .map_or_else(
+                |error| if matches!(error, HttpError::Status(404)) { Ok(None) } else { Err(format!("{error:?}")) },
+                |bytes| bot_data_logic::parse_list(&bytes).map(Some).map_err(|error| format!("{error:?}")),
+            )
+    });
+    let list = match answer {
+        Ok(Some(list)) => list,
+        Ok(None) => return None,
+        Err(why) => {
+            log!("offline: the bots' files are not there, nor the server's list ({why})");
+            crate::message_box(bot_data_logic::needs_server(language));
+            return Some(exit::FAILED);
+        }
+    };
+    let missing = list.missing(ledger);
+    let free = win::free_space(&layout.game_dir).unwrap_or(u64::MAX);
+    if let Some(message) = bot_data_logic::too_little_space(language, &layout.game_dir, missing, free) {
+        log!("offline: {message}");
+        crate::message_box(&message);
+        return Some(exit::FAILED);
+    }
+    log!("offline: {} MB of the bots' files to download first, by the launcher's updater", missing >> 20);
+    Some(exit::OK)
 }
 
 /// The real server's address: the route PLAY would take (a relay build),

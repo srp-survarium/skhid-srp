@@ -1,8 +1,8 @@
 //! The bots' data of offline mode (`srp-026g/docs/notes/offline-mode.md`,
 //! "The bots' data"): the files `srp_offline.exe` plays Player vs Bots
 //! with, in `game\offline\mapdata\`, brought in line with the server's list
-//! while the launcher stays open (`exe/src/bot_data.rs`). Optional: nothing
-//! of it keeps PLAY off.
+//! while the launcher stays open (`exe/src/bot_data.rs`), for a player who
+//! pressed OFFLINE once ([`Wish`]). Optional: nothing of it keeps PLAY off.
 //!
 //! `GET <site>/bot-data` is the list, one line a file:
 //!
@@ -41,6 +41,8 @@ pub const MAX_FILE: u64 = 4 << 30;
 pub const LIST_FILE: &str = "bot-data.txt";
 /// A download not yet whole: `<file>.skhid-new` beside its place.
 pub const PARTIAL: &str = ".skhid-new";
+/// The [`Wish`], beside the updater.
+pub const WISH_FILE: &str = "updater_skhid.offline";
 const MAX_PATH: usize = 200;
 const MAX_DEPTH: usize = 8;
 const RECORD_HEADER: &str = "skhid-bot-data 1";
@@ -116,6 +118,18 @@ impl List {
         self.entries.iter().map(|entry| entry.size).sum()
     }
 
+    /// The ledger: a map against bots can be played. A list is sorted, so a
+    /// download has a map's file (`<project>.mapdata`) after the files every
+    /// map needs and all the built ones.
+    pub fn playable(&self) -> bool {
+        self.entries.iter().any(|entry| entry.path.as_str().ends_with(".mapdata"))
+    }
+
+    /// The bytes of the files that `ledger` does not have as listed here.
+    pub fn missing(&self, ledger: &Self) -> u64 {
+        self.entries.iter().filter(|entry| !ledger.entries.contains(entry)).map(|entry| entry.size).sum()
+    }
+
     fn has(&self, path: &BotPath) -> bool {
         self.entries.iter().any(|entry| entry.path.same(path))
     }
@@ -137,6 +151,131 @@ impl List {
         self.entries.retain(|entry| !entry.path.same(path));
         self.entries.len() != before
     }
+}
+
+/// Whether the player wants offline mode: nothing of its files is
+/// downloaded, read or updated before OFFLINE was pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wish {
+    /// OFFLINE was never pressed. Files of an earlier version stay as they
+    /// are, and are played with.
+    Unasked,
+    /// Pressed: the first download goes on until every file is in place.
+    Wanted,
+    /// In place: updated quietly from now on.
+    Kept,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WishEvent {
+    /// OFFLINE; `playable`: [`List::playable`] of the ledger.
+    Pressed { playable: bool },
+    /// Every listed file is in place.
+    Whole,
+}
+
+impl Wish {
+    /// [`WISH_FILE`]'s text; none, or another: never pressed.
+    pub fn parse(text: &[u8]) -> Self {
+        match text.trim_ascii() {
+            b"wanted" => Self::Wanted,
+            b"kept" => Self::Kept,
+            _ => Self::Unasked,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Unasked => "unasked",
+            Self::Wanted => "wanted",
+            Self::Kept => "kept",
+        }
+    }
+
+    pub fn on(self, event: WishEvent) -> Self {
+        match (self, event) {
+            (_, WishEvent::Whole) | (Self::Unasked | Self::Kept, WishEvent::Pressed { playable: true }) => Self::Kept,
+            (Self::Wanted, WishEvent::Pressed { .. }) | (_, WishEvent::Pressed { playable: false }) => Self::Wanted,
+        }
+    }
+}
+
+/// What this run knows of the server's list and the download.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heard {
+    /// Not asked yet.
+    Nothing,
+    /// No answer, or the download ended by a failure.
+    Silent,
+    /// The server has no bots' data.
+    NotOffered,
+    /// The list's size, for a player who has not asked.
+    Listed { bytes: u64 },
+    /// Of the listed bytes, how many are in place.
+    Downloading { percent: u8 },
+}
+
+/// What the launcher's OFFLINE button is (message `0D`, launcher patch 19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    /// "OFFLINE": starts offline mode.
+    Play,
+    /// "INSTALL OFFLINE", and the size once the list said it.
+    Get(Option<u64>),
+    /// "... OFFLINE": asked for, not downloading yet.
+    Waiting,
+    /// "42 % OFFLINE".
+    Getting { percent: u8 },
+}
+
+/// `playable`: [`List::playable`] of the ledger.
+pub fn button(wish: Wish, playable: bool, heard: Heard) -> Button {
+    match (wish, heard) {
+        (_, Heard::NotOffered) => Button::Play,
+        (Wish::Unasked | Wish::Kept, _) | (Wish::Wanted, Heard::Silent) if playable => Button::Play,
+        (Wish::Unasked, Heard::Listed { bytes }) => Button::Get(Some(bytes)),
+        (Wish::Unasked, _) | (_, Heard::Silent) => Button::Get(None),
+        (_, Heard::Downloading { percent }) => Button::Getting { percent },
+        (_, Heard::Nothing | Heard::Listed { .. }) => Button::Waiting,
+    }
+}
+
+/// `done` of `total` bytes, 100 only for all of them.
+pub fn percent(done: u64, total: u64) -> u8 {
+    (done * 100).checked_div(total).map_or(100, |percent| percent.min(100) as u8)
+}
+
+/// Gigabytes as the launcher writes a size of 1 GB or more: "5.7".
+fn gigabytes(bytes: u64) -> String {
+    alloc::format!("{}.{}", bytes >> 30, ((bytes & 0x3FFF_FFFF) / 0x666_6666).min(9))
+}
+
+/// OFFLINE pressed with no files and no server.
+pub fn needs_server(language: u32) -> &'static str {
+    match language {
+        1 => "Офлайн-режим нужно один раз скачать, а сервер сейчас не отвечает. Скачивание начнётся само, когда лаунчер снова будет в сети.",
+        2 => "Офлайн-режим треба один раз завантажити, а сервер зараз не відповідає. Завантаження почнеться саме, коли лаунчер знову буде в мережі.",
+        3 => "Der Offline-Modus muss einmal heruntergeladen werden, aber der Server antwortet gerade nicht. Der Download startet von selbst, sobald der Launcher wieder online ist.",
+        4 => "Tryb offline trzeba raz pobrać, a serwer teraz nie odpowiada. Pobieranie zacznie się samo, gdy launcher znów będzie online.",
+        _ => "Offline mode has to be downloaded once, and the server does not answer now. The download starts by itself when the launcher is online again.",
+    }
+}
+
+/// OFFLINE pressed with `free` bytes too few on `folder`'s drive for
+/// `missing` bytes and what the game itself needs; `None`: enough.
+pub fn too_little_space(language: u32, folder: &str, missing: u64, free: u64) -> Option<String> {
+    let need = missing + crate::disk::NEEDED;
+    if free >= need {
+        return None;
+    }
+    let (drive, need, files) = (crate::disk::drive(folder), gigabytes(need), gigabytes(missing));
+    Some(match language {
+        1 => alloc::format!("Офлайн-режиму нужно {need} ГБ свободного места на диске {drive}, из них {files} ГБ на его файлы."),
+        2 => alloc::format!("Офлайн-режиму потрібно {need} ГБ вільного місця на диску {drive}, з них {files} ГБ на його файли."),
+        3 => alloc::format!("Der Offline-Modus braucht {need} GB freien Speicherplatz auf Laufwerk {drive}, davon {files} GB für seine Dateien."),
+        4 => alloc::format!("Tryb offline wymaga {need} GB wolnego miejsca na dysku {drive}, z czego {files} GB na jego pliki."),
+        _ => alloc::format!("Offline mode needs {need} GB of free space on drive {drive}, {files} GB of it for its files."),
+    })
 }
 
 /// A list's (the ledger's) lines, as [`parse_list`] reads them.
@@ -389,6 +528,69 @@ mod tests {
         assert!(is_listed(a, 5, &a.sha256) && !is_listed(a, 4, &a.sha256));
         assert_eq!(parse_record(b"skhid-bot-data 1\nfile a x 1 2 3 4\nend\n"), Record::default());
         assert_eq!(parse_record(b"skhid-bot-data 1\n"), Record::default());
+    }
+
+    #[test]
+    fn nothing_is_wanted_before_offline_is_pressed() {
+        use Wish::{Kept, Unasked, Wanted};
+        for text in ["", "yes", "unasked\r\n"] {
+            assert_eq!(Wish::parse(text.as_bytes()), Unasked, "{text:?}");
+        }
+        for wish in [Unasked, Wanted, Kept] {
+            assert_eq!(Wish::parse(alloc::format!("{}\r\n", wish.word()).as_bytes()), wish);
+            assert_eq!(wish.on(WishEvent::Whole), Kept);
+            assert_eq!(wish.on(WishEvent::Pressed { playable: false }), Wanted);
+        }
+        let pressed = WishEvent::Pressed { playable: true };
+        assert_eq!([Unasked, Wanted, Kept].map(|wish| wish.on(pressed)), [Kept, Wanted, Kept]);
+    }
+
+    #[test]
+    fn the_button() {
+        use Heard::{Downloading, Listed, NotOffered, Nothing, Silent};
+        use Wish::{Kept, Unasked, Wanted};
+        let (listed, at) = (Listed { bytes: 9 }, Downloading { percent: 42 });
+        for (wish, playable, heard, is) in [
+            // Never pressed: what it gets, or an earlier version's files played.
+            (Unasked, false, Nothing, Button::Get(None)),
+            (Unasked, false, listed, Button::Get(Some(9))),
+            (Unasked, false, Silent, Button::Get(None)),
+            (Unasked, true, Nothing, Button::Play),
+            // The first download: played before its end only without the server.
+            (Wanted, false, Nothing, Button::Waiting),
+            (Wanted, false, at, Button::Getting { percent: 42 }),
+            (Wanted, true, at, Button::Getting { percent: 42 }),
+            (Wanted, false, Silent, Button::Get(None)),
+            (Wanted, true, Silent, Button::Play),
+            // An update is quiet while a map can be played.
+            (Kept, true, at, Button::Play),
+            (Kept, true, Silent, Button::Play),
+            (Kept, false, at, Button::Getting { percent: 42 }),
+            (Unasked, false, NotOffered, Button::Play),
+            (Wanted, false, NotOffered, Button::Play),
+        ] {
+            assert_eq!(button(wish, playable, heard), is, "{wish:?} {playable} {heard:?}");
+        }
+    }
+
+    #[test]
+    fn sizes_and_space() {
+        assert_eq!([percent(0, 10), percent(999, 1000), percent(5, 5), percent(0, 0)], [0, 99, 100, 100]);
+        // As the launcher writes them (0x1DA4B).
+        assert_eq!([gigabytes(6_135_534_412), gigabytes((6 << 30) - 1)], ["5.7", "5.9"]);
+        let (size, need) = (6_135_534_412, 6_135_534_412 + crate::disk::NEEDED);
+        assert_eq!(too_little_space(0, "C:\\Skhid\\game", size, need), None);
+        assert_eq!(
+            too_little_space(0, "C:\\Skhid\\game", size, need - 1).as_deref(),
+            Some("Offline mode needs 10.7 GB of free space on drive C:, 5.7 GB of it for its files.")
+        );
+        let list = parse_list(alloc::format!("built/g {SHA} 5\na.mapdata {SHA} 6\n").as_bytes()).unwrap();
+        let mut ledger = List::default();
+        assert_eq!((list.missing(&ledger), ledger.playable()), (11, false));
+        ledger.put(&list.entries[0]);
+        assert_eq!((list.missing(&ledger), ledger.playable()), (6, false));
+        ledger.put(&list.entries[1]);
+        assert_eq!((list.missing(&ledger), ledger.playable()), (0, true));
     }
 
     #[test]

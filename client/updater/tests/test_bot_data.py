@@ -11,7 +11,9 @@ uses).
 """
 
 import os
+import struct
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +23,8 @@ wine = gate.wine
 LATEST, MAINTENANCE = gate.LATEST, gate.MAINTENANCE
 DOWNLOADING = 0x09
 MAPDATA = "game/offline/mapdata"
+WISH = "game/binaries/x86/updater_skhid.offline"
+PLAY, GET, GET_SIZED, WAITING, GETTING = range(5)      # the OFFLINE button's kinds (message 0D)
 setUpModule = gate.setUpModule
 tearDownModule = gate.tearDownModule
 
@@ -43,13 +47,49 @@ class BotDataTest(gate.GateTest):
         for path, data in self.site.bot_data.items():
             self.assertEqual(self.read(f"{MAPDATA}/{path}"), data, path)
 
+    def wished(self):
+        self.write(WISH, b"wanted\r\n")
+
+    def buttons(self, launched):
+        return [struct.unpack("<BQ", frame[1:]) for frame in launched.said() if frame[0] == 0x0D]
+
+    def test_nothing_is_downloaded_before_offline_is_pressed(self):
+        self.release(26, least=26)
+        self.files({"built/grid.bin": b"g" * 700, "a.mapdata": b"a" * 300})
+        launched = gate.Launched(self)
+        launched.wait_for(lambda: self.buttons(launched) == [(GET, 0), (GET_SIZED, 1000)], 60, "the size")
+        self.assertNotIn(DOWNLOADING, launched.states()[launched.states().index(LATEST):])
+        launched.close()
+        self.assertEqual(self.site.bot_data_asked, [])
+        self.assertFalse(self.exists("game/offline") or self.exists(WISH))
+
+        # An earlier version's files: played as they are, not even the list asked.
+        self.write(f"{MAPDATA}/a.mapdata", b"old")
+        ledger = f"a.mapdata {gate.wine.sha256(b'old')} 3\n".encode()
+        self.write(f"{MAPDATA}/bot-data.txt", ledger)
+        lists = self.log().count("MB listed")
+        launched = gate.Launched(self)
+        launched.wait_for_state(LATEST)
+        launched.wait_for(lambda: self.log().count("watching ") == 2, 60, "the watch")
+        time.sleep(3)
+        self.assertEqual(self.buttons(launched), [(PLAY, 0)])
+        launched.close()
+        self.assertEqual((self.log().count("MB listed"), self.site.bot_data_asked), (lists, []))
+        self.assertEqual((self.read(f"{MAPDATA}/a.mapdata"), self.read(f"{MAPDATA}/bot-data.txt")), (b"old", ledger))
+
     def test_downloaded_after_the_update_with_play_on_then_kept_and_changed(self):
         self.release(26, least=26)
         self.files({"a.mapdata": b"a" * 300_000, "built/rudnya/grid.bin": b"g" * 700_000})
+        self.wished()
         launched = gate.Launched(self)
         launched.wait_for_state(LATEST)
         self.in_place(launched)
         launched.wait_for(lambda: launched.states().count(LATEST) >= 2, 60, "LATEST after the download")
+        buttons = self.buttons(launched)
+        self.assertEqual((buttons[0], buttons[-1]), ((WAITING, 0), (PLAY, 0)))
+        self.assertEqual({kind for kind, _ in buttons[1:-1]}, {GETTING})
+        self.assertEqual([at for _, at in buttons[1:-1]], sorted(at for _, at in buttons[1:-1]))
+        self.assertEqual(self.read(WISH).strip(), b"kept")
         states = launched.states()
         first = states.index(LATEST)
         # PLAY was on all along: the download is said after it, and nothing turned it off.
@@ -66,6 +106,7 @@ class BotDataTest(gate.GateTest):
         launched.wait_for(lambda: self.log().count("bot data: every listed file is in place") == 2,
                           60, "the files found in place")
         self.assertEqual(self.site.bot_data_asked, [])
+        self.assertEqual(self.buttons(launched), [(PLAY, 0)])
         launched.close()
 
         # One file gone from the list, one changed: deleted, downloaded again;
@@ -82,6 +123,7 @@ class BotDataTest(gate.GateTest):
     def test_a_damaged_file_is_downloaded_again_and_a_partial_one_goes_on(self):
         self.release(26, least=26)
         self.files({"a": b"x" * 400_000, "b": b"y" * 400_000})
+        self.wished()
         # The ledger says a is in place, and names a file the list no longer has.
         self.write(f"{MAPDATA}/a", b"x" * 399_999 + b"!")
         self.write(f"{MAPDATA}/old/c", b"old")
@@ -101,6 +143,7 @@ class BotDataTest(gate.GateTest):
         launched.wait_for_state(LATEST)
         launched.wait_for(lambda: "bot data: the server offers none" in self.log(), 60, "the 404")
         self.assertFalse(self.exists("game/offline"))
+        launched.wait_for(lambda: self.buttons(launched) == [(GET, 0), (PLAY, 0)], 60, "OFFLINE")
         launched.close()
 
 

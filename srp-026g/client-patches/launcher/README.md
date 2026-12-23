@@ -945,6 +945,25 @@ left, always enabled; PLAY stays online only.
   read as "Allow torrent"). The page, the relay row, its menu and tooltip, the restart count and the
   perf menu still go by the launcher's language (`relay_language`, `get_language_code`): under Wine
   they are user.cfg's language beside texts in the locale's.
+- **Until offline mode's files are there** the button says what it does (the owner, 2026-12-23: "click to
+  download offline version", "make sure the size stays consistent"). The updater's message `0D <kind>
+  <number>` (`bots_message`; kept at 0x4A81C) says which:
+
+  | Kind | The button | A click |
+  |---|---|---|
+  | 0 | "OFFLINE" | starts offline mode |
+  | 1, 2 (the size in bytes) | "INSTALL" over "OFFLINE" | asks for the files (`updater_skhid.exe offline`) |
+  | 3 | "..." over "OFFLINE": asked for, not downloading yet | the same |
+  | 4 (per cent) | "42 %" over "OFFLINE" | nothing |
+
+  Same rect, font (Calibri bold 28) and colour in every kind; two lines have their tops at 6 and 31. The
+  pictures are cleaned first (the first column between the frames copied over the others), then painted
+  and the button redrawn. The word is the second line of string 0xC3 (INSTALL, СКАЧАТЬ, СКАЧАТИ, LADEN,
+  POBIERZ); SHOP's caption (0xC4, out of sight) is emptied to make room. Between the frames are 124
+  pixels: in Calibri the widest word is 92 and "100 %" 57; in Tahoma, Wine's own, 114 and 79. "DOWNLOAD"
+  is 119 and 142: cut without Calibri, hence INSTALL.
+  With kind 1 or 2 the button has a tooltip: "Bot matches without a connection. One-time download: 5.7 GB",
+  the size written by the launcher's own function for "... left" (0x1DA4B).
 - **Always enabled:** nothing calls `set_play_button_active` for it, so its click works in every state
   of the updater: an error, "Server maintenance...", a download.
 - **A click** switches the launcher to offline startup (patch 23). The game options in
@@ -972,8 +991,8 @@ left, always enabled; PLAY stays online only.
 
 ### 20. A download with PLAY on: the bots' data
 
-The offline mode's bots' data (`../../docs/notes/offline-mode.md`, "The bots' data"; 1.45 GB) is
-downloaded by the updater after it said "The latest version of the game is installed", while the
+The offline mode's bots' data (`../../docs/notes/offline-mode.md`, "The bots' data"; 5.7 GB) is
+downloaded by the updater, once OFFLINE was pressed, after it said "The latest version of the game is installed", while the
 launcher stays open (`../../../client/updater/README.md`, "Offline"). Its bar is shown as a patch's,
 and PLAY stays on: a click starts the game and closes the launcher, which stops the download; the next
 start goes on from there.
@@ -1080,7 +1099,8 @@ download has finished the speed is still shown.
 
 OFFLINE disables PLAY and Enter, stops the update watch and starts
 `updater_skhid.exe offline <game options> "<pipe>"` on a fresh launcher pipe.
-The status line shows the phase and elapsed time. It hides the previous download's
+The status line shows the phase and elapsed time ("Preparing the offline download..." while the button
+is not "OFFLINE": the updater then only notes the press and ends, and the launcher starts it again). It hides the previous download's
 speed, file count and bar. Closing the launcher cancels startup. The updater
 sends `02 0F` and disconnects once it has started the game. A failure before
 that handoff lets the launcher resume its update watch.
@@ -1107,6 +1127,7 @@ and that many bytes, the first being its type.
 | `0A <view>` | the "Relay" row (patch 16): hidden until then |
 | `0B <file> <of>` (two 16-bit numbers) | "(5/69)" after "... left" while downloading (patch 17); `0B 00 00 00 00`: no count |
 | `0C <phase> <seconds>` | Offline rewards sync (1) or server startup (2), elapsed seconds as a little-endian u32 |
+| `0D <kind> <number>` (a byte, a 64-bit number) | what the OFFLINE button is (patch 19) |
 | `13 <seconds>` | after `02 16`: "The server is restarting. Next try in <seconds> s." (patch 16); `13 00`: "Server maintenance..." again |
 
 The launcher says `1B` (stop) when its window is closed, `22`, `23` or `24`
