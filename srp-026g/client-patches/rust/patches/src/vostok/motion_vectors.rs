@@ -378,8 +378,8 @@ pub fn set_depth_test(ctx: &Context<'_>, site: MotionCompile, test: DepthTest) {
 pub struct MatrixId(core::num::NonZeroU32);
 
 impl MatrixId {
-    pub fn number(self) -> u32 {
-        self.0.get()
+    pub fn number(self) -> core::num::NonZeroU32 {
+        self.0
     }
 
     #[cfg(test)]
@@ -462,8 +462,8 @@ impl WorldBefore {
 pub struct SkeletonId(core::num::NonZeroU32);
 
 impl SkeletonId {
-    pub fn number(self) -> u32 {
-        self.0.get()
+    pub fn number(self) -> core::num::NonZeroU32 {
+        self.0
     }
 
     /// The instance update_render_matrices is about to pose
