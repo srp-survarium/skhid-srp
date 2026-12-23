@@ -774,3 +774,24 @@ fn the_server_poll_and_the_bench_poll_set_the_same_walk_budget() {
     assert_eq!(by_server, PULL_WALK_TICKS_A_POLL);
     assert_eq!(by_bench, by_server);
 }
+
+/// A side whose dead come back no more plays it safe against one whose dead do, and as ever once neither side's do.
+#[test]
+fn a_side_out_of_respawns_is_cautious_only_while_the_enemys_dead_come_back() {
+    let aggression = |can_respawn: [bool; 2]| {
+        let (mut bots, now) = after_one_poll(Tuning::default(), Tuning::default());
+        let clock = Clock { clock: now + 10_000, time_left_s: 590.0, total_s: 900.0, playing: true };
+        let world = bots.tactics.as_ref().map(|t| t.world.clone());
+        let mut view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
+        view.standing.set_can_respawn(can_respawn);
+        [Side::FIRST, Side::SECOND].map(|side| {
+            bots.commander(bots.sides.slot_of(side), &view, &mut Vec::new());
+            bots.sides.of(side).mods.aggression
+        })
+    };
+    let even = aggression([true, true]);
+    assert!(even.iter().all(|&aggression| aggression > 0.2), "{even:?}");
+    assert_eq!(aggression([false, true]), [0.2, even[1]]);
+    assert_eq!(aggression([true, false]), [even[0], 0.2]);
+    assert_eq!(aggression([false, false]), even);
+}

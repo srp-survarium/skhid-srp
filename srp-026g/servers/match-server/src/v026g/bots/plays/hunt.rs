@@ -18,8 +18,9 @@
 //! same match. The reflex shoots once one is seen and noticed. Rank Alarm:
 //! it ends the match.
 //!
-//! The other side of it, a team that can no longer respawn, plays it safe:
-//! its aggression is held low by the commander (`Bots::commander`).
+//! The other side of it, a team that can no longer respawn, plays it safe
+//! while the enemy's dead still come back: its aggression is held low by
+//! the commander (`Bots::commander`).
 
 use super::{
     Candidate, Ctx, Family, Intent, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
