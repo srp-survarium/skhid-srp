@@ -24,6 +24,31 @@ impl MatchClock {
     }
 }
 
+impl super::world::GameWorld<'_> {
+    /// The match's clock, by the newest time its core has played.
+    pub fn clock(&self) -> Option<MatchClock> {
+        // SAFETY: the world, its match and the core inside it, alive and at
+        // rest for the hook, on the game's thread.
+        unsafe {
+            let core = self.this.pvp_match()?.core();
+            clock_of(core, read(core.maximum_time()))
+        }
+    }
+
+    /// Whether the match is of a battery mode (2 or 3): its core has their rule.
+    pub fn plays_batteries(&self) -> bool {
+        // SAFETY: as clock's; each rule's vtable is its first word.
+        unsafe {
+            let Some(core) = self.this.pvp_match().map(|play| play.core()) else { return false };
+            let (Some(first), Some(end)) = (core.rules_begin(), core.rules_end()) else { return false };
+            let count = end.index_from(first).filter(|count| *count <= 64).unwrap_or(0);
+            (0..count).filter_map(|index| first.at(index).rule()).any(|rule| matches!(read(rule.vtable()),
+                raw::image::GATHER_RULE_VTABLE | raw::image::GATHER_CLIENT_RULE_VTABLE
+                | raw::image::VI_SPAWN_RULE_VTABLE | raw::image::VI_SPAWN_CLIENT_RULE_VTABLE))
+        }
+    }
+}
+
 /// The time rule in the core's owned vector, as rule_completed 0x318360
 /// reads it: state +148h, start +12Ch, match duration +138h.
 ///

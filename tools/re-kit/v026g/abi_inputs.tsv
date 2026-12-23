@@ -8862,3 +8862,6 @@ va	name	location	role	basis
 0x001628b0	vostok::render::renderer_context_targets::~renderer_context_targets	EAX	table	observed
 0x003d5ea0	vostok::render::samplers_handler<1>::apply	0x3D5EE0..0x3D5F08	the pixel program's samplers: PSSetSamplers for every slot of the pass's list whose state (+8 + slot * 4) is not 0, one call each, without a comparison with what the device has (+48h + slot * 4); called by a draw's flush when backend+6Eh is set (0x3C91B5)	observed
 0x00135c20	vostok::render::material_effects_instance_cook::query_effects	0x135E74..0x13600C	the material's two_sided is read of the lighting, forward, distortion and g_stage effect in that order, the last one present wins (g_stage at 0x135F9B); false draws one side	verified
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+4	the world core	observed
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+8	the effect's start, ms: the match's own (0x318238: the rule's start + its countdown)	observed
+0x0030a580	survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]	entry ESP+4	the effect	observed

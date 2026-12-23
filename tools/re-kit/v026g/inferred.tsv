@@ -4225,3 +4225,11 @@ va	status	ref_021d	name
 0x001c9c00	inferred-high		vostok::render::light::update_for_view [descriptive]
 0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
 0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]
+0x002d37c0	inferred-high		survarium::game_world_core::play_storm_effect [descriptive]
+0x0030a580	inferred-high		survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]
+0x0030a6c0	inferred-high		survarium::reinforcement_storm_game_effect_presenter::set_core [descriptive]
+0x0030a560	inferred-high		survarium::reinforcement_storm_game_effect_presenter::clear [descriptive]
+0x0030a680	inferred-medium		survarium::reinforcement_storm_game_effect_presenter::deserialize
+0x00248d40	inferred-medium		survarium::game_effects_presenter::game_effects_presenter
+0x0034e0f0	inferred-high		vostok::render::environment_texture_options initializer [descriptive]
+0x0034f750	inferred-high		vostok::render::request_environment_textures [descriptive]
