@@ -285,8 +285,9 @@ impl Model {
 mod tests {
     use super::*;
     use crate::blocks::{self, Store};
-    use crate::bvh::{Bvh, Face, Skin};
+    use crate::bvh::{Bvh, Face, Sides, Skin};
     use crate::charts::{self, Lattice};
+    use crate::eyes::{Eyes, Views};
     use crate::scene::Placed;
     use crate::texels::{self, Settings};
     use crate::volume::Box3;
@@ -296,10 +297,12 @@ mod tests {
             Face {
                 corners: [a, b, c],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
             Face {
                 corners: [a, c, d],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
         ]
     }
@@ -374,12 +377,14 @@ mod tests {
             lesser: &[],
             lesser_normals: &[],
         };
+        let nowhere = Eyes::nowhere();
+        let views = Views::new(&faces, &bvh, &nowhere, 1);
         let (values, _, _) = texels::bake(
             &charts,
             &placed,
             &lattice,
             meshes,
-            &bvh,
+            &views,
             &settings,
             Vec::new(),
             &texels::Changes::none(),

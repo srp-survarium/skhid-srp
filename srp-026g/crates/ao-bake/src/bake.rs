@@ -22,7 +22,8 @@ use std::simd::{Select, f32x8};
 use ao_grid::Layout;
 
 use crate::beam::{Beam, Eight, Lanes, Rays, Stack, WIDTH, Wide, eight_wide};
-use crate::bvh::{Bvh, Face};
+use crate::bvh::Face;
+use crate::eyes::{Looking, Views};
 use crate::math::Vec3;
 use crate::reuse::parallel;
 
@@ -249,6 +250,48 @@ fn eight_cells(
     })
 }
 
+/// What a cell of one point sees for the eyes that see that point (`eyes`); `None` where that is what [`points`] says of
+/// it, and `Some(None)` inside a solid.
+fn for_eyes(
+    views: &Views<'_>,
+    at: Vec3,
+    directions: &[Vec3],
+    settings: &Settings,
+    sky: bool,
+) -> Option<Option<Seen>> {
+    let [low, high] = [-settings.reach, settings.reach].map(|by| at.array().map(|v| v + by));
+    if !views.touches(low, high) {
+        return None;
+    }
+    let towards = views.look(
+        at,
+        directions,
+        &Looking {
+            full: settings.full,
+            reach: settings.reach,
+            inside: settings.reach,
+            skip: 0.0,
+            sky: sky.then_some(settings.sky_reach),
+        },
+    )?;
+    let (mut met, mut inside, mut up) = (0.0, 0.0, 0.0f32);
+    let mut seen = Seen::default();
+    for (&direction, toward) in directions.iter().zip(&towards) {
+        seen.open += toward.open;
+        seen.mean = seen.mean + direction * toward.open;
+        seen.sky += toward.sky;
+        met += toward.met;
+        inside += toward.inside;
+        up += f32::from(u8::from(direction.y > 0.0));
+    }
+    let scale = 1.0 / directions.len() as f32;
+    Some((inside * 2.0 <= met).then(|| Seen {
+        open: seen.open * scale,
+        mean: seen.mean * scale,
+        sky: seen.sky / up.max(1.0),
+    }))
+}
+
 fn byte(share: f32) -> u8 {
     (255.0 * share).round().clamp(0.0, 255.0) as u8
 }
@@ -431,14 +474,16 @@ fn fill<const N: usize>(
     Ok(inside)
 }
 
-/// A grid's two volumes over `layout` and `directed`, and what was counted.
+/// A grid's two volumes over `layout` and `directed`, and what was counted. The cells of one point are looked at for the
+/// eyes that see them; a cell of several is far larger than what an eye looks through.
 pub fn bake(
-    bvh: &Bvh,
+    views: &Views<'_>,
     faces: &[Face],
     layout: &Layout,
     directed: &Layout,
     settings: &Settings,
 ) -> Result<Baked, AllInside> {
+    let bvh = views.bvh();
     let directions = directions(settings.rays);
     // A cell's points lie up to half its diagonal from its centre.
     let reach = |layout: &Layout| {
@@ -461,16 +506,25 @@ pub fn bake(
                     ..Seen::default()
                 }); WIDTH];
             }
-            eight_cells(
+            let centres = at.map(|index| Vec3::from_array(layout.centre(index)));
+            let mut seen = eight_cells(
                 wide,
-                &at.map(|index| Vec3::from_array(layout.centre(index))),
+                &centres,
                 layout.cell(),
                 directions,
                 settings,
                 faces,
                 sky,
                 stack,
-            )
+            );
+            if settings.points <= 1 {
+                for (seen, centre) in seen.iter_mut().zip(centres) {
+                    if let Some(again) = for_eyes(views, centre, directions, settings, sky) {
+                        *seen = again;
+                    }
+                }
+            }
+            seen
         }
     };
     let near = Near::new(layout, faces, reach(layout));
@@ -518,17 +572,20 @@ pub fn bake(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::Skin;
+    use crate::bvh::{Bvh, Sides, Skin};
+    use crate::eyes::Eyes;
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
         [
             Face {
                 corners: [a, b, c],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
             Face {
                 corners: [a, c, d],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
         ]
     }
@@ -584,7 +641,7 @@ mod tests {
         let layout = Layout::new([24, 24, 8], [0.0, 0.0, -1.0], 0.25).unwrap();
         let faces = floor_and_wall();
         let baked = bake(
-            &Bvh::build(&faces, Vec::new()),
+            &Views::new(&[], &Bvh::build(&faces, Vec::new()), &Eyes::nowhere(), 1),
             &faces,
             &layout,
             &directed_layout(&layout),
@@ -627,7 +684,7 @@ mod tests {
         let layout = Layout::new([26, 26, 8], [-0.5, -0.5, -1.0], 0.25).unwrap();
         let faces = floor_and_wall();
         let baked = bake(
-            &Bvh::build(&faces, Vec::new()),
+            &Views::new(&[], &Bvh::build(&faces, Vec::new()), &Eyes::nowhere(), 1),
             &faces,
             &layout,
             &directed_layout(&layout),
@@ -655,7 +712,7 @@ mod tests {
         ));
         let layout = Layout::new([8, 8, 8], [4.0, 0.0, -1.0], 0.25).unwrap();
         let baked = bake(
-            &Bvh::build(&faces, Vec::new()),
+            &Views::new(&[], &Bvh::build(&faces, Vec::new()), &Eyes::nowhere(), 1),
             &faces,
             &layout,
             &directed_layout(&layout),

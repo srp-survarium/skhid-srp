@@ -771,12 +771,13 @@ pub fn count(placed: &[Placed], charts: &[Chart]) -> Counts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::Skin;
+    use crate::bvh::{Sides, Skin};
 
     fn face(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Face {
         Face {
             corners: [a, b, c].map(Vec3::from_array),
             skin: Skin::Solid,
+            sides: Sides::Front,
         }
     }
 

@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use crate::beam::{Beam, Eight, Lanes, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{Bvh, Face};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
+use crate::eyes::{Looking, Views};
 use crate::math::Vec3;
 use crate::scene::Placed;
 
@@ -532,6 +533,7 @@ pub struct Meshes<'a> {
 struct Baker<'a> {
     lattice: &'a Lattice,
     bvh: &'a Bvh,
+    views: &'a Views<'a>,
     wide: &'a Wide<'a>,
     directions: &'a [Vec3],
     settings: &'a Settings,
@@ -664,6 +666,69 @@ impl Baker<'_> {
         }
     }
 
+    /// Looks again, for the eyes that see them, at the points of a tile by which there is a face someone looks through.
+    /// Where eyes can be is another project's own, so this is no part of what a tile keeps for it.
+    fn see(&self, chart: &Chart, tile: &Tile, mesh: Mesh<'_>, skip: f32, kept: &mut Kept) {
+        let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
+        if !self.views.touches(low, high) {
+            return;
+        }
+        let axis = usize::from(chart.axis);
+        let looking = |sky| Looking {
+            full: self.settings.full,
+            reach: self.settings.reach,
+            inside: self.settings.full,
+            skip,
+            sky,
+        };
+        let look = |point: Point, looking: &Looking| {
+            let (tangent, bitangent) = frame(point.normal);
+            let directions: Vec<Vec3> = self
+                .directions
+                .iter()
+                .map(|local| tangent * local.x + bitangent * local.y + point.normal * local.z)
+                .filter(|direction| direction.dot(point.face) > 0.02)
+                .collect();
+            let towards = self
+                .views
+                .look(point.at + point.face * LIFT, &directions, looking)?;
+            let scale = 1.0 / directions.len() as f32;
+            let (mut open, mut inside, mut blocked) = (0.0, 0.0, Vec3::default());
+            let (mut up, mut clear) = (0.0, 0.0);
+            for (&direction, toward) in directions.iter().zip(&towards) {
+                open += toward.open;
+                inside += toward.inside;
+                blocked = blocked + direction * (1.0 - toward.open);
+                if direction.y > 0.0 {
+                    up += 1.0;
+                    clear += toward.sky;
+                }
+            }
+            Some(View {
+                near: (inside * scale <= 0.5).then_some((open * scale, blocked * scale)),
+                sky: if up == 0.0 { 1.0 } else { clear / up },
+            })
+        };
+        let spacing = self.lattice.spacing_of(tile.level);
+        let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
+        for (value, point) in kept.fine.iter_mut().zip(fine) {
+            if let Some(view) = point.and_then(|point| look(point, &looking(None))) {
+                *value = view.near.map(|(open, _)| byte(open));
+            }
+        }
+        let coarse = self.coarse_points(chart, tile, mesh);
+        for (index, point) in coarse.into_iter().enumerate() {
+            let sky = looking(Some(self.settings.sky_reach));
+            if let Some(view) = point.and_then(|point| look(point, &sky)) {
+                kept.sky[index] = view.sky;
+                kept.blocked[index] = view.near.map(|(_, blocked)| {
+                    let blocked = blocked.array();
+                    [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
+                });
+            }
+        }
+    }
+
     /// The points of a tile's coarse rectangle.
     fn coarse_points(&self, chart: &Chart, tile: &Tile, mesh: Mesh<'_>) -> Vec<Option<Point>> {
         self.points(
@@ -696,23 +761,13 @@ impl Baker<'_> {
         );
         let spacing = self.lattice.spacing_of(tile.level);
         let fine_points = self.points(chart, tile, &tile.fine, spacing, mesh);
-        let mut fine: Vec<Option<[f32; 1]>> = self
+        let fine = self
             .look(&fine_points, tile.fine.size[0], skip, None, stack)
             .into_iter()
-            .map(|view| view?.near.map(|(open, _)| [open]))
+            .map(|view| view?.near.map(|(open, _)| byte(open)))
             .collect();
-        // A whole rectangle inside a solid is seen by no one; closed.
-        fill(
-            &mut fine,
-            tile.fine.size,
-            |index| tile.fine.texels[index] != Texel::Unused,
-            [0.0],
-        );
         Kept {
-            fine: fine
-                .into_iter()
-                .map(|value| value.map_or(0, |[open]| byte(open)))
-                .collect(),
+            fine,
             blocked: looked
                 .iter()
                 .map(|view| {
@@ -736,7 +791,10 @@ impl Kept {
         for len in [self.fine.len(), self.sky.len(), self.shut.len()] {
             file.write_all(&(len as u32).to_le_bytes())?;
         }
-        file.write_all(&self.fine)?;
+        // Whether each has a value, then the values.
+        for value in &self.fine {
+            file.write_all(&[u8::from(value.is_some()), value.unwrap_or(0)])?;
+        }
         for (blocked, sky) in self.blocked.iter().zip(&self.sky) {
             // A point inside a solid has no parts: no number.
             for value in blocked.unwrap_or([f32::NAN; 2]).iter().chain([sky]) {
@@ -759,7 +817,10 @@ impl Kept {
             }
             Ok(bytes)
         };
-        let fine = bytes(fine)?;
+        let fine = bytes(fine * 2)?
+            .chunks_exact(2)
+            .map(|texel| (texel[0] != 0).then_some(texel[1]))
+            .collect();
         let points = bytes(coarse * 12)?;
         let shut = bytes(shut)?;
         let (blocked, sky) = points
@@ -779,7 +840,7 @@ impl Kept {
         })
     }
 
-    /// The values the files hold.
+    /// The values the files hold, once what the eyes look through is taken out (`Baker::see`).
     fn values(&self, tile: &Tile) -> Values {
         let mut coarse: Vec<Option<[f32; 3]>> = self
             .blocked
@@ -793,8 +854,23 @@ impl Kept {
             |index| tile.coarse.texels[index] != Texel::Unused,
             [0.0, 0.0, 0.0],
         );
+        let mut fine: Vec<Option<[f32; 1]>> = self
+            .fine
+            .iter()
+            .map(|value| value.map(|value| [f32::from(value)]))
+            .collect();
+        // A whole rectangle inside a solid is seen by no one; closed.
+        fill(
+            &mut fine,
+            tile.fine.size,
+            |index| tile.fine.texels[index] != Texel::Unused,
+            [0.0],
+        );
         Values {
-            fine: self.fine.clone(),
+            fine: fine
+                .into_iter()
+                .map(|value| value.map_or(0, |[open]| open.round() as u8))
+                .collect(),
             coarse: coarse
                 .into_iter()
                 .map(|value| {
@@ -928,7 +1004,8 @@ impl<'a> Meshes<'a> {
 /// is the same.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kept {
-    fine: Vec<u8>,
+    /// Each fine point's received share; `None`: a point inside a solid, or no point.
+    fine: Vec<Option<u8>>,
     /// Each coarse point's blocked parts; `None`: a point inside a solid.
     blocked: Vec<Option<[f32; 2]>>,
     sky: Vec<f32>,
@@ -963,30 +1040,41 @@ impl Changes {
         lattice: &Lattice,
         reach: f32,
     ) -> bool {
-        let axis = usize::from(chart.axis);
-        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-        for &triangle in &tile.triangles {
-            for corner in mesh.faces[triangle as usize].corners {
-                for (axis, value) in corner.array().into_iter().enumerate() {
-                    low[axis] = low[axis].min(value);
-                    high[axis] = high[axis].max(value);
-                }
-            }
-        }
-        // A tile's points are at most a coarse square outside it and its triangles.
-        let beside = lattice.spacing_of(tile.level + COARSE);
-        for k in 0..2 {
-            let across = (axis + 1 + k) % 3;
-            let from = tile.at[k] as f32 * lattice.tile();
-            low[across] = low[across].max(from);
-            high[across] = high[across].min(from + lattice.tile());
-        }
-        // Along the axis a point beside a triangle is as much farther as its plane rises: no more than the plane goes
-        // across, twice, since the axis is the one the normal leans to most.
-        let margin = reach + 3.0 * beside;
-        let (low, high) = (low.map(|v| v - margin), high.map(|v| v + margin));
+        let (low, high) = around(chart, tile, mesh, lattice, reach);
         self.added.touches(low, high) || self.removed.touches(low, high)
     }
+}
+
+/// The box a tile's points' rays of length `reach` stay in: its lowest and highest corners.
+fn around(
+    chart: &Chart,
+    tile: &Tile,
+    mesh: Mesh<'_>,
+    lattice: &Lattice,
+    reach: f32,
+) -> ([f32; 3], [f32; 3]) {
+    let axis = usize::from(chart.axis);
+    let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for &triangle in &tile.triangles {
+        for corner in mesh.faces[triangle as usize].corners {
+            for (axis, value) in corner.array().into_iter().enumerate() {
+                low[axis] = low[axis].min(value);
+                high[axis] = high[axis].max(value);
+            }
+        }
+    }
+    // A tile's points are at most a coarse square outside it and its triangles.
+    let beside = lattice.spacing_of(tile.level + COARSE);
+    for k in 0..2 {
+        let across = (axis + 1 + k) % 3;
+        let from = tile.at[k] as f32 * lattice.tile();
+        low[across] = low[across].max(from);
+        high[across] = high[across].min(from + lattice.tile());
+    }
+    // Along the axis a point beside a triangle is as much farther as its plane rises: no more than the plane goes
+    // across, twice, since the axis is the one the normal leans to most.
+    let margin = reach + 3.0 * beside;
+    (low.map(|v| v - margin), high.map(|v| v + margin))
 }
 
 /// How many fine texels of a project were traced, taken over with their sky looked for again, and taken over whole.
@@ -1007,13 +1095,14 @@ pub fn bake(
     placed: &[Placed],
     lattice: &Lattice,
     meshes: Meshes<'_>,
-    bvh: &Bvh,
+    views: &Views<'_>,
     settings: &Settings,
     kept: Vec<Option<Vec<Kept>>>,
     changes: &Changes,
     progress: impl Fn(Progress) + Sync,
 ) -> (Vec<Vec<Values>>, Vec<Vec<Kept>>, Shares) {
     let directions = hemisphere(settings.rays);
+    let bvh = views.bvh();
     let (wide, added, removed) = (
         Wide::new(bvh),
         Wide::new(&changes.added),
@@ -1022,6 +1111,7 @@ pub fn bake(
     let baker = Baker {
         lattice,
         bvh,
+        views,
         wide: &wide,
         directions: &directions,
         settings,
@@ -1071,6 +1161,12 @@ pub fn bake(
                     let mesh = meshes.of(surface);
                     let tile = &chart.tiles[*at];
                     let len = tile.fine.texels.len() as u64;
+                    // A less detailed mesh's points may lie under the detailed one's faces by what it leaves out.
+                    let skip = if surface.lod == 0 {
+                        0.0
+                    } else {
+                        2.0 * lattice.spacing_of(tile.level)
+                    };
                     let before = kept.lock().unwrap().take();
                     let known = before.is_some();
                     let kept = match before
@@ -1094,16 +1190,12 @@ pub fn bake(
                         }
                         None => {
                             own.traced += len;
-                            // A less detailed mesh's points may lie under the detailed one's faces by what it leaves out.
-                            let skip = if surface.lod == 0 {
-                                0.0
-                            } else {
-                                2.0 * lattice.spacing_of(tile.level)
-                            };
                             baker.tile(chart, tile, mesh, skip, &mut stack)
                         }
                     };
-                    *out[turn].lock().unwrap() = Some((kept.values(tile), kept));
+                    let mut seen = kept.clone();
+                    baker.see(chart, tile, mesh, skip, &mut seen);
+                    *out[turn].lock().unwrap() = Some((seen.values(tile), kept));
                     if !known {
                         done.fetch_add(len, Ordering::Relaxed);
                     }
@@ -1164,8 +1256,9 @@ impl std::fmt::Display for Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::Skin;
+    use crate::bvh::{Sides, Skin};
     use crate::charts;
+    use crate::eyes::Eyes;
     use crate::volume::Box3;
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
@@ -1173,10 +1266,12 @@ mod tests {
             Face {
                 corners: [a, b, c],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
             Face {
                 corners: [a, c, d],
                 skin: Skin::Solid,
+                sides: Sides::Front,
             },
         ]
     }
@@ -1267,13 +1362,15 @@ mod tests {
             lesser: &[],
             lesser_normals: &[],
         };
+        let nowhere = Eyes::nowhere();
         let bake = |bvh: &Bvh, kept, changes: &Changes| {
+            let views = Views::new(&[], bvh, &nowhere, 1);
             bake(
                 &charts,
                 &placed,
                 &lattice,
                 meshes,
-                bvh,
+                &views,
                 &settings,
                 kept,
                 changes,

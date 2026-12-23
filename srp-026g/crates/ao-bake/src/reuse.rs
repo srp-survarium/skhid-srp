@@ -16,7 +16,7 @@ use flate2::Compression;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 
-use crate::bvh::{AlphaMap, Bvh, Face, Skin};
+use crate::bvh::{AlphaMap, Blend, Bvh, Face, Mask, Sides, Skin, Test};
 use crate::math::Vec3;
 use crate::texels::{Changes, Kept};
 
@@ -80,11 +80,20 @@ impl Write for Hashed {
 
 /// Writes all a face is, its alpha map as `map` names it: what tells it from another and what a file keeps of it are
 /// the same bytes. It takes the face apart whole, so that a field added to one has to be written here.
-fn write_face(face: &Face, map: impl Fn(u32) -> u64, file: &mut impl Write) -> std::io::Result<()> {
-    let Face { corners, skin } = face;
+pub(crate) fn write_face(
+    face: &Face,
+    map: impl Fn(u32) -> u64,
+    file: &mut impl Write,
+) -> std::io::Result<()> {
+    let Face {
+        corners,
+        skin,
+        sides,
+    } = face;
     for value in corners.iter().flat_map(|corner| corner.array()) {
         file.write_all(&value.to_le_bytes())?;
     }
+    file.write_all(&[u8::from(*sides == Sides::Both)])?;
     match skin {
         Skin::Solid => file.write_all(&[0]),
         Skin::Cutout {
@@ -99,37 +108,129 @@ fn write_face(face: &Face, map: impl Fn(u32) -> u64, file: &mut impl Write) -> s
             }
             Ok(())
         }
+        Skin::Blended {
+            uv,
+            weights,
+            blend:
+                Blend {
+                    mask,
+                    alpha,
+                    falloff,
+                    strength,
+                    test,
+                },
+        } => {
+            let (kind, reference) = match *test {
+                Test::Weight => (0, 0.0),
+                Test::Product(reference) => (1, reference),
+                Test::Between(reference) => (2, reference),
+            };
+            file.write_all(&[2, kind])?;
+            for value in uv
+                .iter()
+                .flatten()
+                .chain(weights)
+                .chain([falloff, strength, &reference])
+            {
+                file.write_all(&value.to_le_bytes())?;
+            }
+            file.write_all(&[u8::from(alpha.is_some()), u8::from(mask.is_some())])?;
+            if let Some(alpha) = alpha {
+                file.write_all(&map(*alpha).to_le_bytes())?;
+            }
+            if let Some(Mask {
+                map: own,
+                scale,
+                sine,
+                cosine,
+            }) = mask
+            {
+                file.write_all(&map(*own).to_le_bytes())?;
+                for value in [scale, sine, cosine] {
+                    file.write_all(&value.to_le_bytes())?;
+                }
+            }
+            Ok(())
+        }
     }
 }
 
 /// Reads what [`write_face`] wrote with the maps by their numbers, of which there are `maps`.
 fn read_face(maps: u32, file: &mut impl Read) -> std::io::Result<Face> {
+    fn byte(file: &mut impl Read) -> std::io::Result<u8> {
+        let mut byte = [0; 1];
+        file.read_exact(&mut byte).map(|()| byte[0])
+    }
+    let named = |file: &mut _| {
+        let map = u64::from(word(file)?) | u64::from(word(file)?) << 32;
+        u32::try_from(map)
+            .ok()
+            .filter(|&map| map < maps)
+            .ok_or_else(|| wrong("a face of an alpha map there is not"))
+    };
     let mut corners = [Vec3::default(); 3];
     for corner in &mut corners {
         *corner = Vec3::new(float(file)?, float(file)?, float(file)?);
     }
-    let mut byte = || {
-        let mut byte = [0; 1];
-        file.read_exact(&mut byte).map(|()| byte[0])
+    let sides = match byte(file)? {
+        0 => Sides::Front,
+        1 => Sides::Both,
+        _ => return Err(wrong("a face with other sides than there are")),
     };
-    let skin = match byte()? {
+    let skin = match byte(file)? {
         0 => Skin::Solid,
         1 => {
-            let reference = byte()?;
-            let map = u64::from(word(file)?) | u64::from(word(file)?) << 32;
-            let map = u32::try_from(map)
-                .ok()
-                .filter(|&map| map < maps)
-                .ok_or_else(|| wrong("a face of an alpha map there is not"))?;
+            let reference = byte(file)?;
+            let map = named(file)?;
             let mut uv = [[0.0; 2]; 3];
             for value in uv.iter_mut().flatten() {
                 *value = float(file)?;
             }
             Skin::Cutout { uv, map, reference }
         }
+        2 => {
+            let kind = byte(file)?;
+            let mut uv = [[0.0; 2]; 3];
+            let (mut weights, mut rest) = ([0.0; 3], [0.0; 3]);
+            for value in uv.iter_mut().flatten().chain(&mut weights).chain(&mut rest) {
+                *value = float(file)?;
+            }
+            let [falloff, strength, reference] = rest;
+            let test = match kind {
+                0 => Test::Weight,
+                1 => Test::Product(reference),
+                2 => Test::Between(reference),
+                _ => return Err(wrong("a blend of a kind there is not")),
+            };
+            let (alpha, mask) = (byte(file)? != 0, byte(file)? != 0);
+            Skin::Blended {
+                uv,
+                weights,
+                blend: Blend {
+                    alpha: alpha.then(|| named(file)).transpose()?,
+                    mask: mask
+                        .then(|| {
+                            Ok::<_, std::io::Error>(Mask {
+                                map: named(file)?,
+                                scale: float(file)?,
+                                sine: float(file)?,
+                                cosine: float(file)?,
+                            })
+                        })
+                        .transpose()?,
+                    falloff,
+                    strength,
+                    test,
+                },
+            }
+        }
         _ => return Err(wrong("a face of a kind there is not")),
     };
-    Ok(Face { corners, skin })
+    Ok(Face {
+        corners,
+        skin,
+        sides,
+    })
 }
 
 /// The digests as a set: sorted, each once.
@@ -186,7 +287,7 @@ pub struct Past {
 
 /// The first bytes of a [`Past`]'s file, and what this program's bakes are: a change of what a ray counts, or of the
 /// file, is another.
-const MARK: [u8; 8] = *b"SRPAOP01";
+const MARK: [u8; 8] = *b"SRPAOP02";
 
 fn word(file: &mut impl Read) -> std::io::Result<u32> {
     let mut bytes = [0; 4];
@@ -314,6 +415,7 @@ mod tests {
         let face = |skin| Face {
             corners: [v(1.0, 2.0, 3.0), v(4.0, 5.0, -6.0), v(7.5, 8.0, 9.0)],
             skin,
+            sides: Sides::Both,
         };
         let faces = vec![
             face(Skin::Solid),
@@ -321,6 +423,22 @@ mod tests {
                 uv: [[0.0, 0.5], [1.0, 2.0], [3.0, -4.0]],
                 map: 1,
                 reference: 77,
+            }),
+            face(Skin::Blended {
+                uv: [[0.0, 0.5], [1.0, 2.0], [3.0, -4.0]],
+                weights: [0.0, 0.25, 1.0],
+                blend: Blend {
+                    mask: Some(Mask {
+                        map: 0,
+                        scale: 3.0,
+                        sine: 0.5,
+                        cosine: 0.75,
+                    }),
+                    alpha: Some(1),
+                    falloff: 10.0,
+                    strength: 3.0,
+                    test: Test::Product(0.25),
+                },
             }),
         ];
         let maps: Vec<AlphaMap> = [vec![1, 2], vec![3, 4]]

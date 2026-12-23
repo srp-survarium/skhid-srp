@@ -329,6 +329,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(out) = &arguments.out else { continue };
         let maps = std::mem::take(&mut scene.maps);
         let bvh = ao_bake::bvh::Bvh::build(&scene.faces, maps.clone());
+        let started = Instant::now();
+        let eyes = ao_bake::eyes::Eyes::of(&scene.faces, &scene.spawns, &volume);
+        let views = ao_bake::eyes::Views::new(&scene.faces, &bvh, &eyes, arguments.threads);
+        println!(
+            "  {} cells where an eye can be, {} faces of {} looked through, in {:.1} s",
+            eyes.count(),
+            views.count(),
+            scene.faces.len(),
+            started.elapsed().as_secs_f32()
+        );
         if let Some(spacing) = arguments.texels {
             let started = Instant::now();
             let lattice = ao_bake::charts::Lattice {
@@ -427,7 +437,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &scene.placed,
                 &lattice,
                 meshes,
-                &bvh,
+                &views,
                 &settings,
                 kept,
                 &changes,
@@ -654,6 +664,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut key = ao_grid::volume_header(&layout, 0).to_vec();
         key.extend_from_slice(&settings.reach.to_le_bytes());
         key.extend_from_slice(&scene.digest);
+        key.extend_from_slice(&eyes.digest().to_le_bytes());
         if let Some(file) = baked.get(&key) {
             if let Some(folder) = out.parent() {
                 std::fs::create_dir_all(folder)?;
@@ -664,7 +675,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let started = Instant::now();
         let directed = bake::directed_layout(&layout);
-        let near = bake::bake(&bvh, &scene.faces, &layout, &directed, &settings)?;
+        let near = bake::bake(&views, &scene.faces, &layout, &directed, &settings)?;
         println!(
             "  baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded; {} directed cells, {} inside solids",
             started.elapsed().as_secs_f32(),
@@ -677,7 +688,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let started = Instant::now();
         let far_directed = bake::directed_layout(&far_layout);
         let far = bake::bake(
-            &bvh,
+            &views,
             &scene.faces,
             &far_layout,
             &far_directed,

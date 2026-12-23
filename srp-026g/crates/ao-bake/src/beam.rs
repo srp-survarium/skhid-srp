@@ -658,7 +658,7 @@ pub fn eight_wide<R>(work: impl FnOnce() -> R) -> R {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::Face;
+    use crate::bvh::{Face, Sides};
 
     /// Numbers from 0 to 1, the same every run.
     fn random(seed: &mut u64) -> f32 {
@@ -681,6 +681,7 @@ mod tests {
                 let middle = point(Vec3::new(100.0, 20.0, -300.0), 12.0);
                 Face {
                     corners: [point(middle, 1.0), point(middle, 1.0), point(middle, 1.0)],
+                    sides: Sides::Front,
                     skin: if index % 3 == 0 {
                         Skin::Cutout {
                             uv: [[0.0, 0.0], [3.0, 0.0], [0.0, 3.0]],
@@ -761,10 +762,12 @@ mod tests {
         let front = Face {
             corners,
             skin: Skin::Solid,
+            sides: Sides::Front,
         };
         let back = Face {
             corners: [corners[0], corners[2], corners[1]],
             skin: Skin::Solid,
+            sides: Sides::Front,
         };
         for faces in [[front, back], [back, front]] {
             let bvh = Bvh::build(&faces, Vec::new());

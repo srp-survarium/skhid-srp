@@ -10,6 +10,7 @@ pub mod blocks;
 pub mod bvh;
 pub mod charts;
 pub mod dds;
+pub mod eyes;
 pub mod math;
 pub mod movers;
 pub mod picture;
