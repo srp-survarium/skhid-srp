@@ -416,9 +416,13 @@ impl Frame {
             self.resolve_light(thread, targets, hosts, constants, history);
         }
         let next = 1 - targets.newest;
-        let (kept, copy) = (targets.history[next].target(), self.target(COPY));
-        self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(copy)]);
-        self.copy(self.target(FRAME), copy);
+        let (kept, frame) = (targets.history[next].target(), self.target(FRAME));
+        // At the window's size the picture's place is not the lit frame, which the draw reads.
+        let picture = if self.at_window() { frame } else { self.target(COPY) };
+        self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture)]);
+        if picture != frame {
+            self.copy(frame, picture);
+        }
         self.copy(targets.kept_depth.target(), self.target(POSITION));
         targets.newest = next;
     }
