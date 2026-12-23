@@ -106,6 +106,13 @@ struct Arguments {
     threads: usize,
 }
 
+/// The texels of the project before, for one of the same models with its eyes in the same places.
+struct Seen {
+    models: Vec<[u8; 32]>,
+    eyes: u64,
+    values: Vec<Vec<ao_bake::texels::Values>>,
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = Arguments::parse();
     if !arguments.writes_record.is_empty() {
@@ -154,8 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let of_scene =
         |scene: &Scene| Box3::of_scene(scene, reach).ok_or("the project places no solid model");
-    // The texels of the project before, by its models and by where its eyes can be.
-    let mut seen: Option<(Vec<[u8; 32]>, u64, Vec<Vec<ao_bake::texels::Values>>)> = None;
+    let mut seen: Option<Seen> = None;
     let mut past = match &arguments.past {
         Some(path) if path.exists() => {
             let past = Past::load(path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -438,12 +444,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 changes.added.len(),
                 changes.removed.len()
             );
-            let same = seen.take().filter(|(models, places, _)| {
-                changes.is_empty() && (models, *places) == (&keys, eyes.digest())
+            let same = seen.take().filter(|seen| {
+                changes.is_empty() && (&seen.models, seen.eyes) == (&keys, eyes.digest())
             });
             let (values, kept, shares) = match (same, kept.iter().all(Option::is_some)) {
-                (Some((_, _, values)), true) => (
-                    values,
+                (Some(seen), true) => (
+                    seen.values,
                     kept.into_iter().flatten().collect(),
                     ao_bake::texels::Shares {
                         whole: 1,
@@ -549,7 +555,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             store.finish()?;
-            seen = Some((keys, eyes.digest(), values));
+            seen = Some(Seen {
+                models: keys,
+                eyes: eyes.digest(),
+                values,
+            });
             let (fine_places, fine_pages) =
                 ao_bake::charts::pack(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
             let (coarse_places, coarse_pages) =
