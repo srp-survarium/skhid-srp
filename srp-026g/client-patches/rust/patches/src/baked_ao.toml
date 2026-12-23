@@ -63,6 +63,11 @@ order = 9
 site = "gbuffer.models_drawn"
 handler = "on_models_drawn"
 
+# the resolve's draw gets the target of the two sides' shares
+[[hook]]
+site = "ssao.spatial_targets"
+handler = "on_spatial_targets"
+
 # a G-buffer pixel program without the record's output is remembered (after patch shader_share's own hook)
 [[hook]]
 site = "shader_share.pixel_created"

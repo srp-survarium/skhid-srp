@@ -2507,6 +2507,7 @@ vostok::render::stage_ambient_occlusion	ssao_effect	0x14	ptr<vostok::render::res
 vostok::render::stage_ambient_occlusion	ssdo_effect	0x1C	ptr<vostok::render::res_effect>	its effect_ssdo (0x1CE930): execute applies its technique 0 while options::use_ssdo is true (mov eax,[ebp+1Ch] / xor ecx,ecx / res_effect::apply 0x11C1B0, 0x17D9D5..0x17D9DA)
 vostok::render::stage_ambient_occlusion	owner	0x8	ptr<vostok::render::stage_owner>	the renderer, as every stage's +8
 vostok::render::ssao_stage_frame	temporal	0x14	f32	[esp+14h] at 0x17D92B initialized at 0x17D912 or 0x17D925. The mask, filter and history use this frame-local copy.
+vostok::render::spatial_targets_frame	third	0x4	u32	[esp+4] at 0x17DCEE (stage_ambient_occlusion::execute, the arguments of the spatial filter's fill_surface being pushed): the third render target's counted reference, null (0x17DCDD); fill_surface gives it to set_render_targets (ESI, 0x11DA97) and lets it go
 vostok::render::ao_parameters_frame	radius	0x30	f32	[esp+30h] at 0x17DA8B (stage_ambient_occlusion::execute, after the push of the float4's address at 0x17DA78): ao_parameters.y, the scene view's ao_radius (+28Ch) as the pass sends it
 survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
 survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from
@@ -2857,6 +2858,7 @@ vostok::render::backend	depth_stencil_dirty	0x75	u8	set when m_zb changed, for t
 vostok::render::backend	render_output	0x29A0	ptr<vostok::render::res_render_output>	m_render_output, the output the frame presents to (set_render_output 0x11B6E3)
 vostok::render::res_render_output	depth_stencil_view	0xD4	u32	m_base_zb: its own depth-stencil's view at the back buffer's size (update_depth_stencil_buffer 0x3D0175, an ID3D11DepthStencilView)
 vostok::render::render_target	references	0x0	u32	its references, plain adds (new_rt's inc [eax] 0x162A3F / add [eax],-1 0x162A53, then resource_manager::release 0x3BFBC0 at 0)
+vostok::render::render_target	resource	0xC	ptr<d3d11::hw_resource>	the target's texture on the device, a counted reference beside its res_texture's own +1ACh (render_target::create 0x3D1EEE makes it there, its view +14h of it 0x3D2467 and gives it to set_hw_texture 0x3D2567)
 vostok::render::render_target	depth_stencil_view	0x18	u32	m_zrt: a depth-stencil target's view (render_target::create 0x3D23DD, CreateDepthStencilView), 0 for a colour target
 vostok::render::render_target	texture	0x1C	ptr<vostok::render::res_texture>	m_texture: the target as a texture (new_rt reads it at 0x162A78)
 vostok::render::set_size_targets_frame	width	0x4	u32	render_output_window::set_size's create_targets arguments at 0x119B2B: the force at [esp], the width the targets are made at

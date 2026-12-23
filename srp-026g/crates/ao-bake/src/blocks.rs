@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use ao_grid::surface::{self, BUNDLE_HEADER_LEN, BlockSizes, Id, PAGE, Place, Points, Surface};
 use sha2::{Digest, Sha256};
 
+use crate::bvh::Sides;
 use crate::charts::{Chart, Counts, MOST_MEMORY, Rect, Texel, Tile, pack};
 use crate::scene::Placed;
 use crate::texels::Values;
@@ -443,8 +444,12 @@ pub fn of_visual(
             .enumerate()
             .filter(|(_, chart)| chart.surface as usize == index)
         {
+            let both = match chart.sides {
+                Sides::Both => surface::BOTH,
+                Sides::Front => 0,
+            };
             for &triangle in &chart.triangles {
-                triangle_records[base + triangle as usize] = c as u32 + 1;
+                triangle_records[base + triangle as usize] = both | (c as u32 + 1);
             }
         }
         surface_table.push(Surface {

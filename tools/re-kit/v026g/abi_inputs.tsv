@@ -2107,6 +2107,8 @@ va	name	location	role	basis
 0x001c9710	vostok::render::light::on_render_options_changed	EDX	light receiver supplying configured/effective options388/38C	observed
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	entry ESP+4	light receiver read after local word and savedEBX	observed
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	entry ESP+8 low byte	force/recreate selector read after local word and four saved registers	observed
+0x001c9a40	vostok::render::light::fit_static_shadow_buffers [descriptive]	EAX	shadow map size index, copied to ESI and taken as the shift of 400h	observed
+0x001c9a40	vostok::render::light::fit_static_shadow_buffers [descriptive]	entry ESP+4	light receiver read into EBX	observed
 0x001c9d40	vostok::render::light::remove_collision	EDI	light receiver live incoming	observed
 0x001c9dc0	vostok::render::light::is_cast_shadows	EAX	light receiver	observed
 0x001c9fe0	vostok::render::light::on_properties_changed	entry ESP+4	light receiver copied EBX through EBP+8 before aligned local frame use	observed

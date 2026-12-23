@@ -23,12 +23,12 @@ use core::ffi::c_void;
 use core::ptr::null;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use ao_grid::casting::{Affine, Bodies, List, Listed, Numbered, ROW, TILE, View};
+use ao_grid::casting::{Affine, Bodies, List, Listed, Numbered, ROW, Still, TILE, View};
 use ao_grid::movers::{Box3, Capsule, PERSON, PERSON_BONES, Shapes, key};
 use ao_grid::surface::{MOST_TRIANGLES, PEOPLE, person};
 
 use super::baked_ao::{Bytes, device};
-use super::baked_surface::{Array, IdTarget, ProjectVisuals, R32_UINT, Refused, Region, SHADER_RESOURCE, Surface, TextureDesc, VIEW_TEXTURE2D, ViewDesc, Viewed, constant, mesh_triangles, table, update, viewed, views_changed};
+use super::baked_surface::{Array, ProjectVisuals, R32_UINT, Refused, Region, SHADER_RESOURCE, Surface, Targets, TextureDesc, VIEW_TEXTURE2D, ViewDesc, Viewed, Visual, constant, mesh_triangles, table, update, viewed, views_changed};
 use super::context::Context;
 use super::log::{self, Piece};
 use super::render_stage::register_host;
@@ -65,7 +65,7 @@ impl ShapesFile {
 enum Kind {
     /// Not looked at since it entered the scene.
     Unread,
-    /// The bake has it.
+    /// An occluder of the bake.
     Baked,
     Person,
     /// Its key in the shapes' file.
@@ -79,6 +79,8 @@ enum Kind {
 #[repr(C)]
 struct Known {
     instance: u32,
+    /// The bake has texels of it, or it is among its occluders.
+    baked: bool,
     kind: Kind,
 }
 
@@ -88,6 +90,8 @@ const OTHERS: usize = 2048;
 const ROWS: usize = 32;
 /// D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION: past it there is no list.
 const MOST_ROWS: usize = 16384;
+/// How many of a frame's things without bones have their ball kept for the next: Vector has some 750.
+const STILLS: usize = 2048;
 const R32G32B32A32_FLOAT: u32 = 2;
 /// The least length of a person's records.
 const SHORTEST: u32 = 1 << 14;
@@ -154,7 +158,11 @@ pub struct Movers {
     /// The list, [`Table::rows`] rows, and room for as many movers as it has.
     texels: Array<[f32; 4]>,
     listed: Array<Listed>,
+    /// By the order the frame's list takes them in: the same from frame to frame while no model enters or leaves.
+    stills: Array<Still>,
     table: Table,
+    /// The list's constant, as the frame's own run got it.
+    sent: [f32; 4],
     people: People,
 }
 
@@ -173,15 +181,18 @@ impl Models {
         at
     }
 
-    fn keep(&mut self, instance: u32, kind: Kind) {
+    /// Keeps what a model is, by what the bake has of it, and else by `mover`.
+    fn keep(&mut self, instance: u32, baked: Visual, mover: impl FnOnce() -> Kind) -> Kind {
+        let kind = if baked.occludes() { Kind::Baked } else { mover() };
         // Half full it takes no more until `ready` empties it: the model is looked at again each frame.
         let at = self.place(instance);
         if self.known.get()[at].instance == 0 && self.entries * 2 >= self.known.get().len() {
-            return;
+            return kind;
         }
         let entry = &mut self.known.get_mut()[at];
         self.entries += usize::from(entry.instance == 0);
-        *entry = Known { instance, kind };
+        *entry = Known { instance, baked: baked != Visual::Unbaked, kind };
+        kind
     }
 
     fn forget(&mut self, instance: u32) {
@@ -200,9 +211,9 @@ impl Models {
         match self.known.get()[self.place(model.address())] {
             Known { instance: 0, .. } | Known { kind: Kind::Unread, .. } => {
                 // SAFETY: the caller's.
-                let kind = unsafe { if surface.has(project, model) { Kind::Baked } else { mover(model, shapes) } };
-                self.keep(model.address(), kind);
-                kind
+                let baked = unsafe { surface.baked_model(project, model) };
+                // SAFETY: the caller's.
+                self.keep(model.address(), baked, || unsafe { mover(model, shapes) })
             }
             Known { kind, .. } => kind,
         }
@@ -214,18 +225,13 @@ impl Models {
         if self.entries != 0 && self.entries < surface.visuals() as usize + OTHERS {
             return;
         }
-        self.known.get_mut().fill(Known { instance: 0, kind: Kind::Unread });
+        self.known.get_mut().fill(Known { instance: 0, baked: false, kind: Kind::Unread });
         self.entries = 0;
         for visual in 0..surface.visuals() {
             // SAFETY: the project is alive (the caller's rule, `ProjectVisuals`), its visuals' instances with it.
             let Some(model) = (unsafe { project.instance(visual) }) else { continue };
-            let kind = if surface.occludes(visual) {
-                Kind::Baked
-            } else {
-                // SAFETY: as above.
-                unsafe { mover(model, shapes) }
-            };
-            self.keep(model.address(), kind);
+            // SAFETY: as above.
+            self.keep(model.address(), surface.baked(visual), || unsafe { mover(model, shapes) });
         }
     }
 }
@@ -266,7 +272,9 @@ impl Movers {
             models: Models { known: Array::zeroed(known).ok_or(Refused::Memory)?, entries: 0 },
             texels: Array::zeroed(ROWS * ROW).ok_or(Refused::Memory)?,
             listed: Array::zeroed(ROW).ok_or(Refused::Memory)?,
+            stills: Array::zeroed(STILLS).ok_or(Refused::Memory)?,
             table: Table::make(ROWS)?,
+            sent: [0.0; 4],
             people: People { bodies: Bodies::NONE, windows: [const { None }; PEOPLE as usize] },
         })
     }
@@ -304,7 +312,8 @@ impl Movers {
 
     /// Whether the model at `instance` is known not to be one of the bake's.
     pub(super) fn knows(&self, instance: u32) -> bool {
-        matches!(self.models.known.get()[self.models.place(instance)].kind, Kind::Person | Kind::Boxes(_) | Kind::Unknown(_))
+        let known = self.models.known.get()[self.models.place(instance)];
+        known.instance != 0 && !known.baked && !matches!(known.kind, Kind::Unread)
     }
 
     /// The frame's movers are listed and sent. `stage`: the occlusion stage being drawn; `size`: its frame's pixels.
@@ -331,6 +340,7 @@ impl Movers {
         let mut missing = Missing::default();
         let used = loop {
             let mut list = List::new(self.texels.get_mut(), self.listed.get_mut(), view, reach);
+            let mut stills = self.stills.get_mut().iter_mut();
             let mut fits = true;
             for at in 0..count {
                 // SAFETY: as above: element `at` of the vector.
@@ -351,8 +361,14 @@ impl Movers {
                 let palette = unsafe { Palette::of(model) };
                 let posed = |bone: u32| palette.bone(bone).then(&world);
                 let done = match kind {
-                    Kind::Person => list.mover(person_number(self.people.number(ctx, model), &mut missing), PERSON.iter().map(|&part: &Capsule| (part, posed(u32::from(part.bone)))), core::iter::empty()),
-                    Kind::Boxes(key) => list.mover(0, core::iter::empty(), shapes.shapes.of(key).into_iter().flatten().map(|part: Box3| (part, posed(part.bone)))),
+                    Kind::Person => list.mover(person_number(self.people.number(ctx, model), &mut missing), PERSON.iter().map(|&part: &Capsule| (part, posed(u32::from(part.bone)))), core::iter::empty()).map(drop),
+                    Kind::Boxes(key) => {
+                        let boxes = || shapes.shapes.of(key).into_iter().flatten().map(|part: Box3| (part, posed(part.bone)));
+                        match palette {
+                            Palette::Still => list.still(stills.next().unwrap_or(&mut Still::Unlisted), key, world, boxes),
+                            Palette::Bones(..) => list.mover(0, core::iter::empty(), boxes()).map(drop),
+                        }
+                    }
                     Kind::Unknown(key) => {
                         missing.shape.get_or_insert(key);
                         Ok(())
@@ -394,20 +410,26 @@ impl Movers {
         Some(())
     }
 
-    /// The resolve's program is bound (`ssao.filter_applied`) in the frame's own run: it gets the frame's movers. (The
-    /// glass layer's panes read the grids, and take no mover's shade.) Refused when the list has no room: the device or
+    /// The resolve's program is bound (`ssao.filter_applied`) in the frame's own run: it gets the frame's movers. Refused when the list has no room: the device or
     /// the memory gave none.
-    pub fn cast(&mut self, ctx: &Context<'_>, surface: &Surface, project: ProjectVisuals, shapes: &ShapesFile, id: &IdTarget) -> Result<Missing, Refused> {
+    pub fn cast(&mut self, ctx: &Context<'_>, surface: &Surface, project: ProjectVisuals, shapes: &ShapesFile, targets: &Targets) -> Result<Missing, Refused> {
         // SAFETY: the site's EBP is the stage being drawn, on the render thread; the caller holds the state's lock and
         // saw the project's scene is the one drawn.
-        let (value, missing) = unsafe { raw::site::ssao_filter_applied::stage(ctx).and_then(|stage| self.list(ctx, stage, surface, project, shapes, id.size())) }.ok_or(Refused::Memory)?;
+        let (value, missing) = unsafe { raw::site::ssao_filter_applied::stage(ctx).and_then(|stage| self.list(ctx, stage, surface, project, shapes, targets.size())) }.ok_or(Refused::Memory)?;
+        self.sent = value;
+        self.cast_again(ctx)?;
+        Ok(missing)
+    }
+
+    /// The glass layer's run, of the same frame and view: the same movers.
+    pub fn cast_again(&self, ctx: &Context<'_>) -> Result<(), Refused> {
         let (_, context) = device().ok_or(Refused::Device)?;
         // SAFETY: the render thread's immediate context; a retained view of this device.
         unsafe { raw::engine_context_ps_set_shader_resources(Some(context), SLOT, 1, &self.table.texture.view.0.as_ptr()) };
         if let Some(host) = HOST.with(ctx.thread(), |slot| slot.as_ref().map(|host| host.0)) {
-            constant(host, value);
+            constant(host, self.sent);
         }
-        Ok(missing)
+        Ok(())
     }
 }
 

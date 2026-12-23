@@ -1,4 +1,4 @@
-// baked_ao_resolve.ps: the occlusion stage's two targets from the map's baked grids (patch 446,
+// baked_ao_resolve.ps: the occlusion stage's targets from the map's bake (patch 446,
 // docs/notes/baked-ao.md; renderer-026g.md 5.6).
 //
 // On a map with baked grids this program (the spatial filter's technique 4, patch 240) draws the full-resolution
@@ -18,25 +18,34 @@
 // surface itself the filter would mix in the cells behind it. The near grid is taken inside it, passing into the
 // far grid's over the last EDGE metres before its faces; every face of the map is inside the far grid.
 //
-// A static surface has texels of its own (docs/notes/baked-ao.md 6). The G-buffer pass wrote the pixel's triangle
-// record into the id target: the chart's index + 1, BAKED for a surface without texels that is among the bake's occluders,
-// MOVER for a model that is not (a person's: its own number), FIRST_PERSON, or 0 (grass, particles). The chart's record gives the axis it is seen along and
+// A surface that stands still has texels of its own (docs/notes/baked-ao.md 6). The G-buffer pass wrote the pixel's
+// triangle record into the records' target, all its bits turned where the pixel shows the triangle's front (so the top
+// bit, which no record has, says it): the chart's index + 1, BOTH with it for a surface drawn from both sides and APART
+// for one that is no occluder (a breakable fixture), BAKED for an occluder's triangle without texels, MOVER for a model
+// that is not of the bake (a person's: its own number), FIRST_PERSON, or 0 (grass, particles). The chart's record gives the axis it is seen along and
 // its tile there (in place, or by its table); the tile's record gives the level of its lattice and where its two
 // rectangles of lattice points are in the pages. The pixel's place along the chart's other two axes, in the
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
-// the rectangle holds). The fine page gives the received share, the coarse ones the blocked directions' parts
-// along the chart's axes and the sky's share. A pixel with no chart (a thing that moves, a masked card, the
+// the rectangle holds). The fine page gives the received share, the coarse one the blocked directions' parts
+// along the chart's axes. A pixel with no chart (a thing that moves, grass, the
 // first person) reads the grids at its place, as above; one with a chart never does.
+//
+// Both sides. A surface drawn from both has a rectangle for each, the back's right below the front's. The game lights it
+// by the ambient light on the side seen and, through it, by the other side's, and multiplies the sum by the occlusion
+// target. So the target holds the more open side's, and `sides` how much less than it each gets: x 1 - the seen side's
+// share of it, y the other's. The programs that add the two lights give each its own (two_sides.py). The direction is
+// the seen side's. On a 0.11 weather's scene, whose programs light the seen side alone, the target holds that side's.
 //
 // `baked_ao_shade.x` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
 // /D DIRECTIONAL=0 (the scalar filter's effect) or 1 (the directional one's). Compile: fxc /Zpr /O3 /T ps_4_0
 // /E main. The technique binds t_position; patch 446 binds t_normal, the four volumes at t40..t43, the id target
-// and the surface's tables and pages at t44..t49, the movers' shapes at t50, and the constants. In the glass layer's
-// run (patch 447) the records are of what is behind the pane: baked_ao_lattice.z is 0, and the pane reads the grids.
+// and the surface's tables and pages at t44..t48, the movers' shapes at t50, and the constants. In the glass layer's
+// run (patch 447) the records are the panes'.
 //
 // Who takes the movers' shade: a mover is not tested against the walls, so a point takes it only where the bake itself
-// knows what a wall closes, on a surface's own texels. A grid's cells hold both sides of a wall, and what reads them
+// knows what a wall closes, on a surface's own texels (a fixture's have what it closes of itself, and the fixture is a
+// mover: it takes none). A grid's cells hold both sides of a wall, and what reads them
 // would show who stands behind it: it takes none, but a person its own body's, which no wall is between.
 
 #ifndef DIRECTIONAL
@@ -54,7 +63,7 @@ float4 baked_ao_far_at;
 float4 baked_ao_far_dir;
 float4 baked_ao_far_dir_at;
 float4 baked_ao_shade;          // x the occlusion target's "open"; y 1 when the map's bake is absent: full light
-float4 baked_ao_lattice;        // x the finest spacing, y a tile's side (metres), z 1 with a surface to read
+float4 baked_ao_lattice;        // x the finest spacing, y a tile's side (metres)
 
 cbuffer static_globals : register(b1)
 {
@@ -80,16 +89,18 @@ Texture2D<uint4> t_surface_charts : register(t45);
 Texture2D<uint4> t_surface_tiles : register(t46);
 Texture2DArray<float> t_surface_fine : register(t47);
 Texture2DArray<float2> t_surface_blocked : register(t48);
-Texture2DArray<float> t_surface_sky : register(t49);
 
 // ao_grid::surface's records of a surface without texels.
-#define BAKED 0xFFFFFFFF
-#define MOVER 0xFFFFFFFE
-#define FIRST_PERSON 0xFFFFFFFD
+#define BAKED 0x7FFFFFFF
+#define MOVER (BAKED - 1)
+#define FIRST_PERSON (BAKED - 2)
 // A person's record is FIRST_PERSON less its number, 1 to PEOPLE.
 #define PEOPLE 64
 // A model that is not the baked one: full light.
 #define ABSENT (FIRST_PERSON - PEOPLE - 1)
+// With a chart's.
+#define APART (1 << 30)
+#define BOTH (1 << 29)
 #define PAGE 4096.0
 #define ROW 4096
 #define TILE 128
@@ -97,8 +108,8 @@ Texture2DArray<float> t_surface_sky : register(t49);
 
 // Where a rectangle is read for the place `within` its tile (metres from the tile's corner, both axes): `place`
 // its corner in the pages, `points` its lattice points (the lowest, how many), `spacing` its lattice's, `squares`
-// that lattice's squares along a tile.
-float3 texel(float2 within, uint place, uint points, float spacing, float squares)
+// that lattice's squares along a tile, `below` 1 for the rectangle under it.
+float3 texel(float2 within, uint place, uint points, float spacing, float squares, float below)
 {
     // The tile's first point is half a spacing before its corner; point p is at (p - 0.5) spacings from it.
     float2 at = within / spacing + 0.5;
@@ -109,7 +120,7 @@ float3 texel(float2 within, uint place, uint points, float spacing, float square
     // whole tile off the rectangle, which holds every point around a place that is on its triangles.
     local += squares * (step(local, -1.0) - step(count, local));
     local = clamp(local, 0.0, count - 1.0);
-    float2 corner = float2(place & 4095, (place >> 12) & 4095);
+    float2 corner = float2(place & 4095, ((place >> 12) & 4095) + below * count.y);
     return float3((corner + local + 0.5) / PAGE, (place >> 24) & 31);
 }
 
@@ -121,12 +132,25 @@ float3 facing_at(int3 pixel)
     return normalize(float3(e * sqrt(abs(1 - f * 0.25)), -(1 - f * 0.5)));
 }
 
+// The blocked directions' mean along a surface of normal `normal`, from a place in the coarse pages: the parts there are
+// along the chart's u and v, and the part along its own axis is what keeps the whole in the surface.
+float3 blocked_at(float3 place, uint axis, float3 normal)
+{
+    float2 parts = t_surface_blocked.SampleLevel(s_linear, place, 0) * (255.0 / 127.0) - (128.0 / 127.0);
+    float3 n = axis == 0 ? normal.yzx : axis == 1 ? normal.zxy : normal.xyz;
+    float third = -(parts.x * n.x + parts.y * n.y) / (abs(n.z) < 0.3 ? (n.z < 0.0 ? -0.3 : 0.3) : n.z);
+    float3 held = float3(parts, third);
+    float3 blocked = axis == 0 ? held.zxy : axis == 1 ? held.yzx : held.xyz;
+    return blocked - normal * dot(blocked, normal);
+}
+
 struct Occlusion
 {
     float visibility : SV_Target0;
 #if DIRECTIONAL
     float4 directional : SV_Target1;
 #endif
+    float2 sides : SV_Target2;
 };
 
 // A volume's texture coordinate for a surface point: out along the normal, and inside the outermost cells'
@@ -145,6 +169,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 #if DIRECTIONAL
     result.directional = float4(0.5, 0.5, 0.5, 0);
 #endif
+    result.sides = 0;
     [branch] if (baked_ao_shade.y > 0)
         return result;
     int3 pixel = int3(position.xy, 0);
@@ -161,8 +186,9 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float3 world = mul(m_V2W, float4(float3(ray, 1.0) * z, 1.0));
     float3 normal = mul((float3x3)m_V2W, facing_at(pixel));
 
-    // In the glass layer's run the record is not the pane's: the pane has none.
-    uint record = baked_ao_lattice.z > 0.0 ? t_surface_id.Load(pixel).x : 0;
+    uint written = t_surface_id.Load(pixel).x;
+    bool back = (written >> 31) == 0;
+    uint record = back ? written : ~written;
     [branch] if (record == ABSENT)
         return result;
 
@@ -184,8 +210,15 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 
     bool person = record >= FIRST_PERSON - PEOPLE && record < FIRST_PERSON;
     bool texels = false;
+    bool both = false;
+    // What the other side of a surface drawn from both receives.
+    float behind = 0;
+    float3 behind_blocked = 0;
     [branch] if (record != 0 && record < ABSENT)
     {
+        texels = (record & APART) == 0;
+        both = (record & BOTH) != 0;
+        record &= ~(APART | BOTH);
         uint4 chart = t_surface_charts.Load(int3((record - 1) % ROW, (record - 1) / ROW, 0));
         uint axis = chart.x & 3;
         float2 uv = axis == 0 ? world.yz : axis == 1 ? world.zx : world.xy;
@@ -216,19 +249,19 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         // A triangle has a tile with points within the depth's precision of each of its pixels; none is no bake.
         [branch] if ((places.y >> 16) == 0)
             return result;
-        texels = true;
         float2 within = uv - tile * baked_ao_lattice.y;
         uint level = places.x >> 29;
         float spacing = baked_ao_lattice.x * (1u << level);
-        received = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level), 0);
-        float3 coarse = texel(within, places.z, places.w, spacing * (1 << COARSE), TILE >> (level + COARSE));
-        float2 parts = t_surface_blocked.SampleLevel(s_linear, coarse, 0) * (255.0 / 127.0) - (128.0 / 127.0);
-        // Along the chart's u and v; the part along its own axis is what keeps the whole in the surface.
-        float3 n = axis == 0 ? normal.yzx : axis == 1 ? normal.zxy : normal.xyz;
-        float third = -(parts.x * n.x + parts.y * n.y) / (abs(n.z) < 0.3 ? (n.z < 0.0 ? -0.3 : 0.3) : n.z);
-        float3 held = float3(parts, third);
-        blocked = axis == 0 ? held.zxy : axis == 1 ? held.yzx : held.xyz;
-        blocked -= normal * dot(blocked, normal);
+        float below = both && back ? 1 : 0;
+        received = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level, below), 0);
+        float coarse = spacing * (1 << COARSE);
+        float squares = TILE >> (level + COARSE);
+        blocked = blocked_at(texel(within, places.z, places.w, coarse, squares, below), axis, normal);
+        [branch] if (both)
+        {
+            behind = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level, 1 - below), 0);
+            behind_blocked = blocked_at(texel(within, places.z, places.w, coarse, squares, 1 - below), axis, -normal);
+        }
     }
 
     // Of what the bake leaves open the things that are not in it close their share.
@@ -237,7 +270,16 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     [branch] if (texels || person)
         cast = movers(tc, world, normal, person ? FIRST_PERSON - record : EVERYTHING, received, blocked);
     received *= cast.w;
-    result.visibility = received * baked_ao_shade.x;
+    float most = received;
+    // A 0.11 weather's scene (its "open" is below 1) takes the seen side's alone.
+    [branch] if (both && baked_ao_shade.x == 1)
+    {
+        [branch] if (texels)
+            behind *= movers(tc, world, -normal, EVERYTHING, behind, behind_blocked).w;
+        most = max(received, behind);
+        result.sides = most > 0 ? 1 - float2(received, behind) / most : 0;
+    }
+    result.visibility = most * baked_ao_shade.x;
 #if DIRECTIONAL
     // The light shaders subtract the projection towards blocked light, bounded by the occluded share so that a
     // light on the open side cannot gain.

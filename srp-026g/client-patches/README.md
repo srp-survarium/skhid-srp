@@ -10252,6 +10252,27 @@ its weapon's ammunition (+538h; `rounds.chamber`, 0x30E592), so the bolt takes k
 wall-pierce`, `round-chamber`) run the sites in the build and the original (client_patch.md 3.139).
 Not played.
 
+## The lamps' shadow maps in 32 bits (patch 495, unreleased)
+
+The owner, Vector Laboratory, an open square duct under a ceiling lamp, 2026-12-23: "jagged shadow
+patterns". The teeth are that lamp's shadow map. A lamp's maps were R16_TYPELESS, a D16 depth, and a
+spot's projection has near = range / 1000: at the duct, 5.5 m under a lamp of range 10.3, a step of the
+depth is 4.5 cm, and a wall that runs along the light crosses one step after another. `LAMP_SHADOW_DEPTH`
+makes them R32_TYPELESS (DXGI 39), which the engine's own view tables draw as D32_FLOAT and read as
+R32_FLOAT: the five shared maps and a `static_shadows` lamp's kept ones. render_target::create takes 39
+as a depth format in place of 55 (D16_UNORM), which nothing asks for, and bytes_per_pixel's table gives 39
+four bytes (its 5 jumps through the table's missing entry, as for format 41 in patch 343).
+
+It goes with pack `lamp-shadow` (`../shaders/lamp_shadow_pack.py`), the other half of the fault: where the
+lookup starts (`../docs/notes/renderer-026g.md` 4.4). Either works without the other, but the pack over 16
+bits stripes.
+
+Cost: 2 bytes a texel. The shared maps 2.7 -> 5.3 MiB; the kept ones, 256 texels square, Vector (13 point
+lamps, 1 spot) 9.9 -> 19.8 MiB, Vostok Radar 0.11 (18 spots) 2.3 -> 4.5 MiB. 24 bits (D24S8) take the same
+32 and bring a stencil no one clears.
+
+Checked: the built exe's bytes and both view tables' entries for 39. Not run in the game.
+
 ## The view depth in 32 bits (patch 343, unreleased)
 
 The owner, map 500's corridor (spot 4), 2026-12-09: "shadow changing as you move the camera". Every

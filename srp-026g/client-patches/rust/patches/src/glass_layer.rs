@@ -376,8 +376,8 @@ impl Run {
     }
 }
 
-/// Whether the lighting stages are being run over the glass (patch 446 asks: the frame's surface records are not the
-/// panes').
+/// Whether the lighting stages are being run over the glass (patch 446 asks: the frame's movers are listed
+/// already).
 pub(crate) fn lighting(thread: &Thread) -> bool {
     matches!(RUN.read(thread), Run::Light(_))
 }
@@ -459,7 +459,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             RUN.transition(thread, |_| (Run::Nearest(region), ()));
             pass.nearest(ctx);
             RUN.transition(thread, |_| (Run::Sheets(region), ()));
-            pass.sheets(ctx);
+            pass.sheets(ctx, || crate::baked_ao::record_panes(ctx));
             RUN.transition(thread, |_| (Run::Decals(region), ()));
             pass.decals(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
