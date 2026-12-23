@@ -236,8 +236,10 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   place order, and none for a human (his side has nobody to share with).
 - **Crews.** The bots that play by one tuning and share the difficulty dial and the memory of bad ground (`CrewGround`: the
   stuck spots, the goals proven to have no way, the self-kills of the last minute). Two teams: a team's bots. Every player
-  alone: all the bots. Ground flaws are the map's, not a secret of a side. The dial's dead band is the match's shape's
-  (`SkillTuning::kd_band`): a team is to be about even with the humans, the bots of a lone room to lose more duels than they win.
+  alone: all the bots. Ground flaws are the map's, not a secret of a side. The dial goes by what the mode has it read
+  (`ObjectiveMap::dial_reads`), each reading with a dead band of its own (`SkillTuning::dial_band`): the K/D against humans, by which
+  a team is to be about even with them and the bots of a lone room to lose more duels than they win; in Catch the Artifact the best
+  bot's held time over the best human's, and no kill.
 - **A life's skill** is made in one place (`CrewState::life_skill`) and taken at the spawn (`Bot::take_skill`): the dial's with the
   score's part (`score_skill.rs`; the commander's stage of that name looks at the score, two teams only). It is two numbers. A side
   behind gains in both; a side ahead loses in the first alone. `Bot::skill` is the aim's and the reactions' (the hit rate, the

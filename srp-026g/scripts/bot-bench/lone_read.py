@@ -535,7 +535,7 @@ def read_human(run: Run, hit: str, whole: str) -> Reading:
 
 def read_dial_band(run: Run) -> Reading:
     matches = run.on_matches(end=None)
-    times = [match.value("dial").get("kd_in_band_at_s") for match in matches]
+    times = [match.value("dial").get("in_band_at_s") for match in matches]
     return Reading(sum(t is not None and t <= DIAL_IN_BAND_S for t in times) / len(times), f"{len(times)} runs, in {DIAL_IN_BAND_S} s")
 
 

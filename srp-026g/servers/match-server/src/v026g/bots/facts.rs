@@ -2,6 +2,8 @@ use super::{
     BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Side, Source, Vec3, WorldFacts,
     death_log, know, plays, threat, view,
 };
+use super::objective::DialReads;
+use super::signals::Gain;
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
 /// recent, ms.
@@ -400,6 +402,17 @@ impl Bots {
                 _ => {}
             }
         }
+        // The held time gained since the last world, for the dial of a mode that is won by it.
+        if after.objective().dial_reads() == DialReads::HeldTime {
+            for body in &after.places {
+                let held_ms = |view: &MatchView| view.objective().progress(view, body.place).map_or(0, |progress| progress.done);
+                let ms = held_ms(&after).saturating_sub(held_ms(&before));
+                if ms > 0 {
+                    let gain = Gain { time, place: body.place, bot: is_bot(body), ms };
+                    self.sides.crews_mut().for_each(|crew| crew.dial.held(gain));
+                }
+            }
+        }
         self.artefact_shown(&after, time, &mut notes);
         // [fix-team logging] The kills by kind of this world: the next one's deaths are told against them.
         if !kill_kinds.is_empty() {
@@ -578,6 +591,7 @@ impl Bots {
 
 #[cfg(test)]
 mod tests {
+    use super::super::signals::Balance;
     use super::super::tests::kill_feed::table_of;
     use super::super::{Arc, Fix, Trace, Tuning};
     use super::*;
@@ -799,6 +813,33 @@ mod tests {
             let line = death_line(&notes, 2);
             assert!(line.starts_with("death: bot 2 killed by the world or its own hand; victim "), "{line}");
         }
+    }
+
+    /// Catch the Artifact's dial has every second a player's held time grew by, a bot's and a human's told apart, and no kill.
+    #[test]
+    fn the_held_time_is_booked_where_the_match_is_won_by_it() {
+        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        let dial_after = |mode| {
+            let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[false, true, true, true], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+            for place in 0..4 {
+                bots.entered(place, true, 100);
+            }
+            for (time, held) in [(1_000, [0, 0]), (2_000, [1, 0]), (60_000, [21, 0]), (100_000, [21, 42])] {
+                for place in 0..4 {
+                    bots.fixed(place, body(time, 10.0 * place as f32, 0.0, place != 0 || time != 60_000), Some(1.0));
+                }
+                let lone = LoneShown::catch_for_test(ArtefactShown::NotYet, &[(0, held[0]), (2, held[1])]);
+                let kills = Some(table_of(4, if time < 60_000 { &[] } else { &[(0, Some(1))] }));
+                bots.facts(WorldFacts { kills, lone: Some(lone), ..stats(time, vec![(0, u32::from(time >= 60_000), 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]) });
+            }
+            let tuning = Tuning::default().skill;
+            let look = bots.sides.crew_of_mut(bots.sides.slot_of(LONE[1])).dial.balance(120_000, &tuning);
+            (look, duels(&bots, LONE[1]))
+        };
+        let (look, duels) = dial_after(survarium::v026g::maps::RuleMode::CatchTheBattery);
+        assert!(matches!(look, Some(Balance::Stepped { read: 2.0, new_events: 3, .. })), "{look:?}");
+        assert_eq!(duels, 0);
+        assert_eq!(dial_after(survarium::v026g::maps::RuleMode::FreeForAll), (None, 1), "one kill is too little to go by");
     }
 
     /// A world without the table: its deaths are counted (each side's danger spot), with no killer.
