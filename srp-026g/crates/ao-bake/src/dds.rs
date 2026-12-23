@@ -239,14 +239,27 @@ fn curve(data: &[u8]) -> Curve {
     }
 }
 
-/// The width and the texels of a DXT1 or DXT5 texture's level `halved` times smaller than the largest, linear from 0 to 1.
+/// Where red, green, blue and alpha are in a texel of four bytes: red is the lowest or, in the older order, the third.
+fn byte_order(data: &[u8]) -> [usize; 4] {
+    let old = word(data, 92) == Some(0x00FF_0000) || matches!(word(data, 128), Some(87 | 91));
+    if old { [2, 1, 0, 3] } else { [0, 1, 2, 3] }
+}
+
+/// The width and the texels of a texture's level `halved` times smaller than the largest, linear from 0 to 1.
 pub(crate) fn linear(data: &[u8], halved: u32) -> Result<(usize, Vec<[f32; 4]>), String> {
     let longer = word(data, 12).max(word(data, 16)).unwrap_or(0);
     let level = level(data, longer >> halved)?;
     let mut texels = match level.format {
         Format::Dxt1 => level.unpacked(bc1),
         Format::Dxt5 => level.unpacked(bc3),
-        _ => return Err("a format this does not read".into()),
+        Format::Bytes { .. } => {
+            let order = byte_order(data);
+            let texels = level.bytes.chunks_exact(4);
+            texels
+                .map(|bytes| order.map(|at| f32::from(bytes[at]) / 255.0))
+                .collect()
+        }
+        Format::Dxt3 | Format::NoAlpha => return Err("a format this does not read".into()),
     };
     if curve(data) == Curve::Srgb {
         for value in texels.iter_mut().flat_map(|texel| &mut texel[..3]) {
@@ -270,10 +283,7 @@ pub fn picture(data: &[u8], of: Texels) -> Result<Picture, String> {
     let texels = match level.format {
         Format::NoAlpha => return Err("colours in a format this does not read".into()),
         Format::Bytes { .. } => {
-            // Red is the lowest byte or, in the older order, the third.
-            let old =
-                word(data, 92) == Some(0x00FF_0000) || matches!(word(data, 128), Some(87 | 91));
-            let order = if old { [2, 1, 0, 3] } else { [0, 1, 2, 3] };
+            let order = byte_order(data);
             let texels = level.bytes.chunks_exact(4);
             texels.map(|bytes| order.map(|at| bytes[at])).collect()
         }
@@ -355,6 +365,30 @@ mod tests {
         };
         assert_eq!(&map.texels()[..4], [255, 0, 218, 255]);
         assert_eq!(map.lowest(), 0);
+    }
+
+    #[test]
+    fn plain_bytes_are_linear_by_the_games_mark() {
+        let mut data = file(&[0; 4], 2, 1, &[51, 102, 255, 128, 255, 0, 51, 0]);
+        data[80] = 0x41;
+        data[88] = 32;
+        data[92..96].copy_from_slice(&0x00FF_0000u32.to_le_bytes());
+        data[104..108].copy_from_slice(&0xFF00_0000u32.to_le_bytes());
+        data.push(0);
+        let near = |texels: &[[f32; 4]], expected: [[f32; 4]; 2]| {
+            for (value, of) in texels.as_flattened().iter().zip(expected.as_flattened()) {
+                assert!((value - of).abs() < 1e-4, "{texels:?}");
+            }
+        };
+        let (width, plain) = linear(&data, 0).unwrap();
+        assert_eq!(width, 2);
+        near(&plain, [[1.0, 0.4, 0.2, 0.501_96], [0.2, 0.0, 1.0, 0.0]]);
+        *data.last_mut().unwrap() = 1;
+        let (_, curved) = linear(&data, 0).unwrap();
+        near(
+            &curved,
+            [[1.0, 0.132_87, 0.033_1, 0.501_96], [0.033_1, 0.0, 1.0, 0.0]],
+        );
     }
 
     #[test]

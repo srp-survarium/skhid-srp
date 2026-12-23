@@ -919,6 +919,10 @@ va	status	ref_021d	name
 0x0015dbd0	inferred-medium	0x000fa250	vostok::render::statistics_value<double>::clear
 0x0015dc70	inferred-medium	0x000fa2a3	vostok::render::statistics_value<int>::statistics_value<int>
 0x0015ddf0	inferred-medium	0x000fa3cb	vostok::render::statistics_value<int>::clear
+0x0015ebc0	inferred-high		vostok::render::scene_view stratosphere texture of the environment, null when it did not load [descriptive]
+0x0015ec00	inferred-high		vostok::render::scene_view sky clouds texture of the environment, null when it did not load [descriptive]
+0x0015ec40	inferred-high		vostok::render::scene_view sky clouds normal texture of the environment, null when it did not load [descriptive]
+0x0015ec80	inferred-high		vostok::render::scene_view sun and moon texture of the environment, null when it did not load [descriptive]
 0x0015ecc0	inferred-medium	0x000faf3f	vostok::render::scene_view::get_color_grading_texture
 0x0015ed50	inferred-medium	0x000faf75	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::flash_movie_resource,vostok::resources::unmanaged_intrusive_base> >::push_back
 0x00160fb0	inferred-medium	0x000fc753	vostok::buffer_vector<vostok::render::grass_patch>::push_back

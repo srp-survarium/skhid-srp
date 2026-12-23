@@ -2,7 +2,7 @@
 
 `crates/ao-bake/src/lights.rs` reads every light of a project as 0.26g draws it, `probes.rs` its environment probes. The
 formulas' places in the exe and the programs are in their comments; `map-lights --game <folder> [--project <project>]
-[--each] [--at x,y,z,nx,ny,nz] [--sky x,y,z]` prints them. `sky.rs` gives the sky's light along a direction.
+[--each] [--at x,y,z,nx,ny,nz] [--sky x,y,z,height]` prints them. `sky.rs` gives the sky's light along a direction.
 
 **Units.** What a light program adds to the diffuse accumulator, linear. A surface sends back albedo times it: no program
 divides by π.
@@ -37,20 +37,47 @@ keeps its brightness.
 **The sky** (`sky.rs`, `Sky::at`).
 
 - What it is: the two scattering tables (`make_mie_rayleigh_texture.ps`), the dome that reads them (`atmosphere.ps`), the
-  layer of clouds over it (`atmosphere_clouds.ps`, blended by alpha). It is drawn into the same target as the lit surfaces,
-  so its units are theirs. It is drawn where the stencil is 0; the composition and the fog over distance only where it is not
-  (0x1D28FA). Rain, particles, local fog volumes and the screen's own effects (god rays) go over it and are not in here.
+  layer of clouds over it (`atmosphere_clouds.ps`; `sky_clouds_blend_mode` 0 multiplies the sky by it, else it goes over by
+  its alpha). It is drawn into the same target as the lit surfaces, so its units are theirs. It is drawn where the stencil is
+  0; the composition and the fog over distance only where it is not (0x1D28FA). Rain, particles, local fog volumes and the
+  screen's own effects (god rays) go over it and are not in here.
 - The domes' corners, texture places and tangent frames are the exe's (0x1D1C60, 0x1D0810), compared with what its
   constructors make. The clouds' texture is stored by the sRGB curve (the last byte of its `.dds`), the normals and the
   probes' cubes are not.
-- Checked 2026-12-23 on Vector `level_07/day_4`: the mounted programs run step by step at 400 directions, no difference
-  over 0.05 %.
+- Checked 2026-12-23 against the mounted programs run step by step: Vector `level_07/day_4` at 400 directions, no difference
+  over 0.05 %; at 60 each its `evening_4` (dust) and `rain_4` (lit clouds without normals) and the Radar's
+  `v011w_level_03_evn/evening_4` and `v011w_level_03/day_4`, none over 0.03 %. The Radar's `rain_4` is read, not compared.
+- The sky's light on level ground, at scene time 0:
+
+  | weather | red | green | blue |
+  |---|---|---|---|
+  | Vector `day_4` | 0.257 | 0.377 | 0.516 |
+  | Vector `evening_4` | 0.422 | 0.295 | 0.257 |
+  | Vector `rain_4` | 0.119 | 0.176 | 0.213 |
+  | Radar `v011w_level_03/day_4` | 0.366 | 0.416 | 0.482 |
+  | Radar `v011w_level_03_evn/evening_4` | 0.245 | 0.292 | 0.323 |
+  | Radar `v011w_level_03_rain/rain_4` | 0.219 | 0.229 | 0.224 |
+
 - The moment: the clouds turn, on Vector once in 1000 s. The module has them at `scene_time` 0. The probes' cubes show them
   there too (found to about 0.5 s). Over a turn the sky's light on level ground goes from 0.24/0.35/0.49 to 0.28/0.40/0.53;
   it is 0.26/0.38/0.52 at 0 and in the mean.
-- Read: 0.26g's own sky with clouds blended by alpha. A project with another one fails with the setting's name: a mie fog
-  before the clouds (it goes by the eye's height), the stratosphere, the sun's disc, clouds that multiply, 0.11e's programs,
-  another build's look.
+- 0.11e's weathers: patch 350 draws the tables and the dome with 0.11e's programs when the project's `srp_renderer_v011w`
+  has `inscatter_distance`, the clouds when it has `clouds_color`; the module goes by the same keys. The tables take 20 steps
+  of 50 for 10 of 16, and go by `atmosphere_rayleighSun_multiplier` where 0.26g sends `sun_intensity`. The glow around the
+  sun has the haze's colour, not the sun's. The clouds have no light and no fog of their own and thin out to the horizon. The
+  composition writes albedo times light, linear, into the target the sky is drawn into: the units are the same here too.
+- The dust before the clouds (`mie_fog_*`, `calculate_fog`): over `mie_fog_base_height` it thins by the eye's height, by e
+  every `mie_fog_falloff_height` metres. A bake has no eye: `Sky::at` takes the height of the point that gets the light.
+  Vector's weathers do not name the falloff, and the constructor's is 1 m: under the base the height changes nothing, a few
+  metres over it the dust is gone. On Vector's evening that is worth 3 % in red and 5 % in blue on level ground, between 75 m
+  and 82 m; nothing on the map is placed over 67 m, so one sky does for all of it.
+- The sun's disc is drawn when `sun_moon_texture` is there and `use_sun` is on (0x1A46AA); the sky's stage does not read
+  `use_sun_moon_texture`.
+- Clouds whose texture has no name or no file are not drawn: the request ends with an error and no stand-in (0x3E1672), the
+  environment keeps nothing (0x259C38) and the layer is left out (0x1A4DE6). `lobby_scene/hangar_046` is such a project, its
+  sky is the bare dome. The module takes an empty name so; a name without its file fails.
+- Lit clouds without a normal map have a program of their own, with a normal of 0: half the sun, 0.7 of the skylight.
+- Not read yet, the project fails with the setting's name: the stratosphere, the sun's disc, another build's look.
 
 **The probes' cubes do not hold the live sky.** Vector's sharp cubes are the same programs' picture in the same scale, with
 another sun:

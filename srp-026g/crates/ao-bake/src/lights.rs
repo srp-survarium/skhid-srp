@@ -768,11 +768,11 @@ pub(crate) fn switch(table: &ConfigValue, key: &str) -> Result<bool, Error> {
         .ok_or_else(|| Error(format!("no switch `{key}`")))
 }
 
-pub(crate) fn or<T>(
-    table: &ConfigValue,
+pub(crate) fn or<'a, T>(
+    table: &'a ConfigValue,
     key: &str,
     missing: T,
-    read: fn(&ConfigValue, &str) -> Result<T, Error>,
+    read: fn(&'a ConfigValue, &str) -> Result<T, Error>,
 ) -> Result<T, Error> {
     match table.get(key) {
         Some(_) => read(table, key),
