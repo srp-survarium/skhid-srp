@@ -2427,6 +2427,12 @@ window's table back. `hud_options/render_size.rs` holds which part a frame is in
 | slot 22, the foreground | the window's | depth |
 | slot 23, post-process: bloom, lenses, motion blur, eye adaptation, sharpening | the window's and its halvings | 55, 18, 9 of the window; 59 to 70 |
 
+**What is kept is exchanged, not copied.** At 100 % the samples' depth (9) and motion (18) are kept for the resolve, and the
+picture goes from 56 into 55, by the two targets changing textures (`render_size::exchange`): the `render_target`'s
+resource +0Ch and view +14h, its `res_texture`'s +1ACh and +1B4h, all that its destructor 0x3D25C0 lets go. The context
+then takes its table again, forced. Every pixel of 9 is written after it (0x176940 binds no depth-stencil, so the
+copy's stencil test passes everywhere) and 18 is cleared.
+
 **The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@30). A sample counts for a pixel when it
 fell on the pixel (within half a pixel of its centre) and does not move apart from the surface there: that is the
 surface's share of the pixel, an edge's smoothness; or, from further off, when it is the pixel's own surface: of its

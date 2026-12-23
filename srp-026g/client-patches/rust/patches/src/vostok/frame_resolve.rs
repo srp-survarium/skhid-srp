@@ -282,12 +282,16 @@ impl Frame {
     }
 
     /// The depth and motion the lit frame was drawn with, kept beside the
-    /// ones about to be drawn in their place.
+    /// ones about to be drawn in their place: the frame's two targets take
+    /// the kept ones' textures for theirs. Nothing of what those held is
+    /// seen: target 9's fill tests nothing (it binds no depth-stencil,
+    /// 0x1769CD) and the motion is cleared.
     pub fn keep_sampled(&self, targets: &Targets) {
         let Sampled::Copied(kept) = &targets.sampled else { return };
         self.release();
-        self.copy(kept.depth.target(), self.target(POSITION));
-        self.copy(kept.colour.target(), self.target(MOTION));
+        render_size::exchange(kept.depth.target(), self.target(POSITION));
+        render_size::exchange(kept.colour.target(), self.target(MOTION));
+        render_size::take_targets_again(self.context, self.table);
     }
 
     /// Takes the jitter off the frame's projection, for everything drawn
@@ -421,7 +425,8 @@ impl Frame {
         let picture = if self.at_window() { frame } else { self.target(COPY) };
         self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(picture)]);
         if picture != frame {
-            self.copy(frame, picture);
+            render_size::exchange(frame, picture);
+            render_size::take_targets_again(self.context, self.table);
         }
         self.copy(targets.kept_depth.target(), self.target(POSITION));
         targets.newest = next;
