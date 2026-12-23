@@ -24,15 +24,15 @@
 // its tile there (in place, or by its table); the tile's record gives the level of its lattice and where its two
 // rectangles of lattice points are in the pages. The pixel's place along the chart's other two axes, in the
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
-// the rectangle holds). The fine page gives the received share, the coarse ones the blocked directions' parts
-// along the chart's axes and the sky's share. A pixel with no chart (a thing that moves, a masked card, the
+// the rectangle holds). The fine page gives the received share, the coarse one the blocked directions' parts
+// along the chart's axes. A pixel with no chart (a thing that moves, a masked card, the
 // first person) reads the grids at its place, as above; one with a chart never does.
 //
 // `baked_ao_shade.x` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
 // /D DIRECTIONAL=0 (the scalar filter's effect) or 1 (the directional one's). Compile: fxc /Zpr /O3 /T ps_4_0
 // /E main. The technique binds t_position; patch 446 binds t_normal, the four volumes at t40..t43, the id target
-// and the surface's tables and pages at t44..t49, the movers' shapes at t50, and the constants. In the glass layer's
+// and the surface's tables and pages at t44..t48, the movers' shapes at t50, and the constants. In the glass layer's
 // run (patch 447) the records are of what is behind the pane: baked_ao_lattice.z is 0, and the pane reads the grids.
 //
 // Who takes the movers' shade: a mover is not tested against the walls, so a point takes it only where the bake itself
@@ -80,7 +80,6 @@ Texture2D<uint4> t_surface_charts : register(t45);
 Texture2D<uint4> t_surface_tiles : register(t46);
 Texture2DArray<float> t_surface_fine : register(t47);
 Texture2DArray<float2> t_surface_blocked : register(t48);
-Texture2DArray<float> t_surface_sky : register(t49);
 
 // ao_grid::surface's records of a surface without texels.
 #define BAKED 0xFFFFFFFF

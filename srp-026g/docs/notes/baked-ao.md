@@ -272,7 +272,7 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 - **Loading** (`baked_ao.rs` `Texels`, `vostok/baked_surface.rs`): the index is asked with the grids
   at `project.insert`; `gbuffer.targets_set` (the render thread, every frame the G-buffer stage
   draws) checks the project's render visuals against it (count, each block's position, bit for bit),
-  makes three texture arrays of 4096² pages and three buffers, and feeds an arrived bundle's blocks,
+  makes two texture arrays of 4096² pages (the sky's share, which nothing reads yet, is not sent) and three buffers, and feeds an arrived bundle's blocks,
   2 MiB a frame; `game.tick` asks for the next bundle. One bundle is in the process's memory at a
   time.
 - **Drawing.** At `gbuffer.targets_set`, while the map's grids and surface are whole and its scene
@@ -286,7 +286,7 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   While the first person's models are drawn the table is unpublished and every one of them writes
   `FIRST_PERSON`. `gbuffer.models_drawn` empties the slot. A model that enters the scene
   (`model.added`) has its records' entries forgotten: it may have a freed model's addresses.
-- **The resolve** reads the id target at t44 and the tables and pages at t45..t49; a pixel with a
+- **The resolve** reads the id target at t44 and the tables and pages at t45..t48; a pixel with a
   record takes its values from the pages, any other from the grids. Its place is by the frame's own projection,
   jitter and all. Where the depth's precision puts it a hair past its triangle's last tile, the tile across that
   line is read (the nearest line's, the other axis's, both).
