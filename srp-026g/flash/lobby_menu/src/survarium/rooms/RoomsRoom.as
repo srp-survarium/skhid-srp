@@ -380,14 +380,14 @@ package survarium.rooms
                 _bannerLabel.text = win.say("st_srp_rooms_voting").toUpperCase();
                 _banner.text = RoomsText.clock(win._room.secs - passed);
                 // No vote hint (the owner's of 2026-10-30): only its kit or gear.
-                _bannerHint.text = unfit;
+                hint(unfit, "");
             }
             else if (win._room.phase == RoomPhase.COUNTDOWN)
             {
                 _bannerLabel.text = win.say("st_srp_rooms_starts").toUpperCase();
                 _banner.text = RoomsText.clock(win._room.secs - passed);
                 var e:Object = win.entry(win._room.next);
-                _bannerHint.text = unfit != "" ? unfit : (e != null ? win.say("st_srp_rooms_next_map") + ": " + win.levelName(e.level) + " · "
+                hint(unfit, e != null ? win.say("st_srp_rooms_next_map") + ": " + win.levelName(e.level) + " · "
                     + win.weatherName(e.weather) + " · " + win.modeName(e.mode) : "");
             }
             else if (win._room.phase == RoomPhase.IN_MATCH)
@@ -411,18 +411,24 @@ package survarium.rooms
                 // A private room: its owner's Start, nobody's count.
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
                 _banner.text = win._room.members.length + " / " + RoomsLook.places(win._room);
-                _bannerHint.text = unfit != "" ? unfit : win.refusal() != "" ? win.refusal()
-                    : win._room.owner ? win.say("st_srp_rooms_start_hint") : win.say("st_srp_rooms_waiting_owner");
-                _bannerHint.textColor = win.refusal() != "" ? RoomsLook.REFUSED : RoomsLook.GREY;
+                hint(unfit, win.say(win._room.owner ? "st_srp_rooms_start_hint" : "st_srp_rooms_waiting_owner"));
             }
             else
             {
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
                 _banner.text = win._room.members.length + " / " + (win._room.mixed ? RoomsLook.places(win._room) : win._room.min);
-                _bannerHint.text = win.refusal() != "" ? win.refusal() : win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
-                _bannerHint.textColor = win.refusal() != "" ? RoomsLook.REFUSED : RoomsLook.GREY;
+                hint("", win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting"));
                 RoomsLook.fitSize(_bannerHint, 11);
             }
+        }
+
+        // The banner's line while no match is played: what is wrong with our own kit or gear, else why
+        // the room's match did not start, else what the phase has to say.
+        private function hint(unfit:String, usual:String):void
+        {
+            var refused:String = unfit == "" ? win.refusal() : "";
+            _bannerHint.text = unfit != "" ? unfit : refused != "" ? refused : usual;
+            _bannerHint.textColor = refused != "" ? RoomsLook.REFUSED : RoomsLook.GREY;
         }
 
         // LEAVE in the room: the only way out of it (the cross only hides
