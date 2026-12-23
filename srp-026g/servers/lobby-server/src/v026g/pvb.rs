@@ -845,8 +845,8 @@ mod tests {
             assert!(map.is_playable(), "{} is not playable", map.id);
             let (level, weather) = match map.level {
                 9 if map.weather == maps::weather::RAIN => (9, map.weather),
-                // 15 and 17: Experimental Pool and Training Camp.
-                1..=9 | 12 | 15 | 17 | 32 => (map.level, maps::weather::DAY),
+                _ if map.is_stalker() => (map.level, maps::weather::DAY),
+                1..=9 | 12 | 32 => (map.level, maps::weather::DAY),
                 // The v0.21 ports of School and Chemical Plant share the originals' Team Deathmatch files alone.
                 25 if map.mode == maps::GameMode::TeamDeathmatch => (2, maps::weather::DAY),
                 31 if map.mode == maps::GameMode::TeamDeathmatch => (4, maps::weather::DAY),
@@ -898,7 +898,7 @@ mod tests {
         // by game data made before Free for All's sizes.
         let sized = rules().pvb.ffa.is_some();
         let alone = |map: &MapMode| map.mode.sides() == Sides::Own;
-        let alone_here = |map: &MapMode| sized && alone(map) && matches!(map.level, 1..=8 | 15 | 17);
+        let alone_here = |map: &MapMode| sized && alone(map) && (map.level <= 8 || map.is_stalker());
         for map in maps::playable().filter(|map| {
             alone_here(map)
                 || (!alone(map) && (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode))
