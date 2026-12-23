@@ -5,8 +5,8 @@
 
 Reuse the installed exposure profiles. The lighting pack supplies the per-map
 coefficients, even at qualities that only support some profiles. The stock
-DOF shader at quality 3 has no per-map exposure. The older filmic weather
-draws with its own constants and separate programs.
+DOF shader at quality 3 has no per-map exposure. A 0.11 weather keeps its
+own filmic curve, so it takes the meter alone.
 """
 import argparse
 from collections import defaultdict
@@ -112,12 +112,11 @@ def compile_ps(tmp, source, defines):
 def build(tmp, lighting):
     (tmp / 'filmic_profiles.h').write_text(profiles(lighting))
     yield 'filmic_histogram', PLAIN, compile_ps(tmp, 'sm_4_0/filmic_histogram.ps', [])
-    for mode, name in [('00', 'filmic_weather'), ('10', 'filmic_weather_dof'), ('11', 'filmic_weather_bokeh')]:
+    for mode in ('00', '10', '11'):
         flags = [f'{m}={x}' for m, x in zip(MASK[1:], mode, strict=True)]
         for q in range(4):
             args = [f'{MASK[0]}={q}', 'SRP_VIGNETTE_BRANCH=1', *flags]
             yield 'filmic_blend', key(q, mode), compile_ps(tmp, 'stock/sm_4_0/complex_post_process_blend.ps', args)
-        yield name, PLAIN, compile_ps(tmp, 'v011w/complex_post_process_blend_v011w_026g.ps', ['TARGET_026G=1', *flags])
 
 
 def main():
@@ -136,7 +135,7 @@ def main():
         path.write_bytes(blob)
         ops.append({'op': 'add_file', 'path': name})
     manifest = {
-        'format_version': 1, 'id': 'filmic-meter', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'filmic-meter', 'version': '4', 'target_build': '0.26g',
         'description': 'Optional luminance tone curves and a trimmed 30-bin meter.',
         'operations': ops,
     }

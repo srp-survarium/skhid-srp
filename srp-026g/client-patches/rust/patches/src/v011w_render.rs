@@ -390,7 +390,6 @@ enum Twins {
     Aberration,
     PostBlend,
     FilmicBlend,
-    FilmicWeather,
     Histogram,
     Skylight,
     Clouds,
@@ -673,15 +672,15 @@ pub fn on_sky_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnSkyApply
     }
 }
 
-/// The native and weather techniques remain at 0 and 1. Append a Filmic
-/// version of each, using the same DOF variant and weather bindings.
+/// The native and weather techniques remain at 0 and 1. Append the native
+/// one's Filmic version, with the same DOF variant. The weather's curve is
+/// a filmic one already, and the map's own.
 fn post_blend_end(ctx: &Context<'_>, site: CompileSite) -> End {
     let compiler = effect_compile::compiler_id(ctx, site);
     ROUNDS_NOW.with(ctx.thread(), |rounds| {
         rounds.end_rounds(compiler, Twins::PostBlend, |round| match round {
             Twins::PostBlend => Some(Twins::FilmicBlend),
-            Twins::FilmicBlend => Some(Twins::FilmicWeather),
-            Twins::FilmicWeather => None,
+            Twins::FilmicBlend => None,
             _ => unreachable!("a compiler compiles one effect at a time"),
         })
     })
@@ -742,7 +741,7 @@ pub fn on_aberration_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnA
 fn bind_grain(ctx: &Context<'_>, site: CompileSite) -> Flow<NoExit> {
     let compiler = effect_compile::compiler_id(ctx, site);
     let round = ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler));
-    if matches!(round, Some(Twins::PostBlend | Twins::FilmicWeather)) {
+    if matches!(round, Some(Twins::PostBlend)) {
         effect_compile::bind_grain(ctx, site);
     }
     Flow::Continue
@@ -813,29 +812,28 @@ pub fn on_luminance_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnLu
     }
 }
 
-fn post_pass(ctx: &Context<'_>, site: CompileSite, pass: PassSite, classic: &'static CStr, filmic: &'static CStr) {
+fn post_pass(ctx: &Context<'_>, site: CompileSite, pass: PassSite, weather: &'static CStr) {
     let compiler = effect_compile::compiler_id(ctx, site);
     let name = match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
-        Some(Twins::PostBlend) => classic,
+        Some(Twins::PostBlend) => weather,
         Some(Twins::FilmicBlend) => c"filmic_blend",
-        Some(Twins::FilmicWeather) => filmic,
         _ => return,
     };
     effect_compile::set_pixel_shader(ctx, pass, name);
 }
 
 pub fn on_post_blend_00_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    post_pass(ctx, CompileSite::PostBlend00Pass, PassSite::PostBlend00, POST_PS, c"filmic_weather");
+    post_pass(ctx, CompileSite::PostBlend00Pass, PassSite::PostBlend00, POST_PS);
     Flow::Continue
 }
 
 pub fn on_post_blend_10_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    post_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, POST_DOF_PS, c"filmic_weather_dof");
+    post_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, POST_DOF_PS);
     Flow::Continue
 }
 
 pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    post_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, POST_BOKEH_PS, c"filmic_weather_bokeh");
+    post_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, POST_BOKEH_PS);
     Flow::Continue
 }
 
@@ -1058,14 +1056,14 @@ pub fn on_copy_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnCopyApp
     }
 }
 
-/// Keep the authored weather curve and grain on both weather techniques.
+/// Classic or Filmic, a 0.11 weather draws with its own curve and grain.
+/// There the option only picks the exposure meter.
 pub fn on_post_blend_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostBlendApplyExit> {
     let weather = look(ctx, StageSite::PostBlendApply).post_v011w();
     let technique = match (tone_for(ctx, ToneSite::Blend), weather) {
+        (Tone::Classic | Tone::Filmic, true) => render_stage::POST_V011W,
         (Tone::Classic, false) => return Flow::Continue,
-        (Tone::Classic, true) => render_stage::POST_V011W,
         (Tone::Filmic, false) => Technique::new(2),
-        (Tone::Filmic, true) => Technique::new(3),
     };
     if weather {
         render_stage::prepare_alpha_post(ctx);

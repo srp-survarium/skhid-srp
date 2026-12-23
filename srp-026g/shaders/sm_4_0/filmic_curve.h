@@ -27,6 +27,21 @@ float shoulder(float x)
     return eighth * t * (1 + t) * (1 + t2) * (1 + t2 * t2);
 }
 
+// The game runs 1 - exp(-c x^1.2) on red, green and blue apart. That is its
+// colour: from black up a channel's gain over the light grows, so a bright
+// channel draws away from a dark one. Where the curve's tangent runs through
+// black (u = c x^1.2 = 0.3542, the root of 1.2 u = exp(u) - 1) the gain is at
+// its highest, and past it the shoulder washes the colour out. Go on along
+// that tangent instead: there the channels keep the light's own ratios.
+static const float TANGENT = 0.3542073;
+
+float3 game_colour(float3 light, float coefficient)
+{
+    float tangent = pow(abs(TANGENT / coefficient), 1 / 1.2);
+    float3 mapped = 1 - exp(-coefficient * pow(min(light, tangent), 1.2));
+    return mapped * max(1, light / tangent);
+}
+
 float3 filmic_tone(float3 colour, float average, float2 uv)
 {
     Curve p = selected_curve(atmosphere_parameters3.w);
@@ -39,8 +54,8 @@ float3 filmic_tone(float3 colour, float average, float2 uv)
                      p.reciprocal ? (1.0 / 6.0) : 0.2);
     float coefficient = p.key / (10 * capped + (p.reciprocal ? 0 : 1.000001));
 
-    float3 light = max(0, colour);
-    float y = filmic_luminance(light);
-    float grey = shoulder(coefficient * pow(y * lens * lens * gain, 1.2));
-    return filmic_gamut(light * (grey / max(1e-8, y)), grey);
+    float3 light = max(0, colour) * (lens * lens * gain);
+    float grey = shoulder(coefficient * pow(filmic_luminance(light), 1.2));
+    float3 chroma = game_colour(light, coefficient);
+    return filmic_gamut(chroma * (grey / max(1e-8, filmic_luminance(chroma))), grey);
 }
