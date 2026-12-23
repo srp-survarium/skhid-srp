@@ -15,6 +15,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
+- The label of 3D render scale is the short name the preset hint uses in every language but English: with "3D" in
+  it the Russian label was cut off (the harness measures them).
 - Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
@@ -85,10 +87,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 - Postprocessing: Minimal draws no motion vectors (TAA ghosts on moving things; no motion blur, whatever
   Motion blur says), no sun rays; the AO's temporal filter works only at High. Motion blur's three
   levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
-- Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
-- **Antialiasing: five choices, the sharpest picture first** (patch 422; the owner, 2026-12-22, of SMAA
+- Anti-aliasing Off saves little over FXAA (0.3 ms, "GPU time" below), and thin railings, wires and grass crawl.
+- **Antialiasing: five choices, the least FPS cost first** (patch 422; the owner, 2026-12-22, of SMAA
   T2x: its own choice, "all need explanations for people to know what they choose", "good UX").
-  - The list: Off, SMAA 1x, FXAA, SMAA T2x, TAA (`smaa.rs` LIST). `r_antialiasing_method` keeps the
+  - The list: Off, FXAA, SMAA 1x, SMAA T2x, TAA (`smaa.rs` LIST): the two that only smooth edges, then the two
+    that also calm flicker. `r_antialiasing_method` keeps the
     method's value (Off 0, FXAA 1, TAA 2, SMAA 1x 3, SMAA T2x 4), so a saved stock value means what it
     meant. The row shows the running method at its place (`options.item_initialized`, in
     options_tab::initialize_data after the item's initialize, patch 348's) and Apply writes the method
@@ -102,8 +105,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     - SMAA 1x: one sample a pixel, its edges found and blended (three passes); sharp; a line thinner
       than a pixel breaks into pieces that flicker as the view moves (#4525).
     - FXAA: one pass after a light pre-sharpen; softer than SMAA 1x, and thin lines flicker as with
-      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). GPU time:
-      below.
+      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). The cheapest
+      of the four: 0.2 to 0.3 ms where SMAA 1x takes 0.35 to 0.65 in the last round of timings (2026-12-23).
     - SMAA T2x: SMAA on frames jittered by the stock pair, each averaged with the one before
       (renderer-026g.md 10, version 4): far rods 47 to 79 % lit, 2.7 to 1.0 pieces; grass changes
       0.19 to 0.03 % standing; textures 2 to 4 % softer; what the motion vectors miss (particles, a
@@ -115,8 +118,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     100 %, a picture of 15 % edge pixels, TAA's and T2x's resolve on a made-up scene): FXAA 0.28 to 0.34 ms, SMAA 1x
     0.41 to 0.58, TAA 0.83 standing and 1.0 moving, SMAA T2x 0.97 to 1.13 and 1.05 to 1.21 (by the SMAA pack).
     TAA and T2x also need the objects' motion
-    vectors, a second draw of the depth and its copy, which it does not count. So the hint says "small" of
-    the first two and "more" of the last two.
+    vectors, a second draw of the depth and its copy, which it does not count. So the hint says "the least" of
+    FXAA, "small" of SMAA 1x and "more" of the last two.
   - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene
     larger (the jitter half a scene pixel) and scale it down; 85 % and 67 % compute the opaque
     scene's colour at fewer points and draw all else at the window's size, with TAA only
@@ -147,6 +150,12 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   - Baked occlusion had a row in Extra effects until 2026-12-23, when the owner agreed to remove it: a map's bake is
     drawn whenever Ambient occlusion is not Off (`ssao.enabled` is not reached with Off). The console's
     `srp_baked_ao on|off` compares; it is not saved (`baked-ao.md`).
+  - Extra effects' texts say what is seen, then the gain, then the cost. What the costs rest on (benches of the
+    drafts, RTX 3060 Ti, not the game): Sun contact shadows 0.06 to 0.12 ms at 1280x720 (#4362; a hit needs its
+    blocker on the screen), Wide bloom no dearer than the stock blur (#4398; it changes nothing under a 0.11e post
+    profile), Reflections 0.84 ms against 0.45 on a glossy floor at 1280x720 (#4406), Tone mapping within the
+    stock meter's time (#4408), HDR output 0.37 ms at 1920x1080 and about 48 MiB (#4418). Specular AA has no
+    timing: its text says "can".
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
   #4207) uses `OptionStepperCyclic` with quality increasing to the right. **Fast** is on the left

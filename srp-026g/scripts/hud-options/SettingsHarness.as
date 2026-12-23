@@ -1046,7 +1046,7 @@ package
         // lines inside the help column and the window. Shots (check.sh's need-*.png): English at UI scale 1
         // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Reflections.
         // check.sh's texts from NEEDS: the line, the five rows' labels, Minimal, Low, Medium, High, FXAA,
-        // TAA, the three occlusion levels.
+        // TAA, the three occlusion levels, 3D render scale.
         private static const NEEDS:int = 120;
         private static const NEED_CASES:Array = [[1, 0], [1.5, 0], [2, 0], [1, 10], [1.5, 10], [2, 10]];
         private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Wide bloom",
@@ -1060,7 +1060,7 @@ package
             var root:* = loader.content;
             var quality:Array = [t[NEEDS + 6], t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]];
             var rows:Object = {};
-            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[112], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]], value: aa};
+            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[112], t[NEEDS + 10], "SMAA 1x", "SMAA T2x", t[NEEDS + 11]], value: aa};
             rows[12] = {label: t[NEEDS + 4], dataProvider: quality.slice(1), value: lighting};
             rows[15] = {label: t[NEEDS + 2], dataProvider: quality, value: post};
             rows[16] = {label: t[NEEDS + 3], dataProvider: [t[112], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
@@ -1071,7 +1071,7 @@ package
             for (var i:int = 0; i < 4; i++) root.srp_check_option(EFFECTS[i], EFFECT_LABELS[i], "1", "1");
             root.srp_check_option(EFFECTS[4], EFFECT_LABELS[4], "0", "0", "Classic", "Filmic");
             root.srp_check_option(EFFECTS[5], "", "0", "0");
-            root.srp_check_option("srp_render_scale", "3D render scale", "4", "4", "100%", "125%", "150%", "85% TAA", "67% TAA");
+            root.srp_check_option("srp_render_scale", t[NEEDS + 15], "4", "4", "100%", "125%", "150%", "85% TAA", "67% TAA");
         }
 
         private static function needLine(t:Array, label:String, choices:Array):String
@@ -1117,8 +1117,8 @@ package
             blurOn("at Low post process");
             step(c._post_process, 0);
             blurOff("at Minimal again");
-            // patch 422's list: Off, SMAA 1x, FXAA, SMAA T2x, TAA
-            step(c._antialias, 1);
+            // patch 422's list: Off, FXAA, SMAA 1x, SMAA T2x, TAA
+            step(c._antialias, 2);
             blurOff("with SMAA 1x");
             scaleOff("with SMAA 1x");
             step(c._antialias, 3);
@@ -1291,6 +1291,9 @@ package
                         + picker.textField2.textWidth + "/" + picker.textField2.width);
                 }
                 needsTab(settings, t, 0, 0, 1, 1);
+                var scale:* = c.getChildByName("_srp_render_scale");
+                require(scale.textFieldLabel.textWidth <= scale.textFieldLabel.width - 3, "3D render scale's label fits in language "
+                    + language + ": " + scale.textFieldLabel.text + " " + scale.textFieldLabel.textWidth + "/" + scale.textFieldLabel.width);
             }
             catch (error:Error)
             {
@@ -1474,7 +1477,7 @@ package
                         "frame rate limit explains benefit and cost");
                 }
                 // The two rows whose choices are names explain each one on a line of its own, the rest a benefit and a cost.
-                var choices:Array = box == content._antialias ? [t[112], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]]
+                var choices:Array = box == content._antialias ? [t[112], t[NEEDS + 10], "SMAA 1x", "SMAA T2x", t[NEEDS + 11]]
                     : box == content._ao_q ? [t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]] : null;
                 if (choices == null)
                 {

@@ -153,7 +153,7 @@ HUD_KEYS = (
     "st_options_off", "st_options_on", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_language_restart", "st_srp_needs",
 )
 # the Antialiasing row's hint is sent with its choices' lines under its own (smaa.rs CHOICE_HINTS)
-AA_CHOICES = ("st_srp_aa_off_hint", "st_srp_aa_smaa_hint", "st_srp_aa_fxaa_hint", "st_srp_aa_smaa_t2x_hint", "st_srp_aa_taa_hint")
+AA_CHOICES = ("st_srp_aa_off_hint", "st_srp_aa_fxaa_hint", "st_srp_aa_smaa_hint", "st_srp_aa_smaa_t2x_hint", "st_srp_aa_taa_hint")
 language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_occlusion": b"Occlusion culling", "st_srp_occlusion_accurate": b"Accurate",
                          "st_srp_occlusion_fast": b"Fast",

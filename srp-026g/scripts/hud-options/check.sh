@@ -95,11 +95,12 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         # SettingsHarness.NEEDS on
         'st_srp_needs', 'st_antialiasing_option', 'st_post_process_options', 'st_ambient_occlusion_options',
         'st_lightning_quality_option', 'st_motion_blur_amount_options', 'st_options_minimum', 'st_options_low', 'st_options_medium',
-        'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao', 'st_options_hbao', 'st_options_ssdo')
+        'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao', 'st_options_hbao', 'st_options_ssdo',
+        'st_srp_render_scale')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 # patch 83 sends the Antialiasing row's hint with each choice's line under it, in the row's order
 # (hud_options.rs antialiasing_hint, smaa.rs CHOICE_HINTS)
-AA_CHOICES = ('st_srp_aa_off_hint', 'st_srp_aa_smaa_hint', 'st_srp_aa_fxaa_hint', 'st_srp_aa_smaa_t2x_hint',
+AA_CHOICES = ('st_srp_aa_off_hint', 'st_srp_aa_fxaa_hint', 'st_srp_aa_smaa_hint', 'st_srp_aa_smaa_t2x_hint',
               'st_srp_aa_taa_hint')
 def sent(catalog, k):
     return '\n'.join([catalog[k]] + [catalog[c] for c in AA_CHOICES]) if k == 'st_srp_antialiasing_hint' else catalog[k]

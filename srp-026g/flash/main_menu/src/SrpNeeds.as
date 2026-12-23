@@ -20,8 +20,8 @@ package
     public class SrpNeeds
     {
         public static const TEXT:int = 56;
-        // The Antialiasing row's places of SMAA T2x and TAA: patch 422 lists Off, SMAA 1x, FXAA, SMAA T2x,
-        // TAA, the sharpest picture first (smaa.rs LIST; the menu's index is the place, not the method).
+        // The Antialiasing row's places of SMAA T2x and TAA: patch 422 lists Off, FXAA, SMAA 1x, SMAA T2x,
+        // TAA (smaa.rs LIST; the menu's index is the place, not the method).
         public static const SMAA_T2X:int = 3;
         public static const TAA:int = 4;
         // A choice not in effect: its row (Vulkan options' arrow while greyed is 0.45).
