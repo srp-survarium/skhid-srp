@@ -21,7 +21,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 0 | Ground: compare two builds tick by tick on replays; how Rust gets into the game (arena or DLL) | open |
 | 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
 | 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
-| 1c | Physics: the character controller | **in work**: the whole step is in the game (patch 473), by the code the bots walk by. Its proof is being run |
+| 1c | Physics: the character controller | **built**: the whole step (patch 473), by the code the bots walk by. The original's bits over 64,000 lives of a body, 2 million steps. Not played, not on main |
 | 1d | Physics: thrown and dropped things | **in work**: the physics world's whole tick is in the game (patch 474), with a rigid body step of our own. Not proven yet |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
@@ -214,6 +214,10 @@ differences says, and Bullet's native code is unreachable.
 - Proof: `check_walk_step_026g.py`, whole lives of bodies of the game's own constructor in made-up yards, in both exes on the
   real processor, the whole controller compared after every step. It checks itself by turning every conditional jump of the
   original's step. Then `world-diff`, part 0.
+- What the comparison found in the step the bots walked by, now right in both: the core of the move test's cylinder is
+  rounded once more when its margin is set; the slide along a wall leaves the wall's normal as the ground's when nothing is
+  under it; the complex move test sums a length in another order than the simple one; the facing goes through a quaternion
+  at each new stance; a landing is told before the step's end rounds the body.
 - Where the bots' world still parts from the game's is written at the top of `mapdata`'s `controller/tick.rs`.
 
 **1d, thrown and dropped things: how** (2026-12-23).
