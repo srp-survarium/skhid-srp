@@ -19,7 +19,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::simd::cmp::SimdPartialOrd;
 use std::simd::f32x8;
 
-use crate::beam::{Beam, Lanes, Last, PACKETS, Rays, Stack, WIDTH, Wide, eight_wide};
+use crate::beam::{Beam, Lanes, PACKETS, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{Bvh, Crossing, Face, Sides, Skin};
 use crate::math::Vec3;
 use crate::volume::Box3;
@@ -243,7 +243,7 @@ impl Eyes {
         let (at, distance) = self.along(origin, direction, FAR)?;
         // A face at the very place hides it too.
         let reach = distance.next_up();
-        (!wide.hides(origin, direction, reach, skip, &mut None, stack)).then_some(at)
+        (!wide.hides(origin, direction, reach, skip, stack)).then_some(at)
     }
 
     /// The first place on a ray, nearer than `end`, where an eye can be, and how far along it.
@@ -401,33 +401,14 @@ impl<'a> Views<'a> {
         self.open.touches(low, high)
     }
 
-    /// Whether an eye sees the place `at` of a face from its undrawn side.
-    #[inline(always)]
-    fn looks_through(
-        &self,
-        crossing: &Crossing,
-        at: Vec3,
-        eye: Vec3,
-        last: &mut Last,
-        stack: &mut Stack,
-    ) -> bool {
-        self.through[crossing.face as usize] && !crossing.drawn_to(eye) && {
-            let away = eye - at;
-            let far = away.dot(away).sqrt();
-            !self
-                .wide
-                .hides(at, away * (1.0 / far), far, 0.0, last, stack)
-        }
-    }
-
     /// Up to `most` of the eyes that see the point `origin` along `directions`, as spread over them as the directions are.
     pub fn eyes_of(&self, origin: Vec3, directions: &[Vec3], skip: f32, most: usize) -> Vec<Vec3> {
         let mut stack = Stack::new();
         eight_wide(
             #[inline(always)]
             || {
-                (0..directions.len())
-                    .map(|index| directions[index * STRIDE % directions.len()])
+                spread(directions.len())
+                    .map(|at| directions[at])
                     .filter_map(|direction| {
                         self.eyes
                             .seeing(&self.wide, origin, direction, skip, &mut stack)
@@ -503,29 +484,52 @@ impl<'a> Views<'a> {
                 *first |= own.asked;
             }
         }
-        let mut eyes: Vec<Vec<Vec3>> = vec![Vec::new(); origins.len()];
-        let mut seen = [Lanes::splat(false); PACKETS];
-        for (point, eyes) in eyes.iter_mut().enumerate() {
-            let (packet, lane) = (point / WIDTH, point % WIDTH);
-            if !first[packet].test(lane) {
-                continue;
+        // Each point's rays, and the eye each finds.
+        let far = Beam::new(&self.wide, origins, FAR, over);
+        let mut found: Vec<Vec<Option<Vec3>>> = vec![Vec::new(); origins.len()];
+        for direction in 0..count {
+            let mut places = [None; RAYS];
+            for (packet, own) in packets.iter_mut().enumerate() {
+                *own = rays(direction, packet);
+                own.asked &= first[packet];
+                for lane in 0..WIDTH {
+                    if !own.asked.test(lane) {
+                        continue;
+                    }
+                    let point = packet * WIDTH + lane;
+                    let place = self.eyes.along(origins[point], own.direction.get(lane), FAR);
+                    match place {
+                        // A face at the very place hides it too.
+                        Some((_, distance)) => own.distance[lane] = distance.next_up(),
+                        None => own.asked.set(lane, false),
+                    }
+                    places[point] = Some(place);
+                }
             }
-            let directions: Vec<Vec3> = (0..count)
-                .map(|direction| rays(direction, packet))
-                .filter(|own| own.asked.test(lane))
-                .map(|own| own.direction.get(lane))
-                .collect();
-            *eyes = self.eyes_of(origins[point], &directions, looking.skip, EYES);
+            far.seen(packets, looking.skip, stack);
+            for (point, place) in places.iter().enumerate() {
+                if let Some(place) = place {
+                    let seen = packets[point / WIDTH].asked.test(point % WIDTH);
+                    found[point].push(place.filter(|_| seen).map(|(at, _)| at));
+                }
+            }
+        }
+        let mut seen = [Lanes::splat(false); PACKETS];
+        let eyes: Vec<Vec<Vec3>> = found
+            .iter()
+            .map(|found| spread(found.len()).filter_map(|at| found[at]).take(EYES).collect())
+            .collect();
+        for (point, eyes) in eyes.iter().enumerate() {
             if !eyes.is_empty() {
-                seen[packet].set(lane, true);
-                out[point] = Some(Vec::with_capacity(directions.len()));
+                seen[point / WIDTH].set(point % WIDTH, true);
             }
         }
         if !seen.iter().any(|seen| seen.any()) {
             return out;
         }
+        // The faces each point's rays cross, a ray's after another's, and where each ray's begin.
+        let mut crossed: Vec<Crossed> = vec![Crossed::default(); origins.len()];
         let mut crossings: Vec<Vec<Crossing>> = vec![Vec::new(); origins.len()];
-        let mut last = [None; EYES];
         for direction in 0..count {
             for (packet, own) in packets.iter_mut().enumerate() {
                 *own = rays(direction, packet);
@@ -535,35 +539,38 @@ impl<'a> Views<'a> {
             all.crossings(packets, looking.reach, stack, |ray, crossing| {
                 crossings[ray].push(crossing);
             });
-            for (point, toward) in out.iter_mut().enumerate() {
-                let (packet, lane) = (point / WIDTH, point % WIDTH);
-                if let Some(toward) = toward
-                    && packets[packet].asked.test(lane)
-                {
-                    let ray = (origins[point], packets[packet].direction.get(lane));
-                    let met = &mut crossings[point];
-                    toward.push(self.toward(ray, met, &eyes[point], looking, &mut last, stack));
+            for (point, met) in crossings.iter_mut().enumerate() {
+                let own = &packets[point / WIDTH];
+                if own.asked.test(point % WIDTH) {
+                    let direction = own.direction.get(point % WIDTH);
+                    self.in_order(origins[point], direction, looking, met);
+                    crossed[point].add(direction, met);
                 }
+            }
+        }
+        for (point, eyes) in eyes.iter().enumerate() {
+            if !eyes.is_empty() {
+                out[point] =
+                    Some(self.towards(origins[point], &crossed[point], eyes, looking, stack));
             }
         }
         out
     }
 
-    /// What a ray that crosses `crossings` within reach meets for `eyes`.
+    /// The faces a ray crosses within reach, brought in order: the nearest first, without the backs that are passed.
     #[inline(always)]
-    fn toward(
+    fn in_order(
         &self,
-        (origin, direction): (Vec3, Vec3),
-        crossings: &mut Vec<Crossing>,
-        eyes: &[Vec3],
+        origin: Vec3,
+        direction: Vec3,
         looking: &Looking,
-        last: &mut [Last; EYES],
-        stack: &mut Stack,
-    ) -> Toward {
-        let back = |crossing: &Crossing| direction.dot(crossing.normal) > 0.0;
-        crossings.retain(|crossing| {
+        crossings: &mut Vec<Crossing>,
+    ) {
+        let counts = |crossing: &Crossing| {
             crossing.distance >= looking.skip || direction.dot(crossing.normal) < 0.0
-        });
+        };
+        let back = |crossing: &Crossing| direction.dot(crossing.normal) > 0.0;
+        crossings.retain(counts);
         crossings.sort_unstable_by(|a, b| a.distance.total_cmp(&b.distance));
         if crossings
             .windows(2)
@@ -572,40 +579,140 @@ impl<'a> Views<'a> {
             // Two sides at one place: the order of the tree says which counts.
             self.bvh
                 .crossings(origin, direction, looking.reach, crossings);
-            crossings.retain(|crossing| {
-                crossing.distance >= looking.skip || direction.dot(crossing.normal) < 0.0
-            });
+            crossings.retain(counts);
         }
-        let each = 1.0 / eyes.len() as f32;
-        let mut toward = Toward::default();
-        for (&eye, last) in eyes.iter().zip(last) {
-            let closing = crossings.iter().find(|crossing| {
-                let at = origin + direction * crossing.distance;
-                !self.looks_through(crossing, at, eye, last, stack)
-            });
-            let Some(crossing) = closing else {
-                toward.open += each;
-                continue;
+    }
+
+    /// What a point meets along each of its rays for `eyes`.
+    #[inline(always)]
+    fn towards(
+        &self,
+        origin: Vec3,
+        crossed: &Crossed,
+        eyes: &[Vec3],
+        looking: &Looking,
+        stack: &mut Stack,
+    ) -> Vec<Toward> {
+        // For each eye, which of each ray's crossings closes it.
+        let rays = crossed.rays.len();
+        let mut closing: Vec<Option<u32>> = vec![None; rays * eyes.len()];
+        let mut asked: Vec<(u32, u32)> = Vec::new();
+        for (&eye, closing) in eyes.iter().zip(closing.chunks_exact_mut(rays)) {
+            // The crossings of each ray up to the first the eye may look through; that one is asked.
+            asked.clear();
+            let ask = |ray: u32, from: u32, asked: &mut Vec<(u32, u32)>| {
+                if from == crossed.rays[ray as usize].end {
+                    return None;
+                }
+                let crossing = &crossed.crossings[from as usize];
+                if self.through[crossing.face as usize] && !crossing.drawn_to(eye) {
+                    asked.push((ray, from));
+                    None
+                } else {
+                    Some(from)
+                }
             };
-            let t = (crossing.distance - looking.full) / (looking.reach - looking.full);
-            let t = t.clamp(0.0, 1.0);
-            toward.open += each * t * t * (3.0 - 2.0 * t);
-            toward.met += each;
-            if crossing.distance < looking.inside && back(crossing) {
-                toward.inside += each;
+            for (ray, own) in crossed.rays.iter().enumerate() {
+                closing[ray] = ask(ray as u32, own.start, &mut asked);
+            }
+            let mut from = 0;
+            while from < asked.len() {
+                let to = asked.len().min(from + RAYS);
+                let turn: [Option<(u32, u32)>; RAYS] =
+                    core::array::from_fn(|at| asked[from..to].get(at).copied());
+                from = to;
+                let turn = turn.iter().flatten();
+                let mut places = [Vec3::default(); RAYS];
+                let mut packets = [Rays::NONE; PACKETS];
+                let count = turn.clone().count();
+                for (at, &(ray, crossing)) in turn.clone().enumerate() {
+                    let direction = crossed.rays[ray as usize].direction;
+                    let distance = crossed.crossings[crossing as usize].distance;
+                    let place = origin + direction * distance;
+                    let away = eye - place;
+                    let far = away.dot(away).sqrt();
+                    let own = &mut packets[at / WIDTH];
+                    own.direction.set(at % WIDTH, away * (1.0 / far));
+                    own.distance[at % WIDTH] = far;
+                    own.asked.set(at % WIDTH, true);
+                    places[at] = place;
+                }
+                let packets = &mut packets[..count.div_ceil(WIDTH)];
+                Beam::once(&self.wide, &places[..count]).seen(packets, 0.0, stack);
+                for (at, &(ray, crossing)) in turn.enumerate() {
+                    closing[ray as usize] = if packets[at / WIDTH].asked.test(at % WIDTH) {
+                        ask(ray, crossing + 1, &mut asked)
+                    } else {
+                        Some(crossing)
+                    };
+                }
             }
         }
-        if let Some(sky) = looking.sky
-            && direction.y > 0.0
-            && toward.met < 1.0
-            && !self
-                .bvh
-                .any(origin + direction * looking.reach, direction, sky)
-        {
-            toward.sky = 1.0 - toward.met;
-        }
-        toward
+        let each = 1.0 / eyes.len() as f32;
+        (0..rays)
+            .map(|ray| {
+                let direction = crossed.rays[ray].direction;
+                let mut toward = Toward::default();
+                for closing in closing.chunks_exact(rays) {
+                    let Some(crossing) = closing[ray] else {
+                        toward.open += each;
+                        continue;
+                    };
+                    let crossing = &crossed.crossings[crossing as usize];
+                    let t = (crossing.distance - looking.full) / (looking.reach - looking.full);
+                    let t = t.clamp(0.0, 1.0);
+                    toward.open += each * t * t * (3.0 - 2.0 * t);
+                    toward.met += each;
+                    if crossing.distance < looking.inside && direction.dot(crossing.normal) > 0.0 {
+                        toward.inside += each;
+                    }
+                }
+                if let Some(sky) = looking.sky
+                    && direction.y > 0.0
+                    && toward.met < 1.0
+                    && !self
+                        .bvh
+                        .any(origin + direction * looking.reach, direction, sky)
+                {
+                    toward.sky = 1.0 - toward.met;
+                }
+                toward
+            })
+            .collect()
     }
+}
+
+/// The faces a point's rays cross, ray by ray.
+#[derive(Clone, Default)]
+struct Crossed {
+    rays: Vec<Ray>,
+    crossings: Vec<Crossing>,
+}
+
+/// One of its rays, and which of the crossings are its own.
+#[derive(Clone)]
+struct Ray {
+    direction: Vec3,
+    start: u32,
+    end: u32,
+}
+
+impl Crossed {
+    fn add(&mut self, direction: Vec3, crossings: &[Crossing]) {
+        let start = self.crossings.len() as u32;
+        self.crossings.extend_from_slice(crossings);
+        let end = self.crossings.len() as u32;
+        self.rays.push(Ray {
+            direction,
+            start,
+            end,
+        });
+    }
+}
+
+/// The order a point's rays are gone through in search of its eyes: `0..count`, those one after another far apart.
+fn spread(count: usize) -> impl Iterator<Item = usize> {
+    (0..count).map(move |index| index * STRIDE % count)
 }
 
 #[cfg(test)]
