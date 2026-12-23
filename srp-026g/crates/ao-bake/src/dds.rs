@@ -4,6 +4,7 @@
 
 use crate::bvh::AlphaMap;
 use crate::paint::Picture;
+use crate::probes::{bc1, bc3};
 
 pub const SIDE: u32 = 256;
 pub const COLOURS: u32 = 64;
@@ -228,6 +229,28 @@ impl Level<'_> {
         }
         texels
     }
+}
+
+/// The width and the texels of a DXT1 or DXT5 texture's level `halved` times smaller than the largest, linear from 0 to 1.
+pub(crate) fn linear(data: &[u8], halved: u32) -> Result<(usize, Vec<[f32; 4]>), String> {
+    let longer = word(data, 12).max(word(data, 16)).unwrap_or(0);
+    let level = level(data, longer >> halved)?;
+    let mut texels = match level.format {
+        Format::Dxt1 => level.unpacked(bc1),
+        Format::Dxt5 => level.unpacked(bc3),
+        _ => return Err("a format this does not read".into()),
+    };
+    // The game's own mark, the byte after the picture: 1 for a texture stored by the sRGB curve.
+    if data.last() == Some(&1) {
+        for value in texels.iter_mut().flat_map(|texel| &mut texel[..3]) {
+            *value = if *value <= 0.04045 {
+                *value / 12.92
+            } else {
+                ((*value + 0.055) / 1.055).powf(2.4)
+            };
+        }
+    }
+    Ok((level.width as usize, texels))
 }
 
 /// A texture's colours, or why they are not read.

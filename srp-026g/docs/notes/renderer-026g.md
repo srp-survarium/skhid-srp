@@ -1495,7 +1495,10 @@ rgb   = (0.75 * phase * abs(r)^1.4 + m + mie_p * sun_colour) * (1 - saturate(m.r
 out   = clamp(rgb, 0, 10)
 ```
 
-Which frame values feed `power` and `sun_colour` was not pinned down.
+`power` is the project's `sun_size` (environment+100h, 0x1A45F2), `sun_colour` its `sun_color` ^ 2.2 times `sun_intensity`
+(0x14A08C..0x14A110). The tables' first number is `sun_intensity` too (0x1A446A);
+`atmosphere_rayleighSun_multiplier` is only compared, never drawn with (0x15E350). The clouds over the dome:
+`baked-light.md`, "The sky".
 
 **The forward sky.** The shipped `sky_sphere.ps` writes 0 to both outputs (it does not sample a
 panorama, unlike the later source). `forward_sky.ps` averages `t_base` at LODs 2, 1 and 0, applies

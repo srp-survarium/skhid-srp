@@ -944,6 +944,7 @@ va	status	ref_021d	name
 0x001a1180	inferred-medium	0x0011d4bd	vostok::render::stage_shadow_mask::stage_shadow_mask
 0x001a1810	inferred-medium	0x0011d8ca	vostok::render::stage_shadow_mask::is_effects_ready
 0x001a1850	inferred-medium	0x0011d8fb	vostok::render::stage_shadow_mask::clear_surfaces
+0x001a5150	inferred-high		vostok::render::stage_atmosphere clouds lit by lights, technique 2 [descriptive]
 0x001aa8f0	inferred-medium	0x0011ff7e	vostok::buffer_vector<vostok::render::data_indexer>::push_back
 0x001ada30	inferred-medium	0x0012309a	vostok::render::stage_rain::`scalar deleting destructor'
 0x001ae2c0	inferred-medium	0x001238cc	vostok::render::stage_apply_distortion::stage_apply_distortion
@@ -992,6 +993,7 @@ va	status	ref_021d	name
 0x001cd9d0	inferred-medium	0x0013caaf	vostok::render::skeleton_mesh_gpu_skinning_1weight::load
 0x001cdb60	inferred-medium	0x0013cbf0	vostok::render::grass_render_surface::load
 0x001cdd00	inferred-medium	0x0013cd3e	vostok::render::grass_render_model::set_children
+0x001d0810	inferred-high		vostok::render::sphere_geometry::sphere_geometry
 0x001d3b10	inferred-medium	0x0013fe8f	vostok::render::particle_rain_drops_geometry::draw
 0x001d4300	inferred-medium	0x0014040f	vostok::render::fog_box_geometry::fog_box_geometry
 0x001d82d0	inferred-medium	0x001432ad	vostok::render::box_geometry::box_geometry
@@ -2969,6 +2971,7 @@ va	status	ref_021d	name
 0x003cd290	inferred-medium	0x002734b7	vostok::render::render_cc_float::is_changed
 0x003cd2b0	inferred-medium	0x002734d1	vostok::render::render_cc_float::fill_macro
 0x003cd320	inferred-medium	0x002735a6	vostok::render::render_cc_u32::fill_macro
+0x003d0a80	inferred-high		vostok::render::res_texture view format of a texture's format, sRGB or plain [descriptive]
 0x003d3010	inferred-medium	0x00279f8e	vostok::render::texture_pool::add_texture
 0x003d3910	inferred-medium	0x0027a5d0	stlp_std::priv::_Rb_tree<vostok::render::texture_pool_key,stlp_std::less<vostok::render::texture_pool_key>,stlp_std::pair<vostok::render::texture_pool_key const ,vostok::render::texture_pool *>,stlp_std::priv::_Select1st<stlp_std::pair<vostok::render::texture_pool_key const ,vostok::render::texture_pool *> >,stlp_std::priv::_MapTraitsT<stlp_std::pair<vostok::render::texture_pool_key const ,vostok::render::texture_pool *> >,vostok::render::std_allocator<stlp_std::pair<vostok::render::texture_pool_key,vostok::render::texture_pool *> > >::_M_insert
 0x003d4600	inferred-medium	0x0027ac70	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::push_back

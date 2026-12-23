@@ -30,7 +30,8 @@ use ao_bake::math::Vec3;
 use ao_bake::paint::brightness;
 use ao_bake::picture;
 use ao_bake::scene::{Placed, Resources, Scene};
-use ao_bake::shine::{Shine, Sky};
+use ao_bake::shine::Shine;
+use ao_bake::sky::Sky;
 use ao_bake::texels;
 use ao_bake::threads::parallel;
 use ao_bake::volume::{Box3, Reach};
@@ -394,7 +395,7 @@ fn main() -> Result<(), Error> {
             continue;
         };
         let light = match arguments.light {
-            Some(join) => Some((join, Lights::load(&mut resources, project)?)),
+            Some(join) => Some(OwnLight::load(join, &mut resources, project)?),
             None => None,
         };
         // Each project has a light of its own.
@@ -532,6 +533,25 @@ impl Grids {
     }
 }
 
+/// A project's own light, and how it is joined to the game's.
+struct OwnLight {
+    join: Light,
+    lights: Lights,
+    shine: Shine,
+}
+
+impl OwnLight {
+    fn load(join: Light, resources: &mut Resources, project: &str) -> Result<Self, Error> {
+        let lights = Lights::load(resources, project)?;
+        let shine = Shine::of(&lights, &Sky::load(resources, project)?);
+        Ok(Self {
+            join,
+            lights,
+            shine,
+        })
+    }
+}
+
 /// Bakes a project's files: its surfaces' texels with `--texels`, and its grids.
 #[allow(clippy::too_many_arguments)]
 fn bake_project(
@@ -539,7 +559,7 @@ fn bake_project(
     card: &Card,
     project: &str,
     scene: &Scene,
-    light: Option<&(Light, Lights)>,
+    light: Option<&OwnLight>,
     volume: &Box3,
     layout: &Layout,
     out: &Path,
@@ -570,10 +590,8 @@ fn bake_project(
     let of_texels = texels::Ways::new(&settings, &mut ways);
     let of_near = bake::Ways::new(&grids.near, &mut ways);
     let of_far = bake::Ways::new(&grids.far, &mut ways);
-    let shine = light.map_or_else(Shine::none, |(_, lights)| {
-        println!("  the sky's light is not read yet: the map's own light is without it");
-        Shine::of(lights, Sky::new(1, |_| [0.0; 3]))
-    });
+    let dark = Shine::none();
+    let shine = light.map_or(&dark, |light| &light.shine);
     let traced = card::Scene::new(
         card,
         &scene.faces,
@@ -581,7 +599,7 @@ fn bake_project(
         &scene.maps,
         &texels::own_models(&scene.placed, &meshes),
         &eyes,
-        &shine,
+        shine,
         &ways,
         arguments.threads,
     )?;
@@ -614,22 +632,22 @@ fn bake_project(
             pages[1],
             counts.memory(pages) as f64 / 1e6
         );
-        let means = light.map(|(_, lights)| {
+        let means = light.map(|light| {
             let points = of_texels.spread(&scene.placed, &meshes, &scene.maps, EACH);
             let points = points.iter().zip(traced.seen(&points));
             let seen: Vec<_> = points
                 .filter_map(|(point, seen)| seen.then_some(*point))
                 .collect();
             let views = traced.look(&seen);
-            (Means::of(lights, &seen, &views), seen, views)
+            (Means::of(&light.lights, &seen, &views), seen, views)
         });
         let join = |at, normal, there| {
-            let ((join, lights), (means, ..)) = (light?, means.as_ref()?);
-            let join = match join {
+            let (light, (means, ..)) = (light?, means.as_ref()?);
+            let join = match light.join {
                 Light::Spread => Join::Spread(means),
                 Light::Alone => Join::Alone,
             };
-            join.holds(lights, at, normal, there)
+            join.holds(&light.lights, at, normal, there)
         };
         if let Some((_, points, views)) = &means {
             say_light(points, views, join);

@@ -1115,7 +1115,7 @@ pub(crate) mod tests {
     use crate::charts;
     use crate::eyes::Eyes;
     use crate::look::Plain;
-    use crate::shine::{Shine, Sky};
+    use crate::shine::{Shine, SkyMap};
     use crate::volume::Box3;
 
     /// [`super::bake`] of a scene without alpha maps, whole.
@@ -1399,7 +1399,7 @@ pub(crate) mod tests {
         let mut all = Vec::new();
         let ways = Ways::new(&settings, &mut all);
         let shine = Shine {
-            sky: Sky::new(1, |_| [1.0; 3]),
+            sky: SkyMap::new(1, |_| [1.0; 3]),
             ..Shine::none()
         };
         let eyes = Eyes::nowhere();

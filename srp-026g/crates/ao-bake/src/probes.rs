@@ -377,11 +377,11 @@ fn colours(block: &[u8], three: bool) -> [[f32; 4]; 16] {
     std::array::from_fn(|texel| table[(picks >> (2 * texel) & 3) as usize])
 }
 
-fn bc1(block: &[u8]) -> [[f32; 4]; 16] {
+pub(crate) fn bc1(block: &[u8]) -> [[f32; 4]; 16] {
     colours(block, true)
 }
 
-fn bc3(block: &[u8]) -> [[f32; 4]; 16] {
+pub(crate) fn bc3(block: &[u8]) -> [[f32; 4]; 16] {
     let [first, second] = [block[0], block[1]].map(|end| f32::from(end) / 255.0);
     let mix = |share: f32| first + (second - first) * share;
     let table: [f32; 8] = std::array::from_fn(|pick| match pick {

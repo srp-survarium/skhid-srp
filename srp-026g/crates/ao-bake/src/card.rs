@@ -1272,7 +1272,7 @@ pub(crate) mod tests {
     use crate::eyes::tests::room;
     use crate::lights::{self, Falloff, Glow, Spot, Sun};
     use crate::look::Plain;
-    use crate::shine::Sky;
+    use crate::shine::SkyMap;
     use crate::volume::Box3;
 
     /// The machine's card, for every test of the crate that traces: a game may run beside them.
@@ -1394,7 +1394,7 @@ pub(crate) mod tests {
                 })),
             ],
             sum: Sum::SquareRoots,
-            sky: Sky::new(16, |direction| {
+            sky: SkyMap::new(16, |direction| {
                 direction.array().map(|part| 0.3 + 0.2 * part)
             }),
         }

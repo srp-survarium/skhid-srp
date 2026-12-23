@@ -5,6 +5,7 @@ use crate::bvh::Bvh;
 use crate::lights::{Kind, Light, Lights, Rgb, Source, Sum, Surface};
 use crate::look::{ENDLESS, OFF};
 use crate::math::Vec3;
+use crate::sky::Sky;
 
 /// What a face mirrors seen straight on, as most materials have it: not sent back as diffuse light.
 pub const MIRRORS: f32 = 0.04;
@@ -12,21 +13,30 @@ pub const MIRRORS: f32 = 0.04;
 /// The sky's light by the direction it is seen in: a square of `side` texels, the upper half's directions in its middle
 /// diamond and the lower half's folded out to its corners.
 #[derive(Clone, Debug)]
-pub struct Sky {
+pub struct SkyMap {
     side: usize,
     texels: Vec<Vec3>,
 }
 
-impl Sky {
-    /// Of what `of` says of the direction in each texel's middle.
+impl SkyMap {
+    /// Of what `of` says of the directions in each texel, the mean of `PLACES` by `PLACES` places in it.
     pub fn new(side: usize, of: impl Fn(Vec3) -> Rgb) -> Self {
-        let place = |at: usize| (at as f32 + 0.5) / side as f32 * 2.0 - 1.0;
-        let texel = |index: usize| {
-            let [x, z] = [place(index % side), place(index / side)];
+        const PLACES: usize = 4;
+        let place = |at: usize, part: usize| {
+            (at as f32 + (part as f32 + 0.5) / PLACES as f32) / side as f32 * 2.0 - 1.0
+        };
+        let along = |x: f32, z: f32| {
             let y = 1.0 - x.abs() - z.abs();
             let [x, z] = if y < 0.0 { folded([x, z]) } else { [x, z] };
             let away = Vec3::new(x, y, z);
             Vec3::from_array(of(away * (1.0 / away.dot(away).sqrt())))
+        };
+        let texel = |index: usize| {
+            (0..PLACES * PLACES).fold(Vec3::default(), |sum, part| {
+                let x = place(index % side, part % PLACES);
+                let z = place(index / side, part / PLACES);
+                sum + along(x, z) * (1.0 / (PLACES * PLACES) as f32)
+            })
         };
         Self {
             side,
@@ -64,18 +74,19 @@ pub struct Shine {
     /// Its lamps and its sun.
     pub lamps: Vec<Source>,
     pub sum: Sum,
-    pub sky: Sky,
+    pub sky: SkyMap,
 }
 
 impl Shine {
     /// A map's. Its lamps that break shine too, as in a new game.
-    pub fn of(lights: &Lights, sky: Sky) -> Self {
+    pub fn of(lights: &Lights, sky: &Sky) -> Self {
         let lamp =
             |source: &&Source| matches!(source.kind, Kind::Point(_) | Kind::Spot(_) | Kind::Sun(_));
         Self {
             lamps: lights.sources.iter().filter(lamp).cloned().collect(),
             sum: lights.sum,
-            sky,
+            // A texel is some 1.5 degrees wide: 256 directions a point are 10 apart.
+            sky: SkyMap::new(128, |direction| sky.at(direction)),
         }
     }
 
@@ -84,7 +95,7 @@ impl Shine {
         Self {
             lamps: Vec::new(),
             sum: Sum::Plain,
-            sky: Sky::new(1, |_| [0.0; 3]),
+            sky: SkyMap::new(1, |_| [0.0; 3]),
         }
     }
 
@@ -120,14 +131,16 @@ mod tests {
 
     #[test]
     fn the_sky_is_read_where_it_was_written() {
-        let sky = Sky::new(64, |direction| direction.array());
+        let sky = SkyMap::new(64, |direction| direction.array());
         for at in 0..500 {
             let turn = at as f32 * 2.4;
             let y = (at as f32 + 0.5) / 250.0 - 1.0;
             let across = (1.0 - y * y).sqrt();
             let direction = Vec3::new(across * turn.cos(), y, across * turn.sin());
             let read = sky.along(direction);
-            assert!(read.dot(direction) > 0.998, "{direction:?} {read:?}");
+            // A mean of directions is shorter than they are.
+            let cosine = read.dot(direction) / read.dot(read).sqrt();
+            assert!(cosine > 0.998, "{direction:?} {read:?}");
         }
     }
 }

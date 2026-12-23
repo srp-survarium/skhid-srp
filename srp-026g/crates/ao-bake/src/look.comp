@@ -297,7 +297,8 @@ float diffuse(Lamp lamp, float cosine) {
 
 // lights.rs, Falloff::at
 float falloff(Lamp lamp, float square) {
-    return pow(max(1.0 - min(square / (lamp.range * lamp.range), 1.0), 0.001), lamp.power);
+    float base = 1.0 - min(square / (lamp.range * lamp.range), 1.0);
+    return base == 0.0 ? 0.0 : pow(base, lamp.power);
 }
 
 // Whether a face stands between `at` and what is `to` along `d`.
@@ -330,7 +331,6 @@ vec3 falls(Lamp lamp, vec3 at, vec3 off, vec3 normal) {
             uint axis = size.y > size.x ? (size.z > size.y ? 2 : 1) : (size.z > size.x ? 2 : 0);
             along = size[axis];
             near = POINT_NEAR;
-            if (shadows ? along > max(lamp.range, 0.1) : distance > lamp.range * 1.05) return vec3(0.0);
             // One bit for each of the six sides it is drawn through.
             shadows = (lamp.shadows >> (axis * 2 + (to[axis] > 0.0 ? 1 : 0)) & 1) != 0;
         } else {
@@ -362,7 +362,7 @@ vec3 lights_on(vec3 at, vec3 normal) {
     return root * root * 8.0;
 }
 
-// shine.rs, Sky::along
+// shine.rs, SkyMap::along
 vec3 sky(vec3 d) {
     vec2 at = d.xz / (abs(d.x) + abs(d.y) + abs(d.z));
     if (d.y < 0.0) at = (1.0 - abs(at.yx)) * vec2(at.x < 0.0 ? -1.0 : 1.0, at.y < 0.0 ? -1.0 : 1.0);
