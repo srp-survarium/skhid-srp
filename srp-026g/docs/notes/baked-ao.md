@@ -351,6 +351,8 @@ is refused; nothing else stands in for it. The rule itself is said once more, pl
 - **The same bytes.** Two bakes of `level_07/day_4` on an RTX 3060 Ti gave the same files, one with 6 threads and in part beside
   a game, one with 12 and none. What a point sees hangs on nothing but the point, and threads' results are put in order. Another
   card or driver may build its structures otherwise, and then choose another of two faces at one place.
+- **Time.** With 6 threads and the card to itself, whole and with the colour: `level_07/day_4` 166 s (the processor's rays before:
+  19.6 min), `v011w_level_03_evn/evening_4` 192 s.
 
 **One box.** The projects of a run share the box that holds each one's, so their lattices are the same. Projects that are
 the same in all a bake is made of (`Scene::digested`: faces, normals, what they give back, cutting maps, placed models, spawn points) are baked once and their files copied. Nothing is taken over from one
@@ -376,7 +378,9 @@ is taken.
 before). A face that closes a direction is lit too and gives a part of that light back. Black, it darkened corners more than
 it should. So a closed direction gives the light on the face it meets times what that face gives back: the mean of its
 diffuse texture as the G-buffer reads it (linear, its tint and vertex blend with it), and for a leaf also what its
-translucency lets through. The light on that face is asked for in the same way, `--bounces` times (2). No constant is
+translucency lets through. A cut-out's colour is averaged by opacity from its 1024-texel level (`Picture::by_opacity`): the
+texture's own small levels mix in what is cut away (Vector's roots had 0.74 of their colour, its moss 0.90, five more 0.94 to
+0.99). The light on that face is asked for in the same way, `--bounces` times (2). No constant is
 in it. A texture that is not read gives nothing back; the bake lists those. On Vector the faces give back 0.12 of the
 light, on the Radar Station 0.08, by area.
 
@@ -402,16 +406,34 @@ changes slowly, and the fine share has the edges. Of the light on Vector's surfa
 
 - **BC6H** (`bc6h.rs`, half floats, one of the four modes of one line of colours a block), a byte a texel: 16.8 MB a coarse page. A
   card below feature level 11 has no such texture: the map's bake is `Refused::Device`, a red line and full light.
-- **In the game.** The resolve reads it at t53 and writes a third target of the patch (R8G8B8A8_SNORM, given as the fill's fourth):
-  1 - red and 1 - blue of the side seen and of the other. Green is what is left of the brightness; an empty slot reads 0, white.
-  The programs of the ambient light read it at t52 (`two_sides.py`). `apply_ssao_and_hba.ps` multiplies all of the ambient
-  light by target 21, so it also multiplies by the seen side's tint: the probes', the added lights' and a 0.11 weather's
-  alike. A probe's light through a leaf gets the other side's tint over the seen one's before that. Reflections, lamps and the
-  sun do not read it. The target holds a red and a blue up to 2, which 0.003 % of the texels pass.
+- **In the game.** The resolve reads it at t53 and writes 1 - the seen side's three colours into a target of the patch
+  (RGBA16F, given as the fill's fourth), and 1 - the other side's over them into its fourth channel and the last two of the sides'
+  target: an empty slot reads 0, the game's own light. The programs of the ambient light read both at t51 and t52
+  (`two_sides.py`). `apply_ssao_and_hba.ps` multiplies all of the ambient light by target 21, so it also multiplies by the seen
+  side's colour: the probes', the added lights' and a 0.11 weather's alike. A probe's light through a leaf gets the other side's
+  over the seen one's before that. Reflections, lamps and the sun do not read it.
 - **White as before:** what reads the grids (a thing that moves, grass, the first person). The grids have no colour.
-- **Towards #4617.** The page can hold the light itself (red, green, blue over the received share, any brightness) as well as a
-  tint: the format, its place and its reading stay. What would change: a page a weather and not a geometry, the screen's target
-  (light has no bound of 2), and the pass, which would add the light and not only multiply.
+
+**The map's own light** (`--light`, #4617; the lamps, the sun and the probes by `lights.rs`, baked-light.md). A coarse texel's rays
+are also followed over any distance: at each face they meet, the lamps' and the sun's light on it with its shadow, times what the
+face gives back, `--light-faces` faces after one another, and the sky's light where a ray leaves the map. The coarse page then holds
+that light in the tint's place, one page a weather. Direct light stays the game's.
+
+- **The near shade once** (`texels::Light`). The light of a coarse point has lost what stands near it, and the fine share, which
+  multiplies it in the game, takes that away once more. So the page holds the light over the received share *of the same points*:
+  a near face is in both and goes out. A floor under an even sky with a red wall and a slab 10 cm over it beside that, each fine
+  point traced by itself, against the page times the fine share, sums over the floor (`a_near_face_takes_the_light_away_once`): at the
+  corner 0.99, under and around the slab 1.02 to 1.04, both 1.00 to 1.01. Without the division 0.84, 0.65 to 0.67 and 0.78. At
+  the slab's sharp edge one texel can be off by 0.11: 20 cm points do not follow it.
+- **Joined to the probes** (`join.rs`). The probes' pictures have the lamps and the sun in them, at a level the authors chose for
+  each (baked-light.md): traced light added to them would count those twice. `spread` holds the light over its mean on what the
+  probe lights, by the six ways a surface can face (a probe gives a floor more than a ceiling, and so does the traced light), the
+  means mixed by the probes' shares of the point: nothing jumps where one probe takes over from another, and a room lit evenly
+  stays as it was. `alone` holds it over the ambient light the game draws there, so the traced light stands in its place. The bake
+  prints how much the game's light is changed at the middle point and at the ends, and the places where it is changed most.
+- **Lamps that break** are in the light, as in a new game, and stay in it: their part would need a page of its own.
+- **The screen's targets** take 16 bytes a pixel, 59 MB at 2560 x 1440. R11G11B10F for the seen side's light (4), RGBA8 for the
+  other side's over it (4) and R8G8 for the two shares (2) would be 37 MB, with a target always bound (0 is black there).
 
 **The distance** (`--full`, `--reach`). A face within `full` closes its direction and one from `reach` on leaves it open.
 1 and 2 m were a guess. What the game's own occlusion comes to, from its programs (r_ambient_occlusion_quality 2 and 3) and
@@ -515,7 +537,7 @@ seen (`SV_IsFrontFace`; pack `surface-id` 2). The game's own programs turn a two
 of the G-buffer is used. The exe takes a program for good only if its last instruction is that `xor`
 (`writes_record`), so the pack's first version is refused in red.
 
-**Two shares.** The stage's target 21 holds A', the more open side's share. A target of the patch's own (R8G8, read at t51)
+**Two shares.** The stage's target 21 holds A', the more open side's share. A target of the patch's own (its first two channels, read at t51)
 holds 1 - Af/A' for the seen side and 1 - Ab/A' for the other. An empty slot reads 0: both sides A'. `shaders/two_sides.py` gives each
 part of the light its own share in the programs that add the parts: 48 of the probes', 12 of the added ambient lights'
 (`t51` and `t52` must stay free in them). A 0.11 weather's ambient light has the seen side alone, so there target 21 is the seen side's and
@@ -536,6 +558,22 @@ of the surface under 0.05):
 | Radar, ground by leaves | 0.897 | 0.901 | 0.897 |
 
 With the colour, passing light changes a leaf by 0.006 on the mean, so the plain rule stays. Some leaves deep in a bush are dark by it, and are.
+
+More leaves in a row change nothing: the mean light of 33,958 leaf points of Vector is 0.437 with no face giving light back, 0.454
+with one, 0.455 with two and with eight.
+
+**Against a full trace** (2026-12-23, 4,989 leaf points at the pixels of three views of Vector; the darker half of the leaves by the
+pictures; the ambient light on both sides as the game adds them, 1 = nothing taken; 8 faces, an even sky):
+
+| what is left | the rule, 0.25 to 1 m | traced, what is within 1 m | traced, all, over the same sky at the probes' places |
+|---|---|---|---|
+| a bush by a wall | 0.54 | 0.47 | 0.47 |
+| ivy | 0.50 | 0.41 | 0.23 |
+| trees before a house | 0.65 | 0.58 | 0.45 |
+
+So the rule takes less than a trace does. On the ivy most is taken by its own leaves 10 to 50 cm off, 0.03 by those in a leaf's own
+plane and 0.07 by the wall and the ground. A third of the light the game gives a leaf comes through it, from a side its plant closes
+for two thirds. The texels say the same as the points (0.52 and 0.50 on the ivy).
 
 **Panes** in the G-buffer (`use_olta`) have texels. The glass layer draws them in a run of its own, which writes their records too
 (`baked_ao::record_panes`), into targets of its own where that run is of another size than the frame.
@@ -566,7 +604,7 @@ memory). On disk 125 and 185 MB. Against rays at the point:
 A block's images are a power of two wide, so blocks fill a page's columns with no gap (`blocks::in_pages`; rows of
 square images left half of every page empty).
 Vector 193 MB (10 fine pages, 2 coarse), the Radar Station 232 MB (14 and 2), each with its record tables. Vector's two grids
-add 5 MB, the targets of the sides and their tints six bytes a pixel (22 MB at 2560x1440). `day_4` of the other maps by
+add 5 MB, the targets of the sides and their light 16 bytes a pixel (59 MB at 2560x1440). `day_4` of the other maps by
 `--charts 0.05`: 60 to 264 MB (`level_04`), but three over the bound (268 MB), which are not baked: `v021d_level_04` 330 MB (22
 and 3 pages), London, `v044a_level_09` 368 MB (24 and 3) and `v032a_level_09` 402 MB (27 and 3). A coarse page takes 42 MB, 17 of
 them the tint's. What is left for London: a higher bound, or a coarser finest texel.
