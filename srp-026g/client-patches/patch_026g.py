@@ -568,6 +568,11 @@ Patches:
   no step leaves a body at a place that is not a number (docs/notes/
   client_patch.md section 3.71), and no sweep is answered from a cache.
   A simulation change;
+- a tick of the physics world is the physics crate's (patch 474, the Rust
+  patch world_tick; docs/PLAN-RUST-ENGINE.md, part 1d): bullet_physics_world::
+  tick (0x75550) whole, in place of patch 371. A grenade, the Sponge and a
+  battery fall as before and find their contacts anew in every step, so their
+  way after a landing hangs on the saved world alone. A simulation change;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a

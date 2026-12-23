@@ -22,7 +22,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
 | 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
 | 1c | Physics: the character controller | **in work**: the whole step is in the game (patch 473), by the code the bots walk by. Its proof is being run |
-| 1d | Physics: thrown and dropped things | open |
+| 1d | Physics: thrown and dropped things | **in work**: the physics world's whole tick is in the game (patch 474), with a rigid body step of our own. Not proven yet |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -132,10 +132,9 @@ used in v0.100b almost only by the editor. Confirm that for 0.26g before leaving
   public source for the structure and the executable for the order of each sum. Most of it
   exists already.
 - **Things that fly and roll are close**: grenades, dropped guns, batteries. Bullet's contact
-  solver need not be ported for them. Rapier can be fitted to the original's throws, and it does
-  not let them fall through floors, which the original does. Rapier must then give the
-  same bits on every player's processor (`enhanced-determinism`). Test that first. Where it does
-  not, patch our copy of Rapier.
+  solver need not be ported for them to the bit. The first plan was Rapier, fitted to the original's
+  throws. Read whole, the game has three such bodies, each nearly always alone, so the step is a
+  small one of our own (stage 1, "1d: how").
 - **The cut line is already there**: `vostok::physics::world` is an abstract class (vtable
   `0x9E2EBC` in 0.26g). Rust can stand behind the same interface.
 - Watch for: the 24-bit x87 control word, x87 sine and cosine, denormals flushed to zero
@@ -171,7 +170,7 @@ one-bit change.
    225, 262, 264, 268, 401, 403 and 404. Patch 235 (keeping the world's trees up to date) goes when
    its native callers do.
 2. The character controller, every remaining difference bounded and written down.
-3. Rigid bodies (grenades, dropped items, batteries, traps) on Rapier, patched where it needs it.
+3. Rigid bodies: grenades, the Sponge and batteries. Dropped guns and traps are none: they are put where they lie.
 4. The whole world object behind the native interface.
 
 **Done when** on the reference replays every tick matches or differs only as the table of
@@ -216,6 +215,26 @@ differences says, and Bullet's native code is unreachable.
   real processor, the whole controller compared after every step. It checks itself by turning every conditional jump of the
   original's step. Then `world-diff`, part 0.
 - Where the bots' world still parts from the game's is written at the top of `mapdata`'s `controller/tick.rs`.
+
+**1d, thrown and dropped things: how** (2026-12-23).
+
+- The cut: `bullet_physics_world::tick` 0x75550, which the match calls once a step. Behind it are Bullet's dynamics
+  world, its narrowphase, its islands, its solver, the pass that parts two enemies who walked into each other, and the
+  notices of contacts. All of the tick is `world_tick.rs` now, and patch 371 goes with the loop it was in.
+- What moves by itself in that world: a grenade and the Sponge (a capsule), a battery (a box). The players' hit targets
+  have a mass there too, but their players move them, and their groups meet none of the three.
+- `crates/physics` `thrown.rs` is one body's step: the fall, the push of what it touches, the swept ball that stops it at a
+  surface (`grenade_ccd.md`), and sleep. The flight before the first contact is the original's arithmetic, in its order.
+- **Contacts are found anew in every step.** The original keeps up to four of a pair from step to step. They are in no
+  saved world and in no game's own history (`outside_a_world.md`), so after a rollback a game has the contacts of the
+  future it left. Without them a thing's next step hangs on the saved world alone.
+- A step asks the world for the parts near the body: a triangle or a primitive gives its nearest point, and each end of the
+  body (a capsule's two, a box's eight corners) that is near enough gives one more. Bullet's rows and its two rounds then
+  push, one body at a time, and two bodies that touch are pushed apart after that.
+- Why not Rapier: it wants its own copy of a map's meshes in a 32-bit process that is short of room, and an allocator, which
+  the arena has not; and its contacts are kept between steps too.
+- Proof: the flight and the first step on a contact against the original's `stepSimulation` on the real processor; after
+  that where a throw ends, as a spread over many throws, because two contact finders part at the first bounce.
 
 ### 2. The match
 
@@ -355,6 +374,8 @@ until its simulation passes the same replays.
 | 2026-12-23 | One walk step for the game and the bots, each with its own world behind a trait | mine |
 | 2026-12-23 | The walk's settings are numbers in the code, as the game's `startup.cfg` sets them. The console variables that held them (`cc_...`) do nothing now | mine |
 | 2026-12-23 | A walk step keeps no answers from one step to the next | mine |
+| 2026-12-23 | Thrown things get a small step of our own, not Rapier: three kinds of body, nearly always alone. Rapier would need a second copy of the map, an allocator, and patches for the same bits | mine, against the first plan |
+| 2026-12-23 | Contacts of thrown things are found anew in every step, so a rollback cannot make two games part | mine |
 | 2026-12-23 | A compound's tree is walked by its nodes' parents, with no array of waiting nodes: the same order, no memory, no deepest tree | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
@@ -399,3 +420,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1b | A shape that turns on its way (`object_query`, `adjust_foot_transform`): its turn | The last bit of a sine, a cosine or an arccosine, for about one input in a million | Our own functions, the same on every player's machine. The original's come from the processor and the C library | patch 471 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
 | 1c | A walk past a door, a box or another thing that moved: the body may stop or stand differently | The original could answer from one of a body's last 257 sweeps of a kind, if one had started and ended at the very same place; Rust asks the world | The original's caches are not emptied when things move. The cause is read in the code, not measured | patch 473 |
+| 1d | Where a grenade, the Sponge or a battery goes after it first touches something | Not measured yet. The flight before is the original's to the bit | Contacts are found in every step and not kept, and more of them at once: a body's ends, not one new point a step | patch 474 |
+| 1d | A step that is no whole number of sixtieths of a second (a part of a tick) | The original drops the rest of the time, up to 16 ms; Rust flies all of it, in steps no longer than a sixtieth. A whole tick is the same three steps | A thing's flight must not hang on how a tick was cut | patch 474 |
+| 1d | What a moving thing is stopped by | The original finds it by a box that is brought up to date once a tick; Rust asks where the thing is, every step | A fast thing left its box within the tick | patch 474 |
+| 1d | The notice of a contact | One a tick, of the deepest place, where the thing is after the tick. The original gives one for each thing it touches, from where it was before the last step | Contacts are not kept. The game's listeners remember one contact alone | patch 474 |
+| 1d | Two enemies who walked into each other | Whether they did may part in the last bit of the distance (0.76 m) | Two upright segments, written as such and not as any two | patch 474 |
