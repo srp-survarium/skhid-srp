@@ -150,7 +150,7 @@ fn models(placed: &[ao_bake::scene::Placed], charts: &[ao_bake::charts::Chart]) 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = Arguments::parse();
     if arguments.rule {
-        println!("{}", reuse::RULE);
+        println!("{} format {}", reuse::RULE, ao_grid::surface::VERSION);
         return Ok(());
     }
     if !arguments.writes_record.is_empty() {
