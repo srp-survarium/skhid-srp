@@ -94,8 +94,8 @@ impl Method {
         }
     }
 
-    /// The key of its "+" and "-" lines, which the row's hint shows under its
-    /// own line (hud_options' `srp_hud_texts`).
+    /// The key of its line, which the row's hint shows under its own
+    /// (hud_options' `srp_hud_texts`).
     const fn hint(self) -> &'static CStr {
         match self {
             Method::Off => c"st_srp_aa_off_hint",

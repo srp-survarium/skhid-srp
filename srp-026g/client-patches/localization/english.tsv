@@ -191,7 +191,7 @@ st_already_exist_clan_string	This name is already reserved.
 st_already_has_status_clan_team	The player has already been invited or is a member of the clan team.
 st_already_in_clan_team	The player is already in team.
 st_already_in_inventory	This item is already purchased by you. Would you like to buy anyway?
-st_ambient_occlusion_options	Ambient occlusion quality
+st_ambient_occlusion_options	Ambient occlusion (AO)
 st_ammo	Ammo
 st_ammo_127x54_pt_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ammo_127x54_pt_name	12.7x54 ПТ
@@ -3358,7 +3358,7 @@ st_options_friends	Friends:
 st_options_fxaa	FXAA
 st_options_game	Game:
 st_options_gameplay	Game
-st_options_hbao	HDAO
+st_options_hbao	Medium
 st_options_high	High
 st_options_lobby	Lobby:
 st_options_low	Low
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Optimal settings
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Audio
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Low
+st_options_ssdo	High
 st_options_ultra	Ultra
 st_options_video	Graphics
 st_options_voice	Voice:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Contains the following items:\n- Improved CF-3M "Vik
 st_sr3m_bundle_name	SR-3M "Vikhr" bundle
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	+ FXAA: smooth edges; small FPS cost\n- FXAA: softer than SMAA 1x; thin lines still flicker
-st_srp_aa_off_hint	+ Off: sharpest; no FPS cost\n- Off: jagged edges; thin lines and grass flicker
-st_srp_aa_smaa_hint	+ SMAA 1x: sharp, smooth edges; small FPS cost\n- SMAA 1x: thin far lines break up and flicker
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: thin lines stay whole; grass steadier\n- SMAA T2x: a little softer; moving things can ghost for a frame; a bit more FPS cost
-st_srp_aa_taa_hint	+ TAA: steadiest lines and grass; small FPS cost\n- TAA: softest, most in motion; moving things can trail
+st_srp_aa_fxaa_hint	FXAA: as SMAA 1x, but blurrier. Small FPS cost.
+st_srp_aa_off_hint	Off: the sharpest picture, but edges are jagged and thin things flicker. Costs no FPS.
+st_srp_aa_smaa_hint	SMAA 1x: smooth edges, still sharp; thin things flicker. Small FPS cost.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: little flicker, nearly as sharp; moving things can look doubled for a moment. Costs a bit more FPS.
+st_srp_aa_taa_hint	TAA (best for most): the least flicker, but the softest picture; moving things can leave a trail. Small FPS cost.
 st_srp_aim_movement	Movement while aiming
 st_srp_ak74_legs	Bipod
 st_srp_ak74_legs_desc	AK-74 · Bipod
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Slug
 st_srp_ammo_socom16_desc	Armour-piercing 7.62x51 M59 cartridges for the SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammo stats
-st_srp_antialiasing_hint	Smooths jagged edges. From Off to TAA: steadier but softer.
-st_srp_ao_quality_hint	Darkens corners and places where surfaces meet.\n+ HDAO can reduce flicker. SSDO also affects direct light.\n- SSDO takes the most GPU time.
+st_srp_antialiasing_hint	Smooths the jagged, stair-like edges of objects.\nWires, railings and grass also flicker as you move: SMAA T2x and TAA calm that.
+st_srp_ao_quality_hint	Darkens corners, gaps and the ground under objects, where little light gets in. Off: things seem to float.\nLow (SSAO): soft shade in those places.\nMedium (HDAO): the same shade, finer; it can flicker less.\nHigh (SSDO): lamps and the sun are dimmed there too. Costs the most FPS.
 st_srp_armor_zone_arms	Arms
 st_srp_armor_zone_back	Back
 st_srp_armor_zone_chest	Chest & neck
@@ -4052,9 +4052,9 @@ st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
 st_srp_back_armor	Back armor
 st_srp_backpedal_speed	Backpedal speed
-st_srp_baked_ao_faulty	This map's baked occlusion is missing or damaged: none is drawn. The console says what is wrong.
-st_srp_baked_ao_hint	Shade in corners comes from the map itself, on maps that have it.\n+ It stays put as you look around.\n- Uses video memory.
-st_srp_baked_ao_none	This map has no baked occlusion: the game's own is drawn.
+st_srp_baked_ao_faulty	Missing or damaged for this map: corners get no shade. The console says why.
+st_srp_baked_ao_hint	On some maps the shade in corners was worked out in advance. There it replaces the usual one.\n+ Stays put as you look around. Ambient occlusion Low and Medium look the same there.\n- Uses video memory.
+st_srp_baked_ao_none	This map does not have it: the usual shade is drawn.
 st_srp_baked_ao_option	Baked occlusion
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
 st_srp_ban_reason_administration	Decision of the administration.
@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Stamina regeneration
 st_srp_regeneration_to	Heals to %1$s in
 st_srp_render_scale	3D render scale
-st_srp_render_scale_hint	Scales the 3D scene. The HUD stays native.\n+ 67% and 85% need TAA and draw fewer pixels.\n- Fine edges can shimmer. Above 100% is smoother and slower.
+st_srp_render_scale_hint	How finely the 3D world is drawn. The interface stays the same.\n+ 125% and 150%: cleaner edges, less flicker. 85% and 67%: can raise FPS on a weak graphics card.\n- 125% and 150% cost a lot of FPS. 85% and 67% look blurrier and need TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics

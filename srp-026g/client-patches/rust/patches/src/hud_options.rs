@@ -1333,7 +1333,7 @@ pub const TEXTS: [&CStr; 59] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
 /// under 200h bytes), a newline before each choice's, and the zero.
 const ANTIALIASING_HINT: usize = 6 * 0x200;
 
-/// The Antialiasing row's hint: `line`, then each choice's "+" and "-" lines
+/// The Antialiasing row's hint: `line`, then each choice's line
 /// in the row's order (`smaa::CHOICE_HINTS`), one text for the movie's tip.
 fn antialiasing_hint<'r>(call: &OptionsCall<'_>, line: &CStr, room: &'r mut [u8; ANTIALIASING_HINT]) -> &'r CStr {
     let mut end = 0;

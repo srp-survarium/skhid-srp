@@ -191,7 +191,7 @@ st_already_exist_clan_string	Такое імя ўжо зарэзервавана
 st_already_has_status_clan_team	Гулец ужо запрошаны або з'яўляецца членам кланавай каманды.
 st_already_in_clan_team	Гулец ужо ў камандзе.
 st_already_in_inventory	Гэты прадмет вамі ўжо набыты. Усё адно жадаеце зрабіць пакупку?
-st_ambient_occlusion_options	Якасць зацянення (АО)
+st_ambient_occlusion_options	Зацяненне кутоў (AO)
 st_ammo	Боепрыпас
 st_ammo_127x54_pt_description	Апісанне пакуль недаступнае.
 st_ammo_127x54_pt_name	12.7x54 ПТ
@@ -3358,7 +3358,7 @@ st_options_friends	Сябры:
 st_options_fxaa	FXAA
 st_options_game	Гульня:
 st_options_gameplay	Гульня
-st_options_hbao	HDAO
+st_options_hbao	Сярэдне
 st_options_high	Высока
 st_options_lobby	Лобі:
 st_options_low	Нізка
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Аптымальныя налады
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Гук
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Нізка
+st_options_ssdo	Высока
 st_options_ultra	Ультра
 st_options_video	Графіка
 st_options_voice	Голас:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Змяшчае наступныя прадметы:\
 st_sr3m_bundle_name	Набор СР-3М "Віхор"
 st_sr3m_description	Апісанне пакуль недаступнае.
 st_sr3m_name	СР-3М "Віхор"
-st_srp_aa_fxaa_hint	+ FXAA: гладкія краі; амаль не ўплывае на FPS\n- FXAA: мякчэй за SMAA 1x; тонкія лініі ўсё роўна мігцяць
-st_srp_aa_off_hint	+ Выкл: самая выразная выява; не ўплывае на FPS\n- Выкл: зубчастыя краі; тонкія лініі і трава мігцяць
-st_srp_aa_smaa_hint	+ SMAA 1x: выразныя гладкія краі; амаль не ўплывае на FPS\n- SMAA 1x: тонкія далёкія лініі рвуцца і мігцяць
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: тонкія лініі цэлыя; трава стабільней\n- SMAA T2x: крыху мякчэй; рухомае можа двоіцца на кадр; крыху мацней уплывае на FPS
-st_srp_aa_taa_hint	+ TAA: найстабільнейшыя лініі і трава; амаль не ўплывае на FPS\n- TAA: самы мяккі, асабліва ў руху; за рухомым можа цягнуцца след
+st_srp_aa_fxaa_hint	FXAA: як SMAA 1x, але больш размыта. Амаль не ўплывае на FPS.
+st_srp_aa_off_hint	Выкл: самая выразная выява, але краі зубчастыя, а тонкае мігціць. Не ўплывае на FPS.
+st_srp_aa_smaa_hint	SMAA 1x: краі гладкія, выява выразная; тонкае мігціць. Амаль не ўплывае на FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: мігцення мала, амаль гэтак жа выразна; рухомае можа на міг дваіцца. Крыху мацней зніжае FPS.
+st_srp_aa_taa_hint	TAA (лепш для большасці): мігцення найменш, але выява самая мяккая; за рухомым бывае след. Амаль не ўплывае на FPS.
 st_srp_aim_movement	Хуткасць пры прыцэльванні
 st_srp_ak74_legs	Сошкі
 st_srp_ak74_legs_desc	AK-74 · Сошкі
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Куля
 st_srp_ammo_socom16_desc	Бранябойныя патроны 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характарыстыкі патронаў
-st_srp_antialiasing_hint	Згладжвае краі прадметаў. Ад Выкл да TAA: стабільней, але мякчэй.
-st_srp_ao_quality_hint	Зацямняе вуглы і месцы судакранання прадметаў.\n+ HDAO змяншае мігценне. SSDO ўлічвае і прамое святло.\n- SSDO найбольш нагружае відэакарту.
+st_srp_antialiasing_hint	Згладжвае зубчастыя, «лесвічкай», краі прадметаў.\nДраты, парэнчы і трава яшчэ і мігцяць у руху: гэта памяншаюць SMAA T2x і TAA.
+st_srp_ao_quality_hint	Зацямняе куты, шчыліны і зямлю пад прадметамі, куды святло амаль не трапляе. Выкл: рэчы нібы лунаюць.\nНізка (SSAO): мяккі цень у такіх месцах.\nСярэдне (HDAO): той жа цень, але раўнейшы; можа менш мігцець.\nВысока (SSDO): там слабейшае і святло лямпаў і сонца. Найбольш зніжае FPS.
 st_srp_armor_zone_arms	Рукі
 st_srp_armor_zone_back	Спіна
 st_srp_armor_zone_chest	Грудзі і шыя
@@ -4052,9 +4052,9 @@ st_srp_attach_unfit	Не спалучаецца з дульнай прылада
 st_srp_attachments	Абвес
 st_srp_back_armor	Браня спіны
 st_srp_backpedal_speed	Хуткасць руху назад
-st_srp_baked_ao_faulty	Запечанае зацяненне гэтай карты адсутнічае або пашкоджана: зацянення няма. Прычына ўказана ў кансолі.
-st_srp_baked_ao_hint	Цені ў кутах бяруцца з самой карты, калі карта іх мае.\n+ Не змяняюцца, калі азіраешся.\n- Займае відэапамяць.
-st_srp_baked_ao_none	У гэтай карты няма запечанага зацянення: малюецца звычайнае зацяненне гульні.
+st_srp_baked_ao_faulty	Тут адсутнічае або пашкоджана: куты без ценю. Прычына ў кансолі.
+st_srp_baked_ao_hint	На некаторых картах цені ў кутах разлічаны загадзя. Там яны замяняюць звычайныя.\n+ Не змяняюцца, калі азіраешся. «Нізка» і «Сярэдне» ў зацянення кутоў там аднолькавыя.\n- Займае відэапамяць.
+st_srp_baked_ao_none	На гэтай карце яго няма: малююцца звычайныя цені ў кутах.
 st_srp_baked_ao_option	Запечанае зацяненне
 st_srp_ban_reason_account_trading	Продаж або спроба продажу ўліковага запісу.
 st_srp_ban_reason_administration	Рашэнне адміністрацыі.
@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Рэген
 st_srp_regeneration_stamina	Аднаўленне энергіі
 st_srp_regeneration_to	Рэгенерацыя да %1$s за
 st_srp_render_scale	Маштаб 3D-рэндэрынгу
-st_srp_render_scale_hint	Маштаб 3D-сцэны. Інтэрфейс без змен.\n+ 67% і 85% патрабуюць TAA і малююць менш пікселяў.\n- Тонкія краі могуць мігацець. Вышэй за 100% раўней, але павольней.
+st_srp_render_scale_hint	Наколькі падрабязна малюецца 3D-свет. Інтэрфейс без змен.\n+ 125% і 150%: раўнейшыя краі, менш мігцення. 85% і 67%: могуць падняць FPS на слабой відэакарце.\n- 125% і 150% моцна зніжаюць FPS. 85% і 67% больш размытыя і патрабуюць TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Як гульня кіруе відэакартай. Дзейнічае пасля перазапуску.\n+ Vulkan: плаўней на некаторых ПК\n- Vulkan бярэ больш памяці і можа вылятаць на некаторых AMD

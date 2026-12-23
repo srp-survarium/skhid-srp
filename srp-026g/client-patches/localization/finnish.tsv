@@ -191,7 +191,7 @@ st_already_exist_clan_string	Nimi on jo varattu.
 st_already_has_status_clan_team	Pelaaja on jo kutsuttu tai kuuluu klaanijoukkueeseen.
 st_already_in_clan_team	Pelaaja on jo joukkueessa.
 st_already_in_inventory	Omistat jo tämän esineen. Ostetaanko silti?
-st_ambient_occlusion_options	Ympäristövarjostuksen laatu
+st_ambient_occlusion_options	Ympäristövarjostus (AO)
 st_ammo	Ammukset
 st_ammo_127x54_pt_description	Kuvausta ei vielä ole.
 st_ammo_127x54_pt_name	12.7x54 PT
@@ -3358,7 +3358,7 @@ st_options_friends	Kaverit:
 st_options_fxaa	FXAA
 st_options_game	Peli:
 st_options_gameplay	Peli
-st_options_hbao	HDAO
+st_options_hbao	Keskitaso
 st_options_high	Korkea
 st_options_lobby	Aula:
 st_options_low	Matala
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Optimaaliset asetukset
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Ääni
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Matala
+st_options_ssdo	Korkea
 st_options_ultra	Ultra
 st_options_video	Grafiikka
 st_options_voice	Puhe:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Sisältö:\n- Parannettu CF-3M Vihr.\n- 2000 patruun
 st_sr3m_bundle_name	SR-3M Vihr -paketti
 st_sr3m_description	Kuvausta ei vielä ole.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	+ FXAA: tasaiset reunat; pieni FPS-kustannus\n- FXAA: pehmeämpi kuin SMAA 1x; ohuet viivat välkkyvät yhä
-st_srp_aa_off_hint	+ Pois: terävin kuva; ei FPS-kustannusta\n- Pois: sahalaitaiset reunat; ohuet viivat ja ruoho välkkyvät
-st_srp_aa_smaa_hint	+ SMAA 1x: terävät, tasaiset reunat; pieni FPS-kustannus\n- SMAA 1x: ohuet kaukaiset viivat katkeilevat ja välkkyvät
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: ohuet viivat pysyvät ehjinä; ruoho vakaampi\n- SMAA T2x: hieman pehmeämpi; liike voi hetken kahdentua; vähän suurempi FPS-kustannus
-st_srp_aa_taa_hint	+ TAA: vakaimmat viivat ja ruoho; pieni FPS-kustannus\n- TAA: pehmein, varsinkin liikkeessä; liikkuvasta voi jäädä vana
+st_srp_aa_fxaa_hint	FXAA: kuin SMAA 1x, mutta sumeampi. Pieni FPS-kustannus.
+st_srp_aa_off_hint	Pois: terävin kuva, mutta reunat ovat sahalaitaisia ja ohuet asiat välkkyvät. Ei FPS-kustannusta.
+st_srp_aa_smaa_hint	SMAA 1x: tasaiset reunat, yhä terävä; ohuet asiat välkkyvät. Pieni FPS-kustannus.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: vain vähän välkettä, lähes yhtä terävä; liikkuva voi näkyä hetken kahtena. Vähän suurempi FPS-kustannus.
+st_srp_aa_taa_hint	TAA (paras useimmille): vähiten välkettä, mutta pehmein kuva; liikkuvasta voi jäädä vana. Pieni FPS-kustannus.
 st_srp_aim_movement	Liike tähdätessä
 st_srp_ak74_legs	Kaksijalka
 st_srp_ak74_legs_desc	AK-74 · Kaksijalka
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 16:lle.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
-st_srp_antialiasing_hint	Tasoittaa sahalaitoja. Mitä pidemmälle listassa, sitä vakaampi mutta pehmeämpi kuva.
-st_srp_ao_quality_hint	Tummentaa nurkkia ja pintojen kosketuskohtia.\n+ HDAO vähentää välkkymistä. SSDO huomioi myös suoran valon.\n- SSDO kuormittaa näytönohjainta eniten.
+st_srp_antialiasing_hint	Tasoittaa esineiden sahalaitaiset, porrasmaiset reunat.\nJohdot, kaiteet ja ruoho myös välkkyvät liikkuessa: SMAA T2x ja TAA vähentävät sitä.
+st_srp_ao_quality_hint	Tummentaa nurkat, raot ja esineiden alustan, joihin pääsee vain vähän valoa. Pois: esineet näyttävät leijuvan.\nMatala (SSAO): pehmeä varjo näissä paikoissa.\nKeskitaso (HDAO): sama varjo hienompana; voi välkkyä vähemmän.\nKorkea (SSDO): myös lamppujen ja auringon valo himmenee niissä. Suurin FPS-kustannus.
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä
 st_srp_armor_zone_chest	Rinta ja kaula
@@ -4052,9 +4052,9 @@ st_srp_attach_unfit	Ei sovi aseen piipun suulaitteen tai kahvan kanssa.
 st_srp_attachments	Lisävarusteet
 st_srp_back_armor	Selkäpanssari
 st_srp_backpedal_speed	Nopeus taaksepäin
-st_srp_baked_ao_faulty	Tämän kartan esilaskettu varjostus puuttuu tai on vioittunut: varjostusta ei piirretä. Syy näkyy konsolissa.
-st_srp_baked_ao_hint	Nurkkien varjot tulevat itse kartasta, jos kartalla on ne.\n+ Eivät muutu, kun katselet ympärillesi.\n- Vie näyttömuistia.
-st_srp_baked_ao_none	Tällä kartalla ei ole esilaskettua varjostusta: pelin oma varjostus piirretään.
+st_srp_baked_ao_faulty	Puuttuu tältä kartalta tai on vioittunut: nurkissa ei ole varjoa. Syy näkyy konsolissa.
+st_srp_baked_ao_hint	Joillakin kartoilla nurkkien varjot on laskettu etukäteen. Siellä ne korvaavat tavalliset.\n+ Eivät muutu, kun katselet ympärillesi. Ympäristövarjostus Matala ja Keskitaso ovat siellä samanlaiset.\n- Vie näyttömuistia.
+st_srp_baked_ao_none	Tällä kartalla sitä ei ole: tavalliset nurkkien varjot piirretään.
 st_srp_baked_ao_option	Esilaskettu varjostus
 st_srp_ban_reason_account_trading	Tilin myynti tai myyntiyritys.
 st_srp_ban_reason_administration	Ylläpidon päätös.
@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen
 st_srp_regeneration_to	Palautuminen %1$s asti kestää
 st_srp_render_scale	3D-renderöinnin skaala
-st_srp_render_scale_hint	3D-näkymän skaala. HUD säilyy ennallaan.\n+ 67% ja 85% vaativat TAA:n ja piirtävät vähemmän pikseleitä.\n- Ohuet reunat voivat välkkyä. Yli 100% on tasaisempi ja hitaampi.
+st_srp_render_scale_hint	Miten tarkasti 3D-maailma piirretään. HUD säilyy ennallaan.\n+ 125% ja 150%: siistimmät reunat, vähemmän välkettä. 85% ja 67%: voivat nostaa FPS:ää heikolla näytönohjaimella.\n- 125% ja 150% laskevat FPS:ää paljon. 85% ja 67% ovat sumeampia ja vaativat TAA:n.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Miten peli ohjaa näytönohjainta. Tulee voimaan uudelleenkäynnistyksen jälkeen.\n+ Vulkan: sulavampi joillain koneilla\n- Vulkan vie enemmän muistia ja voi kaatua joillain AMD-näytönohjaimilla

@@ -8,7 +8,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
 - Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
   Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
-  sign column). Each tip explains the control, a benefit (+) and a cost (−).
+  sign column). Each tip explains the control, a benefit (+) and a cost (−). The two rows whose choices were bare
+  names, Antialiasing and Ambient occlusion, have a line for each choice instead ("What the names mean" below).
 - The arrow rows (CLIK `OptionStepper`) are ToolTips now, as `Button` is (`OptionStepper` extended
   `UIComponent`); its `configUI` calls the base's, which adds the hover listeners. The row's label is
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
@@ -96,7 +97,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   - Apply changes it at the next frame, from any choice to any other: SMAA's three passes and SMAA
     T2x's resolve are compiled at every start (the FXAA effect's techniques 1 to 3; the temporal
     effect's technique 2, `smaa_resolve`, before the upscale's 3).
-  - What each draws, as its lines of the hint say:
+  - What each draws, as its line of the hint says:
     - Off: nothing; the sharpest picture; jagged edges, thin lines and grass flicker.
     - SMAA 1x: one sample a pixel, its edges found and blended (three passes); sharp; a line thinner
       than a pixel breaks into pieces that flicker as the view moves (#4525).
@@ -117,14 +118,28 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     with any other choice they draw at the window's size, so the scale's list is dimmed with "Needs
     Antialiasing: TAA." and picking 85 % or 67 % sets TAA (`SrpNeeds.as`). SMAA T2x serves Motion
     blur's need at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).
-  - The hint: the row's line (`st_srp_antialiasing_hint`) and each choice's "+" and "-" lines, five
+  - The hint: the row's two lines (`st_srp_antialiasing_hint`) and each choice's line, five
     texts of their own (`st_srp_aa_*_hint`), which the exe joins under the row's line in the list's
     order into the one hint `srp_hud_texts` gives (`hud_options.rs` antialiasing_hint, `smaa.rs`
     CHOICE_HINTS): a dictionary's text holds less than 512 bytes (translate_text copies a text under
-    200h bytes, `check_localization_026g.py`), and the eleven lines in Cyrillic are 1.4 KB. In the tip
-    each line is a field of its own, no wrap: the longest is 91 characters (Serbian), about 620 pixels
-    at the tip's font, inside the 1280 of the smallest window the harness checks; eleven lines are
-    about 200 pixels high, under the row (or over it where the window ends first).
+    200h bytes, `check_localization_026g.py`). In the tip each line is a field of its own, no wrap: seven
+    lines, the longest 132 characters (Hungarian), inside the 1280 pixels of the smallest window the harness
+    checks.
+- **What the names mean** (the owner, 2026-12-23: "AA and AO options are not explained clearly for users", "if
+  they don't know what AA and AO is and which options do what"). A row's hint says first what is seen in the
+  picture, then each choice says what it looks like and costs; the known names stay (SMAA, FXAA, TAA; SSAO,
+  HDAO, SSDO in brackets).
+  - Ambient occlusion's choices are Off, Low, Medium, High (`st_options_ssao`, `_hbao`, `_ssdo`, the list's
+    keys at 0x262B74, hold those words). On a map without a bake: Low 8 samples, Medium 16 of the same shade
+    (`ssao_contact`, `ssao_contact_hq`), High Medium's and SSDO, which dims the sun and the lamps in the same
+    places. On the 0.11 weathers Low and Medium are one program (`ao_contact.rs`, Pair::V011w).
+  - With the map's bake, Low and Medium draw the same. High does not: the baked draw then also writes the blocked
+    direction (`baked_ao_resolve_bent`, target 29), which the sun and the lamps read.
+  - The row's hint is one text, under 512 bytes: all the exe sends for it (484 in Ukrainian). More needs the exe to join
+    texts as it does for Antialiasing.
+  - Baked occlusion (Extra effects) draws nothing with Ambient occlusion Off (`ssao.enabled` is not reached):
+    `SrpNeeds.as` dims it
+    and says "Needs ...". A map without a bake, or with a damaged one, says that instead.
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
   #4207) uses `OptionStepperCyclic` with quality increasing to the right. **Fast** is on the left

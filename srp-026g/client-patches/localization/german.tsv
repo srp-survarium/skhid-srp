@@ -191,7 +191,7 @@ st_already_exist_clan_string	Name ist schon besetzt
 st_already_has_status_clan_team	Der Spieler ist schon eingeladen, oder ist Mitglied einer Klan Mannschaft.
 st_already_in_clan_team	Spieler ist in einem anderen Team.
 st_already_in_inventory	Der vorliegende Objekt ist  schon gekauft. Wollen Sie den trozdem kaufen ?
-st_ambient_occlusion_options	Umgebende Verstopfungsqualität
+st_ambient_occlusion_options	Umgebungsschatten (AO)
 st_ammo	Munition
 st_ammo_127x54_pt_description	Description is not ready!!!
 st_ammo_127x54_pt_name	12.7x54 PT
@@ -275,7 +275,7 @@ st_ammo_storage_label	Lager
 st_aniso_filtering_option	Die anisotrope Filtrierung
 st_anomaly_damage_corr_perc_name	Schaden der Anomalie
 st_anomaly_skills_label	Wissen der Welt
-st_antialiasing_option	Antialiasing
+st_antialiasing_option	Kantenglättung
 st_antitoxin_description	Das komplexe Präparat, das für die Neutralisation der Gifte und der Toxine im Organismus des Menschen geschaffen ist. Für den maximalen Effekt, vor der schädlichen Einwirkung zu verwenden.
 st_antitoxin_name	Gegengift
 st_apply_changes_msg	Wollen Sie die Abstimmungen verwenden?
@@ -3358,7 +3358,7 @@ st_options_friends	Freunde:
 st_options_fxaa	FXAA
 st_options_game	Spiel:
 st_options_gameplay	Spiel
-st_options_hbao	HDAO
+st_options_hbao	Mittel
 st_options_high	Hoch
 st_options_lobby	Lobby:
 st_options_low	Niedrig
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Optimale Einstellungen
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Ton
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Niedrig
+st_options_ssdo	Hoch
 st_options_ultra	Ultra
 st_options_video	Graphik:
 st_options_voice	Stimme:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Enthält folgende Sachen: \n- Verbessert CF-3M "Vikh
 st_sr3m_bundle_name	Set SR-3M "Vikhr"
 st_sr3m_description	Description is not ready!!!
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	+ FXAA: glatte Kanten; kostet wenig FPS\n- FXAA: weicher als SMAA 1x; dünne Linien flimmern weiter
-st_srp_aa_off_hint	+ Aus: am schärfsten; kostet keine FPS\n- Aus: gezackte Kanten; dünne Linien und Gras flimmern
-st_srp_aa_smaa_hint	+ SMAA 1x: scharfe, glatte Kanten; kostet wenig FPS\n- SMAA 1x: dünne ferne Linien zerfallen und flimmern
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: dünne Linien bleiben ganz; Gras ruhiger\n- SMAA T2x: etwas weicher; Bewegtes kann kurz doppelt wirken; kostet etwas mehr FPS
-st_srp_aa_taa_hint	+ TAA: ruhigste Linien und Gras; kostet wenig FPS\n- TAA: am weichsten, vor allem in Bewegung; Bewegtes kann Schlieren ziehen
+st_srp_aa_fxaa_hint	FXAA: wie SMAA 1x, aber unschärfer. Kostet wenig FPS.
+st_srp_aa_off_hint	Aus: das schärfste Bild, aber Kanten sind gezackt und Dünnes flimmert. Kostet keine FPS.
+st_srp_aa_smaa_hint	SMAA 1x: glatte Kanten, weiter scharf; Dünnes flimmert. Kostet wenig FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: wenig Flimmern, fast so scharf; Bewegtes kann kurz doppelt wirken. Kostet etwas mehr FPS.
+st_srp_aa_taa_hint	TAA (für die meisten am besten): am wenigsten Flimmern, aber das weichste Bild; Bewegtes kann Schlieren ziehen. Kostet wenig FPS.
 st_srp_aim_movement	Bewegung beim Zielen
 st_srp_ak74_legs	Zweibein
 st_srp_ak74_legs_desc	AK-74 · Zweibein
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_socom16_desc	Panzerbrechende Patronen 7,62x51 M59 für das SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Munitionswerte
-st_srp_antialiasing_hint	Glättet gezackte Kanten. Von Aus bis TAA: ruhiger, aber weicher.
-st_srp_ao_quality_hint	Dunkelt Ecken und Kontaktstellen ab.\n+ HDAO mindert Flimmern. SSDO berücksichtigt auch direktes Licht.\n- SSDO beansprucht die Grafikkarte am stärksten.
+st_srp_antialiasing_hint	Glättet die gezackten, treppenartigen Kanten von Objekten.\nKabel, Geländer und Gras flimmern zudem in Bewegung: SMAA T2x und TAA mindern das.
+st_srp_ao_quality_hint	Dunkelt Ecken, Spalten und den Boden unter Objekten ab, wo wenig Licht hinkommt. Aus: Dinge scheinen zu schweben.\nNiedrig (SSAO): weicher Schatten an diesen Stellen.\nMittel (HDAO): derselbe Schatten, feiner; er kann weniger flimmern.\nHoch (SSDO): Auch Lampen und Sonne wirken dort schwächer. Kostet am meisten FPS.
 st_srp_armor_zone_arms	Arme
 st_srp_armor_zone_back	Rücken
 st_srp_armor_zone_chest	Brust und Hals
@@ -4052,9 +4052,9 @@ st_srp_attach_unfit	Passt nicht zum Mündungsaufsatz oder Griff der Waffe.
 st_srp_attachments	Anbauteile
 st_srp_back_armor	Rückenrüstung
 st_srp_backpedal_speed	Geschwindigkeit rückwärts
-st_srp_baked_ao_faulty	Die vorberechnete Verschattung dieser Karte fehlt oder ist beschädigt: Es wird keine gezeichnet. Den Grund nennt die Konsole.
-st_srp_baked_ao_hint	Schatten in Ecken stammen aus der Karte selbst, wenn die Karte sie hat.\n+ Bleiben beim Umsehen unverändert.\n- Belegt Videospeicher.
-st_srp_baked_ao_none	Diese Karte hat keine vorberechnete Verschattung: Es wird die normale des Spiels gezeichnet.
+st_srp_baked_ao_faulty	Fehlt hier oder ist beschädigt: Ecken bleiben hell. Den Grund nennt die Konsole.
+st_srp_baked_ao_hint	Auf manchen Karten sind die Schatten in Ecken vorab berechnet. Dort ersetzen sie die normalen.\n+ Bleiben beim Umsehen gleich. Umgebungsschatten Niedrig und Mittel sehen dort gleich aus.\n- Belegt Videospeicher.
+st_srp_baked_ao_none	Diese Karte hat sie nicht: Die normalen Schatten in Ecken werden gezeichnet.
 st_srp_baked_ao_option	Vorberechnete Verschattung
 st_srp_ban_reason_account_trading	Verkauf oder versuchter Verkauf eines Kontos.
 st_srp_ban_reason_administration	Entscheidung der Administration.
@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Heilung
 st_srp_regeneration_stamina	Energie Wiederherstellung
 st_srp_regeneration_to	Heilung auf %1$s dauert
 st_srp_render_scale	3D-Renderauflösung
-st_srp_render_scale_hint	Skalierung der 3D-Szene. Das HUD bleibt unverändert.\n+ 67% und 85% benötigen TAA und zeichnen weniger Pixel.\n- Feine Kanten können flimmern. Über 100% ist glatter und langsamer.
+st_srp_render_scale_hint	Wie fein die 3D-Welt gezeichnet wird. Das HUD bleibt unverändert.\n+ 125% und 150%: glattere Kanten, weniger Flimmern. 85% und 67%: können auf schwachen Grafikkarten mehr FPS bringen.\n- 125% und 150% kosten viel FPS. 85% und 67% sind unschärfer und benötigen TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Wie das Spiel die Grafikkarte ansteuert. Gilt nach einem Neustart.\n+ Vulkan: auf manchen PCs flüssiger\n- Vulkan braucht mehr Speicher und kann auf mancher AMD-Grafik abstürzen

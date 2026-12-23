@@ -191,7 +191,7 @@ st_already_exist_clan_string	O nome já está em uso
 st_already_has_status_clan_team	O jogador já foi convidado ou é membro do Clã.
 st_already_in_clan_team	O jogador já está em um time.
 st_already_in_inventory	Você já comprou este item. Deseja comprar-lo mesmo assim?
-st_ambient_occlusion_options	Oclusão do ambiente
+st_ambient_occlusion_options	Oclusão de ambiente (AO)
 st_ammo	Munição
 st_ammo_127x54_pt_description	Descrição ainda não disponível.
 st_ammo_127x54_pt_name	12.7x54 PT
@@ -3358,7 +3358,7 @@ st_options_friends	Amigos:
 st_options_fxaa	FXAA
 st_options_game	Jogo:
 st_options_gameplay	Jogo
-st_options_hbao	HDAO
+st_options_hbao	Médio
 st_options_high	Alto
 st_options_lobby	Menu:
 st_options_low	Baixo
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Configurações ótimas
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Áudio
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Baixo
+st_options_ssdo	Alto
 st_options_ultra	Ultra
 st_options_video	Gráficos
 st_options_voice	Voz:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Contém os seguintes itens:\n- SR-3M "Vikhr" melhora
 st_sr3m_bundle_name	Pacote SR-3M "Vikhr"
 st_sr3m_description	Descrição ainda não disponível.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	+ FXAA: bordas suaves; pouco custo de FPS\n- FXAA: menos nítido que o SMAA 1x; linhas finas ainda piscam
-st_srp_aa_off_hint	+ Desligado: imagem mais nítida; sem custo de FPS\n- Desligado: bordas serrilhadas; linhas finas e grama piscam
-st_srp_aa_smaa_hint	+ SMAA 1x: bordas nítidas e suaves; pouco custo de FPS\n- SMAA 1x: linhas finas distantes se partem e piscam
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: linhas finas ficam inteiras; grama mais estável\n- SMAA T2x: um pouco menos nítido; o movimento pode duplicar; custa um pouco mais de FPS
-st_srp_aa_taa_hint	+ TAA: linhas e grama mais estáveis; pouco custo de FPS\n- TAA: o menos nítido, ainda mais em movimento; o que se move pode deixar rastro
+st_srp_aa_fxaa_hint	FXAA: como o SMAA 1x, mas mais borrado. Pouco custo de FPS.
+st_srp_aa_off_hint	Desligado: a imagem mais nítida, mas com bordas serrilhadas e coisas finas piscando. Sem custo de FPS.
+st_srp_aa_smaa_hint	SMAA 1x: bordas suaves, ainda nítido; coisas finas piscam. Pouco custo de FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: pisca pouco, quase tão nítido; o que se move pode parecer duplicado por um instante. Custa um pouco mais de FPS.
+st_srp_aa_taa_hint	TAA (melhor para a maioria): pisca menos que todos, mas é o menos nítido; o que se move pode deixar rastro. Pouco custo de FPS.
 st_srp_aim_movement	Movimento ao mirar
 st_srp_ak74_legs	Bipé
 st_srp_ak74_legs_desc	AK-74 · Bipé
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Balote
 st_srp_ammo_socom16_desc	Cartuchos perfurantes 7.62x51 M59 para o SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Características da munição
-st_srp_antialiasing_hint	Suaviza as bordas serrilhadas. De Desligado a TAA: mais estável, porém menos nítido.
-st_srp_ao_quality_hint	Escurece cantos e pontos de contato entre objetos.\n+ HDAO reduz a cintilação. SSDO também considera a luz direta.\n- SSDO é a opção que mais exige da placa de vídeo.
+st_srp_antialiasing_hint	Suaviza as bordas serrilhadas, em degraus, dos objetos.\nFios, corrimãos e grama também piscam em movimento: SMAA T2x e TAA reduzem isso.
+st_srp_ao_quality_hint	Escurece cantos, frestas e o chão sob os objetos, onde entra pouca luz. Desligado: as coisas parecem flutuar.\nBaixo (SSAO): sombra suave nesses lugares.\nMédio (HDAO): a mesma sombra, mais fina; pode piscar menos.\nAlto (SSDO): a luz das lâmpadas e do sol também enfraquece ali. É o que mais custa FPS.
 st_srp_armor_zone_arms	Braços
 st_srp_armor_zone_back	Costas
 st_srp_armor_zone_chest	Peito e pescoço
@@ -4052,9 +4052,9 @@ st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadu
 st_srp_attachments	Acessórios
 st_srp_back_armor	Armadura nas costas
 st_srp_backpedal_speed	Velocidade andando para trás
-st_srp_baked_ao_faulty	A oclusão pré-calculada deste mapa está ausente ou danificada: nenhuma é desenhada. O console diz o motivo.
-st_srp_baked_ao_hint	As sombras nos cantos vêm do próprio mapa, nos mapas que as têm.\n+ Não mudam ao olhar em volta.\n- Usa memória de vídeo.
-st_srp_baked_ao_none	Este mapa não tem oclusão pré-calculada: a do próprio jogo é usada.
+st_srp_baked_ao_faulty	Ausente ou danificada neste mapa: os cantos ficam sem sombra. O console diz o motivo.
+st_srp_baked_ao_hint	Em alguns mapas, a sombra dos cantos foi calculada antes. Neles ela substitui a comum.\n+ Não muda ao olhar em volta. Oclusão de ambiente Baixo e Médio ficam iguais ali.\n- Usa memória de vídeo.
+st_srp_baked_ao_none	Este mapa não a tem: a sombra comum dos cantos é usada.
 st_srp_baked_ao_option	Oclusão pré-calculada
 st_srp_ban_reason_account_trading	Venda ou tentativa de venda de conta.
 st_srp_ban_reason_administration	Decisão da administração.
@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneração de estamina
 st_srp_regeneration_to	Regeneração até %1$s em
 st_srp_render_scale	Escala de renderização 3D
-st_srp_render_scale_hint	Escala da cena 3D. A interface mantém o tamanho.\n+ 67% e 85% exigem TAA e desenham menos pixels.\n- Bordas finas podem piscar. Acima de 100% é mais suave e lento.
+st_srp_render_scale_hint	Com que detalhe o mundo 3D é desenhado. A interface não muda.\n+ 125% e 150%: bordas mais limpas, menos cintilação. 85% e 67%: podem aumentar o FPS em placas de vídeo fracas.\n- 125% e 150% custam muito FPS. 85% e 67% são mais borrados e exigem TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Como o jogo controla a placa de vídeo. Vale após reiniciar.\n+ Vulkan: mais fluido em alguns PCs\n- Vulkan usa mais memória e pode travar em algumas placas AMD

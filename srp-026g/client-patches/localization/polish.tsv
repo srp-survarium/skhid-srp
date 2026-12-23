@@ -191,7 +191,7 @@ st_already_exist_clan_string	Ta nazwa jest już zarezerwowane.
 st_already_has_status_clan_team	Gracz został już zaproszony lub jest już członkiem drużyny klanu.
 st_already_in_clan_team	Gracz jest już w drużynie.
 st_already_in_inventory	Ten przedmiot został już przez ciebie kupiony. Czy chcesz kupić go ponowie?
-st_ambient_occlusion_options	Jakość cieniowania
+st_ambient_occlusion_options	Okluzja otoczenia (AO)
 st_ammo	Amunicja
 st_ammo_127x54_pt_description	OPIS NIE JEST GOTOWY!!!
 st_ammo_127x54_pt_name	12.7x54 PT
@@ -275,7 +275,7 @@ st_ammo_storage_label	Magazyn
 st_aniso_filtering_option	Filtrowanie anizotropowe
 st_anomaly_damage_corr_perc_name	Obrażenia od anomalii
 st_anomaly_skills_label	Wiedza o świecie
-st_antialiasing_option	Antyaliasing
+st_antialiasing_option	Wygładzanie krawędzi
 st_antitoxin_description	Zaawansowany lek, stworzony do neutralizacji trucizn i toksyn w ludzkim organizmie. Aby zmaksymalizowac efekt, zazyj go przed wystawieniem sie na dzialanie szkodliwych czynnikow.
 st_antitoxin_name	Antytoksyny
 st_apply_changes_msg	Zastosować wybrane ustawienia?
@@ -3358,7 +3358,7 @@ st_options_friends	Znajomi:
 st_options_fxaa	FXAA
 st_options_game	Gra:
 st_options_gameplay	Gra
-st_options_hbao	HDAO
+st_options_hbao	Średnie
 st_options_high	Wysokie
 st_options_lobby	Lobby:
 st_options_low	Niskie
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Ustawienia optymalne
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Audio
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Niskie
+st_options_ssdo	Wysokie
 st_options_ultra	Ultra
 st_options_video	Grafika
 st_options_voice	Głos:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Zawiera następujące przedmioty:\n- Ulepszony WSS "
 st_sr3m_bundle_name	Zestaw SR-3M "Wichr"
 st_sr3m_description	OPIS NIE JEST GOTOWY
 st_sr3m_name	SR-3M "Wichr"
-st_srp_aa_fxaa_hint	+ FXAA: gładkie krawędzie; mały koszt FPS\n- FXAA: mniej ostro niż SMAA 1x; cienkie linie nadal migoczą
-st_srp_aa_off_hint	+ Wyłączone: najostrzejszy obraz; bez kosztu FPS\n- Wyłączone: postrzępione krawędzie; cienkie linie i trawa migoczą
-st_srp_aa_smaa_hint	+ SMAA 1x: ostre, gładkie krawędzie; mały koszt FPS\n- SMAA 1x: cienkie dalekie linie rwą się i migoczą
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: cienkie linie zostają całe; trawa stabilniejsza\n- SMAA T2x: nieco mniej ostro; ruch może się dwoić przez klatkę; trochę większy koszt FPS
-st_srp_aa_taa_hint	+ TAA: najstabilniejsze linie i trawa; mały koszt FPS\n- TAA: najmniej ostro, zwłaszcza w ruchu; za ruchomym może ciągnąć się smuga
+st_srp_aa_fxaa_hint	FXAA: jak SMAA 1x, ale bardziej rozmyte. Mały koszt FPS.
+st_srp_aa_off_hint	Wyłączone: najostrzejszy obraz, ale krawędzie są poszarpane, a cienkie rzeczy migoczą. Bez kosztu FPS.
+st_srp_aa_smaa_hint	SMAA 1x: gładkie krawędzie, nadal ostro; cienkie rzeczy migoczą. Mały koszt FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: mało migotania, prawie tak samo ostro; ruchome rzeczy mogą się na chwilę dwoić. Trochę większy koszt FPS.
+st_srp_aa_taa_hint	TAA (najlepsze dla większości): najmniej migotania, ale obraz najmniej ostry; za ruchomym może zostać smuga. Mały koszt FPS.
 st_srp_aim_movement	Ruch podczas celowania
 st_srp_ak74_legs	Dwójnóg
 st_srp_ak74_legs_desc	AK-74 · Dwójnóg
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Breneka
 st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
-st_srp_antialiasing_hint	Wygładza postrzępione krawędzie. Od Wyłączone do TAA: stabilniej, ale mniej ostro.
-st_srp_ao_quality_hint	Przyciemnia narożniki i miejsca styku obiektów.\n+ HDAO ogranicza migotanie. SSDO uwzględnia też światło bezpośrednie.\n- SSDO najbardziej obciąża kartę graficzną.
+st_srp_antialiasing_hint	Wygładza poszarpane, schodkowe krawędzie obiektów.\nPrzewody, poręcze i trawa także migoczą w ruchu: łagodzą to SMAA T2x i TAA.
+st_srp_ao_quality_hint	Przyciemnia narożniki, szczeliny i ziemię pod obiektami, gdzie dociera mało światła. Wyłączone: rzeczy jakby unoszą się nad ziemią.\nNiskie (SSAO): miękki cień w tych miejscach.\nŚrednie (HDAO): ten sam cień, ale dokładniejszy; może mniej migotać.\nWysokie (SSDO): słabsze jest tam też światło lamp i słońca. Największy koszt FPS.
 st_srp_armor_zone_arms	Ręce
 st_srp_armor_zone_back	Plecy
 st_srp_armor_zone_chest	Klatka piersiowa i szyja
@@ -4052,9 +4052,9 @@ st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
 st_srp_attachments	Dodatki
 st_srp_back_armor	Pancerz pleców
 st_srp_backpedal_speed	Szybkość ruchu w tył
-st_srp_baked_ao_faulty	Wypalonego cieniowania tej mapy brakuje lub jest uszkodzone: cieniowania nie ma. Przyczynę podaje konsola.
-st_srp_baked_ao_hint	Cienie w narożnikach pochodzą z samej mapy, jeśli mapa je ma.\n+ Nie zmieniają się przy rozglądaniu.\n- Zajmuje pamięć wideo.
-st_srp_baked_ao_none	Ta mapa nie ma wypalonego cieniowania: rysowane jest zwykłe cieniowanie gry.
+st_srp_baked_ao_faulty	Tu go brakuje lub jest uszkodzone: narożniki bez cienia. Przyczyna w konsoli.
+st_srp_baked_ao_hint	Na niektórych mapach cienie w narożnikach obliczono z góry. Zastępują tam zwykłe.\n+ Nie zmieniają się przy rozglądaniu. Okluzja Niskie i Średnie wygląda tam tak samo.\n- Zajmuje pamięć wideo.
+st_srp_baked_ao_none	Ta mapa go nie ma: rysowane są zwykłe cienie w narożnikach.
 st_srp_baked_ao_option	Wypalone cieniowanie
 st_srp_ban_reason_account_trading	Sprzedaż lub próba sprzedaży konta.
 st_srp_ban_reason_administration	Decyzja administracji.
@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneracja kondycji
 st_srp_regeneration_to	Regeneracja do %1$s trwa
 st_srp_render_scale	Skala renderowania 3D
-st_srp_render_scale_hint	Skala sceny 3D. Interfejs pozostaje bez zmian.\n+ 67% i 85% wymagają TAA i rysują mniej pikseli.\n- Cienkie krawędzie mogą migotać. Powyżej 100% jest płynniej, ale wolniej.
+st_srp_render_scale_hint	Jak dokładnie rysowany jest świat 3D. Interfejs pozostaje bez zmian.\n+ 125% i 150%: gładsze krawędzie, mniej migotania. 85% i 67%: mogą podnieść FPS na słabej karcie graficznej.\n- 125% i 150% mocno obniżają FPS. 85% i 67% są bardziej rozmyte i wymagają TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Jak gra steruje kartą graficzną. Działa po restarcie.\n+ Vulkan: płynniej na niektórych PC\n- Vulkan zużywa więcej pamięci i może się wysypać na niektórych AMD

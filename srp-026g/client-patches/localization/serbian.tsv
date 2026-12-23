@@ -191,7 +191,7 @@ st_already_exist_clan_string	Ovo ime je već zauzeto.
 st_already_has_status_clan_team	Igrač je već pozvan ili je član tima klana.
 st_already_in_clan_team	Igrač je već u timu.
 st_already_in_inventory	Već posedujete ovaj predmet. Želite li ipak da ga kupite?
-st_ambient_occlusion_options	Kvalitet ambijentalnog senčenja
+st_ambient_occlusion_options	Senčenje uglova (AO)
 st_ammo	Municija
 st_ammo_127x54_pt_description	Opis još nije dostupan.
 st_ammo_127x54_pt_name	12.7x54 PT
@@ -3358,7 +3358,7 @@ st_options_friends	Prijatelji:
 st_options_fxaa	FXAA
 st_options_game	Igra:
 st_options_gameplay	Igra
-st_options_hbao	HDAO
+st_options_hbao	Srednje
 st_options_high	Visoko
 st_options_lobby	Predvorje:
 st_options_low	Nisko
@@ -3371,8 +3371,8 @@ st_options_optimal_video	Optimalna podešavanja
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Zvuk
-st_options_ssao	SSAO
-st_options_ssdo	SSDO
+st_options_ssao	Nisko
+st_options_ssdo	Visoko
 st_options_ultra	Najviše
 st_options_video	Grafika
 st_options_voice	Glas:
@@ -3973,11 +3973,11 @@ st_sr3m_bundle_descr	<white>Paket sadrži:\n- Unapređeni SR-3M Vihr.\n- 2000 me
 st_sr3m_bundle_name	Paket SR-3M Vihr
 st_sr3m_description	Opis još nije dostupan.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	+ FXAA: glatke ivice; mali trošak FPS-a\n- FXAA: manje oštro od SMAA 1x; tanke linije i dalje trepere
-st_srp_aa_off_hint	+ Isključeno: najoštrija slika; bez troška FPS-a\n- Isključeno: nazubljene ivice; tanke linije i trava trepere
-st_srp_aa_smaa_hint	+ SMAA 1x: oštre, glatke ivice; mali trošak FPS-a\n- SMAA 1x: tanke daleke linije se kidaju i trepere
-st_srp_aa_smaa_t2x_hint	+ SMAA T2x: tanke linije ostaju cele; trava mirnija\n- SMAA T2x: malo manje oštro; pokret može nakratko da se udvostruči; malo veći trošak FPS-a
-st_srp_aa_taa_hint	+ TAA: najmirnije linije i trava; mali trošak FPS-a\n- TAA: najmanje oštro, naročito u pokretu; za pokretnim može ostati trag
+st_srp_aa_fxaa_hint	FXAA: kao SMAA 1x, ali mutnije. Mali trošak FPS-a.
+st_srp_aa_off_hint	Isključeno: najoštrija slika, ali su ivice nazubljene, a tanke stvari trepere. Bez troška FPS-a.
+st_srp_aa_smaa_hint	SMAA 1x: glatke ivice, i dalje oštro; tanke stvari trepere. Mali trošak FPS-a.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: malo treperenja, skoro jednako oštro; ono što se kreće može nakratko da se udvostruči. Malo veći trošak FPS-a.
+st_srp_aa_taa_hint	TAA (najbolje za većinu): najmanje treperenja, ali najmekša slika; za pokretnim može ostati trag. Mali trošak FPS-a.
 st_srp_aim_movement	Kretanje tokom nišanjenja
 st_srp_ak74_legs	Dvonožac
 st_srp_ak74_legs_desc	AK-74 · Dvonožac
@@ -3996,8 +3996,8 @@ st_srp_ammo_slug	Kugla
 st_srp_ammo_socom16_desc	Pancirni meci 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Osobine municije
-st_srp_antialiasing_hint	Izglađuje nazubljene ivice. Od Isključeno do TAA: stabilnije, ali manje oštro.
-st_srp_ao_quality_hint	Zatamnjuje uglove i mesta gde se predmeti dodiruju.\n+ HDAO smanjuje treperenje. SSDO uzima u obzir i direktno svetlo.\n- SSDO najviše opterećuje grafičku karticu.
+st_srp_antialiasing_hint	Izglađuje nazubljene, stepenaste ivice predmeta.\nŽice, ograde i trava uz to trepere u pokretu: to ublažavaju SMAA T2x i TAA.
+st_srp_ao_quality_hint	Zatamnjuje uglove, pukotine i tlo ispod predmeta, gde dopire malo svetla. Isključeno: stvari kao da lebde.\nNisko (SSAO): meka senka na tim mestima.\nSrednje (HDAO): ista senka, ali finija; može manje da treperi.\nVisoko (SSDO): tu slabi i svetlo lampi i sunca. Najveći trošak FPS-a.
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
 st_srp_armor_zone_chest	Grudi i vrat
@@ -4052,9 +4052,9 @@ st_srp_attach_unfit	Ne ide uz nastavak cevi ili rukohvat oružja.
 st_srp_attachments	Dodaci
 st_srp_back_armor	Oklop leđa
 st_srp_backpedal_speed	Brzina kretanja unazad
-st_srp_baked_ao_faulty	Pečeno senčenje ove mape nedostaje ili je oštećeno: senčenja nema. Razlog piše u konzoli.
-st_srp_baked_ao_hint	Senke u uglovima potiču iz same mape, ako ih mapa ima.\n+ Ne menjaju se dok se osvrćeš.\n- Zauzima video memoriju.
-st_srp_baked_ao_none	Ova mapa nema pečeno senčenje: crta se obično senčenje igre.
+st_srp_baked_ao_faulty	Za ovu mapu nedostaje ili je oštećeno: uglovi su bez senke. Razlog piše u konzoli.
+st_srp_baked_ao_hint	Na nekim mapama su senke u uglovima izračunate unapred. Tu zamenjuju obične.\n+ Ne menjaju se dok se osvrćeš. Senčenje uglova Nisko i Srednje tu izgleda isto.\n- Zauzima video memoriju.
+st_srp_baked_ao_none	Ova mapa ga nema: crtaju se obične senke u uglovima.
 st_srp_baked_ao_option	Pečeno senčenje
 st_srp_ban_reason_account_trading	Prodaja ili pokušaj prodaje naloga.
 st_srp_ban_reason_administration	Odluka administracije.
@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
 st_srp_regeneration_to	Regeneracija do %1$s traje
 st_srp_render_scale	Razmera 3D iscrtavanja
-st_srp_render_scale_hint	Veličina 3D prikaza. Interfejs ostaje isti.\n+ 67% i 85% uz TAA iscrtavaju manje piksela.\n- Tanke ivice mogu treperiti. Iznad 100% prikaz je glađi i sporiji.
+st_srp_render_scale_hint	Koliko se fino crta 3D svet. Interfejs ostaje isti.\n+ 125% i 150%: glađe ivice, manje treperenja. 85% i 67%: mogu da povećaju FPS na slaboj grafičkoj kartici.\n- 125% i 150% mnogo smanjuju FPS. 85% i 67% su mutniji i traže TAA.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Kako igra upravlja grafičkom karticom. Važi posle ponovnog pokretanja.\n+ Vulkan: glađe na nekim računarima\n- Vulkan troši više memorije i može da se sruši na nekim AMD karticama
