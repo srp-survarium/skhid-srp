@@ -227,6 +227,49 @@ impl Seen<'_> {
     }
 }
 
+/// A triangle's box along its chart's axis.
+struct Around {
+    triangle: u32,
+    low: [f32; 2],
+    high: [f32; 2],
+}
+
+impl Around {
+    /// Of a tile's triangles.
+    fn all<'m>(triangles: &[u32], of: impl Fn(u32) -> Seen<'m>) -> Vec<Self> {
+        let around = |&triangle: &u32| {
+            let seen = of(triangle);
+            let [a, b, c] = seen.face.corners.map(|corner| seen.flat(corner));
+            Self {
+                triangle,
+                low: [0, 1].map(|k| a[k].min(b[k]).min(c[k])),
+                high: [0, 1].map(|k| a[k].max(b[k]).max(c[k])),
+            }
+        };
+        triangles.iter().map(around).collect()
+    }
+
+    /// The triangle nearest to `(u, v)`, the first of equally near ones.
+    fn nearest<'m>(all: &[Self], p: [f32; 2], of: impl Fn(u32) -> Seen<'m>) -> Option<Seen<'m>> {
+        /// More than a distance is off by its rounding, metres.
+        const ROUNDING: f32 = 1e-4;
+        let mut nearest: Option<(f32, Seen<'m>)> = None;
+        for one in all {
+            let apart = [0, 1].map(|k| (one.low[k] - p[k]).max(p[k] - one.high[k]));
+            let least = apart[0].max(apart[1]) - ROUNDING;
+            if nearest.as_ref().is_some_and(|(best, _)| least > *best) {
+                continue;
+            }
+            let seen = of(one.triangle);
+            let apart = seen.outside(p);
+            if (nearest.as_ref()).is_none_or(|(best, _)| apart.total_cmp(best).is_lt()) {
+                nearest = Some((apart, seen));
+            }
+        }
+        nearest.map(|(_, seen)| seen)
+    }
+}
+
 /// What a ring point's probe finds of the surface continuing there: a front face within this far of the plane,
 /// metres.
 const CONTINUES: f32 = 0.02;
@@ -548,6 +591,7 @@ impl<'a> Baker<'a, '_> {
             normals: &normals[triangle as usize],
             axis,
         };
+        let around = Around::all(&tile.triangles, of);
         let sides: &[bool] = match chart.sides {
             Sides::Front => &[false],
             Sides::Both => &[false, true],
@@ -572,12 +616,7 @@ impl<'a> Baker<'a, '_> {
                     }
                     Texel::Border => {
                         // The chart's triangle in this tile it is nearest to.
-                        let nearest = tile
-                            .triangles
-                            .iter()
-                            .map(|&triangle| of(triangle))
-                            .min_by(|a, b| a.outside(place).total_cmp(&b.outside(place)));
-                        nearest
+                        Around::nearest(&around, place, of)
                             .and_then(|seen| seen.points(place))
                             .map(|(plane, point)| {
                                 let point = side(point);
@@ -640,6 +679,7 @@ impl<'a> Baker<'a, '_> {
                 }
             }
         }
+        let around = Around::all(&tile.triangles, of);
         let texels = rect.texels.len();
         let mut out = Vec::with_capacity(chart.sides.count() * under.len());
         for back in 0..chart.sides.count() {
@@ -649,7 +689,7 @@ impl<'a> Baker<'a, '_> {
                 let beside = beside(at, lower, rect.size).any(|(texel, _)| asked[texel]);
                 let place = [0, 1].map(|k| (first[k] + at[k] as f32) * spacing);
                 out.push(if beside {
-                    self.on_surface(place, *under, &tile.triangles, back == 1, of)
+                    self.on_surface(place, *under, &around, back == 1, of)
                 } else {
                     None
                 });
@@ -658,13 +698,13 @@ impl<'a> Baker<'a, '_> {
         out
     }
 
-    /// The point of a chart over `place`: on the triangle `under`, or where the plane of the nearest of `triangles`
+    /// The point of a chart over `place`: on the triangle `under`, or where the plane of the nearest of its tile's
     /// continues on a surface.
     fn on_surface<'m>(
         &self,
         place: [f32; 2],
         under: Option<u32>,
-        triangles: &[u32],
+        around: &[Around],
         back: bool,
         of: impl Fn(u32) -> Seen<'m>,
     ) -> Option<Place> {
@@ -672,11 +712,7 @@ impl<'a> Baker<'a, '_> {
         if let Some(triangle) = under {
             return of(triangle).points(place).map(|(_, point)| side(point));
         }
-        let nearest = triangles
-            .iter()
-            .map(|&triangle| of(triangle))
-            .min_by(|a, b| a.outside(place).total_cmp(&b.outside(place)))?;
-        let (plane, point) = nearest.points(place)?;
+        let (plane, point) = Around::nearest(around, place, of)?.points(place)?;
         self.continues(plane, side(point))
     }
 
