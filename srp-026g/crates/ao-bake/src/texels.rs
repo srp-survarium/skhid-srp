@@ -445,6 +445,11 @@ fn beside(at: [usize; 2], lower: [bool; 2], size: [u8; 2]) -> impl Iterator<Item
     })
 }
 
+/// How many points of a lot of [`Footing`] lie in a row.
+fn lot_width(lot: usize, size: [u8; 2]) -> u8 {
+    size[0] + u8::from(lot != OWN)
+}
+
 /// [`beside`] of a point by its index in [`Baker::between`]'s: the texels of both sides, the front's first.
 fn in_footprints(
     index: usize,
@@ -618,8 +623,9 @@ struct Baker<'a> {
     views: &'a Views<'a>,
     wide: &'a Wide,
     directions: &'a [Vec3],
-    /// Those of the points of a footprint, by their [`LOWER`]: a quarter as many each, each lot turned from the others.
-    quarters: &'a [Vec<Vec3>; 4],
+    /// Those of the points of a footprint, by their lot ([`Footing`]): a fifth as many each, each lot turned from the
+    /// others.
+    fifths: &'a [Vec<Vec3>; LOTS],
     settings: &'a Settings,
 }
 
@@ -627,12 +633,17 @@ struct Baker<'a> {
 /// a texel, evenly spread. Whether each lot is on the lower side.
 const LOWER: [[bool; 2]; 4] = [[false, false], [true, false], [false, true], [true, true]];
 
+/// The lots of a footprint's points: the four of [`LOWER`], and after them the texels' own. Those lie on the surface
+/// itself, so one narrower than the others are apart (a cable's side) has its own among them.
+const LOTS: usize = 5;
+const OWN: usize = 4;
+
 /// How the texels of a rectangle are looked at for the eyes ([`Baker::footing`]).
 struct Footing {
     /// Which are by their footprints; the rest are by their own points.
     texels: Vec<bool>,
-    /// The points of those footprints, by their [`LOWER`].
-    lots: [Vec<Option<Point>>; 4],
+    /// The points of those footprints.
+    lots: [Vec<Option<Point>>; LOTS],
 }
 
 /// What the points of a texel's footprint add up to, each as much as it counts.
@@ -874,7 +885,7 @@ impl Baker<'_> {
                     let frames: Vec<Frames> = together.chunks(WIDTH).map(Frames::new).collect();
                     let mut rays = [Rays::NONE; RAYS / WIDTH];
                     let rays = &mut rays[..frames.len()];
-                    for &local in &self.quarters[0] {
+                    for &local in &self.fifths[OWN] {
                         for (frames, rays) in frames.iter().zip(rays.iter_mut()) {
                             *rays = frames.rays(local, within);
                         }
@@ -905,24 +916,15 @@ impl Baker<'_> {
     ) -> Footing {
         // A face farther than this changes little from one side of a footprint to the other.
         let near = self.near(points, rect.size[0], 2.0 * spacing, skip, stack);
-        if !near.contains(&true) {
-            return Footing {
-                texels: near,
-                lots: Default::default(),
-            };
-        }
-        let lots =
-            LOWER.map(|lower| self.between(chart, tile, rect, spacing, lower, &near, mesh, stack));
-        // A chart too narrow for any of the points: the texel's own is all there is of it.
-        let mut texels = vec![false; near.len()];
-        for (lower, lot) in LOWER.into_iter().zip(&lots) {
-            for (index, _) in lot.iter().enumerate().filter(|(_, point)| point.is_some()) {
-                for (texel, _) in in_footprints(index, lower, rect.size) {
-                    texels[texel] |= near[texel];
-                }
-            }
-        }
-        Footing { texels, lots }
+        let any = near.contains(&true);
+        let lots = core::array::from_fn(|lot| match LOWER.get(lot) {
+            _ if !any => Vec::new(),
+            Some(&lower) => self.between(chart, tile, rect, spacing, lower, &near, mesh, stack),
+            None => (points.iter().zip(&near))
+                .map(|(point, near)| point.filter(|_| *near))
+                .collect(),
+        });
+        Footing { texels: near, lots }
     }
 
     /// What the texels of a footing stand for: the mean over the points of each one's footprint, each as much as a
@@ -938,11 +940,11 @@ impl Baker<'_> {
         stack: &mut Stack,
     ) -> Vec<Mean> {
         let mut means = vec![Mean::default(); footing.texels.len()];
-        for ((lower, directions), lot) in LOWER.into_iter().zip(self.quarters).zip(&footing.lots) {
+        for (at, (directions, lot)) in self.fifths.iter().zip(&footing.lots).enumerate() {
             self.look_for_eyes(
                 lot,
                 |_| true,
-                rect.size[0] + 1,
+                lot_width(at, rect.size),
                 directions,
                 skip,
                 sky,
@@ -950,8 +952,14 @@ impl Baker<'_> {
                 stack,
                 |index, view, seen| {
                     let near = view.near.unwrap_or_default();
-                    for (texel, share) in in_footprints(index as usize, lower, rect.size) {
+                    let mut add = |(texel, share): (usize, f32)| {
                         means[texel].add(share * seen as f32, near, view.sky);
+                    };
+                    match LOWER.get(at) {
+                        Some(&lower) => {
+                            in_footprints(index as usize, lower, rect.size).for_each(add);
+                        }
+                        None => add((index as usize, 1.0)),
                     }
                 },
             );
@@ -1192,8 +1200,9 @@ impl Baker<'_> {
                 || !footing
                     .lots
                     .iter()
-                    .zip(self.quarters)
-                    .all(|(lot, directions)| same(lot, rect.size[0] + 1, directions))
+                    .zip(self.fifths)
+                    .enumerate()
+                    .all(|(at, (lot, directions))| same(lot, lot_width(at, rect.size), directions))
             {
                 return false;
             }
@@ -1225,12 +1234,9 @@ impl Baker<'_> {
                 stack,
             )
         });
-        [(own, self.directions)]
+        [(own.clone(), self.directions), (own, &self.fifths[OWN])]
             .into_iter()
-            .chain(
-                lots.into_iter()
-                    .zip(self.quarters.iter().map(Vec::as_slice)),
-            )
+            .chain(lots.into_iter().zip(self.fifths.iter().map(Vec::as_slice)))
             .all(|(points, directions)| {
                 let points: Vec<Point> = points.into_iter().flatten().collect();
                 points.chunks(RAYS).all(|points| {
@@ -1893,9 +1899,9 @@ pub fn bake(
     progress: impl Fn(Progress) + Sync,
 ) -> (Vec<Vec<Values>>, Vec<Vec<Held>>, Shares) {
     let directions = hemisphere(settings.rays);
-    let quarters = core::array::from_fn(|turn| {
+    let fifths = core::array::from_fn(|turn| {
         let (sin, cos) = (turn as f32).sin_cos();
-        hemisphere((settings.rays / 4).max(1))
+        hemisphere((settings.rays / LOTS).max(1))
             .into_iter()
             .map(|d| Vec3::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos, d.z))
             .collect()
@@ -1909,7 +1915,7 @@ pub fn bake(
         views,
         wide: views.wide(),
         directions: &directions,
-        quarters: &quarters,
+        fifths: &fifths,
         settings,
     };
     // The models that are not among the scene's faces, by render visual.
@@ -2463,5 +2469,107 @@ mod tests {
         // What a wall closes stays.
         let (wall, alone) = at(3.02, 0.02);
         assert!(wall.abs_diff(alone.unwrap()) < 12, "{alone:?} {wall}");
+    }
+
+    #[test]
+    fn a_strip_narrower_than_a_texel_has_what_is_seen_of_it() {
+        let v = Vec3::new;
+        let (w, h) = (6.0, 3.0);
+        let mut faces = Vec::new();
+        faces.extend(quad(v(0., 0., 0.), v(0., 0., w), v(w, 0., w), v(w, 0., 0.)));
+        faces.extend(quad(v(0., h, 0.), v(w, h, 0.), v(w, h, w), v(0., h, w)));
+        faces.extend(quad(v(0., 0., 0.), v(w, 0., 0.), v(w, h, 0.), v(0., h, 0.)));
+        faces.extend(quad(v(0., 0., w), v(0., h, w), v(w, h, w), v(w, 0., w)));
+        faces.extend(quad(v(0., 0., 0.), v(0., h, 0.), v(0., h, w), v(0., 0., w)));
+        faces.extend(quad(v(w, 0., 0.), v(w, 0., w), v(w, h, w), v(w, h, 0.)));
+        // A cable half sunk in it: its sides are 2.4 cm high and 1.1 cm of them over the floor, so that of the points
+        // a quarter texel to either side of a texel's middle one is on them, and that one is under the floor.
+        let (near, far, under, over) = (3.01, 3.03, -0.013, 0.011);
+        faces.extend(quad(
+            v(near, under, 1.),
+            v(near, under, 5.),
+            v(near, over, 5.),
+            v(near, over, 1.),
+        ));
+        faces.extend(quad(
+            v(far, under, 1.),
+            v(far, over, 1.),
+            v(far, over, 5.),
+            v(far, under, 5.),
+        ));
+        faces.extend(quad(
+            v(near, over, 1.),
+            v(near, over, 5.),
+            v(far, over, 5.),
+            v(far, over, 1.),
+        ));
+        let normals: Vec<[Vec3; 3]> = faces
+            .iter()
+            .map(|face| {
+                [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]
+            })
+            .collect();
+        let placed = [Placed {
+            visual: 0,
+            model: String::new(),
+            surface: String::new(),
+            lod: 0,
+            place: 0,
+            first: 12,
+            count: 4,
+            thin: false,
+            occludes: true,
+        }];
+        let near = Box3 {
+            min: v(-1.0, -1.0, -1.0),
+            max: v(w + 1.0, h + 1.0, w + 1.0),
+        };
+        let eyes = Eyes::of(&faces, &[], &[v(1.5, 0.0, 1.5)], &near);
+        let lattice = Lattice {
+            spacing: 0.05,
+            near,
+            step: 8.0,
+        };
+        let charts = charts::of_scene(&placed, &faces, &[], &lattice, 2);
+        let bvh = Bvh::build(&faces, Vec::new());
+        let views = Views::new(&faces, &bvh, &eyes, 2);
+        let meshes = Meshes {
+            faces: &faces,
+            normals: &normals,
+            lesser: &[],
+            lesser_normals: &[],
+        };
+        let settings = Settings {
+            full: 1.0,
+            reach: 2.0,
+            rays: 256,
+            sky_reach: 100.0,
+            threads: 2,
+            every: 1,
+        };
+        let changes = Changes::none();
+        let (values, kept, _) = bake(
+            &charts,
+            &placed,
+            &lattice,
+            meshes,
+            &views,
+            &settings,
+            Vec::new(),
+            &changes,
+            |_| (),
+        );
+        // Its side over the floor is half open, all along.
+        assert_eq!(charts.len(), 2);
+        for (chart, (values, kept)) in charts.iter().zip(values.iter().zip(&kept)) {
+            let tile = chart.tiles.len() / 2;
+            assert!(!kept[tile].1.fine.is_empty());
+            let texels = &chart.tiles[tile].fine.texels;
+            for (&value, _) in
+                (values[tile].fine.iter().zip(texels)).filter(|(_, t)| **t != Texel::Unused)
+            {
+                assert!((90..150).contains(&value), "{:?}", values[tile].fine);
+            }
+        }
     }
 }
