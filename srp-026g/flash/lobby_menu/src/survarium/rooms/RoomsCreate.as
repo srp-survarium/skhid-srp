@@ -93,6 +93,17 @@ package survarium.rooms
             win.render();
         }
 
+        // New room for a match against bots (RoomsWindow.newRoomWithBots): as the last room when it
+        // had bots, else the defaults, which have them.
+        internal function onNewWithBots():void
+        {
+            if (!LocalPlayerProfile.mayCreate())
+                return;
+            open();
+            start(win._form != null && win._form.botSize != NO_BOTS ? win._form : null);
+            win.render();
+        }
+
         private function open():void
         {
             win._openedByPlayAt = 0;

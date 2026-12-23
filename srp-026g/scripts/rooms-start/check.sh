@@ -13,7 +13,8 @@
 # every language (the dictionaries' texts): the list (a room's queue ours too), a room in each phase
 # and hint (with squads too), the create window and the preset offer's buttons, no text or button
 # label cut by its field and no two on one line meeting (a "ROOMS OVERLAP" line each); and the top
-# bar's Play as the rooms' Leave (LEAVE ROOM, LEAVE QUEUE) and IN SQUAD, whole. A second run
+# bar's Play as the rooms' Leave (LEAVE ROOM, LEAVE QUEUE) and IN SQUAD, whole; the match settings'
+# "Player vs Bots" opening the create window with bots. A second run
 # checks the player menu (friend, Mute chat and its choices, message, squad) and the server-pushed
 # friend and ignore lists, on a copy adapted by medical-cards/ruffle_movie.py. A third, on a copy built
 # with ExternalInterface recorded (weapon-kit's HarnessExternal), checks what Create and Play now ask the

@@ -49,6 +49,9 @@ package
    // - a room with bots with or without a PIN (the owner's of 2026-12-07): private either way
    //   (Start, moves), "BOT" or "BOT · PIN" on its info line, a PIN field to join it only with
    //   one; with bots the create window's PIN may stay empty;
+   // - the match settings' "Player vs Bots": a line under PvP, whole in every language; a press opens
+   //   the create window with bots chosen, whatever the last room was; greyed, its reason in its
+   //   tip, for whom no room can be made and while matches with bots are off;
    // - a drop card (`matchTakesDropCard`): a private room's match takes none, a room with bots'
    //   (its `B` row) and an open room's do (docs/notes/drop_cards.md).
    // Prints "ROOMS ..." lines (trace) and ends with "ROOMS RESULT pass" or "ROOMS RESULT fail: ...".
@@ -211,6 +214,7 @@ package
          checkSquads();
          checkSoldier();
          checkInSquad();
+         checkBotsLine();
          checkPistols();
          checkFit();
          checkBigPool();
@@ -911,6 +915,85 @@ package
          Info.isInSquad = false;
          Loc.setData(HarnessText.DATA.english);
          trace("ROOMS Play: " + said.join(", "));
+      }
+
+      // The match settings' "Player vs Bots" (survarium.gsearch.MatchMakingSettings): its place, its
+      // text in every language, what a press opens after a last room of either kind, and who may not.
+      private function checkBotsLine() : void
+      {
+         var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
+         var Info:Object = domain.getDefinition("survarium.controls.PlayerInfo");
+         var Loc:Object = domain.getDefinition("survarium.data.LocalizationData");
+         // Made and laid out before its texts come, as in the game.
+         Loc.setData(null);
+         var settings:* = new (domain.getDefinition("SrvTopMenuContainer") as Class)().matchSettings;
+         settings.dispatchEvent(new Event(Event.RENDER));
+         var line:* = settings.getChildByName("botsGame");
+         if(line == null)
+         {
+            failures.push("match settings: no Player vs Bots");
+            return;
+         }
+         var btn:* = line.checkBoxTrainingBattle;
+         var order:Array = [settings.pvpGame, line, settings.freeGame, settings.clanGame, settings.trainingGame];
+         for(var i:int = 1; i < order.length; i++)
+            if(order[i].y != int(order[i - 1].y + order[i - 1].sectionBack.height))
+               failures.push("match settings: line " + i + " at " + order[i].y + ", not under the one before it");
+         var said:Array = [];
+         for each(var language:String in HarnessText.LANGUAGES)
+         {
+            Loc.setData(HarnessText.DATA[language]);
+            settings.updateBots();
+            btn.validateNow();
+            var field:TextField = btn.textField as TextField;
+            // The field is drawn narrower than it is, by its own scale (its button's undoes it).
+            var room:Number = field.width / field.scaleX - 4;
+            said.push(language + " " + btn.label + " " + Math.round(field.textWidth) + "/" + Math.round(room));
+            if(btn.label != String(HarnessText.DATA[language].st_srp_pvb_title).toUpperCase() || field.textWidth * (1 + FIT_MARGIN) > room)
+               failures.push("match settings, " + language + ": \"" + btn.label + "\" is not whole");
+         }
+         Loc.setData(HarnessText.DATA.english);
+         trace("ROOMS match settings: " + said.join(", "));
+         var ButtonEvent:Class = domain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
+         var press:Function = function():void
+         {
+            Object(win).show(false);
+            settings.updateBots();
+            btn.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+         };
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         for each(var last:Array in [["players alone", "S1;F;1;8;1;0;30;;0042", 8], ["bots, 6 a side", "S1;F;1;8;1;0;30;;;6;0", 6]])
+         {
+            tell([last[1], "E;0;3"]);
+            press();
+            if(!win.visible)
+               failures.push("match settings: a press opens no rooms window");
+            createForm("Player vs Bots, last room of " + last[0], last[2], null, 0, "2 / 2", null);
+         }
+         Info.isInSquad = true;
+         Info.commander = false;
+         press();
+         trace("ROOMS match settings, a soldier: " + (btn.enabled ? "lit" : "greyed") + ", \"" + btn.data.name + "\"");
+         if(btn.enabled || win.visible || String(HarnessText.DATA.english.st_srp_rooms_code_17).indexOf(btn.data.name) != 0)
+            failures.push("match settings: Player vs Bots for a soldier");
+         Info.isInSquad = false;
+         Info.commander = true;
+         settings.updateBots();
+         if(!btn.enabled || btn.data.name != HarnessText.DATA.english.st_srp_pvb_hint)
+            failures.push("match settings: Player vs Bots greyed after the squad");
+         // Matches with bots off: no map of the list is theirs.
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;0", "1;117;2;1;4;0;0"]);
+         btn.enabled = true;
+         Object(win).show(false);
+         btn.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+         trace("ROOMS match settings, bots off: " + (btn.enabled ? "lit" : "greyed") + ", \"" + btn.data.name + "\"");
+         if(btn.enabled || win.visible || btn.data.name != HarnessText.DATA.english.st_srp_pvb_off)
+            failures.push("match settings: Player vs Bots with bots off");
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         settings.updateBots();
+         if(!btn.enabled)
+            failures.push("match settings: Player vs Bots greyed after bots are on");
+         Object(win).show(true);
       }
 
       // The list's rows (their sprites are named by their rooms' keys).
@@ -1786,7 +1869,7 @@ package
          checkStays();
       }
 
-      // New room pressed in a room, or in the queue of one, takes nothing away before Create or Play
+      // New room, or the match settings' line, pressed in a room or in the queue of one takes nothing away before Create or Play
       // now: nothing is asked but how things stand, and the window stays through the next states. A
       // create refused in a room is over: a room made by hand later is not started for it.
       private function checkStays() : void
@@ -1806,6 +1889,13 @@ package
             tell(["S1;L;0;0"]);
             fromList();
          });
+         var line:Function = function():void
+         {
+            Object(win).newRoomWithBots();
+         };
+         stays("Player vs Bots in a room", function():void { tellRoom(1001, true, true, 0, "01010", 0, []); }, line);
+         stays("Player vs Bots in an open room", function():void { tellRoom(1003, false, false, 0, null, 0, []); }, line);
+         stays("Player vs Bots in a queue", function():void { tell(["S1;N;0;1003;2"]); }, line);
          var asked:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("HarnessExternal").calls;
          tellRoom(1001, true, true, 0, "01010", 0, []);
          pressNamed("allRooms");

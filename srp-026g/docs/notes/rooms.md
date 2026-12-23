@@ -153,6 +153,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       so a refused one leaves them where they were.
     - It opens as the player's last room (below); without one with bots at the server's first
       size, so that Play now is one click.
+    - The match settings' **Player vs Bots** (under PvP, `MatchMakingSettings.as`) opens it too,
+      always with bots: as the last room when that had bots, else as without one. It is greyed,
+      the reason in its tip, for whom no room can be made (a squad's soldier, a maintenance near)
+      and while the server plays no match with bots (none of its maps is theirs).
   - **One request** (the owner's of 2026-11-20: "a single very fast request"): Create sends
     the PIN, With bots and the pool's entries at once (the game's player search carries the
     text, `lobby.md` §2.16.3) and the room comes with its answer, about half a second later

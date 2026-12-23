@@ -234,7 +234,6 @@ package survarium.controls
          this.right_corner.btnShowDailyMessage.visible = false;
          trace("StatusPanel2",this.play_container.dropDownButton,this.panel_player.txLevel,this.matchSettings);
          this.dropDownButton = this.play_container.dropDownButton;
-         this.matchSettings.playContainer = this.play_container;
          this.dropDownButton.addEventListener(ButtonEvent.CLICK,this.showMatchSettings);
          this.panel_player.txLevel.text = "";
          this.matchSettings.visible = false;
@@ -254,6 +253,7 @@ package survarium.controls
          this.matchSettings.visible = value;
          if(value)
          {
+            this.matchSettings.updateBots();
             Transient.open(this.matchSettings,this.dropDownButton,function():void
             {
                openMatchSettings(false);
@@ -982,8 +982,7 @@ package survarium.controls
       // Rooms are srp's only PvP (survarium.rooms): Play goes straight into
       // a room, no search shown; in a room it is "Leave room", in a room's
       // queue "Leave queue" (true: done). The game's own Play, its search,
-      // is never run from this button (a JOIN and a match against bots call
-      // it themselves).
+      // is never run from this button (a JOIN calls it itself).
       private function playRooms() : Boolean
       {
          var rooms:RoomsWindow = RoomsWindow.me;

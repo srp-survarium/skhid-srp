@@ -593,6 +593,20 @@ package survarium.rooms
             return RoomsText.modeName(mode);
         }
 
+        // The server plays no match with bots now: its list of maps is in, and none is the bots'.
+        public function botsOff():Boolean
+        {
+            return poolIn() && botSizes().length == 0;
+        }
+
+        // The match settings' "Player vs Bots": New room, with bots chosen.
+        public function newRoomWithBots():void
+        {
+            if (!_shown)
+                show(true);
+            createView.onNewWithBots();
+        }
+
         public function quickPlay():void
         {
             _code = RoomCode.NONE;
