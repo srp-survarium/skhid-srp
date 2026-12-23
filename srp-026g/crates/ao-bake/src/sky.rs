@@ -72,7 +72,7 @@ enum LookSettings {
 }
 
 struct LitSettings {
-    normals: String,
+    normals: Option<String>,
     sun: Rgb,
     skylight: f32,
 }
@@ -199,7 +199,8 @@ enum Look {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Lit {
-    normals: Image<4>,
+    /// Without them the normal is 0 in the program: half of the sun, 0.7 of the skylight.
+    normals: Option<Image<4>>,
     sun: Rgb,
     /// The air's colour from above.
     ambient: Rgb,
@@ -309,8 +310,8 @@ impl Settings {
         if or(environment, "mie_fog_base_height", 0.0, number)?.abs() > MARKED {
             return unread("another build's look (mie_fog_base_height)");
         }
-        // The sun's disc is drawn with the sun when its texture is there (0x1A46AA), whatever `use_sun_moon_texture` is.
-        if environment.get("sun_moon_texture").is_some()
+        // The sun's disc is drawn with the sun when its texture is there (0x1A46AA).
+        if !or(environment, "sun_moon_texture", "", text)?.is_empty()
             && or(environment, "use_sun", true, switch)?
         {
             return unread("sun_moon_texture");
@@ -350,15 +351,26 @@ impl Settings {
                 multiplier("miePi")?,
             ],
             glow,
-            clouds: or(environment, "use_sky_clouds", false, switch)?
-                .then(|| CloudSettings::of(config, environment, sun))
-                .transpose()?,
+            clouds: if or(environment, "use_sky_clouds", false, switch)? {
+                CloudSettings::of(config, environment, sun)?
+            } else {
+                None
+            },
         })
     }
 }
 
 impl CloudSettings {
-    fn of(config: &ConfigValue, environment: &ConfigValue, sun: Rgb) -> Result<Self, Error> {
+    fn of(
+        config: &ConfigValue,
+        environment: &ConfigValue,
+        sun: Rgb,
+    ) -> Result<Option<Self>, Error> {
+        // The layer is drawn only when its texture loaded (0x1A4DE6), and nothing stands in for a missing one (0x3E1672).
+        let texture = or(environment, "sky_clouds_texture", "", text)?;
+        if texture.is_empty() {
+            return Ok(None);
+        }
         let of = |key, missing| or(environment, key, missing, number);
         let look = match v011w(config, "clouds_color") {
             Some(table) => LookSettings::V011w(Faded {
@@ -369,8 +381,8 @@ impl CloudSettings {
             }),
             None => LookSettings::of(environment, sun)?,
         };
-        Ok(Self {
-            texture: text(environment, "sky_clouds_texture")?.to_owned(),
+        Ok(Some(Self {
+            texture: texture.to_owned(),
             turn: of("sky_clouds_rotation", 0.0)?.to_radians().sin_cos(),
             blend: if of("sky_clouds_blend_mode", 0.0)? == 0.0 {
                 Blend::Multiplies
@@ -378,20 +390,17 @@ impl CloudSettings {
                 Blend::Over
             },
             look,
-        })
+        }))
     }
 }
 
 impl LookSettings {
     fn of(environment: &ConfigValue, sun: Rgb) -> Result<Self, Error> {
-        let unread = |what: &str| Err(Error(format!("a sky with {what} is not read")));
         let of = |key, missing| or(environment, key, missing, number);
         let lit = if or(environment, "use_sky_clouds_lighting", false, switch)? {
-            if environment.get("sky_clouds_normal_texture").is_none() {
-                return unread("lit clouds that have no normals");
-            }
+            let normals = or(environment, "sky_clouds_normal_texture", "", text)?;
             Some(LitSettings {
-                normals: text(environment, "sky_clouds_normal_texture")?.to_owned(),
+                normals: (!normals.is_empty()).then(|| normals.to_owned()),
                 sun,
                 skylight: of("sky_clouds_skylight", 1.0)?,
             })
@@ -730,7 +739,11 @@ impl Look {
         let lit = lit.as_ref().map(|lit| {
             let middle = air.rayleigh.texels[Air::WIDTH * Air::HEIGHT / 2 + Air::WIDTH / 2];
             Ok::<_, Error>(Lit {
-                normals: image(&lit.normals, 0)?,
+                normals: lit
+                    .normals
+                    .as_ref()
+                    .map(|name| image(name, 0))
+                    .transpose()?,
                 sun: lit.sun,
                 ambient: scaled(middle, lit.skylight),
             })
@@ -834,7 +847,10 @@ impl Clouds {
 
 impl Lit {
     fn normal(&self, u: f32, v: f32, [tangent, binormal, normal]: Frame) -> Vec3 {
-        let [_, up, _, across] = self.normals.at(u, v);
+        let Some(normals) = &self.normals else {
+            return Vec3::new(0.0, 0.0, 0.0);
+        };
+        let [_, up, _, across] = normals.at(u, v);
         let (across, up) = (across * 2.0 - 1.0, up * 2.0 - 1.0);
         let out = (1.0 - (across * across + up * up)).clamp(0.0, 1.0).sqrt();
         let normal = tangent * across - binormal * up + normal * out;
@@ -948,8 +964,8 @@ mod tests {
     /// The same air every way.
     fn even() -> Air {
         let image = |texel| Image {
-            width: 1,
-            texels: vec![texel],
+            width: Air::WIDTH,
+            texels: vec![texel; Air::WIDTH * Air::HEIGHT],
         };
         Air {
             rayleigh: image([0.1, 0.2, 0.3]),
@@ -1083,6 +1099,27 @@ mod tests {
             assert!(clouds.at(direction * -1.0).is_some(), "{direction:?}");
         }
         assert!(sky.at(Vec3::new(0.0, -1.0, 0.0)).is_none());
+    }
+
+    #[test]
+    fn clouds_lit_without_normals_are_as_their_program_draws_them() {
+        let bare = project(&[("sky_clouds_normal_texture", string(""))]);
+        let expected = [
+            ([0.3, 0.8, -0.2], [0.458_5, 0.439_958, 0.432_686]),
+            ([0.25, 0.65, 0.7], [0.390_97, 0.368_689, 0.363_891]),
+            ([-0.6, 0.02, 0.3], [0.380_172, 0.357_781, 0.352_823]),
+        ];
+        gives(&sky(&bare, Some(even())).unwrap(), &expected);
+    }
+
+    #[test]
+    fn clouds_without_a_texture_are_not_drawn() {
+        let bare = sky(
+            &project(&[("sky_clouds_texture", string(""))]),
+            Some(even()),
+        )
+        .unwrap();
+        assert!(bare.clouds.is_none());
     }
 
     #[test]
