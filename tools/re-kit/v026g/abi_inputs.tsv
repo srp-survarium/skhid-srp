@@ -7513,21 +7513,21 @@ va	name	location	role	basis
 0x0005c280	vostok::sound::sound_scene::notify_listener2	at 0x5C4CA	XMM0 a propagator's listener distance, max(1, |proxy position (get_position 0x5C1F0) - listener (+120h)|) (sqrt 0x38960 at 0x5C480, the max 0x1E770 at 0x5C4AD), stored at the propagator's +38h for every propagator of the proxy: the one distance the gain, the HDR loudness and calculate_3d_pan read	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C9F2	a propagator's gain (+4Ch, clamped to 0..1 at 0x5CA37): its emitter options' (propagator +0Ch, vtable +8) spl curve (+128h) evaluated at the distance (+38h) by curve_line_points<float,0>::evaluate, when the options' +12h is set; else 2 / distance past 2 m, 1 within (0x5C9F9)	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C87F	a propagator's HDR loudness (+44h, +40h): the emitter options' curve +108h evaluated at the distance (+38h) when +12h is set, else 20 log10(1 / distance) (0x5C897) plus the options' +4h; less 3 (0x5C8B2)	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	EDI	quantized BVH, min at +10h, max at +20h, scale at +30h and node array at +94h	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+4	node callback, virtual +4 processes part id and triangle index at 0xC377A	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	EDI	the tree, a quantized BVH: min at +10h, max at +20h, scale at +30h and node array at +94h	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+4	the visitor, a node callback: virtual +4 processes part id and triangle index at 0xC377A	observed
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+8	ray from, read at 0xC301B and 0xC3676	observed
 0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+12	ray to, read at 0xC2FFF	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+16	cast AABB min, included in the quantized query and subtracted from the unquantized node max	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	cast AABB max, included in the quantized query and subtracted from the unquantized node min	observed
-0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	end node index, compared against the traversal index at 0xC37B2	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+16	swept_min, the cast AABB's min, included in the quantized query and subtracted from the unquantized node max	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	swept_max, the cast AABB's max, included in the quantized query and subtracted from the unquantized node min	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	the count of nodes, the end index, compared against the traversal index at 0xC37B2	observed
 0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	EAX, EDX	position in milliseconds (GFx value type 4) and UI receiver; [[ui+14h]+108h]+4 receives root.set_position at 0x23A691	observed
 0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	playing flag (GFx value type 2) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed
-0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	EAX	the ray end in the compound's local frame (rayTestSingle at 0xA0DA2), the direction uses end minus start (0xA54BD..0xA54D5)	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	EAX	to, the ray's end in the compound's local frame (rayTestSingle at 0xA0DA2), the direction uses end minus start (0xA54BD..0xA54D5)	observed
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+4	compound DBVT root, null for an empty tree	observed
-0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+8	the ray start in the compound's local frame	observed
-0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+12	RayTester passed to the leaf callback at 0xA58B8..0xA58BB	observed
-0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	ESI	the RayTester (the compound walk's third argument, 0xA58B8)	observed
-0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	EDX	a passing leaf's payload, node+24h at 0xA58B5	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+8	from, the ray's start in the compound's local frame	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+12	the tester, a RayTester passed to the leaf callback at 0xA58B8..0xA58BB	observed
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	ESI	the tester, a RayTester (the compound walk's third argument, 0xA58B8)	observed
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	EDX	the child's index, a passing leaf's payload: node+24h at 0xA58B5	observed
 0x000a14e0	btCollisionWorld::objectQuerySingle	entry ESP+4	const btConvexShape* castShape	observed
 0x000a14e0	btCollisionWorld::objectQuerySingle	entry ESP+8	const btTransform* convexFromTrans	observed
 0x000a14e0	btCollisionWorld::objectQuerySingle	entry ESP+12	const btTransform* convexToTrans	observed
@@ -7677,7 +7677,7 @@ va	name	location	role	basis
 0x000684c9	vorbis_staticbook_unpack	EAX	oggpack_buffer used for the 24-bit codebook sync at 0x684E8	observed
 0x0006cd6c	res0_look	entry ESP+4	vorbis_dsp_state used to obtain the codec setup	observed
 0x0006cd6c	res0_look	entry ESP+8	residue information used to build the decode table	observed
-0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	EAX	32-byte query volume copied at entry	observed
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	EAX	the query, a 32-byte volume copied at entry	observed
 0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	entry ESP+4	non-null tree root pushed onto the traversal stack	observed
 0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	entry ESP+8	volume tester passed to the leaf callback	observed
 0x000a58f0	btDbvt::collideTV	entry ESP+4	the root node (const btDbvtNode*)	observed
@@ -8902,3 +8902,12 @@ va	name	location	role	basis
 0x00075c40	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
 0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	ECX	the callback	observed
 0x00084040	vostok::physics::closest_ray_result_callback::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode	ECX	the visitor	observed
+0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode	entry ESP+4	the part of the mesh	observed
+0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode	entry ESP+8	the triangle's number in its part	observed
+0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode	ECX	the visitor	observed
+0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode	entry ESP+4	the part of the mesh	observed
+0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode	entry ESP+8	the triangle's number in its part	observed
+0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	ECX	the visitor	observed
+0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	entry ESP+4	the part of the mesh	observed
+0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	entry ESP+8	the triangle's number in its part	observed

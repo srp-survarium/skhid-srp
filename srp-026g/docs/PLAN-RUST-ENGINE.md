@@ -20,7 +20,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 |---|---|---|
 | 0 | Ground: compare two builds tick by tick on replays; how Rust gets into the game (arena or DLL) | open |
 | 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
-| 1b | Physics: sweeps and rays through the world | **mostly built**: a moving shape's first touch (patch 471, the original's bits on 482,400 calls) and where a ray meets an object (patch 472, on 439,200 rays). Not played, not on main. Open: the walks through a mesh's and a compound's tree |
+| 1b | Physics: sweeps and rays through the world | **mostly built**: a moving shape's first touch (patch 471, the original's bits on 482,400 calls), where a ray meets an object (patch 472, on 439,200 rays) and the walks through a mesh's and a compound's tree (patch 473, the same leaves in the same order in 312,000 walks). Not played, not on main. Open: the code between them (`objectQuerySingle`, the rest of `rayTestSingle`) |
 | 1c | Physics: the character controller | open, written for the bots |
 | 1d | Physics: thrown and dropped things | open |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
@@ -167,9 +167,9 @@ one-bit change.
    `crates/physics`, which the game and the bots both use. A move that changes no result renames
    no bot map: `built-keys.tsv` is recorded again, with the reason in the PR. A changed result
    moves an `*_ALGO` number, all 16 maps are rebuilt, and the bot gate in `AGENTS.md` applies.
-   Done: closest points (patch 470), the time of impact (patch 471, in place of 403 and 404) and a
-   ray at one object (patch 472).
-   Patches 225, 235, 262, 264 and 268 (rays and trees) go when their native callers do.
+   Done: closest points (patch 470), the time of impact (patch 471, in place of 403 and 404), a ray at
+   one object (patch 472) and the walks through the trees (patch 473, in place of 262, 264 and 268).
+   Patches 225 and 235 (the world's own tree) go when their native callers do.
 2. The character controller, every remaining difference bounded and written down.
 3. Rigid bodies (grenades, dropped items, batteries, traps) on Rapier, patched where it needs it.
 4. The whole world object behind the native interface.
@@ -177,17 +177,17 @@ one-bit change.
 **Done when** on the reference replays every tick matches or differs only as the table of
 differences says, and Bullet's native code is unreachable.
 
-**1b, sweeps and rays: how** (2026-12-23; built: the time of impact, patch 471, and a ray at one
-object, patch 472; open: the walks through the trees).
+**1b, sweeps and rays: how** (2026-12-23; built: the time of impact, patch 471, a ray at one object,
+patch 472, and the walks, patch 473; open: the two functions of the cut themselves).
 
 - The cut: `btCollisionWorld::objectQuerySingle` 0xA14E0 (one sweep, one object) and
   `rayTestSingle` 0xA02D0 (one ray, one object). Both are plain functions with two and four callers,
   and every sweep of the game comes through the first (`convexSweepTest` 0xA36E0, 13 callers).
 - Behind them: the mesh's tree, a compound's children, each triangle's cast, the time of impact.
-  Patch 268 ends with it. Patch 225 (the broadphase's tree) stays outside.
-- The code is the bots'. In the physics crate already: `cast.rs`, `motion.rs`, `ray.rs`; still in
-  `mapdata`: `mesh_bvh.rs` and `compound_dbvt.rs`, which build their trees from the map file, where
-  the game's are read from its memory. Shapes may turn on the way: ten of the 13 callers are the
+  Patch 225 (the broadphase's tree) stays outside.
+- The code is the bots'. In the physics crate: `cast.rs`, `motion.rs`, `ray.rs`, and `trees.rs`, new,
+  which walks the game's trees where they are. `mapdata` keeps `mesh_bvh.rs` and `compound_dbvt.rs`: they
+  build those trees from the map file, which the port needs once Rust owns the shapes. Shapes may turn on the way: ten of the 13 callers are the
   character controller's and never do, but `object_query` 0x76920, `adjust_foot_transform` 0x778B0
   and Bullet's stock controller (0x9C780) can.
 - The hits still go to the game's own callbacks (`addSingleResult`). They move with the controller, 1c.
@@ -327,6 +327,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | The game's own closest-point function stays reachable for shapes the game never makes (a convex hull). It goes with the last native caller | mine |
 | 2026-12-23 | The physics crate stays compiled for size: for speed it was slower (2,350 cycles a call against 2,050, with AVX2 2,300), with the same answers. More speed comes from fewer calls a sweep, in 1b | measured |
 | 2026-12-23 | Patch 401 (hand-written capsule support) deleted: all its callers are behind 1a | mine |
+| 2026-12-23 | A compound's tree is walked by its nodes' parents, with no array of waiting nodes: the same order, no memory, no deepest tree | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
 ## Open decisions

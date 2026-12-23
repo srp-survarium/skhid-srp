@@ -300,7 +300,11 @@ for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "Bt
                     ("CastPlace", "BtTransform"), ("CastResult", "BtCastResult"),
                     # patch 472's rays (vostok::ray_cast): the object, its shape, what hits go to, a mesh's callback
                     ("RayObject", "BtCollisionObject"), ("RayShape", "BtCollisionShape"),
-                    ("RayHits", "ClosestRayResultCallback"), ("TriangleRays", "BtTriangleRaycastCallback")):
+                    ("RayHits", "ClosestRayResultCallback"), ("TriangleRays", "BtTriangleRaycastCallback"),
+                    # patch 473's walks (vostok::shape_trees): the trees, the query and who is given the leaves
+                    ("MeshTree", "BtQuantizedBvh"), ("MeshVisitor", "BtNodeOverlapCallback"),
+                    ("TreePoint", "BtVector3"), ("ChildTree", "BtDbvtNode"), ("QueryBox", "BtDbvtVolume"),
+                    ("RayTester", "BtRayTester"), ("VolumeTester", "BtVolumeTester")):
     TYPES[_view] = {
         "raw": f"Option<{_raw}>", "fallible": True,
         "build": f"{_view}::from_raw(&thread, {{a}})",
@@ -500,6 +504,29 @@ def convention_hook(patch, row, sites, functions, kind, exe=None):
     return h
 
 
+#: the registers a splice's entry takes an argument from
+TAKEN = ("EAX", "ECX", "EDX", "EBX", "ESI", "EDI")
+
+
+def registers_entry(entry, shim, f):
+    """The entry of a splice of a function that takes some of its arguments in registers: all of them on the stack for
+    the cdecl shim, aligned; then the function's own return. ECX and EDX come back as they were: such a function's
+    callers were compiled with it and may count on what it left alone. A port of one that leaves an SSE register alone
+    must look at its callers itself."""
+    lines = [f"global {entry}", f"extern {shim}", f"{entry}:", "    push ebp", "    mov ebp, esp", "    push ecx",
+             "    push edx", "    and esp, -16"]
+    pad = -4 * len(f["args"]) % 16
+    if pad:
+        lines.append(f"    sub esp, {pad}")
+    for a, (_, label) in reversed(list(zip(f["args"], f["params"]))):
+        # the caller's [ESP+4] at the function's start is [ebp+8] here
+        what = f"dword [ebp + {int(a[4:]) + 4}]" if a.startswith("ESP+") else a.lower()
+        lines.append(f"    push {what}   ; {label}")
+    lines += [f"    call {shim}", "    mov ecx, [ebp - 4]", "    mov edx, [ebp - 8]", "    leave",
+              f"    ret {f['cleanup']}" if f["cleanup"] else "    ret"]
+    return lines
+
+
 def splice_hook(patch, row, sites, functions, exe=None):
     """A `[[splice]]`: the function start jumps to our entry (the game calls
     it in the function's convention), and the `Original` is a trampoline --
@@ -509,11 +536,21 @@ def splice_hook(patch, row, sites, functions, exe=None):
     site = site_of(name, "splice", row, sites)
     f = engine_row(site["callee"], functions)
     convention = f["call"]
-    if convention not in ("stdcall", "cdecl", "thiscall"):
-        raise Bad(f"{name}: {site['callee']} is {convention}; a splice needs stdcall, cdecl or thiscall")
+    if convention not in ("stdcall", "cdecl", "thiscall", "thunk"):
+        raise Bad(f"{name}: {site['callee']} is {convention}; a splice needs stdcall, cdecl, thiscall or a function "
+                  "that takes registers")
     prologue = span_bytes(name, site, exe)
     _branch_free(prologue, f"{name} splice at {site['va']:#x}")
     args, h = _typed(name, patch["patch"], "splice", site, row["handler"], f)
+    if convention == "thunk":
+        other = [a for a in f["args"] if not a.startswith("ESP+") and a not in TAKEN]
+        if other or f["result"] not in (None, "EAX", "AL", "ST0"):
+            raise Bad(f"{name}: {site['callee']} takes or gives {other or f['result']}, which no splice entry passes on")
+        # The original's trampoline is called as the library's thunks are, with every argument on the stack.
+        h.update(original=prologue, convention="C", this=False, entry_macro=("registers", f), install=("splice", 0xE9),
+                 orig_kind="trampoline", trampoline=(prologue, site["va"] + len(prologue)))
+        h["orig"] += "For" + camel(name) + camel(row["handler"])
+        return h
     this = convention == "thiscall"
     nargs = len(args) - (1 if this else 0)
     if this and nargs < 0:
@@ -1466,12 +1503,17 @@ def asm_text(hs, tables=(), exe=None):
                   f"{h['target']:#x})"]
         if macro[0] == "RUST_CALL":
             lines += [f"global {h['entry']}", f"{h['entry']}:", f"    RUST_CALL {h['shim']}, {macro[1]}, {macro[2]}"]
+        elif macro[0] == "registers":
+            tramp = f"{h['entry']}_tramp"
+            lines += registers_entry(h["entry"], h["shim"], macro[1])
+            lines += [f"global {tramp}"] + engine_026g.thunk(dict(macro[1], symbol=tramp), f"{tramp}_start")
         else:                                          # RUST_THISCALL / RUST_CDECL define the label themselves
             lines.append(f"    {macro[0]} {h['entry']}, {h['shim']}, {macro[1]}")
         if h.get("trampoline"):                        # splice: the relocated prologue, then a jump past it
             prologue, past = h["trampoline"]
-            lines += [f"global {h['entry']}_tramp", f"{h['entry']}_tramp:",
-                      "    db " + ", ".join(f"0x{b:02x}" for b in prologue), f"    jmp {past:#x}"]
+            lines += [f"{h['entry']}_tramp_start:"] if macro[0] == "registers" else \
+                [f"global {h['entry']}_tramp", f"{h['entry']}_tramp:"]
+            lines += ["    db " + ", ".join(f"0x{b:02x}" for b in prologue), f"    jmp {past:#x}"]
     for table in tables:
         lines += ["", "section .rodata", "align 4", f"global {table['symbol']}", f"{table['symbol']}:"]
         lines += [f"    dd {word if isinstance(word, str) else hex(word)}" for word in vtable_words(table, exe)]

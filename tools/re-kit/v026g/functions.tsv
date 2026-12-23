@@ -3291,3 +3291,6 @@ va	status	ref_021d	name
 0x00073630	reviewed		btCollisionWorld::AllHitsRayResultCallback::addSingleResult
 0x000a1050	reviewed		LocalInfoAdder2::needsCollision
 0x000a1060	reviewed		LocalInfoAdder2::addSingleResult
+0x000a83e0	reviewed		btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode
+0x000a83e0	reviewed		btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode
+0x000a86a0	reviewed		btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode

@@ -3802,3 +3802,6 @@ va	name	source	ret_cleanup	result
 0x00073630	btCollisionWorld::AllHitsRayResultCallback::addSingleResult	manual	8	ST0 the callback's closest fraction (fld [esi+4], 0x73D63); the hit is added to its arrays
 0x000a1050	LocalInfoAdder2::needsCollision	manual	4	AL the user callback's (+18h) needsCollision, a tail jump
 0x000a1060	LocalInfoAdder2::addSingleResult	manual	8	ST0 the user callback's answer: a result without a shape info gets one on this frame {-1, the child's index (+1Ch)}, then the user callback (+18h) is asked and its closest fraction copied to +4
+0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode	manual	8	none; ECX = the callback (+4 the mesh interface, +8 the triangle callback): reads the triangle's corners, scaled, highest index first, and gives them to the triangle callback's processTriangle
+0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode	manual	8	none; ECX = the callback (+4 the mesh interface, +8 the triangle callback): reads the triangle's corners, scaled, highest index first, and gives them to the triangle callback's processTriangle
+0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode	manual	8	none; the same for the triangles a box meets

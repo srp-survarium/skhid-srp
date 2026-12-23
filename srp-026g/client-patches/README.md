@@ -240,14 +240,12 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `srp-026g/crates/engine-math` (`trig.rs`), `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
 | `rust/patches/src/weapon_activate.toml`, `weapon_activate_026g.asm`, `sites_026g.tsv` (`ik_solver.set_weapon_locators`, `event_channels.compact`), `check_weapon_activate_026g.py` | Patch 408: the two costly parts of a held weapon's activation at every world load, each whole and leaving the bytes the game's leaves ("A held weapon's activation for less work" below): hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0) with one scan of the model's locators a hand instead of sixteen strcmp scans, and the event channels' compact_callbacks (0x391E10) rewriting the records from one copy of the buffer instead of a round trip through the stack; its check runs both in both exes (needs Unicorn) |
-| `rust/patches/src/mesh_ray_bounds.toml`, `mesh_ray_bounds_026g.asm`, `check_mesh_ray_bounds_026g.py` | Patch 262 expands a quantized triangle mesh node's bounds in SSE2 before Bullet's scalar ray slab test. |
 | `rust/patches/src/closest_points.rs`, `src/closest_points.toml`, `src/vostok/closest_points.rs`, `srp-026g/crates/physics`, `sites_026g.tsv` (`physics.closest_points`), `check_closest_points_026g.py`, `native_run_026g.{py,c}` | Patch 470: the closest points of two convex shapes (btGjkPairDetector::getClosestPointsNonVirtual with its simplex solver, support function and penetration solver) in safe Rust, the crate the bots walk by, in place of Bullet's; its check runs both on this machine's CPU, bit for bit ("The closest points of two shapes in Rust" below) |
 | `rust/patches/src/convex_cast.rs`, `src/convex_cast.toml`, `src/vostok/convex_cast.rs`, `srp-026g/crates/physics` (`cast.rs`, `motion.rs`), `sites_026g.tsv` (`physics.process_triangle`, `physics.time_of_impact`), `check_convex_cast_026g.py` | Patch 471: when a moving shape first touches a standing one (btContinuousConvexCollision::calcTimeOfImpact, and processTriangle for a mesh's triangle) in safe Rust, turning shapes too, in place of Bullet's and of patches 403 and 404; its check runs both on this machine's CPU, bit for bit ("A moving shape's first touch in Rust" below) |
 | `rust/patches/src/ray_cast.rs`, `src/ray_cast.toml`, `src/vostok/ray_cast.rs`, `srp-026g/crates/physics` (`ray.rs`), `sites_026g.tsv` (`physics.ray_test_single`, `physics.ray_triangle`), `check_ray_cast_026g.py` | Patch 472: where a ray meets one object (btCollisionWorld::rayTestSingle for a convex shape, and processTriangle for a mesh's triangle) in safe Rust, in place of Bullet's; its check runs both on this machine's CPU, bit for bit ("Where a ray meets an object, in Rust" below) |
+| `rust/patches/src/shape_trees.rs`, `src/shape_trees.toml`, `src/vostok/shape_trees.rs`, `srp-026g/crates/physics` (`trees.rs`), `sites_026g.tsv` (`physics.walk_mesh`, `physics.walk_ray_children`, `physics.walk_sweep_children`), `check_shape_trees_026g.py` | Patch 473: which triangles of a mesh and which children of a compound a ray or a sweep is offered, in the original's order, in safe Rust in place of Bullet's walks and of patches 262, 264 and 268 ("Which shapes a ray or a sweep is offered, in Rust" below) |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
-| `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
-| `rust/patches/src/compound_sweep_stack.toml`, `compound_sweep_stack_026g.asm`, `check_compound_sweep_stack_026g.py` | Patch 268 gives compound convex sweeps 64 frame-local pending-node slots and retains heap growth. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
 | `rust/patches/src/recoil.rs`, `src/recoil.toml`, `src/vostok/recoil.rs`, `../crates/recoil`, `check_recoil_026g.py` | Patch 274: the recoil calculator's shot (0x331C50) and tick (0x331A50) are the `recoil` crate's rule, their whole bodies (lohooks at their starts, out by their own `ret` and `ret 4`). A kick arrives whole whatever the rate of fire (the game lost up to a tick of each), and the controller's way back starts once the weapon could have fired again and `compensation_delay` more, not between the shots of a held trigger. A weapon's `recoil` config may say `compensation_delay`, `kick_time`, `recoil_limit`, `side_recoil_limit`, `shake_recoil_limit` (a limit of 0: none, every kick whole), `first_shot_recoil_scale`, `first_shot_reset_time`, `top_`, `left_` and `right_recoil_growth` and their `_limit` (a run's ramp of each drawn kick from the first shot's scale), `aimed_recoil_scale` and `crouch_recoil_scale`: read at weapon_core's constructor after the game's recoil loader (`recoil.loaded`, 0x2DF2AF), kept by the weapon until its destructor (`sights.destroyed`, after patch 206's). A world saves, after a shot's recoil fields, a byte more: where in its run the last shot was, written at serialize's end (`recoil.saved`, 0x3320AB) and read after deserialize's shot fields (`recoil.world_loaded`, 0x332135); srp-validate's `Shot` reads it. The match server's bots run the same crate. Its check runs every tick and shot of made-up weapons in the patched exe against the rule, and saves and loads the streak (needs Unicorn; `../docs/notes/recoil.md`). Simulation change. |
 | `rust/patches/src/dbvt_ray.toml`, `dbvt_ray_026g.asm`, `check_dbvt_ray_026g.py` | Patch 225: btDbvt::rayTestInternal (0xB5CA0), the broadphase walk of every ray test and convex sweep, with its stack on the stack (no btAlignedAlloc, zeroing and free a call) and the boxes in registers: the same leaves to the callback in the same order; its check runs btDbvtBroadphase::rayTest whole in both exes on 3000 made-up trees and rays and 340 deep trees, the patch made to recurse (needs Unicorn) |
@@ -8977,28 +8975,6 @@ In the native full-tick harness with a no-hit world and tracer rendering disable
 inputs took 9.4% fewer ticks. The entire updated 140-byte bullet record matched in every
 case. The game replay procedure and measurements are in [Bullet throughput](../docs/notes/bullet-throughput.md).
 
-## Quantized mesh ray bounds (patch 262, unreleased)
-
-A ray or convex cast through a triangle mesh first tests the node's quantized
-box. When that test passes, Bullet expands both corners into floats and runs
-its exact slab test. The simulation thread spent 384 of its sampled instruction
-pointers in this walker in the three-minute m4424 replay with the optimized
-broadphase. Of these, 154 fell in the corner expansion.
-
-The code hook at 0xC3510 expands XYZ together with SSE2. It preserves each
-axis's division, multiplication, addition and subtraction in stock order and
-resumes at the stock slab test (0xC3676). The unused vector lane duplicates Z.
-The original comparison, subtree skips, triangle callback and traversal order
-remain in the engine. `check_mesh_ray_bounds_026g.py` compares the two boxes'
-XYZ bits and live slab inputs with the original, including float edge cases,
-four rounding modes and inputs at page boundaries.
-
-In a native i386 benchmark of the whole walker on 24 shooting-range mesh assets,
-3,072 constructed casts ran eight times per batch. On a Ryzen 9 5900X, median
-time across 24 batches per build went from 79.82M to 50.89M TSC ticks (36.3%).
-Every batch offered the same 75,368 triangle callbacks and order hash. These
-timings cover the mesh query with a counting callback.
-
 ## The closest points of two shapes in Rust (patch 470, unreleased)
 
 The first native subsystem replaced whole (`docs/PLAN-RUST-ENGINE.md`, part 1a). Every sweep of a
@@ -9058,8 +9034,7 @@ ends of a way, or a mesh, have the identity's basis, no rotation is computed: it
 bits (a test of `motion.rs`). A triangle's cast gives up once it is past the closest hit the sweep
 has or the callback's own bound, for turned meshes too, which patch 404 left to the game.
 
-A hit still goes to the game's callback (`reportHit`), and the trees above are the game's: the mesh's
-walk and the compound's (patch 268). The game's functions still answer for a shape the crate does
+A hit still goes to the game's callback (`reportHit`). The walks above are patch 473's. The game's functions still answer for a shape the crate does
 not know. A cylinder is taken to be round, as every one the game makes is.
 
 `tools/check convex-cast` runs both functions of both exes natively, 120,600 calls with a seed: a
@@ -9078,9 +9053,8 @@ sphere, an upright cylinder and a capsule: Bullet's subsimplex cast of a point, 
 addition, the cast back from the ray's end when it starts inside the shape's box. A compound's
 children come through the same function, each as an object of its own, so they are answered too.
 
-A mesh's walk is the game's (patch 262 in it), and gives each triangle to
-`btTriangleRaycastCallback::processTriangle` (0xB8010): the second hook. The compound's walk is the
-game's as well (patch 264). A hit goes to the game's callback (`addSingleResult`, `reportHit`). The
+Each triangle a mesh's walk offers (patch 473) comes to
+`btTriangleRaycastCallback::processTriangle` (0xB8010): the second hook. A hit goes to the game's callback (`addSingleResult`, `reportHit`). The
 game's function still answers for a shape the crate does not know: a hull, a cylinder that lies.
 
 `tools/check ray-cast` runs both functions of both exes natively, 146,400 rays with a seed: at each
@@ -9090,31 +9064,33 @@ hit's own fraction, one bit over and one under. It compares every hit handed on,
 inputs, the registers, the stack and the modes. Three seeds, 439,200 rays: the same. Not yet run in
 the game; its speed is not measured.
 
-## Compound collision ray traversal (patch 264, unreleased)
+## Which shapes a ray or a sweep is offered, in Rust (patch 473, unreleased)
 
-A fired bullet reaches the compound DBVT walker at 0xA54A0 through
-`bullet::check_collision` and `btCollisionWorld::rayTestSingle`. Each
-nonempty compound ray used to allocate and clear 128 node pointers before
-testing the root. The walker now keeps those 512 bytes in its own aligned
-frame. Only pending nodes are read. A deeper walk spills onto the heap and
-releases each replaced heap block. A leaf callback can start another walk
-while the outer walk owns its pending nodes.
+Part 1b of `docs/PLAN-RUST-ENGINE.md`, the trees. A mesh keeps its triangles in one tree of boxes and a
+compound its children in another. Three walks go through them: a mesh's for rays and sweeps
+(`btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay` 0xC2FF0), a compound's for a ray
+(`btDbvt::rayTest` 0xA54A0) and for a sweep (`btDbvt::collideTV` 0xA58F0). Splice hooks at their starts
+answer with `crates/physics/src/trees.rs`. The order matters: of two equally near hits, the first one
+offered counts.
 
-The original scalar hit tests, subtree order and child callback run in the
-game. The cold final-release detour displaces an absolute free-counter operand
-at 0xA58D2. The builder checks and removes its PE relocation. The detour
-updates the counter relative to its instruction pointer when freeing a heap
-block. `tools/check compound-ray-stack` checks ordered callbacks, nesting,
-depths on both sides of the 128-pointer limit, multiple spills and the
-cleanup at another image base.
+The original keeps the compound's waiting nodes in an array from the heap, 64 or 128 to begin with, which
+patches 264 and 268 moved to the stack. Every node knows its parent, so the port goes back up instead: no
+array, and no deepest tree. Patches 262 (a mesh node's box in SSE2), 264 and 268 are gone with their checks.
+Two statistics of Bullet's that nothing reads are no longer kept: the longest mesh walk (0x1F1D3C8) and the
+count of allocations.
 
-In a native i386 benchmark, 11 fired-bullet rays and sampled boxes from the
-game drove constructed trees. With a counting child callback and a 16-byte
-aligned heap allocator, the median time for 2,200 queries fell by 69% on
-one-node trees, 43% on 31-node trees and 7% on 1,023-node trees. All 16
-batches per size and build had matching ordered callback hashes. The 67 live
-samples in this walker with the fired-bullet return address on their stack
-had at least 2,083,568 bytes of writable stack below ESP.
+Each leaf still goes to the game's code: a triangle to the mesh's node callback (0xA83E0), a child to
+0xA10B0 (a ray) or 0xA2C30 (a sweep).
+
+These functions take arguments in EAX and EDI. A `splice` can now start such a function
+([rust_patches.md](../docs/notes/rust_patches.md)).
+
+`tools/check shape-trees` runs the three walks of both exes natively, 40,000 times each with a seed: trees of
+one leaf to a thousand and as deep as 300, rays at leaves, through edges, on and beside the sides of boxes, of
+no length, broken numbers. It compares every leaf offered and its order. It then changes the
+original's own code in 16 places, one at a time ("past" into "past or at", a query's rounded step moved), and must
+tell each of those from the original.
+Three seeds, 312,000 walks: the same. Not yet run in the game; its speed is not measured.
 
 ## Catch the Battery (patch 270, unreleased)
 
@@ -9254,21 +9230,6 @@ ending at 0xffff0000 before the arena allocator relies on it. Wine 11.23
 can reject reservations touching that block. The client can then use the
 rest of the range with its normal memory settings.
 [Allocation trace and regression check](../docs/notes/startup_memory.md)
-
-## Compound convex sweeps (patch 268)
-
-The compound-shape specialization of Bullet's `btDbvt::collideTV` (0xA58F0)
-starts with 64 pending-node pointers in its own aligned frame. The game
-tests the query box, pushes the two children and invokes `VolumeTester::Process`
-in their original order. Popping a node makes one slot available, so only
-the second child can require growth. The game copies the pending nodes and
-takes ownership of the larger heap block. The two cleanup hooks distinguish
-the frame array by its address, including when a callback starts another sweep.
-The final detour displaces the relocation at 0xA5AEC.
-
-`tools/check compound-sweep-stack` runs the original and linked walker on the
-same trees. It checks ordered callbacks, register and stack restoration,
-allocation counters, nested sweeps, repeated growth and rebased cleanup.
 
 ## An aim held into a round-by-round reload (patch 272, unreleased)
 

@@ -3211,3 +3211,22 @@ vostok::physics::bt_triangle_raycast_callback	from	0x10	f32	m_from, the ray's st
 vostok::physics::bt_triangle_raycast_callback	to	0x20	f32	m_to, a float4
 vostok::physics::bt_triangle_raycast_callback	flags	0x30	u32	m_flags: 1 filters back faces (0xB81A5), 2 keeps the normal unflipped (0xB8482)
 vostok::physics::bt_triangle_raycast_callback	hit_fraction	0x34	f32	m_hitFraction: only a hit under it counts; reportHit's answer (0xB84FF)
+vostok::physics::bt_vector3	xyz	0x0	f32	a btVector3: three f32 and one unused
+vostok::physics::bt_quantized_bvh	lowest	0x10	f32	m_bvhAabbMin, a float4 (0xC32D1)
+vostok::physics::bt_quantized_bvh	highest	0x20	f32	m_bvhAabbMax, a float4 (0xC3325)
+vostok::physics::bt_quantized_bvh	scale	0x30	f32	m_bvhQuantization, a float4: steps a metre (0xC3351)
+vostok::physics::bt_quantized_bvh	nodes	0x94	ptr<vostok::physics::bt_quantized_node>	m_quantizedContiguousNodes' data (0xC3051)
+vostok::physics::bt_quantized_node	lowest	0x0	u16	m_quantizedAabbMin, three u16
+vostok::physics::bt_quantized_node	highest	0x6	u16	m_quantizedAabbMax, three u16
+vostok::physics::bt_quantized_node	number	0xC	i32	m_escapeIndexOrTriangleIndex: a leaf's part (above bit 21) and triangle, else minus the count of its subtree's nodes (0xC3762, 0xC3795)
+vostok::physics::bt_quantized_node	size	0x10	size	a btQuantizedBvhNode (0xC37A7)
+vostok::physics::bt_dbvt_volume	lowest	0x0	f32	a btDbvtAabbMm's mi, a float4
+vostok::physics::bt_dbvt_volume	highest	0x10	f32	its mx, a float4
+vostok::physics::bt_dbvt_node	volume	0x0	obj<vostok::physics::bt_dbvt_volume>	a btDbvtNode's box
+vostok::physics::bt_dbvt_node	parent	0x20	ptr<vostok::physics::bt_dbvt_node>	0 at the root (insertleaf 0xAA180)
+vostok::physics::bt_dbvt_node	first	0x24	ptr<vostok::physics::bt_dbvt_node>	childs[0] of an inner node (0xA58A5)
+vostok::physics::bt_dbvt_node	child	0x24	u32	dataAsInt of a leaf: which child of the compound it is (0xA58B5)
+vostok::physics::bt_dbvt_node	second	0x28	ptr<vostok::physics::bt_dbvt_node>	childs[1] of an inner node, 0 in a leaf (0xA57C7)
+vostok::physics::bt_node_overlap_callback	vtable	0x0	u32	its vtable: processNode at +4 (0xC3777)
+vostok::physics::bt_ray_tester	compound	0x4	ptr<vostok::physics::bt_compound_shape>	the compound whose children it tries (0xA10B0)
+vostok::physics::bt_volume_tester	compound	0x4	ptr<vostok::physics::bt_compound_shape>	the compound whose children it tries (0xA2C30)

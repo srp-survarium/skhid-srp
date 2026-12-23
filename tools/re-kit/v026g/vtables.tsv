@@ -506,3 +506,6 @@ vtable	slot	va	class	base	basis
 0x009e47ec	0x08	0x000a0f60	BridgeTriangleRaycastCallback	btTriangleRaycastCallback	observed: RTTI (rayTestSingle's triangle mesh branch); reportHit
 0x009e47fc	0x04	0x000b8010	BridgeTriangleRaycastCallback	btTriangleRaycastCallback	observed: RTTI (rayTestSingle's other concave shapes); processTriangle
 0x009e47fc	0x08	0x000a0f60	BridgeTriangleRaycastCallback	btTriangleRaycastCallback	observed: RTTI (rayTestSingle's other concave shapes); reportHit
+0x009e4ad4	0x04	0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback	btNodeOverlapCallback	observed: RTTI; processNode
+0x009e4ae0	0x04	0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback	btNodeOverlapCallback	observed: RTTI; processNode
+0x009e4aec	0x04	0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback	btNodeOverlapCallback	observed: RTTI; processNode

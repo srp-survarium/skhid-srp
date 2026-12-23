@@ -10,7 +10,8 @@
 //! - [`closest_points`]: the two joined, one whole call of the detector;
 //! - [`motion`]: a body's velocity between two places, and its place along it;
 //! - [`cast`]: when a moving shape first touches a standing one;
-//! - [`ray`]: where a ray meets a shape.
+//! - [`ray`]: where a ray meets a shape;
+//! - [`trees`]: which triangles of a mesh and which children of a compound a ray or a sweep is offered.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -22,6 +23,7 @@ pub mod motion;
 pub mod pair_detector;
 pub mod penetration;
 pub mod ray;
+pub mod trees;
 
 /// The square root, correctly rounded (`sqrtss`): what the executable's x87 `fsqrt` at 24-bit precision gives.
 fn sqrt(x: f32) -> f32 {
