@@ -91,8 +91,7 @@ patches). Projects of one geometry and box (a map's weathers) are baked once.
   meaning around it, three cells deep. The models' winding is the same throughout (the most meshes'
   enclosed volume says which way faces out).
 - **For whom a face is there**: section 6.4, "Eyes".
-- **Time.** 93 s for `level_07` (2.7 M triangles, 24.7 M cells, 13.7 M of them near geometry) and
-  190 to 220 s for a `v011w_level_03` project on a 24-thread Ryzen 9 5900X. A layer picture
+- **Time**: section 6.4, "The card". A layer picture
   (`--picture-y <height>`) shows a bake without the game.
 
 ## 3. The file (`crates/ao-grid`)
@@ -547,11 +546,11 @@ memory). On disk 125 and 185 MB. Against rays at the point:
 **Video memory.** At most 256 MiB for a map's surface (`MOST_MEMORY`); `blocks::pages` refuses more before the first ray.
 A block's images are a power of two wide, so blocks fill a page's columns with no gap (`blocks::in_pages`; rows of
 square images left half of every page empty).
-Vector 143 MB (10 fine pages, 2 coarse; its other projects up to 145), the Radar Station 182 MB (14 and 2; up to 184), each with its
-record tables. Vector's two grids add 5 MB, the second target two bytes a pixel (7 MB at 2560x1440).
-`day_4` of the other maps by `--charts 0.05`: 26 to 214 MB, `v021d_level_04` 255 MB. Two are over the bound (256 MiB, 268 MB) and
-are not baked: London, `v032a_level_09` 326 MB (27 and 3 pages) and `v044a_level_09` 293 MB (24 and 3). Two ways for them: a
-bound of 384 MiB, or a coarser finest texel. Shorter coarse pages are the first thing to try.
+Vector 160 MB (10 fine pages, 2 coarse), the Radar Station 199 MB (14 and 2), each with its record tables. Vector's two grids
+add 5 MB, the second target two bytes a pixel (7 MB at 2560x1440). `day_4` of the other maps by `--charts 0.05`: 43 to 230 MB, but
+three over the bound (268 MB), which are not baked: `v021d_level_04` 280 MB (22 and 3 pages), London, `v032a_level_09` 352 MB
+(27 and 3) and `v044a_level_09` 318 MB (24 and 3). A coarse page takes 25 MB, so a last one no higher than what it holds may do
+for the first and can not for `v032a_level_09`. What is left for London: a higher bound, or a coarser finest texel.
 
 ## 7. What is not in the bake (compiled and linked 2026-12-23; not yet run in the game)
 
