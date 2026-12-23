@@ -659,7 +659,7 @@ pub(in crate::vostok) fn murmur3_x86_128(bytes: &[u8], seed: u32) -> [u32; 4] {
 }
 
 /// Murmur3's finalizer: every bit of `h` into every bit, a bijection.
-fn fmix32(h: u32) -> u32 {
+pub fn fmix32(h: u32) -> u32 {
     const M1: u32 = 0x85EB << 16 | 0xCA6B;
     const M2: u32 = 0xC2B2 << 16 | 0xAE35;
     let h = (h ^ h >> 16).wrapping_mul(M1);

@@ -41,6 +41,8 @@ pub const SOUND_COLLECTION_CLASS: u32 = 258;
 const COMPOSITE_SOUND_CLASS: u32 = 257;
 /// A file's bytes as they are (the class the game reads startup.cfg by, 0x1EC182; patch 161's modules table).
 const RAW_DATA_CLASS: u32 = 3;
+/// A texture (render_texture_cook's class, 0x134869): its path under textures/, no extension.
+const TEXTURE_CLASS: u32 = 0x67;
 /// query_resources' last argument: a normal asynchronous query.
 const ASYNCHRONOUS: u32 = 1;
 /// A sound scene's creation params: the music bus holds one voice at a time,
@@ -54,6 +56,7 @@ const BUS_WORD: u32 = 0;
 const EFFECT_WORD: u32 = 1;
 const PARTICLES_WORD: u32 = 2;
 const ASSETS_WORD: u32 = 3;
+const TEXTURE_WORD: u32 = 4;
 /// Both high bits: a file's bytes (patch 446's grid).
 const DATA_BITS: u32 = 3u32 << 30;
 
@@ -62,7 +65,7 @@ const DATA_BITS: u32 = 3u32 << 30;
 pub struct Serial(NonZeroU32);
 
 impl Serial {
-    pub const FIRST: Serial = match NonZeroU32::new(ASSETS_WORD + 1) {
+    pub const FIRST: Serial = match NonZeroU32::new(TEXTURE_WORD + 1) {
         Some(n) => Serial(n),
         None => panic!("the first serial is not 0"),
     };
@@ -84,6 +87,8 @@ pub enum QueryTag {
     Particles,
     /// A model and its particles (patch 171's artefact).
     Assets,
+    /// A texture (patch 496's colour grading).
+    Texture,
     /// A file's bytes (patch 446's grid).
     Data(Serial),
     Track(Serial),
@@ -100,6 +105,7 @@ impl QueryTag {
             EFFECT_WORD => QueryTag::Effect,
             PARTICLES_WORD => QueryTag::Particles,
             ASSETS_WORD => QueryTag::Assets,
+            TEXTURE_WORD => QueryTag::Texture,
             n => NonZeroU32::new(n).map_or(QueryTag::Bus, |n| QueryTag::Track(Serial(n))),
         }
     }
@@ -110,6 +116,7 @@ impl QueryTag {
             QueryTag::Effect => EFFECT_WORD,
             QueryTag::Particles => PARTICLES_WORD,
             QueryTag::Assets => ASSETS_WORD,
+            QueryTag::Texture => TEXTURE_WORD,
             QueryTag::Data(serial) => DATA_BITS | serial.0.get(),
             QueryTag::Track(serial) => serial.0.get(),
         }
@@ -130,6 +137,8 @@ pub enum Arrived {
     Particles(ArrivedParticles),
     /// A model and its particles, each kept for the process.
     Assets(ArrivedAssets),
+    /// A texture, kept for the process.
+    Texture(Option<KeptTexture>),
 }
 
 /// The most particle systems one particles query asks for.
@@ -149,6 +158,12 @@ unsafe impl Send for KeptModel {}
 pub struct KeptParticle(pub(super) raw::ParticleSystem);
 // SAFETY: as KeptModel.
 unsafe impl Send for KeptParticle {}
+
+/// A texture of a query of ours, one reference kept for the process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeptTexture(pub(super) raw::RenderTexture);
+// SAFETY: as KeptModel.
+unsafe impl Send for KeptTexture {}
 
 /// The particle systems a query asked for, in its order (None: that one failed, or past the
 /// query's requests).
@@ -266,6 +281,12 @@ impl<'t> QueryResults<'t> {
                     Emitter::owning(emitter)
                 })),
                 QueryTag::Data(serial) => Arrived::Data(serial),
+                // SAFETY: a class 67h request's result is a render_texture,
+                // alive for the callback; one reference of ours, kept.
+                QueryTag::Texture => Arrived::Texture(first.and_then(|r| r.results().texture()).map(|texture| {
+                    AtomicU32::from_ptr(texture.references()).fetch_add(1, Ordering::AcqRel);
+                    KeptTexture(texture)
+                })),
                 // SAFETY: a model for the first request, a particle system
                 // for each after it (the classes asked), alive for the
                 // callback; one reference of ours each, kept for the process.
@@ -347,6 +368,13 @@ pub fn query_bus(_: &Thread, callback: QueryCallback) {
 /// at `path` (`music/lobby_theme`: sounds/single/music/lobby_theme.*).
 pub fn query_track(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
     query(path, SINGLE_SOUND_CLASS, None, QueryTag::Track(serial), callback);
+}
+
+/// Asks for a colour grading texture (class 67h) at `path`
+/// (`color_grading/day`: textures/color_grading/day.dds), as an environment's
+/// own are asked for (0x34F750): with the user data the game made for them.
+pub fn query_color_grading(_: &Thread, path: &CStr, callback: QueryCallback) {
+    query(path, TEXTURE_CLASS, Some(raw::image::grading_texture_options()), QueryTag::Texture, callback);
 }
 
 /// Asks for a file's bytes as they are (`path` with its `resources/` folder, as the game's own raw data requests
@@ -468,6 +496,7 @@ mod tests {
         assert_eq!(QueryTag::from_raw(QueryTag::Bus.word()), QueryTag::Bus);
         assert_eq!(QueryTag::from_raw(QueryTag::Particles.word()), QueryTag::Particles);
         assert_eq!(QueryTag::from_raw(QueryTag::Assets.word()), QueryTag::Assets);
+        assert_eq!(QueryTag::from_raw(QueryTag::Texture.word()), QueryTag::Texture);
         let serial = Serial::FIRST.next().next();
         assert_eq!(QueryTag::from_raw(QueryTag::Track(serial).word()), QueryTag::Track(serial));
     }

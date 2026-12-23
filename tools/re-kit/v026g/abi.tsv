@@ -3802,3 +3802,8 @@ va	name	source	ret_cleanup	result
 0x001a1850	vostok::render::stage_shadow_mask::clear_surfaces	manual	0	
 0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	manual	12	EAX = the table (its address in ESI); its 76 places are constructed in place with pointers into themselves (0x149A50): the object is not moved after
 0x001628b0	vostok::render::renderer_context_targets::~renderer_context_targets	manual	0	none; lets go of one reference of every place's texture (+9Ch) and target (+98h), 0 ones passed over
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	manual	8	none: emits the match's storm resource (core+19030h) and plays it in the core's effect player (+18FE8h, clock +19038h, playback 0, serialization 1); its only caller is timelimit_rule_core::logic_tick 0x318238, as the match starts
+0x0030a580	survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]	manual		the danger's {factor, time} keys at its progress, into the presenter +8 and the respawn rule's +118h, which its wait is multiplied by (0x316B50)
+0x0030a6c0	survarium::reinforcement_storm_game_effect_presenter::set_core [descriptive]	manual	4	none: finds the core's respawn rule in +18824h..+18828h, kept at +4
+0x0030a560	survarium::reinforcement_storm_game_effect_presenter::clear [descriptive]	manual	0	none: the factor back to 1, in the respawn rule too
+0x0034f750	vostok::render::request_environment_textures [descriptive]	manual	12	none: a request {name, class 67h} a texture the environment's config names, and its user data (22591F8h for the three of 0x91D540, else 22591C8h)
