@@ -217,7 +217,7 @@ impl Eight {
     }
 
     #[inline(always)]
-    fn splat([x, y, z]: [f32; 3]) -> Self {
+    pub fn splat([x, y, z]: [f32; 3]) -> Self {
         Self {
             x: f32x8::splat(x),
             y: f32x8::splat(y),

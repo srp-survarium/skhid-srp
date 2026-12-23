@@ -470,6 +470,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
             }) {
                 if let Some(block) = block? {
+                    // The game refuses a whole map for one block its reader does not take.
+                    ao_grid::surface::Block::parse(&block.bytes).map_err(|error| {
+                        format!(
+                            "the block of visual {} does not read back: {error}",
+                            block.visual
+                        )
+                    })?;
                     store.put(&block)?;
                     blocks.push((
                         block.visual,

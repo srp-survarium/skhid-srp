@@ -8,6 +8,7 @@ use std::path::Path;
 
 use ao_bake::blocks::{bc4_decode, bundle_name};
 use ao_grid::surface::{self, Index};
+use ao_grid::{Map, Volume};
 
 /// A block's place and its images, decoded: the received share, the blocked parts, the sky.
 struct Images {
@@ -27,6 +28,16 @@ fn decode(data: &[u8], stride: usize, lane: usize, width: usize) -> Vec<u8> {
         for (index, texel) in texels.into_iter().enumerate() {
             out[(y + index / 4) * width + x + index % 4] = texel;
         }
+    }
+    out
+}
+
+fn unpack(volume: &Volume<'_>) -> Vec<u8> {
+    let mut layers = volume.layers();
+    let mut layer = vec![0; volume.layer_bytes()];
+    let mut out = Vec::new();
+    while layers.next_into(&mut layer) {
+        out.extend_from_slice(&layer);
     }
     out
 }
@@ -132,6 +143,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         worst.sort_unstable();
+        let grids = [a, b].map(|folder| {
+            std::fs::read(Path::new(folder).join(format!("baked_ao/{project}.aogrid")))
+        });
+        let [ours, theirs] = grids;
+        let (ours, theirs) = (ours?, theirs?);
+        let maps = [&ours, &theirs].map(|bytes| Map::parse(bytes));
+        let [Ok(ours), Ok(theirs)] = maps else {
+            return Err("a grid does not read".into());
+        };
+        for (name, ours, theirs) in [
+            ("near grid, open", ours.near.open, theirs.near.open),
+            (
+                "near grid, directed",
+                ours.near.directed,
+                theirs.near.directed,
+            ),
+            ("far grid, open", ours.far.open, theirs.far.open),
+            ("far grid, directed", ours.far.directed, theirs.far.directed),
+        ] {
+            if ours.layout != theirs.layout {
+                println!("  {name}: other cells");
+                continue;
+            }
+            let (ours, theirs) = (unpack(&ours), unpack(&theirs));
+            let apart = || ours.iter().zip(&theirs).map(|(a, b)| a.abs_diff(*b));
+            println!(
+                "  {name}: {} of {} values differ, {} by more than 2, {} by more than 16; most {}, mean {:.6}",
+                apart().filter(|&d| d > 0).count(),
+                ours.len(),
+                apart().filter(|&d| d > 2).count(),
+                apart().filter(|&d| d > 16).count(),
+                apart().max().unwrap_or(0),
+                apart().map(f64::from).sum::<f64>() / ours.len().max(1) as f64
+            );
+        }
         println!(
             "  {other_records} blocks with other records; most texels apart (count, visual): {:?}",
             worst.iter().rev().take(6).collect::<Vec<_>>()
