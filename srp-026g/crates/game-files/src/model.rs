@@ -13,9 +13,7 @@ use crate::{Path, PathError};
 /// `settings`. Every surface that a level names has a material in the plain variant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model<'bytes> {
-    /// The names of the surfaces of level 0, 1 and 2, the most detailed first. The game draws a level without surfaces
-    /// as the one before it (0x16F3E6..0x16F40D).
-    pub levels: [Vec<Text<'bytes>>; 3],
+    levels: [Vec<Text<'bytes>>; 3],
     pub rule: LevelRule,
     /// By variant, then in the file's order.
     materials: Vec<(Variant, Vec<(Text<'bytes>, MaterialName<'bytes>)>)>,
@@ -129,6 +127,12 @@ impl<'bytes> Model<'bytes> {
                 None => Ok(model),
             }
         })
+    }
+
+    /// The names of the surfaces of level 0, 1 and 2, the most detailed first. The game draws a level without surfaces
+    /// as the one before it (0x16F3E6..0x16F40D).
+    pub fn levels(&self) -> &[Vec<Text<'bytes>>; 3] {
+        &self.levels
     }
 
     /// The material of `surface` in `variant`. `None`: the variant is not there or does not name the surface, and the

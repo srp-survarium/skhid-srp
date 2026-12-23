@@ -4,7 +4,7 @@
 //! What stands where, and what the match's rules are set up from. Positions are the file's.
 
 use crate::Path;
-use crate::config::{Fields, Text, parse, within};
+use crate::config::{Fields, Text, Value, parse, within};
 use crate::fault::{Fault, ParseError, Parsed, Wrong};
 use crate::names::{Asked, SkinnedName, StillName};
 use crate::space::{Angles, Corners, Map, Milliseconds, Own, Placement, Point, Seconds};
@@ -537,13 +537,15 @@ impl<'bytes> Kind<'bytes> {
 
 impl<'bytes> Moving<'bytes> {
     fn parse(fields: &mut Fields<'bytes>) -> Parsed<Self> {
-        // The same in every file.
-        fields.unused(&[
-            "animation_target_id",
-            "animation_timescale",
-            "is_combined",
+        fields.always("animation_target_id", |id| matches!(id, Value::Whole(0)))?;
+        fields.always("animation_timescale", |scale| {
+            matches!(scale, Value::Whole(1))
+        })?;
+        fields.always("is_combined", |flag| matches!(flag, Value::Flag(false)))?;
+        fields.always(
             "particle",
-        ]);
+            |name| matches!(name, Value::Text(name) if name.is_empty()),
+        )?;
         Ok(Self {
             model: SkinnedName::new(fields.text("lib_name")?)
                 .map_err(|error| Wrong::from(Fault::Name(error)).under("lib_name"))?,
@@ -577,6 +579,16 @@ fn space(fields: &mut Fields<'_>) -> Parsed<Vec<Shape>> {
     })
 }
 
+/// The points of the curve `key`.
+fn curve(fields: &mut Fields<'_>, key: &str) -> Parsed<Vec<[f32; 2]>> {
+    fields.map(key, |_, point| {
+        within(point, |fields| {
+            fields.unused(&["delta", "key_type", "left_tangent", "right_tangent"]);
+            fields.two("position")
+        })
+    })
+}
+
 impl<'bytes> Damage<'bytes> {
     fn parse(fields: &mut Fields<'bytes>) -> Parsed<Self> {
         // What it looks and sounds like.
@@ -596,8 +608,12 @@ impl<'bytes> Damage<'bytes> {
             "idle_sound_resource_id",
             "sound_zones",
         ]);
-        // The share by the body's speed, 1 at every speed in every file.
-        fields.unused(&["speed_curve"]);
+        // The share by the body's speed.
+        for [_, share] in curve(fields, "speed_curve")? {
+            if share != 1.0 {
+                return Err(Wrong::from(Fault::NeverSeen).under("speed_curve"));
+            }
+        }
         let kind = fields.text("damage_type")?;
         Ok(Self {
             spaces: named(fields, "collision_geometries")?,
@@ -623,12 +639,7 @@ impl<'bytes> Damage<'bytes> {
                 Hits::AtOnce
             },
             parts: fields.texts("hit_parts_filter")?,
-            by_distance: fields.map("hit_curve", |_, key| {
-                within(key, |fields| {
-                    fields.unused(&["delta", "key_type", "left_tangent", "right_tangent"]);
-                    fields.two("position")
-                })
-            })?,
+            by_distance: curve(fields, "hit_curve")?,
         })
     }
 }
@@ -782,7 +793,7 @@ fn of_the_rules(fields: &mut Fields<'_>) {
 mod tests {
     use super::Project;
     use crate::Fault;
-    use crate::build::{ConfigValue, bytes, list, path, t, table, with};
+    use crate::build::{ConfigValue, I, bytes, list, path, t, table, with};
 
     fn placed(entries: &[(&str, ConfigValue)]) -> ConfigValue {
         let three = |x: f32| ConfigValue::Float3([x, 2.0, 3.0]);
@@ -830,6 +841,22 @@ mod tests {
         assert_eq!(
             (error.at.as_str(), error.fault),
             ("client_objects[1]", Fault::UnknownName { what, name })
+        );
+    }
+
+    #[test]
+    fn a_value_that_varies_in_no_file_is_not_passed_over_when_it_does() {
+        let slower = placed(&[
+            ("game_object_type", t("skeleton_visual")),
+            ("full_name", t("windmill")),
+            ("animation_target_id", I(0)),
+            ("animation_timescale", I(2)),
+        ]);
+        let file = bytes(&project(&[], &[slower]));
+        let error = Project::parse(&path(), &file).expect_err("an unread speed");
+        assert_eq!(
+            (error.at.as_str(), error.fault),
+            ("client_objects[0].animation_timescale", Fault::NeverSeen)
         );
     }
 }

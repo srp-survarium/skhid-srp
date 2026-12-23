@@ -262,6 +262,21 @@ impl<'bytes> Fields<'bytes> {
         }
     }
 
+    /// Takes `key` with the one value that it has in every file of the game.
+    pub(crate) fn always(
+        &mut self,
+        key: &str,
+        its: impl FnOnce(&Value<'bytes>) -> bool,
+    ) -> Parsed<()> {
+        self.need(key, |value| {
+            if its(&value) {
+                Ok(())
+            } else {
+                Err(Fault::NeverSeen.into())
+            }
+        })
+    }
+
     /// Leaves the whole table unread: it is of a kind this crate knows by name only.
     pub(crate) fn unread(&mut self) {
         for field in &mut self.entries {

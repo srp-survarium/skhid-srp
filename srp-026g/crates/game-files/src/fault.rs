@@ -38,6 +38,9 @@ pub enum Fault {
     /// A number that should be one of a closed set.
     #[error("the unknown {what} {number}")]
     UnknownNumber { what: &'static str, number: i64 },
+    /// The game reads the value, and it is the same in all of its files. What another would do nobody has read.
+    #[error("another value than in every file of the game")]
+    NeverSeen,
     #[error("{found} {what}, not {wanted}")]
     Count {
         what: &'static str,
