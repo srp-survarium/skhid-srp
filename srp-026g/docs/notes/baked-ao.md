@@ -442,6 +442,8 @@ drawn in a baked frame (`ssao.search`).
 sphere that a box closes is its polygon's clipped at the horizon (Lambert's formula), exact; a capsule's is that of
 the hull of its two end balls' discs, near exact. Each is multiplied by the bake's rule of distance (full to 1 m,
 none from 2 m) at the part's nearest point.
+A surface drawn from both sides takes it for each in one walk of the list: the directions a part closes are the same
+from both, only the half sphere over the surface is another.
 
 **Counted once:**
 
