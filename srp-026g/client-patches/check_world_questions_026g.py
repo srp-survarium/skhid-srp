@@ -408,8 +408,15 @@ def near(rng, place, far):
     return queries.times(queries.turn(rng, rng.uniform(0, 1)), place[0]), [c + rng.uniform(-far, far) for c in place[1]]
 
 
+def put(memory, shape):
+    """A primitive as the game makes it: a box has a pointer, to nothing, where the round ones have their axis."""
+    if shape.kind not in (shapes.CAPSULE, shapes.CYLINDER):
+        shape.up = 0
+    return memory.put(shape.bytes(0))
+
+
 def primitive(rng, memory, size):
-    return memory.put(queries.primitive(rng, size).bytes(0))
+    return put(memory, queries.primitive(rng, size))
 
 
 def hit_model(rng, memory):
@@ -419,7 +426,7 @@ def hit_model(rng, memory):
         parts.append((primitive(rng, memory, rng.uniform(0.05, 0.2)), first, near(rng, first, 0.15)))
     ball = queries.HERE[0], (0.0, 0.9, 0.0)
     shape = shapes.Shape(shapes.SPHERE, [1.0] * 3, 1.0)
-    return told_parts(memory, [*parts, (memory.put(shape.bytes(0)), ball, ball)])
+    return told_parts(memory, [*parts, (put(memory, shape), ball, ball)])
 
 
 def of_parts(rng, memory, meshes):
@@ -446,7 +453,7 @@ def stock(rng, memory):
     meshes = pieces(rng, memory)
     capsule = shapes.Shape(shapes.CAPSULE, [0.38, 0.52, 0.38], 0.38, up=1)
     return Stock([ground(rng, memory) for _ in range(6)], meshes, [hit_model(rng, memory) for _ in range(12)],
-                 [of_parts(rng, memory, meshes) for _ in range(12)], memory.put(capsule.bytes(0)))
+                 [of_parts(rng, memory, meshes) for _ in range(12)], put(memory, capsule))
 
 
 def things(rng, memory, stock):
@@ -506,7 +513,7 @@ def push(rng, memory, placed, stock):
     where = rng.choice(placed)
     if rng.random() < 0.7:
         half = [rng.uniform(0.03, 0.25) for _ in range(3)]
-        shape = memory.put(shapes.Shape(rng.choice((shapes.BOX, shapes.BOX, shapes.CYLINDER)), half, 0.04, up=1).bytes(0))
+        shape = put(memory, shapes.Shape(rng.choice((shapes.BOX, shapes.BOX, shapes.CYLINDER)), half, 0.04))
     else:
         shape = primitive(rng, memory, rng.uniform(0.1, 0.5))
     basis, origin = shapes.basis(rng), where.about(rng, 0.7)

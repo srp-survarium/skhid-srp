@@ -3314,3 +3314,11 @@ va	status	ref_021d	name
 0x00073520	reviewed		btCollisionWorld::RayResultCallback::needsCollision
 0x0009c740	reviewed		btClosestNotMeConvexResultCallback::needsCollision
 0x000a2bd0	reviewed		LocalInfoAdder::needsCollision
+0x00357c20	reviewed		vostok::physics::ghost_object_contact_test
+0x00075130	observed		vostok::physics::bullet_physics_world (wakes the bodies whose boxes meet a box; no caller found)
+0x000763d0	reviewed	0x00056baa	vostok::physics::bullet_physics_world::recover_from_penetrations
+0x00075e20	reviewed	0x00056846	vostok::physics::bullet_physics_world::ray_test
+0x000760c0	reviewed	0x00056a70	vostok::physics::bullet_physics_world::get_all_objects_in_radius
+0x0007ab20	reviewed	0x0021c78f	vostok::physics::bullet_character_controller::get_bt_collision_object
+0x00070f20	reviewed	0x00053832	vostok::physics::bt_animated_rigid_body::get_transform
+0x00078960	observed		std::sort of closest_ray_result by the distance from a point (ray_query 0x77871)
