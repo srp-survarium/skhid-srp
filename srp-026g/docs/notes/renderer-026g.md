@@ -2382,6 +2382,39 @@ changed the first two temporal measures by at most 2%. Walking at
 to 3.55 and 5.70 to 5.36. The wall held its contrast through a turn.
 Foliage and the skyline softened, and wind varies between captures.
 
+#### Details thinner than a pixel, and edges while the eye turns (pack temporal-aa@32)
+
+A slot, a wire or an edge has a share of a pixel, and each frame's one sample hits it or misses it. Only the mean of
+many frames is the share, so what drops the history there makes dashes that move. Three rules of `temporal-aa@31` did:
+
+- `around_of` protected only what a sample hits NEARER than every centre around (a wire). What it hits FARTHER, through a
+  slot, was clamped to the colours of one frame. Now both are the pixel's own; a slot's outline is the nearer surface's
+  and moves with it, so there is no motion to compare.
+- `tap` took a texel of the history only at the pixel's own depth. Beside an edge half of the texels were refused as soon
+  as the picture moved by a part of a pixel. Now, where nothing around has moved apart, a texel is also the pixel's when it
+  shows a surface beside it now, or held shares of several surfaces with this one among them a frame ago (the history's w
+  is below 0 there, and one of the texel's four neighbours has this surface's depth).
+- a moving pixel took 35 to 50 % of the new sample, 3 samples in effect. Where surfaces meet it takes `MOVING_EDGE`, 25 %.
+  The number is the least error against the exact share on slots, wires and edges at 1 to 14 pixels a frame: 10 % blurs
+  (a slot 0.37 pixel high keeps 58 % of its light at 1.4 pixels a frame), 35 % flickers more; 20 to 25 % is flat.
+
+Measured by the compiled program on a software device, made-up scenes with sky (4.0) through a dark wall (0.03), against
+the exact share, as the tone curve shows it. Flicker is the rms change of a pixel's error from one frame to the next.
+
+| scene | pixels a frame | flicker @31 | @32 | error @31 | @32 | line's light @31 | @32 |
+|---|---|---|---|---|---|---|---|
+| slot, 0.25 pixel | 0 | 0.031 | 0.021 | 0.070 | 0.028 | 0.49 | 0.99 |
+| | 1.4 | 0.199 | 0.096 | 0.114 | 0.068 | 0.68 | 0.93 |
+| | 5.3 | 0.187 | 0.093 | 0.121 | 0.068 | 0.74 | 0.84 |
+| wire, 0.25 pixel | 1.4 | 0.195 | 0.096 | 0.111 | 0.068 | 0.85 | 0.93 |
+| edge | 1.4 | 0.131 | 0.070 | 0.086 | 0.066 | | |
+| | 5.3 | 0.152 | 0.072 | 0.088 | 0.069 | | |
+
+**What stays.** Walking past, surfaces at different depths move apart and what is behind an edge is new each frame: the
+history there is another place's, and the flicker is as before. A bright strip in the surface itself (same depth) has no
+data that tells it from a change of the light: it stays clamped, 0.13 of its light when still. A line drawn at one sample a
+pixel (SMAA 1x) is there or not; T2x has two samples.
+
 #### Below native resolution (render scale 85 and 67 %)
 
 State 2026-12-23: written and compiled; the resolve's arithmetic is checked on made-up frames (a port of
@@ -2433,7 +2466,7 @@ resource +0Ch and view +14h, its `res_texture`'s +1ACh and +1B4h, all that its d
 then takes its table again, forced. Every pixel of 9 is written after it (0x176940 binds no depth-stencil, so the
 copy's stencil test passes everywhere) and 18 is cleared.
 
-**The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@31). A sample counts for a pixel when it
+**The gather** (`temporal_antialiasing.ps`, `sampled()`; since pack temporal-aa@31). A sample counts for a pixel when it
 fell on the pixel (within half a pixel of its centre) and does not move apart from the surface there: that is the
 surface's share of the pixel, an edge's smoothness; or, from further off, when it is the pixel's own surface: of its
 class (patch 450), of its motion within half a pixel, and on its plane. One over the depth is linear on the

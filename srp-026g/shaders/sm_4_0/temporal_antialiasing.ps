@@ -62,7 +62,7 @@ Texture2D t_light_history : register(t115);  // lit() of the frame before; draw 
 Texture2D t_sampled_depth : register(t116);   // t_position with the jitter: what t_current shows
 Texture2D t_sampled_motion : register(t117);  // t_object_motion_vectors with it
 Texture2D t_current : register(t118);     // the lit opaque frame
-Texture2D t_history : register(t119);     // rgb, and in w the frames it holds + THIN x thin's age
+Texture2D t_history : register(t119);     // rgb, and in w the frames it holds + THIN x thin's age, below 0 where it holds shares of several surfaces
 Texture2D t_kept_depth : register(t120);  // t_position of the frame before
 Texture2D t_adapted : register(t121);     // the eye's luminance of the frame before, 1x1
 #endif
@@ -77,6 +77,10 @@ static const float FAST_PIXELS = 8;
 // A surface that has moved RESAMPLED_PIXELS takes at least RESAMPLED of the frame.
 static const float RESAMPLED = 0.35;
 static const float RESAMPLED_PIXELS = 0.5;
+// Where surfaces meet, a frame has one of them and only many frames have their shares: once moved,
+// such a pixel takes this much. The least error against the exact shares, 1 to 14 pixels a frame
+// (tools/checks/temporal_aa.sh; 0.1 blurs, 0.35 shimmers).
+static const float MOVING_EDGE = 0.25;
 // This frame's sample is sharpened against its 3x3 by STILL_SHARPEN, and by MOVING_SHARPEN more
 // once it has moved RESAMPLED_PIXELS, never past the colours around the pixel.
 static const float STILL_SHARPEN = 0.75;
@@ -212,10 +216,14 @@ Past past(float2 centre, float2 size, float depth, float4 object)
 }
 
 // Whether a surface beside this pixel's has moved apart from it.
+bool parts(Past here, Past there)
+{
+    return !there.known || length(there.at - here.at) > APART_PIXELS;
+}
+
 bool apart(float2 centre, float2 size, Past here, float depth, float4 object)
 {
-    Past there = past(centre, size, depth, object);
-    return !there.known || length(there.at - here.at) > APART_PIXELS;
+    return parts(here, past(centre, size, depth, object));
 }
 
 // Which of two opposite neighbours lie across a depth step. A sloped plane changes depth across
@@ -235,12 +243,24 @@ struct Around
     bool uncovered;  // a nearer one that covered it a frame ago
     bool parted;     // any that moved apart from it
     float thin;      // THIN's age if this frame's samples hit a detail thinner than a pixel
+    float2 beside;   // the nearest and the farthest surface beside it, at their depth a frame ago
 };
+
+// A depth a frame ago; the sky is behind everything.
+static const float BEHIND = 1e9;
+
+float then_of(Past p)
+{
+    return p.sky ? BEHIND : p.depth;
+}
 
 Around around_of(int2 pixel, int2 last, float2 centre, float2 size, Past here, float depth)
 {
     Around o = (Around)0;
+    o.beside = then_of(here);
     float least = depth;
+    float most = depth;
+    bool open = is_sky(depth);
     // Few pixels have a step or a hit beside them: each kind is found first, a bit a neighbour, and only those looked at.
     uint stepped = 0;
     [unroll] for (int pair = 0; pair < 8; pair += 2)
@@ -248,6 +268,8 @@ Around around_of(int2 pixel, int2 last, float2 centre, float2 size, Past here, f
         float2 sides = float2(t_position.Load(at_of(pixel, pair, last)).x, t_position.Load(at_of(pixel, pair + 1, last)).x);
         uint2 steps = depth_steps(depth, sides) > 0;
         least = min(least, min(sides.x, sides.y));
+        most = max(most, max(sides.x, sides.y));
+        open = open || is_sky(sides.x) || is_sky(sides.y);
         stepped |= steps.x << pair | steps.y << (pair + 1);
         if (pair < 4)
             o.slope += min(abs(sides.x - depth), abs(sides.y - depth));
@@ -261,11 +283,13 @@ Around around_of(int2 pixel, int2 last, float2 centre, float2 size, Past here, f
         {
             int3 a = at_of(pixel, side, last);
             float beside = t_position.Load(a).x;
-            [flatten] if (apart(centre, size, here, beside, t_object_motion_vectors.Load(a)))
+            Past there = past(centre, size, beside, t_object_motion_vectors.Load(a));
+            [flatten] if (parts(here, there))
             {
                 o.parted = true;
                 o.uncovered = o.uncovered || beside < depth;
             }
+            o.beside = float2(min(o.beside.x, then_of(there)), max(o.beside.y, then_of(there)));
         }
     }
     // What this frame's samples hit nearer than any centre around: thinner than a pixel. It is the
@@ -275,6 +299,9 @@ Around around_of(int2 pixel, int2 last, float2 centre, float2 size, Past here, f
     {
         float hit = t_sampled_depth.Load(i < 8 ? at_of(pixel, min(i, 7), last) : int3(pixel, 0)).x;
         hits |= !is_sky(hit) && hit < least * (1 - DEPTH_STEP) - o.slope ? 1u << i : 0;
+        // Farther than every centre around: seen through an opening thinner than a pixel, whose
+        // outline is the pixel's own surface's and moves with it.
+        o.thin = !open && (is_sky(hit) || hit > most * (1 + DEPTH_STEP) + o.slope) ? CYCLE : o.thin;
     }
     [loop] for (uint j = 0; hits != 0; ++j, hits >>= 1)
     {
@@ -306,11 +333,25 @@ bool same_surface(int3 texel, Past here, float slope)
     return is_sky(kept) ? here.sky : !here.sky && off <= SAME_DEPTH * then + (here.held ? slope * then : slope);
 }
 
-// A texel of the history, w 1 where it shows the surface.
-float4 tap(int2 at, int2 last, Past here, float slope, float gain)
+// Whether a texel of the history is the pixel's: it shows the surface, one that is beside it now, or
+// one that was beside it (then the texel held both's shares). `beside` only where all move together.
+bool shares(int3 texel, Past here, float slope, bool whole, float2 beside, float state)
+{
+    float kept = t_kept_depth.Load(texel).x;
+    kept = is_sky(kept) ? BEHIND : kept;
+    bool own = same_surface(texel, here, slope) || (whole && any(abs(kept - beside) <= DEPTH_STEP * beside));
+    [branch] if (!own && whole && state < 0)
+        [unroll] for (int i = 0; i < 4; ++i)
+            own = own || same_surface(texel + int3(NEIGHBOURS[i], 0), here, slope);
+    return own;
+}
+
+// A texel of the history, w 1 where it is the pixel's.
+float4 tap(int2 at, int2 last, Past here, float slope, bool whole, float2 beside, float gain)
 {
     int3 texel = int3(clamp(at, 0, last), 0);
-    return same_surface(texel, here, slope) ? float4(shown(t_history.Load(texel).rgb, gain), 1) : 0;
+    float4 held = t_history.Load(texel);
+    return shares(texel, here, slope, whole, beside, held.w) ? float4(shown(held.rgb, gain), 1) : 0;
 }
 
 struct History
@@ -321,7 +362,7 @@ struct History
     float found;  // the share of the four texels around the place that show the surface
 };
 
-History history_of(Past here, int2 last, float slope, float gain)
+History history_of(Past here, int2 last, float slope, bool whole, float2 beside, float gain)
 {
     History h;
     float2 at = here.at - 0.5;
@@ -329,7 +370,7 @@ History history_of(Past here, int2 last, float slope, float gain)
     int2 near = int2(nearest);
     [branch] if (all(abs(at - nearest) < ON_TEXEL))
     {
-        float4 one = tap(near, last, here, slope, gain);
+        float4 one = tap(near, last, here, slope, whole, beside, gain);
         h.colour = one.rgb;
         h.found = one.w;
     }
@@ -337,10 +378,10 @@ History history_of(Past here, int2 last, float slope, float gain)
     {
         int2 base = int2(floor(at));
         float2 f = at - floor(at);
-        float4 a = tap(base, last, here, slope, gain);
-        float4 b = tap(base + int2(1, 0), last, here, slope, gain);
-        float4 c = tap(base + int2(0, 1), last, here, slope, gain);
-        float4 d = tap(base + int2(1, 1), last, here, slope, gain);
+        float4 a = tap(base, last, here, slope, whole, beside, gain);
+        float4 b = tap(base + int2(1, 0), last, here, slope, whole, beside, gain);
+        float4 c = tap(base + int2(0, 1), last, here, slope, whole, beside, gain);
+        float4 d = tap(base + int2(1, 1), last, here, slope, whole, beside, gain);
         h.found = 0.25 * (a.w + b.w + c.w + d.w);
         float4 sum = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
         h.colour = sum.w > 0 ? sum.rgb / sum.w : 0;
@@ -365,7 +406,7 @@ History history_of(Past here, int2 last, float slope, float gain)
             h.colour = clamp(cubic, min(min(a, b), min(c, d)).rgb, max(max(a, b), max(c, d)).rgb);
         }
     }
-    float state = t_history.Load(int3(clamp(near, 0, last), 0)).w;
+    float state = abs(t_history.Load(int3(clamp(near, 0, last), 0)).w);
     h.thin = floor(state / THIN);
     h.frames = state - THIN * h.thin;
     return h;
@@ -467,7 +508,7 @@ float4 light_and_gloss(int2 pixel, int2 last, float2 size)
         float4 mean = sum / 9;
         float4 deviation = sqrt(max(squares / 9 - mean * mean, 0));
         float4 bounded = clamp(history, max(low, mean - SPREAD * deviation), min(high, mean + SPREAD * deviation));
-        float state = t_history.Load(int3(clamp(int2(round_), 0, last), 0)).w;
+        float state = abs(t_history.Load(int3(clamp(int2(round_), 0, last), 0)).w);
         bool edge = (around.edge || max(around.thin, floor(state / THIN) - 1) > 0) && !around.parted;
         float share = share_of(length(here.at - centre), edge ? 1 : nearest / MEAN_NEAREST);
         current = lerp(edge ? history : bounded, current, saturate(share));
@@ -782,12 +823,12 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     bool placed = srp_resolve_frame.z > 0 && here.known && inside(here, size);
     History history = (History)0;
     [branch] if (placed)
-        history = history_of(here, last, around.slope, gain);
+        history = history_of(here, last, around.slope, !around.parted, around.beside, gain);
     // Two samples a pixel, half a pixel apart on each axis: their mean, as it is shown.
     [branch] if (abs(srp_resolve_frame.z) == 2)
         return mean_of_two(history.found > 0 ? 0.5 * (middle + history.colour) : middle, own, gain);
     [branch] if (history.found == 0 || around.uncovered)
-        return result(current, 1 + THIN * around.thin, own.a, gain);
+        return result(current, (1 + THIN * around.thin) * ((around.edge || around.thin > 0) && !around.parted ? -1 : 1), own.a, gain);
 
     float3 mean = sum / 9;
     float3 deviation = sqrt(max(squares / 9 - mean * mean, 0));
@@ -806,8 +847,8 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float3 previous = edge ? history.colour : bounded;
     float speed = length(here.at - centre);
     float moving = saturate(speed / RESAMPLED_PIXELS);
-    float share = saturate(max(share_of(speed, edge ? 1 : nearest / MEAN_NEAREST), 1 / (history.frames + 1)));
+    float share = saturate(max(edge ? lerp(CURRENT, MOVING_EDGE, moving) : share_of(speed, nearest / MEAN_NEAREST), 1 / (history.frames + 1)));
     float sharpen = edge ? 0 : (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
     current = clamp(current + sharpen * (current - tent), aroundLow, aroundHigh);
-    return result(lerp(previous, current, share), min(history.frames + 1, THIN - 1) + THIN * thin, own.a, gain);
+    return result(lerp(previous, current, share), (min(history.frames + 1, THIN - 1) + THIN * thin) * (edge ? -1 : 1), own.a, gain);
 }
