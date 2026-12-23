@@ -37,7 +37,7 @@ fn main() {
         let right = right * (1.0 / right.dot(right).sqrt());
         let up = f.cross(right);
         let tan = 32.5f32.to_radians().tan();
-        let rows = ao_bake::reuse::parallel(4, h, |y| {
+        let rows = ao_bake::threads::parallel(4, h, |y| {
             let mut cr = Vec::new();
             (0..w)
                 .map(|x| {

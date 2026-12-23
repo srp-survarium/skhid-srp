@@ -27,8 +27,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::bvh::{Face, Sides};
 use crate::math::Vec3;
-use crate::reuse::parallel;
 use crate::scene::Placed;
+use crate::threads::parallel;
 use crate::volume::Box3;
 
 /// A page's side in texels.

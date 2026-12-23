@@ -23,7 +23,7 @@ use resources_db::Archive;
 use resources_db::overlay::Overlay;
 use sha2::{Digest, Sha256};
 
-use crate::bvh::{AlphaMap, Blend, Face, Mask, Sides, Skin, Test};
+use crate::bvh::{AlphaMap, Blend, Face, Mask, Sides, Skin, Test, write_face};
 use crate::dds::{self, Alpha, Channel};
 use crate::math::{Placement, Vec3};
 
@@ -816,8 +816,8 @@ pub struct Scene {
     pub positions: Vec<Vec3>,
     /// Where players enter (`server_objects.respawn_points`).
     pub spawns: Vec<Vec3>,
-    /// SHA-256's first half over the faces in their order and the alpha maps: two projects with the same static
-    /// geometry have the same.
+    /// SHA-256's first half over all of the project a bake is made from: two with the same have the same bake, and a bake
+    /// names what it was made from by it.
     pub digest: [u8; 16],
     /// What was counted while loading, by name.
     pub counts: BTreeMap<&'static str, usize>,
@@ -989,15 +989,6 @@ impl Scene {
                 "{path}: a placed vertex is not a number ({broken:?})"
             )));
         }
-        let mut hasher = Sha256::new();
-        for face in &faces {
-            crate::reuse::write_face(face, u64::from, &mut hasher).expect("a hasher takes all");
-        }
-        for map in &textures.maps {
-            hasher.update(map.texels());
-        }
-        let mut digest = [0; 16];
-        digest.copy_from_slice(&hasher.finalize()[..16]);
         // A closed mesh has a positive volume by its triangles when their normals `(b - a) × (c - a)` face out. The
         // models come from one exporter with one winding: the most meshes say which. The bake wants them facing out.
         let count = |name: &str| counts.get(name).copied().unwrap_or(0);
@@ -1027,7 +1018,7 @@ impl Scene {
             .into_iter()
             .filter_map(|point| float3(point, "position"))
             .collect();
-        Ok(Self {
+        let mut scene = Self {
             faces,
             normals,
             lesser,
@@ -1040,10 +1031,53 @@ impl Scene {
             maps: textures.maps,
             positions,
             spawns,
-            digest,
+            digest: [0; 16],
             counts,
             unread: textures.unread,
+        };
+        scene.digest = scene.digested();
+        Ok(scene)
+    }
+
+    /// The lowest and the highest corner of a box about its occluders.
+    pub fn bounds(&self) -> [Vec3; 2] {
+        let corners = self.faces.iter().flat_map(|face| face.corners);
+        let none = [f32::INFINITY, f32::NEG_INFINITY].map(|all| Vec3::from_array([all; 3]));
+        corners.fold(none, |[low, high], corner| {
+            [low.min(corner), high.max(corner)]
         })
+    }
+
+    fn digested(&self) -> [u8; 16] {
+        let mut hasher = Sha256::new();
+        for face in self.faces.iter().chain(&self.lesser) {
+            write_face(face, &mut hasher).expect("a hasher takes all");
+        }
+        for normals in [&self.normals, &self.lesser_normals] {
+            hasher.update(bytemuck::cast_slice(normals));
+        }
+        for map in &self.maps {
+            hasher.update(map.width().to_le_bytes());
+            hasher.update(map.texels());
+        }
+        for one in &self.placed {
+            let kinds = [one.lod, u8::from(one.thin), u8::from(one.occludes)];
+            hasher.update(kinds);
+            hasher.update(one.place.to_le_bytes());
+            hasher.update(one.visual.to_le_bytes());
+            hasher.update((one.first as u64).to_le_bytes());
+            hasher.update((one.count as u64).to_le_bytes());
+        }
+        for &occludes in &self.occludes {
+            hasher.update([u8::from(occludes)]);
+        }
+        for places in [&self.visuals, &self.spawns] {
+            hasher.update((places.len() as u64).to_le_bytes());
+            hasher.update(bytemuck::cast_slice(places));
+        }
+        let mut digest = [0; 16];
+        digest.copy_from_slice(&hasher.finalize()[..16]);
+        digest
     }
 }
 

@@ -1,141 +1,160 @@
-//! `census <game> <project> <a bake's files> <another's> <points a square metre>`: points over the surface an eye can
-//! see, a line each: the side, the kind of skin, what the eyes see there (-1: what the nearest face gives), the model,
-//! its surface, its number, the place, the normal, the received share in either bake, the nearest face's share, the
-//! part of the rays that end on a back within 1 m, the median distance, the eyes, the part that sees the point directly.
-use ao_bake::{
-    beam::{Rays, Stack},
-    bvh::{Bvh, Sides},
-    eyes::{Eyes, Looking, Span, Views},
-    math::Vec3,
-    reuse::parallel,
-    scene::{Resources, Scene},
-    verify::Model,
-    volume::{Box3, Reach},
-};
+//! `census <game> <games file> <project> <points a square metre> <a bake's files>...`: each bake against rays, at points
+//! spread over the surfaces the players' eyes can see. What a pixel there reads is compared with the received share of
+//! 1024 rays from the very point: the mean difference, and how many points are darker and lighter by more than 0.1 and
+//! 0.25.
 use std::path::{Path, PathBuf};
-fn main() {
-    let a: Vec<String> = std::env::args().collect();
-    let mut res = Resources::of_game(&PathBuf::from(&a[1])).unwrap();
-    let scene = Scene::load(&mut res, &a[2]).unwrap();
-    let old = Model::load(Path::new(&a[3]), &a[2]).unwrap();
-    let new = Model::load(Path::new(&a[4]), &a[2]).unwrap();
-    let per: f32 = a[5].parse().unwrap();
-    let volume = Box3::of_scene(
-        &scene,
-        Reach {
-            margin: 8.0,
-            below: 12.0,
-            above: 30.0,
-        },
-    )
-    .unwrap();
-    let bvh = Bvh::build(&scene.faces, scene.maps.clone());
-    let eyes = Eyes::of(&scene.faces, &scene.maps, &scene.spawns, &volume);
-    let views = Views::new(&scene.faces, &bvh, &eyes, 4);
-    let all = ao_bake::bake::directions(512);
-    let cosine = |ds: &[Vec3], n: Vec3, f: &dyn Fn(usize) -> f32| {
-        ds.iter()
-            .enumerate()
-            .map(|(i, d)| d.dot(n) * f(i))
-            .sum::<f32>()
-            / ds.iter().map(|d| d.dot(n)).sum::<f32>()
+
+use ao_bake::card::{Card, Scene as Traced};
+use ao_bake::eyes::Eyes;
+use ao_bake::games::Games;
+use ao_bake::look::{Point, Way};
+use ao_bake::math::Vec3;
+use ao_bake::scene::{Placed, Resources, Scene};
+use ao_bake::texels::hemisphere;
+use ao_bake::threads::parallel;
+use ao_bake::verify::Model;
+use ao_bake::volume::{Box3, Reach};
+
+const THREADS: usize = 4;
+
+/// A place on a surface: the triangle of it, and whether it is its back.
+struct Place {
+    triangle: u32,
+    back: bool,
+    at: Vec3,
+    normal: Vec3,
+}
+
+/// `per` a square metre of a placed surface, the holes in it left out.
+fn places(scene: &Scene, placed: &Placed, seed: u32, per: f32) -> Vec<Place> {
+    let mut places = Vec::new();
+    let (mut sum, mut seed) = (0.5f32, seed);
+    let mut random = move || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / (1u32 << 24) as f32
     };
-    let placed: Vec<_> = scene
-        .placed
-        .iter()
-        .filter(|p| p.lod == 0 && p.occludes)
-        .collect();
-    let rows = parallel(4, placed.len(), |i| {
-        let p = placed[i];
-        let mut out = Vec::new();
-        let (mut sum, mut seed) = (0.5f32, 77u32 + i as u32);
-        let mut random = move || {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            (seed >> 8) as f32 / (1u32 << 24) as f32
-        };
-        for t in 0..p.count {
-            let f = &scene.faces[p.first + t];
-            let [x, y, z] = f.corners;
-            let n = (y - x).cross(z - x);
-            let twice = n.dot(n).sqrt();
-            if twice == 0.0 {
+    for triangle in 0..placed.count {
+        let face = &scene.faces[placed.first + triangle];
+        let [a, b, c] = face.corners;
+        let normal = (b - a).cross(c - a);
+        let twice = normal.dot(normal).sqrt();
+        if twice == 0.0 {
+            continue;
+        }
+        let normal = normal * (1.0 / twice);
+        sum += 0.5 * twice * per;
+        while sum >= 1.0 {
+            sum -= 1.0;
+            let (mut u, mut v) = (random(), random());
+            if u + v > 1.0 {
+                (u, v) = (1.0 - u, 1.0 - v);
+            }
+            if face.skin.passes(&scene.maps, u, v) {
                 continue;
             }
-            let n = n * (1.0 / twice);
-            sum += 0.5 * twice * per;
-            while sum >= 1.0 {
-                sum -= 1.0;
-                let (mut u, mut v) = (random(), random());
-                if u + v > 1.0 {
-                    (u, v) = (1.0 - u, 1.0 - v)
-                }
-                if f.skin.passes(&scene.maps, u, v) {
-                    continue;
-                }
-                let at = x + (y - x) * u + (z - x) * v;
-                for (side, n) in [("front", n), ("back", n * -1.0)]
-                    .into_iter()
-                    .take(if f.sides == Sides::Both { 2 } else { 1 })
-                {
-                    let own: Vec<Vec3> = all.iter().copied().filter(|d| d.dot(n) > 0.02).collect();
-                    let o = at + n * 0.002;
-                    let e = views.eyes_of(o, &own, 0.0, 64);
-                    if e.is_empty() {
-                        continue;
-                    }
-                    let direct = e
-                        .iter()
-                        .filter(|&&e| {
-                            let d = e - o;
-                            let l = d.dot(d).sqrt();
-                            !bvh.any(o, d * (1.0 / l), l)
-                        })
-                        .count();
-                    let read = |m: &Model| {
-                        m.read(m.record(p.visual, 0, p.place, t as u32), side == "back", at)
-                            .map_or(-1.0, |r| r.received)
-                    };
-                    let mut hits: Vec<(f32, bool)> = own
-                        .iter()
-                        .map(|&d| {
-                            bvh.nearest(o, d, 2.0)
-                                .map_or((2.0, false), |h| (h.distance, h.from_inside))
-                        })
-                        .collect();
-                    let open = |d: f32| {
-                        let t = (d - 1.0).clamp(0.0, 1.0);
-                        t * t * (3.0 - 2.0 * t)
-                    };
-                    let plain = cosine(&own, n, &|i| open(hits[i].0));
-                    let back = cosine(&own, n, &|i| f32::from(hits[i].1 && hits[i].0 < 1.0));
-                    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
-                    let looking = Looking {
-                        full: 1.0,
-                        reach: 2.0,
-                        skip: 0.0,
-                        sky: None,
-                    };
-                    let truth = views
-                        .look(
-                            &[o],
-                            &[false],
-                            None,
-                            own.len(),
-                            |direction, _| Rays::one(own[direction]),
-                            &looking,
-                            &mut Span::NONE.clone(),
-                            &mut Stack::new(),
-                        )
-                        .remove(0)
-                        .map_or(-1.0, |t| cosine(&own, n, &|i| t.towards[i].open));
-                    out.push(format!("{side}\t{:?}\t{truth:.3}\t{}\t{}\t{}\t{:.3},{:.3},{:.3}\t{:.2},{:.2},{:.2}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}", std::mem::discriminant(&f.skin), p.model, p.surface, p.visual, at.x, at.y, at.z, n.x, n.y, n.z,
-                    read(&old), read(&new), plain, back, hits[hits.len() / 2].0, e.len() as f32, direct as f32 / e.len() as f32));
-                }
+            let at = a + (b - a) * u + (c - a) * v;
+            let sides = 1 + usize::from(face.sides == ao_bake::bvh::Sides::Both);
+            for (back, normal) in [(false, normal), (true, normal * -1.0)]
+                .into_iter()
+                .take(sides)
+            {
+                places.push(Place {
+                    triangle: triangle as u32,
+                    back,
+                    at,
+                    normal,
+                });
             }
         }
-        out
-    });
-    for row in rows.into_iter().flatten() {
-        println!("{row}");
     }
+    places
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let [game, games, project, per, bakes @ ..] = arguments.as_slice() else {
+        return Err(
+            "census <game> <games file> <project> <points a square metre> <a bake's files>..."
+                .into(),
+        );
+    };
+    let per: f32 = per.parse()?;
+    let scene = Scene::load(&mut Resources::of_game(Path::new(game))?, project)?;
+    let bakes = bakes
+        .iter()
+        .map(|files| Model::load(Path::new(files), project))
+        .collect::<Result<Vec<_>, _>>()?;
+    let reach = Reach {
+        margin: 8.0,
+        below: 12.0,
+        above: 30.0,
+    };
+    let volume = Box3::of_scene(&scene, reach).ok_or("the project places no solid model")?;
+    let eyes = Eyes::of(&scene.faces, &scene.maps, &scene.spawns, &volume);
+    let way = Way {
+        directions: hemisphere(1024),
+        over: 0.02,
+        full: 1.0,
+        reach: 2.0,
+        sky: None,
+        eyes: true,
+    };
+    let games = Games::new(PathBuf::from(games));
+    let card = Card::open(Box::new(move || games.wait()))?;
+    let traced = Traced::new(
+        &card,
+        &scene.faces,
+        &scene.maps,
+        &[],
+        &eyes,
+        &[way],
+        THREADS,
+    )?;
+    let placed: Vec<&Placed> = (scene.placed.iter())
+        .filter(|placed| placed.lod == 0 && placed.occludes)
+        .collect();
+    let rows = parallel(THREADS, placed.len(), |index| {
+        let placed = placed[index];
+        let places = places(&scene, placed, 77 + index as u32, per);
+        let point = |place: &Place| Point {
+            at: place.at + place.normal * 0.002,
+            skip: 0.0,
+            normal: place.normal,
+            way: 0,
+            face: place.normal,
+            model: 0,
+        };
+        let points: Vec<Point> = places.iter().map(point).collect();
+        let (seen, views) = (traced.seen(&points), traced.look(&points));
+        let mut rows = Vec::new();
+        for ((place, seen), view) in places.iter().zip(seen).zip(views) {
+            let read: Option<Vec<f32>> = bakes
+                .iter()
+                .map(|bake| {
+                    let record = bake.record(placed.visual, 0, placed.place, place.triangle);
+                    let read = bake.read(record, place.back, place.at);
+                    read.map(|read| read.received)
+                })
+                .collect();
+            if let Some(read) = read.filter(|_| seen) {
+                rows.push((view.open, read));
+            }
+        }
+        rows
+    })
+    .concat();
+    println!("{project}: {} points", rows.len());
+    for (at, bake) in arguments[4..].iter().enumerate() {
+        let off = || rows.iter().map(|(truth, read)| read[at] - truth);
+        let share = |count: usize| 100.0 * count as f64 / rows.len() as f64;
+        let mean = off().map(|off| f64::from(off.abs())).sum::<f64>() / rows.len() as f64;
+        println!(
+            "  {bake}: mean error {mean:.4}; darker by over 0.1 {:.3} %, 0.25 {:.3} %; lighter {:.3} %, {:.3} %",
+            share(off().filter(|&off| off < -0.1).count()),
+            share(off().filter(|&off| off < -0.25).count()),
+            share(off().filter(|&off| off > 0.1).count()),
+            share(off().filter(|&off| off > 0.25).count())
+        );
+    }
+    Ok(())
 }

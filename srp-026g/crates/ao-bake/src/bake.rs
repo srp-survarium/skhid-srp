@@ -15,17 +15,14 @@
 //! and so on inwards until every cell has a value.
 
 use std::collections::VecDeque;
-use std::simd::cmp::{SimdPartialEq, SimdPartialOrd};
-use std::simd::num::SimdFloat;
-use std::simd::{Select, f32x8};
 
 use ao_grid::Layout;
 
-use crate::beam::{Beam, Eight, Lanes, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::Face;
-use crate::eyes::{CLOSED, Looking, Sight, Span, Views};
+use crate::card::Scene;
+use crate::look::{Point, View, Way};
 use crate::math::Vec3;
-use crate::reuse::parallel;
+use crate::threads::parallel;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -97,7 +94,64 @@ pub fn directions(count: usize) -> Vec<Vec3> {
         .collect()
 }
 
-/// What a point sees.
+/// The ways the points of a grid's two volumes look, among a scene's.
+pub struct Ways {
+    /// Those of the points of a cell, which share the directions.
+    open: Vec<u32>,
+    directed: Vec<u32>,
+    side: u32,
+    /// The sum of each part's directions over their count, which is next to nothing.
+    means: Vec<Vec3>,
+}
+
+impl Ways {
+    /// Puts them among a scene's `ways`.
+    pub fn new(settings: &Settings, ways: &mut Vec<Way>) -> Self {
+        let mut add = |directions: Vec<Vec3>, reach: f32, sky: Option<f32>, eyes: bool| {
+            ways.push(Way {
+                directions,
+                // A cell is on no face.
+                over: -1.0,
+                full: settings.full,
+                reach,
+                sky,
+                eyes,
+            });
+            ways.len() as u32 - 1
+        };
+        let all = directions(settings.rays);
+        let every = |first: usize, step: usize| -> Vec<Vec3> {
+            all.iter().copied().skip(first).step_by(step).collect()
+        };
+        let points = settings.points.max(1).pow(3) as usize;
+        let parts: Vec<Vec<Vec3>> = (0..points).map(|part| every(part, points)).collect();
+        // A cell of one point is looked at for the eyes that see it; one of several is far larger than what an eye looks
+        // through.
+        let mut volume = |sky: Option<f32>| -> Vec<u32> {
+            let part = |part: &Vec<Vec3>| add(part.clone(), settings.reach, sky, points == 1);
+            parts.iter().map(part).collect()
+        };
+        Self {
+            open: volume(None),
+            directed: volume(Some(settings.sky_reach)),
+            side: add(
+                every(0, settings.side_step),
+                settings.side_reach,
+                None,
+                false,
+            ),
+            means: parts
+                .iter()
+                .map(|part| {
+                    let sum = part.iter().fold(Vec3::default(), |sum, &d| sum + d);
+                    sum * (1.0 / part.len() as f32)
+                })
+                .collect(),
+        }
+    }
+}
+
+/// What a cell holds, before it is made bytes.
 #[derive(Clone, Copy, Default)]
 struct Seen {
     open: f32,
@@ -105,207 +159,88 @@ struct Seen {
     sky: f32,
 }
 
-/// What eight points beside each other see along every `step`th direction from `first`;
-/// `None` inside a solid. `faces`: those that may have a face within `reach`; `sky`: whether to look for it.
-#[allow(clippy::too_many_arguments)]
-#[inline(always)]
-fn points(
-    wide: &Wide,
-    at: &[Vec3; WIDTH],
-    directions: impl Iterator<Item = Vec3> + Clone,
-    every: &[Vec3],
-    settings: &Settings,
-    faces: Lanes,
-    sky: bool,
-    stack: &mut Stack,
-) -> [Option<Seen>; WIDTH] {
-    let (zero, one) = (f32x8::splat(0.0), f32x8::splat(1.0));
-    let rays = |direction: Vec3, asked: Lanes, reach: f32| {
-        [Rays {
-            direction: Eight::splat(direction.array()),
-            asked,
-            distance: f32x8::splat(reach),
-            inside: Lanes::splat(false),
-        }]
+/// The received share under which a cell is closed all round. One that no eye sees either says nothing of the surfaces
+/// beside it, whichever way the faces around it are wound and drawn.
+const CLOSED: f32 = 0.05;
+
+/// The cells `cells` of `layout`, whose points look `ways`; `None`: inside a solid.
+fn seen(
+    scene: &Scene<'_>,
+    layout: &Layout,
+    near: &Near,
+    cells: &[[u32; 3]],
+    ways: &Ways,
+    parts: &[u32],
+) -> Vec<Option<Seen>> {
+    let side = (parts.len() as f32).cbrt().round() as u32;
+    // The centres of a cell's side x side x side parts.
+    let along = |k: u32| ((k as f32 + 0.5) / side as f32 - 0.5) * layout.cell();
+    let point = |cell: [u32; 3], part: u32| Point {
+        at: Vec3::from_array(layout.centre(cell))
+            + Vec3::new(
+                along(part % side),
+                along(part / side % side),
+                along(part / (side * side)),
+            ),
+        skip: 0.0,
+        normal: Vec3::new(0.0, 0.0, 1.0),
+        way: parts[part as usize],
+        face: Vec3::default(),
+        model: 0,
     };
-    let [mut open, mut hits, mut inside, mut count] = [zero; 4];
-    let mut mean = Eight::default();
-    let (mut up, mut clear) = (0usize, zero);
-    let near = Beam::new(wide, at, settings.reach, None);
-    let far = sky.then(|| Beam::new(wide, at, settings.sky_reach, None));
-    let (full, reach) = (f32x8::splat(settings.full), f32x8::splat(settings.reach));
-    for direction in directions {
-        let mut along = rays(direction, faces, settings.reach);
-        if faces.any() && !near.is_clear() {
-            near.walk::<false>(&mut along, 0.0, stack);
-        }
-        let [met] = along;
-        // No face met: the distance is the reach, whose share is 1.
-        let t = ((met.distance - full) / (reach - full)).simd_clamp(zero, one);
-        let share = t * t * (f32x8::splat(3.0) - f32x8::splat(2.0) * t);
-        count += one;
-        open += share;
-        mean.x += met.direction.x * share;
-        mean.y += met.direction.y * share;
-        mean.z += met.direction.z * share;
-        let hit = met.distance.simd_lt(reach);
-        hits += hit.select(one, zero);
-        inside += met.inside.select(one, zero);
-        if let Some(far) = &far
-            && direction.y > 0.0
-        {
-            up += 1;
-            // What met a face within reach does not see the sky.
-            let mut along = rays(direction, !hit, settings.sky_reach);
-            if along[0].asked.any() && !far.is_clear() {
-                far.walk::<true>(&mut along, 0.0, stack);
-            }
-            clear += along[0].asked.select(one, zero);
-        }
-    }
-    let none = faces & hits.simd_eq(zero);
-    if none.any() {
-        // Nothing within reach: open, unless it is deep in a solid, whose cells nearer the surface must not take this
-        // one for the open air.
-        let around = Beam::new(wide, at, settings.side_reach, None);
-        if !around.is_clear() {
-            for &direction in every.iter().step_by(settings.side_step.max(1)) {
-                let mut along = rays(direction, none, settings.side_reach);
-                around.walk::<false>(&mut along, 0.0, stack);
-                let [met] = along;
-                let hit = none & met.distance.simd_lt(f32x8::splat(settings.side_reach));
-                hits += hit.select(one, zero);
-                inside += met.inside.select(one, zero);
-            }
-        }
-    }
-    let within = faces & (inside * f32x8::splat(2.0)).simd_gt(hits);
-    core::array::from_fn(|lane| {
-        if within.test(lane) {
-            return None;
-        }
-        let mut seen = Seen {
-            open: 1.0,
-            ..Seen::default()
-        };
-        if faces.test(lane) {
-            let rays = count[lane].max(1.0);
-            seen.open = open[lane] / rays;
-            seen.mean = Vec3::new(mean.x[lane], mean.y[lane], mean.z[lane]) * (1.0 / rays);
-        }
-        if sky {
-            seen.sky = clear[lane] / up.max(1) as f32;
-        }
-        Some(seen)
-    })
-}
-
-/// The means of what the `points`³ points of each of eight cells see; `None` when all of a cell's are inside a solid.
-#[allow(clippy::too_many_arguments)]
-fn eight_cells(
-    wide: &Wide,
-    centres: &[Vec3; WIDTH],
-    side: f32,
-    directions: &[Vec3],
-    settings: &Settings,
-    faces: Lanes,
-    sky: bool,
-    stack: &mut Stack,
-) -> [Option<Seen>; WIDTH] {
-    let n = settings.points.max(1);
-    let step = (n * n * n) as usize;
-    let mut sums = [(Seen::default(), 0u32); WIDTH];
-    for index in 0..n * n * n {
-        // The centres of the cell's n x n x n parts.
-        let part = |k: u32| ((k as f32 + 0.5) / n as f32 - 0.5) * side;
-        let off = Vec3::new(part(index % n), part(index / n % n), part(index / (n * n)));
-        let at = centres.map(|centre| centre + off);
-        let own = directions
-            .iter()
-            .copied()
-            .skip(index as usize)
-            .step_by(step);
-        let seen = eight_wide(
-            #[inline(always)]
-            || points(wide, &at, own, directions, settings, faces, sky, stack),
-        );
-        for ((sum, count), seen) in sums.iter_mut().zip(seen) {
-            if let Some(seen) = seen {
-                *sum = Seen {
-                    open: sum.open + seen.open,
-                    mean: sum.mean + seen.mean,
-                    sky: sum.sky + seen.sky,
-                };
-                *count += 1;
-            }
-        }
-    }
-    sums.map(|(sum, count)| {
-        let share = 1.0 / count as f32;
-        (count > 0).then(|| Seen {
-            open: sum.open * share,
-            mean: sum.mean * share,
-            sky: sum.sky * share,
+    let points: Vec<Point> = cells
+        .iter()
+        .flat_map(|&cell| (0..parts.len() as u32).map(move |part| point(cell, part)))
+        .collect();
+    let views = scene.look(&points);
+    // A point that meets nothing within reach is in the open, unless it is deep in a solid, whose cells nearer the
+    // surface must not take this one for the open air.
+    let of = |at: usize| cells[at / parts.len()];
+    let alone: Vec<usize> = (0..points.len())
+        .filter(|&at| views[at].met == 0 && near.holds(of(at)))
+        .collect();
+    let around: Vec<Point> = alone
+        .iter()
+        .map(|&at| Point {
+            way: ways.side,
+            ..points[at]
         })
-    })
-}
-
-/// What eight cells of one point each see for the eyes that see that point, beside what [`points`] says of them
-/// (`seen`), which it takes the place of where the two differ.
-fn for_eyes(
-    views: &Views<'_>,
-    at: &[Vec3; WIDTH],
-    directions: &[Vec3],
-    settings: &Settings,
-    sky: bool,
-    seen: &mut [Option<Seen>; WIDTH],
-    stack: &mut Stack,
-) {
-    // A cell in a solid by its rays, or closed all round, is buried unless an eye sees it.
-    let wanted = seen.map(|seen| seen.is_none_or(|seen| seen.open < CLOSED));
-    let sights = views.look(
-        at,
-        &wanted,
-        None,
-        directions.len(),
-        #[inline(always)]
-        |direction, _| Rays {
-            direction: Eight::splat(directions[direction].array()),
-            asked: Lanes::splat(true),
-            distance: f32x8::splat(settings.reach),
-            inside: Lanes::splat(false),
-        },
-        &Looking {
-            full: settings.full,
-            reach: settings.reach,
-            skip: 0.0,
-            sky: sky.then_some(settings.sky_reach),
-        },
-        &mut Span::NONE.clone(),
-        stack,
-    );
-    for ((out, sight), wanted) in seen.iter_mut().zip(sights).zip(wanted) {
-        let Some(Sight { towards, .. }) = sight else {
-            if wanted {
-                *out = None;
-            }
-            continue;
-        };
-        let mut up = 0.0f32;
-        let mut seen = Seen::default();
-        for (&direction, toward) in directions.iter().zip(&towards) {
-            seen.open += toward.open;
-            seen.mean = seen.mean + direction * toward.open;
-            seen.sky += toward.sky;
-            up += f32::from(u8::from(direction.y > 0.0));
-        }
-        let scale = 1.0 / directions.len() as f32;
-        *out = Some(Seen {
-            open: seen.open * scale,
-            mean: seen.mean * scale,
-            sky: seen.sky / up.max(1.0),
-        });
+        .collect();
+    let mostly_inside = |view: &View| 2 * view.inside > view.met;
+    let mut inside: Vec<bool> = views.iter().map(mostly_inside).collect();
+    for (at, view) in alone.into_iter().zip(scene.look(&around)) {
+        inside[at] = mostly_inside(&view);
     }
+    if parts.len() == 1 {
+        // By its rays, or closed all round, unless an eye sees it.
+        let unsure: Vec<usize> = (0..points.len())
+            .filter(|&at| views[at].eyes == 0 && (inside[at] || views[at].open < CLOSED))
+            .collect();
+        let asked: Vec<Point> = unsure.iter().map(|&at| points[at]).collect();
+        inside.fill(false);
+        for (at, seen) in unsure.into_iter().zip(scene.seen(&asked)) {
+            inside[at] = !seen;
+        }
+    }
+    (views.chunks(parts.len()).zip(inside.chunks(parts.len())))
+        .map(|(views, inside)| {
+            let mut sum = Seen::default();
+            let mut count = 0.0;
+            for ((view, inside), mean) in views.iter().zip(inside).zip(&ways.means) {
+                if !inside {
+                    sum.open += view.open;
+                    sum.mean = sum.mean + *mean - view.blocked;
+                    sum.sky += view.sky;
+                    count += 1.0;
+                }
+            }
+            (count > 0.0).then(|| Seen {
+                open: sum.open / count,
+                mean: sum.mean * (1.0 / count),
+                sky: sum.sky / count,
+            })
+        })
+        .collect()
 }
 
 fn byte(share: f32) -> u8 {
@@ -318,7 +253,6 @@ fn axis(value: f32) -> u8 {
 }
 
 /// Which blocks of cells have a face within `reach` of them: only their cells cast rays.
-#[derive(Clone)]
 struct Near {
     block: u32,
     sides: [u32; 3],
@@ -377,40 +311,36 @@ pub fn directed_layout(open: &Layout) -> Layout {
     .expect("half a layout's sides")
 }
 
-/// Every cell of `layout` by `value`, which is given two cells along each axis at once (x fastest; past the grid's end,
-/// the last ones again), on `threads` threads; `None` is a cell inside a solid.
-fn cells<const N: usize>(
+/// Every cell of `layout`, a layer a thread's turn; `None` is a cell inside a solid.
+fn cells(
+    scene: &Scene<'_>,
     layout: &Layout,
+    near: &Near,
+    ways: &Ways,
+    parts: &[u32],
+    sky: bool,
     threads: usize,
-    value: impl Fn([[u32; 3]; WIDTH], &mut Stack) -> [Option<[u8; N]>; WIDTH] + Sync,
-) -> Vec<Option<[u8; N]>> {
+) -> Vec<Option<Seen>> {
     let [sx, sy, sz] = layout.cells();
-    // A turn: two rows of two layers.
-    let (rows, layers) = (sy.div_ceil(2), sz.div_ceil(2));
-    let turns = parallel(threads, (rows * layers) as usize, |turn| {
-        let (y, z) = (turn as u32 % rows * 2, turn as u32 / rows * 2);
-        let mut stack = Stack::new();
-        (0..sx.div_ceil(2))
-            .map(|x| {
-                let at = core::array::from_fn(|lane| {
-                    let lane = lane as u32;
-                    [
-                        (2 * x + (lane & 1)).min(sx - 1),
-                        (y + (lane >> 1 & 1)).min(sy - 1),
-                        (z + (lane >> 2)).min(sz - 1),
-                    ]
-                });
-                (at, value(at, &mut stack))
-            })
-            .collect::<Vec<_>>()
-    });
-    let mut cells = vec![None; sx as usize * sy as usize * sz as usize];
-    for (at, values) in turns.into_iter().flatten() {
-        for ([x, y, z], value) in at.into_iter().zip(values) {
-            cells[((z * sy + y) * sx + x) as usize] = value;
-        }
-    }
-    cells
+    parallel(threads, sz as usize, |z| {
+        let layer: Vec<[u32; 3]> = (0..sy)
+            .flat_map(|y| (0..sx).map(move |x| [x, y, z as u32]))
+            .collect();
+        // One with no face within reach is open, no ray cast.
+        let asked = |cell: &[u32; 3]| sky || near.holds(*cell);
+        let some: Vec<[u32; 3]> = layer.iter().copied().filter(asked).collect();
+        let mut some = seen(scene, layout, near, &some, ways, parts).into_iter();
+        let open = Seen {
+            open: 1.0,
+            ..Seen::default()
+        };
+        let value = |cell: &[u32; 3]| match asked(cell) {
+            true => some.next().expect("a value a cell"),
+            false => Some(open),
+        };
+        layer.iter().map(value).collect::<Vec<_>>()
+    })
+    .concat()
 }
 
 /// Gives every cell inside a solid the mean of the cells beside it (of its six) that have a value, those next to
@@ -490,17 +420,15 @@ fn fill<const N: usize>(
     Ok(inside)
 }
 
-/// A grid's two volumes over `layout` and `directed`, and what was counted. The cells of one point are looked at for the
-/// eyes that see them; a cell of several is far larger than what an eye looks through.
+/// A grid's two volumes over `layout` and `directed`, and what was counted.
 pub fn bake(
-    views: &Views<'_>,
+    scene: &Scene<'_>,
     faces: &[Face],
     layout: &Layout,
     directed: &Layout,
+    ways: &Ways,
     settings: &Settings,
 ) -> Result<Baked, AllInside> {
-    let bvh = views.bvh();
-    let directions = directions(settings.rays);
     // A cell's points lie up to half its diagonal from its centre.
     let reach = |layout: &Layout| {
         settings.reach
@@ -510,59 +438,26 @@ pub fn bake(
                 0.0
             }
     };
-    let wide = Wide::new(bvh);
-    let volume = |layout: &Layout, near: &Near, sky: bool| {
-        let (layout, near) = (*layout, near.clone());
-        let (wide, directions) = (&wide, &directions);
-        move |at: [[u32; 3]; WIDTH], stack: &mut Stack| {
-            let faces = Lanes::from_array(at.map(|index| near.holds(index)));
-            if !faces.any() && !sky {
-                return [Some(Seen {
-                    open: 1.0,
-                    ..Seen::default()
-                }); WIDTH];
-            }
-            let centres = at.map(|index| Vec3::from_array(layout.centre(index)));
-            let mut seen = eight_cells(
-                wide,
-                &centres,
-                layout.cell(),
-                directions,
-                settings,
-                faces,
-                sky,
-                stack,
-            );
-            if settings.points <= 1 {
-                for_eyes(views, &centres, directions, settings, sky, &mut seen, stack);
-            }
-            seen
-        }
-    };
     let near = Near::new(layout, faces, reach(layout));
     let [sx, sy, sz] = layout.cells();
     let far = (0..sz)
         .flat_map(|z| (0..sy).flat_map(move |y| (0..sx).map(move |x| [x, y, z])))
         .filter(|&index| !near.holds(index))
         .count();
-    let seen = volume(layout, &near, false);
-    let mut open = cells(layout, settings.threads, |at, stack| {
-        seen(at, stack).map(|seen| seen.map(|seen| [byte(seen.open)]))
-    });
+    let threads = settings.threads;
+    let open = cells(scene, layout, &near, ways, &ways.open, false, threads);
+    let mut open: Vec<Option<[u8; 1]>> = open
+        .into_iter()
+        .map(|seen| seen.map(|seen| [byte(seen.open)]))
+        .collect();
     let near = Near::new(directed, faces, reach(directed));
-    let seen = volume(directed, &near, true);
-    let mut both = cells(directed, settings.threads, |at, stack| {
-        seen(at, stack).map(|seen| {
-            seen.map(|seen| {
-                [
-                    axis(seen.mean.x),
-                    axis(seen.mean.y),
-                    axis(seen.mean.z),
-                    byte(seen.sky),
-                ]
-            })
+    let both = cells(scene, directed, &near, ways, &ways.directed, true, threads);
+    let mut both: Vec<Option<[u8; 4]>> = both
+        .into_iter()
+        .map(|seen| {
+            seen.map(|Seen { mean, sky, .. }| [axis(mean.x), axis(mean.y), axis(mean.z), byte(sky)])
         })
-    });
+        .collect();
     let mut counts = Counts {
         far,
         ..Counts::default()
@@ -584,7 +479,8 @@ pub fn bake(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::{Bvh, Sides, Skin};
+    use crate::bvh::{Sides, Skin};
+    use crate::card::tests::CARD;
     use crate::eyes::Eyes;
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
@@ -613,6 +509,22 @@ mod tests {
             sky_reach: 100.0,
             threads: 2,
         }
+    }
+
+    fn baked(faces: &[Face], eyes: &Eyes, layout: &Layout) -> Baked {
+        let settings = settings();
+        let mut all = Vec::new();
+        let ways = Ways::new(&settings, &mut all);
+        let scene = Scene::new(&CARD, faces, &[], &[], eyes, &all, 1).unwrap();
+        bake(
+            &scene,
+            faces,
+            layout,
+            &directed_layout(layout),
+            &ways,
+            &settings,
+        )
+        .unwrap()
     }
 
     /// A floor (y = 0, facing up) and a wall (x = 0, facing +x), each 40 m wide, far larger than the reach.
@@ -652,14 +564,7 @@ mod tests {
         // 0.25 m cells over x 0..6, y 0..6, z -1..1 (the wall at x = 0, the floor at y = 0).
         let layout = Layout::new([24, 24, 8], [0.0, 0.0, -1.0], 0.25).unwrap();
         let faces = floor_and_wall();
-        let baked = bake(
-            &Views::new(&[], &Bvh::build(&faces, Vec::new()), &Eyes::nowhere(), 1),
-            &faces,
-            &layout,
-            &directed_layout(&layout),
-            &settings(),
-        )
-        .unwrap();
+        let baked = baked(&faces, &Eyes::nowhere(), &layout);
         let open = |x: usize, y: usize| baked.open[(4 * 24 + y) * 24 + x];
         // Over the floor 5 m from the wall half the sphere is open (and a little of the lower half: the centre is
         // 12.5 cm up, so the floor is past `full` at a slant), and the floor is lit in full.
@@ -695,14 +600,7 @@ mod tests {
         // The same corner, seen by a grid that also reaches 0.5 m behind the wall and under the floor.
         let layout = Layout::new([26, 26, 8], [-0.5, -0.5, -1.0], 0.25).unwrap();
         let faces = floor_and_wall();
-        let baked = bake(
-            &Views::new(&[], &Bvh::build(&faces, Vec::new()), &Eyes::nowhere(), 1),
-            &faces,
-            &layout,
-            &directed_layout(&layout),
-            &settings(),
-        )
-        .unwrap();
+        let baked = baked(&faces, &Eyes::nowhere(), &layout);
         let open = |x: usize, y: usize| baked.open[(4 * 26 + y) * 26 + x];
         assert!(baked.counts.inside > 0 && baked.counts.directed_inside > 0);
         // Under the floor 5 m out: the floor's cell above it, each round a little rounding at most.
@@ -752,14 +650,7 @@ mod tests {
         };
         let eyes = Eyes::of(&faces, &[], &[v(6.0, 0.0, 0.0)], &volume);
         let layout = Layout::new([12, 12, 12], [2.0, 0.0, -1.0], 0.25).unwrap();
-        let baked = bake(
-            &Views::new(&faces, &Bvh::build(&faces, Vec::new()), &eyes, 1),
-            &faces,
-            &layout,
-            &directed_layout(&layout),
-            &settings(),
-        )
-        .unwrap();
+        let baked = baked(&faces, &eyes, &layout);
         let open = |x: usize| baked.open[(6 * 12 + 6) * 12 + x];
         // The four cells across the box, between those beside it.
         let beside = open(3).min(open(8));
@@ -783,14 +674,7 @@ mod tests {
             v(-20.0, 3.0, 20.0),
         ));
         let layout = Layout::new([8, 8, 8], [4.0, 0.0, -1.0], 0.25).unwrap();
-        let baked = bake(
-            &Views::new(&[], &Bvh::build(&faces, Vec::new()), &Eyes::nowhere(), 1),
-            &faces,
-            &layout,
-            &directed_layout(&layout),
-            &settings(),
-        )
-        .unwrap();
+        let baked = baked(&faces, &Eyes::nowhere(), &layout);
         // Only the directions under 10 degrees pass the roof's edge, 14 m away at the nearest.
         assert!(
             baked.directed.iter().all(|cell| cell[3] < 50),

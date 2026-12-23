@@ -3,21 +3,38 @@
 //! ```text
 //! ao-bake --game <game folder>                                    the projects it holds
 //! ao-bake --game <game folder> --project level_07/day_4           what it would bake
-//! ao-bake --game <game folder> --project level_07/day_4 --out <folder>   <folder>/baked_ao/level_07/day_4.aogrid
-//! ao-bake --db <resources.db> --patch <resources.db.patch_97> ... --project ... --project ... --out <folder>
+//! ao-bake --game <game folder> --project level_07/day_4 --texels 0.05 --out <folder> --games <file>
+//!                                    <folder>/baked_ao/level_07/day_4.aogrid and .aosurf, and what it needs of the store
+//! ao-bake --db <resources.db> --patch <resources.db.patch_97> ... --project ... --project ... --out <folder> ...
+//! ao-bake --game <game folder> --check <folder>                   whether the bakes there are of this game's models
 //! ```
+//!
+//! The projects of a run (a level's weathers and modes) have one box, the one that holds each one's: what they share
+//! then bakes to the same bytes, and is in the store once. Those with the same geometry are baked once.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ao_bake::bake::{self, Settings};
+use ao_bake::bake;
+use ao_bake::blocks::Store;
+use ao_bake::bvh::Bvh;
+use ao_bake::card::{self, Card};
+use ao_bake::charts::{Chart, Lattice};
+use ao_bake::eyes::Eyes;
+use ao_bake::games::Games;
+use ao_bake::look::Way;
 use ao_bake::math::Vec3;
 use ao_bake::picture;
-use ao_bake::reuse::{self, Past};
-use ao_bake::scene::{Resources, Scene};
+use ao_bake::scene::{Placed, Resources, Scene};
+use ao_bake::texels;
+use ao_bake::threads::parallel;
 use ao_bake::volume::{Box3, Reach};
-use ao_grid::Map;
+use ao_grid::surface::{Block, BlockEntry, BundleEntry, Index, IndexHeader, occluder_bits};
+use ao_grid::{Layout, Map};
 use clap::Parser;
+
+type Error = Box<dyn std::error::Error>;
 
 #[derive(Parser)]
 struct Arguments {
@@ -34,8 +51,16 @@ struct Arguments {
     project: Vec<String>,
     /// The folder the grids go to, each at its path in resources.db (`baked_ao/<project>.aogrid`); without it, only
     /// the counts are printed.
-    #[arg(long)]
+    #[arg(long, requires = "games")]
     out: Option<PathBuf>,
+    /// A file with the names of the games the bake makes way for, one a line (`games.rs`): it leaves the graphics card
+    /// alone while one of them runs.
+    #[arg(long)]
+    games: Option<PathBuf>,
+    /// Only say which of the bakes in this folder (an `--out`) are not of the game data given: a model of theirs was
+    /// changed since, and the game would draw it with no occlusion.
+    #[arg(long)]
+    check: Option<PathBuf>,
     /// A cell's side, metres: the grids are what moving things read at their place, so half a metre.
     #[arg(long, default_value_t = 0.5)]
     cell: f32,
@@ -97,26 +122,16 @@ struct Arguments {
     /// a project (`<level>-<project>.sample`) in the folder `--out`: to time and compare builds.
     #[arg(long, requires = "texels", requires = "out")]
     sample: Option<usize>,
-    /// What a run keeps of its last project's texels, in this file, for the next run to start from: only what changed
-    /// since is traced. The next run must have the same box (the same projects, or --box) to take anything over.
-    #[arg(long, requires = "texels", requires = "out")]
-    past: Option<PathBuf>,
     /// Only name the rule this build bakes by: the SHA-256 of its sources (`build.rs`).
     #[arg(long)]
     rule: bool,
-    /// Threads to cast rays on: a third of the machine's unless told otherwise (a bake runs beside other work).
+    /// Threads for the processor's part: a third of the machine's unless told otherwise (a bake runs beside other work).
     #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, |all| (usize::from(all) / 3).max(1)))]
     threads: usize,
 }
 
-/// The texels of the project before, for one of the same models, faces and eyes.
-struct Seen {
-    models: Vec<[u8; 32]>,
-    values: Vec<Vec<ao_bake::texels::Values>>,
-}
-
-fn lattice(spacing: f32, near: Box3, arguments: &Arguments) -> ao_bake::charts::Lattice {
-    ao_bake::charts::Lattice {
+fn lattice(spacing: f32, near: Box3, arguments: &Arguments) -> Lattice {
+    Lattice {
         spacing,
         near,
         step: arguments.margin,
@@ -127,7 +142,7 @@ fn lattice(spacing: f32, near: Box3, arguments: &Arguments) -> ao_bake::charts::
 type Model = (u32, std::ops::Range<usize>, std::ops::Range<usize>);
 
 /// A render visual's surfaces are a run of the placed ones, its charts a run of the charts.
-fn models(placed: &[ao_bake::scene::Placed], charts: &[ao_bake::charts::Chart]) -> Vec<Model> {
+fn models(placed: &[Placed], charts: &[Chart]) -> Vec<Model> {
     let mut models = Vec::new();
     let (mut surface, mut chart) = (0, 0);
     while surface < placed.len() {
@@ -147,10 +162,10 @@ fn models(placed: &[ao_bake::scene::Placed], charts: &[ao_bake::charts::Chart]) 
     models
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Error> {
     let arguments = Arguments::parse();
     if arguments.rule {
-        println!("{} format {}", reuse::RULE, ao_grid::surface::VERSION);
+        println!("{} format {}", ao_bake::RULE, ao_grid::surface::VERSION);
         return Ok(());
     }
     if !arguments.writes_record.is_empty() {
@@ -189,9 +204,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         return Ok(());
     }
-    // Projects of one geometry and box (a map's weathers) are baked once.
-    let mut baked: std::collections::HashMap<Vec<u8>, Vec<u8>> = std::collections::HashMap::new();
-    let mut first_placements = None;
+    if let Some(folder) = &arguments.check {
+        return check(&mut resources, &folder.join("baked_ao"));
+    }
     let reach = Reach {
         margin: arguments.margin,
         below: arguments.below,
@@ -199,72 +214,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let of_scene =
         |scene: &Scene| Box3::of_scene(scene, reach).ok_or("the project places no solid model");
-    let mut seen: Option<Seen> = None;
-    let mut past = match &arguments.past {
-        Some(path) if path.exists() => {
-            let past = Past::load(path).map_err(|error| format!("{}: {error}", path.display()))?;
-            println!("{}: {} placed models", path.display(), past.models.len());
-            Some(past)
+    let given = arguments.volume.as_ref().map(|v| Box3 {
+        min: Vec3::new(v[0], v[1], v[2]),
+        max: Vec3::new(v[3], v[4], v[5]),
+    });
+    let mut shared = given;
+    if given.is_none() && arguments.out.is_some() && arguments.project.len() > 1 {
+        for project in &arguments.project {
+            let one = of_scene(&Scene::load(&mut resources, project)?)?;
+            shared = Some(shared.map_or(one, |all| Box3 {
+                min: all.min.min(one.min),
+                max: all.max.max(one.max),
+            }));
+        }
+    }
+    let card = match &arguments.games {
+        Some(names) if arguments.out.is_some() => {
+            let games = Games::new(names.clone());
+            Some(Card::open(Box::new(move || games.wait()))?)
         }
         _ => None,
     };
-    // The projects of a run (a level's weathers and modes) have one box, the one that holds each one's: their
-    // lattices are then the same, and what they share bakes to the same bytes.
-    // They are baked in the order in which each differs least from the one before.
-    let mut projects = arguments.project.clone();
-    let shared =
-        if arguments.volume.is_none() && arguments.project.len() > 1 && arguments.out.is_some() {
-            let mut all: Option<Box3> = None;
-            let mut sets = Vec::new();
-            // One project of each geometry: a level's weathers can share one.
-            let mut geometries: Vec<(_, &String)> = Vec::new();
-            for project in &arguments.project {
-                let scene = Scene::load(&mut resources, project)?;
-                let one = of_scene(&scene)?;
-                sets.push(reuse::set(reuse::digests(&scene.faces, &scene.maps)));
-                if geometries.iter().all(|(digest, _)| *digest != scene.digest) {
-                    geometries.push((scene.digest, project));
-                }
-                all = Some(all.map_or(one, |all| Box3 {
-                    min: all.min.min(one.min),
-                    max: all.max.max(one.max),
-                }));
-            }
-            projects = reuse::order(
-                &sets,
-                past.as_ref()
-                    .map(|past| reuse::set(past.digests.clone()))
-                    .as_deref(),
-            )
-            .into_iter()
-            .map(|at| arguments.project[at].clone())
-            .collect();
-            println!("in this order: {}", projects.join(" "));
-            // What the files cannot hold ends the run now, not after its rays.
-            if let (Some(spacing), Some(near)) = (arguments.texels, all)
-                && arguments.sample.is_none()
-            {
-                let lattice = lattice(spacing, near, &arguments);
-                for (_, project) in geometries {
-                    let scene = Scene::load(&mut resources, project)?;
-                    let charts = ao_bake::charts::of_scene(
-                        &scene.placed,
-                        &scene.faces,
-                        &scene.lesser,
-                        &lattice,
-                        arguments.threads,
-                    );
-                    let counts = ao_bake::charts::count(&scene.placed, &charts);
-                    ao_bake::blocks::pages(&scene.placed, &charts, &counts)
-                        .map_err(|error| format!("{project}: {error}"))?;
-                }
-                println!("every project's pages and video memory are in bounds");
-            }
-            all
-        } else {
-            None
-        };
-    for project in &projects {
+    // By their geometry, the project whose files another's are.
+    let mut baked: HashMap<[u8; 16], &String> = HashMap::new();
+    let mut first_placements = None;
+    for project in &arguments.project {
         if arguments.census {
             let mut census = ao_bake::scene::census(&mut resources, project)?;
             let placements = std::mem::take(&mut census.placements);
@@ -282,7 +256,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
         let started = Instant::now();
-        let mut scene = Scene::load(&mut resources, project)?;
+        let scene = Scene::load(&mut resources, project)?;
         println!("{project}: geometry {}", hex(&scene.digest));
         for (name, count) in &scene.counts {
             println!("  {count:>9} {name}");
@@ -308,13 +282,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ao_bake::volume::spread_of(scene.spawns.iter().map(pick))
             );
         }
-        let volume = match (&arguments.volume, &shared) {
-            (Some(v), _) => Box3 {
-                min: Vec3::new(v[0], v[1], v[2]),
-                max: Vec3::new(v[3], v[4], v[5]),
-            },
-            (None, Some(shared)) => *shared,
-            (None, None) => of_scene(&scene)?,
+        let volume = match shared {
+            Some(shared) => shared,
+            None => of_scene(&scene)?,
         };
         // The cell grows by centimetres until the grid is within the budget (and a 3D texture's 2048 a side).
         let budget = (arguments.budget_mib * 1048576.0) as u64;
@@ -399,332 +369,74 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
         }
-        let Some(out) = &arguments.out else { continue };
-        let maps = std::mem::take(&mut scene.maps);
-        let bvh = ao_bake::bvh::Bvh::build(&scene.faces, maps.clone());
-        let eyes = ao_bake::eyes::Eyes::of(&scene.faces, &maps, &scene.spawns, &volume);
-        let digests = reuse::digests(&scene.faces, &maps);
-        // Before `past` is taken.
-        let through = past.as_ref().and_then(|past| past.through(&digests, &eyes));
-        let as_before = through.is_some();
-        // Made at its first use: a project like the one before needs none.
-        let views = std::cell::LazyCell::new(|| {
-            let started = Instant::now();
-            let views = match through {
-                Some(through) => ao_bake::eyes::Views::known(&scene.faces, &bvh, &eyes, through),
-                None => ao_bake::eyes::Views::new(&scene.faces, &bvh, &eyes, arguments.threads),
-            };
-            println!(
-                "  {} cells where an eye can be, {} faces of {} looked through, in {:.1} s",
-                eyes.count(),
-                views.count(),
-                scene.faces.len(),
-                started.elapsed().as_secs_f32()
-            );
-            views
-        });
-        if let Some(spacing) = arguments.texels {
-            let started = Instant::now();
-            let lattice = lattice(spacing, volume, &arguments);
-            let charts = ao_bake::charts::of_scene(
-                &scene.placed,
-                &scene.faces,
-                &scene.lesser,
-                &lattice,
-                arguments.threads,
-            );
-            let counts = ao_bake::charts::count(&scene.placed, &charts);
-            println!(
-                "  {} charts, {} tiles, {} fine texels, {} coarse, charted in {:.1} s",
-                counts.charts,
-                counts.tiles,
-                counts.fine,
-                counts.coarse,
-                started.elapsed().as_secs_f32()
-            );
-            let [fine_pages, coarse_pages] =
-                ao_bake::blocks::pages(&scene.placed, &charts, &counts)
-                    .map_err(|error| format!("{project}: {error}"))?;
-            println!(
-                "  {fine_pages} fine pages, {coarse_pages} coarse, {:.1} MB of video memory with the tables",
-                counts.memory([fine_pages, coarse_pages]) as f64 / 1e6
-            );
-            let started = Instant::now();
-            // No face is farther from a face than the scene is long; the same for every scene of a run, whose texels it
-            // is one of the marks of.
-            let mut sky_reach = 4096.0f32;
-            let faces = scene.faces.iter().flat_map(|face| face.corners);
-            let (low, high) = faces.fold(
-                (
-                    Vec3::from_array([f32::INFINITY; 3]),
-                    Vec3::from_array([f32::NEG_INFINITY; 3]),
-                ),
-                |(low, high), corner| (low.min(corner), high.max(corner)),
-            );
-            while sky_reach < (high - low).dot(high - low).sqrt() {
-                sky_reach *= 2.0;
-            }
-            let settings = ao_bake::texels::Settings {
-                full: arguments.full,
-                reach: arguments.reach,
-                rays: arguments.rays,
-                sky_reach,
-                threads: arguments.threads,
-                every: arguments.sample.unwrap_or(1),
-            };
-            let meshes = ao_bake::texels::Meshes {
-                faces: &scene.faces,
-                normals: &scene.normals,
-                lesser: &scene.lesser,
-                lesser_normals: &scene.lesser_normals,
-            };
-            let models = models(&scene.placed, &charts);
-            let keys = reuse::parallel(arguments.threads, models.len(), |at| {
-                let own: Vec<_> = scene.placed[models[at].1.clone()]
-                    .iter()
-                    .map(|placed| (placed, meshes.of(placed)))
-                    .collect();
-                ao_bake::texels::key(&lattice, &settings, &own)
-            });
-            let same = seen
-                .take()
-                .filter(|seen| as_before && seen.models == keys)
-                .map(|seen| seen.values);
-            let (values, shares) = if let Some(values) = same {
-                // What is kept of the project before is this one's too.
-                let whole = ao_bake::texels::Shares {
-                    whole: 1,
-                    ..Default::default()
-                };
-                (values, whole)
-            } else {
-                // What each model's charts kept from the project before, and what differs from it.
-                let changes = match &past {
-                    Some(past) => past.changes(&scene.faces, &maps, &digests, &eyes, &views),
-                    None => ao_bake::texels::Changes::none(),
-                };
-                println!(
-                    "  {} faces the project before had not, {} it alone had; {}",
-                    changes.added.len(),
-                    changes.removed.len(),
-                    match &changes.sights {
-                        Some(sights) => format!(
-                            "{} are looked through in one alone, {} blocks of cells with other eyes",
-                            sights.turned.len(),
-                            sights.cells.len() / 12
-                        ),
-                        None => "its eyes are in another box".to_owned(),
-                    }
-                );
-                let mut before = past.take().map(|past| past.models).unwrap_or_default();
-                let kept: Vec<_> = models
-                    .iter()
-                    .zip(&keys)
-                    .flat_map(|((_, _, run), key)| match before.remove(key) {
-                        Some(tiles) => tiles.into_iter().map(Some).collect(),
-                        None => vec![None; run.len()],
-                    })
-                    .collect();
-                let (values, kept, shares) = ao_bake::texels::bake(
-                    &charts,
-                    &scene.placed,
-                    &lattice,
-                    meshes,
-                    &views,
-                    &settings,
-                    kept,
-                    &changes,
-                    |progress| println!("  texels: {progress}"),
-                );
-                let mut kept = kept.into_iter();
-                past = Some(Past {
-                    faces: scene.faces.clone(),
-                    maps: maps.clone(),
-                    digests: digests.clone(),
-                    models: models
-                        .iter()
-                        .zip(&keys)
-                        .map(|((_, _, run), key)| (*key, kept.by_ref().take(run.len()).collect()))
-                        .collect(),
-                    eyes: eyes.clone(),
-                    through: views.through().to_vec(),
-                });
-                (values, shares)
-            };
-            let all = (shares.traced + shares.sky + shares.whole).max(1) as f64;
-            println!(
-                "  texels baked in {:.1} s; of their fine ones {:.2} % traced, {:.2} % kept with their sky looked over, {:.2} % kept whole; {:.2} % looked at for the eyes",
-                started.elapsed().as_secs_f32(),
-                100.0 * shares.traced as f64 / all,
-                100.0 * shares.sky as f64 / all,
-                100.0 * shares.whole as f64 / all,
-                100.0 * shares.looked as f64 / all
-            );
-            // Kept from the first project on; not written again where nothing differed.
-            if let (Some(path), Some(past)) = (&arguments.past, &past)
-                && shares.traced + shares.sky + shares.looked > 0
-            {
-                let started = Instant::now();
-                // Whole or not at all: a run ended while it writes leaves the file as it was.
-                let whole = path.with_extension("writing");
-                past.save(&whole)?;
-                std::fs::rename(&whole, path)?;
-                println!(
-                    "  {} ({} bytes), kept in {:.1} s",
-                    path.display(),
-                    std::fs::metadata(path)?.len(),
-                    started.elapsed().as_secs_f32()
-                );
-            }
-            if arguments.sample.is_some() {
-                println!("  sample baked in {:.2} s", started.elapsed().as_secs_f32());
-                let mut file = Vec::new();
-                for tile in values.iter().flatten() {
-                    file.extend_from_slice(&tile.fine);
-                }
-                file.extend(
-                    values
-                        .iter()
-                        .flatten()
-                        .flat_map(|tile| &tile.coarse)
-                        .flatten(),
-                );
-                std::fs::write(
-                    out.join(format!("{}.sample", project.replace('/', "-"))),
-                    file,
-                )?;
-                continue;
-            }
-            let started = Instant::now();
-            let mut store = ao_bake::blocks::Store::open(&out.join("baked_ao/store"))?;
-            let mut blocks = Vec::new();
-            for block in reuse::parallel(arguments.threads, models.len(), |at| {
-                let (visual, surfaces, run) = &models[at];
-                ao_bake::blocks::of_visual(
-                    *visual,
-                    &scene.placed,
-                    surfaces.clone(),
-                    &charts[run.clone()],
-                    run.start,
-                    &values,
-                )
-            }) {
-                if let Some(block) = block? {
-                    // The game refuses a whole map for one block its reader does not take.
-                    ao_grid::surface::Block::parse(&block.bytes).map_err(|error| {
-                        format!(
-                            "the block of visual {} does not read back: {error}",
-                            block.visual
-                        )
-                    })?;
-                    store.put(&block)?;
-                    blocks.push((
-                        block.visual,
-                        block.id,
-                        block.fine,
-                        block.coarse,
-                        block.counts,
-                    ));
-                }
-            }
-            store.finish()?;
-            seen = Some(Seen {
-                models: keys,
-                values,
-            });
-            let (fine_places, _) =
-                ao_bake::blocks::in_pages(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
-            let (coarse_places, _) =
-                ao_bake::blocks::in_pages(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
-            let mut bundles: Vec<ao_grid::surface::BundleEntry> = Vec::new();
-            let mut entries = Vec::new();
-            for (at, (visual, id, _, _, counts)) in blocks.iter().enumerate() {
-                let ((bundle, len), offset) = store
-                    .find(id)
-                    .ok_or("a block that was put is not in the store")?;
-                let index = bundles
-                    .iter()
-                    .position(|entry| entry.id == bundle)
-                    .unwrap_or_else(|| {
-                        bundles.push(ao_grid::surface::BundleEntry { id: bundle, len });
-                        bundles.len() - 1
-                    });
-                entries.push(ao_grid::surface::BlockEntry {
-                    visual: *visual,
-                    position: scene.visuals[*visual as usize].array(),
-                    bundle: index as u32,
-                    offset,
-                    fine: fine_places[at],
-                    coarse: coarse_places[at],
-                    counts: *counts,
-                });
-            }
-            let header = ao_grid::surface::IndexHeader {
-                geometry: scene.digest,
-                spacing,
-                step: lattice.step,
-                near: [volume.min.array(), volume.max.array()],
-                fine_pages,
-                coarse_pages,
-                visuals: scene.visuals.len() as u32,
-                bundles: bundles.len() as u32,
-                blocks: entries.len() as u32,
-                full: arguments.full,
-                reach: arguments.reach,
-            };
-            let mut file = header.bytes().to_vec();
-            for bundle in &bundles {
-                file.extend_from_slice(&bundle.bytes());
-            }
-            for entry in &entries {
-                file.extend_from_slice(&entry.bytes());
-            }
-            file.extend(ao_grid::surface::occluder_bits(&scene.occludes));
-            ao_grid::surface::Index::parse(&file)
-                .map_err(|error| format!("the written index does not read back: {error}"))?;
-            let path = out.join(format!("baked_ao/{project}.aosurf"));
-            if let Some(folder) = path.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::write(&path, &file)?;
-            println!(
-                "  {} blocks in {} bundles ({} bytes), {} new ({} bytes), {} already in the store ({} bytes); {fine_pages} fine pages, {coarse_pages} coarse; written in {:.1} s",
-                entries.len(),
-                bundles.len(),
-                bundles
-                    .iter()
-                    .map(|bundle| u64::from(bundle.len))
-                    .sum::<u64>(),
-                store.added.0,
-                store.added.1,
-                store.reused.0,
-                store.reused.1,
-                started.elapsed().as_secs_f32()
-            );
-            println!("  {} ({} bytes)", path.display(), file.len());
-        }
-        let out = out.join(format!("baked_ao/{project}.aogrid"));
-        let settings = Settings {
-            full: arguments.full,
-            reach: arguments.reach,
-            rays: arguments.rays,
-            points: 1,
-            side_reach: arguments.reach.max(8.0),
-            side_step: 8,
-            sky_reach: 0.0,
-            threads: arguments.threads,
+        let (Some(out), Some(card)) = (&arguments.out, &card) else {
+            continue;
         };
-        // The far grid: every face of the map inside it, a cell of margin around them; its cells as small as its
-        // budget lets them be, each the mean of 2 x 2 x 2 points of the same field the near grid holds.
-        let (mut low, mut high) = (
-            Vec3::new(f32::INFINITY, f32::INFINITY, f32::INFINITY),
-            Vec3::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY),
-        );
-        for corner in scene.faces.iter().flat_map(|face| face.corners) {
-            low = low.min(corner);
-            high = high.max(corner);
+        if let Some(same) = baked.get(&scene.digest) {
+            for kind in ["aosurf", "aogrid"] {
+                let of = |project: &str| out.join(format!("baked_ao/{project}.{kind}"));
+                if of(same).exists() {
+                    save(&of(project), &std::fs::read(of(same))?)?;
+                }
+            }
+            println!("  the same geometry as {same}'s: its files");
+            continue;
         }
-        let far_budget = (arguments.far_budget_mib * 1048576.0) as u64;
+        bake_project(&arguments, card, project, &scene, &volume, &layout, out)?;
+        if arguments.sample.is_none() {
+            baked.insert(scene.digest, project);
+        }
+        println!("  whole in {:.1} s", started.elapsed().as_secs_f32());
+    }
+    Ok(())
+}
+
+/// Writes a file, whole or not at all: a run ended while it writes leaves none that looks done.
+fn save(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let writing = path.with_extension("writing");
+    std::fs::write(&writing, bytes)?;
+    std::fs::rename(&writing, path)
+}
+
+/// Says which of the bakes in `folder` are not of the models the game data has.
+fn check(resources: &mut Resources, folder: &Path) -> Result<(), Error> {
+    let (mut right, mut wrong) = (0, 0);
+    for project in resources.projects() {
+        let path = folder.join(format!("{project}.aosurf"));
+        if !path.exists() {
+            continue;
+        }
+        let file = std::fs::read(&path)?;
+        let index = Index::parse(&file).map_err(|error| format!("{}: {error}", path.display()))?;
+        if index.geometry == Scene::load(resources, &project)?.digest {
+            right += 1;
+        } else {
+            wrong += 1;
+            println!("{project}: its models are not those it was baked of");
+        }
+    }
+    if wrong > 0 {
+        return Err(format!("{wrong} of {} bakes are to be made again", right + wrong).into());
+    }
+    println!("{right} bakes, all of these models");
+    Ok(())
+}
+
+/// The grids' settings, and the far grid's layout.
+struct Grids {
+    near: bake::Settings,
+    far: bake::Settings,
+    far_layout: Layout,
+}
+
+impl Grids {
+    /// The far grid: every face of the map inside it, a cell of margin around them; its cells as small as its budget lets
+    /// them be, each the mean of 2 x 2 x 2 points of the same field the near grid holds.
+    fn new(arguments: &Arguments, layout: &Layout, [low, high]: [Vec3; 2]) -> Result<Self, Error> {
+        let budget = (arguments.far_budget_mib * 1048576.0) as u64;
         let far_layout = (0..2000u32)
             .filter_map(|step| {
                 let cell = layout.cell() * 2.0 + step as f32 * 0.05;
@@ -735,7 +447,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 .layout(cell)
             })
-            .find(|layout| layout.len() <= far_budget)
+            .find(|layout| layout.len() <= budget)
             .ok_or("no cell up to 100 m larger brings the far grid within its budget")?;
         let [fx, fy, fz] = far_layout.cells();
         println!(
@@ -749,121 +461,340 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             far_layout.cell(),
             far_layout.len() as f64 / 1048576.0
         );
-        // No face is farther from a point of the far grid than the grid is long.
-        let settings = Settings {
+        let near = bake::Settings {
+            full: arguments.full,
+            reach: arguments.reach,
+            rays: arguments.rays,
+            points: 1,
+            side_reach: arguments.reach.max(8.0),
+            side_step: 8,
+            // No face is farther from a point of the far grid than the grid is long.
             sky_reach: far_layout
                 .size()
                 .iter()
                 .map(|side| side * side)
                 .sum::<f32>()
                 .sqrt(),
-            ..settings
+            threads: arguments.threads,
         };
-        let mut key = ao_grid::volume_header(&layout, 0).to_vec();
-        key.extend_from_slice(&settings.reach.to_le_bytes());
-        key.extend_from_slice(&scene.digest);
-        key.extend_from_slice(&eyes.digest().to_le_bytes());
-        if let Some(file) = baked.get(&key) {
-            if let Some(folder) = out.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::write(&out, file)?;
-            println!("  {} (the same grid as a project before)", out.display());
-            continue;
-        }
-        let started = Instant::now();
-        let directed = bake::directed_layout(&layout);
-        let near = bake::bake(&views, &scene.faces, &layout, &directed, &settings)?;
-        println!(
-            "  baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded; {} directed cells, {} inside solids",
-            started.elapsed().as_secs_f32(),
-            near.counts.far,
-            near.counts.inside,
-            near.counts.shaded,
-            near.directed.len(),
-            near.counts.directed_inside
-        );
-        let started = Instant::now();
-        let far_directed = bake::directed_layout(&far_layout);
-        let far = bake::bake(
-            &views,
+        Ok(Self {
+            near,
+            far: bake::Settings { points: 2, ..near },
+            far_layout,
+        })
+    }
+}
+
+/// Bakes a project's files: its surfaces' texels with `--texels`, and its grids.
+fn bake_project(
+    arguments: &Arguments,
+    card: &Card,
+    project: &str,
+    scene: &Scene,
+    volume: &Box3,
+    layout: &Layout,
+    out: &Path,
+) -> Result<(), Error> {
+    let bounds = scene.bounds();
+    let grids = Grids::new(arguments, layout, bounds)?;
+    let started = Instant::now();
+    let bvh = Bvh::build(&scene.faces, scene.maps.clone());
+    let eyes = Eyes::of(&scene.faces, &scene.maps, &scene.spawns, volume);
+    let meshes = texels::Meshes {
+        faces: &scene.faces,
+        normals: &scene.normals,
+        lesser: &scene.lesser,
+        lesser_normals: &scene.lesser_normals,
+    };
+    let across = bounds[1] - bounds[0];
+    let settings = texels::Settings {
+        full: arguments.full,
+        reach: arguments.reach,
+        rays: arguments.rays,
+        // No face is farther from a face than the scene is long.
+        sky_reach: across.dot(across).sqrt().max(4096.0),
+        threads: arguments.threads,
+        every: arguments.sample.unwrap_or(1),
+    };
+    let mut ways: Vec<Way> = Vec::new();
+    let of_texels = texels::Ways::new(&settings, &mut ways);
+    let of_near = bake::Ways::new(&grids.near, &mut ways);
+    let of_far = bake::Ways::new(&grids.far, &mut ways);
+    let traced = card::Scene::new(
+        card,
+        &scene.faces,
+        &scene.maps,
+        &texels::own_models(&scene.placed, &meshes),
+        &eyes,
+        &ways,
+        arguments.threads,
+    )?;
+    println!(
+        "  {} cells where an eye can be, {} faces of {} looked through; on the card in {:.1} s",
+        eyes.count(),
+        traced.through().iter().filter(|&&through| through).count(),
+        scene.faces.len(),
+        started.elapsed().as_secs_f32()
+    );
+    if let Some(spacing) = arguments.texels {
+        let lattice = lattice(spacing, *volume, arguments);
+        let charts = ao_bake::charts::of_scene(
+            &scene.placed,
             &scene.faces,
-            &far_layout,
-            &far_directed,
-            &Settings {
-                points: 2,
-                ..settings
-            },
+            &scene.lesser,
+            &lattice,
+            arguments.threads,
+        );
+        let counts = ao_bake::charts::count(&scene.placed, &charts);
+        let pages = ao_bake::blocks::pages(&scene.placed, &charts, &counts)
+            .map_err(|error| format!("{project}: {error}"))?;
+        println!(
+            "  {} charts, {} tiles, {} fine texels, {} coarse; {} fine pages, {} coarse, {:.1} MB of video memory with the tables",
+            counts.charts,
+            counts.tiles,
+            counts.fine,
+            counts.coarse,
+            pages[0],
+            pages[1],
+            counts.memory(pages) as f64 / 1e6
+        );
+        let started = Instant::now();
+        let values = texels::bake(
+            &charts,
+            &scene.placed,
+            &lattice,
+            meshes,
+            &bvh,
+            &traced,
+            of_texels,
+            &settings,
+            |progress| println!("  texels: {progress}"),
+        );
+        println!("  texels baked in {:.1} s", started.elapsed().as_secs_f32());
+        if arguments.sample.is_some() {
+            let tiles = values.iter().flatten();
+            let mut file: Vec<u8> = tiles.clone().flat_map(|tile| &tile.fine).copied().collect();
+            file.extend(tiles.flat_map(|tile| &tile.coarse).flatten());
+            let name = format!("{}.sample", project.replace('/', "-"));
+            save(&out.join(name), &file)?;
+            return Ok(());
+        }
+        write_surfaces(
+            arguments, project, scene, &lattice, &charts, &values, pages, out,
         )?;
-        println!(
-            "  far grid baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded; {} directed cells, {} inside solids",
-            started.elapsed().as_secs_f32(),
-            far.counts.far,
-            far.counts.inside,
-            far.counts.shaded,
-            far.directed.len(),
-            far.counts.directed_inside
-        );
-        let mut file = ao_grid::header(scene.digest).to_vec();
-        for (open, directed, baked) in [
-            (&layout, &directed, &near),
-            (&far_layout, &far_directed, &far),
-        ] {
-            file.extend_from_slice(&ao_grid::grid_header(settings.reach));
-            let mut packed = Vec::new();
-            for layer in baked.open.chunks(open.layer_len()) {
-                ao_grid::pack(layer, |piece| packed.extend_from_slice(piece));
-            }
-            file.extend_from_slice(&ao_grid::volume_header(open, u32::try_from(packed.len())?));
-            file.extend_from_slice(&packed);
-            let mut packed = Vec::new();
-            for layer in baked.directed.chunks(directed.layer_len()) {
-                for value in 0..4 {
-                    let plane: Vec<u8> = layer.iter().map(|cell| cell[value]).collect();
-                    ao_grid::pack(&plane, |piece| packed.extend_from_slice(piece));
-                }
-            }
-            file.extend_from_slice(&ao_grid::volume_header(
-                directed,
-                u32::try_from(packed.len())?,
+    }
+    write_grids(
+        arguments,
+        project,
+        scene,
+        &traced,
+        volume,
+        layout,
+        &grids,
+        [&of_near, &of_far],
+        out,
+    )
+}
+
+/// Puts the texels into the store's blocks, and writes the project's index of them.
+#[allow(clippy::too_many_arguments)]
+fn write_surfaces(
+    arguments: &Arguments,
+    project: &str,
+    scene: &Scene,
+    lattice: &Lattice,
+    charts: &[Chart],
+    values: &[Vec<texels::Values>],
+    [fine_pages, coarse_pages]: [u32; 2],
+    out: &Path,
+) -> Result<(), Error> {
+    let started = Instant::now();
+    let models = models(&scene.placed, charts);
+    let mut store = Store::open(&out.join("baked_ao/store"))?;
+    let mut blocks = Vec::new();
+    for block in parallel(arguments.threads, models.len(), |at| {
+        let (visual, surfaces, run) = &models[at];
+        ao_bake::blocks::of_visual(
+            *visual,
+            &scene.placed,
+            surfaces.clone(),
+            &charts[run.clone()],
+            run.start,
+            values,
+        )
+    }) {
+        if let Some(block) = block? {
+            // The game refuses a whole map for one block its reader does not take.
+            Block::parse(&block.bytes).map_err(|error| {
+                format!(
+                    "the block of visual {} does not read back: {error}",
+                    block.visual
+                )
+            })?;
+            store.put(&block)?;
+            blocks.push((
+                block.visual,
+                block.id,
+                block.fine,
+                block.coarse,
+                block.counts,
             ));
-            file.extend_from_slice(&packed);
         }
-        let cells = &near.open;
-        Map::parse(&file)
-            .map_err(|error| format!("the written file does not read back: {error}"))?;
-        if let Some(folder) = out.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        std::fs::write(&out, &file)?;
-        baked.insert(key, file.clone());
+    }
+    store.finish()?;
+    let (fine_places, _) =
+        ao_bake::blocks::in_pages(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
+    let (coarse_places, _) =
+        ao_bake::blocks::in_pages(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
+    let mut bundles: Vec<BundleEntry> = Vec::new();
+    let mut entries = Vec::new();
+    for (at, (visual, id, _, _, counts)) in blocks.iter().enumerate() {
+        let ((bundle, len), offset) = store
+            .find(id)
+            .ok_or("a block that was put is not in the store")?;
+        let index = bundles
+            .iter()
+            .position(|entry| entry.id == bundle)
+            .unwrap_or_else(|| {
+                bundles.push(BundleEntry { id: bundle, len });
+                bundles.len() - 1
+            });
+        entries.push(BlockEntry {
+            visual: *visual,
+            position: scene.visuals[*visual as usize].array(),
+            bundle: index as u32,
+            offset,
+            fine: fine_places[at],
+            coarse: coarse_places[at],
+            counts: *counts,
+        });
+    }
+    let header = IndexHeader {
+        geometry: scene.digest,
+        spacing: lattice.spacing,
+        step: lattice.step,
+        near: [lattice.near.min.array(), lattice.near.max.array()],
+        fine_pages,
+        coarse_pages,
+        visuals: scene.visuals.len() as u32,
+        bundles: bundles.len() as u32,
+        blocks: entries.len() as u32,
+        full: arguments.full,
+        reach: arguments.reach,
+    };
+    let mut file = header.bytes().to_vec();
+    for bundle in &bundles {
+        file.extend_from_slice(&bundle.bytes());
+    }
+    for entry in &entries {
+        file.extend_from_slice(&entry.bytes());
+    }
+    file.extend(occluder_bits(&scene.occludes));
+    Index::parse(&file)
+        .map_err(|error| format!("the written index does not read back: {error}"))?;
+    let path = out.join(format!("baked_ao/{project}.aosurf"));
+    save(&path, &file)?;
+    println!(
+        "  {} blocks in {} bundles ({} bytes), {} new ({} bytes), {} already in the store ({} bytes); written in {:.1} s",
+        entries.len(),
+        bundles.len(),
+        bundles
+            .iter()
+            .map(|bundle| u64::from(bundle.len))
+            .sum::<u64>(),
+        store.added.0,
+        store.added.1,
+        store.reused.0,
+        store.reused.1,
+        started.elapsed().as_secs_f32()
+    );
+    println!("  {} ({} bytes)", path.display(), file.len());
+    Ok(())
+}
+
+/// Bakes the project's two grids and writes their file, and the pictures asked for.
+#[allow(clippy::too_many_arguments)]
+fn write_grids(
+    arguments: &Arguments,
+    project: &str,
+    scene: &Scene,
+    traced: &card::Scene<'_>,
+    volume: &Box3,
+    layout: &Layout,
+    grids: &Grids,
+    [of_near, of_far]: [&bake::Ways; 2],
+    out: &Path,
+) -> Result<(), Error> {
+    let mut file = ao_grid::header(scene.digest).to_vec();
+    let mut one = |name: &str, layout: &Layout, ways: &bake::Ways, settings: &bake::Settings| {
+        let started = Instant::now();
+        let directed = bake::directed_layout(layout);
+        let baked = bake::bake(traced, &scene.faces, layout, &directed, ways, settings)?;
         println!(
-            "  {} ({} bytes for {} cells)",
-            out.display(),
-            file.len(),
-            cells.len()
+            "  {name} grid baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded; {} directed cells, {} inside solids",
+            started.elapsed().as_secs_f32(),
+            baked.counts.far,
+            baked.counts.inside,
+            baked.counts.shaded,
+            baked.directed.len(),
+            baked.counts.directed_inside
         );
-        for &y in &arguments.picture_y {
-            let layer = ((y - volume.min.y) / layout.cell()).floor();
-            if layer >= 0.0 && (layer as u32) < sy {
-                let path = out.with_extension(format!("y{y:.2}.png"));
-                std::fs::write(
-                    &path,
-                    picture::layer(cells, layout.cells(), layer as u32, 2),
-                )?;
-                println!("  {}", path.display());
+        file.extend_from_slice(&ao_grid::grid_header(settings.reach));
+        let mut packed = Vec::new();
+        for layer in baked.open.chunks(layout.layer_len()) {
+            ao_grid::pack(layer, |piece| packed.extend_from_slice(piece));
+        }
+        file.extend_from_slice(&ao_grid::volume_header(
+            layout,
+            u32::try_from(packed.len())?,
+        ));
+        file.extend_from_slice(&packed);
+        packed.clear();
+        for layer in baked.directed.chunks(directed.layer_len()) {
+            for value in 0..4 {
+                let plane: Vec<u8> = layer.iter().map(|cell| cell[value]).collect();
+                ao_grid::pack(&plane, |piece| packed.extend_from_slice(piece));
             }
         }
-        for &z in &arguments.picture_z {
-            let layer = ((z - volume.min.z) / layout.cell()).floor();
-            if layer >= 0.0 && (layer as u32) < sz {
-                let path = out.with_extension(format!("z{z:.2}.png"));
-                std::fs::write(
-                    &path,
-                    picture::section(cells, layout.cells(), layer as u32, 4),
-                )?;
-                println!("  {}", path.display());
-            }
+        file.extend_from_slice(&ao_grid::volume_header(
+            &directed,
+            u32::try_from(packed.len())?,
+        ));
+        file.extend_from_slice(&packed);
+        Ok::<_, Error>(baked.open)
+    };
+    let cells = one("near", layout, of_near, &grids.near)?;
+    one("far", &grids.far_layout, of_far, &grids.far)?;
+    Map::parse(&file).map_err(|error| format!("the written file does not read back: {error}"))?;
+    let path = out.join(format!("baked_ao/{project}.aogrid"));
+    save(&path, &file)?;
+    println!(
+        "  {} ({} bytes for {} cells)",
+        path.display(),
+        file.len(),
+        cells.len()
+    );
+    let [_, sy, sz] = layout.cells();
+    for &y in &arguments.picture_y {
+        let layer = ((y - volume.min.y) / layout.cell()).floor();
+        if layer >= 0.0 && (layer as u32) < sy {
+            let path = path.with_extension(format!("y{y:.2}.png"));
+            std::fs::write(
+                &path,
+                picture::layer(&cells, layout.cells(), layer as u32, 2),
+            )?;
+            println!("  {}", path.display());
+        }
+    }
+    for &z in &arguments.picture_z {
+        let layer = ((z - volume.min.z) / layout.cell()).floor();
+        if layer >= 0.0 && (layer as u32) < sz {
+            let path = path.with_extension(format!("z{z:.2}.png"));
+            std::fs::write(
+                &path,
+                picture::section(&cells, layout.cells(), layer as u32, 4),
+            )?;
+            println!("  {}", path.display());
         }
     }
     Ok(())

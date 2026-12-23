@@ -1,5 +1,6 @@
 //! A bounding volume hierarchy over a scene's faces, for the nearest one a short ray meets.
 
+use std::io::Write;
 use std::sync::Arc;
 
 use crate::math::Vec3;
@@ -99,7 +100,7 @@ pub enum Test {
 }
 
 /// The weight under which technique 2 draws nothing.
-const WEIGHT_CUT: f32 = 0.4;
+pub(crate) const WEIGHT_CUT: f32 = 0.4;
 
 impl Blend {
     /// Whether nothing is drawn where the vertices' weight is `weight`, at a texture coordinate.
@@ -179,6 +180,79 @@ pub struct Face {
     pub corners: [Vec3; 3],
     pub skin: Skin,
     pub sides: Sides,
+}
+
+/// Writes all a face is, for a digest. It takes the face apart whole, so that a field added to one has to be written
+/// here.
+pub(crate) fn write_face(face: &Face, file: &mut impl Write) -> std::io::Result<()> {
+    let Face {
+        corners,
+        skin,
+        sides,
+    } = face;
+    for value in corners.iter().flat_map(|corner| corner.array()) {
+        file.write_all(&value.to_le_bytes())?;
+    }
+    file.write_all(&[u8::from(*sides == Sides::Both)])?;
+    match skin {
+        Skin::Solid => file.write_all(&[0]),
+        Skin::Cutout {
+            uv,
+            map: own,
+            reference,
+        } => {
+            file.write_all(&[1, *reference])?;
+            file.write_all(&own.to_le_bytes())?;
+            for value in uv.iter().flatten() {
+                file.write_all(&value.to_le_bytes())?;
+            }
+            Ok(())
+        }
+        Skin::Blended {
+            uv,
+            weights,
+            blend:
+                Blend {
+                    mask,
+                    alpha,
+                    falloff,
+                    strength,
+                    test,
+                },
+        } => {
+            let (kind, reference) = match *test {
+                Test::Weight => (0, 0.0),
+                Test::Product(reference) => (1, reference),
+                Test::Between(reference) => (2, reference),
+            };
+            file.write_all(&[2, kind])?;
+            for value in uv
+                .iter()
+                .flatten()
+                .chain(weights)
+                .chain([falloff, strength, &reference])
+            {
+                file.write_all(&value.to_le_bytes())?;
+            }
+            file.write_all(&[u8::from(alpha.is_some()), u8::from(mask.is_some())])?;
+            if let Some(alpha) = alpha {
+                file.write_all(&alpha.to_le_bytes())?;
+            }
+            if let Some(Mask {
+                map: own,
+                scale,
+                sine,
+                cosine,
+            }) = mask
+            {
+                file.write_all(&own.to_le_bytes())?;
+                for value in [scale, sine, cosine] {
+                    file.write_all(&value.to_le_bytes())?;
+                }
+            }
+            Ok(())
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

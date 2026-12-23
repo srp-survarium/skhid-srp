@@ -2,7 +2,10 @@
 
 use std::ops::{Add, Mul, Sub};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+use bytemuck::{Pod, Zeroable};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+#[repr(C)]
 pub struct Vec3 {
     pub x: f32,
     pub y: f32,

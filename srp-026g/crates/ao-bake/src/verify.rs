@@ -295,9 +295,9 @@ impl Model {
 mod tests {
     use super::*;
     use crate::blocks::{self, Store};
-    use crate::bvh::{Bvh, Face, Sides, Skin};
+    use crate::bvh::{Face, Sides, Skin};
     use crate::charts::{self, Lattice};
-    use crate::eyes::{Eyes, Views};
+    use crate::eyes::Eyes;
     use crate::scene::Placed;
     use crate::texels::{self, Settings};
     use crate::volume::Box3;
@@ -362,7 +362,6 @@ mod tests {
             step: 8.0,
         };
         let charts = charts::of_scene(&placed, detailed, lesser, &lattice, 2);
-        let bvh = Bvh::build(detailed, Vec::new());
         let settings = Settings {
             full: 1.0,
             reach: 2.0,
@@ -378,18 +377,7 @@ mod tests {
             lesser_normals,
         };
         let nowhere = Eyes::nowhere();
-        let views = Views::new(detailed, &bvh, &nowhere, 1);
-        let (values, _, _) = texels::bake(
-            &charts,
-            &placed,
-            &lattice,
-            meshes,
-            &views,
-            &settings,
-            Vec::new(),
-            &texels::Changes::none(),
-            |_| (),
-        );
+        let values = texels::tests::bake(&charts, &placed, &lattice, meshes, &nowhere, &settings);
         let out =
             std::env::temp_dir().join(format!("ao-bake-verify-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
