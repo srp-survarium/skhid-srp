@@ -127,6 +127,26 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   for a room of players alone, optional with bots: "With bots", below) and a chosen map/mode pool. No team-size, minimum, max-level or countdown
   controls. The server refuses a public CREATE request (code 16), including from
   older movies, without changing the player's current room or queue.
+  - **The window** (New room; since 2026-12-23, `RoomsCreate.as`), from top to bottom on the left:
+    - **Bots**: No bots, or a team size the bots fill (the server's sizes, the pool's header).
+      One gold line says what the choice means: its rewards, how many players, and whether they
+      can join while a match is played (the sizes the header names; none from an older server).
+    - **PIN**, its hint saying whether it is needed.
+    - **Modes**: a box each, "Only" (its tip "Play only this mode") for one alone, All and None.
+      One the bots do not play is greyed in its place with bots, and ticked again without them.
+      Free for all with bots says how many play it in all and has its **version** under it: any
+      (each card draws one) or one for every free-for-all of the room, the create's last field.
+    - On the right **the maps**, a row each: its box takes all its pictures, a picture is the
+      map in a weather, a weather's head takes its column. The hour before the rain has the
+      rain's place (no map has both). A map none of the chosen modes is played on is greyed and
+      out of the count, `MAPS: 3 / 46`. Over four, the line "The vote draws 4 cards from these."
+    - **Create**, and with bots **Play now**: the room is made and its match started at once
+      (the create, then Start as soon as the room's state is in). What the room still needs, or
+      why the server refused it, is said beside the buttons, which are greyed until then. Why a
+      match did not start is said in the room's banner. The server tells a reason once; it stays
+      8 s over the states that follow, or until the next press.
+    - It opens as the player's last room (below); without one with bots at the server's first
+      size, so that Play now is one click.
   - **One request** (the owner's of 2026-11-20: "a single very fast request"): Create sends
     the PIN, With bots and the pool's entries at once (the game's player search carries the
     text, `lobby.md` §2.16.3) and the room comes with its answer, about half a second later
@@ -339,9 +359,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   size). Private is a room with a PIN, or one with bots (with a PIN or without, since
   2026-12-07).
   - No team size and no players to start: it takes the most a match has, 20 (10 v 10, every
-    map and mode). The create window hides Team size, Players to start, Max level and Time
-    to start once a PIN is typed (their values kept for the next open room) and says
-    "Private room: up to 20 players; you set the teams and start."
+    map and mode).
   - No countdown: it waits however many are in. Its owner (its maker, or the member who came
     first after it left) has Start beside Leave; the others read "Waiting for the creator to
     start." Start makes the match at once with whoever can play, 1 v 0 too, on the vote's
@@ -390,18 +408,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     too"): whoever has the PIN joins with any equipment (its maker too), by Join, its queue or
     a friend's menu; no join offers a loadout for its gear (only one whose kit can't play,
     as anywhere); nobody is marked red or taken out of it for equipment; no "Switch room"
-    out of it. The create window hides Max level with the other sliders (its value kept for
-    the next open room); the room's info line, its list row and the facts beside the list
+    out of it. The room's info line and the facts beside the list
     show no max level (the server tells 0). On the server a private room's settings have no
     max level at all (`rooms::Door::Private`).
   - **With bots** (the owner's of 2026-11-05: "private room should receive a with bots
     toggle", "the room doesn't show bots", "when you enter the game, whoever is in which team
     replaces bots"):
-    - The create window always has "With bots" under the private room's line (the owner's of
-      2026-11-05: "it should always be there, if you click it, all maps regimes are
-      unclicked"). Turned on, it unticks every mode and map the bots play none of; they are
-      greyed and cannot be chosen while it is on, and the pool's count is of the rest. Turned
-      off, they can be chosen again and stay unticked until ticked.
+    - The create window's first choice ("Making one", above). With bots the modes and maps they
+      play none of are greyed and out of the maps' count; without them they are as they were.
     - With Player vs Bots enabled (`SRP_PVB`), bots play Batteries, Team Deathmatch and Blackout
       on the eight original levels in each [supported weather](player_bots.md#shared-bot-maps)
       with ready bot files. Blackout uses the same files as Batteries. Free for All, since
@@ -409,14 +423,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       The server filters the selected pool to eligible maps and refuses an empty result (code 8).
     - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
       facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire
-      (`RoomKind { entry, players }`). Turned on, "With bots" leaves the PIN field optional, its
-      hint "4 digits or empty: open"; empty, Create makes a room anyone joins from the list with
+      (`RoomKind { entry, players }`). With bots the PIN field may stay empty: Create then makes
+      a room anyone joins from the list with
       no PIN, its Join as an open room's (a friend's menu, its queue too). Still a private room:
       its owner starts it, arranges its teams and may kick; no max level.
-    - The room shows no bots: its list, teams, moves and Start are a private room's. The list
-      and its info line say "BOT" for one without a PIN, "BOT · PIN" for one with (the owner's
-      of 2026-12-07: "BOT * PIN or just BOT"), where a PIN room's say "PIN" (the owner's of
-      2026-11-05: "PIN * should be replaced with BOT *").
+    - The room shows no bots: its list, teams, moves and Start are a private room's. Its info
+      line says "BOT" for one without a PIN, "BOT · PIN" for one with (the owner's of 2026-12-07:
+      "BOT * PIN or just BOT"), where a PIN room's says "PIN". The list has them in parts
+      ("The list's table", below).
     - **The list's order** (the owner's of 2026-12-06 and 2026-12-07: "properly sorted BOT comes
       first, so others could join in when there is free space"): open level-15 rooms, open
       level-10 rooms, level-5 rooms, FFA-only, other open rooms, BOT, BOT · PIN, PIN, each by key
@@ -652,10 +666,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   the window hidden (not the match start's 15).
 - **Site:** the launcher shows rooms and players in rooms; `/api/stats` has `rooms`,
   `in_rooms`, `queued` (in room queues).
-- **The list's table:** each column as wide as its header and its texts need in every
-  language (the longest map name, "Any", a vote's time), each header and cell given its
-  column's width (none runs into the next); the name takes the rest and a long one is cut
-  with "…"; the next map's weather in small type under its name. The side panel shows the
+- **The list's table** (since 2026-12-23, `RoomsList.as`): three parts, each under its head: open
+  rooms, rooms with bots, rooms with a PIN (with bots or without). Its columns: the name; the next map and its weather
+  over the mode; the size (`8 vs 8`, `10 players` where each is alone, `up to 20` in a room of players alone) over
+  who fills it (`bots fill free places`, `with bots`, `no bots`); the players over what a newcomer
+  finds; the level; the state. A newcomer finds `4 open` (the row's last field, how many would play if they came
+  now), or in gold `joins next match` where the room still has seats and its match takes nobody.
+  Each header and cell has its column's width in every language (the font a size or two smaller where
+  the text is long); a long name is cut with "…". The side panel shows the
   map and weather on one line, the mode under them; a card's mode tag widens for a long mode
   name and its map name runs up to the votes. `scripts/rooms-start/check.sh` checks, in every
   language, the list, a room in each phase and hint, and the create window: no text cut by

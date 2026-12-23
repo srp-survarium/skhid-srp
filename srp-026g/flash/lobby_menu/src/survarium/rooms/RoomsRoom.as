@@ -411,13 +411,16 @@ package survarium.rooms
                 // A private room: its owner's Start, nobody's count.
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
                 _banner.text = win._room.members.length + " / " + RoomsLook.places(win._room);
-                _bannerHint.text = unfit != "" ? unfit : win._room.owner ? win.say("st_srp_rooms_start_hint") : win.say("st_srp_rooms_waiting_owner");
+                _bannerHint.text = unfit != "" ? unfit : win.refusal() != "" ? win.refusal()
+                    : win._room.owner ? win.say("st_srp_rooms_start_hint") : win.say("st_srp_rooms_waiting_owner");
+                _bannerHint.textColor = win.refusal() != "" ? RoomsLook.REFUSED : RoomsLook.GREY;
             }
             else
             {
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
                 _banner.text = win._room.members.length + " / " + (win._room.mixed ? RoomsLook.places(win._room) : win._room.min);
-                _bannerHint.text = win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
+                _bannerHint.text = win.refusal() != "" ? win.refusal() : win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
+                _bannerHint.textColor = win.refusal() != "" ? RoomsLook.REFUSED : RoomsLook.GREY;
                 RoomsLook.fitSize(_bannerHint, 11);
             }
         }
@@ -446,6 +449,7 @@ package survarium.rooms
             if (win._steps.length > 0 || !startsByOwner())
                 return;
             win.busy(e);
+            win._code = RoomCode.NONE;
             win.ask(RoomsWire.START, 1);
             win._fastUntil = getTimer() + 5000;
         }
