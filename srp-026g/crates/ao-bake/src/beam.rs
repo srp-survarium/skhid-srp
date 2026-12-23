@@ -772,7 +772,8 @@ impl<'a> Beam<'a> {
     }
 
     /// Leaves asked the rays at whose ends an eye sees their origins: no face that is drawn to one beyond it lies nearer
-    /// than their `distance`, but for the backs nearer than `skip`. The same as [`Bvh::hidden_from`] not less than it.
+    /// than their `distance`, but for the backs nearer than `skip`. The same as [`Bvh::hidden_from`] not less than it. A
+    /// ray that is not asked any more has the distance of a face that hides its origin.
     #[inline(always)]
     pub fn seen(&self, packets: &mut [Rays], skip: f32, stack: &mut Stack) {
         let mut reach = f32::NEG_INFINITY;
@@ -814,10 +815,11 @@ impl<'a> Beam<'a> {
                                     & ((back & t.simd_ge(f32x8::splat(skip))) | (!back & both))
                             };
                             let within = entered & rays.asked;
-                            if let Some((hidden, ..)) =
+                            if let Some((hidden, t, _)) =
                                 self.crossed(index, origin, &rays.direction, within, drawn)
                             {
                                 rays.asked &= !hidden;
+                                rays.distance = hidden.select(t, rays.distance);
                                 met = true;
                             }
                         }

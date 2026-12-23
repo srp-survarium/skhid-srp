@@ -16,6 +16,7 @@
 //! sheet of litter, nor in the void between a ceiling and its roof.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{Read, Write};
 use std::simd::cmp::SimdPartialOrd;
 use std::simd::f32x8;
 
@@ -39,11 +40,11 @@ const FALL: f32 = 8.0;
 const FAR: f32 = 40.0;
 
 /// The cells of a box where a player's eye can be.
+#[derive(Clone)]
 pub struct Eyes {
     low: Vec3,
     cells: [usize; 3],
-    can: Vec<bool>,
-    /// The same by blocks of [`BLOCK`] cells a side, a bit a cell.
+    /// By blocks of [`BLOCK`] cells a side, a bit a cell.
     held: Vec<u64>,
     /// For each block, how many blocks away the nearest one with such a cell is, the way a
     /// king goes; 0: itself.
@@ -60,7 +61,6 @@ impl Eyes {
         let mut eyes = Self {
             low: volume.min,
             cells,
-            can: Vec::new(),
             held: Vec::new(),
             blocks: cells.map(|side| side.div_ceil(BLOCK)),
             away: Vec::new(),
@@ -141,25 +141,33 @@ impl Eyes {
             }
         }
         // A floor lies anywhere in its cell, an eye in its own: heights are known to a cell.
-        eyes.can = (0..count)
+        let can: Vec<bool> = (0..count)
             .map(|index| {
                 let height = f32::from(over[index]) * CELL;
                 reached[index] && height > CROUCHED - CELL && height <= FLOOR
             })
             .collect();
-        eyes.hold();
+        eyes.hold(&can);
         eyes
     }
 
     /// Puts the cells there are into blocks.
-    fn hold(&mut self) {
+    fn hold(&mut self, can: &[bool]) {
         let ([w, h, _], [bw, bh, bd]) = (self.cells, self.blocks);
         let mut held = vec![0u64; bw * bh * bd];
-        for (index, _) in self.can.iter().enumerate().filter(|&(_, &can)| can) {
+        for (index, _) in can.iter().enumerate().filter(|&(_, &can)| can) {
             let (block, bit) = self.block_of([index % w, index / w % h, index / (w * h)]);
             held[block] |= bit;
         }
-        let mut away: Vec<u8> = held
+        self.held = held;
+        self.space();
+    }
+
+    /// Finds how far each block is from the nearest one with a cell.
+    fn space(&mut self) {
+        let [bw, bh, _] = self.blocks;
+        let mut away: Vec<u8> = self
+            .held
             .iter()
             .map(|&held| if held == 0 { u8::MAX } else { 0 })
             .collect();
@@ -187,7 +195,7 @@ impl Eyes {
                 away[index] = least;
             }
         }
-        (self.held, self.away) = (held, away);
+        self.away = away;
     }
 
     /// A cell's block and its bit there.
@@ -203,13 +211,17 @@ impl Eyes {
 
     /// How many cells there are.
     pub fn count(&self) -> usize {
-        self.can.iter().filter(|&&can| can).count()
+        self.held
+            .iter()
+            .map(|held| held.count_ones() as usize)
+            .sum()
     }
 
     /// A digest of which cells they are.
     pub fn digest(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        self.can.hash(&mut hasher);
+        (self.low.array().map(f32::to_bits), self.cells).hash(&mut hasher);
+        self.held.hash(&mut hasher);
         hasher.finish()
     }
 
@@ -218,7 +230,6 @@ impl Eyes {
         Self {
             low: Vec3::default(),
             cells: [0; 3],
-            can: Vec::new(),
             held: Vec::new(),
             blocks: [0; 3],
             away: Vec::new(),
@@ -242,6 +253,68 @@ impl Eyes {
     #[inline(always)]
     fn index_of(&self, [x, y, z]: [usize; 3]) -> usize {
         (z * self.cells[1] + y) * self.cells[0] + x
+    }
+
+    /// The boxes of the blocks where the cells differ from `other`'s, as a tree to look them up in; `None` when the two
+    /// are not of one box.
+    pub fn differ(&self, other: &Self) -> Option<Bvh> {
+        if (self.low, self.cells) != (other.low, other.cells) {
+            return None;
+        }
+        let [w, h, _] = self.blocks;
+        let blocks: Vec<Face> = (0..self.held.len())
+            .filter(|&index| self.held[index] != other.held[index])
+            .map(|index| {
+                let at = [index % w, index / w % h, index / (w * h)];
+                let corner = |k: usize| {
+                    let along = at.map(|at| ((at + k) * BLOCK) as f32 * CELL);
+                    self.low + Vec3::from_array(along)
+                };
+                Face {
+                    corners: [corner(0), corner(1), corner(0)],
+                    skin: Skin::Solid,
+                    sides: Sides::Both,
+                }
+            })
+            .collect();
+        Some(Bvh::build(&blocks, Vec::new()))
+    }
+
+    /// Writes it for another run: [`Eyes::read`] reads it back.
+    pub fn write(&self, file: &mut impl Write) -> std::io::Result<()> {
+        for value in self.low.array() {
+            file.write_all(&value.to_le_bytes())?;
+        }
+        for side in self.cells {
+            file.write_all(&(side as u32).to_le_bytes())?;
+        }
+        for held in &self.held {
+            file.write_all(&held.to_le_bytes())?;
+        }
+        Ok(())
+    }
+
+    pub fn read(file: &mut impl Read) -> std::io::Result<Self> {
+        let mut words = [[0u8; 4]; 6];
+        for word in &mut words {
+            file.read_exact(word)?;
+        }
+        let [x, y, z, w, h, d] = words;
+        let cells = [w, h, d].map(|side| u32::from_le_bytes(side) as usize);
+        let mut eyes = Self {
+            low: Vec3::from_array([x, y, z].map(f32::from_le_bytes)),
+            cells,
+            held: Vec::new(),
+            blocks: cells.map(|side| side.div_ceil(BLOCK)),
+            away: Vec::new(),
+        };
+        for _ in 0..eyes.blocks.iter().product() {
+            let mut held = [0; 8];
+            file.read_exact(&mut held)?;
+            eyes.held.push(u64::from_le_bytes(held));
+        }
+        eyes.space();
+        Ok(eyes)
     }
 
     fn index(&self, at: Vec3) -> Option<usize> {
@@ -312,6 +385,57 @@ impl Eyes {
 const ASKED: f32 = 0.25;
 const ASKING: usize = 32;
 
+/// A box that grows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    pub low: [f32; 3],
+    pub high: [f32; 3],
+}
+
+impl Span {
+    pub const NONE: Self = Self {
+        low: [f32::INFINITY; 3],
+        high: [f32::NEG_INFINITY; 3],
+    };
+
+    fn add(&mut self, at: Vec3) {
+        *self = self.with(&Self {
+            low: at.array(),
+            high: at.array(),
+        });
+    }
+
+    /// The box around both.
+    pub fn with(&self, other: &Self) -> Self {
+        Self {
+            low: core::array::from_fn(|axis| self.low[axis].min(other.low[axis])),
+            high: core::array::from_fn(|axis| self.high[axis].max(other.high[axis])),
+        }
+    }
+}
+
+/// How far around it a look for the eyes went, past the reach of its points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Went {
+    /// Every way between two places that a face could have been in, with what is within reach of the points.
+    pub faces: Span,
+    /// The ways that found no place for an eye and no face.
+    pub cells: Span,
+}
+
+impl Went {
+    pub const NOWHERE: Self = Self {
+        faces: Span::NONE,
+        cells: Span::NONE,
+    };
+}
+
+impl Default for Went {
+    fn default() -> Self {
+        Self::NOWHERE
+    }
+}
+
 /// The scene as the eyes in it see it.
 pub struct Views<'a> {
     bvh: &'a Bvh,
@@ -358,10 +482,21 @@ const STRIDE: usize = 7919;
 
 impl<'a> Views<'a> {
     pub fn new(faces: &[Face], bvh: &'a Bvh, eyes: &'a Eyes, threads: usize) -> Self {
+        let wide = Wide::new(bvh);
+        let through = Self::looked_through(faces, &wide, eyes, threads);
+        Self::of(faces, bvh, wide, eyes, through)
+    }
+
+    /// Of a scene whose faces are known to be looked through or not (`through`, one a face).
+    pub fn known(faces: &[Face], bvh: &'a Bvh, eyes: &'a Eyes, through: Vec<bool>) -> Self {
+        Self::of(faces, bvh, Wide::new(bvh), eyes, through)
+    }
+
+    /// Whether an eye looks through each of `faces` somewhere.
+    fn looked_through(faces: &[Face], wide: &Wide, eyes: &Eyes, threads: usize) -> Vec<bool> {
         let directions = crate::bake::directions(2 * ASKING);
         const RUN: usize = 4096;
-        let wide = Wide::new(bvh);
-        let through = crate::reuse::parallel(threads, faces.len().div_ceil(RUN), |run| {
+        crate::reuse::parallel(threads, faces.len().div_ceil(RUN), |run| {
             let faces = &faces[run * RUN..faces.len().min((run + 1) * RUN)];
             let mut stack = Stack::new();
             faces
@@ -393,7 +528,7 @@ impl<'a> Views<'a> {
                                 .any(|&direction| {
                                     eight_wide(
                                         #[inline(always)]
-                                        || eyes.seeing(&wide, at, direction, 0.0, &mut stack),
+                                        || eyes.seeing(wide, at, direction, 0.0, &mut stack),
                                     )
                                     .is_some()
                                 })
@@ -402,7 +537,10 @@ impl<'a> Views<'a> {
                 })
                 .collect::<Vec<bool>>()
         })
-        .concat();
+        .concat()
+    }
+
+    fn of(faces: &[Face], bvh: &'a Bvh, wide: Wide, eyes: &'a Eyes, through: Vec<bool>) -> Self {
         let seen_through: Vec<Face> = faces
             .iter()
             .zip(&through)
@@ -417,6 +555,11 @@ impl<'a> Views<'a> {
             eyes,
             through,
         }
+    }
+
+    /// Whether an eye looks through each face somewhere.
+    pub fn through(&self) -> &[bool] {
+        &self.through
     }
 
     /// How many faces an eye looks through.
@@ -458,7 +601,7 @@ impl<'a> Views<'a> {
     /// What each of the points `origins` (at most [`RAYS`], beside each other) meets along each of its directions, in
     /// their order; `None` where that is the plain look's: no face it meets first is ever looked through, or no eye
     /// sees the point. `rays` gives the points' rays along direction `0..count`, a packet of them at a time; `over`: as
-    /// for [`Beam::new`].
+    /// for [`Beam::new`]. `went` is widened by where the look went.
     ///
     /// The one way to look for the eyes: everything that bakes calls it.
     pub fn look(
@@ -468,11 +611,12 @@ impl<'a> Views<'a> {
         count: usize,
         rays: impl Fn(usize, usize) -> Rays,
         looking: &Looking,
+        went: &mut Went,
         stack: &mut Stack,
     ) -> Vec<Option<Vec<Toward>>> {
         eight_wide(
             #[inline(always)]
-            || self.look_inlined(origins, over, count, rays, looking, stack),
+            || self.look_inlined(origins, over, count, rays, looking, went, stack),
         )
     }
 
@@ -484,6 +628,7 @@ impl<'a> Views<'a> {
         count: usize,
         rays: impl Fn(usize, usize) -> Rays,
         looking: &Looking,
+        went: &mut Went,
         stack: &mut Stack,
     ) -> Vec<Option<Vec<Toward>>> {
         let mut out: Vec<Option<Vec<Toward>>> = vec![None; origins.len()];
@@ -528,28 +673,29 @@ impl<'a> Views<'a> {
             for (packet, own) in packets.iter_mut().enumerate() {
                 *own = rays(direction, packet);
                 own.asked &= first[packet];
-                for lane in 0..WIDTH {
-                    if !own.asked.test(lane) {
-                        continue;
-                    }
+                for lane in (0..WIDTH).filter(|&lane| own.asked.test(lane)) {
                     let point = packet * WIDTH + lane;
                     let place = self
                         .eyes
                         .along(origins[point], own.direction.get(lane), FAR);
-                    match place {
-                        // A face at the very place hides it too.
-                        Some((_, distance)) => own.distance[lane] = distance.next_up(),
-                        None => own.asked.set(lane, false),
-                    }
-                    places[point] = Some(place);
+                    // A face at the very place hides it too.
+                    own.distance[lane] = place.map_or(FAR, |(_, distance)| distance.next_up());
+                    places[point] = Some(place.map(|(at, _)| at));
                 }
             }
             far.seen(packets, looking.skip, stack);
             for (point, place) in places.iter().enumerate() {
-                if let Some(place) = place {
-                    let seen = packets[point / WIDTH].asked.test(point % WIDTH);
-                    found[point].push(place.filter(|_| seen).map(|(at, _)| at));
+                let Some(place) = *place else { continue };
+                let (own, lane) = (&packets[point / WIDTH], point % WIDTH);
+                let hidden = !own.asked.test(lane);
+                // Up to a face that hides it, what is farther does not matter; without one, up to the eye.
+                let end = origins[point] + own.direction.get(lane) * own.distance[lane];
+                if hidden || place.is_some() {
+                    went.faces.add(end);
+                } else {
+                    went.cells.add(end);
                 }
+                found[point].push(place.filter(|_| !hidden));
             }
         }
         let mut seen = [Lanes::splat(false); PACKETS];
@@ -819,10 +965,13 @@ mod tests {
                 (2..)
                     .map(|step| step as f32 * (0.5 * CELL))
                     .take_while(|&distance| distance < end)
-                    .map(|distance| this.eyes.index(origin + direction * distance))
+                    .map(|distance| this.eyes.cell(origin + direction * distance))
                     .take_while(Option::is_some)
                     .zip(2..)
-                    .find(|(index, _)| this.eyes.can[index.unwrap()])
+                    .find(|(cell, _)| {
+                        let (block, bit) = this.eyes.block_of(cell.unwrap());
+                        this.eyes.held[block] & bit != 0
+                    })
                     .map(|(_, step)| origin + direction * (step as f32 * (0.5 * CELL)))
             })
             .take(EYES)
@@ -927,6 +1076,7 @@ mod tests {
                 ..Rays::NONE
             },
             looking,
+            &mut Went::NOWHERE.clone(),
             &mut Stack::new(),
         )
     }

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use crate::beam::{Beam, Eight, Lanes, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{Bvh, Face};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
-use crate::eyes::{Looking, Views};
+use crate::eyes::{Looking, Span, Views, Went};
 use crate::math::Vec3;
 use crate::scene::Placed;
 
@@ -667,61 +667,124 @@ impl Baker<'_> {
     }
 
     /// Looks again, for the eyes that see them, at the points of a tile by which there is a face someone looks through.
-    /// Where eyes can be is another project's own, so this is no part of what a tile keeps for it.
     fn see(
         &self,
         chart: &Chart,
         tile: &Tile,
         mesh: Mesh<'_>,
         skip: f32,
-        kept: &mut Kept,
         stack: &mut Stack,
-    ) {
+    ) -> Looked {
+        let mut looked = Looked::default();
         let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
         if !self.views.touches(low, high) {
-            return;
+            return looked;
         }
         let axis = usize::from(chart.axis);
         let spacing = self.lattice.spacing_of(tile.level);
         let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
-        self.look_for_eyes(
-            &fine,
-            tile.fine.size[0],
-            skip,
-            None,
-            stack,
-            |index, view| {
-                kept.fine[index] = view.near.map(|(open, _)| byte(open));
-            },
-        );
+        let (width, went) = (tile.fine.size[0], &mut looked.went);
+        self.look_for_eyes(&fine, width, skip, None, went, stack, |index, view| {
+            looked
+                .fine
+                .push((index, view.near.map(|(open, _)| byte(open))));
+        });
         let coarse = self.coarse_points(chart, tile, mesh);
-        let sky = Some(self.settings.sky_reach);
-        self.look_for_eyes(
-            &coarse,
-            tile.coarse.size[0],
-            skip,
-            sky,
-            stack,
-            |index, view| {
-                kept.sky[index] = view.sky;
-                kept.blocked[index] = view.near.map(|(_, blocked)| {
-                    let blocked = blocked.array();
-                    [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
-                });
-            },
-        );
+        let (width, sky) = (tile.coarse.size[0], Some(self.settings.sky_reach));
+        self.look_for_eyes(&coarse, width, skip, sky, went, stack, |index, view| {
+            let blocked = view.near.map(|(_, blocked)| {
+                let blocked = blocked.array();
+                [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
+            });
+            looked.coarse.push((index, blocked, view.sky));
+        });
+        looked
+    }
+
+    /// Whether what the look for the eyes found at a tile in the project before is what it would find in this one, whose
+    /// differences are none within reach of the tile.
+    fn stands(
+        &self,
+        looked: &Looked,
+        changes: &Changes,
+        [added, removed]: [&Wide; 2],
+        (chart, tile, mesh): (&Chart, &Tile, Mesh<'_>),
+        stack: &mut Stack,
+    ) -> bool {
+        let Some(sights) = &changes.sights else {
+            return false;
+        };
+        let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
+        let near = Span { low, high };
+        let faces = near.with(&looked.went.faces);
+        let cells = faces.with(&looked.went.cells);
+        let no_eyes = looked.went == Went::NOWHERE;
+        if sights.turned.touches(near.low, near.high)
+            || changes.added.touches(faces.low, faces.high)
+            || changes.removed.touches(faces.low, faces.high)
+            || (!no_eyes && sights.cells.touches(cells.low, cells.high))
+        {
+            return false;
+        }
+        if looked.coarse.is_empty() || changes.is_empty() {
+            return true;
+        }
+        // Its sky: no ray of it meets a face that differs.
+        let points = self.coarse_points(chart, tile, mesh);
+        let points: Vec<Point> = looked
+            .coarse
+            .iter()
+            .filter_map(|&(index, ..)| points[index as usize])
+            .collect();
+        points.chunks(RAYS).all(|points| {
+            eight_wide(
+                #[inline(always)]
+                || self.meets_none(points, [added, removed], stack),
+            )
+        })
+    }
+
+    /// Whether no ray of the points above the horizon meets a face of `trees`.
+    #[inline(always)]
+    fn meets_none(&self, points: &[Point], trees: [&Wide; 2], stack: &mut Stack) -> bool {
+        let origins: Vec<Vec3> = points
+            .iter()
+            .map(|point| point.at + point.face * LIFT)
+            .collect();
+        let frames: Vec<Frames> = points.chunks(WIDTH).map(Frames::new).collect();
+        let far = self.settings.reach + self.settings.sky_reach;
+        let mut rays = [Rays::NONE; RAYS / WIDTH];
+        let rays = &mut rays[..frames.len()];
+        trees.into_iter().all(|tree| {
+            let beam = Beam::new(tree, &origins, far, plane(points, &origins));
+            beam.is_clear()
+                || self.directions.iter().all(|&local| {
+                    let mut asked = [Lanes::splat(false); RAYS / WIDTH];
+                    for ((frames, rays), asked) in frames.iter().zip(&mut *rays).zip(&mut asked) {
+                        *rays = frames.rays(local, far);
+                        rays.asked &= rays.direction.y.simd_gt(f32x8::splat(0.0));
+                        *asked = rays.asked;
+                    }
+                    beam.walk::<true>(rays, 0.0, stack);
+                    rays.iter()
+                        .zip(asked)
+                        .all(|(rays, asked)| rays.asked == asked)
+                })
+        })
     }
 
     /// Tells `seen` what the points of a rectangle see for the eyes that see them, each with its index, where that is
     /// not the plain look's.
+    #[allow(clippy::too_many_arguments)]
     fn look_for_eyes(
         &self,
         points: &[Option<Point>],
         width: u8,
         skip: f32,
         sky: Option<f32>,
+        went: &mut Went,
         stack: &mut Stack,
-        mut seen: impl FnMut(usize, View),
+        mut seen: impl FnMut(u32, View),
     ) {
         let looking = Looking {
             full: self.settings.full,
@@ -749,6 +812,7 @@ impl Baker<'_> {
                     frames[packet].rays(self.directions[direction], self.settings.reach)
                 },
                 &looking,
+                went,
                 stack,
             );
             for (at, toward) in towards.into_iter().enumerate() {
@@ -775,7 +839,7 @@ impl Baker<'_> {
                     near: (inside * scale <= 0.5).then_some((open * scale, blocked * scale)),
                     sky: if up == 0.0 { 1.0 } else { clear / up },
                 };
-                seen(run[at] as usize, view);
+                seen(run[at], view);
             }
         }
     }
@@ -833,6 +897,80 @@ impl Baker<'_> {
                 .collect(),
             shut,
         }
+    }
+}
+
+impl Looked {
+    /// Puts it over what the plain look found.
+    fn over(&self, kept: &mut Kept) {
+        for &(index, value) in &self.fine {
+            kept.fine[index as usize] = value;
+        }
+        for &(index, blocked, sky) in &self.coarse {
+            kept.blocked[index as usize] = blocked;
+            kept.sky[index as usize] = sky;
+        }
+    }
+
+    /// Writes it for another run: [`Looked::read`] reads it back.
+    pub fn write(&self, file: &mut impl Write) -> std::io::Result<()> {
+        for len in [self.fine.len(), self.coarse.len()] {
+            file.write_all(&(len as u32).to_le_bytes())?;
+        }
+        for (index, value) in &self.fine {
+            file.write_all(&index.to_le_bytes())?;
+            file.write_all(&[u8::from(value.is_some()), value.unwrap_or(0)])?;
+        }
+        for (index, blocked, sky) in &self.coarse {
+            file.write_all(&index.to_le_bytes())?;
+            for value in blocked.unwrap_or([f32::NAN; 2]).iter().chain([sky]) {
+                file.write_all(&value.to_le_bytes())?;
+            }
+        }
+        if self.went == Went::NOWHERE {
+            return file.write_all(&[0]);
+        }
+        file.write_all(&[1])?;
+        for span in [&self.went.faces, &self.went.cells] {
+            for value in span.low.iter().chain(&span.high) {
+                file.write_all(&value.to_le_bytes())?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn read(file: &mut impl Read) -> std::io::Result<Self> {
+        fn four(file: &mut impl Read) -> std::io::Result<[u8; 4]> {
+            let mut bytes = [0; 4];
+            file.read_exact(&mut bytes).map(|()| bytes)
+        }
+        let [fine, coarse] = [four(file)?, four(file)?].map(u32::from_le_bytes);
+        let fine = (0..fine)
+            .map(|_| {
+                let index = u32::from_le_bytes(four(file)?);
+                let mut texel = [0; 2];
+                file.read_exact(&mut texel)?;
+                Ok((index, (texel[0] != 0).then_some(texel[1])))
+            })
+            .collect::<std::io::Result<_>>()?;
+        let coarse = (0..coarse)
+            .map(|_| {
+                let index = u32::from_le_bytes(four(file)?);
+                let [u, v, sky] = [four(file)?, four(file)?, four(file)?].map(f32::from_le_bytes);
+                Ok((index, u.is_finite().then_some([u, v]), sky))
+            })
+            .collect::<std::io::Result<_>>()?;
+        let mut went = Went::NOWHERE;
+        let mut any = [0; 1];
+        file.read_exact(&mut any)?;
+        if any != [0] {
+            for span in [&mut went.faces, &mut went.cells] {
+                for value in span.low.iter_mut().chain(&mut span.high) {
+                    *value = f32::from_le_bytes(four(file)?);
+                }
+            }
+        }
+        Ok(Self { fine, coarse, went })
     }
 }
 
@@ -1063,10 +1201,33 @@ pub struct Kept {
     shut: Shut,
 }
 
+/// What the look for the eyes found at a tile's points where that is not the plain look's, and what it depends on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Looked {
+    /// Fine points by their index in the rectangle, with their received share as in [`Kept`].
+    fine: Vec<(u32, Option<u8>)>,
+    /// Coarse points, with their blocked parts and sky.
+    coarse: Vec<(u32, Option<[f32; 2]>, f32)>,
+    went: Went,
+}
+
+/// All a tile keeps for the next project.
+pub type Held = (Kept, Looked);
+
+/// What else than the faces themselves is not as in the project before, for the look for the eyes.
+pub struct Sights {
+    /// The faces both have that are looked through in one alone.
+    pub turned: Bvh,
+    /// Boxes around the cells where an eye can be in one alone.
+    pub cells: Bvh,
+}
+
 /// The faces a project has and the one before it had not, and the other way round.
 pub struct Changes {
     pub added: Bvh,
     pub removed: Bvh,
+    /// `None`: nothing found for the eyes is taken over.
+    pub sights: Option<Sights>,
 }
 
 impl Changes {
@@ -1075,6 +1236,10 @@ impl Changes {
         Self {
             added: Bvh::build(&[], Vec::new()),
             removed: Bvh::build(&[], Vec::new()),
+            sights: Some(Sights {
+                turned: Bvh::build(&[], Vec::new()),
+                cells: Bvh::build(&[], Vec::new()),
+            }),
         }
     }
 
@@ -1128,12 +1293,14 @@ fn around(
     (low.map(|v| v - margin), high.map(|v| v + margin))
 }
 
-/// How many fine texels of a project were traced, taken over with their sky looked for again, and taken over whole.
+/// How many fine texels of a project's tiles were traced, taken over with their sky looked for again, and taken over whole.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Shares {
     pub traced: u64,
     pub sky: u64,
     pub whole: u64,
+    /// Those of any that were looked at again for the eyes.
+    pub looked: u64,
 }
 
 /// Every chart's tiles' values, in the charts' and tiles' order; a tile that reads another's texels has none.
@@ -1148,10 +1315,10 @@ pub fn bake(
     meshes: Meshes<'_>,
     views: &Views<'_>,
     settings: &Settings,
-    kept: Vec<Option<Vec<Kept>>>,
+    kept: Vec<Option<Vec<Held>>>,
     changes: &Changes,
     progress: impl Fn(Progress) + Sync,
-) -> (Vec<Vec<Values>>, Vec<Vec<Kept>>, Shares) {
+) -> (Vec<Vec<Values>>, Vec<Vec<Held>>, Shares) {
     let directions = hemisphere(settings.rays);
     let bvh = views.bvh();
     let (added, removed) = (Wide::new(&changes.added), Wide::new(&changes.removed));
@@ -1173,13 +1340,13 @@ pub fn bake(
             let kept = kept
                 .as_mut()
                 .and_then(Iterator::next)
-                .filter(|kept| !kept.fine.is_empty());
+                .filter(|(kept, _)| !kept.fine.is_empty());
             if tile.from.is_none() && settings.picks(chart, tile) {
                 turns.push((index, at, Mutex::new(kept)));
             }
         }
     }
-    let texels = |&(index, at, _): &(usize, usize, Mutex<Option<Kept>>)| {
+    let texels = |&(index, at, _): &(usize, usize, Mutex<Option<Held>>)| {
         charts[index].tiles[at].fine.texels.len() as u64
     };
     // What is known to need no rays is not in the share done.
@@ -1190,7 +1357,7 @@ pub fn bake(
         .sum();
     let (next, done) = (AtomicUsize::new(0), AtomicU64::new(0));
     let shares = Mutex::new(Shares::default());
-    let out: Vec<Mutex<Option<(Values, Kept)>>> = turns.iter().map(|_| Mutex::new(None)).collect();
+    let out: Vec<Mutex<Option<(Values, Held)>>> = turns.iter().map(|_| Mutex::new(None)).collect();
     let started = Instant::now();
     let said = Mutex::new(Instant::now());
     std::thread::scope(|scope| {
@@ -1216,33 +1383,35 @@ pub fn bake(
                     };
                     let before = kept.lock().unwrap().take();
                     let known = before.is_some();
-                    let kept = match before
+                    let trees = [&added, &removed];
+                    let (kept, looked) = match before
                         .filter(|_| !changes.reach(chart, tile, mesh, lattice, settings.reach))
                     {
-                        Some(kept) if changes.is_empty() => {
-                            own.whole += len;
-                            kept
-                        }
-                        Some(mut kept) => {
-                            own.sky += len;
-                            let points = baker.coarse_points(chart, tile, mesh);
-                            baker.update(
-                                &mut kept,
-                                [&added, &removed],
-                                &points,
-                                tile.coarse.size[0],
-                                &mut stack,
-                            );
-                            kept
+                        Some((mut kept, looked)) => {
+                            if changes.is_empty() {
+                                own.whole += len;
+                            } else {
+                                own.sky += len;
+                                let points = baker.coarse_points(chart, tile, mesh);
+                                let width = tile.coarse.size[0];
+                                baker.update(&mut kept, trees, &points, width, &mut stack);
+                            }
+                            let of = (chart, tile, mesh);
+                            let stands = baker.stands(&looked, changes, trees, of, &mut stack);
+                            (kept, stands.then_some(looked))
                         }
                         None => {
                             own.traced += len;
-                            baker.tile(chart, tile, mesh, skip, &mut stack)
+                            (baker.tile(chart, tile, mesh, skip, &mut stack), None)
                         }
                     };
+                    let looked = looked.unwrap_or_else(|| {
+                        own.looked += len;
+                        baker.see(chart, tile, mesh, skip, &mut stack)
+                    });
                     let mut seen = kept.clone();
-                    baker.see(chart, tile, mesh, skip, &mut seen, &mut stack);
-                    *out[turn].lock().unwrap() = Some((seen.values(tile), kept));
+                    looked.over(&mut seen);
+                    *out[turn].lock().unwrap() = Some((seen.values(tile), (kept, looked)));
                     if !known {
                         done.fetch_add(len, Ordering::Relaxed);
                     }
@@ -1261,14 +1430,15 @@ pub fn bake(
                 all.traced += own.traced;
                 all.sky += own.sky;
                 all.whole += own.whole;
+                all.looked += own.looked;
             });
         }
     });
     let mut values: Vec<Vec<Values>> = Vec::with_capacity(charts.len());
-    let mut keeps: Vec<Vec<Kept>> = Vec::with_capacity(charts.len());
+    let mut keeps: Vec<Vec<Held>> = Vec::with_capacity(charts.len());
     for chart in charts {
         values.push(vec![Values::default(); chart.tiles.len()]);
-        keeps.push(vec![Kept::default(); chart.tiles.len()]);
+        keeps.push(vec![Held::default(); chart.tiles.len()]);
     }
     for ((index, at, _), slot) in turns.into_iter().zip(out) {
         let baked = slot.into_inner().unwrap();
@@ -1427,7 +1597,7 @@ mod tests {
         let (values, kept, shares) = bake(&bvh, Vec::new(), &Changes::none());
         assert_eq!((shares.sky, shares.whole), (0, 0));
         // Baked again with everything kept: the same values, and no ray.
-        let again = |kept: &Vec<Vec<Kept>>| kept.iter().cloned().map(Some).collect::<Vec<_>>();
+        let again = |kept: &Vec<Vec<Held>>| kept.iter().cloned().map(Some).collect::<Vec<_>>();
         let (same, _, shares) = bake(&bvh, again(&kept), &Changes::none());
         assert_eq!(same, values);
         assert_eq!((shares.traced, shares.sky), (0, 0));
