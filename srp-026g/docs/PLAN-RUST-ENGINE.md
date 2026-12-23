@@ -1,0 +1,370 @@
+# The whole engine in Rust
+
+Status: **started**, 2026-12-23, on the owner's word. No release is authorized by this plan.
+
+The 0.26g client is replaced from the inside out, one part at a time, while people keep
+playing it. It ends when the 2015 executable is no longer needed and everything that runs
+is built from Rust source.
+
+- How to do one part: the skill `ship-of-theseus`.
+- How to prove one part: the skill `verify-port`.
+- Networking in detail (T0 to T8): [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md).
+- Hooks and layers: [rust_patches.md](notes/rust_patches.md).
+
+## Roadmap
+
+Each row is swapped inside the running game and comes in a normal release. Update the status in
+the PR that changes it: **open**, **in work**, **built**, **played**, **released**, **native code gone**.
+
+| # | Part | Status |
+|---|---|---|
+| 0 | Ground: compare two builds tick by tick on replays; how Rust gets into the game (arena or DLL) | open |
+| 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
+| 1b | Physics: sweeps and rays through the world | **mostly built**: a moving shape's first touch (patch 471, the original's bits on 482,400 calls) and where a ray meets an object (patch 472, on 439,200 rays). Not played, not on main. Open: the walks through a mesh's and a compound's tree |
+| 1c | Physics: the character controller | open, written for the bots |
+| 1d | Physics: thrown and dropped things | open |
+| 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
+| 3 | Networking and rollback | open, first part on an old branch |
+| 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
+| 5 | First person: weapon in hands, camera, sounds, particles | open |
+| 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
+| 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
+| 8 | Browser build | open |
+
+Rows 3, 4 and 6 do not wait for 1 and 2. Rows 1 and 2 go in order.
+
+## The rules
+
+1. **All clients agree with each other, always.** Every client computes the whole match, so one
+   release must give the same bits on every machine. This cannot be relaxed. A match is always
+   played on one build, so a 32-bit and a 64-bit build need not agree (the owner, 2026-12-23).
+   Agreeing with the *2015 executable* is something else: a way to prove a port, used where it
+   pays ("How close", below).
+2. **Close-exact, and every decision explicit** (the owner, 2026-12-23: "no need to keep matches
+   bit-exact, but close-exact and all decisions should be explicit"). A difference from the
+   original is allowed when it has its row in [Differences](#differences) before the part ships:
+   what, why, how large. A difference without a row is a bug. One that changes a match also has
+   its `next` row in `simulation_changes.tsv`.
+3. **Logic moves first, state second.** Rust first works on the state where the game keeps it.
+   A field moves into Rust's own types when nothing native reads or writes it any more.
+4. **One crate, two hosts.** Engine crates know no addresses, no window and no Windows. The
+   old executable calls them through hooks. The standalone program links the same crates.
+5. **Releases go subsystem by subsystem, sometimes several in one** (the owner, 2026-12-23). So each
+   part is proven alone and can be taken out alone: a problem in a release with three parts is
+   found by building it without one of them.
+6. **Old wood is thrown away.** A part is finished when its native code cannot be reached and
+   our hooks, NASM and C for it are deleted.
+7. **The tick's length can change** (the owner, 2026-12-23: "it might make in the end game more
+   smooth"). It is 50 ms today, and written into the 2015 executable in 102 places
+   (`notes/netcode_port_069.md`, section 6). In Rust it is one value of the match, handed in:
+   - Times and durations are milliseconds, never a count of ticks. Speeds and rates are per second.
+   - No `50`, `20` or `0.05` that means a tick outside that one value, and no buffer sized for it.
+   - Where a result hangs on the step (falling, stepping down, ground contact, damping), the port
+     gives the original's result at 50 ms and names the dependence. Walking, jumping, falling and
+     recoil must then feel the same at another tick, which is a test of its own.
+   - The whole match runs on one tick, sent by the server and kept in its replay.
+   - **A pose is a function of time**, not something stepped once a tick (the owner, 2026-12-23:
+     today's animations are "not smooth at all"). The picture asks for the body at the frame's
+     time, a bullet for the body at the millisecond it arrives. One function answers both, so the
+     body drawn is the body hit. Blending between two ticks was tried and dropped in November: it
+     drew players up to 30 cm from where they were hit.
+8. **Ready for threads.** An engine crate has no global state and takes everything it reads as an
+   argument, so its work can be shared among cores. Results are joined in a fixed order (by player,
+   by object), never in the order threads finish, or games would differ.
+9. **Code first, speed later** (the owner, 2026-12-23). A part is written and proven correct without
+   timing runs. Speed is measured before a release that carries it.
+
+## How close to the original
+
+| Class | Parts | What must hold |
+|---|---|---|
+| **Close-exact** | Walking, jumping, stance, recoil, spread, fire rate, reload times, bullets, damage | The same results. The same bits where that is cheap, which is most of this arithmetic. Any rest is bounded and has its row |
+| **Close** | Grenades and dropped things, traps, anomalies, the parts of animation that decide no hit | The same rules and numbers. Results within bounds set before the work, from how the original behaves. A better method is allowed |
+| **Free** | Interface, renderer, sound engine, resources, memory, networking internals, rollback | Any design. Judged by what the player sees, hears and waits for |
+
+- A part starts in the class above. It moves to a looser one when exactness costs more than it
+  protects, with its row in the decisions. For walking, recoil or damage that is the owner's.
+- For a close part, each tick is compared starting from the original's own world. Otherwise the
+  first small difference grows and hides everything after it.
+- A finished part may be improved afterwards. The ported version is then the thing to compare with.
+
+## What there is to replace
+
+Machine code by module, measured on v0.100b (6.5 MB). 0.26g has 8.8 MB, so read these as
+proportions.
+
+| Code | KB | Share | Fate |
+|---|---:|---:|---|
+| Scaleform GFx | 2,611 | 40 % | removed by the native interface |
+| Bullet | 504 | 8 % | the part the game uses is ported |
+| boost, STLport | 636 | 10 % | nothing to port |
+| vorbis, ogg, zlib, OPCODE, WildMagic, SpeedTree | 141 | 2 % | crates, or nothing |
+| The renderer | 802 | 12 % | rewritten on wgpu |
+| The game and its rules (`game`, `game_core`) | 591 | 9 % | ported |
+| The rest of the engine | 1,203 | 19 % | ported or replaced by the standard library |
+
+So about 60 % is other people's libraries, and one of those is 40 % of the whole.
+
+## What we have
+
+| Asset | State on 2026-12-23 |
+|---|---|
+| Rust hook framework | On main: 1,339 hooks, typed raw layer, safe patch modules |
+| [v0.100b source](https://github.com/srp-survarium/vostok) | Branch `v0.10b`: 96 % of the code matched by weight. May 2013, so older than 0.26g |
+| 0.21d symbols | Names, types and layouts one year closer to 0.26g |
+| Bullet 2.79 source | In the v0.100b tree, zlib licence |
+| Walk tick, sweep, GJK, EPA, ray | In `crates/mapdata/src/controller`, for the bots. The cast is exact to the bit. The walk tick was within 0.1 mm in 881 of 1,000 steps when last measured (2026-11-12) |
+| Ragdolls | Our own solver, live |
+| World format | Parsed whole by `world-frame` and `srp-validate` |
+| Networking T1 to T3 | **Not on main.** Snapshot commit `50defd1f46`, a later subset on `feat/direct-paths-exe`; both local, not pushed |
+| Native interface | `feat/rust-ui` and `feat/native-ui-kit`: the game runs without Scaleform, the cursor is native, seven movies still run their ActionScript |
+| Shader source | `feat/shader-sources`: 14,505 of 14,745 stock programs rebuild byte for byte |
+
+## Physics
+
+The physics library is Bullet 2.79, linked into the executable.
+Survarium's own code on top is small: `vostok::physics`, about 4,000 lines, mostly the
+character controller. The engine's other collision library (`vostok::collision`, on OPCODE) is
+used in v0.100b almost only by the editor. Confirm that for 0.26g before leaving it out.
+
+- **What a player's body and bullets touch is close-exact**: shapes, the broadphase, ray, sweep and
+  the controller. Port the part of Bullet they use, with its order of operations. Read the
+  public source for the structure and the executable for the order of each sum. Most of it
+  exists already.
+- **Things that fly and roll are close**: grenades, dropped guns, batteries. Bullet's contact
+  solver need not be ported for them. Rapier can be fitted to the original's throws, and it does
+  not let them fall through floors, which the original does. Rapier must then give the
+  same bits on every player's processor (`enhanced-determinism`). Test that first. Where it does
+  not, patch our copy of Rapier.
+- **The cut line is already there**: `vostok::physics::world` is an abstract class (vtable
+  `0x9E2EBC` in 0.26g). Rust can stand behind the same interface.
+- Watch for: the 24-bit x87 control word, x87 sine and cosine, denormals flushed to zero
+  (MXCSR `0x9FC0`), and the broadphase's order, which decides ties.
+
+## Stages
+
+Four lanes can run side by side: the simulation (1, 2, 3), the interface (4), the renderer (6),
+and the standalone program (7).
+
+### 0. Ground
+
+- Bring the networking code back onto a branch from main, and the interface branches up to it.
+- Build `world-diff`: one replay through two builds, every tick's world compared, the first
+  difference named by tick, object and field.
+- Choose the reference replays: every mode, weapon class, grenade, trap, anomaly and artefact,
+  late joins and long matches.
+- List every function of physics and `game_core` with our own hooks inside it. The thing to
+  reproduce is the executable as we ship it, not the stock one.
+- Decide where large parts live: the arena is 4.25 MiB with no allocator. Proposed: hooks in
+  the arena, large parts in one DLL shared with the interface.
+
+**Done when** `world-diff` finds nothing between a build and itself, and finds a planted
+one-bit change.
+
+### 1. Physics
+
+1. Shapes, broadphase, ray, sweep and contact queries, moved out of `mapdata` into
+   `crates/physics`, which the game and the bots both use. A move that changes no result renames
+   no bot map: `built-keys.tsv` is recorded again, with the reason in the PR. A changed result
+   moves an `*_ALGO` number, all 16 maps are rebuilt, and the bot gate in `AGENTS.md` applies.
+   Done: closest points (patch 470), the time of impact (patch 471, in place of 403 and 404) and a
+   ray at one object (patch 472).
+   Patches 225, 235, 262, 264 and 268 (rays and trees) go when their native callers do.
+2. The character controller, every remaining difference bounded and written down.
+3. Rigid bodies (grenades, dropped items, batteries, traps) on Rapier, patched where it needs it.
+4. The whole world object behind the native interface.
+
+**Done when** on the reference replays every tick matches or differs only as the table of
+differences says, and Bullet's native code is unreachable.
+
+**1b, sweeps and rays: how** (2026-12-23; built: the time of impact, patch 471, and a ray at one
+object, patch 472; open: the walks through the trees).
+
+- The cut: `btCollisionWorld::objectQuerySingle` 0xA14E0 (one sweep, one object) and
+  `rayTestSingle` 0xA02D0 (one ray, one object). Both are plain functions with two and four callers,
+  and every sweep of the game comes through the first (`convexSweepTest` 0xA36E0, 13 callers).
+- Behind them: the mesh's tree, a compound's children, each triangle's cast, the time of impact.
+  Patch 268 ends with it. Patch 225 (the broadphase's tree) stays outside.
+- The code is the bots'. In the physics crate already: `cast.rs`, `motion.rs`, `ray.rs`; still in
+  `mapdata`: `mesh_bvh.rs` and `compound_dbvt.rs`, which build their trees from the map file, where
+  the game's are read from its memory. Shapes may turn on the way: ten of the 13 callers are the
+  character controller's and never do, but `object_query` 0x76920, `adjust_foot_transform` 0x778B0
+  and Bullet's stock controller (0x9C780) can.
+- The hits still go to the game's own callbacks (`addSingleResult`). They move with the controller, 1c.
+- The closest hit so far ends a triangle's cast early, as patch 404 did. Speed is measured later.
+
+### 2. The match
+
+In this order, because each uses the ones before:
+
+1. Random numbers, time and float functions.
+2. The animation state that is part of the world, with the bones that decide hits: a pose for any
+   millisecond (rule 7). A clip's movement and its events also move the player, so those stay exact
+   while the poses between them become smooth.
+3. Movement: stance, jump, ladder, stamina.
+4. Inventory and weapons: states, recoil, spread, reload.
+5. Bullets, armour and damage.
+6. Grenades, traps, anomalies, artefacts.
+7. Rules, scores and statistics: what happens in a match is a typed event, what a rule can do is a
+   typed action, and a game mode is a set of rules over both.
+8. The world itself: step, save, load, hash.
+
+**Done when** a 32-bit program with no window and no original code plays the reference replays
+and gives the same worlds as the live game of that release, byte for byte. This is the centre of
+the ship. From here the rules of the match exist as Rust source.
+
+### 3. Timeline and networking
+
+T4 and T5 can start after stage 0. T6 (rollback) becomes simple after stage 2, because the
+world it rolls back is then a Rust value. T8 covers login and lobby.
+
+### 4. The interface
+
+In the order of `docs/notes/native-ui.md` on `feat/native-ui-kit`: cursor (done), player icons,
+HUD, login, replay player, main menu, lobby last. It depends on nothing above and removes the
+largest single piece of native code.
+
+**Done when** Scaleform, the ActionScript and the AVM bridge are gone.
+
+### 5. What the player sees and hears in first person
+
+View model, camera kick, view bob, sounds, particles, decals, footsteps. None of it is in the
+world hash, so it needs its own traces against the original (`verify-port`, level 5).
+
+### 6. The renderer
+
+Swapped inside the running game like every other part, in a release of its own (the owner,
+2026-12-23: "just one of many ship of theseus things which will come as one of the releases").
+
+- The engine already hands its renderer a stream of commands (`scene_renderer`, over a one-way
+  channel). The cut is there: the Rust renderer takes those commands and owns the window's
+  picture. The two renderers never share a frame.
+- wgpu needs the Rust standard library and an allocator, so it lives in a DLL (stage 0).
+- To measure before building: wgpu in a 32-bit process, its memory beside the engine's, and its
+  frame time against today's renderer.
+- Shaders go from our recovered HLSL to WGSL, each checked against the original's arithmetic.
+- The native interface (4) should come first, or Scaleform needs a wgpu backend for a while.
+- Both renderers stay selectable until players have used the new one for some releases.
+
+### 7. The old executable goes
+
+What is left is the host: resources, sound engine, window, input, threads, start-up. When they
+are Rust, a 64-bit program with winit and wgpu and **no Bevy** links the same crates and becomes
+the download. It plays in the same matches as the old one, so players are not split.
+
+The whole port is a stack of PRs, each on the one before. **The last PR of the stack deletes the C++
+completely** (the owner, 2026-12-23): the 2015 executable, and with it the patcher, the arena, the hook
+and engine tables and our own C and NASM. It adds nothing. **From this point there is only Rust source.**
+
+**Done when** the new program finishes live matches beside old clients with no differing world
+hashes, and the old one is no longer offered.
+
+### 8. After
+
+A browser build (WebAssembly and WebGPU), and the improvements listed on the way. Known work
+for a browser: no UDP, so the servers need another way in; memory limits; assets streamed
+instead of installed; WebAssembly cannot flush denormals, so that rule must first change for
+everyone in one release.
+
+Until then the only duty is not to block these: engine crates use no threads, clock, files or
+sockets of their own, and the renderer stays within WebGPU. To check early: which stock effects
+use geometry shaders or more textures than WebGPU allows in one stage.
+
+## Order and dates
+
+No dates yet. The first two parts of stage 1 are the measurement: afterwards this section
+gets the pace they really had and an estimate for the rest.
+
+## Where to look
+
+| Question | Source | What it is worth |
+|---|---|---|
+| What does it do? | The 0.26g executable, as we ship it | The only authority |
+| How is it built? | [v0.100b source](https://github.com/srp-survarium/vostok) | Structure, names, intent. Never proof |
+| What is this field or type? | 0.21d symbols | Strong, check in 0.26g |
+| What does Bullet do? | Bullet 2.79 source | Algorithm yes, order of sums no |
+| How was it in other builds? | `tools/re-kit/` | Names and shapes. Never proof |
+
+[iw4L](https://github.com/vladtrc/iw4L) (Apache-2.0) made the move from Bevy to winit and wgpu.
+Its commit `a576a28` reports 79.9 to 210.3 FPS on one map, 43 % shorter cold loads and 1.8 GiB
+less memory. The same commit also fixed frame pacing, added caches and moved work to other
+threads, so not all of that is Bevy. It supports the choice and is worth reading for its runtime.
+
+## Toolchain
+
+Cargo with LLVM stays. [Forge](https://github.com/0xtlt/forge) is a Cargo wrapper with its own
+code generator instead of LLVM and a shared build cache (v0.2.3, first commit in November 2026).
+
+- It lists no 32-bit x86 target, and everything inside the old executable is 32-bit.
+- Windows is experimental.
+- Wrong code from its optimizer was reported and fixed this month (#829). The simulation must
+  give the same bits on every machine, so a second young compiler is a risk with no gain there.
+- Its published "twice as fast" is for its own benchmark after a one-line edit.
+
+Worth a trial later for development builds of the 64-bit client. Never for a shipped build
+until its simulation passes the same replays.
+
+## Decisions
+
+| Date | Decision | By |
+|---|---|---|
+| 2026-12-23 | The whole engine becomes Rust, from the inside out | owner |
+| 2026-12-23 | No Bevy. In the end a normal WebGPU build | owner |
+| 2026-12-23 | Close-exact with the original, not bit-exact. Every decision explicit | owner |
+| 2026-12-23 | Clients of one release still agree to the last bit: the game resyncs any that does not | how the game works |
+| 2026-12-23 | The renderer is one part among the others: swapped in the running game, in one of the releases | owner |
+| 2026-12-23 | Start where it makes sense, with a roadmap. Started with physics, because most of it is written | owner; the start is mine |
+| 2026-12-23 | Cargo with LLVM, not Forge | proposed, told to the owner |
+| 2026-12-23 | A match is always played on one build: 32-bit and 64-bit builds need not give the same bits | owner |
+| 2026-12-23 | Thrown things may differ from the original's bits. Where Rapier is not the same on every machine, our copy of it is patched | owner |
+| 2026-12-23 | The tick's length is a value of the match, not a number in the code. It stays 50 ms until the ported match is cheap enough to try 25 or 20 | owner; the order is mine |
+| 2026-12-23 | Animations become smooth by the same rule: a pose for any moment, the same one for the picture and for hits | owner's wish; the way is mine |
+| 2026-12-23 | A stack of PRs, one per part or group of parts. The last one only deletes: the C++, completely | owner |
+| 2026-12-23 | The parts are built on their branches first and shipped later, on the owner's word | owner |
+| 2026-12-23 | One physics crate for the game and the bots, not a copy each | mine |
+| 2026-12-23 | 1a keeps the original's order of sums, so its results are the same bits: it was already written that way and costs nothing | mine |
+| 2026-12-23 | 1a computes in SSE floats only. The answer no longer hangs on the x87's mode, which a foreign DLL can change | mine |
+| 2026-12-23 | The game's own closest-point function stays reachable for shapes the game never makes (a convex hull). It goes with the last native caller | mine |
+| 2026-12-23 | The physics crate stays compiled for size: for speed it was slower (2,350 cycles a call against 2,050, with AVX2 2,300), with the same answers. More speed comes from fewer calls a sweep, in 1b | measured |
+| 2026-12-23 | Patch 401 (hand-written capsule support) deleted: all its callers are behind 1a | mine |
+| 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
+
+## Open decisions
+
+**Who computes the match** (raised by the owner, 2026-12-23: "debatable, but possible"). Decide
+before stage 3 is built, because the two need different networking.
+
+| | Every game computes the whole match (today) | The server computes it |
+|---|---|---|
+| CPU in the game | Every player, and again after late inputs: 46 to 57 rollbacks a second with 12 to 17 players, about half of all steps in one live fight | Its own player, the others only drawn |
+| Exactness | Same bits on every machine, else a resync | Not needed between games |
+| CPU on the server | Little | The whole match for every room, with lag compensation |
+| Shooting | A hit is a hit in the world every game computes | The server decides, from where the shooter saw the target |
+| Seeing the others | At their predicted place, corrected by late inputs | Smooth, but a little in the past |
+
+Nothing before stage 3 depends on the answer: physics, movement, weapons and rules are the same
+crates either way. So the match is written to be run by a game or by a server, for one player or
+for all. How the two feel is judged by playing both, and shooting comes first.
+
+**Mathematical proofs** (raised by the owner, 2026-12-23, with github.com/anthropics/rattle, a
+Rust-like language whose programs are proved down to the bytes of the executable).
+
+- Not for the engine's code. It builds only for 64-bit Linux, and its authors call it an
+  unmaintained research preview that should not be used in production.
+- Its model of the processor covers 32-bit code and x87, so in principle it could prove a port
+  equal to the original for every input. Not tried. For a function the size of the closest points
+  that would be a research project; a small one is the place to start.
+- For our own Rust, a checker that reads ordinary Rust (Kani) is the first thing to try. Two uses:
+  that the world parser cannot panic on any bytes, and that a simpler version of a small function
+  gives the exact port's answers. The simpler version then replaces the exact one.
+- A proof says nothing about how the game feels, and does not replace running the original.
+
+## Differences
+
+Every place where the Rust engine knowingly gives another result than 0.26g as we ship it.
+
+| Part | What differs | How much | Why | Since |
+|---|---|---|---|---|
+| 1a | Closest points of a pair whose allowed distance is under a billionth of their distance: the reported point | The original reports a point left over from the call before, Rust always the same one | The original reads memory nobody filled. No caller in the game asks this | patch 470 |
+| 1a, 1b | Broken input (infinite, not a number): which not-a-number comes out | Unused bits of a not-a-number | Order of operands in the machine code. Nothing tells them apart | patches 470 to 472 |
+| 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
