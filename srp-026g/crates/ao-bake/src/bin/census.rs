@@ -127,7 +127,7 @@ fn main() {
                             &mut Stack::new(),
                         )
                         .remove(0)
-                        .map_or(-1.0, |t| cosine(&own, n, &|i| t[i].open));
+                        .map_or(-1.0, |t| cosine(&own, n, &|i| t.towards[i].open));
                     out.push(format!("{side}\t{:?}\t{truth:.3}\t{}\t{}\t{}\t{:.3},{:.3},{:.3}\t{:.2},{:.2},{:.2}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}", std::mem::discriminant(&f.skin), p.model, p.surface, p.visual, at.x, at.y, at.z, n.x, n.y, n.z,
                     read(&old), read(&new), plain, back, hits[hits.len() / 2].0, e.len() as f32, direct as f32 / e.len() as f32));
                 }

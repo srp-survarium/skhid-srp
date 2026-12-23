@@ -23,7 +23,7 @@ use ao_grid::Layout;
 
 use crate::beam::{Beam, Eight, Lanes, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::Face;
-use crate::eyes::{CLOSED, Looking, Views, Went};
+use crate::eyes::{CLOSED, Looking, Sight, Views, Went};
 use crate::math::Vec3;
 use crate::reuse::parallel;
 
@@ -263,7 +263,7 @@ fn for_eyes(
 ) {
     // A cell in a solid by its rays, or closed all round, is buried unless an eye sees it.
     let wanted = seen.map(|seen| seen.is_none_or(|seen| seen.open < CLOSED));
-    let towards = views.look(
+    let sights = views.look(
         at,
         &wanted,
         None,
@@ -284,8 +284,8 @@ fn for_eyes(
         &mut Went::NOWHERE.clone(),
         stack,
     );
-    for ((out, towards), wanted) in seen.iter_mut().zip(towards).zip(wanted) {
-        let Some(towards) = towards else {
+    for ((out, sight), wanted) in seen.iter_mut().zip(sights).zip(wanted) {
+        let Some(Sight { towards, .. }) = sight else {
             if wanted {
                 *out = None;
             }

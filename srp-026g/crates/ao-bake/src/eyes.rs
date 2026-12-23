@@ -478,6 +478,15 @@ pub struct Toward {
     pub sky: f32,
 }
 
+/// What a point meets for its eyes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sight {
+    /// Along each of its directions, in their order.
+    pub towards: Vec<Toward>,
+    /// On how many of them an eye sees it: directions spread by their cosine make it the part of the views of it.
+    pub seen: u32,
+}
+
 /// The received share under which a point is closed all round. One that no eye sees either is buried, whichever way the
 /// faces around it are wound and drawn, and has no value of its own.
 pub const CLOSED: f32 = 0.05;
@@ -570,6 +579,11 @@ impl<'a> Views<'a> {
         &self.through
     }
 
+    /// Whether it is known where an eye can be at all.
+    pub fn has_eyes(&self) -> bool {
+        !self.eyes.held.is_empty()
+    }
+
     /// How many faces an eye looks through.
     pub fn count(&self) -> usize {
         self.open.len()
@@ -623,7 +637,7 @@ impl<'a> Views<'a> {
         looking: &Looking,
         went: &mut Went,
         stack: &mut Stack,
-    ) -> Vec<Option<Vec<Toward>>> {
+    ) -> Vec<Option<Sight>> {
         eight_wide(
             #[inline(always)]
             || self.look_inlined(origins, wanted, over, count, rays, looking, went, stack),
@@ -642,8 +656,8 @@ impl<'a> Views<'a> {
         looking: &Looking,
         went: &mut Went,
         stack: &mut Stack,
-    ) -> Vec<Option<Vec<Toward>>> {
-        let mut out: Vec<Option<Vec<Toward>>> = vec![None; origins.len()];
+    ) -> Vec<Option<Sight>> {
+        let mut out: Vec<Option<Sight>> = vec![None; origins.len()];
         let open = Beam::new(&self.open_wide, origins, looking.reach, over);
         if open.is_clear() && !wanted.contains(&true) {
             return out;
@@ -754,8 +768,10 @@ impl<'a> Views<'a> {
         }
         for (point, eyes) in eyes.iter().enumerate() {
             if !eyes.is_empty() {
-                out[point] =
-                    Some(self.towards(origins[point], &crossed[point], eyes, looking, stack));
+                out[point] = Some(Sight {
+                    towards: self.towards(origins[point], &crossed[point], eyes, looking, stack),
+                    seen: found[point].iter().flatten().count() as u32,
+                });
             }
         }
         out
@@ -1073,22 +1089,26 @@ mod tests {
         directions: &[Vec3],
         looking: &Looking,
     ) -> Vec<Option<Vec<Toward>>> {
-        views.look(
-            origins,
-            &vec![false; origins.len()],
-            None,
-            directions.len(),
-            |direction, packet| Rays {
-                direction: crate::beam::Eight::splat(directions[direction].array()),
-                asked: Lanes::from_array(core::array::from_fn(|lane| {
-                    packet * WIDTH + lane < origins.len()
-                })),
-                ..Rays::NONE
-            },
-            looking,
-            &mut Went::NOWHERE.clone(),
-            &mut Stack::new(),
-        )
+        views
+            .look(
+                origins,
+                &vec![false; origins.len()],
+                None,
+                directions.len(),
+                |direction, packet| Rays {
+                    direction: crate::beam::Eight::splat(directions[direction].array()),
+                    asked: Lanes::from_array(core::array::from_fn(|lane| {
+                        packet * WIDTH + lane < origins.len()
+                    })),
+                    ..Rays::NONE
+                },
+                looking,
+                &mut Went::NOWHERE.clone(),
+                &mut Stack::new(),
+            )
+            .into_iter()
+            .map(|sight| sight.map(|sight| sight.towards))
+            .collect()
     }
 
     #[test]

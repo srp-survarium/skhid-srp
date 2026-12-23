@@ -9,9 +9,14 @@
 //!
 //! A point under a triangle is on that triangle. A point only read from beside (a chart's ring) is where the
 //! nearest triangle's plane continues, when a surface is there (the next chart's, which then holds the same value
-//! at the same point), and else the nearest point of the chart's triangles. A buried point
-//! (most of its directions end on the back of a face within `full`, or nearly all are closed, and no eye sees it) has
-//! no value of its own and takes its neighbours'.
+//! at the same point), and else the nearest point of the chart's triangles.
+//!
+//! A texel stands for what eyes see of the surface it is read over: a read mixes it in up to a spacing away. Where a
+//! face lies near, what is under it (the floor under a leaf) is dark and hardly seen, and what is beside it is seen
+//! and lit. So there a texel is the mean over the points of that footprint, each as much as the read takes of the texel
+//! there and as eyes see of it ([`Baker::footprints`]). One with no seen point (or, with nothing near, one whose directions
+//! mostly end on the back of a face within `full`, or are nearly all closed, and that no eye sees) has no value of its
+//! own and takes its neighbours'.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -25,7 +30,7 @@ use std::time::{Duration, Instant};
 use crate::beam::{Beam, Eight, Lanes, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{Bvh, Face, Sides};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
-use crate::eyes::{CLOSED, Looking, Span, Views, Went};
+use crate::eyes::{CLOSED, Looking, Sight, Span, Views, Went};
 use crate::math::Vec3;
 use crate::scene::Placed;
 
@@ -419,6 +424,15 @@ fn sky_again(
     )
 }
 
+/// The texels of a rectangle of `size` that the point `at` between them, `half` before each, counts for.
+fn beside(at: [usize; 2], half: [u8; 2], size: [u8; 2]) -> impl Iterator<Item = usize> {
+    let [us, vs] = [0, 1].map(|k| {
+        let half = usize::from(half[k]);
+        at[k].saturating_sub(half)..(at[k] + 1).min(usize::from(size[k]))
+    });
+    vs.flat_map(move |v| us.clone().map(move |u| v * usize::from(size[0]) + u))
+}
+
 /// A block's side in texels: the points of one are near enough each other to go together.
 const BLOCK: usize = 8;
 /// The least cosine between the normals of points that go together, and the most metres between them.
@@ -559,7 +573,43 @@ struct Baker<'a> {
     views: &'a Views<'a>,
     wide: &'a Wide,
     directions: &'a [Vec3],
+    /// Those of the points of a footprint, by their [`HALVES`]: a quarter as many each, each lot turned from the others.
+    quarters: &'a [Vec<Vec3>; 4],
     settings: &'a Settings,
+}
+
+/// The points of a texel's footprint: its own, and those half a spacing from it along u, along v and along both. Of the
+/// second kind each lies between two texels, of the last between four, and counts for each of them.
+const HALVES: [[u8; 2]; 4] = [[0, 0], [1, 0], [0, 1], [1, 1]];
+
+/// What the points of a texel's footprint add up to, each as much as it counts.
+#[derive(Clone, Copy, Default)]
+struct Mean {
+    weight: f32,
+    open: f32,
+    blocked: Vec3,
+    sky: f32,
+}
+
+impl Mean {
+    fn add(&mut self, weight: f32, (open, blocked): (f32, Vec3), sky: f32) {
+        self.weight += weight;
+        self.open += weight * open;
+        self.blocked = self.blocked + blocked * weight;
+        self.sky += weight * sky;
+    }
+
+    fn view(&self) -> View {
+        let scale = 1.0 / self.weight;
+        View {
+            near: (self.weight > 0.0).then(|| (self.open * scale, self.blocked * scale)),
+            sky: if self.weight > 0.0 {
+                self.sky * scale
+            } else {
+                0.0
+            },
+        }
+    }
 }
 
 impl Baker<'_> {
@@ -633,6 +683,204 @@ impl Baker<'_> {
             }
         }
         out
+    }
+
+    /// The points between the texels of a rectangle, `half` of [`HALVES`] before each (and one after the last), the
+    /// front's and after them the back's: on the chart's triangle there, or where its nearest one's plane continues on
+    /// a surface; none where there is no surface, and none beside no texel of `asked`.
+    #[allow(clippy::too_many_arguments)]
+    fn between(
+        &self,
+        chart: &Chart,
+        tile: &Tile,
+        rect: &Rect,
+        spacing: f32,
+        half: [u8; 2],
+        asked: &[bool],
+        mesh: Mesh<'_>,
+    ) -> Vec<Option<Point>> {
+        let squares = (self.lattice.tile() / spacing).round() as i32;
+        let of = |triangle: u32| Seen {
+            face: &mesh.faces[triangle as usize],
+            normals: &mesh.normals[triangle as usize],
+            axis: usize::from(chart.axis),
+        };
+        let first: [f32; 2] = core::array::from_fn(|k| {
+            (tile.at[k] * squares - 1 + i32::from(rect.origin[k])) as f32 + 0.5
+                - 0.5 * f32::from(half[k])
+        });
+        let size: [usize; 2] = core::array::from_fn(|k| usize::from(rect.size[k] + half[k]));
+        // Which triangle each is under.
+        let mut under: Vec<Option<u32>> = vec![None; size[0] * size[1]];
+        for &triangle in &tile.triangles {
+            let seen = of(triangle);
+            let corners = seen.face.corners.map(|corner| seen.flat(corner));
+            let span = |k: usize| {
+                let along = corners.map(|corner| corner[k] / spacing - first[k]);
+                let low = along.into_iter().fold(f32::INFINITY, f32::min).ceil();
+                let high = along.into_iter().fold(f32::NEG_INFINITY, f32::max).floor();
+                low.max(0.0) as i32..(high as i32 + 1).min(size[k] as i32)
+            };
+            for v in span(1) {
+                for u in span(0) {
+                    let place = [
+                        (first[0] + u as f32) * spacing,
+                        (first[1] + v as f32) * spacing,
+                    ];
+                    let under = &mut under[v as usize * size[0] + u as usize];
+                    if under.is_none() && seen.outside(place) == 0.0 {
+                        *under = Some(triangle);
+                    }
+                }
+            }
+        }
+        let texels = rect.texels.len();
+        let mut out = Vec::with_capacity(chart.sides.count() * under.len());
+        for back in 0..chart.sides.count() {
+            let asked = &asked[back * texels..][..texels];
+            for (index, under) in under.iter().enumerate() {
+                let at = [index % size[0], index / size[0]];
+                let beside = self::beside(at, half, rect.size).any(|texel| asked[texel]);
+                let place = [0, 1].map(|k| (first[k] + at[k] as f32) * spacing);
+                out.push(if beside {
+                    self.on_surface(place, *under, &tile.triangles, back == 1, of)
+                } else {
+                    None
+                });
+            }
+        }
+        out
+    }
+
+    /// The point of a chart over `place`: on the triangle `under`, or where the plane of the nearest of `triangles`
+    /// continues on a surface.
+    fn on_surface<'m>(
+        &self,
+        place: [f32; 2],
+        under: Option<u32>,
+        triangles: &[u32],
+        back: bool,
+        of: impl Fn(u32) -> Seen<'m>,
+    ) -> Option<Point> {
+        let side = |point: Point| if back { point.turned() } else { point };
+        if let Some(triangle) = under {
+            return of(triangle).points(place).map(|(_, point)| side(point));
+        }
+        let nearest = triangles
+            .iter()
+            .map(|&triangle| of(triangle))
+            .min_by(|a, b| a.outside(place).total_cmp(&b.outside(place)))?;
+        let (plane, point) = nearest.points(place)?;
+        let point = side(point);
+        let hit = self
+            .bvh
+            .nearest(
+                plane + point.face * CONTINUES,
+                point.face * -1.0,
+                2.0 * CONTINUES,
+            )
+            .filter(|hit| !hit.from_inside)?;
+        Some(Point {
+            at: plane + point.face * (CONTINUES - hit.distance),
+            ..point
+        })
+    }
+
+    /// Whether a face lies within `within` of each point, over its own.
+    fn near(
+        &self,
+        points: &[Option<Point>],
+        width: u8,
+        within: f32,
+        skip: f32,
+        stack: &mut Stack,
+    ) -> Vec<bool> {
+        let mut near = vec![false; points.len()];
+        for run in runs(points, usize::from(width)) {
+            let together: Vec<Point> = run
+                .iter()
+                .filter_map(|&index| points[index as usize])
+                .collect();
+            let origins: Vec<Vec3> = together
+                .iter()
+                .map(|point| point.at + point.face * LIFT)
+                .collect();
+            let beam = Beam::new(self.wide, &origins, within, plane(&together, &origins));
+            if beam.is_clear() {
+                continue;
+            }
+            eight_wide(
+                #[inline(always)]
+                || {
+                    let frames: Vec<Frames> = together.chunks(WIDTH).map(Frames::new).collect();
+                    let mut rays = [Rays::NONE; RAYS / WIDTH];
+                    let rays = &mut rays[..frames.len()];
+                    for &local in &self.quarters[0] {
+                        for (frames, rays) in frames.iter().zip(rays.iter_mut()) {
+                            *rays = frames.rays(local, within);
+                        }
+                        let asked: [Lanes; RAYS / WIDTH] = core::array::from_fn(|at| {
+                            rays.get(at).map_or(Lanes::splat(false), |rays| rays.asked)
+                        });
+                        beam.walk::<true>(rays, skip, stack);
+                        for (at, &index) in run.iter().enumerate() {
+                            let (packet, lane) = (at / WIDTH, at % WIDTH);
+                            near[index as usize] |=
+                                asked[packet].test(lane) && !rays[packet].asked.test(lane);
+                        }
+                    }
+                },
+            );
+        }
+        near
+    }
+
+    /// What the texels of `asked` stand for: the mean over the points of each one's footprint, each as much as a
+    /// read there takes of the texel, times the part of its directions on which an eye sees it. No `near` in it:
+    /// no eye sees any of them. `points`: the texels' own.
+    #[allow(clippy::too_many_arguments)]
+    fn footprints(
+        &self,
+        chart: &Chart,
+        tile: &Tile,
+        rect: &Rect,
+        spacing: f32,
+        points: &[Option<Point>],
+        asked: &[bool],
+        mesh: Mesh<'_>,
+        skip: f32,
+        sky: Option<f32>,
+        went: &mut Went,
+        stack: &mut Stack,
+    ) -> Vec<Mean> {
+        let mut means = vec![Mean::default(); points.len()];
+        for (half, directions) in HALVES.into_iter().zip(self.quarters) {
+            let own: Vec<Option<Point>> = if half == [0, 0] {
+                let asked = points.iter().zip(asked);
+                asked
+                    .map(|(point, asked)| point.filter(|_| *asked))
+                    .collect()
+            } else {
+                self.between(chart, tile, rect, spacing, half, asked, mesh)
+            };
+            let width = rect.size[0] + half[0];
+            let side = usize::from(width) * usize::from(rect.size[1] + half[1]);
+            let weight = 0.5f32.powi(i32::from(half[0] + half[1]));
+            let every = |_| true;
+            let texels = rect.texels.len();
+            let counts = |index: u32, view: View, seen: u32| {
+                let Some(near) = view.near else { return };
+                let (back, index) = (index as usize / side, index as usize % side);
+                let at = [index % usize::from(width), index / usize::from(width)];
+                for texel in beside(at, half, rect.size) {
+                    means[back * texels + texel].add(weight * seen as f32, near, view.sky);
+                }
+            };
+            self.look_for_eyes(
+                &own, every, width, directions, skip, sky, went, stack, counts,
+            );
+        }
+        means
     }
 
     /// What each point of a rectangle sees; `None` where there is no point. `sky`: as for [`views`].
@@ -716,24 +964,23 @@ impl Baker<'_> {
         stack: &mut Stack,
     ) -> Looked {
         let mut looked = Looked::default();
-        let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
-        // What is buried by its rays or closed all round, unless an eye sees it.
-        let closed = byte(CLOSED);
-        let fine_buried = |index: u32| kept.fine[index as usize].is_none_or(|open| open < closed);
-        let coarse_buried = |index: u32| kept.open[index as usize].is_none_or(|open| open < closed);
-        let any = (0..kept.fine.len() as u32).any(fine_buried)
-            || (0..kept.open.len() as u32).any(coarse_buried);
-        if !any && !self.views.touches(low, high) {
+        if !self.views.has_eyes() {
             return looked;
         }
         let axis = usize::from(chart.axis);
+        let closed = byte(CLOSED);
         let spacing = self.lattice.spacing_of(tile.level);
+        let went = &mut looked.went;
         let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
-        let (width, went) = (tile.fine.size[0], &mut looked.went);
-        self.look_for_eyes(
-            &fine,
-            fine_buried,
-            width,
+        self.see_rect(
+            chart,
+            tile,
+            &tile.fine,
+            spacing,
+            fine,
+            // What is buried by its rays or closed all round, unless an eye sees it.
+            |index| kept.fine[index as usize].is_none_or(|open| open < closed),
+            mesh,
             skip,
             None,
             went,
@@ -744,14 +991,16 @@ impl Baker<'_> {
                     .push((index, view.near.map(|(open, _)| byte(open))));
             },
         );
-        let coarse = self.coarse_points(chart, tile, mesh);
-        let (width, sky) = (tile.coarse.size[0], Some(self.settings.sky_reach));
-        self.look_for_eyes(
-            &coarse,
-            coarse_buried,
-            width,
+        self.see_rect(
+            chart,
+            tile,
+            &tile.coarse,
+            self.lattice.spacing_of(tile.level + COARSE),
+            self.coarse_points(chart, tile, mesh),
+            |index| kept.open[index as usize].is_none_or(|open| open < closed),
+            mesh,
             skip,
-            sky,
+            Some(self.settings.sky_reach),
             went,
             stack,
             |index, view| {
@@ -763,6 +1012,59 @@ impl Baker<'_> {
             },
         );
         looked
+    }
+
+    /// [`Baker::see`] for one rectangle: tells `seen` what its points are for the eyes that see them, where that may not be
+    /// the plain look's.
+    #[allow(clippy::too_many_arguments)]
+    fn see_rect(
+        &self,
+        chart: &Chart,
+        tile: &Tile,
+        rect: &Rect,
+        spacing: f32,
+        mut points: Vec<Option<Point>>,
+        buried: impl Fn(u32) -> bool,
+        mesh: Mesh<'_>,
+        skip: f32,
+        sky: Option<f32>,
+        went: &mut Went,
+        stack: &mut Stack,
+        mut seen: impl FnMut(u32, View),
+    ) {
+        // A face farther than this changes little from one side of a footprint to the other.
+        let near = self.near(&points, rect.size[0], 2.0 * spacing, skip, stack);
+        if near.contains(&true) {
+            let means = self.footprints(
+                chart, tile, rect, spacing, &points, &near, mesh, skip, sky, went, stack,
+            );
+            let texels = rect.texels.len();
+            for (side, means) in means.chunks(texels).enumerate() {
+                let any = means.iter().any(|mean| mean.weight > 0.0);
+                for (index, mean) in means.iter().enumerate() {
+                    let index = side * texels + index;
+                    // What no eye sees at all (past the places for eyes) is as its rays say.
+                    if points[index].is_some() && near[index] && (any || buried(index as u32)) {
+                        seen(index as u32, mean.view());
+                    }
+                }
+            }
+            for (point, near) in points.iter_mut().zip(near) {
+                *point = point.filter(|_| !near);
+            }
+        }
+        let (width, directions) = (rect.size[0], self.directions);
+        self.look_for_eyes(
+            &points,
+            buried,
+            width,
+            directions,
+            skip,
+            sky,
+            went,
+            stack,
+            |index, view, _| seen(index, view),
+        );
     }
 
     /// Whether what the look for the eyes found at a tile in the project before is what it would find in this one, whose
@@ -793,24 +1095,49 @@ impl Baker<'_> {
         if looked.coarse.is_empty() || changes.is_empty() {
             return true;
         }
-        // Its sky: no ray of it meets a face that differs.
+        // Its sky: no ray of it, nor of the points of its footprints, meets a face that differs.
         let points = self.coarse_points(chart, tile, mesh);
-        let points: Vec<Point> = looked
-            .coarse
+        let mut asked = vec![false; points.len()];
+        for &(index, ..) in &looked.coarse {
+            asked[index as usize] = true;
+        }
+        let mut none = |points: Vec<Option<Point>>, directions: &[Vec3]| {
+            let points: Vec<Point> = points.into_iter().flatten().collect();
+            points.chunks(RAYS).all(|points| {
+                eight_wide(
+                    #[inline(always)]
+                    || self.meets_none(points, directions, [added, removed], stack),
+                )
+            })
+        };
+        let spacing = self.lattice.spacing_of(tile.level + COARSE);
+        let own: Vec<_> = points
             .iter()
-            .filter_map(|&(index, ..)| points[index as usize])
+            .zip(&asked)
+            .map(|(point, asked)| point.filter(|_| *asked))
             .collect();
-        points.chunks(RAYS).all(|points| {
-            eight_wide(
-                #[inline(always)]
-                || self.meets_none(points, [added, removed], stack),
-            )
-        })
+        none(own.clone(), self.directions)
+            && none(own, &self.quarters[0])
+            && HALVES
+                .into_iter()
+                .zip(self.quarters)
+                .skip(1)
+                .all(|(half, directions)| {
+                    let between =
+                        self.between(chart, tile, &tile.coarse, spacing, half, &asked, mesh);
+                    none(between, directions)
+                })
     }
 
     /// Whether no ray of the points above the horizon meets a face of `trees`.
     #[inline(always)]
-    fn meets_none(&self, points: &[Point], trees: [&Wide; 2], stack: &mut Stack) -> bool {
+    fn meets_none(
+        &self,
+        points: &[Point],
+        directions: &[Vec3],
+        trees: [&Wide; 2],
+        stack: &mut Stack,
+    ) -> bool {
         let origins: Vec<Vec3> = points
             .iter()
             .map(|point| point.at + point.face * LIFT)
@@ -822,7 +1149,7 @@ impl Baker<'_> {
         trees.into_iter().all(|tree| {
             let beam = Beam::new(tree, &origins, far, plane(points, &origins));
             beam.is_clear()
-                || self.directions.iter().all(|&local| {
+                || directions.iter().all(|&local| {
                     let mut asked = [Lanes::splat(false); RAYS / WIDTH];
                     for ((frames, rays), asked) in frames.iter().zip(&mut *rays).zip(&mut asked) {
                         *rays = frames.rays(local, far);
@@ -837,19 +1164,20 @@ impl Baker<'_> {
         })
     }
 
-    /// Tells `seen` what the points of a rectangle see for the eyes that see them, each with its index, where that is
-    /// not the plain look's.
+    /// Tells `seen` what the points of a rectangle see for the eyes that see them, each with its index and on how many
+    /// of `directions` one sees it, where that is not the plain look's.
     #[allow(clippy::too_many_arguments)]
     fn look_for_eyes(
         &self,
         points: &[Option<Point>],
         buried: impl Fn(u32) -> bool,
         width: u8,
+        directions: &[Vec3],
         skip: f32,
         sky: Option<f32>,
         went: &mut Went,
         stack: &mut Stack,
-        mut seen: impl FnMut(u32, View),
+        mut seen: impl FnMut(u32, View, u32),
     ) {
         let looking = Looking {
             full: self.settings.full,
@@ -868,37 +1196,40 @@ impl Baker<'_> {
                 .map(|point| point.at + point.face * LIFT)
                 .collect();
             let frames: Vec<Frames> = together.chunks(WIDTH).map(Frames::new).collect();
-            let towards = self.views.look(
+            let sights = self.views.look(
                 &origins,
                 &wanted,
                 plane(&together, &origins),
-                self.directions.len(),
+                directions.len(),
                 #[inline(always)]
                 |direction, packet: usize| {
-                    frames[packet].rays(self.directions[direction], self.settings.reach)
+                    frames[packet].rays(directions[direction], self.settings.reach)
                 },
                 &looking,
                 went,
                 stack,
             );
-            for (at, toward) in towards.into_iter().enumerate() {
-                let Some(toward) = toward else {
+            for (at, sight) in sights.into_iter().enumerate() {
+                let Some(Sight {
+                    towards,
+                    seen: eyes,
+                }) = sight
+                else {
                     if wanted[at] {
                         let near = None;
-                        seen(run[at], View { near, sky: 0.0 });
+                        seen(run[at], View { near, sky: 0.0 }, 0);
                     }
                     continue;
                 };
-                let scale = 1.0 / toward.len() as f32;
+                let scale = 1.0 / towards.len() as f32;
                 let (mut open, mut blocked) = (0.0, Vec3::default());
                 let (mut up, mut clear) = (0.0, 0.0);
-                let own = self
-                    .directions
+                let own = directions
                     .iter()
                     .map(|&local| frames[at / WIDTH].rays(local, self.settings.reach))
                     .filter(|rays| rays.asked.test(at % WIDTH))
                     .map(|rays| rays.direction.get(at % WIDTH));
-                for (direction, toward) in own.zip(&toward) {
+                for (direction, toward) in own.zip(&towards) {
                     open += toward.open;
                     blocked = blocked + direction * (1.0 - toward.open);
                     if direction.y > 0.0 {
@@ -910,7 +1241,7 @@ impl Baker<'_> {
                     near: Some((open * scale, blocked * scale)),
                     sky: if up == 0.0 { 1.0 } else { clear / up },
                 };
-                seen(run[at], view);
+                seen(run[at], view, eyes);
             }
         }
     }
@@ -1414,6 +1745,13 @@ pub fn bake(
     progress: impl Fn(Progress) + Sync,
 ) -> (Vec<Vec<Values>>, Vec<Vec<Held>>, Shares) {
     let directions = hemisphere(settings.rays);
+    let quarters = core::array::from_fn(|turn| {
+        let (sin, cos) = (turn as f32).sin_cos();
+        hemisphere((settings.rays / 4).max(1))
+            .into_iter()
+            .map(|d| Vec3::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos, d.z))
+            .collect()
+    });
     let bvh = views.bvh();
     let (added, removed) = (Wide::new(&changes.added), Wide::new(&changes.removed));
     let baker = Baker {
@@ -1422,6 +1760,7 @@ pub fn bake(
         views,
         wide: views.wide(),
         directions: &directions,
+        quarters: &quarters,
         settings,
     };
     // The models that are not among the scene's faces, by render visual.
@@ -1832,5 +2171,113 @@ mod tests {
             "{along_z} {along_x} {sky}"
         );
         assert_eq!(coarse(2, 6)[..2], [128, 128]);
+    }
+
+    #[test]
+    fn a_leaf_on_a_floor_darkens_no_more_of_it_than_is_seen() {
+        // A room, and 1 cm over its floor a leaf as wide as a texel, right over one of them.
+        let v = Vec3::new;
+        let (w, h) = (6.0, 3.0);
+        let mut faces = Vec::new();
+        faces.extend(quad(v(0., 0., 0.), v(0., 0., w), v(w, 0., w), v(w, 0., 0.)));
+        faces.extend(quad(v(0., h, 0.), v(w, h, 0.), v(w, h, w), v(0., h, w)));
+        faces.extend(quad(v(0., 0., 0.), v(w, 0., 0.), v(w, h, 0.), v(0., h, 0.)));
+        faces.extend(quad(v(0., 0., w), v(0., h, w), v(w, h, w), v(w, 0., w)));
+        faces.extend(quad(v(0., 0., 0.), v(0., h, 0.), v(0., h, w), v(0., 0., w)));
+        faces.extend(quad(v(w, 0., 0.), v(w, 0., w), v(w, h, w), v(w, h, 0.)));
+        let (low, high) = (3.0, 3.05);
+        let leaf = |x, z| v(x, 0.01, z);
+        faces.extend(
+            quad(
+                leaf(low, low),
+                leaf(low, high),
+                leaf(high, high),
+                leaf(high, low),
+            )
+            .map(|face| Face {
+                sides: Sides::Both,
+                ..face
+            }),
+        );
+        let normals: Vec<[Vec3; 3]> = faces
+            .iter()
+            .map(|face| {
+                [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]
+            })
+            .collect();
+        let placed = [Placed {
+            visual: 0,
+            model: String::new(),
+            surface: String::new(),
+            lod: 0,
+            place: 0,
+            first: 0,
+            count: 2,
+            thin: false,
+            occludes: true,
+        }];
+        let near = Box3 {
+            min: v(-1.0, -1.0, -1.0),
+            max: v(w + 1.0, h + 1.0, w + 1.0),
+        };
+        let eyes = Eyes::of(&faces, &[], &[v(1.5, 0.0, 1.5)], &near);
+        let lattice = Lattice {
+            spacing: 0.05,
+            near,
+            step: 8.0,
+        };
+        let charts = charts::of_scene(&placed, &faces, &[], &lattice, 2);
+        let bvh = Bvh::build(&faces, Vec::new());
+        let views = Views::new(&faces, &bvh, &eyes, 2);
+        let meshes = Meshes {
+            faces: &faces,
+            normals: &normals,
+            lesser: &[],
+            lesser_normals: &[],
+        };
+        let settings = Settings {
+            full: 1.0,
+            reach: 2.0,
+            rays: 256,
+            sky_reach: 100.0,
+            threads: 2,
+            every: 1,
+        };
+        let changes = Changes::none();
+        let (values, kept, _) = bake(
+            &charts,
+            &placed,
+            &lattice,
+            meshes,
+            &views,
+            &settings,
+            Vec::new(),
+            &changes,
+            |_| (),
+        );
+        // The floor's texel over (x, z): seen along y, u is z and v is x.
+        let at = |x: f32, z: f32| {
+            let point = [z, x].map(|place| (place / lattice.spacing).floor() as i32);
+            let squares = (lattice.tile() / lattice.spacing).round() as i32;
+            let tile = point.map(|point| point.div_euclid(squares));
+            let index = charts[0]
+                .tiles
+                .iter()
+                .position(|one| one.at == tile)
+                .unwrap();
+            let rect = &charts[0].tiles[index].fine;
+            let [u, v] = [0, 1]
+                .map(|k| (point[k].rem_euclid(squares) + 1) as usize - usize::from(rect.origin[k]));
+            let texel = v * usize::from(rect.size[0]) + u;
+            (values[0][index].fine[texel], kept[0][index].0.fine[texel])
+        };
+        let (under, alone) = at(3.02, 3.02);
+        assert!(
+            alone.is_none_or(|alone| alone < 40) && under > 200,
+            "{alone:?} {under}"
+        );
+        // What a wall closes stays.
+        let (wall, alone) = at(3.02, 0.02);
+        assert!(wall.abs_diff(alone.unwrap()) < 12, "{alone:?} {wall}");
     }
 }
