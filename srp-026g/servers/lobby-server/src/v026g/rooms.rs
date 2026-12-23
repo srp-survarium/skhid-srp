@@ -391,7 +391,50 @@ fn shown_entries(entries: &[PoolEntry]) -> Vec<PoolEntry> {
     shown
 }
 
+/// How many maps more the list of the create window ([`Core::room_maps`]) takes, with `offered` in it and `shown` after
+/// them ([`shown_entries`]): a create names an offered one by a bit ([`wire::POOL_BITS`]), and the movie asks for the
+/// two together by pages ([`wire::POOL_PAGES`] of them): past the last page it waits for good for the rest.
+fn pool_room(offered: usize, shown: usize) -> usize {
+    let paged = wire::POOL_PAGES as usize * wire::POOL_PAGE_ROWS;
+    wire::POOL_BITS.saturating_sub(offered).min(paged.saturating_sub(offered + shown))
+}
+
+/// The log warns once the list has room for this many maps or fewer.
+const POOL_NEARLY_FULL: usize = 32;
+
+/// What the log says at the start of a list of `offered` maps and `shown` after them. `None`: it has room.
+fn pool_note(offered: usize, shown: usize) -> Option<(log::Level, String)> {
+    let level = match pool_room(offered, shown) {
+        0 => log::Level::Error,
+        1..=POOL_NEARLY_FULL => log::Level::Warn,
+        _ => return None,
+    };
+    let note = format!(
+        "The rooms' map list has {offered} maps to choose and {shown} only shown: room for {} more (it takes {} to \
+         choose and {} in all; more are left out)",
+        pool_room(offered, shown),
+        wire::POOL_BITS,
+        wire::POOL_PAGES as usize * wire::POOL_PAGE_ROWS
+    );
+    Some((level, note))
+}
+
 impl Core<'_> {
+    /// Says at the lobby's start when the create window's list of maps is full or nearly so ([`pool_note`]).
+    pub(super) fn log_room_maps(&self) {
+        let shown = shown_entries(&self.room_entries()).len();
+        if let Some((level, note)) = pool_note(self.every_room_map().len(), shown) {
+            log::log!(level, "{note}");
+        }
+    }
+
+    /// [`Self::every_room_map`], as many as a create can name by their bits.
+    fn room_maps(&self) -> Vec<RoomMap> {
+        let mut listed = self.every_room_map();
+        listed.truncate(wire::POOL_BITS);
+        listed
+    }
+
     /// The maps a pool may hold, in the order their bits name them and the
     /// create window lists them: the match pool (Blackout's maps too, mode
     /// 6), then the experimental maps, the STALKER maps of both after every
@@ -401,7 +444,7 @@ impl Core<'_> {
     /// (the owner's of 2026-11-18: "it should be day, evening, rain like in
     /// others"; the 0.21 School's rain is id 1, its day 174): [`maps::in_room_order`], which the
     /// site's stats list maps in too.
-    fn room_maps(&self) -> Vec<RoomMap> {
+    fn every_room_map(&self) -> Vec<RoomMap> {
         let pool = &self.settings.maps;
         let extra = self
             .settings
@@ -415,10 +458,7 @@ impl Core<'_> {
             .chain(extra.map(|id| (*id, true)))
             .filter_map(|(id, extra)| Some(RoomMap { map: maps::map_mode(id)?, extra }))
             .collect();
-        let mut listed = maps::in_room_order(listed, |RoomMap { map, .. }| (map.build, map.level, map.weather));
-        // A create names its entries by bit: no more than the bits.
-        listed.truncate(wire::POOL_BITS);
-        listed
+        maps::in_room_order(listed, |RoomMap { map, .. }| (map.build, map.level, map.weather))
     }
 
     /// [`Self::room_maps`] as the create window is sent them, each marked when a room with bots may hold it now: a
@@ -3281,6 +3321,23 @@ mod tests {
         assert_eq!(PublicBracket::of(10), PublicBracket::UpTo10);
         assert_eq!(PublicBracket::of(11), PublicBracket::UpTo15);
         assert_eq!(PublicBracket::of(15), PublicBracket::UpTo15);
+    }
+
+    #[test]
+    fn the_log_says_when_the_rooms_map_list_is_nearly_full_and_when_it_is_full() {
+        let level = |offered, shown| pool_note(offered, shown).map(|(level, _)| level);
+        // By the bits a create names its maps by.
+        assert_eq!([level(479, 0), level(480, 0)], [None, Some(log::Level::Warn)]);
+        assert_eq!([level(511, 0), level(512, 0), level(513, 0)], [
+            Some(log::Level::Warn),
+            Some(log::Level::Error),
+            Some(log::Level::Error)
+        ]);
+        // By the pages the movie asks for, which hold the maps only shown too.
+        assert_eq!([level(449, 58), level(450, 58)], [None, Some(log::Level::Warn)]);
+        assert_eq!([level(481, 58), level(482, 58)], [Some(log::Level::Warn), Some(log::Level::Error)]);
+        let (_, note) = pool_note(500, 30).unwrap();
+        assert!(note.contains("500 maps to choose and 30 only shown: room for 10 more"), "{note}");
     }
 
     #[test]
