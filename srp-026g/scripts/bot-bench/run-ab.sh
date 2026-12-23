@@ -80,7 +80,7 @@
 #                         his place, in both arms. He is a person to the plays; HOLDER_AS_BOT=B leaves that word out in arm B,
 #                         so that CHANGE=mark shows whether anything reads it. SRP_BENCH_CAMPER_{AIM,CROUCH,GUN,HEAD,HOLD_FIRE,
 #                         SCOPED,SPOT,WATCH} and SRP_BENCH_CATCH_DROP are passed on
-#   HOLDER_SPOTS          `<map>=<x>,<y>,<z> ...`: his spot on a map, a replay of a recorded hold; a map with several has one a seed,
+#   HOLDER_SPOTS          `<map>=<x>,<y>,<z> ...`: his spot on a map (if he took it within 53 m), a replay of a recorded hold; several: one a seed,
 #                         in turn (cells-catch-spots.env). A map of the run without one stops it
 #   DEALT_TIER            the bots' tier in a race cell without SRP_BENCH_TIER (default: 9-10): the server deals no race
 #                         to a room of the bench's lowest tier, and the cell would fail
