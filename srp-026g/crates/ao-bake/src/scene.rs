@@ -101,7 +101,13 @@ impl Resources {
         self.paths.keys().filter(of).cloned().collect()
     }
 
-    fn config(&mut self, path: &str) -> Result<Option<ConfigValue>, Error> {
+    /// Every file in a folder.
+    pub(crate) fn files(&self, folder: &str) -> Vec<String> {
+        let of = |path: &&String| path.starts_with(&format!("{folder}/"));
+        self.paths.keys().filter(of).cloned().collect()
+    }
+
+    pub(crate) fn config(&mut self, path: &str) -> Result<Option<ConfigValue>, Error> {
         match self.read(path)? {
             Some(bytes) => ConfigValue::parse(&bytes)
                 .map(Some)
