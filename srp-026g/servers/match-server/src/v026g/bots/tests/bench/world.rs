@@ -60,8 +60,14 @@ fn hurts(m: &mut MatchBench, world_tick: u32) -> [Duration; 3] {
         bots.hurt(place, hurt);
         bots.hit_kind(place, world_tick);
     }
+    // The bots go by every hit the stand-in has kept, as ever; the death record has those a live world shows.
+    let alive = |place: Place| {
+        let world = game.history.iter().find(|(tick, ..)| *tick == world_tick);
+        world.is_some_and(|(_, fixes, ..)| fixes[place].alive)
+    };
     for (place, hits) in all_hits.into_iter().enumerate() {
-        bots.hits(place, &hits);
+        bots.tracker.set_hits(place, &hits);
+        bots.hits_taken(place, standin_stagger::in_a_live_world(&hits, world_tick, alive(place)));
     }
     for (place, saved) in staminas.into_iter().enumerate() {
         if let Some(saved) = saved {
@@ -137,8 +143,8 @@ fn said(m: &mut MatchBench, parts: &mut [Duration; 3], facts: WorldFacts) {
     parts[2] += thread_cpu() - handling;
     for note in notes {
         decisions.note(&note);
-        // How each death came about: the readers of a run have no log of the server's.
-        if note.text.starts_with(crate::v026g::bots::death_log::PREFIX) {
+        // How each death came about, and why nobody was offered the artefact: the readers of a run have no log of the server's.
+        if [crate::v026g::bots::death_log::PREFIX, crate::v026g::bots::holds::PREFIX].iter().any(|&line| note.text.starts_with(line)) {
             events.note(&note);
         }
         carry.note(&note);
