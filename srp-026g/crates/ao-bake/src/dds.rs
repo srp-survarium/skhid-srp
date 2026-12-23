@@ -1,9 +1,12 @@
-//! One channel (the alpha, or a mask's red) of a DDS texture, at the mip level whose longer side is at most [`SIDE`] texels: what the game's
-//! alpha test reads, coarse enough for rays that ask how open a quarter-metre cell is.
+//! DDS textures: one channel (the alpha, or a mask's red) at the mip level whose longer side is at most [`SIDE`] texels,
+//! what the game's alpha test reads, coarse enough for rays that ask how open a quarter-metre cell is; and the colours at
+//! a smaller one ([`COLOURS`]), for a face's brightness.
 
 use crate::bvh::AlphaMap;
+use crate::paint::Picture;
 
 pub const SIDE: u32 = 256;
+pub const COLOURS: u32 = 64;
 
 /// What a texture says about alpha.
 pub enum Alpha {
@@ -124,91 +127,155 @@ fn block_alpha(format: Format, block: &[u8]) -> [u8; 16] {
     }
 }
 
-/// The sixteen reds of a block, rows from the top: of its colour half, two 5-bit reds and two bits a texel.
-fn block_red(format: Format, block: &[u8]) -> [u8; 16] {
+/// The sixteen colours of a block, rows from the top: of its colour half, two colours of 5, 6 and 5 bits, and two bits a
+/// texel.
+fn block_colours(format: Format, block: &[u8]) -> [[u8; 3]; 16] {
     let (three_colours, colours) = match format {
         Format::Dxt1 => (true, &block[..8]),
         _ => (false, &block[8..16]),
     };
     let ends = [0, 2].map(|at| u16::from_le_bytes([colours[at], colours[at + 1]]));
-    let [first, second] = ends.map(|end| u32::from(end >> 11) * 255 / 31);
+    let [first, second] = ends.map(|end| {
+        let end = u32::from(end);
+        [
+            (end >> 11) * 255 / 31,
+            (end >> 5 & 63) * 255 / 63,
+            (end & 31) * 255 / 31,
+        ]
+    });
     let picks = u32::from_le_bytes([colours[4], colours[5], colours[6], colours[7]]);
     core::array::from_fn(|texel| {
-        let red = match (picks >> (2 * texel)) & 3 {
-            0 => first,
-            1 => second,
-            pick if three_colours && ends[0] <= ends[1] => {
-                if pick == 2 {
-                    (first + second) / 2
-                } else {
-                    0
+        core::array::from_fn(|channel| {
+            let (first, second) = (first[channel], second[channel]);
+            let value = match (picks >> (2 * texel)) & 3 {
+                0 => first,
+                1 => second,
+                pick if three_colours && ends[0] <= ends[1] => {
+                    if pick == 2 {
+                        (first + second) / 2
+                    } else {
+                        0
+                    }
                 }
-            }
-            2 => (2 * first + second) / 3,
-            _ => (first + 2 * second) / 3,
-        };
-        red as u8
+                2 => (2 * first + second) / 3,
+                _ => (first + 2 * second) / 3,
+            };
+            value as u8
+        })
     })
 }
 
-pub fn read(data: &[u8], channel: Channel) -> Alpha {
+/// A mip level of a texture.
+struct Level<'a> {
+    format: Format,
+    width: u32,
+    height: u32,
+    bytes: &'a [u8],
+}
+
+/// The first level whose longer side is at most `side`, or the last.
+fn level(data: &[u8], side: u32) -> Result<Level<'_>, String> {
     if data.len() < 128 || &data[..4] != b"DDS " {
-        return Alpha::Unread("not a DDS file".into());
+        return Err("not a DDS file".into());
     }
-    let (format, mut at) = match format(data) {
-        Ok((Format::NoAlpha, _)) if channel == Channel::Alpha => return Alpha::Opaque,
-        Ok((Format::NoAlpha | Format::Bytes { .. }, _)) if channel == Channel::Red => {
-            return Alpha::Unread("a mask in a format whose red this does not read".into());
-        }
-        Ok(found) => found,
-        Err(why) => return Alpha::Unread(why),
-    };
+    let (format, mut at) = format(data)?;
     let (mut height, mut width) = (word(data, 12).unwrap_or(0), word(data, 16).unwrap_or(0));
     let levels = word(data, 28).unwrap_or(1).max(1);
     if width == 0 || height == 0 || width > 16384 || height > 16384 {
-        return Alpha::Unread(format!("{width} x {height} texels"));
+        return Err(format!("{width} x {height} texels"));
     }
     for _ in 1..levels {
-        if width.max(height) <= SIDE {
+        if width.max(height) <= side {
             break;
         }
         at += level_bytes(format, width, height);
         (width, height) = ((width / 2).max(1), (height / 2).max(1));
     }
-    let Some(level) = data.get(at..at + level_bytes(format, width, height)) else {
-        return Alpha::Unread("a mip level past the file's end".into());
-    };
-    let mut texels = vec![255u8; width as usize * height as usize];
-    match format {
-        Format::Bytes { alpha } => {
-            for (texel, bytes) in texels.iter_mut().zip(level.chunks_exact(4)) {
-                *texel = bytes[alpha];
-            }
-        }
-        _ => {
-            let size = if matches!(format, Format::Dxt1) {
-                8
-            } else {
-                16
-            };
-            let across = width.div_ceil(4) as usize;
-            for (index, block) in level.chunks_exact(size).enumerate() {
-                let alphas = match channel {
-                    Channel::Alpha => block_alpha(format, block),
-                    Channel::Red => block_red(format, block),
-                };
-                let (left, top) = (index % across * 4, index / across * 4);
-                for (texel, alpha) in alphas.into_iter().enumerate() {
-                    let (x, y) = (left + texel % 4, top + texel / 4);
-                    if x < width as usize && y < height as usize {
-                        texels[y * width as usize + x] = alpha;
-                    }
+    let bytes = data.get(at..at + level_bytes(format, width, height));
+    Ok(Level {
+        format,
+        width,
+        height,
+        bytes: bytes.ok_or("a mip level past the file's end")?,
+    })
+}
+
+impl Level<'_> {
+    /// Its texels, rows from the top, from `block` for the formats in blocks.
+    fn unpacked<T: Copy + Default>(&self, block: impl Fn(&[u8]) -> [T; 16]) -> Vec<T> {
+        let (width, height) = (self.width as usize, self.height as usize);
+        let mut texels = vec![T::default(); width * height];
+        let size = level_bytes(self.format, 4, 4).max(1);
+        for (index, bytes) in self.bytes.chunks_exact(size).enumerate() {
+            let across = width.div_ceil(4);
+            let (left, top) = (index % across * 4, index / across * 4);
+            for (texel, value) in block(bytes).into_iter().enumerate() {
+                let (x, y) = (left + texel % 4, top + texel / 4);
+                if x < width && y < height {
+                    texels[y * width + x] = value;
                 }
             }
         }
+        texels
     }
-    AlphaMap::new(width, height, texels)
+}
+
+/// A texture's colours, or why they are not read.
+pub fn picture(data: &[u8]) -> Result<Picture, String> {
+    let level = level(data, COLOURS)?;
+    let texels = match level.format {
+        Format::NoAlpha => return Err("colours in a format this does not read".into()),
+        Format::Bytes { .. } => {
+            // Red is the lowest byte or, in the older order, the third.
+            let old =
+                word(data, 92) == Some(0x00FF_0000) || matches!(word(data, 128), Some(87 | 91));
+            let order = if old { [2, 1, 0, 3] } else { [0, 1, 2, 3] };
+            let texels = level.bytes.chunks_exact(4);
+            texels.map(|bytes| order.map(|at| bytes[at])).collect()
+        }
+        format => level.unpacked(|block| {
+            let (colours, alphas) = (block_colours(format, block), block_alpha(format, block));
+            core::array::from_fn(|texel| {
+                let [r, g, b] = colours[texel];
+                [r, g, b, alphas[texel]]
+            })
+        }),
+    };
+    Picture::new(level.width as usize, texels).ok_or_else(|| "no texels".into())
+}
+
+pub fn read(data: &[u8], channel: Channel) -> Alpha {
+    match (format_of(data), channel) {
+        (Some(Format::NoAlpha), Channel::Alpha) => return Alpha::Opaque,
+        (Some(Format::NoAlpha | Format::Bytes { .. }), Channel::Red) => {
+            return Alpha::Unread("a mask in a format whose red this does not read".into());
+        }
+        _ => {}
+    }
+    let level = match level(data, SIDE) {
+        Ok(level) => level,
+        Err(why) => return Alpha::Unread(why),
+    };
+    let texels = match level.format {
+        Format::Bytes { alpha } => {
+            let texels = level.bytes.chunks_exact(4);
+            texels.map(|bytes| bytes[alpha]).collect()
+        }
+        format => level.unpacked(|block| match channel {
+            Channel::Alpha => block_alpha(format, block),
+            Channel::Red => block_colours(format, block).map(|[red, ..]| red),
+        }),
+    };
+    AlphaMap::new(level.width, level.height, texels)
         .map_or_else(|| Alpha::Unread("no texels".into()), Alpha::Map)
+}
+
+fn format_of(data: &[u8]) -> Option<Format> {
+    let whole = data.len() >= 128 && &data[..4] == b"DDS ";
+    whole
+        .then(|| format(data).ok())
+        .flatten()
+        .map(|(format, _)| format)
 }
 
 #[cfg(test)]

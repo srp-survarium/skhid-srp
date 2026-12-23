@@ -23,9 +23,10 @@ use resources_db::Archive;
 use resources_db::overlay::Overlay;
 use sha2::{Digest, Sha256};
 
-use crate::bvh::{AlphaMap, Blend, Face, Mask, Sides, Skin, Test, write_face};
+use crate::bvh::{AlphaMap, Blend, Face, Mask, Mix, Sides, Skin, Test, write_face};
 use crate::dds::{self, Alpha, Channel};
 use crate::math::{Placement, Vec3};
+use crate::paint::{Gives, Paint, Picture};
 
 #[derive(Debug)]
 pub struct Error(pub String);
@@ -133,6 +134,8 @@ struct Material {
     sides: Sides,
     /// Whether light comes through it (`use_ttranslucency`): leaves.
     thin: bool,
+    /// `None`: one of its textures was not read, and it is taken to give no light back.
+    paint: Option<Paint>,
 }
 
 /// Where a surface is drawn.
@@ -158,6 +161,9 @@ struct Textures {
     maps: Vec<AlphaMap>,
     /// A texture's map; `None` for one that is opaque (or was not read, and is taken for opaque).
     by_name: HashMap<(String, Channel), Option<u32>>,
+    pictures: Vec<Picture>,
+    /// A texture's picture; `None` for one that was not read.
+    pictures_by_name: HashMap<String, Option<u32>>,
     unread: BTreeMap<String, String>,
 }
 
@@ -193,6 +199,105 @@ impl Textures {
         self.by_name.insert(name, found);
         Ok(found)
     }
+
+    /// The number of a texture's picture.
+    fn picture(&mut self, resources: &mut Resources, texture: &str) -> Result<Option<u32>, Error> {
+        if let Some(&known) = self.pictures_by_name.get(texture) {
+            return Ok(known);
+        }
+        let read = match resources.read(&format!("textures/{texture}.dds"))? {
+            None => Err("no such texture".into()),
+            Some(data) => dds::picture(&data),
+        };
+        let found = match read {
+            Ok(picture) => {
+                self.pictures.push(picture);
+                Some(self.pictures.len() as u32 - 1)
+            }
+            Err(why) => {
+                self.unread.insert(texture.to_owned(), why);
+                None
+            }
+        };
+        self.pictures_by_name.insert(texture.to_owned(), found);
+        Ok(found)
+    }
+}
+
+/// How the material of a G-buffer effect colours its surface.
+fn paint_of(
+    resources: &mut Resources,
+    textures: &mut Textures,
+    effect: &ConfigValue,
+    mix: Option<Mix>,
+) -> Result<Option<Paint>, Error> {
+    let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
+    let flag = |key: &str| value(key).and_then(ConfigValue::as_bool) == Some(true);
+    let number = |key: &str| value(key).and_then(ConfigValue::as_f32);
+    let name = |key: &str| value(key).and_then(ConfigValue::as_str).unwrap_or("");
+    if value("texture_diffuse_0").is_some() {
+        let Some(mask) = textures.picture(resources, name("texture_mask"))? else {
+            return Ok(None);
+        };
+        let mut layers = [(0, 1.0); 4];
+        for (at, layer) in layers.iter_mut().enumerate() {
+            let texture = name(&format!("texture_diffuse_{at}"));
+            let Some(picture) = textures.picture(resources, texture)? else {
+                return Ok(None);
+            };
+            let tile = number(&format!("constant_tile_{at}")).unwrap_or(1.0);
+            *layer = (picture, tile);
+        }
+        let detail = if flag("use_tdetail") {
+            let Some(picture) = textures.picture(resources, name("texture_detail_0"))? else {
+                return Ok(None);
+            };
+            Some((picture, number("constant_detail_tile_0").unwrap_or(1.0)))
+        } else {
+            None
+        };
+        return Ok(Some(Paint::Ground {
+            mask,
+            layers,
+            detail,
+        }));
+    }
+    let tint = match value("constant_diffuse_attenuation_color") {
+        Some(ConfigValue::Float4([r, g, b, _])) if flag("use_diffuse_attenuation") => {
+            let much = number("constant_diffuse_attenuation_color_multiplier").unwrap_or(1.0);
+            [r, g, b].map(|value| value * much)
+        }
+        _ => [1.0; 3],
+    };
+    let diffuse = if flag("use_tdiffuse") {
+        let Some(picture) = textures.picture(resources, name("texture_diffuse"))? else {
+            return Ok(None);
+        };
+        Some(picture)
+    } else {
+        None
+    };
+    let second = match mix {
+        Some(mix) if flag("use_vertex_blended_diffuse") => {
+            let texture = name("texture_vertex_blended_diffuse");
+            let Some(picture) = textures.picture(resources, texture)? else {
+                return Ok(None);
+            };
+            Some((picture, mix))
+        }
+        _ => None,
+    };
+    let translucency = if flag("use_ttranslucency") {
+        textures.map(resources, name("texture_translucency"), Channel::Red)?
+    } else {
+        None
+    };
+    Ok(Some(Paint::Surface {
+        tint,
+        diffuse,
+        second,
+        translucency,
+    }))
 }
 
 fn material_of(
@@ -211,6 +316,7 @@ fn material_of(
             drawn: Drawn::Clear,
             sides: Sides::Front,
             thin: false,
+            paint: None,
         });
     };
     let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
@@ -236,7 +342,7 @@ fn material_of(
         }
         _ => None,
     };
-    if let Some(test) = test {
+    let mix = if matches!(technique, Some(1 | 2)) {
         let mask = if flag("use_tiled_vertex_blended_mask") {
             let name = value("texture_vertex_blended_tiled_mask")
                 .and_then(ConfigValue::as_str)
@@ -256,16 +362,27 @@ fn material_of(
         } else {
             None
         };
+        Some(Mix {
+            mask,
+            alpha: textures.map(resources, texture, Channel::Alpha)?,
+            falloff: number("constant_vertex_blended_falloff").unwrap_or(1.0),
+            strength: number("constant_vertex_blended_strength").unwrap_or(1.0),
+        })
+    } else {
+        None
+    };
+    let paint = paint_of(
+        resources,
+        textures,
+        effect,
+        mix.filter(|_| technique == Some(1)),
+    )?;
+    if let (Some(mix), Some(test)) = (mix, test) {
         return Ok(Material {
-            drawn: Drawn::Blended(Blend {
-                mask,
-                alpha: textures.map(resources, texture, Channel::Alpha)?,
-                falloff: number("constant_vertex_blended_falloff").unwrap_or(1.0),
-                strength: number("constant_vertex_blended_strength").unwrap_or(1.0),
-                test,
-            }),
+            drawn: Drawn::Blended(Blend { mix, test }),
             sides,
             thin,
+            paint,
         });
     }
     // One-layer transparency (`use_olta`: window glass in the G-buffer) lets light through wherever its texture
@@ -279,6 +396,7 @@ fn material_of(
             drawn: Drawn::Solid,
             sides,
             thin,
+            paint,
         });
     };
     let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
@@ -289,7 +407,12 @@ fn material_of(
         }
         _ => Drawn::Solid,
     };
-    Ok(Material { drawn, sides, thin })
+    Ok(Material {
+        drawn,
+        sides,
+        thin,
+        paint,
+    })
 }
 
 /// One surface's mesh in its model's frame.
@@ -801,9 +924,12 @@ pub struct Scene {
     pub faces: Vec<Face>,
     /// The faces' corner normals in the map frame, unit.
     pub normals: Vec<[Vec3; 3]>,
+    /// What each gives back of the light on it.
+    pub gives: Vec<Gives>,
     /// The triangles of the solid surfaces' less detailed levels, which occlude nothing, and their normals.
     pub lesser: Vec<Face>,
     pub lesser_normals: Vec<[Vec3; 3]>,
+    pub lesser_gives: Vec<Gives>,
     /// The solid surfaces, every level, a render visual's after another's.
     pub placed: Vec<Placed>,
     /// Every render visual's position, in the project's order.
@@ -865,6 +991,7 @@ impl Scene {
         }
         let (mut faces, mut normals) = (Vec::new(), Vec::new());
         let (mut lesser, mut lesser_normals) = (Vec::new(), Vec::new());
+        let (mut gives, mut lesser_gives) = (Vec::new(), Vec::new());
         let mut all_placed = Vec::new();
         let mut positions = Vec::new();
         let mut visual_positions = Vec::new();
@@ -912,10 +1039,10 @@ impl Scene {
                     .iter()
                     .map(|&normal| placement.apply_normal(normal))
                     .collect();
-                let (into, into_normals) = if *lod == 0 && occludes {
-                    (&mut faces, &mut normals)
+                let (into, into_normals, into_gives) = if *lod == 0 && occludes {
+                    (&mut faces, &mut normals, &mut gives)
                 } else {
-                    (&mut lesser, &mut lesser_normals)
+                    (&mut lesser, &mut lesser_normals, &mut lesser_gives)
                 };
                 all_placed.push(Placed {
                     visual: visual_index as u32,
@@ -955,6 +1082,15 @@ impl Scene {
                         sides: material.sides,
                     });
                     into_normals.push([turned[a], turned[b], turned[c]]);
+                    into_gives.push(material.paint.map_or_else(Gives::default, |paint| {
+                        paint.gives(
+                            &textures.pictures,
+                            &textures.maps,
+                            [a, b, c].map(|corner| mesh.uvs[corner]),
+                            [a, b, c].map(|corner| mesh.weights[corner]),
+                            &skin,
+                        )
+                    }));
                 }
             }
             if occludes && model.meshes.iter().any(|surface| surface.lod == 0) {
@@ -1021,8 +1157,10 @@ impl Scene {
         let mut scene = Self {
             faces,
             normals,
+            gives,
             lesser,
             lesser_normals,
+            lesser_gives,
             placed: all_placed,
             occludes: (0..visuals.len())
                 .map(|visual| !changing.contains(&visual))
@@ -1048,6 +1186,34 @@ impl Scene {
         })
     }
 
+    /// Each placed model's name and the digest of what it is, by its render visual.
+    pub fn models(&self) -> BTreeMap<u32, (&str, [u8; 8])> {
+        let mut models: BTreeMap<u32, (&str, Sha256)> = BTreeMap::new();
+        for one in &self.placed {
+            let (_, hasher) = (models.entry(one.visual)).or_insert((&one.model, Sha256::new()));
+            hasher.update([one.lod, u8::from(one.thin), u8::from(one.occludes)]);
+            hasher.update(one.place.to_le_bytes());
+            hasher.update((one.count as u64).to_le_bytes());
+            for face in one.of(&self.faces, &self.lesser) {
+                hasher.update(bytemuck::cast_slice(&face.corners));
+                hasher.update([u8::from(face.sides == Sides::Both)]);
+            }
+            hasher.update(bytemuck::cast_slice(
+                one.of(&self.normals, &self.lesser_normals),
+            ));
+            hasher.update(bytemuck::cast_slice(
+                one.of(&self.gives, &self.lesser_gives),
+            ));
+        }
+        let digest = |hasher: Sha256| {
+            let whole = hasher.finalize();
+            core::array::from_fn(|at| whole[at])
+        };
+        (models.into_iter())
+            .map(|(visual, (name, hasher))| (visual, (name, digest(hasher))))
+            .collect()
+    }
+
     fn digested(&self) -> [u8; 16] {
         let mut hasher = Sha256::new();
         for face in self.faces.iter().chain(&self.lesser) {
@@ -1055,6 +1221,9 @@ impl Scene {
         }
         for normals in [&self.normals, &self.lesser_normals] {
             hasher.update(bytemuck::cast_slice(normals));
+        }
+        for gives in [&self.gives, &self.lesser_gives] {
+            hasher.update(bytemuck::cast_slice(gives));
         }
         for map in &self.maps {
             hasher.update(map.width().to_le_bytes());

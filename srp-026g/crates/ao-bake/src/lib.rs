@@ -14,6 +14,7 @@ pub mod games;
 pub mod look;
 pub mod math;
 pub mod movers;
+pub mod paint;
 pub mod picture;
 pub mod scene;
 pub mod surface;

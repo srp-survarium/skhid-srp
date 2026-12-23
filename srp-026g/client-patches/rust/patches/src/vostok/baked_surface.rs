@@ -4,7 +4,7 @@
 //!
 //! The files are `ao_grid::surface`'s. An index comes through the resources on the game's thread and is copied
 //! ([`IndexFile`]); the render thread makes the pages (two texture arrays: the received share as BC4, the
-//! blocked directions as BC5; a bundle's sky's share has no reader and stays out of video memory) and the three tables (a buffer of the triangles' records;
+//! blocked directions as BC5, the open share by the faces alone as BC4) and the three tables (a buffer of the triangles' records;
 //! the charts' and the tiles' as textures of [`ROW`] records a row, since the game's reflection of a program
 //! takes a buffer it declares for a constant buffer at its slot, 0x3DC4F1) empty ([`Loading::begin`]). The bundles come one at a time ([`BundleFile`]);
 //! the render thread sends each of its blocks' images into the pages at the block's place and its records into
@@ -419,6 +419,7 @@ struct Model {
 pub struct Surface {
     fine: Viewed,
     blocked: Viewed,
+    open: Viewed,
     triangles: Viewed,
     charts: Viewed,
     tiles: Viewed,
@@ -522,6 +523,7 @@ impl Loading {
         let surface = Surface {
             fine: pages(device, view.fine_pages, BC4_UNORM)?,
             blocked: pages(device, view.coarse_pages, BC5_UNORM)?,
+            open: pages(device, view.coarse_pages, BC4_UNORM)?,
             triangles: table(device, totals.triangles, R32_UINT, 4)?,
             charts: rows(device, totals.charts)?,
             tiles: rows(device, totals.tiles)?,
@@ -543,7 +545,7 @@ impl Loading {
                 let page = u64::from(PAGE) * u64::from(PAGE);
                 // BC4 is half a byte a texel, BC5 one.
                 u64::from(view.fine_pages.max(1)) * page / 2
-                    + u64::from(view.coarse_pages.max(1)) * page
+                    + u64::from(view.coarse_pages.max(1)) * page * 3 / 2
                     + u64::from(totals.triangles) * 4
                     + (u64::from(totals.charts) + u64::from(totals.tiles)) * 16
                     + 4 * u64::from(MOST_TRIANGLES) * 4
@@ -632,6 +634,7 @@ impl Loading {
         };
         image(&self.surface.fine, entry.fine, block.sizes.fine, fine_pages, block.fine, 8)?;
         image(&self.surface.blocked, entry.coarse, block.sizes.coarse, coarse_pages, block.blocked, 16)?;
+        image(&self.surface.open, entry.coarse, block.sizes.coarse, coarse_pages, block.open, 8)?;
         // The tables: the block's records counted from the map's.
         let span = |first: u32, count: u32, size: u32| Region { left: first * size, top: 0, front: 0, right: (first + count) * size, bottom: 1, back: 1 };
         let scratch = self.scratch.get_mut();
@@ -694,10 +697,10 @@ impl Loading {
 }
 
 /// The resolve's constant and its texture slots (`baked_ao_resolve.ps`: `t44` the records' target, then the charts'
-/// and the tiles' tables, the fine pages, the blocked directions').
+/// and the tiles' tables, the fine pages, the blocked directions', the open share's).
 const LATTICE: &core::ffi::CStr = c"baked_ao_lattice";
 const RESOLVE_SLOT: u32 = 44;
-const RESOLVE_VIEWS: usize = 5;
+const RESOLVE_VIEWS: usize = 6;
 
 struct Host(raw::ConstantHost);
 
@@ -960,7 +963,7 @@ impl Surface {
     pub fn shade(&self, ctx: &Context<'_>, targets: &Targets) {
         let Some((_, context)) = device().filter(|(device, _)| *device == self.device) else { return };
         let views: [*mut c_void; RESOLVE_VIEWS] =
-            [targets.record.view.0.as_ptr(), self.charts.view.0.as_ptr(), self.tiles.view.0.as_ptr(), self.fine.view.0.as_ptr(), self.blocked.view.0.as_ptr()];
+            [targets.record.view.0.as_ptr(), self.charts.view.0.as_ptr(), self.tiles.view.0.as_ptr(), self.fine.view.0.as_ptr(), self.blocked.view.0.as_ptr(), self.open.view.0.as_ptr()];
         // SAFETY: the render thread's immediate context; retained views of this device.
         unsafe { raw::engine_context_ps_set_shader_resources(Some(context), RESOLVE_SLOT, RESOLVE_VIEWS as u32, views.as_ptr()) };
         let side = self.spacing * ao_grid::surface::TILE as f32;

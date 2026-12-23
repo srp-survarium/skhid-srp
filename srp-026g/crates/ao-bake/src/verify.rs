@@ -98,7 +98,7 @@ pub struct Model {
     tiles: Vec<[u32; 4]>,
     fine: Pages,
     blocked: [Pages; 2],
-    sky: Pages,
+    open: Pages,
     /// The render visuals among the bake's occluders.
     occludes: Vec<bool>,
     /// A surface's window of the triangle table, by its render visual, model level and place in the level's list.
@@ -111,7 +111,8 @@ pub struct Read {
     pub received: f32,
     /// The blocked directions' parts along the chart's u and v.
     pub blocked: [f32; 2],
-    pub sky: f32,
+    /// The open share by the faces alone.
+    pub open: f32,
     /// The axis of the chart it was read from.
     pub axis: u8,
 }
@@ -130,7 +131,7 @@ impl Model {
             tiles: vec![[0; 4]; totals.tiles as usize],
             fine: Pages::default(),
             blocked: [Pages::default(), Pages::default()],
-            sky: Pages::default(),
+            open: Pages::default(),
             occludes: (0..index.visuals)
                 .map(|visual| index.occludes(visual))
                 .collect(),
@@ -155,8 +156,8 @@ impl Model {
                 model.blocked[lane].put(entry.coarse, block.sizes.coarse, block.blocked, 16, lane);
             }
             model
-                .sky
-                .put(entry.coarse, block.sizes.coarse, block.sky, 8, 0);
+                .open
+                .put(entry.coarse, block.sizes.coarse, block.open, 8, 0);
             for (to, record) in block.triangles().enumerate() {
                 model.triangles[base.triangles as usize + to] = if record == surface::BAKED {
                     record
@@ -285,7 +286,7 @@ impl Model {
         Some(Read {
             received,
             blocked,
-            sky: self.sky.sample(page, at),
+            open: self.open.sample(page, at),
             axis: axis as u8,
         })
     }
@@ -298,6 +299,7 @@ mod tests {
     use crate::bvh::{Face, Sides, Skin};
     use crate::charts::{self, Lattice};
     use crate::eyes::Eyes;
+    use crate::paint::Gives;
     use crate::scene::Placed;
     use crate::texels::{self, Settings};
     use crate::volume::Box3;
@@ -366,15 +368,17 @@ mod tests {
             full: 1.0,
             reach: 2.0,
             rays: 128,
-            sky_reach: 100.0,
+            bounces: 0,
             threads: 2,
             every: 1,
         };
         let meshes = texels::Meshes {
             faces: detailed,
             normals,
+            gives: &vec![Gives::default(); detailed.len()],
             lesser,
             lesser_normals,
+            lesser_gives: &vec![Gives::default(); lesser.len()],
         };
         let nowhere = Eyes::nowhere();
         let values = texels::tests::bake(&charts, &placed, &lattice, meshes, &nowhere, &settings);
@@ -416,6 +420,7 @@ mod tests {
                 at: [8, 4],
             },
             counts: block.counts,
+            model: [0; 8],
         };
         let mut file = header.bytes().to_vec();
         file.extend_from_slice(&surface::BundleEntry { id: bundle, len }.bytes());

@@ -295,8 +295,8 @@ pub fn asking() -> Way {
         over: 0.0,
         full: 0.0,
         reach: 0.0,
-        sky: None,
         eyes: false,
+        bounces: 0,
     }
 }
 
@@ -342,6 +342,7 @@ pub(crate) mod tests {
     use crate::bvh::Bvh;
     use crate::card::{Scene, tests::CARD};
     use crate::look::Plain;
+    use crate::paint::Gives;
 
     /// A rectangle in the plane y = `height`, its normal up or down.
     fn level(low: [f32; 2], high: [f32; 2], height: f32, up: bool) -> [Face; 2] {
@@ -404,8 +405,8 @@ pub(crate) mod tests {
             over: 0.02,
             full: 1.0,
             reach: 2.0,
-            sky: None,
             eyes,
+            bounces: 0,
         };
         let ways = [way(false), way(true)];
         let point = |way: u32| Point {
@@ -416,11 +417,13 @@ pub(crate) mod tests {
             face: normal,
             model: 0,
         };
-        let scene = Scene::new(&CARD, faces, &[], &[], &eyes, &ways, 1).unwrap();
+        let gives = vec![Gives::default(); faces.len()];
+        let scene = Scene::new(&CARD, faces, &gives, &[], &[], &eyes, &ways, 1).unwrap();
         let plain = Plain {
             bvh: &Bvh::build(faces, Vec::new()),
             through: scene.through(),
             eyes: &eyes,
+            gives: &gives,
         };
         let views = scene.look(&[point(0), point(1)]);
         for (at, view) in views.iter().enumerate() {

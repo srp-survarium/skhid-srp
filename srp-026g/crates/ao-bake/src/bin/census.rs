@@ -96,14 +96,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         over: 0.02,
         full: 1.0,
         reach: 2.0,
-        sky: None,
         eyes: true,
+        bounces: 4,
     };
     let games = Games::new(PathBuf::from(games));
     let card = Card::open(Box::new(move || games.wait()))?;
     let traced = Traced::new(
         &card,
         &scene.faces,
+        &scene.gives,
         &scene.maps,
         &[],
         &eyes,
@@ -137,7 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .collect();
             if let Some(read) = read.filter(|_| seen) {
-                rows.push((view.open, read));
+                rows.push((view.light, read));
             }
         }
         rows

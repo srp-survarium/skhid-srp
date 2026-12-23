@@ -1,0 +1,214 @@
+//! What a face gives back of the light that falls on it: its material's colour as the game's G-buffer programs mix it
+//! (`gbuffer_pass.ps`, `terrain_gbuffer_pass.ps`; a detail texture's mean is 1, so it is left out), linear, as one
+//! brightness a face.
+
+use std::sync::LazyLock;
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::bvh::{AlphaMap, Mix, Skin, across};
+
+/// A texture's colours (red, green, blue, alpha), encoded, at a small mip level.
+pub struct Picture {
+    width: usize,
+    texels: Vec<[u8; 4]>,
+}
+
+impl Picture {
+    /// `None` unless `texels` are whole rows of `width`, at least one.
+    pub fn new(width: usize, texels: Vec<[u8; 4]>) -> Option<Self> {
+        (width > 0 && !texels.is_empty() && texels.len().is_multiple_of(width))
+            .then_some(Self { width, texels })
+    }
+
+    /// The colour at a texture coordinate; the texture repeats.
+    fn at(&self, [u, v]: [f32; 2]) -> [u8; 4] {
+        let height = self.texels.len() / self.width;
+        let texel = |coordinate: f32, side: usize| {
+            (((coordinate - coordinate.floor()) * side as f32) as usize).min(side - 1)
+        };
+        self.texels[texel(v, height) * self.width + texel(u, self.width)]
+    }
+
+    fn linear(&self, uv: [f32; 2]) -> [f32; 3] {
+        let [r, g, b, _] = self.at(uv);
+        [r, g, b].map(|value| LINEAR[usize::from(value)])
+    }
+
+    fn encoded(&self, uv: [f32; 2]) -> [f32; 4] {
+        self.at(uv).map(|value| f32::from(value) / 255.0)
+    }
+}
+
+/// `gamma_correction.h`, convert_to_linear_space
+fn linear(encoded: f32) -> f32 {
+    ((encoded + 0.055) / 1.055).powf(2.4)
+}
+
+static LINEAR: LazyLock<[f32; 256]> =
+    LazyLock::new(|| core::array::from_fn(|value| linear(value as f32 / 255.0)));
+
+/// A colour's brightness.
+fn brightness([r, g, b]: [f32; 3]) -> f32 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// A material's colour; its textures are numbers of the scene's pictures and maps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paint {
+    Surface {
+        /// `solid_color_specular`.
+        tint: [f32; 3],
+        /// None for a material with no diffuse texture.
+        diffuse: Option<u32>,
+        /// The second texture its vertices' weights mix in.
+        second: Option<(u32, Mix)>,
+        /// The texture (its red) of the share of the light on one side that is seen on the other: leaves.
+        translucency: Option<u32>,
+    },
+    /// The four layers by the mask's channels, and the detail texture that is half of it; each with how often it repeats.
+    Ground {
+        mask: u32,
+        layers: [(u32, f32); 4],
+        detail: Option<(u32, f32)>,
+    },
+}
+
+/// The shares of the light that falls on a face's one side which leave it: from that side, and from the other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+pub struct Gives {
+    pub back: f32,
+    pub through: f32,
+}
+
+impl Paint {
+    /// Of a face with these texture coordinates and blend weights at its corners, the mean over what is drawn of it.
+    pub fn gives(
+        &self,
+        pictures: &[Picture],
+        maps: &[AlphaMap],
+        uv: [[f32; 2]; 3],
+        weights: [f32; 3],
+        skin: &Skin,
+    ) -> Gives {
+        /// The places looked at: the middles of this many rows of a face's smaller triangles.
+        const ROWS: usize = 6;
+        let (mut sum, mut count) = (Gives::default(), 0.0);
+        for row in 0..ROWS {
+            for place in 0..ROWS - row {
+                let [u, v] = [row, place].map(|at| (at as f32 + 1.0 / 3.0) / ROWS as f32);
+                if skin.passes(maps, u, v) {
+                    continue;
+                }
+                let at = [0, 1].map(|k| across(uv.map(|corner| corner[k]), u, v));
+                let one = self.at(pictures, maps, at, across(weights, u, v));
+                sum.back += one.back;
+                sum.through += one.through;
+                count += 1.0;
+            }
+        }
+        // Nothing of a face with a hole at each of the places is likely to be met.
+        let scale = 1.0 / f32::max(count, 1.0);
+        Gives {
+            back: sum.back * scale,
+            through: sum.through * scale,
+        }
+    }
+
+    fn at(&self, pictures: &[Picture], maps: &[AlphaMap], uv: [f32; 2], weight: f32) -> Gives {
+        let tiled = |tile: f32| uv.map(|coordinate| coordinate * tile);
+        match self {
+            Self::Surface {
+                tint,
+                diffuse,
+                second,
+                translucency,
+            } => {
+                let picture = |picture: u32| pictures[picture as usize].linear(uv);
+                let mut colour = diffuse.map_or([1.0; 3], picture);
+                for (colour, tint) in colour.iter_mut().zip(tint) {
+                    *colour *= tint;
+                }
+                if let Some((second, mix)) = second {
+                    let weight = mix.weight(maps, weight, uv);
+                    let second = picture(*second);
+                    for (colour, second) in colour.iter_mut().zip(second) {
+                        *colour = second + (*colour - second) * weight;
+                    }
+                }
+                let back = brightness(colour).min(1.0);
+                let passes = |map: u32| f32::from(maps[map as usize].at(uv)) / 255.0;
+                Gives {
+                    back,
+                    through: back * translucency.map_or(0.0, passes),
+                }
+            }
+            Self::Ground {
+                mask,
+                layers,
+                detail,
+            } => {
+                let shares = pictures[*mask as usize].encoded(uv);
+                let whole = shares.iter().sum::<f32>().max(1e-3);
+                let mut colour = [0.0; 3];
+                for (share, (picture, tile)) in shares.iter().zip(layers) {
+                    let layer = pictures[*picture as usize].encoded(tiled(*tile));
+                    for (colour, layer) in colour.iter_mut().zip(layer) {
+                        *colour += share / whole * layer;
+                    }
+                }
+                if let Some((detail, tile)) = detail {
+                    let detail = pictures[*detail as usize].encoded(tiled(*tile));
+                    for (colour, detail) in colour.iter_mut().zip(detail) {
+                        *colour = 0.5 * (*colour + detail);
+                    }
+                }
+                Gives {
+                    back: brightness(colour.map(linear)),
+                    through: 0.0,
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_face_gives_back_its_materials_brightness() {
+        let pictures = [
+            Picture::new(1, vec![[255, 255, 255, 255]]).unwrap(),
+            Picture::new(2, vec![[0, 0, 0, 255], [188, 188, 188, 255]]).unwrap(),
+        ];
+        let maps = [AlphaMap::new(1, 1, vec![51]).unwrap()];
+        let paint = Paint::Surface {
+            tint: [0.5; 3],
+            diffuse: Some(1),
+            second: None,
+            translucency: Some(0),
+        };
+        // 188 of 255 is half the light; the face lies in the texture's right half.
+        let uv = [[0.6, 0.0], [0.9, 0.0], [0.6, 1.0]];
+        let gives = paint.gives(&pictures, &maps, uv, [1.0; 3], &Skin::Solid);
+        assert!((gives.back - 0.25).abs() < 0.002, "{gives:?}");
+        assert!((gives.through - 0.05).abs() < 0.001, "{gives:?}");
+        // All of the second texture where the vertices' weight is 0.
+        let mix = Mix {
+            mask: None,
+            alpha: None,
+            falloff: 1.0,
+            strength: 1.0,
+        };
+        let paint = Paint::Surface {
+            tint: [0.5; 3],
+            diffuse: Some(1),
+            second: Some((0, mix)),
+            translucency: None,
+        };
+        let gives = paint.gives(&pictures, &maps, uv, [0.0; 3], &Skin::Solid);
+        assert!((gives.back - 1.0).abs() < 1e-3, "{gives:?}");
+    }
+}

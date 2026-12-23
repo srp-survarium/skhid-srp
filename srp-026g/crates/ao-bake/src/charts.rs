@@ -606,7 +606,7 @@ impl Counts {
     /// three tables.
     pub fn memory(&self, [fine, coarse]: [u32; 2]) -> u64 {
         let page = u64::from(PAGE) * u64::from(PAGE) / 2;
-        let pages = (u64::from(fine) + 2 * u64::from(coarse)) * page;
+        let pages = (u64::from(fine) + 3 * u64::from(coarse)) * page;
         pages + 16 * (self.charts as u64 + self.table) + 4 * self.triangles as u64
     }
 }

@@ -1,7 +1,6 @@
 //! A bounding volume hierarchy over a scene's faces, for the nearest one a short ray meets.
 
 use std::io::Write;
-use std::sync::Arc;
 
 use crate::math::Vec3;
 
@@ -70,13 +69,19 @@ pub enum Skin {
 /// The vertex blend of a material that is cut by it (`gbuffer_pass.ps`, `get_vertex_blend` and the two `clip`s).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Blend {
+    pub mix: Mix,
+    pub test: Test,
+}
+
+/// How a material sharpens its vertices' weights.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mix {
     /// The tiled mask that sharpens the weight; without one the diffuse texture's alpha does.
     pub mask: Option<Mask>,
     /// The diffuse texture's alpha; `None`: it is 1 everywhere.
     pub alpha: Option<u32>,
     pub falloff: f32,
     pub strength: f32,
-    pub test: Test,
 }
 
 /// A tiled mask: the scene's map, and how its coordinates lie on the texture's.
@@ -102,33 +107,44 @@ pub enum Test {
 /// The weight under which technique 2 draws nothing.
 pub(crate) const WEIGHT_CUT: f32 = 0.4;
 
+impl Mix {
+    /// The diffuse texture's alpha at a texture coordinate.
+    fn alpha(&self, maps: &[AlphaMap], uv: [f32; 2]) -> f32 {
+        let share = |map: u32| f32::from(maps[map as usize].at(uv)) / 255.0;
+        self.alpha.map_or(1.0, share)
+    }
+
+    /// The pixel's weight, where the vertices' is `weight`.
+    pub fn weight(&self, maps: &[AlphaMap], weight: f32, uv: [f32; 2]) -> f32 {
+        let mask = match self.mask {
+            None => self.alpha(maps, uv),
+            Some(mask) => {
+                let (x, y) = (uv[0] - 0.5, uv[1] - 0.5);
+                let at = [
+                    (0.5 + mask.cosine * x - mask.sine * y) * mask.scale,
+                    (0.5 + mask.sine * x + mask.cosine * y) * mask.scale,
+                ];
+                f32::from(maps[mask.map as usize].at(at)) / 255.0
+            }
+        };
+        let weight = weight.abs();
+        // The program's pow(0, 0) is not a number, which its saturate makes 0.
+        if weight == 0.0 {
+            return 0.0;
+        }
+        (weight.powf((1.0 - mask) * (1.0 - mask) * self.falloff) * self.strength).clamp(0.0, 1.0)
+    }
+}
+
 impl Blend {
     /// Whether nothing is drawn where the vertices' weight is `weight`, at a texture coordinate.
     pub fn cuts(&self, maps: &[AlphaMap], weight: f32, uv: [f32; 2]) -> bool {
-        let share = |map: u32, uv| f32::from(maps[map as usize].at(uv)) / 255.0;
-        let alpha = self.alpha.map_or(1.0, |map| share(map, uv));
-        let mask = self.mask.map_or(alpha, |mask| {
-            let (x, y) = (uv[0] - 0.5, uv[1] - 0.5);
-            share(
-                mask.map,
-                [
-                    (0.5 + mask.cosine * x - mask.sine * y) * mask.scale,
-                    (0.5 + mask.sine * x + mask.cosine * y) * mask.scale,
-                ],
-            )
-        });
-        let weight = weight.abs();
-        // The program's pow(0, 0) is not a number, which its saturate makes 0.
-        let weight = if weight == 0.0 {
-            0.0
-        } else {
-            (weight.powf((1.0 - mask) * (1.0 - mask) * self.falloff) * self.strength)
-                .clamp(0.0, 1.0)
-        };
+        let weight = self.mix.weight(maps, weight, uv);
+        let alpha = || self.mix.alpha(maps, uv);
         match self.test {
             Test::Weight => weight < WEIGHT_CUT,
-            Test::Product(reference) => weight * alpha < reference,
-            Test::Between(reference) => 1.0 + (alpha - 1.0) * weight < reference,
+            Test::Product(reference) => weight * alpha() < reference,
+            Test::Between(reference) => 1.0 + (alpha() - 1.0) * weight < reference,
         }
     }
 }
@@ -151,13 +167,13 @@ impl Sides {
 }
 
 /// A corner's value carried to the weights `u` and `v` of the second and third corners.
-fn across(corners: [f32; 3], u: f32, v: f32) -> f32 {
+pub(crate) fn across(corners: [f32; 3], u: f32, v: f32) -> f32 {
     (1.0 - u - v) * corners[0] + u * corners[1] + v * corners[2]
 }
 
 impl Skin {
     /// Whether a ray that meets the face at the weights `u` and `v` of its second and third corners goes on through it.
-    /// The one place that says so: both walks (this module's and `beam`'s) ask it.
+    /// The card does the same (`look.comp`, passes).
     #[inline(always)]
     pub fn passes(&self, maps: &[AlphaMap], u: f32, v: f32) -> bool {
         match self {
@@ -213,10 +229,13 @@ pub(crate) fn write_face(face: &Face, file: &mut impl Write) -> std::io::Result<
             weights,
             blend:
                 Blend {
-                    mask,
-                    alpha,
-                    falloff,
-                    strength,
+                    mix:
+                        Mix {
+                            mask,
+                            alpha,
+                            falloff,
+                            strength,
+                        },
                     test,
                 },
         } => {
@@ -280,7 +299,7 @@ pub(crate) struct Triangle {
 pub struct Bvh {
     pub(crate) nodes: Vec<Node>,
     pub(crate) triangles: Vec<Triangle>,
-    pub(crate) maps: Arc<[AlphaMap]>,
+    pub(crate) maps: Vec<AlphaMap>,
 }
 
 /// The nearest face a ray meets.
@@ -450,37 +469,7 @@ impl Builder {
 }
 
 impl Bvh {
-    /// The tree of a few faces of a scene whose maps are `maps`: it holds the maps they read alone.
-    pub fn of_some(faces: &[Face], maps: &[AlphaMap]) -> Self {
-        let mut own: Vec<u32> = Vec::new();
-        let mut place = |map: &mut u32| {
-            let at = own.iter().position(|&held| held == *map);
-            *map = at.unwrap_or_else(|| {
-                own.push(*map);
-                own.len() - 1
-            }) as u32;
-        };
-        let mut faces = faces.to_vec();
-        for face in &mut faces {
-            match &mut face.skin {
-                Skin::Solid => {}
-                Skin::Cutout { map, .. } => place(map),
-                Skin::Blended { blend, .. } => {
-                    blend.mask.iter_mut().for_each(|mask| place(&mut mask.map));
-                    blend.alpha.iter_mut().for_each(&mut place);
-                }
-            }
-        }
-        let maps = own.iter().map(|&map| maps[map as usize].clone()).collect();
-        Self::build(&faces, maps)
-    }
-
     pub fn build(faces: &[Face], maps: Vec<AlphaMap>) -> Self {
-        Self::over(faces, maps.into())
-    }
-
-    /// A tree whose faces are cut by the maps another has.
-    pub fn over(faces: &[Face], maps: Arc<[AlphaMap]>) -> Self {
         let bounds: Vec<Bounds> = faces
             .iter()
             .map(|face| {
@@ -540,43 +529,27 @@ impl Bvh {
         self.triangles.is_empty()
     }
 
-    /// Whether a face's box touches the one from `low` to `high`, or nearly (a leaf's box is taken for its faces').
-    pub fn touches(&self, low: [f32; 3], high: [f32; 3]) -> bool {
-        let mut stack = vec![0u32];
-        while let Some(index) = stack.pop() {
-            let Some(node) = self.nodes.get(index as usize) else {
-                continue;
-            };
-            if (0..3).any(|axis| node.max[axis] < low[axis] || node.min[axis] > high[axis]) {
-                continue;
-            }
-            if node.count > 0 {
-                return true;
-            }
-            stack.extend([index + 1, node.at]);
-        }
-        false
-    }
-
     /// The nearest face the ray from `origin` along the unit `direction` meets within `reach`.
     pub fn nearest(&self, origin: Vec3, direction: Vec3, reach: f32) -> Option<Hit> {
-        self.walk(origin, direction, reach, false, 0.0)
-    }
-
-    /// As [`Bvh::nearest`], passing through the backs of faces nearer than `skip`.
-    pub fn nearest_past(
-        &self,
-        origin: Vec3,
-        direction: Vec3,
-        reach: f32,
-        skip: f32,
-    ) -> Option<Hit> {
-        self.walk(origin, direction, reach, false, skip)
+        let mut hit = None;
+        self.each(origin, direction, reach, |distance, _, from_inside| {
+            hit = Some(Hit {
+                distance,
+                from_inside,
+            });
+            distance
+        });
+        hit
     }
 
     /// Whether the ray meets any face within `reach`.
     pub fn any(&self, origin: Vec3, direction: Vec3, reach: f32) -> bool {
-        self.walk(origin, direction, reach, true, 0.0).is_some()
+        let mut met = false;
+        self.each(origin, direction, reach, |_, _, _| {
+            met = true;
+            0.0
+        });
+        met
     }
 
     /// Calls `met` with every face the ray crosses nearer than `reach` and whether it runs along the face's normal, in
@@ -687,103 +660,6 @@ impl Bvh {
         }
         (near <= far).then_some(near)
     }
-
-    /// The nearest face the ray meets within `reach`, or with `first` the first one the walk finds. The nearer of
-    /// a node's two children is walked first, so a far box is seldom opened once a near face is found.
-    fn walk(
-        &self,
-        origin: Vec3,
-        direction: Vec3,
-        reach: f32,
-        first: bool,
-        skip: f32,
-    ) -> Option<Hit> {
-        if self.nodes.is_empty() {
-            return None;
-        }
-        let from = origin.array();
-        let inverse = direction.array().map(|d| 1.0 / d);
-        let mut best = reach;
-        let mut hit = None;
-        let mut stack = [(0u32, 0.0f32); STACK];
-        let mut depth = 0;
-        if let Some(near) = self.entry(0, from, inverse, best) {
-            stack[0] = (0, near);
-            depth = 1;
-        }
-        while depth > 0 {
-            depth -= 1;
-            let (index, near) = stack[depth];
-            if near >= best {
-                continue;
-            }
-            let node = &self.nodes[index as usize];
-            if node.count == 0 {
-                let (left, right) = (index + 1, node.at);
-                match (
-                    self.entry(left, from, inverse, best),
-                    self.entry(right, from, inverse, best),
-                ) {
-                    (Some(a), Some(b)) => {
-                        let (nearer, farther) = if a <= b {
-                            ((left, a), (right, b))
-                        } else {
-                            ((right, b), (left, a))
-                        };
-                        stack[depth] = farther;
-                        stack[depth + 1] = nearer;
-                        depth += 2;
-                    }
-                    (Some(a), None) => {
-                        stack[depth] = (left, a);
-                        depth += 1;
-                    }
-                    (None, Some(b)) => {
-                        stack[depth] = (right, b);
-                        depth += 1;
-                    }
-                    (None, None) => {}
-                }
-                continue;
-            }
-            for triangle in &self.triangles[node.at as usize..(node.at + node.count) as usize] {
-                // Möller-Trumbore. det = edge1 · (direction × edge2) = -direction · (edge1 × edge2): negative when the
-                // ray runs along the normal.
-                let p = direction.cross(triangle.edge2);
-                let det = triangle.edge1.dot(p);
-                if det.abs() < 1e-12 {
-                    continue;
-                }
-                let inv = 1.0 / det;
-                let s = origin - triangle.a;
-                let u = s.dot(p) * inv;
-                if !(0.0..=1.0).contains(&u) {
-                    continue;
-                }
-                let q = s.cross(triangle.edge1);
-                let v = direction.dot(q) * inv;
-                if v < 0.0 || u + v > 1.0 {
-                    continue;
-                }
-                let t = triangle.edge2.dot(q) * inv;
-                if t <= 0.0 || t >= best || (det < 0.0 && t < skip) {
-                    continue;
-                }
-                if triangle.skin.passes(&self.maps, u, v) {
-                    continue;
-                }
-                best = t;
-                hit = Some(Hit {
-                    distance: t,
-                    from_inside: det < 0.0,
-                });
-                if first {
-                    return hit;
-                }
-            }
-        }
-        hit
-    }
 }
 
 #[cfg(test)]
@@ -797,15 +673,17 @@ mod tests {
             AlphaMap::new(2, 1, vec![0, 255]).unwrap(),
         ];
         let blend = Blend {
-            mask: Some(Mask {
-                map: 1,
-                scale: 1.0,
-                sine: 0.0,
-                cosine: 1.0,
-            }),
-            alpha: Some(0),
-            falloff: 10.0,
-            strength: 3.0,
+            mix: Mix {
+                mask: Some(Mask {
+                    map: 1,
+                    scale: 1.0,
+                    sine: 0.0,
+                    cosine: 1.0,
+                }),
+                alpha: Some(0),
+                falloff: 10.0,
+                strength: 3.0,
+            },
             test: Test::Weight,
         };
         // Mask 0: 3 a^10 against 0.4. Mask 1: a^0 = 1 for all but no weight at all.

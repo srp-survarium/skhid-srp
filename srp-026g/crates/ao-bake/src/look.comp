@@ -2,6 +2,7 @@
 #version 460
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
 #extension GL_EXT_scalar_block_layout : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #extension GL_EXT_shader_8bit_storage : require
@@ -16,8 +17,8 @@ const uint SEEN = 2;     // `eyes` alone: whether one sees the point
 layout(constant_id = 0) const uint WORK = LOOK;
 
 struct Point { vec3 at; float skip; vec3 normal; uint way; vec3 face; uint model; };
-struct View { float open; vec3 blocked; float sky; float near; uint met; uint inside; uint eyes; };
-struct Way { uint first; uint count; float over; float full; float reach; float sky; uint eyes; };
+struct View { float open; float light; vec3 lit; vec3 blocked; float near; uint met; uint inside; uint eyes; };
+struct Way { uint first; uint count; float over; float full; float reach; uint eyes; uint bounces; };
 struct Map { uint first; uint width; uint height; };
 // A face that a ray does not simply stop at (card.rs, Skin).
 struct Skin {
@@ -27,12 +28,16 @@ struct Skin {
     float scale; float sine; float cosine; float falloff; float strength;
     vec3 normal;
 };
+// What any face is to the light that falls on it: its unit normal, the shares of it that leave the face on the same side
+// and on the other (paint.rs, Gives).
+struct Face { vec3 normal; float back; float through; };
 const uint SOLID = 0, CUTOUT = 1, WEIGHT = 2, PRODUCT = 3, BETWEEN = 4;
 
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Points { Point it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Views { View it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Skins { Skin it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Maps { Map it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Faces { Face it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Bytes { uint8_t it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Directions { vec3 it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Ways { Way it[]; };
@@ -47,6 +52,9 @@ layout(buffer_reference, scalar, buffer_reference_align = 8) buffer Scene {
     float far; uint most; uint stride;
     // Where the skins of each instance's faces begin.
     uint skins_of[3];
+    uvec2 faces;
+    // Where the faces of each instance's two geometries begin.
+    uint faces_of[6];
 };
 layout(push_constant, scalar) uniform Push { Scene scene; Points points; Views views; uint count; };
 
@@ -103,16 +111,16 @@ bool passes(Skin s, vec2 at) {
     (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionNoneEXT \
         ? -1.0 : rayQueryGetIntersectionTEXT(query, true))
 
-// The nearest face the point's ray meets before `to`, but for the backs nearer than its `skip`; -1: none.
-float nearest(vec3 d, float to) {
+// The nearest face a ray meets before `to`, but for the backs nearer than `skip`; -1: none.
+float nearest(vec3 at, float skip, vec3 d, float to) {
     uint models = p.model != 0 ? MODELS : 0;
-    if (p.skip > 0.0) {
-        START(ray, PASS_BACKS, ONE_SIDED | BOTH_CULLED | models, p.at, 0.0, d, min(p.skip, to));
+    if (skip > 0.0) {
+        START(ray, PASS_BACKS, ONE_SIDED | BOTH_CULLED | models, at, 0.0, d, min(skip, to));
         TRACE(ray, true)
         float t = DISTANCE(ray);
-        if (t >= 0.0 || p.skip >= to) return t;
+        if (t >= 0.0 || skip >= to) return t;
     }
-    START(ray, 0, ONE_SIDED | BOTH | models, p.at, p.skip, d, to);
+    START(ray, 0, ONE_SIDED | BOTH | models, at, skip, d, to);
     TRACE(ray, true)
     return DISTANCE(ray);
 }
@@ -161,12 +169,6 @@ float closes(vec3 d, float to, vec3 eye) {
     return DISTANCE(ray);
 }
 
-bool meets_sky(vec3 d) {
-    START(ray, gl_RayFlagsTerminateOnFirstHitEXT, ONE_SIDED | BOTH | (p.model != 0 ? MODELS : 0), p.at, way.reach, d, way.sky);
-    TRACE(ray, true)
-    return rayQueryGetIntersectionTypeEXT(ray, true) == gl_RayQueryCommittedIntersectionNoneEXT;
-}
-
 // eyes.rs, Eyes::along: how far along the point's ray the first place before `end` is where an eye can be; -1: none.
 float along(vec3 d, float end) {
     vec3 inverse = 1.0 / d;
@@ -199,6 +201,49 @@ mat3 frame(vec3 n) {
     return mat3(vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x), vec3(b, s + n.y * n.y * a, -n.y), n);
 }
 
+// How open a face at a distance leaves a direction.
+float open_at(float distance) {
+    float share = clamp((distance - way.full) / (way.reach - way.full), 0.0, 1.0);
+    return share * share * (3.0 - 2.0 * share);
+}
+
+const uint BOUNCES = 4;
+const uint STEPS[2 * BOUNCES] = {
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+};
+
+// look.rs, leaving: how much of an even light of 1 comes from the face `ray` has met `t` from `at`, along the direction of
+// number `index`.
+float leaving(vec3 at, vec3 d, float t, uint index) {
+    float light = 0.0, left = 1.0;
+    for (uint bounce = 0; bounce < min(way.bounces, BOUNCES); bounce++) {
+        uint first = scene.faces_of[2 * rayQueryGetIntersectionInstanceCustomIndexEXT(ray, true)
+            + rayQueryGetIntersectionGeometryIndexEXT(ray, true)];
+        Face face = Faces(scene.faces).it[first + rayQueryGetIntersectionPrimitiveIndexEXT(ray, true)];
+        float u = float((index + 1) * STEPS[2 * bounce] >> 8) / 16777216.0;
+        float v = float((index + 1) * STEPS[2 * bounce + 1] >> 8) / 16777216.0;
+        vec3 normal = dot(face.normal, d) > 0.0 ? -face.normal : face.normal;
+        left *= face.back + face.through;
+        at += d * t;
+        u *= face.back + face.through;
+        if (u < face.through) {
+            u /= face.through;
+            normal = -normal;
+        } else {
+            u = (u - face.through) / max(face.back, 1e-6);
+        }
+        float across = sqrt(min(u, 1.0)), turn = 6.28318530718 * v;
+        d = frame(normal) * vec3(across * cos(turn), across * sin(turn), sqrt(max(1.0 - u, 0.0)));
+        at += normal * 0.002;
+        t = nearest(at, 0.0, d, way.reach);
+        if (t < 0.0) return light + left;
+        float share = open_at(t);
+        light += left * share;
+        left *= 1.0 - share;
+    }
+    return light;
+}
+
 void main() {
     uint index = gl_GlobalInvocationID.x;
     if (index >= count) return;
@@ -219,19 +264,20 @@ void main() {
         views.it[index].eyes = found;
         return;
     }
-    view.open = 0.0;
+    view.open = view.light = 0.0;
+    view.lit = vec3(0.0);
     view.blocked = vec3(0.0);
     view.near = way.reach;
     view.met = view.inside = 0;
-    float asked = 0.0, up = 0.0, clear = 0.0;
+    float asked = 0.0;
     for (uint i = 0; i < way.count; i++) {
         vec3 d = turn * scene.directions.it[way.first + i];
         if (!(dot(d, p.face) > way.over)) continue;
         asked += 1.0;
-        float t = nearest(d, way.reach);
-        float open = 0.0, unmet = 0.0;
+        float t = nearest(p.at, p.skip, d, way.reach);
+        float open = 0.0, light = 0.0;
         if (t < 0.0) {
-            open = unmet = 1.0;
+            open = light = 1.0;
         } else {
             view.near = min(view.near, t);
             view.met++;
@@ -243,23 +289,23 @@ void main() {
             uint times = each ? found : 1;
             for (uint eye = 0; eye < times; eye++) {
                 if (each) t = closes(d, way.reach, eyes[eye]);
-                float share = clamp((t - way.full) / (way.reach - way.full), 0.0, 1.0);
-                open += t < 0.0 ? 1.0 : share * share * (3.0 - 2.0 * share);
-                unmet += t < 0.0 ? 1.0 : 0.0;
+                float share = t < 0.0 ? 1.0 : open_at(t);
+                open += share;
+                light += share;
+                if (share < 1.0) light += (1.0 - share) * leaving(p.at, d, t, i);
             }
             open /= float(times);
-            unmet /= float(times);
+            light /= float(times);
         }
         view.open += open;
+        view.light += light;
+        view.lit += d * light;
         view.blocked += d * (1.0 - open);
-        if (way.sky > 0.0 && d.y > 0.0) {
-            up += 1.0;
-            if (unmet > 0.0 && meets_sky(d)) clear += unmet;
-        }
     }
     float scale = 1.0 / max(asked, 1.0);
     view.open *= scale;
+    view.light *= scale;
+    view.lit *= scale;
     view.blocked *= scale;
-    view.sky = up > 0.0 ? clear / up : 1.0;
     views.it[index] = view;
 }

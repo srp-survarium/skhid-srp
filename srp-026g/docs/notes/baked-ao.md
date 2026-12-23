@@ -82,25 +82,15 @@ patches). Projects of one geometry and box (a map's weathers) are baked once.
   memory: 0.25 m on `level_07` (777 x 101 x 315, 23.6 MiB), 0.29 and 0.31 m on `v011w_level_03`'s `day_4`
   and `day_8` (635 x 119 x 631 and 594 x 135 x 591, 45 MiB).
 - **A cell's value.** From its centre, 256 directions spread evenly over the sphere each look for the
-  nearest face. One within 1 m closes its direction, one at 2 m or farther leaves it open, a smooth step
-  between. A cell on a flat surface has half its directions closed by that surface and is lit in full,
+  nearest face. One within `--full` closes its direction, one at `--reach` or farther leaves it open, a smooth step
+  between; section 6.4 has what a closed one gives. A cell on a flat surface has half its directions closed by that surface and is lit in full,
   so the value is twice the open share, at most 1: the share of the ambient light a surface there
-  receives. A wall meeting a floor leaves a quarter open, 0.5.
+  receives. A wall meeting a floor leaves a quarter open, 0.5 and what the two give each other.
 - **Cells inside solids.** A cell most of whose rays meet faces from inside has no meaning of its own,
   and the texture's filter mixes it into the surface beside it: it takes the mean of the cells with a
   meaning around it, three cells deep. The models' winding is the same throughout (the most meshes'
   enclosed volume says which way faces out).
-- **For whom a face is there** (`eyes.rs`). A one-sided face is drawn to the eyes on its front only. A pillar's top a
-  centimetre under a ceiling faces the ceiling: seen from below the game draws the ceiling through it, so it must not
-  close it. A room's wall faces the floor beside it in the same way and must. So each point is looked at for the eyes that
-  see it: a face closes a direction for an eye unless that eye looks through the face at that very place (it is on the
-  undrawn side, with nothing drawn between). The point's value is the mean over up to 16 of its eyes. Its eyes are the
-  ends of its own rays, which pass what is not drawn to someone beyond; an eye can be in the 0.25 m cells that a flood
-  from the spawn points reaches (0.25 m clear of faces to the sides, never more than 8 m over a floor), 1.06 m (a
-  crouched player's eye) to 3 m over a floor, to a cell. What is over a room's ceiling has not the room's floor: the
-  void under a roof has eyes only where it has a floor and the height. Where no face around a point can be looked through (all but about a twentieth of the texels) this is the
-  nearest face's value, and the beams' stands unchanged. What a tile keeps for the next project is the value before this
-  step: where eyes can be is each project's own.
+- **For whom a face is there**: section 6.4, "Eyes".
 - **Time.** 93 s for `level_07` (2.7 M triangles, 24.7 M cells, 13.7 M of them near geometry) and
   190 to 220 s for a `v011w_level_03` project on a 24-thread Ryzen 9 5900X. A layer picture
   (`--picture-y <height>`) shows a bake without the game.
@@ -226,7 +216,8 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 ### 6.1 Built in `ao-bake` (tests pass; nothing of it is read by the game yet)
 
 - **The grid file is format 3** (`ao-grid`): each grid has an open volume (the open share of the
-  sphere) and a directed volume at twice the cell (the mean open direction, the sky's share). A
+  sphere) and a directed volume at twice the cell (the mean open direction; since format 4 also the open share by the
+  faces alone, section 6.4). A
   surface of normal n receives `open + 2 * dot(mean, n)`.
 - **The stage draw.** Patch 240 has a baked frame (`ao_contact.rs`, `Frame::Baked`): the spatial
   filter's technique 4 (`baked_ao_resolve.ps`, compiled by an added round of each filter effect) is
@@ -245,7 +236,7 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   on it (`Tile::from`).
 - **Values** (`texels.rs`): fine, the cosine-weighted open share over the surface's shaded normal
   (256 directions, the grids' distance rule); coarse, the blocked directions' mean along the chart's
-  two axes and the share of upward directions that reach the sky. Ring points take the value where
+  two axes and the open share by the faces alone (section 6.4). Ring points take the value where
   the plane continues onto a surface, else the chart's nearest point; points inside solids take
   their neighbours'.
 - **Counts at 5 cm** (`ao-bake --charts 0.05`): Vector `level_07/day_4` 493 k charts, 566 k tiles,
@@ -287,13 +278,13 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   grass); `r_instancing` has no reader.
 - **Not read yet:** the grass's G-buffer effect; which passes besides `render_models` draw with the
   G-buffer's targets bound (decals rebind; the forward `draw_to_gbuffer` decals bind target 13
-  alone); the sky's readers.
+  alone).
 
 ### 6.3 The files and the game side, as built (2026-12-22; linked into an exe, not yet run)
 
 - **Files** (`ao_grid::surface`): a placed model's block (its surfaces' triangle records, its charts'
   and tiles' records counted from 0, its three images: the received share BC4, the blocked directions
-  BC5, the sky BC4); bundles of blocks of about 4 MiB named by their content
+  BC5, the open share by the faces alone BC4); bundles of blocks of about 4 MiB named by their content
   (`baked_ao/store/<id>.aobundle`); a project's index (`baked_ao/<project>.aosurf`: the bundles, and
   for each block its render visual and that visual's position, its bundle and offset, its images'
   places in the pages, its record counts). `ao-bake --texels <spacing> --out <folder>` writes them;
@@ -304,7 +295,7 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 - **Loading** (`baked_ao.rs` `Texels`, `vostok/baked_surface.rs`): the index is asked with the grids
   at `project.insert`; `gbuffer.targets_set` (the render thread, every frame the G-buffer stage
   draws) checks the project's render visuals against it (count, each block's position, bit for bit),
-  makes two texture arrays of 4096² pages (the sky's share, which nothing reads yet, is not sent) and three buffers, and feeds an arrived bundle's blocks,
+  makes three texture arrays of 4096² pages and three buffers, and feeds an arrived bundle's blocks,
   2 MiB a frame; `game.tick` asks for the next bundle. One bundle is in the process's memory at a
   time.
 - **Drawing.** At `gbuffer.targets_set`, while the map's grids and surface are whole and its scene
@@ -325,109 +316,109 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 - **A map is whole or absent:** `frame` answers `Baked` only with the grids ready, the surface ready and this
   frame's G-buffer recorded; on a baked map anything less is `Absent`, full light (the table before section 4).
 
-### 6.4 How the rays are cast, and a level's projects in one run (2026-12-23)
+### 6.4 How a level is baked (2026-12-23)
 
-`ao-bake --game <folder> --project <a> --project <b> ... --texels 0.05 --out <folder>` bakes a level's
-projects one after another.
+`ao-bake --game <folder> --project <a> --project <b> ... --texels 0.05 --games <file> --out <folder>` bakes a level's
+projects in one run.
 
-**Beams** (`beam.rs`). Texels of one 8 by 8 block whose normals are alike cast their rays together: for each
-of the 256 directions up to 64 rays walk a tree of eight children a node, AVX2 testing a node's eight boxes
-at once against the space the whole beam sweeps. At a leaf each ray is tested by itself, by the scalar
-walk's own operations (`bvh.rs`), so its nearest distance is the same to the bit (a test compares the two).
-Before its directions a block finds the parts of the tree within reach and over its plane; with none it is
-open. A ray that met a face within 2 m is not cast again for the sky. The grids' cells go by eights.
+**The card.** The rays are traced by the graphics card (`card.rs`, `look.comp`: Vulkan ray queries). A card without them
+is refused; nothing else stands in for it. The rule itself is said once more, plainly, ray by ray on the processor
+(`look.rs`, `Plain`): the tests hold the card to it, and nothing else uses it. The card does no work while one of the
+games named in `--games` runs (`games.rs`: a name a line, `*` for any end, `!` for one that does not count).
 
-Of two faces at the very same distance (a sheet's two sides) the one towards the ray counts. Before, the walk's
-order chose, and it decides whether a point is inside a solid.
+**One box.** The projects of a run share the box that holds each one's, so their lattices are the same. Projects that are
+the same in all a bake is made of (`Scene::digested`: faces, normals, what they give back, cutting maps, placed models, spawn points) are baked once and their files copied. Nothing is taken over from one
+project to a different one.
 
-Against the bake before (Vector `day_4`, whole map): 13,637 of 91.0 M texels of the received share differ,
-5,869 by more than 16 of 255, the most 213, mean 0.003; of the blocked parts and the sky under 0.01 % each.
-Those looked at in three models lie buried against other geometry, where the two rules for equal distances
-part.
+**A bake and its game data.** That digest is in both files. `ao-bake --game <folder> --check <files>` names the bakes that
+were made of other data than the game folder's, and of those each model that is another now (its digest is in the index
+beside its block): it would be drawn with no occlusion. `pack.py` refuses such a pack.
 
-**From project to project** (`reuse.rs`):
+**Eyes** (`eyes.rs`, `look.rs`). The nearest face along a direction closes it. The game draws a one-sided face to the eyes
+on its front only, so what is nearest need not be what is seen: a pillar's top a centimetre under a ceiling is drawn to no
+one below. Where the first face along one of a point's directions is one that an eye looks through somewhere, the point is
+looked at for the eyes that see it: a face is there for an eye unless the eye looks through it at that place, and the
+point's values are the means over its eyes. That is about 6 % of Vector's points and 3 % of the Radar Station's. Every
+other point has what the nearest faces say. Eyes can be in the 0.25 m cells that a flood from the spawn points reaches.
 
-- **One box.** The projects of a run share the box that holds each one's (the play box: where the finest
-  lattice is, and the near grid's volume), so their lattices are the same.
-- **Order.** Each project follows the one whose faces differ least from its own.
-- **A tile** of a placed model the project before had too is traced again only when a face that differs is
-  within reach of it. Else its values are kept; of its sky, only the rays that met a face that is gone, or
-  meet a new one, are cast again (each ray's outcome is kept). With no difference at all nothing is cast.
-- **Between runs.** `--past <file>` keeps the last project's rays for the next run. It takes over only what
-  has the same box: the same projects, or `--box`. It is written after every project that traced
-  something. It names the sources it came from: `build.rs` makes a digest of the crate's `src/*.rs`
-  (`ao-bake --rule` prints it), and a file of any other is refused. Nothing is to be raised by hand.
-- **Before the first ray** every project of the run is charted and `blocks::pages` checks its blocks, pages and
-  video memory. A project over the bounds ends the run there.
-- **Grids**: a grid of the same geometry and layout as a project before is written again without a bake.
-- **The pack.** `crates/ao-bake/pack.py <pack folder> <version>` writes the manifest over what a run with
-  `--out <pack folder>/files` left (one pack for the two levels, `baked-ao-maps`).
-- **Threads.** A third of the machine's by default (`--threads`); run it at the lowest priority.
+**The footprint** (`texels.rs`). A texel is read by the 5 cm filter, so one point under a leaf would darken the open floor
+around it. Where a face lies within √2 texels, a texel is the mean of its own point and four a quarter of a texel off, each
+as much as the filter takes of it there and as much as it is open. With nothing open it has no value and its neighbours'
+is taken.
 
-**The look for the eyes** (`eyes.rs`, `Views::look`) is a second pass over the tiles, with its own share done
-in the progress lines. A block's points look together, by beams, to the bit as each alone (a test compares the
-two): which of them have a face somebody looks through before them, their eyes, and what each eye leaves
-closed. What it finds is kept with the tile, with the box of the
-eyes found. It is taken over (`Baker::stands`) when no face within reach of the tile changed or became one that is
-(or is not) looked through, and along every ray that looks for an eye an eye or a hiding face comes before the first
-thing that changed, a face or a block of eye cells (`Views::stand`). By a face that is looked through, no change
-may lie between the tile and its eyes either. A bake after another project equals one after none, to the byte: a test,
-and samples of both levels.
+**What a closed direction gives** (`look.rs`, `paint.rs`; the owner's report of 2026-12-23: many places darker than
+before). A face that closes a direction is lit too and gives a part of that light back. Black, it darkened corners more than
+it should. So a closed direction gives the light on the face it meets times what that face gives back: the mean of its
+diffuse texture as the G-buffer reads it (linear, its tint and vertex blend with it), and for a leaf also what its
+translucency lets through. The light on that face is asked for in the same way, `--bounces` times (2). No constant is
+in it. A texture that is not read gives nothing back; the bake lists those. On Vector the faces give back 0.12 of the
+light, on the Radar Station 0.08, by area.
 
-The proof found two faults, both mended 2026-12-23. A texel beside a chart took its place on the nearest triangle by
-bringing the weights inside, which on a long sliver (21 m by 0.1 m) is metres along it: such texels had the shade of
-another place, and a change by that place was not within reach of their tile. It now takes the triangle's nearest place.
-And of two faces at one place under such a texel the first in the scene's tree counted, which is another tree in
-the next project; now the one towards the ray does.
+Samples of `day_4`, 256 directions a point, the processor's rays (Vector without plants, backgrounds and laboratory
+cupboards 730 points, its cupboards 726, vines 284; the Radar Station without plants, terrain and backgrounds 821):
 
-**Buried points.** A point takes its neighbours' value when most of its rays end on the back of a face within
-1 m, or it is under 5 % open, *and* no eye sees it along any of its rays. The sides of the faces around it do not
-say it: the back of a leaf's card is no solid, and a shut box of two-sided faces is one. Grid cells go by the
-same rule. Measured on the samples of Vector and the Radar Station (every 200th and 600th tile):
+| | black: mean, darker half, under 0.1 | one face | two | three |
+|---|---|---|---|---|
+| Vector | 0.529, 0.258, 11.6 % | 0.558, 0.298, 8.1 % | 0.559, 0.300, 8.0 % | 0.559, 0.300, 8.0 % |
+| its laboratory's cupboards | 0.360, 0.147, 19.7 % | 0.401, 0.193, 15.3 % | 0.403, 0.196, 15.0 % | 0.403, 0.196, 15.0 % |
+| its vines | 0.277, 0.048, 46.5 % | 0.291, 0.060, 42.3 % | 0.292, 0.061, 40.9 % | 0.292, 0.061, 40.9 % |
+| the Radar Station | 0.561, 0.302, 7.9 % | 0.588, 0.338, 6.6 % | 0.589, 0.340, 6.5 % | |
 
-| | Vector | Radar |
-|---|---|---|
-| texels called buried by the rays alone | 23.9 % | 9.3 % |
-| of them seen by an eye: now their own value | 12 % | 17 % |
-| what the neighbours' value was off for those seen by 8 rays or more, mean of 255 | 71 one-sided, 48 two-sided | 60, 38 |
-| texels closed all round that no eye sees, over 16 lighter than their own value | 2.3 % | 0.7 % |
-| of these with an eye at 2,048 rays in place of 256 | 13 % (over 8 rays: 0.9 %) | 10 % (1.3 %) |
+**What the lights read.** A face stops a lamp's own light whatever it gives back of the light around it. So the coarse
+pages and the grids hold the open share by the faces alone as well, and the lights' direction term is bounded by that
+(`baked_ao_resolve.ps`, `clear`). It has the place of the sky's share, which nothing read. Formats: grids 4, surface 5.
 
-**A texel stands for what eyes see of it.** The rule above alone darkened open floor beside litter (the owner's report of
-2026-12-23, `quick-vector3` against the first bake of format 4): a floor point under a leaf that one grazing ray joins to an
-eye kept its own dark value, and the 5 cm filter spread it as a round spot over the floor around, where rays cast at each pixel show none.
-Under a flat thing up to 5 cm over the floor eyes have 12 % of a point's directions, beside it 58 %.
-So where a face lies within two texels of a texel (`Baker::near`), its value is the mean over the points of its
-filter footprint: four a texel, a quarter texel to either side of each centre (`Baker::between`), and the texel's own, which
-lies on the surface itself. Each is weighted by the filter's
-share of the texel there and by the number of its rays on which an eye sees it (`Sight::seen`; the directions go by
-their cosine, so that number is the part of the views of the surface). A footprint with no seen point gives no value and the texel is filled from its
-neighbours. The same goes for the blocked part and the sky. Each of the five lots has a fifth of the rays, turned from the
-others, so a texel costs what it did. The points were half a texel apart at first: a leaf as wide as a texel then covers all of them or has them on its edge. Without the own point the side of a cable (1.9 cm high) had one point, 0.7 mm over the floor, and was black where it is 0.4 open.
-What this cannot show is a shade narrower than a texel: the sliver beside a leaf 1 cm over the floor is as wide as the leaf is high.
-Vector's floor within 20 cm of a flat thing (65,847 points, weighted by the part of their directions on which an eye sees them), against rays:
+**The distance** (`--full`, `--reach`). A face within `full` closes its direction and one from `reach` on leaves it open.
+1 and 2 m were a guess. What the game's own occlusion comes to, from its programs (r_ambient_occlusion_quality 2 and 3) and
+each environment's `ao_radius`, 90 degrees across, in metres to the side, median and nine tenths of the samples:
 
-| | `quick-vector3` | without the footprints | with them |
+| `ao_radius` | 0.26g at 2 m | 3 m | 5 m | 10 m | 0.11 at 2 m | 3 m | 5 m | 10 m |
+|---|---|---|---|---|---|---|---|---|
+| 1 (Vector's rain, the Radar Station's evening) | 0.10, 0.32 | 0.15, 0.49 | 0.24, 0.80 | 0.48, 1.61 | 0.14, 0.31 | 0.17, 0.35 | 0.21, 0.44 | 0.31, 0.66 |
+| 1.25 (Vector's day and evening) | 0.12, 0.39 | 0.18, 0.60 | 0.29, 0.97 | 0.60, 1.95 | 0.19, 0.41 | 0.22, 0.47 | 0.27, 0.59 | 0.41, 0.89 |
+| 1.5 (the Radar Station's day and rain) | 0.15, 0.48 | 0.22, 0.72 | 0.36, 1.19 | 0.73, 2.40 | 0.24, 0.53 | 0.28, 0.61 | 0.35, 0.77 | 0.52, 1.15 |
+
+In 0.26g an occluder counts half at 5 % of the pixel's depth in front of it (0.26 m at 5 m), a quarter at 10 %. Of the 292
+projects 274 have an `ao_radius` from 1 to 1.5. So the game's own reach is some 0.3 to 1 m where a player looks at things.
+Vector's sample of the table above, two faces, by the distances:
+
+| | mean | darker half | under 0.1 |
 |---|---|---|---|
-| mean error | 0.030 | 0.031 | 0.025 |
-| too dark by more than 0.15 | 1.03 % | 4.34 % | 1.12 % |
-| too dark by more than 0.3 | 0.06 % | 1.69 % | 0.04 % |
-| too light by more than 0.15 | 4.04 % | 1.22 % | 2.31 % |
+| 1 to 2 m | 0.559 | 0.300 | 8.0 % |
+| 0.5 to 2 m | 0.590 | 0.335 | 6.9 % |
+| 0.5 to 1 m | 0.657 | 0.408 | 5.1 % |
+| 0.25 to 1 m | 0.683 | 0.444 | 3.7 % |
 
-**Eyes in hollow things.** A cell that holds a drawn place of a cut face (leaves, wires, a drum of a cut
-material) has no eye, and the flood does not go through it. Unlike a wall it keeps no cell beside it free. The
-cells fall by 3 % on Vector and 2 % on Radar, the faces looked through by half and by a quarter.
+**What the bake does not know.** The ambient light of a room is what its own walls throw back. A wall 1.5 m off that is lit
+as the rest of the room closes nothing, and one in a cupboard gives only its colour times the little that comes there. The
+bake knows the faces and their colours, not the lamps' and the sun's light on them: it takes the light around as even, and
+the distance stands in for the difference. To bake it, each face hit would need the light it gets: the project's lamps
+(place, colour, reach, cone, shadows) and sun, traced from the hit, and the environment probes' light to divide by, as
+the shade is a share of theirs. That is a bake a weather, not a geometry, and lamps that break or switch would be in it.
 
-**Less detailed levels.** Their rays pass the backs of faces nearer than two texels, for the sky as well (until
-2026-12-23 only within reach, so the sky of such a texel was shut by the very face it had passed). Passing
-two-sided faces from either side was tried and is worse: the mean distance of a model's two-sided texels from
-its detailed level's grows from 0.100 to 0.135 on Vector and from 0.088 to 0.102 on Radar.
+**How far off it is.** What the game reads at random seen points, against 1,024 rays there for the eyes that see them
+(399,733 points of Vector `level_07/day_4`, 242,074 of the Radar Station's `v011w_level_03/day_4`; share of the light, 0 to 1;
+closed directions taken as black):
+
+| | Vector: mean error | darker by over 0.25 | lighter by over 0.25 | Radar: mean error | darker | lighter |
+|---|---|---|---|---|---|---|
+| the nearest face only, one point a texel | 0.0556 | 3.07 % | 3.78 % | 0.0075 | 0.010 % | 0.432 % |
+| the nearest face only, footprints | 0.0425 | 3.04 % | 1.24 % | 0.0062 | 0.001 % | 0.222 % |
+| faces looked through close nothing | 0.0259 | 0.021 % | 2.72 % | 0.0089 | 0.001 % | 0.241 % |
+| eyes at every point, a rule for buried ones (until 2026-12-23) | 0.0183 | 0.019 % | 1.336 % | 0.0063 | 0.002 % | 0.223 % |
+| **the rule above** | 0.0179 | 0.021 % | 1.265 % | 0.0062 | 0.001 % | 0.223 % |
+
+These are of the processor's rays, before the card.
+
+**What no camera of the game sees right.** The eyes are where a player's can be. Of the texels a free camera sees, 0.28 % on
+Vector and 0.02 % on the Radar Station would differ by more than 0.05 for it. Inside walls and under the map the bake says
+nothing true: no eye is there.
+
+**The pack.** `crates/ao-bake/pack.py <pack folder> <version> maps <game folder>` writes the manifest over what a run with
+`--out <pack folder>/files` left.
 
 `--sample <n>` bakes every n-th tile and writes the raw values, to time and compare builds; `bake-compare
-<folder> <folder> <project>` says how far apart two finished bakes are.
-
-The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects: six geometries, its weathers
-are the same) and the 0.11 Vostok Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
+<folder> <folder> <project>` says how far apart two finished bakes are, and `census` how far each is from rays.
 
 ### 6.5 What was open, from the code (2026-12-22)
 
@@ -663,5 +654,4 @@ file or pass of its own: the baked grids and texels stay as they are.
 **Without a bake** a map has the game's own occlusion (patch 240's choice), whole, movers with it. In a game without
 `movers.shapes` people and things cast nothing on a baked map, and the console says it in red.
 
-The sky's share is baked and has no reader yet: the skylight and the probes' diffuse take the received
-share as they took the screen's.
+The skylight and the probes' diffuse take the received share as they took the screen's.

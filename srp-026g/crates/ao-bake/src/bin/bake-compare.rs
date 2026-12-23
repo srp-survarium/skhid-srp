@@ -10,7 +10,7 @@ use ao_bake::blocks::{bc4_decode, bundle_name};
 use ao_grid::surface::{self, Index};
 use ao_grid::{Map, Volume};
 
-/// A block's place and its images, decoded: the received share, the blocked parts, the sky.
+/// A block's place and its images, decoded: the received share, the blocked parts, the open share by the faces alone.
 struct Images {
     records: Vec<u8>,
     planes: [Vec<u8>; 4],
@@ -73,7 +73,7 @@ fn load(folder: &Path, project: &str) -> Result<HashMap<u32, Images>, Box<dyn st
                     decode(block.fine, 8, 0, widths[0]),
                     decode(block.blocked, 16, 0, widths[1]),
                     decode(block.blocked, 16, 1, widths[1]),
-                    decode(block.sky, 8, 0, widths[1]),
+                    decode(block.open, 8, 0, widths[1]),
                 ],
                 widths,
             },
@@ -95,7 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut other_records = 0;
         let mut worst: Vec<(usize, u32)> = Vec::new();
         println!("{project}: {} blocks", a_images.len());
-        for (plane, name) in ["received", "blocked u", "blocked v", "sky"]
+        for (plane, name) in ["received", "blocked u", "blocked v", "open"]
             .iter()
             .enumerate()
         {

@@ -10,7 +10,7 @@
 //! ```text
 //! index
 //! 0    "SRPAOSRF"
-//! 8    u32 version (4)
+//! 8    u32 version (5)
 //! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
 //! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
 //! 36   f32 x 6 the box players can be in: its lowest corner, its highest
@@ -25,13 +25,14 @@
 //!          u32 its bundle's index; u32 where the block starts in the bundle
 //!          u32 the fine image's place in the pages; u32 the coarse images' place ([`Place`])
 //!          u32 its surfaces; u32 its triangles; u32 its charts; u32 its tiles (the block's own header's)
+//!          [u8; 8] the digest of the model as it was baked
 //!      a bit for each render visual, the lowest of the first byte the first's: whether it is among the bake's
 //!      occluders (the rest are what changes in play). A breakable fixture's visual is not, and has a block all the
 //!      same: its texels hold what it sees while it stands, itself with it
 //!
 //! bundle
 //! 0    "SRPAOBND"
-//! 8    u32 version (4); u32 blocks
+//! 8    u32 version (5); u32 blocks
 //! 16   the blocks, each:
 //!      [u8; 16] id; u32 its length in bytes with this header ([`BLOCK_HEADER_LEN`])
 //!      u32 surfaces; u32 triangles; u32 charts; u32 tiles
@@ -44,7 +45,7 @@
 //!      the tiles' records (4 x u32 each)
 //!      the fine image, BC4: the received share
 //!      the coarse image, BC5: the blocked directions' mean along the chart's u and v
-//!      the coarse image, BC4: the sky's share
+//!      the coarse image, BC4: the open share by the faces alone
 //! ```
 //!
 //! Records, as the pixel program reads them from the map's three tables (a block's are relative to the block: its
@@ -68,7 +69,7 @@ use crate::Error;
 
 pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
 pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 /// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
 pub const BAKED: u32 = u32::MAX >> 1;
 /// Set in the records of a baked surface that is not among the occluders (a breakable fixture's): its shape is a mover's,
@@ -92,7 +93,7 @@ pub const ABSENT: u32 = FIRST_PERSON - PEOPLE - 1;
 pub const MOST_TRIANGLES: u32 = 1 << 17;
 pub const INDEX_HEADER_LEN: usize = 88;
 pub const BUNDLE_ENTRY_LEN: usize = 20;
-pub const BLOCK_ENTRY_LEN: usize = 48;
+pub const BLOCK_ENTRY_LEN: usize = 56;
 pub const BUNDLE_HEADER_LEN: usize = 16;
 pub const BLOCK_HEADER_LEN: usize = 44;
 pub const SURFACE_LEN: usize = 8;
@@ -362,6 +363,8 @@ pub struct BlockEntry {
     pub coarse: Place,
     /// How many surfaces, triangles, charts and tiles it has: the map's tables hold the blocks' one after another.
     pub counts: Counts,
+    /// The digest of the model as it was baked: `ao-bake --check` names the models that are others now.
+    pub model: [u8; 8],
 }
 
 /// How many records of each kind a block has.
@@ -473,6 +476,7 @@ impl BlockEntry {
         {
             out[16 + 4 * at..20 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
+        out[48..].copy_from_slice(&self.model);
         out
     }
 }
@@ -579,6 +583,7 @@ impl<'a> Index<'a> {
                     charts: word(entry, 40),
                     tiles: word(entry, 44),
                 },
+                model: core::array::from_fn(|at| entry[48 + at]),
             })
     }
 
@@ -706,8 +711,8 @@ pub struct Block<'a> {
     pub fine: &'a [u8],
     /// BC5, the blocked directions.
     pub blocked: &'a [u8],
-    /// BC4, the sky.
-    pub sky: &'a [u8],
+    /// BC4, the open share by the faces alone.
+    pub open: &'a [u8],
 }
 
 fn words4(bytes: &[u8]) -> [u32; 4] {
@@ -752,7 +757,7 @@ impl<'a> Block<'a> {
             tiles: part(parts[3])?,
             fine: part(parts[4])?,
             blocked: part(parts[5])?,
-            sky: part(parts[6])?,
+            open: part(parts[6])?,
         };
         let inside = |tile: Tile| {
             let fits = |place: Place, points: Points, image: [u16; 2]| {
@@ -1032,7 +1037,7 @@ mod tests {
                 read.sizes.fine,
                 read.fine.len(),
                 read.blocked.len(),
-                read.sky.len()
+                read.open.len()
             ),
             ([9; 16], [8, 4], 16, 16, 8)
         );
@@ -1175,6 +1180,7 @@ mod tests {
                 at: [0, 4],
             },
             counts,
+            model: [7; 8],
         };
         let file = |entry: BlockEntry| {
             let mut bytes = header.bytes().to_vec();

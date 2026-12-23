@@ -23,6 +23,7 @@ use crate::bvh::{AlphaMap, Face, Sides, Skin, Test, WEIGHT_CUT};
 use crate::eyes::{self, BLOCK, CELL, Eyes};
 use crate::look::{EYES, FAR, Point, STRIDE, View, Way};
 use crate::math::Vec3;
+use crate::paint::Gives;
 use crate::threads::parallel;
 
 #[derive(Debug)]
@@ -648,6 +649,27 @@ struct CardSkin {
     normal: Vec3,
 }
 
+/// What any face is to the light that falls on it (`Face` in `look.comp`).
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct CardFace {
+    normal: Vec3,
+    gives: Gives,
+}
+
+impl CardFace {
+    fn of(face: &Face, gives: Gives) -> Self {
+        let [a, b, c] = face.corners;
+        let normal = (b - a).cross(c - a);
+        // One with no size is met by no ray.
+        let length = normal.dot(normal).sqrt().max(f32::MIN_POSITIVE);
+        Self {
+            normal: normal * (1.0 / length),
+            gives,
+        }
+    }
+}
+
 impl CardSkin {
     fn of(face: &Face, through: bool, model: u32) -> Self {
         let [a, b, c] = face.corners;
@@ -670,12 +692,13 @@ impl CardSkin {
                 ..plain
             },
             Skin::Blended { uv, weights, blend } => {
+                let mix = blend.mix;
                 let (kind, reference) = match blend.test {
                     Test::Weight => (2, WEIGHT_CUT),
                     Test::Product(reference) => (3, reference),
                     Test::Between(reference) => (4, reference),
                 };
-                let mask = blend.mask.map(|mask| Self {
+                let mask = mix.mask.map(|mask| Self {
                     map: mask.map as i32,
                     scale: mask.scale,
                     sine: mask.sine,
@@ -684,12 +707,12 @@ impl CardSkin {
                 });
                 Self {
                     kind,
-                    alpha: blend.alpha.map_or(-1, |map| map as i32),
+                    alpha: mix.alpha.map_or(-1, |map| map as i32),
                     reference,
                     uv,
                     weights,
-                    falloff: blend.falloff,
-                    strength: blend.strength,
+                    falloff: mix.falloff,
+                    strength: mix.strength,
                     ..mask.unwrap_or(plain)
                 }
             }
@@ -717,9 +740,8 @@ struct CardWay {
     over: f32,
     full: f32,
     reach: f32,
-    /// 0: not looked for.
-    sky: f32,
     eyes: u32,
+    bounces: u32,
 }
 
 /// `Scene` in `look.comp`.
@@ -743,6 +765,9 @@ struct Header {
     most: u32,
     stride: u32,
     skins_of: [u32; 3],
+    /// Two words, for its place: an address begins at any word there.
+    faces: [u32; 2],
+    faces_of: [u32; 6],
     end: u32,
 }
 
@@ -757,11 +782,18 @@ struct Push {
     end: u32,
 }
 
+/// The lower word and the higher.
+fn words(value: u64) -> [u32; 2] {
+    [value as u32, (value >> 32) as u32]
+}
+
 /// The faces of one model that is not among the scene's: only its own points meet them.
 pub struct Own {
     /// Its number, over 0.
     pub model: u32,
     pub faces: Vec<Face>,
+    /// What each gives back of the light on it.
+    pub gives: Vec<Gives>,
 }
 
 /// A thread's buffers.
@@ -786,7 +818,7 @@ impl<'a> Asked<'a> {
 struct Held<'a> {
     header: Memory<'a>,
     _trees: [Tree<'a>; 4],
-    _skins: Memory<'a>,
+    _faces: [Memory<'a>; 2],
 }
 
 /// A project's faces on the card, and the places for its eyes.
@@ -802,9 +834,11 @@ pub struct Scene<'a> {
 
 impl<'a> Scene<'a> {
     /// `ways` are those a point's `way` counts; which faces an eye looks through is found here, on `threads` threads.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         card: &'a Card,
         faces: &[Face],
+        gives: &[Gives],
         maps: &[AlphaMap],
         own: &[Own],
         eyes: &Eyes,
@@ -830,13 +864,12 @@ impl<'a> Scene<'a> {
                 over: way.over,
                 full: way.full,
                 reach: way.reach,
-                sky: way.sky.unwrap_or(0.0),
                 eyes: u32::from(way.eyes),
+                bounces: way.bounces,
             });
             directions.extend_from_slice(&way.directions);
         }
-        let low_and_high = |&held: &u64| [held as u32, (held >> 32) as u32];
-        let held: Vec<[u32; 2]> = eyes.held.iter().map(low_and_high).collect();
+        let held: Vec<[u32; 2]> = eyes.held.iter().map(|&held| words(held)).collect();
         let rest = [
             card.upload(&map_list)?,
             card.upload(&texels)?,
@@ -862,17 +895,18 @@ impl<'a> Scene<'a> {
             stride: STRIDE as u32,
             ..Header::zeroed()
         };
+        let none = vec![false; faces.len()];
         let mut scene = Self {
             card,
             ways: ways.len() as u32,
-            held: Self::hold(card, header, maps, faces, own, &vec![false; faces.len()])?,
+            held: Self::hold(card, header, maps, (faces, gives), own, &none)?,
             _rest: rest,
             idle: Mutex::new(Vec::new()),
             through: Vec::new(),
         };
         scene.through = scene.looked_through(faces, threads);
         if scene.through.contains(&true) {
-            scene.held = Self::hold(card, header, maps, faces, own, &scene.through)?;
+            scene.held = Self::hold(card, header, maps, (faces, gives), own, &scene.through)?;
         }
         Ok(scene)
     }
@@ -882,24 +916,36 @@ impl<'a> Scene<'a> {
         card: &'a Card,
         header: Header,
         maps: &[AlphaMap],
-        faces: &[Face],
+        (faces, gives): (&[Face], &[Gives]),
         own: &[Own],
         through: &[bool],
     ) -> Result<Held<'a>, vk::Result> {
         // One-sided and two-sided, of each those a ray stops at and those with a skin.
         let mut parts: [[Vec<Face>; 2]; 2] = Default::default();
         let mut skins: [Vec<CardSkin>; 3] = Default::default();
-        for (face, &through) in faces.iter().zip(through) {
+        // Of each of the three structures, the same two parts.
+        let mut lit: [Vec<CardFace>; 6] = Default::default();
+        assert_eq!(faces.len(), gives.len(), "each face gives light back");
+        for ((face, &gives), &through) in faces.iter().zip(gives).zip(through) {
             let side = usize::from(face.sides == Sides::Both);
             let skinned = through || face.skin != Skin::Solid;
             parts[side][usize::from(skinned)].push(*face);
+            lit[2 * side + usize::from(skinned)].push(CardFace::of(face, gives));
             if skinned {
                 skins[side].push(CardSkin::of(face, through, 0));
             }
         }
         let mut models = Vec::new();
-        for Own { model, faces } in own {
+        for Own {
+            model,
+            faces,
+            gives,
+        } in own
+        {
             assert_ne!(*model, 0, "0 is no model");
+            assert_eq!(faces.len(), gives.len(), "each face gives light back");
+            let faced = faces.iter().zip(gives);
+            lit[5].extend(faced.map(|(face, &gives)| CardFace::of(face, gives)));
             models.extend_from_slice(faces);
             skins[2].extend(faces.iter().map(|face| CardSkin::of(face, false, *model)));
         }
@@ -921,17 +967,24 @@ impl<'a> Scene<'a> {
             (&models, 2, 8, true),
         ];
         let top = Tree::of_trees(card, &top)?;
-        let skins = card.upload(&skins)?;
+        let mut first = 0;
+        let faces_of = lit.each_ref().map(|part| {
+            first += part.len() as u32;
+            first - part.len() as u32
+        });
+        let (skins, lit) = (card.upload(&skins)?, card.upload(&lit.concat())?);
         let header = Header {
             tree: top.address,
             skins: skins.address,
             skins_of,
+            faces: words(lit.address),
+            faces_of,
             ..header
         };
         Ok(Held {
             header: card.upload(&[header])?,
             _trees: [one, both, models, top],
-            _skins: skins,
+            _faces: [skins, lit],
         })
     }
 
@@ -1035,7 +1088,7 @@ pub(crate) mod tests {
     use std::sync::LazyLock;
 
     use super::*;
-    use crate::bvh::{Blend, Bvh, Mask};
+    use crate::bvh::{Blend, Bvh, Mask, Mix};
     use crate::eyes::tests::room;
     use crate::look::Plain;
     use crate::volume::Box3;
@@ -1081,10 +1134,12 @@ pub(crate) mod tests {
                         uv,
                         weights: [0; 3].map(|_| self.next()),
                         blend: Blend {
-                            mask: at.is_multiple_of(4).then_some(mask),
-                            alpha: (!at.is_multiple_of(5)).then_some(0),
-                            falloff: 0.4,
-                            strength: 1.5,
+                            mix: Mix {
+                                mask: at.is_multiple_of(4).then_some(mask),
+                                alpha: (!at.is_multiple_of(5)).then_some(0),
+                                falloff: 0.4,
+                                strength: 1.5,
+                            },
                             test: tests[at / 6 % 3],
                         },
                     },
@@ -1109,10 +1164,11 @@ pub(crate) mod tests {
         let some = views.len() / 100;
         let counts = [
             far(|view| view.open, 0.004),
+            far(|view| view.light, 0.008),
+            far(|view| view.lit.y, 0.008),
             far(|view| view.blocked.x, 0.004),
             far(|view| view.blocked.y, 0.004),
             far(|view| view.blocked.z, 0.004),
-            far(|view| view.sky, 0.02),
             far(|view| view.near, 0.001),
             far(|view| view.met as f32, 1.5),
             far(|view| view.inside as f32, 1.5),
@@ -1142,30 +1198,34 @@ pub(crate) mod tests {
             .collect();
         let eyes = Eyes::of(&faces, &maps, &spawns, &volume);
         assert!(eyes.count() > 100, "{}", eyes.count());
-        let way = |over: f32, sky: Option<f32>, eyes: bool| Way {
+        let way = |over: f32, eyes: bool| Way {
             directions: crate::bake::directions(256),
             over,
             full: 1.0,
             reach: 2.0,
-            sky,
             eyes,
+            bounces: 3,
         };
-        let ways = [
-            way(0.02, None, true),
-            way(0.02, Some(20.0), true),
-            way(-1.0, Some(20.0), false),
-        ];
+        let ways = [way(0.02, true), way(-1.0, true), way(-1.0, false)];
+        let mut give = |_: &Face| Gives {
+            back: 0.8 * random.next(),
+            through: (random.next() - 0.6).max(0.0),
+        };
+        let gives: Vec<Gives> = faces.iter().map(&mut give).collect();
+        let own_gives: Vec<Gives> = own.iter().map(give).collect();
         let models = [Own {
             model: 7,
             faces: own.clone(),
+            gives: own_gives.clone(),
         }];
-        let scene = Scene::new(&CARD, &faces, &maps, &models, &eyes, &ways, 1).unwrap();
+        let scene = Scene::new(&CARD, &faces, &gives, &maps, &models, &eyes, &ways, 1).unwrap();
 
         let bvh = Bvh::build(&faces, maps.to_vec());
         let plain = Plain {
             bvh: &bvh,
             through: scene.through(),
             eyes: &eyes,
+            gives: &gives,
         };
         let through =
             |face: &Face| eyes::asked(face, 0).any(|point| plain.seen(&point, &eyes::asking()));
@@ -1209,6 +1269,7 @@ pub(crate) mod tests {
             bvh: &bvh,
             through: &vec![false; all.len()],
             eyes: &eyes,
+            gives: &[gives, own_gives].concat(),
         };
         close(&scene.look(&of_model), &says(&both, &of_model));
     }

@@ -1,13 +1,13 @@
 //! A map's baked ambient occlusion on 3D grids over its static geometry
 //! (docs/notes/baked-ao.md): at each cell how much of the sphere of
-//! directions is open, the mean open direction, and how much of the sky is
-//! seen. `ao-bake` writes the file from the map's render models, the game
+//! directions light comes from, its mean direction, and how much of the sphere
+//! the faces leave open. `ao-bake` writes the file from the map's render models, the game
 //! (client patch 446) reads it into 3D textures; both through this crate, so
 //! the file has one definition.
 //!
 //! ```text
 //! 0   "SRPAOGRD"
-//! 8   u32 version (3)
+//! 8   u32 version (4)
 //! 12  [u8; 16] the digest of the geometry it was baked from
 //! 28  u32 0
 //! 32  the near grid, then the far grid, each:
@@ -24,11 +24,11 @@
 //! face the map has, so that every place of the map has a cell of one of them. Nothing is read from outside a
 //! grid.
 //!
-//! The open volume's value is the share of the sphere of directions around the cell's centre that the bake
-//! found open within its reach: 255 all of it, 0 none. The directed volume has its own, coarser cells; its
-//! values are the mean of the open directions, one byte an axis (x, y, z of the map frame; `128 + 508 * v`,
-//! the mean being at most a quarter long: half a sphere open), and the share of the upper half of the sphere
-//! through which the sky is seen with no reach (255 all of it).
+//! The open volume's value is the mean light over the sphere of directions around the cell's centre: 255 as in the
+//! open, 0 none. A direction with no face within the bake's reach gives its whole share, a closed one what the face
+//! gives back. The directed volume has its own, coarser cells; its values are the mean of the directions, each as much
+//! as light comes by it, one byte an axis (x, y, z of the map frame; `128 + 508 * v`, the mean being at most a quarter
+//! long: half a sphere open), and the share of the sphere the faces alone leave open (255 all of it).
 //!
 //! A plane is a layer's `x * y` cells of one value, x fastest. Packed, it is a
 //! run of records, each a byte `c` and what it heads: `c < 128`, the `c + 1`
@@ -50,7 +50,7 @@ pub mod movers;
 pub mod surface;
 
 pub const MAGIC: [u8; 8] = *b"SRPAOGRD";
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// The file's own header, before its two grids.
 pub const HEADER_LEN: usize = 32;
 /// A grid's header, before its two volumes.
@@ -215,9 +215,9 @@ fn unpack(
 /// How many values a cell of a volume has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Values {
-    /// The open share.
+    /// The light that comes.
     Open = 1,
-    /// The mean open direction's three axes and the sky's share.
+    /// The light's mean direction's three axes and the open share by the faces alone.
     Directed = 4,
 }
 

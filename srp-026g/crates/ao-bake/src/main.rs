@@ -12,7 +12,7 @@
 //! The projects of a run (a level's weathers and modes) have one box, the one that holds each one's: what they share
 //! then bakes to the same bytes, and is in the store once. Those with the same geometry are baked once.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -78,6 +78,9 @@ struct Arguments {
     far_budget_mib: f64,
     #[arg(long, default_value_t = 256)]
     rays: usize,
+    /// How many faces after one another give the light on them back to what they close. 0: what is closed is black.
+    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u32).range(0..=4))]
+    bounces: u32,
     /// How far past the placed models' middle the grid reaches along x and z, metres.
     #[arg(long, default_value_t = 8.0)]
     margin: f32,
@@ -411,15 +414,33 @@ fn check(resources: &mut Resources, folder: &Path) -> Result<(), Error> {
         }
         let file = std::fs::read(&path)?;
         let index = Index::parse(&file).map_err(|error| format!("{}: {error}", path.display()))?;
-        if index.geometry == Scene::load(resources, &project)?.digest {
+        let scene = Scene::load(resources, &project)?;
+        if index.geometry == scene.digest {
             right += 1;
-        } else {
-            wrong += 1;
-            println!("{project}: its models are not those it was baked of");
+            continue;
+        }
+        wrong += 1;
+        let models = scene.models();
+        let others: BTreeSet<&str> = (index.blocks())
+            .filter_map(|block| {
+                let (name, digest) = models.get(&block.visual)?;
+                (*digest != block.model).then_some(*name)
+            })
+            .collect();
+        if others.is_empty() {
+            println!(
+                "{project}: its models are the baked ones, but not how they are cut, placed or seen"
+            );
+        }
+        for name in others {
+            println!("{project}: {name} is not the model that was baked");
         }
     }
     if wrong > 0 {
         return Err(format!("{wrong} of {} bakes are to be made again", right + wrong).into());
+    }
+    if right == 0 {
+        return Err(format!("no bakes in {}", folder.display()).into());
     }
     println!("{right} bakes, all of these models");
     Ok(())
@@ -465,16 +486,10 @@ impl Grids {
             full: arguments.full,
             reach: arguments.reach,
             rays: arguments.rays,
+            bounces: arguments.bounces,
             points: 1,
             side_reach: arguments.reach.max(8.0),
             side_step: 8,
-            // No face is farther from a point of the far grid than the grid is long.
-            sky_reach: far_layout
-                .size()
-                .iter()
-                .map(|side| side * side)
-                .sum::<f32>()
-                .sqrt(),
             threads: arguments.threads,
         };
         Ok(Self {
@@ -503,16 +518,16 @@ fn bake_project(
     let meshes = texels::Meshes {
         faces: &scene.faces,
         normals: &scene.normals,
+        gives: &scene.gives,
         lesser: &scene.lesser,
         lesser_normals: &scene.lesser_normals,
+        lesser_gives: &scene.lesser_gives,
     };
-    let across = bounds[1] - bounds[0];
     let settings = texels::Settings {
         full: arguments.full,
         reach: arguments.reach,
         rays: arguments.rays,
-        // No face is farther from a face than the scene is long.
-        sky_reach: across.dot(across).sqrt().max(4096.0),
+        bounces: arguments.bounces,
         threads: arguments.threads,
         every: arguments.sample.unwrap_or(1),
     };
@@ -523,6 +538,7 @@ fn bake_project(
     let traced = card::Scene::new(
         card,
         &scene.faces,
+        &scene.gives,
         &scene.maps,
         &texels::own_models(&scene.placed, &meshes),
         &eyes,
@@ -647,6 +663,7 @@ fn write_surfaces(
     let (coarse_places, _) =
         ao_bake::blocks::in_pages(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
     let mut bundles: Vec<BundleEntry> = Vec::new();
+    let models = scene.models();
     let mut entries = Vec::new();
     for (at, (visual, id, _, _, counts)) in blocks.iter().enumerate() {
         let ((bundle, len), offset) = store
@@ -667,6 +684,7 @@ fn write_surfaces(
             fine: fine_places[at],
             coarse: coarse_places[at],
             counts: *counts,
+            model: models[visual].1,
         });
     }
     let header = IndexHeader {

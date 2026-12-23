@@ -6,12 +6,12 @@
 // the lights and the sun) then reads what the map's static geometry gives, the same from every view, less what the things that are not in
 // the bake close of it, reckoned from their own shapes and poses (baked_ao_shapes.h).
 //
-// A grid has two volumes (ao-grid): how much of the sphere of directions around a cell is open, and in coarser
-// cells the mean of the open directions and the sky's share. A surface of normal n receives
-// `open + 2 * dot(mean, n)` of an even ambient light: the cosine-weighted open share of the half sphere over it
-// (a floor alone 1, a floor at a wall 0.5). The part of the blocked directions along the surface is
-// `-0.75 * (mean - n * dot(mean, n))`, by the same reckoning; the lights read it from the
-// direction target as `0.5 + 0.08 * blocked` and `0.16 * occluded`, view space.
+// A grid has two volumes (ao-grid): the mean light over the sphere of directions around a cell, and in coarser
+// cells its mean direction and the share of the sphere the faces alone leave open. A surface of normal n receives
+// `open + 2 * dot(mean, n)` of an even ambient light: the cosine-weighted share of the half sphere over it
+// (a floor alone 1, a floor at a wall 0.5 and what the wall gives back). The part of the blocked directions along the
+// surface is `-0.75 * (mean - n * dot(mean, n))`, by the same reckoning; the lights read it from the
+// direction target as `0.5 + 0.08 * blocked` and `0.16 * occluded`, view space. `occluded` is by the faces alone.
 //
 // The pixel's place in the world comes from its linear depth and m_V2W; a volume's texture coordinate is
 // `world * scale.xyz + at.xyz`, read `scale.w` metres out along the surface's normal (the G-buffer's): at the
@@ -26,8 +26,8 @@
 // its tile there (in place, or by its table); the tile's record gives the level of its lattice and where its two
 // rectangles of lattice points are in the pages. The pixel's place along the chart's other two axes, in the
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
-// the rectangle holds). The fine page gives the received share, the coarse one the blocked directions' parts
-// along the chart's axes. A pixel with no chart (a thing that moves, grass, the
+// the rectangle holds). The fine page gives the received share, the coarse ones the blocked directions' parts
+// along the chart's axes and the open share by the faces alone. A pixel with no chart (a thing that moves, grass, the
 // first person) reads the grids at its place, as above; one with a chart never does.
 //
 // Both sides. A surface drawn from both has a rectangle for each, the back's right below the front's. The game lights it
@@ -89,6 +89,7 @@ Texture2D<uint4> t_surface_charts : register(t45);
 Texture2D<uint4> t_surface_tiles : register(t46);
 Texture2DArray<float> t_surface_fine : register(t47);
 Texture2DArray<float2> t_surface_blocked : register(t48);
+Texture2DArray<float> t_surface_open : register(t49);
 
 // ao_grid::surface's records of a surface without texels.
 #define BAKED 0x7FFFFFFF
@@ -207,6 +208,8 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float received = saturate(open + 2.0 * along);
     // The blocked directions' part along the surface, by the same reckoning.
     float3 blocked = -0.75 * (mean - normal * along);
+    // What the faces alone leave open: they stop a lamp's light, whatever they give back of the light around them.
+    float clear = saturate(directed.w + 2.0 * along);
 
     bool person = record >= FIRST_PERSON - PEOPLE && record < FIRST_PERSON;
     bool texels = false;
@@ -256,7 +259,9 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         received = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level, below), 0);
         float coarse = spacing * (1 << COARSE);
         float squares = TILE >> (level + COARSE);
-        blocked = blocked_at(texel(within, places.z, places.w, coarse, squares, below), axis, normal);
+        float3 coarsely = texel(within, places.z, places.w, coarse, squares, below);
+        blocked = blocked_at(coarsely, axis, normal);
+        clear = t_surface_open.SampleLevel(s_linear, coarsely, 0);
         [branch] if (both)
         {
             behind = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level, 1 - below), 0);
@@ -283,7 +288,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 #if DIRECTIONAL
     // The light shaders subtract the projection towards blocked light, bounded by the occluded share so that a
     // light on the open side cannot gain.
-    float occluded = 1.0 - received;
+    float occluded = 1.0 - clear * cast.w;
     blocked += cast.xyz - normal * dot(cast.xyz, normal);
     blocked = mul(blocked, (float3x3)m_V2W);
     blocked *= min(1, occluded * rsqrt(max(dot(blocked, blocked), 1e-10)));

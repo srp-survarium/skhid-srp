@@ -3,9 +3,9 @@
 //! A fine texel holds the share of an even ambient light its surface point receives: of directions spread over the
 //! half sphere about the surface's normal by their cosine, the open share, a face within `full` metres closing a
 //! direction and one from `reach` on leaving it open (the grids' rule). A coarse texel holds the mean of the
-//! blocked directions, weighted the same way, as its parts along the chart's two axes (what the lights' occlusion
-//! reads: the side the blockers are on), and the share of the directions above the horizon that meet no face up
-//! to `sky_reach`.
+//! blocked directions, weighted the same way, as its parts along the chart's two axes, and the open share by the faces
+//! alone: what the lights' occlusion reads, the side the blockers are on and how much they close. A lamp's own light is
+//! stopped by a face, whatever that face gives back of the light around it.
 //!
 //! A point under a triangle is on that triangle. A point only read from beside (a chart's ring) is where the
 //! nearest triangle's plane continues, when a surface is there (the next chart's, which then holds the same value
@@ -29,6 +29,7 @@ use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::look::{Point, View, Way};
 use crate::math::Vec3;
+use crate::paint::Gives;
 use crate::scene::Placed;
 use crate::threads::parallel;
 
@@ -40,8 +41,8 @@ pub struct Settings {
     pub reach: f32,
     /// Directions a point.
     pub rays: usize,
-    /// How far a direction above the horizon looks for a face before it is the sky's, metres.
-    pub sky_reach: f32,
+    /// How many faces after one another give light back ([`Way::bounces`]).
+    pub bounces: u32,
     pub threads: usize,
     /// Every which tile to bake: 1 for all of them, more to time and compare a sample.
     pub every: usize,
@@ -61,7 +62,7 @@ impl Settings {
 pub struct Values {
     /// The received share, 255 all of it.
     pub fine: Vec<u8>,
-    /// The blocked directions' mean along the chart's u and v (`128 + 127 * part`), and the sky's share.
+    /// The blocked directions' mean along the chart's u and v (`128 + 127 * part`), and the open share by the faces alone.
     pub coarse: Vec<[u8; 3]>,
 }
 
@@ -235,6 +236,7 @@ const CONTINUES: f32 = 0.02;
 pub struct Mesh<'a> {
     faces: &'a [Face],
     normals: &'a [[Vec3; 3]],
+    gives: &'a [Gives],
 }
 
 /// The scene's triangles: the detailed level's, which occlude, and the less detailed levels'.
@@ -242,8 +244,11 @@ pub struct Mesh<'a> {
 pub struct Meshes<'a> {
     pub faces: &'a [Face],
     pub normals: &'a [[Vec3; 3]],
+    /// What each triangle gives back of the light on it.
+    pub gives: &'a [Gives],
     pub lesser: &'a [Face],
     pub lesser_normals: &'a [[Vec3; 3]],
+    pub lesser_gives: &'a [Gives],
 }
 
 /// The ways the points of a texel's footprint look: its own point, and the four beside it ([`LOWER`]).
@@ -263,15 +268,15 @@ pub struct Ways {
 impl Ways {
     /// Puts them among a scene's `ways`.
     pub fn new(settings: &Settings, ways: &mut Vec<Way>) -> Self {
-        let mut footprint = |sky: Option<f32>| {
+        let mut footprint = |bounces: u32| {
             let mut add = |directions: Vec<Vec3>| {
                 ways.push(Way {
                     directions,
                     over: 0.02,
                     full: settings.full,
                     reach: settings.reach,
-                    sky,
                     eyes: true,
+                    bounces,
                 });
                 ways.len() as u32 - 1
             };
@@ -290,21 +295,26 @@ impl Ways {
             }
         };
         Self {
-            fine: footprint(None),
-            coarse: footprint(Some(settings.sky_reach)),
+            fine: footprint(settings.bounces),
+            coarse: footprint(0),
         }
     }
 }
 
 /// The models that are not among the scene's faces: only their own points meet them.
 pub fn own_models(placed: &[Placed], meshes: &Meshes<'_>) -> Vec<Own> {
-    let mut models: BTreeMap<u32, Vec<Face>> = BTreeMap::new();
+    let mut models: BTreeMap<u32, Own> = BTreeMap::new();
     for one in placed.iter().filter(|one| one.lod == 0 && !one.occludes) {
-        let faces = models.entry(number(one)).or_default();
-        faces.extend_from_slice(meshes.of(one).faces);
+        let own = models.entry(number(one)).or_insert_with(|| Own {
+            model: number(one),
+            faces: Vec::new(),
+            gives: Vec::new(),
+        });
+        let mesh = meshes.of(one);
+        own.faces.extend_from_slice(mesh.faces);
+        own.gives.extend_from_slice(mesh.gives);
     }
-    let own = |(model, faces)| Own { model, faces };
-    models.into_iter().map(own).collect()
+    models.into_values().collect()
 }
 
 /// The number of a surface's model among [`own_models`].
@@ -392,37 +402,46 @@ const LOWER: [[bool; 2]; 4] = [[false, false], [true, false], [false, true], [tr
 #[derive(Clone, Copy, Default)]
 struct Mean {
     weight: f32,
-    open: f32,
-    blocked: Vec3,
-    sky: f32,
+    sum: Lit,
 }
 
 impl Mean {
     /// Adds a point of which the filter takes `share`: as much as it is open.
     fn add(&mut self, share: f32, view: &View) {
-        let weight = share * view.open;
+        let (weight, one) = (share * view.open, Lit::from(view));
         self.weight += weight;
-        self.open += weight * view.open;
-        self.blocked = self.blocked + view.blocked * weight;
-        self.sky += weight * view.sky;
+        self.sum.light += weight * one.light;
+        self.sum.blocked = self.sum.blocked + one.blocked * weight;
+        self.sum.open += weight * one.open;
     }
 
     fn texel(&self) -> Option<Lit> {
         let scale = 1.0 / self.weight;
         (self.weight > 0.0).then(|| Lit {
-            open: self.open * scale,
-            blocked: self.blocked * scale,
-            sky: self.sky * scale,
+            light: self.sum.light * scale,
+            blocked: self.sum.blocked * scale,
+            open: self.sum.open * scale,
         })
     }
 }
 
 /// What a texel holds, before it is made bytes.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Lit {
-    open: f32,
+    light: f32,
     blocked: Vec3,
-    sky: f32,
+    /// By the faces alone.
+    open: f32,
+}
+
+impl From<&View> for Lit {
+    fn from(view: &View) -> Self {
+        Self {
+            light: view.light,
+            blocked: view.blocked,
+            open: view.open,
+        }
+    }
 }
 
 /// What the texels are baked against.
@@ -521,7 +540,7 @@ impl<'a> Baker<'a, '_> {
             spacing,
             ..
         } = one;
-        let Mesh { faces, normals } = one.mesh;
+        let Mesh { faces, normals, .. } = one.mesh;
         let axis = usize::from(chart.axis);
         let squares = (self.lattice.tile() / spacing).round() as i32;
         let of = |triangle: u32| Seen {
@@ -707,11 +726,7 @@ fn footprints(
             if near {
                 mean.texel()
             } else {
-                Some(Lit {
-                    open: own.open,
-                    blocked: own.blocked,
-                    sky: own.sky,
-                })
+                Some(Lit::from(own))
             }
         })
         .collect()
@@ -720,12 +735,13 @@ fn footprints(
 /// A tile's bytes: its fine rectangle's texels and its coarse one's.
 fn values([fine, coarse]: [&Rectangle<'_>; 2], [lit, coarsely]: [&[Option<Lit>]; 2]) -> Values {
     // A whole rectangle with no value is seen by no one; closed.
-    let mut open: Vec<Option<[f32; 1]>> = lit.iter().map(|lit| lit.map(|lit| [lit.open])).collect();
+    let mut open: Vec<Option<[f32; 1]>> =
+        lit.iter().map(|lit| lit.map(|lit| [lit.light])).collect();
     fill(&mut open, fine.rect, [0.0]);
     let axes = coarse.axes();
     let parts = |lit: Lit| {
         let blocked = lit.blocked.array();
-        [blocked[axes[0]], blocked[axes[1]], lit.sky]
+        [blocked[axes[0]], blocked[axes[1]], lit.open]
     };
     let mut blocked: Vec<Option<[f32; 3]>> = coarsely.iter().map(|lit| lit.map(parts)).collect();
     fill(&mut blocked, coarse.rect, [0.0; 3]);
@@ -737,8 +753,8 @@ fn values([fine, coarse]: [&Rectangle<'_>; 2], [lit, coarsely]: [&[Option<Lit>];
         coarse: blocked
             .into_iter()
             .map(|parts| {
-                parts.map_or([128, 128, 0], |[u, v, sky]| {
-                    [signed(u), signed(v), byte(sky)]
+                parts.map_or([128, 128, 0], |[u, v, open]| {
+                    [signed(u), signed(v), byte(open)]
                 })
             })
             .collect(),
@@ -823,6 +839,7 @@ impl<'a> Meshes<'a> {
         Mesh {
             faces: placed.of(self.faces, self.lesser),
             normals: placed.of(self.normals, self.lesser_normals),
+            gives: placed.of(self.gives, self.lesser_gives),
         }
     }
 }
@@ -949,7 +966,8 @@ pub(crate) mod tests {
         let mut all = Vec::new();
         let ways = Ways::new(settings, &mut all);
         let own = own_models(placed, &meshes);
-        let scene = Scene::new(&CARD, meshes.faces, &[], &own, eyes, &all, 2).unwrap();
+        let scene =
+            Scene::new(&CARD, meshes.faces, meshes.gives, &[], &own, eyes, &all, 2).unwrap();
         let bvh = Bvh::build(meshes.faces, Vec::new());
         super::bake(
             charts,
@@ -1069,15 +1087,17 @@ pub(crate) mod tests {
             full: 1.0,
             reach: 2.0,
             rays: 256,
-            sky_reach: 100.0,
+            bounces: 0,
             threads: 2,
             every: 1,
         };
         let meshes = Meshes {
             faces: &faces,
             normals: &normals,
+            gives: &vec![Gives::default(); faces.len()],
             lesser: &[],
             lesser_normals: &[],
+            lesser_gives: &[],
         };
         let nowhere = Eyes::nowhere();
         let values = bake(&charts, &placed, &lattice, meshes, &nowhere, &settings);
@@ -1105,17 +1125,17 @@ pub(crate) mod tests {
             fine(5, 1)
         );
         // Coarse points are 1 m apart: at the first, half a metre out, the blockers are towards -x (v), and the
-        // sky is cut by the wall; 5.5 m out nothing is blocked.
+        // wall closes a part; 5.5 m out nothing is blocked.
         let coarse = |z: u8, x: u8| {
             held.coarse[usize::from(x - tile.coarse.origin[1]) * usize::from(tile.coarse.size[0])
                 + usize::from(z - tile.coarse.origin[0])]
         };
-        let [along_z, along_x, sky] = coarse(2, 1);
+        let [along_z, along_x, open] = coarse(2, 1);
         assert!(
-            along_x < 110 && along_z.abs_diff(128) < 6 && sky < 235,
-            "{along_z} {along_x} {sky}"
+            along_x < 110 && along_z.abs_diff(128) < 6 && (140..235).contains(&open),
+            "{along_z} {along_x} {open}"
         );
-        assert_eq!(coarse(2, 6)[..2], [128, 128]);
+        assert_eq!(coarse(2, 6), [128, 128, 255]);
     }
 
     #[test]
@@ -1175,14 +1195,16 @@ pub(crate) mod tests {
         let meshes = Meshes {
             faces: &faces,
             normals: &normals,
+            gives: &vec![Gives::default(); faces.len()],
             lesser: &[],
             lesser_normals: &[],
+            lesser_gives: &[],
         };
         let settings = Settings {
             full: 1.0,
             reach: 2.0,
             rays: 256,
-            sky_reach: 100.0,
+            bounces: 0,
             threads: 2,
             every: 1,
         };
@@ -1206,6 +1228,7 @@ pub(crate) mod tests {
                 bvh: &Bvh::build(&faces, Vec::new()),
                 through: &vec![false; faces.len()],
                 eyes: &eyes,
+                gives: &vec![Gives::default(); faces.len()],
             };
             let up = Vec3::new(0.0, 1.0, 0.0);
             let own = Point {
@@ -1293,14 +1316,16 @@ pub(crate) mod tests {
         let meshes = Meshes {
             faces: &faces,
             normals: &normals,
+            gives: &vec![Gives::default(); faces.len()],
             lesser: &[],
             lesser_normals: &[],
+            lesser_gives: &[],
         };
         let settings = Settings {
             full: 1.0,
             reach: 2.0,
             rays: 256,
-            sky_reach: 100.0,
+            bounces: 0,
             threads: 2,
             every: 1,
         };
