@@ -8,7 +8,6 @@
 //! The file of cases and the file of answers are 32-bit words, little-endian; `draw.c` reads the one and writes
 //! the other in the order of `write_case` and `Answers`.
 
-use std::collections::BTreeSet;
 use std::error::Error;
 use std::path::Path;
 
@@ -33,7 +32,7 @@ pub struct NotDrawn(String);
 
 /// Refuses a program that the card is not asked about. One that does not end would hang it.
 fn check(entry: &Entry) -> Outcome {
-    crate::run(entry, &mut BTreeSet::new())?;
+    crate::run(entry)?;
     if let Shipped::Pixel(it) = Shipped::read(&entry.compiled)? {
         let mut inputs = it.program().inputs.iter();
         let known =
@@ -278,7 +277,10 @@ fn members(program: &Program, for_vertices: bool) -> String {
         if for_vertices && element.is("SV_IsFrontFace", 0) {
             continue;
         }
+        let flat = matches!(element.place, ElementPlace::Register { number, .. }
+            if program.code.flat_inputs.contains(&number));
         let kind = match element.kind {
+            ElementKind::Float if flat => "nointerpolation float",
             ElementKind::Float => "float",
             ElementKind::Unsigned => "nointerpolation uint",
             ElementKind::Signed => "nointerpolation int",

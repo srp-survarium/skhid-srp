@@ -131,14 +131,22 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     match arguments[..] {
         ["run", folder] => {
             let mut kinds = BTreeSet::new();
+            let mut remarks = BTreeMap::<String, usize>::new();
             for entry in entries(Path::new(folder), &mut counts)? {
-                take(&entry, run(&entry, &mut kinds), &mut counts);
+                let result = run(&entry).map(|seen| {
+                    kinds.extend(seen.kinds);
+                    for remark in seen.remarks {
+                        *remarks.entry(remark).or_default() += 1;
+                    }
+                });
+                take(&entry, result, &mut counts);
             }
             println!(
                 "{} kinds of instruction: {}",
                 kinds.len(),
                 kinds.into_iter().collect::<Vec<_>>().join(" ")
             );
+            println!("programs that gave each remark: {remarks:?}");
         }
         ["cases", folder, file] => device::write(
             entries(Path::new(folder), &mut counts)?,
@@ -265,35 +273,39 @@ fn files(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(all)
 }
 
-fn run(entry: &Entry, kinds: &mut BTreeSet<&str>) -> Result<(), Box<dyn Error>> {
+/// What the runs of one program met.
+#[derive(Default)]
+struct Seen {
+    kinds: BTreeSet<&'static str>,
+    remarks: BTreeSet<String>,
+}
+
+fn run(entry: &Entry) -> Result<Seen, Box<dyn Error>> {
     let shipped = Shipped::read(&entry.compiled)?;
     let program = shipped.program();
-    collect_kinds(&program.code.body, kinds);
+    let mut seen = Seen::default();
+    collect_kinds(&program.code.body, &mut seen.kinds);
     let mut random = Random::new(entry.seed);
     for _ in 0..ROUNDS {
         let case = Case::new(program, &mut random);
         let (constants, mut images) = (case.constants(program)?, case.images(program)?);
-        match &shipped {
+        let notes = match &shipped {
             Shipped::Vertex(it) => {
-                it.run(
-                    &case::attributes(program, &mut random),
-                    &constants,
-                    &mut images,
-                )?;
+                let attributes = case::attributes(program, &mut random);
+                it.run(&attributes, &constants, &mut images)?.notes
             }
             Shipped::Pixel(it) => {
-                it.run(
-                    &case::attributes(program, &mut random),
-                    &constants,
-                    &mut images,
-                )?;
+                let attributes = case::attributes(program, &mut random);
+                it.run(&attributes, &constants, &mut images)?.notes
             }
-        }
+        };
+        let remarks = notes.iter().map(|note| format!("{:?}", note.remark));
+        seen.remarks.extend(remarks);
     }
-    Ok(())
+    Ok(seen)
 }
 
-fn collect_kinds(block: &Block, kinds: &mut BTreeSet<&str>) {
+fn collect_kinds(block: &Block, kinds: &mut BTreeSet<&'static str>) {
     for step in block {
         kinds.insert(step.opcode.name());
         match &step.does {

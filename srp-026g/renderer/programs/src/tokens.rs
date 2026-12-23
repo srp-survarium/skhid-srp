@@ -358,6 +358,10 @@ impl Reader<'_> {
             | "dcl_input_ps_siv" | "dcl_input_ps_sgv" => {
                 let register = self.declared(INPUT)?;
                 self.out.code.inputs = self.out.code.inputs.max(register + 1);
+                const CONSTANT: u32 = 1;
+                if head.bits(11, 4) == CONSTANT {
+                    self.out.code.flat_inputs.insert(register);
+                }
                 self.at = self.end;
             }
             "dcl_output" | "dcl_output_siv" | "dcl_output_sgv" => {
