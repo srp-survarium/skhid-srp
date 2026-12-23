@@ -99,8 +99,11 @@ are 6 grids, `v011w_level_03`'s 15 projects 15.
 Nothing of the screen's stands in for the bake. Two faults take less than the map: a drawn model that is not the
 baked one has the record `ABSENT` on all its surfaces, which is full light, and without the movers' shapes the
 things that are not in the bake cast nothing. Each is a red line too (one for each kind of fault: the first model).
-`srp_baked_ao_status` says them again. The Settings' row shows a line for a map without a bake, or with a faulty
-one, and its switch is off while it does. The lines are `Fault::write`'s; the log has them as well.
+`srp_baked_ao_status` says them again. The lines are `Fault::write`'s; the log has them as well. The menu says
+nothing of the bake: it has no row for it since 2026-12-23 (the owner: "sure let's", on always using it where a map
+has it). `srp_baked_ao off` and `on`, in the console, switch from the next frame, to compare. The switch is on at
+every start and never saved. It was a saved setting before: the command is registered only after user.cfg ran, so
+an old file's line does nothing (the log says "unknown command"), and the next save leaves it out.
 
 ## 4. The game (patch 446, `baked_ao.rs`): as built 2026-12-22, before the resolve of section 5
 
@@ -138,7 +141,7 @@ map as a whole; nothing fades or falls back inside a map; nothing is guessed.
 - **A map without grids**, or `srp_baked_ao off`: the constants are zero, the program returns the
   screen-space value and the stage runs as it did, for the whole map.
 
-The console's `srp_baked_ao` says what the loaded map has; `off` and `on` switch; `strength <n>` sets
+In that build the console's `srp_baked_ao` also took `strength <n>`,
 the exponent of the grids' value (1: where today's occlusion shades over a tenth, the grid's factor is
 0.64 to 0.78 against today's 0.61 to 0.73 on the Radar Station; the least-squares exponent is 0.95).
 

@@ -80,6 +80,7 @@
 
 use core::ffi::CStr;
 
+use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand};
 use crate::vostok::language::ConsoleString;
 use crate::vostok::log::{Piece, Piece::*, line, line_of};
 use crate::vostok::renderer::{DelayedImport, Gpu, GpuKind, Gpus, Manifests, OutputWindow, ProbeDirectDraw, Taskbar,
@@ -89,7 +90,8 @@ use crate::vostok::renderer::{DelayedImport, Gpu, GpuKind, Gpus, Manifests, Outp
                               with_user_cfg};
 use crate::vostok::settings::{ConsoleBool, FieldOfView, OptionsCall, SliderSteps, create_file, delete_file, file_exists,
                               save_user_config};
-use crate::vostok::{Context, Flow, GameCell, GameWorldUi, HudOptionsOnOptionsCallExit, Lock, NoExit, Thread};
+use crate::vostok::{Context, Flow, GameCell, GameWorldUi, HudOptionsOnOptionsCallExit, Lock, NoExit, OrigCcDelegateExecute,
+                    Thread, hud_options_methods_vtable_handle};
 
 /// A Settings checkbox kept in user.cfg as `<name> on|off`: the Settings ask
 /// for it by the same name; its label is a dictionary key. Off until the
@@ -174,13 +176,24 @@ pub fn specular_aa(thread: &Thread) -> bool {
     RUNNING_SPECULAR_AA.with(thread, |enabled| *enabled)
 }
 
-/// Baked occlusion (patch 446, baked_ao.rs): on until the player switches it off. The render thread reads the
-/// published choice, seeded at process start and updated when the player applies this checkbox.
-static BAKED_AO: Setting = Setting::with(c"srp_baked_ao", c"st_srp_baked_ao_option", true);
-static RUNNING_BAKED_AO: Lock<bool> = Lock::new(true);
+/// The console's `srp_baked_ao on|off`: whether a baked map's occlusion is drawn (patch 446, baked_ao.rs). No
+/// setting, a switch for comparing: on at every start and never saved.
+static BAKED_AO: Command = Command::new();
+static BAKED_AO_ON: Lock<bool> = Lock::new(true);
 
 pub fn baked_ao(thread: &Thread) -> bool {
-    RUNNING_BAKED_AO.with(thread, |enabled| *enabled)
+    BAKED_AO_ON.with(thread, |on| *on)
+}
+
+/// The console executes `srp_baked_ao`: switched by `on` or `off`; the line says which it is.
+pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, arguments: &ConsoleArguments<'_>) {
+    let thread = command.thread();
+    match arguments.text().map(|text| text.to_bytes().trim_ascii()) {
+        Some(b"on") => BAKED_AO_ON.with(thread, |on| *on = true),
+        Some(b"off") => BAKED_AO_ON.with(thread, |on| *on = false),
+        _ => {}
+    }
+    console::game_line(thread, if baked_ao(thread) { c"srp_baked_ao is on" } else { c"srp_baked_ao is off" });
 }
 
 /// The render thread only reads the published choice, seeded at
@@ -1287,9 +1300,9 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 17] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
+pub static SETTINGS: [&Setting; 16] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
                                        &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT,
-                                       &PERF_COLLECT, &SUN_CONTACT, &SPECULAR_AA, &BAKED_AO, &WIDE_BLOOM, &SMOOTH_REFLECTIONS];
+                                       &PERF_COLLECT, &SUN_CONTACT, &SPECULAR_AA, &WIDE_BLOOM, &SMOOTH_REFLECTIONS];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1303,7 +1316,7 @@ pub static SETTINGS: [&Setting; 17] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
 /// then Renderer, Performance readout, 3D render scale and Occlusion culling).
-pub const TEXTS: [&CStr; 59] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+pub const TEXTS: [&CStr; 57] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1321,13 +1334,12 @@ pub const TEXTS: [&CStr; 59] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint",
                                 c"st_srp_sun_contact_hint",
                                 c"st_srp_specular_aa_hint",
-                                c"st_srp_baked_ao_hint",
                                 c"st_srp_wide_bloom_hint",
                                 c"st_srp_smooth_reflections_hint",
                                 c"st_srp_tone_mapping_hint",
                                 c"st_srp_hdr_output_hint",
                                 c"st_srp_effects_button", c"st_srp_effects_back",
-                                c"st_options_off", c"st_options_on", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_language_restart", c"st_srp_needs"];
+                                c"st_options_off", c"st_options_on", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_language_restart", c"st_srp_needs"];
 
 /// Room for the Antialiasing row's hint: its line and its five choices' (each
 /// under 200h bytes), a newline before each choice's, and the zero.
@@ -1419,9 +1431,11 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// After user.cfg, including the first start without a file.
+/// After user.cfg, including the first start without a file. `srp_baked_ao` is registered only now: a file from
+/// when it was a setting has its line, which would switch the bake off (the game's next save leaves it out).
 pub fn on_configs_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
     publish_sun_contact(ctx.thread());
+    BAKED_AO.register(ctx.thread(), c"srp_baked_ao", hud_options_methods_vtable_handle());
     Flow::Continue
 }
 
@@ -1429,15 +1443,14 @@ pub fn on_configs_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (choice, borderless, scale, specular, baked, wide, reflections, tone, hdr) = with_user_cfg(thread, |text| {
+    let (choice, borderless, scale, specular, wide, reflections, tone, hdr) = with_user_cfg(thread, |text| {
         (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text),
          render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)),
-         SPECULAR_AA.of_user_cfg(text), BAKED_AO.of_user_cfg(text), WIDE_BLOOM.of_user_cfg(text),
+         SPECULAR_AA.of_user_cfg(text), WIDE_BLOOM.of_user_cfg(text),
          SMOOTH_REFLECTIONS.of_user_cfg(text), Tone::of_word(user_cfg_word(text, TONE_MAPPING)),
          Hdr::of_word(user_cfg_word(text, HDR_OUTPUT)))
-    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native, false, true, false, false, Tone::Classic, Hdr::Off));
+    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native, false, false, false, Tone::Classic, Hdr::Off));
     RUNNING_SPECULAR_AA.with(thread, |v| *v = specular);
-    RUNNING_BAKED_AO.with(thread, |v| *v = baked);
     RUNNING_WIDE_BLOOM.with(thread, |v| *v = wide);
     RUNNING_SMOOTH_REFLECTIONS.with(thread, |v| *v = reflections);
     TONE_RUNNING.with(thread, |v| *v = tone);
@@ -1504,9 +1517,6 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
             if core::ptr::eq(setting, &SMOOTH_REFLECTIONS) {
                 RUNNING_SMOOTH_REFLECTIONS.with(thread, |value| *value = on);
             }
-            if core::ptr::eq(setting, &BAKED_AO) {
-                RUNNING_BAKED_AO.with(thread, |value| *value = on);
-            }
             if core::ptr::eq(setting, &WIDE_BLOOM) {
                 RUNNING_WIDE_BLOOM.with(thread, |value| *value = on);
             }
@@ -1518,7 +1528,7 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         let label = call.translate(setting.label, &mut label);
         let saved = DIGITS[usize::from(setting.on(thread))];
         // the renderer this process runs ("1": DXVK loaded at its start), or the option's value it runs
-        let running = if core::ptr::eq(setting, &WIDE_BLOOM) || core::ptr::eq(setting, &BAKED_AO) || core::ptr::eq(setting, &SMOOTH_REFLECTIONS) || core::ptr::eq(setting, &SPECULAR_AA) {
+        let running = if core::ptr::eq(setting, &WIDE_BLOOM) || core::ptr::eq(setting, &SMOOTH_REFLECTIONS) || core::ptr::eq(setting, &SPECULAR_AA) {
             Some(saved)
         } else if core::ptr::eq(setting, &DXVK) {
             Some(DIGITS[usize::from(dxvk_loaded(thread))])
@@ -1527,11 +1537,7 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         } else {
             VulkanOptions::running(thread).shown(setting.name)
         };
-        let mut room = [0; 0x200];
-        let without = if core::ptr::eq(setting, &BAKED_AO) { crate::baked_ao::unavailable(thread) } else { None };
         match running {
-            // a fifth value: why the loaded map has nothing to switch on
-            Some(running) if let Some(key) = without => call.answer(c"root.srp_check_option", &[setting.name, label, saved, running, call.translate(key, &mut room)]),
             Some(running) => call.answer(c"root.srp_check_option", &[setting.name, label, saved, running]),
             None => call.answer(c"root.srp_check_option", &[setting.name, label, saved]),
         };

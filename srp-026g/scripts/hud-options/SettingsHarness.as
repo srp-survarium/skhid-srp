@@ -896,7 +896,7 @@ package
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale",
             "_srp_occlusion"];
         private static const GRAPHICS_HINT:int = 76;
-        private static const OCCLUSION_LABEL:int = 102;
+        private static const OCCLUSION_LABEL:int = 101;
 
         private function occlusionAnswer(t:Array, index:int):void
         {
@@ -938,7 +938,7 @@ package
         private static const LOW_LATENCY_LABEL:int = 22;
         private static const LOW_LATENCY_HINT:int = 32;
 
-        private static const EFFECTS:Array = ["srp_sun_contact", "srp_specular_aa", "srp_baked_ao",
+        private static const EFFECTS:Array = ["srp_sun_contact", "srp_specular_aa",
             "srp_wide_bloom", "srp_smooth_reflections", "srp_tone_mapping", "srp_hdr_output"];
 
         private function exercisePage(settings:*, labels:Array, hints:Array, choices:Array, notices:Array, hasHdr:Boolean):void
@@ -949,10 +949,10 @@ package
             var page:* = c.getChildByName("_srp_effects_page");
             var i:int;
             var preset:int = c._overall_graphics.selectedIndex;
-            for (i = 0; i < 5; i++) root.srp_check_option(EFFECTS[i], labels[i], "0", "0");
-            root.srp_check_option(EFFECTS[5], labels[5], "0", "0", labels[6], labels[7]);
-            if (hasHdr) root.srp_check_option(EFFECTS[6], labels[8], "0", "0", choices[0], "100", "200", "300");
-            else root.srp_check_option(EFFECTS[6], "", "0", "0");
+            for (i = 0; i < 4; i++) root.srp_check_option(EFFECTS[i], labels[i], "0", "0");
+            root.srp_check_option(EFFECTS[4], labels[4], "0", "0", labels[5], labels[6]);
+            if (hasHdr) root.srp_check_option(EFFECTS[5], labels[7], "0", "0", choices[0], "100", "200", "300");
+            else root.srp_check_option(EFFECTS[5], "", "0", "0");
             require(button.visible && near(button.y, c.button_optimal_video.y) && !page.visible, "Effects at preset baseline");
             require(c._select_monitor.visible && c._overall_graphics.visible, "Both graphics columns present");
             click(button);
@@ -971,7 +971,7 @@ package
             {
                 var row:* = page.getChildByName(EFFECTS[i] + "_row");
                 var picker:* = row.picker;
-                if (i == 6 && !hasHdr)
+                if (i == 5 && !hasHdr)
                 {
                     require(!row.visible, "No HDR row on SDR");
                     break;
@@ -1027,12 +1027,12 @@ package
             require(choice.picker.selectedIndex == 1 && !settings.btn_accept.enabled, "Apply saves the picker");
             root.srp_check_option(EFFECTS[1], labels[1], "1", "1");
             require(!settings.getChildByName("_srp_restart_note").visible, "Live option has no restart warning");
-            root.srp_check_option(EFFECTS[5], labels[5], "1", "0", labels[6], labels[7]);
+            root.srp_check_option(EFFECTS[4], labels[4], "1", "0", labels[5], labels[6]);
             require(settings.getChildByName("_srp_restart_note").visible && page.getChildByName("_srp_effect_note") == null,
                 "An actual restart is shown beside Apply, the page has no note of its own");
-            root.srp_check_option(EFFECTS[5], labels[5], "0", "0", labels[6], labels[7]);
-            root.srp_check_option(EFFECTS[6], "", "0", "0");
-            require(!page.getChildByName(EFFECTS[6] + "_row").visible, "Remove HDR on monitor change");
+            root.srp_check_option(EFFECTS[4], labels[4], "0", "0", labels[5], labels[6]);
+            root.srp_check_option(EFFECTS[5], "", "0", "0");
+            require(!page.getChildByName(EFFECTS[5] + "_row").visible, "Remove HDR on monitor change");
             require(c._overall_graphics.selectedIndex == preset, "A new effect does not select a different quality preset");
             require(settings.closePanel() && !page.visible && c._overall_graphics.visible &&
                 c._select_monitor.visible && !c._texture_q.visible && !settings.getChildByName("_srp_restart_note").visible, "Esc restores the correct controls");
@@ -1044,12 +1044,12 @@ package
         // own texts; 67% TAA dimmed, its hint saying so; each back as soon as a row serves; picking 85% sets
         // Antialiasing to TAA; Cancel and Apply as before, no saved choice changed. Then every language's
         // lines inside the help column and the window. Shots (check.sh's need-*.png): English at UI scale 1
-        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Baked occlusion.
+        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Reflections.
         // check.sh's texts from NEEDS: the line, the five rows' labels, Minimal, Low, Medium, High, FXAA,
-        // TAA, the three occlusion levels, then the two lines of a map without baked occlusion.
-        private static const NEEDS:int = 123;
+        // TAA, the three occlusion levels.
+        private static const NEEDS:int = 120;
         private static const NEED_CASES:Array = [[1, 0], [1.5, 0], [2, 0], [1, 10], [1.5, 10], [2, 10]];
-        private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Baked occlusion", "Wide bloom",
+        private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Wide bloom",
             "Reflections", "Tone mapping"];
 
         // The Graphics tab with the rows SrpNeeds reads in language `t` and the game's choices, Motion blur
@@ -1060,17 +1060,17 @@ package
             var root:* = loader.content;
             var quality:Array = [t[NEEDS + 6], t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]];
             var rows:Object = {};
-            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[114], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]], value: aa};
+            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[112], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]], value: aa};
             rows[12] = {label: t[NEEDS + 4], dataProvider: quality.slice(1), value: lighting};
             rows[15] = {label: t[NEEDS + 2], dataProvider: quality, value: post};
-            rows[16] = {label: t[NEEDS + 3], dataProvider: [t[114], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
-            rows[18] = {label: t[NEEDS + 5], dataProvider: [t[114]].concat(quality.slice(1)), value: 3};
+            rows[16] = {label: t[NEEDS + 3], dataProvider: [t[112], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
+            rows[18] = {label: t[NEEDS + 5], dataProvider: [t[112]].concat(quality.slice(1)), value: 3};
             graphicsTab(settings, renderer, renderer, null, null, rows);
             // the effects' hints, the page's button and way back, Off and On, the timings
-            hudTexts(root, t, t.slice(93, 102).concat(t.slice(114, 123), [t[NEEDS]]));
-            for (var i:int = 0; i < 5; i++) root.srp_check_option(EFFECTS[i], EFFECT_LABELS[i], "1", "1");
-            root.srp_check_option(EFFECTS[5], EFFECT_LABELS[5], "0", "0", "Classic", "Filmic");
-            root.srp_check_option(EFFECTS[6], "", "0", "0");
+            hudTexts(root, t, t.slice(93, 101).concat(t.slice(112, 120), [t[NEEDS]]));
+            for (var i:int = 0; i < 4; i++) root.srp_check_option(EFFECTS[i], EFFECT_LABELS[i], "1", "1");
+            root.srp_check_option(EFFECTS[4], EFFECT_LABELS[4], "0", "0", "Classic", "Filmic");
+            root.srp_check_option(EFFECTS[5], "", "0", "0");
             root.srp_check_option("srp_render_scale", "3D render scale", "4", "4", "100%", "125%", "150%", "85% TAA", "67% TAA");
         }
 
@@ -1171,25 +1171,6 @@ package
             click(button);
             require(!page.visible && blur.visible, "Back to quality");
 
-            // Baked occlusion needs Ambient occlusion; the map's own reason comes before that.
-            var baked:* = page.getChildByName("srp_baked_ao_row");
-            var bakedNeed:String = needLine(t, t[NEEDS + 3], [t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]]);
-            step(c._ao_q, 0);
-            click(button);
-            off(baked, bakedNeed, "with Ambient occlusion Off");
-            for each (var without:String in [t[NEEDS + 15], t[NEEDS + 16]])
-            {
-                root.srp_check_option("srp_baked_ao", t[107], "1", "1", without);
-                off(baked, without, "on a map without it");
-            }
-            root.srp_check_option("srp_baked_ao", t[107], "1", "1");
-            off(baked, bakedNeed, "with Ambient occlusion Off again");
-            click(button);
-            step(c._ao_q, 1);
-            click(button);
-            on(baked, "with Ambient occlusion");
-            click(button);
-
             // 85% picked without TAA sets TAA, which Cancel takes back with it.
             step(c._lighting_q, 1);
             pick(scale, 3);
@@ -1252,7 +1233,7 @@ package
                 checkNeeds(settings, step + 1, done);
                 return;
             }
-            // The shots: the main page with Motion blur's hint, then Extra effects on Baked occlusion.
+            // The shots: the main page with Motion blur's hint, then Extra effects on Reflections.
             var c:* = settings.settings_content;
             var shot:String = language == 0 ? "en" : "hr";
             c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
@@ -1262,7 +1243,7 @@ package
                     c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
                     var button:* = c.getChildByName("_srp_show_effects");
                     click(button);
-                    c.getChildByName("_srp_effects_page").getChildByName("srp_baked_ao_row")
+                    c.getChildByName("_srp_effects_page").getChildByName("srp_smooth_reflections_row")
                         .dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
                     trace("DISPLAY HINTS NEED SHOT page-" + shot);
                     setTimeout(function():void {
@@ -1298,16 +1279,6 @@ package
                     page.getChildByName(name + "_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
                     require(need.visible && need.textWidth <= need.width && need.y + need.height <= timing.y - 4,
                         name + "'s need inside the help column in language " + language + ": " + need.text);
-                }
-                // Baked occlusion's three lines: its need, a map without it, a damaged one.
-                for each (var line:String in [null, t[NEEDS + 15], t[NEEDS + 16]])
-                {
-                    if (line != null) root.srp_check_option("srp_baked_ao", t[107], "1", "1", line);
-                    else step(c._ao_q, 0);
-                    page.getChildByName("srp_baked_ao_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
-                    require(need.visible && need.textWidth <= need.width && need.y + need.height <= timing.y - 4,
-                        "Baked occlusion's line inside the help column in language " + language + " (" + need.y + ".."
-                        + (need.y + need.height) + ", timing " + timing.y + "): " + need.text);
                 }
                 click(button);
                 var picker:* = c._ao_q;
@@ -1369,11 +1340,11 @@ package
                     graphicsTab(settings, String(i % 2), String(i % 2));
                     var c:* = settings.settings_content;
                     require(!c.getChildByName("_srp_show_effects").visible, "Ordinary client has no empty page");
-                    var hints:Array = t.slice(93,100);
-                    var labels:Array = t.slice(105,114);
-                    var nav:Array = t.slice(100,102);
-                    var choices:Array = t.slice(114,116);
-                    var notices:Array = t.slice(116,123);
+                    var hints:Array = t.slice(93,99);
+                    var labels:Array = t.slice(104,112);
+                    var nav:Array = t.slice(99,101);
+                    var choices:Array = t.slice(112,114);
+                    var notices:Array = t.slice(114,120);
                     hudTexts(root, t, hints.concat(nav, choices, notices));
                     for each (var hdr:Boolean in [false, true])
                     {
@@ -1503,7 +1474,7 @@ package
                         "frame rate limit explains benefit and cost");
                 }
                 // The two rows whose choices are names explain each one on a line of its own, the rest a benefit and a cost.
-                var choices:Array = box == content._antialias ? [t[114], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]]
+                var choices:Array = box == content._antialias ? [t[112], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]]
                     : box == content._ao_q ? [t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]] : null;
                 if (choices == null)
                 {

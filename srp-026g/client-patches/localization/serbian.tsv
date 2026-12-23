@@ -3973,9 +3973,9 @@ st_sr3m_bundle_descr	<white>Paket sadrži:\n- Unapređeni SR-3M Vihr.\n- 2000 me
 st_sr3m_bundle_name	Paket SR-3M Vihr
 st_sr3m_description	Opis još nije dostupan.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	FXAA: kao SMAA 1x, ali mutnije. Mali trošak FPS-a.
+st_srp_aa_fxaa_hint	FXAA: glatke ivice i u celini mekša slika; tanke stvari trepere. Mali trošak FPS-a.
 st_srp_aa_off_hint	Isključeno: najoštrija slika, ali su ivice nazubljene, a tanke stvari trepere. Bez troška FPS-a.
-st_srp_aa_smaa_hint	SMAA 1x: glatke ivice, i dalje oštro; tanke stvari trepere. Mali trošak FPS-a.
+st_srp_aa_smaa_hint	SMAA 1x: glatke ivice i oštra slika; tanke stvari trepere. Mali trošak FPS-a.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: malo treperenja, skoro jednako oštro; ono što se kreće može nakratko da se udvostruči. Malo veći trošak FPS-a.
 st_srp_aa_taa_hint	TAA (najbolje za većinu): najmanje treperenja, ali najmekša slika; za pokretnim može ostati trag. Mali trošak FPS-a.
 st_srp_aim_movement	Kretanje tokom nišanjenja
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Ne ide uz nastavak cevi ili rukohvat oružja.
 st_srp_attachments	Dodaci
 st_srp_back_armor	Oklop leđa
 st_srp_backpedal_speed	Brzina kretanja unazad
-st_srp_baked_ao_faulty	Za ovu mapu nedostaje ili je oštećeno: uglovi su bez senke. Razlog piše u konzoli.
-st_srp_baked_ao_hint	Na nekim mapama su senke u uglovima izračunate unapred. Tu zamenjuju obične.\n+ Ne menjaju se dok se osvrćeš. Senčenje uglova Nisko i Srednje tu izgleda isto.\n- Zauzima video memoriju.
-st_srp_baked_ao_none	Ova mapa ga nema: crtaju se obične senke u uglovima.
-st_srp_baked_ao_option	Pečeno senčenje
 st_srp_ban_reason_account_trading	Prodaja ili pokušaj prodaje naloga.
 st_srp_ban_reason_administration	Odluka administracije.
 st_srp_ban_reason_advertising	Reklamiranje.

@@ -3973,9 +3973,9 @@ st_sr3m_bundle_descr	<white>Contains the following items:\n- Improved CF-3M "Vik
 st_sr3m_bundle_name	SR-3M "Vikhr" bundle
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	FXAA: as SMAA 1x, but blurrier. Small FPS cost.
+st_srp_aa_fxaa_hint	FXAA: smooth edges and a softer picture overall; thin things flicker. Small FPS cost.
 st_srp_aa_off_hint	Off: the sharpest picture, but edges are jagged and thin things flicker. Costs no FPS.
-st_srp_aa_smaa_hint	SMAA 1x: smooth edges, still sharp; thin things flicker. Small FPS cost.
+st_srp_aa_smaa_hint	SMAA 1x: smooth edges and a sharp picture; thin things flicker. Small FPS cost.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: little flicker, nearly as sharp; moving things can look doubled for a moment. Costs a bit more FPS.
 st_srp_aa_taa_hint	TAA (best for most): the least flicker, but the softest picture; moving things can leave a trail. Small FPS cost.
 st_srp_aim_movement	Movement while aiming
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
 st_srp_back_armor	Back armor
 st_srp_backpedal_speed	Backpedal speed
-st_srp_baked_ao_faulty	Missing or damaged for this map: corners get no shade. The console says why.
-st_srp_baked_ao_hint	On some maps the shade in corners was worked out in advance. There it replaces the usual one.\n+ Stays put as you look around. Ambient occlusion Low and Medium look the same there.\n- Uses video memory.
-st_srp_baked_ao_none	This map does not have it: the usual shade is drawn.
-st_srp_baked_ao_option	Baked occlusion
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
 st_srp_ban_reason_administration	Decision of the administration.
 st_srp_ban_reason_advertising	Advertising.

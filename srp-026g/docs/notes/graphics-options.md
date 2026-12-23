@@ -137,9 +137,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     direction (`baked_ao_resolve_bent`, target 29), which the sun and the lamps read.
   - The row's hint is one text, under 512 bytes: all the exe sends for it (484 in Ukrainian). More needs the exe to join
     texts as it does for Antialiasing.
-  - Baked occlusion (Extra effects) draws nothing with Ambient occlusion Off (`ssao.enabled` is not reached):
-    `SrpNeeds.as` dims it
-    and says "Needs ...". A map without a bake, or with a damaged one, says that instead.
+    So it does not say that Low and Medium are one picture on a baked map.
+  - Baked occlusion had a row in Extra effects until 2026-12-23, when the owner agreed to remove it: a map's bake is
+    drawn whenever Ambient occlusion is not Off (`ssao.enabled` is not reached with Off). The console's
+    `srp_baked_ao on|off` compares; it is not saved (`baked-ao.md`).
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
   #4207) uses `OptionStepperCyclic` with quality increasing to the right. **Fast** is on the left

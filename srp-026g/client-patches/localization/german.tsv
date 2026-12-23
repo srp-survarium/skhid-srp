@@ -3973,9 +3973,9 @@ st_sr3m_bundle_descr	<white>Enthält folgende Sachen: \n- Verbessert CF-3M "Vikh
 st_sr3m_bundle_name	Set SR-3M "Vikhr"
 st_sr3m_description	Description is not ready!!!
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	FXAA: wie SMAA 1x, aber unschärfer. Kostet wenig FPS.
+st_srp_aa_fxaa_hint	FXAA: glatte Kanten und ein insgesamt weicheres Bild; Dünnes flimmert. Kostet wenig FPS.
 st_srp_aa_off_hint	Aus: das schärfste Bild, aber Kanten sind gezackt und Dünnes flimmert. Kostet keine FPS.
-st_srp_aa_smaa_hint	SMAA 1x: glatte Kanten, weiter scharf; Dünnes flimmert. Kostet wenig FPS.
+st_srp_aa_smaa_hint	SMAA 1x: glatte Kanten und ein scharfes Bild; Dünnes flimmert. Kostet wenig FPS.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: wenig Flimmern, fast so scharf; Bewegtes kann kurz doppelt wirken. Kostet etwas mehr FPS.
 st_srp_aa_taa_hint	TAA (für die meisten am besten): am wenigsten Flimmern, aber das weichste Bild; Bewegtes kann Schlieren ziehen. Kostet wenig FPS.
 st_srp_aim_movement	Bewegung beim Zielen
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Passt nicht zum Mündungsaufsatz oder Griff der Waffe.
 st_srp_attachments	Anbauteile
 st_srp_back_armor	Rückenrüstung
 st_srp_backpedal_speed	Geschwindigkeit rückwärts
-st_srp_baked_ao_faulty	Fehlt hier oder ist beschädigt: Ecken bleiben hell. Den Grund nennt die Konsole.
-st_srp_baked_ao_hint	Auf manchen Karten sind die Schatten in Ecken vorab berechnet. Dort ersetzen sie die normalen.\n+ Bleiben beim Umsehen gleich. Umgebungsschatten Niedrig und Mittel sehen dort gleich aus.\n- Belegt Videospeicher.
-st_srp_baked_ao_none	Diese Karte hat sie nicht: Die normalen Schatten in Ecken werden gezeichnet.
-st_srp_baked_ao_option	Vorberechnete Verschattung
 st_srp_ban_reason_account_trading	Verkauf oder versuchter Verkauf eines Kontos.
 st_srp_ban_reason_administration	Entscheidung der Administration.
 st_srp_ban_reason_advertising	Werbung.

@@ -3973,9 +3973,9 @@ st_sr3m_bundle_descr	<white>Obsahuje:\n- Vylepšený SR-3M "Vikhr".\n- 2000 náb
 st_sr3m_bundle_name	Balíček SR-3M "Vikhr"
 st_sr3m_description	Popis zatím není k dispozici.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	FXAA: jako SMAA 1x, ale rozmazanější. Stojí málo FPS.
+st_srp_aa_fxaa_hint	FXAA: hladké hrany a celkově měkčí obraz; tenké věci blikají. Stojí málo FPS.
 st_srp_aa_off_hint	Vypnuto: nejostřejší obraz, ale hrany jsou zubaté a tenké věci blikají. Nestojí žádné FPS.
-st_srp_aa_smaa_hint	SMAA 1x: hladké hrany, stále ostré; tenké věci blikají. Stojí málo FPS.
+st_srp_aa_smaa_hint	SMAA 1x: hladké hrany a ostrý obraz; tenké věci blikají. Stojí málo FPS.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: málo blikání, skoro stejně ostré; pohyblivé věci se mohou na chvíli zdvojit. Stojí o něco víc FPS.
 st_srp_aa_taa_hint	TAA (pro většinu nejlepší): nejméně blikání, ale nejměkčí obraz; za pohybem může zůstat stopa. Stojí málo FPS.
 st_srp_aim_movement	Pohyb při míření
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Nejde dohromady s úsťovým zařízením nebo rukojetí zbr
 st_srp_attachments	Příslušenství
 st_srp_back_armor	Ochrana zad
 st_srp_backpedal_speed	Rychlost pohybu vzad
-st_srp_baked_ao_faulty	Pro tuto mapu chybí nebo je poškozené: rohy jsou bez stínu. Důvod je v konzoli.
-st_srp_baked_ao_hint	Na některých mapách jsou stíny v rozích spočítané předem. Tam nahrazují běžné.\n+ Při rozhlížení se nemění. Zastínění Nízká a Střední tam vypadají stejně.\n- Zabírá videopaměť.
-st_srp_baked_ao_none	Tato mapa ho nemá: vykreslují se běžné stíny v rozích.
-st_srp_baked_ao_option	Předpočítané stínování
 st_srp_ban_reason_account_trading	Prodej nebo pokus o prodej účtu.
 st_srp_ban_reason_administration	Rozhodnutí administrátorů.
 st_srp_ban_reason_advertising	Reklama.

@@ -3973,7 +3973,7 @@ st_sr3m_bundle_descr	<white>Содержит следующие предметы
 st_sr3m_bundle_name	Набор СР-3М "Вихрь"
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО
 st_sr3m_name	СР-3М "Вихрь"
-st_srp_aa_fxaa_hint	FXAA: как SMAA 1x, но мыльнее. Почти не влияет на FPS.
+st_srp_aa_fxaa_hint	FXAA: края гладкие, картинка в целом мягче; тонкое мерцает. Почти не влияет на FPS.
 st_srp_aa_off_hint	Выкл: самая чёткая картинка, но края зубчатые, а тонкое мерцает. Не влияет на FPS.
 st_srp_aa_smaa_hint	SMAA 1x: края гладкие, картинка чёткая; тонкое мерцает. Почти не влияет на FPS.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: мерцания мало, почти так же чётко; движущееся может на миг двоиться. Чуть сильнее снижает FPS.
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Не сочетается с дульным устройст
 st_srp_attachments	Обвес
 st_srp_back_armor	Броня спины
 st_srp_backpedal_speed	Скорость движения назад
-st_srp_baked_ao_faulty	Здесь отсутствует или повреждено: углы без тени. Причина в консоли.
-st_srp_baked_ao_hint	На некоторых картах тени в углах рассчитаны заранее, вместо обычных.\n+ Не меняются, когда осматриваешься. «Низко» и «Средне» у затенения углов там одинаковы.\n- Занимает видеопамять.
-st_srp_baked_ao_none	На этой карте его нет: рисуются обычные тени в углах.
-st_srp_baked_ao_option	Запечённое затенение
 st_srp_ban_reason_account_trading	Продажа или попытка продажи учётной записи.
 st_srp_ban_reason_administration	Решение администрации.
 st_srp_ban_reason_advertising	Реклама.

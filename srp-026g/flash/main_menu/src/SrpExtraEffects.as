@@ -15,9 +15,8 @@ package
     public class SrpExtraEffects
     {
         private static const TONE:String = "srp_tone_mapping";
-        private static const BAKED:String = "srp_baked_ao";
         private static const HDR:String = "srp_hdr_output";
-        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa", BAKED,
+        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa",
             "srp_wide_bloom", "srp_smooth_reflections", TONE, HDR];
         private static const LABEL:uint = 0xD5DDD8;
         private static const BODY:uint = 0xB9C4C1;
@@ -47,11 +46,6 @@ package
         private var timing:TextField;
         private var notices:Array = [];
         private var restore:Function;
-        // The unmet need of each effect that has one (SrpNeeds), by command.
-        private var needs:Object = {};
-        // Why the loaded map draws no baked occlusion (the exe's answer), null when it does. It comes
-        // before a need: no quality row gives the map one.
-        private var mapWithout:String;
 
         public function SrpExtraEffects(content:MovieClip, restore:Function)
         {
@@ -126,7 +120,7 @@ package
             content.setChildIndex(button, content.numChildren - 1);
         }
 
-        // Seven hints, two navigation labels, Off, On and the application
+        // Six hints, two navigation labels, Off, On and the application
         // timing for each option. Both sets use command order.
         // Query only clients that supply this complete extension. The game
         // answers inside each call, even on the first visit to Graphics.
@@ -152,26 +146,13 @@ package
             var row:SrpEffectChoice = rows[NAMES.indexOf(name)];
             if (name == TONE || name == HDR) row.answer(values, values.slice(4));
             else row.answer(values, choices);
-            // The loaded map has no bake, or a damaged one: the answer says which.
-            if (name == BAKED)
-            {
-                mapWithout = values.length > 4 ? values[4] : null;
-                showNeed(name);
-            }
             refresh();
         }
 
         // An effect that needs a quality row's choice (SrpNeeds): `line` while unmet, else null.
         public function need(command:String, line:String):void
         {
-            needs[command] = line;
-            showNeed(command);
-        }
-
-        private function showNeed(command:String):void
-        {
             var row:SrpEffectChoice = rows[NAMES.indexOf(command)];
-            var line:String = command == BAKED && mapWithout != null ? mapWithout : needs[command];
             if (row.need == line) return;
             row.need = line;
             if (panel.visible) explain(current);

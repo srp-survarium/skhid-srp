@@ -84,19 +84,18 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
         'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
         'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint',
-        'st_srp_sun_contact_hint', 'st_srp_specular_aa_hint', 'st_srp_baked_ao_hint', 'st_srp_wide_bloom_hint',
+        'st_srp_sun_contact_hint', 'st_srp_specular_aa_hint', 'st_srp_wide_bloom_hint',
         'st_srp_smooth_reflections_hint', 'st_srp_tone_mapping_hint', 'st_srp_hdr_output_hint',
         'st_srp_effects_button', 'st_srp_effects_back',
         'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast',
-        'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_baked_ao_option', 'st_srp_wide_bloom_option',
+        'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_wide_bloom_option',
         'st_srp_smooth_reflections_option', 'st_srp_tone_mapping', 'st_srp_tone_mapping_classic',
         'st_srp_tone_mapping_filmic', 'st_srp_hdr_output', 'st_options_off', 'st_options_on',
-        'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart',
+        'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart',
         # SettingsHarness.NEEDS on
         'st_srp_needs', 'st_antialiasing_option', 'st_post_process_options', 'st_ambient_occlusion_options',
         'st_lightning_quality_option', 'st_motion_blur_amount_options', 'st_options_minimum', 'st_options_low', 'st_options_medium',
-        'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao', 'st_options_hbao', 'st_options_ssdo',
-        'st_srp_baked_ao_none', 'st_srp_baked_ao_faulty')
+        'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao', 'st_options_hbao', 'st_options_ssdo')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 # patch 83 sends the Antialiasing row's hint with each choice's line under it, in the row's order
 # (hud_options.rs antialiasing_hint, smaa.rs CHOICE_HINTS)
@@ -116,7 +115,7 @@ if [[ $2 == --display-hints ]]; then
     harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf
     for name in en hr; do
         wait_for SettingsHarness.log "DISPLAY HINTS NEED SHOT page-$name\$" \
-            && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/need-baked-ao-$name.png" || true
+            && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/need-reflections-$name.png" || true
     done
     for name in antialias ao_q srp_render_scale antialias-ru ao_q-ru srp_render_scale-ru; do
         wait_for SettingsHarness.log "DISPLAY HINTS SHOT $name\$" \

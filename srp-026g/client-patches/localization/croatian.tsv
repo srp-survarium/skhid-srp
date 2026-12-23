@@ -3973,9 +3973,9 @@ st_sr3m_bundle_descr	<white>Sadrži sljedeće predmete:\n- Poboljšani CF-3M „
 st_sr3m_bundle_name	Paket SR-3M „Vikhr”
 st_sr3m_description	Opis još nije dostupan.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	FXAA: kao SMAA 1x, ali mutnije. Mali trošak FPS-a.
+st_srp_aa_fxaa_hint	FXAA: glatki rubovi i u cjelini mekša slika; tanke stvari trepere. Mali trošak FPS-a.
 st_srp_aa_off_hint	Isključeno: najoštrija slika, ali su rubovi nazubljeni, a tanke stvari trepere. Bez troška FPS-a.
-st_srp_aa_smaa_hint	SMAA 1x: glatki rubovi, i dalje oštro; tanke stvari trepere. Mali trošak FPS-a.
+st_srp_aa_smaa_hint	SMAA 1x: glatki rubovi i oštra slika; tanke stvari trepere. Mali trošak FPS-a.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: malo treperenja, gotovo jednako oštro; ono što se kreće može se nakratko udvostručiti. Malo veći trošak FPS-a.
 st_srp_aa_taa_hint	TAA (najbolje za većinu): najmanje treperenja, ali najmekša slika; za pokretnim može ostati trag. Mali trošak FPS-a.
 st_srp_aim_movement	Kretanje pri ciljanju
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Ne ide uz nastavak cijevi ili rukohvat oružja.
 st_srp_attachments	Dodatci
 st_srp_back_armor	Oklop leđa
 st_srp_backpedal_speed	Brzina kretanja unatrag
-st_srp_baked_ao_faulty	Za ovu mapu nedostaje ili je oštećeno: kutovi su bez sjene. Razlog piše u konzoli.
-st_srp_baked_ao_hint	Na nekim mapama sjene u kutovima izračunate su unaprijed. Ondje zamjenjuju obične.\n+ Ne mijenjaju se dok se osvrćeš. Sjenčanje kutova Nisko i Srednje ondje izgleda isto.\n- Zauzima video memoriju.
-st_srp_baked_ao_none	Ova mapa ga nema: crtaju se obične sjene u kutovima.
-st_srp_baked_ao_option	Pečeno sjenčanje
 st_srp_ban_reason_account_trading	Prodaja ili pokušaj prodaje računa.
 st_srp_ban_reason_administration	Odluka administracije.
 st_srp_ban_reason_advertising	Oglašavanje.

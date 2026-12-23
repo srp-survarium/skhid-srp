@@ -3973,9 +3973,9 @@ st_sr3m_bundle_descr	<white>Contém os seguintes itens:\n- SR-3M "Vikhr" melhora
 st_sr3m_bundle_name	Pacote SR-3M "Vikhr"
 st_sr3m_description	Descrição ainda não disponível.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	FXAA: como o SMAA 1x, mas mais borrado. Pouco custo de FPS.
+st_srp_aa_fxaa_hint	FXAA: bordas suaves e imagem mais suave no geral; coisas finas piscam. Pouco custo de FPS.
 st_srp_aa_off_hint	Desligado: a imagem mais nítida, mas com bordas serrilhadas e coisas finas piscando. Sem custo de FPS.
-st_srp_aa_smaa_hint	SMAA 1x: bordas suaves, ainda nítido; coisas finas piscam. Pouco custo de FPS.
+st_srp_aa_smaa_hint	SMAA 1x: bordas suaves e imagem nítida; coisas finas piscam. Pouco custo de FPS.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: pisca pouco, quase tão nítido; o que se move pode parecer duplicado por um instante. Custa um pouco mais de FPS.
 st_srp_aa_taa_hint	TAA (melhor para a maioria): pisca menos que todos, mas é o menos nítido; o que se move pode deixar rastro. Pouco custo de FPS.
 st_srp_aim_movement	Movimento ao mirar
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadu
 st_srp_attachments	Acessórios
 st_srp_back_armor	Armadura nas costas
 st_srp_backpedal_speed	Velocidade andando para trás
-st_srp_baked_ao_faulty	Ausente ou danificada neste mapa: os cantos ficam sem sombra. O console diz o motivo.
-st_srp_baked_ao_hint	Em alguns mapas, a sombra dos cantos foi calculada antes. Neles ela substitui a comum.\n+ Não muda ao olhar em volta. Oclusão de ambiente Baixo e Médio ficam iguais ali.\n- Usa memória de vídeo.
-st_srp_baked_ao_none	Este mapa não a tem: a sombra comum dos cantos é usada.
-st_srp_baked_ao_option	Oclusão pré-calculada
 st_srp_ban_reason_account_trading	Venda ou tentativa de venda de conta.
 st_srp_ban_reason_administration	Decisão da administração.
 st_srp_ban_reason_advertising	Publicidade.

@@ -3973,9 +3973,9 @@ st_sr3m_bundle_descr	<white>Tartalma:\n- Továbbfejlesztett SR-3M "Vikhr".\n- 20
 st_sr3m_bundle_name	SR-3M "Vikhr" csomag
 st_sr3m_description	A leírás még nem érhető el.
 st_sr3m_name	SR-3M "Vikhr"
-st_srp_aa_fxaa_hint	FXAA: mint az SMAA 1x, de elmosódottabb. Kevés FPS-be kerül.
+st_srp_aa_fxaa_hint	FXAA: sima élek és összességében lágyabb kép; a vékony dolgok vibrálnak. Kevés FPS-be kerül.
 st_srp_aa_off_hint	Ki: a legélesebb kép, de az élek recések, a vékony dolgok vibrálnak. Nem kerül FPS-be.
-st_srp_aa_smaa_hint	SMAA 1x: sima élek, továbbra is éles; a vékony dolgok vibrálnak. Kevés FPS-be kerül.
+st_srp_aa_smaa_hint	SMAA 1x: sima élek és éles kép; a vékony dolgok vibrálnak. Kevés FPS-be kerül.
 st_srp_aa_smaa_t2x_hint	SMAA T2x: kevés vibrálás, majdnem ugyanolyan éles; a mozgó dolgok egy pillanatra megkettőződhetnek. Kicsit több FPS-be kerül.
 st_srp_aa_taa_hint	TAA (a legtöbbeknek ez a legjobb): a legkevesebb vibrálás, de a leglágyabb kép; a mozgó dolgok csíkot húzhatnak. Kevés FPS-be kerül.
 st_srp_aim_movement	Mozgás célzás közben
@@ -4052,10 +4052,6 @@ st_srp_attach_unfit	Nem illik a fegyver csőszájeszközéhez vagy markolatához
 st_srp_attachments	Szerelékek
 st_srp_back_armor	Hátpáncél
 st_srp_backpedal_speed	Hátrálás sebessége
-st_srp_baked_ao_faulty	Itt hiányzik vagy sérült: a sarkok árnyék nélkül maradnak. Az ok a konzolban.
-st_srp_baked_ao_hint	Néhány pályán a sarkok árnyéka előre ki van számolva. Ott ez váltja fel a szokásosat.\n+ Körülnézéskor nem változik. Az Alacsony és a Közepes környezeti árnyékolás ott egyforma.\n- Videomemóriát foglal.
-st_srp_baked_ao_none	Ezen a pályán nincs ilyen: a sarkok szokásos árnyéka látszik.
-st_srp_baked_ao_option	Előre számolt árnyékolás
 st_srp_ban_reason_account_trading	Fiók eladása vagy eladásának kísérlete.
 st_srp_ban_reason_administration	Az adminisztrátorok döntése.
 st_srp_ban_reason_advertising	Reklámozás.
