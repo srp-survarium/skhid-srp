@@ -6,17 +6,19 @@
 #![forbid(unsafe_code)]
 
 use engine_math::Vec3;
-use physics::cast::{Cast, Sweep, compose};
+use physics::cast::{Cast, Sweep};
 use physics::controller::in_each_other;
 use physics::pair_detector::{self, Transform, WorldShape};
+use physics::overlap::Reach;
 use physics::ray::ConvexShape;
-use physics::thrown::{self, Body, Met as Touched, Reach, Scene, Standing, Touch};
+use physics::thrown::{self, Body, Met as Touched, Scene, Standing, Touch};
 
 use crate::convex_cast;
+use crate::parts::{self, Part};
 use crate::vostok::OrigTickPhysicsForWorldTickOnTick as Original;
 use crate::vostok::convex_cast::TakesSweep;
 use crate::vostok::physics_world::{Moving, Other, TickedWorld, seconds};
-use crate::vostok::shapes::{Candidate, Child, Met, QueriedObject, QueriedWorld, Shape, Spot};
+use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Spot};
 
 /// The match asks its physics world for a tick of `elapsed` milliseconds.
 pub fn on_tick(_original: &Original, world: &mut TickedWorld<'_>, elapsed: u32, value: u32) {
@@ -95,8 +97,11 @@ impl<'t> Scene for Things<'_, 't> {
         self.everything.walk(|bounds| near.meets(bounds), |found| {
             let object = found.object();
             if object.stands() && thing.is_stopped_by(found) {
-                let around = Around { object: &object, friction: object.friction() };
-                around.stand(&object.shape(), &object.place(), None, within, &mut visit);
+                let friction = object.friction();
+                parts::within(&object.shape(), &object.place(), within, &mut |part| {
+                    let Part { shape, margin, place, spot } = *part;
+                    visit(&Standing { shape, margin, place, friction, met: object.met(&spot) });
+                });
             }
         });
     }
@@ -114,44 +119,6 @@ impl<'t> Scene for Things<'_, 't> {
         let mut ball = Ball { thing: self.world.moving(which), takes, first: None };
         way.through(&self.everything, &mut ball);
         ball.first
-    }
-}
-
-/// An object a thing is near.
-struct Around<'a, 't> {
-    object: &'a QueriedObject<'t>,
-    friction: f32,
-}
-
-impl<'t> Around<'_, 't> {
-    /// Goes through the parts of a shape within reach: the whole object's, or a compound's `child`.
-    fn stand(
-        &self,
-        shape: &Shape<'t>,
-        place: &Transform,
-        child: Option<Child<'t>>,
-        within: &Reach,
-        visit: &mut impl FnMut(&Standing<Met<'t>>),
-    ) {
-        let mut part = |shape: WorldShape, margin: f32, triangle: Option<(u32, u32)>| {
-            let met = self.object.met(&Spot { child, triangle });
-            visit(&Standing { shape, margin, place: *place, friction: self.friction, met });
-        };
-        match shape {
-            Shape::Primitive(primitive) => {
-                let side = primitive.side();
-                part(side.shape, side.margin, None);
-            }
-            Shape::Mesh(mesh) => mesh.within(&within.in_mesh(place, mesh.margin()), |of, triangle| {
-                part(mesh.triangle(of, triangle).into(), mesh.margin(), Some((of, triangle)));
-            }),
-            Shape::Compound(compound) => {
-                let seen = within.in_compound(place);
-                compound.walk(|bounds| seen.meets(bounds), |child| {
-                    self.stand(&child.shape(), &compose(place, &child.place), Some(child), within, visit);
-                });
-            }
-        }
     }
 }
 

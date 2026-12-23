@@ -11,6 +11,7 @@
 //! - [`controller`]: the walking body, a capsule swept through a world a step at a time;
 //! - [`motion`]: a body's velocity between two places, and its place along it;
 //! - [`cast`]: when a moving shape first touches a standing one;
+//! - [`overlap`]: what a shape held somewhere is in, and the way out;
 //! - [`thrown`]: what falls, lands, rolls and lies: a grenade, a battery;
 //! - [`ray`]: where a ray meets a shape;
 //! - [`trees`]: which triangles of a mesh and which children of a compound a ray or a sweep is offered.
@@ -23,6 +24,7 @@ pub mod cast;
 pub mod closest_points;
 pub mod controller;
 pub mod motion;
+pub mod overlap;
 pub mod pair_detector;
 pub mod penetration;
 pub mod ray;

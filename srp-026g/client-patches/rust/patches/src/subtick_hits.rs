@@ -22,7 +22,7 @@
 //! - The pose is the step's end one (the native lazy pose at the bullet's
 //!   query), with the character's signed turn of that time.
 //! - Nothing of the physics world is moved: he is tested at a copy of his
-//!   transform (vostok::ray_test). The level is tested at the step's end as
+//!   place (vostok::ray_test). The level is tested at the step's end as
 //!   before; a ray whose closest hit the game gave is a hit model is traced
 //!   again for the level alone, and every player near it is tested, each
 //!   where he stood, the closest hit winning (ties to the level, then to
@@ -31,11 +31,21 @@
 
 #![forbid(unsafe_code)]
 
+use physics::pair_detector::Transform;
+
+use crate::frame::flip;
 use crate::vostok::ray_test::{Body, Flight, RayTest, Step, Struck};
 use crate::vostok::types::Place;
 use crate::vostok::{Context, Flow, NoExit};
+use crate::world_questions::{self, Asker, Line, OWN_NORMALS};
 
 type Vec3 = [f32; 3];
+
+/// check_collision's filter (0x32D5F1, 0x32D5F3): the group of a bullet's ray, and what it meets, the level's hittable
+/// parts and the hit models.
+const BULLET: u16 = 0x10;
+const LEVEL: u16 = 0x08;
+const HIT_MODELS: u16 = 0x40;
 
 /// A body's middle, above its root (the feet): where its crossing is timed
 /// and its reach measured from.
@@ -100,6 +110,13 @@ struct Near<'t> {
     back: Option<Vec3>,
 }
 
+/// A place in the physics world's space, moved back by a move in the game's.
+fn moved_back(place: Transform, back: Vec3) -> Transform {
+    let [x, y, z] = place.origin;
+    // the game's z is the physics world's, negated
+    Transform { origin: [x - back[0], y - back[1], z + back[2]], ..place }
+}
+
 /// check_collision after the game's ray test (`bullet.ray_traced`, first
 /// of the site's chain: the ragdoll and the lamps read the hit it leaves).
 pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -129,20 +146,24 @@ fn test(ray: &mut RayTest<'_>) {
     if !near_ray.iter().flatten().any(|near| near.back.is_some()) {
         return;
     }
+    let line = Line::of(flip(origin), flip(direction), length);
+    let by = Asker { group: BULLET, mask: LEVEL | HIT_MODELS, requester: ray.requester() };
     // the game's hit is a body: the level behind it is not known yet
     let every = match ray.struck() {
         Struck::Body(id) => {
             if !near_ray.iter().flatten().any(|near| near.body.id() == id) {
                 return;
             }
-            ray.trace_level();
+            ray.set_hit(world_questions::first(&ray.world(), line, OWN_NORMALS, Asker { mask: LEVEL, ..by }));
             true
         }
         Struck::Nothing | Struck::Level => false,
     };
     for near in near_ray.iter().flatten() {
         if every || near.back.is_some() {
-            ray.trace_body(&near.body, near.back);
+            let there = |place: Transform| near.back.map_or(place, |back| moved_back(place, back));
+            let hit = world_questions::first_with(ray.hit(), line, OWN_NORMALS, by, &near.body.candidate(), there);
+            ray.set_hit(hit);
         }
     }
 }

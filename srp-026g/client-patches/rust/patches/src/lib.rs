@@ -375,6 +375,9 @@ pub mod convex_cast;
 pub mod ray_cast;
 pub mod walk_step;
 pub mod world_tick;
+pub mod world_questions;
+mod frame;
+mod parts;
 // patch 355: the cook's room keeps 24 MiB of its 112; three fixed arenas are made in the rest, not reserved
 pub mod cook_room;
 // patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena

@@ -113,6 +113,7 @@ pub mod closest_points;
 pub mod convex_cast;
 pub mod ray_cast;
 pub mod physics_world;
+pub mod questions;
 pub mod shapes;
 pub mod grass_tree;
 pub mod particle;
@@ -225,6 +226,10 @@ mod generated {
     use super::controller::SteppedController;
     #[allow(unused_imports)]
     use super::physics_world::TickedWorld;
+    #[allow(unused_imports)]
+    use super::questions::{
+        Answered, AskedWorld, FoundList, GamePlace, GamePoint, HeldShape, HitList, PlaceAnswer, RayAnswer, Requester,
+    };
     #[allow(unused_imports)]
     use super::shapes::{Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld};
     #[allow(unused_imports)]
