@@ -88,7 +88,7 @@ use std::collections::{HashMap, HashSet};
 use udp_transport::relay::Peer;
 use std::time::Instant;
 
-use session::matchmaking_policy::{self as policy, BotFill, BotSeats, Closed, Worth};
+use session::matchmaking_policy::{self as policy, BotFill, BotSeats, Closed, GoesTo, Worth};
 use session::v026g::match_kind::BotsFrom;
 use session::v026g::presets::{self, Offer};
 use session::v026g::room_settings::{self, RoomSettings};
@@ -331,20 +331,20 @@ pub(super) enum RoomKind {
     Open,
     /// A PIN: it pays nothing (`MatchKind::PrivateRoom`).
     Private,
-    /// A public bot round, or a room's made with bots (`from`), with the
-    /// server's `bots` beside its players at the start; paid as against bots
+    /// A public bot round, or a room's made with bots, with this many of the
+    /// server's bots beside its players at the `start`; paid as against bots
     /// (`MatchKind::WithBots`, the owner's of 2026-11-05: "this should still
     /// give bot rewards").
-    WithBots { from: BotsFrom, bots: BotSeats },
+    WithBots { bots: RoomBots, start: BotSeats },
 }
 
 /// The server's bots a room's match is made with: whose they are, and how
 /// they fill it ([`model::Room::bot_fill`]). Made where it is asked whether
 /// they may play now ([`Core::room_bots`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct RoomBots {
-    from: BotsFrom,
-    fill: BotFill,
+pub(super) struct RoomBots {
+    pub(super) from: BotsFrom,
+    pub(super) fill: BotFill,
 }
 
 /// A free member of a room, ready for its match, and the gear level it
@@ -1863,12 +1863,7 @@ impl Core<'_> {
         // Anyone not strong: a strong one's side is `room_join_in`'s.
         let anyone = Worth::of([Strength::ZERO]);
         let bots = running.live_bots(live.as_ref());
-        let placement = match room.own_fill_played() {
-            Some(fill) => policy::place_alone(sides, bots.iter().sum(), anyone, fill, &rule),
-            None if running.server_bots.is_empty() => policy::place_joiner(sides, anyone, None, &rule),
-            None => policy::place_with_bots(sides, bots, anyone, None, None, &rule),
-        };
-        if placement.is_none() {
+        if late_side(room, sides, bots, anyone, None, GoesTo::Either, &rule).is_none() {
             return Err(Some(JoinHold::Full));
         }
         if self.late_admission(running, now) {
@@ -1914,12 +1909,6 @@ impl Core<'_> {
         }
         if self.member_fit(who.account_id) != Fit::Yes {
             return Ok(None);
-        }
-        // The two teams of a private room with bots play its size from their
-        // start (the owner's of 2026-11-05): its newcomers take bots' places
-        // in the next match.
-        if !room.takes_newcomers() {
-            return Err(JoinHold::Full);
         }
         match self.late_hold(match_id, running, room, now) {
             Ok(()) => {}
@@ -2021,8 +2010,8 @@ impl Core<'_> {
             .collect()
     }
 
-    /// A mixed room's bots: before the vote ends the expected 5 v 5
-    /// ([`model::Room::bots_to_start`], the places they hold in its match's
+    /// A mixed room's bots: before the vote ends those its match would start
+    /// with ([`model::Room::bots_to_start`], the places they hold in its match's
     /// list). Once the match starts only bots still present, leaving the
     /// room's member list human.
     fn standing_bots(&self, room: &model::Room, now: Instant) -> u8 {
@@ -2080,6 +2069,7 @@ impl Core<'_> {
                     bots: if room.host.mixed() { self.standing_bots(room, now) } else { 0 },
                     free: room.free_places() as u8,
                     own_players: self.own_players(room, now),
+                    to_play: room.places_to_play() as u8,
                 }
             })
             .collect();
@@ -2097,7 +2087,7 @@ impl Core<'_> {
     }
 
     /// The public rooms Play fills: the level rooms where the server's bots may play a public
-    /// round (online, Player vs Bots on, a match at once, eight a side, a map of the pool whose
+    /// round (online, Player vs Bots on, a match at once, their size a side, a map of the pool whose
     /// bots' files are ready), else the brackets. It looks for those files: whoever acts on it more
     /// than once asks once and hands the answer on.
     fn public_rooms(&self) -> PublicRooms {
@@ -2105,7 +2095,7 @@ impl Core<'_> {
         if self.settings.profile == Profile::Online
             && pvb.enabled
             && pvb.max_matches > 0
-            && usize::from(pvb.max_team_size) >= model::BOT_SIDE
+            && pvb.max_team_size >= model::level_size()
             && !self.standing_bot_pool(&self.standard_pool()).is_empty()
         {
             PublicRooms::Levels
@@ -2924,11 +2914,9 @@ impl Core<'_> {
             squad_ids.insert(account_id, next_squad);
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
-        let bots = bots.map(|RoomBots { from, fill }| {
-            (from, fill.bots_to_start([teams[0].len(), teams[1].len()]))
-        });
+        let bots = bots.map(|bots| (bots, bots.fill.bots_to_start([teams[0].len(), teams[1].len()])));
         // Players who come while it is played go behind the bots.
-        let reserved = bots.map_or(0, |(_, bots)| bots.count());
+        let reserved = bots.map_or(0, |(_, start)| start.count());
         let Some(match_id) = self.store.matchmaking().seat_room(
             [&teams[0], &teams[1]],
             now,
@@ -2941,7 +2929,7 @@ impl Core<'_> {
             return;
         };
         let kind = match (bots, door.kind().entry) {
-            (Some((from, bots)), _) => RoomKind::WithBots { from, bots },
+            (Some((bots, start)), _) => RoomKind::WithBots { bots, start },
             (None, wire::Entry::Pin) => RoomKind::Private,
             (None, wire::Entry::Open) => RoomKind::Open,
         };
@@ -2968,7 +2956,7 @@ impl Core<'_> {
             .flatten()
             .map(|player| player.account_id)
             .collect();
-        let line_up = match bots.map_or(BotSeats::Teams([0, 0]), |(_, bots)| bots) {
+        let line_up = match bots.map_or(BotSeats::Teams([0, 0]), |(_, start)| start) {
             BotSeats::Teams([first, second]) => format!(
                 "{} v {} with {first} and {second} of the server's bots",
                 teams[0].len(),
@@ -3063,10 +3051,6 @@ impl Core<'_> {
                     self.name_of(account_id).unwrap_or_default()
                 );
             }
-            return;
-        }
-        // The two teams of a private room with bots take arrivals on their next map.
-        if !room.takes_newcomers() {
             return;
         }
         let running = &self.matches[&match_id];
@@ -3238,29 +3222,42 @@ impl Core<'_> {
         // every place, given up or not.
         let previous = side_in_match(account_id);
         let bots = running.live_bots(live.as_ref());
-        let alone = room.own_fill_played();
-        let placement = match (alone, room.arranged_side(account_id), mate_side) {
-            (Some(fill), ..) => policy::place_alone(sides, bots.iter().sum(), worth, fill, &rule),
-            _ if room.playing_bots() => {
-                policy::place_with_bots(sides, bots, worth, previous, mate_side, &rule)
-            }
-            (None, Some(side), _) => policy::place_joiner_on(sides, worth, side, &rule),
-            // The strong dealt evenly in an open room; a private room's owner
-            // arranges its sides.
-            (None, None, Some(side)) if room.is_open() => {
-                policy::place_open_joiner_beside(sides, worth, side, &rule)
-            }
-            (None, None, Some(side)) => policy::place_joiner_beside(sides, worth, side, &rule),
-            (None, None, None) if room.is_open() => {
-                policy::place_open_joiner(sides, worth, previous, &rule)
-            }
-            (None, None, None) => policy::place_joiner(sides, worth, previous, &rule),
+        let to = match (room.arranged_side(account_id), mate_side) {
+            (Some(side), _) => GoesTo::Arranged(side),
+            (None, Some(side)) => GoesTo::Beside(side),
+            (None, None) => GoesTo::Either,
         };
         Late {
-            placement,
+            placement: late_side(room, sides, bots, worth, previous, to, &rule),
             lead: rule.lead,
             party,
         }
+    }
+}
+
+/// Where `room`'s match being played takes `joiner` now, its `sides` with `bots` of the server's: as the match's bots make
+/// room ([`model::Room::bot_fill`]), or in one of players alone by the places its sides have.
+fn late_side(
+    room: &model::Room,
+    sides: [Worth; 2],
+    bots: [usize; 2],
+    joiner: Worth,
+    previous: Option<u8>,
+    to: GoesTo,
+    rule: &policy::LateRule,
+) -> Option<policy::LatePlacement> {
+    match (room.bot_fill_played(), to) {
+        (Some(BotFill::Own(fill)), _) => policy::place_alone(sides, bots.iter().sum(), joiner, fill, rule),
+        (Some(BotFill::Teams(fill)), to) => policy::place_with_bots(sides, bots, joiner, previous, to, fill, rule),
+        (None, GoesTo::Arranged(side)) => policy::place_joiner_on(sides, joiner, side, rule),
+        // The strong dealt evenly in an open room; a private room's owner
+        // arranges its sides.
+        (None, GoesTo::Beside(side)) if room.is_open() => {
+            policy::place_open_joiner_beside(sides, joiner, side, rule)
+        }
+        (None, GoesTo::Beside(side)) => policy::place_joiner_beside(sides, joiner, side, rule),
+        (None, GoesTo::Either) if room.is_open() => policy::place_open_joiner(sides, joiner, previous, rule),
+        (None, GoesTo::Either) => policy::place_joiner(sides, joiner, previous, rule),
     }
 }
 

@@ -5940,6 +5940,18 @@ impl Game {
         Race::of(self.formed.played.map(), self.state.as_ref()?.rules.as_ref()?)
     }
 
+    /// Whether the place's player was ever in the match (a stand-in's entry is not his).
+    fn came_in(&self, index: usize) -> bool {
+        self.players_events().any(|&(_, who, entered)| who == index && entered)
+    }
+
+    /// Whether its pay is held to the farm caps, by the humans who came in: a place somebody was given and never entered
+    /// feeds nobody.
+    pub(super) fn farming(&self) -> super::reward_caps::Farming {
+        let humans = (0..self.players()).filter(|&index| !self.is_bot(index) && self.came_in(index)).count();
+        super::reward_caps::Farming::of(self.formed.kind, humans)
+    }
+
     /// The results from the last trusted snapshot.
     fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
         let state = self.state.as_ref();
@@ -5970,12 +5982,7 @@ impl Game {
                 self.game_mode().sides(),
                 &self.formed.places,
                 super::reward_caps::Objectives::of(self.formed.played.map()),
-                super::reward_caps::Farming::of(
-                    self.formed.kind,
-                    (0..self.formed.places.len())
-                        .filter(|&index| !self.is_bot(index))
-                        .count(),
-                ),
+                self.farming(),
             );
             for cut in &payment.objectives {
                 log::info!(
@@ -6053,9 +6060,7 @@ impl Game {
                     name: place.name.clone(),
                     team: place.team,
                     driven: place.driven,
-                    entered: self
-                        .players_events()
-                        .any(|(_, who, entered)| *who == index && *entered),
+                    entered: self.came_in(index),
                     present_at_end: present.get(index).copied().unwrap_or(false),
                     left,
                     time_in_match_ms: in_match,

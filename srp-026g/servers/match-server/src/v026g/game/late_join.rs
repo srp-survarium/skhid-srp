@@ -4,7 +4,6 @@
 
 use super::*;
 use session::matchmaking_policy::{self as policy, Closed};
-use session::v026g::match_kind::MatchKind;
 use srp_validate::Team;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Proposal, Status};
 use survarium::v026g::match_msgs::{MAX_PLAYERS, id};
@@ -264,10 +263,9 @@ impl Game {
         }
     }
 
-    /// Whether its bots leave for newcomers (`match_kind::BotsFrom::makes_room`).
+    /// Whether bots of it leave for newcomers ([`crate::v026g::registry::MatchSetup::bot_fill`]).
     pub(super) fn replaces_bots(&self) -> bool {
-        matches!(self.formed.kind, MatchKind::WithBots(from) if from.makes_room(self.game_mode().sides()))
-            && self.drives.iter().any(Option::is_some)
+        self.formed.bot_fill.is_some() && self.drives.iter().any(Option::is_some)
     }
 
     /// Registry updates only append immutable descriptors. Take the new Arc

@@ -95,6 +95,7 @@ pub fn setup(players: usize, map_id: MapId) -> MatchSetup {
             .collect(),
         score_weights: None,
         kind: session::v026g::match_kind::MatchKind::Normal,
+        bot_fill: None,
         room_minimum: None,
     }
 }

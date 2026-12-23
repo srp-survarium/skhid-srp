@@ -873,7 +873,7 @@ pub struct RoomRow {
     pub kind: RoomKind,
     /// The owner's name: the room's.
     pub name: String,
-    /// The server's bots of a mixed room: in its match, or the 5 v 5 its bot vote leads to
+    /// The server's bots of a mixed room: in its match, or in the one its bot vote leads to
     /// (0 in any other room).
     pub bots: u8,
     /// The places a join takes now (`Room::free_places`): its size less its members (a bot
@@ -883,6 +883,10 @@ pub struct RoomRow {
     pub free: u8,
     /// As [`RoomView::own_players`].
     pub own_players: Option<u8>,
+    /// The players who would play if they came now (`Room::places_to_play`): as many as its
+    /// match being played still takes, or its free seats before one. 0 with `free` places: who
+    /// joins waits for the next match.
+    pub to_play: u8,
 }
 
 /// What a room is, two facts apart (the owner's of 2026-12-07: "allow with bots rooms without
@@ -1228,11 +1232,11 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row 0, the header, always there, `place = ROOMS_LIST`: `S1;L;<total>;
 ///   <my key>`, `my key` the asker's room's (0: none);
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
-///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>;<bots>;<free>` (`pin`:
-///   [`RoomKind::number`]; `players` humans, `bots` and `free` as [`RoomRow`]'s), and
-///   `;<own players>` in a room that has them ([`RoomRow::own_players`]; a movie before it
-///   reads the fields it knows by their places). The name is cut to what the row's 63 bytes
-///   leave it.
+///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>;<bots>;<free>;<own players>;
+///   <to play>` (`pin`: [`RoomKind::number`]; `players` humans, `bots`, `free` and `to play`
+///   as [`RoomRow`]'s; `own players` empty but in a room that has them,
+///   [`RoomRow::own_players`]: a movie before `to play` reads the empty field as none, and each
+///   field it knows by its place). The name is cut to what the row's 63 bytes leave it.
 ///
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
@@ -1261,10 +1265,8 @@ fn list_row(room: &RoomRow) -> String {
         room.map_id.map_or(0, MapId::get),
         room.kind.number(),
     );
-    let mut tail = format!(";{};{}", room.bots, room.free);
-    if let Some(players) = room.own_players {
-        tail.push_str(&format!(";{players}"));
-    }
+    let own_players = room.own_players.map_or(String::new(), |players| players.to_string());
+    let tail = format!(";{};{};{own_players};{}", room.bots, room.free, room.to_play);
     // The counts are never cut: a row past its bytes would lose them.
     let left = super::limits::NAME.saturating_sub(head.len() + tail.len());
     format!("{head}{}{tail}", row_name_within(&room.name, left.min(ROW_NAME)))
@@ -2070,10 +2072,10 @@ mod tests {
         assert_eq!(own[before.len()..], ["Z;10"]);
     }
 
-    /// The list's row of a room is the one of before, which every movie reads as it did; of one whose match has each
-    /// player alone, a last field more. A long name gives way to the counts after it.
+    /// The list's row of a room keeps each field at its place: an own sides' match's players, empty in any other, then how
+    /// many would play. A long name gives way to the counts after it.
     #[test]
-    fn a_list_row_ends_with_an_own_sides_matchs_players_and_never_loses_its_counts() {
+    fn a_list_row_ends_with_who_would_play_and_never_loses_its_counts() {
         let row = RoomRow {
             key: 1234,
             level: 3,
@@ -2088,11 +2090,12 @@ mod tests {
             bots: 7,
             free: 10,
             own_players: None,
+            to_play: 4,
         };
         let phase = RoomPhase::InMatch as u8;
-        assert_eq!(list_row(&row), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10"));
+        assert_eq!(list_row(&row), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10;;4"));
         let own = RoomRow { own_players: Some(10), ..row };
-        assert_eq!(list_row(&own), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10;10"));
+        assert_eq!(list_row(&own), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10;10;4"));
         let widest = RoomRow {
             key: ROOM_KEY_MAX,
             level: 15,
@@ -2104,11 +2107,12 @@ mod tests {
             bots: 19,
             free: 20,
             own_players: Some(20),
+            to_play: 20,
             ..own
         };
         let line = list_row(&widest);
         assert!(line.len() <= crate::v026g::lobby::limits::NAME, "{line}");
-        assert!(line.ends_with("…;19;20;20"), "{line}");
+        assert!(line.ends_with("…;19;20;20;20"), "{line}");
     }
 
     /// A size is read in its sides' unit against the sizes offered for them, never another's: a

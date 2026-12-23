@@ -658,14 +658,16 @@ fn the_bots_entries_after_a_slow_map_handover_are_stamped_after_it() {
 /// The first native solo Play on Cologne took 100 s to load the bot map
 /// on a debug server. Neither the room nor the PvB timeout may start it early.
 #[test]
-fn standing_room_waits_for_the_bot_map_before_spawning() {
+fn a_rooms_match_waits_for_the_bot_map_before_spawning() {
     use crate::v026g::game::Handover;
+    use session::matchmaking_policy::{BotFill, TeamFill};
 
     let mut setup = setup(10, MAP_TDM);
     setup.room_minimum = Some(1);
     setup.kind = session::v026g::match_kind::MatchKind::WithBots(
         session::v026g::match_kind::BotsFrom::Standing,
     );
+    setup.bot_fill = Some(BotFill::Teams(TeamFill { a_side: 5 }));
     let settings = Settings {
         maps: Some(walking_map()),
         ..Settings::default()

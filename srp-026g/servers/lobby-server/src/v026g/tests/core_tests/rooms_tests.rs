@@ -20,6 +20,7 @@ use crate::v026g::LiveView;
 mod alone_with_bots;
 mod every_version;
 mod free_for_all;
+mod made_with_bots;
 mod scaling;
 mod squads;
 mod standing_bots;
@@ -172,8 +173,8 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
 
     let list = rows(&mut world, bob, ROOMS_LIST, 32);
     assert_eq!(list[0], "S1;L;1;0");
-    // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free.
-    assert_eq!(list[1], format!("{key};6;0;6;1;0;0;0;0;Alice;0;11"));
+    // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free, 11 who would play now.
+    assert_eq!(list[1], format!("{key};6;0;6;1;0;0;0;0;Alice;0;11;;11"));
     let joined = rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
     assert_eq!(header(&joined)[MEMBERS], "2");
     assert_eq!(header(&joined)[OWNER], "0", "Bob does not own it");
@@ -2920,53 +2921,6 @@ fn blackout_is_a_mode_of_the_standard_pool() {
         .expect("the room's match");
     assert_eq!(setup.played.map().id, twin, "the Blackout map");
     assert_eq!(setup.played.mode(), maps::GameMode::Blackout);
-}
-
-/// The owner's of 2026-11-05 ("i wish matches were always 8vs8"): a room
-/// with bots takes 8 a team, its match takes no late joiner (told it is
-/// full), and its next match puts the newcomer in a bot's place, 8 v 8.
-#[test]
-fn a_rooms_match_with_bots_is_always_8_v_8() {
-    use survarium::v026g::lobby::rooms::ROOM_CREATE_BOTS;
-
-    let mut world = World::new();
-    let bot_maps: Vec<MapId> = world
-        .core
-        .room_entries()
-        .iter()
-        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
-        .map(|entry| entry.map_id)
-        .collect();
-    world.core.settings.pvb.enabled = true;
-    world.core.settings.pvb.bot_maps = bot_maps;
-    let alice = world.connect("Alice");
-    rows(&mut world, alice, ROOM_PIN_BASE + 1234, 1);
-    let made = rows(&mut world, alice, ROOM_CREATE_BOTS, 1);
-    let key: u32 = header(&made)[KEY].parse().unwrap();
-    world.take(alice);
-    let (ticket, _) = sent_to_match(&press_start(&mut world, alice)).expect("a match");
-    world.host.admitting.locked().insert(ticket);
-    let bob = world.connect("Bob");
-    rows(&mut world, bob, ROOM_PIN_BASE + 1234, 1);
-    rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
-    world.advance(Duration::from_secs(20));
-    assert!(sent_to_match(&world.take(bob)).is_none(), "no late joiner");
-    let waiting = state(&mut world, bob);
-    assert!(waiting.iter().any(|row| row == "J;-1;4"), "told it is full: {waiting:?}");
-    world.end_match(ticket, 0);
-    world.advance(Duration::from_secs(2));
-    world.take(alice);
-    world.take(bob);
-    assert!(sent_to_match(&press_start(&mut world, alice)).is_some());
-    assert!(sent_to_match(&world.take(bob)).is_some(), "bob plays the next match");
-    let setup = world.host.made.locked().last().unwrap().1.clone();
-    for side in [0, 1] {
-        let on = setup.players.iter().filter(|player| player.profile.team == side).count();
-        assert_eq!(on, 8, "team {side}");
-    }
-    // A team takes 8: the owner moves nobody onto a full one.
-    let room = world.core.rooms.get(key).unwrap();
-    assert_eq!(room.spec.size, 8);
 }
 
 /// The owner's of 2026-11-09: "strong people being split always evenly". A
