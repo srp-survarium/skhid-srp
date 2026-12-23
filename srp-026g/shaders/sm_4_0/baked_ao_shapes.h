@@ -101,10 +101,9 @@ float3 capsule_directions(float4 a, float4 b, float distance)
 }
 
 // `to` its centre from the point, `half_sides` its three half sides, `local` the point in them (a face at 1).
-float3 box_directions(float3 to, float3x3 half_sides, float3 local, float3 normal)
+float3 box_directions(float3 to, float3x3 half_sides, float3 local)
 {
-    // Inside: all of the half sphere (no edge is on the outline there).
-    float3 sum = all(abs(local) < 1) ? normal * MOVER_PI : 0;
+    float3 sum = 0;
     [loop] for (uint edge = 0; edge < 12; ++edge)
     {
         uint axis = edge >> 2;
@@ -143,17 +142,59 @@ float in_reach(float distance)
     return 1 - smoothstep(baked_ao_movers.z, baked_ao_movers.w, distance);
 }
 
-// One thing at `place`: takes what it closes of what the bake leaves open (`received` and `blocked`, the baked share
-// and the blocked directions' mean along the surface) off `left`, and adds the closed directions to `towards`.
-void cast_thing(uint place, float3 world, float3 normal, uint whose, float received, float3 blocked, inout float left, inout float3 towards)
+// What one side of a surface takes of the things around it.
+struct Side
+{
+    float received;     // what the bake leaves open
+    float3 blocked;     // the bake's blocked directions' mean along the surface
+    float left;         // the share of `received` the things leave
+    float3 towards;     // the directions they close, summed (map frame)
+};
+
+// What one thing's parts close of a side: their shares' powers summed, and their directions.
+struct Closed
+{
+    float sum;
+    float3 directions;
+};
+
+void close(inout Closed closed, float3 f, float near, float3 normal)
+{
+    closed.sum += pow(max(closed_share(f, normal) * near, 1e-9), MOVER_POWER);
+    closed.directions += f * near;
+}
+
+// Takes what a thing closes of what the bake leaves open off the side.
+void take(Closed closed, inout Side side)
+{
+    [branch] if (dot(closed.directions, closed.directions) > 0 && side.received > 0)
+    {
+        float share = saturate(pow(max(closed.sum, 1e-9), 1 / MOVER_POWER));
+        float3 from = normalize(closed.directions);
+        // What the bake leaves open that way: the plane through its share and its blocked directions' mean.
+        float open = saturate(side.received - 4 * dot(side.blocked, from));
+        float taken = min(share * open, side.received);
+        side.left *= 1 - taken / max(side.received, 1e-4);
+        side.towards += taken * from;
+    }
+}
+
+bool over(float4 a, float4 b, float3 normal)
+{
+    return max(dot(a.xyz, normal) + a.w, dot(b.xyz, normal) + b.w) > 0;
+}
+
+// One thing at `place`, off the side of `normal` and, with `both`, off the other's too: its shapes are the same from
+// both, only the half sphere over the surface is another.
+void cast_thing(uint place, float3 world, float3 normal, uint whose, const bool both, inout Side seen, inout Side other)
 {
     float4 ball = mover_at(place);
     ball.xyz -= world;
     [branch] if (dot(ball.xyz, ball.xyz) < ball.w * ball.w && (whose == EVERYTHING || whose == (uint)mover_at(place + 2).x))
     {
         uint4 parts = (uint4)mover_at(place + 1);
-        float sum = 0;
-        float3 directions = 0;
+        Closed front = (Closed)0;
+        Closed back = (Closed)0;
         [loop] for (uint i = 0; i < parts.y; ++i)
         {
             float4 a = mover_at(parts.x + 2 * i);
@@ -162,11 +203,15 @@ void cast_thing(uint place, float3 world, float3 normal, uint whose, float recei
             b.xyz -= world;
             float distance = capsule_distance(a, b);
             float near = in_reach(distance);
-            [branch] if (near > 0 && max(dot(a.xyz, normal) + a.w, dot(b.xyz, normal) + b.w) > 0)
+            bool before = over(a, b, normal);
+            bool behind = both && over(a, b, -normal);
+            [branch] if (near > 0 && (before || behind))
             {
                 float3 f = capsule_directions(a, b, distance);
-                sum += pow(max(closed_share(f, normal) * near, 1e-9), MOVER_POWER);
-                directions += f * near;
+                [branch] if (before)
+                    close(front, f, near, normal);
+                [branch] if (behind)
+                    close(back, f, near, -normal);
             }
         }
         [loop] for (uint j = 0; j < parts.w; ++j)
@@ -182,38 +227,31 @@ void cast_thing(uint place, float3 world, float3 normal, uint whose, float recei
             float near = centre.w * in_reach(length(past * rsqrt(float3(x.w, y.w, z.w))));
             [branch] if (near > 0)
             {
-                float3 f = box_directions(to, float3x3(x.xyz, y.xyz, z.xyz), local, normal);
-                sum += pow(max(closed_share(f, normal) * near, 1e-9), MOVER_POWER);
-                directions += f * near;
+                float3 f = box_directions(to, float3x3(x.xyz, y.xyz, z.xyz), local);
+                // Inside: all of the half sphere (no edge is on the outline there).
+                bool inside = all(abs(local) < 1);
+                close(front, inside ? normal * MOVER_PI : f, near, normal);
+                [branch] if (both)
+                    close(back, inside ? -normal * MOVER_PI : f, near, -normal);
             }
         }
-        [branch] if (dot(directions, directions) > 0)
-        {
-            float share = saturate(pow(max(sum, 1e-9), 1 / MOVER_POWER));
-            float3 from = normalize(directions);
-            // What the bake leaves open that way: the plane through its share and its blocked directions' mean.
-            float open = saturate(received - 4 * dot(blocked, from));
-            float taken = min(share * open, received);
-            left *= 1 - taken / max(received, 1e-4);
-            towards += taken * from;
-        }
+        take(front, seen);
+        [branch] if (both)
+            take(back, other);
     }
 }
 
-// Everything of `whose` that reaches the pixel. xyz the closed directions' sum (map frame), w the share of `received` left.
-float4 movers(float2 tc, float3 world, float3 normal, uint whose, float received, float3 blocked)
+// Everything of `whose` that reaches the pixel, off the side of `normal` and, with `both`, off the other's too.
+void movers(float2 tc, float3 world, float3 normal, uint whose, const bool both, inout Side seen, inout Side other)
 {
-    float left = 1;
-    float3 towards = 0;
-    [branch] if (baked_ao_movers.x > 0 && received > 0)
+    [branch] if (baked_ao_movers.x > 0 && (seen.received > 0 || (both && other.received > 0)))
     {
         uint3 head = (uint3)mover_at(0).xyz;
         [loop] for (uint i = 0; i < head.y; ++i)
-            cast_thing((uint)mover_number(head.z + i), world, normal, whose, received, blocked, left, towards);
+            cast_thing((uint)mover_number(head.z + i), world, normal, whose, both, seen, other);
         uint2 tile = (uint2)(tc * baked_ao_movers.xy);
         uint2 run = (uint2)mover_at(head.x + tile.y * (uint)ceil(baked_ao_movers.x) + tile.x).xy;
         [loop] for (uint j = 0; j < run.y; ++j)
-            cast_thing((uint)mover_number(run.x + j), world, normal, whose, received, blocked, left, towards);
+            cast_thing((uint)mover_number(run.x + j), world, normal, whose, both, seen, other);
     }
-    return float4(towards, left);
 }

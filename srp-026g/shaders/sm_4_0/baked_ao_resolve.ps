@@ -266,16 +266,19 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 
     // Of what the bake leaves open the things that are not in it close their share.
     received = saturate(received);
-    float4 cast = float4(0, 0, 0, 1);
-    [branch] if (texels || person)
-        cast = movers(tc, world, normal, person ? FIRST_PERSON - record : EVERYTHING, received, blocked);
-    received *= cast.w;
-    float most = received;
     // A 0.11 weather's scene (its "open" is below 1) takes the seen side's alone.
-    [branch] if (both && baked_ao_shade.x == 1)
+    both = both && baked_ao_shade.x == 1;
+    Side seen = { received, blocked, 1, float3(0, 0, 0) };
+    Side other = { behind, behind_blocked, 1, float3(0, 0, 0) };
+    [branch] if (texels && both)
+        movers(tc, world, normal, EVERYTHING, true, seen, other);
+    else [branch] if (texels || person)
+        movers(tc, world, normal, person ? FIRST_PERSON - record : EVERYTHING, false, seen, other);
+    received *= seen.left;
+    float most = received;
+    [branch] if (both)
     {
-        [branch] if (texels)
-            behind *= movers(tc, world, -normal, EVERYTHING, behind, behind_blocked).w;
+        behind *= other.left;
         most = max(received, behind);
         result.sides = most > 0 ? 1 - float2(received, behind) / most : 0;
     }
@@ -284,7 +287,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     // The light shaders subtract the projection towards blocked light, bounded by the occluded share so that a
     // light on the open side cannot gain.
     float occluded = 1.0 - received;
-    blocked += cast.xyz - normal * dot(cast.xyz, normal);
+    blocked += seen.towards - normal * dot(seen.towards, normal);
     blocked = mul(blocked, (float3x3)m_V2W);
     blocked *= min(1, occluded * rsqrt(max(dot(blocked, blocked), 1e-10)));
     result.directional = float4(0.5 + 0.08 * blocked, 0.16 * occluded);
