@@ -17,7 +17,7 @@ Start the game through the launcher: it downloads the update (about 133 MB).
 
 ### Free for All with bots
 - **You can play Free for All with bots now, in every version**: Free for all, Racket, Saloon, Saloon (Winchester), Roulette, Pistols, Catch the Artifact and Arms Race.
-- **Player vs Bots:** pick the version in the mode list, then the map and the size: 8 or 10 players in all, you among them. Arms Race is on the list from equipment level 7.
+- **Player vs Bots:** pick the version in the mode list, then the map and the size: 8 or 10 players in all, you among them. Arms Race is on the list from equipment level 2.
 - **Rooms:** the bot votes of public rooms can have it, and so can a private room with bots. Bots fill the match to 10 players.
 - A public room's vote draws its four maps with bots from seven modes now, not six, so each of the other modes comes up a little less often.
 - **Offline mode** has it too, in Player vs Bots and in your own rooms with bots.
