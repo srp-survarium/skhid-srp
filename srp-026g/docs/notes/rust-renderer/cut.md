@@ -415,4 +415,4 @@ For the plan's "Differences":
 | Address space of wgpu and its driver in the 32-bit process, beside a game without the render arena | a measurement; the plan asks for it before building |
 | Whether waiting for the display inside wgpu can be kept as short as patch 349 makes it (wgpu's `desired_maximum_frame_latency`) | a measurement with step 2's plain colour |
 | Particle memory: which arena the library uses when the renderer's is not made | its allocator, set in 0x35CD60 |
-| Newer wgpu than 27.0.1, the copy read here | its change log, when the version is chosen |
+| wgpu 28 to 31: the source read here is 27.0.1. The change log up to 31.0.1 (2026-12-04) brings no Direct3D 11 back (its backend was removed) and does not mention exclusive fullscreen; platforms are still Vulkan and Direct3D 12 first, OpenGL at best effort | the source of the version we choose |
