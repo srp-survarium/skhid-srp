@@ -27,6 +27,7 @@
 //! through the considerations and the commander.
 
 mod ambush;
+mod at_stay;
 mod breach;
 mod buddy;
 pub(super) mod capture;
@@ -407,7 +408,6 @@ pub(super) enum Look {
     At(Vec3),
     /// The same at a place where it expects a man: the view stays on it on a walk too, as a person comes at a corner where he knows
     /// somebody sits.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the play that comes at a man who stays sets it next"))]
     Watch(Vec3),
     /// At the point itself: an object to use, which the use's ray from the
     /// eye must hit (`base_player::detect_usable_object`, 2 m, PROVEN), as

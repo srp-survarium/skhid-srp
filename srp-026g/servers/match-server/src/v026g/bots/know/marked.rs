@@ -29,8 +29,8 @@ fn apart_m(a: Dot, b: Dot) -> f32 {
 pub(in super::super) struct Trail {
     /// By the world's time: the last [`LONG_MS`], and the one before them.
     dots: VecDeque<(u32, Dot)>,
-    /// Where he was when his stay began, while it lasts.
-    home: Option<Dot>,
+    /// Where he was when his stay began, and when that was, while it lasts.
+    home: Option<(Dot, u32)>,
 }
 
 impl Trail {
@@ -40,10 +40,10 @@ impl Trail {
         while self.dots.get(1).is_some_and(|&(at, _)| at + LONG_MS <= now) {
             self.dots.pop_front();
         }
-        let left = self.home.is_some_and(|home| apart_m(home, dot) > LEAVE_M);
+        let left = self.home.is_some_and(|(home, _)| apart_m(home, dot) > LEAVE_M);
         if self.home.is_none() || left {
             let begins = self.kept_within(STAY_M, STAY_MS) || self.kept_within(LEAVE_M, LONG_MS);
-            self.home = begins.then_some(dot);
+            self.home = begins.then_some((dot, now));
         }
     }
 
@@ -66,7 +66,7 @@ const ONE_FLOOR_M: f32 = 1.5;
 /// A floor seen empty is looked at again after so long, ms: a man behind a crate on it is missed by one look (GUESS).
 const EMPTY_MS: u32 = 15_000;
 
-fn one_floor(a: f32, b: f32) -> bool {
+pub(in super::super) fn one_floor(a: f32, b: f32) -> bool {
     (a - b).abs() < ONE_FLOOR_M
 }
 
@@ -133,8 +133,8 @@ impl Marked {
 
     /// None while he does not stay, or the side has no height for him.
     pub(super) fn stay(&self) -> Option<Stay> {
-        let &(_, [x, z]) = self.trail.dots.back().filter(|_| self.trail.stays())?;
-        self.height.map(|y| Stay { who: self.who, at: Vec3::new(x, y, z) })
+        let ((_, since), &(_, [x, z])) = (self.trail.home?, self.trail.dots.back()?);
+        self.height.map(|y| Stay { who: self.who, at: Vec3::new(x, y, z), since })
     }
 }
 
@@ -144,6 +144,8 @@ pub(in super::super) struct Stay {
     pub(in super::super) who: Place,
     /// His dot now, at the height the side has him at.
     pub(in super::super) at: Vec3,
+    /// When it began.
+    pub(in super::super) since: u32,
 }
 
 /// The man whose dot marks him to `side`: he has the prize, and is none of its own.

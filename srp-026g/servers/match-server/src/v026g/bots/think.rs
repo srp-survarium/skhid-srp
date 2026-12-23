@@ -8,6 +8,7 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
+use super::bot_state::BotPlaying;
 use super::commander::Wake;
 use super::side::Side;
 use super::side_states::SideState;
@@ -105,7 +106,8 @@ impl Bots {
             Side::Lone(_) => {
                 let body = body_seen(&self.tracker, bot.place);
                 let (prowls, seen_at) = (prowls(bot), body.map_or((me.feet, now), |body| (body.feet, body.world_ms)));
-                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, prowls, seen_at };
+                let run = prowl_run(&bot.playing);
+                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, run, prowls, seen_at };
                 bot.features.memory.prowling.think(&watch, &mut bot.rng);
                 body
             }
@@ -969,10 +971,18 @@ fn body_seen(tracker: &Tracker, place: Place) -> Option<stuck::BodySeen> {
     Some(stuck::BodySeen { feet, world_ms: fix.time, beside })
 }
 
-/// Whether the bot has been in a run of Prowl since its last think, its keys going to the game: a blind stop (`UnstickTuning::blind_stop_ms`)
-/// takes the walk keys its drive holds.
+/// Whether the bot has meant to get on in a run of Prowl since its last think, its keys going to the game: a blind stop
+/// (`UnstickTuning::blind_stop_ms`) takes the walk keys its drive holds.
 fn prowls(bot: &Bot) -> bool {
-    bot.clocks.blind_since.is_none() && bot.intent_is_current() && bot.playing.running.as_ref().is_some_and(|running| running.kind() == PlayKind::Prowl)
+    bot.clocks.blind_since.is_none() && bot.intent_is_current() && prowl_run(&bot.playing).is_some_and(plays::prowl::State::means_to_walk)
+}
+
+/// The run of Prowl under way, if the running play is one.
+fn prowl_run(playing: &BotPlaying) -> Option<&plays::prowl::State> {
+    match &playing.running {
+        Some(plays::Running::Prowl(run)) => Some(run),
+        _ => None,
+    }
 }
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
