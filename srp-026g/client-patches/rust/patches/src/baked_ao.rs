@@ -636,7 +636,7 @@ pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool
 
 /// The baked draw's program is bound (`ssao.filter_applied` in a frame [`frame`] answered true for): it gets the
 /// grids, the surface, the movers and its constants. In the glass layer's run (patch 447) the frame's records are of
-/// what is behind the panes: a pane reads the grids at its place, and takes the movers' shade there.
+/// what is behind the panes: a pane reads the grids at its place, and takes no mover's shade.
 pub(crate) fn shade(ctx: &Context<'_>) {
     let scene = !crate::glass_layer::lighting(ctx.thread());
     STATE.with(ctx.thread(), |state| {
@@ -644,7 +644,10 @@ pub(crate) fn shade(ctx: &Context<'_>) {
         stage::shade(ctx, textures, encode);
         let (Texels::Ready(surface, movers), Shapes::In(shapes), Some(id)) = (&mut state.texels, &state.shapes, &state.id) else { return };
         surface.shade(ctx, id, scene);
-        if let Err(refused) = movers.cast(ctx, surface, map.visuals, shapes, id, scene) {
+        if !scene {
+            return;
+        }
+        if let Err(refused) = movers.cast(ctx, surface, map.visuals, shapes, id) {
             // This frame is drawn without them; the next ones are the screen's.
             state.texels = no_texels(NoTexels::Refused(refused));
         }

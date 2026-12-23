@@ -20,7 +20,7 @@
 //
 // A static surface has texels of its own (docs/notes/baked-ao.md 6). The G-buffer pass wrote the pixel's triangle
 // record into the id target: the chart's index + 1, BAKED for a surface without texels that is among the bake's occluders,
-// MOVER for a model that is not, FIRST_PERSON, or 0 (grass, particles). The chart's record gives the axis it is seen along and
+// MOVER for a model that is not (a person's: its own number), FIRST_PERSON, or 0 (grass, particles). The chart's record gives the axis it is seen along and
 // its tile there (in place, or by its table); the tile's record gives the level of its lattice and where its two
 // rectangles of lattice points are in the pages. The pixel's place along the chart's other two axes, in the
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
@@ -33,8 +33,11 @@
 // /D DIRECTIONAL=0 (the scalar filter's effect) or 1 (the directional one's). Compile: fxc /Zpr /O3 /T ps_4_0
 // /E main. The technique binds t_position; patch 446 binds t_normal, the four volumes at t40..t43, the id target
 // and the surface's tables and pages at t44..t49, the movers' shapes at t50, and the constants. In the glass layer's
-// run (patch 447) the records are of what is behind the pane: baked_ao_lattice.z is 0, and the pane reads the grids
-// and takes every mover's shade at its place.
+// run (patch 447) the records are of what is behind the pane: baked_ao_lattice.z is 0, and the pane reads the grids.
+//
+// Who takes the movers' shade: a mover is not tested against the walls, so a point takes it only where the bake itself
+// knows what a wall closes, on a surface's own texels. A grid's cells hold both sides of a wall, and what reads them
+// would show who stands behind it: it takes none, but a person its own body's, which no wall is between.
 
 #ifndef DIRECTIONAL
 #define DIRECTIONAL 0
@@ -83,6 +86,8 @@ Texture2DArray<float> t_surface_sky : register(t49);
 #define BAKED 0xFFFFFFFF
 #define MOVER 0xFFFFFFFE
 #define FIRST_PERSON 0xFFFFFFFD
+// A person's record is FIRST_PERSON less its number, 1 to PEOPLE.
+#define PEOPLE 64
 #define PAGE 4096.0
 #define ROW 4096
 #define TILE 128
@@ -168,7 +173,9 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 
     // In the glass layer's run the record is not the pane's: the pane has none.
     uint record = baked_ao_lattice.z > 0.0 ? t_surface_id.Load(pixel).x : 0;
-    [branch] if (record != 0 && record < FIRST_PERSON)
+    bool person = record >= FIRST_PERSON - PEOPLE && record < FIRST_PERSON;
+    bool texels = false;
+    [branch] if (record != 0 && record < FIRST_PERSON - PEOPLE)
     {
         uint4 chart = t_surface_charts.Load(int3((record - 1) % ROW, (record - 1) / ROW, 0));
         uint axis = chart.x & 3;
@@ -189,6 +196,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         // tiles (the depth's precision at a tile's line), and it keeps the grids' value.
         [branch] if ((places.y >> 16) != 0)
         {
+            texels = true;
             float2 within = uv - tile * baked_ao_lattice.y;
             uint level = places.x >> 29;
             float spacing = baked_ao_lattice.x * (1u << level);
@@ -204,13 +212,11 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         }
     }
 
-    // Of what the bake leaves open the things that are not in it close their share. A mover's own mesh is inside the
-    // boxes that stand for it, so a mover takes people's capsules alone. The first person is drawn through a
-    // projection of its own: it is not where its depth says, and nothing is known to cover it.
+    // Of what the bake leaves open the things that are not in it close their share.
     received = saturate(received);
     float4 cast = float4(0, 0, 0, 1);
-    [branch] if (record != FIRST_PERSON)
-        cast = movers(tc, world, normal, record != MOVER, received, blocked);
+    [branch] if (texels || person)
+        cast = movers(tc, world, normal, person ? FIRST_PERSON - record : EVERYTHING, received, blocked);
     received *= cast.w;
     result.visibility = received * baked_ao_shade.x;
 #if DIRECTIONAL

@@ -16,7 +16,7 @@
 //! G-buffer pixel program (the pack surface-id) writes there the record it reads at the triangle's number from
 //! the buffer at slot 126. A pixel's record is then a chart's (the surface has texels), [`BAKED`] (none
 //! of its own, but it is among the bake's occluders: a masked card), [`MOVER`] (a model that is not: a player, a prop, a
-//! door, a breakable lamp), [`FIRST_PERSON`] (the hands and what they hold), or 0 (grass, particles). `baked_draw_026g.asm` binds that slot for each draw of `render_models` from the
+//! door, a breakable lamp), a person's own (`Movers::window`), [`FIRST_PERSON`] (the hands and what they hold), or 0 (grass, particles). `baked_draw_026g.asm` binds that slot for each draw of `render_models` from the
 //! draws' table ([`Draws`]); a surface instance it does not know comes to [`Surface::drawn`], which finds the
 //! instance's render visual among the project's, checks the model's surfaces against the block's and enters the
 //! surface's view (that of [`BAKED`] for one without texels, of [`MOVER`] for one that is not of the bake's occluders). After the function's loop the slot is
@@ -91,7 +91,7 @@ impl BundleFile {
 }
 
 /// DXGI formats.
-const R32_UINT: u32 = 42;
+pub(super) const R32_UINT: u32 = 42;
 const R32G32B32A32_UINT: u32 = 3;
 const BC4_UNORM: u32 = 80;
 const BC5_UNORM: u32 = 83;
@@ -202,7 +202,7 @@ fn rows(device: NonNull<u8>, records: u32) -> Result<Viewed, Refused> {
 }
 
 /// An empty buffer of `records` records (one at least) of `format` (`size` bytes each).
-fn table(device: NonNull<u8>, records: u32, format: u32, size: u32) -> Result<Viewed, Refused> {
+pub(super) fn table(device: NonNull<u8>, records: u32, format: u32, size: u32) -> Result<Viewed, Refused> {
     let records = records.max(1);
     let desc = BufferDesc { bytes: records.checked_mul(size).ok_or(Refused::Device)?, usage: 0, bind: SHADER_RESOURCE, cpu_access: 0, misc: 0, stride: 0 };
     let mut resource = None;
@@ -812,10 +812,10 @@ impl Surface {
     }
 
     /// `gbuffer.draw` for a surface instance the draws' table does not hold: finds its window and enters it.
-    pub fn drawn(&mut self, ctx: &Context<'_>, project: ProjectVisuals, movers: &Movers) -> Drawn {
+    pub fn drawn(&mut self, ctx: &Context<'_>, project: ProjectVisuals, movers: &mut Movers) -> Drawn {
         // SAFETY: the site's EDX is the surface instance render_models is drawing (0x1777E2), alive for the draw.
         let Some(record) = (unsafe { raw::site::gbuffer_draw::surface(ctx) }) else { return Drawn::Entered };
-        let view = match self.window(record, project, movers) {
+        let view = match self.window(ctx, record, project, movers) {
             Ok(view) => view,
             Err(refused) => return Drawn::Refused(refused),
         };
@@ -829,12 +829,15 @@ impl Surface {
     }
 
     /// The view for a drawn surface record.
-    fn window(&mut self, record: raw::RenderSurfaceInstance, project: ProjectVisuals, movers: &Movers) -> Result<*mut c_void, Refused> {
+    fn window(&mut self, ctx: &Context<'_>, record: raw::RenderSurfaceInstance, project: ProjectVisuals, movers: &mut Movers) -> Result<*mut c_void, Refused> {
         // SAFETY: a surface record being drawn: its model instance is alive, and when its vtable is the static
         // instance's, so are its original, its records and its levels' lists (assign_original 0x16ED80 made
         // them before the instance was added to a scene).
         unsafe {
             let Some(model) = record.model() else { return self.window_of_mover(record) };
+            if let Some(view) = movers.window(ctx, model)? {
+                return Ok(view);
+            }
             if model.vtable().read() != raw::image::STATIC_INSTANCE_VTABLE || movers.knows(model.address()) {
                 return self.window_of_mover(record);
             }
@@ -968,7 +971,7 @@ impl Surface {
 ///
 /// # Safety
 /// `record` is a surface record being drawn.
-unsafe fn mesh_triangles(record: raw::RenderSurfaceInstance) -> Result<u32, Refused> {
+pub(super) unsafe fn mesh_triangles(record: raw::RenderSurfaceInstance) -> Result<u32, Refused> {
     // SAFETY: the caller's: its mesh is alive.
     unsafe { Ok(record.surface().ok_or(Refused::Model)?.triangles().read()) }
 }
@@ -1022,6 +1025,16 @@ pub fn world_drawn(ctx: &Context<'_>) {
 pub fn not_drawing(ctx: &Context<'_>) {
     SRP_BAKED_DRAW.draws.with(ctx.thread(), |slot| {
         SRP_BAKED_DRAW.published.store(0, Ordering::Release);
+        if let Some(draws) = slot.as_mut() {
+            draws.bind(null_mut());
+            draws.forget();
+        }
+    });
+}
+
+/// Views the draws' table holds are to be another's, or gone: it forgets every instance, and none is bound.
+pub(super) fn views_changed(ctx: &Context<'_>) {
+    SRP_BAKED_DRAW.draws.with(ctx.thread(), |slot| {
         if let Some(draws) = slot.as_mut() {
             draws.bind(null_mut());
             draws.forget();

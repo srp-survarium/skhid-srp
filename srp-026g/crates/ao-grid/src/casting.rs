@@ -6,6 +6,7 @@
 //! itself drawn, hidden or behind the camera is never asked.
 
 use crate::movers::{Box3, Capsule};
+use crate::surface::PEOPLE;
 
 /// The list's texture is this wide.
 pub const ROW: usize = 512;
@@ -123,6 +124,53 @@ impl View {
     }
 }
 
+/// The numbers of the scene's persons, 1 to [`PEOPLE`]: one keeps its own while it is in the scene, since what was
+/// drawn with it is kept by the draws' table.
+pub struct Bodies {
+    /// By number, less one: the model instance's address (0: nobody yet) and the last list it was in.
+    bodies: [(u32, u32); PEOPLE as usize],
+    lists: u32,
+}
+
+/// A person's number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Numbered {
+    pub number: u32,
+    /// It was another's, who left the scene: whatever was kept by the number is that one's.
+    pub taken_over: bool,
+}
+
+impl Bodies {
+    pub const NONE: Self = Self {
+        bodies: [(0, 0); PEOPLE as usize],
+        lists: 0,
+    };
+
+    /// A frame's list begins: every person of the scene is asked for in it.
+    pub fn next_list(&mut self) {
+        self.lists = self.lists.wrapping_add(1);
+    }
+
+    /// The number of the person `instance`, which is in the scene; none while [`PEOPLE`] others hold them all.
+    pub fn of(&mut self, instance: u32) -> Option<Numbered> {
+        let lists = self.lists;
+        let held = self.bodies.iter().position(|body| body.0 == instance);
+        // Not in the list before this one: it left.
+        let free = || {
+            self.bodies
+                .iter()
+                .position(|&(held, list)| held == 0 || lists.wrapping_sub(list) > 1)
+        };
+        let at = held.or_else(free)?;
+        let taken_over = held.is_none() && self.bodies[at].0 != 0;
+        self.bodies[at] = (instance, lists);
+        Some(Numbered {
+            number: at as u32 + 1,
+            taken_over,
+        })
+    }
+}
+
 /// A mover of the list and where its shade can be.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Listed {
@@ -168,16 +216,18 @@ impl<'a> List<'a> {
         Ok(())
     }
 
-    /// A mover of these parts, each with the matrix that takes it to the world. One no shown point can be in reach of
-    /// is not kept.
+    /// A mover of these parts, each with the matrix that takes it to the world, and the number of the person it is (0:
+    /// none). One no shown point can be in reach of is not kept.
     pub fn mover(
         &mut self,
+        person: u32,
         capsules: impl Iterator<Item = (Capsule, Affine)>,
         boxes: impl Iterator<Item = (Box3, Affine)>,
     ) -> Result<(), Full> {
         let place = self.used;
         self.push([0.0; 4])?;
         self.push([0.0; 4])?;
+        self.push([person as f32, 0.0, 0.0, 0.0])?;
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         let mut around = |at: [f32; 3], radius: f32| {
             for axis in 0..3 {
@@ -302,6 +352,34 @@ impl<'a> List<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_person_keeps_its_number_while_it_is_in_the_scene() {
+        let mut bodies = Bodies::NONE;
+        let most = PEOPLE;
+        let number = |bodies: &mut Bodies, instance| bodies.of(instance).map(|n| (n.number, n.taken_over));
+        for _ in 0..3 {
+            bodies.next_list();
+            for person in 1..=most {
+                assert_eq!(number(&mut bodies, person * 16), Some((person, false)));
+            }
+            assert_eq!(number(&mut bodies, 7), None);
+        }
+        // The third leaves. In the next list it may only be yet to come; after that its number is free.
+        let others = |bodies: &mut Bodies| {
+            bodies.next_list();
+            assert_eq!(number(bodies, 7), None);
+            for person in (1..=most).filter(|&person| person != 3) {
+                assert_eq!(number(bodies, person * 16), Some((person, false)));
+            }
+        };
+        others(&mut bodies);
+        bodies.next_list();
+        assert_eq!(number(&mut bodies, 7), Some((3, true)));
+        assert_eq!(number(&mut bodies, 7), Some((3, false)));
+        assert_eq!(number(&mut bodies, 3 * 16), None);
+        assert_eq!(number(&mut bodies, 16), Some((1, false)));
+    }
 
     /// Over balls all around a camera, every point of one that is on the screen is in the ball's tiles.
     #[test]

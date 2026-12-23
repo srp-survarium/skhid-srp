@@ -23,11 +23,12 @@ use core::ffi::c_void;
 use core::ptr::null;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use ao_grid::casting::{Affine, List, Listed, ROW, TILE, View};
+use ao_grid::casting::{Affine, Bodies, List, Listed, Numbered, ROW, TILE, View};
 use ao_grid::movers::{Box3, Capsule, PERSON, PERSON_BONES, Shapes, key};
+use ao_grid::surface::{MOST_TRIANGLES, PEOPLE, person};
 
 use super::baked_ao::{Bytes, device};
-use super::baked_surface::{Array, IdTarget, ProjectVisuals, Refused, Region, SHADER_RESOURCE, Surface, TextureDesc, VIEW_TEXTURE2D, ViewDesc, Viewed, constant, entered, update, viewed};
+use super::baked_surface::{Array, IdTarget, ProjectVisuals, R32_UINT, Refused, Region, SHADER_RESOURCE, Surface, TextureDesc, VIEW_TEXTURE2D, ViewDesc, Viewed, constant, entered, mesh_triangles, table, update, viewed, views_changed};
 use super::context::Context;
 use super::log::{self, Piece};
 use super::render_stage::register_host;
@@ -88,6 +89,8 @@ const ROWS: usize = 32;
 /// D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION: past it there is no list.
 const MOST_ROWS: usize = 16384;
 const R32G32B32A32_FLOAT: u32 = 2;
+/// The least length of a person's records.
+const SHORTEST: u32 = 1 << 14;
 /// The list's place in `baked_ao_resolve.ps`, and its constant.
 const SLOT: u32 = 50;
 const CONSTANT: &core::ffi::CStr = c"baked_ao_movers";
@@ -130,6 +133,12 @@ struct Models {
     entries: usize,
 }
 
+/// What each person's draws write as their record, by its number: a buffer of one record as long as its longest mesh.
+struct People {
+    bodies: Bodies,
+    windows: [Option<(Viewed, u32)>; PEOPLE as usize],
+}
+
 /// The movers of the map drawn. Made with its surface, gone with it.
 pub struct Movers {
     models: Models,
@@ -137,8 +146,7 @@ pub struct Movers {
     texels: Array<[f32; 4]>,
     listed: Array<Listed>,
     table: Table,
-    /// The constant of the last list made: the glass layer's run reads the frame's own again.
-    value: [f32; 4],
+    people: People,
 }
 
 // SAFETY: as vostok::baked_surface::Surface: free-threaded device objects, used on the render thread alone.
@@ -213,6 +221,37 @@ impl Models {
     }
 }
 
+impl People {
+    /// The number of `model`, a person of the scene.
+    fn number(&mut self, ctx: &Context<'_>, model: raw::ModelInstance) -> Option<u32> {
+        let Numbered { number, taken_over } = self.bodies.of(model.address())?;
+        if taken_over {
+            views_changed(ctx);
+        }
+        Some(number)
+    }
+
+    /// The view of person `number`'s records, for a mesh of `triangles`.
+    fn window(&mut self, ctx: &Context<'_>, number: u32, triangles: u32) -> Result<*mut c_void, Refused> {
+        let slot = &mut self.windows[number as usize - 1];
+        if let Some((window, _)) = slot.as_ref().filter(|(_, longest)| triangles <= *longest) {
+            return Ok(window.view.0.as_ptr());
+        }
+        if triangles > MOST_TRIANGLES {
+            return Err(Refused::Model);
+        }
+        let longest = triangles.next_power_of_two().max(SHORTEST);
+        let (device, context) = device().ok_or(Refused::Device)?;
+        let mut marks = Bytes::allocate(longest as usize * 4).ok_or(Refused::Memory)?;
+        marks.get_mut().as_chunks_mut::<4>().0.fill(person(number).to_le_bytes());
+        let window = table(device, longest, R32_UINT, 4)?;
+        let bytes = longest * 4;
+        update(context, window.resource, 0, Region { left: 0, top: 0, front: 0, right: bytes, bottom: 1, back: 1 }, marks.get(), bytes);
+        views_changed(ctx);
+        Ok(slot.insert((window, longest)).0.view.0.as_ptr())
+    }
+}
+
 impl Movers {
     pub fn make(_: &Context<'_>, surface: &Surface) -> Result<Movers, Refused> {
         let known = (2 * (surface.visuals() as usize + OTHERS)).next_power_of_two();
@@ -221,7 +260,7 @@ impl Movers {
             texels: Array::zeroed(ROWS * ROW).ok_or(Refused::Memory)?,
             listed: Array::zeroed(ROW).ok_or(Refused::Memory)?,
             table: Table::make(ROWS)?,
-            value: [0.0; 4],
+            people: People { bodies: Bodies::NONE, windows: [const { None }; PEOPLE as usize] },
         })
     }
 
@@ -240,6 +279,24 @@ impl Movers {
         }
     }
 
+    /// The view for a drawn surface record of `model`, when it is a person with a number.
+    ///
+    /// # Safety
+    /// `model` is the model of a surface record being drawn, on the render thread.
+    pub(super) unsafe fn window(&mut self, ctx: &Context<'_>, model: raw::ModelInstance) -> Result<Option<*mut c_void>, Refused> {
+        // SAFETY: the caller's.
+        if !unsafe { is_person(model) } {
+            return Ok(None);
+        }
+        let Some(number) = self.people.number(ctx, model) else { return Ok(None) };
+        // SAFETY: the caller's: its records, of every part and level.
+        let longest = unsafe {
+            let (records, count) = records(model).ok_or(Refused::Model)?;
+            (0..count).map(|at| mesh_triangles(records.at(at))).try_fold(0, |most, triangles| Ok(most.max(triangles?)))?
+        };
+        self.people.window(ctx, number, longest).map(Some)
+    }
+
     /// Whether the model at `instance` is known not to be one of the bake's.
     pub(super) fn knows(&self, instance: u32) -> bool {
         matches!(self.models.known.get()[self.models.place(instance)].kind, Kind::Person | Kind::Boxes(_) | Kind::Unknown)
@@ -249,7 +306,7 @@ impl Movers {
     ///
     /// # Safety
     /// On the render thread, in the draw of the scene `surface` is of, whose project is alive.
-    unsafe fn list(&mut self, stage: raw::StageAmbientOcclusion, surface: &Surface, project: ProjectVisuals, shapes: &ShapesFile, size: [u32; 2]) -> Option<()> {
+    unsafe fn list(&mut self, ctx: &Context<'_>, stage: raw::StageAmbientOcclusion, surface: &Surface, project: ProjectVisuals, shapes: &ShapesFile, size: [u32; 2]) -> Option<[f32; 4]> {
         // SAFETY: the caller's: the stage, its context, its owner and the scene drawn are alive, the scene's models
         // are changed on this thread alone, and each one in the scene is held by it.
         let (view, scene, frames) = unsafe {
@@ -265,6 +322,7 @@ impl Movers {
             let begin = scene.models()?;
             (begin, (read(scene.models_end()) - begin.address()) as usize / raw::SceneModelRef::SIZE)
         };
+        self.people.bodies.next_list();
         let used = loop {
             let mut list = List::new(self.texels.get_mut(), self.listed.get_mut(), view, reach);
             let mut fits = true;
@@ -287,8 +345,8 @@ impl Movers {
                 let palette = unsafe { Palette::of(model) };
                 let posed = |bone: u32| palette.bone(bone).then(&world);
                 let done = match kind {
-                    Kind::Person => list.mover(PERSON.iter().map(|&part: &Capsule| (part, posed(u32::from(part.bone)))), core::iter::empty()),
-                    Kind::Boxes(key) => list.mover(core::iter::empty(), shapes.shapes.of(key).into_iter().flatten().map(|part: Box3| (part, posed(part.bone)))),
+                    Kind::Person => list.mover(self.people.number(ctx, model).unwrap_or(0), PERSON.iter().map(|&part: &Capsule| (part, posed(u32::from(part.bone)))), core::iter::empty()),
+                    Kind::Boxes(key) => list.mover(0, core::iter::empty(), shapes.shapes.of(key).into_iter().flatten().map(|part: Box3| (part, posed(part.bone)))),
                     Kind::Baked | Kind::Unread | Kind::Unknown => Ok(()),
                 };
                 if done.is_err() {
@@ -301,7 +359,7 @@ impl Movers {
                 _ => self.grow()?,
             }
         };
-        self.value = match used {
+        Some(match used {
             None => [0.0, 0.0, 0.0, 0.0],
             Some(texels) => {
                 let (_, context) = device()?;
@@ -312,8 +370,7 @@ impl Movers {
                 let [full, reach] = surface.distances();
                 [view.size[0] as f32 / TILE as f32, view.size[1] as f32 / TILE as f32, full, reach]
             }
-        };
-        Some(())
+        })
     }
 
     /// Twice the rows and the movers; none past the device's limit or without the memory.
@@ -326,20 +383,18 @@ impl Movers {
         Some(())
     }
 
-    /// The resolve's program is bound (`ssao.filter_applied`): it gets the frame's movers. In the glass layer's run
-    /// (`scene` false) the list is the one the frame's own run made. Refused when the list has no room: the device or
+    /// The resolve's program is bound (`ssao.filter_applied`) in the frame's own run: it gets the frame's movers. (The
+    /// glass layer's panes read the grids, and take no mover's shade.) Refused when the list has no room: the device or
     /// the memory gave none.
-    pub fn cast(&mut self, ctx: &Context<'_>, surface: &Surface, project: ProjectVisuals, shapes: &ShapesFile, id: &IdTarget, scene: bool) -> Result<(), Refused> {
-        if scene {
-            // SAFETY: the site's EBP is the stage being drawn, on the render thread; the caller holds the state's
-            // lock and saw the project's scene is the one drawn.
-            unsafe { raw::site::ssao_filter_applied::stage(ctx).and_then(|stage| self.list(stage, surface, project, shapes, id.size())) }.ok_or(Refused::Memory)?;
-        }
+    pub fn cast(&mut self, ctx: &Context<'_>, surface: &Surface, project: ProjectVisuals, shapes: &ShapesFile, id: &IdTarget) -> Result<(), Refused> {
+        // SAFETY: the site's EBP is the stage being drawn, on the render thread; the caller holds the state's lock and
+        // saw the project's scene is the one drawn.
+        let value = unsafe { raw::site::ssao_filter_applied::stage(ctx).and_then(|stage| self.list(ctx, stage, surface, project, shapes, id.size())) }.ok_or(Refused::Memory)?;
         let (_, context) = device().ok_or(Refused::Device)?;
         // SAFETY: the render thread's immediate context; a retained view of this device.
         unsafe { raw::engine_context_ps_set_shader_resources(Some(context), SLOT, 1, &self.table.texture.view.0.as_ptr()) };
         if let Some(host) = HOST.with(ctx.thread(), |slot| slot.as_ref().map(|host| host.0)) {
-            constant(host, self.value);
+            constant(host, value);
         }
         Ok(())
     }
@@ -423,19 +478,27 @@ pub(super) unsafe fn records(model: raw::ModelInstance) -> Option<(raw::RenderSu
     }
 }
 
+/// # Safety
+/// `model` is a live model instance.
+unsafe fn is_person(model: raw::ModelInstance) -> bool {
+    // SAFETY: the caller's; a skeleton instance by its vtable.
+    unsafe { read(model.vtable()) == raw::image::SKELETON_INSTANCE_VTABLE && model.skeleton().original().is_some_and(|original| bones(original) as usize >= PERSON_BONES) }
+}
+
 /// What a model that is not in the bake casts by.
 ///
 /// # Safety
 /// `model` is a live model instance, on the render thread.
 unsafe fn mover(model: raw::ModelInstance, shapes: &ShapesFile) -> Kind {
+    // SAFETY: the caller's.
+    if unsafe { is_person(model) } {
+        return Kind::Person;
+    }
     // SAFETY: the caller's: its original is its own for its life.
     let bounds = unsafe {
         let vtable = read(model.vtable());
         if vtable == raw::image::SKELETON_INSTANCE_VTABLE {
             let Some(original) = model.skeleton().original() else { return Kind::Unknown };
-            if bones(original) as usize >= PERSON_BONES {
-                return Kind::Person;
-            }
             floats::<6>(original.bounds())
         } else if vtable == raw::image::STATIC_INSTANCE_VTABLE {
             let Some(original) = model.static_render().original() else { return Kind::Unknown };

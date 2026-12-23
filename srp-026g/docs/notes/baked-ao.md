@@ -352,17 +352,26 @@ none from 2 m) at the part's nearest point.
 
 **Who receives and casts,** by the pixel's record (target slot 3, section 6.3):
 
-| Pixel | Receives | Casts |
+| Pixel | Takes the shade of | Casts |
 |---|---|---|
-| the map (texels or `BAKED`) | every mover | in the bake |
-| grass, particles (0) | every mover | nothing |
-| glass pane (its own run) | every mover, at the pane | in the bake as the bake has it |
-| player, item, prop (`MOVER`) | people's capsules, its own body's too; no boxes | its shape |
-| hands and held weapon (`FIRST_PERSON`) | the grids at the eye | nothing |
+| the map, read from its texels | every mover | in the bake |
+| the map without texels (`BAKED`), or where a chart's tile is not reached | nothing | in the bake |
+| a person (its own record) | its own body | its shape |
+| item, prop (`MOVER`) | nothing | its shape |
+| grass, particles (0) | nothing | nothing |
+| glass pane (its own run) | nothing | in the bake as the bake has it |
+| hands and held weapon (`FIRST_PERSON`) | nothing | nothing |
 
-An item or prop takes no shade from boxes, because a box is not its mesh: a point of the mesh is inside its own box. A point
-inside a capsule (cloth outside the fit) is taken on the capsule's surface. The player's own body is a person like
-the others where the scene has its model.
+A mover is not tested against the walls, so its shade goes only where the bake itself knows what a wall closes: on a surface's own
+texels ("Through a thin wall", below). What reads the grids takes none, but a person takes its own body's: no wall is between a
+body and itself.
+
+**Its own body, exactly.** A person's draws write a record of their own, `FIRST_PERSON` less the person's number (1 to 64), in place of
+`MOVER`: the G-buffer program reads it from the buffer bound for that model instance (`Movers::window`). The list gives the capsules made
+from the same instance the same number, and the program compares the two; nothing is judged by distance. A person keeps its number while it is
+in the scene (`ao_grid::casting::Bodies`); it is free once a whole list went by without it, and the draws' table forgets every view when it
+passes to another. A 65th person in a scene has `MOVER`'s record and takes no shade. A point inside a capsule (cloth
+outside the fit) is taken on the capsule's surface.
 
 **Pose and list** (`vostok/movers.rs`). The scene's models are the vector at scene+9B358Ch (`add_model` 0x14FE60,
 `remove_model` 0x14FF60, render thread), whether or not the view has them. World matrix instance+14Ch, palette
@@ -374,9 +383,7 @@ scene is marked seen every frame, and has every frame's pose. Only its first fra
 cost is the pose of the players no view has: at most what the game does when all of them are in view.
 
 Each frame the list goes into a 512-wide RGBA32F texture at t50 (256 KB, doubled when full): a head for each 64 x 64
-pixel tile, then the bodies. The list is made once a frame, at the size the scene is drawn at; the glass layer's run reads it at
-the window's size, which is another one below 100 % (renderer-026g.md 10.1), so the program finds its tile by the place on the
-screen. **The cull is safe:** a body is left out of a tile only where its whole share is
+pixel tile, then the bodies. It is made and read in the frame's own run; the glass layer's panes take nothing of it. **The cull is safe:** a body is left out of a tile only where its whole share is
 provably under 1/512: each part's is at most (r/d)^2, and nothing past 2 m counts. So no tile edge or reach edge can
 step by one of 255.
 
@@ -398,37 +405,34 @@ cage lamp 0.015, trap 0.006. Touching under them 0.05 to 0.15. The worst found i
 0.8 m: 0.043 beside it and 0.26 under it, too dark.
 
 The compiled program run outside the game over a list `ao_grid::casting` packed gives the Rust formula to 6e-5; 1,227
-instructions, 1,263 executed at a median pixel of that crowded list and 5,298 at the worst. Not timed on a GPU.
+instructions, 1,263 executed at a median pixel of that crowded list and 5,298 at the worst. Not timed on a GPU. (Measured before the rule of who receives, which only skips work.)
+That rule was run too, on a software D3D11 device, a pixel of each record: the texels take a person and a box, person 5 its own body alone,
+every other record nothing, and nothing in the glass layer's run.
 
 **What a hidden player's shade shows.** A standing person takes about 4 % of a floor's ambient light at 1 m, 1.5 % at
 1.5 m, nothing at 2 m; sunlight and lamps are not touched. It is there on the visible side of a corner, as a real
 one is. The reach is the bake's (`ao-bake`'s distances, in the map's index).
 
-**It leaks through a thin wall.** The formula does not know that a wall stands between. `mover-check --walls`: a person beside a 4 cm
-wall of a room 3 m high, and what the formula takes on the wall's other side, in percent of the whole ambient light; a real person takes
+**Through a thin wall** (the proper form: #4591). The formula does not know that a wall stands between. `mover-check --walls`: a person beside a 4 cm
+wall of a room 3 m high, and what is taken on the wall's other side, in percent of the whole ambient light; a real person takes
 nothing there. Most (mean over the surface within 1.5 m):
 
-| Receiver on the far side | 5 cm from the wall | 40 cm | 1 m |
+| On the far side | 5 cm from the wall | 40 cm | 1 m |
 |---|---|---|---|
 | the wall's own other face | 0 | 0 | 0 |
-| the map (its texels): floor | 0.3 (0.1) | 0.1 | 0 |
+| the map's texels: floor | 0.3 (0.1) | 0.1 | 0 |
 | ceiling | 0.1 | 0 | 0 |
 | facing along the wall | 0.9 (0.1) | 0.2 | 0 |
 | facing the wall | 1.1 (0.2) | 0.4 | 0 |
-| a player, item, prop, grass or pane (the grids): facing the wall | **15.7 (3.2)** | 7.9 (1.6) | 1.3 (0.2) |
-| facing along it | 5.0 (0.2) | 2.8 | 0.3 |
-| facing up | 4.3 (0.3) | 2.3 | 0.2 |
-| facing away | 0 | 0 | 0 |
+| another person, an item, a prop, grass, a particle, a pane, the map without texels | none | none | none |
 
-The map's surfaces are held by their own texels: what the wall closes is known there. What reads the grids gets half-metre
-cells, which mix both sides of a wall, so within half a metre of one it is told that light comes through, and the person takes
-part of that light. (The rows of the grids are reckoned with cells of 0.5 and 1 m laid at four offsets, without the filling of
-cells inside a solid.) No finer reading of the grids closes it, and neither does the first-order form of what they hold
-(open + 3 mean.d): it takes away half the shade of a person who stands on open floor. What is missing is whether the map lies
-between this person and this point. A ray a body to the map's collision pops at a door's edge; a distance map around each body
-(as a point lamp's shadow) does not, but needs the map's still triangles within 2 m in a list the program can draw or read, which
-the game does not keep outside its own models' batches. It would be a file or pass of its own: the baked grids and texels stay as
-they are.
+The last row is a rule, not the formula: by the formula alone they would take up to 15.7 % (facing the wall, 5 cm; 7.9 at 40 cm). They read
+the grids, whose half-metre cells mix both sides of a wall. The price is that these take no shade of a mover on their own side either: a
+person who stands beside another, or in grass, leaves none on them. No finer reading of the grids closes it, and neither does the first-order form of what they hold
+(open + 3 mean.d): it takes away half the shade of a person who stands on open floor. The proper form tests whether the map lies between the body and the point. A ray a body
+to the map's collision pops at a door's edge; a distance map around each body (as a point lamp's shadow) does not, but needs the map's
+still triangles within 2 m in a list the program can draw, which the game does not keep outside its own models' batches. It would be a
+file or pass of its own: the baked grids and texels stay as they are.
 
 **Without a bake** a map has the game's own occlusion (patch 240's choice), whole, movers with it. A game without
 `movers.shapes` draws every map so, and the log says it.

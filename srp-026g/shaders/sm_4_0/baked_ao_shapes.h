@@ -10,15 +10,17 @@
 //   0        x the first tile's place; y how many things reach the whole screen; z the first of their numbers
 //   a thing  xyz the centre of a ball around it, w how far from there it can close anything
 //            x its capsules' place, y how many; z its boxes' place, w how many
+//            x the number of the person it is, 0 none
 //   a capsule  xyz, w: one end and its radius; the other
 //   a box    xyz its centre, w the share of the rays through it that it stops; three half sides, w 1 / its square
 //   a tile   x the first of its things' numbers, y how many
 //   numbers  four a place: the things' places
 // A place counts float4s; "the first of the numbers" counts single floats.
 
-// xy the frame in tiles, not whole ones (0: nothing to cast); zw the bake's rule of distance: full to, none from. The list
-// is the frame's, of the size it was drawn at; the glass layer's run may have the window's, so a tile is found by the
-// place on the screen, not by the pixel.
+// Who a point takes the shade of: everything's, or a person's alone by its number (from 1).
+#define EVERYTHING 0
+
+// xy the frame in tiles, not whole ones (0: nothing to cast); zw the bake's rule of distance: full to, none from.
 float4 baked_ao_movers;
 
 Texture2D<float4> t_movers : register(t50);
@@ -143,11 +145,11 @@ float in_reach(float distance)
 
 // One thing at `place`: takes what it closes of what the bake leaves open (`received` and `blocked`, the baked share
 // and the blocked directions' mean along the surface) off `left`, and adds the closed directions to `towards`.
-void cast_thing(uint place, float3 world, float3 normal, bool boxes, float received, float3 blocked, inout float left, inout float3 towards)
+void cast_thing(uint place, float3 world, float3 normal, uint whose, float received, float3 blocked, inout float left, inout float3 towards)
 {
     float4 ball = mover_at(place);
     ball.xyz -= world;
-    [branch] if (dot(ball.xyz, ball.xyz) < ball.w * ball.w)
+    [branch] if (dot(ball.xyz, ball.xyz) < ball.w * ball.w && (whose == EVERYTHING || whose == (uint)mover_at(place + 2).x))
     {
         uint4 parts = (uint4)mover_at(place + 1);
         float sum = 0;
@@ -167,8 +169,7 @@ void cast_thing(uint place, float3 world, float3 normal, bool boxes, float recei
                 directions += f * near;
             }
         }
-        uint count = boxes ? parts.w : 0;
-        [loop] for (uint j = 0; j < count; ++j)
+        [loop] for (uint j = 0; j < parts.w; ++j)
         {
             uint at = parts.z + 4 * j;
             float4 centre = mover_at(at);
@@ -199,8 +200,8 @@ void cast_thing(uint place, float3 world, float3 normal, bool boxes, float recei
     }
 }
 
-// Everything that reaches the pixel. xyz the closed directions' sum (map frame), w the share of `received` left.
-float4 movers(float2 tc, float3 world, float3 normal, bool boxes, float received, float3 blocked)
+// Everything of `whose` that reaches the pixel. xyz the closed directions' sum (map frame), w the share of `received` left.
+float4 movers(float2 tc, float3 world, float3 normal, uint whose, float received, float3 blocked)
 {
     float left = 1;
     float3 towards = 0;
@@ -208,11 +209,11 @@ float4 movers(float2 tc, float3 world, float3 normal, bool boxes, float received
     {
         uint3 head = (uint3)mover_at(0).xyz;
         [loop] for (uint i = 0; i < head.y; ++i)
-            cast_thing((uint)mover_number(head.z + i), world, normal, boxes, received, blocked, left, towards);
+            cast_thing((uint)mover_number(head.z + i), world, normal, whose, received, blocked, left, towards);
         uint2 tile = (uint2)(tc * baked_ao_movers.xy);
         uint2 run = (uint2)mover_at(head.x + tile.y * (uint)ceil(baked_ao_movers.x) + tile.x).xy;
         [loop] for (uint j = 0; j < run.y; ++j)
-            cast_thing((uint)mover_number(run.x + j), world, normal, boxes, received, blocked, left, towards);
+            cast_thing((uint)mover_number(run.x + j), world, normal, whose, received, blocked, left, towards);
     }
     return float4(towards, left);
 }

@@ -48,7 +48,8 @@
 //! charts and tiles count from 0, its places are inside its own images; the game adds the block's bases):
 //!
 //! - a triangle's: its chart's index + 1, or [`BAKED`] for one that has no texels but is among the bake's occluders
-//!   (a masked card); for what is not in the bake at all the game writes [`MOVER`], [`FIRST_PERSON`] or 0;
+//!   (a masked card); for what is not in the bake at all the game writes [`MOVER`], [`FIRST_PERSON`], a person's
+//!   own ([`person`]) or 0;
 //! - a chart's ([`Chart`]): the axis it is seen along, and either its one tile's four words in place, or its
 //!   tiles' table (the first tile's indices, how many across and down, the first record);
 //! - a tile's ([`Tile`]): the fine rectangle's place and level, its lattice points, the coarse rectangle's place,
@@ -65,6 +66,12 @@ pub const BAKED: u32 = u32::MAX;
 /// person's: the game writes them, no file holds them. 0 is a draw without a model (grass, particles).
 pub const MOVER: u32 = u32::MAX - 1;
 pub const FIRST_PERSON: u32 = u32::MAX - 2;
+/// How many persons of a scene have a record of their own (`casting::Bodies`); one past them has [`MOVER`].
+pub const PEOPLE: u32 = 64;
+/// The record of person `number`'s model, 1 to [`PEOPLE`]: which body a pixel is of, so that it takes that one's shade.
+pub const fn person(number: u32) -> u32 {
+    FIRST_PERSON - number
+}
 /// The most triangles a mesh of an occluding render visual has (the game's window of [`BAKED`] is as long).
 pub const MOST_TRIANGLES: u32 = 1 << 17;
 pub const INDEX_HEADER_LEN: usize = 88;

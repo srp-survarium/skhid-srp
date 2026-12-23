@@ -644,8 +644,16 @@ fn of_grid(baked: &Bvh, corner: Vec3, point: Vec3, normal: Vec3) -> (f32, Vec3) 
     ((open + 2.0 * along).clamp(0.0, 1.0), (mean - normal * along) * -0.75)
 }
 
-/// A person beside a wall 4 cm thick in a room 3 m high, and what the formula still takes, as a share of all the light, on
-/// the wall's other side, where a real one takes nothing.
+/// Who receives a person's shade in `baked_ao_resolve.ps`: a point takes it where the bake knows, on the surface's own
+/// texels, what a wall closes; what reads the grids does not, but for a person, who takes its own body's.
+#[derive(Clone, Copy, PartialEq)]
+enum Receives {
+    Texels,
+    Grids,
+}
+
+/// A person beside a wall 4 cm thick in a room 3 m high, and what is still taken, as a share of all the light, on the
+/// wall's other side, where a real one takes nothing.
 fn walls() {
     let body: Vec<Capsule> = PERSON
         .iter()
@@ -670,7 +678,12 @@ fn walls() {
             let (part, towards) = person(&body, point, normal);
             (part * (received - 4.0 * along.dot(towards)).clamp(0.0, 1.0)).min(received)
         };
-        let show = |name: &str, mut values: Vec<(f32, Vec3)>| {
+        let show = |name: &str, receives: Receives, mut values: Vec<(f32, Vec3)>| {
+            if receives == Receives::Grids {
+                let most = values.iter().map(|value| value.0).fold(0.0, f32::max);
+                println!("  {name:58} takes none (the formula alone would take {most:.4} at most)");
+                return;
+            }
             values.sort_by(|a, b| b.0.total_cmp(&a.0));
             let at = |part: usize| values.get(values.len() * part / 100).map_or(0.0, |value| value.0);
             let (most, place) = values.first().copied().unwrap_or_default();
@@ -698,13 +711,13 @@ fn walls() {
                     }
                 }
             }
-            show(name, values);
+            show(name, Receives::Texels, values);
         }
-        for (name, normal) in [
-            ("a player, prop, grass or pane, facing the wall", AXES[0] * -1.0),
-            ("the same, facing away from it", AXES[0]),
-            ("the same, facing along it", AXES[2]),
-            ("the same, facing up", UP),
+        for (side, normal) in [
+            ("facing the wall", AXES[0] * -1.0),
+            ("facing away from it", AXES[0]),
+            ("facing along it", AXES[2]),
+            ("facing up", UP),
         ] {
             let mut values = Vec::new();
             // The grid's lines lie anywhere against the wall.
@@ -719,7 +732,9 @@ fn walls() {
                     }
                 }
             }
-            show(name, values);
+            for who in ["another person", "an item or prop", "grass or a particle", "a pane", "the map without texels"] {
+                show(&format!("{who}, {side}"), Receives::Grids, values.clone());
+            }
         }
     }
 }
