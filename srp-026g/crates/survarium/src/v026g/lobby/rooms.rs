@@ -834,57 +834,113 @@ pub enum RoomPhase {
     Vote = 3,
 }
 
-/// Why the asker is in no room, or what came of its last request: the
-/// third field of a state that has no room (`S1;N;<code>`).
-#[repr(u8)]
+/// Why the asker is in no room, what came of its last request, or why its
+/// room's match did not start: a field of the state ([`room_state`]), and
+/// the numbers that go with it in a row of their own. A movie before a code
+/// says nothing of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoomCode {
     /// Nothing went wrong: the asker is in no room.
-    None = 0,
-    // 1, "the server has no rooms now", went with `SRP_ROOMS`: rooms are
-    // always on (the owner's of 2026-10-17).
+    None,
     /// No room has that key.
-    Unknown = 2,
+    Unknown,
     /// The room asks for a PIN, and the one given is not it (or none was).
-    WrongPin = 3,
+    WrongPin,
     /// The room is full.
-    Full = 4,
+    Full,
     /// The asker is in a match, sent to one, or has a place in one.
-    InMatch = 5,
+    InMatch,
     /// As many rooms are open as the server allows.
-    TooMany = 6,
+    TooMany,
     /// The asker's game does not play in matches that take players.
-    Outdated = 7,
+    Outdated,
     /// A room asked for with no map of the pool, or out of range.
-    Bad = 8,
+    Bad,
     /// A planned maintenance is 30 minutes away or less.
-    Maintenance = 9,
+    Maintenance,
     /// The owner took the asker out of this room.
-    Kicked = 10,
+    Kicked,
     /// The asker is in its clan's team.
-    ClanTeam = 11,
+    ClanTeam,
     /// The asker's equipment level is over the room's max level (at the
     /// door, or at its match's start: then it was taken out of the room).
-    GearTooHigh = 12,
+    GearTooHigh,
     /// The asker's kit could not play (no weapon, too little ammo) when its
     /// room's match started: it was taken out of the room.
-    KitUnfit = 13,
+    KitUnfit,
     /// "Switch and enter": the preset could not be chosen (the asker is in a
     /// match or on its way to one, or a kit rule refused): nothing changed,
     /// no room joined (`presets.md`). An empty preset is no refusal: it
     /// starts empty.
-    PresetRefused = 14,
+    PresetRefused,
     /// The kit a match would take can not play (no weapon, too little
     /// ammo): Play, Join, a queue and a friend's room refuse it at the door
     /// (`presets.md`, the owner's of 2026-10-23). The movie greys those by
     /// the same rule and says nothing of this code.
-    KitCantPlay = 15,
+    KitCantPlay,
     /// Public rooms are created by Play as demand grows, never by a client.
-    PublicCreate = 16,
+    PublicCreate,
     /// A squad member that is not its commander goes into no room on its
     /// own: its commander's Play, Join or Queue takes it (the owner's of
     /// 2026-10-31, `squads.md`). The movie greys those by the same rule.
-    SquadLeader = 17,
+    SquadLeader,
+    /// The room's match would be with the server's bots, and as many such
+    /// matches run (or are held for a player) as the server allows.
+    BotsAtLimit { running: u32, most: u32 },
+    /// The server's bots do not play the room's map now: they are off, or
+    /// their files of that map are not ready.
+    BotsNotReady,
+    /// No room with bots made for so long yet: the asker was taken out of a
+    /// match with bots for doing nothing.
+    BotsPause { secs: u32 },
+    /// The room's match could not be made at the match server.
+    NotMade,
+    /// Fewer of the room's members can play its match now (in the lobby,
+    /// with a kit that can) than it takes.
+    TooFew { ready: u32, needed: u32 },
+}
+
+impl RoomCode {
+    /// The state's field.
+    fn number(self) -> u8 {
+        match self {
+            Self::None => 0,
+            // 1, "the server has no rooms now", went with `SRP_ROOMS`: rooms
+            // are always on (the owner's of 2026-10-17).
+            Self::Unknown => 2,
+            Self::WrongPin => 3,
+            Self::Full => 4,
+            Self::InMatch => 5,
+            Self::TooMany => 6,
+            Self::Outdated => 7,
+            Self::Bad => 8,
+            Self::Maintenance => 9,
+            Self::Kicked => 10,
+            Self::ClanTeam => 11,
+            Self::GearTooHigh => 12,
+            Self::KitUnfit => 13,
+            Self::PresetRefused => 14,
+            Self::KitCantPlay => 15,
+            Self::PublicCreate => 16,
+            Self::SquadLeader => 17,
+            Self::BotsAtLimit { .. } => 18,
+            Self::BotsNotReady => 19,
+            Self::BotsPause { .. } => 20,
+            Self::NotMade => 21,
+            Self::TooFew { .. } => 22,
+        }
+    }
+
+    /// The state's row `X;<a>;<b>`: its numbers, if it has any.
+    fn numbers_row(self) -> Option<String> {
+        let (a, b) = match self {
+            Self::BotsAtLimit { running, most } => (running, most),
+            Self::BotsPause { secs } => (secs, 0),
+            Self::TooFew { ready, needed } => (ready, needed),
+            _ => return None,
+        };
+        Some(format!("X;{a};{b}"))
+    }
 }
 
 /// A room in [`room_list`].
@@ -1315,10 +1371,14 @@ fn list_row(room: &RoomRow) -> String {
 /// - in no room: one row, `S1;N;<code>;<queue key>;<place>` ([`RoomCode`];
 ///   the full room whose queue it waits in and its place there, 1 the
 ///   first; 0 and 0 when it waits in none);
+/// - behind either's first row, with a code that has numbers (since
+///   2026-12-23), `X;<a>;<b>`: 18 how many matches with bots run and the
+///   most, 20 the seconds left and 0, 22 the members who can play and those
+///   the match takes. A movie before it skips the row;
 /// - in one: `S1;R;<key>;<level>;<max level>;<size>;<wait>;<phase>;<secs>;<owner>;
 ///   <pool>;<members>;<serial>;<pin>;<next map>;<min players>;<code>` (`code`
 ///   as above: why a join of another room, or a room made, left it in this
-///   one), then a row a card, `C;<i>;<map_id>;
+///   one, or why the room's match did not start), then a row a card, `C;<i>;<map_id>;
 ///   <votes>;<mine>;<mode>` ([`Card::shown`]: the mode a twist's own), a row a member, `P;<i>;<gear>;<owner>;<me>;
 ///   <in match>;<fit>;<away>;<name>` (`fit`: [`Fit`]; `away` 1: its game is
 ///   gone for now), in a private room a row `A;<sides>`, a digit a member
@@ -1345,7 +1405,9 @@ pub fn room_state(
         let (key, place) = queued.unwrap_or((0, 0));
         return rows_at(
             ROOM_STATE,
-            vec![format!("{ROOMS_VERSION};N;{};{key};{place}", code as u8)],
+            std::iter::once(format!("{ROOMS_VERSION};N;{};{key};{place}", code.number()))
+                .chain(code.numbers_row())
+                .collect(),
         );
     };
     at_most("room cards", room.cards.len(), CARDS_MOST)?;
@@ -1366,11 +1428,12 @@ pub fn room_state(
         u8::from(room.kind.has_pin()),
         room.next_map,
         room.min_players,
-        code as u8
+        code.number()
     )];
     if let Some(mixed) = room.mixed {
         names[0].push_str(&format!(";{};{}", mixed.bots, mixed.bot_cards));
     }
+    names.extend(code.numbers_row());
     names.extend(room.cards.iter().enumerate().map(|(index, card)| {
         let mut row = format!(
             "C;{index};{};{};{};{}",
