@@ -568,7 +568,11 @@ impl Controller {
             return sweep(self.capsule(), from, to).map(|(t, n, _)| (t, n));
         }
         let m = s.move_step_margin;
-        let (fmain, nmain, pmain) = sweep(Shape::Cylinder { half_height: r + hh, radius: r, margin: m }, from, to)?;
+        // `btCylinderShape::setMargin` (0xA9040, called at 0x85C23) puts the margin on the core and takes it off again,
+        // which rounds; the top check's lower cylinder has none of it (0x86234..0x86242).
+        let core = |size: f32| (size + m) - m;
+        let main = Shape::Cylinder { half_height: core(r + hh), radius: core(r), margin: m };
+        let (fmain, nmain, pmain) = sweep(main, from, to)?;
         let hgt = (UP.z * (pmain.z - from.z) + UP.y * (pmain.y - from.y)) + UP.x * (pmain.x - from.x);
         if !(hgt > hh) {
             return Some((fmain, nmain));
@@ -755,11 +759,15 @@ impl Controller {
         }
         // 0x7D864..0x7D88A: the console's test whatever the sprint byte.
         match self.move_sweep(world, p1, q, self.console_move_test(s), s) {
-            Some((f, _)) => self.pos = Vec3::new(p1.x * (1.0 - f) + q.x * f, p1.y * (1.0 - f) + q.y * f, p1.z * (1.0 - f) + q.z * f),
+            Some((f, wall)) => {
+                // 0x7D88C, 0x7D8AD: the test's normal goes where the slide's own is
+                *n = wall;
+                self.pos = Vec3::new(p1.x * (1.0 - f) + q.x * f, p1.y * (1.0 - f) + q.y * f, p1.z * (1.0 - f) + q.z * f);
+            }
             None => self.pos = q,
         }
         // 0x7D96C: the step down writes this slide's own normal (its +20h); with no hit reported (0x7D973) the slide ends
-        // there, slid (0x7D9A8), the normal whatever the step down left in it.
+        // there, slid (0x7D9A8), the normal whatever the wall and the step down left in it.
         match self.step_down_test(world, dist, sb, s2, p1, s) {
             DownTest::Missed => return true,
             DownTest::RetryMissed { normal } => {
