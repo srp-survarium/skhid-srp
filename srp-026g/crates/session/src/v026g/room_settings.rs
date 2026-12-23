@@ -388,7 +388,7 @@ mod tests {
             .split_once("return;")
             .expect("start: the defaults, then the copy");
         assert!(none.contains("if (form == null)"), "{start}");
-        for line in ["_modesOff = {};", "_makePinText = \"\";", "_botSize = win._botSize;", "defaultPool();"] {
+        for line in ["_modesOff = {};", "_makePinText = \"\";", "_botSize = win.botSize();", "defaultPool();"] {
             assert!(none.contains(line), "{line}: {start}");
         }
         for line in [

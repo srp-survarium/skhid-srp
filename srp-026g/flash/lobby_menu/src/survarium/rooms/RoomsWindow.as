@@ -109,9 +109,9 @@ package survarium.rooms
         // Both lists' rows.
         internal var _poolTotal:int = -1;
         // The team sizes a room with bots may have, and the one its create
-        // window shows first (the pool's header, `S1;M`).
-        internal var _botSizes:Array = [];
-        internal var _botSize:int = 0;
+        // window shows first (the pool's header, `S1;M`): `botSizes`, `botSize`.
+        private var _botSizes:Array = [];
+        private var _botSize:int = 0;
         // Those of them whose match takes a newcomer while it is played, a bot leaving (the header
         // too; none from an older server), and the players in all of a free-for-all with bots.
         internal var _joinSizes:Array = [];
@@ -1525,6 +1525,21 @@ package survarium.rooms
         {
             if (refusal() != "")
                 look.text(look._content, refusal(), 14, y, look._w - 28, 15, RoomsLook.REFUSED);
+        }
+
+        // The sizes of a room with bots, none while they play no map (matches with bots off), and the
+        // one a new room starts with (0: players alone).
+        internal function botSizes():Array
+        {
+            for each (var entry:Object in _pool)
+                if (entry.bots)
+                    return _botSizes;
+            return [];
+        }
+
+        internal function botSize():int
+        {
+            return botSizes().length > 0 ? _botSize : 0;
         }
 
         // A state's code, whether what is said changes. None told: the last one stays its time where

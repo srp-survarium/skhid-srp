@@ -1775,8 +1775,12 @@ package
          openedAs("last room, with bots", "S1;F;1;8;1;0;30;;;6;20", 6, "", null);
          openedAs("last room, a size no longer offered", "S1;F;1;8;1;0;30;;;10;0", 8, "", null);
          openedAs("no last room", "S1;F;0;8;1;0;30;", 8, "", null);
+         // Matches with bots off: no map of theirs, so no size to choose, whatever the last room was.
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;0", "1;117;2;1;4;0;0"]);
+         openedAs("last room, with bots, now off", "S1;F;1;8;1;0;30;;0042;6;0", 0, "0042", null);
+         if(named(win, /^bots:/).length != 1)
+            failures.push("create, bots off: " + named(win, /^bots:/).length + " choices of bots, not 1");
          // A map only an open room's card shows (checkShownOnly): no row, out of the maps' count.
-         pressNamed("bots:0");
          tell(["S1;M;3;0", "0;61;1;1;2;0;0;1", "1;117;2;1;4;0;0;1", "2;43;16;1;8;0;0;0"]);
          if(named(win, /^map:/).length != 2)
             failures.push("create: a map only shown has a row");
