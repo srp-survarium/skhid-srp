@@ -55,9 +55,11 @@ import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_MODE_32, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
+                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
+                               UC_X86_REG_FPCW, UC_X86_REG_MXCSR)
 
 import patch_026g as base
+from native_run_026g import FPCW, MXCSR
 
 START, STOP, SITE = 0x32D5E5, 0x32D631, 0x32D627
 FROM_VOSTOK = 0x74470
@@ -95,6 +97,9 @@ class World:
 
     def __init__(self, data):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
+        # every engine thread's floating-point modes (0xFE5E0): the x87 at 24 bits, denormals zero
+        emu.reg_write(UC_X86_REG_FPCW, FPCW)
+        emu.reg_write(UC_X86_REG_MXCSR, MXCSR)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)

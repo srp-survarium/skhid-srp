@@ -3,7 +3,7 @@
 //! own shapes, so the corpus stays out of the repository.
 //!
 //! ```text
-//! SRP_EXE_TOI_CORPUS=<corpus.raw> cargo test -p mapdata --release --test exe_toi_corpus -- --nocapture
+//! SRP_EXE_TOI_CORPUS=<corpus.raw> cargo test -p physics --release --test cast_corpus -- --nocapture
 //! ```
 //!
 //! A record is 0x400 bytes, little-endian, one call of `btContinuousConvexCollision::calcTimeOfImpact` 0xB9320 taken in
@@ -16,8 +16,8 @@
 //! (+2D3h: 0xB982C, 0xB9843, 0xB985A), the return address (+2D4h: 0xB8772 is `processTriangle`), and for
 //! `processTriangle` the callback's fraction at entry (+3D0h), whether it reported (+3D4h) and the report's normal
 //! (+3D8h), point (+3E4h) and fraction (+3F0h).
-use mapdata::controller::exe_cast::{Cast, CastEnd, Toi, cast_triangle, time_of_impact};
-use mapdata::controller::exe_gjk::{Axis, CastShape, Transform, Triangle, WorldShape};
+use physics::cast::{Cast, CastEnd, Sweep, Toi, cast_triangle, time_of_impact};
+use physics::pair_detector::{Axis, CastShape, Transform, Triangle, WorldShape};
 
 const RECORD: usize = 0x400;
 const B: usize = 0x060;
@@ -79,7 +79,7 @@ fn every_recorded_cast_gives_the_exes_bits() {
         assert!(identity && transform_at(r, 0x120).basis == transform_at(r, 0xE0).basis, "record {index}: shape A is rotated");
         assert_eq!(r[0x160..0x1A0], r[0x1A0..0x1E0], "record {index}: shape B moves");
         let (from, to) = (vec3_at(r, 0x110), vec3_at(r, 0x150));
-        let cast = Cast { shape, margin, from, by: [to[0] - from[0], to[1] - from[1], to[2] - from[2]] };
+        let cast = Cast { shape, margin, sweep: Sweep::along(from, [to[0] - from[0], to[1] - from[1], to[2] - from[2]]) };
         let transform_b = transform_at(r, 0x160);
         let allowed = f32_at(r, 0x1E0 + 0xB8);
         let toi = time_of_impact(&cast, &other, margin_b, &transform_b, allowed);

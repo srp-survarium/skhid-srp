@@ -12,7 +12,7 @@
 ; 0xED364 (where ST0 is the last cosine, stored there).
 ;
 ; Here the halving is the game's own instructions, and each sine and cosine
-; is what patch 136's `vostok::trig` gives (rust/patches/src/vostok/trig.rs:
+; is what patch 136's `vostok::trig` gives (srp-026g/crates/engine-math/src/trig.rs:
 ; the float the x87's result rounds to, when that is sure), computed for two
 ; angles at a time in the lanes of SSE2 doubles, one reduction an angle for
 ; both its sine and its cosine:

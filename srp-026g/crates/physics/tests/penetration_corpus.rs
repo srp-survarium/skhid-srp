@@ -3,7 +3,7 @@
 //! game's own shapes, so the corpus stays out of the repository.
 //!
 //! ```text
-//! SRP_EXE_EPA_CORPUS=<a.epa;b.epa> cargo test -p mapdata --release --test exe_epa_corpus -- --nocapture
+//! SRP_EXE_EPA_CORPUS=<a.epa;b.epa> cargo test -p physics --release --test penetration_corpus -- --nocapture
 //! ```
 //!
 //! A file is the 8 bytes `SRPEPA1\n` and records of 0x300 bytes, little-endian, one call of
@@ -17,10 +17,10 @@
 //! rounds +24Ch and the GJK's +2B0h), and the detector after the call (`m_cachedSeparatingAxis` +250h,
 //! `m_cachedSeparatingDistance` +260h, `m_lastUsedMethod` +264h, `m_curIter` +268h, `m_degenerateSimplex` +26Ch, the
 //! point collector +270h: normal +10h, point +20h, distance +30h, `m_hasResult` +34h).
-use mapdata::controller::exe_epa::{self, B, Convex};
-use mapdata::controller::exe_gjk::{
+use physics::pair_detector::{
     Axis, CastShape, ClosestPointInput, Detector, Margins, Outcome, Penetration, Transform, Triangle, Vec3, WorldShape, get_closest_points,
 };
+use physics::penetration::{Convex, calc_pen_depth, detector_tail};
 
 const MAGIC: &[u8] = b"SRPEPA1\n";
 const RECORD: usize = 0x300;
@@ -86,11 +86,11 @@ fn the_solver_gives_the_exes_bits_on_every_recorded_call() {
         for (index, r) in body.chunks(RECORD).enumerate() {
             let (sa, sb) = (&r[0..0x60], &r[0x60..0xE0]);
             let (shape_a, shape_b) = (cast_shape(sa, index), world_shape(sb, index));
-            let (a, b) = (Convex { shape: &shape_a, margin: own_margin(sa) }, B(&shape_b));
-            let b = Convex { shape: &b, margin: own_margin(sb) };
+            let a = Convex { shape: &shape_a, margin: own_margin(sa) };
+            let b = Convex { shape: &shape_b, margin: own_margin(sb) };
             // `calcPenDepth` on the transforms the exe handed it.
             let (ta, tb) = (transform_at(r, 0x180), transform_at(r, 0x1C0));
-            let pen = exe_epa::calc_pen_depth(Convex { shape: a.shape, margin: a.margin }, &ta, Convex { shape: b.shape, margin: b.margin }, &tb);
+            let pen = calc_pen_depth(a, &ta, b, &tb);
             assert_eq!(pen.results.penetration_gjk as i32, u32_at(r, 0x240) as i32, "{path} record {index}: the GJK's status");
             assert_eq!(pen.results.epa.map_or(-1, |s| s as i32), u32_at(r, 0x244) as i32, "{path} record {index}: the EPA's status");
             assert_eq!(pen.results.distance_gjk.map_or(-1, |s| s as i32), u32_at(r, 0x248) as i32, "{path} record {index}: the distance GJK's status");
@@ -128,7 +128,7 @@ fn the_solver_gives_the_exes_bits_on_every_recorded_call() {
                 Margins::Applied { b, .. } => b,
                 Margins::Ignored => 0.0,
             };
-            let tail = exe_epa::detector_tail(
+            let tail = detector_tail(
                 a,
                 &start.local_a,
                 b,

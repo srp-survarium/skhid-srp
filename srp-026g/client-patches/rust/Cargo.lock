@@ -19,6 +19,10 @@ name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
+name = "engine-math"
+version = "0.1.0"
+
+[[package]]
 name = "ffa-spawn"
 version = "0.1.0"
 dependencies = [
@@ -33,7 +37,9 @@ dependencies = [
  "artefact-hunt-rule",
  "ban-reason",
  "catch-battery-rule",
+ "engine-math",
  "ffa-spawn",
+ "physics",
  "quick-order",
  "ragdoll",
  "range-desk",
@@ -49,6 +55,13 @@ dependencies = [
  "weapon-modules",
  "weapon-pickup",
  "world-frame",
+]
+
+[[package]]
+name = "physics"
+version = "0.1.0"
+dependencies = [
+ "engine-math",
 ]
 
 [[package]]

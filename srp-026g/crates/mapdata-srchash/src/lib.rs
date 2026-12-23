@@ -25,7 +25,7 @@
 //!   The coverage oracle (`coverage_oracle.py`, `mapdata/src/coverage.rs`) checks on a real build that every function a
 //!   digest's part executes is in its closure. `--diff` names the items that moved a key, `--dropped` what the scoped resolution
 //!   leaves out of each closure against the old one ([`Resolution::Legacy`]);
-//! - `mapdata`'s own source only, as the cache's fingerprint before: the workspace crates it uses (`survarium`, `resources-db`,
+//! - `mapdata`'s own source, `physics`' and `engine-math`'s ([`DIGESTED`]): the other workspace crates it uses (`survarium`, `resources-db`,
 //!   `binary-config-parser`) read the map file, whose output the grid's and the tree's keys hold. Followed by name they reach
 //!   every grid through `survarium`'s content tables (its `include_str!`s), and a content edit would rebuild every grid
 //!   ([`mapdata_source_wide`] reads them too, for a report). An `include_str!`/`include_bytes!` file's bytes are in the item
@@ -1689,16 +1689,22 @@ impl Digests {
     }
 }
 
+/// The crates the digests read: `mapdata`, and the physics its bodies move by with its float functions.
+const DIGESTED: [&str; 3] = ["crates/mapdata", "crates/physics", "crates/engine-math"];
+
+/// Their source files.
+fn digested_files(workspace: &Path) -> Result<Vec<(String, String)>, String> {
+    let mut files = Vec::new();
+    for dir in DIGESTED {
+        files.extend(crate_files(workspace, dir)?);
+    }
+    Ok(files)
+}
+
 /// `mapdata`'s digests from the workspace at `workspace` (`srp-026g`).
 pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, String> {
-    let dirs = vec!["crates/mapdata".to_owned()];
-    let parsed = (|| {
-        let mut files = Vec::new();
-        for dir in &dirs {
-            files.extend(crate_files(workspace, dir)?);
-        }
-        Source::parse_in(&files, Some(workspace))
-    })();
+    let dirs = DIGESTED.map(str::to_owned).to_vec();
+    let parsed = digested_files(workspace).and_then(|files| Source::parse_in(&files, Some(workspace)));
     let source = match parsed {
         Ok(source) => source,
         Err(why) => return Digests::fallback(workspace, &dirs, &why),
@@ -1825,7 +1831,7 @@ pub fn diff_report(a: &Source, b: &Source) -> Result<String, String> {
 /// Per digest, the items the legacy resolver reaches and the scoped one does not, sorted by file: what R1-R4 leave out of each
 /// key, for review (`mapdata-srchash <tree> --dropped`).
 pub fn dropped_report(workspace: &Path) -> Result<String, String> {
-    let files = crate_files(workspace, "crates/mapdata")?;
+    let files = digested_files(workspace)?;
     let scoped = Source::parse_with(&files, Some(workspace), Resolution::Scoped)?;
     let legacy = Source::parse_with(&files, Some(workspace), Resolution::Legacy)?;
     let mut out = String::new();
@@ -1865,7 +1871,7 @@ pub fn spans_report(workspace: &Path) -> Result<String, String> {
 }
 
 pub fn mapdata_source(workspace: &Path) -> Result<Source, String> {
-    Source::parse_in(&crate_files(workspace, "crates/mapdata")?, Some(workspace))
+    Source::parse_in(&digested_files(workspace)?, Some(workspace))
 }
 
 /// `mapdata` and the workspace crates it uses, all depths, item by item: what the digests leave out, for a report.

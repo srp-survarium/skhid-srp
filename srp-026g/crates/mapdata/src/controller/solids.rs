@@ -4,11 +4,11 @@
 //! for each placement ([`crate::bullet`]), and `btCollisionWorld::objectQuerySingle` (0xA14E0) casts against each by
 //! its shape (PROVEN, `docs/notes/exactness_rig.md` section 3d):
 //! - a mesh (type 21): each triangle in the mesh's own frame, the object's transform as the cast's transform B
-//!   (`processTriangle` 0xB8670, [`exe_cast::cast_triangle`]); so the cast's arithmetic runs on the mesh's local
+//!   (`processTriangle` 0xB8670, [`cast::cast_triangle`]); so the cast's arithmetic runs on the mesh's local
 //!   corners and the transform, not on placed corners, also for a mesh that is only moved;
 //! - a box, a sphere, a cylinder or a capsule (type under 20): the convex shape itself with its own margin
-//!   ([`exe_cast::cast_convex`]), not its drawn triangles: a box is rounded by its margin, a round shape is round;
-//! - a compound (type 31): each child as above under `object * child` ([`exe_cast::compose`], 0xA2C30).
+//!   ([`cast::cast_convex`]), not its drawn triangles: a box is rounded by its margin, a round shape is round;
+//! - a compound (type 31): each child as above under `object * child` ([`cast::compose`], 0xA2C30).
 //!
 //! Everything is kept in **Bullet's frame** (the map frame with z negated), as the game has it; a sweep comes in and
 //! its contacts go out in the map frame (a sign flip of z, exact).
@@ -23,9 +23,10 @@
 //! ([`Contact::replaces`]).
 use std::collections::HashMap;
 
-use super::exe_cast::{self, CastEnd};
-use super::exe_gjk::{self, Axis, Transform, WorldShape};
-use super::exe_ray::{self, ClosestRayCallback, ConvexRay, ConvexShape, NormalSpace, RayFlags, TriangleRay};
+use physics::cast::{self, Cast, CastEnd};
+use physics::motion;
+use physics::pair_detector::{self, Axis, Transform, WorldShape};
+use physics::ray::{self, ClosestRayCallback, ConvexRay, ConvexShape, NormalSpace, RayFlags, TriangleRay};
 use super::{BULLET_TOLERANCE_M, Bound, Contact, Face, Place, Shape, SmallRound, SolidId, Surface, Way, exe_cast_of};
 use crate::bullet::{self, ConvexKind};
 use crate::math::Vec3;
@@ -39,7 +40,7 @@ const LEAF: usize = 4;
 const BOX_PAD_M: f32 = 1e-3;
 /// A mesh's triangle wholly outside the swept shape's box grown by this much (m) is not cast: its cast is a miss.
 ///
-/// The exe's cast ([`exe_cast::time_of_impact`]) reports a hit only where its detector's distance is at most 0.001 m,
+/// The exe's cast ([`cast::time_of_impact`]) reports a hit only where its detector's distance is at most 0.001 m,
 /// and goes on to the penetration solver only where the shapes' cores are under 0.01 m apart. The detector's distance
 /// is never under the true one but by rounding: its closest vector is a point of its simplex, so of the difference of
 /// the two shapes. The shape is inside the swept box at every point of the way, so a triangle outside the grown box
@@ -540,12 +541,12 @@ fn ray_crosses(from: V3, to: V3, b: &Box3) -> bool {
 /// shape's `getAabb` (vtable +4, 0xA2856) under the compound's inverse rotation with origin 0 (0xA2616..0xA2850: the
 /// product of the inverse basis and the cast's, which is the identity, so the inverse basis itself). `to` is the end's
 /// origin as the caller gave it (0xA2421..0xA2507; Bullet's frame).
-fn cast_volume(cast: &exe_cast::Cast, to: V3, object: &Transform) -> Box3 {
-    let inv = exe_ray::inverse(object);
+fn cast_volume(cast: &Cast, to: V3, object: &Transform) -> Box3 {
+    let inv = ray::inverse(object);
     let i = &inv.basis;
     let o = inv.origin;
     let into = |p: V3| [0, 1, 2].map(|r| ((i[r][0] * p[0] + i[r][1] * p[1]) + i[r][2] * p[2]) + o[r]);
-    let (a, b) = (into(cast.from), into(to));
+    let (a, b) = (into(cast.sweep.from.origin), into(to));
     // 0xA2858..0xA28C3: the start's, replaced by the end's where the start's is greater (min); 0xA28C9..0xA2902: the end's,
     // replaced by the start's unless the end's is greater (max).
     let least = [0, 1, 2].map(|k| if a[k] > b[k] { b[k] } else { a[k] });
@@ -557,16 +558,16 @@ fn cast_volume(cast: &exe_cast::Cast, to: V3, object: &Transform) -> Box3 {
 
 /// The cast's shape as its class's `getAabb` reads it: a sphere (type 8) its radius as margin, a capsule (type 10) and a
 /// cylinder (type 13, `btTransformAabb` of its implicit dimensions plus its margin).
-fn cast_shape_box(cast: &exe_cast::Cast) -> ConvexShape {
+fn cast_shape_box(cast: &Cast) -> ConvexShape {
     match cast.shape {
-        exe_gjk::CastShape::Sphere => ConvexShape::Sphere { margin: cast.margin },
-        exe_gjk::CastShape::Capsule { radius, half_height, scaling, margin, up } => {
+        pair_detector::CastShape::Sphere => ConvexShape::Sphere { margin: cast.margin },
+        pair_detector::CastShape::Capsule { radius, half_height, scaling, margin, up } => {
             let mut implicit = [radius; 3];
             implicit[up.index()] = half_height;
             ConvexShape::Capsule { implicit, scaling, margin, up }
         }
         // `btTransformAabb` 0xA97B0 of the half extents on each axis, whatever the up axis.
-        exe_gjk::CastShape::Cylinder { radius, half_height, up } => {
+        pair_detector::CastShape::Cylinder { radius, half_height, up } => {
             let mut implicit = [radius; 3];
             implicit[up.index()] = half_height;
             ConvexShape::CylinderY { implicit, margin: cast.margin }
@@ -593,8 +594,8 @@ fn into_object(t: &Transform, p: V3) -> V3 {
 }
 
 /// What 0x84810 reads of a round primitive under `rotation`, the matrix 0x84190 and `setRotation` 0x72A50 make of the
-/// hit (for a whole shape [`exe_cast::through_quaternion`] of the object's basis, for a compound's child
-/// [`exe_cast::child_hit_rotation`]): [`SmallRound`].
+/// hit (for a whole shape [`motion::through_quaternion`] of the object's basis, for a compound's child
+/// [`motion::child_hit_rotation`]): [`SmallRound`].
 fn small_round(convex: &bullet::Convex, rotation: &[[f32; 3]; 3]) -> Option<SmallRound> {
     let radius = match convex.kind {
         ConvexKind::Box => return None,
@@ -650,7 +651,7 @@ impl Builder {
     /// A new object: the parts placed until the next one are its (the tests', at the identity).
     #[cfg(test)]
     fn object(&mut self) {
-        self.object_at(exe_cast::IDENTITY);
+        self.object_at(motion::IDENTITY);
     }
 
     /// [`Self::object`] under its world transform.
@@ -753,7 +754,7 @@ impl Solids {
                 // An object's whole shape: the callback gets no shape info and takes the walker behaviour 0.
                 bullet::Shape::Convex(convex) => {
                     let id = primitive_of(&mut builder, 0, convex);
-                    let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: small_round(convex, &exe_cast::through_quaternion(&object.basis)) };
+                    let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: small_round(convex, &motion::through_quaternion(&object.basis)) };
                     builder.place_primitive(object, object, id, on, None);
                 }
                 bullet::Shape::Compound { children, .. } => {
@@ -762,8 +763,8 @@ impl Solids {
                         let place = order.as_ref().map(|(o, _)| o[part]);
                         let tree_box = order.as_ref().map(|(_, b)| b[part]);
                         let placed_before = builder.solids.leaves.len();
-                        let transform = exe_cast::compose(&object, &child.transform);
-                        let ray_transform = exe_ray::compose_child(&object, &child.transform);
+                        let transform = cast::compose(&object, &child.transform);
+                        let ray_transform = ray::compose_child(&object, &child.transform);
                         match &child.part {
                             bullet::Part::Mesh(mesh) => {
                                 let id = mesh_of(&mut builder, part, mesh);
@@ -772,7 +773,7 @@ impl Solids {
                             }
                             bullet::Part::Convex(convex) => {
                                 let id = primitive_of(&mut builder, part, convex);
-                                let on = Surface::Primitive { walker: convex.walker, round: small_round(convex, &exe_cast::child_hit_rotation(&object.basis, &child.transform.basis)) };
+                                let on = Surface::Primitive { walker: convex.walker, round: small_round(convex, &motion::child_hit_rotation(&object.basis, &child.transform.basis)) };
                                 builder.place_primitive(transform, ray_transform, id, on, place);
                                 builder.tree_box(placed_before, tree_box);
                             }
@@ -802,7 +803,7 @@ impl Solids {
     /// reports it to a callback that takes every hit (the sweep's allowed penetration 0, `convexSweepTest` 0xA34E8).
     ///
     /// [bot CPU] `each` answers each contact with the [`Bound`] past which no later contact matters to it (the closest one it
-    /// keeps so far; [`Bound::ALL`] for every one), and the later casts give up there ([`exe_cast::cast_triangle_within`]):
+    /// keeps so far; [`Bound::ALL`] for every one), and the later casts give up there ([`cast::cast_triangle_within`]):
     /// the contacts at or under the bound are the full sweep's, in its order (inside one mesh, its triangles last-offered
     /// first); none over it is handed on, nor one at a kept 0 that could not replace the kept one ([`Bound::may_matter`]).
     ///
@@ -815,8 +816,8 @@ impl Solids {
         let mut bound = Bound::ALL;
         let by = way.by(shape);
         let mut cast = exe_cast_of(shape, by);
-        cast.from = flip(cast.from);
-        cast.by = flip(cast.by);
+        cast.sweep.from.origin = flip(cast.sweep.from.origin);
+        cast.sweep.motion.linear = flip(cast.sweep.motion.linear);
         // [L36] The end's origin as the caller gave it, which a compound's query volume reads ([`cast_volume`]).
         let to = flip(way.to(shape).to_array());
         let (lo0, hi0) = shape.aabb();
@@ -899,7 +900,7 @@ impl Solids {
                         return;
                     }
                     let primitive = &self.primitives[id as usize];
-                    match exe_cast::cast_convex_within(&cast, &primitive.shape, primitive.margin, &leaf.transform, 0.0, 1.0, bound.t()) {
+                    match cast::cast_convex_within(&cast, &primitive.shape, primitive.margin, &leaf.transform, 0.0, 1.0, bound.t()) {
                         CastEnd::Hit { fraction, normal, point } => bound = each(out(fraction, normal, point, on, None)),
                         CastEnd::Miss => {}
                     }
@@ -935,7 +936,7 @@ impl Solids {
                         }
                         let triangle = &mesh.triangles[k];
                         // A mesh's margin is 0 (the game's `btBvhTriangleMeshShape`), the callback's fraction 1.
-                        match exe_cast::cast_triangle_within(&cast, &exe_gjk::Triangle(triangle.v), 0.0, &leaf.transform, 0.0, 1.0, bound.t()) {
+                        match cast::cast_triangle_within(&cast, &pair_detector::Triangle(triangle.v), 0.0, &leaf.transform, 0.0, 1.0, bound.t()) {
                             CastEnd::Hit { fraction, normal, point } => {
                                 let face = placed(&leaf.transform, triangle);
                                 bound = each(out(fraction, normal, point, Surface::Face { walker: face.walker, normal: face.normal }, rank));
@@ -1165,7 +1166,7 @@ impl Solids {
     /// through the box, so the hits are the exe's. [L36] A mesh's triangles in its tree's leaf order (0xC39B0) and a
     /// compound's children in its child tree's order (0xA54A0), so of two at exactly one distance the exe's first is kept.
     pub(super) fn look_ray(&self, object: u32, a: Vec3, b: Vec3) -> Option<Vec3> {
-        let end = |p: Vec3| Transform { basis: exe_cast::IDENTITY.basis, origin: flip(p.to_array()) };
+        let end = |p: Vec3| Transform { basis: motion::IDENTITY.basis, origin: flip(p.to_array()) };
         let (from, to) = (end(a), end(b));
         let bounds: Box3 = (
             [0, 1, 2].map(|i| from.origin[i].min(to.origin[i]) - BOX_PAD_M),
@@ -1197,13 +1198,13 @@ impl Solids {
             match leaf.part {
                 Part::Primitive { shape, .. } => {
                     let Some(convex) = self.primitives[shape as usize].ray else { continue };
-                    if let ConvexRay::Hit { fraction, normal } = exe_ray::ray_convex(&from, &to, &convex, world, callback.closest).answer {
+                    if let ConvexRay::Hit { fraction, normal } = ray::ray_convex(&from, &to, &convex, world, callback.closest).answer {
                         callback.add_single_result(object, normal, fraction, NormalSpace::World);
                     }
                 }
                 Part::Mesh(id) => {
                     let mesh = &self.meshes[id as usize];
-                    let (local_from, local_to) = exe_ray::mesh_ray(from.origin, to.origin, world);
+                    let (local_from, local_to) = ray::mesh_ray(from.origin, to.origin, world);
                     let local: Box3 = (
                         [0, 1, 2].map(|k| local_from[k].min(local_to[k]) - BOX_PAD_M),
                         [0, 1, 2].map(|k| local_from[k].max(local_to[k]) + BOX_PAD_M),
@@ -1219,8 +1220,8 @@ impl Solids {
                     }
                     for k in candidates {
                         let triangle = &mesh.triangles[k];
-                        if let TriangleRay::Hit { normal, distance } = exe_ray::ray_triangle(local_from, local_to, RayFlags(0), hit_fraction, &triangle.v) {
-                            let n = exe_ray::bridge_normal(&world.basis, normal);
+                        if let TriangleRay::Hit { normal, distance } = ray::ray_triangle(local_from, local_to, RayFlags(0), hit_fraction, &triangle.v) {
+                            let n = ray::bridge_normal(&world.basis, normal);
                             hit_fraction = callback.add_single_result(object, n, distance, NormalSpace::World);
                         }
                     }
@@ -1234,7 +1235,7 @@ impl Solids {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::controller::exe_cast::IDENTITY;
+    use physics::motion::IDENTITY;
     use crate::controller::{Caster, Collision, Sweeps};
     use crate::project::Triangle;
 
@@ -1460,9 +1461,9 @@ mod tests {
             });
             let swept = SweptRound::of(shape, by).expect("a round shape");
             let mut cast = exe_cast_of(shape, by);
-            cast.from = flip(cast.from);
-            cast.by = flip(cast.by);
-            let end = exe_cast::cast_triangle(&cast, &exe_gjk::Triangle(v), 0.0, &IDENTITY, 0.0, 1.0);
+            cast.sweep.from.origin = flip(cast.sweep.from.origin);
+            cast.sweep.motion.linear = flip(cast.sweep.motion.linear);
+            let end = cast::cast_triangle(&cast, &pair_detector::Triangle(v), 0.0, &IDENTITY, 0.0, 1.0);
             if let CastEnd::Hit { .. } = end {
                 hits += 1;
             }
@@ -1521,10 +1522,10 @@ mod tests {
                 _ => Shape::CapsuleAt { centre, radius: 0.38, half_height: 0.52 },
             };
             let mut cast = exe_cast_of(shape, by);
-            cast.from = flip(cast.from);
-            cast.by = flip(cast.by);
+            cast.sweep.from.origin = flip(cast.sweep.from.origin);
+            cast.sweep.motion.linear = flip(cast.sweep.motion.linear);
             let ends: Vec<CastEnd> =
-                triangles.iter().map(|t| exe_cast::cast_triangle(&cast, &exe_gjk::Triangle(t.v), 0.0, &transform, 0.0, 1.0)).collect();
+                triangles.iter().map(|t| cast::cast_triangle(&cast, &pair_detector::Triangle(t.v), 0.0, &transform, 0.0, 1.0)).collect();
             let mut every: Vec<_> = ends
                 .iter()
                 .filter_map(|end| match *end {

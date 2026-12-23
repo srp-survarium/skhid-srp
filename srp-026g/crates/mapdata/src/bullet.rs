@@ -30,7 +30,7 @@
 
 use std::ops::Range;
 
-use crate::controller::exe_gjk::{Axis, Transform};
+use physics::pair_detector::{Axis, Transform};
 use crate::library::WalkerBehaviour;
 use crate::math::Vec3;
 

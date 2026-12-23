@@ -233,10 +233,33 @@ pub fn atan2(y: f32, x: f32) -> Option<f32> {
     settled(angle)
 }
 
+/// The functions of small angles, as doubles within a few units of their last place, for every input they name: the
+/// caller rounds once. The executable's own (`fsin`, `fcos`, its C library's `acos`) round to the same float unless
+/// the true value is within 2^-20 of a float's step of a midpoint, about one input in a million.
+pub mod angle {
+    use super::{atan_positive, kernel_cos, kernel_sin};
+
+    /// The sine of an angle within a quarter of pi of 0.
+    pub fn sin(x: f64) -> f64 {
+        kernel_sin(x)
+    }
+
+    /// The cosine of an angle within a quarter of pi of 0.
+    pub fn cos(x: f64) -> f64 {
+        kernel_cos(x)
+    }
+
+    /// The angle in 0 to pi whose cosine is `x`, in -1 to 1.
+    pub fn acos(x: f64) -> f64 {
+        2.0 * atan_positive(core::f64::math::sqrt((1.0 - x) / (1.0 + x)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use core::arch::asm;
+    use std::vec::Vec;
 
     #[test]
     fn a_focal_length_to_a_half_angle_under_90_degrees() {
@@ -386,6 +409,20 @@ mod tests {
         assert_eq!(atan2(-1.0, 1.0), None);
         assert_eq!(atan2(1.0, 0.0), None);
         assert_eq!(atan2(f32::NAN, 1.0), None);
+    }
+
+    /// Against this machine's C library, whose doubles are right to the last place or the one before.
+    #[test]
+    fn small_angles_and_arccosines_are_true() {
+        let near = |a: f64, b: f64| (a - b).abs() <= 8.0 * f64::EPSILON * b.abs().max(f64::MIN_POSITIVE);
+        for i in -100_000..=100_000 {
+            let part = f64::from(i) / 100_000.0;
+            let small = part * FRAC_PI_4;
+            assert!(near(angle::sin(small), small.sin()) && near(angle::cos(small), small.cos()), "{small}");
+            let cosine = f64::from(part as f32);
+            assert!(near(angle::acos(cosine), cosine.acos()), "{cosine}: {} {}", angle::acos(cosine), cosine.acos());
+        }
+        assert!(angle::acos(f64::NAN).is_nan() && angle::sin(f64::NAN).is_nan() && angle::cos(f64::NAN).is_nan());
     }
 
     #[test]

@@ -10,10 +10,6 @@
 //! from the capsule's segment to the triangle, less the radius, is how far the capsule can move with no contact, so the sweep
 //! steps that far along the move and measures again, until the gap is under [`CONTACT_M`] or the move ends. A capsule that only
 //! translates gets no closer than its speed allows, so no contact is stepped over.
-pub mod exe_cast;
-pub mod exe_epa;
-pub mod exe_gjk;
-pub mod exe_ray;
 pub mod gjk;
 pub mod jump;
 pub(crate) mod jump_clips;
@@ -26,6 +22,7 @@ pub mod tick;
 
 use crate::{MapData, Triangle, WalkerBehaviour};
 use crate::math::Vec3;
+use physics::cast;
 
 /// The gap at which a sweep counts as touching, m.
 pub const CONTACT_M: f32 = 1e-4;
@@ -157,10 +154,10 @@ pub enum Caster {
     /// [`ADVANCE_STEPS`] steps. A grazing approach (a sphere sliding toward a seam between two flat faces) converges here and
     /// meets the face as the exe does; [`Caster::Conservative`] runs out of steps and misses it.
     Bullet(StartOverlap),
-    /// The exe's own arithmetic ([`exe_cast`] over [`exe_gjk`]): Bullet's GJK with its Voronoi simplex solver and the
+    /// The exe's own arithmetic ([`physics::cast`] over [`physics::pair_detector`]): Bullet's GJK with its Voronoi simplex solver and the
     /// time-of-impact loop in the exe's order of operations, bit for bit on 57,617 recorded closest-point calls of the
     /// game (`docs/notes/exactness_rig.md`), and where the exe goes on to its penetration-depth solver (the shape's
-    /// core in the face or within 0.01 m of it on a degenerate simplex) that solver's own answer ([`exe_epa`]: the
+    /// core in the face or within 0.01 m of it on a degenerate simplex) that solver's own answer ([`physics::penetration`]: the
     /// exe's bits on 10,666 recorded calls).
     Exe,
 }
@@ -662,7 +659,7 @@ impl Bound {
         self.t
     }
 
-    /// Whether a contact at `place`, not cast yet, may matter. A cast's fraction is 0 or more ([`exe_cast::time_of_impact`]
+    /// Whether a contact at `place`, not cast yet, may matter. A cast's fraction is 0 or more ([`cast::time_of_impact`]
     /// refuses a negative lambda), so under a bound at 0 a contact can only tie the kept one, and it matters only where it
     /// wins that tie. Over 0 the cast must run (its fraction may come under the bound).
     pub(crate) fn may_matter(&self, place: &Place) -> bool {
@@ -1206,7 +1203,7 @@ impl Collision {
     /// The ray of the walk tick's second looks (`ray_pick` 0x898C0, the steep-ground look 0x849BB) from `a` to `b`: the
     /// normal of what it meets. The exe casts it with `btCollisionWorld::rayTestSingle` 0xA02D0 against the one object
     /// the sweep hit (its root shape under its transform), never the world: with `object` (a contact of a
-    /// [`Self::build_exe`] world) that is done here, by the exe's own arithmetic ([`exe_ray`]). Without one (the placed
+    /// [`Self::build_exe`] world) that is done here, by the exe's own arithmetic ([`physics::ray`]). Without one (the placed
     /// triangles know no objects) the ray meets the nearest placed face of any object ([`Self::ray`]).
     pub fn look_ray(&self, object: Option<SolidId>, a: Vec3, b: Vec3) -> Option<Vec3> {
         // [read-set keys] (C1) The ray's box grown by 1 cm: the parts its gate offers (the ray's box and `solids`' 1 mm pad) and a
@@ -1242,7 +1239,7 @@ impl Collision {
     /// The nearest face a ray from `a` to `b` crosses: the share of the way and the face's normal turned toward `a` (the exe's
     /// triangle ray's normal, PROVEN: `btTriangleRaycastCallback::processTriangle` 0xB8010 hands `reportHit` the unit normal
     /// turned over when the start is not in front; the crossing test here is Moller-Trumbore, not the exe's, which
-    /// [`exe_ray`] ports for a world of the game's objects).
+    /// [`physics::ray`] ports for a world of the game's objects).
     pub fn ray(&self, a: Vec3, b: Vec3) -> Option<(f32, Vec3)> {
         let d = b - a;
         let mut best: Option<(f32, Vec3)> = None;
@@ -1449,8 +1446,8 @@ fn cast_origin(shape: Shape) -> Vec3 {
 
 /// `shape` moved by `by` as the exe's sweep hands it to Bullet: `by` is the cast's way as the exe subtracts it (the
 /// end's origin minus the start's).
-fn exe_cast_of(shape: Shape, by: Vec3) -> exe_cast::Cast {
-    use exe_gjk::{Axis, CastShape};
+fn exe_cast_of(shape: Shape, by: Vec3) -> cast::Cast {
+    use physics::pair_detector::{Axis, CastShape};
     let capsule = |radius: f32, half_height: f32| CastShape::capsule([radius, half_height, radius], [1.0; 3], EXE_CAPSULE_MARGIN_M, Axis::Y);
     let (cast_shape, margin, from) = match shape {
         Shape::CapsuleAt { centre, radius, half_height } => (capsule(radius, half_height), EXE_CAPSULE_MARGIN_M, centre),
@@ -1459,20 +1456,20 @@ fn exe_cast_of(shape: Shape, by: Vec3) -> exe_cast::Cast {
         Shape::Cylinder { centre, half, radius, margin } => (CastShape::cylinder([radius, half, radius], Axis::Y), margin, centre),
         Shape::Sphere { centre, radius } => (CastShape::Sphere, radius, centre),
     };
-    exe_cast::Cast { shape: cast_shape, margin, from: from.to_array(), by: by.to_array() }
+    cast::Cast { shape: cast_shape, margin, sweep: cast::Sweep::along(from.to_array(), by.to_array()) }
 }
 
-/// [`Caster::Exe`] against one face: the exe's cast of its own shape ([`exe_cast::cast_triangle`]).
+/// [`Caster::Exe`] against one face: the exe's cast of its own shape ([`cast::cast_triangle`]).
 fn advance_exe(shape: Shape, by: Vec3, face: &Face) -> Option<Touch> {
-    let cast = exe_cast_of(shape, by);
-    let triangle = exe_gjk::Triangle([face.v[0].to_array(), face.v[1].to_array(), face.v[2].to_array()]);
+    let swept = exe_cast_of(shape, by);
+    let triangle = physics::pair_detector::Triangle([face.v[0].to_array(), face.v[1].to_array(), face.v[2].to_array()]);
     // The face is in world coordinates (transform B the identity), its margin 0, the sweep's allowed penetration 0
     // (`convexSweepTest` 0xA34E8), and the callback's fraction 1 (every face's hit is handed on).
-    match exe_cast::cast_triangle(&cast, &triangle, 0.0, &exe_cast::IDENTITY, 0.0, 1.0) {
-        exe_cast::CastEnd::Hit { fraction, normal, point } => {
+    match cast::cast_triangle(&swept, &triangle, 0.0, &physics::motion::IDENTITY, 0.0, 1.0) {
+        cast::CastEnd::Hit { fraction, normal, point } => {
             Some(Touch { t: fraction, point: Vec3::from_array(point), normal: Vec3::from_array(normal) })
         }
-        exe_cast::CastEnd::Miss => None,
+        cast::CastEnd::Miss => None,
     }
 }
 

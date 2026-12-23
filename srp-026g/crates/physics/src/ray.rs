@@ -27,14 +27,15 @@
 //!
 //! # Exactness
 //!
-//! As in [`super::exe_gjk`]: scalar SSE `f32` in the executable's grouping (`ORDER (asm ...)` where it is not the
+//! As in [`crate::pair_detector`]: scalar SSE `f32` in the executable's grouping (`ORDER (asm ...)` where it is not the
 //! source's), x87 square roots and reciprocals at 24-bit precision (each result an `f32`), x87 sums and products of
 //! two `f32` operands (the boxes' `fadd`, a sphere's `fld; fmul` margin) rounded to `f32` the same way. A sum of two
 //! terms is exact in either order, so only groupings of three or more are marked. Unary minus is the executable's
 //! `xorps` with the sign mask 0xA2D7C0.
 // The exe's comparisons are ported as written: `!(a > b)` and `a > b` differ on NaN, as `comiss` branches do.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
-use super::exe_gjk::{Axis, SimplexSolver, Transform, Vec3};
+use crate::pair_detector::{Axis, SimplexSolver, Transform, Vec3};
+use crate::sqrt;
 
 /// 0xA70884: 1.0.
 const ONE: f32 = 1.0;
@@ -185,7 +186,7 @@ fn add_margin(support: Vec3, dir: Vec3, margin: f32) -> Vec3 {
     }
     let len2 = (n[0] * n[0] + n[1] * n[1]) + n[2] * n[2];
     // x87: 1/sqrt, stored as f32 (`fstp [esp+0Ch]`), then each component times it in SSE.
-    let r = ONE / len2.sqrt();
+    let r = ONE / sqrt(len2);
     let n = [r * n[0], r * n[1], r * n[2]];
     [support[0] + n[0] * margin, support[1] + n[1] * margin, support[2] + n[2] * margin]
 }
@@ -195,7 +196,7 @@ fn add_margin(support: Vec3, dir: Vec3, margin: f32) -> Vec3 {
 fn cylinder_local_support_y(h: Vec3, v: Vec3) -> Vec3 {
     let radius = h[0];
     let half_height = h[1];
-    let s = (v[0] * v[0] + v[2] * v[2]).sqrt();
+    let s = sqrt(v[0] * v[0] + v[2] * v[2]);
     // `comiss 0, v.y; jna` keeps the plus sign unless 0 > v.y.
     let along = if 0.0 > v[1] { -half_height } else { half_height };
     // `fucomip` against 0 with `test ah,44h; jpo`: the zero branch only when s == 0 (NaN takes the division).
@@ -216,7 +217,7 @@ fn capsule_support_without_margin(implicit: Vec3, scaling: Vec3, margin: f32, up
         [ONE, 0.0, 0.0]
     } else {
         // x87: 1/sqrt, each component times it (0xA5F38..0xA5F67).
-        let rlen = ONE / len_sqr.sqrt();
+        let rlen = ONE / sqrt(len_sqr);
         [dir[0] * rlen, dir[1] * rlen, dir[2] * rlen]
     };
     let radius = implicit[(up.index() + 2) % 3];
@@ -402,7 +403,7 @@ pub fn subsimplex_cast(
     let n_len2 = (n[0] * n[0] + n[2] * n[2]) + n[1] * n[1];
     // `comiss len2, 2^-46; jc`: zeros when under it or NaN.
     let normal = if n_len2 >= SIMD_EPSILON_SQUARED {
-        let rlen = ONE / n_len2.sqrt();
+        let rlen = ONE / sqrt(n_len2);
         [n[0] * rlen, n[1] * rlen, n[2] * rlen]
     } else {
         [0.0, 0.0, 0.0]
@@ -531,7 +532,7 @@ fn rotate_and_normalize(m: &Basis, n: Vec3) -> Vec3 {
     // ORDER (asm 0xA050A..0xA0524): (x*x + z*z) + y*y.
     let len2 = (v[0] * v[0] + v[2] * v[2]) + v[1] * v[1];
     // x87 1/sqrt; x in SSE times the f32 stored (`fst [esp+14h]`), y and z in x87: each an f32 product.
-    let r = ONE / len2.sqrt();
+    let r = ONE / sqrt(len2);
     [v[0] * r, v[1] * r, r * v[2]]
 }
 
@@ -656,7 +657,7 @@ pub fn ray_triangle(from: Vec3, to: Vec3, flags: RayFlags, hit_fraction: f32, tr
         return TriangleRay::Outside(Edge::V2V0);
     }
     // x87 1/sqrt of the same len2, each component times it (0xB844F..0xB847E).
-    let r = ONE / len2.sqrt();
+    let r = ONE / sqrt(len2);
     let unit = [n[0] * r, n[1] * r, r * n[2]];
     let turned = flags.keep_unflipped_normal() || 0.0 >= dist_a;
     let normal = if turned { [-unit[0], -unit[1], -unit[2]] } else { unit };
@@ -769,70 +770,5 @@ impl ClosestRayCallback {
         self.closest = fraction;
         self.hit = Some(RayHit { object, normal, point });
         fraction
-    }
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// The whole call
-
-/// A collision shape as 0xA02D0 branches on it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum RayShape {
-    /// Type under 20.
-    Convex(ConvexShape),
-    /// Type 21 (`btBvhTriangleMeshShape`): the triangles its BVH hands `processTriangle` for this ray, in that
-    /// order (the BVH walk 0xC39B0 is not ported: the caller gives what it offers).
-    Mesh(Vec<[Vec3; 3]>),
-    /// Type 31: the children the compound's tree offers for this ray, in that order (the tree's walk 0xA54A0 is not
-    /// ported), each with its own transform in the compound.
-    Compound(Vec<CompoundChild>),
-}
-
-/// A compound's child: its transform in the compound (the child array's +0) and its shape (+40h).
-#[derive(Clone, Debug, PartialEq)]
-pub struct CompoundChild {
-    pub transform: Transform,
-    pub shape: RayShape,
-}
-
-/// 0xA02D0 `rayTestSingle(rayFromTrans, rayToTrans, object, shape, colObjWorldTransform, callback)`. `flags` is the
-/// callback's `m_flags` (+10h): 0 for the closest callback 0x83FD0 makes and for the compound's `LocalInfoAdder`
-/// (0xA1457), which also starts at the user callback's fraction and copies it back after each child; so a
-/// compound's children report into the same callback here, one after the other.
-#[allow(clippy::too_many_arguments)]
-pub fn ray_test_single(
-    from: &Transform,
-    to: &Transform,
-    object: u32,
-    shape: &RayShape,
-    world: &Transform,
-    flags: RayFlags,
-    callback: &mut ClosestRayCallback,
-) {
-    match shape {
-        RayShape::Convex(convex) => {
-            let trace = ray_convex(from, to, convex, world, callback.closest);
-            if let ConvexRay::Hit { fraction, normal } = trace.answer {
-                callback.add_single_result(object, normal, fraction, NormalSpace::World);
-            }
-        }
-        RayShape::Mesh(triangles) => {
-            let (from_local, to_local) = mesh_ray(from.origin, to.origin, world);
-            // `rcb.m_hitFraction = resultCallback.m_closestHitFraction` (0xA09A4).
-            let mut hit_fraction = callback.closest;
-            for tri in triangles {
-                if let TriangleRay::Hit { normal, distance } = ray_triangle(from_local, to_local, flags, hit_fraction, tri) {
-                    let n = bridge_normal(&world.basis, normal);
-                    // `m_hitFraction = reportHit(...)`: addSingleResult's answer, the distance.
-                    hit_fraction = callback.add_single_result(object, n, distance, NormalSpace::World);
-                }
-            }
-        }
-        RayShape::Compound(children) => {
-            for child in children {
-                let child_world = compose_child(world, &child.transform);
-                ray_test_single(from, to, object, &child.shape, &child_world, RayFlags(0), callback);
-            }
-        }
     }
 }
