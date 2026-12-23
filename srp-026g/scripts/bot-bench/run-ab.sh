@@ -47,7 +47,8 @@
 #   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
 #   TIMED_MAPS            the maps of the timed cells (default: MAPS)
 #   CELLS                 a file of these settings to source first (cells-digest-smoke.env,
-#                         cells-digest-checkpoint.env: the refactor gate's digest runs; cells-ffa.env: lone play)
+#                         cells-digest-checkpoint.env: the refactor gate's digest runs; cells-digest-lone.env: the
+#                         lone modes'; cells-ffa.env: lone play)
 #   FINGERPRINT           set to 1 to write each match's per-tick fingerprint (fingerprint-<arm>-<cell>/)
 #   REQUIRE_IDENTICAL     set to 1 to exit 1 unless every cell's decisions (and fingerprints) are
 #                         identical in both arms (digest-compare.py): a refactor's proof
