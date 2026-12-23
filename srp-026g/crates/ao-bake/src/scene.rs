@@ -447,6 +447,7 @@ struct Surface {
     /// Its place in the level's list of surfaces.
     place: u16,
     name: String,
+    material_name: String,
 }
 
 /// A model's surfaces in its own frame, and what was counted of it.
@@ -523,6 +524,7 @@ fn load_model(
                         lod,
                         place,
                         name: surface.to_owned(),
+                        material_name: material_name.to_owned(),
                     });
                 }
             }
@@ -549,6 +551,7 @@ fn load_model(
                         lod,
                         place,
                         name: surface.to_owned(),
+                        material_name: material_name.to_owned(),
                     });
                 }
             }
@@ -770,6 +773,8 @@ pub struct Placed {
     /// The model (`lib_name`) and the surface's name in it.
     pub model: String,
     pub surface: String,
+    /// Its material (`material_instances/<this>.material`).
+    pub material: String,
     pub lod: u8,
     /// Its place in the model's list of that level's surfaces (the game's own order).
     pub place: u16,
@@ -790,6 +795,8 @@ pub struct Scene {
     pub lesser_normals: Vec<[Vec3; 3]>,
     /// The solid surfaces, every level, a render visual's after another's.
     pub placed: Vec<Placed>,
+    /// The other surfaces of level 0 in [`Scene::faces`], those drawn by their alpha.
+    pub cards: Vec<Placed>,
     /// Every render visual's position, in the project's order.
     pub visuals: Vec<Vec3>,
     /// Whether each render visual is among the occluders (not one a fixture shows, hides or moves).
@@ -846,6 +853,7 @@ impl Scene {
         let (mut faces, mut normals) = (Vec::new(), Vec::new());
         let (mut lesser, mut lesser_normals) = (Vec::new(), Vec::new());
         let mut all_placed = Vec::new();
+        let mut cards = Vec::new();
         let mut positions = Vec::new();
         let mut visual_positions = Vec::new();
         for (visual_index, visual) in visuals.iter().enumerate() {
@@ -879,6 +887,7 @@ impl Scene {
                 lod,
                 place,
                 name,
+                material_name,
             } in &model.meshes
             {
                 let placed: Vec<Vec3> = mesh
@@ -900,17 +909,17 @@ impl Scene {
                 if *lod > 0 && !texels {
                     continue;
                 }
-                if texels {
-                    all_placed.push(Placed {
-                        visual: visual_index as u32,
-                        model: lib.to_owned(),
-                        surface: name.clone(),
-                        lod: *lod,
-                        place: *place,
-                        first: into.len(),
-                        count: mesh.triangles.len(),
-                    });
-                }
+                let list = if texels { &mut all_placed } else { &mut cards };
+                list.push(Placed {
+                    visual: visual_index as u32,
+                    model: lib.to_owned(),
+                    surface: name.clone(),
+                    material: material_name.clone(),
+                    lod: *lod,
+                    place: *place,
+                    first: into.len(),
+                    count: mesh.triangles.len(),
+                });
                 for triangle in &mesh.triangles {
                     // A mirroring placement turns the winding: the stored order then faces the other way.
                     let [a, b, c] = if placement.mirrors {
@@ -1016,6 +1025,7 @@ impl Scene {
             lesser,
             lesser_normals,
             placed: all_placed,
+            cards,
             occludes: (0..visuals.len())
                 .map(|visual| !changing.contains(&visual))
                 .collect(),

@@ -180,7 +180,7 @@ impl Eyes {
     }
 
     /// The first place on a ray, nearer than `end`, where an eye can be.
-    fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<Vec3> {
+    pub fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<Vec3> {
         let mut distance = CELL;
         while distance < end {
             let at = origin + direction * distance;
