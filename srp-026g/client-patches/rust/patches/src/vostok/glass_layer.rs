@@ -9,6 +9,7 @@ use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut, write};
 
 use super::back_buffer::Desc;
+use super::console::Fault;
 use super::render_size::{ColourTarget, Scratch, Size};
 use super::render_stage::RenderSceneId;
 use super::world::{floats, read, write_floats};
@@ -114,6 +115,10 @@ static DRAWN: Lock<Sheets> = Lock::new(Sheets {
     seen: Region::EMPTY,
 });
 
+static FIRST_PERSON_GLASS: Fault = Fault::new(c"glass: a first-person model has a one-layer glass material; its see-through parts are not drawn");
+static TOO_MANY: Fault = Fault::new(c"glass: more than 4096 glass surfaces in a frame; the see-through parts of the rest are not drawn");
+static NO_TARGETS: Fault = Fault::new(c"glass: the render device refused the glass layer's targets; no glass is drawn");
+
 /// The frame begins: nothing drawn yet.
 pub fn open(thread: &Thread) {
     forget(thread);
@@ -166,17 +171,25 @@ pub fn collect(ctx: &Context<'_>) {
         return; // the colour pass draws it again
     }
     // The layer run draws the world's surfaces under the world's projection.
-    // No first-person model has one-layer glass; one that did would lose its
-    // see-through texels without a word.
-    assert!(!first_person, "glass_layer: a first-person surface with a one-layer material");
+    // No first-person model has one-layer glass.
+    if first_person {
+        FIRST_PERSON_GLASS.tell(ctx.thread());
+        return;
+    }
     let shown = Region::of_box(&view_projection, &bounds, size.width, size.height);
-    DRAWN.with(ctx.thread(), |sheets| {
-        assert!(sheets.count < SHEETS, "glass_layer: more one-layer surfaces in a frame than its list holds");
+    let listed = DRAWN.with(ctx.thread(), |sheets| {
+        if sheets.count == SHEETS {
+            return false;
+        }
         sheets.surfaces[sheets.count] = surface.address();
         sheets.balls[sheets.count] = ball;
         sheets.count += 1;
         sheets.seen = sheets.seen.with(shown);
+        true
     });
+    if !listed {
+        TOO_MANY.tell(ctx.thread());
+    }
 }
 
 /// At `glass_layer.stage_done`: the slot that just ran.
@@ -543,10 +556,12 @@ fn decal_blend(mut desc: BlendDesc, decal: Decal) -> BlendDesc {
         desc[1] = 1;
     }
     // Source, destination, operation of target 0's alpha: ZERO 1, ONE 2, INV_SRC_ALPHA 6, ADD 1.
-    desc[6..9].copy_from_slice(&match decal {
-        Decal::Covers => [2, 6, 1],
-        Decal::Tints => [1, 2, 1],
-    });
+    match decal {
+        Decal::Covers => desc[6..9].copy_from_slice(&[2, 6, 1]),
+        Decal::Tints => desc[6..9].copy_from_slice(&[1, 2, 1]),
+        // Nothing of it is written.
+        Decal::Unknown => desc[2..].chunks_exact_mut(8).for_each(|target| target[7] = 0),
+    }
     desc
 }
 
@@ -745,8 +760,9 @@ pub struct Pass {
 
 impl Pass {
     /// At `glass_layer.stage_done` after the water: the first layer kept
-    /// and the slate cleaned for the glass.
-    pub fn begin(ctx: &Context<'_>, region: Region) -> Pass {
+    /// and the slate cleaned for the glass. None when the device refuses its
+    /// targets: the console says so.
+    pub fn begin(ctx: &Context<'_>, region: Region) -> Option<Pass> {
         let thread = ctx.thread();
         // SAFETY: the site, on the render thread.
         let frame = unsafe { Frame::at(ctx) }.expect("glass_layer: the frame's renderer, context and device");
@@ -760,7 +776,11 @@ impl Pass {
             other => {
                 drop(other);
                 DECAL_BLENDS.with(thread, |slot| *slot = None);
-                Kept::make(thread, &frame, depth.0, rain_reads_light).expect("glass_layer: the kept targets")
+                let Some(kept) = Kept::make(thread, &frame, depth.0, rain_reads_light) else {
+                    NO_TARGETS.tell(thread);
+                    return None;
+                };
+                kept
             }
         };
         let address = |state: &Com| state.ptr() as usize as u32;
@@ -798,7 +818,7 @@ impl Pass {
             }
             raw::engine_context_clear_depth_stencil(Some(frame.d3d), depth_view, CLEAR_STENCIL, 1.0, 0);
         }
-        Pass { frame, depth, kept, region, gbuffer }
+        Some(Pass { frame, depth, kept, region, gbuffer })
     }
 
     fn confine(&self) {

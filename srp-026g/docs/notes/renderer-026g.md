@@ -2458,7 +2458,7 @@ log2(samples / pixels) / 2 (-0.23 and -0.58 levels; `samplers.pixel` 0x3D5EF3,
 (567 with water or 0.11 rain in view); 804 at 85 % and 691 at 67 % (42 more with glass in view, as at 100 %). A lower scale saves shading, not memory.
 
 A scale below 100 % without TAA waits at the window's size (`Frame::WaitingForTaa`) and the menu dims it
-(`SrpNeeds.as`). Apply, and TAA on or off, make the targets again at the next frame; the old go first.
+(`SrpNeeds.as`). Targets the device refuses leave the scene at the window's size, with a red console line. Apply, and TAA on or off, make the targets again at the next frame; the old go first.
 
 ### 10.2 Motion blur
 

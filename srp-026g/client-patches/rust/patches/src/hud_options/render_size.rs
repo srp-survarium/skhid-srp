@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{Context, Flow, HudOptionsOnPixelSamplerExit, Lock, NoExit, Thread, ThreadBound};
+use crate::vostok::console;
 use crate::vostok::log::{line, Piece::*};
 use crate::vostok::render_size::{self, DepthTarget, DepthTexture, Size, TargetsSize, WindowTable, WindowTargets};
 use crate::vostok::surface_detail;
@@ -385,6 +386,7 @@ pub fn on_targets_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
         },
         _ => {
             line(&[Text("render scale: cannot allocate scene targets, using native resolution")]);
+            console::game_error(thread, c"3D render scale: the render device refused the scene's targets; the scale is not used, the scene is drawn at the window's size");
             false
         }
     };

@@ -16,6 +16,7 @@
 //! a pixel the run is for.
 #![forbid(unsafe_code)]
 
+use crate::vostok::console::Fault;
 use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
@@ -257,20 +258,24 @@ pub enum Decal {
     Covers,
     /// Darkens or brightens it: the glass stays as see-through as it was.
     Tints,
+    /// A blend this build does not know: it is not drawn on the glass, and the console says so.
+    Unknown,
 }
+
+static UNKNOWN_DECAL: Fault = Fault::new(c"glass: a decal has a blend this build does not know; it is not drawn on glass");
 
 impl Decal {
     /// None for a pass that does not blend.
     ///
     /// The blends of the decals' stage and of the materials drawn into the
     /// albedo (`draw_to_gbuffer`, their blend_mode 2 and 3) are all there
-    /// are; another would leave the glass with a wrong opacity.
+    /// are; the opacity another leaves is not known.
     pub fn of(blend: &Blend) -> Option<Decal> {
         match (blend.enabled, blend.source, blend.destination, blend.operation) {
             (false, ..) => None,
             (true, 5, 6, 1) => Some(Decal::Covers),
             (true, 1, 3, 1) | (true, 5, 2, 1) => Some(Decal::Tints),
-            _ => panic!("glass_layer: a decal with a blend not known: {blend:?}"),
+            _ => Some(Decal::Unknown),
         }
     }
 }
@@ -444,7 +449,11 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Step::Layer(region) => {
             // The draws and stages re-enter this patch's hooks, which ask
             // what is running: the state is set before each step, never held.
-            let pass = stage::Pass::begin(ctx, region);
+            let Some(pass) = stage::Pass::begin(ctx, region) else {
+                // The frame goes on as one without panes.
+                stage::forget(thread);
+                return Flow::Continue;
+            };
             RUN.transition(thread, |_| (Run::Slate(region), ()));
             pass.slate();
             RUN.transition(thread, |_| (Run::Nearest(region), ()));
@@ -540,6 +549,9 @@ pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Run::Sheets(_) => stage::show(ctx, Replaced::Depth),
         Run::Decals(_) => {
             if let Some(decal) = Decal::of(&stage::blend(ctx)) {
+                if decal == Decal::Unknown {
+                    UNKNOWN_DECAL.tell(ctx.thread());
+                }
                 stage::show(ctx, Replaced::Decal(decal));
             }
         }
@@ -651,6 +663,7 @@ mod tests {
         assert_eq!(Decal::of(&blend(false, 2, 1, 1)), None);
         assert_eq!(Decal::of(&blend(true, 5, 6, 1)), Some(Decal::Covers));
         assert_eq!(Decal::of(&blend(true, 1, 3, 1)), Some(Decal::Tints));
+        assert_eq!(Decal::of(&blend(true, 2, 2, 1)), Some(Decal::Unknown));
         assert_eq!(Decal::of(&blend(true, 5, 2, 1)), Some(Decal::Tints));
     }
 

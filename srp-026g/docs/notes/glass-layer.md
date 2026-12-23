@@ -373,3 +373,11 @@ the AO's targets and histories, which nothing after the water reads.
   its mask's y is over 0, and target 22 is one channel (R8, 0x163734), so it never does, at any level or on
   the 0.11 maps; the Horizon and baked paths have no history. A pack that made it work (`ssao-filter@7`, not
   installed) would need the run to put the frame's back.
+
+## What the layer does not draw, and says so
+
+Each is a red console line, once a run of the game, and nothing is drawn in its place (`vostok::console::Fault`):
+
+- a decal with a blend other than the three of `Decal::of`: it is not drawn on the glass;
+- a one-layer material on a first-person model, or a surface past the 4096th of a frame: its see-through parts;
+- the render device refusing the layer's targets: the frame goes on as one without panes.

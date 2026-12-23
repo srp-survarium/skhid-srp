@@ -158,6 +158,24 @@ pub fn game_error(thread: &Thread, text: &CStr) {
     log_line(thread, text, ERROR);
 }
 
+/// A fault of the game's data or device told once a run of the game, however many frames meet it.
+pub struct Fault {
+    text: &'static CStr,
+    told: super::Lock<bool>,
+}
+
+impl Fault {
+    pub const fn new(text: &'static CStr) -> Fault {
+        Fault { text, told: super::Lock::new(false) }
+    }
+
+    pub fn tell(&self, thread: &Thread) {
+        if !self.told.with(thread, |told| core::mem::replace(told, true)) {
+            game_error(thread, self.text);
+        }
+    }
+}
+
 fn log_line(_: &Thread, text: &CStr, level: u32) {
     let state = raw::image::log_state();
     let mut function = raw::LogFunctionStorage::zeroed();
