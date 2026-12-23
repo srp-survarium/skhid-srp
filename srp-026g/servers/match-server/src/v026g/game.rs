@@ -147,6 +147,7 @@ pub(crate) use driven::Handover;
 mod late_join;
 mod late_watch;
 mod live;
+mod reentry;
 mod rejoin_window;
 mod start;
 use desync_capture::{Captures, ReportLags};
@@ -452,6 +453,8 @@ enum Stage {
     Connecting,
     /// Sent 0xE4; the client loads the level until it is ready (0xDA).
     Loading,
+    /// Ready, its place not free for its entry yet (`reentry`).
+    EntryHeld { since: Instant },
     /// Ready, waiting for a snapshot to start from; the places whose
     /// uploads the check refused meanwhile (`refused_worlds`).
     WaitingSnapshot {
@@ -479,6 +482,19 @@ enum Stage {
     Live,
     /// Left, or was told the match ended; its transport winds down.
     Gone,
+}
+
+impl Stage {
+    /// The game plays the match's world, or did and is being started again.
+    fn simulates(self) -> bool {
+        match self {
+            Self::Live => true,
+            Self::WaitingSnapshot { entering, .. }
+            | Self::Timing { entering, .. }
+            | Self::Syncing { entering, .. } => !entering,
+            Self::Connecting | Self::Loading | Self::EntryHeld { .. } | Self::Gone => false,
+        }
+    }
 }
 
 /// What a tracked message was.
@@ -1117,6 +1133,9 @@ struct Peer {
     simulating_at: Option<Instant>,
     /// The tick of its last hash report, whatever became of the report.
     reported_tick: Option<u32>,
+    /// The last tick it showed that it played: of a hash report that went on
+    /// from the one before, or of the world it loaded since.
+    played_tick: Option<u32>,
     /// When it last started from a snapshot as a newcomer.
     synced_at: Option<Instant>,
     /// The latest estimates of how far its clock is behind the match clock.
@@ -1790,6 +1809,7 @@ impl Game {
             hash_ticks: VecDeque::new(),
             simulating_at: None,
             reported_tick: None,
+            played_tick: None,
             synced_at: None,
             lags: VecDeque::new(),
             round_trip: 0,
@@ -2094,12 +2114,7 @@ impl Game {
                     if self.loaded_behind(index, now) {
                         return;
                     }
-                    // Its place standing in: it enters once the stand-in
-                    // left (`start::send_stand_in_leaves`).
-                    if self.returns(index) && !self.stands_in(index) {
-                        self.enter_early(index, now);
-                    }
-                    self.start_sync(index, true, now);
+                    self.loaded(index, now);
                 }
             }
             ClientMessage::TimeReply(reply) => self.time_reply(index, reply, now),
@@ -2217,6 +2232,7 @@ impl Game {
                 .is_some_and(|last| time > last && time - last <= SIMULATION_STEP_MS)
             {
                 peer.simulating_at = Some(now);
+                peer.played_tick = Some(time);
             }
             peer.reported_tick = Some(time);
         }
@@ -2711,13 +2727,11 @@ impl Game {
         }
     }
 
-    /// A player back in a match it left enters for the others now, before
-    /// it is started: a snapshot after this entry has its player as the
-    /// others have it (0.21d `enter_early`).
-    fn enter_early(&mut self, index: usize, now: Instant) {
-        // After the place's last roster change, a stand-in's too (its leave
-        // is sent before this, `stands_in`): the games take a place's
-        // changes in the order of their ticks.
+    /// The tick at which a player back in a match it left enters now: after
+    /// the place's last roster change, a stand-in's too, for the games take a
+    /// place's changes in the order of their ticks; and after the stand-ins'
+    /// entry (`after_stand_ins`).
+    fn entry_tick(&self, index: usize, now: Instant) -> u32 {
         let left = self
             .events
             .iter()
@@ -2725,7 +2739,16 @@ impl Game {
             .map(|(at, _, _)| *at)
             .max()
             .unwrap_or(0);
-        let at = grid_up(self.clock(now).max(left + 1) + ROSTER_LEAD_MS);
+        self.after_stand_ins(grid_up(self.clock(now).max(left + 1) + ROSTER_LEAD_MS))
+    }
+
+    /// A player back in a match it left enters for the others now, before
+    /// it is started: a snapshot after this entry has its player as the
+    /// others have it (0.21d `enter_early`). Its place's last leave is
+    /// played, or the games that have not are being started again
+    /// (`reentry`).
+    fn enter_early(&mut self, index: usize, now: Instant) {
+        let at = self.entry_tick(index, now);
         let at = self.roster_change(Some(index), index, true, at, now);
         if let Some(peer) = self.peers[index].as_mut() {
             peer.entered_early = Some(at);
@@ -2752,21 +2775,6 @@ impl Game {
         if let Some(peer) = self.peers[index].as_mut() {
             peer.time_confirmed = false;
             peer.set_times.clear();
-        }
-        if self.stands_in(index) {
-            if let Some(peer) = self.peers[index].as_mut() {
-                peer.stage = Stage::WaitingSnapshot {
-                    since: now,
-                    entering,
-                    refused: Refusers::default(),
-                };
-            }
-            log::info!(
-                "Match {:#x}: player {index}'s place stands in; its game waits for the stand-in's \
-                 leave",
-                self.id
-            );
-            return;
         }
         if self.bot_waits(index) || !self.join_ready(index) {
             if let Some(peer) = self.peers[index].as_mut() {
@@ -3941,6 +3949,7 @@ impl Game {
         // away.
         peer.simulating_at = Some(now);
         peer.reported_tick = None;
+        peer.played_tick = Some(time);
         if let Some(since) = peer.resync_from.take() {
             log::info!(
                 "Match {id:#x}: player {index} is in sync, {} ms after its first 0xE5 (its world \
@@ -4398,14 +4407,7 @@ impl Game {
             let Some(peer) = peer else {
                 continue;
             };
-            let simulating = match peer.stage {
-                Stage::Live => true,
-                Stage::Syncing { entering, .. }
-                | Stage::Timing { entering, .. }
-                | Stage::WaitingSnapshot { entering, .. } => !entering,
-                _ => false,
-            };
-            if simulating {
+            if peer.stage.simulates() {
                 let round_trip = usual_round_trip(&peer.round_trips, peer.round_trip);
                 reach =
                     reach.min((RELAY_USEFUL_MS - LATE_RELAY_MARGIN_MS).saturating_sub(round_trip));
@@ -6348,7 +6350,6 @@ impl Game {
             }
             self.check_in_flight(index, now);
             let join_ready = self.join_ready(index);
-            let stands_in = self.stands_in(index);
             let Some(peer) = self.peers[index].as_mut() else {
                 continue;
             };
@@ -6371,16 +6372,6 @@ impl Game {
                     entering,
                     refused,
                 } => {
-                    if stands_in {
-                        // Its place stands in (`start`): its wait begins
-                        // when the stand-in has left.
-                        peer.stage = Stage::WaitingSnapshot {
-                            since: now,
-                            entering,
-                            refused: Refusers::default(),
-                        };
-                        continue;
-                    }
                     if !join_ready {
                         continue;
                     }
@@ -6658,6 +6649,7 @@ impl Game {
                         }
                     }
                 }
+                Stage::EntryHeld { since } => self.poll_held_entry(index, since, now),
                 Stage::Connecting | Stage::Loading => {}
             }
         }
@@ -6839,7 +6831,11 @@ impl Game {
             .filter(real)
             .filter(|index| {
                 self.peers[*index].as_ref().is_some_and(|peer| {
-                    matches!(peer.stage, Stage::WaitingSnapshot { since, .. } if long(since))
+                    matches!(
+                        peer.stage,
+                        Stage::WaitingSnapshot { since, .. } | Stage::EntryHeld { since }
+                            if long(since)
+                    )
                 })
             })
             .collect();
@@ -7699,6 +7695,7 @@ impl Game {
                 None => '-',
                 Some(Stage::Connecting) => 'c',
                 Some(Stage::Loading) => 'l',
+                Some(Stage::EntryHeld { .. }) => 'h',
                 Some(Stage::WaitingSnapshot { .. }) => 'w',
                 Some(Stage::Timing { .. }) => 't',
                 Some(Stage::Syncing { .. }) => 's',
