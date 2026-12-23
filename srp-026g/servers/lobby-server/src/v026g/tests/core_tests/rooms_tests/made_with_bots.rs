@@ -26,7 +26,6 @@ struct Made {
 impl Made {
     fn new(size: u8) -> Self {
         let mut world = with_maps();
-        world.core.settings.pvb.max_team_size = 10;
         let owner = world.connect("Alice");
         let pool = (0..world.core.room_entries().len()).fold(PoolPick::default(), PoolPick::with);
         let create = RoomCreate { pin: Some(PIN), kind: PrivateKind::WithBots { size }, pool };
@@ -125,12 +124,12 @@ impl Made {
     }
 }
 
-/// Each newcomer takes one bot's place on the team with fewer people, 8 of them in 6 v 6 and 4 in 8 v 8; in 10 v 10, whose
-/// match gives all its 20 places at the start, none. The next one is let in, told that the match has reached its player
+/// Each newcomer takes one bot's place on the team with fewer people, 8 of them in 6 v 6 and 4 in 8 v 8. The next one is
+/// let in, told that the match has reached its player
 /// limit, and plays the next match in a bot's place. The list says beside the room's free seats how many would play.
 #[test]
 fn newcomers_take_the_bots_places_until_the_match_has_given_its_twenty() {
-    for (size, takes) in [(6, 8), (8, 4), (10, 0)] {
+    for (size, takes) in [(6, 8), (8, 4)] {
         let mut room = Made::new(size);
         let size = room.size;
         let seats = 2 * size;

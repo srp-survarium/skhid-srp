@@ -951,7 +951,7 @@ const fn older_menus_know(mode: GameMode) -> bool {
 /// - row 0, the header, always there: `place = PVB_STATUS_START`, `name =
 ///   "B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default
 ///   map>;<running>;<max matches>[;<ffa sizes>;<ffa default size>]"`, sizes joined
-///   by `.` (`6.8.10`): the team sizes (a side's players), then Free for All's (players
+///   by `.` (`6.8`): the team sizes (a side's players), then Free for All's (players
 ///   in all), only when it has some ([`SizeOffer::ffa`]: else the header is the one of
 ///   before them). Every menu reads fields 1 to 8 by their place and nothing after
 ///   them, so an older one takes this header as it took the shorter one;

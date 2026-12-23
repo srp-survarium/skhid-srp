@@ -3066,35 +3066,29 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
     let with_bots = RoomCreate {
         pin: Some(7),
-        kind: PrivateKind::WithBots { size: 10 },
+        kind: PrivateKind::WithBots { size: 8 },
         pool,
     };
-    // Default SRP_PVB_MAX_TEAM_SIZE=8 refuses 10 v 10 bot rooms too.
-    assert_eq!(
-        create_in_one(&mut world, carol, &with_bots.text()),
-        [["S1;N;8;0;0"]]
-    );
-    // Raising max_team_size to 10 allows 10 v 10 bot rooms; bots fill each team to it.
+    // A size Play vs Bots does not offer: refused (code 8), no room. 10 was one until 2026-12-23, and a server's cap may
+    // still be 10: an older movie that asks for it is refused the same way.
     world.core.settings.pvb.max_team_size = 10;
+    for size in [7, 10] {
+        let asked = RoomCreate { kind: PrivateKind::WithBots { size }, ..with_bots };
+        assert_eq!(create_in_one(&mut world, carol, &asked.text()), [["S1;N;8;0;0"]], "{size} v {size}");
+        assert!(world.core.rooms.of(world.ids[carol].0).is_none());
+    }
     let answers = create_in_one(&mut world, carol, &with_bots.text());
     let key: u32 = header(&answers[0])[KEY].parse().unwrap();
     let room = world.core.rooms.get(key).unwrap();
     assert!(room.with_bots());
     assert_eq!(room.pool, bot_maps);
-    assert_eq!(room.spec.size, 10);
+    assert_eq!(room.spec.size, 8);
     sent_to_match(&press_start(&mut world, carol)).expect("a match");
     let setup = world.host.made.locked().last().unwrap().1.clone();
     for side in [0, 1] {
         let on = setup.players.iter().filter(|player| player.profile.team == side).count();
-        assert_eq!(on, 10, "team {side}");
+        assert_eq!(on, 8, "team {side}");
     }
-    // A size Play vs Bots does not offer: refused (code 8), no room.
-    let dave = world.connect("Dave");
-    let seven = RoomCreate {
-        kind: PrivateKind::WithBots { size: 7 },
-        ..with_bots
-    };
-    assert_eq!(create_in_one(&mut world, dave, &seven.text()), [["S1;N;8;0;0"]]);
 }
 
 /// The owner's of 2026-12-07 ("allow with bots rooms without pins", "BOT * PIN or just BOT

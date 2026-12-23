@@ -1968,8 +1968,9 @@ mod tests {
     fn free_for_alls_sizes_come_together_or_not_at_all() {
         let ffa = rules().pvb.ffa.clone().expect("the test data's Free for All sizes");
         assert_eq!((ffa.sizes(), ffa.default()), (&[8, 10][..], 10));
-        // Today's team sizes, as the content edit has always had them.
-        assert_eq!((rules().pvb.sizes.as_slice(), rules().pvb.default_size), (&[6, 8, 10][..], 8));
+        // Today's team sizes. 10 a side was one until 2026-12-23: such a match gives its 20 places at its start and takes
+        // no newcomer.
+        assert_eq!((rules().pvb.sizes.as_slice(), rules().pvb.default_size), (&[6, 8][..], 8));
         let without = pvb_rules_with(|pvb| pvb.retain(|(key, _)| !key.starts_with("ffa_"))).expect("older data loads");
         assert_eq!(without.pvb.ffa, None);
         assert_eq!(RoomRules { pvb: PvbRules { ffa: Some(ffa), ..without.pvb.clone() }, ..without }, *rules());
