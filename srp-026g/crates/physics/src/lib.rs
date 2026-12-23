@@ -8,6 +8,7 @@
 //! - [`pair_detector`]: the closest points of two convex shapes (`btGjkPairDetector`), and the shapes;
 //! - [`penetration`]: how deep two shapes are in each other (`btGjkEpaPenetrationDepthSolver`);
 //! - [`closest_points`]: the two joined, one whole call of the detector;
+//! - [`controller`]: the walking body, a capsule swept through a world a step at a time;
 //! - [`motion`]: a body's velocity between two places, and its place along it;
 //! - [`cast`]: when a moving shape first touches a standing one;
 //! - [`ray`]: where a ray meets a shape;
@@ -19,6 +20,7 @@
 
 pub mod cast;
 pub mod closest_points;
+pub mod controller;
 pub mod motion;
 pub mod pair_detector;
 pub mod penetration;
@@ -28,4 +30,9 @@ pub mod trees;
 /// The square root, correctly rounded (`sqrtss`): what the executable's x87 `fsqrt` at 24-bit precision gives.
 fn sqrt(x: f32) -> f32 {
     core::f32::math::sqrt(x)
+}
+
+/// The largest whole number not over `x`.
+fn floor(x: f32) -> f32 {
+    core::f32::math::floor(x)
 }

@@ -327,69 +327,46 @@ pub mod query_bound {
 /// forecasts, whose bodies stand again and again where the last poll's stood); the grid build and the reckoning sweep without it.
 pub mod sweep_memo {
     use super::Contact;
+    use physics::controller::{Shape, Sweep, Taken};
     use std::cell::RefCell;
     use std::collections::HashMap;
 
     /// The entries of one generation. The table keeps two (the one filling and the one before), so at most twice this many.
     pub const GENERATION: usize = 16_384;
 
-    /// The walk tick's sweep that remembers: each reads a different set of values besides its shape and way.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    pub(crate) enum Site {
-        /// `air_sweep`: the start, the end, the radius, whether it sweeps along the axis.
-        Air,
-        /// `move_sweep`'s callback: the shape, its end, the main start, the shape's own start, the move's end.
-        Move,
-        /// `down_sweep`: the start, the end, the floor limit, the radius.
-        Down,
-        /// `up_sweep`: the start, the end, the floor limit, the radius.
-        Up,
-        /// The side slide's down sweep: the shape and its end (its callback takes every contact).
-        SlideDown,
-    }
-
-    /// Every bit a sweep's answer reads: its world, its site and the values the site names, as f32 bits in a fixed order.
+    /// Every bit a sweep's answer reads: its world and the sweep itself ([`Sweep`]), each field as f32 bits in a fixed order.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub(crate) struct Key {
         world: u64,
-        site: Site,
         bits: [u32; Key::WORDS],
     }
 
     impl Key {
-        /// The words a key holds: up to 23 values (the move sweep's 20: its shape's 8, then 4 points) and the count of them.
-        const WORDS: usize = 24;
+        /// A shape's kind and up to 3 numbers, the way's ends, and the filter's kind and up to 2 points.
+        const WORDS: usize = 2 + 5 * 3;
 
-        /// A key of `site` in `world` with no values yet ([`Self::f`], [`Self::v3`], [`Self::shape`]).
-        pub(crate) fn of(world: &super::Collision, site: Site) -> Key {
-            Key { world: world.id, site, bits: [0; Key::WORDS] }
-        }
-
-        /// The key with the bits of `x` next.
-        pub(crate) fn f(mut self, x: f32) -> Key {
-            let n = self.bits[Key::WORDS - 1] as usize;
-            // A site holds a fixed list of values: more than a key's words is a site's key made wrong.
-            assert!(n < Key::WORDS - 1, "a sweep key over {} words", Key::WORDS - 1);
-            self.bits[n] = x.to_bits();
-            self.bits[Key::WORDS - 1] = n as u32 + 1;
-            self
-        }
-
-        /// The key with the bits of `p` next (x, y, z).
-        pub(crate) fn v3(self, p: crate::math::Vec3) -> Key {
-            self.f(p.x).f(p.y).f(p.z)
-        }
-
-        /// The key with `shape` next: its kind, then each of its numbers (8 words whatever the kind).
-        pub(crate) fn shape(self, shape: &super::Shape) -> Key {
-            use super::Shape;
-            let kind = |k: u32| f32::from_bits(k);
-            match *shape {
-                Shape::Capsule(c) => self.f(kind(0)).v3(c.low).v3(c.high).f(c.radius),
-                Shape::Cylinder { centre, half, radius, margin } => self.f(kind(1)).v3(centre).f(half).f(radius).f(margin).f(0.0),
-                Shape::Sphere { centre, radius } => self.f(kind(2)).v3(centre).f(radius).f(0.0).f(0.0).f(0.0),
-                Shape::CapsuleAt { centre, radius, half_height } => self.f(kind(3)).v3(centre).f(radius).f(half_height).f(0.0).f(0.0),
+        /// The key of `sweep` in `world`.
+        pub(crate) fn of(world: &super::Collision, sweep: &Sweep) -> Key {
+            let (shape, sizes) = match sweep.shape {
+                Shape::Capsule { radius, half_height } => (0, [radius, half_height, 0.0]),
+                Shape::Cylinder { half_height, radius, margin } => (1, [radius, half_height, margin]),
+                Shape::Sphere { radius } => (2, [radius, 0.0, 0.0]),
+            };
+            let none = [0.0; 3];
+            let (taken, a, b) = match sweep.taken {
+                Taken::Any => (0, none, none),
+                Taken::Upright => (1, none, none),
+                Taken::Ahead { start, ahead } => (2, start.to_array(), ahead.to_array()),
+                Taken::Ground { floor } => (3, [floor, 0.0, 0.0], none),
+                Taken::Ceiling { floor } => (4, [floor, 0.0, 0.0], none),
+            };
+            let (kinds, values) = ([shape, taken], [sizes, sweep.from.to_array(), sweep.to.to_array(), a, b]);
+            let mut bits = [0; Key::WORDS];
+            bits[..2].copy_from_slice(&kinds);
+            for (bit, value) in bits[2..].iter_mut().zip(values.as_flattened()) {
+                *bit = value.to_bits();
             }
+            Key { world: world.id, bits }
         }
     }
 
@@ -753,40 +730,6 @@ fn count_cull_parting(offered_now: bool) {
     CULL_COUNTS[usize::from(offered_now)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// [L36] Where the move test's top check (0x85F50), whose callbacks take the main start, would have answered otherwise with each
-/// shape's own start (the port's before). Totals of this process, for the logs: no decision reads them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TopCheckStart {
-    /// Contacts at fraction 0 the fraction-0 test (0x896EA..0x8972A) keeps or drops otherwise.
-    pub fraction_zero: u64,
-    /// Wall rays (0x89B80) whose normal comes out otherwise.
-    pub wall_ray: u64,
-}
-
-/// What [`TopCheckStart`] counts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TopCheckParting {
-    FractionZero,
-    WallRay,
-}
-
-static TOP_CHECK_COUNTS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
-
-/// The process's [`TopCheckStart`] so far.
-pub fn top_check_start() -> TopCheckStart {
-    let n = |i: usize| TOP_CHECK_COUNTS[i].load(std::sync::atomic::Ordering::Relaxed);
-    TopCheckStart { fraction_zero: n(0), wall_ray: n(1) }
-}
-
-/// [L36] Counts one parting ([`TopCheckStart`]).
-fn count_top_check_parting(what: TopCheckParting) {
-    let i = match what {
-        TopCheckParting::FractionZero => 0,
-        TopCheckParting::WallRay => 1,
-    };
-    TOP_CHECK_COUNTS[i].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-}
-
 /// One sweep's ties at its closest fraction so far: the closest, what the first contact there was, and the counts.
 struct Ties {
     closest: f32,
@@ -856,16 +799,7 @@ impl Surface {
     }
 }
 
-/// A sphere, a capsule or a cylinder under 0.8 m of radius (0xA7AB04; a sphere's radius times its scaling, a capsule's
-/// radius, a cylinder's with its margin, `getRadius` 0xA9BC0), which the down sweep's second look at steep ground
-/// (0x84810) treats on its own. `upright`: how far the shape's own y axis is along the world's up, the absolute value
-/// of `up . (M up)` with `M` the shape's world rotation sent through a quaternion (0x84190, 0x848C7..0x8496C).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SmallRound {
-    Sphere,
-    Capsule { upright: f32 },
-    Cylinder { upright: f32 },
-}
+pub use physics::controller::SmallRound;
 
 /// A sweep's meeting with one face or shape, before it is said what it is on.
 #[derive(Clone, Copy, Debug)]
