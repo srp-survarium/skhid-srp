@@ -1,42 +1,50 @@
-//! Patch 471: a sweep at one object, by `crates/physics` in place of the game's Bullet (docs/PLAN-RUST-ENGINE.md, part
-//! 1b): btCollisionWorld::objectQuerySingle whole. The same results: check_object_queries_026g.py runs both.
+//! Patch 471: a sweep through the world, by `crates/physics` in place of the game's Bullet (docs/PLAN-RUST-ENGINE.md,
+//! parts 1b and 1c): btCollisionWorld::convexSweepTest whole. The same results: check_object_queries_026g.py runs both.
 
 #![forbid(unsafe_code)]
 
 use physics::cast::{
-    Cast, CastEnd, Sweep, cast_convex, cast_triangle_within, compose, sweep_in_compound, sweep_in_mesh,
+    Cast, CastEnd, Sweep, box_about_the_way, cast_convex, cast_triangle_within, compose, sweep_in_compound,
+    sweep_in_mesh,
 };
 use physics::pair_detector::{Transform, WorldShape};
 use physics::ray::ConvexShape;
+use physics::trees::Ray;
 
-use crate::vostok::OrigSweepAtObjectForConvexCastOnSweepAtObject as Original;
+use crate::vostok::OrigSweepWorldForConvexCastOnSweepWorld as Original;
 use crate::vostok::convex_cast::SweepHits;
-use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedShape, Shape, Spot};
+use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedShape, QueriedWorld, Shape, Spot};
 
-/// A shape on its way at one object: every hit the callback still wants goes to it.
-#[allow(clippy::too_many_arguments)]
-pub fn on_sweep_at_object(
+/// How far a shape may go into another before it counts as a hit: what the world asks for (0xA34F1).
+const ALLOWED_PENETRATION: f32 = 0.0;
+
+/// A shape on its way through the world: every hit closer than the callback has, on an object it wants, goes to it.
+pub fn on_sweep_world(
     _original: &Original,
-    moving: &mut QueriedShape<'_>,
-    from: &mut Place<'_>,
-    to: &mut Place<'_>,
-    object: &mut QueriedObject<'_>,
+    world: &mut QueriedWorld<'_>,
     shape: &mut QueriedShape<'_>,
-    place: &mut Place<'_>,
+    start: &mut Place<'_>,
+    end: &mut Place<'_>,
     callback: &mut SweepHits<'_>,
-    allowed_penetration: f32,
 ) {
-    let Shape::Primitive(moving) = moving.read() else { panic!("convex_cast: only a primitive is ever swept") };
-    let (from, to) = (from.read(), to.read());
+    let Shape::Primitive(moving) = shape.read() else { panic!("convex_cast: only a primitive is ever swept") };
+    let (from, to) = (start.read(), end.read());
     let side = moving.side();
     let way = Way {
         cast: Cast { shape: side.shape, margin: side.margin, sweep: Sweep::between(&from, &to) },
         around: moving.outline(),
         from,
         to,
-        allowed_penetration,
     };
-    way.try_at(object, &shape.read(), &place.read(), None, callback);
+    let (about, ray) = (box_about_the_way(&way.cast, &way.around), Ray::swept_through_world(from.origin, to.origin));
+    world.walk(|bounds| ray.meets(&bounds.reached_by(&about)), |found| {
+        // no hit is closer than one at the start
+        if callback.closest() != 0.0 && callback.wants(found) {
+            let mut object = found.object();
+            let (shape, place) = (object.shape(), object.place());
+            way.try_at(&mut object, &shape, &place, None, callback);
+        }
+    });
 }
 
 /// What moves, and how.
@@ -45,7 +53,6 @@ struct Way {
     around: ConvexShape,
     from: Transform,
     to: Transform,
-    allowed_penetration: f32,
 }
 
 impl Way {
@@ -58,7 +65,7 @@ impl Way {
         child: Option<Child<'_>>,
         callback: &mut SweepHits<'_>,
     ) {
-        let allowed = self.allowed_penetration;
+        let allowed = ALLOWED_PENETRATION;
         match shape {
             Shape::Primitive(standing) => {
                 let standing = standing.side();

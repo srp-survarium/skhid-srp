@@ -2322,6 +2322,7 @@ va	status	ref_021d	name
 0x000a3050	reviewed		btSingleRayCallback::btSingleRayCallback
 0x000a3310	reviewed		btSingleRayCallback::process
 0x000a3420	reviewed		btSingleSweepCallback::btSingleSweepCallback
+0x000a33a0	reviewed		btCollisionWorld::rayTest
 0x000a36e0	reviewed		btCollisionWorld::convexSweepTest
 0x00075b40	reviewed		vostok::physics::closest_ray_result_callback::closest_ray_result_callback
 0x00075bd0	reviewed		vostok::physics::closest_ray_result_callback::needsCollision
@@ -3299,3 +3300,6 @@ va	status	ref_021d	name
 0x00088380	reviewed		jump_vertical_test_callback::addSingleResult
 0x00087b40	reviewed		vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult
 0x0009c6b0	reviewed		btClosestNotMeConvexResultCallback::addSingleResult
+0x00073520	reviewed		btCollisionWorld::RayResultCallback::needsCollision
+0x0009c740	reviewed		btClosestNotMeConvexResultCallback::needsCollision
+0x000a2bd0	reviewed		LocalInfoAdder::needsCollision

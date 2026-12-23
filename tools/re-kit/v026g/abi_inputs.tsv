@@ -8939,3 +8939,17 @@ va	name	location	role	basis
 0x000a2be0	LocalInfoAdder::addSingleResult	ECX	the callback	observed
 0x000a2be0	LocalInfoAdder::addSingleResult	entry ESP+4	the result, a LocalConvexResult (+0 object, +4 shape info, +10h normal, +20h point, +30h fraction)	observed
 0x000a2be0	LocalInfoAdder::addSingleResult	entry ESP+8	in_world_space: whether the normal is in world space	observed
+0x00073520	btCollisionWorld::RayResultCallback::needsCollision	ECX	the callback	observed
+0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	ECX	the callback	observed
+0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	ECX	the callback	observed
+0x000a2bd0	LocalInfoAdder::needsCollision	ECX	the callback	observed
+0x00073520	btCollisionWorld::RayResultCallback::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x000a2bd0	LocalInfoAdder::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x000a33a0	btCollisionWorld::rayTest	ECX	the collision world	observed
+0x000a33a0	btCollisionWorld::rayTest	entry ESP+4	the ray's start (btVector3*, Bullet frame)	observed
+0x000a33a0	btCollisionWorld::rayTest	entry ESP+8	the ray's end (btVector3*)	observed
+0x000a33a0	btCollisionWorld::rayTest	entry ESP+12	the result callback (RayResultCallback: +4 the closest fraction, +0Ch group, +0Eh mask)	observed
+0x000a1050	LocalInfoAdder2::needsCollision	ECX	the callback	observed
+0x000a1050	LocalInfoAdder2::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed

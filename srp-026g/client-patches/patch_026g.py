@@ -3526,9 +3526,10 @@ INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: 
 
 # Patch 470 (the Rust patch closest_points): the closest points of two convex shapes, by the physics crate
 INSTALLS[0xD6CD0] = (ENTRY, "btGjkPairDetector::getClosestPointsNonVirtual: closest_points (Rust `splice` hook)", None, None)
-# Patch 471 (the Rust patch convex_cast): a sweep at one object, by the physics crate
-INSTALLS[0xA14E0] = (ENTRY, "btCollisionWorld::objectQuerySingle: convex_cast (Rust `splice` hook)", None, None)
-# Patch 472 (the Rust patch ray_cast): a ray at one object, by the physics crate
+# Patch 471 (the Rust patch convex_cast): a sweep through the world, by the physics crate
+INSTALLS[0xA36E0] = (ENTRY, "btCollisionWorld::convexSweepTest: convex_cast (Rust `splice` hook)", None, None)
+# Patch 472 (the Rust patch ray_cast): a ray through the world, and one at one object, by the physics crate
+INSTALLS[0xA33A0] = (ENTRY, "btCollisionWorld::rayTest: ray_cast (Rust `splice` hook)", None, None)
 INSTALLS[0xA02D0] = (ENTRY, "btCollisionWorld::rayTestSingle: ray_cast (Rust `splice` hook)", None, None)
 
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
@@ -3612,9 +3613,6 @@ INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
                             "kept, else the span", None, None)
 
-# Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
-INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
-                            "stack", None, None)
 # Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
 INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
                               "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)

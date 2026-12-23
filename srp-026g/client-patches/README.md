@@ -241,13 +241,12 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
 | `rust/patches/src/weapon_activate.toml`, `weapon_activate_026g.asm`, `sites_026g.tsv` (`ik_solver.set_weapon_locators`, `event_channels.compact`), `check_weapon_activate_026g.py` | Patch 408: the two costly parts of a held weapon's activation at every world load, each whole and leaving the bytes the game's leaves ("A held weapon's activation for less work" below): hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0) with one scan of the model's locators a hand instead of sixteen strcmp scans, and the event channels' compact_callbacks (0x391E10) rewriting the records from one copy of the buffer instead of a round trip through the stack; its check runs both in both exes (needs Unicorn) |
 | `rust/patches/src/closest_points.rs`, `src/closest_points.toml`, `src/vostok/closest_points.rs`, `srp-026g/crates/physics`, `sites_026g.tsv` (`physics.closest_points`), `check_closest_points_026g.py`, `native_run_026g.{py,c}` | Patch 470: the closest points of two convex shapes (btGjkPairDetector::getClosestPointsNonVirtual with its simplex solver, support function and penetration solver) in safe Rust, the crate the bots walk by, in place of Bullet's; its check runs both on this machine's CPU, bit for bit ("The closest points of two shapes in Rust" below) |
-| `rust/patches/src/convex_cast.rs`, `src/convex_cast.toml`, `src/vostok/convex_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`cast.rs`, `motion.rs`, `trees.rs`), `sites_026g.tsv` (`physics.sweep_at_object`), `check_object_queries_026g.py` | Patch 471: a moving shape at one object (btCollisionWorld::objectQuerySingle), whole, in safe Rust in place of Bullet's and of patches 262, 268, 403 and 404; its check runs both on this machine's CPU, bit for bit ("A ray and a sweep at one object, in Rust" below) |
-| `rust/patches/src/ray_cast.rs`, `src/ray_cast.toml`, `src/vostok/ray_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`ray.rs`, `trees.rs`), `sites_026g.tsv` (`physics.ray_test_single`), `check_object_queries_026g.py` | Patch 472: a ray at one object (btCollisionWorld::rayTestSingle), whole, in safe Rust in place of Bullet's and of patches 262 and 264; the same check and section |
+| `rust/patches/src/convex_cast.rs`, `src/convex_cast.toml`, `src/vostok/convex_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`cast.rs`, `motion.rs`, `trees.rs`), `sites_026g.tsv` (`physics.sweep_world`), `check_object_queries_026g.py` | Patch 471: a shape moving through the world (btCollisionWorld::convexSweepTest), whole, in safe Rust in place of Bullet's and of patches 225, 262, 268, 403 and 404; its check runs both on this machine's CPU, bit for bit ("Rays and sweeps, in Rust" below) |
+| `rust/patches/src/ray_cast.rs`, `src/ray_cast.toml`, `src/vostok/ray_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`ray.rs`, `trees.rs`), `sites_026g.tsv` (`physics.ray_test_world`, `physics.ray_test_single`), `check_object_queries_026g.py` | Patch 472: a ray through the world and a ray at one object (btCollisionWorld::rayTest and rayTestSingle), whole, in safe Rust in place of Bullet's and of patches 225, 262 and 264; the same check and section |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
 | `rust/patches/src/recoil.rs`, `src/recoil.toml`, `src/vostok/recoil.rs`, `../crates/recoil`, `check_recoil_026g.py` | Patch 274: the recoil calculator's shot (0x331C50) and tick (0x331A50) are the `recoil` crate's rule, their whole bodies (lohooks at their starts, out by their own `ret` and `ret 4`). A kick arrives whole whatever the rate of fire (the game lost up to a tick of each), and the controller's way back starts once the weapon could have fired again and `compensation_delay` more, not between the shots of a held trigger. A weapon's `recoil` config may say `compensation_delay`, `kick_time`, `recoil_limit`, `side_recoil_limit`, `shake_recoil_limit` (a limit of 0: none, every kick whole), `first_shot_recoil_scale`, `first_shot_reset_time`, `top_`, `left_` and `right_recoil_growth` and their `_limit` (a run's ramp of each drawn kick from the first shot's scale), `aimed_recoil_scale` and `crouch_recoil_scale`: read at weapon_core's constructor after the game's recoil loader (`recoil.loaded`, 0x2DF2AF), kept by the weapon until its destructor (`sights.destroyed`, after patch 206's). A world saves, after a shot's recoil fields, a byte more: where in its run the last shot was, written at serialize's end (`recoil.saved`, 0x3320AB) and read after deserialize's shot fields (`recoil.world_loaded`, 0x332135); srp-validate's `Shot` reads it. The match server's bots run the same crate. Its check runs every tick and shot of made-up weapons in the patched exe against the rule, and saves and loads the streak (needs Unicorn; `../docs/notes/recoil.md`). Simulation change. |
-| `rust/patches/src/dbvt_ray.toml`, `dbvt_ray_026g.asm`, `check_dbvt_ray_026g.py` | Patch 225: btDbvt::rayTestInternal (0xB5CA0), the broadphase walk of every ray test and convex sweep, with its stack on the stack (no btAlignedAlloc, zeroing and free a call) and the boxes in registers: the same leaves to the callback in the same order; its check runs btDbvtBroadphase::rayTest whole in both exes on 3000 made-up trees and rays and 340 deep trees, the patch made to recurse (needs Unicorn) |
 | `rust/patches/src/v021d_render.rs`, `src/v021d_render.toml`, `src/vostok/render_stage.rs`, `src/vostok/effect_compile.rs`, `check_rain_v021d_026g.py` | Patch 130: the ported 0.21 maps render the 0.21 way: effect_wet_surface and effect_rain compile 0.21 twins of their techniques after their own (the wet pass with `wet_surface_v021d.ps`, the drops with `ported/v021d/engine/rain_drop`), effect_wet_surface 0.11e's too (`wet_sufrace_normal_modify_v011w.ps` and 0.11e's three textures, drawn on a 0.11 weather's scene), and on the scene of a project whose config says `srp_renderer_v021d` the wet pass runs at any shading quality with its twin, the drops with theirs and 0.21d's half-float rain_drops_parameters1.zw; a material with `srp_grass_v021d` takes the 0.21 grass vertex shaders, one with `srp_water_v021d` the 0.21 wave normals; the sky stage's god-rays pass is skipped on that scene; fifteen lohooks; its check runs both compiles whole, the map's sites, the god-rays pass's entry, compile_begin and the water's compile in both exes, 0.21d's drop parameters in its own (needs Unicorn; `../docs/notes/client_patch.md` section 3.82) |
 | `rust/patches/src/material_shaders.rs`, `src/material_shaders.toml`, `src/vostok/names.rs`, `src/vostok/effect_compile.rs`, `check_material_shaders_026g.py` | Patch 221: a material draws with the shaders, textures and constants its own config names: `srp_pixel_shader = { from, to }` swaps the PS family at compile_begin's begin_pass (every material effect), `srp_constants` (float4s by name) are sent at compile_begin's end, `srp_textures` (`{ slot, texture_path }`) bound at an effect class's texture site (the forward water's t_normal_map, in a chain with patch 130's); names a config gives are kept in an arena pool; a material without the keys compiles as before. Ported 0.69d water draws with resource-porter's `forward_water_069d.ps` (pack `water-069d`). Three lohooks; its check runs compile_begin whole and the water's compile to its t_normal_map in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.116) |
 | `rust/patches/src/memory_profile.rs`, `src/memory_profile.toml`, `src/vostok/memory_profile.rs`, `memory_profile_026g.asm`, `check_memory_profile_026g.py`, `../scripts/memory-profile/analyze.py` | Patch 127: a memory profiler of the engine's arenas for the owner and for workers' local tests, never players: on with `SKHID_MEMORY_PROFILE=on` in the game's environment. Off, the exe keeps the game's allocator bytes: its five gates (dlmalloc's three entries, ptmalloc3's two frees of mapped blocks) and the out-of-memory hook are installed on demand (`install = "on_demand"`, written at the start only when on). On, each block is counted to its arena and the call site that asked; snapshots (each arena's use, holes and sites; the address space) go to `srp_memory_profile.txt` in the user data folder at a world in, a match closing, a full arena and Scroll Lock; `analyze.py` prints the report; its check runs dlmalloc on a made-up arena in both exes and reads the snapshot (needs Unicorn; `../docs/notes/memory-profile.md`) |
@@ -8347,28 +8346,6 @@ drops the emptied channel and weapon::activate's subscribe makes it again at the
 order dispatch follows; keeping that order needs the compaction there anyway. The two subscribes of
 an activation stay the game's.
 
-## The broadphase's ray walk with its stack on the stack (patch 225, unreleased)
-
-Every ray test and convex sweep of the physics world walks the broadphase's two trees with
-btDbvt::rayTestInternal (0xB5CA0): the character controllers above all (step_down, step_forward and
-can_straighten sweep each player's capsule several times a step, again at every re-simulation and
-partial step). In the 16-player replay of match 4424 (revision 75) it held 14 % of the simulation
-thread's samples, half of them in the allocator: its stack is a btAlignedObjectArray of 128
-pointers, allocated, zeroed and freed on every call, and each node's two boxes are stored as floats
-and read back as 16 bytes (a store-forwarding stall each).
-
-The patch (`dbvt_ray_026g.asm`, a `code` hook of the Rust patch dbvt_ray at the function's start)
-keeps 256 pending pointers in its own frame. It computes the X and Y slab endpoints with
-SSE2 before testing Z, preserves the scalar comparison order and prefetches both ends
-of each child as it goes on the stack. A subtree that no longer fits runs in a fresh
-call. The same leaves reach the callback in the same order.
-
-`tools/check dbvt-ray` compares the original and the build under Unicorn on 3,000
-generated queries, 340 deep trees and 200 special cases. In a separate native test on
-6,144 queries from the 16-player interval of a replay, the packed walk with prefetch
-took 18.09% less time warm and 25.35% less with flushed nodes than revision 95.
-See [the patch notes](../docs/notes/client_patch.md) §3.117 for the comparison rules.
-
 ## The god rays once a frame (patch 223, unreleased)
 
 stage_atmosphere::execute ends with the god-rays pass (0x1A5520) in both of the renderer's
@@ -9013,17 +8990,18 @@ faces from an older run, and the failures 2, 3 and "out of vertices". A cycle co
 to 7,800 without the patch, 5,500 to 5,800 with it; any two shapes 8,700 to 9,300 and 6,800 to
 7,200. Not yet run in the game.
 
-## A ray and a sweep at one object, in Rust (patches 471 and 472, unreleased)
+## Rays and sweeps, in Rust (patches 471 and 472, unreleased)
 
-Part 1b of `docs/PLAN-RUST-ENGINE.md`. Every ray of the game (bullets, looks at the ground and at walls, `ray_test`) and
-every sweep (the character controller's, `object_query`, `adjust_foot_transform`) is tried at one object after
-another: a ray by `btCollisionWorld::rayTestSingle` (0xA02D0), a sweep by `objectQuerySingle` (0xA14E0). A splice hook
-at each start answers for the whole function, with everything it used to call, in `crates/physics`:
+Parts 1b and 1c of `docs/PLAN-RUST-ENGINE.md`. Every sweep of the game (the character controller's, `object_query`,
+`adjust_foot_transform`) goes through `btCollisionWorld::convexSweepTest` (0xA36E0), every ray (bullets, `ray_test`)
+through `rayTest` (0xA33A0), save the controller's looks at one object and patch 85's rays, which call `rayTestSingle`
+(0xA02D0). A splice hook at each start answers for the whole function, with everything it used to call, in
+`crates/physics`:
 
-- `trees.rs`: which triangles of a mesh and which children of a compound are asked, in the original's order. The
-  order matters: of two equally near hits, the first one counts. The original keeps a compound's waiting nodes in an
-  array from the heap, which patches 264 and 268 moved to the stack. Every node knows its parent, so the port goes back up
-  instead: no array, and no deepest tree.
+- `trees.rs`: which of the world's objects, which triangles of a mesh and which children of a compound are asked, in the
+  original's order. The order matters: of two equally near hits, the first one counts. The original keeps the waiting
+  nodes of the world's and a compound's trees in an array from the heap, which patches 225, 264 and 268 moved to the
+  stack. Every node knows its parent, so the port goes back up instead: no array, and no deepest tree.
 - `ray.rs`: where a ray meets a shape or a triangle. Bullet's subsimplex cast of a point, and this build's addition, the
   cast back from the ray's end when it starts inside the shape's box.
 - `cast.rs` and `motion.rs`: when a moving shape first touches a standing one. Bullet's conservative advancement, which moves
@@ -9031,7 +9009,12 @@ at each start answers for the whole function, with everything it used to call, i
   turn on the way: a controller's never does, but the other callers can ask for it. The arccosine is the C library's double one, which the
   game picks at its start on every CPU with SSE2.
 
-A hit still goes to the game's callback (`addSingleResult`). While a child of a compound is reported, the object holds
+The world keeps its objects in a `btAxisSweep3`, which hands rays to two trees beside its axes: the objects moved lately,
+then the others. An object whose box the way goes through is asked for only if the game's callback wants it
+(`needsCollision`), and none is once a hit is at the very start. A shape that turns on its way has its box made larger by
+what the turn can add (`calculateTemporalAabb` 0x8E5D0).
+
+A hit goes to the game's callback (`addSingleResult`). While a child of a compound is reported, the object holds
 that child's shape, as in the original: callbacks read it.
 
 **No way back to Bullet's code.** The game makes a box, a sphere, an upright cylinder, a capsule, a mesh of one part
@@ -9041,18 +9024,19 @@ game with a message that names its type. A compound's child is asked like a whol
 itself, so a compound in a compound works too, though the game makes none. A few of the maps' cylinders are not round:
 their contacts are a round one's in the original too, only their box is not.
 
-Patches 262, 264, 268, 403 and 404 are gone with their checks. What they saved is plain code now: a mesh node's box in
+Patches 225, 262, 264, 268, 403 and 404 are gone with their checks. What they saved is plain code now: a mesh node's box in
 SSE2, no allocation, no rotation where nothing turns, and a triangle's cast that ends once it is past the closest hit.
 Two statistics of Bullet's that nothing reads are no longer kept: the longest mesh walk (0x1F1D3C8) and the count
 of allocations.
 
-`tools/check object-queries` runs both functions of both exes natively: rays and sweeps at each primitive, at a mesh of
-one triangle (a character's capsule or cylinder where the maps are), and at meshes and compounds of up to 300 leaves whose
-triangles are far larger than their boxes, so that every leaf that is asked shows as a hit. Each once with every hit
+`tools/check object-queries` runs the three functions of both exes natively: rays and sweeps at each primitive, at a mesh
+of one triangle (a character's capsule or cylinder where the maps are), at meshes and compounds of up to 300 leaves whose
+triangles are far larger than their boxes, so that every leaf that is asked shows as a hit, and through worlds of up to
+250 such objects. Each once with every hit
 taken, once with the bound at the first hit's own fraction, one bit over and one under. A tenth of a compound's children
-are meshes, half of the last ones, and one in twenty is a compound. It compares every hit handed on, in
+are meshes, half of the last ones, and one in twenty is a compound. It compares every object the callback is asked about and every hit handed on, in
 order, the callback, the object, the inputs, the registers, the stack and the modes. Then it changes the original's own code
-in 21 places, one at a time (mostly "past" into "past or at"), and must tell each of those from the original.
+in 38 places, one at a time (mostly "past" into "past or at"), and must tell each of those from the original.
 Five seeds, 432,000 rays and sweeps: the same.
 
 One difference, only with broken numbers: for a sweep that starts or ends 10^19 m away, the original can report a point

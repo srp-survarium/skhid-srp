@@ -221,7 +221,7 @@ mod generated {
     #[allow(unused_imports)]
     use super::ray_cast::RayHits;
     #[allow(unused_imports)]
-    use super::shapes::{Place, QueriedObject, QueriedShape};
+    use super::shapes::{Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld};
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]

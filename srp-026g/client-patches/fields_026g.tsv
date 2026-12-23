@@ -3218,3 +3218,10 @@ vostok::physics::bt_indexed_mesh	indices	0x4	ptr<u32>	m_triangleIndexBase: three
 vostok::physics::bt_indexed_mesh	vertex_count	0xC	u32	m_numVertices (0x7A711)
 vostok::physics::bt_indexed_mesh	vertices	0x10	ptr<f32>	m_vertexBase: three f32 a corner (stride 0Ch, type 0: 0x7A728, 0x7A71C)
 vostok::physics::bt_indexed_mesh	size	0x20	size	a btIndexedMesh
+vostok::physics::bt_vector3	parts	0x0	f32	a btVector3: x, y, z and an unused fourth, in Bullet's frame
+vostok::physics::bt_broadphase_proxy	object	0x0	ptr<vostok::physics::bt_collision_object>	m_clientObject (btSingleSweepCallback::process 0xA3686)
+vostok::physics::bt_collision_world	broadphase	0x4C	ptr<vostok::physics::bt_axis_sweep3>	m_broadphasePairCache, a btAxisSweep3 (its rayTest, vtable +14h, is called at 0xA38CF and 0xA33CA)
+vostok::physics::bt_axis_sweep3	trees	0x74	ptr<vostok::physics::bt_dbvt_broadphase>	m_raycastAccelerator, a btDbvtBroadphase made with it (0x944C3); rays go to it (0x94C73)
+vostok::physics::bt_dbvt_broadphase	lately_moved	0x4	obj<vostok::physics::bt_dbvt>	m_sets[0]: the objects moved in the last two rounds; walked first (0xB4FF2)
+vostok::physics::bt_dbvt_broadphase	settled	0x2C	obj<vostok::physics::bt_dbvt>	m_sets[1]: the others (0xB5020)
+vostok::physics::bt_dbvt_node	proxy	0x24	ptr<vostok::physics::bt_broadphase_proxy>	data of a leaf of the broadphase's trees: the object's proxy (0xB5F84)

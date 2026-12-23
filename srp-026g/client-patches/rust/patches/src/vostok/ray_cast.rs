@@ -9,7 +9,7 @@ use physics::ray::RayFlags;
 
 use super::closest_points::Float4;
 use super::hook::{Handle, Thread};
-use super::shapes::{QueriedObject, Spot};
+use super::shapes::{Candidate, QueriedObject, Spot};
 use super::world::read;
 use crate::raw;
 
@@ -48,6 +48,12 @@ impl RayHits<'_> {
             u32::MAX => child,
             number => number,
         }
+    }
+
+    /// Whether it asks for hits on an object (the callback's own needsCollision).
+    pub fn wants(&self, found: &Candidate<'_>) -> bool {
+        // SAFETY: the callback the game handed the call, and a proxy of the world's: it reads both.
+        unsafe { raw::engine_ray_wants(Some(self.raw()), Some(found.raw())) != 0 }
     }
 
     /// Hands a hit on (the callback's own addSingleResult), its normal in the world's space. The answer is the bound of

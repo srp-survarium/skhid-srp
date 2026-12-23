@@ -3810,3 +3810,8 @@ va	name	source	ret_cleanup	result
 0x00088380	jump_vertical_test_callback::addSingleResult	manual	8	ST0: the own object (+80h) -> 1.0; looks at how far the hit's point is from the line through +70h along +60h (squared, against +84h) and at the normal along it
 0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	manual	8	ST0: 1.0 for the own object (+60h), one without contact response (its +D8h bit 2) and a hit not against the way (+10h to +20h) by -[+64h]; else 0x73DA0's
 0x000a2be0	LocalInfoAdder::addSingleResult	manual	8	ST0 the answer of the callback at +0Ch, which it asks with its own shape info {-1, the child's index +10h, 1} where there is none; then its +4 is that callback's
+0x00073520	btCollisionWorld::RayResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Eh) and its mask (+6) one of the callback's group (+0Ch)
+0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Ah) and its mask (+6) one of the callback's group (+8)
+0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	manual	4	AL: 0 for the own object (+60h), else as the base class's 0x73D70, then what the dispatcher (+6Ch, its vtable +18h) says of the pair
+0x000a2bd0	LocalInfoAdder::needsCollision	manual	4	AL the user callback's needsCollision, a tail jump
+0x000a33a0	btCollisionWorld::rayTest	manual	12	none; every object of the broadphase whose box the ray goes through is handed to rayTestSingle 0xA02D0 while the callback's closest fraction is not 0 and its needsCollision (vtable +4) says so

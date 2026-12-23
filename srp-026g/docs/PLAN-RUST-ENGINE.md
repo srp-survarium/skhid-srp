@@ -167,9 +167,9 @@ one-bit change.
    `crates/physics`, which the game and the bots both use. A move that changes no result renames
    no bot map: `built-keys.tsv` is recorded again, with the reason in the PR. A changed result
    moves an `*_ALGO` number, all 16 maps are rebuilt, and the bot gate in `AGENTS.md` applies.
-   Done: closest points (patch 470), a sweep at one object (patch 471) and a ray at one object
-   (patch 472), in place of patches 262, 264, 268, 401, 403 and 404.
-   Patches 225 and 235 (the world's own tree) go when their native callers do.
+   Done: closest points (patch 470), sweeps (patch 471) and rays (patch 472), in place of patches
+   225, 262, 264, 268, 401, 403 and 404. Patch 235 (keeping the world's trees up to date) goes when
+   its native callers do.
 2. The character controller, every remaining difference bounded and written down.
 3. Rigid bodies (grenades, dropped items, batteries, traps) on Rapier, patched where it needs it.
 4. The whole world object behind the native interface.
@@ -183,7 +183,8 @@ differences says, and Bullet's native code is unreachable.
   `rayTestSingle` 0xA02D0 (one ray, one object). Both are plain functions with two and four callers,
   and every sweep of the game comes through the first (`convexSweepTest` 0xA36E0, 13 callers).
 - Behind them, all in Rust now: the mesh's tree, a compound's children, each triangle's cast, the time
-  of impact. Patch 225 (the broadphase's tree) stays outside.
+  of impact. The walk through the world's own trees came with 1c, which moved the sweep's cut up to
+  `convexSweepTest` and gave the ray's a second one at `rayTest` 0xA33A0; patch 225 went with it.
 - The port knows the shapes the game makes: `Shape` in `vostok/shapes.rs` is one enum over a primitive, a
   mesh and a compound of any of them (a model's mesh is the last child of its primitives' compound). There is no way back to Bullet's code, so nothing native is left behind the cut. An unknown shape
   stops the game with its number.
