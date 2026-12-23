@@ -154,6 +154,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let of_scene =
         |scene: &Scene| Box3::of_scene(scene, reach).ok_or("the project places no solid model");
+    // The texels of the project before, by its models and by where its eyes can be.
+    let mut seen: Option<(Vec<[u8; 32]>, u64, Vec<Vec<ao_bake::texels::Values>>)> = None;
     let mut past = match &arguments.past {
         Some(path) if path.exists() => {
             let past = Past::load(path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -329,16 +331,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(out) = &arguments.out else { continue };
         let maps = std::mem::take(&mut scene.maps);
         let bvh = ao_bake::bvh::Bvh::build(&scene.faces, maps.clone());
-        let started = Instant::now();
         let eyes = ao_bake::eyes::Eyes::of(&scene.faces, &scene.spawns, &volume);
-        let views = ao_bake::eyes::Views::new(&scene.faces, &bvh, &eyes, arguments.threads);
-        println!(
-            "  {} cells where an eye can be, {} faces of {} looked through, in {:.1} s",
-            eyes.count(),
-            views.count(),
-            scene.faces.len(),
-            started.elapsed().as_secs_f32()
-        );
+        // Made at its first use: a project like the one before needs none.
+        let views = std::cell::LazyCell::new(|| {
+            let started = Instant::now();
+            let views = ao_bake::eyes::Views::new(&scene.faces, &bvh, &eyes, arguments.threads);
+            println!(
+                "  {} cells where an eye can be, {} faces of {} looked through, in {:.1} s",
+                eyes.count(),
+                views.count(),
+                scene.faces.len(),
+                started.elapsed().as_secs_f32()
+            );
+            views
+        });
         if let Some(spacing) = arguments.texels {
             let started = Instant::now();
             let lattice = ao_bake::charts::Lattice {
@@ -419,7 +425,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 None => ao_bake::texels::Changes::none(),
             };
             let mut before = past.take().map(|past| past.models).unwrap_or_default();
-            let kept = models
+            let kept: Vec<_> = models
                 .iter()
                 .zip(&keys)
                 .flat_map(|((_, _, run), key)| match before.remove(key) {
@@ -432,17 +438,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 changes.added.len(),
                 changes.removed.len()
             );
-            let (values, kept, shares) = ao_bake::texels::bake(
-                &charts,
-                &scene.placed,
-                &lattice,
-                meshes,
-                &views,
-                &settings,
-                kept,
-                &changes,
-                |progress| println!("  texels: {progress}"),
-            );
+            let same = seen.take().filter(|(models, places, _)| {
+                changes.is_empty() && (models, *places) == (&keys, eyes.digest())
+            });
+            let (values, kept, shares) = match (same, kept.iter().all(Option::is_some)) {
+                (Some((_, _, values)), true) => (
+                    values,
+                    kept.into_iter().flatten().collect(),
+                    ao_bake::texels::Shares {
+                        whole: 1,
+                        ..Default::default()
+                    },
+                ),
+                _ => ao_bake::texels::bake(
+                    &charts,
+                    &scene.placed,
+                    &lattice,
+                    meshes,
+                    &views,
+                    &settings,
+                    kept,
+                    &changes,
+                    |progress| println!("  texels: {progress}"),
+                ),
+            };
             let mut kept = kept.into_iter();
             past = Some(Past {
                 faces: scene.faces.clone(),
@@ -530,6 +549,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             store.finish()?;
+            seen = Some((keys, eyes.digest(), values));
             let (fine_places, fine_pages) =
                 ao_bake::charts::pack(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
             let (coarse_places, coarse_pages) =
