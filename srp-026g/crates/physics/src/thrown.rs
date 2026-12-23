@@ -567,7 +567,7 @@ impl Row {
     fn push(&mut self, a: &mut Moving, b: &mut Moving, least: f32, most: f32) {
         let moved = (self.normal.dot(a.linear_change) + self.torques[0].dot(a.angular_change))
             + (self.torques[1].dot(b.angular_change) - self.normal.dot(b.linear_change));
-        let all = (self.pushed + (self.wanted - moved * self.share)).clamp(least, most);
+        let all = (self.pushed + (self.wanted - moved * self.share)).max(least).min(most);
         let by = all - self.pushed;
         self.pushed = all;
         a.linear_change = a.linear_change + self.normal * (a.inverse_mass * by);
