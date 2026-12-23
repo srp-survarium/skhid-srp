@@ -103,17 +103,19 @@ Commands of v0.100b that 0.26g does not have: speed tree, clouds, trampled grass
 
 Counted in the maps' `client_project` files, day, team deathmatch. Each visual is one `add_model`, each other row one command at loading.
 
-| | Vector `level_07` | London 0.32 `v032a_level_09` | Vostok Radar Station `v011e_level_03` | Rudnya 0.69 `v069d_level_01` |
-|---|---:|---:|---:|---:|
-| Render visuals | 2,206 | 2,104 | 1,290 | 740 |
-| Different models among them | 325 | 472 | 259 | 296 |
-| Lights | 16 | 38 | 19 | 0 |
-| Ambient lights | 64 | 221 | 0 | 288 |
-| Environment probes | 73 | 166 | 37 | 70 |
-| Decals | 2 | 270 | 112 | 14 |
-| Particle effects | 11 | 183 | 31 | 3 |
-| Moving visuals, wire sets | 0, 0 | 23, 16 | 0, 16 | 0, 5 |
-| Volume fogs | 0 | 0 | 2 | 1 |
+| | Vector `level_07` | London 0.32 `v032a_level_09` | Radar Station `level_03` | Vostok Radar Station `v011e_level_03` | Rudnya 0.69 `v069d_level_01` |
+|---|---:|---:|---:|---:|---:|
+| Render visuals | 2,206 | 2,104 | 870 | 1,290 | 740 |
+| Different models among them | 325 | 472 | 198 | 259 | 296 |
+| Lights | 16 | 38 | 16 | 19 | 0 |
+| Ambient lights | 64 | 221 | 122 | 0 | 288 |
+| Environment probes | 73 | 166 | 36 | 37 | 70 |
+| Decals | 2 | 270 | 86 | 112 | 14 |
+| Particle effects | 11 | 183 | 31 | 31 | 3 |
+| Moving visuals, wire sets | 0, 0 | 23, 16 | 0, 0 | 0, 16 | 0, 5 |
+| Volume fogs | 0 | 0 | 0 | 2 | 1 |
+
+The Radar Station of [scene.md](scene.md) and [frame.md](frame.md) is `level_03`. The one from the old build is a map of its own.
 
 Each map has one grass object and one environment. Rudnya is read from `resources.db.patch_79`; the test build used for the others does not
 carry it. So a map is about 1,100 to 3,000 commands once. What a frame sends was not counted; from the
@@ -134,14 +136,14 @@ senders, a drawn player is at least 12 commands (one matrix, ten parameters, one
 | 0x15E470 | the environment presenter | copies the 624 bytes |
 
 **Calls on the renderer's objects.** The game holds model handles and calls their virtual functions on the logic thread, while the renderer
-draws them. Tables: static 0x9F2B24, skeleton 0x9F0F24.
+draws them. Tables: static 0x9F2B24, skeleton 0x9F0F24. What each caller does with the answer: section 2b.
 
 | Slot | Function | Proven callers |
 |---|---|---|
-| +24h | locator by name: name[32], matrix, bone (0x64 bytes) | `load_weapon` 0x243AD7, 0x243AF6, 0x243B22 (the muzzle); the hands' solver 0x392AE0, sixteen times |
-| +38h | bind pose: matrices, count | `player::mt_draw` 0x247714 (each frame, each drawn player), 0x2465E7, 0x29256C, 0x2EA7A4 |
+| +24h | locator by name: name[32], matrix, bone (0x64 bytes) | `load_weapon` 0x243AD7, 0x243AF6, 0x243B22; the hands' solver 0x392AE0, sixteen records; the fingers 0x3905C0, 0x3905FE, 0x390744 |
+| +38h | bind pose: matrices, count | `player::mt_draw` 0x247714 (only the lobby's decal pose), the victory item 0x2465E7, `object_skeleton_visual` 0x29256C |
 | +5Ch, +60h | set matrix, set shadow matrix | the renderer itself, in `add_model` 0x118468, 0x118475 |
-| +20h, +28h, +2Ch..+34h, +3Ch, +4Ch, +50h, +54h, +58h, +64h | counts, surfaces, bounds, detail settings, constants, screen size | section 9 |
+| +20h, +28h, +2Ch..+34h, +3Ch, +4Ch, +50h, +54h, +58h, +64h | counts, surfaces, bounds, detail settings, constants, screen size | no caller in the game was found |
 
 **Shared memory.** Found exactly, by the 206,518 relocations of the executable, not by a search for numbers.
 
@@ -169,7 +171,7 @@ same 54 names, and the menu does not change.
 | Answer | Who needs it | How it comes today | In the new cut |
 |---|---|---|---|
 | Frame finished (count) | the logic thread's wait; patch 349 | `engine::world`+28h | the same: the command `end_frame` is not touched, only the word lives in our object |
-| The model was seen | `player::mt_draw`: an unseen player's weapon is not drawn or moved | +110h = frame + 1, from the visibility stage, one frame late | written by the adapter for what is in the camera's or the shadows' view |
+| The model was seen | `player::mt_draw`: an unseen player gets no pose, and their weapon is not drawn | +110h = frame + 1, from the visibility stage, one frame late | every person counts as seen in every frame: one value, written when the handle is made (section 2b) |
 | Resource ready, or failed | every asker | the resource system's callback, on the asker's thread | the same: our cooks finish the same queries |
 | Locators, bind pose, bounds, number of surfaces | weapons, hands, players | virtual calls | plain columns written at loading; the native object answers from them |
 | A material parameter's handle | `player` | written into the caller's struct by the command | the same |
@@ -182,6 +184,116 @@ same 54 names, and the menu does not change.
 
 **Picking does not exist.** No function answers "what is under the cursor" or "what does this ray hit": the scan of all direct calls into the
 renderer found none. Aiming and using go through the collision world. Depth and occlusion answers never leave the renderer, except the one frame number above.
+
+## 2b. Nothing of it feeds the match
+
+Every machine computes the whole match and has to get the same bits. So each answer of section 2 was followed to its end. **None of them reaches
+the world, a hit or a position that another player sees.** All of them end in the picture or in a sound. The match reads neither "last seen" nor the
+frame count.
+
+### Who asks a model, and what for
+
+"Picture only" means: the value ends in a render command, a sound's place, or an array on the drawing function's stack.
+
+| Caller | Slot | What for | Where it ends | |
+|---|---|---|---|---|
+| `load_weapon` 0x243AD7, `barrel_point` → weapon+6E0h | +24h | the muzzle | `weapon::draw` 0x244E56 → `calculate_locator` 0x243BC0 → +620h → muzzle flash 0x24413E, 0x2445BA, the shot's sound 0x2980C5 | picture only |
+| `load_weapon` 0x243AF6, `scope_point` → +744h | +24h | the scope's place | `weapon::draw` 0x244E87 → +660h → scope model 0x244FEF, 0x244BA9 | picture only |
+| `load_weapon` 0x243B22, the aim locator → +7A8h | +24h | brings the sights to the eye | `calculate_aim_alignment` 0x244D40, called only at 0x295AAD in `process_hands_ik` → the first person's weapon bone in `mt_draw`'s array | picture only |
+| the hands: `set_weapon_locators` 0x392B6E, 0x392BF3, 0x392C87 | +24h | hands on the gun | `solve` 0x3930B0 writes only the bone array it is given | picture only |
+| the fingers: `select_locator_format` 0x3905C0, 0x3905FE, `set_weapon_model` 0x390744 | +24h | fingers on the gun | `tick` 0x390900, the same | picture only |
+| `player::mt_draw` 0x247714 | +38h | the pose for the lobby's decal editor. Runs only with player+F49Ch set, which only `lobby_character::update` does (0x284A33) | its stack → `update_skeleton` | picture only |
+| the victory item 0x2465E7 (0x2464F0, from its `drop` 0x246641) | +38h | its model at rest | its stack → `update_skeleton` 0x246601 | picture only |
+| `object_skeleton_visual` 0x29256C | +38h | a moving map object at rest | +11968h, read only by its own 0x292620 and 0x2929D0 → `update_model` 0x292A35, `update_skeleton` 0x292A7F | picture only |
+| 27 places that read "is in a scene" (+10Dh), for example 0x1F30D5, 0x247569, 0x25EEC2 | field | whether to add, move, draw or remove a model | render commands | picture only |
+| all other slots | | no caller in the game was found | – | – |
+
+**Why the hands do not reach a hit.** Bones are computed twice, by one function (`update_bones_matrices` 0x2FF600). Bit 0 of its last argument switches
+the hands and the fingers on (0x2FF742, 0x2FF8A5). `mt_draw` passes 1 (0x247667, call 0x2476AB). The hit pass 0x2DA5B0 passes 2 (0x2DA6FA, call
+0x2DA71C) and gives its bones to the hit shapes at 0x2DA771. So a hit shape never contains a locator.
+
+**What the world stores of the hands** (0x393AF0, 0x390C30) is the time and the id of the wanted locator, set by animation events (0x392D90). No matrix
+of a model is in it, and an answer does not change it.
+
+**The gun's own matrix** (weapon+398h) is written in both passes (0x2E3092), so after drawing it depends on locators. Its one reader is `get_transform`
+0x2435B0, and no call of it through a held item was found. `usable_object::get_transform` 0x2F8440 looks alike, but asks the map object's first collision
+shape (+38h is the array of `collision_geometries`, 0x2F81F0). Shots start at the eye, from `computed_head_transform` 0x2DA4B0, not at the muzzle.
+
+**Not model calls**, though they look alike: 0x2EA7A4, 0x2EA996, 0x2EA9C8, 0x2EAC05, 0x2DDF90, 0x32906E, 0x32909E, 0x32A327, 0x32A35B. The object there
+is a game effect, and the call starts it.
+
+### "Last seen" and the frame count
+
+| Answer | Read by | Effect |
+|---|---|---|
+| "Last seen" (+110h) | one place: `mt_draw` 0x247513 | see below; picture only |
+| Finished frames (`engine::world`+28h) | the logic loops 0x1A401, 0x1A590, 0x1A28F, 0x1A2BE; the editor 0x1B25D, 0x1B2B0; `mt_draw` 0x24750A | the loops wait with it. It sets the pace and is not put into the world |
+
+`mt_draw` compares, without sign: +110h below the frame count means "not seen" (0x247519). The world's own player is always drawn (0x247576). Another
+player who holds something and was not seen gets no bones and no draw (0x24757C..0x24758C). Instead `on_culled_player_draw` 0x245250 puts the weapon, its muzzle
+and its scope at the player's root. So today a player who comes into view is shown for one frame with the old pose, and the weapon at the feet.
+
+**The new renderer marks every person in every frame** ([frame.md](frame.md) says why it wants that too; patch 446 does it already). The handle gets
+FFFFFFFFh in +110h when it is made. The comparison then always says "seen", and the renderer never has to write the word again. The cost is at most what the
+game pays today when everybody is in view.
+
+### The arithmetic, to give the same numbers
+
+No row above needs the same bits. We give them all the same, so that a later use in the match cannot go wrong on this.
+
+| Answer | From the model's file | Computed | Asked |
+|---|---|---|---|
+| Locator | `locators`: `name` (cut to 31 characters), `bone_idx` (u16), `position`, `rotation` (radians) | once, at loading (0x1582C0): rotation × translation. Rotation 0x725E0: x87 `fsin` and `fcos` of each angle, stored as f32; the products of two cosines and sines partly x87 at 24 bits, the rest SSE. Product 0xEE700: SSE, sums from left to right | a copy of 0x64 bytes |
+| Bind pose | per bone: name, position, rotation, scale (**not used**) | at loading (0x15A000): rotation × translation, then **inverted** (0xEE040, SSE) and kept at model+140h | 0x159FB0 inverts it again, bone by bone. The answer is the inverse of the inverse, not the file's numbers |
+| Muzzle, scope and aim in the world | the locator | `calculate_locator` 0x243BC0: half a turn about y × locator × bone (unless FFFFh) × world | the game's code, stays |
+
+We compute both once, at loading. `vostok/trig.rs` (patch 136) already gives the floats of `fsin` and `fcos` without the x87.
+
+### Late, missing, or no such locator
+
+| Case | Today | New |
+|---|---|---|
+| Model late | cannot be asked: `load_weapon` runs when the weapon's queries are answered (0x24B0DC) | the same |
+| Model's file missing | the cook ends the query with an error (0x124575, 0x12509E). The weapon's callback (0x24ACF0) does not test it, and `load_weapon` reads address 108h at 0x243AC0: **a crash** | the cook stops the game with the model's name |
+| No `scope_point` | a copy of the barrel's record (0x243AFA) | the same: "no" is an allowed answer, nothing is written |
+| No aim locator | a copy of the scope's record (0x243B26) | the same |
+| No `barrel_point` | the answer is not tested (0x243AD9). The constructor has set only the bone, "none" (0x24366A), and not the matrix | an error at loading, with the weapon's name |
+| No hand locator | each hand has two sets of four. Without `<hand>_idle` all eight stay as constructed (0x392B72). Another one of the first set falls back to idle (0x392BF9), one of the second set to its fellow in the first (0x392C8D) | the same |
+| No finger locator | two name formats are tried. If neither is there, the first is taken (0x390610). The answer for a single finger is not tested (0x390744): the record found before it is used again | the same |
+| Locator by number | no bounds check (0x158580) | not called; stops with the slot's number |
+| Bind pose of a still model | writes nothing (0x15A4B0) | not called; the same stop |
+
+### Which thread runs what
+
+wgpu or a driver may change the x87 and SSE modes of the thread that calls it. The engine's threads run at 0x007F and 0x9FC0
+([collision_world.md](../collision_world.md) section 6), and the match relies on it. **So the rule: on the logic thread the adapter calls neither wgpu
+nor a driver, and does no arithmetic.**
+
+| Thread | What of ours runs there | What it may do |
+|---|---|---|
+| Logic, and the task threads when `mt_player_draw` is on (0x1F7D0B) | the slots +24h and +38h; the last release of a handle; filling a request (0x119760, 0x119590, 0x14D080, 0x127C30, 0x15E470) | copy from the columns; put the id on the list of freed handles; copy the request |
+| the same | sending a command: `scene_renderer` and the queue's push 0x1F2C0 | nothing of ours: native, not touched, **the only way to the renderer** |
+| Resource threads | cooks of the classes 0x05, 0x06, 0x68, 0x34, 0x60, 0x6A | parse bytes; no wgpu |
+| Render thread (also the window's) | all 57 entry points, the constructor, all other cooks, `goto_fullscreen`, `minimize`, the end | everything: wgpu is called here only |
+
+- wgpu may start threads of its own. They run none of the game's code.
+- On the render thread one guard at the DLL's entry keeps both control words and puts them back at the exit.
+- **A missing or wrong DLL stops the game with a message.** The host loads it on the render thread, before the constructor's place 0x1EFF4. It checks that the
+  file is there and that its version is the one this executable was built with. There is no way on without it, as there is none today without
+  DirectX 11 (0x116F90, 0x11784C).
+
+### The sun does not move during a match
+
+[frame.md](frame.md) asks whether the sun's direction, the sky's shadows or the fog change. **They do not**, by code and data:
+
+- `set_environment_properties` has one sender, 0x2A83FF, each frame. It sends the sum over the effects that play: 0x2A8480 adds the values of each one's key frame. The
+  sun's `sun_position_azimut` (+40h) and `sun_angle` (+44h) are plain sums, and 0x34E020 makes the direction of them.
+- Each of the 292 map projects has exactly one environment, with one set of values and no key frames.
+- Of 4,678 files in `gameplay/`, four hold such effects (gherkin radiation, intoxication, storm, zone radiation). They use key frames, and none names a sun, sky
+  shadow or fog value. In a key frame, what is not named is 0 (0x2597E0, 0x34DFBA). Adding 0 changes no bit.
+
+So the shadow of still things can be drawn once for a map. The parse in the adapter compares the direction with the last one: if new content ever moves
+the sun, the tiles are drawn again. Nobody has to remember it.
 
 ## 3. Who else draws, or uses the device
 
@@ -357,8 +469,9 @@ old memory and the old device.
   made it (+C4h), unless its class allows any thread.
 - **Pointers in commands are read at once.** `add_light` hands over the game's memory. The adapter copies the properties when the
   command runs. Nothing in the safe crates ever refers to the game's memory.
-- **What the logic thread reads** (locators, bind pose, bounds) is written before the query is answered, and never again. So no lock is needed. The
-  only word the renderer writes while playing is "last seen" (+110h), one aligned store, as today (0x1B6ABB).
+- **What the logic thread reads** (locators, bind pose, bounds, "last seen") is written before the query is answered, and never again. So no lock
+  is needed. While playing, the renderer writes one word that the game reads: "is in a scene" (+10Dh), by `add_model` and `remove_model`, as today.
+- **No wgpu and no driver on the logic thread.** What of the adapter runs there, and what it does: section 2b.
 - **Time comes in with the frame.** Pause and speed of time are read once, in `draw_scene`.
 - **Settings**: the adapter registers the 54 option names and hands the renderer one parsed `Settings`. The 56 others are
   switches of the old renderer's insides; each is kept or dropped by name when `Settings` is written.
@@ -404,11 +517,11 @@ For the plan's "Differences":
 
 | Question | What settles it |
 |---|---|
-| Which of the model slots other than +24h, +38h, +5Ch and +60h the game calls. A search finds candidates (0x2EA996, 0x2EA9C8, 0x32906E), and cannot tell a model from another object | step 2: the unused slots stop with their number |
 | Whether anything writes a light's properties after `add_light`. `object_light` has only load, insert and remove, but our lamp patch and scripts were not followed | step 1: compare the bytes each frame in a recording |
 | What a frame sends in a full match, and whether any other thread ever sends | step 1: count and thread of each command |
 | Whether the 31 classes are asked for by a number that comes from data. The scan saw numbers written in the code | step 1: log class and asker of each query |
-| The parameters of each entry point, as an ABI row in `tools/re-kit/v026g/abi.tsv`. Proven for `add_model` and `register_material_parameter`; the others are known by their arguments only | reading each; they are short |
+| Whether every weapon's model has a `barrel_point`. Without one the game uses a matrix that nothing set (section 2b) | a count over the weapons' models; our cook then names the weapon and stops |
+| Whether any code of the match runs on the render thread, for example in a cook of the game's | reading the game's cooks for that thread. The guard of section 2b makes the answer unimportant for wgpu |
 | Where `build_lpv_geometry` ends in the renderer, and whether players' maps use the light volumes at all | 0x25520's stored pointer; the maps' `lpv_occluder` rows (one on a Radar map) |
 | Which picture the console's font uses | `draw_text` 0x15B130 |
 | Bytes of files that arrive in one loading, and how long each lives | step 2, counted in our cooks |
