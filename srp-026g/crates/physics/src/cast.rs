@@ -1,8 +1,9 @@
 //! The time of impact of a moving shape and a standing one, as Survarium 0.26g's executable casts it: a port of its
 //! statically linked Bullet `btContinuousConvexCollision::calcTimeOfImpact` (0xB9320) over `computeClosestPoints`
 //! (0xB8900), the bodies' [`motion`](crate::motion) and their [closest points](crate::closest_points); and on top of it
-//! `btTriangleConvexcastCallback::processTriangle` (0xB8670) for a mesh's triangle and the convex branch of
-//! `btCollisionWorld::objectQuerySingle` (0xA14E0).
+//! `btTriangleConvexcastCallback::processTriangle` (0xB8670) for a mesh's triangle and the parts of
+//! `btCollisionWorld::objectQuerySingle` (0xA14E0): its convex branch, and a sweep as a mesh's and a compound's tree
+//! are asked for it.
 //!
 //! Derived from Bullet Continuous Collision Detection and Physics Library,
 //! Copyright (c) 2003-2006 Erwin Coumans http://continuousphysics.com/Bullet/
@@ -40,7 +41,9 @@ use crate::pair_detector::{
     CastShape, ClosestPointInput, Detector, Margins, Penetration, Support, Transform, Triangle, Vec3, WorldShape,
 };
 use crate::penetration::Convex;
+use crate::ray::{Basis, ConvexShape, inverse};
 use crate::sqrt;
+use crate::trees::Bounds;
 
 /// 0xA2DA0C: `SIMD_EPSILON` 2^-23.
 const SIMD_EPSILON: f32 = f32::from_bits(0x3400_0000);
@@ -437,6 +440,74 @@ pub fn cast_convex_within<A: Turning, B: Turning>(
     // 0xA163B..0xA1684: x87 at 24-bit precision, 1 / sqrt, then each component times it.
     let rlen = ONE / sqrt(len2);
     CastEnd::Hit { fraction, normal: [n[0] * rlen, n[1] * rlen, n[2] * rlen], point }
+}
+
+/// A sweep as a mesh's tree is asked for it, in the mesh's frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LocalSweep {
+    /// The origin's way.
+    pub from: Vec3,
+    pub to: Vec3,
+    /// The moving shape's box around its origin, turned as at the end.
+    pub around: Bounds,
+}
+
+/// `objectQuerySingle`'s mesh branch before the walk (0xA16D5..0xA1B95): the mesh's inverse, both origins and the
+/// shape's `getAabb` (vtable +4) under the inverse's basis times the end's.
+pub fn sweep_in_mesh(from: &Transform, to: &Transform, shape: &ConvexShape, mesh: &Transform) -> LocalSweep {
+    let inv = inverse(mesh);
+    let (i, o) = (&inv.basis, inv.origin);
+    let [x, y, z] = from.origin;
+    LocalSweep {
+        // ORDER (asm 0xA16FE..0xA1812): each row of the start another; the end in the source's.
+        from: [
+            ((i[0][1] * y + i[0][2] * z) + i[0][0] * x) + o[0],
+            ((i[1][2] * z + i[1][0] * x) + i[1][1] * y) + o[1],
+            ((i[2][0] * x + i[2][1] * y) + i[2][2] * z) + o[2],
+        ],
+        to: placed(&inv, to.origin),
+        around: box_of(shape, [0, 1, 2].map(|r| [0, 1, 2].map(|c| in_order(i[r], column(&to.basis, c))))),
+    }
+}
+
+/// `objectQuerySingle`'s compound branch before the walk (0xA22F7..0xA29C5): the box of the whole sweep in the
+/// compound's frame.
+pub fn sweep_in_compound(from: &Transform, to: &Transform, shape: &ConvexShape, compound: &Transform) -> Bounds {
+    let inv = inverse(compound);
+    let (start, end) = (placed(&inv, from.origin), placed(&inv, to.origin));
+    // ORDER (asm 0xA25D4..0xA2605, 0xA26DE..0xA271E, 0xA275A..0xA2783): the first column's own first product last.
+    let turned = [0, 1, 2].map(|r| {
+        let i = inv.basis[r];
+        let b = column(&to.basis, 0);
+        let first = (i[1] * b[1] + i[2] * b[2]) + i[0] * b[0];
+        [first, in_order(i, column(&to.basis, 1)), in_order(i, column(&to.basis, 2))]
+    });
+    let around = box_of(shape, turned);
+    // 0xA2858..0xA2915: the start, but for the end where it is past it.
+    let least = [0, 1, 2].map(|k| if start[k] > end[k] { end[k] } else { start[k] });
+    let most = [0, 1, 2].map(|k| if end[k] > start[k] { end[k] } else { start[k] });
+    Bounds {
+        min: [0, 1, 2].map(|k| around.min[k] + least[k]),
+        max: [0, 1, 2].map(|k| around.max[k] + most[k]),
+    }
+}
+
+/// A point placed, in the source's order.
+fn placed(at: &Transform, p: Vec3) -> Vec3 {
+    [0, 1, 2].map(|r| in_order(at.basis[r], p) + at.origin[r])
+}
+
+fn in_order(a: Vec3, b: Vec3) -> f32 {
+    (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
+}
+
+fn column(m: &Basis, c: usize) -> Vec3 {
+    [m[0][c], m[1][c], m[2][c]]
+}
+
+fn box_of(shape: &ConvexShape, basis: Basis) -> Bounds {
+    let (min, max) = shape.aabb(&Transform { basis, origin: [0.0; 3] });
+    Bounds { min, max }
 }
 
 /// 0xA2C30 (`btCompoundLeafCallback::Process`): a compound's child placed in the world, `world * child`, in the

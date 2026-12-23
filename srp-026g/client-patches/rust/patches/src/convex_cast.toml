@@ -1,15 +1,10 @@
-# Patch 471: when a moving shape first touches a standing one is Rust (convex_cast.rs over crates/physics):
-# btTriangleConvexcastCallback::processTriangle and btContinuousConvexCollision::calcTimeOfImpact, with the bodies'
-# motion behind them. Part 1b of docs/PLAN-RUST-ENGINE.md. In place of patches 403 and 404.
+# Patch 471: a sweep at one object is Rust (convex_cast.rs over crates/physics): btCollisionWorld::objectQuerySingle
+# whole, with the walks through a mesh's and a compound's tree, the time of impact and the bodies' motion behind it.
+# Part 1b of docs/PLAN-RUST-ENGINE.md. In place of patches 268, 403 and 404.
 name = "convex_cast"
 patch = 471
 
-# each triangle of a mesh a sweep's box meets
+# one sweep, one object: every sweep of the world, and with it the character controllers'
 [[hook]]
-site = "physics.process_triangle"
-handler = "on_triangle"
-
-# a sweep at a convex object, or a compound's child
-[[hook]]
-site = "physics.time_of_impact"
-handler = "on_time_of_impact"
+site = "physics.sweep_at_object"
+handler = "on_sweep_at_object"

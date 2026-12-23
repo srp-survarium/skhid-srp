@@ -54,8 +54,8 @@ written, and the calls out in order.
 - Unicorn does not watch code it has already translated: add its hooks to a fresh machine.
 - Unicorn's x87 sine, cosine and arctangent match a real CPU once stored as `f32`, not at 80 bits.
 
-Models: `client-patches/check_closest_points_026g.py` and `check_convex_cast_026g.py` (native),
-`check_compound_sweep_stack_026g.py` (Unicorn), `client-patches/port/equiv_026g.py`, and
+Models: `client-patches/check_closest_points_026g.py` and `check_object_queries_026g.py` (native),
+`check_dbvt_ray_026g.py` (Unicorn), `client-patches/port/equiv_026g.py`, and
 `crates/physics/src/pair_detector.rs` for how to write an exact port.
 
 ### 2. One system, on the game's own memory

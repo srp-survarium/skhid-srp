@@ -1,65 +1,65 @@
-//! Patch 471: a moving shape's first touch of a standing one, by `crates/physics` in place of the game's Bullet
-//! (docs/PLAN-RUST-ENGINE.md, part 1b). The same results: check_convex_cast_026g.py runs both.
-//!
-//! The game's own functions still answer what the crate does not know: a shape that is not a triangle, a box, a
-//! sphere, a cylinder or a capsule.
+//! Patch 471: a sweep at one object, by `crates/physics` in place of the game's Bullet (docs/PLAN-RUST-ENGINE.md, part
+//! 1b): btCollisionWorld::objectQuerySingle whole. The same results: check_object_queries_026g.py runs both.
 
 #![forbid(unsafe_code)]
 
-use physics::cast::{Cast, CastEnd, Toi, cast_triangle_within, time_of_impact};
+use physics::cast::{
+    Cast, CastEnd, Sweep, cast_convex, cast_triangle_within, compose, sweep_in_compound, sweep_in_mesh,
+};
 
-use crate::vostok::OrigProcessTriangleForConvexCastOnTriangle as OriginalTriangle;
-use crate::vostok::OrigTimeOfImpactForConvexCastOnTimeOfImpact as OriginalTimeOfImpact;
-use crate::vostok::convex_cast::{CastPlace, CastResult, ConvexCast, TriangleCast, TriangleCorners};
+use crate::vostok::OrigSweepAtObjectForConvexCastOnSweepAtObject as Original;
+use crate::vostok::convex_cast::SweepHits;
+use crate::vostok::shapes::{Place, QueriedObject, QueriedShape, Shape, Spot};
 
-/// One triangle of a mesh under a sweep: a hit the sweep still wants goes to its callback.
-pub fn on_triangle(
-    original: &OriginalTriangle,
-    callback: &mut TriangleCast<'_>,
-    corners: &mut TriangleCorners<'_>,
-    part: u32,
-    index: u32,
-) {
-    let Some(sweep) = callback.sweep() else {
-        return original.call(callback, corners, part, index);
-    };
-    let end = cast_triangle_within(
-        &Cast { shape: sweep.side.shape, margin: sweep.side.margin, sweep: sweep.way },
-        &corners.read(),
-        sweep.triangle_margin,
-        &sweep.mesh,
-        sweep.allowed_penetration,
-        sweep.hit_fraction,
-        sweep.closest,
-    );
-    if let CastEnd::Hit { fraction, normal, point } = end {
-        callback.report(normal, point, fraction, part, index);
-    }
-}
-
-/// The time of impact of any two shapes: a sweep at a convex object or a compound's child.
+/// A shape on its way at one object: every hit the callback still wants goes to it.
 #[allow(clippy::too_many_arguments)]
-pub fn on_time_of_impact(
-    original: &OriginalTimeOfImpact,
-    caster: &mut ConvexCast<'_>,
-    from_a: &mut CastPlace<'_>,
-    to_a: &mut CastPlace<'_>,
-    from_b: &mut CastPlace<'_>,
-    to_b: &mut CastPlace<'_>,
-    result: &mut CastResult<'_>,
-) -> bool {
-    let standing = from_b.read();
-    let (Some((a, b)), Some(allowed_penetration), true) =
-        (caster.sides(), result.allowed_penetration(), standing == to_b.read())
-    else {
-        return original.call(caster, from_a, to_a, from_b, to_b, result);
-    };
-    let cast = Cast { shape: a.shape, margin: a.margin, sweep: from_a.sweep_to(to_a) };
-    match time_of_impact(&cast, &b.shape, b.margin, &standing, allowed_penetration) {
-        Toi::Hit { fraction, normal, point } => {
-            result.leave(fraction, normal, point);
-            true
+pub fn on_sweep_at_object(
+    _original: &Original,
+    moving: &mut QueriedShape<'_>,
+    from: &mut Place<'_>,
+    to: &mut Place<'_>,
+    object: &mut QueriedObject<'_>,
+    shape: &mut QueriedShape<'_>,
+    place: &mut Place<'_>,
+    callback: &mut SweepHits<'_>,
+    allowed_penetration: f32,
+) {
+    let Shape::Primitive(moving) = moving.read() else { panic!("convex_cast: only a primitive is ever swept") };
+    let (from, to, place) = (from.read(), to.read(), place.read());
+    let side = moving.side();
+    let cast = Cast { shape: side.shape, margin: side.margin, sweep: Sweep::between(&from, &to) };
+    match shape.read() {
+        Shape::Primitive(standing) => {
+            let standing = standing.side();
+            let closest = callback.closest();
+            let end = cast_convex(&cast, &standing.shape, standing.margin, &place, allowed_penetration, closest);
+            if let CastEnd::Hit { fraction, normal, point } = end {
+                callback.add(object, &Spot::Shape, normal, point, fraction);
+            }
         }
-        Toi::Miss(_) => false,
+        Shape::Mesh(mesh) => {
+            let local = sweep_in_mesh(&from, &to, &moving.outline(), &place);
+            let (margin, first) = (mesh.margin(), callback.closest());
+            mesh.walk((local.from, local.to), &local.around, |part, triangle| {
+                let corners = mesh.triangle(part, triangle);
+                // a hit is held against the closest one when the sweep began and, by the report, the closest one now
+                let now = callback.closest();
+                let end = cast_triangle_within(&cast, &corners, margin, &place, allowed_penetration, first, now);
+                if let CastEnd::Hit { fraction, normal, point } = end {
+                    callback.add(object, &Spot::Triangle { part, triangle }, normal, point, fraction);
+                }
+            });
+        }
+        Shape::Compound(compound) => {
+            let whole = sweep_in_compound(&from, &to, &moving.outline(), &place);
+            compound.walk(|bounds| whole.meets(bounds), |number, child| {
+                let (at, standing) = (compose(&place, &child.place), child.shape.side());
+                let closest = callback.closest();
+                let end = cast_convex(&cast, &standing.shape, standing.margin, &at, allowed_penetration, closest);
+                if let CastEnd::Hit { fraction, normal, point } = end {
+                    callback.add(object, &Spot::Child { number, shape: child.shape }, normal, point, fraction);
+                }
+            });
+        }
     }
 }

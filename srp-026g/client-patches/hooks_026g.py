@@ -292,15 +292,13 @@ TYPES["ModelList"] = {
     "orig_type": "&mut ModelList", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
-# Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patch 471's
-# casts (vostok::convex_cast): a mesh's callback and its triangle, the caster, its places and its result.
+# Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patches 471's
+# and 472's queries: the object, its shape and its place (vostok::shapes), and what a sweep's (vostok::convex_cast) and
+# a ray's (vostok::ray_cast) hits go to.
 for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "BtClosestPointInput"),
-                    ("DetectorResult", "BtDetectorResult"), ("TriangleCast", "BtTriangleConvexcastCallback"),
-                    ("TriangleCorners", "BtTriangleCorners"), ("ConvexCast", "BtContinuousConvexCollision"),
-                    ("CastPlace", "BtTransform"), ("CastResult", "BtCastResult"),
-                    # patch 472's rays (vostok::ray_cast): the object, its shape, what hits go to, a mesh's callback
-                    ("RayObject", "BtCollisionObject"), ("RayShape", "BtCollisionShape"),
-                    ("RayHits", "ClosestRayResultCallback"), ("TriangleRays", "BtTriangleRaycastCallback")):
+                    ("DetectorResult", "BtDetectorResult"), ("QueriedObject", "BtCollisionObject"),
+                    ("QueriedShape", "BtCollisionShape"), ("Place", "BtTransform"),
+                    ("SweepHits", "BtConvexResultCallback"), ("RayHits", "ClosestRayResultCallback")):
     TYPES[_view] = {
         "raw": f"Option<{_raw}>", "fallible": True,
         "build": f"{_view}::from_raw(&thread, {{a}})",

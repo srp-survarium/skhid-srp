@@ -3526,12 +3526,10 @@ INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: 
 
 # Patch 470 (the Rust patch closest_points): the closest points of two convex shapes, by the physics crate
 INSTALLS[0xD6CD0] = (ENTRY, "btGjkPairDetector::getClosestPointsNonVirtual: closest_points (Rust `splice` hook)", None, None)
-# Patch 471 (the Rust patch convex_cast): a moving shape's first touch, by the physics crate
-INSTALLS[0xB8670] = (ENTRY, "btTriangleConvexcastCallback::processTriangle: convex_cast (Rust `splice` hook)", None, None)
-INSTALLS[0xB9320] = (ENTRY, "btContinuousConvexCollision::calcTimeOfImpact: convex_cast (Rust `splice` hook)", None, None)
-# Patch 472 (the Rust patch ray_cast): where a ray meets one object, by the physics crate
+# Patch 471 (the Rust patch convex_cast): a sweep at one object, by the physics crate
+INSTALLS[0xA14E0] = (ENTRY, "btCollisionWorld::objectQuerySingle: convex_cast (Rust `splice` hook)", None, None)
+# Patch 472 (the Rust patch ray_cast): a ray at one object, by the physics crate
 INSTALLS[0xA02D0] = (ENTRY, "btCollisionWorld::rayTestSingle: ray_cast (Rust `splice` hook)", None, None)
-INSTALLS[0xB8010] = (ENTRY, "btTriangleRaycastCallback::processTriangle: ray_cast (Rust `splice` hook)", None, None)
 
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
@@ -3603,14 +3601,6 @@ INSTALLS[0x391E10] = (ENTRY, "the event channels' compact_callbacks: weapon_acti
                       None, None)
 # Patch 387, the signed output loop in ov_read_filter.
 INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
-# Compound ray traversal (patch 264). The expanded frame is restored by the game's EBP epilogue.
-INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pending node pointers", None, None)
-INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
-INSTALLS[0xA5822] = (JUMP, "compound ray: release a replaced heap array after growth", None, None)
-INSTALLS[0xA58D0] = (JUMP, "compound ray: release a heap array before the original epilogue", None, None)
-INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes in the frame", None, None)
-INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
-INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
 
 # Stateless hi-Z stores in hiz_answers_026g.asm (patches 190 and 213).
@@ -3622,9 +3612,6 @@ INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
                             "kept, else the span", None, None)
 
-# Patch 262 expands the triangle mesh node's two quantized bounds.
-INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
-                            "then the stock slab test at 0xC3676", None, None)
 # Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
 INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
                             "stack", None, None)

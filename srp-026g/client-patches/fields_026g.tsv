@@ -859,6 +859,7 @@ vostok::physics::bt_transform	size	0x40	size	a btTransform: 40h bytes
 vostok::physics::closest_ray_result_callback	fraction	0x4	f32	m_closestHitFraction: the cutoff a hit must be under, then the hit's (the ctor 0x75B40: 1.0)
 vostok::physics::closest_ray_result_callback	object	0x8	ptr<vostok::physics::bt_collision_object>	m_collisionObject: the object hit (0: none)
 vostok::physics::closest_ray_result_callback	flags	0x10	u32	m_flags (ray_test 0x75F2E sets bit 2, unflipped, for its last argument)
+vostok::physics::closest_ray_result_callback	child_number	0x14	u32	what a hit on a compound's child is reported as; -1: the child's own number (the fourth method, 0x73550, the same in every class)
 vostok::physics::closest_ray_result_callback	normal	0x40	f32	m_hitNormalWorld, a float4 (Bullet frame)
 vostok::physics::closest_ray_result_callback	point	0x50	f32	m_hitPointWorld, a float4 (Bullet frame)
 vostok::physics::closest_ray_result_callback	part	0x60	u32	the hit's shape part (addSingleResult 0x75CA0)
@@ -901,12 +902,14 @@ vostok::physics::bt_collision_object	flags	0xD8	u32	m_collisionFlags: 1 static (
 vostok::physics::bt_collision_shape	vtable	0x0	u32	its vtable (btCylinderShape's CYLINDER_VTABLE for the game's cylinders, the Y axis's)
 vostok::physics::bt_collision_shape	convex	0x0	obj<vostok::physics::bt_convex_shape>	itself as a btConvexInternalShape: only for the convex types the game makes (box 0, sphere 8, capsule 10, cylinder 13; create_bt_primitive)
 vostok::physics::bt_collision_shape	compound	0x0	obj<vostok::physics::bt_compound_shape>	itself as a btCompoundShape: only for type 31
+vostok::physics::bt_collision_shape	mesh	0x0	obj<vostok::physics::bt_triangle_mesh_shape>	itself as a btBvhTriangleMeshShape: only for type 21
 vostok::physics::bt_convex_shape	scaling	0x10	f32	m_localScaling, a float4 (btSphereShape's radius is dimensions.x times its x: getMargin 0x74280)
 vostok::physics::bt_convex_shape	dimensions	0x20	f32	m_implicitShapeDimensions, a float4 (scaled): a box's and a cylinder's half extents less the margin (btBoxShape::getAabb 0xA97C3), a sphere's radius before its scaling, a capsule's radius and half height (getAabb 0xA5B2B)
 vostok::physics::bt_convex_shape	margin	0x30	f32	m_collisionMargin (btConvexInternalShape::getMargin 0x74190)
 vostok::physics::bt_convex_shape	up_axis	0x40	u32	a capsule's m_upAxis, 0 to 2 (btCapsuleShape::getAabb 0xA5B1C: its radius dimensions[(up + 2) % 3], its half height dimensions[up])
 vostok::physics::bt_compound_shape	child_count	0x10	u32	m_children's size (btCompoundShape::setLocalScaling 0x8AD9F)
 vostok::physics::bt_compound_shape	children	0x18	ptr<vostok::physics::bt_compound_child>	m_children's data (0x8ADBF)
+vostok::physics::bt_compound_shape	tree	0x40	ptr<vostok::physics::bt_dbvt>	m_dynamicAabbTree, made with the compound (its ctor 0x8A2C1)
 vostok::physics::bt_compound_child	transform	0x0	obj<vostok::physics::bt_transform>	the child's transform in the compound, its origin already scaled with it (setLocalScaling 0x8AD90 scales each child's shape and origin)
 vostok::physics::bt_compound_child	shape	0x40	ptr<vostok::physics::bt_collision_shape>	m_childShape (0x8AE20)
 vostok::physics::bt_compound_child	size	0x50	size	btCompoundShapeChild (0x8AEFD)
@@ -3186,28 +3189,32 @@ vostok::physics::bt_closest_point_input	maximum_distance_squared	0x80	f32	m_maxi
 vostok::physics::bt_detector_result	vtable	0x0	u32	the vtable of what a detector reports to (addContactPoint at +0Ch)
 vostok::physics::bt_convex_shape	corners	0x50	f32	a btTriangleShape's m_vertices1, three float4 (type 1 alone)
 survarium::image	epa_solver_vtable	0x9E47CC	u32	btGjkEpaPenetrationDepthSolver's vtable (RTTI; calcPenDepth 0xB7EE0 at +4)
-vostok::physics::bt_triangle_convexcast_callback	vtable	0x0	u32	its class: one of the two BridgeTriangleConvexcastCallbacks
-vostok::physics::bt_triangle_convexcast_callback	convex_shape	0x4	ptr<vostok::physics::bt_collision_shape>	m_convexShape, the shape swept (0xB86C6)
-vostok::physics::bt_triangle_convexcast_callback	from	0x10	obj<vostok::physics::bt_transform>	m_convexShapeFrom (0xB8726)
-vostok::physics::bt_triangle_convexcast_callback	to	0x50	obj<vostok::physics::bt_transform>	m_convexShapeTo (0xB8722)
-vostok::physics::bt_triangle_convexcast_callback	triangle_to_world	0x90	obj<vostok::physics::bt_transform>	m_triangleToWorld, the mesh's place (0xB86F4)
-vostok::physics::bt_triangle_convexcast_callback	hit_fraction	0xD0	f32	m_hitFraction: a hit under it is reported (0xB87C2)
-vostok::physics::bt_triangle_convexcast_callback	triangle_margin	0xD4	f32	m_triangleCollisionMargin (0xB869E)
-vostok::physics::bt_triangle_convexcast_callback	allowed_penetration	0xD8	f32	m_allowedPenetration (0xB8734)
-vostok::physics::bt_triangle_convexcast_callback	result_callback	0xE0	ptr<vostok::physics::bt_convex_result_callback>	a bridge's m_resultCallback (reportHit 0xA2A58, 0xA2B4B): the sweep's own
 vostok::physics::bt_convex_result_callback	closest_fraction	0x4	f32	m_closestHitFraction (0xA2A67)
-vostok::physics::bt_triangle_corners	corners	0x0	f32	three btVector3 of four floats
-vostok::physics::bt_continuous_convex_collision	penetration_solver	0x8	ptr<vostok::physics::bt_penetration_solver>	m_penetrationDepthSolver
-vostok::physics::bt_continuous_convex_collision	shape_a	0xC	ptr<vostok::physics::bt_collision_shape>	m_convexA, the one that moves (0xB9375)
-vostok::physics::bt_continuous_convex_collision	shape_b	0x10	ptr<vostok::physics::bt_collision_shape>	m_convexB (0xB9386)
-vostok::physics::bt_cast_result	normal	0x90	f32	m_normal, a float4 (0xB97F2)
-vostok::physics::bt_cast_result	hit_point	0xA0	f32	m_hitPoint, a float4 (0xB980E)
-vostok::physics::bt_cast_result	fraction	0xB0	f32	m_fraction (0xB97E4)
-vostok::physics::bt_cast_result	debug_drawer	0xB4	u32	m_debugDrawer: 0 in every caller (0xB95B0)
-vostok::physics::bt_cast_result	allowed_penetration	0xB8	f32	m_allowedPenetration (0xB9541)
-survarium::image	mesh_bridge_vtable	0x9E4820	u32	BridgeTriangleConvexcastCallback's vtable, objectQuerySingle's mesh branch (reportHit 0xA2A40 at +8)
-survarium::image	concave_bridge_vtable	0x9E4830	u32	BridgeTriangleConvexcastCallback's vtable, its other concave shapes (reportHit 0xA2B30 at +8)
-vostok::physics::bt_triangle_raycast_callback	from	0x10	f32	m_from, the ray's start in the mesh's frame, a float4 (0xB8010)
-vostok::physics::bt_triangle_raycast_callback	to	0x20	f32	m_to, a float4
-vostok::physics::bt_triangle_raycast_callback	flags	0x30	u32	m_flags: 1 filters back faces (0xB81A5), 2 keeps the normal unflipped (0xB8482)
-vostok::physics::bt_triangle_raycast_callback	hit_fraction	0x34	f32	m_hitFraction: only a hit under it counts; reportHit's answer (0xB84FF)
+vostok::physics::bt_quantized_bvh	lowest	0x10	f32	m_bvhAabbMin, a float4 (0xC32D1)
+vostok::physics::bt_quantized_bvh	highest	0x20	f32	m_bvhAabbMax, a float4 (0xC3325)
+vostok::physics::bt_quantized_bvh	scale	0x30	f32	m_bvhQuantization, a float4: steps a metre (0xC3351)
+vostok::physics::bt_quantized_bvh	node_count	0x44	u32	m_curNodeIndex, the count of its nodes (0xA83AD)
+vostok::physics::bt_quantized_bvh	nodes	0x94	ptr<vostok::physics::bt_quantized_node>	m_quantizedContiguousNodes' data (0xC3051)
+vostok::physics::bt_quantized_node	lowest	0x0	u16	m_quantizedAabbMin, three u16
+vostok::physics::bt_quantized_node	highest	0x6	u16	m_quantizedAabbMax, three u16
+vostok::physics::bt_quantized_node	number	0xC	i32	m_escapeIndexOrTriangleIndex: a leaf's part (above bit 21) and triangle, else minus the count of its subtree's nodes (0xC3762, 0xC3795)
+vostok::physics::bt_quantized_node	size	0x10	size	a btQuantizedBvhNode (0xC37A7)
+vostok::physics::bt_dbvt_volume	lowest	0x0	f32	a btDbvtAabbMm's mi, a float4
+vostok::physics::bt_dbvt_volume	highest	0x10	f32	its mx, a float4
+vostok::physics::bt_dbvt_node	volume	0x0	obj<vostok::physics::bt_dbvt_volume>	a btDbvtNode's box
+vostok::physics::bt_dbvt_node	parent	0x20	ptr<vostok::physics::bt_dbvt_node>	0 at the root (insertleaf 0xAA180)
+vostok::physics::bt_dbvt_node	first	0x24	ptr<vostok::physics::bt_dbvt_node>	childs[0] of an inner node (0xA58A5)
+vostok::physics::bt_dbvt_node	child	0x24	u32	dataAsInt of a leaf: which child of the compound it is (0xA58B5)
+vostok::physics::bt_dbvt_node	second	0x28	ptr<vostok::physics::bt_dbvt_node>	childs[1] of an inner node, 0 in a leaf (0xA57C7)
+vostok::physics::bt_dbvt	root	0x0	ptr<vostok::physics::bt_dbvt_node>	m_root: 0 while the compound has no child (0xA29CA)
+vostok::physics::bt_triangle_mesh_shape	margin	0xC	f32	m_collisionMargin (getMargin 0x79CE0): its triangles'
+vostok::physics::bt_triangle_mesh_shape	triangles	0x30	ptr<vostok::physics::bt_triangle_source>	m_meshInterface, always a btTriangleIndexVertexArray (0x7A777)
+vostok::physics::bt_triangle_mesh_shape	tree	0x40	ptr<vostok::physics::bt_quantized_bvh>	m_bvh, always quantized (made at 0x7A831)
+vostok::physics::bt_triangle_source	scaling	0x10	f32	m_scaling, a float4: each corner's coordinates times it (0xA845A)
+vostok::physics::bt_triangle_source	part_count	0x24	u32	m_indexedMeshes' size: 1 (0x7A7DB)
+vostok::physics::bt_triangle_source	parts	0x2C	ptr<vostok::physics::bt_indexed_mesh>	m_indexedMeshes' data
+vostok::physics::bt_indexed_mesh	triangle_count	0x0	u32	m_numTriangles (0x7A701)
+vostok::physics::bt_indexed_mesh	indices	0x4	ptr<u32>	m_triangleIndexBase: three u32 a triangle (stride 0Ch, type 2: 0x7A720, 0x7A72C)
+vostok::physics::bt_indexed_mesh	vertex_count	0xC	u32	m_numVertices (0x7A711)
+vostok::physics::bt_indexed_mesh	vertices	0x10	ptr<f32>	m_vertexBase: three f32 a corner (stride 0Ch, type 0: 0x7A728, 0x7A71C)
+vostok::physics::bt_indexed_mesh	size	0x20	size	a btIndexedMesh
