@@ -6,6 +6,9 @@
 //! **slot** is a border that runs beside another border no farther than [`WIDEST`] in front of it, the other facing
 //! back: of the same model or of two placed ones.
 //!
+//! Most sheets do not end at another sheet but at a body: laid over a beam with air between, or short of a wall. So from
+//! each border the nearest face of another piece is looked for too, across the sheet and in front of it ([`How`]).
+//!
 //! It counts when it is seen: from places in the slot, rays that reach a place where a player's eye can be, and whose
 //! other way leaves the map upwards. How large it is to those eyes orders the list.
 
@@ -54,10 +57,33 @@ impl fmt::Display for Verdict {
     }
 }
 
-/// The two surfaces a slot is between, `model:surface` in their order.
+/// How the pieces of a slot stand to each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum How {
+    /// Two borders, facing.
+    Borders,
+    /// The border lies over (or under) the other piece's face, with air between.
+    Over,
+    /// The border ends in front of the other piece's face.
+    Short,
+}
+
+impl fmt::Display for How {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Borders => "borders",
+            Self::Over => "over",
+            Self::Short => "short",
+        })
+    }
+}
+
+/// The two surfaces a slot is between, `model:surface`: in their order where both have a border there, else the one
+/// with the border first.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Between {
     pub verdict: Verdict,
+    pub how: How,
     pub one: String,
     pub other: String,
     /// Whether they are two placed models.
@@ -87,6 +113,23 @@ struct Border {
     deep: f32,
     /// Its triangle in the scene's faces.
     face: usize,
+    /// The face's normal, unit.
+    normal: Vec3,
+}
+
+/// What a border has within [`WIDEST`] at one of its places.
+enum Across {
+    /// Another border.
+    Border(usize),
+    /// A face of another piece, in the scene's faces.
+    Body(How, usize),
+}
+
+/// A place of a border and what is across from it there.
+struct Beside {
+    at: Vec3,
+    to: Vec3,
+    across: Across,
 }
 
 fn length(v: Vec3) -> f32 {
@@ -112,11 +155,18 @@ fn root(above: &mut [usize], mut at: usize) -> usize {
     at
 }
 
-/// The borders of one placed model's surfaces.
-fn borders(scene: &Scene, surfaces: &[Placed], of_model: &[usize], out: &mut Vec<Border>) {
+/// The borders of one placed model's surfaces; `piece_of` gets each of its faces' piece.
+fn borders(
+    scene: &Scene,
+    surfaces: &[Placed],
+    of_model: &[usize],
+    piece_of: &mut [u32],
+    out: &mut Vec<Border>,
+) {
     let mut ids: HashMap<[u32; 3], usize> = HashMap::new();
     let mut corners: Vec<Vec3> = Vec::new();
     let mut above: Vec<usize> = Vec::new();
+    let mut names: HashMap<usize, u32> = HashMap::new();
     // An edge: how many triangles have it, and the first one's corner across it, surface and face.
     let mut edges: BTreeMap<(usize, usize), (u32, usize, usize, usize)> = BTreeMap::new();
     for &surface in of_model {
@@ -146,6 +196,17 @@ fn borders(scene: &Scene, surfaces: &[Placed], of_model: &[usize], out: &mut Vec
             }
         }
     }
+    for &surface in of_model {
+        let placed = &surfaces[surface];
+        for index in placed.first..placed.first + placed.count {
+            let key = scene.faces[index].corners[0]
+                .array()
+                .map(|v| (v + 0.0).to_bits());
+            // A piece's name: the first face met of those that hang together with its corners.
+            let corner = root(&mut above, ids[&key]);
+            piece_of[index] = *names.entry(corner).or_insert(index as u32);
+        }
+    }
     let mut pieces: HashMap<usize, Vec<usize>> = HashMap::new();
     for corner in 0..corners.len() {
         pieces
@@ -162,6 +223,9 @@ fn borders(scene: &Scene, surfaces: &[Placed], of_model: &[usize], out: &mut Vec
         let Some(away) = unit(back - along * back.dot(along)) else {
             continue;
         };
+        let Some(normal) = unit(along.cross(away)) else {
+            continue;
+        };
         let deep = pieces[&root(&mut above, from)]
             .iter()
             .map(|&corner| (a - corners[corner]).dot(away))
@@ -173,6 +237,7 @@ fn borders(scene: &Scene, surfaces: &[Placed], of_model: &[usize], out: &mut Vec
             surface,
             deep,
             face,
+            normal,
         });
     }
 }
@@ -190,8 +255,9 @@ pub fn find(scene: &Scene, bvh: &Bvh, eyes: &Eyes, threads: usize) -> BTreeMap<B
         models.entry(placed.visual).or_default().push(index);
     }
     let mut all = Vec::new();
+    let mut piece_of = vec![u32::MAX; scene.faces.len()];
     for of_model in models.values() {
-        borders(scene, &surfaces, of_model, &mut all);
+        borders(scene, &surfaces, of_model, &mut piece_of, &mut all);
     }
     let cell = |at: Vec3| at.array().map(|v| (v / (2.0 * WIDEST)).floor() as i32);
     let mut near: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
@@ -218,15 +284,63 @@ pub fn find(scene: &Scene, bvh: &Bvh, eyes: &Eyes, threads: usize) -> BTreeMap<B
             let long = length(way);
             let along = way * (1.0 / long);
             let steps = (long / STEP).ceil() as usize;
-            for step in 0..steps {
-                let at = border.from + way * ((step as f32 + 0.5) / steps as f32);
-                let Some((width, other, to)) = beside(&all, &near, cell(at), border, along, at)
-                else {
-                    continue;
-                };
-                if !drawn(scene, border, at) || !drawn(scene, &all[other], to) {
-                    continue;
+            let places: Vec<Vec3> = (0..steps)
+                .map(|step| border.from + way * ((step as f32 + 0.5) / steps as f32))
+                .filter(|&at| drawn(scene, border, at))
+                .collect();
+            let mut found: Vec<(Beside, f32)> = Vec::new();
+            for &at in &places {
+                if let Some((_, other, to)) = beside(&all, &near, cell(at), border, along, at)
+                    && drawn(scene, &all[other], to)
+                {
+                    let across = Across::Border(other);
+                    found.push((Beside { at, to, across }, 0.0));
                 }
+            }
+            let facing: Vec<Vec3> = found.iter().map(|(beside, _)| beside.at).collect();
+            for (way, how) in [
+                (border.normal, How::Over),
+                (border.normal * -1.0, How::Over),
+                (border.out, How::Short),
+            ] {
+                // How far the body is, and whether it lies as what the sheet is laid on or fitted to.
+                let met: Vec<(Beside, bool)> = places
+                    .iter()
+                    .filter(|at| how != How::Short || !facing.contains(at))
+                    .filter_map(|&at| {
+                        // A sheet hangs over the flange it lies on by a little in places.
+                        let behind: &[f32] = match how {
+                            How::Over => &[0.0, 0.02, 0.04, 0.06, 0.08],
+                            How::Short | How::Borders => &[0.0],
+                        };
+                        let (at, (to, face, faces)) = behind.iter().find_map(|&back| {
+                            let at = at - border.out * back;
+                            Some((at, body(bvh, &piece_of, border, at, way, &mut crossings)?))
+                        })?;
+                        Some((
+                            Beside {
+                                at,
+                                to,
+                                across: Across::Body(how, face),
+                            },
+                            faces,
+                        ))
+                    })
+                    .collect();
+                let share =
+                    met.iter().filter(|(_, faces)| *faces).count() as f32 / places.len() as f32;
+                found.extend(met.into_iter().map(|(beside, _)| (beside, share)));
+            }
+            for (
+                Beside {
+                    at,
+                    to,
+                    across: other,
+                },
+                share,
+            ) in found
+            {
+                let width = length(to - at);
                 let middle = (at + to) * 0.5;
                 let across = (to - at) * (1.0 / width);
                 // The slot's own surface: the plane that holds it and its borders.
@@ -249,50 +363,101 @@ pub fn find(scene: &Scene, bvh: &Bvh, eyes: &Eyes, threads: usize) -> BTreeMap<B
                     }
                 }
                 if area > 0.0 {
-                    out.push((
-                        index,
+                    out.push(Seen {
+                        border: index,
                         other,
+                        share,
                         width,
                         middle,
-                        long / steps as f32,
-                        area / looked as f32,
-                    ));
+                        long: long / steps as f32,
+                        pixels: area / looked as f32,
+                    });
                 }
             }
         }
         out
     });
     let mut slots: BTreeMap<Between, Slot> = BTreeMap::new();
-    for (index, other, width, place, long, pixels) in found.into_iter().flatten() {
-        let (one, two) = (&all[index], &all[other]);
-        let (p, q) = (&surfaces[one.surface], &surfaces[two.surface]);
-        let name = |placed: &Placed| format!("{}:{}", placed.model, placed.surface);
-        let (p, q) = if (name(p), p.visual) <= (name(q), q.visual) {
-            (p, q)
-        } else {
-            (q, p)
+    let mut by_first: Vec<&Placed> = surfaces.iter().collect();
+    by_first.sort_by_key(|placed| placed.first);
+    let name = |placed: &Placed| format!("{}:{}", placed.model, placed.surface);
+    for seen in found.into_iter().flatten() {
+        let one = &all[seen.border];
+        let mut p = &surfaces[one.surface];
+        // Each slot between borders is met from both.
+        let (mut q, how, verdict, part) = match seen.other {
+            Across::Border(other) => {
+                let two = &all[other];
+                let q = &surfaces[two.surface];
+                (q, How::Borders, verdict(one, two, seen.width, p, q), 0.5)
+            }
+            Across::Body(how, face) => {
+                let q = by_first[by_first.partition_point(|q| q.first <= face) - 1];
+                (q, how, laid(one, seen.width, seen.share, p, q), 1.0)
+            }
         };
+        if how == How::Borders && (name(p), p.visual) > (name(q), q.visual) {
+            (p, q) = (q, p);
+        }
         let between = Between {
-            verdict: verdict(one, two, width, p, q),
+            verdict,
+            how,
             one: name(p),
             other: name(q),
             two_models: p.visual != q.visual,
         };
         let slot = slots.entry(between).or_default();
         slot.placements.insert((p.visual, q.visual));
-        // Each slot is met from both of its borders.
-        slot.length += 0.5 * long;
-        slot.pixels += 0.5 * pixels;
-        slot.widths.push(width);
-        if pixels > slot.place_pixels {
-            slot.place = place;
-            slot.place_pixels = pixels;
+        slot.length += part * seen.long;
+        slot.pixels += part * seen.pixels;
+        slot.widths.push(seen.width);
+        if seen.pixels > slot.place_pixels {
+            slot.place = seen.middle;
+            slot.place_pixels = seen.pixels;
         }
     }
     for slot in slots.values_mut() {
         slot.widths.sort_by(f32::total_cmp);
     }
     slots
+}
+
+/// A slot at one place, seen against the sky.
+struct Seen {
+    border: usize,
+    other: Across,
+    /// How much of the border has a body there that faces it.
+    share: f32,
+    width: f32,
+    middle: Vec3,
+    long: f32,
+    pixels: f32,
+}
+
+/// The nearest face of another piece from the border's place `at` along `way`: where it is met, which, and whether it
+/// faces the border as a body does: with a face across the way and a back behind it. Another single sheet says nothing:
+/// the two plates of a double shell have air between them by design.
+fn body(
+    bvh: &Bvh,
+    piece_of: &[u32],
+    border: &Border,
+    at: Vec3,
+    way: Vec3,
+    crossings: &mut Vec<Crossing>,
+) -> Option<(Vec3, usize, bool)> {
+    bvh.crossings(at, way, WIDEST, crossings);
+    let met = crossings
+        .iter()
+        .min_by(|a, b| a.distance.total_cmp(&b.distance))?;
+    // Nearer than a hundredth of a millimetre it lies on it; of its own piece, the sheet is folded there.
+    let piece = piece_of[met.face as usize];
+    let thick = crossings
+        .iter()
+        .any(|back| back.distance > met.distance + 1e-3 && piece_of[back.face as usize] == piece);
+    (met.distance >= 1e-5 && piece != piece_of[border.face]).then(|| {
+        let faces = thick && unit(met.normal).is_some_and(|normal| normal.dot(way).abs() >= FACING);
+        (at + way * met.distance, met.face as usize, faces)
+    })
 }
 
 /// The nearest border in front of `border` at its place `at` that faces it: how far, which, and its place.
@@ -381,6 +546,23 @@ fn verdict(one: &Border, two: &Border, width: f32, p: &Placed, q: &Placed) -> Ve
     let parallel = length(cross) <= PARALLEL;
     let facing = one.out.dot(two.out) <= -FACING;
     if parallel && facing && p.visual == q.visual && p.material == q.material {
+        Verdict::Fault
+    } else {
+        Verdict::Unsure
+    }
+}
+
+/// A sheet and a body that faces it at `share` of the border's places (a flange under it, a wall in front of it). Along
+/// the whole border the sheet is laid on the body or fitted to it, and the two were meant to touch; a body that only
+/// passes, or lies askew, says nothing, and neither does a single sheet ([`body`]).
+fn laid(border: &Border, width: f32, share: f32, p: &Placed, q: &Placed) -> Verdict {
+    const ALL: f32 = 0.9;
+    let flora = |placed: &Placed| {
+        placed.material.starts_with("flora/") || placed.model.starts_with("flora/")
+    };
+    if flora(p) || flora(q) || border.deep < SHEET * width {
+        Verdict::Meant
+    } else if share >= ALL && p.visual == q.visual {
         Verdict::Fault
     } else {
         Verdict::Unsure

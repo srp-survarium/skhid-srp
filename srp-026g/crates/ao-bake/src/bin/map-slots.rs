@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         arguments.project
     };
     println!(
-        "project\tverdict\tone\tother\ttwo models\tplacements\tmetres\tpixels\twidth mm: least\tmiddle\tmost\tplace"
+        "project\tverdict\thow\tone\tother\ttwo models\tplacements\tmetres\tpixels\twidth mm: least\tmiddle\tmost\tplace"
     );
     // The projects of one geometry and the same spawn points (a map's weathers) have the same slots.
     let mut seen: Vec<([u8; 16], Vec<ao_bake::math::Vec3>, String)> = Vec::new();
@@ -73,8 +73,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 slot.widths[((slot.widths.len() - 1) as f32 * share) as usize] * 1000.0
             };
             println!(
-                "{project}\t{}\t{}\t{}\t{}\t{}\t{:.1}\t{:.1}\t{:.2}\t{:.2}\t{:.2}\t{:.2} {:.2} {:.2}",
+                "{project}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.1}\t{:.1}\t{:.2}\t{:.2}\t{:.2}\t{:.2} {:.2} {:.2}",
                 between.verdict,
+                between.how,
                 between.one,
                 between.other,
                 if between.two_models { "yes" } else { "no" },
