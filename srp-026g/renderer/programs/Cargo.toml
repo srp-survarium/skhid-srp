@@ -1,0 +1,14 @@
+[package]
+name = "programs"
+version.workspace = true
+edition.workspace = true
+description = "Runs the game's compiled Direct3D programs on the processor: the reference the renderer's own shaders are held to"
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
