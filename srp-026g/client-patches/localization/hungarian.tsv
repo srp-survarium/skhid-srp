@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Létrehozás
 st_srp_rooms_enter_anyway	Belépés így is
 st_srp_rooms_enter_empty	Üres szobába
 st_srp_rooms_exit	Kilépés
+st_srp_rooms_experimental	kís.
 st_srp_rooms_in_match	Játékban
 st_srp_rooms_in_queue	Sorban
 st_srp_rooms_join	Csatlakozás
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Kilépés
 st_srp_rooms_leave_queue	Kilépés
 st_srp_rooms_leave_room	Kilépés
 st_srp_rooms_level	Szint
+st_srp_rooms_map	Pálya
 st_srp_rooms_map_by_vote	A pályát szavazás dönti el
 st_srp_rooms_map_mode	Pálya és mód
 st_srp_rooms_maps	Pályák
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Üres: bárki beléphet
 st_srp_rooms_play_now	Játék most
 st_srp_rooms_players	Játékosok
 st_srp_rooms_playing	Meccs folyamatban
+st_srp_rooms_pool	Pályakészlet
 st_srp_rooms_pool_hint	Ezek közül 4 kerül szavazásra.
+st_srp_rooms_private_room	Privát szoba: max. 20 játékos; te osztod a csapatokat és indítasz.
 st_srp_rooms_queue	Sor
 st_srp_rooms_queue_room	Sorba állás
 st_srp_rooms_room	Szoba

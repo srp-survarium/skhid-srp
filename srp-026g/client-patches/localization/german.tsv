@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Erstellen
 st_srp_rooms_enter_anyway	Trotzdem rein
 st_srp_rooms_enter_empty	In leeren Raum
 st_srp_rooms_exit	Abbrechen
+st_srp_rooms_experimental	exp.
 st_srp_rooms_in_match	Läuft
 st_srp_rooms_in_queue	In der Warteschlange
 st_srp_rooms_join	Beitreten
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Verlassen
 st_srp_rooms_leave_queue	Verlassen
 st_srp_rooms_leave_room	Verlassen
 st_srp_rooms_level	Stufe
+st_srp_rooms_map	Karte
 st_srp_rooms_map_by_vote	Karte per Abstimmung
 st_srp_rooms_map_mode	Karte und Modus
 st_srp_rooms_maps	Karten
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Leer: jeder kann beitreten
 st_srp_rooms_play_now	Jetzt spielen
 st_srp_rooms_players	Spieler
 st_srp_rooms_playing	Match läuft
+st_srp_rooms_pool	Pool
 st_srp_rooms_pool_hint	Die Wahl zieht 4 Karten daraus.
+st_srp_rooms_private_room	Privater Raum: bis 20 Spieler; du stellst die Teams und startest.
 st_srp_rooms_queue	Warteschlange
 st_srp_rooms_queue_room	Raum-Warteschlange
 st_srp_rooms_room	Raum

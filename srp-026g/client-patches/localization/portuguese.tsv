@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Criar
 st_srp_rooms_enter_anyway	Entrar assim mesmo
 st_srp_rooms_enter_empty	Entrar na sala vazia
 st_srp_rooms_exit	Sair
+st_srp_rooms_experimental	exp.
 st_srp_rooms_in_match	Jogando
 st_srp_rooms_in_queue	Na fila
 st_srp_rooms_join	Entrar
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Sair
 st_srp_rooms_leave_queue	Sair da fila
 st_srp_rooms_leave_room	Sair da sala
 st_srp_rooms_level	Nível
+st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa escolhido por votação
 st_srp_rooms_map_mode	Mapa e modo
 st_srp_rooms_maps	Mapas
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Vazio: qualquer um pode entrar
 st_srp_rooms_play_now	Jogar agora
 st_srp_rooms_players	Membros
 st_srp_rooms_playing	Partida em andamento
+st_srp_rooms_pool	Pool
 st_srp_rooms_pool_hint	A votação sorteia 4 cartas entre estes.
+st_srp_rooms_private_room	Sala privada: até 20 jogadores; você monta as equipes e inicia.
 st_srp_rooms_queue	Fila
 st_srp_rooms_queue_room	Fila para a sala
 st_srp_rooms_room	Sala

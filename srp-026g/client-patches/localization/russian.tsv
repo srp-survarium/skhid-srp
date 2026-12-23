@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Создать
 st_srp_rooms_enter_anyway	Войти так
 st_srp_rooms_enter_empty	В пустую комнату
 st_srp_rooms_exit	Выйти
+st_srp_rooms_experimental	эксп.
 st_srp_rooms_in_match	Играют
 st_srp_rooms_in_queue	В очереди
 st_srp_rooms_join	Войти
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Выйти
 st_srp_rooms_leave_queue	Выйти
 st_srp_rooms_leave_room	Выйти
 st_srp_rooms_level	Уровень
+st_srp_rooms_map	Карта
 st_srp_rooms_map_by_vote	Карта выбирается голосованием
 st_srp_rooms_map_mode	Карта и режим
 st_srp_rooms_maps	Карты
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Пусто: войти может любой
 st_srp_rooms_play_now	Играть сейчас
 st_srp_rooms_players	Игроки
 st_srp_rooms_playing	Идёт матч
+st_srp_rooms_pool	Пул
 st_srp_rooms_pool_hint	Голосование берёт 4 карточки из них.
+st_srp_rooms_private_room	Приватная комната: до 20 игроков; команды и старт за вами.
 st_srp_rooms_queue	Очередь
 st_srp_rooms_queue_room	Очередь в комнату
 st_srp_rooms_room	Комната

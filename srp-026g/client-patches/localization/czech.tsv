@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Vytvořit
 st_srp_rooms_enter_anyway	Přesto vstoupit
 st_srp_rooms_enter_empty	Do prázdné místnosti
 st_srp_rooms_exit	Odejít
+st_srp_rooms_experimental	exp.
 st_srp_rooms_in_match	Ve hře
 st_srp_rooms_in_queue	Ve frontě
 st_srp_rooms_join	Připojit se
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Odejít
 st_srp_rooms_leave_queue	Odejít
 st_srp_rooms_leave_room	Odejít
 st_srp_rooms_level	Úroveň
+st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa se vybírá hlasováním
 st_srp_rooms_map_mode	Mapa a režim
 st_srp_rooms_maps	Mapy
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Prázdný: vstoupí kdokoli
 st_srp_rooms_play_now	Hrát hned
 st_srp_rooms_players	Hráči
 st_srp_rooms_playing	Probíhá zápas
+st_srp_rooms_pool	Výběr map
 st_srp_rooms_pool_hint	Do hlasování jdou 4 z nich.
+st_srp_rooms_private_room	Soukromá místnost: až 20 hráčů; týmy a start určuješ ty.
 st_srp_rooms_queue	Fronta
 st_srp_rooms_queue_room	Zařadit se do fronty
 st_srp_rooms_room	Místnost

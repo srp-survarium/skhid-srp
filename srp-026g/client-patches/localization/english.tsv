@@ -4876,6 +4876,7 @@ st_srp_rooms_create	Create
 st_srp_rooms_enter_anyway	Enter anyway
 st_srp_rooms_enter_empty	Enter empty room
 st_srp_rooms_exit	Exit
+st_srp_rooms_experimental	exp.
 st_srp_rooms_in_match	Playing
 st_srp_rooms_in_queue	In queue
 st_srp_rooms_join	Join
@@ -4896,6 +4897,7 @@ st_srp_rooms_leave	Leave
 st_srp_rooms_leave_queue	Leave queue
 st_srp_rooms_leave_room	Leave room
 st_srp_rooms_level	Level
+st_srp_rooms_map	Map
 st_srp_rooms_map_by_vote	Map chosen by vote
 st_srp_rooms_map_mode	Map and mode
 st_srp_rooms_maps	Maps
@@ -4932,7 +4934,9 @@ st_srp_rooms_pin_hint_bots	Empty: anyone can join
 st_srp_rooms_play_now	Play now
 st_srp_rooms_players	Players
 st_srp_rooms_playing	Match in progress
+st_srp_rooms_pool	Pool
 st_srp_rooms_pool_hint	The vote draws 4 cards from these.
+st_srp_rooms_private_room	Private room: up to 20 players; you set the teams and start.
 st_srp_rooms_queue	Queue
 st_srp_rooms_queue_room	Queue for room
 st_srp_rooms_room	Room
