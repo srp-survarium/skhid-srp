@@ -1074,7 +1074,8 @@ What the servers do for the mode. Nothing of it was played: no world of the mode
   the server's bots (as Research).
 - **Late joiners** are taken until 30 s before the end of play by the rule's own clock in the last
   trusted world (the match time, in sudden death its own; none once over), not the time rule's
-  900 s.
+  900 s. A point of lead weighs by its share of the goal where they are put (`balance::Weights::lead`):
+  1.1 players at 5 to win, two batteries of a match to 10.
 - **The world check** (`srp-validate`, mode 13, `Context::artefact_hunt` the map's `Params`):
   - the rule is `Rule::read_back` over the bytes between the timelimit and the kd stats; its
     refusals are `WireError`'s (`ArtefactHuntRule`); the respawn rule ends where it starts;
@@ -1114,7 +1115,6 @@ What the servers do for the mode. Nothing of it was played: no world of the mode
   worlds.
 - **Follow-ups:**
   - the matches tab's time left is the time rule's, to 900 s: the rule's clock past it;
-  - the balance counts a point of lead as a battery's (0.55 of a player; the goal is 5, not 10);
   - the history counts a delivery (event 20) in its batteries column.
 
 ## Parts
