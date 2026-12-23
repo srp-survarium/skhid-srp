@@ -1,9 +1,9 @@
-//! The sky as 0.26g draws it: the light that comes along a direction, for a ray that leaves the map
-//! (docs/notes/baked-light.md).
+//! The sky as 0.26g draws it, with its own programs or 0.11e's: the light that comes along a direction, for a ray that
+//! leaves the map (docs/notes/baked-light.md).
 //!
 //! Units are [`lights`](crate::lights)'s: the sky goes into the same target as the lit surfaces, so a surface with
 //! nothing around it gets the mean of [`Sky::at`] over its half sphere, by the cosine. Addresses are the 0.26g exe's,
-//! `.ps` and `.vs` files `shaders/stock/sm_4_0`'s.
+//! `.ps` and `.vs` files `shaders/stock/sm_4_0`'s, those of 0.11e `shaders/v011w`'s.
 //!
 //! The clouds turn while a match runs; they are as at its first moment (`scene_time` 0), as in the probes' pictures.
 
@@ -26,48 +26,127 @@ pub struct Sky {
     air: Air,
     /// Toward the sun, unit.
     to_sun: Vec3,
-    /// `sun_color`: the colour times the intensity (0x14A08C).
-    sun: Rgb,
-    /// How sharp the glow around the sun is: the project's `sun_size` (0x1A45F2).
-    glow: f32,
+    glow: Glow,
     dome: Dome<[f32; 2]>,
     clouds: Option<Clouds>,
+}
+
+/// The glow around the sun, by the program that draws the dome.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Glow {
+    /// `atmosphere.ps`: of the sun's colour times its intensity (`sun_color`, 0x14A08C), as sharp as the project's
+    /// `sun_size` (0x1A45F2).
+    V026g { sun: Rgb, power: f32 },
+    /// 0.11e's: of the haze's colour, times the sun's intensity up to 2.
+    V011w { sun: f32 },
 }
 
 /// What a project leaves out is as `environment_properties`' constructor (0x34D9A0) has it.
 struct Settings {
     to_sun: Vec3,
-    /// `atmosphere_rayleigh_mie_parameters` (0x1A446A): the first is the sun's intensity.
+    recipe: &'static Recipe,
+    /// `atmosphere_rayleigh_mie_parameters`: what the sun gives the air and the haze, how much each takes on the way.
     air: [f32; 4],
-    sun: Rgb,
-    glow: f32,
+    glow: Glow,
     clouds: Option<CloudSettings>,
 }
 
-/// `atmosphere_clouds.ps`' and `.vs`' constants (0x1A4200).
 struct CloudSettings {
     texture: String,
-    /// With lighting: the texture of its normals.
-    lit: Option<String>,
-    colour: Rgb,
-    /// What the layer's lower half is filled with.
-    below: Rgb,
     /// The sine and the cosine of its turn.
     turn: (f32, f32),
-    skylight: f32,
-    haze: Haze,
+    blend: Blend,
+    look: LookSettings,
 }
 
-/// The haze before the clouds (`fog_common.h`): the air's colour alone.
+enum LookSettings {
+    /// The constants of `atmosphere_clouds.ps` (0x1A4200).
+    V026g {
+        colour: Rgb,
+        lit: Option<LitSettings>,
+        /// What the layer's lower half is filled with.
+        below: Rgb,
+        haze: Haze,
+    },
+    V011w(Faded),
+}
+
+struct LitSettings {
+    normals: String,
+    sun: Rgb,
+    skylight: f32,
+}
+
+/// How the clouds go over the sky: `sky_clouds_blend_mode`, 0 multiplies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Blend {
+    Over,
+    Multiplies,
+}
+
+/// 0.11e's clouds (`atmosphere_clouds_alpha_blend.ps`, `atmosphere_clouds_modulate.ps`): they thin out to the horizon.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Faded {
+    colour: Rgb,
+    /// How often the texture goes around.
+    tile: f32,
+    power: f32,
+    band: f32,
+}
+
+/// The haze between the eye and the clouds (`calculate_fog`, `fog_common.h`), of air and of dust.
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Haze {
     /// How far the clouds count as.
     distance: f32,
+    air: Layer,
+    dust: Layer,
+    colour: Rgb,
+    /// The dust's colour toward the sun, and how sharply it goes there.
+    sunlit: Rgb,
+    glow: f32,
+    /// Over this height the dust thins, by e every `falloff` metres.
+    base: f32,
+    falloff: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Layer {
     near: f32,
     far: f32,
     density: f32,
 }
 
-/// The two textures the sky's colours come from (`make_mie_rayleigh_texture.ps`).
+/// What sets the two builds' `make_mie_rayleigh_texture.ps` apart.
+struct Recipe {
+    /// From the eye to the air's end.
+    steps: usize,
+    /// From each of them to the sun, and back to the eye.
+    ways: usize,
+    /// By a km up, as powers of 2: the air's and the haze's density.
+    falloff: [f32; 2],
+    /// What the air takes of each colour, and what it sends on.
+    out: Rgb,
+    blue: Rgb,
+}
+
+const V026G: Recipe = Recipe {
+    steps: 10,
+    ways: 16,
+    falloff: [-0.302_606_3, -1.513_031_6],
+    out: [-0.858_635_6, -1.847_331_5, -3.085_641_4],
+    blue: [0.820_018_6, 1.764_248, 2.946_865],
+};
+
+const V011W: Recipe = Recipe {
+    steps: 20,
+    ways: 50,
+    falloff: [-0.151_303_16, -1.513_031_6],
+    out: [-0.858_635_6, -1.488_06, -3.085_641_4],
+    blue: [0.820_018_6, 1.421_134_7, 2.946_865],
+};
+
+/// The two textures the sky's colours come from.
 #[derive(Clone, Debug, PartialEq)]
 struct Air {
     rayleigh: Image<3>,
@@ -100,17 +179,28 @@ struct Clouds {
     dome: Dome<([f32; 2], Frame)>,
     /// The three largest levels: the program takes their mean.
     levels: [Image<4>; 3],
-    lit: Option<Lit>,
-    colour: Rgb,
-    below: Rgb,
     turn: (f32, f32),
-    haze: Rgb,
-    haze_share: f32,
+    blend: Blend,
+    look: Look,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Look {
+    V026g {
+        colour: Rgb,
+        lit: Option<Lit>,
+        below: Rgb,
+        haze: Haze,
+        /// The air's colour that far.
+        air: Rgb,
+    },
+    V011w(Faded),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 struct Lit {
     normals: Image<4>,
+    sun: Rgb,
     /// The air's colour from above.
     ambient: Rgb,
 }
@@ -127,7 +217,8 @@ impl Sky {
             .ok_or_else(|| Error(format!("{path} is not in the files")))?;
         Settings::of(&config)
             .and_then(|settings| {
-                Self::new(&settings, |texture| {
+                let air = Air::new(settings.recipe, settings.air, settings.to_sun);
+                Self::new(&settings, air, |texture| {
                     let file = format!("textures/{texture}.dds");
                     resources
                         .read(&file)?
@@ -139,9 +230,9 @@ impl Sky {
 
     fn new(
         settings: &Settings,
+        air: Air,
         mut read: impl FnMut(&str) -> Result<Vec<u8>, Error>,
     ) -> Result<Self, Error> {
-        let air = Air::new(settings.air, settings.to_sun);
         let clouds = settings
             .clouds
             .as_ref()
@@ -150,22 +241,19 @@ impl Sky {
         Ok(Self {
             air,
             to_sun: settings.to_sun,
-            sun: settings.sun,
             glow: settings.glow,
             dome: sky_dome(),
             clouds,
         })
     }
 
-    /// The light that comes to the map along a ray that leaves it: `direction`, unit, points away from the eye. Black
+    /// The light that comes along a ray that leaves the map to a point at `height`: `direction`, unit, points away from
+    /// it. The height only thins the dust before the clouds, and only over the project's `mie_fog_base_height`. Black
     /// where nothing is drawn, under the edge of the sky 10 degrees below the horizon.
-    pub fn at(&self, direction: Vec3) -> Rgb {
+    pub fn at(&self, direction: Vec3, height: f32) -> Rgb {
         let clear = self.clear(direction);
         match &self.clouds {
-            Some(clouds) => {
-                let (light, share) = clouds.at(direction, self.to_sun, self.sun);
-                mixed(clear, light, share)
-            }
+            Some(clouds) => clouds.over(clear, direction, self.to_sun, height),
             None => clear,
         }
     }
@@ -176,101 +264,172 @@ impl Sky {
             return [0.0; 3];
         };
         let [u, v] = blend(corners.map(|&place| place), shares);
-        let cosine = (-direction.dot(self.to_sun)).max(-0.9999);
-        let common = cosine * cosine + 1.0;
-        let glow = common * 0.005_004_138_7 / (1.990_025 + 1.99 * cosine).powf(self.glow);
-        let rayleigh = self.air.rayleigh.at(u.clamp(0.0, 0.87), v);
         let mie = self.air.mie.at(u, v);
-        let left = 1.0 - mie[0].clamp(0.0, 1.0);
-        from_fn(|i| {
-            let light = glow * self.sun[i] + common * 0.75 * rayleigh[i].abs().powf(1.4) + mie[i];
-            (light * left).clamp(0.0, 10.0)
-        })
+        let cosine = -direction.dot(self.to_sun);
+        // Away from the sun the light goes by this, and the glow by the power of the second.
+        let phase = |cosine: f32| (cosine * cosine + 1.0, 1.990_025 + 1.99 * cosine);
+        match self.glow {
+            Glow::V026g { sun, power } => {
+                let (common, sharp) = phase(cosine.max(-0.9999));
+                let glow = common * GLOW / sharp.powf(power);
+                let rayleigh = self.air.rayleigh.at(u.clamp(0.0, 0.87), v);
+                let left = 1.0 - mie[0].clamp(0.0, 1.0);
+                from_fn(|i| {
+                    let air = common * 0.75 * rayleigh[i].abs().powf(1.4);
+                    ((glow * sun[i] + air + mie[i]) * left).clamp(0.0, 10.0)
+                })
+            }
+            Glow::V011w { sun } => {
+                let (common, sharp) = phase(cosine);
+                let glow = common * GLOW / sharp.abs().powf(1.5);
+                let rayleigh = self.air.rayleigh.at(u, v);
+                from_fn(|i| {
+                    let air = common * 0.750_007_5 * rayleigh[i];
+                    (sun * (glow * mie[i]).clamp(0.0, 10.0) + air + mie[i]).min(10_000.0)
+                })
+            }
+        }
     }
+}
+
+const GLOW: f32 = 0.005_004_138_7;
+
+/// 0.11e's values of a project's look: exe patch 350 draws with its programs what the table names
+/// (`v011w_render.rs`, Profile::parse).
+fn v011w<'a>(config: &'a ConfigValue, key: &str) -> Option<&'a ConfigValue> {
+    config
+        .get("srp_renderer_v011w")
+        .filter(|table| table.get(key).is_some())
 }
 
 impl Settings {
     fn of(config: &ConfigValue) -> Result<Self, Error> {
         let unread = |what: &str| Err(Error(format!("a sky with {what} is not read")));
         let environment = environment(config)?;
-        let base_height = or(environment, "mie_fog_base_height", 0.0, number)?;
-        // `v011w_render.rs`, Profile::parse
-        if config.get("srp_renderer_v011w").is_some() {
-            return unread("0.11e's programs (srp_renderer_v011w)");
-        }
-        if base_height.abs() > MARKED {
+        if or(environment, "mie_fog_base_height", 0.0, number)?.abs() > MARKED {
             return unread("another build's look (mie_fog_base_height)");
         }
-        for layer in ["use_sun_moon_texture", "use_stratosphere"] {
-            if or(environment, layer, false, switch)? {
-                return unread(layer);
-            }
+        // The sun's disc is drawn with the sun when its texture is there (0x1A46AA), whatever `use_sun_moon_texture` is.
+        if environment.get("sun_moon_texture").is_some()
+            && or(environment, "use_sun", true, switch)?
+        {
+            return unread("sun_moon_texture");
+        }
+        if or(environment, "use_stratosphere", false, switch)? {
+            return unread("use_stratosphere");
         }
         let intensity = or(environment, "sun_intensity", 1.0, number)?;
-        let clouds = or(environment, "use_sky_clouds", false, switch)?
-            .then(|| CloudSettings::of(environment))
-            .transpose()?;
+        let sun = scaled(
+            linear(or(environment, "sun_color", [1.0; 3], colour)?),
+            intensity,
+        );
+        let multiplier = |of: &str| {
+            let key = format!("atmosphere_{of}_multiplier");
+            or(environment, &key, 1.0, number)
+        };
+        let (recipe, of_air, glow) = if v011w(config, "inscatter_distance").is_some() {
+            let shines = or(environment, "atmosphere_use_sun_illumination", true, switch)?;
+            let sun = if shines {
+                intensity.clamp(0.0, 2.0)
+            } else {
+                0.0
+            };
+            (&V011W, multiplier("rayleighSun")?, Glow::V011w { sun })
+        } else {
+            let power = or(environment, "sun_size", 0.7, number)?;
+            // 0x1A446A sends the sun's intensity, not `atmosphere_rayleighSun_multiplier`.
+            (&V026G, intensity, Glow::V026g { sun, power })
+        };
         Ok(Self {
             to_sun: sun_direction(environment)? * -1.0,
+            recipe,
             air: [
-                intensity,
-                or(environment, "atmosphere_mieSun_multiplier", 1.0, number)?,
-                or(environment, "atmosphere_rayleighPi_multiplier", 1.0, number)?,
-                or(environment, "atmosphere_miePi_multiplier", 1.0, number)?,
+                of_air,
+                multiplier("mieSun")?,
+                multiplier("rayleighPi")?,
+                multiplier("miePi")?,
             ],
-            sun: scaled(
-                linear(or(environment, "sun_color", [1.0; 3], colour)?),
-                intensity,
-            ),
-            glow: or(environment, "sun_size", 0.7, number)?,
-            clouds,
+            glow,
+            clouds: or(environment, "use_sky_clouds", false, switch)?
+                .then(|| CloudSettings::of(config, environment, sun))
+                .transpose()?,
         })
     }
 }
 
 impl CloudSettings {
-    fn of(environment: &ConfigValue) -> Result<Self, Error> {
-        let unread = |what: &str| Err(Error(format!("a sky with {what} is not read")));
-        // 0 multiplies the sky by the layer instead.
-        if or(environment, "sky_clouds_blend_mode", 0.0, number)? == 0.0 {
-            return unread("clouds of sky_clouds_blend_mode 0");
-        }
-        // It goes by the eye's height.
-        if or(environment, "mie_fog_density", 0.75, number)? != 0.0 {
-            return unread("mie_fog_density before the clouds");
-        }
-        let lit = if or(environment, "use_sky_clouds_lighting", false, switch)? {
-            match environment.get("sky_clouds_normal_texture") {
-                Some(_) => Some(text(environment, "sky_clouds_normal_texture")?.to_owned()),
-                None => return unread("lit clouds that have no normals"),
-            }
-        } else {
-            None
-        };
+    fn of(config: &ConfigValue, environment: &ConfigValue, sun: Rgb) -> Result<Self, Error> {
         let of = |key, missing| or(environment, key, missing, number);
+        let look = match v011w(config, "clouds_color") {
+            Some(table) => LookSettings::V011w(Faded {
+                colour: colour(table, "clouds_color")?,
+                tile: number(table, "clouds_u_tile")?,
+                power: number(table, "clouds_fog_power")?,
+                band: number(table, "clouds_fog_up_limit")?,
+            }),
+            None => LookSettings::of(environment, sun)?,
+        };
         Ok(Self {
             texture: text(environment, "sky_clouds_texture")?.to_owned(),
-            lit,
-            colour: scaled(
-                linear(or(environment, "sky_clouds_color", [1.0; 3], colour)?),
-                of("sky_clouds_sunlight", 1.0)?,
-            ),
-            below: linear(or(environment, "sky_clouds_fog_color", [1.0; 3], colour)?),
             turn: of("sky_clouds_rotation", 0.0)?.to_radians().sin_cos(),
-            skylight: of("sky_clouds_skylight", 1.0)?,
-            haze: Haze {
-                distance: of("cloud_distance", 1000.0)?,
-                near: of("rayleigh_fog_near_distance", 0.0)?,
-                far: of("rayleigh_fog_far_distance", 800.0)?,
-                density: of("rayleigh_fog_density", 0.8)?,
+            blend: if of("sky_clouds_blend_mode", 0.0)? == 0.0 {
+                Blend::Multiplies
+            } else {
+                Blend::Over
             },
+            look,
         })
     }
 }
 
-/// `exp2` of a height's two densities: the air's and the haze's.
-fn densities(height: f32) -> [f32; 2] {
-    [-0.302_606_3, -1.513_031_6].map(|falloff| (height * falloff).exp2())
+impl LookSettings {
+    fn of(environment: &ConfigValue, sun: Rgb) -> Result<Self, Error> {
+        let unread = |what: &str| Err(Error(format!("a sky with {what} is not read")));
+        let of = |key, missing| or(environment, key, missing, number);
+        let lit = if or(environment, "use_sky_clouds_lighting", false, switch)? {
+            if environment.get("sky_clouds_normal_texture").is_none() {
+                return unread("lit clouds that have no normals");
+            }
+            Some(LitSettings {
+                normals: text(environment, "sky_clouds_normal_texture")?.to_owned(),
+                sun,
+                skylight: of("sky_clouds_skylight", 1.0)?,
+            })
+        } else {
+            None
+        };
+        Ok(Self::V026g {
+            colour: scaled(
+                linear(or(environment, "sky_clouds_color", [1.0; 3], colour)?),
+                of("sky_clouds_sunlight", 1.0)?,
+            ),
+            lit,
+            below: linear(or(environment, "sky_clouds_fog_color", [1.0; 3], colour)?),
+            haze: Haze {
+                distance: of("cloud_distance", 1000.0)?,
+                air: Layer {
+                    near: of("rayleigh_fog_near_distance", 0.0)?,
+                    far: of("rayleigh_fog_far_distance", 800.0)?,
+                    density: of("rayleigh_fog_density", 0.8)?,
+                },
+                dust: Layer {
+                    near: of("mie_fog_near_distance", 0.0)?,
+                    far: of("mie_fog_far_distance", 800.0)?,
+                    density: of("mie_fog_density", 0.75)?,
+                },
+                // The constructor's colour is linear already.
+                colour: match environment.get("mie_fog_color") {
+                    Some(_) => linear(colour(environment, "mie_fog_color")?),
+                    None => [0.76, 0.67, 0.46],
+                },
+                sunlit: scaled(sun, of("mie_fog_bias", 0.6)?),
+                // 0x149F2E
+                glow: of("mie_fog_sun_color_falloff", 1.0)?.max(0.001),
+                base: of("mie_fog_base_height", 0.0)?,
+                falloff: of("mie_fog_falloff_height", 1.0)?,
+            },
+        })
+    }
 }
 
 /// The ground's radius and the eye's distance from the middle, km.
@@ -283,29 +442,84 @@ fn long(v: Vec3) -> f32 {
     v.dot(v).sqrt()
 }
 
-/// The sums of the densities over 16 steps of a way `length` long.
-fn depth(from: Vec3, way: Vec3, length: f32) -> [f32; 2] {
-    let step = length * 0.0625;
-    let mut place = way * step * 0.5 + from;
-    let mut sum = [0.0; 2];
-    for _ in 0..16 {
-        let here = densities(long(place) - GROUND);
-        sum = from_fn(|i| sum[i] + here[i]);
-        place = way * step + place;
+impl Recipe {
+    /// The densities' sums are in the unit of `out` and `blue`.
+    const UNIT: f32 = 0.010_487_536;
+
+    /// How much air and haze there is at a place.
+    fn densities(&self, place: Vec3) -> [f32; 2] {
+        let height = long(place) - GROUND;
+        self.falloff.map(|falloff| (height * falloff).exp2())
     }
-    sum.map(|sum| sum * (length * 0.000_655_471))
+
+    /// How much there is on a way `length` long.
+    fn depth(&self, from: Vec3, way: Vec3, length: f32) -> [f32; 2] {
+        let step = length / self.ways as f32;
+        let mut place = way * step * 0.5 + from;
+        let mut sum = [0.0; 2];
+        for _ in 0..self.ways {
+            let here = self.densities(place);
+            sum = from_fn(|i| sum[i] + here[i]);
+            place = way * step + place;
+        }
+        sum.map(|sum| sum * step * Self::UNIT)
+    }
+
+    /// The tables' texel: steps from the eye to the air's end, the sun's light dimmed on its way to each and from there
+    /// to the eye.
+    fn texel(
+        &self,
+        [sun, haze, air_out, haze_out]: [f32; 4],
+        to_sun: Vec3,
+        [column, row]: [usize; 2],
+    ) -> (Rgb, Rgb) {
+        let (around, down) = (row as f32 * 0.024_736_95, column as f32 * 0.006_844_428_4);
+        let direction = Vec3::new(
+            down.sin() * around.cos(),
+            down.cos(),
+            down.sin() * around.sin(),
+        );
+        let direction = direction * (1.0 / long(direction));
+        let along = -EYE.y * direction.y;
+        let length = along + (TOP - (40_408_312.0 - along * along)).sqrt();
+        let step = length / self.steps as f32;
+        let out = self.out.map(|out| out * air_out);
+        let haze_out = haze_out * 0.125_663_71;
+
+        let (mut rayleigh, mut mie) = ([0.0; 3], [0.0; 3]);
+        let mut place = direction * step * 0.5 + EYE;
+        for _ in 0..self.steps {
+            let [air, dust] = self
+                .densities(place)
+                .map(|density| density * step * Self::UNIT);
+            let back = EYE - place;
+            let distance = long(back);
+            let to_eye = self.depth(place, back * (1.0 / distance), distance);
+            let under = -place.dot(to_sun);
+            let outer = under + (TOP - (place.dot(place) - under * under)).sqrt();
+            let from_sun = self.depth(place, to_sun, outer);
+            let through: Rgb = from_fn(|i| {
+                (out[i] * (from_sun[0] + to_eye[0]) - haze_out * (from_sun[1] + to_eye[1])).exp()
+            });
+            rayleigh = from_fn(|i| rayleigh[i] + air * through[i]);
+            mie = from_fn(|i| mie[i] + dust * through[i]);
+            place = direction * step + place;
+        }
+        let white = [0.028_719_89, 0.032_069_717, 0.037_377_253];
+        (
+            from_fn(|i| sun * rayleigh[i] * self.blue[i]),
+            from_fn(|i| haze * mie[i] * white[i]),
+        )
+    }
 }
 
 impl Air {
     const WIDTH: usize = 256;
     const HEIGHT: usize = 128;
 
-    fn new(settings: [f32; 4], to_sun: Vec3) -> Self {
+    fn new(recipe: &Recipe, settings: [f32; 4], to_sun: Vec3) -> Self {
         let (rayleigh, mie) = (0..Self::WIDTH * Self::HEIGHT)
-            .map(|at| {
-                let (column, row) = (at % Self::WIDTH, at / Self::WIDTH);
-                Self::texel(settings, to_sun, column as f32, row as f32)
-            })
+            .map(|at| recipe.texel(settings, to_sun, [at % Self::WIDTH, at / Self::WIDTH]))
             .unzip();
         let image = |texels| Image {
             width: Self::WIDTH,
@@ -315,53 +529,6 @@ impl Air {
             rayleigh: image(rayleigh),
             mie: image(mie),
         }
-    }
-
-    /// `make_mie_rayleigh_texture.ps`: ten steps from the eye to the air's end, the sun's light dimmed on its way to
-    /// each and from there to the eye.
-    fn texel(
-        [sun, haze, air_out, haze_out]: [f32; 4],
-        to_sun: Vec3,
-        column: f32,
-        row: f32,
-    ) -> (Rgb, Rgb) {
-        let (around, down) = (row * 0.024_736_95, column * 0.006_844_428_4);
-        let direction = Vec3::new(
-            down.sin() * around.cos(),
-            down.cos(),
-            down.sin() * around.sin(),
-        );
-        let direction = direction * (1.0 / long(direction));
-        let along = -EYE.y * direction.y;
-        let length = along + (TOP - (40_408_312.0 - along * along)).sqrt();
-        let step = length * 0.1;
-        let out = [-0.858_635_6, -1.847_331_5, -3.085_641_4].map(|out| out * air_out);
-        let haze_out = haze_out * 0.125_663_71;
-
-        let (mut rayleigh, mut mie) = ([0.0; 3], [0.0; 3]);
-        let mut place = direction * step * 0.5 + EYE;
-        for _ in 0..10 {
-            let [air, dust] =
-                densities(long(place) - GROUND).map(|density| density * length * 0.001_048_753_6);
-            let back = EYE - place;
-            let distance = long(back);
-            let to_eye = depth(place, back * (1.0 / distance), distance);
-            let under = -place.dot(to_sun);
-            let outer = under + (TOP - (place.dot(place) - under * under)).sqrt();
-            let from_sun = depth(place, to_sun, outer);
-            let through: Rgb = from_fn(|i| {
-                (out[i] * (from_sun[0] + to_eye[0]) - haze_out * (from_sun[1] + to_eye[1])).exp()
-            });
-            rayleigh = from_fn(|i| rayleigh[i] + air * through[i]);
-            mie = from_fn(|i| mie[i] + dust * through[i]);
-            place = direction * step + place;
-        }
-        let blue = [0.820_018_6, 1.764_248, 2.946_865];
-        let white = [0.028_719_89, 0.032_069_717, 0.037_377_253];
-        (
-            from_fn(|i| sun * rayleigh[i] * blue[i]),
-            from_fn(|i| haze * mie[i] * white[i]),
-        )
     }
 }
 
@@ -515,97 +682,171 @@ fn cloud_dome() -> Dome<([f32; 2], Frame)> {
     Dome::new(&places, corners.collect(), triangles.iter().copied())
 }
 
+impl Layer {
+    fn taken(&self, distance: f32) -> f32 {
+        1.0 - (-(distance - self.near).max(0.001) / self.far).exp()
+    }
+}
+
+/// `saturate` of HLSL, which makes 0 of what is not a number.
+fn saturate(x: f32) -> f32 {
+    if x.is_nan() { 0.0 } else { x.clamp(0.0, 1.0) }
+}
+
+impl Haze {
+    /// Its light, and the share of what lies behind that it takes.
+    fn at(&self, air: Rgb, direction: Vec3, to_sun: Vec3, height: f32) -> (Rgb, f32) {
+        let scattered = self.air.density * self.air.taken(self.distance).abs().powf(1.5);
+        let thins = 1.0 / self.falloff;
+        let low = ((height - self.base) * -thins).exp().min(1.0);
+        let mut dust = saturate(self.dust.taken(self.distance) * self.dust.density * low);
+        if direction.y.abs() > 0.00001 {
+            let climbs = direction.y * thins;
+            dust *= saturate((1.0 - (-climbs * self.distance).exp()) / climbs);
+        }
+        let facing = direction.dot(to_sun).max(0.0).powf(self.glow);
+        let own = mixed(self.colour, self.sunlit, facing);
+        let share = dust + scattered;
+        let light = from_fn(|i| (air[i] * scattered + own[i] * dust) / share.max(0.00001));
+        (light, saturate(share))
+    }
+}
+
+impl Look {
+    fn new(
+        settings: &LookSettings,
+        air: &Air,
+        image: &mut impl FnMut(&str, u32) -> Result<Image<4>, Error>,
+    ) -> Result<Self, Error> {
+        let (colour, lit, below, haze) = match settings {
+            LookSettings::V026g {
+                colour,
+                lit,
+                below,
+                haze,
+            } => (*colour, lit, *below, haze),
+            LookSettings::V011w(faded) => return Ok(Self::V011w(*faded)),
+        };
+        let lit = lit.as_ref().map(|lit| {
+            let middle = air.rayleigh.texels[Air::WIDTH * Air::HEIGHT / 2 + Air::WIDTH / 2];
+            Ok::<_, Error>(Lit {
+                normals: image(&lit.normals, 0)?,
+                sun: lit.sun,
+                ambient: scaled(middle, lit.skylight),
+            })
+        });
+        let at = (haze.distance / 1300.0).min(0.8);
+        Ok(Self::V026g {
+            colour,
+            lit: lit.transpose()?,
+            below,
+            haze: *haze,
+            air: air.rayleigh.at(at, at),
+        })
+    }
+}
+
 impl Clouds {
     fn new(
         settings: &CloudSettings,
         air: &Air,
         read: &mut impl FnMut(&str) -> Result<Vec<u8>, Error>,
     ) -> Result<Self, Error> {
-        let mut image = |texture: &str, levels: std::ops::Range<u32>| {
-            let file = read(texture)?;
-            levels
-                .map(|halved| dds::linear(&file, halved))
-                .map(|level| level.map(|(width, texels)| Image { width, texels }))
-                .collect::<Result<Vec<_>, _>>()
+        let mut image = |texture: &str, halved: u32| {
+            dds::linear(&read(texture)?, halved)
+                .map(|(width, texels)| Image { width, texels })
                 .map_err(|what| Error(format!("{texture}: {what}")))
         };
-        let levels = image(&settings.texture, 0..3)?;
-        let lit = match &settings.lit {
-            Some(texture) => image(texture, 0..1)?.pop().map(|normals| Lit {
-                normals,
-                ambient: scaled(
-                    air.rayleigh.texels[Air::WIDTH * Air::HEIGHT / 2 + Air::WIDTH / 2],
-                    settings.skylight,
-                ),
-            }),
-            None => None,
-        };
-        let Haze {
-            distance,
-            near,
-            far,
-            density,
-        } = settings.haze;
-        let scattering = density
-            * (1.0 - (-(distance - near).max(0.001) / far).exp())
-                .abs()
-                .powf(1.5);
-        let at = (distance / 1300.0).min(0.8);
         Ok(Self {
             dome: cloud_dome(),
-            levels: levels
-                .try_into()
-                .map_err(|_| Error(format!("{}: too few levels", settings.texture)))?,
-            lit,
-            colour: settings.colour,
-            below: settings.below,
+            levels: [
+                image(&settings.texture, 0)?,
+                image(&settings.texture, 1)?,
+                image(&settings.texture, 2)?,
+            ],
             turn: settings.turn,
-            haze: scaled(
-                air.rayleigh.at(at, at),
-                2.0 * scattering / scattering.max(1e-5),
-            ),
-            haze_share: scattering.clamp(0.0, 1.0),
+            blend: settings.blend,
+            look: Look::new(&settings.look, air, &mut image)?,
         })
     }
 
-    /// `atmosphere_clouds.ps`: the clouds' light, and the share of the sky they take.
-    fn at(&self, direction: Vec3, to_sun: Vec3, sun: Rgb) -> (Rgb, f32) {
+    /// The sky with the clouds on it.
+    fn over(&self, clear: Rgb, direction: Vec3, to_sun: Vec3, height: f32) -> Rgb {
+        match (self.at(direction, to_sun, height), self.blend) {
+            (Some((light, share)), Blend::Over) => mixed(clear, light, share),
+            (Some((light, _)), Blend::Multiplies) => from_fn(|i| clear[i] * light[i]),
+            (None, _) => clear,
+        }
+    }
+
+    /// What the layer's program writes, its colour and its alpha; `None` where it is not drawn.
+    fn at(&self, direction: Vec3, to_sun: Vec3, height: f32) -> Option<(Rgb, f32)> {
         // The layer is turned about the upright axis.
         let (sine, cosine) = self.turn;
         let Vec3 { x, y, z } = direction;
         let on = Vec3::new(cosine * x - sine * z, y, sine * x + cosine * z);
-        let Some((corners, shares)) = self.dome.at(on) else {
-            return ([0.0; 3], 0.0);
-        };
+        let (corners, shares) = self.dome.at(on)?;
         let [u, v] = blend(corners.map(|corner| corner.0), shares);
-        let v = v * 0.96;
-        if v >= 0.520_833_3 {
-            return (self.below, 1.0);
+        let texel = |u, v| blend(self.levels.each_ref().map(|l| l.at(u, v)), [1.0 / 3.0; 3]);
+        match &self.look {
+            Look::V026g {
+                colour,
+                lit,
+                below,
+                haze,
+                air,
+            } => {
+                let v = v * 0.96;
+                if v >= 0.520_833_3 {
+                    return Some((*below, 1.0));
+                }
+                let v = v * 2.0;
+                let [r, g, b, alpha] = texel(u, v);
+                let mut light: Rgb = from_fn(|i| [r, g, b][i] * colour[i]);
+                if let Some(lit) = lit {
+                    let frame = from_fn(|i| {
+                        let [a, b, c] = corners.map(|corner| corner.1[i]);
+                        a * shares[0] + b * shares[1] + c * shares[2]
+                    });
+                    // Turned back with the layer.
+                    let Vec3 { x, y, z } = lit.normal(u, v, frame);
+                    let normal = Vec3::new(cosine * x + sine * z, y, cosine * z - sine * x);
+                    let through = direction.dot(to_sun).clamp(0.0, 1.0) * (1.0 - alpha);
+                    light = lit.of(light, normal, to_sun, through);
+                }
+                let (before, share) = haze.at(*air, direction, to_sun, height);
+                Some((mixed(light, scaled(before, 2.0), share), alpha))
+            }
+            Look::V011w(faded) => (v < 0.5).then(|| {
+                let v = v * 2.0;
+                let [r, g, b, alpha] = texel(u * faded.tile, v);
+                let near = 1.0 - ((1.0 - v) / faded.band).clamp(0.0, 1.0);
+                let alpha = alpha * (1.0 - near.powf(faded.power).min(1.0));
+                let light = from_fn(|i| {
+                    let tinted = [r, g, b][i] * faded.colour[i];
+                    (1.0 - alpha) * (1.0 - tinted) + tinted
+                });
+                (light, alpha)
+            }),
         }
-        let v = v * 2.0;
-        let [r, g, b, alpha] = blend(self.levels.each_ref().map(|l| l.at(u, v)), [1.0 / 3.0; 3]);
-        let mut light: Rgb = from_fn(|i| [r, g, b][i] * self.colour[i]);
-        if let Some(lit) = &self.lit {
-            let [_, up, _, across] = lit.normals.at(u, v);
-            let (across, up) = (across * 2.0 - 1.0, up * 2.0 - 1.0);
-            let out = (1.0 - (across * across + up * up)).clamp(0.0, 1.0).sqrt();
-            let [tangent, binormal, normal] = from_fn(|i| {
-                let [a, b, c] = corners.map(|corner| corner.1[i]);
-                a * shares[0] + b * shares[1] + c * shares[2]
-            });
-            let normal = tangent * across - binormal * up + normal * out;
-            let normal = normal * (1.0 / long(normal));
-            // Turned back with the layer.
-            let Vec3 { x, y, z } = normal;
-            let normal = Vec3::new(cosine * x + sine * z, y, cosine * z - sine * x);
-            let diffuse = normal.dot(to_sun) * 0.5 + 0.5;
-            let through = direction.dot(to_sun).clamp(0.0, 1.0) * (1.0 - alpha);
-            let ambient = (normal.y * 0.3 + 0.7).clamp(0.0, 1.0);
-            light = from_fn(|i| {
-                (diffuse * light[i] + through.powi(4) * 6.0) * sun[i] + lit.ambient[i] * ambient
-            });
-        }
-        (mixed(light, self.haze, self.haze_share), alpha)
+    }
+}
+
+impl Lit {
+    fn normal(&self, u: f32, v: f32, [tangent, binormal, normal]: Frame) -> Vec3 {
+        let [_, up, _, across] = self.normals.at(u, v);
+        let (across, up) = (across * 2.0 - 1.0, up * 2.0 - 1.0);
+        let out = (1.0 - (across * across + up * up)).clamp(0.0, 1.0).sqrt();
+        let normal = tangent * across - binormal * up + normal * out;
+        normal * (1.0 / long(normal))
+    }
+
+    fn of(&self, colour: Rgb, normal: Vec3, to_sun: Vec3, through: f32) -> Rgb {
+        let diffuse = normal.dot(to_sun) * 0.5 + 0.5;
+        let ambient = (normal.y * 0.3 + 0.7).clamp(0.0, 1.0);
+        from_fn(|i| {
+            (diffuse * colour[i] + through.powi(4) * 6.0) * self.sun[i] + self.ambient[i] * ambient
+        })
     }
 }
 
@@ -652,6 +893,24 @@ mod tests {
         table(&[("client_objects", table(&[("environment", environment)]))])
     }
 
+    /// The same with 0.11e's look.
+    fn project_v011w(more: &[(&str, ConfigValue)]) -> ConfigValue {
+        let look = table(&[
+            ("inscatter_distance", ConfigValue::Integer(200)),
+            ("clouds_color", ConfigValue::Float3([1.5, 1.2, 0.9])),
+            ("clouds_u_tile", ConfigValue::Integer(2)),
+            ("clouds_fog_power", ConfigValue::Integer(3)),
+            ("clouds_fog_up_limit", ConfigValue::Float(0.4)),
+        ]);
+        let mut sky = vec![("sun_intensity", ConfigValue::Float(0.8))];
+        sky.extend_from_slice(more);
+        let ConfigValue::Named(mut entries) = project(&sky) else {
+            unreachable!("a table");
+        };
+        entries.push(("srp_renderer_v011w".to_owned(), look));
+        ConfigValue::Named(entries)
+    }
+
     /// 8 by 4 texels and two smaller levels, each block of one colour (565) and one alpha.
     fn texture(srgb: u8, blocks: [(u16, u8); 4]) -> Vec<u8> {
         let mut file = vec![0; 128];
@@ -669,8 +928,10 @@ mod tests {
         file
     }
 
-    fn sky(config: &ConfigValue) -> Result<Sky, Error> {
-        Sky::new(&Settings::of(config)?, |name| {
+    fn sky(config: &ConfigValue, air: Option<Air>) -> Result<Sky, Error> {
+        let settings = Settings::of(config)?;
+        let air = air.unwrap_or_else(|| Air::new(settings.recipe, settings.air, settings.to_sun));
+        Sky::new(&settings, air, |name| {
             Ok(match name {
                 "clouds" => {
                     let small = (0xA514, 128);
@@ -684,26 +945,131 @@ mod tests {
         })
     }
 
+    /// The same air every way.
+    fn even() -> Air {
+        let image = |texel| Image {
+            width: 1,
+            texels: vec![texel],
+        };
+        Air {
+            rayleigh: image([0.1, 0.2, 0.3]),
+            mie: image([0.04, 0.05, 0.06]),
+        }
+    }
+
+    fn gives(sky: &Sky, expected: &[([f32; 3], Rgb)]) {
+        for (direction, expected) in expected {
+            let direction = Vec3::from_array(*direction);
+            let light = sky.at(direction * (1.0 / long(direction)), 0.0);
+            near(light, *expected);
+        }
+    }
+
+    fn near(light: Rgb, expected: Rgb) {
+        for (value, of) in light.into_iter().zip(expected) {
+            assert!(
+                (value / of - 1.0).abs() < 1e-3,
+                "{light:?}, not {expected:?}"
+            );
+        }
+    }
+
+    // The numbers of the next tests are what the games' own programs write for these inputs, their code run step by
+    // step on the processor.
+
     #[test]
-    fn the_sky_is_as_the_games_programs_draw_it() {
-        let sky = sky(&project(&[])).unwrap();
-        // What `make_mie_rayleigh_texture`, `atmosphere` and `atmosphere_clouds` write, their code run step by step on
-        // the processor: overhead, near the sun, off it, under the clouds' edge, low.
-        for (direction, expected) in [
+    fn the_sky_is_as_its_programs_draw_it() {
+        let sky = sky(&project(&[]), None).unwrap();
+        // Overhead, near the sun, off it, under the clouds' edge, low.
+        let expected = [
             ([0.3, 0.8, -0.2], [0.313_586, 0.354_795, 0.406_396]),
             ([0.25, 0.65, 0.7], [0.487_112, 0.465_018, 0.470_303]),
             ([-0.6, 0.25, 0.3], [0.502_578, 0.544_793, 0.611_118]),
             ([0.9, -0.15, 0.1], [0.217_638, 0.325_037, 0.456_263]),
             ([-0.7, 0.1, -0.8], [0.688_037, 0.985_443, 1.159_39]),
+        ];
+        gives(&sky, &expected);
+    }
+
+    #[test]
+    fn the_older_tables_are_as_their_program_makes_them() {
+        // The Radar's evening.
+        let sun = table(&[
+            ("sun_angle", ConfigValue::Float(17.516_516)),
+            ("sun_position_azimut", ConfigValue::Float(253.2528)),
+        ]);
+        let to_sun = sun_direction(&sun).unwrap() * -1.0;
+        for (at, rayleigh, mie) in [
+            (
+                [40, 20],
+                [0.104_851, 0.152_84, 0.206_866],
+                [0.004_033_84, 0.003_509_41, 0.002_173_71],
+            ),
+            (
+                [228, 100],
+                [0.733_443, 0.585_485, 0.289_252],
+                [0.136_404, 0.089_485_2, 0.031_448_4],
+            ),
+        ] {
+            let texel = V011W.texel([1.8, 20.0, 1.5, 2.0], to_sun, at);
+            near(texel.0, rayleigh);
+            near(texel.1, mie);
+        }
+    }
+
+    #[test]
+    fn the_older_sky_is_as_its_programs_draw_it() {
+        let over = |config: &ConfigValue| sky(config, Some(even())).unwrap();
+        // Overhead, near the sun, where the clouds thin out, under them.
+        let blended = [
+            ([0.3, 0.8, -0.2], [0.463_584, 0.493_469, 0.530_993]),
+            ([0.25, 0.65, 0.7], [0.426_338, 0.450_485, 0.481_062]),
+            ([-0.6, 0.2, 0.3], [0.418_671, 0.441_887, 0.471_071]),
+            ([0.9, -0.1, 0.1], [0.127_55, 0.225_07, 0.322_589]),
+        ];
+        gives(&over(&project_v011w(&[])), &blended);
+        let multiplied = [
+            ([0.3, 0.8, -0.2], [0.119_045, 0.196_468, 0.264_688]),
+            ([-0.6, 0.2, 0.3], [0.092_408, 0.149_731, 0.201_464]),
+            ([0.9, -0.1, 0.1], [0.127_55, 0.225_07, 0.322_589]),
+        ];
+        let mode = ("sky_clouds_blend_mode", ConfigValue::Integer(0));
+        gives(&over(&project_v011w(&[mode])), &multiplied);
+    }
+
+    #[test]
+    fn the_dust_before_the_clouds_thins_with_the_height() {
+        let float = ConfigValue::Float;
+        let sky = sky(
+            &project(&[
+                ("use_sky_clouds_lighting", ConfigValue::Boolean(false)),
+                ("mie_fog_color", ConfigValue::Float3([0.7, 0.75, 0.9])),
+                ("mie_fog_density", float(0.5)),
+                ("mie_fog_near_distance", float(10.0)),
+                ("mie_fog_far_distance", float(700.0)),
+                ("mie_fog_bias", float(0.3)),
+                ("mie_fog_sun_color_falloff", float(2.0)),
+                ("mie_fog_falloff_height", float(40.0)),
+                ("mie_fog_base_height", float(75.0)),
+            ]),
+            Some(even()),
+        )
+        .unwrap();
+        for (direction, height, expected) in [
+            ([0.3, 0.8, -0.2], 0.0, [0.376_655, 0.393_738, 0.440_308]),
+            ([0.25, 0.65, 0.7], 0.0, [0.293_829, 0.330_574, 0.420_256]),
+            ([0.25, 0.65, 0.7], 130.0, [0.267_066, 0.284_623, 0.330_624]),
+            ([-0.6, 0.02, 0.3], 0.0, [0.282_497, 0.318_649, 0.404_317]),
+            ([-0.6, 0.02, 0.3], 130.0, [0.260_724, 0.278_943, 0.324_641]),
+            ([0.9, -0.05, 0.1], 130.0, [0.273_211, 0.292_222, 0.341_594]),
+            // Level: the height's share is not taken.
+            ([-0.6, 0.0, 0.3], 130.0, [0.260_733, 0.279_042, 0.324_855]),
         ] {
             let direction = Vec3::from_array(direction);
-            let light = sky.at(direction * (1.0 / long(direction)));
-            for (value, expected) in light.into_iter().zip(expected) {
-                assert!(
-                    (value / expected - 1.0).abs() < 1e-3,
-                    "{light:?}, not {expected}"
-                );
-            }
+            near(
+                sky.at(direction * (1.0 / long(direction)), height),
+                expected,
+            );
         }
     }
 
@@ -723,12 +1089,10 @@ mod tests {
     fn a_sky_not_read_fails_by_name() {
         for (key, value) in [
             ("use_stratosphere", ConfigValue::Boolean(true)),
-            ("use_sun_moon_texture", ConfigValue::Boolean(true)),
-            ("sky_clouds_blend_mode", ConfigValue::Integer(0)),
-            ("mie_fog_density", ConfigValue::Float(0.2)),
+            ("sun_moon_texture", string("sky/moon")),
             ("mie_fog_base_height", ConfigValue::Float(-40_000.0)),
         ] {
-            let error = sky(&project(&[(key, value)])).unwrap_err();
+            let error = sky(&project(&[(key, value)]), None).unwrap_err();
             assert!(error.0.contains(key), "{key}: {}", error.0);
         }
     }

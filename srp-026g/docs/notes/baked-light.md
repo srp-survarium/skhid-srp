@@ -2,7 +2,7 @@
 
 `crates/ao-bake/src/lights.rs` reads every light of a project as 0.26g draws it, `probes.rs` its environment probes. The
 formulas' places in the exe and the programs are in their comments; `map-lights --game <folder> [--project <project>]
-[--each] [--at x,y,z,nx,ny,nz] [--sky x,y,z]` prints them. `sky.rs` gives the sky's light along a direction.
+[--each] [--at x,y,z,nx,ny,nz] [--sky x,y,z,height]` prints them. `sky.rs` gives the sky's light along a direction.
 
 **Units.** What a light program adds to the diffuse accumulator, linear. A surface sends back albedo times it: no program
 divides by π.
@@ -37,20 +37,31 @@ keeps its brightness.
 **The sky** (`sky.rs`, `Sky::at`).
 
 - What it is: the two scattering tables (`make_mie_rayleigh_texture.ps`), the dome that reads them (`atmosphere.ps`), the
-  layer of clouds over it (`atmosphere_clouds.ps`, blended by alpha). It is drawn into the same target as the lit surfaces,
+  layer of clouds over it (`atmosphere_clouds.ps`; `sky_clouds_blend_mode` 0 multiplies the sky by it, else it goes over by
+  its alpha). It is drawn into the same target as the lit surfaces,
   so its units are theirs. It is drawn where the stencil is 0; the composition and the fog over distance only where it is not
   (0x1D28FA). Rain, particles, local fog volumes and the screen's own effects (god rays) go over it and are not in here.
 - The domes' corners, texture places and tangent frames are the exe's (0x1D1C60, 0x1D0810), compared with what its
   constructors make. The clouds' texture is stored by the sRGB curve (the last byte of its `.dds`), the normals and the
   probes' cubes are not.
-- Checked 2026-12-23 on Vector `level_07/day_4`: the mounted programs run step by step at 400 directions, no difference
-  over 0.05 %.
+- Checked 2026-12-23 against the mounted programs run step by step: Vector `level_07/day_4` at 400 directions, no difference
+  over 0.05 %; its `evening_4`, with dust, and the Radar's `v011w_level_03_evn/evening_4` at 60 each, none over 0.03 %.
 - The moment: the clouds turn, on Vector once in 1000 s. The module has them at `scene_time` 0. The probes' cubes show them
   there too (found to about 0.5 s). Over a turn the sky's light on level ground goes from 0.24/0.35/0.49 to 0.28/0.40/0.53;
   it is 0.26/0.38/0.52 at 0 and in the mean.
-- Read: 0.26g's own sky with clouds blended by alpha. A project with another one fails with the setting's name: a mie fog
-  before the clouds (it goes by the eye's height), the stratosphere, the sun's disc, clouds that multiply, 0.11e's programs,
-  another build's look.
+- 0.11e's weathers: patch 350 draws the tables and the dome with 0.11e's programs when the project's `srp_renderer_v011w`
+  has `inscatter_distance`, the clouds when it has `clouds_color`; the module goes by the same keys. The tables take 20 steps
+  of 50 for 10 of 16, and go by `atmosphere_rayleighSun_multiplier` where 0.26g sends `sun_intensity`. The glow around the
+  sun has the haze's colour, not the sun's. The clouds have no light and no fog of their own and thin out to the horizon. The
+  composition writes albedo times light, linear, into the target the sky is drawn into: the units are the same here too.
+- The dust before the clouds (`mie_fog_*`, `calculate_fog`): over `mie_fog_base_height` it thins by the eye's height, by e
+  every `mie_fog_falloff_height` metres. A bake has no eye: `Sky::at` takes the height of the point that gets the light. No
+  project read so far names the falloff, and the constructor's is 1 m: under the base the height changes nothing, a few
+  metres over it the dust is gone. Vector's evening and rain have the base at 75 m and nothing placed over 67 m, so one sky
+  does for the whole map.
+- The sun's disc is drawn when `sun_moon_texture` is there and `use_sun` is on (0x1A46AA); nothing that draws reads
+  `use_sun_moon_texture`.
+- Not read yet, the project fails with the setting's name: the stratosphere, the sun's disc, another build's look.
 
 **The probes' cubes do not hold the live sky.** Vector's sharp cubes are the same programs' picture in the same scale, with
 another sun:

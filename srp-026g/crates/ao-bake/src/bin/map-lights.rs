@@ -26,18 +26,19 @@ struct Arguments {
     /// The light at a point with a normal (made unit), of a surface that mirrors 4 %: x,y,z,nx,ny,nz; more of them after.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     at: Vec<f32>,
-    /// The sky's light along a direction (made unit): x,y,z; more of them after.
+    /// The sky's light along a direction (made unit) to a point at a height: x,y,z,height; more of them after.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     sky: Vec<f32>,
 }
 
-fn directions(sky: &[f32]) -> Result<Vec<Vec3>, String> {
-    let (directions, []) = sky.as_chunks::<3>() else {
-        return Err("--sky takes x,y,z".to_owned());
+fn directions(sky: &[f32]) -> Result<Vec<(Vec3, f32)>, String> {
+    let (directions, []) = sky.as_chunks::<4>() else {
+        return Err("--sky takes x,y,z,height".to_owned());
     };
-    let unit = |&direction| {
-        let direction = Vec3::from_array(direction);
-        direction * (1.0 / direction.dot(direction).sqrt())
+    let unit = |&[x, y, z, height]: &[f32; 4]| {
+        let direction = Vec3::new(x, y, z);
+        let direction = direction * (1.0 / direction.dot(direction).sqrt());
+        (direction, height)
     };
     Ok(directions.iter().map(unit).collect())
 }
@@ -146,8 +147,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !ways.is_empty() {
             match Sky::load(&mut resources, &project) {
                 Ok(sky) => {
-                    for &way in &ways {
-                        println!("  sky along {:?}: {:?}", way.array(), sky.at(way));
+                    for &(way, height) in &ways {
+                        println!("  sky along {:?}: {:?}", way.array(), sky.at(way, height));
                     }
                 }
                 Err(error) => {
