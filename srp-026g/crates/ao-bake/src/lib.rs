@@ -20,6 +20,7 @@ pub mod paint;
 pub mod picture;
 pub mod probes;
 pub mod scene;
+pub mod shine;
 pub mod slots;
 pub mod surface;
 pub mod texels;

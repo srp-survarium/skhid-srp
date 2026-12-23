@@ -7,6 +7,8 @@ use crate::paint::Picture;
 
 pub const SIDE: u32 = 256;
 pub const COLOURS: u32 = 64;
+/// The level a cut-out's colours are averaged from.
+const FINE: u32 = 1024;
 
 /// What a texture says about alpha.
 pub enum Alpha {
@@ -22,6 +24,14 @@ pub enum Alpha {
 pub enum Channel {
     Alpha,
     Red,
+}
+
+/// The texels a picture's colours are of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Texels {
+    All,
+    /// Of a cut-out, by their opacity: the texture's own small levels mix in the colour of what is cut away.
+    Drawn,
 }
 
 #[derive(Clone, Copy)]
@@ -221,8 +231,12 @@ impl Level<'_> {
 }
 
 /// A texture's colours, or why they are not read.
-pub fn picture(data: &[u8]) -> Result<Picture, String> {
-    let level = level(data, COLOURS)?;
+pub fn picture(data: &[u8], of: Texels) -> Result<Picture, String> {
+    let side = match of {
+        Texels::All => COLOURS,
+        Texels::Drawn => FINE,
+    };
+    let level = level(data, side)?;
     let texels = match level.format {
         Format::NoAlpha => return Err("colours in a format this does not read".into()),
         Format::Bytes { .. } => {
@@ -241,7 +255,11 @@ pub fn picture(data: &[u8]) -> Result<Picture, String> {
             })
         }),
     };
-    Picture::new(level.width as usize, texels).ok_or_else(|| "no texels".into())
+    let picture = Picture::new(level.width as usize, texels).ok_or("no texels")?;
+    Ok(match of {
+        Texels::All => picture,
+        Texels::Drawn => picture.by_opacity(COLOURS as usize),
+    })
 }
 
 pub fn read(data: &[u8], channel: Channel) -> Alpha {

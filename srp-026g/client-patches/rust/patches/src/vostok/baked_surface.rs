@@ -1113,20 +1113,21 @@ pub struct Targets {
     record: Target,
     /// The resolve writes how much less than the occlusion target's value each side of a two-sided surface gets, and
     /// the ambient light's programs read it at slot [`SIDES_SLOT`] (`two_sides.py`): 0 in both, none. Empty, the slot
-    /// reads as that.
+    /// reads as that. In its other two channels is a part of what `lights` is for.
     sides: Target,
-    /// The same of the tint of the light each side gets, at the slot after: 0 is white.
-    tints: Target,
+    /// 1 - what the ambient light on the side seen is multiplied by, and how the other side's differs from it, at the slot
+    /// after: 0 is the game's own light.
+    lights: Target,
 }
 
-const R8G8_UNORM: u32 = 49;
-const R8G8B8A8_SNORM: u32 = 31;
-/// The sides' target; the tints' is at the next.
+const R16G16B16A16_FLOAT: u32 = 10;
+/// The sides' target; the lights' is at the next.
 const SIDES_SLOT: u32 = 51;
 
 impl Targets {
     pub fn make(ctx: &Context<'_>, size: [u32; 2]) -> Option<Self> {
-        Some(Self { record: Target::make(ctx, size, R32_UINT)?, sides: Target::make(ctx, size, R8G8_UNORM)?, tints: Target::make(ctx, size, R8G8B8A8_SNORM)? })
+        let light = || Target::make(ctx, size, R16G16B16A16_FLOAT);
+        Some(Self { record: Target::make(ctx, size, R32_UINT)?, sides: light()?, lights: light()? })
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -1154,13 +1155,13 @@ impl Targets {
         }
     }
 
-    /// `ssao.spatial_targets`, the resolve's draw next: the sides' target is its third and the tints' its fourth.
+    /// `ssao.spatial_targets`, the resolve's draw next: the sides' target is its third and the lights' its fourth.
     pub fn bind_sides(&self, ctx: &Context<'_>) {
         // SAFETY: the site's ESP is the call's arguments being pushed (0x17DCD8, 0x17DCDD): the third and the fourth
         // target's references, null, which fill_surface (0x11D950) gives to set_render_targets and lets go at its end.
         unsafe {
             let Some(frame) = raw::site::ssao_spatial_targets::frame(ctx) else { return };
-            for (place, target) in [(frame.third(), &self.sides), (frame.fourth(), &self.tints)] {
+            for (place, target) in [(frame.third(), &self.sides), (frame.fourth(), &self.lights)] {
                 let count = target.target.references();
                 core::ptr::write(count, read(count).wrapping_add(1));
                 core::ptr::write(place, target.target.address());
@@ -1184,11 +1185,11 @@ impl Targets {
             core::ptr::write(backend.depth_stencil_dirty(), 1);
             raw::engine_context_om_set_render_targets(Some(context), 0, null(), null_mut());
         }
-        bind(context, SIDES_SLOT, &[self.sides.view.0.as_ptr(), self.tints.view.0.as_ptr()]);
+        bind(context, SIDES_SLOT, &[self.sides.view.0.as_ptr(), self.lights.view.0.as_ptr()]);
     }
 }
 
-/// Both sides of every surface get the occlusion target's value again, and white light.
+/// Both sides of every surface get the occlusion target's value again, and the game's own light.
 pub fn sides_unread(_: &Context<'_>) {
     let Some((_, context)) = device() else { return };
     bind(context, SIDES_SLOT, &[null_mut(); 2]);

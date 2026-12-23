@@ -27,6 +27,7 @@ use ao_bake::look::Way;
 use ao_bake::math::Vec3;
 use ao_bake::picture;
 use ao_bake::scene::{Placed, Resources, Scene};
+use ao_bake::shine::Shine;
 use ao_bake::texels;
 use ao_bake::threads::parallel;
 use ao_bake::volume::{Box3, Reach};
@@ -527,6 +528,7 @@ fn bake_project(
         reach: arguments.reach,
         rays: arguments.rays,
         bounces: arguments.bounces,
+        lamps: 0,
         threads: arguments.threads,
         every: arguments.sample.unwrap_or(1),
     };
@@ -541,6 +543,7 @@ fn bake_project(
         &scene.maps,
         &texels::own_models(&scene.placed, &meshes),
         &eyes,
+        &Shine::none(),
         &ways,
         arguments.threads,
     )?;
@@ -583,6 +586,7 @@ fn bake_project(
             &traced,
             of_texels,
             &settings,
+            None,
             |progress| println!("  texels: {progress}"),
         );
         println!("  texels baked in {:.1} s", started.elapsed().as_secs_f32());

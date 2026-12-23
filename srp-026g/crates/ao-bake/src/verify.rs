@@ -395,6 +395,7 @@ mod tests {
             reach: 2.0,
             rays: 128,
             bounces: 1,
+            lamps: 0,
             threads: 2,
             every: 1,
         };

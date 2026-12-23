@@ -113,6 +113,7 @@ impl Ways {
                 reach,
                 eyes,
                 bounces: settings.bounces,
+                lamps: 0,
             });
             ways.len() as u32 - 1
         };
@@ -457,6 +458,7 @@ mod tests {
     use crate::bvh::{Sides, Skin};
     use crate::card::tests::CARD;
     use crate::eyes::Eyes;
+    use crate::shine::Shine;
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
         [
@@ -491,7 +493,18 @@ mod tests {
         let mut all = Vec::new();
         let ways = Ways::new(&settings, &mut all);
         let gives = vec![Default::default(); faces.len()];
-        let scene = Scene::new(&CARD, faces, &gives, &[], &[], eyes, &all, 1).unwrap();
+        let scene = Scene::new(
+            &CARD,
+            faces,
+            &gives,
+            &[],
+            &[],
+            eyes,
+            &Shine::none(),
+            &all,
+            1,
+        )
+        .unwrap();
         bake(
             &scene,
             faces,

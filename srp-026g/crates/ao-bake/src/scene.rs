@@ -24,7 +24,7 @@ use resources_db::overlay::Overlay;
 use sha2::{Digest, Sha256};
 
 use crate::bvh::{AlphaMap, Blend, Face, Mask, Mix, Sides, Skin, Test, write_face};
-use crate::dds::{self, Alpha, Channel};
+use crate::dds::{self, Alpha, Channel, Texels};
 use crate::math::{Placement, Vec3};
 use crate::paint::{Gives, Paint, Picture};
 
@@ -169,7 +169,7 @@ struct Textures {
     by_name: HashMap<(String, Channel), Option<u32>>,
     pictures: Vec<Picture>,
     /// A texture's picture; `None` for one that was not read.
-    pictures_by_name: HashMap<String, Option<u32>>,
+    pictures_by_name: HashMap<(String, Texels), Option<u32>>,
     unread: BTreeMap<String, String>,
 }
 
@@ -207,13 +207,19 @@ impl Textures {
     }
 
     /// The number of a texture's picture.
-    fn picture(&mut self, resources: &mut Resources, texture: &str) -> Result<Option<u32>, Error> {
-        if let Some(&known) = self.pictures_by_name.get(texture) {
+    fn picture(
+        &mut self,
+        resources: &mut Resources,
+        texture: &str,
+        of: Texels,
+    ) -> Result<Option<u32>, Error> {
+        let name = (texture.to_owned(), of);
+        if let Some(&known) = self.pictures_by_name.get(&name) {
             return Ok(known);
         }
         let read = match resources.read(&format!("textures/{texture}.dds"))? {
             None => Err("no such texture".into()),
-            Some(data) => dds::picture(&data),
+            Some(data) => dds::picture(&data, of),
         };
         let found = match read {
             Ok(picture) => {
@@ -225,7 +231,7 @@ impl Textures {
                 None
             }
         };
-        self.pictures_by_name.insert(texture.to_owned(), found);
+        self.pictures_by_name.insert(name, found);
         Ok(found)
     }
 }
@@ -241,21 +247,22 @@ fn paint_of(
     let flag = |key: &str| value(key).and_then(ConfigValue::as_bool) == Some(true);
     let number = |key: &str| value(key).and_then(ConfigValue::as_f32);
     let name = |key: &str| value(key).and_then(ConfigValue::as_str).unwrap_or("");
+    let mut picture = |texture: &str, of: Texels| textures.picture(resources, texture, of);
     if value("texture_diffuse_0").is_some() {
-        let Some(mask) = textures.picture(resources, name("texture_mask"))? else {
+        let Some(mask) = picture(name("texture_mask"), Texels::All)? else {
             return Ok(None);
         };
         let mut layers = [(0, 1.0); 4];
         for (at, layer) in layers.iter_mut().enumerate() {
             let texture = name(&format!("texture_diffuse_{at}"));
-            let Some(picture) = textures.picture(resources, texture)? else {
+            let Some(picture) = picture(texture, Texels::All)? else {
                 return Ok(None);
             };
             let tile = number(&format!("constant_tile_{at}")).unwrap_or(1.0);
             *layer = (picture, tile);
         }
         let detail = if flag("use_tdetail") {
-            let Some(picture) = textures.picture(resources, name("texture_detail_0"))? else {
+            let Some(picture) = picture(name("texture_detail_0"), Texels::All)? else {
                 return Ok(None);
             };
             Some((picture, number("constant_detail_tile_0").unwrap_or(1.0)))
@@ -275,8 +282,14 @@ fn paint_of(
         }
         _ => [1.0; 3],
     };
+    // Its alpha is its opacity for these alone.
+    let of = if flag("use_alpha_test") || flag("use_olta") {
+        Texels::Drawn
+    } else {
+        Texels::All
+    };
     let diffuse = if flag("use_tdiffuse") {
-        let Some(picture) = textures.picture(resources, name("texture_diffuse"))? else {
+        let Some(picture) = picture(name("texture_diffuse"), of)? else {
             return Ok(None);
         };
         Some(picture)
@@ -286,7 +299,7 @@ fn paint_of(
     let second = match mix {
         Some(mix) if flag("use_vertex_blended_diffuse") => {
             let texture = name("texture_vertex_blended_diffuse");
-            let Some(picture) = textures.picture(resources, texture)? else {
+            let Some(picture) = picture(texture, Texels::All)? else {
                 return Ok(None);
             };
             Some((picture, mix))

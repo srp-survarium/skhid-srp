@@ -27,18 +27,19 @@
 // rectangles of lattice points are in the pages. The pixel's place along the chart's other two axes, in the
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
 // the rectangle holds). The fine page gives the received share, the coarse ones the blocked directions' parts
-// along the chart's axes, the open share by the faces alone, and the received share's tint: what the faces around give
-// back has their colour. A pixel with no chart (a thing that moves, grass, the
-// first person) reads the grids at its place, as above, and gets white light; one with a chart never does.
+// along the chart's axes, the open share by the faces alone, and the light: what the ambient light the game reckons there
+// is multiplied by beside the received share. That is the tint of what the faces around give back or, of a bake with the
+// map's own light, that light over the game's. A pixel with no chart (a thing that moves, grass, the
+// first person) reads the grids at its place, as above, and keeps the game's light; one with a chart never does.
 //
 // Both sides. A surface drawn from both has a rectangle for each, the back's right below the front's. The game lights it
 // by the ambient light on the side seen and, through it, by the other side's, and multiplies the sum by the occlusion
-// target. So the target holds the more open side's, and `sides` how much less than it each gets: x 1 - the seen side's
+// target. So the target holds the more open side's, and `sides.xy` how much less than it each gets: x 1 - the seen side's
 // share of it, y the other's. The programs that add the two lights give each its own (two_sides.py). The direction is
 // the seen side's. On a 0.11 weather's scene, whose programs light the seen side alone, the target holds that side's.
-// `tints` holds each side's tint, for a brightness of 1, as 1 - red and 1 - blue (0: white; green is the rest of the
-// brightness): xy the seen side's, by which the pass that multiplies the ambient light by the target colours it, zw the
-// other's, for the light through the surface. A surface with one side has the same in both.
+// `lights.xyz` is 1 - the seen side's light, by which the pass that multiplies the ambient light by the target multiplies
+// it too. The light through the surface needs the other side's instead: 1 - that over the seen side's is in `sides.z`,
+// `lights.w` and `sides.w` (red, green, blue). 0 is the game's own light, and what a surface with one side has.
 //
 // `baked_ao_shade.x` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
@@ -94,7 +95,7 @@ Texture2D<uint4> t_surface_tiles : register(t46);
 Texture2DArray<float> t_surface_fine : register(t47);
 Texture2DArray<float2> t_surface_blocked : register(t48);
 Texture2DArray<float> t_surface_open : register(t49);
-Texture2DArray<float3> t_surface_tint : register(t53);
+Texture2DArray<float3> t_surface_light : register(t53);
 
 // ao_grid::surface's records of a surface without texels.
 #define BAKED 0x7FFFFFFF
@@ -150,10 +151,10 @@ float3 blocked_at(float3 place, uint axis, float3 normal)
     return blocked - normal * dot(blocked, normal);
 }
 
-// A tint as `tints` holds it, from a place in the coarse pages; its red and blue from 0.05 to 2.
-float2 tint_at(float3 place)
+// The light at a place in the coarse pages; over 0, for the other side's is divided by it.
+float3 light_at(float3 place)
 {
-    return 1 - max(t_surface_tint.SampleLevel(s_linear, place, 0).rb, 0.05);
+    return max(t_surface_light.SampleLevel(s_linear, place, 0), 0.001);
 }
 
 struct Occlusion
@@ -162,8 +163,8 @@ struct Occlusion
 #if DIRECTIONAL
     float4 directional : SV_Target1;
 #endif
-    float2 sides : SV_Target2;
-    float4 tints : SV_Target3;
+    float4 sides : SV_Target2;
+    float4 lights : SV_Target3;
 };
 
 // A volume's texture coordinate for a surface point: out along the normal, and inside the outermost cells'
@@ -183,7 +184,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     result.directional = float4(0.5, 0.5, 0.5, 0);
 #endif
     result.sides = 0;
-    result.tints = 0;
+    result.lights = 0;
     [branch] if (baked_ao_shade.y > 0)
         return result;
     int3 pixel = int3(position.xy, 0);
@@ -275,7 +276,8 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         float3 coarsely = texel(within, places.z, places.w, coarse, squares, below);
         blocked = blocked_at(coarsely, axis, normal);
         clear = t_surface_open.SampleLevel(s_linear, coarsely, 0);
-        result.tints = tint_at(coarsely).xyxy;
+        float3 light = light_at(coarsely);
+        result.lights.xyz = 1 - light;
         [branch] if (both)
         {
             behind = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level, 1 - below), 0);
@@ -284,7 +286,11 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
             // A 0.11 weather's scene (its "open" is below 1) takes the seen side's alone.
             both = baked_ao_shade.x == 1;
             [flatten] if (both)
-                result.tints.zw = tint_at(other_place);
+            {
+                float3 other_side = 1 - light_at(other_place) / light;
+                result.sides.zw = other_side.rb;
+                result.lights.w = other_side.g;
+            }
         }
     }
 
@@ -302,7 +308,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     {
         behind *= other.left;
         most = max(received, behind);
-        result.sides = most > 0 ? 1 - float2(received, behind) / most : 0;
+        result.sides.xy = most > 0 ? 1 - float2(received, behind) / most : 0;
     }
     result.visibility = most * baked_ao_shade.x;
 #if DIRECTIONAL

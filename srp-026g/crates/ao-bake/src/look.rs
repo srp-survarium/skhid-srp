@@ -19,6 +19,10 @@
 //! How much falls on that face is asked of it in turn, by one direction for each of the point's, spread by the cosine
 //! about its normal; and of the face that closes that one, a few times over ([`Way::bounces`]). The mean over the point's
 //! hundreds of directions is what counts, and each face takes away most of what is left.
+//!
+//! The even light stands for one that is not known. Where a way asks for it ([`Way::lamps`]) the map's own light is followed
+//! too, from any distance: each face a direction meets, one after another, gives back what the lamps and the sun put on it,
+//! each hidden from it by what stands between, and a ray that leaves the map brings the sky's (`shine.rs`).
 
 use bytemuck::{Pod, Zeroable};
 
@@ -26,6 +30,7 @@ use crate::bvh::{Bvh, Crossing};
 use crate::eyes::Eyes;
 use crate::math::Vec3;
 use crate::paint::Gives;
+use crate::shine::Shine;
 
 /// How a point looks around itself.
 #[derive(Clone, Debug)]
@@ -44,6 +49,8 @@ pub struct Way {
     /// How many faces after one another the light that reaches the point by a closed direction may come from, at most
     /// [`BOUNCES`]. 0: none, a closed direction is black.
     pub bounces: u32,
+    /// How many faces after one another the map's own light is followed over, at most [`BOUNCES`]. 0: it is not asked for.
+    pub lamps: u32,
 }
 
 /// A point, as the card reads it.
@@ -76,6 +83,8 @@ pub struct View {
     pub lit: Vec3,
     /// The mean of its directions, each as much as it is closed.
     pub blocked: Vec3,
+    /// The map's own light that comes by its directions, their mean: what an albedo of 1 would send back of it.
+    pub shine: Vec3,
     /// How far the nearest face within reach is; the reach when there is none.
     pub near: f32,
     /// How many directions meet a face within reach, and how many of those meet its back.
@@ -111,7 +120,9 @@ struct Leaving {
 }
 
 /// How far off its face the light is followed on from, metres.
-const OFF: f32 = 0.002;
+pub const OFF: f32 = 0.002;
+/// How far a ray of the map's own light goes, metres: past everything.
+pub const ENDLESS: f32 = 4096.0;
 
 /// The most eyes a point is looked at for.
 pub const EYES: usize = 16;
@@ -145,22 +156,22 @@ pub struct Plain<'a> {
     pub eyes: &'a Eyes,
     /// What each face gives back of the light on it.
     pub gives: &'a [Gives],
+    pub shine: &'a Shine,
 }
 
 impl Plain<'_> {
     pub fn look(&self, point: &Point, way: &Way) -> View {
         let directions = directions(point, way);
+        let far = if way.lamps > 0 { ENDLESS } else { way.reach };
         let crossed: Vec<(u32, Vec3, Vec<Crossing>)> = (0..)
             .zip(&directions)
             .filter_map(|(index, &direction)| {
-                let crossings = self.crossings(point, direction?, way.reach);
+                let crossings = self.crossings(point, direction?, far);
                 Some((index, direction?, crossings))
             })
             .collect();
         let through = |crossed: &[Crossing]| {
-            crossed
-                .first()
-                .is_some_and(|crossing| self.through[crossing.face as usize])
+            (crossed.first()).is_some_and(|crossing| self.through[crossing.face as usize])
         };
         let eyes = if way.eyes
             && point.model == 0
@@ -189,7 +200,12 @@ impl Plain<'_> {
             };
             let each = 1.0 / closing.len() as f32;
             let (mut open, mut light, mut colour) = (0.0, 0.0, Vec3::default());
+            let mut shine = Vec3::default();
             for closing in closing {
+                if way.lamps > 0 {
+                    let shines = self.shines(closing, point.at, *direction, *index, way);
+                    shine = shine + shines * each;
+                }
                 let share = closing.map_or(1.0, |crossing| way.share(crossing.distance));
                 open += each * share;
                 light += each * share;
@@ -205,7 +221,8 @@ impl Plain<'_> {
             view.colour = view.colour + colour;
             view.lit = view.lit + *direction * light;
             view.blocked = view.blocked + *direction * (1.0 - open);
-            if let Some(first) = crossed.first() {
+            view.shine = view.shine + shine;
+            if let Some(first) = crossed.first().filter(|first| first.distance < way.reach) {
                 view.near = view.near.min(first.distance);
                 view.met += 1;
                 view.inside += u32::from(direction.dot(first.normal) > 0.0);
@@ -217,6 +234,7 @@ impl Plain<'_> {
         view.colour = view.colour * scale;
         view.lit = view.lit * scale;
         view.blocked = view.blocked * scale;
+        view.shine = view.shine * scale;
         view
     }
 
@@ -230,42 +248,15 @@ impl Plain<'_> {
             sum.light += much;
             sum.colour = sum.colour + tint * much;
         };
-        for bounce in 0..way.bounces.min(BOUNCES) as usize {
-            let [mut u, v] = [0, 1].map(|k| {
-                let place = (index + 1).wrapping_mul(STEPS[2 * bounce + k]);
-                (place >> 8) as f32 / (1 << 24) as f32
-            });
-            let length = met.normal.dot(met.normal).sqrt();
-            let mut normal = met.normal * (1.0 / length);
-            if normal.dot(direction) > 0.0 {
-                normal = normal * -1.0;
-            }
-            let Gives {
-                back,
-                through,
-                tint: own,
-            } = self.gives[met.face as usize];
-            left *= back + through;
-            tint = tint.times(own);
-            // Of the light that leaves it on this side a part fell on the other.
+        for bounce in 0..way.bounces.min(BOUNCES) {
+            let gives = self.gives[met.face as usize];
+            left *= gives.back + gives.through;
+            tint = tint.times(gives.tint);
             at = at + direction * met.distance;
-            u *= back + through;
-            if u < through {
-                u /= through;
-                normal = normal * -1.0;
-            } else {
-                u = (u - through) / back.max(1e-6);
-            }
-            let (tangent, bitangent) = frame(normal);
-            let (sin, cos) = (std::f32::consts::TAU * v).sin_cos();
-            let across = u.min(1.0).sqrt();
-            direction = tangent * (across * cos)
-                + bitangent * (across * sin)
-                + normal * (1.0 - u).max(0.0).sqrt();
+            let normal;
+            (direction, normal) = onward(&gives, facing(&met, direction), index, bounce);
             at = at + normal * OFF;
-            let mut crossings = Vec::new();
-            self.bvh.crossings(at, direction, way.reach, &mut crossings);
-            let Some(&next) = crossings.first() else {
+            let Some(next) = self.first(at, direction, way.reach) else {
                 add(left, tint);
                 return sum;
             };
@@ -275,6 +266,50 @@ impl Plain<'_> {
             met = next;
         }
         sum
+    }
+
+    /// The map's own light that comes to `at` along `direction`, which meets the face `met` or none.
+    fn shines(
+        &self,
+        met: Option<&Crossing>,
+        at: Vec3,
+        direction: Vec3,
+        index: u32,
+        way: &Way,
+    ) -> Vec3 {
+        let (mut met, mut at, mut direction) = (met.copied(), at, direction);
+        let (mut light, mut left) = (Vec3::default(), WHITE);
+        let mut bounce = 0;
+        while let Some(face) = met {
+            if bounce == way.lamps.min(BOUNCES) {
+                return light;
+            }
+            let gives = self.gives[face.face as usize];
+            let normal = facing(&face, direction);
+            at = at + direction * face.distance;
+            left = left.times(gives.tint);
+            let mut add = |share: f32, normal: Vec3| {
+                light = light + left.times(self.shine.on(self.bvh, at, normal)) * share;
+            };
+            add(gives.back, normal);
+            if gives.through > 0.0 {
+                add(gives.through, normal * -1.0);
+            }
+            left = left * (gives.back + gives.through);
+            let normal;
+            (direction, normal) = onward(&gives, facing(&face, direction), index, bounce);
+            at = at + normal * OFF;
+            met = self.first(at, direction, ENDLESS);
+            bounce += 1;
+        }
+        light + left.times(self.shine.sky.along(direction))
+    }
+
+    /// The first face of a ray.
+    fn first(&self, at: Vec3, direction: Vec3, reach: f32) -> Option<Crossing> {
+        let mut crossings = Vec::new();
+        self.bvh.crossings(at, direction, reach, &mut crossings);
+        crossings.first().copied()
     }
 
     /// Whether an eye sees the point.
@@ -318,6 +353,39 @@ impl Plain<'_> {
             self.bvh.hidden_from(at, away * (1.0 / far), far, 0.0) >= far
         }
     }
+}
+
+/// A face's unit normal on the side a ray along `direction` meets.
+fn facing(met: &Crossing, direction: Vec3) -> Vec3 {
+    let normal = met.normal * (1.0 / met.normal.dot(met.normal).sqrt());
+    if normal.dot(direction) > 0.0 {
+        normal * -1.0
+    } else {
+        normal
+    }
+}
+
+/// The direction by which the light on a face is asked for, the face being the one of number `bounce` that a ray of the
+/// point's direction of number `index` meets on the side of `normal`; and the side it is asked for on: of the light that
+/// leaves it on this side a part fell on the other.
+fn onward(gives: &Gives, mut normal: Vec3, index: u32, bounce: u32) -> (Vec3, Vec3) {
+    let [mut u, v] = [0, 1].map(|k| {
+        let place = (index + 1).wrapping_mul(STEPS[2 * bounce as usize + k]);
+        (place >> 8) as f32 / (1 << 24) as f32
+    });
+    u *= gives.back + gives.through;
+    if u < gives.through {
+        u /= gives.through;
+        normal = normal * -1.0;
+    } else {
+        u = (u - gives.through) / gives.back.max(1e-6);
+    }
+    let (tangent, bitangent) = frame(normal);
+    let (sin, cos) = (std::f32::consts::TAU * v).sin_cos();
+    let across = u.min(1.0).sqrt();
+    let direction =
+        tangent * (across * cos) + bitangent * (across * sin) + normal * (1.0 - u).max(0.0).sqrt();
+    (direction, normal)
 }
 
 /// The way's directions about a point; `None` for one under its face.

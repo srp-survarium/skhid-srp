@@ -10,6 +10,7 @@ use ao_bake::games::Games;
 use ao_bake::look::{Point, Way};
 use ao_bake::math::Vec3;
 use ao_bake::scene::{Placed, Resources, Scene};
+use ao_bake::shine::Shine;
 use ao_bake::texels::hemisphere;
 use ao_bake::threads::parallel;
 use ao_bake::verify::Model;
@@ -98,6 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reach: 2.0,
         eyes: true,
         bounces: 4,
+        lamps: 0,
     };
     let games = Games::new(PathBuf::from(games));
     let card = Card::open(Box::new(move || games.pace()))?;
@@ -108,6 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &scene.maps,
         &[],
         &eyes,
+        &Shine::none(),
         &[way],
         THREADS,
     )?;

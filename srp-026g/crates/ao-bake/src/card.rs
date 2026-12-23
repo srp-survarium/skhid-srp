@@ -22,9 +22,11 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::bvh::{AlphaMap, Face, Sides, Skin, Test, WEIGHT_CUT};
 use crate::eyes::{self, BLOCK, CELL, Eyes};
+use crate::lights::{Diffuse, Kind, PointShadows, Source, Sum};
 use crate::look::{EYES, FAR, Point, STRIDE, View, Way};
 use crate::math::Vec3;
 use crate::paint::Gives;
+use crate::shine::Shine;
 use crate::threads::parallel;
 
 #[derive(Debug)]
@@ -806,6 +808,81 @@ struct CardWay {
     reach: f32,
     eyes: u32,
     bounces: u32,
+    lamps: u32,
+}
+
+/// `Lamp` in `look.comp`.
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+#[repr(C)]
+struct CardLamp {
+    kind: u32,
+    by_eye: u32,
+    /// For a point light a bit for each of the six sides it has a shadow map for, else 1; 0: it casts none.
+    shadows: u32,
+    passes: f32,
+    place: Vec3,
+    direction: Vec3,
+    glow: Vec3,
+    range: f32,
+    power: f32,
+    reach: f32,
+    umbra: f32,
+    penumbra: f32,
+    edge: f32,
+}
+
+impl CardLamp {
+    /// `None` for what is no lamp: the light under the shade, which the game keeps.
+    fn of(source: &Source) -> Option<Self> {
+        let by_eye = |diffuse| u32::from(diffuse == Diffuse::ByEye);
+        // `kind` as `look.comp` names them.
+        match &source.kind {
+            Kind::Point(point) => {
+                let (shadows, passes) = match point.shadows {
+                    PointShadows::None => (0, 0.0),
+                    PointShadows::Faces { faces, passes } => {
+                        let bits = (0..).zip(faces).map(|(at, face)| u32::from(face) << at);
+                        (bits.sum(), passes)
+                    }
+                };
+                Some(Self {
+                    kind: 0,
+                    by_eye: by_eye(point.diffuse),
+                    shadows,
+                    passes,
+                    place: point.place,
+                    glow: Vec3::from_array(point.glow.mean()),
+                    range: point.falloff.range,
+                    power: point.falloff.power,
+                    ..Self::default()
+                })
+            }
+            Kind::Spot(spot) => Some(Self {
+                kind: 1,
+                by_eye: by_eye(spot.diffuse),
+                shadows: u32::from(spot.shadows.is_some()),
+                passes: spot.shadows.unwrap_or_default(),
+                place: spot.place,
+                direction: spot.direction,
+                glow: Vec3::from_array(spot.glow.mean()),
+                range: spot.falloff.range,
+                power: spot.falloff.power,
+                reach: spot.reach,
+                umbra: spot.umbra,
+                penumbra: spot.penumbra,
+                edge: spot.edge,
+            }),
+            Kind::Sun(sun) => Some(Self {
+                kind: 2,
+                by_eye: by_eye(sun.diffuse),
+                shadows: u32::from(sun.shadows),
+                direction: sun.direction,
+                glow: Vec3::from_array(sun.light),
+                ..Self::default()
+            }),
+            Kind::Ambient(_) | Kind::HeightAmbient(_) | Kind::Skylight(_) => None,
+        }
+    }
 }
 
 /// `Scene` in `look.comp`.
@@ -819,6 +896,8 @@ struct Header {
     texels: u64,
     directions: u64,
     ways: u64,
+    lamps: u64,
+    sky: u64,
     held: u64,
     away: u64,
     low: Vec3,
@@ -830,7 +909,9 @@ struct Header {
     most: u32,
     stride: u32,
     solids: u32,
-    end: u32,
+    lamp_count: u32,
+    sky_side: u32,
+    square_roots: u32,
 }
 
 /// `Push` in `look.comp`.
@@ -892,7 +973,7 @@ pub struct Scene<'a> {
     card: &'a Card,
     ways: u32,
     held: Held<'a>,
-    _rest: [Memory<'a>; 6],
+    _rest: [Memory<'a>; 8],
     /// Buffers no thread uses now.
     idle: Mutex<Vec<Asked<'a>>>,
     through: Vec<bool>,
@@ -908,6 +989,7 @@ impl<'a> Scene<'a> {
         maps: &[AlphaMap],
         own: &[Own],
         eyes: &Eyes,
+        shine: &Shine,
         ways: &[Way],
         threads: usize,
     ) -> Result<Self, Error> {
@@ -932,10 +1014,12 @@ impl<'a> Scene<'a> {
                 reach: way.reach,
                 eyes: u32::from(way.eyes),
                 bounces: way.bounces,
+                lamps: way.lamps,
             });
             directions.extend_from_slice(&way.directions);
         }
         let held: Vec<[u32; 2]> = eyes.held.iter().map(|&held| words(held)).collect();
+        let lamps: Vec<_> = shine.lamps.iter().filter_map(CardLamp::of).collect();
         let rest = [
             card.upload(&map_list)?,
             card.upload(&texels)?,
@@ -943,6 +1027,8 @@ impl<'a> Scene<'a> {
             card.upload(&way_list)?,
             card.upload(&held)?,
             card.upload(&eyes.away)?,
+            card.upload(&lamps)?,
+            card.upload(shine.sky.texels())?,
         ];
         let header = Header {
             maps: rest[0].address,
@@ -951,6 +1037,8 @@ impl<'a> Scene<'a> {
             ways: rest[3].address,
             held: rest[4].address,
             away: rest[5].address,
+            lamps: rest[6].address,
+            sky: rest[7].address,
             low: eyes.low,
             cells: eyes.cells.map(|side| side as i32),
             blocks: eyes.blocks.map(|side| side as i32),
@@ -959,6 +1047,9 @@ impl<'a> Scene<'a> {
             far: FAR,
             most: EYES as u32,
             stride: STRIDE as u32,
+            lamp_count: lamps.len() as u32,
+            sky_side: shine.sky.side() as u32,
+            square_roots: u32::from(shine.sum == Sum::SquareRoots),
             ..Header::zeroed()
         };
         let none = vec![false; faces.len()];
@@ -1179,7 +1270,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::bvh::{Blend, Bvh, Mask, Mix};
     use crate::eyes::tests::room;
+    use crate::lights::{self, Falloff, Glow, Spot, Sun};
     use crate::look::Plain;
+    use crate::shine::Sky;
     use crate::volume::Box3;
 
     /// The machine's card, for every test of the crate that traces: a game may run beside them.
@@ -1244,6 +1337,69 @@ pub(crate) mod tests {
         }
     }
 
+    /// A sun, lamps of both kinds with and without shadows, and a sky that is another by every direction.
+    fn shine() -> Shine {
+        let lamp = |kind| Source {
+            name: String::new(),
+            kind,
+            fixture: None,
+        };
+        let point = |place: Vec3, diffuse, shadows| {
+            lamp(Kind::Point(lights::Point {
+                place,
+                glow: Glow::Steady([1.5, 0.7, 0.2]),
+                falloff: Falloff {
+                    range: 4.0,
+                    power: 1.5,
+                },
+                diffuse,
+                shadows,
+            }))
+        };
+        let spot = |place: Vec3, shadows| {
+            lamp(Kind::Spot(Spot {
+                place,
+                direction: Vec3::new(0.0, -0.8, 0.6),
+                glow: Glow::Animated {
+                    mean: [0.3, 0.9, 1.8],
+                    period: 2.0,
+                },
+                falloff: Falloff {
+                    range: 9.0,
+                    power: 1.2,
+                },
+                reach: 4.0,
+                umbra: 0.9,
+                penumbra: 0.6,
+                edge: 1.3,
+                diffuse: Diffuse::V026g,
+                shadows,
+            }))
+        };
+        let faces = PointShadows::Faces {
+            faces: [true, true, false, true, true, true],
+            passes: 0.1,
+        };
+        Shine {
+            lamps: vec![
+                point(Vec3::new(2.0, 2.0, 2.5), Diffuse::V026g, faces),
+                point(Vec3::new(6.5, 1.0, 5.5), Diffuse::ByEye, PointShadows::None),
+                spot(Vec3::new(3.0, 2.8, 5.0), Some(0.2)),
+                spot(Vec3::new(5.0, 2.8, 3.0), None),
+                lamp(Kind::Sun(Sun {
+                    direction: Vec3::new(0.48, -0.6, 0.64),
+                    light: [3.0, 2.5, 2.0],
+                    diffuse: Diffuse::ByEye,
+                    shadows: true,
+                })),
+            ],
+            sum: Sum::SquareRoots,
+            sky: Sky::new(16, |direction| {
+                direction.array().map(|part| 0.3 + 0.2 * part)
+            }),
+        }
+    }
+
     /// Holds the card's views to the plain rule's. A ray through the edge of two faces, or along the edge of a hole, may
     /// go to either side on the card: a few points differ by a ray or two of their 256.
     fn close(views: &[View], plain: &[View]) {
@@ -1262,6 +1418,9 @@ pub(crate) mod tests {
             far(|view| view.blocked.x, 0.004),
             far(|view| view.blocked.y, 0.004),
             far(|view| view.blocked.z, 0.004),
+            far(|view| view.shine.x, 0.02),
+            far(|view| view.shine.y, 0.02),
+            far(|view| view.shine.z, 0.02),
             far(|view| view.near, 0.001),
             far(|view| view.met as f32, 1.5),
             far(|view| view.inside as f32, 1.5),
@@ -1298,8 +1457,10 @@ pub(crate) mod tests {
             reach: 2.0,
             eyes,
             bounces: 3,
+            lamps: 3,
         };
         let ways = [way(0.02, true), way(-1.0, true), way(-1.0, false)];
+        let shine = shine();
         let mut give = |_: &Face| Gives {
             back: 0.8 * random.next(),
             through: (random.next() - 0.6).max(0.0),
@@ -1312,7 +1473,10 @@ pub(crate) mod tests {
             faces: own.clone(),
             gives: own_gives.clone(),
         }];
-        let scene = Scene::new(&CARD, &faces, &gives, &maps, &models, &eyes, &ways, 1).unwrap();
+        let scene = Scene::new(
+            &CARD, &faces, &gives, &maps, &models, &eyes, &shine, &ways, 1,
+        )
+        .unwrap();
 
         let bvh = Bvh::build(&faces, maps.to_vec());
         let plain = Plain {
@@ -1320,6 +1484,7 @@ pub(crate) mod tests {
             through: scene.through(),
             eyes: &eyes,
             gives: &gives,
+            shine: &shine,
         };
         let through =
             |face: &Face| eyes::asked(face, 0).any(|point| plain.seen(&point, &eyes::asking()));
@@ -1364,6 +1529,7 @@ pub(crate) mod tests {
             through: &vec![false; all.len()],
             eyes: &eyes,
             gives: &[gives, own_gives].concat(),
+            shine: &shine,
         };
         close(&scene.look(&of_model), &says(&both, &of_model));
     }

@@ -22,6 +22,37 @@ impl Picture {
             .then_some(Self { width, texels })
     }
 
+    /// The same at most `side` texels long, each the mean light of those it is made of by their opacity.
+    pub fn by_opacity(&self, side: usize) -> Self {
+        let height = self.texels.len() / self.width;
+        let step = self.width.max(height).div_ceil(side);
+        let [across, down] = [self.width, height].map(|side| (side / step).max(1));
+        let texel = |index: usize| {
+            let part = |at: usize, of: usize, whole: usize| at * whole / of..(at + 1) * whole / of;
+            let rows = part(index / across, down, height);
+            let texels = rows.flat_map(|row| {
+                let columns = part(index % across, across, self.width);
+                &self.texels[row * self.width..][columns]
+            });
+            let (mut light, mut opacity, mut count) = ([0.0; 3], 0.0, 0);
+            for &[r, g, b, alpha] in texels {
+                // What is cut away everywhere has a colour too: a weight next to none.
+                let weight = f32::from(alpha).max(1e-3);
+                for (light, value) in light.iter_mut().zip([r, g, b]) {
+                    *light += weight * LINEAR[usize::from(value)];
+                }
+                opacity += weight;
+                count += 1;
+            }
+            let [r, g, b] = light.map(|light| (encoded(light / opacity) * 255.0).round() as u8);
+            [r, g, b, (opacity / count as f32).round() as u8]
+        };
+        Self {
+            width: across,
+            texels: (0..across * down).map(texel).collect(),
+        }
+    }
+
     /// The colour at a texture coordinate; the texture repeats.
     fn at(&self, [u, v]: [f32; 2]) -> [u8; 4] {
         let height = self.texels.len() / self.width;
@@ -44,6 +75,11 @@ impl Picture {
 /// `gamma_correction.h`, convert_to_linear_space
 fn linear(encoded: f32) -> f32 {
     ((encoded + 0.055) / 1.055).powf(2.4)
+}
+
+/// `linear` undone.
+fn encoded(linear: f32) -> f32 {
+    1.055 * linear.powf(1.0 / 2.4) - 0.055
 }
 
 static LINEAR: LazyLock<[f32; 256]> =
@@ -188,6 +224,31 @@ impl Paint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_outs_small_picture_has_the_colour_of_what_is_drawn() {
+        let (leaf, gap) = ([180, 200, 60, 255], [0, 0, 0, 0]);
+        let row = |at: usize| {
+            (0..8).map(move |x| {
+                if (x + at).is_multiple_of(4) {
+                    leaf
+                } else {
+                    gap
+                }
+            })
+        };
+        let picture = Picture::new(8, (0..8).flat_map(row).collect()).unwrap();
+        let small = picture.by_opacity(2);
+        assert_eq!((small.width, small.texels.len()), (2, 4));
+        assert!(
+            small
+                .texels
+                .iter()
+                .all(|&texel| texel == [180, 200, 60, 64]),
+            "{:?}",
+            small.texels
+        );
+    }
 
     #[test]
     fn a_face_gives_back_its_materials_brightness() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Give the ambient light's programs the occlusion of each side of a two-sided surface, and the colour of what the faces
-around it give back (patch 446, docs/notes/baked-ao.md).
+"""Give the ambient light's programs the occlusion of each side of a two-sided surface, and the bake's own light (patch 446,
+docs/notes/baked-ao.md).
 
     two_sides.py <game folder> <new folder> [--listings N]
 
@@ -10,17 +10,18 @@ that value is the more open side's (baked_ao_resolve.ps), and a second target of
 than it each side gets: 1 - share in x for the side seen, in y for the other. 0 where nothing is bound there, and on any
 surface with one side: both take the target's value, as the game draws them.
 
-A third target of the patch, at slot 52, has the tint of the light each side gets, for a brightness of 1: 1 - red and 1 -
-blue, in xy for the side seen and in zw for the other; green is what is left of the brightness. 0 is white.
+The bake also says what the game's ambient light is multiplied by on each side: a tint, or the map's own light over the
+game's. A third target of the patch, at slot 52, has 1 - that of the side seen in xyz. The other side's over it is in the z
+of slot 51, the w of slot 52 and the w of slot 51, 1 - its red, green and blue. 0 is the game's own light.
 
 What changes, in every program a game folder mounts (whichever pack made it):
 
   environment_probe_lighting,        the light of the side seen times its share, that through the surface times the
   environment_probe_tier(_falloff)_light   other's; the reflection times the share of the side seen; with affect_diffuse 0
                                      the whole diffuse output times the share of the side seen. The light through the
-                                     surface also times the other side's tint over that of the side seen
+                                     surface also times the other side's light over that of the side seen
   ambient_light, the added ones      the light times the share of the side seen (the multiplied ones scale what is there)
-  apply_ssao_and_hba                 what it multiplies all of the ambient light by, the occlusion target, times the tint
+  apply_ssao_and_hba                 what it multiplies all of the ambient light by, the occlusion target, times the light
                                      of the side seen
 
 Vostok 0.11e's programs light the side seen alone: on its weathers the target holds that side's value.
@@ -46,9 +47,7 @@ from shaders import INPUT, OUTPUT, Program, dest, ins, scalar, string, swizzled,
 sys.path.insert(0, str(HERE.parents[1] / 'tools'))
 from testpatch import game_data_bin, layers  # noqa: E402
 
-SIDES, TINTS = 51, 52
-# Green of a tint, by the shares of brightness of the three (ao-bake's paint.rs): 1 + these of the target's two.
-GREEN = 0.2126 / 0.7152, 0.0722 / 0.7152
+SIDES, LIGHTS = 51, 52
 COUNTS = {'environment_probe_lighting.ps': 32, 'environment_probe_tier_light.ps': 8,
           'environment_probe_tier_falloff_light.ps': 8, 'ambient_light.ps': 12, 'apply_ssao_and_hba.ps': 2}
 ADDED = 34  # where an ambient light's permutation name has CONFIG_VERTEX_BLENDED_TECHNIQUE: 1, the added ones
@@ -139,14 +138,14 @@ def one_less(register):
 
 
 class Edit:
-    """A program being edited: `k` is the temporary with the two shares, `tint` that with what is asked of the tints."""
+    """A program being edited: `k` is the temporary with the two shares, `light` that with what is asked of the lights."""
 
     def __init__(self, dx):
         self.p = Program(bytes(4) + dx)
         self.textures = slots(self.p)
-        if any(opcode(op) == 88 and op[2] in (SIDES, TINTS) for op in self.p.ops):
+        if any(opcode(op) == 88 and op[2] in (SIDES, LIGHTS) for op in self.p.ops):
             raise ValueError('occupied texture slot')
-        self.k, self.t, self.tint = self.p.temp(), self.p.temp(), self.p.temp()
+        self.k, self.t, self.light = self.p.temp(), self.p.temp(), self.p.temp()
         signature = self.p.chunks[b'ISGN']
         positions = [uint(signature, 8 + 24 * i + 16) for i in range(uint(signature, 0)) if uint(signature, 8 + 24 * i + 8) == POSITION]
         if len(positions) != 1:
@@ -198,7 +197,7 @@ class Edit:
         raise ValueError('the light through the surface does not keep its colours in place')
 
     def lit_through(self):
-        """`front + back * translucency`: each by its side's share, and the back's by the ratio of the tints."""
+        """`front + back * translucency`: each by its side's share, and the back's by the ratio of the lights."""
         ops = self.p.ops
         at, parameters = self.sampled('t_parameters')
         found = []
@@ -220,7 +219,7 @@ class Edit:
         channels = self.channels(i, sources[1 - which])
         self.through = self.p.temp()
         share = [ins(MUL, dest(self.k, 2), scalar(self.k, 1), scalar(parameters, 2)),
-                 ins(MUL, dest(self.through, to.chosen & 15), swizzled(self.tint, ''.join('xyzz'[one] for one in channels)),
+                 ins(MUL, dest(self.through, to.chosen & 15), swizzled(self.light, ''.join('xyzz'[one] for one in channels)),
                      swizzled(self.k, 'yyyy'))]
         sources[which] = Operand(swizzled(self.through, 'xyzw'), TEMP, self.through, 1, 0xe4)
         if opcode(ops[i]) == MAD:
@@ -268,43 +267,32 @@ class Edit:
             self.p.ops[i:i+1] = [[op[0], *dest(self.t, XYZ), *op[1 + length:]],
                                  ins(MUL, dest(0, XYZ, OUTPUT), swizzled(self.t, 'xyzx'), by)]
 
-    def tinted(self):
-        """What the pass multiplies the ambient light by, times the tint of the side seen."""
+    def lit(self):
+        """What the pass multiplies the ambient light by, times the light of the side seen."""
         at, _ = self.sampled('t_ssao_accumulator')
         _, where, _, sampler, level = operands(self.p.ops[at])
-        # The tint in xyz: red and blue are 1 - what is held, and green is exactly 1 where nothing is.
         self.p.ops[at:at] = [
-            ins(SAMPLE_L, dest(self.k, 15), where.words, swizzled(TINTS, 'xyzw', TEXTURE), sampler.words, level.words),
-            *self.greens(self.k, 'xxxx', 'yyyy', 2),
-            ins(ADD, dest(self.k, 15), *one_less(self.k)),
-            ins(MOV, dest(self.tint, 5), swizzled(self.k, 'xxyx')),
+            ins(SAMPLE_L, dest(self.light, 15), where.words, swizzled(LIGHTS, 'xyzw', TEXTURE), sampler.words, level.words),
+            ins(ADD, dest(self.light, 15), *one_less(self.light)),
         ]
-        self.output(swizzled(self.tint, 'xyzx'))
-        return self.finished(TINTS)
+        self.output(swizzled(self.light, 'xyzx'))
+        return self.finished(LIGHTS)
 
-    def greens(self, held, reds, blues, mask):
-        """Greens of what the temporary `held` has of red and blue, into components of `tint`."""
-        return [ins(MUL, dest(self.tint, mask), swizzled(held, reds), vector(*[GREEN[0]] * 4)),
-                ins(MAD, dest(self.tint, mask), swizzled(held, blues), vector(*[GREEN[1]] * 4), swizzled(self.tint, 'xyzw')),
-                ins(ADD, dest(self.tint, mask), swizzled(self.tint, 'xyzw'), vector(1, 1, 1, 1))]
-
-    def shares(self, tints):
-        """The start: `k` gets the shares of the two sides, and with `tints` `tint` the other side's over the seen one's."""
+    def shares(self, lights):
+        """The start: `k` gets the shares of the two sides, and with `lights` `light` the other side's over the seen one's."""
         pixel = [ins(FTOI, dest(self.k, 3), swizzled(self.position, 'xyxx', INPUT)), ins(MOV, dest(self.k, 12), vector(0, 0, 0, 0))]
-        ratio = [
-            ins(LD, dest(self.t, 15), swizzled(self.k, 'xyzw'), swizzled(TINTS, 'xyzw', TEXTURE)),
-            *self.greens(self.t, 'xzxz', 'ywyw', 3),
-            ins(DIV, dest(self.tint, 2), scalar(self.tint, 1), scalar(self.tint, 0)),
-            ins(ADD, dest(self.t, 15), *one_less(self.t)),
-            ins(DIV, dest(self.tint, 5), swizzled(self.t, 'zzwz'), swizzled(self.t, 'xxyx')),
-        ] if tints else []
+        before = [ins(LD, dest(self.t, 15), swizzled(self.k, 'xyzw'), swizzled(LIGHTS, 'xyzw', TEXTURE)),
+                  ins(ADD, dest(self.t, 15), *one_less(self.t))] if lights else []
+        after = [ins(MOV, dest(self.light, 5), swizzled(self.k, 'zzwz')),
+                 ins(MOV, dest(self.light, 2), swizzled(self.t, 'wwww'))] if lights else []
         first = next(i for i, op in enumerate(self.p.ops) if opcode(op) == 104) + 1
         self.p.ops[first:first] = [
-            *pixel, *ratio,
+            *pixel, *before,
             ins(LD, dest(self.k, 15), swizzled(self.k, 'xyzw'), swizzled(SIDES, 'xyzw', TEXTURE)),
             ins(ADD, dest(self.k, 15), *one_less(self.k)),
+            *after,
         ]
-        return self.finished(SIDES, *[TINTS] * tints)
+        return self.finished(SIDES, *[LIGHTS] * lights)
 
     def finished(self, *slots):
         ops = self.p.ops
@@ -317,7 +305,7 @@ class Edit:
 def two_sides(family, dx):
     edit = Edit(dx)
     if family == 'apply_ssao_and_hba.ps':
-        return edit.tinted()
+        return edit.lit()
     through = 't_probe_cubemap_diffuse' in edit.textures and 't_diffuse' not in edit.textures
     if family != 'ambient_light.ps':
         edit.reflection()
