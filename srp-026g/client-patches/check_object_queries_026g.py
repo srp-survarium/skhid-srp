@@ -5,10 +5,11 @@ on the same inputs, on this machine's CPU (native_run_026g.py):
 
     python check_object_queries_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
-The objects are every kind the game makes. One primitive: a box, a sphere, an upright cylinder, a capsule on each
-axis. A mesh of one triangle, with a character's capsule or cylinder at it where the maps are. Meshes and compounds
-of up to 300 triangles or children, their trees balanced, random and as deep as they have leaves to either side, some
-triangles there twice. Rays and sweeps at them, past them, from inside, of no length, through the very edge of a leaf's
+The objects are every kind the game makes. One primitive: a box, a sphere, an upright cylinder (now and then scaled
+unevenly), a capsule on each axis. A mesh of one triangle, with a character's capsule or cylinder at it where the maps
+are. Meshes and compounds of up to 300 triangles or children, their trees balanced, random and as deep as they have
+leaves to either side, some triangles there twice. A compound's children are primitives and meshes (a model's mesh is
+its last child), and compounds, which the game does not make but the original can. Rays and sweeps at them, past them, from inside, of no length, through the very edge of a leaf's
 box and along its sides; shapes that turn on the way by up to half a turn; broken numbers. Each query twice: with every
 hit taken, then with the callback's bound at the first hit's fraction, one bit over or one under it, and a callback that
 takes the closest hit, as the game's do, or answers another bound than it holds.
@@ -20,8 +21,9 @@ numbers is. The built exe is compared with the original made to clear its simple
 for a sweep that starts or ends 10^19 m away or more, the original reports a point the call before left in there
 (docs/PLAN-RUST-ENGINE.md, Differences). No other query may change by that.
 
-Then the check is checked. A query one bit off must be told from the original's. And each comparison listed in TURNED
-is turned in the original's own code, "past" into "past or at", and that exe must be told from the original."""
+Then the check is checked. A query one bit off must be told from the original's. And each place listed in GROUPS is
+turned in the original's own code (mostly a comparison, "past" into "past or at"), and that exe must be told from the
+original."""
 import argparse
 import math
 import random
@@ -247,11 +249,11 @@ def turn(rng, angle):
 
 
 def primitive(rng, size):
-    """One of the four the game makes; its cylinders are round and upright."""
+    """One of the four the game makes; its cylinders are upright."""
     while (shape := shapes.any_shape(rng, size)).kind == shapes.TRIANGLE:
         pass
     if shape.kind == shapes.CYLINDER:
-        shape.up, shape.dims = 1, [shape.dims[0], shape.dims[1], shape.dims[0]]
+        shape.up, shape.dims = 1, [shape.dims[0], shape.dims[1], shape.dims[0 if rng.random() < 0.8 else 2]]
     if shape.kind != shapes.CYLINDER and rng.random() < 0.1:               # off its own scale, as an object may be
         shape.scaling = [rng.uniform(0.5, 2.0)] * 3
     return shape
@@ -361,9 +363,9 @@ def mesh(rng, memory, triangles, given, size, how, margin, scaling=(1.0, 1.0, 1.
     return Object(memory.put(bytes(shape)), boxes, size, [1.0 / s for s in scale])
 
 
-def big_mesh(rng, memory, count, how):
+def big_mesh(rng, memory, count, how, size=None):
     """Triangles far larger than their leaves' boxes, so that one offered is one hit, or as large as those."""
-    size = 10 ** rng.uniform(0, 2.5)
+    size = size or 10 ** rng.uniform(0, 2.5)
     boxes, wide = leaf_boxes(rng, count, size, 0.3), rng.random() < 0.7
     triangles = []
     for low, high in boxes:
@@ -381,9 +383,8 @@ def big_mesh(rng, memory, count, how):
 
 
 def compound(memory, tree, children, boxes, size):
-    """A btCompoundShape: its children (a place and a shape each) and the tree of their boxes."""
-    held = b"".join(transform(place) + struct.pack("<4I", memory.put(shape.bytes(0)), shape.kind, 0, 0)
-                    for place, shape in children)
+    """A btCompoundShape: its children (a place, a shape's address and its type each) and the tree of their boxes."""
+    held = b"".join(transform(place) + struct.pack("<4I", at, kind, 0, 0) for place, at, kind in children)
 
     def link(tree, parent):
         at = memory.put(b"", 0x30)
@@ -400,12 +401,20 @@ def compound(memory, tree, children, boxes, size):
     return Object(memory.put(shape), boxes, size, [size * 1e-6] * 3)
 
 
-def big_compound(rng, memory, count, how):
-    size = 10 ** rng.uniform(-1, 1.5)
+def big_compound(rng, memory, count, how, size=None):
+    whole, size = size is None, size or 10 ** rng.uniform(-1, 1.5)
     boxes, children = leaf_boxes(rng, count, size, 0.1), []
-    for low, high in boxes:
+    for n, (low, high) in enumerate(boxes):
         reach = math.dist(low, high) * rng.choice((0.4, 1.0, 1.0)) + 0.01
-        children.append(((shapes.basis(rng), [(a + b) / 2 for a, b in zip(low, high)]), primitive(rng, reach)))
+        pick = rng.random()
+        if pick < (0.5 if n == count - 1 else 0.1):
+            at, kind = big_mesh(rng, memory, rng.randint(1, 6), "random", reach).at, MESH
+        elif whole and pick > 0.95:
+            at, kind = big_compound(rng, memory, rng.randint(1, 4), "random", reach).at, COMPOUND
+        else:
+            shape = primitive(rng, reach)
+            at, kind = memory.put(shape.bytes(0)), shape.kind
+        children.append(((shapes.basis(rng), [(a + b) / 2 for a, b in zip(low, high)]), at, kind))
     return compound(memory, shaped(rng, count, how), children, boxes, size)
 
 
@@ -651,14 +660,18 @@ GROUPS = {
     "rays at a compound": (ray_at_big, big_compound, (
         ("enters past the y slab's end", 0xA5735, "0f87", "0f83"), ("the y slab past the end", 0xA573E, "0f87", "0f83"),
         ("enters past the z slab's end", 0xA578C, "0f87", "0f83"), ("the z slab past the end", 0xA5795, "0f87", "0f83"),
-        ("enters before the ray's end", 0xA57B4, "0f86", "0f82"), ("leaves after its start", 0xA57C1, "0f86", "0f82")), 1.0),
+        ("enters before the ray's end", 0xA57B4, "0f86", "0f82"), ("leaves after its start", 0xA57C1, "0f86", "0f82"),
+        ("a child's rays have flags", 0xA1457, "894c2430", "89442430"),
+        ("a compound in it names its own children", 0xA144F, "89442434", "894c2434"),
+        ("a child's triangle is named as the child", 0xA1083, "7507", "9090")), 1.0),
     "sweeps at a primitive": (shape_at_primitive, None, (), 0.6),
     "sweeps at a mesh of one triangle": (shape_at_triangle, None, (), 0.8),
     "sweeps at a mesh": (shape_at_big, big_mesh, (
         ("a hit as near as the closest", 0xA2A6F, "72", "76"),), 0.6),
     "sweeps at a compound": (shape_at_big, big_compound, (
         ("the node ends before the box", 0xA596A, "0fc2c101", "0fc2c102"),
-        ("the node starts after the box", 0xA5973, "0fc2ca01", "0fc2ca02")), 0.6),
+        ("the node starts after the box", 0xA5973, "0fc2ca01", "0fc2ca02"),
+        ("a child's triangle is named as the child", 0xA2C03, "7507", "9090")), 0.6),
 }
 
 

@@ -3,14 +3,15 @@
 
 #![forbid(unsafe_code)]
 
+use physics::pair_detector::Transform;
 use physics::ray::{
-    ConvexRay, TriangleRay, bridge_normal, compose_child, compound_ray, mesh_ray, ray_convex, ray_triangle,
+    ConvexRay, RayFlags, TriangleRay, bridge_normal, compose_child, compound_ray, mesh_ray, ray_convex, ray_triangle,
 };
 use physics::trees::{Bounds, Ray};
 
 use crate::vostok::OrigRayTestSingleForRayCastOnRayTestSingle as Original;
 use crate::vostok::ray_cast::RayHits;
-use crate::vostok::shapes::{Place, QueriedObject, QueriedShape, Shape, Spot};
+use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedShape, Shape, Spot};
 
 /// A ray at one object: every hit closer than the callback has goes to it.
 #[allow(clippy::too_many_arguments)]
@@ -23,36 +24,58 @@ pub fn on_ray_test_single(
     place: &mut Place<'_>,
     callback: &mut RayHits<'_>,
 ) {
-    let (from, to, place) = (from.read(), to.read(), place.read());
-    match shape.read() {
-        Shape::Primitive(standing) => {
-            let ray = ray_convex(&from, &to, &standing.outline(), &place, callback.closest());
-            if let ConvexRay::Hit { fraction, normal } = ray.answer {
-                callback.add(object, &Spot::Shape, normal, fraction);
-            }
-        }
-        Shape::Mesh(mesh) => {
-            let (start, end) = mesh_ray(from.origin, to.origin, &place);
-            let (flags, mut bound) = (callback.flags(), callback.closest());
-            mesh.walk((start, end), &Bounds::NONE, |part, triangle| {
-                let corners = mesh.triangle(part, triangle).0;
-                if let TriangleRay::Hit { normal, distance } = ray_triangle(start, end, flags, bound, &corners) {
-                    let normal = bridge_normal(&place.basis, normal);
-                    bound = callback.add(object, &Spot::Triangle { part, triangle }, normal, distance);
-                }
-            });
-        }
-        Shape::Compound(compound) => {
-            let (start, end) = compound_ray(from.origin, to.origin, &place);
-            let ray = Ray::between(start, end);
-            compound.walk(|bounds| ray.meets(bounds), |number, child| {
-                let at = compose_child(&place, &child.place);
-                let ray = ray_convex(&from, &to, &child.shape.outline(), &at, callback.closest());
+    let ray = Way { from: from.read(), to: to.read() };
+    ray.try_at(object, &shape.read(), &place.read(), None, callback);
+}
+
+/// The ray's two ends.
+struct Way {
+    from: Transform,
+    to: Transform,
+}
+
+impl Way {
+    /// The ray at one shape of the object, the whole or a compound's `child`.
+    fn try_at(
+        &self,
+        object: &mut QueriedObject<'_>,
+        shape: &Shape<'_>,
+        place: &Transform,
+        child: Option<Child<'_>>,
+        callback: &mut RayHits<'_>,
+    ) {
+        let (from, to) = (&self.from, &self.to);
+        match shape {
+            Shape::Primitive(standing) => {
+                let ray = ray_convex(from, to, &standing.outline(), place, callback.closest());
                 if let ConvexRay::Hit { fraction, normal } = ray.answer {
-                    let number = callback.number_of(number);
-                    callback.add(object, &Spot::Child { number, shape: child.shape }, normal, fraction);
+                    callback.add(object, &Spot { child, triangle: None }, normal, fraction);
                 }
-            });
+            }
+            Shape::Mesh(mesh) => {
+                let (start, end) = mesh_ray(from.origin, to.origin, place);
+                // a compound asks its children through a callback of its own, whose flags are none (0xA1457)
+                let flags = if child.is_some() { RayFlags(0) } else { callback.flags() };
+                let mut bound = callback.closest();
+                mesh.walk((start, end), &Bounds::NONE, |part, triangle| {
+                    let corners = mesh.triangle(part, triangle).0;
+                    if let TriangleRay::Hit { normal, distance } = ray_triangle(start, end, flags, bound, &corners) {
+                        let normal = bridge_normal(&place.basis, normal);
+                        let spot = Spot { child, triangle: Some((part, triangle)) };
+                        bound = callback.add(object, &spot, normal, distance);
+                    }
+                });
+            }
+            Shape::Compound(compound) => {
+                let (start, end) = compound_ray(from.origin, to.origin, place);
+                let ray = Ray::between(start, end);
+                compound.walk(|bounds| ray.meets(bounds), |inner| {
+                    // that callback names every hit by the number of the child it was made for (0xA144F)
+                    let number = child.map_or_else(|| callback.number_of(inner.number), |outer| outer.number);
+                    let at = compose_child(place, &inner.place);
+                    self.try_at(object, &inner.shape(), &at, Some(inner.reported_as(number)), callback);
+                });
+            }
         }
     }
 }

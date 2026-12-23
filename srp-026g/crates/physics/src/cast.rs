@@ -134,8 +134,8 @@ impl Turning for WorldShape {
         match *self {
             WorldShape::Triangle(ref triangle) => triangle.motion_disc(margin),
             WorldShape::Sphere => CastShape::Sphere.motion_disc(margin),
-            WorldShape::Cylinder { radius, half_height, up } => {
-                CastShape::Cylinder { radius, half_height, up }.motion_disc(margin)
+            WorldShape::Cylinder { half_extents, up } => {
+                CastShape::Cylinder { half_extents, up }.motion_disc(margin)
             }
             WorldShape::Capsule { radius, half_height, scaling, margin: own, up } => {
                 CastShape::Capsule { radius, half_height, scaling, margin: own, up }.motion_disc(margin)
@@ -151,12 +151,8 @@ impl Turning for CastShape {
         match *self {
             // 0xA6B50.
             CastShape::Sphere => disc_around([margin; 3]),
-            // 0xA97B0, of a round cylinder: the executable reads the half extent on each axis.
-            CastShape::Cylinder { radius, half_height, up } => {
-                let mut half = [radius + margin; 3];
-                half[up.index()] = half_height + margin;
-                disc_around(half)
-            }
+            // 0xA97B0.
+            CastShape::Cylinder { half_extents, .. } => disc_around(half_extents.map(|h| h + margin)),
             // 0xA5B10.
             CastShape::Capsule { radius, half_height, up, .. } => {
                 let mut half = [radius + margin; 3];

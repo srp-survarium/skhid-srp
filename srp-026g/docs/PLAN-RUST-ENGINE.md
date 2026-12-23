@@ -184,8 +184,8 @@ differences says, and Bullet's native code is unreachable.
   and every sweep of the game comes through the first (`convexSweepTest` 0xA36E0, 13 callers).
 - Behind them, all in Rust now: the mesh's tree, a compound's children, each triangle's cast, the time
   of impact. Patch 225 (the broadphase's tree) stays outside.
-- The game makes seven shapes, and the port knows those: `Shape` in `vostok/shapes.rs` is one enum over
-  them. There is no way back to Bullet's code, so nothing native is left behind the cut. An unknown shape
+- The port knows the shapes the game makes: `Shape` in `vostok/shapes.rs` is one enum over a primitive, a
+  mesh and a compound of any of them (a model's mesh is the last child of its primitives' compound). There is no way back to Bullet's code, so nothing native is left behind the cut. An unknown shape
   stops the game with its number.
 - The code is the bots'. In the physics crate: `cast.rs`, `motion.rs`, `ray.rs`, and `trees.rs`, new,
   which walks the game's trees where they are. `mapdata` keeps `mesh_bvh.rs` and `compound_dbvt.rs`: they
@@ -371,4 +371,5 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 |---|---|---|---|---|
 | 1a | Closest points of a pair whose allowed distance is under a billionth of their distance: the reported point. In a sweep: one that starts or ends 10^19 m away or more | The original reports a point left over from the closest-point call before, Rust always the same one | The original reads memory nobody filled. No caller in the game asks this | patches 470, 471 |
 | 1a, 1b | Broken input (infinite, not a number): which not-a-number comes out | Unused bits of a not-a-number | Order of operands in the machine code. Nothing tells them apart | patches 470 to 472 |
+| 1b | A shape that turns on its way (`object_query`, `adjust_foot_transform`): its turn | The last bit of a sine, a cosine or an arccosine, for about one input in a million | Our own functions, the same on every player's machine. The original's come from the processor and the C library | patch 471 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |

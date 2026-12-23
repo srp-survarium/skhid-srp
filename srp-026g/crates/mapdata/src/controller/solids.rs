@@ -567,10 +567,8 @@ fn cast_shape_box(cast: &Cast) -> ConvexShape {
             ConvexShape::Capsule { implicit, scaling, margin, up }
         }
         // `btTransformAabb` 0xA97B0 of the half extents on each axis, whatever the up axis.
-        pair_detector::CastShape::Cylinder { radius, half_height, up } => {
-            let mut implicit = [radius; 3];
-            implicit[up.index()] = half_height;
-            ConvexShape::CylinderY { implicit, margin: cast.margin }
+        pair_detector::CastShape::Cylinder { half_extents, .. } => {
+            ConvexShape::CylinderY { implicit: half_extents, margin: cast.margin }
         }
     }
 }

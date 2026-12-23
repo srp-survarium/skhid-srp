@@ -120,9 +120,10 @@ pub enum CastShape {
         up: Axis,
     },
     /// Type 13 (`CYLINDER_SHAPE_PROXYTYPE`), case 0x8D816: the implicit dimensions (+20h, the half extents
-    /// without margin) on the radial axis of `up` (the radius) and on `up` (the half height), and the up axis
-    /// (+40h). Neither the margin nor the scaling is read.
-    Cylinder { radius: f32, half_height: f32, up: Axis },
+    /// without margin) and the up axis (+40h). Neither the margin nor the scaling is read. A few of the maps'
+    /// are scaled unevenly: their support is a round one's, by the half extent on the first radial axis (`XX` of
+    /// Bullet's `CylinderLocalSupport{X,Y,Z}`), and only their box knows the other.
+    Cylinder { half_extents: Vec3, up: Axis },
 }
 
 impl CastShape {
@@ -139,16 +140,9 @@ impl CastShape {
         }
     }
 
-    /// A cylinder from its implicit dimensions (+20h) and up axis (+40h): the radius is the half extent on the
-    /// first radial axis (`XX` of Bullet's `CylinderLocalSupport{X,Y,Z}`: y for an x-up cylinder, x otherwise),
-    /// the half height the one on `up`.
+    /// A cylinder from its implicit dimensions (+20h) and up axis (+40h).
     pub fn cylinder(implicit_dimensions: Vec3, up: Axis) -> CastShape {
-        let axes = CylinderAxes::of(up);
-        CastShape::Cylinder {
-            radius: implicit_dimensions[axes.radial_1],
-            half_height: implicit_dimensions[up.index()],
-            up,
-        }
+        CastShape::Cylinder { half_extents: implicit_dimensions, up }
     }
 }
 
@@ -171,9 +165,8 @@ pub enum WorldShape {
     /// Type 8 (`SPHERE_SHAPE_PROXYTYPE`), case 0x8D6A8: the support without margin is the centre; the sphere's
     /// radius is all margin. Nothing of the shape is read.
     Sphere,
-    /// Type 13 (`CYLINDER_SHAPE_PROXYTYPE`), case 0x8D816: as [`CastShape::Cylinder`] (the implicit dimensions on
-    /// the radial axis and on `up`, the up axis +40h; neither the margin nor the scaling is read).
-    Cylinder { radius: f32, half_height: f32, up: Axis },
+    /// Type 13 (`CYLINDER_SHAPE_PROXYTYPE`), case 0x8D816: as [`CastShape::Cylinder`].
+    Cylinder { half_extents: Vec3, up: Axis },
     /// Type 10 (`CAPSULE_SHAPE_PROXYTYPE`), case 0x8D9BB: as [`CastShape::Capsule`] (0x8D680 serves both shapes of
     /// a pair, so a capsule standing in the world is read as the controller's own is). No recorded call has one
     /// as shape B (the maps have few), so this case is the cast shape's, proven there.
@@ -194,12 +187,7 @@ impl WorldShape {
 
     /// A cylinder from its implicit dimensions (+20h) and up axis (+40h), as [`CastShape::cylinder`].
     pub fn cylinder(implicit_dimensions: Vec3, up: Axis) -> WorldShape {
-        let axes = CylinderAxes::of(up);
-        WorldShape::Cylinder {
-            radius: implicit_dimensions[axes.radial_1],
-            half_height: implicit_dimensions[up.index()],
-            up,
-        }
+        WorldShape::Cylinder { half_extents: implicit_dimensions, up }
     }
 }
 
@@ -1015,7 +1003,7 @@ pub fn support_cast_shape(shape: &CastShape, dir: Vec3) -> Vec3 {
         CastShape::Capsule { radius, half_height, scaling, margin, up } => {
             support_capsule(radius, half_height, scaling, margin, up, dir)
         }
-        CastShape::Cylinder { radius, half_height, up } => support_cylinder(radius, half_height, up, dir),
+        CastShape::Cylinder { half_extents, up } => support_cylinder(half_extents, up, dir),
     }
 }
 
@@ -1051,8 +1039,9 @@ fn support_capsule(radius: f32, half_height: f32, scaling: Vec3, margin: f32, up
 }
 
 /// Case 0x8D816 (type 13): Bullet's `CylinderLocalSupport{X,Y,Z}` on the half extents.
-fn support_cylinder(radius: f32, half_height: f32, up: Axis, v: Vec3) -> Vec3 {
+fn support_cylinder(half_extents: Vec3, up: Axis, v: Vec3) -> Vec3 {
     let axes = CylinderAxes::of(up);
+    let (radius, half_height) = (half_extents[axes.radial_1], half_extents[axes.up]);
     let mut tmp = ORIGIN;
     let s = sqrt(v[axes.radial_1] * v[axes.radial_1] + v[axes.radial_2] * v[axes.radial_2]);
     // btFsels(v[up], halfHeight, -halfHeight): `comiss 0, v[up]; jna` keeps the plus sign unless 0 > v[up].
@@ -1079,7 +1068,7 @@ pub fn support_world_shape(shape: &WorldShape, dir: Vec3) -> Vec3 {
         WorldShape::Box { half_extents } => support_box(half_extents, dir),
         // Case 0x8D6A8: zero.
         WorldShape::Sphere => ORIGIN,
-        WorldShape::Cylinder { radius, half_height, up } => support_cylinder(radius, half_height, up, dir),
+        WorldShape::Cylinder { half_extents, up } => support_cylinder(half_extents, up, dir),
         WorldShape::Capsule { radius, half_height, scaling, margin, up } => {
             support_capsule(radius, half_height, scaling, margin, up, dir)
         }
