@@ -1029,6 +1029,28 @@ changes (#3988's god rays, #3976's temporal AA, #3965 and #3981's hi-Z, #3949's 
 shade fixed to the screen there: the god rays add light, the v0.11 weathers' temporal AA is 0.11e's own
 program, hi-Z culls, and SSDO needs ambient occlusion 3.
 
+## Filmic tone mapping on these weathers (2026-12-23)
+
+`srp_tone_mapping filmic` leaves a 0.11 weather its own curve: 0.11e's, on red, green and blue apart, as
+Classic draws it (technique 1 of the post blends under either choice). It is a filmic curve already, and it
+is what gives the maps their colour. It carries 1/2.2, and around 0.05 its slope in log space is 0.67
+against 0.45 for the plain gamma, so it strengthens the colour of shade and middle tones about 1.5 times and
+weakens it near white.
+
+- **What went wrong**: filmic-meter@1 had blends of its own for these weathers (`filmic_weather*`), which put
+  the brightness alone through the curve and the colour through a plain 1/2.2. Shade and middle tones lost
+  their warmth and sunlit walls turned orange: "this was warmer too" (the owner, on Radar's day). Red over blue
+  against the live game at the barrels: 0.79 in the middle third of the brightness, 1.00 with the same
+  picture's light put through the map's own curve. Since filmic-meter@2 the blends are gone, with the exe's
+  fourth technique.
+- **What the option still does there**: its meter (`filmic_histogram`) feeds the eye adaptation, without the
+  darkest and the brightest 3 % of the picture. It may move the average by half a stop at most, and 0.11e's
+  exposure is the average's 0.2 power, clamped to [0.09, 0.4]: at most 7 % of the light, about 10 % of
+  the brightness on the screen, 2.4 % between red, green and blue. Estimated from eight pictures of Radar
+  Station's day and evening: 1 to 6 % brighter, colour within 1.3 %. The option's hint says so.
+- Vector and the other maps draw `filmic_blend`, another program: a test there says nothing about these. So does
+  Vostok Radar Station (v0.11-skhid), which has 0.26g's own curve and no `srp_renderer_v011w` table.
+
 ## Rain stage boundary
 
 The same stock executable verifies the existing rain-stage ABI rows:

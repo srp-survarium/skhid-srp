@@ -1,9 +1,6 @@
 // 0.11e post on 0.26g render targets. The effect selects the native DOF mode.
 // The light scattering target is already linear. The gamma copy follows grading.
 #include "common.h"
-#ifdef SRP_FILMIC
-#include "filmic_colour.h"
-#endif
 
 uniform float4 filmic_tonemap_packed_parameters_0;
 uniform float4 filmic_tonemap_packed_parameters_1;
@@ -39,37 +36,6 @@ float3 frame_color(float2 uv)
 	return t_frame_color.SampleLevel(s_material1, uv, 0).rgb;
 }
 
-// The shoulder added back; the result has 1/2.2 baked in.
-float3 map_curve(float3 color)
-{
-	float B					= filmic_tonemap_packed_parameters_0.y;
-	float C					= filmic_tonemap_packed_parameters_0.z;
-	float D					= filmic_tonemap_packed_parameters_0.w;
-	float E					= filmic_tonemap_packed_parameters_1.x;
-	float F					= filmic_tonemap_packed_parameters_1.y;
-	return (color * (B * color + C)) / (color * (D * color + E) + F);
-}
-
-#ifdef SRP_FILMIC
-// Where the curve's tangent in linear light (curve^2.2) runs through black: its
-// slope in log space is 1/2.2 there, the one positive root of this cubic. Newton
-// from the root of its two highest terms: three steps reach it to 0.001 %.
-float map_tangent()
-{
-	float B					= filmic_tonemap_packed_parameters_0.y;
-	float C					= filmic_tonemap_packed_parameters_0.z;
-	float D					= filmic_tonemap_packed_parameters_0.w;
-	float E					= filmic_tonemap_packed_parameters_1.x;
-	float F					= filmic_tonemap_packed_parameters_1.y;
-	const float k			= 1 / 2.2;
-	float3 cubic			= float3((1 + k) * C * D - (1 - k) * B * E, k * C * E - (2 - k) * B * F, (k - 1) * C * F) / (k * B * D);
-	float x					= -cubic.x;
-	[unroll] for (int i = 0; i < 3; i++)
-		x					-= (((x + cubic.x) * x + cubic.y) * x + cubic.z) / ((3 * x + 2 * cubic.x) * x + cubic.y);
-	return x;
-}
-#endif
-
 struct v2p_post
 {
 	float4	hpos	: SV_POSITION;
@@ -90,20 +56,15 @@ float4 main( v2p_post I ) : SV_TARGET
 	float key				= 1.03f - (2.0f / ((log10(average + 1.0f) + 2.0f) * 20.0f));
 	color					*= exp2(0.2f * log2(key / average));
 
-	// 0.11e's filmic curve
+	// 0.11e's filmic curve, the shoulder added back; its result has 1/2.2 baked in
 	float A					= filmic_tonemap_packed_parameters_0.x * 0.01f;
-#ifdef SRP_FILMIC
-	// The curve on the brightness. The colour is the map's, the curve on red, green
-	// and blue apart, up to where its tangent runs through black (filmic_curve.h).
-	float3 light			= max(A, color);
-	float grey				= saturate(map_curve(max(A, filmic_luminance(max(0, color)))).x);
-	float tangent			= map_tangent();
-	float3 chroma			= map_curve(min(light, tangent)) * pow(max(1, light / tangent), 1 / 2.2);
-	float strength			= pow(max(1e-8, filmic_luminance(pow(chroma, 2.2))), 1 / 2.2);
-	color					= filmic_gamut(chroma * (grey / strength), grey);
-#else
-	color					= map_curve(max(0, color - A) + A);
-#endif
+	float B					= filmic_tonemap_packed_parameters_0.y;
+	float C					= filmic_tonemap_packed_parameters_0.z;
+	float D					= filmic_tonemap_packed_parameters_0.w;
+	float E					= filmic_tonemap_packed_parameters_1.x;
+	float F					= filmic_tonemap_packed_parameters_1.y;
+	color					= max(0, color - A) + A;
+	color					= (color * (B * color + C)) / (color * (D * color + E) + F);
 
 	// 0.11e's dark desaturation after the curve
 	float lum				= dot(float3(0.3f, 0.7f, 0.2f), color);

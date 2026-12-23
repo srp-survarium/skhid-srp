@@ -4,21 +4,24 @@
     filmic_colour_proof.py <content packs directory> <filmic-meter pack folder>
 
 Runs the packs' own post blend programs, instruction by instruction, on a grid of colours, light and
-exposures: Classic (the listed post-blend and v011e-radar-fog), Filmic as filmic-meter@1 had it, and the
-given pack's. The grading table is one that changes nothing; bloom, god rays, grain and vignette are off, and
-so is the dark desaturation after the curve, which is the same in all three.
+exposures: Classic (the listed post-blend), Filmic as filmic-meter@1 had it, and the given pack's. The grading
+table is one that changes nothing; bloom, god rays, grain and vignette are off, and so is the dark
+desaturation after the curve, which is the same in all three.
 
 Prints by level of brightness (0 to 255 on the screen) the colour strength (Oklab chroma) over Classic's
 at the same brightness, the hue's angle from Classic's, and the brightness of the same light. The turn is the
 light at which Classic's gain on a channel is the highest: up to it Classic strengthens colour, past it Classic
 washes it out. Fails if
-  * a colour whose channels are all short of the turn is not Classic's within 2 % and 1.5 degrees (that much on the
-    0.11 weathers' nearly pure colours: Filmic's brightness of a light is another than Classic's, and in the dark
-    their curve colours each brightness differently; the game's own curve, a power there, stays within 0.4 %);
+  * a colour whose channels are all short of the turn is not Classic's within 1 % and half a degree;
   * a colour whose channels are all past it is not filmic-meter@1's;
-  * between the two a nearly pure colour is over a tenth stronger than in both;
+  * between the two a nearly pure colour is over 7 % stronger than in both;
   * a grey's brightness is not filmic-meter@1's;
   * a channel or the brightness falls while the light grows, or bends more sharply than Classic's or @1's.
+
+A 0.11 weather is drawn by the listed v011e-radar-fog under either choice (`tools/check filmic-meter-draw`
+shows the exe picks it). Fails if that program does not draw the curve of the weather's own numbers on each
+channel, or the pack has a blend for these weathers. Prints how far the meter, all that Filmic changes
+there, can move the brightness and the colour: it is held within half a stop of Classic's.
 """
 import json
 from pathlib import Path
@@ -223,7 +226,7 @@ def table(title, names, classic, old, new):
 
 def judge(title, classic, old, new):
     """The wheel's worst numbers, and whether they are as the notes at the top say. The wheel ends with a grey."""
-    seen = classic[-1].level > 8   # the darkest pixels: the maps' curves lift black
+    seen = classic[-1].level > 8   # nearer black the program's 1 - exp(-u) is rounding
     turn = np.argmax(np.where(seen, classic[-1].rgb[:, 1] / LIGHT, 0))
     off, turned, far, over = 0, 0, 0, 0
     for c, o, n in zip(classic, old, new, strict=True):
@@ -242,7 +245,31 @@ def judge(title, classic, old, new):
     print(f'{title:<37} turn at level {classic[-1].level[turn]:.0f}; short of it {100 * off:.1f} % and {turned:.1f} deg from '
           f'Classic; past it {far:.2f} levels from @1; between {100 * over:.1f} % over both; brightness {darker:.1f} from @1 '
           f'(grey {grey:.2f}); falls {falls:.3f}; bends {bends[2]:.2f} (Classic {bends[0]:.2f}, @1 {bends[1]:.2f})')
-    return off < .02 and turned < 1.5 and far < .1 and over < .1 and grey < .1 and falls < .02 and bends[2] < 1.2 * max(bends[:2])
+    return off < .01 and turned < .5 and far < .1 and over < .07 and grey < .1 and falls < .02 and bends[2] < 1.2 * max(bends[:2])
+
+
+def weather(title, blend, value, ring):
+    """Whether the program draws the curve of the weather's numbers; and what the meter's half stop moves."""
+    a, b, c, d, e, f, white = (value[k] for k in ('shoulder_strength', 'linear_strength', 'linear_angle', 'toe_strength',
+                                                  'toe_numerator', 'toe_denominator', 'linear_white'))
+    constants = {'filmic_tonemap_packed_parameters_0': (a, b, c, d), 'filmic_tonemap_packed_parameters_1': (e, f, white, 1e9)}
+    off, moved, strength = 0, 0, 0
+    for average in (.05, .09, .15, .25, .4, 1):
+        drawn = draw(blend, screen_v011, average, ring, **constants)
+        seen = np.clip(average, .09, .4)
+        exposure = ((1.03 - .1 / (np.log10(seen + 1) + 2)) / seen) ** .2
+        for sweep in drawn:
+            x = np.maximum(a * .01, LIGHT[:, None] * sweep.colour * exposure)
+            curve = np.clip(x * (b * x + c) / (x * (d * x + e) + f), 0, 1)
+            off = max(off, np.abs(sweep.channels - 255 * curve).max())
+        for stop in (-.5, .5):
+            for sweep, other in zip(drawn, draw(blend, screen_v011, average * 2 ** stop, ring, **constants), strict=True):
+                moved = max(moved, np.abs(other.level - sweep.level).max())
+                strength = max([strength, *(abs(other.against(sweep, level)[0] - 1) for level in range(8, 200, 4)
+                                            if other.against(sweep, level))])
+    print(f'{title:<30} at most {off:.2f} levels from the curve of its own numbers; the meter moves it {moved:.0f} levels at '
+          f'most, the colour strength at a level by {100 * strength:.1f} %')
+    return off < .1
 
 
 def main():
@@ -269,17 +296,14 @@ def main():
         good &= judge(f'quality {quality}, profile {marker}, light {average}',
                       *(draw(p, screen, average, ring, **constants) for p in programs))
 
-    keys = ['shoulder_strength', 'linear_strength', 'linear_angle', 'toe_strength', 'toe_numerator', 'toe_denominator', 'linear_white']
-    programs = three(weathers / 'complex_post_process_blend_v011w_026g.ps', 'filmic_weather', PLAIN)
+    others = {path.name for path in (pack / FAMILIES).iterdir()} - {'filmic_blend.ps', 'filmic_histogram.ps'}
+    print(f'\nPrograms for the 0.11 weathers in {pack.name}: {", ".join(sorted(others)) or "none"}')
+    good &= not others
+    blend = Blend(weathers / 'complex_post_process_blend_v011w_026g.ps' / PLAIN)
     for edit in ('v011w-renderer-1', 'v011w-chemical-day-1'):
         edits = json.loads((HERE.parent / f'scripts/content-edit/{edit}.json').read_text())['add_value']
-        for value in (e['value'] for e in edits if e['key'] == 'srp_renderer_v011w'):
-            curve = [value[k] for k in keys]
-            title = 'v0.11, shoulder {:g}, toe {:g}, {:g}'.format(curve[0], curve[3], curve[5])
-            constants = {'filmic_tonemap_packed_parameters_0': curve[:4], 'filmic_tonemap_packed_parameters_1': (*curve[4:], 1e9)}
-            table(title, names, *(draw(p, screen_v011, .15, colours, **constants) for p in programs))
-            print()
-            good &= judge(title, *(draw(p, screen_v011, .15, ring, **constants) for p in programs))
+        for files, value in ((e['files'], e['value']) for e in edits if e['key'] == 'srp_renderer_v011w'):
+            good &= weather(files[0].split('/')[1], blend, value, ring)
     if not good:
         sys.exit('FAIL: a line above is over a limit named at the top of this script')
 

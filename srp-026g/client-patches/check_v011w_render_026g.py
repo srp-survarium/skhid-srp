@@ -423,20 +423,17 @@ def check_post_compiles(stock, patched):
             assert next(e[4] for e in native[0] if e[0] == "begin_pass") == "complex_post_process_blend"
             for _ in range(2):
                 ours = run_compile(patched, start, caching)
-                assert len(ours) == 4 and ours[0] == native[0], (name, len(ours))
+                assert len(ours) == 3 and ours[0] == native[0], (name, len(ours))
                 twin = [("begin_pass", e[1], e[2], e[3], shader, e[5]) if e[0] == "begin_pass"
                         else e for e in native[0]]
                 first = next(i for i, e in enumerate(twin) if e[0] == "set_texture")
                 twin.insert(first, ("set_texture", 0, "t_grain_noise", "engine/noise_64x64_v011w",
                                     (0, 0xFFFFFFFF, 0, 0x3F800000, 1)))
                 assert ours[1] == twin, (name, ours[1][first], twin[first])
-                weather = {"<0,0>": "filmic_weather", "<1,0>": "filmic_weather_dof",
-                           "<1,1>": "filmic_weather_bokeh"}[name]
-                for index, pixel in ((2, "filmic_blend"), (3, weather)):
-                    expected = [(*e[:4], pixel, e[5]) if e[0] == "begin_pass" else e for e in ours[index - 2]]
-                    assert ours[index] == expected, (name, index, caching)
+                filmic = [(*e[:4], "filmic_blend", e[5]) if e[0] == "begin_pass" else e for e in ours[0]]
+                assert ours[2] == filmic, (name, caching)
         print(f"  ok effect_complex_post_process_blend{name}::compile (building, caching): its technique, then the"
-              f" twin with ps {shader}, and both Filmic variants with the same states, twice")
+              f" twin with ps {shader}, and the Filmic blend with the technique's states, twice")
     for m in (stock, patched):
         m.stubs = {}
 
