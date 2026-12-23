@@ -156,6 +156,11 @@ What the settings of a run do to the limits:
   itself, and it did not; it does now. What those runs said of one arm against the other stands, for bots without routes; their counts are not to
   be set beside a run with them. Untouched: all team runs up to 2026-12-18 and the decision digests of that release, which name the file. The file
   has no route of a lone mode, so lone play's runs and limits stand as they are.
+- **The hit model** (`SRP_BENCH_HIT_MODEL`). Every limit above but those of the holder was recorded with it unset: a shot hits within 0.45 m of the
+  chest. `on` is the game's: the player's hit shapes, the bullet's flight, the bot's own error of place. In Catch the Artifact on School and
+  levels 7 and 8, highest tier, the bots off the hold died 2.43 times a living minute with it unset, 2.05 with it on, and 1.92 in the live
+  matches there; of these, from beyond 20 m 0.95, 0.67 and 0.40 times. So with it unset a run's fights are too many and too
+  far. The holder's cells have it on. No other limit has been read with it: a run that sets it is not to be read against them.
 - **The skill of the tiers.** The admin page's numbers are the build's own defaults since 2026-12-22 (`SkillTuning`): 0.5 for the lowest tier, 0.6, 0.75.
   A run says nothing of them and moves no limit.
 

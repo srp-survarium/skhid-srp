@@ -66,16 +66,16 @@ enum ToTheBots {
     Open,
 }
 
-/// The takes a person made in four live matches of 23 December 2026 while the bots near by were offered none: the map, where it lay, and
-/// what the bots' stands were. The walk of the bench's stand-in is the bots' drive, which goes to none of these places, so no cell of the
+/// The takes a person made in four live matches of 23 December 2026 while the bots near by were offered none: the map, where it lay, what
+/// the bots' stands were, and whether the mode's rule gives it to anyone at all by our map. The walk of the bench's stand-in is the bots' drive, which goes to none of these places, so no cell of the
 /// bench replays them.
-const PERSONS_TAKES: [(&str, [f32; 3], ToTheBots); 3] = [
+const PERSONS_TAKES: [(&str, [f32; 3], ToTheBots, bool); 3] = [
     // In a zone that kills.
-    ("level_02/day_8", [40.331, 13.135, 135.337], ToTheBots::InZones),
+    ("level_02/day_8", [40.331, 13.135, 135.337], ToTheBots::InZones, true),
     // At the foot of a platform, from the platform's edge.
-    ("level_08/day_8", [30.907, 32.109, 15.252], ToTheBots::NoStand),
-    // On open ground.
-    ("level_07/day_8", [-30.941, 21.471, 25.425], ToTheBots::NoStand),
+    ("level_08/day_8", [30.907, 32.109, 15.252], ToTheBots::NoStand, true),
+    // On open ground: the game gave it to him, our map has it out of everyone's sight.
+    ("level_07/day_8", [-30.941, 21.471, 25.425], ToTheBots::NoStand, false),
 ];
 
 /// From how many of the places round the artefact lying at `at`, a hand's breadth apart, on whatever ground is there, the mode's rule gives
@@ -111,7 +111,7 @@ fn places_to_take_it_from(tactics: &tactics::Tactics, rule: &catch_battery_rule:
 fn a_person_took_it_where_the_bots_were_offered_none() {
     let dir = super::real_maps::dir().expect("SRP_MAPDATA_DIR");
     let mut wrong = Vec::new();
-    for (project, at, known) in PERSONS_TAKES {
+    for (project, at, known, given) in PERSONS_TAKES {
         let map = maps::playable_in(GameMode::CatchTheBattery).find(|map| map.project == project).expect("a map of the mode");
         let rule = map.catch_battery.expect("the mode's config");
         let tactics = tactics_of(&dir, project).expect("the map's file");
@@ -126,11 +126,18 @@ fn a_person_took_it_where_the_bots_were_offered_none() {
             _ => ToTheBots::Open,
         };
         let [middle, part] = places_to_take_it_from(&tactics, rule, at);
+        // What is over it and under it, by the first thing straight down from 0.1 to 2 m over it.
+        let under = |up_m: f32| {
+            let from = at + Vec3::new(0.0, up_m, 0.0);
+            tactics.world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 4.0).map(|down| up_m - down)
+        };
         println!(
-            "{project}: at {at:?}: {} stands of the bots, {in_zones} in zones; a man takes it from {middle} places by its middle, {part} by some part of it",
-            stands.len()
+            "{project}: at {at:?}: {} stands of the bots, {in_zones} in zones; a man takes it from {middle} places by its middle, {part} by some \
+             part of it; the ground from it, metres: {:?}",
+            stands.len(),
+            [0.1, 0.3, 0.5, 1.0, 2.0].map(under)
         );
-        if to_the_bots != known || part == 0 {
+        if to_the_bots != known || (part > 0) != given {
             wrong.push((project, to_the_bots, part));
         }
     }
