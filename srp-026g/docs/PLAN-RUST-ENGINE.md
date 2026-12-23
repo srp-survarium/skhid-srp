@@ -27,7 +27,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
-| 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
+| 6 | Renderer on wgpu | in work: rules and design written, no code ([plan](notes/rust-renderer/README.md)). Shaders recovered on `feat/shader-sources` |
 | 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
 | 8 | Browser build | open |
 
@@ -236,15 +236,26 @@ world hash, so it needs its own traces against the original (`verify-port`, leve
 Swapped inside the running game like every other part, in a release of its own (the owner,
 2026-12-23: "just one of many ship of theseus things which will come as one of the releases").
 
-- The engine already hands its renderer a stream of commands (`scene_renderer`, over a one-way
-  channel). The cut is there: the Rust renderer takes those commands and owns the window's
-  picture. The two renderers never share a frame.
-- wgpu needs the Rust standard library and an allocator, so it lives in a DLL (stage 0).
-- To measure before building: wgpu in a 32-bit process, its memory beside the engine's, and its
-  frame time against today's renderer.
-- Shaders go from our recovered HLSL to WGSL, each checked against the original's arithmetic.
-- The native interface (4) should come first, or Scaleform needs a wgpu backend for a while.
-- Both renderers stay selectable until players have used the new one for some releases.
+Its own plan, with the order of work: [notes/rust-renderer/README.md](notes/rust-renderer/README.md). Its rules:
+[renderer/AGENTS.md](../renderer/AGENTS.md).
+
+- The cut is the old renderer's outer edge. The engine hands it a stream of commands
+  (`scene_renderer`, a one-way queue), but these carry handles to objects of the renderer's own
+  resource classes. So the Rust renderer takes both, and the few direct calls beside them. The old
+  one never starts. The two never share a frame, a device or a loaded file.
+- wgpu and the adapter live in one DLL; the arena keeps only the hooks' entry code. A missing or
+  wrong DLL stops the game with a message.
+- The thread that computes the match never calls wgpu or a driver. What the match reads from a
+  model (a muzzle's place, a bind pose) comes from the file alone: the same bits on every machine.
+- The renderer asks for a finished pose of a moment. Poses belong to the first-person part and the match.
+- A separate 64-bit map viewer comes first: it needs no game and no pose, and shows a still map.
+- To measure before the game's side is built: wgpu's address space in a 32-bit process.
+- Shaders are written by hand from our recovered HLSL, each held to the shipped program's arithmetic.
+- Players get it after the native interface (4) is complete: Scaleform draws with Direct3D 11,
+  which wgpu does not have.
+
+**Done when** every stage of the frame is within its limit or has a row in "Differences", and the
+old renderer's code is gone from the player's download.
 
 ### 7. The old executable goes
 
@@ -314,6 +325,11 @@ until its simulation passes the same replays.
 | 2026-12-23 | Clients of one release still agree to the last bit: the game resyncs any that does not | how the game works |
 | 2026-12-23 | The renderer is one part among the others: swapped in the running game, in one of the releases | owner |
 | 2026-12-23 | Start where it makes sense, with a roadmap. Started with physics, because most of it is written | owner; the start is mine |
+| 2026-12-23 | Part 6: rules first, strict, then design, then code; compile seldom while the machine is busy | owner |
+| 2026-12-23 | Part 6: cut at the renderer's outer edge, not at the command stream alone | mine, from cut.md |
+| 2026-12-23 | Part 6: deferred with a thin first pass; one set of light functions; lights by cells of the world | mine, from frame.md |
+| 2026-12-23 | Part 6: WebGPU's default limits, but 1,024 texture layers; `primitive-index` and BC textures required | mine |
+| 2026-12-23 | Part 6: FXAA stays a choice beside SMAA and TAA | owner |
 | 2026-12-23 | Cargo with LLVM, not Forge | proposed, told to the owner |
 | 2026-12-23 | A match is always played on one build: 32-bit and 64-bit builds need not give the same bits | owner |
 | 2026-12-23 | Thrown things may differ from the original's bits. Where Rapier is not the same on every machine, our copy of it is patched | owner |
@@ -345,6 +361,21 @@ before stage 3 is built, because the two need different networking.
 Nothing before stage 3 depends on the answer: physics, movement, weapons and rules are the same
 crates either way. So the match is written to be run by a game or by a server, for one player or
 for all. How the two feel is judged by playing both, and shooting comes first.
+
+**The renderer** (part 6). Each has a recommendation; the reasons are in the notes.
+
+| Question | Recommended | Needed before |
+|---|---|---|
+| Native interface complete before players get the renderer? | Yes | its release |
+| Borderless window in place of exclusive fullscreen (wgpu has none)? | Yes | its release |
+| Both renderers selectable at the start, with no automatic change from one to the other? | Yes, for a few releases | its release |
+| Drop computers without Direct3D 12 or Vulkan, and which weak card must still run it? | After counting the players' cards | its release |
+| Maps with an older build's look: one set of sources for all, their looks as map settings later? | Yes | line A, step 4 |
+| Exposure metered from the place and not from what the screen shows? | Yes, as a difference with its row; the original's way until then | line A, step 5 |
+| No reflections traced through the screen, no sun rays at first? | Yes; rays come back as light in the fog | line A, step 5 |
+| Fewer graphics settings (frame.md 8), render scale as the main one for weak cards? | Yes | its release |
+| The reference the picture is held to | The released game at one fixed revision, not the stock executable | line C, step 1 |
+| Who accepts a difference | The owner what is visible; for the rest a reviewer who did not write it | the first row |
 
 **Mathematical proofs** (raised by the owner, 2026-12-23, with github.com/anthropics/rattle, a
 Rust-like language whose programs are proved down to the bytes of the executable).

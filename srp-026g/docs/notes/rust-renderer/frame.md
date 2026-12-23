@@ -524,7 +524,7 @@ One rule: a setting is a number in the same frame, or removes a whole pass. None
 | Today (GO) | New | What it changes |
 |---|---|---|
 | 3D render scale 67, 85, 100, 125, 150 | the same | number of samples. **The main knob for a weak card:** 67 % is 45 % of the pixels in `Materials`, `Ambient`, `Direct`. Works without anti-aliasing in time too, which it does not today |
-| Antialiasing Off, FXAA, SMAA 1x, SMAA T2x, TAA | Off, SMAA, TAA | section 9. FXAA costs 0.2 to 0.3 ms and SMAA 0.35 to 0.65 (GO): not worth a third program. T2x is TAA with two places |
+| Antialiasing Off, FXAA, SMAA 1x, SMAA T2x, TAA | Off, FXAA, SMAA, TAA | section 9. FXAA stays by the owner's word: its softer picture is a reason of its own (0.2 to 0.3 ms, SMAA 0.35 to 0.65: GO). T2x is TAA with two places |
 | Shadows Low to Ultra | Low, Medium, High | side of a tile 512 or 1024 and of a lamp face 128, 256, 512; Low without the middle set. Same filter width in metres |
 | Distance detail | the same | distances of the levels; grass distance |
 | Texture filtering 8x, 16x | the same | sampler |
