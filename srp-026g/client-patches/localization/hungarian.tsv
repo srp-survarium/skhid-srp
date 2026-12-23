@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Méret
 st_srp_reticle_size_action	Célkép méretének váltása
 st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})
 st_srp_reticle_title	Célkép módosítása:
+st_srp_rooms_about_bots	Botmeccs-jutalmak. Max. %1$s játékos, belépés a meccsek között.
+st_srp_rooms_about_bots_join	Botmeccs-jutalmak. Max. %1$s játékos, belépés meccs közben is.
+st_srp_rooms_about_people	Nincs jutalom. Legfeljebb 20 játékos, te osztod a csapatokat.
 st_srp_rooms_all	Összes
 st_srp_rooms_all_rooms	Összes szoba
 st_srp_rooms_any	Bármelyik
 st_srp_rooms_back	Vissza
 st_srp_rooms_bots	Botokkal
+st_srp_rooms_bots_head	Botok
+st_srp_rooms_bots_none	Botok nélkül
 st_srp_rooms_code_10	A tulajdonos eltávolított a szobából.
 st_srp_rooms_code_11	Előbb lépj ki a kláncsapatból.
 st_srp_rooms_code_12	A felszerelésed meghaladja a szintkorlátot.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Az összeállításod nem volt használható (hiányzó feg
 st_srp_rooms_code_14	Nem sikerült kiválasztani az összeállítást.
 st_srp_rooms_code_16	Nyomd meg a Játék gombot egy nyilvános szobához.
 st_srp_rooms_code_17	A szobát az osztag vezetője választja.
+st_srp_rooms_code_19	A botok most nem játszanak ezen a pályán. Válassz másikat.
 st_srp_rooms_code_2	Ez a szoba már nem létezik.
+st_srp_rooms_code_20	Tétlenség egy botmeccsben. Új botos szoba %1$s múlva.
+st_srp_rooms_code_21	A meccs nem jött létre. Próbáld újra.
+st_srp_rooms_code_22	Játszani tud most: %1$s, szükséges: %2$s.
 st_srp_rooms_code_3	Hibás PIN.
 st_srp_rooms_code_4	Ez a szoba megtelt.
 st_srp_rooms_code_5	Meccsben vagy.
@@ -4867,7 +4876,6 @@ st_srp_rooms_create	Létrehozás
 st_srp_rooms_enter_anyway	Belépés így is
 st_srp_rooms_enter_empty	Üres szobába
 st_srp_rooms_exit	Kilépés
-st_srp_rooms_experimental	kís.
 st_srp_rooms_in_match	Játékban
 st_srp_rooms_in_queue	Sorban
 st_srp_rooms_join	Csatlakozás
@@ -4888,14 +4896,19 @@ st_srp_rooms_leave	Kilépés
 st_srp_rooms_leave_queue	Kilépés
 st_srp_rooms_leave_room	Kilépés
 st_srp_rooms_level	Szint
-st_srp_rooms_map	Pálya
 st_srp_rooms_map_by_vote	A pályát szavazás dönti el
+st_srp_rooms_map_mode	Pálya és mód
+st_srp_rooms_maps	Pályák
 st_srp_rooms_max	Max. szint
 st_srp_rooms_modes	Módok
 st_srp_rooms_my_room	Saját szoba
 st_srp_rooms_name	Név
-st_srp_rooms_new	Privát szoba
+st_srp_rooms_need_map	Válassz pályát
+st_srp_rooms_need_mode	Válassz módot
+st_srp_rooms_need_pin	Írj be egy 4 jegyű PIN-t
+st_srp_rooms_new	Új szoba
 st_srp_rooms_next_map	Következő
+st_srp_rooms_next_match	következő meccs
 st_srp_rooms_none	Még nincs szoba. Hozz létre egyet, vagy nyomd meg a Játék gombot.
 st_srp_rooms_none_no_play	Még nincs szoba. Hozz létre egyet.
 st_srp_rooms_none_quiet	Még nincs szoba.
@@ -4904,23 +4917,31 @@ st_srp_rooms_offer_fits	A felszerelésed szintje (%2$s) meghaladja a szoba korl�
 st_srp_rooms_offer_higher	A szoba szintkorlátja %1$s, a felszerelésed %2$s. %3$s: szint %4$s.
 st_srp_rooms_offer_manual	A felszerelésed szintje %2$s. A váróban lecserélheted a legfeljebb %1$s. szintű szobához.
 st_srp_rooms_offer_unfit	Az összeállításod nem használható. %1$s: szint %2$s.
+st_srp_rooms_only	Csak
+st_srp_rooms_only_tip	Játék csak ebben a módban
 st_srp_rooms_open	szabad
 st_srp_rooms_open_slots	%1$s szabad
 st_srp_rooms_owner_tag	tulajdonos
+st_srp_rooms_part_bots	Botokkal
+st_srp_rooms_part_open	Nyilvános szobák
+st_srp_rooms_part_pin	PIN-kóddal
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	A PIN 4 számjegyből áll.
-st_srp_rooms_pin_hint	4 számjegy szükséges
-st_srp_rooms_pin_hint_bots	4 számjegy vagy üres: nyitott
+st_srp_rooms_pin_hint	Kötelező: 4 számjegy
+st_srp_rooms_pin_hint_bots	Üres: bárki beléphet
+st_srp_rooms_play_now	Játék most
 st_srp_rooms_players	Játékosok
 st_srp_rooms_playing	Meccs folyamatban
-st_srp_rooms_pool	Pályakészlet
 st_srp_rooms_pool_hint	Ezek közül 4 kerül szavazásra.
-st_srp_rooms_private_room	Privát szoba: max. 20 játékos; te osztod a csapatokat és indítasz.
 st_srp_rooms_queue	Sor
 st_srp_rooms_queue_room	Sorba állás
 st_srp_rooms_room	Szoba
 st_srp_rooms_room_chat	Szobachat
 st_srp_rooms_servers	Szobák
+st_srp_rooms_size	Méret
+st_srp_rooms_size_bots	botokkal
+st_srp_rooms_size_fill	a többi bot
+st_srp_rooms_size_people	botok nélkül
 st_srp_rooms_start_hint	Ha mindenki bent van, nyomd meg az Indítás gombot.
 st_srp_rooms_start_match	Indítás
 st_srp_rooms_starts	A meccs kezdéséig
@@ -4938,6 +4959,10 @@ st_srp_rooms_teams_member	A csapatokat a szoba létrehozója állítja össze.
 st_srp_rooms_teams_owner	A « és » gombokkal mozgathatod a játékosokat a csapatok között.
 st_srp_rooms_unfit_gear	A felszerelésed meghaladja a szintkorlátot. Csökkentsd a szintjét, különben kezdéskor kikerülsz a szobából.
 st_srp_rooms_unfit_kit	Az összeállításod nem használható (nincs fegyver vagy kevés a lőszer). Javítsd ki, különben kezdéskor kikerülsz a szobából.
+st_srp_rooms_up_to	max. %1$s
+st_srp_rooms_version	Változat
+st_srp_rooms_version_any	Bármelyik
+st_srp_rooms_version_no_map	Ez a változat egyik pályán sincs meg
 st_srp_rooms_vote	Szavazz a következő pályára
 st_srp_rooms_vote_bots	Válassz botos pályát, vagy várj az ellenfelekre.
 st_srp_rooms_voting	Szavazás

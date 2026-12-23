@@ -94,6 +94,11 @@ package survarium.rooms
         internal var _room:Object = null;
         internal var _roomAt:int = 0;
         internal var _code:int = RoomCode.NONE;
+        // Its numbers (`X;<a>;<b>`), and when it was told: the server says a code once, and it
+        // stays CODE_MS over the states that follow, or until the next press.
+        private var _codeNumbers:Array = [];
+        private var _codeAt:int = 0;
+        private static const CODE_MS:int = 8000;
         // The pool's entries a private room may hold (`offered`): the create
         // window's tiles, each by its bit (`index`).
         internal var _pool:Array = [];
@@ -107,6 +112,10 @@ package survarium.rooms
         // window shows first (the pool's header, `S1;M`).
         internal var _botSizes:Array = [];
         internal var _botSize:int = 0;
+        // Those of them whose match takes a newcomer while it is played, a bot leaving (the header
+        // too; none from an older server), and the players in all of a free-for-all with bots.
+        internal var _joinSizes:Array = [];
+        internal var _ffaPlayers:int = 10;
         // The create window's start (RoomsCreate.formOf): the player's last
         // room made by hand, or the defaults (`S1;F`), fitted by the server
         // to the pool and the gear. Asked as the lobby comes up (the pool
@@ -899,16 +908,26 @@ package survarium.rooms
                     // `players` its humans, `standingBots` a mixed room's bots, `free` the places a
                     // join takes now (the server's): none, and Join queues. `ownPlayers` as the
                     // state's `Z` row (none from an older server).
-                    _rooms.push({"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
+                    var listed:Object = {"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
                         "players": int(f[4]), "phase": int(f[5]), "secs": int(f[6]), "map": int(f[7]),
                         "kind": RoomsWire.listKind(f[8]), "name": f[9], "standingBots": int(f[10]), "free": int(f[11]),
-                        "rosterFull": int(f[11]) == 0, "ownPlayers": f.length > 12 ? int(f[12]) : 0});
+                        "rosterFull": int(f[11]) == 0, "ownPlayers": f.length > 12 ? int(f[12]) : 0};
+                    // How many would play if they came now (`to play`, the last field): in a match what
+                    // it still takes, a bot leaving for each, before one every free seat. A server
+                    // before the field lets nobody into two teams of a room made with bots.
+                    var toPlay:int = f.length > 13 ? int(f[13])
+                        : listed.phase == RoomPhase.IN_MATCH && RoomKind.hasBots(listed.kind) && listed.ownPlayers == 0 ? 0 : listed.free;
+                    // What a newcomer finds: `open` places to play in, or a seat only, and he
+                    // `waits` for the next match.
+                    listed.open = Math.min(toPlay, Math.max(0, RoomsLook.places(listed) - listed.players));
+                    listed.waits = listed.free > 0 && toPlay == 0;
+                    _rooms.push(listed);
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
                 {
                     var r0:Object = _rooms[q];
-                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.free, r0.ownPlayers].join(",") + "|";
+                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.free, r0.ownPlayers, r0.open, r0.waits].join(",") + "|";
                 }
                 sig += _total;
                 // A squad's soldier has Join and New room greyed: drawn
@@ -935,6 +954,9 @@ package survarium.rooms
                         if (int(sizes[bs]) > 0)
                             _botSizes.push(int(sizes[bs]));
                     _botSize = int(head[5]);
+                    _joinSizes = head.length > 6 && head[6] != "" ? String(head[6]).split(".") : [];
+                    if (head.length > 7 && head[7] != "")
+                        _ffaPlayers = int(head[7]);
                 }
                 if (page == 0)
                 {
@@ -1007,16 +1029,11 @@ package survarium.rooms
                 var newQueue:Boolean = queueKey != _queueKey || queuePlace != _queuePlace;
                 _queueKey = queueKey;
                 _queuePlace = queuePlace;
-                // Our own word (a PIN not of 4 digits) stays until the
-                // server has one of its own.
-                if (code == RoomCode.NONE && _code < RoomCode.NONE)
-                    code = _code;
-                var newCode:Boolean = code != _code;
-                _code = code;
-                applyPlay();
                 // A create refused: no room made, nothing kept.
                 if (code > RoomCode.NONE)
                     createView.notMade();
+                var newCode:Boolean = codeTold(code, rows, !had);
+                applyPlay();
                 if (_openedByPlayAt != 0 && code == RoomCode.KIT_CANT_PLAY
                     && getTimer() - _openedByPlayAt < PLAY_OPEN_MS)
                 {
@@ -1027,7 +1044,7 @@ package survarium.rooms
                         show(false);
                     return;
                 }
-                if (code != RoomCode.NONE)
+                if (_code != RoomCode.NONE)
                     _openedByPlayAt = 0;
                 var wasRoom:Boolean = _view == "room";
                 if (had || wasRoom)
@@ -1093,16 +1110,12 @@ package survarium.rooms
                         _room.ownPlayers = int(r[1]);
                 }
                 // Why a join from the All rooms tab (or a room made) left us
-                // here, said once; our own word (a PIN not of 4 digits) stays
-                // while we stay.
+                // here, or why its match did not start.
                 RoomsLook.markSquads(_room.members, squads);
                 // The loading screen's icon of a free-for-all's twist: the match the room is in.
                 LobbyGameLoad.twist = _room.phase == RoomPhase.IN_MATCH ? _room.lastMode : 0;
-                var roomCode:int = head.length > 16 ? int(head[16]) : RoomCode.NONE;
-                if (roomCode == RoomCode.NONE && _code < RoomCode.NONE && was != null && was.key == _room.key)
-                    roomCode = _code;
-                var codeChanged:Boolean = roomCode != _code;
-                _code = roomCode;
+                var codeChanged:Boolean = codeTold(head.length > 16 ? int(head[16]) : RoomCode.NONE, rows,
+                    was != null && was.key == _room.key);
                 applyPlay();
                 var parts:Array = [];
                 for (var q:int = 0; q < rows.length; q++)
@@ -1510,9 +1523,38 @@ package survarium.rooms
 
         internal function message(y:Number):void
         {
+            if (refusal() != "")
+                look.text(look._content, refusal(), 14, y, look._w - 28, 15, RoomsLook.REFUSED);
+        }
+
+        // A state's code, whether what is said changes. None told: the last one stays its time where
+        // `same` (no room, or the same room), and our own word (a PIN not of 4 digits) until the
+        // server has one.
+        private function codeTold(code:int, rows:Array, same:Boolean):Boolean
+        {
+            if (code == RoomCode.NONE && same && (_code < RoomCode.NONE || getTimer() - _codeAt < CODE_MS))
+                return false;
+            var numbers:Array = [];
+            for each (var row:Object in rows)
+            {
+                var r:Array = RoomsWire.fields(row);
+                if (r[0] == "X")
+                    numbers = [int(r[1]), int(r[2])];
+            }
+            var changed:Boolean = code != _code || numbers.join() != _codeNumbers.join();
+            _code = code;
+            _codeNumbers = numbers;
+            _codeAt = getTimer();
+            return changed;
+        }
+
+        // Why the last request was refused, "" for no reason to tell.
+        internal function refusal():String
+        {
             // A kit that can not play: no word (Play and Join are greyed).
-            if (_code != RoomCode.NONE && _code != RoomCode.KIT_CANT_PLAY)
-                look.text(look._content, _code < RoomCode.NONE ? say("st_srp_rooms_pin_4_digits") : RoomsText.codeText(_code), 14, y, look._w - 28, 15, 0xFF8A7A);
+            if (_code == RoomCode.NONE || _code == RoomCode.KIT_CANT_PLAY)
+                return "";
+            return _code < RoomCode.NONE ? say("st_srp_rooms_pin_4_digits") : RoomsText.codeText(_code, _codeNumbers[0], _codeNumbers[1]);
         }
 
         private function tabLabel():void

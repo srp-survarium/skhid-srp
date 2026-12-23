@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Koko
 st_srp_reticle_size_action	Vaihda tähtäinkuvion kokoa
 st_srp_reticle_switch	Vaihda tähtäintä tähdätessä ({SCOPE_NEXT})
 st_srp_reticle_title	Tähtäinkuvion vaihto:
+st_srp_rooms_about_bots	Bottiottelun palkinnot. Enintään %1$s pelaajaa, liity otteluiden välissä.
+st_srp_rooms_about_bots_join	Bottiottelun palkinnot. Enintään %1$s pelaajaa, liity myös kesken ottelun.
+st_srp_rooms_about_people	Ei palkintoja. Enintään 20 pelaajaa, sinä jaat joukkueet.
 st_srp_rooms_all	Kaikki
 st_srp_rooms_all_rooms	Kaikki huoneet
 st_srp_rooms_any	Ei rajaa
 st_srp_rooms_back	Takaisin
 st_srp_rooms_bots	Boteilla
+st_srp_rooms_bots_head	Botit
+st_srp_rooms_bots_none	Ei botteja
 st_srp_rooms_code_10	Omistaja poisti sinut huoneesta.
 st_srp_rooms_code_11	Poistu ensin klaanijoukkueesta.
 st_srp_rooms_code_12	Varusteesi ylittävät enimmäistason.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Varustesettisi ei kelvannut peliin (ase puuttui tai ammuksi
 st_srp_rooms_code_14	Varustesetin valinta epäonnistui.
 st_srp_rooms_code_16	Liity julkiseen huoneeseen painamalla Pelaa.
 st_srp_rooms_code_17	Ryhmän johtaja valitsee huoneen.
+st_srp_rooms_code_19	Botit eivät nyt pelaa tätä karttaa. Valitse toinen.
 st_srp_rooms_code_2	Huonetta ei enää ole.
+st_srp_rooms_code_20	Toimettomuus bottiottelussa. Uusi bottihuone %1$s kuluttua.
+st_srp_rooms_code_21	Ottelua ei voitu luoda. Yritä uudelleen.
+st_srp_rooms_code_22	Valmiina pelaamaan: %1$s, tarvitaan: %2$s.
 st_srp_rooms_code_3	Väärä PIN-koodi.
 st_srp_rooms_code_4	Huone on täynnä.
 st_srp_rooms_code_5	Olet ottelussa.
@@ -4867,7 +4876,6 @@ st_srp_rooms_create	Luo
 st_srp_rooms_enter_anyway	Liity silti
 st_srp_rooms_enter_empty	Tyhjään huoneeseen
 st_srp_rooms_exit	Poistu
-st_srp_rooms_experimental	kokeil.
 st_srp_rooms_in_match	Pelissä
 st_srp_rooms_in_queue	Jonossa
 st_srp_rooms_join	Liity
@@ -4888,14 +4896,19 @@ st_srp_rooms_leave	Poistu
 st_srp_rooms_leave_queue	Poistu
 st_srp_rooms_leave_room	Poistu
 st_srp_rooms_level	Taso
-st_srp_rooms_map	Kartta
 st_srp_rooms_map_by_vote	Kartta valitaan äänestyksellä
+st_srp_rooms_map_mode	Kartta ja pelimuoto
+st_srp_rooms_maps	Kartat
 st_srp_rooms_max	Enimmäistaso
 st_srp_rooms_modes	Pelimuodot
 st_srp_rooms_my_room	Oma huone
 st_srp_rooms_name	Nimi
-st_srp_rooms_new	Yksityinen huone
+st_srp_rooms_need_map	Valitse kartta
+st_srp_rooms_need_mode	Valitse pelimuoto
+st_srp_rooms_need_pin	Anna 4-numeroinen PIN
+st_srp_rooms_new	Uusi huone
 st_srp_rooms_next_map	Seuraava
+st_srp_rooms_next_match	seuraava ottelu
 st_srp_rooms_none	Ei vielä huoneita. Luo uusi tai paina Pelaa.
 st_srp_rooms_none_no_play	Ei vielä huoneita. Luo uusi.
 st_srp_rooms_none_quiet	Ei vielä huoneita.
@@ -4904,23 +4917,31 @@ st_srp_rooms_offer_fits	Varusteesi %2$s ylittävät huoneen enimmäistason %1$s.
 st_srp_rooms_offer_higher	Huoneen enimmäistaso %1$s, varusteesi %2$s. %3$s: taso %4$s.
 st_srp_rooms_offer_manual	Varustetasosi on %2$s. Voit vaihtaa varusteita aulassa huonetta varten, jonka enimmäistaso on %1$s.
 st_srp_rooms_offer_unfit	Varustesettisi ei kelpaa peliin. %1$s: taso %2$s.
+st_srp_rooms_only	Vain
+st_srp_rooms_only_tip	Pelaa vain tätä pelimuotoa
 st_srp_rooms_open	vapaa
 st_srp_rooms_open_slots	%1$s vapaana
 st_srp_rooms_owner_tag	omistaja
+st_srp_rooms_part_bots	Botteja mukana
+st_srp_rooms_part_open	Julkiset huoneet
+st_srp_rooms_part_pin	PIN-koodilla
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN-koodissa on 4 numeroa.
-st_srp_rooms_pin_hint	Tarvitaan 4 numeroa
-st_srp_rooms_pin_hint_bots	4 numeroa tai tyhjä: avoin
+st_srp_rooms_pin_hint	Pakollinen: 4 numeroa
+st_srp_rooms_pin_hint_bots	Tyhjä: kuka tahansa voi liittyä
+st_srp_rooms_play_now	Pelaa heti
 st_srp_rooms_players	Pelaajat
 st_srp_rooms_playing	Ottelu käynnissä
-st_srp_rooms_pool	Karttavalikoima
 st_srp_rooms_pool_hint	Näistä arvotaan 4 korttia äänestykseen.
-st_srp_rooms_private_room	Yksityinen huone: jopa 20 pelaajaa; sinä jaat joukkueet ja aloitat.
 st_srp_rooms_queue	Jono
 st_srp_rooms_queue_room	Jonota huoneeseen
 st_srp_rooms_room	Huone
 st_srp_rooms_room_chat	Huonechat
 st_srp_rooms_servers	Huoneet
+st_srp_rooms_size	Koko
+st_srp_rooms_size_bots	botteja mukana
+st_srp_rooms_size_fill	loput ovat botteja
+st_srp_rooms_size_people	ei botteja
 st_srp_rooms_start_hint	Paina Aloita, kun kaikki ovat mukana.
 st_srp_rooms_start_match	Aloita
 st_srp_rooms_starts	Ottelu alkaa
@@ -4938,6 +4959,10 @@ st_srp_rooms_teams_member	Huoneen luoja järjestää joukkueet.
 st_srp_rooms_teams_owner	Siirrä pelaajia joukkueesta toiseen painikkeilla « ja ».
 st_srp_rooms_unfit_gear	Varusteesi ylittävät enimmäistason. Laske tasoa tai poistut huoneesta ottelun alkaessa.
 st_srp_rooms_unfit_kit	Varustesettisi ei kelpaa peliin (ase puuttuu tai ammuksia on liian vähän). Korjaa se tai poistut huoneesta ottelun alkaessa.
+st_srp_rooms_up_to	enintään %1$s
+st_srp_rooms_version	Versio
+st_srp_rooms_version_any	Mikä tahansa
+st_srp_rooms_version_no_map	Tätä versiota ei ole näillä kartoilla
 st_srp_rooms_vote	Äänestä seuraavaa karttaa
 st_srp_rooms_vote_bots	Valitse kartta, jossa on botteja, tai odota vastustajia.
 st_srp_rooms_voting	Äänestys

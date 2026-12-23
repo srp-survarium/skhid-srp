@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Veličina
 st_srp_reticle_size_action	Promijeni veličinu končanice
 st_srp_reticle_switch	Promijeni ciljnik tijekom ciljanja ({SCOPE_NEXT})
 st_srp_reticle_title	Promjena končanice:
-st_srp_rooms_all	Svi
+st_srp_rooms_about_bots	Nagrade za borbu s botovima. Do %1$s igrača, ulaz između borbi.
+st_srp_rooms_about_bots_join	Nagrade za borbu s botovima. Do %1$s igrača, ulaz i tijekom borbe.
+st_srp_rooms_about_people	Bez nagrada. Do 20 igrača, ekipe slažete vi.
+st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji
 st_srp_rooms_back	Natrag
 st_srp_rooms_bots	S botovima
+st_srp_rooms_bots_head	Botovi
+st_srp_rooms_bots_none	Bez botova
 st_srp_rooms_code_10	Vlasnik vas je uklonio iz te sobe.
 st_srp_rooms_code_11	Prvo napustite ekipu klana.
 st_srp_rooms_code_12	Vaša oprema premašuje najvišu razinu.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Vaš komplet nije mogao u borbu (nema oružja ili dovoljno 
 st_srp_rooms_code_14	Nije moguće odabrati komplet opreme.
 st_srp_rooms_code_16	Pritisnite Igraj za ulazak u javnu sobu.
 st_srp_rooms_code_17	Vođa odreda bira sobu.
+st_srp_rooms_code_19	Botovi sada ne igraju ovu kartu. Odaberite drugu.
 st_srp_rooms_code_2	Ta soba više ne postoji.
+st_srp_rooms_code_20	Neaktivnost u borbi s botovima. Nova soba s botovima za %1$s.
+st_srp_rooms_code_21	Borbu nije bilo moguće stvoriti. Pokušajte ponovno.
+st_srp_rooms_code_22	Mogu igrati sada: %1$s, potrebno: %2$s.
 st_srp_rooms_code_3	Pogrešan PIN.
 st_srp_rooms_code_4	Ta je soba puna.
 st_srp_rooms_code_5	Nalazite se u borbi.
@@ -4867,7 +4876,6 @@ st_srp_rooms_create	Stvori
 st_srp_rooms_enter_anyway	Svejedno uđi
 st_srp_rooms_enter_empty	Uđi u praznu sobu
 st_srp_rooms_exit	Izlaz
-st_srp_rooms_experimental	isk.
 st_srp_rooms_in_match	Igra
 st_srp_rooms_in_queue	U redu
 st_srp_rooms_join	Pridruži se
@@ -4888,39 +4896,52 @@ st_srp_rooms_leave	Napusti
 st_srp_rooms_leave_queue	Odustani
 st_srp_rooms_leave_room	Izađi
 st_srp_rooms_level	Razina
-st_srp_rooms_map	Karta
 st_srp_rooms_map_by_vote	Karta se bira glasovanjem
+st_srp_rooms_map_mode	Karta i način
+st_srp_rooms_maps	Karte
 st_srp_rooms_max	Najviša razina
 st_srp_rooms_modes	Načini
 st_srp_rooms_my_room	Moja soba
 st_srp_rooms_name	Ime
-st_srp_rooms_new	Privatna soba
+st_srp_rooms_need_map	Odaberite kartu
+st_srp_rooms_need_mode	Odaberite način
+st_srp_rooms_need_pin	Upišite PIN od 4 znamenke
+st_srp_rooms_new	Nova soba
 st_srp_rooms_next_map	Dalje
+st_srp_rooms_next_match	sljedeća borba
 st_srp_rooms_none	Još nema soba. Stvorite jednu ili pritisnite Igraj.
 st_srp_rooms_none_no_play	Još nema soba. Stvorite jednu.
 st_srp_rooms_none_quiet	Još nema soba.
-st_srp_rooms_nothing	Nema
+st_srp_rooms_nothing	Ništa
 st_srp_rooms_offer_fits	Vaša oprema %2$s prelazi granicu sobe %1$s. %3$s: razina %4$s.
 st_srp_rooms_offer_higher	Granica sobe %1$s, vaša oprema %2$s. %3$s: razina %4$s.
 st_srp_rooms_offer_manual	Tvoja je oprema razine %2$s. U predvorju je možeš promijeniti za sobu do razine %1$s.
 st_srp_rooms_offer_unfit	Vaš komplet nije spreman za borbu. %1$s: razina %2$s.
+st_srp_rooms_only	Samo
+st_srp_rooms_only_tip	Ostavi samo ovaj način
 st_srp_rooms_open	slobodno
 st_srp_rooms_open_slots	%1$s slobodnih
 st_srp_rooms_owner_tag	vlasnik
+st_srp_rooms_part_bots	S botovima
+st_srp_rooms_part_open	Javne sobe
+st_srp_rooms_part_pin	S PIN-om
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN ima 4 znamenke.
-st_srp_rooms_pin_hint	Potrebne su 4 znamenke
-st_srp_rooms_pin_hint_bots	4 znamenke, prazno: otvorena
+st_srp_rooms_pin_hint	Obavezno: 4 znamenke
+st_srp_rooms_pin_hint_bots	Prazno: može ući svatko
+st_srp_rooms_play_now	Igraj odmah
 st_srp_rooms_players	Igrači
 st_srp_rooms_playing	Borba u tijeku
-st_srp_rooms_pool	Izbor
 st_srp_rooms_pool_hint	Glasuje se za 4 nasumične karte.
-st_srp_rooms_private_room	Privatna soba: do 20 igrača; vi slažete ekipe i pokrećete borbu.
 st_srp_rooms_queue	Red čekanja
 st_srp_rooms_queue_room	Čekaj sobu
 st_srp_rooms_room	Soba
 st_srp_rooms_room_chat	Razgovor sobe
 st_srp_rooms_servers	Sobe
+st_srp_rooms_size	Veličina
+st_srp_rooms_size_bots	s botovima
+st_srp_rooms_size_fill	ostali su botovi
+st_srp_rooms_size_people	bez botova
 st_srp_rooms_start_hint	Pritisnite Pokreni kad svi uđu.
 st_srp_rooms_start_match	Pokreni
 st_srp_rooms_starts	Borba počinje za
@@ -4938,6 +4959,10 @@ st_srp_rooms_teams_member	Tvorac sobe raspoređuje ekipe.
 st_srp_rooms_teams_owner	Premještajte igrače između ekipa tipkama « i ».
 st_srp_rooms_unfit_gear	Oprema vam prelazi najvišu razinu: smanjite je ili ćete pri početku napustiti sobu.
 st_srp_rooms_unfit_kit	Komplet nije spreman za borbu (nema oružja ili dovoljno streljiva): popravite ga ili ćete pri početku napustiti sobu.
+st_srp_rooms_up_to	do %1$s
+st_srp_rooms_version	Verzija
+st_srp_rooms_version_any	Bilo koja
+st_srp_rooms_version_no_map	Nijedna od ovih karata nema tu verziju
 st_srp_rooms_vote	Glasujte za sljedeću kartu
 st_srp_rooms_vote_bots	Odaberi mapu s botovima ili pričekaj protivnike.
 st_srp_rooms_voting	Glasovanje

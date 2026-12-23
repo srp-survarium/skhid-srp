@@ -4841,11 +4841,16 @@ st_srp_reticle_size	Rozmiar
 st_srp_reticle_size_action	Zmień rozmiar znaku celowniczego
 st_srp_reticle_switch	Zmień celownik podczas celowania ({SCOPE_NEXT})
 st_srp_reticle_title	Zmień celownik
+st_srp_rooms_about_bots	Nagrody za mecz z botami. Do %1$s graczy, wejście między meczami.
+st_srp_rooms_about_bots_join	Nagrody za mecz z botami. Do %1$s graczy, wejście też w trakcie meczu.
+st_srp_rooms_about_people	Bez nagród. Do 20 graczy, drużyny ustawiasz ty.
 st_srp_rooms_all	Wszystkie
 st_srp_rooms_all_rooms	Wszystkie pokoje
 st_srp_rooms_any	Dowolny
 st_srp_rooms_back	Wstecz
 st_srp_rooms_bots	Z botami
+st_srp_rooms_bots_head	Boty
+st_srp_rooms_bots_none	Bez botów
 st_srp_rooms_code_10	Właściciel usunął cię z pokoju.
 st_srp_rooms_code_11	Najpierw opuść drużynę klanu.
 st_srp_rooms_code_12	Twój ekwipunek przekracza maks. poziom.
@@ -4853,7 +4858,11 @@ st_srp_rooms_code_13	Twój zestaw nie mógł grać (brak broni lub za mało amun
 st_srp_rooms_code_14	Nie udało się wybrać zestawu.
 st_srp_rooms_code_16	Naciśnij Graj, aby wejść do pokoju publicznego.
 st_srp_rooms_code_17	Pokój wybiera dowódca brygady.
+st_srp_rooms_code_19	Boty nie grają teraz na tej mapie. Wybierz inną.
 st_srp_rooms_code_2	Ten pokój już nie istnieje.
+st_srp_rooms_code_20	Bezczynność w meczu z botami. Nowy pokój z botami za %1$s.
+st_srp_rooms_code_21	Nie udało się utworzyć meczu. Spróbuj ponownie.
+st_srp_rooms_code_22	Mogą teraz grać: %1$s, potrzeba: %2$s.
 st_srp_rooms_code_3	Błędny PIN.
 st_srp_rooms_code_4	Pokój jest pełny.
 st_srp_rooms_code_5	Jesteś w meczu.
@@ -4867,7 +4876,6 @@ st_srp_rooms_create	Utwórz
 st_srp_rooms_enter_anyway	Wejdź mimo to
 st_srp_rooms_enter_empty	Wejdź do pustego pokoju
 st_srp_rooms_exit	Wyjdź
-st_srp_rooms_experimental	eksp.
 st_srp_rooms_in_match	Gra
 st_srp_rooms_in_queue	W kolejce
 st_srp_rooms_join	Dołącz
@@ -4888,39 +4896,52 @@ st_srp_rooms_leave	Opuść
 st_srp_rooms_leave_queue	Opuść
 st_srp_rooms_leave_room	Opuść
 st_srp_rooms_level	Poziom
-st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa wybierana w głosowaniu
+st_srp_rooms_map_mode	Mapa i tryb
+st_srp_rooms_maps	Mapy
 st_srp_rooms_max	Maks. poziom
 st_srp_rooms_modes	Tryby
 st_srp_rooms_my_room	Mój pokój
 st_srp_rooms_name	Nazwa
-st_srp_rooms_new	Pokój prywatny
+st_srp_rooms_need_map	Wybierz mapę
+st_srp_rooms_need_mode	Wybierz tryb
+st_srp_rooms_need_pin	Wpisz 4-cyfrowy PIN
+st_srp_rooms_new	Nowy pokój
 st_srp_rooms_next_map	Następna
+st_srp_rooms_next_match	następny mecz
 st_srp_rooms_none	Brak pokojów. Utwórz lub naciśnij Graj.
 st_srp_rooms_none_no_play	Brak pokojów. Utwórz.
 st_srp_rooms_none_quiet	Brak pokojów.
-st_srp_rooms_nothing	Żadna
+st_srp_rooms_nothing	Żadne
 st_srp_rooms_offer_fits	Twój ekwipunek %2$s przekracza maks. poziom %1$s. %3$s: poziom %4$s.
 st_srp_rooms_offer_higher	Maks. poziom pokoju %1$s, twój ekwipunek %2$s. %3$s: poziom %4$s.
 st_srp_rooms_offer_manual	Twój sprzęt ma poziom %2$s. Możesz go zmienić w lobby, aby zagrać w pokoju do poziomu %1$s.
 st_srp_rooms_offer_unfit	Twój zestaw nie nadaje się do gry. %1$s: poziom %2$s.
+st_srp_rooms_only	Tylko
+st_srp_rooms_only_tip	Graj tylko w ten tryb
 st_srp_rooms_open	wolne
 st_srp_rooms_open_slots	wolne: %1$s
 st_srp_rooms_owner_tag	właściciel
+st_srp_rooms_part_bots	Z botami
+st_srp_rooms_part_open	Pokoje publiczne
+st_srp_rooms_part_pin	Z PIN-em
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN ma 4 cyfry.
-st_srp_rooms_pin_hint	Wymagane 4 cyfry
-st_srp_rooms_pin_hint_bots	4 cyfry lub puste: otwarty
+st_srp_rooms_pin_hint	Wymagany: 4 cyfry
+st_srp_rooms_pin_hint_bots	Pusty: wejdzie każdy
+st_srp_rooms_play_now	Graj teraz
 st_srp_rooms_players	Gracze
 st_srp_rooms_playing	Trwa mecz
-st_srp_rooms_pool	Pula
 st_srp_rooms_pool_hint	Głosowanie losuje z nich 4 karty.
-st_srp_rooms_private_room	Pokój prywatny: do 20 graczy; ty ustawiasz drużyny i start.
 st_srp_rooms_queue	Kolejka
 st_srp_rooms_queue_room	Kolejka do pokoju
 st_srp_rooms_room	Pokój
 st_srp_rooms_room_chat	Czat pokoju
 st_srp_rooms_servers	Pokoje
+st_srp_rooms_size	Rozmiar
+st_srp_rooms_size_bots	z botami
+st_srp_rooms_size_fill	reszta to boty
+st_srp_rooms_size_people	bez botów
 st_srp_rooms_start_hint	Naciśnij Rozpocznij, gdy wszyscy wejdą.
 st_srp_rooms_start_match	Rozpocznij
 st_srp_rooms_starts	Mecz za
@@ -4938,6 +4959,10 @@ st_srp_rooms_teams_member	Drużyny ustawia twórca.
 st_srp_rooms_teams_owner	Przenoś graczy między drużynami przyciskami « i ».
 st_srp_rooms_unfit_gear	Twój ekwipunek przekracza maks. poziom: obniż go, inaczej na starcie opuścisz pokój.
 st_srp_rooms_unfit_kit	Twój zestaw nie może grać (brak broni lub za mało amunicji): popraw, inaczej na starcie opuścisz pokój.
+st_srp_rooms_up_to	do %1$s
+st_srp_rooms_version	Wersja
+st_srp_rooms_version_any	Dowolna
+st_srp_rooms_version_no_map	Żadna z tych map nie ma tej wersji
 st_srp_rooms_vote	Głosuj na następną mapę
 st_srp_rooms_vote_bots	Wybierz mapę z botami lub poczekaj na przeciwników.
 st_srp_rooms_voting	Głosowanie
