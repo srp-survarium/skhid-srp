@@ -5,7 +5,8 @@
 //! direction and one from `reach` on leaving it open (the grids' rule). A coarse texel holds the mean of the
 //! blocked directions, weighted the same way, as its parts along the chart's two axes, and the open share by the faces
 //! alone: what the lights' occlusion reads, the side the blockers are on and how much they close. A lamp's own light is
-//! stopped by a face, whatever that face gives back of the light around it.
+//! stopped by a face, whatever that face gives back of the light around it. It also holds the tint of the received share:
+//! what the faces give back has their colour.
 //!
 //! A point under a triangle is on that triangle. A point only read from beside (a chart's ring) is where the
 //! nearest triangle's plane continues, when a surface is there (the next chart's, which then holds the same value
@@ -24,12 +25,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::bc6h::half;
 use crate::bvh::{Bvh, Face, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::look::{Point, View, Way};
 use crate::math::Vec3;
-use crate::paint::Gives;
+use crate::paint::{Gives, brightness};
 use crate::scene::Placed;
 use crate::threads::parallel;
 
@@ -64,6 +66,8 @@ pub struct Values {
     pub fine: Vec<u8>,
     /// The blocked directions' mean along the chart's u and v (`128 + 127 * part`), and the open share by the faces alone.
     pub coarse: Vec<[u8; 3]>,
+    /// The red, green and blue of the received share for a brightness of 1, half floats: a coarse texel's each.
+    pub tint: Vec<[u16; 3]>,
 }
 
 /// `count` unit vectors over the half sphere about +z, as many a solid angle as its cosine to z (a Fibonacci spiral
@@ -294,52 +298,38 @@ pub struct Meshes<'a> {
     pub lesser_gives: &'a [Gives],
 }
 
-/// The ways the points of a texel's footprint look: its own point, and the four beside it ([`LOWER`]).
-#[derive(Clone, Copy)]
-struct Footprint {
-    own: u32,
-    beside: [u32; 4],
-}
-
-/// The ways the texels' points look, among a scene's.
+/// The ways the points of a texel's footprint look, among a scene's: its own point, and the four beside it ([`LOWER`]).
 #[derive(Clone, Copy)]
 pub struct Ways {
-    fine: Footprint,
-    coarse: Footprint,
+    own: u32,
+    beside: [u32; 4],
 }
 
 impl Ways {
     /// Puts them among a scene's `ways`.
     pub fn new(settings: &Settings, ways: &mut Vec<Way>) -> Self {
-        let mut footprint = |bounces: u32| {
-            let mut add = |directions: Vec<Vec3>| {
-                ways.push(Way {
-                    directions,
-                    over: 0.02,
-                    full: settings.full,
-                    reach: settings.reach,
-                    eyes: true,
-                    bounces,
-                });
-                ways.len() as u32 - 1
-            };
-            Footprint {
-                own: add(hemisphere(settings.rays)),
-                // A quarter as many each, turned from one another's.
-                beside: [0, 1, 2, 3].map(|turn| {
-                    let (sin, cos) = (1.0 + turn as f32).sin_cos();
-                    let turned =
-                        |d: Vec3| Vec3::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos, d.z);
-                    add(hemisphere(settings.rays / 4)
-                        .into_iter()
-                        .map(turned)
-                        .collect())
-                }),
-            }
+        let mut add = |directions: Vec<Vec3>| {
+            ways.push(Way {
+                directions,
+                over: 0.02,
+                full: settings.full,
+                reach: settings.reach,
+                eyes: true,
+                bounces: settings.bounces,
+            });
+            ways.len() as u32 - 1
         };
         Self {
-            fine: footprint(settings.bounces),
-            coarse: footprint(0),
+            own: add(hemisphere(settings.rays)),
+            // A quarter as many each, turned from one another's.
+            beside: [0, 1, 2, 3].map(|turn| {
+                let (sin, cos) = (1.0 + turn as f32).sin_cos();
+                let turned = |d: Vec3| Vec3::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos, d.z);
+                add(hemisphere(settings.rays / 4)
+                    .into_iter()
+                    .map(turned)
+                    .collect())
+            }),
         }
     }
 }
@@ -375,7 +365,6 @@ struct Rectangle<'a> {
     skip: f32,
     /// 0: the surface is among the scene's.
     model: u32,
-    ways: Footprint,
 }
 
 impl Rectangle<'_> {
@@ -454,6 +443,7 @@ impl Mean {
         let (weight, one) = (share * view.open, Lit::from(view));
         self.weight += weight;
         self.sum.light += weight * one.light;
+        self.sum.colour = self.sum.colour + one.colour * weight;
         self.sum.blocked = self.sum.blocked + one.blocked * weight;
         self.sum.open += weight * one.open;
     }
@@ -462,6 +452,7 @@ impl Mean {
         let scale = 1.0 / self.weight;
         (self.weight > 0.0).then(|| Lit {
             light: self.sum.light * scale,
+            colour: self.sum.colour * scale,
             blocked: self.sum.blocked * scale,
             open: self.sum.open * scale,
         })
@@ -472,6 +463,7 @@ impl Mean {
 #[derive(Clone, Copy, Default)]
 struct Lit {
     light: f32,
+    colour: Vec3,
     blocked: Vec3,
     /// By the faces alone.
     open: f32,
@@ -481,6 +473,7 @@ impl From<&View> for Lit {
     fn from(view: &View) -> Self {
         Self {
             light: view.light,
+            colour: view.colour,
             blocked: view.blocked,
             open: view.open,
         }
@@ -507,11 +500,7 @@ impl<'a> Baker<'a, '_> {
         } else {
             2.0 * self.lattice.spacing_of(tile.level)
         };
-        [
-            (&tile.fine, 0, self.ways.fine),
-            (&tile.coarse, COARSE, self.ways.coarse),
-        ]
-        .map(|(rect, coarser, ways)| Rectangle {
+        [(&tile.fine, 0), (&tile.coarse, COARSE)].map(|(rect, coarser)| Rectangle {
             chart,
             tile,
             rect,
@@ -519,7 +508,6 @@ impl<'a> Baker<'a, '_> {
             spacing: self.lattice.spacing_of(tile.level + coarser),
             skip,
             model: if surface.occludes { 0 } else { number(surface) },
-            ways,
         })
     }
 
@@ -532,7 +520,7 @@ impl<'a> Baker<'a, '_> {
         let own: Vec<Vec<Option<Place>>> = rectangles.iter().map(|one| self.points(one)).collect();
         let asked = rectangles.iter().zip(&own);
         let asked: Vec<_> = asked
-            .map(|(one, own)| one.asks(own, one.ways.own))
+            .map(|(one, own)| one.asks(own, self.ways.own))
             .collect();
         let own = look(self.scene, &asked);
         // Where a face can cover a part of a texel's footprint, the points beside its own.
@@ -559,7 +547,7 @@ impl<'a> Baker<'a, '_> {
             .collect();
         let asked: Vec<_> = (rectangles.iter().zip(&beside))
             .flat_map(|(one, beside)| {
-                let lots = beside.iter().zip(one.ways.beside);
+                let lots = beside.iter().zip(self.ways.beside);
                 lots.map(|(places, way)| one.asks(places, way))
             })
             .collect();
@@ -781,6 +769,14 @@ fn values([fine, coarse]: [&Rectangle<'_>; 2], [lit, coarsely]: [&[Option<Lit>];
     };
     let mut blocked: Vec<Option<[f32; 3]>> = coarsely.iter().map(|lit| lit.map(parts)).collect();
     fill(&mut blocked, coarse.rect, [0.0; 3]);
+    // Where no light comes there is no tint: its neighbours'.
+    let tint = |lit: &Option<Lit>| {
+        let colour = (*lit)?.colour;
+        let bright = brightness(colour.array());
+        (bright > 0.0).then(|| (colour * (1.0 / bright)).array())
+    };
+    let mut tints: Vec<Option<[f32; 3]>> = coarsely.iter().map(tint).collect();
+    fill(&mut tints, coarse.rect, [1.0; 3]);
     Values {
         fine: open
             .into_iter()
@@ -793,6 +789,10 @@ fn values([fine, coarse]: [&Rectangle<'_>; 2], [lit, coarsely]: [&[Option<Lit>];
                     [signed(u), signed(v), byte(open)]
                 })
             })
+            .collect(),
+        tint: tints
+            .into_iter()
+            .map(|tint| tint.unwrap_or([1.0; 3]).map(half))
             .collect(),
     }
 }

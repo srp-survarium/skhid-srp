@@ -1,12 +1,13 @@
 //! What a face gives back of the light that falls on it: its material's colour as the game's G-buffer programs mix it
-//! (`gbuffer_pass.ps`, `terrain_gbuffer_pass.ps`; a detail texture's mean is 1, so it is left out), linear, as one
-//! brightness a face.
+//! (`gbuffer_pass.ps`, `terrain_gbuffer_pass.ps`; a detail texture's mean is 1, so it is left out), linear, one a face: its
+//! brightness, and its tint beside that.
 
 use std::sync::LazyLock;
 
 use bytemuck::{Pod, Zeroable};
 
 use crate::bvh::{AlphaMap, Mix, Skin, across};
+use crate::math::Vec3;
 
 /// A texture's colours (red, green, blue, alpha), encoded, at a small mip level.
 pub struct Picture {
@@ -49,7 +50,7 @@ static LINEAR: LazyLock<[f32; 256]> =
     LazyLock::new(|| core::array::from_fn(|value| linear(value as f32 / 255.0)));
 
 /// A colour's brightness.
-fn brightness([r, g, b]: [f32; 3]) -> f32 {
+pub fn brightness([r, g, b]: [f32; 3]) -> f32 {
     0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
@@ -80,6 +81,22 @@ pub enum Paint {
 pub struct Gives {
     pub back: f32,
     pub through: f32,
+    /// The red, green and blue of what leaves, for a brightness of 1.
+    pub tint: Vec3,
+}
+
+impl Gives {
+    /// Of a surface of this colour, which lets `passes` of what it gives back through as well.
+    fn of(colour: [f32; 3], passes: f32) -> Self {
+        let bright = brightness(colour);
+        let back = bright.min(1.0);
+        let [r, g, b] = colour;
+        Self {
+            back,
+            through: back * passes,
+            tint: Vec3::new(r, g, b) * (1.0 / bright.max(f32::MIN_POSITIVE)),
+        }
+    }
 }
 
 impl Paint {
@@ -105,6 +122,7 @@ impl Paint {
                 let one = self.at(pictures, maps, at, across(weights, u, v));
                 sum.back += one.back;
                 sum.through += one.through;
+                sum.tint = sum.tint + one.tint * one.back;
                 count += 1.0;
             }
         }
@@ -113,6 +131,7 @@ impl Paint {
         Gives {
             back: sum.back * scale,
             through: sum.through * scale,
+            tint: sum.tint * (1.0 / sum.back.max(f32::MIN_POSITIVE)),
         }
     }
 
@@ -137,12 +156,8 @@ impl Paint {
                         *colour = second + (*colour - second) * weight;
                     }
                 }
-                let back = brightness(colour).min(1.0);
                 let passes = |map: u32| f32::from(maps[map as usize].at(uv)) / 255.0;
-                Gives {
-                    back,
-                    through: back * translucency.map_or(0.0, passes),
-                }
+                Gives::of(colour, translucency.map_or(0.0, passes))
             }
             Self::Ground {
                 mask,
@@ -164,10 +179,7 @@ impl Paint {
                         *colour = 0.5 * (*colour + detail);
                     }
                 }
-                Gives {
-                    back: brightness(colour.map(linear)),
-                    through: 0.0,
-                }
+                Gives::of(colour.map(linear), 0.0)
             }
         }
     }
@@ -195,6 +207,14 @@ mod tests {
         let gives = paint.gives(&pictures, &maps, uv, [1.0; 3], &Skin::Solid);
         assert!((gives.back - 0.25).abs() < 0.002, "{gives:?}");
         assert!((gives.through - 0.05).abs() < 0.001, "{gives:?}");
+        assert!(
+            gives
+                .tint
+                .array()
+                .iter()
+                .all(|part| (part - 1.0).abs() < 1e-3),
+            "{gives:?}"
+        );
         // All of the second texture where the vertices' weight is 0.
         let mix = Mix {
             mask: None,
@@ -210,5 +230,18 @@ mod tests {
         };
         let gives = paint.gives(&pictures, &maps, uv, [0.0; 3], &Skin::Solid);
         assert!((gives.back - 1.0).abs() < 1e-3, "{gives:?}");
+        // Half black and half red: nearly the red's tint (the game's black is 0.0008 of white).
+        let pictures = [Picture::new(2, vec![[0, 0, 0, 255], [255, 0, 0, 255]]).unwrap()];
+        let paint = Paint::Surface {
+            tint: [1.0; 3],
+            diffuse: Some(0),
+            second: None,
+            translucency: None,
+        };
+        let uv = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+        let gives = paint.gives(&pictures, &[], uv, [1.0; 3], &Skin::Solid);
+        assert!((0.03..0.1).contains(&gives.back), "{gives:?}");
+        assert!((gives.tint.x - 1.0 / 0.2126).abs() < 0.06, "{gives:?}");
+        assert!(gives.tint.y < 0.02 && gives.tint.z < 0.02, "{gives:?}");
     }
 }

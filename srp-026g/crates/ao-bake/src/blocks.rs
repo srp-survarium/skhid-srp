@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use ao_grid::surface::{self, BUNDLE_HEADER_LEN, BlockSizes, Id, PAGE, Place, Points, Surface};
 use sha2::{Digest, Sha256};
 
+use crate::bc6h::{bc6h, half};
 use crate::bvh::Sides;
 use crate::charts::{Chart, Counts, MOST_MEMORY, Rect, Texel, Tile, pack};
 use crate::scene::Placed;
@@ -251,13 +252,13 @@ impl Plan {
 }
 
 /// Copies a rectangle's values, each side's below the one before, into an image and marks its read texels.
-fn blit<const N: usize>(
-    image: &mut [[u8; N]],
+fn blit<T: Copy>(
+    image: &mut [T],
     used: &mut [bool],
     width: u32,
     at: [u32; 2],
     rect: &Rect,
-    values: &[[u8; N]],
+    values: &[T],
 ) {
     let across = usize::from(rect.size[0]).max(1);
     for (from, &value) in values.iter().enumerate() {
@@ -270,7 +271,7 @@ fn blit<const N: usize>(
 
 /// Gives the texels no read takes the value of a read one beside them (the one before in its row, else the one
 /// after): a packed block then spans only values that are read.
-fn spread<const N: usize>(image: &mut [[u8; N]], used: &[bool], width: usize) {
+fn spread<T: Copy>(image: &mut [T], used: &[bool], width: usize) {
     for (row, marks) in image.chunks_mut(width).zip(used.chunks(width)) {
         let mut last = None;
         for (texel, &mark) in row.iter_mut().zip(marks) {
@@ -387,21 +388,21 @@ pub fn of_visual(
     };
     let [fine_size, coarse_size] = plan.sizes();
     // The images.
-    let mut fine = vec![[0u8; 1]; (fine_size[0] * fine_size[1]) as usize];
+    let mut fine = vec![0u8; (fine_size[0] * fine_size[1]) as usize];
     let mut fine_used = vec![false; fine.len()];
     let mut coarse = vec![[128u8, 128, 0]; (coarse_size[0] * coarse_size[1]) as usize];
     let mut coarse_used = vec![false; coarse.len()];
+    let mut tint = vec![[half(1.0); 3]; coarse.len()];
     let mut records: HashMap<(usize, usize), surface::Tile> = HashMap::new();
     for (at, &(c, t)) in plan.own.iter().enumerate() {
         let (tile, held) = (&charts[c].tiles[t], &values[first + c][t]);
-        let fine_values: Vec<[u8; 1]> = held.fine.iter().map(|&value| [value]).collect();
         blit(
             &mut fine,
             &mut fine_used,
             fine_size[0],
             plan.fine.places[at],
             &tile.fine,
-            &fine_values,
+            &held.fine,
         );
         blit(
             &mut coarse,
@@ -410,6 +411,14 @@ pub fn of_visual(
             plan.coarse.places[at],
             &tile.coarse,
             &held.coarse,
+        );
+        blit(
+            &mut tint,
+            &mut coarse_used,
+            coarse_size[0],
+            plan.coarse.places[at],
+            &tile.coarse,
+            &held.tint,
         );
         let points = |rect: &Rect| Points {
             origin: rect.origin,
@@ -428,6 +437,7 @@ pub fn of_visual(
     }
     spread(&mut fine, &fine_used, fine_size[0] as usize);
     spread(&mut coarse, &coarse_used, coarse_size[0] as usize);
+    spread(&mut tint, &coarse_used, coarse_size[0] as usize);
     // A tile's record: its own, or the one of the detailed level's tile it reads (a chart of this same model).
     let record = |c: usize, t: usize| match charts[c].tiles[t].from {
         None => records[&(c, t)],
@@ -535,11 +545,7 @@ pub fn of_visual(
     let plane =
         |image: &[[u8; 3]], lane: usize| image.iter().map(|texel| texel[lane]).collect::<Vec<u8>>();
     let (cw, ch) = (coarse_size[0] as usize, coarse_size[1] as usize);
-    body.extend_from_slice(&bc4(
-        &fine.iter().map(|texel| texel[0]).collect::<Vec<u8>>(),
-        fine_size[0] as usize,
-        fine_size[1] as usize,
-    ));
+    body.extend_from_slice(&bc4(&fine, fine_size[0] as usize, fine_size[1] as usize));
     // BC5 is two BC4 blocks a block, the first value's then the second's.
     for (u, v) in bc4(&plane(&coarse, 0), cw, ch)
         .chunks(8)
@@ -549,6 +555,7 @@ pub fn of_visual(
         body.extend_from_slice(v);
     }
     body.extend_from_slice(&bc4(&plane(&coarse, 2), cw, ch));
+    body.extend_from_slice(&bc6h(&tint, cw, ch));
     let mut hasher = Sha256::new();
     hasher.update(sizes.header([0; 16]).expect("images within a page"));
     hasher.update(&body);

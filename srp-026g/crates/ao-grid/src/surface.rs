@@ -10,7 +10,7 @@
 //! ```text
 //! index
 //! 0    "SRPAOSRF"
-//! 8    u32 version (5)
+//! 8    u32 version (6)
 //! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
 //! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
 //! 36   f32 x 6 the box players can be in: its lowest corner, its highest
@@ -32,7 +32,7 @@
 //!
 //! bundle
 //! 0    "SRPAOBND"
-//! 8    u32 version (5); u32 blocks
+//! 8    u32 version (6); u32 blocks
 //! 16   the blocks, each:
 //!      [u8; 16] id; u32 its length in bytes with this header ([`BLOCK_HEADER_LEN`])
 //!      u32 surfaces; u32 triangles; u32 charts; u32 tiles
@@ -46,6 +46,7 @@
 //!      the fine image, BC4: the received share
 //!      the coarse image, BC5: the blocked directions' mean along the chart's u and v
 //!      the coarse image, BC4: the open share by the faces alone
+//!      the coarse image, BC6H without a sign: the received share's tint, its red, green and blue for a brightness of 1
 //! ```
 //!
 //! Records, as the pixel program reads them from the map's three tables (a block's are relative to the block: its
@@ -69,7 +70,7 @@ use crate::Error;
 
 pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
 pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 /// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
 pub const BAKED: u32 = u32::MAX >> 1;
 /// Set in the records of a baked surface that is not among the occluders (a breakable fixture's): its shape is a mover's,
@@ -649,9 +650,9 @@ impl BlockSizes {
         usize::from(size[0] / 4) * usize::from(size[1] / 4) * 8
     }
 
-    /// The block's parts after its header: the surfaces, the three tables, the three images; `None` for sizes no
+    /// The block's parts after its header: the surfaces, the three tables, the four images; `None` for sizes no
     /// block has (an image's side not a multiple of 4, or past a page and not in whole pages).
-    fn parts(&self) -> Option<[usize; 7]> {
+    fn parts(&self) -> Option<[usize; 8]> {
         let sides = [self.fine, self.coarse].iter().all(|&size| {
             let origin = Place {
                 page: 0,
@@ -667,6 +668,7 @@ impl BlockSizes {
             Self::bc4(self.fine),
             2 * Self::bc4(self.coarse),
             Self::bc4(self.coarse),
+            2 * Self::bc4(self.coarse),
         ])
     }
 
@@ -713,6 +715,8 @@ pub struct Block<'a> {
     pub blocked: &'a [u8],
     /// BC4, the open share by the faces alone.
     pub open: &'a [u8],
+    /// BC6H, the received share's tint.
+    pub tint: &'a [u8],
 }
 
 fn words4(bytes: &[u8]) -> [u32; 4] {
@@ -758,6 +762,7 @@ impl<'a> Block<'a> {
             fine: part(parts[4])?,
             blocked: part(parts[5])?,
             open: part(parts[6])?,
+            tint: part(parts[7])?,
         };
         let inside = |tile: Tile| {
             let fits = |place: Place, points: Points, image: [u16; 2]| {
@@ -1021,7 +1026,7 @@ mod tests {
         {
             bytes.extend_from_slice(&word.to_le_bytes());
         }
-        bytes.extend((0..16 + 16 + 8).map(|at| at as u8));
+        bytes.extend((0..16 + 16 + 8 + 16).map(|at| at as u8));
         assert_eq!(bytes.len(), sizes.len().unwrap());
         bytes
     }
@@ -1037,9 +1042,10 @@ mod tests {
                 read.sizes.fine,
                 read.fine.len(),
                 read.blocked.len(),
-                read.open.len()
+                read.open.len(),
+                read.tint.len()
             ),
-            ([9; 16], [8, 4], 16, 16, 8)
+            ([9; 16], [8, 4], 16, 16, 8, 16)
         );
         assert_eq!(
             read.surfaces().collect::<Vec<_>>(),

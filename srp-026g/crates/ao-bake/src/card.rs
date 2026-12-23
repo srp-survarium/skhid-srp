@@ -1255,6 +1255,9 @@ pub(crate) mod tests {
         let counts = [
             far(|view| view.open, 0.004),
             far(|view| view.light, 0.008),
+            far(|view| view.colour.x, 0.016),
+            far(|view| view.colour.y, 0.016),
+            far(|view| view.colour.z, 0.016),
             far(|view| view.lit.y, 0.008),
             far(|view| view.blocked.x, 0.004),
             far(|view| view.blocked.y, 0.004),
@@ -1300,6 +1303,7 @@ pub(crate) mod tests {
         let mut give = |_: &Face| Gives {
             back: 0.8 * random.next(),
             through: (random.next() - 0.6).max(0.0),
+            tint: Vec3::new(random.next(), random.next(), random.next()) * 2.0,
         };
         let gives: Vec<Gives> = faces.iter().map(&mut give).collect();
         let own_gives: Vec<Gives> = own.iter().map(give).collect();

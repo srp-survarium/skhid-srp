@@ -285,8 +285,8 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 ### 6.3 The files and the game side, as built (2026-12-22; linked into an exe, not yet run)
 
 - **Files** (`ao_grid::surface`): a placed model's block (its surfaces' triangle records, its charts'
-  and tiles' records counted from 0, its three images: the received share BC4, the blocked directions
-  BC5, the open share by the faces alone BC4); bundles of blocks of about 4 MiB named by their content
+  and tiles' records counted from 0, its four images: the received share BC4, the blocked directions
+  BC5, the open share by the faces alone BC4, the received share's tint BC6H); bundles of blocks of about 4 MiB named by their content
   (`baked_ao/store/<id>.aobundle`); a project's index (`baked_ao/<project>.aosurf`: the bundles, and
   for each block its render visual and that visual's position, its bundle and offset, its images'
   places in the pages, its record counts). `ao-bake --texels <spacing> --out <folder>` writes them;
@@ -392,7 +392,26 @@ cupboards 730 points, its cupboards 726, vines 284; the Radar Station without pl
 
 **What the lights read.** A face stops a lamp's own light whatever it gives back of the light around it. So the coarse
 pages and the grids hold the open share by the faces alone as well, and the lights' direction term is bounded by that
-(`baked_ao_resolve.ps`, `clear`). It has the place of the sky's share, which nothing read. Formats: grids 4, surface 5.
+(`baked_ao_resolve.ps`, `clear`). It has the place of the sky's share, which nothing read. Formats: grids 4, surface 6.
+
+**The colour of what the faces give back** (surface format 6). The bake follows a red, green and blue beside the brightness,
+by the faces' own textures (`Gives::tint`). The brightness is reckoned as before, so the share of the target is to the byte
+that of format 5. The coarse pages hold the colour alone, the received share's red, green and blue for a brightness of 1: it
+changes slowly, and the fine share has the edges. Of the light on Vector's surfaces 98 % has a red of 0.96 to 1.13 and a blue of
+0.75 to 1.02; on the Radar Station's evening 0.99 to 1.18 and 0.75 to 1.00.
+
+- **BC6H** (`bc6h.rs`, half floats, one of the four modes of one line of colours a block), a byte a texel: 16.8 MB a coarse page. A
+  card below feature level 11 has no such texture: the map's bake is `Refused::Device`, a red line and full light.
+- **In the game.** The resolve reads it at t53 and writes a third target of the patch (R8G8B8A8_SNORM, given as the fill's fourth):
+  1 - red and 1 - blue of the side seen and of the other. Green is what is left of the brightness; an empty slot reads 0, white.
+  The programs of the ambient light read it at t52 (`two_sides.py`). `apply_ssao_and_hba.ps` multiplies all of the ambient
+  light by target 21, so it also multiplies by the seen side's tint: the probes', the added lights' and a 0.11 weather's
+  alike. A probe's light through a leaf gets the other side's tint over the seen one's before that. Reflections, lamps and the
+  sun do not read it. The target holds a red and a blue up to 2, which 0.003 % of the texels pass.
+- **White as before:** what reads the grids (a thing that moves, grass, the first person). The grids have no colour.
+- **Towards #4617.** The page can hold the light itself (red, green, blue over the received share, any brightness) as well as a
+  tint: the format, its place and its reading stay. What would change: a page a weather and not a geometry, the screen's target
+  (light has no bound of 2), and the pass, which would add the light and not only multiply.
 
 **The distance** (`--full`, `--reach`). A face within `full` closes its direction and one from `reach` on leaves it open.
 1 and 2 m were a guess. What the game's own occlusion comes to, from its programs (r_ambient_occlusion_quality 2 and 3) and
@@ -499,7 +518,7 @@ of the G-buffer is used. The exe takes a program for good only if its last instr
 **Two shares.** The stage's target 21 holds A', the more open side's share. A target of the patch's own (R8G8, read at t51)
 holds 1 - Af/A' for the seen side and 1 - Ab/A' for the other. An empty slot reads 0: both sides A'. `shaders/two_sides.py` gives each
 part of the light its own share in the programs that add the parts: 48 of the probes', 12 of the added ambient lights'
-(`t51` must stay free in them). A 0.11 weather's ambient light has the seen side alone, so there target 21 is the seen side's and
+(`t51` and `t52` must stay free in them). A 0.11 weather's ambient light has the seen side alone, so there target 21 is the seen side's and
 t51 zero. The directional occlusion is the seen side's. The game's fill sets its targets itself (0x11D950, by 0x11B650), so the second one
 is given as the fill's own third argument, at `ssao.spatial_targets` (0x17DCEE).
 
@@ -546,11 +565,11 @@ memory). On disk 125 and 185 MB. Against rays at the point:
 **Video memory.** At most 256 MiB for a map's surface (`MOST_MEMORY`); `blocks::pages` refuses more before the first ray.
 A block's images are a power of two wide, so blocks fill a page's columns with no gap (`blocks::in_pages`; rows of
 square images left half of every page empty).
-Vector 160 MB (10 fine pages, 2 coarse), the Radar Station 199 MB (14 and 2), each with its record tables. Vector's two grids
-add 5 MB, the second target two bytes a pixel (7 MB at 2560x1440). `day_4` of the other maps by `--charts 0.05`: 43 to 230 MB, but
-three over the bound (268 MB), which are not baked: `v021d_level_04` 280 MB (22 and 3 pages), London, `v032a_level_09` 352 MB
-(27 and 3) and `v044a_level_09` 318 MB (24 and 3). A coarse page takes 25 MB, so a last one no higher than what it holds may do
-for the first and can not for `v032a_level_09`. What is left for London: a higher bound, or a coarser finest texel.
+Vector 193 MB (10 fine pages, 2 coarse), the Radar Station 232 MB (14 and 2), each with its record tables. Vector's two grids
+add 5 MB, the targets of the sides and their tints six bytes a pixel (22 MB at 2560x1440). `day_4` of the other maps by
+`--charts 0.05`: 60 to 264 MB (`level_04`), but three over the bound (268 MB), which are not baked: `v021d_level_04` 330 MB (22
+and 3 pages), London, `v044a_level_09` 368 MB (24 and 3) and `v032a_level_09` 402 MB (27 and 3). A coarse page takes 42 MB, 17 of
+them the tint's. What is left for London: a higher bound, or a coarser finest texel.
 
 ## 7. What is not in the bake (compiled and linked 2026-12-23; not yet run in the game)
 

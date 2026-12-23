@@ -2514,6 +2514,7 @@ vostok::render::stage_ambient_occlusion	ssdo_effect	0x1C	ptr<vostok::render::res
 vostok::render::stage_ambient_occlusion	owner	0x8	ptr<vostok::render::stage_owner>	the renderer, as every stage's +8
 vostok::render::ssao_stage_frame	temporal	0x14	f32	[esp+14h] at 0x17D92B initialized at 0x17D912 or 0x17D925. The mask, filter and history use this frame-local copy.
 vostok::render::spatial_targets_frame	third	0x4	u32	[esp+4] at 0x17DCEE (stage_ambient_occlusion::execute, the arguments of the spatial filter's fill_surface being pushed): the third render target's counted reference, null (0x17DCDD); fill_surface gives it to set_render_targets (ESI, 0x11DA97) and lets it go
+vostok::render::spatial_targets_frame	fourth	0x8	u32	[esp+8] at 0x17DCEE: the fourth, null (0x17DCD8); fill_surface gives it to set_render_targets (EDI, 0x11DA94) and lets it go as the third
 vostok::render::ao_parameters_frame	radius	0x30	f32	[esp+30h] at 0x17DA8B (stage_ambient_occlusion::execute, after the push of the float4's address at 0x17DA78): ao_parameters.y, the scene view's ao_radius (+28Ch) as the pass sends it
 survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
 survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from

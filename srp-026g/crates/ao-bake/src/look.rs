@@ -70,6 +70,8 @@ pub struct View {
     pub open: f32,
     /// The share of an even light it receives: what is open, and what the faces that close the rest give back.
     pub light: f32,
+    /// The red, green and blue of that light; an open direction's is white.
+    pub colour: Vec3,
     /// The mean of its directions, each as much as light comes by it.
     pub lit: Vec3,
     /// The mean of its directions, each as much as it is closed.
@@ -97,6 +99,17 @@ const STEPS: [u32; 2 * BOUNCES as usize] = [
     0x1f83_d9ab,
     0x5be0_cd19,
 ];
+/// The colour of the even light.
+const WHITE: Vec3 = Vec3::new(1.0, 1.0, 1.0);
+
+/// The light that comes from a face: its brightness, and its red, green and blue. A path's brightness is the product of its
+/// faces', so the colour's own is a little over it where a light goes over two faces of one colour.
+#[derive(Clone, Copy, Default)]
+struct Leaving {
+    light: f32,
+    colour: Vec3,
+}
+
 /// How far off its face the light is followed on from, metres.
 const OFF: f32 = 0.002;
 
@@ -175,18 +188,21 @@ impl Plain<'_> {
                     .collect()
             };
             let each = 1.0 / closing.len() as f32;
-            let (mut open, mut light) = (0.0, 0.0);
+            let (mut open, mut light, mut colour) = (0.0, 0.0, Vec3::default());
             for closing in closing {
                 let share = closing.map_or(1.0, |crossing| way.share(crossing.distance));
                 open += each * share;
                 light += each * share;
+                colour = colour + WHITE * (each * share);
                 if let Some(crossing) = closing {
                     let leaving = self.leaving(crossing, point.at, *direction, *index, way);
-                    light += each * (1.0 - share) * leaving;
+                    light += each * (1.0 - share) * leaving.light;
+                    colour = colour + leaving.colour * (each * (1.0 - share));
                 }
             }
             view.open += open;
             view.light += light;
+            view.colour = view.colour + colour;
             view.lit = view.lit + *direction * light;
             view.blocked = view.blocked + *direction * (1.0 - open);
             if let Some(first) = crossed.first() {
@@ -198,6 +214,7 @@ impl Plain<'_> {
         let scale = 1.0 / crossed.len().max(1) as f32;
         view.open *= scale;
         view.light *= scale;
+        view.colour = view.colour * scale;
         view.lit = view.lit * scale;
         view.blocked = view.blocked * scale;
         view
@@ -205,9 +222,14 @@ impl Plain<'_> {
 
     /// How much of an even light of 1 comes from the face that a ray from `at` along `direction` meets; `index` is the
     /// direction's number, by which the light on the face is asked for.
-    fn leaving(&self, met: &Crossing, at: Vec3, direction: Vec3, index: u32, way: &Way) -> f32 {
+    fn leaving(&self, met: &Crossing, at: Vec3, direction: Vec3, index: u32, way: &Way) -> Leaving {
         let (mut met, mut at, mut direction) = (*met, at, direction);
-        let (mut light, mut left) = (0.0, 1.0);
+        // `left` is a brightness, and `tint` its colour by the faces so far.
+        let (mut sum, mut left, mut tint) = (Leaving::default(), 1.0, WHITE);
+        let mut add = |much: f32, tint: Vec3| {
+            sum.light += much;
+            sum.colour = sum.colour + tint * much;
+        };
         for bounce in 0..way.bounces.min(BOUNCES) as usize {
             let [mut u, v] = [0, 1].map(|k| {
                 let place = (index + 1).wrapping_mul(STEPS[2 * bounce + k]);
@@ -218,8 +240,13 @@ impl Plain<'_> {
             if normal.dot(direction) > 0.0 {
                 normal = normal * -1.0;
             }
-            let Gives { back, through } = self.gives[met.face as usize];
+            let Gives {
+                back,
+                through,
+                tint: own,
+            } = self.gives[met.face as usize];
             left *= back + through;
+            tint = tint.times(own);
             // Of the light that leaves it on this side a part fell on the other.
             at = at + direction * met.distance;
             u *= back + through;
@@ -239,14 +266,15 @@ impl Plain<'_> {
             let mut crossings = Vec::new();
             self.bvh.crossings(at, direction, way.reach, &mut crossings);
             let Some(&next) = crossings.first() else {
-                return light + left;
+                add(left, tint);
+                return sum;
             };
             let share = way.share(next.distance);
-            light += left * share;
+            add(left * share, tint);
             left *= 1.0 - share;
             met = next;
         }
-        light
+        sum
     }
 
     /// Whether an eye sees the point.

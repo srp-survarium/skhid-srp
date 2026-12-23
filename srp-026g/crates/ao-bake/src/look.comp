@@ -19,7 +19,7 @@ const uint SEEN = 2;     // `eyes` alone: whether one sees the point
 layout(constant_id = 0) const uint WORK = LOOK;
 
 struct Point { vec3 at; float skip; vec3 normal; uint way; vec3 face; uint model; };
-struct View { float open; float light; vec3 lit; vec3 blocked; float near; uint met; uint inside; uint eyes; };
+struct View { float open; float light; vec3 colour; vec3 lit; vec3 blocked; float near; uint met; uint inside; uint eyes; };
 struct Way { uint first; uint count; float over; float full; float reach; uint eyes; uint bounces; };
 struct Map { uint first; uint width; uint height; };
 // A face that a ray does not simply stop at (card.rs, Skin).
@@ -31,8 +31,8 @@ struct Skin {
     vec3 normal;
 };
 // What any face is to the light that falls on it: its unit normal, the shares of it that leave the face on the same side
-// and on the other (paint.rs, Gives).
-struct Lit { vec3 normal; float back; float through; };
+// and on the other, and their tint (paint.rs, Gives).
+struct Lit { vec3 normal; float back; float through; vec3 tint; };
 const uint SOLID = 0, CUTOUT = 1, WEIGHT = 2, PRODUCT = 3, BETWEEN = 4;
 
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Points { Point it[]; };
@@ -212,15 +212,18 @@ const uint STEPS[2 * BOUNCES] = {
 };
 
 // look.rs, leaving: how much of an even light of 1 comes from the face `ray` has met `t` from `at`, along the direction of
-// number `index`.
-float leaving(vec3 at, vec3 d, float t, uint index) {
-    float light = 0.0, left = 1.0;
+// number `index`: its red, green and blue, and its brightness.
+vec4 leaving(vec3 at, vec3 d, float t, uint index) {
+    vec4 light = vec4(0.0);
+    float left = 1.0;
+    vec3 tint = vec3(1.0);
     for (uint bounce = 0; bounce < min(way.bounces, BOUNCES); bounce++) {
         Lit face = scene.lit.it[FACE(ray, true)];
         float u = float((index + 1) * STEPS[2 * bounce] >> 8) / 16777216.0;
         float v = float((index + 1) * STEPS[2 * bounce + 1] >> 8) / 16777216.0;
         vec3 normal = dot(face.normal, d) > 0.0 ? -face.normal : face.normal;
         left *= face.back + face.through;
+        tint *= face.tint;
         at += d * t;
         u *= face.back + face.through;
         if (u < face.through) {
@@ -233,9 +236,9 @@ float leaving(vec3 at, vec3 d, float t, uint index) {
         d = frame(normal) * vec3(across * cos(turn), across * sin(turn), sqrt(max(1.0 - u, 0.0)));
         at += normal * 0.002;
         t = nearest(at, 0.0, d, way.reach);
-        if (t < 0.0) return light + left;
+        if (t < 0.0) return light + left * vec4(tint, 1.0);
         float share = open_at(t);
-        light += left * share;
+        light += left * share * vec4(tint, 1.0);
         left *= 1.0 - share;
     }
     return light;
@@ -277,6 +280,7 @@ struct Part { View view; float asked; };
 Part look(mat3 turn, uint first, uint step) {
     View view;
     view.open = view.light = 0.0;
+    view.colour = vec3(0.0);
     view.lit = vec3(0.0);
     view.blocked = vec3(0.0);
     view.near = way.reach;
@@ -287,9 +291,11 @@ Part look(mat3 turn, uint first, uint step) {
         if (!(dot(d, p.face) > way.over)) continue;
         asked += 1.0;
         float t = nearest(p.at, p.skip, d, way.reach);
-        float open = 0.0, light = 0.0;
+        float open = 0.0;
+        vec4 light = vec4(0.0);
         if (t < 0.0) {
-            open = light = 1.0;
+            open = 1.0;
+            light = vec4(1.0);
         } else {
             view.near = min(view.near, t);
             view.met++;
@@ -299,7 +305,7 @@ Part look(mat3 turn, uint first, uint step) {
             if (through && WORK == LOOK) view.eyes = 1;
             bool each = through && WORK == FOR_EYES;
             uint times = each ? found : 1, before = ~0u;
-            float leaves = 0.0;
+            vec4 leaves = vec4(0.0);
             for (uint eye = 0; eye < times; eye++) {
                 if (each) t = closes(d, way.reach, eyes[eye]);
                 float share = t < 0.0 ? 1.0 : open_at(t);
@@ -317,8 +323,9 @@ Part look(mat3 turn, uint first, uint step) {
             light /= float(times);
         }
         view.open += open;
-        view.light += light;
-        view.lit += d * light;
+        view.light += light.w;
+        view.colour += light.xyz;
+        view.lit += d * light.w;
         view.blocked += d * (1.0 - open);
     }
     return Part(view, asked);
@@ -328,6 +335,7 @@ View whole(Part all) {
     float scale = 1.0 / max(all.asked, 1.0);
     all.view.open *= scale;
     all.view.light *= scale;
+    all.view.colour *= scale;
     all.view.lit *= scale;
     all.view.blocked *= scale;
     return all.view;
@@ -351,6 +359,7 @@ void for_eyes(uint index) {
         all.asked += part.asked;
         all.view.open += part.view.open;
         all.view.light += part.view.light;
+        all.view.colour += part.view.colour;
         all.view.lit += part.view.lit;
         all.view.blocked += part.view.blocked;
         all.view.near = min(all.view.near, part.view.near);

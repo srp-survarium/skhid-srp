@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Give the ambient light's programs the occlusion of each side of a two-sided surface (patch 446, docs/notes/baked-ao.md).
+"""Give the ambient light's programs the occlusion of each side of a two-sided surface, and the colour of what the faces
+around it give back (patch 446, docs/notes/baked-ao.md).
 
     two_sides.py <game folder> <new folder> [--listings N]
 
@@ -9,16 +10,22 @@ that value is the more open side's (baked_ao_resolve.ps), and a second target of
 than it each side gets: 1 - share in x for the side seen, in y for the other. 0 where nothing is bound there, and on any
 surface with one side: both take the target's value, as the game draws them.
 
+A third target of the patch, at slot 52, has the tint of the light each side gets, for a brightness of 1: 1 - red and 1 -
+blue, in xy for the side seen and in zw for the other; green is what is left of the brightness. 0 is white.
+
 What changes, in every program a game folder mounts (whichever pack made it):
 
   environment_probe_lighting,        the light of the side seen times its share, that through the surface times the
   environment_probe_tier(_falloff)_light   other's; the reflection times the share of the side seen; with affect_diffuse 0
-                                     the whole diffuse output times the share of the side seen
+                                     the whole diffuse output times the share of the side seen. The light through the
+                                     surface also times the other side's tint over that of the side seen
   ambient_light, the added ones      the light times the share of the side seen (the multiplied ones scale what is there)
+  apply_ssao_and_hba                 what it multiplies all of the ambient light by, the occlusion target, times the tint
+                                     of the side seen
 
 Vostok 0.11e's programs light the side seen alone: on its weathers the target holds that side's value.
 
-The buffer of names a program carries (its reflection) stays as it is, so the engine binds nothing at the slot. Each
+The buffer of names a program carries (its reflection) stays as it is, so the engine binds nothing at the slots. Each
 program is edited by what its instructions read, and refused if they are not of the forms below; then each result is read
 by fxc (--listings of them, all by default). One refused, or a count that is not COUNTS', and nothing is written.
 """
@@ -39,13 +46,16 @@ from shaders import INPUT, OUTPUT, Program, dest, ins, scalar, string, swizzled,
 sys.path.insert(0, str(HERE.parents[1] / 'tools'))
 from testpatch import game_data_bin, layers  # noqa: E402
 
-SLOT = 51
+SIDES, TINTS = 51, 52
+# Green of a tint, by the shares of brightness of the three (ao-bake's paint.rs): 1 + these of the target's two.
+GREEN = 0.2126 / 0.7152, 0.0722 / 0.7152
 COUNTS = {'environment_probe_lighting.ps': 32, 'environment_probe_tier_light.ps': 8,
-          'environment_probe_tier_falloff_light.ps': 8, 'ambient_light.ps': 12}
+          'environment_probe_tier_falloff_light.ps': 8, 'ambient_light.ps': 12, 'apply_ssao_and_hba.ps': 2}
 ADDED = 34  # where an ambient light's permutation name has CONFIG_VERTEX_BLENDED_TECHNIQUE: 1, the added ones
-ADD, FTOI, LD, MAD, MOV, MUL, SAMPLE, SAMPLE_L, TEXTURE_2D = 0, 27, 45, 50, 54, 56, 69, 72, 88 | 3 << 11
+ADD, DIV, FTOI, LD, MAD, MOV, MUL, SAMPLE, SAMPLE_L, TEXTURE_2D = 0, 14, 27, 45, 50, 54, 56, 69, 72, 88 | 3 << 11
 WHOLE = {15, 16, 17, LD, SAMPLE, SAMPLE_L}  # with dp2, dp3 and dp4
 FLOW = {18, 21, 31, 62}  # else, endif, if, ret
+LANES = {ADD, DIV, MAD, MUL}  # what works component by component
 TEMP, IMMEDIATE, TEXTURE = 0, 4, 7
 POSITION = 1  # D3D_NAME_POSITION
 XYZ = 7
@@ -123,15 +133,20 @@ def reads(op, register, *components):
             and {source.components[i] for i in used} & set(components)]
 
 
+def one_less(register):
+    """The source 1 - x of all of a temporary, as the two operands of an add: the negation is an extended token."""
+    return [swizzled(0, 'xyzw')[0] | 1 << 31, 0x41, register], vector(1, 1, 1, 1)
+
+
 class Edit:
-    """A program being edited: `k` is the temporary with the two shares."""
+    """A program being edited: `k` is the temporary with the two shares, `tint` that with what is asked of the tints."""
 
     def __init__(self, dx):
         self.p = Program(bytes(4) + dx)
         self.textures = slots(self.p)
-        if SLOT in self.textures.values() or any(opcode(op) == 88 and op[2] == SLOT for op in self.p.ops):
+        if any(opcode(op) == 88 and op[2] in (SIDES, TINTS) for op in self.p.ops):
             raise ValueError('occupied texture slot')
-        self.k, self.t = self.p.temp(), self.p.temp()
+        self.k, self.t, self.tint = self.p.temp(), self.p.temp(), self.p.temp()
         signature = self.p.chunks[b'ISGN']
         positions = [uint(signature, 8 + 24 * i + 16) for i in range(uint(signature, 0)) if uint(signature, 8 + 24 * i + 8) == POSITION]
         if len(positions) != 1:
@@ -148,7 +163,7 @@ class Edit:
         slot = self.textures[name]
         at = self.one([i for i, op in enumerate(self.p.ops) if opcode(op) in (SAMPLE, SAMPLE_L)
                        and any(o.kind == TEXTURE and o.register == slot for o in operands(op))], f'samples of {name}')
-        to, _, texture = operands(self.p.ops[at])[:3]
+        to, texture = operands(self.p.ops[at])[0:3:2]
         if to.kind != TEMP or to.chosen & 15 != 15 or texture.components != [0, 1, 2, 3]:
             raise ValueError(f'{name} is not sampled whole')
         return at, to.register
@@ -162,8 +177,28 @@ class Edit:
         at, value = self.sampled('t_ssao_accumulator')
         self.p.ops.insert(at + 1, ins(MUL, dest(value, 1), scalar(value, 0), scalar(self.k, 0)))
 
+    def channels(self, before, light):
+        """Which of red, green and blue each component of the source `light` of instruction `before` is: a probe's light,
+        sampled whole, and between the two only steps that keep each in its component."""
+        sampled = self.textures['t_probe_cubemap_diffuse']
+        for op in reversed(self.p.ops[:before]):
+            if opcode(op) in FLOW or opcode(op) >= 88:
+                continue
+            to, *sources = operands(op)
+            if to.kind != TEMP or to.register != light.register or not to.chosen & XYZ:
+                continue
+            if opcode(op) in (SAMPLE, SAMPLE_L):
+                if sources[1].register != sampled or sources[1].components != [0, 1, 2, 3]:
+                    break
+                return light.components
+            written = [i for i in range(3) if to.chosen >> i & 1]
+            read = [[one.components[i] for i in written] for one in sources if one.kind != IMMEDIATE]
+            if opcode(op) not in LANES or any(one != written and len(set(one)) > 1 for one in read):
+                break
+        raise ValueError('the light through the surface does not keep its colours in place')
+
     def lit_through(self):
-        """`front + back * translucency`: each by its side's share."""
+        """`front + back * translucency`: each by its side's share, and the back's by the ratio of the tints."""
         ops = self.p.ops
         at, parameters = self.sampled('t_parameters')
         found = []
@@ -180,17 +215,23 @@ class Edit:
         which = self.one(reads(ops[i], parameters, 2), 'translucencies')
         if set(sources[which].components[:3]) != {2} or sources[which].words[0] >> 31:
             raise ValueError('the translucency is not read alone')
-        share = ins(MUL, dest(self.k, 2), scalar(self.k, 1), scalar(parameters, 2))
-        sources[which] = Operand(swizzled(self.k, 'yyyy'), TEMP, self.k, 1, 0x55)
-        if opcode(ops[i]) == MAD and which < 2:
-            before, sources[2] = self.scaled(sources[2], to)
-            ops[i:i+1] = [share, before, ins(MAD, to.words, *(source.words for source in sources))]
-            return
-        if opcode(ops[i]) != MUL or to.kind != TEMP:
+        if opcode(ops[i]) not in (MUL, MAD) or which == 2:
             raise ValueError('the translucency is neither multiplied nor added by')
-        ops[i:i+1] = [share, ins(MUL, to.words, *(source.words for source in sources))]
+        channels = self.channels(i, sources[1 - which])
+        self.through = self.p.temp()
+        share = [ins(MUL, dest(self.k, 2), scalar(self.k, 1), scalar(parameters, 2)),
+                 ins(MUL, dest(self.through, to.chosen & 15), swizzled(self.tint, ''.join('xyzz'[one] for one in channels)),
+                     swizzled(self.k, 'yyyy'))]
+        sources[which] = Operand(swizzled(self.through, 'xyzw'), TEMP, self.through, 1, 0xe4)
+        if opcode(ops[i]) == MAD:
+            before, sources[2] = self.scaled(sources[2], to)
+            ops[i:i+1] = [*share, before, ins(MAD, to.words, *(source.words for source in sources))]
+            return
+        if to.kind != TEMP:
+            raise ValueError('the light through the surface is not added to that of the side seen')
+        ops[i:i+1] = [*share, ins(MUL, to.words, *(source.words for source in sources))]
         back = to.register
-        for j in range(i + 2, len(ops)):
+        for j in range(i + 3, len(ops)):
             if opcode(ops[j]) in FLOW:
                 break
             to, *sources = operands(ops[j])
@@ -209,8 +250,8 @@ class Edit:
             break
         raise ValueError('the light through the surface is not added to that of the side seen')
 
-    def output(self):
-        """The whole light the program gives the diffuse target, by the share of the side seen."""
+    def output(self, by):
+        """The whole of what the program gives its first target, by the source `by`."""
         found = []
         for i, op in enumerate(self.p.ops):
             if opcode(op) not in FLOW and opcode(op) < 88 and opcode(op) != 53:
@@ -225,35 +266,66 @@ class Edit:
             op = self.p.ops[i]
             length = len(operands(op)[0].words)
             self.p.ops[i:i+1] = [[op[0], *dest(self.t, XYZ), *op[1 + length:]],
-                                 ins(MUL, dest(0, XYZ, OUTPUT), swizzled(self.t, 'xyzx'), swizzled(self.k, 'xxxx'))]
+                                 ins(MUL, dest(0, XYZ, OUTPUT), swizzled(self.t, 'xyzx'), by)]
 
-    def finished(self):
-        ops = self.p.ops
-        resources = [i for i, op in enumerate(ops) if opcode(op) == 88]
-        ops.insert(resources[-1] + 1, ins(TEXTURE_2D, [0x107000, SLOT], [0x5555]))
-        self.p.original_ops += 1  # STAT's instruction count excludes declarations
-        first = next(i for i, op in enumerate(ops) if opcode(op) == 104) + 1
-        ops[first:first] = [
-            ins(FTOI, dest(self.k, 3), swizzled(self.position, 'xyxx', INPUT)),
-            ins(MOV, dest(self.k, 12), vector(0, 0, 0, 0)),
-            ins(LD, dest(self.k, 15), swizzled(self.k, 'xyzw'), swizzled(SLOT, 'xyzw', TEXTURE)),
-            # 1 - x: the operand's negation is its extended token.
-            ins(ADD, dest(self.k, 3), [swizzled(0, 'xyxx')[0] | 1 << 31, 0x41, self.k], vector(1, 1, 0, 0)),
+    def tinted(self):
+        """What the pass multiplies the ambient light by, times the tint of the side seen."""
+        at, _ = self.sampled('t_ssao_accumulator')
+        _, where, _, sampler, level = operands(self.p.ops[at])
+        # The tint in xyz: red and blue are 1 - what is held, and green is exactly 1 where nothing is.
+        self.p.ops[at:at] = [
+            ins(SAMPLE_L, dest(self.k, 15), where.words, swizzled(TINTS, 'xyzw', TEXTURE), sampler.words, level.words),
+            *self.greens(self.k, 'xxxx', 'yyyy', 2),
+            ins(ADD, dest(self.k, 15), *one_less(self.k)),
+            ins(MOV, dest(self.tint, 5), swizzled(self.k, 'xxyx')),
         ]
+        self.output(swizzled(self.tint, 'xyzx'))
+        return self.finished(TINTS)
+
+    def greens(self, held, reds, blues, mask):
+        """Greens of what the temporary `held` has of red and blue, into components of `tint`."""
+        return [ins(MUL, dest(self.tint, mask), swizzled(held, reds), vector(*[GREEN[0]] * 4)),
+                ins(MAD, dest(self.tint, mask), swizzled(held, blues), vector(*[GREEN[1]] * 4), swizzled(self.tint, 'xyzw')),
+                ins(ADD, dest(self.tint, mask), swizzled(self.tint, 'xyzw'), vector(1, 1, 1, 1))]
+
+    def shares(self, tints):
+        """The start: `k` gets the shares of the two sides, and with `tints` `tint` the other side's over the seen one's."""
+        pixel = [ins(FTOI, dest(self.k, 3), swizzled(self.position, 'xyxx', INPUT)), ins(MOV, dest(self.k, 12), vector(0, 0, 0, 0))]
+        ratio = [
+            ins(LD, dest(self.t, 15), swizzled(self.k, 'xyzw'), swizzled(TINTS, 'xyzw', TEXTURE)),
+            *self.greens(self.t, 'xzxz', 'ywyw', 3),
+            ins(DIV, dest(self.tint, 2), scalar(self.tint, 1), scalar(self.tint, 0)),
+            ins(ADD, dest(self.t, 15), *one_less(self.t)),
+            ins(DIV, dest(self.tint, 5), swizzled(self.t, 'zzwz'), swizzled(self.t, 'xxyx')),
+        ] if tints else []
+        first = next(i for i, op in enumerate(self.p.ops) if opcode(op) == 104) + 1
+        self.p.ops[first:first] = [
+            *pixel, *ratio,
+            ins(LD, dest(self.k, 15), swizzled(self.k, 'xyzw'), swizzled(SIDES, 'xyzw', TEXTURE)),
+            ins(ADD, dest(self.k, 15), *one_less(self.k)),
+        ]
+        return self.finished(SIDES, *[TINTS] * tints)
+
+    def finished(self, *slots):
+        ops = self.p.ops
+        last = max(i for i, op in enumerate(ops) if opcode(op) == 88) + 1
+        ops[last:last] = [ins(TEXTURE_2D, [0x107000, slot], [0x5555]) for slot in slots]
+        self.p.original_ops += len(slots)  # STAT's instruction count excludes declarations
         return self.p.finish()[4:]
 
 
 def two_sides(family, dx):
     edit = Edit(dx)
-    if family == 'ambient_light.ps':
-        edit.output()
-    else:
+    if family == 'apply_ssao_and_hba.ps':
+        return edit.tinted()
+    through = 't_probe_cubemap_diffuse' in edit.textures and 't_diffuse' not in edit.textures
+    if family != 'ambient_light.ps':
         edit.reflection()
-        if 't_probe_cubemap_diffuse' in edit.textures and 't_diffuse' not in edit.textures:
-            edit.lit_through()
-        else:
-            edit.output()
-    return edit.finished()
+    if through:
+        edit.lit_through()
+    else:
+        edit.output(swizzled(edit.k, 'xxxx'))
+    return edit.shares(through)
 
 
 def wanted(path):

@@ -4,6 +4,7 @@
 #![deny(unsafe_code)]
 
 pub mod bake;
+pub mod bc6h;
 pub mod blocks;
 pub mod bvh;
 pub mod card;

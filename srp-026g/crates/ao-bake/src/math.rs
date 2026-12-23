@@ -37,6 +37,11 @@ impl Vec3 {
         )
     }
 
+    /// Each part by the other's.
+    pub fn times(self, other: Self) -> Self {
+        Self::new(self.x * other.x, self.y * other.y, self.z * other.z)
+    }
+
     pub fn min(self, other: Self) -> Self {
         Self::new(
             self.x.min(other.x),

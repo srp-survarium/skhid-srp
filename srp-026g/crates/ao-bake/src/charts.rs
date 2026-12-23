@@ -602,11 +602,11 @@ pub struct Counts {
 pub const MOST_MEMORY: u64 = 256 << 20;
 
 impl Counts {
-    /// The video memory the game makes for it: whole pages (the fine one's BC4; the coarse one's BC5 and BC4) and the
-    /// three tables.
+    /// The video memory the game makes for it: whole pages (the fine one's BC4; the coarse one's BC5, BC4 and BC6H) and
+    /// the three tables.
     pub fn memory(&self, [fine, coarse]: [u32; 2]) -> u64 {
         let page = u64::from(PAGE) * u64::from(PAGE) / 2;
-        let pages = (u64::from(fine) + 3 * u64::from(coarse)) * page;
+        let pages = (u64::from(fine) + 5 * u64::from(coarse)) * page;
         pages + 16 * (self.charts as u64 + self.table) + 4 * self.triangles as u64
     }
 }

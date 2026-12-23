@@ -4,7 +4,8 @@
 //!
 //! The files are `ao_grid::surface`'s. An index comes through the resources on the game's thread and is copied
 //! ([`IndexFile`]); the render thread makes the pages (two texture arrays: the received share as BC4, the
-//! blocked directions as BC5, the open share by the faces alone as BC4) and the three tables (a buffer of the triangles' records;
+//! blocked directions as BC5, the open share by the faces alone as BC4, the received share's tint as BC6H, which a card
+//! below feature level 11 has not: [`Refused::Device`]) and the three tables (a buffer of the triangles' records;
 //! the charts' and the tiles' as textures of [`ROW`] records a row, since the game's reflection of a program
 //! takes a buffer it declares for a constant buffer at its slot, 0x3DC4F1) empty ([`Loading::begin`]). The bundles come one at a time ([`BundleFile`]);
 //! the render thread sends each of its blocks' images into the pages at the block's place and its records into
@@ -110,6 +111,7 @@ pub(super) const R32_UINT: u32 = 42;
 const R32G32B32A32_UINT: u32 = 3;
 const BC4_UNORM: u32 = 80;
 const BC5_UNORM: u32 = 83;
+const BC6H_UF16: u32 = 95;
 /// D3D11_BIND_SHADER_RESOURCE.
 pub(super) const SHADER_RESOURCE: u32 = 8;
 /// D3D11_SRV_DIMENSION_BUFFER, _TEXTURE2D and _TEXTURE2DARRAY.
@@ -437,6 +439,7 @@ pub struct Surface {
     fine: Viewed,
     blocked: Viewed,
     open: Viewed,
+    tint: Viewed,
     triangles: Viewed,
     charts: Viewed,
     tiles: Viewed,
@@ -540,6 +543,7 @@ impl Loading {
             fine: pages(device, view.fine_pages, BC4_UNORM)?,
             blocked: pages(device, view.coarse_pages, BC5_UNORM)?,
             open: pages(device, view.coarse_pages, BC4_UNORM)?,
+            tint: pages(device, view.coarse_pages, BC6H_UF16)?,
             triangles: table(device, totals.triangles, R32_UINT, 4)?,
             charts: rows(device, totals.charts)?,
             tiles: rows(device, totals.tiles)?,
@@ -559,9 +563,9 @@ impl Loading {
             geometry: view.geometry,
             video: {
                 let page = u64::from(PAGE) * u64::from(PAGE);
-                // BC4 is half a byte a texel, BC5 one.
+                // BC4 is half a byte a texel, BC5 and BC6H one.
                 u64::from(view.fine_pages.max(1)) * page / 2
-                    + u64::from(view.coarse_pages.max(1)) * page * 3 / 2
+                    + u64::from(view.coarse_pages.max(1)) * page * 5 / 2
                     + u64::from(totals.triangles) * 4
                     + (u64::from(totals.charts) + u64::from(totals.tiles)) * 16
                     + 4 * u64::from(MOST_TRIANGLES) * 4
@@ -657,6 +661,7 @@ impl Loading {
         image(&self.surface.fine, entry.fine, block.sizes.fine, fine_pages, block.fine, 8)?;
         image(&self.surface.blocked, entry.coarse, block.sizes.coarse, coarse_pages, block.blocked, 16)?;
         image(&self.surface.open, entry.coarse, block.sizes.coarse, coarse_pages, block.open, 8)?;
+        image(&self.surface.tint, entry.coarse, block.sizes.coarse, coarse_pages, block.tint, 16)?;
         // The tables: the block's records counted from the map's.
         let span = |first: u32, count: u32, size: u32| Region { left: first * size, top: 0, front: 0, right: (first + count) * size, bottom: 1, back: 1 };
         let scratch = self.scratch.get_mut();
@@ -719,10 +724,11 @@ impl Loading {
 }
 
 /// The resolve's constant and its texture slots (`baked_ao_resolve.ps`: `t44` the records' target, then the charts'
-/// and the tiles' tables, the fine pages, the blocked directions', the open share's).
+/// and the tiles' tables, the fine pages, the blocked directions', the open share's; `t53` the tint's).
 const LATTICE: &core::ffi::CStr = c"baked_ao_lattice";
 const RESOLVE_SLOT: u32 = 44;
 const RESOLVE_VIEWS: usize = 6;
+const TINT_SLOT: u32 = 53;
 
 struct Host(raw::ConstantHost);
 
@@ -975,8 +981,8 @@ impl Surface {
         let Some((_, context)) = device().filter(|(device, _)| *device == self.device) else { return };
         let views: [*mut c_void; RESOLVE_VIEWS] =
             [targets.record.view.0.as_ptr(), self.charts.view.0.as_ptr(), self.tiles.view.0.as_ptr(), self.fine.view.0.as_ptr(), self.blocked.view.0.as_ptr(), self.open.view.0.as_ptr()];
-        // SAFETY: the render thread's immediate context; retained views of this device.
-        unsafe { raw::engine_context_ps_set_shader_resources(Some(context), RESOLVE_SLOT, RESOLVE_VIEWS as u32, views.as_ptr()) };
+        bind(context, RESOLVE_SLOT, &views);
+        bind(context, TINT_SLOT, &[self.tint.view.0.as_ptr()]);
         let side = self.spacing * ao_grid::surface::TILE as f32;
         if let Some(host) = HOST.with(ctx.thread(), |slot| slot.as_ref().map(|host| host.0)) {
             constant(host, [self.spacing, side, 0.0, 0.0]);
@@ -1028,14 +1034,18 @@ pub(super) fn constant(host: raw::ConstantHost, value: [f32; 4]) {
     }
 }
 
+/// Binds `views`, each ours and alive or none, at the pixel program's slots from `slot` on; `context` is [`device`]'s, on
+/// the render thread.
+fn bind(context: raw::ImmediateContext, slot: u32, views: &[*mut c_void]) {
+    // SAFETY: the immediate context on its thread, as many views as said.
+    unsafe { raw::engine_context_ps_set_shader_resources(Some(context), slot, views.len() as u32, views.as_ptr()) };
+}
+
 /// After the resolve's draw: its views are off the context.
 pub fn unbound(_: &Context<'_>) {
     let Some((_, context)) = device() else { return };
-    let none: [*mut c_void; RESOLVE_VIEWS] = [null_mut(); RESOLVE_VIEWS];
-    // SAFETY: the render thread's immediate context; empty slots.
-    unsafe {
-        raw::engine_context_ps_set_shader_resources(Some(context), RESOLVE_SLOT, RESOLVE_VIEWS as u32, none.as_ptr());
-    }
+    bind(context, RESOLVE_SLOT, &[null_mut(); RESOLVE_VIEWS]);
+    bind(context, TINT_SLOT, &[null_mut()]);
 }
 
 /// Models of the world are drawn next into the records' target: nothing has a window bound, and the assembly binds each
@@ -1105,14 +1115,18 @@ pub struct Targets {
     /// the ambient light's programs read it at slot [`SIDES_SLOT`] (`two_sides.py`): 0 in both, none. Empty, the slot
     /// reads as that.
     sides: Target,
+    /// The same of the tint of the light each side gets, at the slot after: 0 is white.
+    tints: Target,
 }
 
 const R8G8_UNORM: u32 = 49;
+const R8G8B8A8_SNORM: u32 = 31;
+/// The sides' target; the tints' is at the next.
 const SIDES_SLOT: u32 = 51;
 
 impl Targets {
     pub fn make(ctx: &Context<'_>, size: [u32; 2]) -> Option<Self> {
-        Some(Self { record: Target::make(ctx, size, R32_UINT)?, sides: Target::make(ctx, size, R8G8_UNORM)? })
+        Some(Self { record: Target::make(ctx, size, R32_UINT)?, sides: Target::make(ctx, size, R8G8_UNORM)?, tints: Target::make(ctx, size, R8G8B8A8_SNORM)? })
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -1140,42 +1154,44 @@ impl Targets {
         }
     }
 
-    /// `ssao.spatial_targets`, the resolve's draw next: the sides' target is its third.
+    /// `ssao.spatial_targets`, the resolve's draw next: the sides' target is its third and the tints' its fourth.
     pub fn bind_sides(&self, ctx: &Context<'_>) {
-        // SAFETY: the site's ESP is the call's arguments being pushed (0x17DCDD): the third target's reference, null,
-        // which fill_surface (0x11D950) gives to set_render_targets and lets go at its end.
+        // SAFETY: the site's ESP is the call's arguments being pushed (0x17DCD8, 0x17DCDD): the third and the fourth
+        // target's references, null, which fill_surface (0x11D950) gives to set_render_targets and lets go at its end.
         unsafe {
             let Some(frame) = raw::site::ssao_spatial_targets::frame(ctx) else { return };
-            let count = self.sides.target.references();
-            core::ptr::write(count, read(count).wrapping_add(1));
-            core::ptr::write(frame.third(), self.sides.target.address());
+            for (place, target) in [(frame.third(), &self.sides), (frame.fourth(), &self.tints)] {
+                let count = target.target.references();
+                core::ptr::write(count, read(count).wrapping_add(1));
+                core::ptr::write(place, target.target.address());
+            }
         }
     }
 
-    /// After the resolve's draw: the sides' target is let go of as a target and read by the programs of the lights.
+    /// After the resolve's draw: the two are let go of as targets and read by the programs of the lights.
     pub fn read_sides(&self, _: &Context<'_>) {
         let Some((_, context)) = device() else { return };
         // SAFETY: the render thread. No view is a target of the device any more, which binding one of ours to be read
-        // needs; the backend's third slot is empty, as the stage sets it, and it sets all its targets again at the
-        // next draw (0x11B69C..0x11B6A4, 0x11B65E..0x11B66C: a slot and its changed byte). A retained view.
+        // needs; the backend's third and fourth slots are empty, as the stage sets them, and it sets all its targets again
+        // at the next draw (0x11B69C..0x11B6C0, 0x11B65E..0x11B66C: a slot and its changed byte).
         unsafe {
             let Some(backend) = raw::image::backend_global().backend() else { return };
             core::ptr::write(backend.render_target2(), 0);
             core::ptr::write(backend.render_target2_changed(), 1);
+            core::ptr::write(backend.render_target3(), 0);
+            core::ptr::write(backend.render_target3_changed(), 1);
             core::ptr::write(backend.render_target0_changed(), 1);
             core::ptr::write(backend.depth_stencil_dirty(), 1);
             raw::engine_context_om_set_render_targets(Some(context), 0, null(), null_mut());
-            raw::engine_context_ps_set_shader_resources(Some(context), SIDES_SLOT, 1, &self.sides.view.0.as_ptr());
         }
+        bind(context, SIDES_SLOT, &[self.sides.view.0.as_ptr(), self.tints.view.0.as_ptr()]);
     }
 }
 
-/// Both sides of every surface get the occlusion target's value again.
+/// Both sides of every surface get the occlusion target's value again, and white light.
 pub fn sides_unread(_: &Context<'_>) {
     let Some((_, context)) = device() else { return };
-    let none: *mut c_void = null_mut();
-    // SAFETY: the render thread's immediate context; an empty slot.
-    unsafe { raw::engine_context_ps_set_shader_resources(Some(context), SIDES_SLOT, 1, &none) };
+    bind(context, SIDES_SLOT, &[null_mut(); 2]);
 }
 
 struct Target {

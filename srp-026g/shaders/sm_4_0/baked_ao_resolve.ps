@@ -27,20 +27,24 @@
 // rectangles of lattice points are in the pages. The pixel's place along the chart's other two axes, in the
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
 // the rectangle holds). The fine page gives the received share, the coarse ones the blocked directions' parts
-// along the chart's axes and the open share by the faces alone. A pixel with no chart (a thing that moves, grass, the
-// first person) reads the grids at its place, as above; one with a chart never does.
+// along the chart's axes, the open share by the faces alone, and the received share's tint: what the faces around give
+// back has their colour. A pixel with no chart (a thing that moves, grass, the
+// first person) reads the grids at its place, as above, and gets white light; one with a chart never does.
 //
 // Both sides. A surface drawn from both has a rectangle for each, the back's right below the front's. The game lights it
 // by the ambient light on the side seen and, through it, by the other side's, and multiplies the sum by the occlusion
 // target. So the target holds the more open side's, and `sides` how much less than it each gets: x 1 - the seen side's
 // share of it, y the other's. The programs that add the two lights give each its own (two_sides.py). The direction is
 // the seen side's. On a 0.11 weather's scene, whose programs light the seen side alone, the target holds that side's.
+// `tints` holds each side's tint, for a brightness of 1, as 1 - red and 1 - blue (0: white; green is the rest of the
+// brightness): xy the seen side's, by which the pass that multiplies the ambient light by the target colours it, zw the
+// other's, for the light through the surface. A surface with one side has the same in both.
 //
 // `baked_ao_shade.x` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
 // /D DIRECTIONAL=0 (the scalar filter's effect) or 1 (the directional one's). Compile: fxc /Zpr /O3 /T ps_4_0
 // /E main. The technique binds t_position; patch 446 binds t_normal, the four volumes at t40..t43, the id target
-// and the surface's tables and pages at t44..t48, the movers' shapes at t50, and the constants. In the glass layer's
+// and the surface's tables and pages at t44..t49 and t53, the movers' shapes at t50, and the constants. In the glass layer's
 // run (patch 447) the records are the panes'.
 //
 // Who takes the movers' shade: a mover is not tested against the walls, so a point takes it only where the bake itself
@@ -90,6 +94,7 @@ Texture2D<uint4> t_surface_tiles : register(t46);
 Texture2DArray<float> t_surface_fine : register(t47);
 Texture2DArray<float2> t_surface_blocked : register(t48);
 Texture2DArray<float> t_surface_open : register(t49);
+Texture2DArray<float3> t_surface_tint : register(t53);
 
 // ao_grid::surface's records of a surface without texels.
 #define BAKED 0x7FFFFFFF
@@ -145,6 +150,12 @@ float3 blocked_at(float3 place, uint axis, float3 normal)
     return blocked - normal * dot(blocked, normal);
 }
 
+// A tint as `tints` holds it, from a place in the coarse pages; its red and blue from 0.05 to 2.
+float2 tint_at(float3 place)
+{
+    return 1 - max(t_surface_tint.SampleLevel(s_linear, place, 0).rb, 0.05);
+}
+
 struct Occlusion
 {
     float visibility : SV_Target0;
@@ -152,6 +163,7 @@ struct Occlusion
     float4 directional : SV_Target1;
 #endif
     float2 sides : SV_Target2;
+    float4 tints : SV_Target3;
 };
 
 // A volume's texture coordinate for a surface point: out along the normal, and inside the outermost cells'
@@ -171,6 +183,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     result.directional = float4(0.5, 0.5, 0.5, 0);
 #endif
     result.sides = 0;
+    result.tints = 0;
     [branch] if (baked_ao_shade.y > 0)
         return result;
     int3 pixel = int3(position.xy, 0);
@@ -262,17 +275,21 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         float3 coarsely = texel(within, places.z, places.w, coarse, squares, below);
         blocked = blocked_at(coarsely, axis, normal);
         clear = t_surface_open.SampleLevel(s_linear, coarsely, 0);
+        result.tints = tint_at(coarsely).xyxy;
         [branch] if (both)
         {
             behind = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level, 1 - below), 0);
-            behind_blocked = blocked_at(texel(within, places.z, places.w, coarse, squares, 1 - below), axis, -normal);
+            float3 other_place = texel(within, places.z, places.w, coarse, squares, 1 - below);
+            behind_blocked = blocked_at(other_place, axis, -normal);
+            // A 0.11 weather's scene (its "open" is below 1) takes the seen side's alone.
+            both = baked_ao_shade.x == 1;
+            [flatten] if (both)
+                result.tints.zw = tint_at(other_place);
         }
     }
 
     // Of what the bake leaves open the things that are not in it close their share.
     received = saturate(received);
-    // A 0.11 weather's scene (its "open" is below 1) takes the seen side's alone.
-    both = both && baked_ao_shade.x == 1;
     Side seen = { received, blocked, 1, float3(0, 0, 0) };
     Side other = { behind, behind_blocked, 1, float3(0, 0, 0) };
     [branch] if (texels && both)

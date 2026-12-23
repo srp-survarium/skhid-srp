@@ -7,6 +7,7 @@ use std::path::Path;
 
 use ao_grid::surface::{self, Chart, Counts, Index, PAGE, TILE, Tile};
 
+use crate::bc6h;
 use crate::blocks::{bc4_decode, bundle_name};
 use crate::charts::COARSE;
 use crate::math::Vec3;
@@ -34,47 +35,61 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// One kind of page: its packed blocks of 4 x 4 texels by page and block coordinates.
-#[derive(Default)]
-struct Pages(HashMap<(u32, u32, u32), [u8; 8]>);
+/// One kind of page: its packed blocks of 4 x 4 texels by page and block coordinates, and what one reads as.
+struct Pages<const BLOCK: usize, const PARTS: usize> {
+    blocks: HashMap<(u32, u32, u32), [u8; BLOCK]>,
+    decode: fn([u8; BLOCK]) -> [[f32; PARTS]; 16],
+}
 
-impl Pages {
+fn share(block: [u8; 8]) -> [[f32; 1]; 16] {
+    bc4_decode(block).map(|value| [f32::from(value) / 255.0])
+}
+
+fn pair(block: [u8; 16]) -> [[f32; 2]; 16] {
+    let [u, v] = [0, 8].map(|at| share(core::array::from_fn(|byte| block[at + byte])));
+    core::array::from_fn(|texel| [u[texel][0], v[texel][0]])
+}
+
+fn colour(block: [u8; 16]) -> [[f32; 3]; 16] {
+    let texels = bc6h::decode(block).expect("a block of ours");
+    texels.map(|texel| texel.map(bc6h::value))
+}
+
+impl<const BLOCK: usize, const PARTS: usize> Pages<BLOCK, PARTS> {
+    fn new(decode: fn([u8; BLOCK]) -> [[f32; PARTS]; 16]) -> Self {
+        Self {
+            blocks: HashMap::new(),
+            decode,
+        }
+    }
+
     /// Puts a packed image of `size` texels at `place`, a page's part after another, as the game does.
-    fn put(
-        &mut self,
-        place: surface::Place,
-        size: [u16; 2],
-        packed: &[u8],
-        block: usize,
-        lane: usize,
-    ) {
+    fn put(&mut self, place: surface::Place, size: [u16; 2], packed: &[u8]) {
         let across = usize::from(size[0] / 4);
         for (place, rows, before) in surface::strips(place, size, 32).expect("inside the pages") {
-            let part = &packed[before as usize / 4 * across * block..];
-            let part = &part[..rows as usize / 4 * across * block];
-            for (at, bytes) in part.chunks_exact(block).enumerate() {
+            let part = &packed[before as usize / 4 * across * BLOCK..];
+            let part = &part[..rows as usize / 4 * across * BLOCK];
+            for (at, bytes) in part.chunks_exact(BLOCK).enumerate() {
                 let key = (
                     place.page,
                     place.at[0] / 4 + (at % across) as u32,
                     place.at[1] / 4 + (at / across) as u32,
                 );
-                self.0
-                    .insert(key, bytes[8 * lane..8 * lane + 8].try_into().unwrap());
+                self.blocks.insert(key, bytes.try_into().unwrap());
             }
         }
     }
 
     /// The texel at whole coordinates; a block nothing was put in reads 0, as an empty page does.
-    fn texel(&self, page: u32, x: u32, y: u32) -> f32 {
-        let value = self
-            .0
-            .get(&(page, x / 4, y / 4))
-            .map_or(0, |block| bc4_decode(*block)[(y % 4 * 4 + x % 4) as usize]);
-        f32::from(value) / 255.0
+    fn texel(&self, page: u32, x: u32, y: u32) -> [f32; PARTS] {
+        let block = self.blocks.get(&(page, x / 4, y / 4));
+        block.map_or([0.0; PARTS], |block| {
+            (self.decode)(*block)[(y % 4 * 4 + x % 4) as usize]
+        })
     }
 
     /// A bilinear read at texel coordinates (a texel's centre at its index + 0.5), as the sampler's.
-    fn sample(&self, page: u32, at: [f32; 2]) -> f32 {
+    fn sample(&self, page: u32, at: [f32; 2]) -> [f32; PARTS] {
         let (x, y) = (at[0] - 0.5, at[1] - 0.5);
         let (x0, y0) = (x.floor(), y.floor());
         let (fx, fy) = (x - x0, y - y0);
@@ -85,8 +100,11 @@ impl Pages {
                 (y0.max(0.0) as u32 + dy).min(PAGE - 1),
             )
         };
-        (texel(0, 0) * (1.0 - fx) + texel(1, 0) * fx) * (1.0 - fy)
-            + (texel(0, 1) * (1.0 - fx) + texel(1, 1) * fx) * fy
+        let four = [texel(0, 0), texel(1, 0), texel(0, 1), texel(1, 1)];
+        core::array::from_fn(|part| {
+            let [a, b, c, d] = four.map(|texel| texel[part]);
+            (a * (1.0 - fx) + b * fx) * (1.0 - fy) + (c * (1.0 - fx) + d * fx) * fy
+        })
     }
 }
 
@@ -96,9 +114,10 @@ pub struct Model {
     triangles: Vec<u32>,
     charts: Vec<[u32; 4]>,
     tiles: Vec<[u32; 4]>,
-    fine: Pages,
-    blocked: [Pages; 2],
-    open: Pages,
+    fine: Pages<8, 1>,
+    blocked: Pages<16, 2>,
+    open: Pages<8, 1>,
+    tint: Pages<16, 3>,
     /// The render visuals among the bake's occluders.
     occludes: Vec<bool>,
     /// A surface's window of the triangle table, by its render visual, model level and place in the level's list.
@@ -113,6 +132,8 @@ pub struct Read {
     pub blocked: [f32; 2],
     /// The open share by the faces alone.
     pub open: f32,
+    /// The received share's red, green and blue for a brightness of 1.
+    pub tint: [f32; 3],
     /// The axis of the chart it was read from.
     pub axis: u8,
 }
@@ -129,9 +150,10 @@ impl Model {
             triangles: vec![0; totals.triangles as usize],
             charts: vec![[0; 4]; totals.charts as usize],
             tiles: vec![[0; 4]; totals.tiles as usize],
-            fine: Pages::default(),
-            blocked: [Pages::default(), Pages::default()],
-            open: Pages::default(),
+            fine: Pages::new(share),
+            blocked: Pages::new(pair),
+            open: Pages::new(share),
+            tint: Pages::new(colour),
             occludes: (0..index.visuals)
                 .map(|visual| index.occludes(visual))
                 .collect(),
@@ -149,15 +171,11 @@ impl Model {
             if block.sizes.counts() != entry.counts {
                 return Err(Error::Block(entry.visual));
             }
-            model
-                .fine
-                .put(entry.fine, block.sizes.fine, block.fine, 8, 0);
-            for lane in 0..2 {
-                model.blocked[lane].put(entry.coarse, block.sizes.coarse, block.blocked, 16, lane);
-            }
-            model
-                .open
-                .put(entry.coarse, block.sizes.coarse, block.open, 8, 0);
+            let coarse = block.sizes.coarse;
+            model.fine.put(entry.fine, block.sizes.fine, block.fine);
+            model.blocked.put(entry.coarse, coarse, block.blocked);
+            model.open.put(entry.coarse, coarse, block.open);
+            model.tint.put(entry.coarse, coarse, block.tint);
             for (to, record) in block.triangles().enumerate() {
                 model.triangles[base.triangles as usize + to] = if record == surface::BAKED {
                     record
@@ -272,7 +290,7 @@ impl Model {
             spacing,
             (TILE >> record.level) as f32,
         );
-        let received = self.fine.sample(page, at);
+        let [received] = self.fine.sample(page, at);
         let (page, at) = Self::texel(
             back,
             within,
@@ -281,12 +299,13 @@ impl Model {
             spacing * f32::from(1u16 << COARSE),
             (TILE >> (record.level + COARSE)) as f32,
         );
-        let blocked = [0, 1]
-            .map(|lane| self.blocked[lane].sample(page, at) * (255.0 / 127.0) - 128.0 / 127.0);
+        let blocked = self.blocked.sample(page, at);
+        let [open] = self.open.sample(page, at);
         Some(Read {
             received,
-            blocked,
-            open: self.open.sample(page, at),
+            blocked: blocked.map(|part| part * (255.0 / 127.0) - 128.0 / 127.0),
+            open,
+            tint: self.tint.sample(page, at),
             axis: axis as u8,
         })
     }
@@ -320,8 +339,14 @@ mod tests {
     }
 
     /// Render visual 3 of `faces`, `counts` of them a surface, baked alone, written as a project's files and read back as
-    /// the game and its program do.
-    fn model_of(name: &str, faces: &[Face], counts: &[usize], occludes: bool) -> Model {
+    /// the game and its program do. `gives`: what each face gives back.
+    fn model_of(
+        name: &str,
+        faces: &[Face],
+        gives: &[Gives],
+        counts: &[usize],
+        occludes: bool,
+    ) -> Model {
         let v = Vec3::new;
         let normals: Vec<[Vec3; 3]> = faces
             .iter()
@@ -369,17 +394,17 @@ mod tests {
             full: 1.0,
             reach: 2.0,
             rays: 128,
-            bounces: 0,
+            bounces: 1,
             threads: 2,
             every: 1,
         };
         let meshes = texels::Meshes {
             faces: detailed,
             normals,
-            gives: &vec![Gives::default(); detailed.len()],
+            gives: if occludes { gives } else { &[] },
             lesser,
             lesser_normals,
-            lesser_gives: &vec![Gives::default(); lesser.len()],
+            lesser_gives: if occludes { &[] } else { gives },
         };
         let nowhere = Eyes::nowhere();
         let values = texels::tests::bake(&charts, &placed, &lattice, meshes, &nowhere, &settings);
@@ -452,7 +477,14 @@ mod tests {
             v(40.0, 6.0, -4.0),
             v(0.0, 6.0, -4.0),
         ));
-        let model = model_of("floor", &faces, &[2, 2], true);
+        // The floor is black, the wall red.
+        let red = Gives {
+            back: 0.1,
+            through: 0.0,
+            tint: v(2.9, 0.48, 0.48),
+        };
+        let gives = [Gives::default(), Gives::default(), red, red];
+        let model = model_of("floor", &faces, &gives, &[2, 2], true);
 
         // The floor's two triangles are one chart, the wall's another; a surface the bake has no
         // texels of reads BAKED, one that is no occluder 0.
@@ -481,6 +513,19 @@ mod tests {
             );
             assert!(out.received > 0.97, "{x}: {}", out.received);
             assert_eq!(foot.axis, 1);
+            // The wall gives back a tenth, about half of which is lit there: 0.04 of the light at its foot, red. Where it is
+            // far the light is white.
+            let ([r, g, b], [clear, ..]) = (foot.tint, out.tint);
+            assert!(
+                (1.06..1.1).contains(&r) && (0.97..0.99).contains(&g),
+                "{x}: {:?}",
+                foot.tint
+            );
+            assert!(
+                (g - b).abs() < 0.01 && (clear - 1.0).abs() < 0.02,
+                "{x}: {:?}",
+                out.tint
+            );
             // The blockers are towards -z, the chart's u (seen along y: u is z, v is x).
             assert!(
                 at(x, -3.5).blocked[0] < -0.1 && at(x, -3.5).blocked[1].abs() < 0.05,
@@ -527,7 +572,14 @@ mod tests {
         });
         let faces: Vec<Face> = sheet.into_iter().chain(level(0.0)).collect();
         for occludes in [true, false] {
-            let model = model_of(&format!("sheet-{occludes}"), &faces, &[2, 2], occludes);
+            let gives = [Gives::default(); 4];
+            let model = model_of(
+                &format!("sheet-{occludes}"),
+                &faces,
+                &gives,
+                &[2, 2],
+                occludes,
+            );
             let record = model.record(3, 0, 0, 0);
             let at = |back: bool| model.read(record, back, v(0.4, 1.1, -0.7)).unwrap();
             let (over, under) = (at(false), at(true));
