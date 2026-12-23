@@ -943,6 +943,7 @@ mod tests {
             visual: 0,
             model: String::new(),
             surface: String::new(),
+            material: String::new(),
             lod,
             place: 0,
             first,

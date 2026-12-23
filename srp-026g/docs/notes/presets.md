@@ -182,10 +182,11 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   `transient-windows.md`). No step arrows: each step would choose a
   preset, so going from 2 to 4 would put 3 on the way. Until the server's first list the title
   is "Character"; while the kits are locked (a search, a match) it takes no press.
-  - The movie asks for the list at its setup, on every account push, and every 2 s until the
-    first list comes: an ask sent while the movie loads is lost (the game has not installed its
-    handler yet: "ExternalInterface.call - handler is not installed" in the game's log), and with
-    it the title stayed "Character" (the first in-game test, 2026-10-23). A test session is
+  - The movie asks for the list at the game's first word (`set_play_button_enabled`,
+    `RoomsWindow.playEnabled`), on every account push, and every 2 s until the first list comes. An
+    ask sent before that word is lost (the game has not installed its handler yet:
+    "ExternalInterface.call - handler is not installed" in the game's log, a yellow line), so the
+    movie sends none; the rooms' first ask and its timer start there too. A test session is
     checked with `scripts/presets-check/check_presets_session.py <runtime/packets> --since <start>`:
     every lobby client must get the list within 10 s and ask for it before any choice.
   A choice refused says so in the game's message box ("The loadout could not be chosen.").

@@ -231,10 +231,6 @@ package survarium.rooms
                 panel.parent.addChild(this);
             _timer = new Timer(1000, 0);
             _timer.addEventListener(TimerEvent.TIMER, onTimer, false, 0, true);
-            _timer.start();
-            // Tells the server this movie has rooms (its Play goes to one),
-            // and finds a room the player is in already.
-            ask(RoomsWire.STATE, 1);
             // The account signed in before the window was made, if any: a
             // sign-in to another one drops its form (`signedIn`).
             var known:String = PlayerInfo.nickname;
@@ -312,9 +308,15 @@ package survarium.rooms
         {
             _lobby = lobby;
             _nativePlay = on;
-            // The lobby is live: the presets' reasons may now come (their
-            // fallback counts from here).
-            LocalPlayerProfile.lobbyLive();
+            // The game's first word: it takes the movie's calls from here on (none while the movie loads).
+            if (!_timer.running)
+            {
+                _timer.start();
+                // Tells the server this movie has rooms (its Play goes to one),
+                // and finds a room the player is in already.
+                ask(RoomsWire.STATE, 1);
+                LocalPlayerProfile.lobbyLive();
+            }
             applyPlay();
         }
 

@@ -338,6 +338,7 @@ mod tests {
                     visual: 3,
                     model: String::new(),
                     surface: String::new(),
+                    material: String::new(),
                     lod: 0,
                     place,
                     first: first - count,

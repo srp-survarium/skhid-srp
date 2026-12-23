@@ -570,6 +570,7 @@ struct Surface {
     /// Its place in the level's list of surfaces.
     place: u16,
     name: String,
+    material_name: String,
 }
 
 /// A model's surfaces in its own frame, and what was counted of it.
@@ -646,6 +647,7 @@ fn load_model(
                         lod,
                         place,
                         name: surface.to_owned(),
+                        material_name: material_name.to_owned(),
                     });
                 }
             }
@@ -672,6 +674,7 @@ fn load_model(
                         lod,
                         place,
                         name: surface.to_owned(),
+                        material_name: material_name.to_owned(),
                     });
                 }
             }
@@ -893,6 +896,8 @@ pub struct Placed {
     /// The model (`lib_name`) and the surface's name in it.
     pub model: String,
     pub surface: String,
+    /// Its material (`material_instances/<this>.material`).
+    pub material: String,
     pub lod: u8,
     /// Its place in the model's list of that level's surfaces (the game's own order).
     pub place: u16,
@@ -1027,6 +1032,7 @@ impl Scene {
                 lod,
                 place,
                 name,
+                material_name,
             } in &model.meshes
             {
                 let placed: Vec<Vec3> = mesh
@@ -1048,6 +1054,7 @@ impl Scene {
                     visual: visual_index as u32,
                     model: lib.to_owned(),
                     surface: name.clone(),
+                    material: material_name.clone(),
                     lod: *lod,
                     place: *place,
                     first: into.len(),

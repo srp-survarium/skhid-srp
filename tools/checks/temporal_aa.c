@@ -113,12 +113,20 @@ typedef struct {
     int wire, pair;
     int cut;              /* the frame whose kept depths are of another place */
     int percent;          /* the render scale where it is below 100: fewer samples than pixels */
+    int slot;             /* the front is the wall and the wire a gap in it to what is behind */
+    int turn;             /* the eye turns: both layers move `front` pixels a frame */
+    int rest;             /* the front layer rests until frame 24 */
 } Scene;
 
 static const Scene scenes[] = {
     {"still edge", 0, 0, 0, 0, 0, 0},
     {"still wire", 0, 0, 0, 1, 0, 0},
+    {"still slot", 0, 0, 0, 1, 0, 0, .slot = 1},
+    {"turning edge", 1.37, 0, 0, 0, 0, 0, .turn = 1},
+    {"turning wire", 1.37, 0, 0, 1, 0, 0, .turn = 1},
+    {"turning slot", 1.37, 0, 0, 1, 0, 0, .slot = 1, .turn = 1},
     {"camera", -.70, -.07, 0, 0, 0, 0},
+    {"object that starts", -6, 0, 1, 0, 0, 0, .rest = 1},
     {"moving object", .60, 0, 1, 0, 0, 0},
     {"two samples", 0, 0, 0, 0, 1, 0},
     {"cut", 0, 0, 0, 0, 0, 40},
@@ -139,12 +147,12 @@ static double halton(int i, int base) {
 }
 
 static double line(const Scene *s, int t, double y) {
-    return 26 + .223 * y + s->front * (t - 24);
+    return 26 + .223 * y + s->front * (s->rest && t < 24 ? 0 : t - 24);
 }
 
 static int is_front(const Scene *s, int t, double x, double y) {
     double d = x - line(s, t, y);
-    return s->wire ? fabs(d) < .2 : d < 0;
+    return s->wire ? (fabs(d) < .2) != s->slot : d < 0;
 }
 
 /* The camera's own movement is what moves the wall; the front layer, ten
@@ -155,7 +163,7 @@ static void draw(const Scene *s, int t, int w, int h, double jx, double jy, floa
         depth[y][x] = front ? FRONT : BACK;
         memset(motion[y][x], 0, sizeof(motion[y][x]));
         if (front && s->object) {
-            motion[y][x][0] = s->front / W;
+            motion[y][x][0] = s->rest && t <= 24 ? 0 : s->front / W;
             motion[y][x][2] = 1;
             motion[y][x][3] = FRONT;
         }
@@ -209,6 +217,8 @@ static void check_resolve(ID3D11PixelShader *ps) {
     static float depth[H][W], motion[H][W][4], colour[H][W][4], shown[H][W], other[H][W], light[H][W][4], gloss[H][W][4], lit[H][W][2];
     for (size_t n = 0; n < sizeof(scenes) / sizeof(*scenes); ++n) {
         const Scene *s = &scenes[n];
+        double thin = 0, thinSquares = 0, turned = 0;
+        int rows = 0, pixels = 0;
         double jump = 0, error = 0, trail = 0, lightJump = 0, lightTrail = 0;
         int counted = 0;
         /* what the lit frame is drawn into has the samples' size */
@@ -241,24 +251,28 @@ static void check_resolve(ID3D11PixelShader *ps) {
             ID3D11DeviceContext_UpdateSubresource(ctx, src[0], 0, NULL, depth, sizeof(depth[0]), 0);
             ID3D11DeviceContext_UpdateSubresource(ctx, src[1], 0, NULL, motion, sizeof(motion[0]), 0);
             Constants c = {
-                .view = {{1, 0, 0, -s->back * 2 / W * BACK}, {0, 1, 0, 0}, {0, 0, 1, 0}}, .lens = {1, 1, 1, 1},
+                .view = {{1, 0, s->turn ? -s->front * 2 / W : 0, -s->back * 2 / W * BACK}, {0, 1, 0, 0}, {0, 0, 1, 0}}, .lens = {1, 1, 1, 1},
                 .held = {.12f, .0024f, .1f, 1.0001f},
                 .frame = {s->pair ? 0 : jx, s->pair ? 0 : jy, (s->pair ? 2 : 1) * (t ? 1 : -1), 980},
+                .draw = {s->percent ? (t ? 2 : 1) : 0},
             };
             ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb, 0, NULL, &c, 0, 0);
             if (s->cut && t == s->cut) {
                 for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) other[y][x] = 7;
                 ID3D11DeviceContext_UpdateSubresource(ctx, src[KEPT], 0, NULL, other, sizeof(other[0]), 0);
             }
-            ID3D11RenderTargetView *both[2] = {rt[0], wideTarget};
-            ID3D11DeviceContext_OMSetRenderTargets(ctx, 2, both, NULL);
+            /* Below 100% one draw makes the light's history too. */
+            ID3D11RenderTargetView *both[3] = {rt[0], wideTarget, s->percent ? rt[1] : NULL};
+            ID3D11DeviceContext_OMSetRenderTargets(ctx, 3, both, NULL);
             ID3D11DeviceContext_Draw(ctx, 3, 0);
             /* The light and the gloss by the same histories, then handed back. */
             ID3D11RenderTargetView *lights[2] = {rt[1], NULL};
-            c.draw[0] = t ? 2 : 1;
-            ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb, 0, NULL, &c, 0, 0);
             ID3D11DeviceContext_OMSetRenderTargets(ctx, 2, lights, NULL);
-            ID3D11DeviceContext_Draw(ctx, 3, 0);
+            if (!s->percent) {
+                c.draw[0] = t ? 2 : 1;
+                ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb, 0, NULL, &c, 0, 0);
+                ID3D11DeviceContext_Draw(ctx, 3, 0);
+            }
             ID3D11DeviceContext_CopyResource(ctx, src[LIGHT_HISTORY], out[1]);
             c.draw[0] = 3;
             ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb, 0, NULL, &c, 0, 0);
@@ -279,7 +293,7 @@ static void check_resolve(ID3D11PixelShader *ps) {
                         float share = ((i ? row[x][1] : sqrtf(row[x][0])) - low) / (high - low), was = lit[y][x][i];
                         lit[y][x][i] = share;
                         if (!(share > -.01f && share < 1.01f)) fail(s, t, x, y, "light", share);
-                        if (x + .5 > edge + 2) lightTrail = fmax(lightTrail, fabs(share));
+                        if (x + .5 > edge + 2) lightTrail = fmax(lightTrail, fabs(share - s->slot));
                         if (!s->wire && x + .5 < edge - 2) lightTrail = fmax(lightTrail, fabs(share - 1));
                         if (t >= 32 && !s->front && !s->cut) lightJump = fmax(lightJump, fabs(share - was));
                     }
@@ -293,34 +307,55 @@ static void check_resolve(ID3D11PixelShader *ps) {
             OK(ID3D11DeviceContext_Map(ctx, wide, 0, D3D11_MAP_READ, 0, &map));
             for (int y = 4; y < H - 4; ++y) {
                 float (*row)[4] = (float (*)[4])((BYTE *)map.pData + y * map.RowPitch);
-                double edge = line(s, t, y + .5);
+                double edge = line(s, t, y + .5), light = 0;
                 for (int x = 4; x < W - 4; ++x) {
                     float red = row[x][0], was = shown[y][x];
                     shown[y][x] = red;
                     if (row[x][3] != .5f) fail(s, t, x, y, "alpha", row[x][3]);
                     if (!(red >= .19f && red <= .81f)) fail(s, t, x, y, "red", red);
                     /* Two pixels off the edge there is nothing of the other side. */
-                    if (x + .5 > edge + 2) trail = fmax(trail, fabs(red - GREY[0]));
+                    if (x + .5 > edge + 2) trail = fmax(trail, fabs(red - (s->slot ? RED : GREY)[0]));
                     if (!s->wire && x + .5 < edge - 2) trail = fmax(trail, fabs(red - RED[0]));
                     if (s->cut && t == s->cut && fabs(red - .2f) > 1e-5 && fabs(red - .8f) > 1e-5 && fabs(x + .5 - edge) > 2) fail(s, t, x, y, "cut", red);
+                    if (s->turn && t >= 24 && fabs(x + .5 - edge) < 3) {
+                        /* the exact share of the pixel, of the row's middle */
+                        double share = s->wire ? fmax(0, fmin(x + 1, edge + .2) - fmax(x, edge - .2)) : fmin(1, fmax(0, edge - x));
+                        double got = (red - GREY[0]) / (RED[0] - GREY[0]);
+                        got = s->slot ? 1 - got : got;
+                        light += got;
+                        turned += (got - share) * (got - share);
+                        ++pixels;
+                    }
                     if (t < 24 || s->front || s->cut || fabs(x + .5 - edge) > 1) continue;
                     jump = fmax(jump, fabs(red - was));
                     if (!s->wire) {
                         double covered = fmin(1, fmax(0, edge - x));
                         error += fabs(red - (GREY[0] + (RED[0] - GREY[0]) * covered));
                     } else {
-                        error += red - GREY[0];
+                        error += s->slot ? RED[0] - red : red - GREY[0];
                     }
                     ++counted;
+                }
+                if (s->turn && s->wire && t >= 24 && edge > 8 && edge < W - 8) {
+                    thin += light / .4;
+                    thinSquares += light / .4 * light / .4;
+                    ++rows;
                 }
             }
             ID3D11DeviceContext_Unmap(ctx, wide, 0);
         }
         printf("D3D11 %s: trail %.3f, frame to frame %.3f, mean %.3f\n", s->name, trail, jump, counted ? error / counted : 0);
         printf("D3D11 %s: light trail %.3f, frame to frame %.3f\n", s->name, lightTrail, lightJump);
+        if (s->turn) {
+            double mean = rows ? thin / rows : 1, uneven = rows ? sqrt(thinSquares / rows - mean * mean) : 0;
+            double off = sqrt(turned / pixels);
+            printf("D3D11 %s: off the exact share %.3f, the line's light %.2f, uneven %.2f\n", s->name, off, mean, uneven);
+            if (off > .12) exit(1);
+        }
         /* one sample is at most a seventh of a pixel's history below 100% */
         double most = s->percent ? 1. / 7 : .08;
-        if (lightTrail > .01 || lightJump > (s->percent ? 1. / 7 : .1)) exit(1);
+        /* sqrt is steeper on the wall's dark share, which only a slot's pixels are close to */
+        if (lightTrail > (s->turn ? .015 : .01) || lightJump > (s->percent ? 1. / 7 : s->slot ? .12 : .1)) exit(1);
         if (trail > .01 || (!s->pair && jump > most) || (counted && !s->wire && error / counted > .12)
             || (s->wire && error / counted < .02)) exit(1);
     }

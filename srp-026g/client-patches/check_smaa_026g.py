@@ -77,8 +77,11 @@ def draw(m, method, patched):
     temporal = method == 2 or (patched and method == 4)
     end, _ = m.run(0x13D388, {0x13D391, 0x13D3B1}, regs={EAX: options})
     assert end == (0x13D391 if temporal else 0x13D3B1)
-    m.run(0x1B1E75, {0x1B1E7F}, regs={EAX: options})
-    assert reg(EDX) & 255 == int(temporal)
+    # A frame whose motion target is read (temporal AA, SMAA T2x) clears it whatever else is set (patch 450).
+    clears = patched and temporal
+    end, _ = m.run(0x1B1E75, {0x1B1E7F, 0x1B1EB8}, regs={EAX: options})
+    assert end == (0x1B1EB8 if clears else 0x1B1E7F)
+    assert clears or reg(EDX) & 255 == int(temporal)
     m.w(POST_STAGE + 4, CONTEXT)
     m.w(POST_STAGE + 0xBC, EFFECT)
     m.w(POST_STAGE + 0xB4, EFFECT + 0x8000)
@@ -121,9 +124,9 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     keys = ['st_options_off', 'st_options_fxaa', 'st_options_2taa']
     menu(stock, keys, {0: 0, 1: 1, 2: 2})
-    # The sharpest picture first: Off, SMAA 1x, FXAA, SMAA T2x, TAA.
-    menu(patched, ['st_options_off', 'st_options_smaa', 'st_options_fxaa', 'st_options_smaa_t2x', 'st_options_2taa'],
-         {0: 0, 3: 1, 1: 2, 4: 3, 2: 4})
+    # The menu's order: Off, FXAA, SMAA 1x, SMAA T2x, TAA; each command value at its place.
+    menu(patched, ['st_options_off', 'st_options_fxaa', 'st_options_smaa', 'st_options_smaa_t2x', 'st_options_2taa'],
+         {0: 0, 1: 1, 3: 2, 4: 3, 2: 4})
     compiles(stock, patched)
     for method in (0, 1, 2, 3, 4, 100, 4, 3, 1, 2, 0):
         draw(stock, method, False)

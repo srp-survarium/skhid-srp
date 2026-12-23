@@ -113,15 +113,18 @@ are 6 grids, `v011w_level_03`'s 15 projects 15.
 | no match's map (the lobby) | the game's own | nothing |
 | a map with neither `.aogrid` nor `.aosurf` | the game's own levels | a red line: never baked |
 | a baked map with `srp_baked_ao off` | the game's own levels | nothing |
-| a baked map whose files are still being read | full light | nothing |
+| a baked map whose files are still being read (Ambient occlusion switched on in the match; a load waits, 6.3) | full light | nothing |
 | a baked map, whole | the bake's | nothing |
 | the same with a file missing or refused, the surface of other models, the two of different bakes, the render device's or the memory's refusal, or a G-buffer program without the record | full light | a red line: the map, the part, why |
 
 Nothing of the screen's stands in for the bake. Two faults take less than the map: a drawn model that is not the
 baked one has the record `ABSENT` on all its surfaces, which is full light, and without the movers' shapes the
 things that are not in the bake cast nothing. Each is a red line too (one for each kind of fault: the first model).
-`srp_baked_ao_status` says them again. The Settings' row shows a line for a map without a bake, or with a faulty
-one, and its switch is off while it does. The lines are `Fault::write`'s; the log has them as well.
+`srp_baked_ao_status` says them again. The lines are `Fault::write`'s; the log has them as well. The menu says
+nothing of the bake: it has no row for it since 2026-12-23 (the owner: "sure let's", on always using it where a map
+has it). `srp_baked_ao off` and `on`, in the console, switch from the next frame, to compare. The switch is on at
+every start and never saved. It was a saved setting before: the command is registered only after user.cfg ran, so
+an old file's line does nothing (the log says "unknown command"), and the next save leaves it out.
 
 ## 4. The game (patch 446, `baked_ao.rs`): as built 2026-12-22, before the resolve of section 5
 
@@ -159,7 +162,7 @@ map as a whole; nothing fades or falls back inside a map; nothing is guessed.
 - **A map without grids**, or `srp_baked_ao off`: the constants are zero, the program returns the
   screen-space value and the stage runs as it did, for the whole map.
 
-The console's `srp_baked_ao` says what the loaded map has; `off` and `on` switch; `strength <n>` sets
+In that build the console's `srp_baked_ao` also took `strength <n>`,
 the exponent of the grids' value (1: where today's occlusion shades over a tenth, the grid's factor is
 0.64 to 0.78 against today's 0.61 to 0.73 on the Radar Station; the least-squares exponent is 0.95).
 
@@ -293,11 +296,25 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   (`srp_lamps` in the project: 752 of Vector's 2206, 114 of the Radar Station's 1290) do not occlude: they go when
   they break. Until format 3 they had no texels either; section 6.6 has what they have now.
 - **Loading** (`baked_ao.rs` `Texels`, `vostok/baked_surface.rs`): the index is asked with the grids
-  at `project.insert`; `gbuffer.targets_set` (the render thread, every frame the G-buffer stage
-  draws) checks the project's render visuals against it (count, each block's position, bit for bit),
-  makes three texture arrays of 4096² pages and three buffers, and feeds an arrived bundle's blocks,
-  2 MiB a frame; `game.tick` asks for the next bundle. One bundle is in the process's memory at a
-  time.
+  when the game asks for the match's project (`game_world.load`, 0x1F8CA0: a live match's, a late
+  join's and a replay's). `render.frame_ended` (the render thread, after every frame, the loading
+  screen's too) makes three texture arrays of 4096² pages and three buffers, and feeds the blocks of the bundles that came; `game.tick` asks for the
+  next ones. While the map loads four bundles are asked for or in the process's memory at a time and
+  a frame sends all that came; with the setting switched on in a match, one and 2 MiB a frame. At
+  `project.insert` the project's render visuals are checked against the index (count, each block's
+  position, bit for bit).
+- **The loading screen stays until the bake is whole** (2026-12-23; the owner: "for a first few seconds
+  AO didn't load fully and the picture changes, I wonder whther this can happen before loading"). It
+  goes down inside the end of the level's own query (on_project_loaded 0x1F8650, on_match_ready
+  0x27AA20, set_game_project 0x1F83D0). `resources.query_ready` knows that query by its callback (the
+  word 0x9FC054) and, while a file of the bake is on its way or being made a texture, puts it back at
+  the end of its thread's finished queries (`vostok::dispatch::Level`): the next dispatch finds it
+  again, the others end as always. No time limit: each file asked is answered, a missing one too, and
+  a refused file, texture or device is a fault, so the wait ends (the red line, full light as before).
+  With Ambient occlusion Off, on a map never baked and at the engine's last dispatch nothing waits. To
+  the match it is a load that takes longer: the link is served, 0xDA goes when the level ends, and the
+  server lets others in without it after its 30 s (`LOADING_GRACE`, `late_join.rs`). The log says how
+  long a level waited: "baked_ao: the level waited for its bake, ms".
 - **Drawing.** At `gbuffer.targets_set`, while the map's grids and surface are whole and its scene
   is the one drawn, the patch's R32_UINT target (of the G-buffer's size, cleared to 0) becomes the
   backend's fourth target. `gbuffer.draw` (0x1777F4, every surface `render_models` draws) runs
@@ -546,11 +563,15 @@ drawn in a baked frame (`ssao.search`).
   boxes), found by a key of the model's bounds and its surfaces' triangle counts, which the game's model holds
   too. **It is built again when a release changes or adds a model**; a model it lacks casts nothing and is named by its key
   in the log.
+- A hanging wire (`object_wire`: 16 on the 0.11 Radar, up to 33 on level_01) is a model the game makes itself, in no
+  file. It casts nothing: it is 3 to 7 cm across, and takes 1.5 to 3.5 % of the light 1 m under it.
 
 **The closed forms** (`shaders/sm_4_0/baked_ao_shapes.h`, `ao_bake::movers`): the cosine-weighted share of the half
 sphere that a box closes is its polygon's clipped at the horizon (Lambert's formula), exact; a capsule's is that of
 the hull of its two end balls' discs, near exact. Each is multiplied by the bake's rule of distance (full to 1 m,
 none from 2 m) at the part's nearest point.
+A surface drawn from both sides takes it for each in one walk of the list: the directions a part closes are the same
+from both, only the half sphere over the surface is another.
 
 **Counted once:**
 

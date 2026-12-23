@@ -70,7 +70,10 @@ enum Kind {
     Person,
     /// Its key in the shapes' file.
     Boxes(u64),
-    /// The shapes' file does not have it, by its key (0 one that is no model to look up): it casts nothing.
+    /// It casts nothing: a hanging wire (3 to 7 cm across on every map: under one it takes 1.5 to 3.5 % of the light
+    /// from 1 m on), or an instance that has no model.
+    Nothing,
+    /// The shapes' file does not have it, by its key: it casts nothing.
     Unknown(u64),
 }
 
@@ -348,7 +351,7 @@ impl Movers {
                 // SAFETY: as above: a model of the scene.
                 let kind = unsafe { self.models.kind(model, surface, project, shapes) };
                 // SAFETY: as above.
-                if matches!(kind, Kind::Baked | Kind::Unread) || unsafe { read(model.foreground()) } != 0 {
+                if matches!(kind, Kind::Baked | Kind::Unread | Kind::Nothing) || unsafe { read(model.foreground()) } != 0 {
                     continue;
                 }
                 // SAFETY: as above.
@@ -373,7 +376,7 @@ impl Movers {
                         missing.shape.get_or_insert(key);
                         Ok(())
                     }
-                    Kind::Baked | Kind::Unread => Ok(()),
+                    Kind::Baked | Kind::Unread | Kind::Nothing => Ok(()),
                 };
                 if done.is_err() {
                     fits = false;
@@ -544,17 +547,18 @@ unsafe fn mover(model: raw::ModelInstance, shapes: &ShapesFile) -> Kind {
     let bounds = unsafe {
         let vtable = read(model.vtable());
         if vtable == raw::image::SKELETON_INSTANCE_VTABLE {
-            let Some(original) = model.skeleton().original() else { return Kind::Unknown(0) };
+            let Some(original) = model.skeleton().original() else { return Kind::Nothing };
             floats::<6>(original.bounds())
         } else if vtable == raw::image::STATIC_INSTANCE_VTABLE {
-            let Some(original) = model.static_render().original() else { return Kind::Unknown(0) };
+            let Some(original) = model.static_render().original() else { return Kind::Nothing };
             floats::<6>(original.bounds())
         } else {
-            return Kind::Unknown(0);
+            // The third and last class of model instances, user_render_model_instance: an object_wire's wire.
+            return Kind::Nothing;
         }
     };
     // SAFETY: the caller's.
-    let Some((records, count)) = (unsafe { records(model) }) else { return Kind::Unknown(0) };
+    let Some((records, count)) = (unsafe { records(model) }) else { return Kind::Nothing };
     let triangles = (0..count).filter_map(|at| {
         // SAFETY: as above: one of its `count` records and its mesh.
         unsafe { records.at(at).surface().map(|mesh| read(mesh.triangles())) }

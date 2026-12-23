@@ -461,6 +461,10 @@ picks the size. PROVEN.
 Patch 495 makes them `R32_TYPELESS` (drawn as D32_FLOAT, read as R32_FLOAT), the kept maps of a
 `static_shadows` lamp (0x1C97D0, 0x1C9A40) too: D16's step at depth z is z^2 / (near * 65536), 4.5 cm at
 5.5 m for a spot of range 10.3, 1.5 cm at 5 m for a point light's face.
+They come from the render targets' pool, whose rows for them are of that format too
+(`allocate_rt_pool` 0x11AAE0: 200 maps of 256, one each of 1024 to 64; some 55 MB in place of the 28 MB of
+D16). A size or a format the pool has none of is logged as "out of rt pool" in red and made apart. A lamp's
+kept maps go back when it is destroyed (0x1C9660), when they are made again at another size (0x1C9A40).
 
 **Samplers** (`register_samplers` 0x157730): `s_shmap_local` = filter 95h
 `COMPARISON_MIN_MAG_MIP_LINEAR` (a bilinear 2x2 compare per tap), address CLAMP; `s_shmap`
@@ -2414,6 +2418,39 @@ changed the first two temporal measures by at most 2%. Walking at
 to 3.55 and 5.70 to 5.36. The wall held its contrast through a turn.
 Foliage and the skyline softened, and wind varies between captures.
 
+#### Details thinner than a pixel, and edges while the eye turns (pack temporal-aa@32)
+
+A slot, a wire or an edge has a share of a pixel, and each frame's one sample hits it or misses it. Only the mean of
+many frames is the share, so what drops the history there makes dashes that move. Three rules of `temporal-aa@31` did:
+
+- `around_of` protected only what a sample hits NEARER than every centre around (a wire). What it hits FARTHER, through a
+  slot, was clamped to the colours of one frame. Now both are the pixel's own; a slot's outline is the nearer surface's
+  and moves with it, so there is no motion to compare.
+- `tap` took a texel of the history only at the pixel's own depth. Beside an edge half of the texels were refused as soon
+  as the picture moved by a part of a pixel. Now, where nothing around has moved apart, a texel is also the pixel's when it
+  shows a surface beside it now, or held shares of several surfaces with this one among them a frame ago (the history's w
+  is below 0 there, and one of the texel's four neighbours has this surface's depth).
+- a moving pixel took 35 to 50 % of the new sample, 3 samples in effect. Where surfaces meet it takes `MOVING_EDGE`, 25 %.
+  The number is the least error against the exact share on slots, wires and edges at 1 to 14 pixels a frame: 10 % blurs
+  (a slot 0.37 pixel high keeps 58 % of its light at 1.4 pixels a frame), 35 % flickers more; 20 to 25 % is flat.
+
+Measured by the compiled program on a software device, made-up scenes with sky (4.0) through a dark wall (0.03), against
+the exact share, as the tone curve shows it. Flicker is the rms change of a pixel's error from one frame to the next.
+
+| scene | pixels a frame | flicker @31 | @32 | error @31 | @32 | line's light @31 | @32 |
+|---|---|---|---|---|---|---|---|
+| slot, 0.25 pixel | 0 | 0.031 | 0.021 | 0.070 | 0.028 | 0.49 | 0.99 |
+| | 1.4 | 0.199 | 0.096 | 0.114 | 0.068 | 0.68 | 0.93 |
+| | 5.3 | 0.187 | 0.093 | 0.121 | 0.068 | 0.74 | 0.84 |
+| wire, 0.25 pixel | 1.4 | 0.195 | 0.096 | 0.111 | 0.068 | 0.85 | 0.93 |
+| edge | 1.4 | 0.131 | 0.070 | 0.086 | 0.066 | | |
+| | 5.3 | 0.152 | 0.072 | 0.088 | 0.069 | | |
+
+**What stays.** Walking past, surfaces at different depths move apart and what is behind an edge is new each frame: the
+history there is another place's, and the flicker is as before. A bright strip in the surface itself (same depth) has no
+data that tells it from a change of the light: it stays clamped, 0.13 of its light when still. A line drawn at one sample a
+pixel (SMAA 1x) is there or not; T2x has two samples.
+
 #### Below native resolution (render scale 85 and 67 %)
 
 State 2026-12-23: written and compiled; the resolve's arithmetic is checked on made-up frames (a port of
@@ -2446,7 +2483,7 @@ window's table back. `hud_options/render_size.rs` holds which part a frame is in
 | Drawn | At | Reads |
 | --- | --- | --- |
 | slots 0 to 12: shadows, G-buffer, decals, wetness, AO, probes, lights, sun, sky, composition and its reflections, fog; the emission | the samples | their own table |
-| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the G-buffer (10, 13, 15) and the decals too |
+| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the normals (10) and the decals too: the glass's AO reads them beside a pane, nothing the other two |
 | the resolve: 55, and 31 and 15.y always | the window's | samples: 55, 9, 18, 31, 15 of the first table; the window's 9 and 18; its history and kept depth |
 | slot 13, the sky's forward stage | the window's | the window's depth |
 | slot 14, water | the window's; its reflection (6) half of that | 55, 56 (its copy), 9, 31 (foam), 15.y (gloss), 71, 72 |
@@ -2465,14 +2502,14 @@ resource +0Ch and view +14h, its `res_texture`'s +1ACh and +1B4h, all that its d
 then takes its table again, forced. Every pixel of 9 is written after it (0x176940 binds no depth-stencil, so the
 copy's stencil test passes everywhere) and 18 is cleared.
 
-**The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@30). A sample counts for a pixel when it
+**The gather** (`temporal_antialiasing.ps`, `sampled()`; since pack temporal-aa@31). A sample counts for a pixel when it
 fell on the pixel (within half a pixel of its centre) and does not move apart from the surface there: that is the
 surface's share of the pixel, an edge's smoothness; or, from further off, when it is the pixel's own surface: of its
 class (patch 450), of its motion within half a pixel, and on its plane. One over the depth is linear on the
 screen over a plane, so the plane is known from the pixels beside: the slope of a side whose next two pixels are
 on one line with this one. A first-person surface is compared in its own depth. The weight is exp(-4 d²), d in the window's
 pixels; the history's w holds the weight gathered, at most one cycle's (2π), 1.5 where it was resampled
-between texels. The light and the gloss that water and the 0.11 rain read are gathered the same way.
+between texels. The light and the gloss that water and the 0.11 rain read are gathered by the same draw, of the same samples.
 
 **The jitter** has 8 places for each window pixel a sample stands for: 12 at 85 %, 18 at 67 % (Halton 2, 3).
 By arithmetic a still pixel has 5 to 11 samples of its own in a cycle and waits 5 frames at most (85 %: 6

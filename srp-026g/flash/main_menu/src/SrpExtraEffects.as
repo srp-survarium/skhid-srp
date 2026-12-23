@@ -15,9 +15,8 @@ package
     public class SrpExtraEffects
     {
         private static const TONE:String = "srp_tone_mapping";
-        private static const BAKED:String = "srp_baked_ao";
         private static const HDR:String = "srp_hdr_output";
-        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa", BAKED,
+        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa",
             "srp_wide_bloom", "srp_smooth_reflections", TONE, HDR];
         private static const LABEL:uint = 0xD5DDD8;
         private static const BODY:uint = 0xB9C4C1;
@@ -121,7 +120,7 @@ package
             content.setChildIndex(button, content.numChildren - 1);
         }
 
-        // Seven hints, two navigation labels, Off, On and the application
+        // Six hints, two navigation labels, Off, On and the application
         // timing for each option. Both sets use command order.
         // Query only clients that supply this complete extension. The game
         // answers inside each call, even on the first visit to Graphics.
@@ -147,8 +146,6 @@ package
             var row:SrpEffectChoice = rows[NAMES.indexOf(name)];
             if (name == TONE || name == HDR) row.answer(values, values.slice(4));
             else row.answer(values, choices);
-            // The loaded map has no bake, or a damaged one: the answer says which.
-            if (name == BAKED) need(name, values.length > 4 ? values[4] : null);
             refresh();
         }
 

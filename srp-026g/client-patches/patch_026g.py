@@ -1080,6 +1080,35 @@ UPLOAD_LIMIT_LOG = (
     (0x37411F, bytes.fromhex("0f85b5000000"), bytes.fromhex("0f84b5000000")),
 )
 
+# Patch 498: three warnings of the game's log whose cause is a constant in the
+# code (docs/notes/log-errors.md). No relocation in any.
+# - game_world::set_game_project (0x1F83D0) asks for the map's portal system
+#   (class 74h) saying it may not fail; the cook (0x1390C0) fails it for a map
+#   whose project has no `portal_system`, 282 of the 292 live ones, and
+#   on_portal_system_loaded (0x1F91D0) then does nothing. Its `push 1` is
+#   query_resources' assert_on_fail, 0 where the engine asks for what may not
+#   be there (0x3DFF8C, 0x3E0BB1, 0x3BE51D): "cook of 'unused string' failed"
+#   at every start of a match.
+# - the key handlers of the player (0x23FE00) and of the free camera (0x2494D0)
+#   run the console commands serialize_player_state and
+#   deserialize_player_state for actions 37h and 38h; the second's default key
+#   is P, the voice key. This build has neither ("unknown command"). The two
+#   jumps go past both: the actions are nobody's, as every other one here.
+# - eight lines of the login and lobby links end "%s\r\n" though the log ends
+#   its lines itself: an empty line of the same colour after each. The two
+#   bytes are 0.
+LOG_CAUSES = (
+    (0x1F85BC, bytes.fromhex("6a01"), bytes.fromhex("6a00")),
+    (0x23FE52, bytes.fromhex("7416"), bytes.fromhex("7435")),
+    (0x23FE56, bytes.fromhex("7531"), bytes.fromhex("eb31")),
+    (0x249512, bytes.fromhex("7416"), bytes.fromhex("7431")),
+    (0x249516, bytes.fromhex("752d"), bytes.fromhex("eb2d")),
+)
+LOG_LINE_ENDS = tuple((va, b"\r\n\0", bytes(3)) for va in (
+    0xA22113, 0xA222E1, 0xA22477, 0xA22883, 0xA22C96, 0xA22DF4,
+    0xA2ACE2, 0xA2CA22,
+))
+
 # Patch 494 (rust/patches/src/stale_sounds.rs): sound_instance_proxy_internal::
 # tick (0x5B470) makes a new propagator (state 3) propagate (0), adds it no
 # time and writes its elapsed 0 again (`mov [edi+24h],edx`, 0x5B521), which
@@ -3058,13 +3087,17 @@ POSITION_PRECISION = (
 # tables (0x3D257C, 0x3D0D38). The five shared maps (stage_lights' constructor), a static_shadows
 # lamp's kept ones where they are first made (0x1C97D0) and where their size changed (0x1C9A40), each
 # with its second try; render_target's constructor lets 39 through as a depth format in place of
-# 55 (D16_UNORM), which nothing asks for; bytes_per_pixel's table gives 39 four bytes. No relocation
-# is under the sites.
+# 55 (D16_UNORM), which nothing asks for; bytes_per_pixel's table gives 39 four bytes. The render
+# targets' pool, which these ask first (resource_pools::allocate_rt_pool 0x11AAE0), holds them in the
+# same format: its rows of 200 maps of 256 (128 with 1 GB of video memory or less) and of one each of
+# 1024, 512, 256, 128 and 64 have no other user. Its first row of one 256 (0x11AB7D, the decals'
+# occlusion bake 0x1307E2) and the sun's cascades' rows stay 53. No relocation is under the sites.
 LAMP_SHADOW_DEPTH = tuple((va, bytes.fromhex("6a35"), bytes.fromhex("6a27")) for va in (
     0x18EF86, 0x18EFD3, 0x18F026, 0x18F073, 0x18F0BB, 0x1C98D4, 0x1C999B, 0x1C9AF6, 0x1C9B49)) + (
     (0x3D1F48, bytes.fromhex("83ff37"), bytes.fromhex("83ff27")),
     (0x162952 + 39, b"\x05", b"\x02"),
-)
+) + tuple((va, bytes.fromhex("c744241c35000000"), bytes.fromhex("c744241c27000000")) for va in (
+    0x11ABCF, 0x11ABFE, 0x11AC2D, 0x11AC5C, 0x11AC8B, 0x11ACBA))
 
 # Hardware sRGB albedo (patch 427). Give RT 13 its own typed format.
 # Both views inherit it. As for patch 343, mark the new format as four
@@ -4922,9 +4955,12 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
-        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG + NEW_PROPAGATOR_ELAPSED:
+        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG + NEW_PROPAGATOR_ELAPSED \
+                + LOG_CAUSES:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
+        for end in LOG_LINE_ENDS:
+            patch_section_value(data, *end)
         patch(data, *SPOT_COOLDOWN)
         sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
         for site in FALL_GRAVITY:
