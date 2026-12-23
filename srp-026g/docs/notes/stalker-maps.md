@@ -44,6 +44,14 @@ day_4 and day_8 collision exports are byte-identical. Their 109 acoustic
 meshes select 14 profiles, including Rudnya's outdoor ambience. The
 `close-combat-acoustics-1.json` edit runs after the Free for All copy.
 
+The map's outer wall is one sheet without thickness at its north-west corner,
+from (-426.33, -316.30) to (-423.29, -315.81). A sprinting jump along it from
+(-423.5, 0.0, -316.3) past the building's corner landed on the open ground
+round the map, which has no way back. `ffa-stalker-walls-1.json` puts a box
+that stops bodies only (cgroup 2, cmask 4) behind the sheet, in the Free for
+All project alone: its near face is 2 cm outside the wall, so nobody in the
+arena meets it, and bullets and grenades pass as before.
+
 ## Free for All only, for now (the owner, 2026-11-12)
 
 "New stalker maps should only have FFA", "no TDM yet": players get Free for All

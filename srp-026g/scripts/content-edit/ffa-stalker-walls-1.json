@@ -1,0 +1,6 @@
+{
+ "_about": "Ways out of the arena closed on the S.T.A.L.K.E.R. maps of Free for All, their own projects only: boxes of the unit walker primitive (cgroup 2, cmask 4: they stop bodies; bullets, grenades and sight are as without them), each standing outside the map's own wall, its near face 2 cm behind it, so nobody inside meets one. Close Combat's north-west corner (-426.33, -316.30) to (-423.29, -315.81): the outer wall there is one sheet without thickness, and a sprinting jump along it from (-423.5, 0.0, -316.3) past the building's corner landed at (-426.5, 0.0, -315.8) on the open ground round the map, which has no way back; the box is 3.4 m along the sheet, 1 m thick and as high as the sheet (8.5 m).",
+ "add_entry": [
+  {"files": "projects/v010b_cop_close_combat/day_8/client_project", "list": "collision_objects", "after": {"lib_name": "resources/models/ported/v010b/ported/cop/close_combat/close_combat_000.model/collision"}, "like": {"lib_name": "resources/models/ported/v010b/ported/cop/close_combat/close_combat_000.model/collision"}, "expected_files": 1, "values": {"lib_name": "resources/models/editor/walker_collision.model/collision#[1.70][4.30][0.50]", "position": [-424.893, 4.3, -315.542], "rotation": [0.0, 0.159810, 0.0], "scale": [1.7, 4.3, 0.5], "cgroup": 2, "cmask": 4}}
+ ]
+}
