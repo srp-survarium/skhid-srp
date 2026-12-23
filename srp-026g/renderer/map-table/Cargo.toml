@@ -1,0 +1,14 @@
+[package]
+name = "map-table"
+version.workspace = true
+edition.workspace = true
+description = "Builds a map of a game folder, prints what it has, and holds its draw list to a plain walk over the project"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+game-files = { path = "../../crates/game-files" }
+resources-db = { path = "../../crates/resources-db" }
+scene = { path = "../scene" }

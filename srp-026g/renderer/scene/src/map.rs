@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use game_files::model::LevelRule;
+use game_files::{Path, Variant};
+
+use crate::draws::Draws;
+use crate::geometry::Geometry;
+use crate::ids::{ClassId, Column, MaterialId, MeshId, ModelId, StillId, TextureId};
+use crate::material::Material;
+use crate::space::{WorldBoxes, WorldFromOwn};
+use crate::texture::{Class, Texture};
+
+/// The solid surfaces of the models that stand on a map.
+///
+/// Only [`build`](crate::build) makes one and nothing changes it, so every id in it is of a row that is there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Map {
+    pub(crate) stills: Stills,
+    pub(crate) rules: Column<ModelId, LevelRule>,
+    pub(crate) draws: Draws,
+    pub(crate) geometry: Geometry,
+    pub(crate) materials: Column<MaterialId, Material>,
+    pub(crate) textures: Column<TextureId, Texture>,
+    pub(crate) classes: Column<ClassId, Class>,
+    pub(crate) names: Names,
+}
+
+/// The placed models: all of the project's `render_visuals`. All columns are of the same ones.
+///
+/// Some are not to be seen when a match begins: the broken half of a lamp and the pieces it breaks into. The project says
+/// which in `srp_lamps`, and `game-files` does not read that table yet. Until it does, a picture of all rows shows a
+/// lamp whole and broken in one place.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Stills {
+    /// Each holds every vertex of its model as [`WorldFromOwn::place`] puts it. The wind is not in it.
+    pub boxes: WorldBoxes,
+    pub models: Column<StillId, ModelId>,
+    pub world: Column<StillId, WorldFromOwn>,
+}
+
+/// The files that things came from, for errors and for people. No pass reads them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Names {
+    pub models: Column<ModelId, ModelName>,
+    /// The first of the files with these bytes, as for textures.
+    pub meshes: Column<MeshId, Path>,
+    pub materials: Column<MaterialId, Path>,
+    pub textures: Column<TextureId, Path>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelName {
+    pub path: Path,
+    pub variant: Variant,
+}
+
+impl Map {
+    pub fn stills(&self) -> &Stills {
+        &self.stills
+    }
+
+    /// When a model goes over to its next level, by the middle or the outline of its placed box.
+    pub fn rules(&self) -> &Column<ModelId, LevelRule> {
+        &self.rules
+    }
+
+    pub fn draws(&self) -> &Draws {
+        &self.draws
+    }
+
+    pub fn geometry(&self) -> &Geometry {
+        &self.geometry
+    }
+
+    pub fn materials(&self) -> &Column<MaterialId, Material> {
+        &self.materials
+    }
+
+    pub fn textures(&self) -> &Column<TextureId, Texture> {
+        &self.textures
+    }
+
+    pub fn classes(&self) -> &Column<ClassId, Class> {
+        &self.classes
+    }
+
+    pub fn names(&self) -> &Names {
+        &self.names
+    }
+}

@@ -340,7 +340,8 @@ Terrain materials are on none of the four maps. 15 other maps draw them, 13 of t
 - 28 alpha-tested materials have `alpha_ref` around -21,000: from the 0.21 ports, all `ported/v021d/…`. They cut nothing. 221 have a blend strength of -3.4e7. `saturate` makes it 0: they show the second layer alone. Both are finite, both draw the same today.
   They are kept as they are and named in the load's report; mending the files is a content change.
 - **A switch is on and the name is empty:** the game binds `editor/default`, a real 256x256 texture (0x3D98F9). On the four maps it happens where it shows for 2 detail normals (Vector), 3 translucencies (London), 1 Fresnel (Radar Station) and 2 tiled masks. The parser gives them that texture.
-- **The name is there and the file is not:** one on the four maps (`terrain/debrisstone_bump`, Vector). `missing-textures.md` has the list for all content. See open 4.
+- **The name is there and the file is not:** one on the four maps (`terrain/debrisstone_bump`, Vector). `missing-textures.md` has the list for all content, scene.md 1.1 what our loader makes of it. See open 4.
+- **A range from a number to the same number** (`metal_column_05`'s Fresnel, 0.04 to 0.04) is that number, and its texture is not asked for.
 
 ### 3.6 The record
 
@@ -580,7 +581,7 @@ The order of frame.md 10. What each step needs from here:
 | 1 | What reading 11 textures costs where the old program read 4 | step 2b on a quiet machine: the full program against one made for the set |
 | 2 | Whether lavapipe computes our wrapped programs within the limits | the first proof |
 | 3 | Defaults marked "-" in 3.2 | reading 0x1DDD50 field by field. Nearly every material has every field, so few would use one |
-| 4 | What the game binds when the file is missing | `on_texture_loaded` 0x3BDEB0 and `get_default_texture` 0x3BC7B0 |
+| 4 | Whether the game binds its default when the file is missing. The default is a ramp of 16 x 16 texels, red 16 x, green 16 y, blue 0, alpha 255 (0x3BC710) | `on_texture_loaded` 0x3BDEB0 and the callers of `get_default_texture` 0x3BC7B0 |
 | 5 | How `wind_motion` 3 and the colour of a mesh choose between swaying and bending in each pass | `static_mesh_vertex_input*.h` against the shadow programs: the batched one uses `wind_scale`, the others do not |
 | 6 | Which old-look families are only other numbers | comparing each of the 64 with its 0.26g sister |
 | 7 | How much memory skinned meshes gain with one layout | vertex counts by kind over outfits and weapons |
