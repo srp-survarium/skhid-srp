@@ -32,6 +32,15 @@ pub(super) fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: boo
     }
 }
 
+/// Whether the body can go as any other could: the client lets it sprint ([`sprint_block`]; no leg wound) and no hurt leg slows it.
+/// Without it a jump it gives up says nothing of the link for others (`Stuck::failed_jump_slowed`).
+pub(super) fn full_pace(bot: &Bot, me: &PlaceView, time: u32) -> bool {
+    let hurt = &bot.hits.hurt;
+    sprint_block(bot, me, time, true).is_none()
+        && hurt.leg_damage.at(time) == super::super::legs::LegGate::Free
+        && hurt.legs_factor() >= 1.0
+}
+
 /// [sprint link] A play's walk, sneak or crouch is its choice of gait, not the client's: with the route's next jump one only a
 /// sprint gets up within the sprint's line-up and the goal on its landing (`sprint_ahead`: `path::Route::sprint_link_within`,
 /// [`goal_is_on_landing`]), it gives way to a run, so that the run-up and the jump are the sprint's. Kept, [`tick_sprint_block`]
