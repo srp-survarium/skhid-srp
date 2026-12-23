@@ -10,8 +10,8 @@
 //! the cosine-weighted share of the half sphere over it, for openness that varies with direction no faster than a
 //! plane's. A floor or a wall alone gives 1, the two where they meet 0.5.
 //!
-//! A cell inside a solid (most of the faces its rays meet, they meet from inside) has no meaning of its own, and the
-//! texture's filter mixes it into the surface beside it: it takes the mean of the cells with a meaning beside it,
+//! A cell inside a solid (most of the faces its rays meet, they meet from inside, or it is closed all round, and no eye
+//! sees it) has no meaning of its own, and the texture's filter mixes it into the surface beside it: it takes the mean of the cells with a meaning beside it,
 //! and so on inwards until every cell has a value.
 
 use std::collections::VecDeque;
@@ -23,7 +23,7 @@ use ao_grid::Layout;
 
 use crate::beam::{Beam, Eight, Lanes, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::Face;
-use crate::eyes::{Looking, Views, Went};
+use crate::eyes::{CLOSED, Looking, Views, Went};
 use crate::math::Vec3;
 use crate::reuse::parallel;
 
@@ -261,8 +261,11 @@ fn for_eyes(
     seen: &mut [Option<Seen>; WIDTH],
     stack: &mut Stack,
 ) {
+    // A cell in a solid by its rays, or closed all round, is buried unless an eye sees it.
+    let wanted = seen.map(|seen| seen.is_none_or(|seen| seen.open < CLOSED));
     let towards = views.look(
         at,
+        &wanted,
         None,
         directions.len(),
         #[inline(always)]
@@ -275,27 +278,29 @@ fn for_eyes(
         &Looking {
             full: settings.full,
             reach: settings.reach,
-            inside: settings.reach,
             skip: 0.0,
             sky: sky.then_some(settings.sky_reach),
         },
         &mut Went::NOWHERE.clone(),
         stack,
     );
-    for (out, towards) in seen.iter_mut().zip(towards) {
-        let Some(towards) = towards else { continue };
-        let (mut met, mut inside, mut up) = (0.0, 0.0, 0.0f32);
+    for ((out, towards), wanted) in seen.iter_mut().zip(towards).zip(wanted) {
+        let Some(towards) = towards else {
+            if wanted {
+                *out = None;
+            }
+            continue;
+        };
+        let mut up = 0.0f32;
         let mut seen = Seen::default();
         for (&direction, toward) in directions.iter().zip(&towards) {
             seen.open += toward.open;
             seen.mean = seen.mean + direction * toward.open;
             seen.sky += toward.sky;
-            met += toward.met;
-            inside += toward.inside;
             up += f32::from(u8::from(direction.y > 0.0));
         }
         let scale = 1.0 / directions.len() as f32;
-        *out = (inside * 2.0 <= met).then(|| Seen {
+        *out = Some(Seen {
             open: seen.open * scale,
             mean: seen.mean * scale,
             sky: seen.sky / up.max(1.0),
@@ -704,6 +709,66 @@ mod tests {
         assert!(open(22, 1).abs_diff(open(22, 2)) <= 1 && open(22, 0).abs_diff(open(22, 2)) <= 2);
         // Behind the wall beside the corner: the corner's shade, not the open air's.
         assert!(open(1, 2) < 110, "{}", open(1, 2));
+    }
+
+    #[test]
+    fn a_cell_shut_in_by_two_sided_faces_takes_the_value_outside_it() {
+        // A box over the floor, its faces' normals inwards: no ray says that its cells are inside something.
+        let v = Vec3::new;
+        let corner = |x: f32, y: f32, z: f32| v(3.0 + x, 1.0 + y, z);
+        let mut faces = Vec::new();
+        for near in [0.0, 1.0] {
+            faces.extend(quad(
+                corner(near, 0.0, 0.0),
+                corner(near, 1.0, 0.0),
+                corner(near, 1.0, 1.0),
+                corner(near, 0.0, 1.0),
+            ));
+            faces.extend(quad(
+                corner(0.0, near, 0.0),
+                corner(0.0, near, 1.0),
+                corner(1.0, near, 1.0),
+                corner(1.0, near, 0.0),
+            ));
+            faces.extend(quad(
+                corner(0.0, 0.0, near),
+                corner(1.0, 0.0, near),
+                corner(1.0, 1.0, near),
+                corner(0.0, 1.0, near),
+            ));
+        }
+        let middle = v(3.5, 1.5, 0.5);
+        for face in &mut faces {
+            face.sides = Sides::Both;
+            let [a, b, c] = face.corners;
+            if (b - a).cross(c - a).dot(middle - a) < 0.0 {
+                face.corners = [a, c, b];
+            }
+        }
+        faces.extend(floor_and_wall());
+        let volume = crate::volume::Box3 {
+            min: v(-1.0, -1.0, -5.0),
+            max: v(9.0, 5.0, 5.0),
+        };
+        let eyes = Eyes::of(&faces, &[], &[v(6.0, 0.0, 0.0)], &volume);
+        let layout = Layout::new([12, 12, 12], [2.0, 0.0, -1.0], 0.25).unwrap();
+        let baked = bake(
+            &Views::new(&faces, &Bvh::build(&faces, Vec::new()), &eyes, 1),
+            &faces,
+            &layout,
+            &directed_layout(&layout),
+            &settings(),
+        )
+        .unwrap();
+        let open = |x: usize| baked.open[(6 * 12 + 6) * 12 + x];
+        // The four cells across the box, between those beside it.
+        let beside = open(3).min(open(8));
+        assert!(beside > 100, "{beside}");
+        assert!(
+            (4..8).all(|x| open(x) >= beside - 30),
+            "{:?}",
+            [4, 5, 6, 7].map(open)
+        );
     }
 
     #[test]

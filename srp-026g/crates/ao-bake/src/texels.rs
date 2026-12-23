@@ -9,8 +9,9 @@
 //!
 //! A point under a triangle is on that triangle. A point only read from beside (a chart's ring) is where the
 //! nearest triangle's plane continues, when a surface is there (the next chart's, which then holds the same value
-//! at the same point), and else the nearest point of the chart's triangles. A point inside a solid (most of its
-//! directions end on the back of a face within `full`) has no value of its own and takes its neighbours'.
+//! at the same point), and else the nearest point of the chart's triangles. A buried point
+//! (most of its directions end on the back of a face within `full`, or nearly all are closed, and no eye sees it) has
+//! no value of its own and takes its neighbours'.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -24,7 +25,7 @@ use std::time::{Duration, Instant};
 use crate::beam::{Beam, Eight, Lanes, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
 use crate::bvh::{Bvh, Face, Sides};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
-use crate::eyes::{Looking, Span, Views, Went};
+use crate::eyes::{CLOSED, Looking, Span, Views, Went};
 use crate::math::Vec3;
 use crate::scene::Placed;
 
@@ -133,8 +134,7 @@ struct View {
 type Shut = Vec<u8>;
 
 /// What each of `points` (at most [`RAYS`], beside each other) sees. `skip`: the backs of faces nearer than this are
-/// passed through by what looks within reach (a less detailed mesh lies a little inside the detailed one that
-/// occludes). `own`: the faces of the points' own model, when they are not among the scene's. `sky`: also look for the
+/// passed through (a less detailed mesh lies a little inside the detailed one that occludes). `own`: the faces of the points' own model, when they are not among the scene's. `sky`: also look for the
 /// sky, and add what is shut to it.
 #[allow(clippy::too_many_arguments)]
 fn views(
@@ -708,32 +708,57 @@ impl Baker<'_> {
         chart: &Chart,
         tile: &Tile,
         mesh: Mesh<'_>,
+        kept: &Kept,
         skip: f32,
         stack: &mut Stack,
     ) -> Looked {
         let mut looked = Looked::default();
         let (low, high) = around(chart, tile, mesh, self.lattice, self.settings.reach);
-        if !self.views.touches(low, high) {
+        // What is buried by its rays or closed all round, unless an eye sees it.
+        let closed = byte(CLOSED);
+        let fine_buried = |index: u32| kept.fine[index as usize].is_none_or(|open| open < closed);
+        let coarse_buried = |index: u32| kept.open[index as usize].is_none_or(|open| open < closed);
+        let any = (0..kept.fine.len() as u32).any(fine_buried)
+            || (0..kept.open.len() as u32).any(coarse_buried);
+        if !any && !self.views.touches(low, high) {
             return looked;
         }
         let axis = usize::from(chart.axis);
         let spacing = self.lattice.spacing_of(tile.level);
         let fine = self.points(chart, tile, &tile.fine, spacing, mesh);
         let (width, went) = (tile.fine.size[0], &mut looked.went);
-        self.look_for_eyes(&fine, width, skip, None, went, stack, |index, view| {
-            looked
-                .fine
-                .push((index, view.near.map(|(open, _)| byte(open))));
-        });
+        self.look_for_eyes(
+            &fine,
+            fine_buried,
+            width,
+            skip,
+            None,
+            went,
+            stack,
+            |index, view| {
+                looked
+                    .fine
+                    .push((index, view.near.map(|(open, _)| byte(open))));
+            },
+        );
         let coarse = self.coarse_points(chart, tile, mesh);
         let (width, sky) = (tile.coarse.size[0], Some(self.settings.sky_reach));
-        self.look_for_eyes(&coarse, width, skip, sky, went, stack, |index, view| {
-            let blocked = view.near.map(|(_, blocked)| {
-                let blocked = blocked.array();
-                [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
-            });
-            looked.coarse.push((index, blocked, view.sky));
-        });
+        self.look_for_eyes(
+            &coarse,
+            coarse_buried,
+            width,
+            skip,
+            sky,
+            went,
+            stack,
+            |index, view| {
+                let blocked = view.near.map(|(_, blocked)| {
+                    let blocked = blocked.array();
+                    [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]]
+                });
+                looked.coarse.push((index, blocked, view.sky));
+            },
+        );
         looked
     }
 
@@ -815,6 +840,7 @@ impl Baker<'_> {
     fn look_for_eyes(
         &self,
         points: &[Option<Point>],
+        buried: impl Fn(u32) -> bool,
         width: u8,
         skip: f32,
         sky: Option<f32>,
@@ -825,7 +851,6 @@ impl Baker<'_> {
         let looking = Looking {
             full: self.settings.full,
             reach: self.settings.reach,
-            inside: self.settings.full,
             skip,
             sky,
         };
@@ -834,6 +859,7 @@ impl Baker<'_> {
                 .iter()
                 .filter_map(|&index| points[index as usize])
                 .collect();
+            let wanted: Vec<bool> = run.iter().map(|&index| buried(index)).collect();
             let origins: Vec<Vec3> = together
                 .iter()
                 .map(|point| point.at + point.face * LIFT)
@@ -841,6 +867,7 @@ impl Baker<'_> {
             let frames: Vec<Frames> = together.chunks(WIDTH).map(Frames::new).collect();
             let towards = self.views.look(
                 &origins,
+                &wanted,
                 plane(&together, &origins),
                 self.directions.len(),
                 #[inline(always)]
@@ -852,9 +879,15 @@ impl Baker<'_> {
                 stack,
             );
             for (at, toward) in towards.into_iter().enumerate() {
-                let Some(toward) = toward else { continue };
+                let Some(toward) = toward else {
+                    if wanted[at] {
+                        let near = None;
+                        seen(run[at], View { near, sky: 0.0 });
+                    }
+                    continue;
+                };
                 let scale = 1.0 / toward.len() as f32;
-                let (mut open, mut inside, mut blocked) = (0.0, 0.0, Vec3::default());
+                let (mut open, mut blocked) = (0.0, Vec3::default());
                 let (mut up, mut clear) = (0.0, 0.0);
                 let own = self
                     .directions
@@ -864,7 +897,6 @@ impl Baker<'_> {
                     .map(|rays| rays.direction.get(at % WIDTH));
                 for (direction, toward) in own.zip(&toward) {
                     open += toward.open;
-                    inside += toward.inside;
                     blocked = blocked + direction * (1.0 - toward.open);
                     if direction.y > 0.0 {
                         up += 1.0;
@@ -872,7 +904,7 @@ impl Baker<'_> {
                     }
                 }
                 let view = View {
-                    near: (inside * scale <= 0.5).then_some((open * scale, blocked * scale)),
+                    near: Some((open * scale, blocked * scale)),
                     sky: if up == 0.0 { 1.0 } else { clear / up },
                 };
                 seen(run[at], view);
@@ -928,6 +960,10 @@ impl Baker<'_> {
                     let blocked = blocked.array();
                     Some([blocked[(axis + 1) % 3], blocked[(axis + 2) % 3]])
                 })
+                .collect(),
+            open: looked
+                .iter()
+                .map(|view| (*view)?.near.map(|(open, _)| byte(open)))
                 .collect(),
             sky: looked
                 .iter()
@@ -1028,6 +1064,9 @@ impl Kept {
                 file.write_all(&value.to_le_bytes())?;
             }
         }
+        for value in &self.open {
+            file.write_all(&[u8::from(value.is_some()), value.unwrap_or(0)])?;
+        }
         file.write_all(&self.shut)
     }
 
@@ -1044,11 +1083,15 @@ impl Kept {
             }
             Ok(bytes)
         };
-        let fine = bytes(fine * 2)?
-            .chunks_exact(2)
-            .map(|texel| (texel[0] != 0).then_some(texel[1]))
-            .collect();
+        let shares = |bytes: Vec<u8>| -> Vec<Option<u8>> {
+            bytes
+                .chunks_exact(2)
+                .map(|texel| (texel[0] != 0).then_some(texel[1]))
+                .collect()
+        };
+        let fine = shares(bytes(fine * 2)?);
         let points = bytes(coarse * 12)?;
+        let open = shares(bytes(coarse * 2)?);
         let shut = bytes(shut)?;
         let (blocked, sky) = points
             .chunks_exact(12)
@@ -1062,6 +1105,7 @@ impl Kept {
         Ok(Self {
             fine,
             blocked,
+            open,
             sky,
             shut,
         })
@@ -1231,6 +1275,8 @@ pub struct Kept {
     fine: Vec<Option<u8>>,
     /// Each coarse point's blocked parts; `None`: a point inside a solid.
     blocked: Vec<Option<[f32; 2]>>,
+    /// Each coarse point's received share, as the fine ones'.
+    open: Vec<Option<u8>>,
     sky: Vec<f32>,
     shut: Shut,
 }
@@ -1471,7 +1517,7 @@ pub fn bake(
                     })
                     .unwrap_or_else(|| {
                         shares.looked = texels(place);
-                        baker.see(chart, tile, mesh, skip, stack)
+                        baker.see(chart, tile, mesh, &kept, skip, stack)
                     })
             } else {
                 Looked::default()

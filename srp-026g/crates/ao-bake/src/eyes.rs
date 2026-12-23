@@ -21,7 +21,7 @@ use std::simd::cmp::SimdPartialOrd;
 use std::simd::f32x8;
 
 use crate::beam::{Beam, Lanes, PACKETS, RAYS, Rays, Stack, WIDTH, Wide, eight_wide};
-use crate::bvh::{Bvh, Crossing, Face, Sides, Skin};
+use crate::bvh::{AlphaMap, Bvh, Crossing, Face, Sides, Skin};
 use crate::math::Vec3;
 use crate::volume::Box3;
 
@@ -55,7 +55,7 @@ pub struct Eyes {
 const BLOCK: usize = 4;
 
 impl Eyes {
-    pub fn of(faces: &[Face], spawns: &[Vec3], volume: &Box3) -> Self {
+    pub fn of(faces: &[Face], maps: &[AlphaMap], spawns: &[Vec3], volume: &Box3) -> Self {
         let size = (volume.max - volume.min).array();
         let cells = size.map(|side| (side / CELL).ceil().max(1.0) as usize);
         let mut eyes = Self {
@@ -66,8 +66,8 @@ impl Eyes {
             away: Vec::new(),
         };
         let count = cells[0] * cells[1] * cells[2];
-        let [mut wall, mut floor, mut ceiling] = [(); 3].map(|()| vec![false; count]);
-        for face in faces.iter().filter(|face| face.skin == Skin::Solid) {
+        let [mut wall, mut floor, mut ceiling, mut cut] = [(); 4].map(|()| vec![false; count]);
+        for face in faces {
             let [a, b, c] = face.corners;
             let (along, over) = (b - a, c - a);
             let normal = along.cross(over);
@@ -83,23 +83,30 @@ impl Eyes {
                 for j in 0..=steps - i {
                     let at =
                         a + along * (i as f32 / steps as f32) + over * (j as f32 / steps as f32);
-                    if let Some(index) = eyes.index(at) {
+                    let Some(index) = eyes.index(at) else {
+                        continue;
+                    };
+                    if face.skin == Skin::Solid {
                         wall[index] = true;
                         floor[index] |= floors;
                         ceiling[index] |= up < -0.5;
+                    } else {
+                        let (u, v) = (i as f32 / steps as f32, j as f32 / steps as f32);
+                        cut[index] = cut[index] || !face.skin.passes(maps, u, v);
                     }
                 }
             }
         }
-        // Clear of faces to its sides.
+        // Clear of faces to its sides. Leaves and wires, drawn in part, a player passes close by, but no eye is in them:
+        // the inside of a hollow thing of such a material is no place for one.
         let [w, h, d] = cells;
         let at = |x: usize, y: usize, z: usize| (z * h + y) * w + x;
         let mut free = vec![false; count];
         for z in 1..d.saturating_sub(1) {
             for y in 0..h {
                 for x in 1..w.saturating_sub(1) {
-                    free[at(x, y, z)] =
-                        (z - 1..=z + 1).all(|z| (x - 1..=x + 1).all(|x| !wall[at(x, y, z)]));
+                    free[at(x, y, z)] = !cut[at(x, y, z)]
+                        && (z - 1..=z + 1).all(|z| (x - 1..=x + 1).all(|x| !wall[at(x, y, z)]));
                 }
             }
         }
@@ -454,8 +461,6 @@ pub struct Looking {
     /// A face nearer than this closes its direction in full, from `reach` on it leaves it open, metres.
     pub full: f32,
     pub reach: f32,
-    /// How near a face met from inside its model counts as one, metres.
-    pub inside: f32,
     /// The backs of faces nearer than this are passed through, metres.
     pub skip: f32,
     /// How far a direction above the horizon looks for a face before it is the sky's, metres.
@@ -467,12 +472,15 @@ pub struct Looking {
 pub struct Toward {
     /// How open the direction is.
     pub open: f32,
-    /// The share a face closes within reach, and that is met from inside.
+    /// The share a face closes within reach.
     pub met: f32,
-    pub inside: f32,
     /// The share that sees the sky; 0 when it was not asked for.
     pub sky: f32,
 }
+
+/// The received share under which a point is closed all round. One that no eye sees either is buried, whichever way the
+/// faces around it are wound and drawn, and has no value of its own.
+pub const CLOSED: f32 = 0.05;
 
 /// The most eyes a point is looked at for.
 const EYES: usize = 16;
@@ -604,9 +612,11 @@ impl<'a> Views<'a> {
     /// for [`Beam::new`]. `went` is widened by where the look went.
     ///
     /// The one way to look for the eyes: everything that bakes calls it.
+    #[allow(clippy::too_many_arguments)]
     pub fn look(
         &self,
         origins: &[Vec3],
+        wanted: &[bool],
         over: Option<(Vec3, f32)>,
         count: usize,
         rays: impl Fn(usize, usize) -> Rays,
@@ -616,14 +626,16 @@ impl<'a> Views<'a> {
     ) -> Vec<Option<Vec<Toward>>> {
         eight_wide(
             #[inline(always)]
-            || self.look_inlined(origins, over, count, rays, looking, went, stack),
+            || self.look_inlined(origins, wanted, over, count, rays, looking, went, stack),
         )
     }
 
     #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
     fn look_inlined(
         &self,
         origins: &[Vec3],
+        wanted: &[bool],
         over: Option<(Vec3, f32)>,
         count: usize,
         rays: impl Fn(usize, usize) -> Rays,
@@ -633,16 +645,19 @@ impl<'a> Views<'a> {
     ) -> Vec<Option<Vec<Toward>>> {
         let mut out: Vec<Option<Vec<Toward>>> = vec![None; origins.len()];
         let open = Beam::new(&self.open_wide, origins, looking.reach, over);
-        if open.is_clear() {
+        if open.is_clear() && !wanted.contains(&true) {
             return out;
         }
         let all = Beam::new(&self.wide, origins, looking.reach, over);
         let used = origins.len().div_ceil(WIDTH);
         let mut packets = [Rays::NONE; PACKETS];
         let packets = &mut packets[..used];
-        // The points whose nearest face along some direction is looked through somewhere.
+        // The points whose nearest face along some direction is looked through somewhere, and those wanted anyhow.
         let mut first = [Lanes::splat(false); PACKETS];
-        for direction in 0..count {
+        for (point, _) in wanted.iter().enumerate().filter(|(_, wanted)| **wanted) {
+            first[point / WIDTH].set(point % WIDTH, true);
+        }
+        for direction in 0..if open.is_clear() { 0 } else { count } {
             let mut any = false;
             for (packet, own) in packets.iter_mut().enumerate() {
                 *own = rays(direction, packet);
@@ -852,9 +867,6 @@ impl<'a> Views<'a> {
                     let t = t.clamp(0.0, 1.0);
                     toward.open += each * t * t * (3.0 - 2.0 * t);
                     toward.met += each;
-                    if crossing.distance < looking.inside && direction.dot(crossing.normal) > 0.0 {
-                        toward.inside += each;
-                    }
                 }
                 if let Some(sky) = looking.sky
                     && direction.y > 0.0
@@ -1039,9 +1051,6 @@ mod tests {
                 let t = t.clamp(0.0, 1.0);
                 toward.open += each * t * t * (3.0 - 2.0 * t);
                 toward.met += each;
-                if crossing.distance < looking.inside && direction.dot(crossing.normal) > 0.0 {
-                    toward.inside += each;
-                }
             }
             if let Some(sky) = looking.sky
                 && direction.y > 0.0
@@ -1066,6 +1075,7 @@ mod tests {
     ) -> Vec<Option<Vec<Toward>>> {
         views.look(
             origins,
+            &vec![false; origins.len()],
             None,
             directions.len(),
             |direction, packet| Rays {
@@ -1117,7 +1127,7 @@ mod tests {
         let spawns: Vec<Vec3> = (0..64)
             .map(|at| Vec3::new((at % 8) as f32 + 0.5, 0.0, (at / 8) as f32 + 0.5))
             .collect();
-        let eyes = Eyes::of(&faces, &spawns, &volume);
+        let eyes = Eyes::of(&faces, &[], &spawns, &volume);
         assert!(eyes.count() > 100, "{}", eyes.count());
         let bvh = Bvh::build(&faces, Vec::new());
         let views = Views::new(&faces, &bvh, &eyes, 1);
@@ -1132,7 +1142,6 @@ mod tests {
             let looking = Looking {
                 full: 1.0,
                 reach: 2.0,
-                inside: 1.0,
                 skip: if patch % 3 == 0 { 0.2 } else { 0.0 },
                 sky: (patch % 2 == 0).then_some(20.0),
             };
@@ -1151,7 +1160,7 @@ mod tests {
             min: Vec3::new(-1.0, -1.0, -1.0),
             max: Vec3::new(9.0, 5.0, 9.0),
         };
-        let eyes = Eyes::of(faces, &[Vec3::new(1.5, 0.0, 1.5)], &volume);
+        let eyes = Eyes::of(faces, &[], &[Vec3::new(1.5, 0.0, 1.5)], &volume);
         let bvh = Bvh::build(faces, Vec::new());
         let views = Views::new(faces, &bvh, &eyes, 1);
         let directions: Vec<Vec3> = crate::bake::directions(512)
@@ -1162,7 +1171,6 @@ mod tests {
         let looking = Looking {
             full: 1.0,
             reach: 2.0,
-            inside: 1.0,
             skip: 0.0,
             sky: None,
         };
@@ -1175,7 +1183,7 @@ mod tests {
         let seen = alone(&views, origin, &directions, &looking);
         assert_eq!(
             together(&views, &[origin], &directions, &looking),
-            [seen.clone()]
+            std::slice::from_ref(&seen)
         );
         (
             plain,
@@ -1217,6 +1225,36 @@ mod tests {
     }
 
     #[test]
+    fn no_eye_is_in_a_hollow_thing_of_a_cut_material() {
+        // A drum on the floor, 0.9 m wide, its texture opaque there.
+        let mut faces = room();
+        let mut drum = around([3.0, 3.0], [3.9, 3.9], 0.0, 2.5, true);
+        drum.extend(level([3.0, 3.0], [3.9, 3.9], 2.5, true));
+        faces.extend(drum.into_iter().map(|face| Face {
+            skin: Skin::Cutout {
+                uv: [[0.5; 2]; 3],
+                map: 0,
+                reference: 128,
+            },
+            sides: Sides::Both,
+            ..face
+        }));
+        let volume = Box3 {
+            min: Vec3::new(-1.0, -1.0, -1.0),
+            max: Vec3::new(9.0, 5.0, 9.0),
+        };
+        let inside = |alpha: u8| {
+            let maps = [AlphaMap::new(1, 1, vec![alpha]).unwrap()];
+            let eyes = Eyes::of(&faces, &maps, &[Vec3::new(1.5, 0.0, 1.5)], &volume);
+            let (block, bit) = eyes.block_of(eyes.cell(Vec3::new(3.45, 1.6, 3.45)).unwrap());
+            assert!(eyes.count() > 0);
+            eyes.held[block] & bit != 0
+        };
+        assert!(!inside(255));
+        assert!(inside(0));
+    }
+
+    #[test]
     fn no_eye_is_where_no_player_fits() {
         // Over the room's ceiling: a void as high as a player with no floor, and one with a floor but too low.
         let under = |height: f32, floored: bool| {
@@ -1231,7 +1269,7 @@ mod tests {
                 min: Vec3::new(-1.0, -1.0, -1.0),
                 max: Vec3::new(9.0, 8.0, 9.0),
             };
-            Eyes::of(&faces, &[Vec3::new(4.0, 3.55 - EYE, 4.0)], &volume).count()
+            Eyes::of(&faces, &[], &[Vec3::new(4.0, 3.55 - EYE, 4.0)], &volume).count()
         };
         assert_eq!(under(6.0, false), 0);
         assert_eq!(under(4.0, true), 0);

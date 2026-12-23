@@ -630,7 +630,7 @@ mod tests {
         let spawns: Vec<Vec3> = (0..12).map(|at| v(0.5 + at as f32, 0.0, 3.0)).collect();
         let bake = |faces: &[Face], before: Option<Past>| -> (_, Past, Shares) {
             let bvh = Bvh::build(faces, Vec::new());
-            let eyes = Eyes::of(faces, &spawns, &volume);
+            let eyes = Eyes::of(faces, &[], &spawns, &volume);
             let views = Views::new(faces, &bvh, &eyes, 4);
             let digests = digests(faces, &[]);
             let changes = match &before {

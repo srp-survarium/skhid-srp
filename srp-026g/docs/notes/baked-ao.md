@@ -354,11 +354,45 @@ part.
   meet a new one, are cast again (each ray's outcome is kept). With no difference at all nothing is cast.
 - **Between runs.** `--past <file>` keeps the last project's rays for the next run. It takes over only what
   has the same box: the same projects, or `--box`. It is written after every project that traced
-  something. A change of what a ray counts must raise `MARK` in `reuse.rs`: a file of the old rule is refused.
+  something. It names the sources it came from: `build.rs` makes a digest of the crate's `src/*.rs`
+  (`ao-bake --rule` prints it), and a file of any other is refused. Nothing is to be raised by hand.
+- **Before the first ray** every project of the run is charted and `blocks::pages` checks its blocks, pages and
+  video memory. A project over the bounds ends the run there.
 - **Grids**: a grid of the same geometry and layout as a project before is written again without a bake.
 - **The pack.** `crates/ao-bake/pack.py <pack folder> <version>` writes the manifest over what a run with
   `--out <pack folder>/files` left (one pack for the two levels, `baked-ao-maps`).
 - **Threads.** A third of the machine's by default (`--threads`); run it at the lowest priority.
+
+**The look for the eyes** (`eyes.rs`, `Views::look`) is a second pass over the tiles, with its own share done
+in the progress lines. A block's points look together, by beams, to the bit as each alone (a test compares the
+two): which of them have a face somebody looks through before them, their eyes, and what each eye leaves
+closed. What it finds is kept with the tile, with how far it went: the box of the ways to the eyes and to
+the faces that hide them, and the box of the ways with neither. It is taken over when no face within reach of the
+tile changed or became one that is (or is not) looked through, no face changed in either box and no eye cell in
+the second (`Baker::stands`). A bake after another project equals one after none (a test; and Vector `day_8`,
+`day_5` and `day_2` after `day_4`, every 200th tile, to the byte).
+
+**Buried points.** A point takes its neighbours' value when most of its rays end on the back of a face within
+1 m, or it is under 5 % open, *and* no eye sees it along any of its rays. The sides of the faces around it do not
+say it: the back of a leaf's card is no solid, and a shut box of two-sided faces is one. Grid cells go by the
+same rule. Measured on the samples of Vector and the Radar Station (every 200th and 600th tile):
+
+| | Vector | Radar |
+|---|---|---|
+| texels called buried by the rays alone | 23.9 % | 9.3 % |
+| of them seen by an eye: now their own value | 12 % | 17 % |
+| what the neighbours' value was off for those seen by 8 rays or more, mean of 255 | 71 one-sided, 48 two-sided | 60, 38 |
+| texels closed all round that no eye sees, over 16 lighter than their own value | 2.3 % | 0.7 % |
+| of these with an eye at 2,048 rays in place of 256 | 13 % (over 8 rays: 0.9 %) | 10 % (1.3 %) |
+
+**Eyes in hollow things.** A cell that holds a drawn place of a cut face (leaves, wires, a drum of a cut
+material) has no eye, and the flood does not go through it. Unlike a wall it keeps no cell beside it free. The
+cells fall by 3 % on Vector and 2 % on Radar, the faces looked through by half and by a quarter.
+
+**Less detailed levels.** Their rays pass the backs of faces nearer than two texels, for the sky as well (until
+2026-12-23 only within reach, so the sky of such a texel was shut by the very face it had passed). Passing
+two-sided faces from either side was tried and is worse: the mean distance of a model's two-sided texels from
+its detailed level's grows from 0.100 to 0.135 on Vector and from 0.088 to 0.102 on Radar.
 
 `--sample <n>` bakes every n-th tile and writes the raw values, to time and compare builds; `bake-compare
 <folder> <folder> <project>` says how far apart two finished bakes are.

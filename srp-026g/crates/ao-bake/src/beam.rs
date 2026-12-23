@@ -812,7 +812,8 @@ impl<'a> Beam<'a> {
                                 Lanes::splat(self.wide.triangles[index].sides == Sides::Both);
                             let drawn = |t: f32x8, back: Lanes| {
                                 t.simd_lt(far)
-                                    & ((back & t.simd_ge(f32x8::splat(skip))) | (!back & both))
+                                    & (back | both)
+                                    & !(back & t.simd_lt(f32x8::splat(skip)))
                             };
                             let within = entered & rays.asked;
                             if let Some((hidden, t, _)) =

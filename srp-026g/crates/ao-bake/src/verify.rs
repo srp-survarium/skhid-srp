@@ -343,11 +343,8 @@ mod tests {
                 }
             })
             .collect();
-        let (detailed, lesser): (&[Face], &[Face]) = if occludes {
-            (&faces, &[])
-        } else {
-            (&[], &faces)
-        };
+        let (detailed, lesser): (&[Face], &[Face]) =
+            if occludes { (faces, &[]) } else { (&[], faces) };
         let (normals, lesser_normals): (&[[Vec3; 3]], &[[Vec3; 3]]) = if occludes {
             (&normals, &[])
         } else {

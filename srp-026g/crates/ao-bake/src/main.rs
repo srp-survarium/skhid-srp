@@ -402,7 +402,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(out) = &arguments.out else { continue };
         let maps = std::mem::take(&mut scene.maps);
         let bvh = ao_bake::bvh::Bvh::build(&scene.faces, maps.clone());
-        let eyes = ao_bake::eyes::Eyes::of(&scene.faces, &scene.spawns, &volume);
+        let eyes = ao_bake::eyes::Eyes::of(&scene.faces, &maps, &scene.spawns, &volume);
         let digests = reuse::digests(&scene.faces, &maps);
         // Before `past` is taken.
         let through = past.as_ref().and_then(|past| past.through(&digests, &eyes));

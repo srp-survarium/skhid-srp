@@ -30,7 +30,7 @@ fn main() {
     )
     .unwrap();
     let bvh = Bvh::build(&scene.faces, scene.maps.clone());
-    let eyes = Eyes::of(&scene.faces, &scene.spawns, &volume);
+    let eyes = Eyes::of(&scene.faces, &scene.maps, &scene.spawns, &volume);
     let views = Views::new(&scene.faces, &bvh, &eyes, 4);
     let all = ao_bake::bake::directions(512);
     let cosine = |ds: &[Vec3], n: Vec3, f: &dyn Fn(usize) -> f32| {
@@ -112,13 +112,13 @@ fn main() {
                     let looking = Looking {
                         full: 1.0,
                         reach: 2.0,
-                        inside: 1.0,
                         skip: 0.0,
                         sky: None,
                     };
                     let truth = views
                         .look(
                             &[o],
+                            &[false],
                             None,
                             own.len(),
                             |direction, _| Rays::one(own[direction]),
