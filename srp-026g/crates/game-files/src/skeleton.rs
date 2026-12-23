@@ -96,8 +96,10 @@ impl<'bytes> Skeleton<'bytes> {
     }
 }
 
-/// `render/bind_pose`: the bones that a vertex and a locator number, in that order. It is not the skeleton's order, and
-/// 17 models have one bone here that their skeleton lacks.
+/// `render/bind_pose`: the bones that a vertex and a locator number, in that order. It is not the skeleton's order.
+///
+/// A bone here can be missing from the skeleton, and the file is right: our own content adds `SrpHeadwear` to 17 helmets
+/// (`scripts/content-edit/headwear.py`), so that they can come off a body. Whoever makes the pose places such a bone.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BindPose<'bytes> {
     pub bones: Vec<PosedBone<'bytes>>,
