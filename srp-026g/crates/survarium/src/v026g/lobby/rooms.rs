@@ -20,6 +20,7 @@ use super::push::{Ranked, elo_rows};
 use super::{ServerMessage, WireError, at_most};
 use crate::v026g::dictionary::MapId;
 use crate::v026g::maps::Sides;
+use crate::v026g::twist::{LobbyMode, Pick};
 
 /// The first start of a room request: the list of the rooms.
 pub const ROOMS_FIRST: u32 = 2_060_000_000;
@@ -135,8 +136,10 @@ pub const BITS_PER_CHUNK: u32 = 16;
 pub const CHUNKS: u32 = 32;
 /// The most pool entries a create can name: one bit each.
 pub const POOL_BITS: usize = (CHUNKS * BITS_PER_CHUNK) as usize;
-/// The pool's entries a page of [`room_pool`] lists.
-pub const POOL_PAGE_ROWS: usize = 30;
+/// The pool's entries a page of [`room_pool`] lists: all one `91` holds beside its header, so the whole pool is a page or
+/// two, each a tick of the game's lobby (500 ms). A movie counts the rows it gets, whatever it asked for, and asks for
+/// the next page while some are missing (30 a page until 2026-12-23: 16 pages, 8 s).
+pub const POOL_PAGE_ROWS: usize = u8::MAX as usize - 1;
 /// The most pages of the pool: every entry a create can name.
 pub const POOL_PAGES: u32 = POOL_BITS.div_ceil(POOL_PAGE_ROWS) as u32;
 /// The most rooms one [`room_list`] lists, whatever the `3B` asks for.
@@ -213,6 +216,14 @@ pub struct PvbRules {
     pub ffa: Option<FfaSizes>,
     /// The highest equipment level let in (the bots wear the player's).
     pub max_gear: u8,
+}
+
+impl PvbRules {
+    /// The team sizes whose match takes players who come while it is played: it starts with its teams full, of the
+    /// [`MEMBERS_MAX`] places it ever gives.
+    pub fn sizes_taking_newcomers(&self) -> impl Iterator<Item = u8> {
+        self.sizes.iter().copied().filter(|&size| 2 * usize::from(size) < MEMBERS_MAX)
+    }
 }
 
 /// The fewest players a Free for All with bots may have: the player and one bot.
@@ -657,11 +668,14 @@ pub const CREATE_TEXT: &str = "S1C;";
 /// experience for something which should be a single very fast request"): the game's player
 /// search, `4E 06` (Flash `find_players`, which sends the movie's text as it is, 3 bytes or
 /// more, `lobby.md` §2.16.3), whose text is `S1C;<door>;<pool>`, with bots
-/// `S1C;<door>;<pool>;<size>`. `door` is `P` (players) or `B` (with bots) and the 4-digit PIN,
+/// `S1C;<door>;<pool>;<size>`, and with its free-for-all's version chosen
+/// `S1C;<door>;<pool>;<size>;<version>` (since 2026-12-23). `door` is `P` (players) or `B` (with bots) and the 4-digit PIN,
 /// or nothing after it for a room without one (since 2026-12-07 a room with bots may have none;
 /// the server refuses a room of players alone without one, [`RoomCode::PublicCreate`]); `pool` the entries chosen, in hex: character `k` the entries `4k` to `4k + 3`, entry `4k + b`
 /// in by bit `b`, [`POOL_BITS`] / 4 characters at most; `size` a team's players and bots
-/// together, one of [`PvbRules::sizes`] (the room refuses any other).
+/// together, one of [`PvbRules::sizes`] (the room refuses any other); `version` the number the
+/// lobby names the version by ([`LobbyMode::number`]; any of Roulette's three is Roulette), no
+/// field for any version, as the movies before it send none.
 /// Before it the movie sent the PIN, the pool in bits requests and the create one after
 /// another, each on the game's 500 ms lobby tick (4 to 8 s for 219 entries).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -677,9 +691,23 @@ pub struct RoomCreate {
 pub enum PrivateKind {
     /// Its members alone.
     Players,
-    /// Its members, and bots to `size` a team.
-    WithBots { size: u8 },
+    /// Its members, and bots to `size` a team. Its free-for-all cards play `version`; `None`:
+    /// each one the server deals it.
+    WithBots { size: u8, version: Option<Pick> },
 }
+
+/// A free-for-all's version by its number in the lobby; `None`: no version's.
+pub fn version_of(number: u8) -> Option<Pick> {
+    LobbyMode::of_number(number)?.pick()
+}
+
+/// The number of a version chosen ([`version_of`]'s other way).
+pub fn version_number(version: Pick) -> Option<u8> {
+    version.lobby_mode(ANY_LEVEL).map(LobbyMode::number)
+}
+
+/// A private room's max level: none.
+const ANY_LEVEL: u8 = 0;
 
 /// Pool entries chosen by their place in the pool offered (the index of [`room_pool`]'s rows),
 /// below [`POOL_BITS`].
@@ -725,13 +753,18 @@ impl RoomCreate {
 
     fn parse_fields(rest: &str) -> Option<Self> {
         let (door, rest) = rest.split_once(';')?;
+        let number = |text: &str| {
+            let short = (1..=2).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit());
+            short.then(|| text.parse::<u8>().ok()).flatten()
+        };
         let (kind, pool) = match (door.get(..1)?, rest.split_once(';')) {
             ("P", None) => (PrivateKind::Players, rest),
-            ("B", Some((pool, size)))
-                if (1..=2).contains(&size.len()) && size.bytes().all(|byte| byte.is_ascii_digit()) =>
-            {
-                let size = size.parse().ok()?;
-                (PrivateKind::WithBots { size }, pool)
+            ("B", Some((pool, rest))) => {
+                let (size, version) = match rest.split_once(';') {
+                    None => (rest, None),
+                    Some((size, version)) => (size, Some(version_of(number(version)?)?)),
+                };
+                (PrivateKind::WithBots { size: number(size)?, version }, pool)
             }
             _ => return None,
         };
@@ -763,9 +796,12 @@ impl RoomCreate {
 
     /// Its text, as the movie writes it (`RoomsWire.createText`).
     pub fn text(&self) -> String {
-        let (door, size) = match self.kind {
+        let (door, bots) = match self.kind {
             PrivateKind::Players => ('P', String::new()),
-            PrivateKind::WithBots { size } => ('B', format!(";{size}")),
+            PrivateKind::WithBots { size, version } => {
+                let version = version.and_then(version_number).map_or(String::new(), |version| format!(";{version}"));
+                ('B', format!(";{size}{version}"))
+            }
         };
         let last = (0..POOL_BITS).rev().find(|&index| self.pool.has(index));
         let pool: String = (0..=last.map_or(0, |last| last / 4))
@@ -777,7 +813,7 @@ impl RoomCreate {
             })
             .collect();
         let pin = self.pin.map_or(String::new(), |pin| format!("{pin:04}"));
-        format!("{CREATE_TEXT}{door}{pin};{pool}{size}")
+        format!("{CREATE_TEXT}{door}{pin};{pool}{bots}")
     }
 }
 
@@ -798,57 +834,113 @@ pub enum RoomPhase {
     Vote = 3,
 }
 
-/// Why the asker is in no room, or what came of its last request: the
-/// third field of a state that has no room (`S1;N;<code>`).
-#[repr(u8)]
+/// Why the asker is in no room, what came of its last request, or why its
+/// room's match did not start: a field of the state ([`room_state`]), and
+/// the numbers that go with it in a row of their own. A movie before a code
+/// says nothing of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoomCode {
     /// Nothing went wrong: the asker is in no room.
-    None = 0,
-    // 1, "the server has no rooms now", went with `SRP_ROOMS`: rooms are
-    // always on (the owner's of 2026-10-17).
+    None,
     /// No room has that key.
-    Unknown = 2,
+    Unknown,
     /// The room asks for a PIN, and the one given is not it (or none was).
-    WrongPin = 3,
+    WrongPin,
     /// The room is full.
-    Full = 4,
+    Full,
     /// The asker is in a match, sent to one, or has a place in one.
-    InMatch = 5,
+    InMatch,
     /// As many rooms are open as the server allows.
-    TooMany = 6,
+    TooMany,
     /// The asker's game does not play in matches that take players.
-    Outdated = 7,
+    Outdated,
     /// A room asked for with no map of the pool, or out of range.
-    Bad = 8,
+    Bad,
     /// A planned maintenance is 30 minutes away or less.
-    Maintenance = 9,
+    Maintenance,
     /// The owner took the asker out of this room.
-    Kicked = 10,
+    Kicked,
     /// The asker is in its clan's team.
-    ClanTeam = 11,
+    ClanTeam,
     /// The asker's equipment level is over the room's max level (at the
     /// door, or at its match's start: then it was taken out of the room).
-    GearTooHigh = 12,
+    GearTooHigh,
     /// The asker's kit could not play (no weapon, too little ammo) when its
     /// room's match started: it was taken out of the room.
-    KitUnfit = 13,
+    KitUnfit,
     /// "Switch and enter": the preset could not be chosen (the asker is in a
     /// match or on its way to one, or a kit rule refused): nothing changed,
     /// no room joined (`presets.md`). An empty preset is no refusal: it
     /// starts empty.
-    PresetRefused = 14,
+    PresetRefused,
     /// The kit a match would take can not play (no weapon, too little
     /// ammo): Play, Join, a queue and a friend's room refuse it at the door
     /// (`presets.md`, the owner's of 2026-10-23). The movie greys those by
     /// the same rule and says nothing of this code.
-    KitCantPlay = 15,
+    KitCantPlay,
     /// Public rooms are created by Play as demand grows, never by a client.
-    PublicCreate = 16,
+    PublicCreate,
     /// A squad member that is not its commander goes into no room on its
     /// own: its commander's Play, Join or Queue takes it (the owner's of
     /// 2026-10-31, `squads.md`). The movie greys those by the same rule.
-    SquadLeader = 17,
+    SquadLeader,
+    /// The room's match would be with the server's bots, and as many such
+    /// matches run (or are held for a player) as the server allows.
+    BotsAtLimit { running: u32, most: u32 },
+    /// The server's bots do not play the room's map now: they are off, or
+    /// their files of that map are not ready.
+    BotsNotReady,
+    /// No room with bots made for so long yet: the asker was taken out of a
+    /// match with bots for doing nothing.
+    BotsPause { secs: u32 },
+    /// The room's match could not be made at the match server.
+    NotMade,
+    /// Fewer of the room's members can play its match now (in the lobby,
+    /// with a kit that can) than it takes.
+    TooFew { ready: u32, needed: u32 },
+}
+
+impl RoomCode {
+    /// The state's field.
+    fn number(self) -> u8 {
+        match self {
+            Self::None => 0,
+            // 1, "the server has no rooms now", went with `SRP_ROOMS`: rooms
+            // are always on (the owner's of 2026-10-17).
+            Self::Unknown => 2,
+            Self::WrongPin => 3,
+            Self::Full => 4,
+            Self::InMatch => 5,
+            Self::TooMany => 6,
+            Self::Outdated => 7,
+            Self::Bad => 8,
+            Self::Maintenance => 9,
+            Self::Kicked => 10,
+            Self::ClanTeam => 11,
+            Self::GearTooHigh => 12,
+            Self::KitUnfit => 13,
+            Self::PresetRefused => 14,
+            Self::KitCantPlay => 15,
+            Self::PublicCreate => 16,
+            Self::SquadLeader => 17,
+            Self::BotsAtLimit { .. } => 18,
+            Self::BotsNotReady => 19,
+            Self::BotsPause { .. } => 20,
+            Self::NotMade => 21,
+            Self::TooFew { .. } => 22,
+        }
+    }
+
+    /// The state's row `X;<a>;<b>`: its numbers, if it has any.
+    fn numbers_row(self) -> Option<String> {
+        let (a, b) = match self {
+            Self::BotsAtLimit { running, most } => (running, most),
+            Self::BotsPause { secs } => (secs, 0),
+            Self::TooFew { ready, needed } => (ready, needed),
+            _ => return None,
+        };
+        Some(format!("X;{a};{b}"))
+    }
 }
 
 /// A room in [`room_list`].
@@ -871,8 +963,9 @@ pub struct RoomRow {
     pub kind: RoomKind,
     /// The owner's name: the room's.
     pub name: String,
-    /// The server's bots of a mixed room: in its match, or the 5 v 5 its bot vote leads to
-    /// (0 in any other room).
+    /// The server's bots in its match being played (since 2026-12-23 in a player's own room
+    /// too); before it, in a mixed room, those of the match its bot vote leads to (0 in any
+    /// other).
     pub bots: u8,
     /// The places a join takes now (`Room::free_places`): its size less its members (a bot
     /// holds no seat), in an open room no more than its match's list of 20 has left (a running
@@ -881,6 +974,10 @@ pub struct RoomRow {
     pub free: u8,
     /// As [`RoomView::own_players`].
     pub own_players: Option<u8>,
+    /// The players who would play if they came now (`Room::places_to_play`): as many as its
+    /// match being played still takes, or its free seats before one. 0 with `free` places: who
+    /// joins waits for the next match.
+    pub to_play: u8,
 }
 
 /// What a room is, two facts apart (the owner's of 2026-12-07: "allow with bots rooms without
@@ -1163,6 +1260,8 @@ pub struct RoomForm {
     /// The PIN the window starts with typed, 0 to [`PIN_MAX`]: the last
     /// room's (none: an empty field).
     pub pin: Option<u16>,
+    /// Who played the last room's matches.
+    pub kind: PrivateKind,
 }
 
 /// A map a pool may hold, in [`room_pool`].
@@ -1226,11 +1325,11 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row 0, the header, always there, `place = ROOMS_LIST`: `S1;L;<total>;
 ///   <my key>`, `my key` the asker's room's (0: none);
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
-///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>;<bots>;<free>` (`pin`:
-///   [`RoomKind::number`]; `players` humans, `bots` and `free` as [`RoomRow`]'s), and
-///   `;<own players>` in a room that has them ([`RoomRow::own_players`]; a movie before it
-///   reads the fields it knows by their places). The name is cut to what the row's 63 bytes
-///   leave it.
+///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>;<bots>;<free>;<own players>;
+///   <to play>` (`pin`: [`RoomKind::number`]; `players` humans, `bots`, `free` and `to play`
+///   as [`RoomRow`]'s; `own players` empty but in a room that has them,
+///   [`RoomRow::own_players`]: a movie before `to play` reads the empty field as none, and each
+///   field it knows by its place). The name is cut to what the row's 63 bytes leave it.
 ///
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
@@ -1259,10 +1358,8 @@ fn list_row(room: &RoomRow) -> String {
         room.map_id.map_or(0, MapId::get),
         room.kind.number(),
     );
-    let mut tail = format!(";{};{}", room.bots, room.free);
-    if let Some(players) = room.own_players {
-        tail.push_str(&format!(";{players}"));
-    }
+    let own_players = room.own_players.map_or(String::new(), |players| players.to_string());
+    let tail = format!(";{};{};{own_players};{}", room.bots, room.free, room.to_play);
     // The counts are never cut: a row past its bytes would lose them.
     let left = super::limits::NAME.saturating_sub(head.len() + tail.len());
     format!("{head}{}{tail}", row_name_within(&room.name, left.min(ROW_NAME)))
@@ -1274,10 +1371,14 @@ fn list_row(room: &RoomRow) -> String {
 /// - in no room: one row, `S1;N;<code>;<queue key>;<place>` ([`RoomCode`];
 ///   the full room whose queue it waits in and its place there, 1 the
 ///   first; 0 and 0 when it waits in none);
+/// - behind either's first row, with a code that has numbers (since
+///   2026-12-23), `X;<a>;<b>`: 18 how many matches with bots run and the
+///   most, 20 the seconds left and 0, 22 the members who can play and those
+///   the match takes. A movie before it skips the row;
 /// - in one: `S1;R;<key>;<level>;<max level>;<size>;<wait>;<phase>;<secs>;<owner>;
 ///   <pool>;<members>;<serial>;<pin>;<next map>;<min players>;<code>` (`code`
 ///   as above: why a join of another room, or a room made, left it in this
-///   one), then a row a card, `C;<i>;<map_id>;
+///   one, or why the room's match did not start), then a row a card, `C;<i>;<map_id>;
 ///   <votes>;<mine>;<mode>` ([`Card::shown`]: the mode a twist's own), a row a member, `P;<i>;<gear>;<owner>;<me>;
 ///   <in match>;<fit>;<away>;<name>` (`fit`: [`Fit`]; `away` 1: its game is
 ///   gone for now), in a private room a row `A;<sides>`, a digit a member
@@ -1304,7 +1405,9 @@ pub fn room_state(
         let (key, place) = queued.unwrap_or((0, 0));
         return rows_at(
             ROOM_STATE,
-            vec![format!("{ROOMS_VERSION};N;{};{key};{place}", code as u8)],
+            std::iter::once(format!("{ROOMS_VERSION};N;{};{key};{place}", code.number()))
+                .chain(code.numbers_row())
+                .collect(),
         );
     };
     at_most("room cards", room.cards.len(), CARDS_MOST)?;
@@ -1325,11 +1428,12 @@ pub fn room_state(
         u8::from(room.kind.has_pin()),
         room.next_map,
         room.min_players,
-        code as u8
+        code.number()
     )];
     if let Some(mixed) = room.mixed {
         names[0].push_str(&format!(";{};{}", mixed.bots, mixed.bot_cards));
     }
+    names.extend(code.numbers_row());
     names.extend(room.cards.iter().enumerate().map(|(index, card)| {
         let mut row = format!(
             "C;{index};{};{};{};{}",
@@ -1446,8 +1550,8 @@ fn members_names(key: u32, members: &[ListMember]) -> Vec<String> {
 }
 
 /// `91` as the answer to `3B 00 <ROOM_POOL_BASE + page> <count>`, `place =
-/// that start + i`: `S1;M;<total>;<page>;<bot sizes>;<bot size>`, then a row an entry of that
-/// page, `<index>;<map_id>;<level>;<weather>;<mode>;<extra>;<bots>;<offered>`
+/// that start + i`: `S1;M;<total>;<page>;<bot sizes>;<bot size>;<taking newcomers>;<free for all>`, then a
+/// row an entry of that page, `<index>;<map_id>;<level>;<weather>;<mode>;<extra>;<bots>;<offered>`
 /// (`bots` 1: [`PoolEntry::bots`]). The entries `offered` (1) first, the maps
 /// a private room's pool may hold, which the create window lists: an entry's
 /// index is the bit a pool names it by ([`bits_start`]). Then the maps no
@@ -1457,7 +1561,11 @@ fn members_names(key: u32, members: &[ListMember]) -> Vec<String> {
 /// a card on a map not in it was empty (Military Warehouses, 2026-11-27).
 /// A movie of before reads the first seven fields, and lists the shown ones
 /// in its create window too. `bot sizes` are the team sizes a room with bots may have
-/// ([`PvbRules::sizes`], `.` between them), `bot size` the one its create window shows first.
+/// ([`PvbRules::sizes`], `.` between them), `bot size` the one its create window shows first,
+/// and since 2026-12-23 `taking newcomers` those whose match takes players who come while it is
+/// played ([`PvbRules::sizes_taking_newcomers`], empty for none), `free for all` the players in
+/// all its free-for-all is filled to, whatever the team size (empty: the server has no such match
+/// with bots).
 pub fn room_pool(
     offered: &[PoolEntry],
     shown: &[PoolEntry],
@@ -1473,11 +1581,13 @@ fn pool_names(offered: &[PoolEntry], shown: &[PoolEntry], page: u8) -> Vec<Strin
     let first = usize::from(page) * POOL_PAGE_ROWS;
     let total = offered.len() + shown.len();
     let pvb = &rules().pvb;
-    let sizes: Vec<String> = pvb.sizes.iter().map(u8::to_string).collect();
+    let dotted = |sizes: &mut dyn Iterator<Item = u8>| sizes.map(|size| size.to_string()).collect::<Vec<_>>().join(".");
     let mut names = vec![format!(
-        "{ROOMS_VERSION};M;{total};{page};{};{}",
-        sizes.join("."),
-        pvb.default_size
+        "{ROOMS_VERSION};M;{total};{page};{};{};{};{}",
+        dotted(&mut pvb.sizes.iter().copied()),
+        pvb.default_size,
+        dotted(&mut pvb.sizes_taking_newcomers()),
+        pvb.ffa.as_ref().map_or(String::new(), |ffa| ffa.default().to_string())
     )];
     names.extend(
         offered
@@ -1504,10 +1614,13 @@ fn pool_names(offered: &[PoolEntry], shown: &[PoolEntry], page: u8) -> Vec<Strin
 }
 
 /// `91` as the answer to `3B 00 <ROOM_FORM> 1`, `place = ROOM_FORM + i`:
-/// `S1;F;<saved>;<size>;<min side>;<max level>;<wait>;<modes off>;<pin>`
+/// `S1;F;<saved>;<size>;<min side>;<max level>;<wait>;<modes off>;<pin>;<bots>;<version>`
 /// (`saved` 1: the asker's own settings, 0: the defaults; `modes off` the
 /// modes left out, `,` between them, empty for none; `pin` its 4 digits,
-/// empty for none, last so a movie of before reads the row as it did), then
+/// empty for none; since 2026-12-23 `bots` the team size of a last room with
+/// bots, 0 for one of players alone, and `version` the free-for-all's
+/// chosen in it, as [`RoomCreate`] names it, 0 for any; each new field
+/// last, so a movie of before reads the row as it did), then
 /// a row a chunk of 16 entries
 /// of the pool, `E;<chunk>;<bits>`: entry `chunk × 16 + b`'s tile is in by
 /// bit `b` ([`RoomForm::tiles_on`]), every chunk the pool has (one at least).
@@ -1518,8 +1631,12 @@ pub fn room_form(form: &RoomForm) -> Result<ServerMessage, WireError> {
 
 fn form_names(form: &RoomForm) -> Vec<String> {
     let modes: Vec<String> = form.modes_off.iter().map(u8::to_string).collect();
+    let (bots, version) = match form.kind {
+        PrivateKind::Players => (0, 0),
+        PrivateKind::WithBots { size, version } => (size, version.and_then(version_number).unwrap_or(0)),
+    };
     let mut names = vec![format!(
-        "{ROOMS_VERSION};F;{};{};{};{};{};{};{}",
+        "{ROOMS_VERSION};F;{};{};{};{};{};{};{};{bots};{version}",
         u8::from(form.saved),
         form.size,
         form.min_side,
@@ -1669,6 +1786,7 @@ fn offer_name(offer: &RoomOffer) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::cowboy::Variation;
 
     /// A create in one text: its PIN, its kind and exactly the entries chosen, read back as
     /// written; a player's search is none; anything else after its start is refused.
@@ -1679,7 +1797,7 @@ mod tests {
             .fold(PoolPick::default(), PoolPick::with);
         let create = RoomCreate {
             pin: Some(42),
-            kind: PrivateKind::WithBots { size: 10 },
+            kind: PrivateKind::WithBots { size: 10, version: None },
             pool,
         };
         let text = create.text();
@@ -1700,11 +1818,30 @@ mod tests {
         // A room with bots without a PIN (the owner's of 2026-12-07), and back.
         let open_bots = RoomCreate {
             pin: None,
-            kind: PrivateKind::WithBots { size: 8 },
+            kind: PrivateKind::WithBots { size: 8, version: None },
             pool: PoolPick::default().with(0).with(5),
         };
         assert_eq!(open_bots.text(), "S1C;B;12;8");
         assert_eq!(RoomCreate::parse("S1C;B;12;8"), Some(Ok(open_bots)));
+        // Its free-for-all's version by its number in the lobby, Roulette's three one.
+        let of = |version| RoomCreate { kind: PrivateKind::WithBots { size: 8, version: Some(version) }, ..open_bots };
+        for (version, number) in [
+            (Pick::Plain, 8),
+            (Pick::Racket, 9),
+            (Pick::Cowboy(Variation::Colt), 10),
+            (Pick::Cowboy(Variation::WinchesterAndColt), 11),
+            (Pick::Roulette, 16),
+            (Pick::Pistols, 18),
+            (Pick::CatchTheBattery, 19),
+            (Pick::ArmsRace, 20),
+        ] {
+            let text = format!("S1C;B;12;8;{number}");
+            assert_eq!(of(version).text(), text);
+            assert_eq!(RoomCreate::parse(&text), Some(Ok(of(version))), "{text}");
+        }
+        for text in ["S1C;B;12;8;14", "S1C;B;12;8;15"] {
+            assert_eq!(RoomCreate::parse(text), Some(Ok(of(Pick::Roulette))), "{text}");
+        }
         // Read as it is: the server refuses a room of players alone without one.
         assert_eq!(
             RoomCreate::parse("S1C;P;1").map(|create| create.map(|create| create.pin)),
@@ -1736,7 +1873,12 @@ mod tests {
             "S1C;B1234;1;",
             "S1C;B1234;1;100",
             "S1C;B1234;1;+8",
-            "S1C;B1234;1;8;8",
+            "S1C;B1234;1;8;",
+            "S1C;B1234;1;8;2",
+            "S1C;B1234;1;8;17",
+            "S1C;B1234;1;8;100",
+            "S1C;B1234;1;8;8;8",
+            "S1C;P1234;1;8",
             &too_long,
         ] {
             assert_eq!(RoomCreate::parse(bad), Some(Err(BadCreate)), "{bad}");
@@ -1798,8 +1940,8 @@ mod tests {
         assert_eq!(room_request(ROOM_FORM, 1), Some(RoomRequest::Form));
         assert_eq!(ROOM_FORM + 1, ROOM_POOL_BASE);
         assert_eq!(
-            room_request(ROOM_POOL_BASE + 15, 1),
-            Some(RoomRequest::Pool { page: 15 })
+            room_request(ROOM_POOL_BASE + POOL_PAGES - 1, 31),
+            Some(RoomRequest::Pool { page: POOL_PAGES as u8 - 1 })
         );
         // The room chat past the pool's pages, before the kicks.
         const {
@@ -1964,8 +2106,9 @@ mod tests {
     fn free_for_alls_sizes_come_together_or_not_at_all() {
         let ffa = rules().pvb.ffa.clone().expect("the test data's Free for All sizes");
         assert_eq!((ffa.sizes(), ffa.default()), (&[8, 10][..], 10));
-        // Today's team sizes, as the content edit has always had them.
-        assert_eq!((rules().pvb.sizes.as_slice(), rules().pvb.default_size), (&[6, 8, 10][..], 8));
+        // Today's team sizes. 10 a side was one until 2026-12-23: such a match gives its 20 places at its start and takes
+        // no newcomer.
+        assert_eq!((rules().pvb.sizes.as_slice(), rules().pvb.default_size), (&[6, 8][..], 8));
         let without = pvb_rules_with(|pvb| pvb.retain(|(key, _)| !key.starts_with("ffa_"))).expect("older data loads");
         assert_eq!(without.pvb.ffa, None);
         assert_eq!(RoomRules { pvb: PvbRules { ffa: Some(ffa), ..without.pvb.clone() }, ..without }, *rules());
@@ -2068,10 +2211,10 @@ mod tests {
         assert_eq!(own[before.len()..], ["Z;10"]);
     }
 
-    /// The list's row of a room is the one of before, which every movie reads as it did; of one whose match has each
-    /// player alone, a last field more. A long name gives way to the counts after it.
+    /// The list's row of a room keeps each field at its place: an own sides' match's players, empty in any other, then how
+    /// many would play. A long name gives way to the counts after it.
     #[test]
-    fn a_list_row_ends_with_an_own_sides_matchs_players_and_never_loses_its_counts() {
+    fn a_list_row_ends_with_who_would_play_and_never_loses_its_counts() {
         let row = RoomRow {
             key: 1234,
             level: 3,
@@ -2086,11 +2229,12 @@ mod tests {
             bots: 7,
             free: 10,
             own_players: None,
+            to_play: 4,
         };
         let phase = RoomPhase::InMatch as u8;
-        assert_eq!(list_row(&row), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10"));
+        assert_eq!(list_row(&row), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10;;4"));
         let own = RoomRow { own_players: Some(10), ..row };
-        assert_eq!(list_row(&own), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10;10"));
+        assert_eq!(list_row(&own), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10;10;4"));
         let widest = RoomRow {
             key: ROOM_KEY_MAX,
             level: 15,
@@ -2102,11 +2246,12 @@ mod tests {
             bots: 19,
             free: 20,
             own_players: Some(20),
+            to_play: 20,
             ..own
         };
         let line = list_row(&widest);
         assert!(line.len() <= crate::v026g::lobby::limits::NAME, "{line}");
-        assert!(line.ends_with("…;19;20;20"), "{line}");
+        assert!(line.ends_with("…;19;20;20;20"), "{line}");
     }
 
     /// A size is read in its sides' unit against the sizes offered for them, never another's: a
@@ -2153,11 +2298,17 @@ mod tests {
             tiles_on,
             modes_off: vec![3, 4],
             pin: Some(42),
+            kind: PrivateKind::Players,
         };
         assert_eq!(
             form_names(&form),
-            ["S1;F;1;9;2;7;45;3,4;0042", "E;0;5", "E;1;88"]
+            ["S1;F;1;9;2;7;45;3,4;0042;0;0", "E;0;5", "E;1;88"]
         );
+        // A last room with bots: its size and the version chosen, or any.
+        for (version, row) in [(Some(Pick::Pistols), "10;18"), (None, "10;0")] {
+            let bots = RoomForm { kind: PrivateKind::WithBots { size: 10, version }, ..form.clone() };
+            assert_eq!(form_names(&bots)[0], format!("S1;F;1;9;2;7;45;3,4;0042;{row}"));
+        }
         assert!(room_form(&form).is_ok());
         // No pool: one chunk all the same; no mode out, no PIN: empty fields.
         let form = RoomForm {
@@ -2167,7 +2318,7 @@ mod tests {
             pin: None,
             ..form
         };
-        assert_eq!(form_names(&form), ["S1;F;0;9;2;7;45;;", "E;0;0"]);
+        assert_eq!(form_names(&form), ["S1;F;0;9;2;7;45;;;0;0", "E;0;0"]);
         // A big pool (the free-for-alls' maps too): a row each 16, POOL_BITS at most.
         let big = RoomForm {
             tiles_on: (0..POOL_BITS).map(|index| index % 3 != 0).collect(),
@@ -2204,18 +2355,23 @@ mod tests {
         // A room with bots' team sizes, and the one shown first, after the page.
         let pvb = &rules().pvb;
         let sizes: Vec<String> = pvb.sizes.iter().map(u8::to_string).collect();
-        let bots = format!("{};{}", sizes.join("."), pvb.default_size);
+        // Then the sizes whose match takes newcomers, all but one of 10 a side, and the players of its free-for-all.
+        assert_eq!((sizes.join("."), pvb.sizes_taking_newcomers().collect()), ("6.8".to_owned(), vec![6, 8]));
+        let with_ten = PvbRules { sizes: vec![6, 8, 10], ..pvb.clone() };
+        assert_eq!(with_ten.sizes_taking_newcomers().collect::<Vec<_>>(), [6, 8]);
+        let ffa = pvb.ffa.as_ref().expect("the test data's sizes").default();
+        let bots = format!("6.8;{};6.8;{ffa}", pvb.default_size);
         let first = pool_names(&offered, &shown, 0);
         assert_eq!(first.len(), 1 + POOL_PAGE_ROWS);
         assert_eq!(first[0], format!("S1;M;{};0;{bots}", POOL_PAGE_ROWS + 1));
         assert_eq!(first[1], "0;100;1;1;8;0;1;1");
-        assert_eq!(first[POOL_PAGE_ROWS], "29;129;1;1;8;0;0;1");
+        assert_eq!(first[POOL_PAGE_ROWS], "253;353;1;1;8;0;0;1");
         assert_eq!(
             pool_names(&offered, &shown, 1),
-            [format!("S1;M;{};1;{bots}", POOL_PAGE_ROWS + 1), "30;43;16;1;8;0;0;0".into()]
+            [format!("S1;M;{};1;{bots}", POOL_PAGE_ROWS + 1), "254;43;16;1;8;0;0;0".into()]
         );
-        assert_eq!(pool_names(&offered, &[], 1), [format!("S1;M;30;1;{bots}")]);
-        assert!(room_pool(&offered, &shown, 1).is_ok());
+        assert_eq!(pool_names(&offered, &[], 1), [format!("S1;M;254;1;{bots}")]);
+        assert!((0..2).all(|page| room_pool(&offered, &shown, page).is_ok()));
     }
 
     #[test]

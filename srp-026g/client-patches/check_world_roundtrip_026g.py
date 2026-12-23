@@ -154,6 +154,12 @@ OWN_CHECKS = {
     (0x2E3504, 6): "deserialize.fire_queue (patch 115): m_fire_queue_type stored as read when under the fire-queue "
                    "array's count (+5E7h), any more as 0; a world a game wrote holds one of its own queue's types; "
                    "check_deserialize_guards_026g.py",
+    (0x2E3209, 7): "mech.serialize (patch 420): a mechanism's pressure, spin and heat, three bytes after "
+                   "m_current_ammo_id, by a weapon whose config has a mechanism_kind and by no other; in the game's "
+                   "own weapon codec, which is not run here, and no gun of the recorded match has one; "
+                   "check_metro_hard_026g.py (the three bytes each kind writes, a load of them and the next save; a "
+                   "stock weapon writes none)",
+    (0x2E3594, 7): "mech.deserialize: as mech.serialize; the reader ends three bytes on",
     (0x33A5AB, 6): "sponge.load (patch 59): the throw state restores the held item from its slot or clears it "
                    "for 17h. check_sponge_026g.py exercises the actual inventory and throw state together.",
     (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes "

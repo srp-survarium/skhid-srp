@@ -30,6 +30,8 @@ package survarium.rooms
     {
         public static const GOLD:uint = 0xE0A64E;
         public static const RED:uint = 0xE0533F;
+        // Why a request was refused, or what a new room still needs.
+        public static const REFUSED:uint = 0xFF8A7A;
         // A member of a room sees where it is (the owner's of 2026-10-19:
         // players did not know they were in one): the top menu's tab and
         // the switch to a better room in this, Play turned red (it leaves).
@@ -115,6 +117,8 @@ package survarium.rooms
         internal var _scrollBarX:Number = 0;
         internal var _scrollPx:Number = 0;
         internal var _scrollGrab:Number = 0;
+        // What a turn of the wheel moves it by: a row, where the box shows whole rows.
+        private var _scrollStep:Number = 60;
 
         public function RoomsLook(content:Sprite, backdrop:Sprite, font:String, bold:Object)
         {
@@ -283,8 +287,9 @@ package survarium.rooms
         // too: a mask drawn in the window's coordinates was hit-tested by
         // Scaleform at the rows' offset, over the controls left of the pool,
         // and took their clicks.
-        internal function scrollBox(x:Number, y:Number, w:Number, h:Number):Sprite
+        internal function scrollBox(x:Number, y:Number, w:Number, h:Number, step:Number = 60):Sprite
         {
+            _scrollStep = step;
             var holder:Sprite = new Sprite();
             holder.x = x;
             holder.y = y;
@@ -585,6 +590,42 @@ package survarium.rooms
             return was - size;
         }
 
+        // Fields of one font side by side: all as small as the one that needs it most, each a
+        // little lower for it.
+        internal static function fitAlike(fields:Array, smallest:int):void
+        {
+            var size:int = int.MAX_VALUE;
+            var field:TextField;
+            for each (field in fields)
+            {
+                fitSize(field, smallest);
+                size = Math.min(size, int(field.getTextFormat().size));
+            }
+            for each (field in fields)
+            {
+                var format:TextFormat = field.getTextFormat();
+                format.size = size;
+                field.defaultTextFormat = format;
+                field.setTextFormat(format);
+                field.y = int((field.parent.height - field.textHeight) / 2) - 2;
+            }
+        }
+
+        // `value` on one line of the field, or on several of a smaller font, the field as high as they
+        // are.
+        internal static function fitLines(field:TextField, value:String, smaller:int):void
+        {
+            field.text = value;
+            field.wordWrap = field.multiline = field.textWidth * (1 + FIT_SPARE) > field.width - 4;
+            if (field.wordWrap)
+            {
+                var format:TextFormat = field.getTextFormat();
+                format.size = smaller;
+                field.setTextFormat(format);
+            }
+            field.height = field.textHeight + 6;
+        }
+
         // A name cut to its field by its width in the field's own font and
         // size: as much of it as fits, then "…", then `tail` whole (the room
         // view's "(owner)"); a name the server cut ends with "…" already.
@@ -723,7 +764,7 @@ package survarium.rooms
 
         internal function onWheel(e:MouseEvent):void
         {
-            _scrollPx += e.delta < 0 ? 60 : -60;
+            _scrollPx += e.delta < 0 ? _scrollStep : -_scrollStep;
             applyScroll();
         }
     }

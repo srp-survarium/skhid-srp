@@ -67,6 +67,7 @@ fn player(place: u8, team: u8, name: &str, statistics: PlayerStatistics) -> Play
         deaths: statistics.total(event::DEATH) as u16,
         longest_killstreak: statistics.longest_killstreak,
         kit_changes: 0,
+        round_starts: 0,
         statistics: Some(statistics),
         pay_statistics: None,
         supplies: None,
@@ -89,7 +90,6 @@ fn result(players: Vec<PlayerResult>) -> MatchResult {
         end: MatchEnd::ModeRule,
         winner: Some(0),
         team_points: [3, 1],
-        round_starts: 0,
         duration_ms: 700_000,
         played_ms: Some(600_000),
         trusted_snapshot_ms: Some(690_000),
@@ -2183,7 +2183,7 @@ fn a_freeze_tag_round_restart_is_a_life_more_for_the_supplies_used() {
         let mut result = result(players.clone());
         result.mode = GameMode::FreezeTag;
         result.team_points = [3, 1];
-        result.round_starts = round_starts;
+        result.players[0].round_starts = round_starts;
         let report = Results::new()
             .settle(&result, &store, &terms(), &mut Rng::new(1))
             .unwrap();
@@ -2284,7 +2284,7 @@ fn an_artefact_hunt_round_start_is_a_life_more_for_the_supplies_used() {
         let mut result = result(players.clone());
         result.mode = GameMode::ArtefactHunt;
         result.team_points = team_points;
-        result.round_starts = round_starts;
+        result.players[0].round_starts = round_starts;
         let report = Results::new()
             .settle(&result, &store, &terms(), &mut Rng::new(1))
             .unwrap();
@@ -4301,7 +4301,6 @@ fn ffa_result(players: Vec<PlayerResult>) -> MatchResult {
         mode: GameMode::FreeForAll,
         winner: None,
         team_points: [0, 0],
-        round_starts: 0,
         ..result(players)
     }
 }

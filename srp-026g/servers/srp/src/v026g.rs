@@ -175,6 +175,7 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
         // with (`rewards::Terms::at`).
         score_weights: None,
         kind: setup.kind,
+        bot_fill: setup.bot_fill,
         room_minimum: setup.room_minimum,
     };
     (pool, setup)
@@ -281,7 +282,6 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         },
         winner: result.winner,
         team_points: result.team_points,
-        round_starts: result.round_starts,
         duration_ms: result.duration_ms,
         played_ms: result.played_ms,
         trusted_snapshot_ms: result.trusted_snapshot_ms,
@@ -308,6 +308,7 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
                 deaths: player.deaths,
                 longest_killstreak: player.longest_killstreak,
                 kit_changes: player.kit_changes,
+                round_starts: player.round_starts,
                 supplies: player.supplies,
                 weapons: player.weapons,
                 held: player.held,

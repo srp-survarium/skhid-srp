@@ -267,6 +267,22 @@ impl PlaceState {
         }
     }
 
+    /// The start of its life, if it lives and a world showed it.
+    fn life_start(&self) -> Option<u32> {
+        (self.alive && self.spawned != u32::MAX && self.spawned != 0).then_some(self.spawned)
+    }
+
+    /// Whether it lives, and in the life it had at `time`: a body that died and came back since does not.
+    fn lives_since(&self, time: u32) -> bool {
+        self.alive && self.life_start().is_none_or(|start| start <= time)
+    }
+
+    /// Which of its lives a death it is known to have died ended, and where it fell: the last one, or, if it lives again since,
+    /// the one before.
+    fn fallen(&self) -> Option<(u32, Vec3)> {
+        if self.alive { self.body.last_ended() } else { self.body.last_alive() }
+    }
+
     fn count_activity(&self, count: impl FnOnce(&mut SenseActivity)) {
         let mut activity = self.activity.get();
         count(&mut activity);
@@ -1238,7 +1254,8 @@ impl Tracker {
     /// batteries and containers (carriers worked out).
     pub(super) fn facts(&mut self, facts: WorldFacts) -> News {
         let mut news = News { deaths: Vec::new(), kills: self.kill_feed.read(&facts, &self.places, self.world_time) };
-        self.world_time = self.world_time.max(facts.time);
+        let last_world = self.world_time;
+        self.world_time = last_world.max(facts.time);
         for flown in &mut self.flown {
             flown.world(facts.time);
         }
@@ -1252,8 +1269,13 @@ impl Tracker {
                 // fixes come first. A death where the body was never placed
                 // says nothing of a spot (it was the map's origin, and
                 // trades ran there), nor does a second one in a life no
-                // world showed (the spot is the life before's).
-                if let Some((life, at)) = state.body.last_alive()
+                // world showed (the spot is the life before's). A body in
+                // a life begun since the last world died before that one
+                // began: it lives, and the death is the life's before.
+                if state.lives_since(last_world) {
+                    state.alive = false;
+                }
+                if let Some((life, at)) = state.fallen()
                     && state.death_spotted != Some(life)
                 {
                     state.death_spotted = Some(life);
@@ -1266,7 +1288,6 @@ impl Tracker {
                     self.deaths.push_back(death);
                     news.deaths.push(death);
                 }
-                state.alive = false;
             }
             state.stats = *stats;
         }
@@ -1357,10 +1378,7 @@ impl Tracker {
 
     /// [patch 179] The start of a living player's life (`None` dead, or no spawn seen), as the fair rule reads it.
     pub(super) fn spawned_at(&self, place: Place) -> Option<u32> {
-        self.places
-            .get(place)
-            .filter(|state| state.alive && state.spawned != u32::MAX && state.spawned != 0)
-            .map(|state| state.spawned)
+        self.places.get(place).and_then(PlaceState::life_start)
     }
 
     /// [patch 179] [measure] Whether a living player pressed fire in this life (the bench's count only: true state).

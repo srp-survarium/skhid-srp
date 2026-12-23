@@ -21,6 +21,7 @@ mod resync_gate;
 mod packet_safety;
 mod packet_input;
 mod range;
+mod reentry;
 mod refused_worlds;
 mod relay_routes;
 mod sockets;
@@ -95,6 +96,7 @@ pub fn setup(players: usize, map_id: MapId) -> MatchSetup {
             .collect(),
         score_weights: None,
         kind: session::v026g::match_kind::MatchKind::Normal,
+        bot_fill: None,
         room_minimum: None,
     }
 }
@@ -449,6 +451,13 @@ impl Bench {
                 client.faults.is_empty(),
                 "player {place}: {:?}",
                 client.faults
+            );
+            // An entry that came before the place's leave was played
+            // (`game/reentry.rs`): the player is missing in that game.
+            assert!(
+                client.dropped_entries.is_empty(),
+                "player {place} dropped entries: {:?}",
+                client.dropped_entries
             );
         }
     }

@@ -18,6 +18,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let Some(RoutePlan { at, no_route, .. }) = plan else {
         return ControlFlow::Continue(());
     };
+    let full_pace = super::gait::full_pace(bot, me, time);
     let decision = match bot.routing.route.as_mut() {
         Some((route, route_at)) => {
             // `route_at` is the goal's `at`, copied unchanged where
@@ -218,7 +219,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                                 && route.points()[k - 1].at.distance_xz(take_off) < 0.3
                         })
                         .map(|(_, point)| point.at);
-                    bot.stuck.failed_jump(time, take_off, landing);
+                    if full_pace {
+                        bot.stuck.failed_jump(time, take_off, landing);
+                    } else {
+                        bot.stuck.failed_jump_slowed(time, take_off, landing);
+                    }
                     if let Some(landing) = landing {
                         let failed = super::super::dead_links::FailedLink {
                             kind: super::super::dead_links::FailedKind::Jump,
