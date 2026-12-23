@@ -431,6 +431,11 @@ that light in the tint's place, one page a weather. Direct light stays the game'
   means mixed by the probes' shares of the point: nothing jumps where one probe takes over from another, and a room lit evenly
   stays as it was. `alone` holds it over the ambient light the game draws there, so the traced light stands in its place. The bake
   prints how much the game's light is changed at the middle point and at the ends, and the places where it is changed most.
+- **Where `alone` is off.** The game's ambient light is nowhere black, so the division always has an answer: within 25 m of a
+  spawn the least is 0.016 on Vector's day (median 0.074) and 0.010 on the Radar Station's evening (0.19). But a probe's light can
+  end on a line, and a coarse texel is 20 cm wide: read half way between four texels, light over the game's is off by more than
+  0.1 of itself at 2.9 % of 20,766 points on Vector and 0.8 % of 28,135 on the Radar Station, by more than a quarter at 1.1 and
+  0.15 %. A pass that adds the light in place of the game's would not have that. Not built.
 - **Lamps that break** are in the light, as in a new game, and stay in it: their part would need a page of its own.
 - **The screen's targets** take 16 bytes a pixel, 59 MB at 2560 x 1440. R11G11B10F for the seen side's light (4), RGBA8 for the
   other side's over it (4) and R8G8 for the two shares (2) would be 37 MB, with a target always bound (0 is black there).
