@@ -313,7 +313,9 @@ impl Reader<'_> {
                 };
                 let register = self.declared(TEXTURE)?;
                 self.next()?;
-                let name = name_of(&mut self.names.textures, "texture", register)?.name;
+                // Some programs were given one more texture after they were compiled, without a definition.
+                let bound = name_of(&mut self.names.textures, "texture", register);
+                let name = bound.map_or_else(|_| format!("t{register}"), |bound| bound.name);
                 self.out.textures.push(Texture {
                     name,
                     register,

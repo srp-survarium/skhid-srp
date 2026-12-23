@@ -135,6 +135,18 @@ float4 dropped(float4 t)
 }
 PS(p_discard, ps_4_0, float4, dropped(t))
 
+// Whether a pixel is kept, and which way it goes, hang on a logarithm that is no whole number.
+float4 undecided(float4 t)
+{
+    float x = log2(t.x);
+    if (x < t.y)
+        discard;
+    [branch] if (x < t.z)
+        return rows[i.x];
+    return rows[j.x];
+}
+PS(p_open, ps_4_0, float4, undecided(t))
+
 float4 branched(float4 t)
 {
     float4 sum = 0;
