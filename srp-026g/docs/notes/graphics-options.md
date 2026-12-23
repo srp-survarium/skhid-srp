@@ -151,10 +151,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     drawn whenever Ambient occlusion is not Off (`ssao.enabled` is not reached with Off). The console's
     `srp_baked_ao on|off` compares; it is not saved (`baked-ao.md`).
   - Extra effects' texts say what is seen, then the gain, then the cost. What the costs rest on (benches of the
-    drafts, RTX 3060 Ti, not the game): Sun contact shadows 0.06 to 0.12 ms at 1280x720 (#4362; a hit needs its
+    drafts, RTX 3060 Ti, not the game): Fine sun shadows (`srp_sun_contact`) 0.06 to 0.12 ms at 1280x720 (#4362; a hit needs its
     blocker on the screen), Wide bloom no dearer than the stock blur (#4398; it changes nothing under a 0.11e post
-    profile), Reflections 0.84 ms against 0.45 on a glossy floor at 1280x720 (#4406), Tone mapping within the
-    stock meter's time (#4408), HDR output 0.37 ms at 1920x1080 and about 48 MiB (#4418). Specular AA has no
+    profile), Detailed reflections 0.84 ms against 0.45 on a glossy floor at 1280x720 (#4406), Tone mapping within the
+    stock meter's time (#4408), HDR output 0.37 ms at 1920x1080 and about 48 MiB (#4418). Highlight smoothing (`srp_specular_aa`) has no
     timing: its text says "can".
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,

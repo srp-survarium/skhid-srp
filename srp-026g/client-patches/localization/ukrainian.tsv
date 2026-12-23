@@ -5016,7 +5016,7 @@ st_srp_skill_points_survival	Очки навичок виживання
 st_srp_skill_points_technical	Очки технічних навичок
 st_srp_skills	Навички
 st_srp_smooth_reflections_hint	Повніше відбиває світ у мокрих вулицях і гладкій підлозі.\n+ Відбиття цілісніші й тримають форму.\n- Знижує FPS, найбільше там, де багато мокрого. Біля країв екрана відбиття обриваються.
-st_srp_smooth_reflections_option	Відбиття
+st_srp_smooth_reflections_option	Детальні відбиття
 st_srp_specular_aa_hint	Прибирає дрібні яскраві іскри на блискучому й нерівному: металі, мокрій цеглі.\n+ Менше мерехтіння в русі.\n- Блиск і відбиття м’якші. Може трохи знизити FPS.
 st_srp_specular_aa_option	Згладжування відблисків
 st_srp_speed_label	Швидкість
@@ -5025,7 +5025,7 @@ st_srp_stamina_hit_loss	Втрата витривалості від влуча�
 st_srp_static_minimap_option	Статична мінімапа
 st_srp_stays_with	Не знімається, поки стоїть: %1$s
 st_srp_sun_contact_hint	Додає тонку тінь там, де предмети на сонці торкаються землі або один одного.\n+ Дрібні речі не здаються завислими в повітрі.\n- Трохи знижує FPS. Біля країв екрана такі тіні можуть зникати.
-st_srp_sun_contact_option	Контактні тіні від сонця
+st_srp_sun_contact_option	Дрібні тіні від сонця
 st_srp_tank_autostart_option	Вмикати балон при відродженні
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Швидкість підбирання батареї та поповнення біля ящика з боєприпасами:
