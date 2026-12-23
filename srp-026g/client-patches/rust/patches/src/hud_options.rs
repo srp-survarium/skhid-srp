@@ -2096,9 +2096,8 @@ mod tests {
                 assert!(a.name != b.name && a.label != b.label);
             }
         }
-        for (i, key) in TEXTS.iter().enumerate() {
-            assert!(key.to_bytes().starts_with(b"st_srp_") && !TEXTS[i + 1..].contains(key));
-        }
+        // read by their places: the switches' words and a row with no text of its own repeat
+        assert!(TEXTS.iter().all(|key| [&b"st_srp_"[..], b"st_options_"].iter().any(|of| key.to_bytes().starts_with(of))));
         assert!(setting(c"srp_hud_texts").is_none());
         for list in VulkanList::ALL {
             assert!(setting(list.name()).is_none() && list.label().to_bytes().starts_with(b"st_srp_"));
