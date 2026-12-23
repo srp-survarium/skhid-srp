@@ -497,15 +497,15 @@ impl Seen<'_> {
     }
 
     /// The point of the triangle's plane over `(u, v)` by its corners' weights there, and the point of the triangle
-    /// itself nearest to it (the weights brought inside).
+    /// itself nearest to it.
     fn points(&self, p: [f32; 2]) -> Option<(Vec3, Point)> {
         let weights = self.weights(p)?;
         let [a, b, c] = self.face.corners;
         let plane = a * weights[0] + b * weights[1] + c * weights[2];
-        // Bring the weights inside: clamp each a little over 0 and share what is left (near enough the nearest
-        // point for a point a texel beside the triangle). Not at 0: a point on the triangle's very edge is on the
+        // The nearest place of the triangle itself, each weight a little over 0: a point on its very edge is on the
         // plane of whatever meets it there (a floor's edge on its wall), and its rays would start inside that face.
-        let held = weights.map(|w| w.max(1e-3));
+        let (held, _) = self.nearest(p)?;
+        let held = held.map(|w| w.max(1e-3));
         let sum = held[0] + held[1] + held[2];
         let held = held.map(|w| w / sum);
         let at = a * held[0] + b * held[1] + c * held[2];
@@ -529,11 +529,32 @@ impl Seen<'_> {
         Some((plane, Point { at, normal, face }))
     }
 
-    /// How far `(u, v)` is outside the triangle, 0 inside (by the most negative corner weight times its height).
+    /// The weights of the triangle's place nearest to `(u, v)`, along the axis, and how far off that is: 0 inside.
+    fn nearest(&self, p: [f32; 2]) -> Option<([f32; 3], f32)> {
+        let weights = self.weights(p)?;
+        if weights.iter().all(|&w| w >= 0.0) {
+            return Some((weights, 0.0));
+        }
+        let corners = self.face.corners.map(|corner| self.flat(corner));
+        (0..3)
+            .map(|from| {
+                let to = (from + 1) % 3;
+                let [a, b] = [corners[from], corners[to]];
+                let (edge, off) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
+                let along =
+                    (off[0] * edge[0] + off[1] * edge[1]) / (edge[0] * edge[0] + edge[1] * edge[1]);
+                let along = along.clamp(0.0, 1.0);
+                let apart = [0, 1].map(|k| off[k] - along * edge[k]);
+                let mut weights = [0.0; 3];
+                (weights[from], weights[to]) = (1.0 - along, along);
+                (weights, apart[0].hypot(apart[1]))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// How far `(u, v)` is outside the triangle, along the axis; 0 inside.
     fn outside(&self, p: [f32; 2]) -> f32 {
-        self.weights(p).map_or(f32::INFINITY, |weights| {
-            weights.iter().fold(0.0f32, |worst, &w| worst.max(-w))
-        })
+        self.nearest(p).map_or(f32::INFINITY, |(_, apart)| apart)
     }
 }
 
@@ -1769,6 +1790,33 @@ mod tests {
                     && (t.dot(t) - 1.0).abs() < 1e-6
             );
         }
+    }
+
+    #[test]
+    fn a_place_beside_a_sliver_is_its_nearest_not_metres_along_it() {
+        // 20 m long and a decimetre wide, seen from above (u is z, v is x).
+        let face = Face {
+            corners: [
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 0.1),
+                Vec3::new(20.0, 0.0, 0.0),
+            ],
+            skin: Skin::Solid,
+            sides: Sides::Front,
+        };
+        let normals = [Vec3::new(0.0, 1.0, 0.0); 3];
+        let seen = super::Seen {
+            face: &face,
+            normals: &normals,
+            axis: 1,
+        };
+        for (place, at) in [([-0.1, 5.0], 5.0), ([0.2, 5.0], 5.0), ([0.05, -0.1], 0.0)] {
+            let (_, point) = seen.points(place).unwrap();
+            assert!((point.at.x - at).abs() < 0.05, "{place:?} {:?}", point.at);
+            assert!((0.0..=0.1).contains(&point.at.z));
+        }
+        assert!((seen.outside([-0.1, 5.0]) - 0.1).abs() < 1e-6);
+        assert_eq!(seen.outside([0.05, 5.0]), 0.0);
     }
 
     #[test]

@@ -373,9 +373,11 @@ thing that changed, a face or a block of eye cells (`Views::stand`). By a face t
 may lie between the tile and its eyes either. A bake after another project equals one after none, to the byte: a test,
 and samples of both levels.
 
-What is beside a chart (the ring of texels around it) is asked so that of two faces at one place the one towards the
-ray counts. Until 2026-12-23 it was the first in the scene's tree, which is another tree in the next project: one tile of
-the sample differed between a bake after another project and one after none.
+The proof found two faults, both mended 2026-12-23. A texel beside a chart took its place on the nearest triangle by
+bringing the weights inside, which on a long sliver (21 m by 0.1 m) is metres along it: such texels had the shade of
+another place, and a change by that place was not within reach of their tile. It now takes the triangle's nearest place.
+And of two faces at one place under such a texel the first in the scene's tree counted, which is another tree in
+the next project; now the one towards the ray does.
 
 **Buried points.** A point takes its neighbours' value when most of its rays end on the back of a face within
 1 m, or it is under 5 % open, *and* no eye sees it along any of its rays. The sides of the faces around it do not
