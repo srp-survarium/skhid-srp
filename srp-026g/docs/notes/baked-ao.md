@@ -35,11 +35,31 @@ What the bake leaves out, by what it is:
 No render visual of the shipped maps moves. A breakable lamp is two visuals at one place (whole and
 broken), both far smaller than a cell.
 
-An alpha-tested surface (`g_stage.effect.use_alpha_test`) occludes where the game draws it: a ray that
-meets one reads its diffuse texture's alpha (`texture_diffuse`, DXT1, DXT3 or DXT5, at the mip level of
-at most 256 texels) at the hit and passes where it is under the material's `alpha_ref`. They are 44 % and
-52 % of the two maps' triangles (every material of the 0.11 port has the test on), so they cannot be
-left out; a texture whose every alpha passes makes its surfaces plain solids.
+**Where the game draws a surface** is what the bake takes it for (`bvh::Skin`, one test for every ray), by its
+G-buffer material (`g_stage.effect`), as `gbuffer_pass.ps` discards:
+
+| The material | A ray passes where |
+|---|---|
+| no alpha test, `vertex_blend_technique` 0 or 1 | nowhere |
+| `use_alpha_test` | the diffuse alpha is under `alpha_ref` |
+| `use_olta` (panes in the G-buffer) | the diffuse alpha is under 0.975 |
+| technique 2, no alpha test | `w < 0.4` |
+| technique 2, alpha test | `w * alpha < alpha_ref` |
+| technique 1, alpha test, `alpha_test_consider_vertex_blend` | `1 + (alpha - 1) * w < alpha_ref` |
+
+`w = saturate(pow(|v|, (1 - mask)^2 * falloff) * strength)`: `v` is the vertex colour's alpha (byte 31 of a 32-byte
+vertex; a mesh of 28-byte vertices has none and gives its texture coordinate's u), `mask` the red of
+`texture_vertex_blended_tiled_mask` at the coordinate turned about (0.5, 0.5) by `constant_tiled_mask_uv_rotation`
+DEGREES (0x1DF849: times 1/180, times pi) and scaled by `constant_tiled_mask_uv_scale`, or the diffuse alpha without a
+tiled mask. PROVEN (the exe's effect compile 0x1DDD50, the recovered program). Textures are read at the mip level of at
+most 256 texels. Until 2026-12-23 technique 2 was not known here: litter, dirt and moss sheets (16 materials on Vector's
+`day_4`, none on Radar 0.11's) were whole sheets, and the floor under the parts the game cuts away was black. Such a
+sheet with no alpha test keeps texels of its own; an alpha-tested surface has none and reads the grid.
+
+Not decided: `flora/flora_korni_vc` (one surface on Vector) asks for a tiled mask and names none; the bake uses the
+diffuse alpha there. The bake prints it as a texture it could not read.
+
+Which side is drawn is the material's `two_sided` (0x135F9B: the G-buffer stage's, over the other stages'): section 2.
 
 ## 2. The bake (`crates/ao-bake`)
 
@@ -70,6 +90,16 @@ patches). Projects of one geometry and box (a map's weathers) are baked once.
   and the texture's filter mixes it into the surface beside it: it takes the mean of the cells with a
   meaning around it, three cells deep. The models' winding is the same throughout (the most meshes'
   enclosed volume says which way faces out).
+- **For whom a face is there** (`eyes.rs`). A one-sided face is drawn to the eyes on its front only. A pillar's top a
+  centimetre under a ceiling faces the ceiling: seen from below the game draws the ceiling through it, so it must not
+  close it. A room's wall faces the floor beside it in the same way and must. So each point is looked at for the eyes that
+  see it: a face closes a direction for an eye unless that eye looks through the face at that very place (it is on the
+  undrawn side, with nothing drawn between). The point's value is the mean over up to 16 of its eyes. Its eyes are the
+  ends of its own rays, which pass what is not drawn to someone beyond; an eye can be in the 0.25 m cells that a flood
+  from the spawn points reaches (0.25 m clear of faces to the sides, never more than 8 m over a floor), within 3 m over a
+  floor. Where no face around a point can be looked through (all but about a twentieth of the texels) this is the
+  nearest face's value, and the beams' stands unchanged. What a tile keeps for the next project is the value before this
+  step: where eyes can be is each project's own.
 - **Time.** 93 s for `level_07` (2.7 M triangles, 24.7 M cells, 13.7 M of them near geometry) and
   190 to 220 s for a `v011w_level_03` project on a 24-thread Ryzen 9 5900X. A layer picture
   (`--picture-y <height>`) shows a bake without the game.

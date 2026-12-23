@@ -226,6 +226,9 @@ pub struct Toward {
 
 /// The most eyes a point is looked at for.
 const EYES: usize = 16;
+/// The step through a point's directions in search of them: a prime over how many there are takes each once, those one
+/// after another far apart.
+const STRIDE: usize = 7919;
 
 impl<'a> Views<'a> {
     pub fn new(faces: &[Face], bvh: &'a Bvh, eyes: &'a Eyes, threads: usize) -> Self {
@@ -302,6 +305,15 @@ impl<'a> Views<'a> {
         }
     }
 
+    /// Up to `most` of the eyes that see the point `origin` along `directions`, as spread over them as the directions are.
+    pub fn eyes_of(&self, origin: Vec3, directions: &[Vec3], skip: f32, most: usize) -> Vec<Vec3> {
+        (0..directions.len())
+            .map(|index| directions[index * STRIDE % directions.len()])
+            .filter_map(|direction| self.eyes.seeing(self.bvh, origin, direction, skip))
+            .take(most)
+            .collect()
+    }
+
     /// What the point `origin` meets along each of `directions`; `None` where that is the plain look's: no face it
     /// meets first is ever looked through, or no eye sees the point.
     pub fn look(
@@ -310,10 +322,21 @@ impl<'a> Views<'a> {
         directions: &[Vec3],
         looking: &Looking,
     ) -> Option<Vec<Toward>> {
-        if !directions
-            .iter()
-            .any(|&direction| self.open.any(origin, direction, looking.reach))
-        {
+        // Whether the nearest face along one is looked through somewhere.
+        let first = |&direction: &Vec3| {
+            self.open
+                .nearest_past(origin, direction, looking.reach, looking.skip)
+                .is_some_and(|open| {
+                    self.bvh
+                        .nearest_past(origin, direction, open.distance, looking.skip)
+                        .is_none()
+                })
+        };
+        if !directions.iter().any(first) {
+            return None;
+        }
+        let eyes = self.eyes_of(origin, directions, looking.skip, EYES);
+        if eyes.is_empty() {
             return None;
         }
         let met: Vec<Vec<Crossing>> = directions
@@ -328,25 +351,7 @@ impl<'a> Views<'a> {
                 crossings
             })
             .collect();
-        if !met.iter().any(|crossings| {
-            crossings
-                .first()
-                .is_some_and(|crossing| self.through[crossing.face as usize])
-        }) {
-            return None;
-        }
-        let all: Vec<Vec3> = directions
-            .iter()
-            .filter_map(|&direction| self.eyes.seeing(self.bvh, origin, direction, looking.skip))
-            .collect();
-        if all.is_empty() {
-            return None;
-        }
-        let count = all.len().min(EYES);
-        let eyes: Vec<Vec3> = (0..count)
-            .map(|index| all[(2 * index + 1) * all.len() / (2 * count)])
-            .collect();
-        let each = 1.0 / count as f32;
+        let each = 1.0 / eyes.len() as f32;
         let toward = |(&direction, crossings): (&Vec3, &Vec<Crossing>)| {
             let mut toward = Toward::default();
             for &eye in &eyes {
