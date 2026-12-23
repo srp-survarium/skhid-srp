@@ -558,17 +558,33 @@ impl Ctx<'_> {
         if !self.needs_crossing(stand) {
             return CrossingAsk::Known(None);
         }
-        // Kept for the match (`memo::Memo::crossing_ask`): the same answer, once it is worked out.
+        self.crossing_kept(stand, stop_short(stand, at))
+    }
+
+    /// The crossing whose walk in ends `stop_m` short of `stand`, which needs one. Kept for the match (`memo::Memo::crossing_ask`): the
+    /// same answer, once it is worked out.
+    fn crossing_kept(&self, stand: Vec3, stop_m: f32) -> CrossingAsk {
         counted_for(self.me.side, || {
-            self.memo.crossing_ask(
-                self.tactics,
-                stand,
-                self.bot.map_side,
-                stop_short(stand, at),
-                self.zone_armour(),
-                self.rules(),
-            )
+            self.memo.crossing_ask(self.tactics, stand, self.bot.map_side, stop_m, self.zone_armour(), self.rules())
         })
+    }
+
+    /// Whether this bot walks through the zones on all match to `stand`, which needs a crossing, and out again, with no stay there: a
+    /// take that is one press. In there already it goes on for as long as the way out leaves it [`Self::zone_give_up_left`].
+    pub(in super::super) fn bears_walk_through(&self, stand: Vec3) -> bool {
+        self.crossing_kept(stand, 0.0).answer().is_some_and(|crossing| {
+            let budget = self.budget();
+            if self.in_fixed_zone() {
+                budget.reserve.leaves(crossing.leg_out, self.zone_give_up_left())
+            } else {
+                crossing.bears_stay(&budget, 0.0, self.zone_spend())
+            }
+        })
+    }
+
+    /// Whether this bot stands in a zone that is on all match.
+    fn in_fixed_zone(&self) -> bool {
+        self.tactics.world.grid.locate(self.me.feet, 1.5).is_some_and(|node| self.tactics.hazards.only_fixed_at(node))
     }
 
     /// Whether this bot makes `crossing` with `budget` at the battery's class's spend ([`Self::zone_spend`]).
@@ -584,13 +600,7 @@ impl Ctx<'_> {
         if !self.in_take_of(at) {
             return self.crossing_bears(crossing, budget);
         }
-        let in_zone = self
-            .tactics
-            .world
-            .grid
-            .locate(self.me.feet, 1.5)
-            .is_some_and(|node| self.tactics.hazards.only_fixed_at(node));
-        if in_zone {
+        if self.in_fixed_zone() {
             budget
                 .reserve
                 .leaves(crossing.leg_out + crossing.at_per_s * CROSS_TAKE_S, self.zone_give_up_left())

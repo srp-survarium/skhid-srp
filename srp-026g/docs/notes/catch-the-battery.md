@@ -141,6 +141,21 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - **Release:** the exe, the match server, the content (configs, texts, the lobby and hud movies)
   together; a `next` row of `simulation_changes.tsv`.
 
+## Where the server's bots take it from
+
+A bot tests a take as the game does (`plays/grab.rs`): the view enters the artefact's sphere (0.3 m) within 2 m of the eye, and the walkers'
+level is not met before it. The game's ray for that has the filter 24h/2, the walkers' geometry alone (`ragdoll.md`, "The level's queries").
+Until revision 115 the bots asked the bullet mesh, which has more: on level 7 a person took an artefact on open ground that no bot was offered.
+
+- **Its view** goes to the middle, as far down as a view goes. Where no floor gives the middle it goes to the upper, right or left part: a
+  person on level 8 took it so from the edge of a platform with the artefact at its foot.
+- **A stand that failed** waits until the others had their turn; after a second round the play fails and is set aside.
+- **In a zone that is on all match** a bot fetches it at the price it pays for a battery there: a straight walk of 25 m at most in and out,
+  with no stay, for the press is the take. By that the five places of levels 1 (two), 4, 5 and 6 are open to its kits. Closed stay the three
+  with no straight walk to them (level 2's two and level 3's), as does School's ground where a person paid two thirds of his health.
+
+A test holds the list of the places no bot goes to (`tests/artefact_stands.rs`, on the real maps).
+
 ## Open picks for the owner
 
 - The number of batteries by players (1-8 / 9-16 / 17+).
