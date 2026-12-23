@@ -4,7 +4,7 @@ use mapdata::Vec3;
 
 use crate::v026g::drive::key;
 use super::super::arc;
-use super::super::know::Source;
+use super::super::know::{Source, TeamKnowledge};
 use super::super::rng::Rng;
 use super::super::signals::{TacticsSkill, mix};
 use super::super::tuning::{AimTuning, CombatTuning};
@@ -54,7 +54,7 @@ pub(super) struct Throw {
 }
 
 /// [measure] Where a throw's place came from: an enemy seen holding an
-/// angle (`Reflex::held`) or one sensed staying at a spot (`Reflex::camps`).
+/// angle (`Reflex::held`) or one staying at a spot, sensed (`Reflex::camps`) or shown by every map (`TeamKnowledge::marked_stay`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PlaceSource {
     Held,
@@ -290,11 +290,15 @@ impl Reflex {
             .looks.held
             .iter()
             .map(|(_, at, _)| (*at, PlaceSource::Held));
+        // A man whom every map shows staying camps there; one man, one place, so not where the senses have him camping too.
+        let stay = team.and_then(TeamKnowledge::marked_stay);
         let camps = self
             .looks.camps
             .iter()
-            .filter(|camp| camp.last >= camp.since + c.camp_ms)
-            .map(|camp| (camp.at, PlaceSource::Camp));
+            .filter(|camp| camp.last >= camp.since + c.camp_ms && stay.is_none_or(|stay| stay.who != camp.who))
+            .map(|camp| camp.at)
+            .chain(stay.map(|stay| stay.at))
+            .map(|at| (at, PlaceSource::Camp));
         // A teammate near the place or on his way there: no throw to weigh
         // (the blast is weighed, once the chance has said yes).
         let friend_near = |at: Vec3| friend_in_blast(me, view, at, c).is_some();
