@@ -175,6 +175,7 @@ va	status	ref_021d	name
 0x0006f109	verified	0x00051a73	render_line0
 0x0006f181	verified	0x00051aeb	accumulate_fit
 0x0006f561	verified	0x00051ecb	inspect_error
+0x00070c10	reviewed		vostok::physics::bt_animated_rigid_body::get_walker_behaviour
 0x00070c20	reviewed		btCollisionObject::setWorldTransform
 0x00070c80	reviewed		btCollisionObject::setInterpolationWorldTransform
 0x000716c0	reviewed	0x00053e64	vostok::physics::bt_animated_rigid_body::get_collision_group

@@ -96,6 +96,22 @@ pub struct Cast<S = CastShape> {
     pub sweep: Sweep,
 }
 
+impl Cast {
+    /// The moving shape by its own numbers, as its `getAabb` reads it.
+    pub fn outline(&self) -> ConvexShape {
+        match self.shape {
+            CastShape::Sphere => ConvexShape::Sphere { margin: self.margin },
+            CastShape::Capsule { radius, half_height, scaling, margin, up } => {
+                let mut implicit = [radius; 3];
+                implicit[up.index()] = half_height;
+                ConvexShape::Capsule { implicit, scaling, margin, up }
+            }
+            // `btTransformAabb` 0xA97B0 of the half extents on each axis, whatever the up axis.
+            CastShape::Cylinder { half_extents, .. } => ConvexShape::CylinderY { implicit: half_extents, margin: self.margin },
+        }
+    }
+}
+
 /// A shape that can turn.
 pub trait Turning: Support {
     /// `getAngularMotionDisc` (vtable +0Ch, 0x8E570): how far the shape reaches from its own origin at most, its margin

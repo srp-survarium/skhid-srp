@@ -19,7 +19,7 @@ mod world;
 use engine_math::Vec3;
 
 pub use world::{
-    Footing, Frame, GroundContacts, Hit, Landed, Shape, SmallRound, Surface, Sweep, Taken, WalkerBehaviour, World,
+    CAPSULE_MARGIN_M, Footing, Frame, GroundContacts, Hit, Landed, Shape, SmallRound, Surface, Sweep, Taken, WalkerBehaviour, World,
 };
 
 const UP: Vec3 = Vec3::Y;
@@ -344,13 +344,31 @@ pub enum LandingGround {
     Stopped,
 }
 
+/// A fall that ended on ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Landing {
+    pub on: LandingGround,
+    /// How fast the body came down at the step's start, m/s: a fall's damage is reckoned from it.
+    pub speed: f32,
+}
+
+impl Landing {
+    /// Whether the body's owner is told, who asked for landings over `least` (0x7EA32..0x7EA67): never one so slow that
+    /// the body counted as standing.
+    pub fn is_told(&self, s: &Settings, least: f32) -> bool {
+        !(s.on_ground_max_vertical_speed > self.speed.abs()) && self.speed > least
+    }
+}
+
 /// What one step did, for the reader.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct StepNotes {
+    /// Where the body was as the step began, in the stance it then took (+50h `m_last_pos`).
+    pub start: Vec3,
     /// The step moved nothing: a body at rest.
     pub skipped: bool,
-    /// The ground the step's fall stopped on, if it was a landing ([`LandingGround`]).
-    pub landing: Option<LandingGround>,
+    /// The ground the step's fall stopped on, if it was a landing.
+    pub landing: Option<Landing>,
     pub airborne: bool,
     pub refused: bool,
     /// Refused because the body could not straighten under something.

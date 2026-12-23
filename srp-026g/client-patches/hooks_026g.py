@@ -294,12 +294,13 @@ TYPES["ModelList"] = {
 }
 # Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patches 471's
 # and 472's queries: the world, the object, its shape and its place (vostok::shapes), and what a sweep's (vostok::convex_cast) and
-# a ray's (vostok::ray_cast) hits go to.
+# a ray's (vostok::ray_cast) hits go to; and patch 473's controller (vostok::controller).
 for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "BtClosestPointInput"),
                     ("DetectorResult", "BtDetectorResult"), ("QueriedObject", "BtCollisionObject"),
                     ("QueriedShape", "BtCollisionShape"), ("Place", "BtTransform"),
                     ("QueriedWorld", "BtCollisionWorld"), ("QueriedPoint", "BtVector3"),
-                    ("SweepHits", "BtConvexResultCallback"), ("RayHits", "ClosestRayResultCallback")):
+                    ("SweepHits", "BtConvexResultCallback"), ("RayHits", "ClosestRayResultCallback"),
+                    ("SteppedController", "BulletCharacterController")):
     TYPES[_view] = {
         "raw": f"Option<{_raw}>", "fallible": True,
         "build": f"{_view}::from_raw(&thread, {{a}})",

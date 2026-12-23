@@ -11,6 +11,9 @@
 use engine_math::Vec3;
 
 use super::{TINY, UP};
+use crate::cast::Cast;
+use crate::pair_detector::{Axis, CastShape};
+use crate::ray::ConvexShape;
 use crate::sqrt;
 
 /// The world a body walks in.
@@ -165,7 +168,57 @@ pub enum SmallRound {
     Cylinder { upright: f32 },
 }
 
+/// 0xA7AB04: a round primitive under this radius is a small one.
+const SMALL_ROUND_M: f32 = f32::from_bits(0x3F4C_CCCD);
+
+impl SmallRound {
+    /// What a primitive that was met is to the second look, `rotation` its own as 0x84190 and `setRotation` 0x72A50 make
+    /// it: for a whole object [`crate::motion::through_quaternion`] of its basis, for a compound's child
+    /// [`crate::motion::child_hit_rotation`].
+    pub fn of(met: &ConvexShape, rotation: impl FnOnce() -> [[f32; 3]; 3]) -> Option<SmallRound> {
+        let radius = match *met {
+            ConvexShape::Box { .. } => return None,
+            // 0x84875: the implicit x times the scaling's.
+            ConvexShape::Sphere { margin } => margin,
+            // 0x8485F.
+            ConvexShape::Capsule { implicit, up, .. } => implicit[(up.index() + 2) % 3],
+            // 0x8484C: `getRadius` (vtable +54h, 0xA9BC0), the half extent with the margin.
+            ConvexShape::CylinderY { implicit, margin } => implicit[0] + margin,
+        };
+        // 0x8487F..0x8488A: `comiss 0.8, radius; jna`.
+        let small = SMALL_ROUND_M > radius;
+        if !small {
+            return None;
+        }
+        // 0x848C7..0x8496C with up = (0, 1, 0): up . (M up) is M's middle element.
+        Some(match met {
+            ConvexShape::Box { .. } => return None,
+            ConvexShape::Sphere { .. } => SmallRound::Sphere,
+            ConvexShape::Capsule { .. } => SmallRound::Capsule { upright: rotation()[1][1].abs() },
+            ConvexShape::CylinderY { .. } => SmallRound::Cylinder { upright: rotation()[1][1].abs() },
+        })
+    }
+}
+
+/// The collision margin of the controller's capsule (+1E0h of the controller), Bullet's default.
+pub const CAPSULE_MARGIN_M: f32 = 0.04;
+
 impl Shape {
+    /// The shape on a way through a world of Bullet's shapes.
+    pub fn cast(&self, sweep: crate::cast::Sweep) -> Cast {
+        let (shape, margin) = match *self {
+            Shape::Capsule { radius, half_height } => {
+                let implicit = [radius, half_height, radius];
+                (CastShape::capsule(implicit, [1.0; 3], CAPSULE_MARGIN_M, Axis::Y), CAPSULE_MARGIN_M)
+            }
+            Shape::Cylinder { half_height, radius, margin } => {
+                (CastShape::cylinder([radius, half_height, radius], Axis::Y), margin)
+            }
+            Shape::Sphere { radius } => (CastShape::Sphere, radius),
+        };
+        Cast { shape, margin, sweep }
+    }
+
     /// The radius its rim is measured against.
     fn radius(&self) -> f32 {
         match *self {

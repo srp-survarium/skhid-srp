@@ -1,5 +1,5 @@
-//! What a sweep's hits go to, for patch 471 (convex_cast): any class of Bullet's ConvexResultCallback. Everything stays
-//! in Bullet's frame (z negated).
+//! What a sweep's hits go to, for patches 471 (convex_cast) and 473 (walk_step): any class of Bullet's
+//! ConvexResultCallback, or a taker of our own. Everything stays in Bullet's frame (z negated).
 
 use core::ffi::c_void;
 use core::marker::PhantomData;
@@ -27,21 +27,32 @@ struct LocalConvexResult {
     fraction: f32,
 }
 
-impl SweepHits<'_> {
+/// Who takes the hits of a sweep through the world.
+pub trait TakesSweep<'t> {
     /// The closest hit so far: only one closer counts.
-    pub fn closest(&self) -> f32 {
+    fn closest(&self) -> f32;
+
+    /// Whether it asks for hits on an object.
+    fn wants(&self, found: &Candidate<'t>) -> bool;
+
+    /// A hit, its normal and its point in the world's space.
+    fn add(&mut self, object: &mut QueriedObject<'t>, spot: &Spot<'t>, normal: Vec3, point: Vec3, fraction: f32);
+}
+
+impl<'t> TakesSweep<'t> for SweepHits<'_> {
+    fn closest(&self) -> f32 {
         // SAFETY: the callback the game handed the call, alive while it runs.
         unsafe { read(self.raw().closest_fraction()) }
     }
 
-    /// Whether it asks for hits on an object (the callback's own needsCollision).
-    pub fn wants(&self, found: &Candidate<'_>) -> bool {
+    /// The callback's own needsCollision.
+    fn wants(&self, found: &Candidate<'t>) -> bool {
         // SAFETY: the callback the game handed the call, and a proxy of the world's: it reads both.
         unsafe { raw::engine_sweep_wants(Some(self.raw()), Some(found.raw())) != 0 }
     }
 
-    /// Hands a hit on (the callback's own addSingleResult), its normal and its point in the world's space.
-    pub fn add(&mut self, object: &mut QueriedObject<'_>, spot: &Spot<'_>, normal: Vec3, point: Vec3, fraction: f32) {
+    /// Hands it on (the callback's own addSingleResult).
+    fn add(&mut self, object: &mut QueriedObject<'t>, spot: &Spot<'t>, normal: Vec3, point: Vec3, fraction: f32) {
         object.hit(spot, |object, shape_info| {
             let (normal, point) = (Float4::of(normal), Float4::of(point));
             let mut result = LocalConvexResult { object, shape_info, normal, point, fraction };

@@ -7,7 +7,7 @@
 use engine_math::Vec3;
 
 use super::world::{Footing, Frame, Hit, Shape, SmallRound, Sweep, Taken, WalkerBehaviour, World};
-use super::{Controller, LandingGround, MoveTest, Settings, StepNotes, TINY, TickInput, UP, WallNormal, dims_of, len2};
+use super::{Controller, Landing, LandingGround, MoveTest, Settings, StepNotes, TINY, TickInput, UP, WallNormal, dims_of, len2};
 use crate::{floor, sqrt};
 
 /// The normalisation inlined in `step_jump_forward` (0x7CC93..0x7CDCB): the vector over the size of its largest
@@ -236,26 +236,26 @@ impl Controller {
     /// One `player_step` of `dt` seconds with the controller's sprint byte (+204h, [`TickInput::sprinting`]) as given.
     pub fn step_as<W: World>(&mut self, world: &W, dt: f32, s: &Settings, sprinting: bool) -> StepNotes {
         let mut notes = StepNotes::default();
-        if self.want_crouch {
-            if !self.crouched {
-                self.set_crouched(true);
-            }
-        } else if self.crouched && self.can_stand {
-            self.set_crouched(false);
+        if let Some(crouched) = self.new_stance() {
+            self.set_crouched(crouched);
         }
         let v = self.velocity;
         let vy = (v.y * UP.y + v.z * UP.z) + v.x * UP.x;
         let slow = s.on_ground_max_vertical_speed > vy.abs();
         let start = self.origin;
+        notes.start = start;
         self.pos = start;
         let foot = start - UP * self.d();
         if self.jumping {
             self.air_step(world, dt, s);
+            self.stay_somewhere(start);
             notes.airborne = true;
             return notes;
         }
-        // can_skip_player_step 0x7C7E0.
-        if len2(self.walk).abs() < TINY
+        // can_skip_player_step 0x7C7E0. A part of a tick is asked a part of the tick's walk, and is at rest when its whole
+        // tick would be (`docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it").
+        let share = if dt > 0.0 && dt < self.tick { dt / self.tick } else { 1.0 };
+        if (len2(self.walk) / (share * share)).abs() < TINY
             && len2(v) == 0.0
             && !self.need_slide(s)
             && !self.ceiling_push_due()
@@ -320,8 +320,27 @@ impl Controller {
             );
         }
         self.round_to_mm(W::FRAME);
+        self.stay_somewhere(start);
         self.walk = Vec3::ZERO;
         notes
+    }
+
+    /// The stance the body takes at the start of its next step, if it is another (0x7BDAC..0x7BDE2): down when its logic
+    /// asks for the crouch, up when it does not and the body may stand.
+    pub fn new_stance(&self) -> Option<bool> {
+        match (self.want_crouch, self.crouched) {
+            (true, false) => Some(true),
+            (false, true) if self.can_stand => Some(false),
+            _ => None,
+        }
+    }
+
+    /// A step that ends nowhere (an infinity or a NaN in the place) did not move the body (`docs/notes/client_patch.md`
+    /// section 3.71: a body that went NaN fell for ever in the one game that simulated it).
+    fn stay_somewhere(&mut self, start: Vec3) {
+        if !self.origin.is_finite() && start.is_finite() {
+            self.origin = start;
+        }
     }
 
     /// One step of a body kept across ticks, as the game runs it: the key and the vectors its logic writes before the
@@ -791,6 +810,8 @@ impl Controller {
     #[allow(clippy::too_many_arguments)]
     fn step_down(&mut self, world: &impl World, step: f32, slow: bool, sb: Vec3, w: Vec3, p1: Vec3, adt: Vec3, dt: f32, s: &Settings, notes: &mut StepNotes) {
         let v = self.velocity;
+        // 0x7E4F9 and 0x7E660, in two orders of the products; with up = (0, 1, 0) both are these bits.
+        let landing = |on| Some(Landing { on, speed: -((v.y * UP.y + v.z * UP.z) + v.x * UP.x) });
         let tick = self.tick;
         let d0 = if slow {
             -s.additional_down_speed
@@ -830,21 +851,21 @@ impl Controller {
                     }
                 {
                     notes.refused = true;
-                    notes.landing = Some(LandingGround::Stopped);
+                    notes.landing = landing(LandingGround::Stopped);
                     self.pos = sb + UP * self.d();
                     self.velocity = Vec3::ZERO;
                 } else {
                     self.contact_normal = n;
                     let c = (n.y * UP.y + n.z * UP.z) + n.x * UP.x;
                     if c > s.max_slope_cos {
-                        notes.landing = Some(LandingGround::Walkable);
+                        notes.landing = landing(LandingGround::Walkable);
                         self.velocity = Vec3::ZERO;
                     } else {
                         let vh = normalized_safe(v, -UP);
                         if -((n.y * vh.y + n.z * vh.z) + vh.x * n.x) < s.already_sliding_on_slope_dp || len2(v).abs() < 1e-5 {
                             self.update_slide_velocity(adt, sb);
                         } else {
-                            notes.landing = Some(LandingGround::Steep);
+                            notes.landing = landing(LandingGround::Steep);
                             let k = (v.x * n.x + v.y * n.y) + v.z * n.z;
                             self.velocity = Vec3::new(v.x - k * n.x, v.y - k * n.y, v.z - k * n.z);
                         }

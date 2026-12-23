@@ -55,6 +55,30 @@ static u8 *file(const char *path, u32 *size) {
     return (u8 *)got;
 }
 
+/* a crash in the exe's code: where, at which address, in which calls (by the frames' EBP) */
+static char *hex(char *at, u32 value) {
+    for (int shift = 28; shift >= 0; shift -= 4) *at++ = "0123456789ABCDEF"[value >> shift & 15];
+    *at++ = ' ';
+    return at;
+}
+u32 g_case;
+__attribute__((force_align_arg_pointer)) static void crashed(int signal, u32 *info, u32 *context) {
+    static char said[512];
+    u32 *left = context + 5, ebp = left[6];  /* the mcontext: GS, FS, ES, DS, EDI, ESI, EBP, ESP, EBX, EDX, ECX, EAX */
+    char *at = hex(hex(hex(hex(said, signal), g_case), left[14]), info[3]);
+    for (int n = 4; n < 12; n++) at = hex(at, left[n]);
+    for (int n = 0; n < 24 && ebp >= STACK && ebp < STACK + STACK_SIZE - 8; n++) {
+        at = hex(at, ((u32 *)ebp)[1]);
+        ebp = *(u32 *)ebp;
+    }
+    *at = 0;
+    quit(said);
+}
+static void watch(void) {
+    u32 action[5] = {(u32)crashed, 4 | 0x40000000, 0, 0, 0};
+    for (int n = 0; n < 5; n++) sys(174, (u32[]){4, 5, 7, 8, 11}[n], (u32)action, 0, 8, 0, 0);
+}
+
 u32 g_esp, g_entry, g_ecx, g_mxcsr, g_fpcw, h_esp, h_mxcsr, env[7];
 struct left g_left;
 void game_call(void);
@@ -122,7 +146,9 @@ static void work(const char *exe, const char *job, const char *out) {
         *(unsigned long long *)answer = best;
         return;
     }
+    watch();
     for (u32 n = 0; n < j.count; n++) {
+        g_case = n;
         copy((void *)j.frame, frames + n * j.frame_size, j.frame_size);
         /* what earlier code left on the stack below, other bytes for each case */
         u32 word = 0x9E3779B9u * (n + 1);

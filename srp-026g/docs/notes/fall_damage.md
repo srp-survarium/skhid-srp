@@ -207,6 +207,9 @@ Read from the 0.26g exe; client_patch.md section 3.56 has the addresses.
 
 ## A part of a tick moves a body at rest (patch 166)
 
+The walk step is Rust since patch 473 (`crates/physics`, the README's "A body's walk step, in Rust"). It has this rule,
+the free fall's above and the least walk's below; the sites named here are the original's, where the patches were.
+
 The owner (2026-11-20, a 16-player match of revision 68): "there are lots of freezes there", "it was
 happening for everyone". The frames did not stall and the match server saw no late game: players
 stood still with their keys held, through bursts of fire. Read from the
@@ -237,7 +240,7 @@ stood still with their keys held, through bursts of fire. Read from the
 - **The rule (patch 166):** every step runs `player_step`, a part as a whole tick (one branch,
   `STEP_PARTS` 0x7B76B). A body asked to move in a part of a tick moves by that part's share. A
   simulation change.
-- **Nobody moves faster (checked, `check_step_parts_026g.py`, Unicorn, the game's own updateAction
+- **Nobody moves faster (checked then, Unicorn, the game's own updateAction
   and player_step on open ground, 5 s each):** whole ticks are the original's bit for bit; a body
   already moving is the original's bit for bit however its ticks are cut; a body from rest, with one
   cut a tick, a burst's cuts or 50 cuts a second, is where whole ticks put it to a float's rounding
@@ -285,7 +288,7 @@ from the 0.26g exe and measured in a game (`client_patch.md` section 3.93 has th
   50 ms, the world's base time being 50): a jump begun in a cut tick reads the speed of the tick
   before, as one begun in a whole tick does. Whole ticks are the original's bit for bit. A simulation
   change.
-- **Checked (`check_step_parts_026g.py`, Unicorn, the game's own updateAction, player_step and
+- **Checked then (Unicorn; the speed store now by `check_measured_speed_026g.py`, the game's own updateAction, player_step and
   can_skeep_player_step on open ground, 5 s each):** whole ticks bit for bit the original's; a body
   from rest under one cut a tick, a burst's cuts and denser cuts still is where whole ticks put it to
   under 0.4 mm in 5 s, walking, sprinting, slow and strafing, the slow walk under a burst's cuts

@@ -5,13 +5,13 @@
 #![forbid(unsafe_code)]
 
 use physics::motion::IDENTITY;
-use physics::pair_detector::Transform;
+use physics::pair_detector::{Transform, Vec3};
 use physics::ray::{
     ConvexRay, RayFlags, TriangleRay, bridge_normal, compose_child, compound_ray, mesh_ray, ray_convex, ray_triangle,
 };
 use physics::trees::{Bounds, Ray};
 
-use crate::vostok::ray_cast::RayHits;
+use crate::vostok::ray_cast::{RayHits, TakesRay};
 use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld, Shape, Spot};
 use crate::vostok::{
     OrigRayTestSingleForRayCastOnRayTestSingle as OriginalAtOne, OrigRayTestWorldForRayCastOnRayTestWorld as Original,
@@ -25,8 +25,7 @@ pub fn on_ray_test_world(
     end: &mut QueriedPoint<'_>,
     callback: &mut RayHits<'_>,
 ) {
-    let at = |origin| Transform { origin, ..IDENTITY };
-    let way = Way { from: at(start.read()), to: at(end.read()) };
+    let way = Way::between(start.read(), end.read());
     let ray = Ray::through_world(way.from.origin, way.to.origin);
     world.walk(|bounds| ray.meets(bounds), |found| {
         // no hit is closer than one at the start
@@ -54,20 +53,25 @@ pub fn on_ray_test_single(
 }
 
 /// The ray's two ends.
-struct Way {
+pub struct Way {
     from: Transform,
     to: Transform,
 }
 
 impl Way {
+    pub fn between(from: Vec3, to: Vec3) -> Way {
+        let at = |origin| Transform { origin, ..IDENTITY };
+        Way { from: at(from), to: at(to) }
+    }
+
     /// The ray at one shape of the object, the whole or a compound's `child`.
-    fn try_at(
+    pub fn try_at(
         &self,
         object: &mut QueriedObject<'_>,
         shape: &Shape<'_>,
         place: &Transform,
         child: Option<Child<'_>>,
-        callback: &mut RayHits<'_>,
+        callback: &mut impl TakesRay,
     ) {
         let (from, to) = (&self.from, &self.to);
         match shape {

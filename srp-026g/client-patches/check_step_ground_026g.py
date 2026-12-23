@@ -17,20 +17,17 @@ surfaces each with its height, collision group and mask, and material:
    original's, the memory and registers too; a pair without a sound stays
    silent in both;
 2. its ray meets nothing: the original is silent; the patched exe steps on
-   what the player's character controller touched, as its step-down sweep
-   took it: the sweep's callback taking a hit (its first, at 0x846A1 in
-   character_step_down_sweep_test_callback::addSingleResult 0x84420, run
-   from there with a made-up hit: collision object, its game object's
-   get_triangle_material, part and point) and the sweep's answer (0x852EF in
-   0x84FE0, run with the callback in its frame) keep it for the controller;
-   the pair of the foot and that material plays at the foot. A touched face
+   what the player's character controller stood on in its last walk step
+   (patch 473, run whole, 0x7B730, in a world of one box under the body: a
+   collision object, its game object's get_triangle_material): the pair of
+   the foot and that material plays at the foot. A touched face
    without a material (3FFFh) takes the named hittable surface near the
    touch (group 30h, mask 8, from 10 cm over it to 30 cm under it): a beam
    under it at 0 cm, else its model's metal on the nearest ring (5 cm
    apart, eight looks each) beside it; with none within 30 cm (the strip
    2 m over the ground) it plays its own (material_pair's default), not the
-   ground; third person: no hud flag. A sweep that takes no hit (a jump) and a cached miss (0x85083)
-   clear it: the step is silent, as the original's;
+   ground; third person: no hud flag. A walk step in the air clears it: the
+   step is silent, as the original's;
 3. nothing touched, nothing under the foot: silent in both;
 4. water over the ground (the water-steps pack's surfaces, cgroup and
    cmask 1000h): every step's first look (group and mask 1000h, 2 m); 0.75 m
@@ -50,6 +47,8 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
+import check_closest_points_026g as shapes
+import check_object_queries_026g as queries
 import patch_026g as base
 
 ON_STEP, RAY_TEST, MATERIAL_PAIR, EMIT, FREE = 0x248AD0, 0x75E20, 0x306D50, 0x657C0, 0xE0210
@@ -63,14 +62,11 @@ DATA_SIZE = 0x40000
  EFFECT, LOGIC, STATE, PLAYER, CLIENT, POSITION, DIRECTION, SOUNDS, PAIRS, OBJECTS) = (DATA + 0x1000 * i for i in range(21))
 GAME_SIZE = 0x6000
 STUBS = 0x31000000
-TRIANGLE, MANAGER_OF, EMITTER, IMPORT, FORBIDDEN, THREAD = (STUBS + 0x10 * i for i in range(6))
+TRIANGLE, MANAGER_OF, EMITTER, IMPORT, FORBIDDEN, THREAD, WALKER_OF = (STUBS + 0x10 * i for i in range(7))
 STACK = 0x21000000
-CONTROLLER = 0x32000000                      # a bullet_character_controller (2C790h bytes), its sweep helper +210h
-SWEEPER = CONTROLLER + 0x210
-HOLDER, HIT, COLLISION, SHAPE_INFO, CACHED = (DATA + 0x20000 + 0x1000 * i for i in range(5))
-SWEEP_SP = STACK + 0x2000                    # the sweep's frame: its callback at +80h
-CALLBACK = SWEEP_SP + 0x80
-FIRST, RESULT, CACHED_SITE = 0x846A1, 0x852EF, 0x85083
+CONTROLLER = 0x32000000                      # a bullet_character_controller (2C790h bytes)
+WALK_STEP, GHOST_VTABLE = 0x7B730, 0x9E4920  # its updateAction; the class of its own object
+HOLDER, BODIES = DATA + 0x20000, DATA + 0x21000
 KEPT = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_EDI: 0x0E0E0E0E, UC_X86_REG_EBP: 0x0019FF00}
 
 ACTOR, ACTOR_LOCAL = 10, 42
@@ -141,7 +137,7 @@ class Step:
         emu.mem_write(PLAYER + 0x43C, struct.pack("<3f", FOOT[0], FOOT[1] - 0.25, FOOT[2]))
         self.word(PLAYER + 0x494, HOLDER)
         self.word(HOLDER, CONTROLLER)
-        emu.mem_write(CONTROLLER + 0x2C710, struct.pack("<3f", 0.0, 1.0, 0.0))
+        self.stands()
         emu.mem_write(DIRECTION, struct.pack("<3f", 0.0, 0.0, 1.0))
         # the pairs: (foot, ground) -> a sound; (42, 49) none, as the live data has it
         self.pairs = {}
@@ -157,6 +153,11 @@ class Step:
                 self.word(SOUNDS + 0x100 * sound + 0xD0, 1)        # its reference count
         self.objects = {}
 
+    def stands(self):
+        """The controller as one that stands: its support's normal, no speed."""
+        self.emu.mem_write(CONTROLLER + 0x2C710, struct.pack("<3f", 0.0, 1.0, 0.0))
+        self.emu.mem_write(CONTROLLER + 0x2C770, bytes(12))
+
     def code(self, emu, address, size, _):
         sp = emu.reg_read(UC_X86_REG_ESP)
         args = [self.read(sp + 4 * i) for i in range(1, 9)]
@@ -167,6 +168,8 @@ class Step:
             this = emu.reg_read(UC_X86_REG_ECX)
             self.calls.append(("material", this, args[0], args[1] & 0xFF))
             self.ret(8, self.objects[this])
+        elif address == WALKER_OF:
+            self.ret(8, 0)
         elif address == MANAGER_OF:
             self.calls.append(("materials", emu.reg_read(UC_X86_REG_ECX)))
             self.ret(0, MATERIALS)
@@ -237,55 +240,42 @@ class Step:
         self.word(result + 0x20, 7)
         emu.mem_write(result + 0x24, b"\0")
 
-    def site(self, begin, end, registers, stack):
-        """The patched exe's code from `begin` to `end` (a hook's site and its
-        span) with `registers` and the stack words `stack` at SWEEP_SP."""
-        emu = self.emu
-        emu.mem_write(SWEEP_SP, b"".join(struct.pack("<I", word) for word in stack))
-        for reg in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI):
-            emu.reg_write(reg, 0x5A5A5A5A)
-        emu.reg_write(UC_X86_REG_EBP, 0x0019FF00)
-        for reg, value in registers.items():
-            emu.reg_write(reg, value)
-        emu.reg_write(UC_X86_REG_ESP, SWEEP_SP)
-        emu.emu_start(begin, end, count=2_000_000)
-        assert not self.forbidden, f"an import or free called: {self.forbidden}"
-        assert emu.reg_read(UC_X86_REG_EIP) == end, hex(emu.reg_read(UC_X86_REG_EIP))
-
-    def sweep(self, touched=None):
-        """The controller's step-down sweep: its callback takes `touched` (a
-        (material, Bullet-frame point) or None: nothing), then the sweep
-        answers. The calls the material read made."""
-        emu = self.emu
+    def walks(self, touched=None):
+        """The controller's walk step, on a box with its top at `touched` (a
+        material, a point of the game's space), or in the air (None). The
+        calls the material read made."""
+        emu, box = self.emu, shapes.Shape(shapes.BOX, (1.96, 0.46, 1.96), 0.04)
         self.calls = []
-        emu.mem_write(CALLBACK, bytes(0xD0))
-        emu.mem_write(CALLBACK + 4, struct.pack("<f", 1.0))      # the ctor's fraction (0x84365)
-        if touched is not None:
-            material, point = touched
-            obj = OBJECTS + 0x40 * 60                             # its game object, the collision object's +0F8h
-            self.word(obj, OBJECT_VTABLE)
-            self.objects[obj] = material
-            self.word(HIT, COLLISION)
-            self.word(HIT + 4, SHAPE_INFO)
-            emu.mem_write(HIT + 0x20, struct.pack("<3f", *point))
-            emu.mem_write(HIT + 0x30, struct.pack("<f", 0.25))
-            self.word(COLLISION + 0xF8, obj)
-            self.word(SHAPE_INFO + 4, 5)                          # its triangle, not a primitive
-            emu.mem_write(SHAPE_INFO + 8, b"\0")
-            # at 0x846A1: EBX the hit, ESI the callback, [esp+0Ch] the hit's point
-            # to past the fraction's store (fstp [esi+4], 0x846A8)
-            self.site(FIRST, FIRST + 10, {UC_X86_REG_EBX: HIT, UC_X86_REG_ESI: CALLBACK},
-                      [0, 0, 0, HIT + 0x20])
-            assert struct.unpack("<f", bytes(emu.mem_read(CALLBACK + 4, 4)))[0] == 0.25, "the hit taken"
-        # at 0x852EF: ESI the controller's helper, its callback at ESP+80h
-        self.site(RESULT, RESULT + 8, {UC_X86_REG_ESI: SWEEPER, UC_X86_REG_EBX: int(touched is not None)}, [])
+        material, at = touched or (None, FOOT)
+        world, leaf, proxy, body, shape, made_by = (BODIES + 0x200 * i for i in range(6))
+        place = (shapes.IDENTITY, (at[0], at[1] - 0.5, -at[2]))
+        emu.mem_write(world, queries.world_of(world, 0, leaf if touched else 0))
+        emu.mem_write(leaf, queries.floats4([-1e3] * 3, [1e3] * 3) + struct.pack("<4I", 0, proxy, 0, 0))
+        emu.mem_write(proxy, struct.pack("<I2H", body, 2, 0xFFFF))
+        emu.mem_write(body, queries.object_of(place, proxy, shape, made_by))
+        emu.mem_write(shape, box.bytes(0))
+        self.word(made_by, OBJECT_VTABLE)
+        self.word(OBJECT_VTABLE + 0x14, WALKER_OF)
+        self.objects[made_by] = material
+        # a standing body 0.76 m wide and 1.8 m high, its feet at the point, on its way along x
+        emu.mem_write(CONTROLLER, bytes(0x210))
+        emu.mem_write(CONTROLLER + 0x20, struct.pack("<3f", 0.01, 0.0, 0.0))
+        emu.mem_write(CONTROLLER + 0x60, struct.pack("<4f", 0.76, 1.8, 0.76, 1.1))
+        self.word(CONTROLLER + 0x70, GHOST_VTABLE)
+        emu.mem_write(CONTROLLER + 0xB0, struct.pack("<3f", at[0] - 0.01, at[1] + 0.9, -at[2]))
+        emu.mem_write(CONTROLLER + 0x1D0, struct.pack("<3f", 0.38, 0.52, 0.38))
+        emu.mem_write(CONTROLLER + 0x202, b"\1")
+        emu.mem_write(CONTROLLER + 0x2C704, struct.pack("<2f", 0.05, 9.8))
+        self.stands()
+        sp = STACK + 0x8000
+        emu.mem_write(sp, struct.pack("<2If", FORBIDDEN + 8, world, 0.05))
+        emu.reg_write(UC_X86_REG_ECX, CONTROLLER)
+        emu.reg_write(UC_X86_REG_ESP, sp)
+        emu.emu_start(WALK_STEP, FORBIDDEN + 8, count=20_000_000)
+        assert not self.forbidden, f"an import or free called: {self.forbidden}"
+        assert emu.reg_read(UC_X86_REG_EIP) == FORBIDDEN + 8, hex(emu.reg_read(UC_X86_REG_EIP))
+        self.stands()
         return self.calls
-
-    def cached_miss(self):
-        """The sweep answered from its cache with a miss (0x85083)."""
-        emu = self.emu
-        emu.mem_write(CACHED, bytes(0x40))
-        self.site(CACHED_SITE, CACHED_SITE + 5, {UC_X86_REG_ESI: SWEEPER, UC_X86_REG_EAX: CACHED}, [0, 0, 0])
 
     def run(self, surfaces, foot=ACTOR_LOCAL, view=0):
         """One step of the foot material `foot` at FOOT over `surfaces`, each
@@ -324,6 +314,11 @@ class Step:
 def sound(pair_sound, at, view=0):
     """The calls of a played sound: the manager, the pair, then the emit."""
     return [("sound", SOUNDS + 0x100 * pair_sound, at, int(view == 0), WORLD + 0x94)]
+
+
+def near(calls):
+    """The calls with a ray's start to the millimetre: where a body touches is a sum of floats."""
+    return [("ray", tuple(round(v, 3) for v in call[1]), *call[2:]) if call[0] == "ray" else call for call in calls]
 
 
 def game_ray(length=2.0, group=0x30, mask=8):
@@ -397,10 +392,10 @@ def main():
     assert calls == [game_ray(), WATER_RAY, material(0), material(1), ("materials", WORLD),
                      ("pair", ACTOR_LOCAL, CONCRETE)] + sound(4, (FOOT[0], 5.25, FOOT[2])), calls
     print("  ok 0.125 m of water over the ground, water 0.5 m under a plank: the game's step")
-    # what the controller touched: a named walker face (a wagon's walker top given metall_thick), the
+    # what the controller stood on: a named walker face (a wagon's walker top given metall_thick), the
     # walkway's strip without a material over its metal beam
-    metal_touch = (METALL_THICK, (FOOT[0], 4.0, -FOOT[2]))
-    strip_touch = (UNNAMED, (FOOT[0], 4.0, -FOOT[2]))
+    metal_touch = (METALL_THICK, (FOOT[0], 4.0, FOOT[2]))
+    strip_touch = (UNNAMED, (FOOT[0], 4.0, FOOT[2]))
     beam = [(4.0, HITTABLE, METALL_THICK), (-1.0, HITTABLE, GROUND)]
     over_ground = [(2.0, HITTABLE, GROUND)]
     # the model's own metal 10 cm beside the touch (+x), 2 cm under it, the ground 2 m under
@@ -417,49 +412,33 @@ def main():
         at = [(0.0, 0.0)] + [(f32(dx * f32(0.05 * (k + 1))), f32(dz * f32(0.05 * (k + 1))))
                              for k in range(rings) for dx, dz in directions]
         return [("ray", (f32(FOOT[0] + dx), f32(4.1), f32(FOOT[2] + dz)), 0.4, 0x30, 8) for dx, dz in at]
-    assert ours.sweep(metal_touch) == [("material", OBJECTS + 0x40 * 60, 5, 0)], "the touch's material read"
-    # read only: the sweep's callback, frame and registers as the original leaves them at each site
-    regs = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,
-            UC_X86_REG_ESP, UC_X86_REG_EBP)
-    for run in (game, ours):
-        run.sweep(metal_touch)
-        run.cached_miss()
-    seen = [(bytes(run.emu.mem_read(SWEEP_SP, 0x200)), bytes(run.emu.mem_read(CONTROLLER, 0x30000)),
-             [run.emu.reg_read(reg) for reg in regs]) for run in (game, ours)]
-    assert seen[0] == seen[1], "a sweep site wrote what the game computes"
-    ours.sweep(metal_touch)
+    assert ours.walks(metal_touch) == [("material", BODIES + 0x200 * 5, 0, 1)], "the touch's material read"
     calls = ours.run(air)
     assert calls == [game_ray(), WATER_RAY, ("materials", WORLD), ("pair", ACTOR_LOCAL, METALL_THICK)] + \
         sound(3, AT_FOOT), calls
-    print("  ok the sweep's sites read only: its callback, frame, controller and registers the original's")
-    print("  ok its ray meets nothing: the controller's touch (the sweep's hit, taken at 0x846A1, answered at")
-    print("     0x852EF), metall_thick at the foot")
+    print("  ok its ray meets nothing: what the controller's walk step ended on, metall_thick at the foot")
     calls = ours.run(air, foot=ACTOR, view=1)
     assert calls == [game_ray(), WATER_RAY, ("materials", WORLD), ("pair", ACTOR, METALL_THICK)] + \
         sound(5, AT_FOOT, view=1), calls
     print("  ok the same in third person: a point sound at the foot")
-    ours.sweep(strip_touch)
-    calls = ours.run(beam)
-    assert calls == [game_ray(), WATER_RAY] + near_rays(0) + [material(0), ("materials", WORLD),
+    ours.walks(strip_touch)
+    calls = near(ours.run(beam))
+    assert calls == near([game_ray(), WATER_RAY] + near_rays(0)) + [material(0), ("materials", WORLD),
                      ("pair", ACTOR_LOCAL, METALL_THICK)] + sound(3, AT_FOOT), calls
     print("  ok a touched face without a material (the walkway's strip) over its metal beam at 0 cm: the beam")
     print("     (30h/8, from 10 cm over the touch to 30 cm under it), at the foot")
-    calls = ours.run(beside)
-    rays = near_rays(2)                                            # each hit's material read at its ray
+    calls = near(ours.run(beside))
+    rays = near(near_rays(2))                                            # each hit's material read at its ray
     assert calls == [game_ray(), WATER_RAY] + rays[:10] + [material(0)] + rays[10:] + [("materials", WORLD),
                      ("pair", ACTOR_LOCAL, METALL_THICK)] + sound(3, AT_FOOT), calls
     print("  ok its model's metal 10 cm beside it: the rings of 5 and 10 cm, the metal, not the ground 2 m under")
-    calls = ours.run(over_ground)
-    assert calls == [game_ray(), WATER_RAY] + near_rays(6) + [("materials", WORLD),
+    calls = near(ours.run(over_ground))
+    assert calls == near([game_ray(), WATER_RAY] + near_rays(6)) + [("materials", WORLD),
                      ("pair", ACTOR_LOCAL, UNNAMED)] + sound(2, AT_FOOT), calls
     print("  ok the strip 2 m over the ground, nothing within 30 cm: not the ground, its own (3FFFh),")
     print("     which material_pair steps as default")
-    assert ours.sweep(None) == [] and ours.run(air) == [game_ray(), WATER_RAY], "a jump: no touch, silent"
-    print("  ok a sweep that takes no hit (a jump): nothing touched, silent")
-    ours.sweep(metal_touch)
-    ours.cached_miss()
-    assert ours.run(air) == [game_ray(), WATER_RAY], "a cached miss: no touch, silent"
-    print("  ok a miss from the sweep's cache: nothing touched, silent")
+    assert ours.walks(None) == [] and ours.run(air) == [game_ray(), WATER_RAY], "a jump: no touch, silent"
+    print("  ok a walk step in the air: nothing touched, silent")
     assert ours.environment == 1 and not ours.lines, "the log: off, nothing written"
     print("  ok the switch read once; no file opened or written")
 
@@ -484,7 +463,7 @@ def main():
              "; contact 18 at 1000 400 -300 cm; game missed; water missed; ground 18 (touched): plays"),
             (None, pond, ACTOR_LOCAL, 0, "; no contact; game met 9 at 25 cm; water met 32 at -50 cm; ground 32 (wading): plays"),
             (None, film, ACTOR_LOCAL, 0, "; no contact; game met 9 at 0 cm; water met 32 at -12 cm; ground 9 (game): plays")]:
-        logged.sweep(touched)
+        logged.walks(touched)
         logged.lines = []
         logged.run(surfaces, foot=foot, view=view)
         line = head.replace("first person, foot 42", "third person, foot 10") if view else head

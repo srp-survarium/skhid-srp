@@ -23,6 +23,7 @@ pub mod tick;
 use crate::{MapData, Triangle, WalkerBehaviour};
 use crate::math::Vec3;
 use physics::cast;
+use physics::controller::CAPSULE_MARGIN_M;
 
 /// The gap at which a sweep counts as touching, m.
 pub const CONTACT_M: f32 = 1e-4;
@@ -1382,11 +1383,11 @@ fn cast_origin(shape: Shape) -> Vec3 {
 /// end's origin minus the start's).
 fn exe_cast_of(shape: Shape, by: Vec3) -> cast::Cast {
     use physics::pair_detector::{Axis, CastShape};
-    let capsule = |radius: f32, half_height: f32| CastShape::capsule([radius, half_height, radius], [1.0; 3], EXE_CAPSULE_MARGIN_M, Axis::Y);
+    let capsule = |radius: f32, half_height: f32| CastShape::capsule([radius, half_height, radius], [1.0; 3], CAPSULE_MARGIN_M, Axis::Y);
     let (cast_shape, margin, from) = match shape {
-        Shape::CapsuleAt { centre, radius, half_height } => (capsule(radius, half_height), EXE_CAPSULE_MARGIN_M, centre),
+        Shape::CapsuleAt { centre, radius, half_height } => (capsule(radius, half_height), CAPSULE_MARGIN_M, centre),
         // A capsule given by its sphere centres: the centre and the half height are worked back (not the exe's bits).
-        Shape::Capsule(c) => (capsule(c.radius, (c.high.y - c.low.y) * 0.5), EXE_CAPSULE_MARGIN_M, cast_origin(shape)),
+        Shape::Capsule(c) => (capsule(c.radius, (c.high.y - c.low.y) * 0.5), CAPSULE_MARGIN_M, cast_origin(shape)),
         Shape::Cylinder { centre, half, radius, margin } => (CastShape::cylinder([radius, half, radius], Axis::Y), margin, centre),
         Shape::Sphere { centre, radius } => (CastShape::Sphere, radius, centre),
     };
@@ -1416,10 +1417,6 @@ fn keep_surface(keep: &impl Fn(&Face) -> bool, contact: Contact) -> bool {
     };
     keep(&Face { v: [contact.point; 3], normal, walker })
 }
-
-/// The collision margin of the controller's capsule (+1E0h of its shape, 0.04: Bullet's default), which the exe's
-/// detector takes as the capsule's margin.
-const EXE_CAPSULE_MARGIN_M: f32 = 0.04;
 
 /// The closest points of point `p` on triangle `v` (Ericson, Real-Time Collision Detection 5.1.5).
 pub fn point_triangle(p: Vec3, v: &[Vec3; 3]) -> Vec3 {

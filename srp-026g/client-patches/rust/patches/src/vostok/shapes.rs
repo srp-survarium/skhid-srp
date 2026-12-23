@@ -11,8 +11,11 @@ use physics::pair_detector::{Axis, Transform, Triangle, Vec3};
 use physics::ray::ConvexShape;
 use physics::trees::{Bounds, Grid, MeshNode, MeshNodeKind, Node, NodeKind, walk, walk_mesh};
 
+use physics::controller::WalkerBehaviour;
+
 use super::closest_points::{Side, transform};
 use super::hook::{Handle, Thread};
+use super::step::GroundMaterial;
 use super::world::{floats, read};
 use crate::raw;
 
@@ -159,6 +162,12 @@ impl<'a> Child<'a> {
 }
 
 impl Primitive<'_> {
+    /// Whether it is round every way it is met: a sphere or a capsule.
+    pub fn is_ball(&self) -> bool {
+        // SAFETY: as in `side`.
+        matches!(unsafe { read(self.native.shape_type()) }, SPHERE | CAPSULE)
+    }
+
     /// As the closest points take it.
     pub fn side(&self) -> Side {
         // SAFETY: alive as long as this value (its `PhantomData`).
@@ -311,6 +320,13 @@ impl<'t> Candidate<'t> {
         self.proxy
     }
 
+    /// Whether an asker of `group` that wants the groups of `mask` meets it, and it them (the needsCollision of most
+    /// callbacks, 0x73D70).
+    pub fn meets(&self, group: u16, mask: u16) -> bool {
+        // SAFETY: a proxy of the world's, which is alive while the call runs.
+        unsafe { read(self.proxy.group()) & mask != 0 && read(self.proxy.mask()) & group != 0 }
+    }
+
     pub fn object(&self) -> QueriedObject<'t> {
         // SAFETY: a proxy of the world's; an object takes its proxy with it when it leaves the world.
         let native = unsafe { self.proxy.object() }.expect("shapes: a proxy of an object");
@@ -349,6 +365,11 @@ impl<'t> QueriedObject<'t> {
         unsafe { transform(self.native.transform()) }
     }
 
+    /// A place on it that was met.
+    pub fn met(&self, spot: &Spot<'t>) -> Met<'t> {
+        Met { native: self.native, spot: *spot, _call: PhantomData }
+    }
+
     /// Hands a hit on this object to its callback: `give` gets the addresses of the object and of the hit's
     /// LocalShapeInfo (0: none), good while it runs. The info names the triangle where there is one, and only else the
     /// child (0xA1071, 0xA2BF1). The object's shape is the child that was hit meanwhile, as the callbacks find it in the
@@ -368,6 +389,55 @@ impl<'t> QueriedObject<'t> {
             let answer = give(self.native.address(), at);
             self.native.set_shape(whole);
             answer
+        }
+    }
+}
+
+/// What a sweep met: an object, and where on it.
+#[derive(Clone, Copy)]
+pub struct Met<'t> {
+    native: raw::BtCollisionObject,
+    spot: Spot<'t>,
+    _call: PhantomData<&'t Thread>,
+}
+
+impl<'t> Met<'t> {
+    pub fn object(&self) -> QueriedObject<'t> {
+        QueriedObject { native: self.native, _call: PhantomData }
+    }
+
+    pub fn spot(&self) -> &Spot<'t> {
+        &self.spot
+    }
+
+    /// The number its object keeps the spot's face data under, and whether that is a child's: none for an object that is
+    /// one primitive.
+    fn number(&self) -> Option<(u32, bool)> {
+        match self.spot {
+            Spot { triangle: Some((_, number)), .. } => Some((number, false)),
+            Spot { child: Some(child), .. } => Some((child.number, true)),
+            Spot { child: None, triangle: None } => None,
+        }
+    }
+
+    /// How a body may walk on it: by its slope where nothing says (0x84561..0x84582).
+    pub fn walker(&self) -> WalkerBehaviour {
+        let Some((number, of_child)) = self.number() else { return WalkerBehaviour::BySlope };
+        // SAFETY: an object of the world's, alive while the call runs, and with it the game's object that made it; the
+        // number is one of its own shape's.
+        WalkerBehaviour::from_u8(unsafe {
+            let made_by = self.native.user().expect("shapes: an object of the game's");
+            raw::engine_walker_behaviour(Some(made_by), number, u32::from(of_child))
+        })
+    }
+
+    /// Its material; of an object that is one primitive, its first part's.
+    pub fn material(&self) -> Option<GroundMaterial> {
+        let (number, of_child) = self.number().unwrap_or((0, true));
+        // SAFETY: as in `walker`.
+        unsafe {
+            let made_by = self.native.user()?;
+            Some(GroundMaterial::of(raw::engine_triangle_material(Some(made_by), number, u32::from(of_child))))
         }
     }
 }

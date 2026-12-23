@@ -284,15 +284,15 @@ def primitive(rng, size):
 # --- the objects, laid into the memory every case reads
 
 class Memory:
-    def __init__(self):
+    def __init__(self, code=CODE):
         with tempfile.TemporaryDirectory(prefix="object-queries-") as folder:
             source, out = Path(folder, "code.asm"), Path(folder, "code.bin")
-            source.write_text(CODE)
+            source.write_text(code)
             subprocess.run(["nasm", "-w-all", "-f", "bin", "-o", out, source], check=True)
-            code = out.read_bytes()
-        assert len(code) < 0x1000
+            made = out.read_bytes()
+        assert len(made) < 0x1000
         self.data, self.end = bytearray(DATA_SIZE), OBJECTS
-        self.data[:len(code)] = code
+        self.data[:len(made)] = made
 
     def put(self, made, size=0):
         at, self.end = self.end, (self.end + max(len(made), size) + 15) & ~15
@@ -455,9 +455,10 @@ def world_of(at, moved, settled):
     return bytes(made)
 
 
-def object_of(place, proxy, shape):
-    """A btCollisionObject."""
-    return b"\xAB" * 0x10 + transform(place) + b"\xAB" * 0x78 + struct.pack("<2I", proxy, shape) + b"\xAB" * 0x30
+def object_of(place, proxy, shape, user=0xABABABAB):
+    """A btCollisionObject; `user` is what it stands for in the game."""
+    return (b"\xAB" * 0x10 + transform(place) + b"\xAB" * 0x78 + struct.pack("<4I", proxy, shape, 0xABABABAB, shape)
+            + b"\xAB" * 0x20 + struct.pack("<2I", user, 0xABABABAB))
 
 
 def world(rng, memory, trees, boxes, size):
