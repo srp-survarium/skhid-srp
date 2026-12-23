@@ -8,21 +8,21 @@
 //!    flip the team in a tick. Considerations read them
 //!    (`curve::Input::Aggression`, ...).
 //! 3. [`Skill`]: self-balancing (play 23). Every `every_s` the bots' K/D
-//!    against humans over `window_s`; outside the dead band, one damped
-//!    step (Unreal Tournament's `AdjustSkill`). A bot takes the new skill
+//!    against humans over `window_s`, or what the mode has instead
+//!    ([`DialReads`]); outside the dead band, one damped step (Unreal
+//!    Tournament's `AdjustSkill`). A bot takes the new skill
 //!    at its next respawn, with what the score adds to it or takes from it
 //!    (`score_skill.rs`): [`Skill::life`], one [`LifeSkill`]. It changes the
 //!    aim, the noticing delay and how often a bot uses the advanced tactics,
 //!    never what bots know.
 
-use std::collections::VecDeque;
-
-use survarium::v026g::maps::Sides;
+use std::collections::{BTreeMap, VecDeque};
 
 use super::curve::Input;
+use super::objective::DialReads;
 use super::side::Side;
 use super::tuning::{BotTier, ModTuning, SkillTuning};
-use super::view::{MatchView, Mode, PlaceView};
+use super::view::{MatchView, Mode, Place, PlaceView};
 
 /// What a side's commander reads of the match.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -192,6 +192,21 @@ pub(super) struct Duel {
     pub(super) bot_won: bool,
 }
 
+/// A player's held time grew by `ms` in the world of `time` ([`DialReads::HeldTime`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Gain {
+    pub(super) time: u32,
+    pub(super) place: Place,
+    pub(super) bot: bool,
+    pub(super) ms: u32,
+}
+
+/// The held time says something once the people have held for so long in the window, ms, or the match is so old ...
+const HELD_ENOUGH_MS: u32 = 20_000;
+const MATCH_OLD_MS: u32 = 180_000;
+/// ... and the best human counts as one who held for so long at least, ms.
+const HELD_LEAST_MS: u32 = 1_000;
+
 /// [A392] Which way a self-balancing step went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StepWay {
@@ -202,11 +217,11 @@ pub(super) enum StepWay {
 /// What a look of the self-balancing did ([`Skill::balance`]), for the commander's log.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Balance {
-    /// A step: the skill before and after it, the K/D against humans over the window, and the duels booked since the last
-    /// step (all of the match's before the first).
-    Stepped { before: f32, after: f32, kd: f32, new_duels: u32 },
-    /// [RL1] The K/D is outside the band, but no duel was booked since the last step: the skill is held where it is.
-    Held { skill: f32, kd: f32 },
+    /// A step: the skill before and after it, what the dial read over the window ([`DialReads`]), and the events booked since the
+    /// last step (all of the match's before the first).
+    Stepped { before: f32, after: f32, read: f32, new_events: u32 },
+    /// [RL1] The reading is outside the band, but no event was booked since the last step: the skill is held where it is.
+    Held { skill: f32, read: f32 },
 }
 
 /// Where a dial has been over the match, for the log.
@@ -252,14 +267,16 @@ const OVER_CEILING: f32 = 0.1;
 #[derive(Clone, Debug)]
 pub(super) struct Skill {
     pub(super) skill: f32,
-    /// The match's shape: whose dead band the K/D is held to ([`SkillTuning::kd_band`]).
-    shape: Sides,
+    /// What it goes by, and whose dead band that is held to ([`SkillTuning::dial_band`]).
+    pub(super) reads: DialReads,
     path: DialPath,
     steps_down: u32,
     steps_up: u32,
+    /// The window's events: of the two, those [`Self::reads`] goes by.
     duels: VecDeque<Duel>,
-    /// [RL1] Duels booked since the last step.
-    new_duels: u32,
+    gains: VecDeque<Gain>,
+    /// [RL1] Events booked since the last step.
+    new_events: u32,
     last_look: u32,
     /// [A392 `step_reset`] The other way's step count the last step set back to 0, for the commander's log line.
     reset: Option<(StepWay, u32)>,
@@ -269,19 +286,20 @@ pub(super) struct Skill {
 }
 
 impl Skill {
-    /// A crew of bots of `tier` in a match of `shape`: its tier's start, floor and ceiling.
-    pub(super) fn new(tuning: &SkillTuning, tier: BotTier, shape: Sides) -> Self {
+    /// A crew of bots of `tier` in a match whose dial goes by `reads`: its tier's start, floor and ceiling.
+    pub(super) fn new(tuning: &SkillTuning, tier: BotTier, reads: DialReads) -> Self {
         let row = tuning.of_tier(tier);
         Self {
             skill: row.start,
-            shape,
+            reads,
             path: DialPath { start: row.start, lowest: row.start, highest: row.start, steps: 0 },
             floor: row.min,
             ceiling: row.max,
             steps_down: 0,
             steps_up: 0,
             duels: VecDeque::new(),
-            new_duels: 0,
+            gains: VecDeque::new(),
+            new_events: 0,
             last_look: 0,
             reset: None,
         }
@@ -292,9 +310,18 @@ impl Skill {
         self.reset.take()
     }
 
+    /// A kill between a bot and a human: nothing to a dial that goes by the held time.
     pub(super) fn duel(&mut self, duel: Duel) {
-        self.duels.push_back(duel);
-        self.new_duels += 1;
+        if let DialReads::Duels(_) = self.reads {
+            self.duels.push_back(duel);
+            self.new_events += 1;
+        }
+    }
+
+    /// Held time gained, in a mode whose dial goes by it.
+    pub(super) fn held(&mut self, gain: Gain) {
+        self.gains.push_back(gain);
+        self.new_events += 1;
     }
 
     /// Where it has been, for the match-end log.
@@ -317,24 +344,38 @@ impl Skill {
         self.duels.len()
     }
 
-    /// Its last look, for the bench's tally of it: when it was, and the K/D of its window, none with too few duels to go by.
+    /// Its last look, for the bench's tally of it: when it was, and what it read of its window, none with too little to go by.
     #[cfg(test)]
     pub(super) fn last_look(&self, tuning: &SkillTuning) -> (u32, Option<f32>) {
-        let (kd, duels) = self.kd(self.last_look, tuning.window_s * 1000);
-        (self.last_look, (duels >= tuning.min_events).then_some(kd))
+        (self.last_look, self.read(self.last_look, tuning))
     }
 
-    /// The bots' K/D against humans over the window, and how many duels.
-    fn kd(&self, now: u32, window_ms: u32) -> (f32, u32) {
-        let recent = self.duels.iter().filter(|d| d.time + window_ms >= now);
-        let (won, lost) = recent.fold((0u32, 0u32), |(w, l), d| {
-            if d.bot_won { (w + 1, l) } else { (w, l + 1) }
-        });
-        (won as f32 / lost.max(1) as f32, won + lost)
+    /// What it reads of the window before `now`; none with too little to go by.
+    fn read(&self, now: u32, tuning: &SkillTuning) -> Option<f32> {
+        let window_ms = tuning.window_s * 1000;
+        match self.reads {
+            DialReads::Duels(_) => {
+                let recent = self.duels.iter().filter(|d| d.time + window_ms >= now);
+                let (won, lost) = recent.fold((0u32, 0u32), |(w, l), d| {
+                    if d.bot_won { (w + 1, l) } else { (w, l + 1) }
+                });
+                (won + lost >= tuning.min_events).then(|| won as f32 / lost.max(1) as f32)
+            }
+            DialReads::HeldTime => {
+                let mut held: [BTreeMap<Place, u32>; 2] = Default::default();
+                for gain in self.gains.iter().filter(|gain| gain.time + window_ms >= now) {
+                    *held[usize::from(gain.bot)].entry(gain.place).or_default() += gain.ms;
+                }
+                let [people, bots] = held;
+                let best = |held: &BTreeMap<Place, u32>| held.values().copied().max().unwrap_or(0);
+                let enough = people.values().sum::<u32>() >= HELD_ENOUGH_MS || now >= MATCH_OLD_MS;
+                enough.then(|| best(&bots) as f32 / best(&people).max(HELD_LEAST_MS) as f32)
+            }
+        }
     }
 
     /// Every `every_s`: a step outside the dead band, kept inside the tier's
-    /// bracket. [RL1] Only when a duel was booked since the last step: one
+    /// bracket. [RL1] Only when an event was booked since the last step: one
     /// bad minute no longer steps on for the whole window. Returns what it
     /// did, if anything (for the log).
     pub(super) fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<Balance> {
@@ -344,25 +385,23 @@ impl Skill {
         self.last_look = now;
         let window = tuning.window_s * 1000;
         self.duels.retain(|d| d.time + window >= now);
-        let (kd, events) = self.kd(now, window);
-        if events < tuning.min_events {
-            return None;
-        }
-        let (low, high) = tuning.kd_band(self.shape);
-        let way = if kd > high {
+        self.gains.retain(|gain| gain.time + window >= now);
+        let read = self.read(now, tuning)?;
+        let (low, high) = tuning.dial_band(self.reads);
+        let way = if read > high {
             StepWay::Down
-        } else if kd < low {
+        } else if read < low {
             StepWay::Up
         } else {
             return None;
         };
-        if self.new_duels == 0 {
-            return Some(Balance::Held { skill: self.skill, kd });
+        if self.new_events == 0 {
+            return Some(Balance::Held { skill: self.skill, read });
         }
-        let new_duels = std::mem::take(&mut self.new_duels);
+        let new_events = std::mem::take(&mut self.new_events);
         let before = self.skill;
         self.step(way, tuning);
-        Some(Balance::Stepped { before, after: self.skill, kd, new_duels })
+        Some(Balance::Stepped { before, after: self.skill, read, new_events })
     }
 
     /// One damped step `way` (`step / min(steps that way, 10)`), the other way's count set back to 0, kept inside the tier's
@@ -453,6 +492,7 @@ pub(super) fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026
 mod tests {
     use super::*;
     use crate::v026g::bots::objective::TeamMode;
+    use survarium::v026g::maps::Sides;
 
     /// [fix-team 5] The share at its anchors: the floor at 0, exactly 1 at today, the top at top_at and over; rising.
     #[test]
@@ -611,7 +651,7 @@ mod tests {
     #[test]
     fn skill_steps_outside_the_dead_band_in_damped_steps() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::default(), Sides::Teams);
+        let mut skill = Skill::new(&tuning, BotTier::default(), DialReads::Duels(Sides::Teams));
         // Bots win 8 of 10: too strong, a step down.
         for k in 0..10 {
             skill.duel(Duel {
@@ -623,7 +663,7 @@ mod tests {
         assert!(after < before && kd > tuning.kd_high);
         // Not again before `every_s` (30 s); in the band nothing changes.
         assert!(skill.balance(75_000, &tuning).is_none());
-        let mut even = Skill::new(&tuning, BotTier::default(), Sides::Teams);
+        let mut even = Skill::new(&tuning, BotTier::default(), DialReads::Duels(Sides::Teams));
         for k in 0..10 {
             even.duel(Duel {
                 time: k * 1_000,
@@ -649,7 +689,7 @@ mod tests {
     fn a_lone_room_has_a_dead_band_of_its_own() {
         let tuning = SkillTuning::default();
         let step = |shape, won: u32, lost: u32| {
-            let mut skill = Skill::new(&tuning, BotTier::Mid, shape);
+            let mut skill = Skill::new(&tuning, BotTier::Mid, DialReads::Duels(shape));
             for k in 0..won + lost {
                 skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: k < won });
             }
@@ -662,11 +702,95 @@ mod tests {
         assert_eq!((step(Sides::Teams, 2, 8), step(Sides::Own, 2, 8)), (Greater, Greater));
     }
 
+    /// A dial that goes by the held time, after the gains `(second, place, whether a bot's, seconds)`.
+    fn held(gains: &[(u32, Place, bool, u32)]) -> Skill {
+        let mut dial = Skill::new(&SkillTuning::default(), BotTier::Mid, DialReads::HeldTime);
+        for &(second, place, bot, s) in gains {
+            dial.held(Gain { time: second * 1_000, place, bot, ms: s * 1_000 });
+        }
+        dial
+    }
+
+    /// The best bot's held time over the best human's, whoever the others are: up while a human leads, down when a bot has held over
+    /// one and a half times as long, at rest between. A kill moves nothing.
+    #[test]
+    fn a_mode_won_by_held_time_is_balanced_by_it() {
+        let tuning = SkillTuning::default();
+        let read = |gains: &[(u32, Place, bool, u32)]| {
+            let mut dial = held(gains);
+            dial.duel(Duel { time: 40_000, bot_won: true });
+            match dial.balance(60_000, &tuning) {
+                Some(Balance::Stepped { before, after, read, new_events }) => {
+                    assert_eq!(new_events, gains.len() as u32);
+                    Some((read, after > before))
+                }
+                None => None,
+                held => panic!("{held:?}"),
+            }
+        };
+        assert_eq!(read(&[(10, 0, false, 30), (40, 1, true, 15), (50, 2, true, 9)]), Some((0.5, true)), "the best bot alone");
+        assert_eq!(read(&[(10, 0, false, 10), (20, 3, false, 20), (50, 2, true, 40)]), Some((2.0, false)), "the best human alone");
+        assert_eq!(read(&[(10, 0, false, 30), (50, 2, true, 30)]), None, "level");
+        assert_eq!(read(&[(10, 0, false, 30), (50, 2, true, 45)]), None, "a bot a little ahead");
+    }
+
+    /// Until the people have held for 20 s the held time says nothing, or till the match is three minutes old: a room in which they
+    /// never get to it is too hard then.
+    #[test]
+    fn the_held_time_says_nothing_until_the_people_had_it() {
+        let tuning = SkillTuning::default();
+        let look = |his_s: u32, at_s: u32| held(&[(10, 0, false, his_s), (20, 1, true, 60)]).balance(at_s * 1_000, &tuning);
+        assert_eq!(look(19, 90), None);
+        assert!(matches!(look(20, 90), Some(Balance::Stepped { read: 3.0, .. })));
+        assert_eq!(look(0, 179), None);
+        // No human held at all: he counts as one who held for a second.
+        assert!(matches!(look(0, 180), Some(Balance::Stepped { read: 60.0, .. })));
+    }
+
+    /// The dial over recorded matches (`tests/data/catch_held_times.tsv`), a look every 30 s: its steps up and down, and the looks
+    /// outside the band with nothing new. Four matches of a person against bots, which he won or lost by little: never down. Two rooms
+    /// of people, each who held at all taken as the one human: up for the winner, down for one far behind, both in a close race.
+    #[test]
+    fn the_dial_over_recorded_matches_of_catch_the_artifact() {
+        let tuning = SkillTuning::default();
+        let matches = include_str!("tests/data/catch_held_times.tsv").lines().filter(|line| !line.starts_with('#'));
+        let matches: Vec<(u32, Vec<[u32; 3]>)> = matches
+            .map(|line| {
+                let (end, gains) = line.split_once('\t').expect("two fields");
+                let gain = |gain: &str| -> [u32; 3] {
+                    let numbers: Vec<u32> = gain.split(':').map(|number| number.parse().expect("a number")).collect();
+                    numbers.try_into().expect("a time, a player and seconds")
+                };
+                (end.parse().expect("ms"), gains.split(' ').map(gain).collect())
+            })
+            .collect();
+        let steps = |k: usize, human: u32| {
+            let (end, gains) = &matches[k];
+            let (mut dial, mut told) = (held(&[]), gains.iter().peekable());
+            let mut counts = [0; 3];
+            for now in (30_000..=*end).step_by(30_000) {
+                while let Some(&[time, place, s]) = told.next_if(|[time, ..]| *time <= now) {
+                    dial.held(Gain { time, place: place as Place, bot: place != human, ms: s * 1_000 });
+                }
+                match dial.balance(now, &tuning) {
+                    Some(Balance::Stepped { read, .. }) => counts[usize::from(read > 1.0)] += 1,
+                    Some(Balance::Held { .. }) => counts[2] += 1,
+                    None => {}
+                }
+            }
+            counts
+        };
+        let against_bots = [0, 1, 2, 3].map(|k| steps(k, 0));
+        assert_eq!(against_bots, [[5, 0, 0], [12, 0, 0], [10, 0, 1], [12, 0, 1]]);
+        assert_eq!([0, 1].map(|human| steps(4, human)), [[7, 0, 0], [0, 6, 0]], "180 s and 18 s in the end");
+        assert_eq!([0, 1, 2, 3].map(|human| steps(5, human)), [[9, 3, 3], [6, 8, 3], [0, 16, 3], [0, 16, 3]]);
+    }
+
     /// The path the log gives: the start, the lowest and the highest skill and every step, both ways.
     #[test]
     fn the_dial_keeps_its_path() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::Mid, Sides::Own);
+        let mut skill = Skill::new(&tuning, BotTier::Mid, DialReads::Duels(Sides::Own));
         let start = skill.skill;
         assert_eq!(skill.path, DialPath { start, lowest: start, highest: start, steps: 0 });
         let mut look = |minute: u32, bot_won: bool| {
@@ -688,7 +812,7 @@ mod tests {
         let tuning = SkillTuning::default();
         for tier in [BotTier::Low, BotTier::Six, BotTier::Mid, BotTier::High] {
             let row = tuning.of_tier(tier);
-            let mut dial = Skill::new(&tuning, tier, Sides::Teams);
+            let mut dial = Skill::new(&tuning, tier, DialReads::Duels(Sides::Teams));
             for skill in [row.min, row.start, row.max] {
                 dial.skill = skill;
                 assert_eq!(dial.life(0.0), LifeSkill::even(skill), "{tier:?} at {skill}");
@@ -705,10 +829,10 @@ mod tests {
         }
     }
 
-    /// A look's step: before, after, K/D (a panic for anything else).
+    /// A look's step: before, after, what it read (a panic for anything else).
     fn stepped(look: Option<Balance>) -> (f32, f32, f32) {
         match look {
-            Some(Balance::Stepped { before, after, kd, .. }) => (before, after, kd),
+            Some(Balance::Stepped { before, after, read, .. }) => (before, after, read),
             other => panic!("no step: {other:?}"),
         }
     }
@@ -717,22 +841,22 @@ mod tests {
     #[test]
     fn skill_steps_only_after_a_new_duel() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::default(), Sides::Teams);
+        let mut skill = Skill::new(&tuning, BotTier::default(), DialReads::Duels(Sides::Teams));
         for k in 0..5 {
             skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: true });
         }
         let look = skill.balance(30_000, &tuning);
-        assert!(matches!(look, Some(Balance::Stepped { new_duels: 5, .. })), "{look:?}");
+        assert!(matches!(look, Some(Balance::Stepped { new_events: 5, .. })), "{look:?}");
         let held_at = skill.skill;
         // The same five duels, still in the window: held, every look.
         for at in [60_000, 90_000, 120_000] {
-            assert_eq!(skill.balance(at, &tuning), Some(Balance::Held { skill: held_at, kd: 5.0 }));
+            assert_eq!(skill.balance(at, &tuning), Some(Balance::Held { skill: held_at, read: 5.0 }));
         }
         assert_eq!(skill.skill, held_at);
         // One new duel: one step, then held again.
         skill.duel(Duel { time: 125_000, bot_won: true });
         let look = skill.balance(150_000, &tuning);
-        assert!(matches!(look, Some(Balance::Stepped { new_duels: 1, .. })), "{look:?}");
+        assert!(matches!(look, Some(Balance::Stepped { new_events: 1, .. })), "{look:?}");
         assert!(skill.skill < held_at);
         assert!(matches!(skill.balance(180_000, &tuning), Some(Balance::Held { .. })));
     }
@@ -745,7 +869,7 @@ mod tests {
     fn the_replay_of_0e44747b_takes_no_step_without_a_new_duel() {
         let duels = [(57_600, true), (149_900, true), (173_000, false), (174_000, true), (229_200, true), (447_900, true)];
         let steps = |tuning: &SkillTuning| {
-            let mut skill = Skill::new(tuning, BotTier::High, Sides::Teams);
+            let mut skill = Skill::new(tuning, BotTier::High, DialReads::Duels(Sides::Teams));
             let mut booked = duels.iter().peekable();
             let mut steps = Vec::new();
             // The commander's tick, every 100 ms; each duel booked at its world.
@@ -775,7 +899,7 @@ mod tests {
             (BotTier::Mid, 0.6, 0.2, 1.0),
             (BotTier::High, 0.75, 0.3, 1.0),
         ] {
-            let mut skill = Skill::new(&tuning, tier, Sides::Teams);
+            let mut skill = Skill::new(&tuning, tier, DialReads::Duels(Sides::Teams));
             assert_eq!(skill.skill, start, "{tier:?}");
             // The bots win every duel for ten minutes: down to the floor,
             // never under it.
@@ -814,7 +938,7 @@ mod tests {
             tiers: Default::default(),
             ..SkillTuning::default()
         };
-        assert_eq!(Skill::new(&old, BotTier::High, Sides::Teams).skill, old.start);
+        assert_eq!(Skill::new(&old, BotTier::High, DialReads::Duels(Sides::Teams)).skill, old.start);
         assert_eq!(old.of_tier(BotTier::High).max, old.max);
         // The JSON names a tier by its band.
         let json = r#"{"tiers":{"9-10":{"start":0.8,"min":0.4,"max":0.9}}}"#;

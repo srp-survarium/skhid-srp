@@ -108,7 +108,7 @@ with both arms by place (`ARMS=by-place`).
 | three on one, ON less OFF | at most 0 % | | rooms, `CHANGE=piling` | the same share, all rooms, ON's less OFF's | the two rules against piling must not add to it |
 | the human's share of shots | 0.70 to 1.50 | GUESS | rooms with the stand-in human | the bots' shots at him over an even share (one of each bot's others) | the code's even hand only: the stand-in is a bot |
 | the human's share of traps | 0.70 to 1.50 | GUESS | rooms with the stand-in human | catches in the bots' traps, the placer's own left out | the same |
-| the dial in its band | at least 80 % | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | runs in which a look of the dial finds the K/D of its window inside the band by 300 s | 8 of 10 runs |
+| the dial in its band | at least 80 % | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | runs in which a look of the dial reads its window (the K/D; in `catch` the best bot's held time over the best human's) inside the band by 300 s | 8 of 10 runs |
 | the dial out of its bracket | 0 | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | polls with a skill outside the tier's bracket | the bracket is a clamp |
 | the artefact lies | at most 30 % | GUESS | rooms, `catch` | of the play time, short cells | Grab |
 | from lying to taken | at most 20 s | GUESS | rooms, `catch` | median, short cells | Grab |

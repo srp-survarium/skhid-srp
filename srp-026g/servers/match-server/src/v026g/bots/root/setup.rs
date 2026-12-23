@@ -23,7 +23,6 @@ use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
 use super::super::side::Side;
 use super::super::side_states::SideStates;
-use super::super::signals::Skill;
 use super::super::trace::Trace;
 #[cfg(test)]
 use super::super::tuning::Tuning;
@@ -82,7 +81,8 @@ impl Bots {
     ) -> Self {
         let rules = rules.into();
         let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
-        let states = SideStates::new(&places, tunings);
+        let mut states = SideStates::new(&places, tunings);
+        states.set_dials(BotTier::default(), rules.mode().objective().dial_reads());
         let bots = sides
             .iter()
             .zip(driven)
@@ -168,10 +168,7 @@ impl Bots {
     /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
-        let shape = self.sides.shape();
-        for crew in self.sides.crews_mut() {
-            crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
-        }
+        self.sides.set_dials(tier, self.rules.mode().objective().dial_reads());
         for bot in self.bots.iter_mut().flatten() {
             bot.take_skill(self.sides.crew_of(self.sides.slot_of(bot.side)).life_skill());
         }
