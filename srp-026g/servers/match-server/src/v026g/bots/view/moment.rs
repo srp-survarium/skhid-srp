@@ -394,6 +394,15 @@ impl Standing {
         }
     }
 
+    /// Where Catch the Artifact's artefact lies, if it does: everyone's maps show it.
+    pub(crate) fn artefact_lies(&self) -> Option<Vec3> {
+        match self {
+            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Lying { at, .. }, .. }) => Some(*at),
+            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::NotYet | ArtefactShown::Carried { .. }, .. }) => None,
+            Self::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Self::Teams { .. } => None,
+        }
+    }
+
     /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Artifact's artefact
     /// ([`Self::artefact_carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
     /// a team mode, whose carriers are [`PlaceView::carrying`].

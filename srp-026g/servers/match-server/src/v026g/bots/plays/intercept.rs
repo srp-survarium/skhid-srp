@@ -297,7 +297,7 @@ impl Ctx<'_> {
     }
 
     /// Whether the carrier of `carry` camps deep in his ground (the
-    /// numbers `camp_*`): the team's senses ([`TeamKnowledge::carrier_still`])
+    /// numbers `camp_*`): the team's knowledge ([`TeamKnowledge::stays`])
     /// have him still, past `camp_half` of the way from our container to
     /// his.
     fn intercept_camping(&self, carry: &Carry) -> bool {
@@ -305,7 +305,7 @@ impl Ctx<'_> {
         let Some(who) = carry.carrier else {
             return false;
         };
-        let Some(at) = self.team.carrier_still(
+        let Some(at) = self.team.stays(
             who,
             self.now,
             (num(n::CAMP_S) * 1000.0) as u32,

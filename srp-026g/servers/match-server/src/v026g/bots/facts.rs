@@ -310,6 +310,10 @@ impl Bots {
                 }
             }
         }
+        // Catch the Artifact: the man on every map, to each side, its bot alive or dead.
+        for state in self.sides.iter_mut() {
+            state.knowledge.mark(state.side, &before.standing, &after, time);
+        }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
         for slot in self.sides.slots() {
@@ -726,6 +730,27 @@ mod tests {
         assert_eq!(threat(Side::SECOND).deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
         assert_eq!(threat(Side::FIRST).kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
         assert_eq!(duels(&bots, Side::SECOND), 1);
+    }
+
+    /// Every side knows how long the man with the artefact has stayed, its bot dead or alive through it, but his own.
+    #[test]
+    fn every_side_but_his_own_knows_where_the_artefacts_holder_stays() {
+        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        let mode = survarium::v026g::maps::RuleMode::CatchTheBattery;
+        let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[true; 4], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+        let taken = Vec3::new(10.0, 2.0, 0.0);
+        for s in 1..=13 {
+            for place in 0..4 {
+                bots.entered(place, true, 100);
+                bots.fixed(place, body(s * 1_000, 10.0 * place as f32, 0.0, place != 3 || s < 5), Some(1.0));
+            }
+            let lies = ArtefactShown::Lying { at: taken, returns_at: 60_000, rule: LoneShown::rule_for_test() };
+            let artefact = if s < 2 { lies } else { ArtefactShown::Carried { by: 1 } };
+            let lone = Some(LoneShown::catch_for_test(artefact, &[]));
+            bots.facts(WorldFacts { time: s * 1_000, lone, ..WorldFacts::default() });
+        }
+        let told = LONE.map(|side| bots.sides.of(side).knowledge.stays(1, 13_000, 0, 0.0));
+        assert_eq!(told, [Some(taken), None, Some(taken), Some(taken)]);
     }
 
     /// A teammate's kill is no enemy's: no duel, no killer for the threat spots or the breach; the death's record names him.

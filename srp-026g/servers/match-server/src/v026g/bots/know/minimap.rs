@@ -6,6 +6,7 @@ use mapdata::Vec3;
 
 use super::super::tactics::Tactics;
 use super::super::view::{MatchView, PlaceView};
+use super::marked::marked_man;
 use super::memory::{Memory, Percept, Source};
 
 /// How well a player reads a place off the map, metres: about the dot's own width on the Tab map (GUESS).
@@ -22,10 +23,7 @@ pub(in super::super) fn carrier_dot(
     tactics: &Tactics,
     in_sight: impl FnMut(Vec3) -> bool,
 ) -> Option<Percept> {
-    let carrier = view.place(view.standing.artefact_carrier()?)?;
-    if !carrier.present || !carrier.alive || carrier.side == me.side {
-        return None;
-    }
+    let carrier = marked_man(view, me.side)?;
     // Of his place the map shows no height: his own is not read.
     let (x, z) = (carrier.feet.x, carrier.feet.z);
     let last = memory.tracks().iter().find(|track| track.who == carrier.place).map(|track| track.at.y);

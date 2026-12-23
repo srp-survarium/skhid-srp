@@ -156,6 +156,9 @@ artefact lies it takes with its height (a player who knows the map's places read
   `Source::Hud`, for every other side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
   Its height is the floor there nearest to where the bot last had him; with nothing known, the lowest; not one it has in sight
   without him.
+- `Standing::artefact_carrier` → `know::Marked` (`know/marked.rs`), a side's own record of him, read at every world whether its bot
+  lives or not: his dots, whether he stays where he is, and the height the artefact lay at when he took it. Asked by
+  `TeamKnowledge::stays`.
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
 - `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
   `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).

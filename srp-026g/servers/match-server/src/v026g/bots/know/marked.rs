@@ -1,0 +1,102 @@
+//! The man whose dot every player's map shows with the prize (Catch the Artifact's carrier: `HUD-LEDGER.md`, `ArtefactOnMap`), as one
+//! side knows him ([`Marked`]), and the one rule of when a man stays where he is ([`Trail`]). A side reads him at every world, whether
+//! its bot lives or not: a dead player still has the map before him.
+
+use std::collections::VecDeque;
+
+use mapdata::Vec3;
+
+use super::super::side::Side;
+use super::super::view::{MatchView, Place, PlaceView, Standing};
+
+/// A man stays from when he was within this of where he is now for [`STAY_MS`], metres ...
+const STAY_M: f32 = 5.0;
+const STAY_MS: u32 = 10_000;
+/// ... or within [`LEAVE_M`] of it for so long (he goes from corner to corner of one room) ...
+const LONG_MS: u32 = 20_000;
+/// ... until he is farther than this from where he was then, metres.
+const LEAVE_M: f32 = 10.0;
+
+/// A place on the map, which shows no height: x and z, metres.
+type Dot = [f32; 2];
+
+fn apart_m(a: Dot, b: Dot) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// Where a man was in each world, and whether he stays there.
+#[derive(Clone, Debug, Default)]
+pub(in super::super) struct Trail {
+    /// By the world's time: the last [`LONG_MS`], and the one before them.
+    dots: VecDeque<(u32, Dot)>,
+    /// Where he was when his stay began, while it lasts.
+    home: Option<Dot>,
+}
+
+impl Trail {
+    /// The world of `now` has him at `dot`.
+    pub(in super::super) fn world(&mut self, now: u32, dot: Dot) {
+        self.dots.push_back((now, dot));
+        while self.dots.get(1).is_some_and(|&(at, _)| at + LONG_MS <= now) {
+            self.dots.pop_front();
+        }
+        let left = self.home.is_some_and(|home| apart_m(home, dot) > LEAVE_M);
+        if self.home.is_none() || left {
+            let begins = self.kept_within(STAY_M, STAY_MS) || self.kept_within(LEAVE_M, LONG_MS);
+            self.home = begins.then_some(dot);
+        }
+    }
+
+    /// Whether he was within `metres` of his last dot for `span_ms` and more.
+    fn kept_within(&self, metres: f32, span_ms: u32) -> bool {
+        self.dots.back().is_some_and(|&(now, last)| {
+            let near = self.dots.iter().rev().take_while(|(_, dot)| apart_m(*dot, last) < metres).last();
+            near.is_some_and(|&(first, _)| first + span_ms <= now)
+        })
+    }
+
+    /// Whether he stayed at the last world.
+    pub(in super::super) fn stays(&self) -> bool {
+        self.home.is_some()
+    }
+}
+
+/// The marked man as a side knows him.
+#[derive(Clone, Debug)]
+pub(super) struct Marked {
+    pub(super) who: Place,
+    /// The height he took the prize at, if the world before showed it lying.
+    height: Option<f32>,
+    trail: Trail,
+}
+
+impl Marked {
+    /// What `own` makes of the world of `now`, whose worlds till now gave `last` and showed the match as `before`. A new man, and one
+    /// whose dot was gone, starts afresh.
+    pub(super) fn world(last: Option<Self>, own: Side, before: &Standing, view: &MatchView, now: u32) -> Option<Self> {
+        let man = marked_man(view, own)?;
+        let mut marked = last.filter(|last| last.who == man.place).unwrap_or_else(|| Self {
+            who: man.place,
+            height: before.artefact_lies().map(|at| at.y),
+            trail: Trail::default(),
+        });
+        let feet = man.fix_feet.unwrap_or(man.feet);
+        marked.trail.world(now, [feet.x, feet.z]);
+        Some(marked)
+    }
+
+    /// Where he stays: his dot now, at the height the side has him at; none while he does not, or it has no height for him.
+    pub(super) fn stay(&self) -> Option<Vec3> {
+        let &(_, [x, z]) = self.trail.dots.back().filter(|_| self.trail.stays())?;
+        self.height.map(|y| Vec3::new(x, y, z))
+    }
+}
+
+/// The man whose dot marks him to `side`: he has the prize, and is none of its own.
+pub(super) fn marked_man(view: &MatchView, side: Side) -> Option<&PlaceView> {
+    let man = view.place(view.standing.artefact_carrier()?)?;
+    (man.present && man.alive && man.side != side).then_some(man)
+}
+
+#[cfg(test)]
+mod tests;
