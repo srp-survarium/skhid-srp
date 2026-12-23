@@ -27,6 +27,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 | `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
+| `sm_4_0/filmic_curve.h`, `sm_4_0/filmic_colour.h`, `sm_4_0/filmic_histogram.ps`, `filmic_meter_pack.py`, `filmic_colour_proof.py` | Tone mapping on Filmic: the pack `filmic-meter`, compiled from the post blend above and the 0.11 weathers' with `/D SRP_FILMIC=1`, and what its curve does to colour (below). Build with `tools/dev python3 srp-026g/shaders/filmic_meter_pack.py <three-maps-021-lighting pack folder> <new pack folder>`. |
 | `stock/sm_4_0/vertex_base.vs`, `vertex_base_z_shifted.vs`, `vertex_base_unwrap.vs`, `vertex_base_bake_decal_occlusion.vs`, `vertex_base_shadow_batched.vs` and the vertex input headers, `skinned_vertex_pack.py`, `skinned_vertex_proof.py` | the vertex programs of every mesh kind, the game's own source: they rebuild the 240 shipped programs byte for byte. With `/D SRP_CONST_BONE_TABLES=1` the skinned ones read their bone tables from a constant buffer: the pack `skinned-vertex` (below). |
 
 ## The compiler
@@ -139,6 +140,29 @@ operations name the lighting pack's programs by hash. When those programs change
 `post-blend` over the listed lighting pack as a new version. `post-blend@2` and later keep the shooting
 range exposure profile (marker 33021) in all ten variants that use the lighting pack. The two
 quality 3 bokeh variants still use the stock programs.
+
+## Filmic's colour (`sm_4_0/filmic_curve.h`, `filmic_colour_proof.py`)
+
+Classic runs `f(x) = 1 - exp(-c x^1.2)` on red, green and blue apart. Its gain on a channel, `f(x) / x`, grows from
+black up to `c x^1.2 = 0.3542` (level 149 of a grey) and falls past it. So in shade and middle tones a bright
+channel draws away from a dark one, up to the ratio's 1.2 power, and past level 149 the shoulder washes colour out.
+Filmic is for the second part: it puts the brightness alone through its curve. But filmic-meter@1 kept the light's own
+ratios everywhere, so it lost the first part too: 0.84 to 0.94 of Classic's colour strength at the same brightness
+up to level 100, warm colours 2 to 8 degrees toward yellow in the dark. The owner called the picture dusty.
+
+Since filmic-meter@3 the colour is `f(min(x, t)) * max(1, x / t)` per channel, brought to Filmic's brightness, with `t`
+the light where the gain is highest. There the curve's tangent runs through black, so the function goes on along it:
+no seam, no level to choose, no strength to set. A colour whose channels are all short of `t` is Classic's, one
+whose channels are all past it is as before (lamps keep their colour), and the brightness of a grey is as before.
+
+The 0.11 weathers' blend does the same with the map's own curve, `t` found from the weather's numbers (its output
+carries 1/2.2, so the gain is that of `curve^2.2`; level 122 to 141). There filmic-meter@1 had only 0.55 to 0.9 of the
+map's colour strength up to level 75. Past `t` the map's shoulder washes colour out much more than the game's
+own, so with Filmic sunlit walls there stay 1.3 to 1.5 times as strong at level 175 and 12 to 17 degrees redder.
+
+`filmic_colour_proof.py <content packs directory> <filmic-meter pack folder>` runs the packed programs, Classic's and
+filmic-meter@1's on a grid of colours and light, prints strength, hue and brightness by level and fails on a jump, a
+reversal or a colour that is not as said here (`tools/check filmic-meter`).
 
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)
 

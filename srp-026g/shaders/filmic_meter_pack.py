@@ -136,7 +136,7 @@ def main():
         path.write_bytes(blob)
         ops.append({'op': 'add_file', 'path': name})
     manifest = {
-        'format_version': 1, 'id': 'filmic-meter', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'filmic-meter', 'version': '3', 'target_build': '0.26g',
         'description': 'Optional luminance tone curves and a trimmed 30-bin meter.',
         'operations': ops,
     }
