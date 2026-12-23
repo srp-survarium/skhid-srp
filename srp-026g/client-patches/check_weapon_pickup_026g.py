@@ -42,6 +42,7 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 import check_hide_ui_026g as hide
+from check_ragdoll_026g import METRO_ASSET_QUERIES, METRO_SOUND_QUERIES
 
 DEATH_SITE, DEATH_AFTER = 0x1F28E0, 0x1F28E5
 # base_player::remove's callers' return addresses (fields_026g.tsv's image rows).
@@ -57,6 +58,7 @@ TICK_ACTIVE, CAN_HOLD, VT4, VT_UPDATE, VT_READY = 0x2D7650, 0x301CA0, 0x2E3800, 
 IAT = {"memory": 0x870164, "pid": 0x8701B8, "qpc": 0x870158, "qpf": 0x870150, "thread": 0x870118,
        "create": 0x870048, "write": 0x870108, "close": 0x870040}
 ALLOCATOR_SLOT = 0x1F1D9C4
+METRO_QUERIES = METRO_ASSET_QUERIES + METRO_SOUND_QUERIES
 ORIGINAL = {DEATH_SITE: "578bf96a01", STEP_SITE: "807c240f00", DESTROY_SITE: "558bec83e4f8"}
 WEAPON_VTABLE, BATTERY_VTABLE = 0xA04174, 0xA042AC
 
@@ -93,6 +95,7 @@ class Run(hide.Run):
         emu.mem_map(BIG_STACK, 0x100000, UC_PROT_ALL)
         self.heap, self.live, self.frees, self.queries, self.releases, self.log = HEAP, {}, [], [], [], []
         self.used, self.ticks = 900 << 20, 0
+        self.metro = []                             # the Metro weapons' own requests, apart from the queries
         self.stub_at = {}
         for n, name in enumerate(IAT):
             at = STUBS + 0x10 * n
@@ -131,8 +134,15 @@ class Run(hide.Run):
             self.ret(0)
         elif address == QUERY:                      # EAX requests, ECX count; callback, allocator, users, parent, flag
             count, requests, users = reg(UC_X86_REG_ECX), reg(UC_X86_REG_EAX), arg(3)
-            batch = [(self.read(requests + 8 * n), self.read(requests + 8 * n + 4), self.read(users + 4 * n))
-                     for n in range(count)]
+            # the users: a pointer a request, or none for all (as the game's artefact cook asks, 0x25E914)
+            batch = [(self.read(requests + 8 * n), self.read(requests + 8 * n + 4),
+                      self.read(users + 4 * n) if users else 0) for n in range(count)]
+            asked = [(self.text(path).decode(errors="replace"), kind) for path, kind, _ in batch]
+            if asked in METRO_QUERIES:              # what a game asks for once, at its first match's first frame
+                self.metro.append(asked)
+                assert self.metro.count(asked) <= METRO_QUERIES.count(asked), asked
+                self.ret(0)
+                return
             variant = self.read(batch[0][2], 0x30) if count == 1 and batch[0][2] else None
             # the query copies the callback (the caller's room goes with its frame)
             self.queries.append({"batch": batch, "args": [arg(n) for n in range(1, 6)], "variant": variant,

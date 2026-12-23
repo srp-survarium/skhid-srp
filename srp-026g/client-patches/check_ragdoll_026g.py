@@ -100,8 +100,9 @@ QUERY_RESOURCES = 0xE5B60
 DEATH_TAKES = [f"animations/death/v021d/scream_0{i}_m" for i in range(1, 5)] + [
     "animations/death/v069d/bm_01/death/death_05"]
 DEATH_QUERIES = [[(path, 256)] for path in DEATH_TAKES]
-# What patches 421 and 422 (flamethrower.rs, projectiles.rs) ask for at a match's first drawn frame, whatever weapons
-# are in it, and patch 423 (loop_audio.rs) after them: each path on its own, a particle once for each of its places.
+# What patches 421 and 422 (flamethrower.rs, projectiles.rs) ask for once a game start, at the first drawn frame of its
+# first match, whatever weapons are in it, and patch 423 (loop_audio.rs) after them: each path on its own, a particle
+# once for each of its places.
 METRO_ASSET_QUERIES = [[query] for query in (
     [("burning", 109)] + [("weapons/metro/napalm_pool", 61)] * 24 + [("weapons/metro/flamethrower_jet", 61)] * 24
     + [("weapons/metro/flamethrower_pilot", 61)] * 8
