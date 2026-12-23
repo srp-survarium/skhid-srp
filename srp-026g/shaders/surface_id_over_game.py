@@ -60,7 +60,7 @@ def main():
     for path in sample:
         at = dxbc_at(bases[path])
         try:
-            sid.listed(fxc, bases[path][at:], outputs[path][at:], registers[path])
+            sid.listed(fxc, bases[path][at:], outputs[path][at:])
         except ValueError as error:
             refused.append(f'{path}: {error}')
     if refused:

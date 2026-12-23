@@ -5,39 +5,44 @@
 
 Every installed program of FAMILIES, as the packs of LAYERS leave it, gets
 
-    input signature    SV_PrimitiveID, uint, .x of the register after its last one (vN)
+    input signature    SV_PrimitiveID, uint, .x of the register after its last one (vN), and SV_IsFrontFace,
+                       uint, .y of the same, unless the program reads it already (vF is where it is)
     output signature   SV_Target3, uint, .x of o3
     declarations       dcl_resource_buffer (uint,uint,uint,uint) t126
                        dcl_input_ps_sgv constant vN.x, primitive_id
+                       dcl_input_ps_sgv constant vN.y, is_front_face
                        dcl_output o3.x
-    before each ret    ld o3.x, vN.xxxx, t126.xyzw
+    before each ret    ld r0.xyzw, vN.xxxx, t126.xyzw
+                       xor o3.x, r0.x, vF
 
-so a pixel's record is the exe's buffer at slot 126 read at the triangle's number, and 0 where
-the exe binds nothing there. The buffer is declared in the code alone: the engine builds a
-program's texture and constant tables from the reflection, which stays as it was. Every other
-declaration and instruction stays where it was, token for token; no temporary is used. A
+so a pixel's record is the exe's buffer at slot 126 read at the triangle's number, all its bits turned
+where the triangle is seen from its front (SV_IsFrontFace is all ones there, 0 on the back): a
+two-sided surface has two sides in the bake, and a record's own top bit is 0 (ao_grid::surface). It is
+the target's cleared 0 where the exe binds nothing (or that with its bits turned): no record. The buffer is
+declared in the code alone: the engine builds a program's texture and constant tables from the
+reflection, which stays as it was. Every other declaration and instruction stays where it was, token
+for token; r0 holds nothing any more at a ret, and a program without temporaries gets one. A
 discarded pixel writes nothing and needs nothing.
 
-The signature rows are fxc's own for `uint id : SV_PrimitiveID` and `uint id : SV_Target3`
-(system value 7 and 0, component type 1, the output's never-written mask 0xE), and so are the
-three declarations. Two things are not what fxc writes for the same source. It reads the buffer
-into a temporary and moves that to o3 (`ld rT.xyzw, ...`, `mov o3.x, rT.x`); here the `ld`
-writes o3, as the stock hiz_merge_mip.ps's does. And beside SV_IsFrontFace it packs the
+The signature rows, the declarations and the two instructions are fxc's own for `uint id :
+SV_PrimitiveID`, `uint front : SV_IsFrontFace` and `uint id : SV_Target3`, written as
+`records.Load(id).x ^ front` (system values 7, 9 and 0, component type 1, the output's never-written mask
+0xE). One thing is not what fxc writes for the same source: beside an SV_IsFrontFace the program has it packs the
 triangle's number into that register's .y; here it has a register of its own.
 
-STAT, as fxc counts (the stock programs, and a source compiled with and without the output):
-  [0] instructions   + one per ret (the `ld`; declarations are not counted)
-  [3] declarations   + 2 (it counts the input and output declarations, not the resource's)
-`ld` is in no other count (fxc's "texture load" count [15] stays as it is with one added); fxc's
-own form would add its `mov` to [19] and to [0]. The temporaries' count [1] stays.
+STAT, as fxc counts (a source compiled with and without the output):
+  [0] instructions   + two per ret (declarations are not counted)
+  [1] temporaries    1 where there was none
+  [3] declarations   + 2, or 3 with the side's (it counts the input and output declarations, not the resource's)
+  [6] on uints       + one per ret (the `xor`; the `ld` is in no other count)
 
 Each result is read again and checked against its base before anything is written: the two
-signatures are the base's and the two rows, the reflection is the base's bytes, the code without
-the three declarations and the `ld`s is the base's token for token, one `ld` stands before each
-ret and nowhere else, STAT differs in [0] and [3] alone, the container's chunks, size and
+signatures are the base's and the added rows, the reflection is the base's bytes, the code without
+the declarations and the pairs is the base's token for token, one pair stands before each
+ret and nowhere else, STAT differs as above alone, the container's chunks, size and
 checksum hold. --listings programs (24, spread over the families and their input registers) are
 then given to fxc itself (/dumpbin, which refuses a container it cannot read): its listing must
-show the two signature rows, the three declarations and the `ld` before each ret, and be the
+show the signature rows, the declarations and the pair before each ret, and be the
 base's listing without them. Needs Wine and fxc (fxc.sh) for those. Any program refused: all are
 listed by reason and nothing is written.
 """
@@ -54,7 +59,7 @@ from recover import Db, Dxbc, Fxc
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from dxbc_checksum import checksum  # noqa: E402
-from shaders import INPUT, OUTPUT, Program, dest, ins, store, string, swizzled, uint, words  # noqa: E402
+from shaders import INPUT, OUTPUT, Program, dest, ins, scalar, store, string, swizzled, uint, words  # noqa: E402
 
 # Every pixel program the G-buffer stage draws a surface's three targets with (renderer-026g.md 3.1,
 # 3.4, 9.3; the two spec_aa families are patch 438's choice of the same).
@@ -67,18 +72,18 @@ LAYERS = MATERIAL_PACKS + ('terrain-detail', 'parallax-near', 'static-detail', '
 INPUTS = '108cb4df1169b35a97f6a801bfbb667f9b8222958c99abe3d7a4bd5748cac3cc'
 SLOT = 126
 TARGET = 3
-PRIMITIVE_ID = 7  # D3D_NAME_PRIMITIVE_ID, in a signature and in a declaration alike
+PRIMITIVE_ID, FRONT_FACE = 7, 9  # D3D_NAME_*, in a signature and in a declaration alike
 UINT32 = 1  # D3D_REGISTER_COMPONENT_UINT32
 PS_4_0 = 0x40
 INPUT_REGISTERS = 32  # D3D10_PS_INPUT_REGISTER_COUNT
-CALL, CALLC, LABEL, LD, CUSTOM_DATA, RET, RETC = 4, 5, 44, 45, 53, 62, 63
+CALL, CALLC, LABEL, LD, CUSTOM_DATA, RET, RETC, XOR = 4, 5, 44, 45, 53, 62, 63, 87
 RESOURCE, CONSTANT_BUFFER, SAMPLER, INPUT_PS_SGV, OUTPUT_FIRST, OUTPUT_LAST, TEMPS, GLOBAL_FLAGS = (
     88, 89, 90, 99, 101, 103, 104, 106)
 BUFFER, CONSTANT = 1 << 11, 1 << 11  # a resource's dimension, an input's interpolation
 PLAIN_RET = [0x0100003e]
 # What fxc declares before a program's inputs.
 BOUND = {GLOBAL_FLAGS, CUSTOM_DATA, CONSTANT_BUFFER, SAMPLER, RESOURCE}
-INSTRUCTIONS, DECLARATIONS = 0, 3  # STAT
+INSTRUCTIONS, TEMPORARIES, DECLARATIONS, UINTS = 0, 1, 3, 6  # STAT
 
 
 class Element(NamedTuple):
@@ -94,6 +99,10 @@ class Element(NamedTuple):
 
 def number(register):
     return Element('SV_PrimitiveID', 0, PRIMITIVE_ID, UINT32, register, 1, 1)
+
+
+def front(register):
+    return Element('SV_IsFrontFace', 0, FRONT_FACE, UINT32, register, 2, 2)
 
 
 RECORD = Element('SV_Target', TARGET, 0, UINT32, TARGET, 1, 14)
@@ -125,12 +134,31 @@ def with_element(signature, element):
     return bytearray(words(len(rows) // 24, 8) + rows + names + b'\xab' * (-len(names) % 4))
 
 
-def added(register):
-    """The buffer's, the input's and the output's declarations, and the instruction."""
-    return (ins(RESOURCE | BUFFER, [0x107000, SLOT], [0x4444]),
-            ins(INPUT_PS_SGV | CONSTANT, dest(register, 1, INPUT), [PRIMITIVE_ID]),
-            ins(OUTPUT_FIRST, dest(TARGET, 1, OUTPUT)),
-            ins(LD, dest(TARGET, 1, OUTPUT), swizzled(register, 'xxxx', INPUT), swizzled(SLOT, 'xyzw', 7)))
+class Added(NamedTuple):
+    """What a program gets: its rows of the input signature, its declarations and the pair before each ret."""
+    rows: list
+    buffer: list
+    inputs: list
+    output: list
+    pair: list
+
+
+def added(inputs):
+    """What a program with these inputs gets."""
+    register = free_register(inputs)
+    rows = [number(register)]
+    faces = [row for row in inputs if row.system == FRONT_FACE or row.name == 'SV_IsFrontFace']
+    if not faces:
+        rows.append(front(register))
+        faces = rows[1:]
+    elif len(faces) > 1 or faces[0].mask not in (1, 2, 4, 8) or faces[0].used != faces[0].mask:
+        raise ValueError('the triangle\'s side is an input of a form not read')
+    face = faces[0]
+    return Added(rows, ins(RESOURCE | BUFFER, [0x107000, SLOT], [0x4444]),
+                 [ins(INPUT_PS_SGV | CONSTANT, dest(row.register, row.mask, INPUT), [row.system]) for row in rows],
+                 ins(OUTPUT_FIRST, dest(TARGET, 1, OUTPUT)),
+                 [ins(LD, dest(0, 15), swizzled(register, 'xxxx', INPUT), swizzled(SLOT, 'xyzw', 7)),
+                  ins(XOR, dest(TARGET, 1, OUTPUT), scalar(0, 0), scalar(face.register, face.mask.bit_length() - 1, INPUT))])
 
 
 def kind(op):
@@ -168,34 +196,20 @@ def refuse_outputs(outputs):
 
 
 def finish(p):
-    """Program.finish(), which takes the temporaries' count from a dcl_temps: a program without
-    one (gbuffer_nomaterial_pass) is put together here, the same way."""
-    if any(kind(op) == TEMPS for op in p.ops):
-        return p.finish()[4:]
-    tokens = [word for op in p.ops for word in op]
-    p.chunks[b'SHDR'] = words(p.version, 2 + len(tokens), *tokens)
-    stats = p.chunks[b'STAT']
-    store(stats, 4 * INSTRUCTIONS, uint(stats, 4 * INSTRUCTIONS) + len(p.ops) - p.original_ops)
-    code = bytearray(b'DXBC' + bytes(16) + words(1, 0, len(p.chunks)) + bytes(4 * len(p.chunks)))
-    for i, (tag, data) in enumerate(p.chunks.items()):
-        store(code, 32 + 4 * i, len(code))
-        code.extend(tag + words(len(data)) + data)
-    store(code, 24, len(code))
-    code[4:20] = checksum(code)
-    return bytes(code)
+    """Program.finish(), whose STAT wants a dcl_temps, which each has now."""
+    return p.finish()[4:]
 
 
 def surface_id(dx):
     p = Program(bytes(4) + dx)
     if p.version != PS_4_0:
         raise ValueError('not a ps_4_0 program')
-    register = free_register(elements(p.chunks[b'ISGN']))
+    new = added(elements(p.chunks[b'ISGN']))
     refuse_outputs(elements(p.chunks[b'OSGN']))
     ops = p.ops
     count = declared(ops)
     if any(kind(op) == RESOURCE and op[2] == SLOT for op in ops[:count]):
         raise ValueError('occupied texture slot')
-    buffer, primitive, target, load = added(register)
     code = []
     for op in ops[count:]:
         if kind(op) in (RETC, CALL, CALLC, LABEL):
@@ -203,7 +217,7 @@ def surface_id(dx):
         if kind(op) == RET:
             if op != PLAIN_RET:
                 raise ValueError('unexpected form of ret')
-            code.append(load)
+            code += new.pair
         code.append(op)
     if ops[-1] != PLAIN_RET:
         raise ValueError('expected a ret at the end')
@@ -213,14 +227,21 @@ def surface_id(dx):
     bound = max((i + 1 for i, op in enumerate(head) if kind(op) in BOUND), default=0)
     if not outputs or bound > outputs[0]:
         raise ValueError('unexpected order of declarations')
-    p.ops = (head[:bound] + [buffer] + head[bound:outputs[0]] + [primitive] + head[outputs[0]:outputs[-1]+1]
-             + [target] + head[outputs[-1]+1:] + code)
-    p.original_ops += 3  # STAT's instruction count excludes declarations
-    p.chunks[b'ISGN'] = with_element(p.chunks[b'ISGN'], number(register))
+    temps = [] if any(kind(op) == TEMPS for op in head) else [ins(TEMPS, [1])]
+    p.ops = (head[:bound] + [new.buffer] + head[bound:outputs[0]] + new.inputs + head[outputs[0]:outputs[-1]+1]
+             + [new.output] + head[outputs[-1]+1:] + temps + code)
+    p.original_ops += 2 + len(new.inputs) + len(temps)  # STAT's instruction count excludes declarations
+    for row in new.rows:
+        p.chunks[b'ISGN'] = with_element(p.chunks[b'ISGN'], row)
     p.chunks[b'OSGN'] = with_element(p.chunks[b'OSGN'], RECORD)
-    stats = p.chunks[b'STAT']
-    store(stats, 4 * DECLARATIONS, uint(stats, 4 * DECLARATIONS) + 2)
+    count_in(p.chunks[b'STAT'], new, code.count(new.pair[1]))
     return finish(p)
+
+
+def count_in(stats, new, rets):
+    """STAT's counts of the declarations and the xors; finish() counts the instructions and the temporaries."""
+    store(stats, 4 * DECLARATIONS, uint(stats, 4 * DECLARATIONS) + 1 + len(new.inputs))
+    store(stats, 4 * UINTS, uint(stats, 4 * UINTS) + rets)
 
 
 def tiled(dx):
@@ -244,51 +265,63 @@ def check(base, made):
     if new.chunks[b'RDEF'] != old.chunks[b'RDEF']:
         raise ValueError('check: the reflection changed')
     inputs = elements(old.chunks[b'ISGN'])
-    register = 1 + max((row.register for row in inputs), default=-1)
-    if elements(new.chunks[b'ISGN']) != inputs + [number(register)]:
+    extra = added(inputs)
+    if elements(new.chunks[b'ISGN']) != inputs + extra.rows:
         raise ValueError('check: the input signature')
     if elements(new.chunks[b'OSGN']) != elements(old.chunks[b'OSGN']) + [RECORD]:
         raise ValueError('check: the output signature')
-    extra = added(register)
-    load = extra[3]
-    if any(op in extra for op in old.ops) or any(new.ops.count(op) != 1 for op in extra[:3]):
+    temps = [] if any(kind(op) == TEMPS for op in old.ops) else [ins(TEMPS, [1])]
+    declarations = [extra.buffer, *extra.inputs, extra.output, *temps]
+    if any(op in declarations + extra.pair[1:] for op in old.ops) or any(new.ops.count(op) != 1 for op in declarations):
         raise ValueError('check: the declarations')
-    if [op for op in new.ops if op not in extra] != old.ops:
-        raise ValueError('check: an instruction of the base changed')
     rets = [i for i, op in enumerate(new.ops) if kind(op) in (RET, RETC)]
-    if not rets or any(new.ops[i-1] != load for i in rets) or new.ops.count(load) != len(rets):
-        raise ValueError('check: the load before each ret')
-    if any(kind(op) == LD and (op[1] >> 12 & 255, op[2]) == (OUTPUT, TARGET) and op != load for op in new.ops):
-        raise ValueError('check: another load into the output')
+    if not rets or any(new.ops[i-2:i] != extra.pair for i in rets) or new.ops.count(extra.pair[1]) != len(rets):
+        raise ValueError('check: the pair before each ret')
+    pairs = {at for i in rets for at in (i - 2, i - 1)}
+    if [op for i, op in enumerate(new.ops) if i not in pairs and op not in declarations] != old.ops:
+        raise ValueError('check: an instruction of the base changed')
     stats = bytearray(old.chunks[b'STAT'])
-    store(stats, 4 * INSTRUCTIONS, uint(stats, 4 * INSTRUCTIONS) + len(rets))
-    store(stats, 4 * DECLARATIONS, uint(stats, 4 * DECLARATIONS) + 2)
+    store(stats, 4 * INSTRUCTIONS, uint(stats, 4 * INSTRUCTIONS) + 2 * len(rets))
+    store(stats, 4 * TEMPORARIES, max(uint(stats, 4 * TEMPORARIES), 1))
+    count_in(stats, extra, len(rets))
     if new.chunks[b'STAT'] != stats:
         raise ValueError('check: STAT')
-    return register, len(rets)
+    return extra.rows[0].register, len(rets)
 
 
-def listed(fxc, base, made, register):
-    """fxc's own listing of a result: the base's, with the two signature rows, the three
-    declarations and the load before each ret."""
+def listed(fxc, base, made):
+    """fxc's own listing of a result: the base's, with the signature rows, the declarations and the
+    pair before each ret."""
     try:
         before, after = (fxc.disassembly(Dxbc(dx)) for dx in (base, made))
     except (RuntimeError, OSError) as exc:  # a container fxc cannot read gets no listing
         raise ValueError(f'fxc: {exc}') from exc
+    old = Program(bytes(4) + base)
+    inputs = elements(old.chunks[b'ISGN'])
+    new = added(inputs)
+    register = new.rows[0].register
+    face = next(row for row in inputs + new.rows if row.system == FRONT_FACE)
+    side = f'v{face.register}.{"xyzw"[face.mask.bit_length() - 1]}'
     rows = {' '.join(line.split()) for line in after if line.startswith('//')}
-    if not {f'// SV_PrimitiveID 0 x {register} PRIMID uint x',
-            f'// SV_Target {TARGET} x {TARGET} TARGET uint x'} <= rows:
-        raise ValueError('fxc: the signature rows')
-    before, after = ([line.strip() for line in lines if not line.startswith('//')] for lines in (before, after))
+    want = {f'// SV_PrimitiveID 0 x {register} PRIMID uint x', f'// SV_Target {TARGET} x {TARGET} TARGET uint x'}
     declarations = [f'dcl_resource_buffer (uint,uint,uint,uint) t{SLOT}',
                     f'dcl_input_ps_sgv v{register}.x, primitive_id', f'dcl_output o{TARGET}.x']
-    load = f'ld o{TARGET}.x, v{register}.xxxx, t{SLOT}.xyzw'
+    if len(new.rows) == 2:
+        want.add(f'// SV_IsFrontFace 0 y {register} FFACE uint y')
+        declarations.append(f'dcl_input_ps_sgv {side}, is_front_face')
+    if not any(kind(op) == TEMPS for op in old.ops):
+        declarations.append('dcl_temps 1')
+    if not want <= rows:
+        raise ValueError('fxc: the signature rows')
+    before, after = ([line.strip() for line in lines if not line.startswith('//')] for lines in (before, after))
+    pair = [f'ld r0.xyzw, v{register}.xxxx, t{SLOT}.xyzw', f'xor o{TARGET}.x, r0.x, {side}']
     if any(after.count(line) != 1 for line in declarations):
         raise ValueError('fxc: the declarations')
     rets = [i for i, line in enumerate(after) if line.split()[0] in ('ret', 'retc')]
-    if not rets or any(after[i-1] != load for i in rets) or after.count(load) != len(rets):
-        raise ValueError('fxc: the load before each ret')
-    if [line for line in after if line not in declarations and line != load] != before:
+    if not rets or any(after[i-2:i] != pair for i in rets) or after.count(pair[1]) != len(rets):
+        raise ValueError('fxc: the pair before each ret')
+    pairs = {at for i in rets for at in (i - 2, i - 1)}
+    if [line for i, line in enumerate(after) if i not in pairs and line not in declarations] != before:
         raise ValueError('fxc: the base\'s listing changed')
 
 
@@ -334,21 +367,21 @@ def main():
         base = files[path]
         at = dxbc_at(base)
         try:
-            listed(fxc, base[at:], outputs[path][at:], registers[path])
+            listed(fxc, base[at:], outputs[path][at:])
         except ValueError as exc:
             refused[str(exc)].append(path)
     for family, total in FAMILIES.items():
         done = sum(path.split('/')[2] == family for path in outputs)
-        print(f'{family}: {done} of {total} changed and checked, {rets[family]} loads, '
+        print(f'{family}: {done} of {total} changed and checked, {rets[family]} rets, '
               f'{sum(path.split("/")[2] == family for path in sample)} listed by fxc')
     if refused:
         for reason, paths in refused.items():
             print(f'{len(paths)} refused, {reason}:\n  ' + '\n  '.join(paths), file=sys.stderr)
         parser.error(f'{sum(map(len, refused.values()))} programs refused, nothing written')
     pack = {
-        'format_version': 1, 'id': 'surface-id', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'surface-id', 'version': '2', 'target_build': '0.26g',
         'description': 'Every G-buffer pixel program writes a fourth target: the record of the triangle drawn, '
-                       f'read from the buffer at slot {SLOT} at SV_PrimitiveID. '
+                       f'read from the buffer at slot {SLOT} at SV_PrimitiveID, its bits turned on the front. '
                        'Built by srp-026g/shaders/surface_id_pack.py. '
                        f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
