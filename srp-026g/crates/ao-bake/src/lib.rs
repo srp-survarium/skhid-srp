@@ -16,6 +16,7 @@ pub mod movers;
 pub mod picture;
 pub mod reuse;
 pub mod scene;
+pub mod slots;
 pub mod surface;
 pub mod texels;
 pub mod verify;

@@ -351,7 +351,7 @@ impl Eyes {
 
     /// The first place on a ray, nearer than `end`, where an eye can be, and how far along it.
     #[inline(always)]
-    fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<(Vec3, f32)> {
+    pub fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<(Vec3, f32)> {
         // In half cells, so that a place is the same however it was come to.
         let mut step = 2u32;
         let (low, inverse) = (self.low.array(), direction.array().map(|d| 1.0 / d));
