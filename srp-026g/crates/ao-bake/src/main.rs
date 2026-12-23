@@ -53,8 +53,7 @@ struct Arguments {
     /// the counts are printed.
     #[arg(long, requires = "games")]
     out: Option<PathBuf>,
-    /// A file with the names of the games the bake makes way for, one a line (`games.rs`): it leaves the graphics card
-    /// alone while one of them runs.
+    /// A file with the names of the games the bake goes slowly beside, one a line (`games.rs`).
     #[arg(long)]
     games: Option<PathBuf>,
     /// Only say which of the bakes in this folder (an `--out`) are not of the game data given: a model of theirs was
@@ -234,7 +233,7 @@ fn main() -> Result<(), Error> {
     let card = match &arguments.games {
         Some(names) if arguments.out.is_some() => {
             let games = Games::new(names.clone());
-            Some(Card::open(Box::new(move || games.wait()))?)
+            Some(Card::open(Box::new(move || games.pace()))?)
         }
         _ => None,
     };

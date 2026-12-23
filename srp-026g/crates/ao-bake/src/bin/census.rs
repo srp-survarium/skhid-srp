@@ -100,7 +100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         bounces: 4,
     };
     let games = Games::new(PathBuf::from(games));
-    let card = Card::open(Box::new(move || games.wait()))?;
+    let card = Card::open(Box::new(move || games.pace()))?;
     let traced = Traced::new(
         &card,
         &scene.faces,

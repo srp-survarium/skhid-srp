@@ -3,8 +3,8 @@
 //!
 //! [`Card`] is the device and its programs, [`Scene`] a project's faces and eyes on it. Threads ask it side by side
 //! ([`Scene::look`]), each with buffers of its own in the processor's memory, which the card reads and writes; the points
-//! go in pieces of some milliseconds, on the card's queue for computing alone, at a low priority. What a point sees
-//! does not hang on the piece it was in.
+//! go in pieces of some milliseconds, on the card's queue for computing alone, at a low priority, and beside a game in
+//! smaller ones with a rest after each ([`Pace`]). What a point sees does not hang on the piece it was in.
 //!
 //! The one module with `unsafe` code. What the driver asks of its caller is kept here: a handle lives as long as what
 //! was made from it (the lifetimes of [`Memory`], [`Tree`] and [`Scene`]), a buffer is not touched while the card has it
@@ -15,6 +15,7 @@
 use std::ffi::CStr;
 use std::marker::PhantomData;
 use std::sync::Mutex;
+use std::time::Instant;
 
 use ash::{khr, vk};
 use bytemuck::{Pod, Zeroable};
@@ -71,10 +72,14 @@ impl Work {
     const ALL: [Self; 3] = [Self::Look, Self::ForEyes, Self::Seen];
 
     /// How many points go in one piece: some milliseconds of the card's time.
-    fn piece(self) -> usize {
-        match self {
+    fn piece(self, pace: Pace) -> usize {
+        let whole = match self {
             Self::Look | Self::Seen => PIECE,
             Self::ForEyes => PIECE / 8,
+        };
+        match pace {
+            Pace::Alone => whole,
+            Pace::Beside => whole / 4,
         }
     }
 }
@@ -90,8 +95,17 @@ const EXTENSIONS: [&CStr; 4] = [
     khr::global_priority::NAME,
 ];
 
-/// Returns when the card may be used.
-pub type Turn = Box<dyn Fn() + Send + Sync>;
+/// How the card is used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace {
+    /// Nothing else needs it.
+    Alone,
+    /// Beside a game: one small piece at a time, and as long a rest after it as it took.
+    Beside,
+}
+
+/// Says the pace of the next piece of work.
+pub type Paces = Box<dyn Fn() -> Pace + Send + Sync>;
 
 pub struct Card {
     _entry: ash::Entry,
@@ -104,32 +118,32 @@ pub struct Card {
     layout: vk::PipelineLayout,
     /// One for each [`Work`].
     programs: [vk::Pipeline; 3],
-    turn: Turn,
+    pace: Paces,
 }
 
 impl Card {
-    /// The first card that can trace; `turn` is called before each piece of work.
-    pub fn open(turn: Turn) -> Result<Self, Error> {
+    /// The first card that can trace; `pace` is asked before each piece of work.
+    pub fn open(pace: Paces) -> Result<Self, Error> {
         let entry = ash::Entry::linked();
         let application =
             vk::ApplicationInfo::default().api_version(vk::make_api_version(0, 1, 3, 0));
         let info = vk::InstanceCreateInfo::default().application_info(&application);
         // SAFETY: the info and what it points to live through the call.
         let instance = unsafe { entry.create_instance(&info, None) }?;
-        Self::of(entry, &instance, turn).inspect_err(|_| {
+        Self::of(entry, &instance, pace).inspect_err(|_| {
             // SAFETY: nothing made from it is left.
             unsafe { instance.destroy_instance(None) }
         })
     }
 
-    fn of(entry: ash::Entry, instance: &ash::Instance, turn: Turn) -> Result<Self, Error> {
+    fn of(entry: ash::Entry, instance: &ash::Instance, pace: Paces) -> Result<Self, Error> {
         let mut lacking = Vec::new();
         // SAFETY: the instance is alive.
         for physical in unsafe { instance.enumerate_physical_devices() }? {
             // SAFETY: the device is the instance's.
             let properties = unsafe { instance.get_physical_device_properties(physical) };
             match Self::family(instance, physical)? {
-                Ok(family) => return Self::with(entry, instance, physical, family, turn),
+                Ok(family) => return Self::with(entry, instance, physical, family, pace),
                 Err(lacks) => lacking.push((
                     properties
                         .device_name_as_c_str()
@@ -169,7 +183,7 @@ impl Card {
         instance: &ash::Instance,
         physical: vk::PhysicalDevice,
         family: u32,
-        turn: Turn,
+        pace: Paces,
     ) -> Result<Self, Error> {
         let mut low = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default()
             .global_priority(vk::QueueGlobalPriorityKHR::LOW);
@@ -217,7 +231,7 @@ impl Card {
             family,
             layout,
             programs,
-            turn,
+            pace,
         })
     }
 
@@ -323,7 +337,7 @@ impl Card {
         )?;
         let region = [vk::BufferCopy::default().size(to.size)];
         // SAFETY: both buffers are of that size and live until the copy is done.
-        Lane::new(self)?.run(|commands| unsafe {
+        Lane::new(self)?.run((self.pace)(), |commands| unsafe {
             self.device
                 .cmd_copy_buffer(commands, from.memory.buffer, to.buffer, &region);
         })?;
@@ -434,8 +448,11 @@ impl<'a> Lane<'a> {
     }
 
     /// Has the card do what `record` puts into the commands, and waits until it is done.
-    fn run(&mut self, record: impl FnOnce(vk::CommandBuffer)) -> Result<(), vk::Result> {
-        (self.card.turn)();
+    fn run(
+        &mut self,
+        pace: Pace,
+        record: impl FnOnce(vk::CommandBuffer),
+    ) -> Result<(), vk::Result> {
         let (device, commands, done) = (&self.card.device, self.commands, [self.done]);
         let once = vk::CommandBufferBeginInfo::default()
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
@@ -461,8 +478,20 @@ impl<'a> Lane<'a> {
         unsafe {
             device.cmd_pipeline_barrier(commands, from, to, none, &barrier, &[], &[]);
             device.end_command_buffer(commands)?;
-            device.queue_submit(*self.card.queue.lock().unwrap(), &submit, done[0])?;
-            device.wait_for_fences(&done, true, u64::MAX)?;
+            let queue = self.card.queue.lock().unwrap();
+            device.queue_submit(*queue, &submit, done[0])?;
+            match pace {
+                Pace::Alone => {
+                    drop(queue);
+                    device.wait_for_fences(&done, true, u64::MAX)?;
+                }
+                // Every thread's work waits while this one holds the queue.
+                Pace::Beside => {
+                    let given = Instant::now();
+                    device.wait_for_fences(&done, true, u64::MAX)?;
+                    std::thread::sleep(given.elapsed());
+                }
+            }
             device.reset_fences(&done)
         }
     }
@@ -545,7 +574,7 @@ impl<'a> Tree<'a> {
             });
         // SAFETY: the sizes are those the driver asked for; what the parts lie in is borrowed by the caller through the
         // call, and `run` waits for the build.
-        Lane::new(card)?.run(|commands| unsafe {
+        Lane::new(card)?.run((card.pace)(), |commands| unsafe {
             card.trees
                 .cmd_build_acceleration_structures(commands, &[info], &[&ranges]);
         })?;
@@ -1049,9 +1078,12 @@ impl<'a> Scene<'a> {
         let mut asked = idle
             .map_or_else(|| Asked::new(self.card), Ok)
             .unwrap_or_else(|error| failed(error));
-        for piece in points.chunks(work.piece()) {
+        while views.len() < points.len() {
+            let pace = (self.card.pace)();
+            let left = &points[views.len()..];
+            let piece = &left[..left.len().min(work.piece(pace))];
             asked.points.slice()[..piece.len()].copy_from_slice(piece);
-            self.trace(work, &mut asked, piece.len() as u32)
+            self.trace(work, pace, &mut asked, piece.len() as u32)
                 .unwrap_or_else(|error| failed(error));
             views.extend_from_slice(&asked.views.slice()[..piece.len()]);
         }
@@ -1059,7 +1091,13 @@ impl<'a> Scene<'a> {
         views
     }
 
-    fn trace(&self, work: Work, asked: &mut Asked<'a>, count: u32) -> Result<(), vk::Result> {
+    fn trace(
+        &self,
+        work: Work,
+        pace: Pace,
+        asked: &mut Asked<'a>,
+        count: u32,
+    ) -> Result<(), vk::Result> {
         let push = Push {
             scene: self.held.header.address,
             points: asked.points.memory.address,
@@ -1074,7 +1112,7 @@ impl<'a> Scene<'a> {
         );
         // SAFETY: the program and its constants are of the layout; the addresses are of buffers that live until the work is
         // done, the points' and views' at least `count` long, and the indices in them are in bounds.
-        asked.lane.run(|commands| unsafe {
+        asked.lane.run(pace, |commands| unsafe {
             let device = &card.device;
             device.cmd_bind_pipeline(commands, compute, card.programs[work as usize]);
             device.cmd_push_constants(commands, card.layout, stage, 0, push);
@@ -1093,9 +1131,10 @@ pub(crate) mod tests {
     use crate::look::Plain;
     use crate::volume::Box3;
 
-    /// The machine's card, for every test of the crate that traces.
-    pub static CARD: LazyLock<Card> =
-        LazyLock::new(|| Card::open(Box::new(|| ())).unwrap_or_else(|error| panic!("{error}")));
+    /// The machine's card, for every test of the crate that traces: a game may run beside them.
+    pub static CARD: LazyLock<Card> = LazyLock::new(|| {
+        Card::open(Box::new(|| Pace::Beside)).unwrap_or_else(|error| panic!("{error}"))
+    });
 
     struct Random(u64);
 
