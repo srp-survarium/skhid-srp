@@ -13,6 +13,7 @@ pub mod dds;
 pub mod math;
 pub mod movers;
 pub mod picture;
+pub mod reuse;
 pub mod scene;
 pub mod surface;
 pub mod texels;

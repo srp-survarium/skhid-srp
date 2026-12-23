@@ -84,7 +84,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut other_records = 0;
         let mut worst: Vec<(usize, u32)> = Vec::new();
         println!("{project}: {} blocks", a_images.len());
-        for (plane, name) in ["received", "blocked u", "blocked v", "sky"].iter().enumerate() {
+        for (plane, name) in ["received", "blocked u", "blocked v", "sky"]
+            .iter()
+            .enumerate()
+        {
             let (mut texels, mut differ, mut most, mut sum) = (0usize, 0usize, 0u8, 0u64);
             let (mut over_step, mut far, mut beside) = (0usize, 0usize, 0usize);
             for (visual, ours) in &a_images {
@@ -97,7 +100,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 texels += ours.planes[plane].len();
                 let mut large: HashSet<usize> = HashSet::new();
                 let mut count = 0;
-                for (at, (x, y)) in ours.planes[plane].iter().zip(&theirs.planes[plane]).enumerate() {
+                for (at, (x, y)) in ours.planes[plane]
+                    .iter()
+                    .zip(&theirs.planes[plane])
+                    .enumerate()
+                {
                     let apart = x.abs_diff(*y);
                     if apart > 0 {
                         count += 1;
@@ -125,7 +132,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         worst.sort_unstable();
-        println!("  {other_records} blocks with other records; most texels apart (count, visual): {:?}", worst.iter().rev().take(6).collect::<Vec<_>>());
+        println!(
+            "  {other_records} blocks with other records; most texels apart (count, visual): {:?}",
+            worst.iter().rev().take(6).collect::<Vec<_>>()
+        );
     }
     Ok(())
 }

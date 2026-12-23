@@ -287,8 +287,14 @@ impl Sweep {
         Self {
             axes: core::array::from_fn(|axis| {
                 let (least, most) = (
-                    least[axis].to_array().into_iter().fold(f32::INFINITY, |a, b| if b < a { b } else { a }),
-                    most[axis].to_array().into_iter().fold(f32::NEG_INFINITY, |a, b| if b > a { b } else { a }),
+                    least[axis]
+                        .to_array()
+                        .into_iter()
+                        .fold(f32::INFINITY, |a, b| if b < a { b } else { a }),
+                    most[axis]
+                        .to_array()
+                        .into_iter()
+                        .fold(f32::NEG_INFINITY, |a, b| if b > a { b } else { a }),
                 );
                 let (way, least, most) = if least > 0.0 {
                     (Way::Up, least, most)
@@ -405,7 +411,14 @@ impl<'a> Beam<'a> {
                 && over.is_none_or(|(normal, least)| {
                     let normal = normal.array();
                     (0..3)
-                        .map(|axis| normal[axis] * if normal[axis] > 0.0 { held.max[axis] } else { held.min[axis] })
+                        .map(|axis| {
+                            normal[axis]
+                                * if normal[axis] > 0.0 {
+                                    held.max[axis]
+                                } else {
+                                    held.min[axis]
+                                }
+                        })
                         .sum::<f32>()
                         >= least - SLACK
                 })
@@ -472,13 +485,15 @@ impl<'a> Beam<'a> {
             for rays in packets {
                 most = larger(most, rays.asked.select(rays.distance, most));
             }
-            most.to_array().into_iter().fold(0.0f32, |a, b| if b > a { b } else { a })
+            most.to_array()
+                .into_iter()
+                .fold(0.0f32, |a, b| if b > a { b } else { a })
         };
         let mut reach = farthest(packets) + LEVEL;
         let inverse: [[f32x8; 3]; PACKETS] = core::array::from_fn(|at| {
-            packets
-                .get(at)
-                .map_or([f32x8::splat(0.0); 3], |rays| rays.direction.axes().map(|d| f32x8::splat(1.0) / d))
+            packets.get(at).map_or([f32x8::splat(0.0); 3], |rays| {
+                rays.direction.axes().map(|d| f32x8::splat(1.0) / d)
+            })
         });
         stack.clear();
         for node in &self.start {
@@ -501,13 +516,8 @@ impl<'a> Beam<'a> {
                     let leaf = &self.wide.leaves[index as usize];
                     let mut met = false;
                     for (at, rays) in packets.iter_mut().enumerate() {
-                        met |= self.leaf::<FIRST>(
-                            leaf,
-                            &self.origins[at],
-                            &inverse[at],
-                            rays,
-                            skip,
-                        );
+                        met |=
+                            self.leaf::<FIRST>(leaf, &self.origins[at], &inverse[at], rays, skip);
                     }
                     if met {
                         reach = farthest(packets) + LEVEL;
