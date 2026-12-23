@@ -5077,7 +5077,7 @@ st_srp_texture_filtering_hint	Schärfe von Texturen bei flachem Blickwinkel.\n+ 
 st_srp_tone_mapping	Tonwertkorrektur
 st_srp_tone_mapping_classic	Klassisch
 st_srp_tone_mapping_filmic	Filmisch
-st_srp_tone_mapping_hint	Wie sehr helle und sehr dunkle Stellen aussehen. Klassisch: wie im Originalspiel.\n+ Filmisch: Helles Licht behält seine Farbe, eine Lampe im Bild verdunkelt den Rest weniger.\n- Filmisch: anderer Kontrast, kräftige Farben teils dunkler. FPS etwa gleich.
+st_srp_tone_mapping_hint	Wie helle und dunkle Stellen aussehen. Klassisch: wie im Originalspiel.\n+ Filmisch: Helles Licht behält seine Farbe, eine Lampe verdunkelt den Rest weniger.\n- Filmisch: anderer Kontrast, kräftige Farben teils dunkler. FPS etwa gleich.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s T.
 st_srp_unit_hours	%1$s Std.

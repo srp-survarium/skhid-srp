@@ -5077,7 +5077,7 @@ st_srp_texture_filtering_hint	Keeps textures sharp when seen at an angle.\n+ 16x
 st_srp_tone_mapping	Tone mapping
 st_srp_tone_mapping_classic	Classic
 st_srp_tone_mapping_filmic	Filmic
-st_srp_tone_mapping_hint	Sets how very bright and very dark places look. Classic: as in the original game.\n+ Filmic: bright lights keep their colour and a bright lamp darkens the rest less.\n- Filmic: the contrast differs and strong colours can look darker. FPS stays about the same.
+st_srp_tone_mapping_hint	How bright and dark places look. Classic: as in the original game.\n+ Filmic: bright lights keep their colour and a lamp darkens the rest less.\n- Filmic: different contrast, strong colours can be darker. FPS stays about the same.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

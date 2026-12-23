@@ -5077,7 +5077,7 @@ st_srp_texture_filtering_hint	Nitidez das texturas vistas de lado.\n+ Com 16x, p
 st_srp_tone_mapping	Mapeamento de tons
 st_srp_tone_mapping_classic	Clássico
 st_srp_tone_mapping_filmic	Filme
-st_srp_tone_mapping_hint	Como ficam os lugares muito claros e muito escuros. Clássico: como no jogo original.\n+ Filme: luzes fortes mantêm a cor, e uma lâmpada na tela escurece menos o resto.\n- Filme: outro contraste, cores fortes podem ficar mais escuras. O FPS quase não muda.
+st_srp_tone_mapping_hint	Como ficam os lugares claros e escuros. Clássico: como no jogo original.\n+ Filme: luzes fortes mantêm a cor, e uma lâmpada escurece menos o resto.\n- Filme: outro contraste, cores fortes mais escuras. O FPS quase não muda.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h
