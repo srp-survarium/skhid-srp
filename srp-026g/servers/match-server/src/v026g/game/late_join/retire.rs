@@ -104,6 +104,13 @@ pub(super) enum Replacements {
     Wait,
 }
 
+/// Who carries Artifact Hunt's artefact, as the rule of a map of these
+/// parameters has it: his own state says nothing of it, as it does of a
+/// battery (`PlaceWorld::carried`).
+fn artefact_carrier(params: &artefact_hunt_rule::Params, rules: &Rules) -> Option<usize> {
+    rules.artefact_hunt.as_ref()?.rule(params)?.carrier().map(|place| place.index())
+}
+
 /// Who has a place in the match now, for [`Game::replacements`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Playing {
@@ -122,7 +129,11 @@ impl Game {
     ) -> RetireOrder {
         let replaces = self.replaces_bots();
         match self.game_mode().sides() {
-            Sides::Teams if replaces => RetireOrder::Teams(self.team_order(checked, rules)),
+            Sides::Teams if replaces => {
+                let params = self.formed.played.map().artefact_hunt;
+                let artefact_with = rules.and_then(|rules| artefact_carrier(params?, rules));
+                RetireOrder::Teams(self.team_order(checked, rules, artefact_with))
+            }
             Sides::Teams => RetireOrder::Teams(Default::default()),
             Sides::Own if replaces => {
                 let race = rules.and_then(|rules| Race::of(self.formed.played.map(), rules));
@@ -137,12 +148,14 @@ impl Game {
     }
 
     /// Each team's bots that may leave: the dead, then the living, the one
-    /// furthest from its nearest opponent first. Never one with a battery,
-    /// nor a living one of a team that respawns no more.
+    /// furthest from its nearest opponent first. Never one with a battery or
+    /// `artefact_with` ([`artefact_carrier`]), nor a living one of a team that
+    /// respawns no more.
     fn team_order(
         &self,
         checked: &world_validation::Checked,
         rules: Option<&Rules>,
+        artefact_with: Option<usize>,
     ) -> [Vec<usize>; 2] {
         let mut order = [Vec::new(), Vec::new()];
         let mut choices = Vec::new();
@@ -151,6 +164,7 @@ impl Game {
             let Some(motion) = &world.motion else { continue };
             if self.drives[index].is_none()
                 || world.carried.is_some()
+                || artefact_with == Some(index)
                 || motion.alive && !rules.is_some_and(|rules| rules.team_respawn[team.index()])
             {
                 continue;
@@ -395,6 +409,62 @@ mod tests {
             unknown.make_room(2, |bot| bot != 2),
             Replacements::EnterBeside { leaving: vec![1], over: 1 }
         );
+    }
+
+    /// The bot the rule has with the artefact is not in its team's order; while
+    /// the artefact lies, every bot is.
+    #[test]
+    fn the_artefacts_carrier_never_leaves_its_team() {
+        use artefact_hunt_rule::{ArtefactView, Event, Rule, Team, Time};
+        use survarium::v026g::match_msgs::{players::PlayerState, snapshot::ArtefactHunt};
+        // Four dead bodies of two teams, which every world tells of; places 1 to 3 are bots here.
+        let mut bench = Bench::growing(4, map(GameMode::TeamDeathmatch).id, Settings::default());
+        bench.join_all();
+        bench.run_long(25_000);
+        let body = PlayerState {
+            current_index: 0,
+            target_index: 0,
+            pickup: weapon_pickup::Record::EMPTY,
+            items: vec![1],
+            alive: false,
+            has_to_die: false,
+            look_pitch: 0.0,
+            rotation_y: 0.0,
+            actions_mask: 0,
+            effects: 0,
+        };
+        bench.clients[0].sim.player_states[..4].fill(Some(body));
+        let time = bench.clients[0].clock();
+        let world = bench.clients[0].sim.world(time);
+        let game = bench.server.games.get_mut(&bench.match_id).unwrap();
+        let checked = world_validation::check_kept(&world, time, MAX_PLAYERS, world_validation::Roster::of(&game.formed))
+            .expect("a game's world");
+        for bot in 1..4 {
+            game.drives[bot] = Some(driven::PlaceDriver::Script(crate::v026g::drive::Drive::new(
+                crate::v026g::drive::stage_0(),
+            )));
+        }
+        let params = super::super::artefact_hunt_tests::params();
+        let order = |rule: &Rule| {
+            let rules = Rules { artefact_hunt: Some(ArtefactHunt::of(rule)), ..rules_of(&[0; 4]) };
+            let mut order = game.team_order(&checked, Some(&rules), artefact_carrier(&params, &rules));
+            order.iter_mut().for_each(|team| team.sort_unstable());
+            order
+        };
+        // The rule from its start till the artefact lies, then taken by place 3.
+        let place = artefact_hunt_rule::Place::new(3).unwrap();
+        let mut now = Time::from_ms(21_000);
+        let mut rule = Rule::new(1).step(&params, Event::Entered { place, team: Team::One, now }).0;
+        rule = rule.step(&params, Event::Start { now }).0;
+        while !matches!(rule.artefact(&params), ArtefactView::Lying { .. }) {
+            now = Time::from_ms(now.ms() + 50);
+            assert!(now.ms() < 200_000, "the artefact comes");
+            rule = rule.step(&params, Event::Tick { now }).0;
+        }
+        assert_eq!(order(&rule), [vec![2], vec![1, 3]], "it lies");
+        rule = rule.step(&params, Event::Take { place, now }).0;
+        assert_eq!(rule.carrier(), Some(place));
+        assert_eq!(order(&rule), [vec![2], vec![1]], "place 3 carries it");
     }
 
     /// A game where every player is alone resolves a newcomer against its
