@@ -12,11 +12,11 @@ headless capture), LIKELY, GUESS.
 ## 1. The geometry
 
 A map's static geometry is its project's `render_visuals[]`
-(`projects/<level>/<weather>_<mode>/client_project`): `lib_name`, `position`, `rotation`, `scale`, placed
+(`projects/<level>/<weather>_<mode>/client_project`): `visual_name` or, without it, `lib_name` (0x22C611), `position`, `rotation`, `scale`, placed
 as `world = (local * scale) * Rx·Ry·Rz + position` (row vectors, the placement the collision is checked
-by in `collision_world.md` 5). A model is `models/<lib_name>.model`: `settings` names the surfaces of its
-most detailed level (`lod_hierrarchy.LOD0.surfaces`) and their materials
-(`material_settings.<surface>.material_name`), `render/<surface>/converted_model` is the mesh (chunk 3 the
+by in `collision_world.md` 5). A model is `models/<name>.model`: `settings` names the surfaces of its
+most detailed level (`lod_hierrarchy.LOD0.surfaces`, a list or a table's keys) and their materials
+(`material_settings.<surface>.material_name`; `material_settings_<n>` for a name that ends in `[<n>]`, 0x1232A6), `render/<surface>/converted_model` is the mesh (chunk 3 the
 vertices, 28 or 32 bytes each, the position first, the texture coordinate's two half floats at 24; chunk
 4 the `u16` indices). PROVEN (`crates/ao-bake/src/scene.rs`; 2206 placed models and 2.72 M triangles on
 `level_07/day_4`, 1291 and 2.16 M on `v011w_level_03/day_8`).
@@ -41,8 +41,8 @@ G-buffer material (`g_stage.effect`), as `gbuffer_pass.ps` discards:
 | The material | A ray passes where |
 |---|---|
 | no alpha test, `vertex_blend_technique` 0 or 1 | nowhere |
-| `use_alpha_test` | the diffuse alpha is under `alpha_ref` |
-| `use_olta` (panes in the G-buffer) | the diffuse alpha is under 0.975 |
+| `use_alpha_test` | the diffuse alpha is under `alpha_ref` (0.25 where the material names none, 0x1DEE03) |
+| `use_olta` (panes in the G-buffer) | the alpha of `texture_transparency` is under 0.975 |
 | technique 2, no alpha test | `w < 0.4` |
 | technique 2, alpha test | `w * alpha < alpha_ref` |
 | technique 1, alpha test, `alpha_test_consider_vertex_blend` | `1 + (alpha - 1) * w < alpha_ref` |
@@ -56,8 +56,7 @@ most 256 texels. Until 2026-12-23 technique 2 was not known here: litter, dirt a
 `day_4`, none on Radar 0.11's) were whole sheets, and the floor under the parts the game cuts away was black. Such a
 sheet, like every other still surface, has texels of its own (section 6.6).
 
-Not decided: `flora/flora_korni_vc` (one surface on Vector) asks for a tiled mask and names none; the bake uses the
-diffuse alpha there. The bake prints it as a texture it could not read.
+A texture with no name is the game's own `editor/default` (0x3D98F9): so the tiled mask of `flora/flora_korni_vc` on Vector.
 
 Which side is drawn is the material's `two_sided` (0x135F9B: the G-buffer stage's, over the other stages'): section 2.
 
@@ -377,14 +376,35 @@ is taken.
 **What a closed direction gives** (`look.rs`, `paint.rs`; the owner's report of 2026-12-23: many places darker than
 before). A face that closes a direction is lit too and gives a part of that light back. Black, it darkened corners more than
 it should. So a closed direction gives the light on the face it meets times what that face gives back: the mean of its
-diffuse texture as the G-buffer reads it (linear, its tint and vertex blend with it), and for a leaf also what its
-translucency lets through. A cut-out's colour is averaged by opacity from its 1024-texel level (`Picture::by_opacity`): the
+colour in the G-buffer, linear, and for a leaf also what its translucency lets through. A cut-out's colour is averaged by opacity from its 1024-texel level (`Picture::by_opacity`): the
 texture's own small levels mix in what is cut away (Vector's roots had 0.74 of their colour, its moss 0.90, five more 0.94 to
 0.99). The light on that face is asked for in the same way, `--bounces` times (2). No constant is
 in it. A texture that is not read gives nothing back; the bake lists those. On Vector the faces give back 0.12 of the
-light, on the Radar Station 0.08, by area.
+light, on the Radar Station 0.09, by area.
 
-Samples of `day_4`, 256 directions a point, the processor's rays (Vector without plants, backgrounds and laboratory
+A material's colour (`Effect::paint`, `Paint::at`; the exe's compiles 0x1DDD50 and, for the ground, 0x1E47C0):
+
+- `constant_diffuse` to the power 2.2 (0x1DFA08) times the diffuse texture. The byte after a texture's picture says whether it is
+  stored by the sRGB curve (0x3BD25F): the ground's layers and a bed are not.
+- `use_masked_diffuse_color`: where the red of its mask says, that times `constant_diffuse_color_mask_color`, or with its hue turned by
+  `constant_diffuse_masked_hue` half turns (0x1DF03C).
+- `vertex_blend_technique` 1: always a second texture, repeated `constant_vertex_blended_textures_tile` times as often, where `w` is small.
+- The ground: four layers by its mask, and over them a detail texture, by `terrain_blend_mode` 0 half of each, by 1 as an overlay (under a
+  half it darkens, over it lightens). All 19 grounds with a detail texture have 1.
+
+Until 2026-12-23 the bake read some of this otherwise. Each now agrees with the crate that reads the files for the renderer
+(`game-files`, read apart from this one), surface by surface and material by material, on Vector, both Radar Stations, London 0.32 and
+Rudnya. What that changed on `day_4` (evening for 0.11's Radar Station), by the area of its most detailed faces:
+
+| | gives back before (red, green, blue) | now | area changed by over 0.02 | the most of it |
+|---|---|---|---|---|
+| Vector | 0.133 0.126 0.100 | 0.132 0.125 0.099 | 1 % | factory windows, 1097 m2: 15 % open before, 92 % now |
+| Radar Station 0.11 | 0.085 0.088 0.056 | 0.091 0.091 0.061 | 16 % | bark and needles lighter, the ground 0.17 to 0.14, glass open |
+| Radar Station | 0.088 0.095 0.059 | 0.082 0.088 0.053 | 11 % | a black material taken for white, 42,643 m2 |
+| London 0.32 | 0.159 0.128 0.095 | the same | 0.3 % | vines of another variant 0.054 to 0.083 |
+| Rudnya | 0.077 0.080 0.055 | 0.088 0.091 0.066 | 7 % | a background of 59,708 m2 that was missing |
+
+Samples of `day_4` with the colours as read before that, 256 directions a point, the processor's rays (Vector without plants, backgrounds and laboratory
 cupboards 730 points, its cupboards 726, vines 284; the Radar Station without plants, terrain and backgrounds 821):
 
 | | black: mean, darker half, under 0.1 | one face | two | three |
