@@ -135,8 +135,10 @@ pub const BITS_PER_CHUNK: u32 = 16;
 pub const CHUNKS: u32 = 32;
 /// The most pool entries a create can name: one bit each.
 pub const POOL_BITS: usize = (CHUNKS * BITS_PER_CHUNK) as usize;
-/// The pool's entries a page of [`room_pool`] lists.
-pub const POOL_PAGE_ROWS: usize = 30;
+/// The pool's entries a page of [`room_pool`] lists: all one `91` holds beside its header, so the whole pool is a page or
+/// two, each a tick of the game's lobby (500 ms). A movie counts the rows it gets, whatever it asked for, and asks for
+/// the next page while some are missing (30 a page until 2026-12-23: 16 pages, 8 s).
+pub const POOL_PAGE_ROWS: usize = u8::MAX as usize - 1;
 /// The most pages of the pool: every entry a create can name.
 pub const POOL_PAGES: u32 = POOL_BITS.div_ceil(POOL_PAGE_ROWS) as u32;
 /// The most rooms one [`room_list`] lists, whatever the `3B` asks for.
@@ -1798,8 +1800,8 @@ mod tests {
         assert_eq!(room_request(ROOM_FORM, 1), Some(RoomRequest::Form));
         assert_eq!(ROOM_FORM + 1, ROOM_POOL_BASE);
         assert_eq!(
-            room_request(ROOM_POOL_BASE + 15, 1),
-            Some(RoomRequest::Pool { page: 15 })
+            room_request(ROOM_POOL_BASE + POOL_PAGES - 1, 31),
+            Some(RoomRequest::Pool { page: POOL_PAGES as u8 - 1 })
         );
         // The room chat past the pool's pages, before the kicks.
         const {
@@ -2209,13 +2211,13 @@ mod tests {
         assert_eq!(first.len(), 1 + POOL_PAGE_ROWS);
         assert_eq!(first[0], format!("S1;M;{};0;{bots}", POOL_PAGE_ROWS + 1));
         assert_eq!(first[1], "0;100;1;1;8;0;1;1");
-        assert_eq!(first[POOL_PAGE_ROWS], "29;129;1;1;8;0;0;1");
+        assert_eq!(first[POOL_PAGE_ROWS], "253;353;1;1;8;0;0;1");
         assert_eq!(
             pool_names(&offered, &shown, 1),
-            [format!("S1;M;{};1;{bots}", POOL_PAGE_ROWS + 1), "30;43;16;1;8;0;0;0".into()]
+            [format!("S1;M;{};1;{bots}", POOL_PAGE_ROWS + 1), "254;43;16;1;8;0;0;0".into()]
         );
-        assert_eq!(pool_names(&offered, &[], 1), [format!("S1;M;30;1;{bots}")]);
-        assert!(room_pool(&offered, &shown, 1).is_ok());
+        assert_eq!(pool_names(&offered, &[], 1), [format!("S1;M;254;1;{bots}")]);
+        assert!((0..2).all(|page| room_pool(&offered, &shown, page).is_ok()));
     }
 
     #[test]
