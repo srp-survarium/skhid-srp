@@ -113,12 +113,17 @@ among them; no texture read), the `movc` a `mov`. The picture is the same for ev
 below 0.1 the `movc` took the colour without the vignette; above it the same nine instructions run
 on the same values, after one `if_nz` more (the lobby, whose power is 3).
 
+The lighting pack's program asks for each map's marker (`atmosphere_parameters3.w`) in turn on every
+pixel, and has the game's own curve in the last `else`. Every marker is further than 32000 from 0, so
+the pack asks that once, first: without a marker the game's curve is taken at once. With one the program
+is as before, after one test more.
+
 Which program draws the blend, and what the pack changes:
 
 | Permutation | Live program | In the pack |
 |---|---|---|
-| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | no |
-| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define |
+| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | that program with the game's curve first |
+| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define, and the game's curve first |
 | quality 3 with the bokeh depth of field, without and with its image | the stock ones | the stock include records with the DXBC compiled with the define |
 
 Vostok Radar Station (v0.11)'s weathers draw 0.11e's blend instead (`v011w/`, exe patch 350): another
@@ -131,8 +136,8 @@ tools/dev python3 srp-026g/shaders/post_blend_pack.py <stock resources.db> <thre
 compiles the source as stock, stops unless all 12 programs are the shipped bytecode, then builds the
 pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
 operations name the lighting pack's programs by hash. When those programs change, rebuild
-`post-blend` over the listed lighting pack as a new version. `post-blend@2` keeps the shooting
-range exposure profile (marker 33021) in all four variants that use the lighting pack. The two
+`post-blend` over the listed lighting pack as a new version. `post-blend@2` and later keep the shooting
+range exposure profile (marker 33021) in all ten variants that use the lighting pack. The two
 quality 3 bokeh variants still use the stock programs.
 
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)
