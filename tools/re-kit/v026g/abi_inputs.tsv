@@ -4589,6 +4589,7 @@ va	name	location	role	basis
 0x00404320		entry ESP+24		auto
 0x00404320		entry ESP+8		auto
 0x00404320		entry ESP+4		auto
+0x00405490	stlp_std::priv::_Rb_global<bool>::_M_increment	entry ESP+4	the node	observed
 0x004206bc		entry ESP+4		auto
 0x004206bc		entry ESP+8		auto
 0x004206bc		entry ESP+12		auto

@@ -880,6 +880,7 @@ vostok::physics::bullet_character_controller	can_stand	0x202	u8	m_can_stand: a c
 vostok::physics::bullet_character_controller	crouched	0x203	u8	m_capsule_is_in_crouch: the capsule is the crouched one (setup_crouch_state 0x7F1AD); on_ground 0x7EF91 answers false while it is
 vostok::physics::bullet_character_controller	sprints	0x204	u8	the body sprints: its step takes the simple move test (0x7D33D)
 vostok::physics::bullet_character_controller	meets_player	0x205	u8	m_colliding_with_player: bullet_physics_world::tick found it in an enemy's body (0x75811)
+vostok::physics::bullet_character_controller	side	0x2C781	u8	whose side it is on: two of one side walk through each other (tick 0x757E0)
 vostok::physics::bullet_character_controller	gravity	0x2C708	f32	its gravity, m/s2 (the ctor's argument, 0x7B4AF)
 vostok::physics::bullet_character_controller	jumping	0x2C70C	u8	m_jumping: in a jump, which the clip's motion moves (player_step 0x7BEAA; end_jump 0x7F050)
 vostok::physics::bullet_character_controller	ceiling_normal	0x2C720	f32	m_blocking_ceiling_normal, a float3: what the last test for room to stand met (0x7F7C0)
@@ -897,11 +898,34 @@ vostok::physics::bt_broadphase_proxy	mask	0x6	u16	m_collisionFilterMask: the gro
 vostok::physics::bt_broadphase_proxy	aabb_min	0x10	f32	m_aabbMin, a float4 (Bullet frame: z the game's -z), as btAxisSweep3::setAabb 0x94C18 writes it (updateSingleAabb 0x9FF40 gives it the shape's box and the contact threshold)
 vostok::physics::bt_broadphase_proxy	aabb_max	0x20	f32	m_aabbMax, a float4 (Bullet frame), btAxisSweep3::setAabb 0x94C33
 vostok::physics::bullet_physics_world	collision_world	0x3C	ptr<vostok::physics::bt_collision_world>	its Bullet world (btDiscreteDynamicsWorld, 0.10b's m_dynamicsWorld at +34h there): set_renderer 0x750C0, add 0x758B0 and update_single_aabb 0x750F0 call through it
+vostok::physics::bullet_physics_world	listeners	0xC	obj<vostok::physics::contact_listener>	the header of its map of contact listeners by object (a multimap, 0x78310): parent is the root, left the first
+vostok::physics::contact_listener	parent	0x4	ptr<vostok::physics::contact_listener>	a node of the map: above it (the root's: the header)
+vostok::physics::contact_listener	left	0x8	ptr<vostok::physics::contact_listener>	the lower objects
+vostok::physics::contact_listener	right	0xC	ptr<vostok::physics::contact_listener>	the higher objects
+vostok::physics::contact_listener	object	0x10	u32	the game's object whose contacts are asked for, by address (0x77FE0)
+vostok::physics::contact_listener	told	0x14	ptr<vostok::boost_function>	the function called with each contact (0x78022)
 vostok::physics::bt_collision_world	object_count	0x8	u32	m_collisionObjects' size (its btAlignedObjectArray at +4: size +8, capacity +0Ch, data +10h; updateAabbs 0xA01ED)
 vostok::physics::bt_collision_world	objects	0x10	ptr<vostok::physics::bt_collision_object_slot>	m_collisionObjects' data, object_count pointers (updateAabbs 0xA01F7)
+vostok::physics::bt_collision_world	asked_with	0xAC	u32	the last tick's second argument (bullet_physics_world::tick 0x75572)
+vostok::physics::bt_collision_world	body_count	0xD0	u32	of a btDiscreteDynamicsWorld: m_nonStaticRigidBodies' size (0x9C78F)
+vostok::physics::bt_collision_world	bodies	0xD8	ptr<vostok::physics::bt_rigid_body_slot>	m_nonStaticRigidBodies' data, body_count pointers (0x9C7B0)
+vostok::physics::bt_collision_world	action_count	0xFC	u32	of a btDiscreteDynamicsWorld: m_actions' size (0x75582)
+vostok::physics::bt_collision_world	actions	0x104	ptr<vostok::physics::bullet_character_controller_slot>	m_actions' data: the controllers, action_count pointers (0x755D3)
+vostok::physics::bt_rigid_body_slot	body	0x0	ptr<vostok::physics::bt_rigid_body>	one of the world's bodies with a mass
+vostok::physics::bt_rigid_body_slot	size	0x4	size	a pointer
+vostok::physics::bullet_character_controller_slot	controller	0x0	ptr<vostok::physics::bullet_character_controller>	one of the world's controllers
+vostok::physics::bullet_character_controller_slot	size	0x4	size	a pointer
 vostok::physics::bt_collision_object_slot	object	0x0	ptr<vostok::physics::bt_collision_object>	one of the world's m_collisionObjects
 vostok::physics::bt_collision_object_slot	size	0x4	size	a pointer
 vostok::physics::bt_collision_object	flags	0xD8	u32	m_collisionFlags: 1 static (updateSingleAabb 0xA0109 sets a static object's box at once), 2 kinematic, 10h a character controller's ghost
+vostok::physics::bt_collision_object	drawn	0x50	obj<vostok::physics::bt_transform>	m_interpolationWorldTransform: the place again after a step (setCenterOfMassTransform 0x8C890)
+vostok::physics::bt_collision_object	drawn_linear	0x90	f32	m_interpolationLinearVelocity, a float4
+vostok::physics::bt_collision_object	drawn_angular	0xA0	f32	m_interpolationAngularVelocity, a float4
+vostok::physics::bt_collision_object	activation	0xE4	u32	m_activationState1: 1 active, 2 asleep, 3 about to sleep, 4 never sleeps (updateActivationState 0x9B8B1)
+vostok::physics::bt_collision_object	slow_for	0xE8	f32	m_deactivationTime: how long it has been slow, seconds (0x9B95F)
+vostok::physics::bt_collision_object	friction	0xEC	f32	m_friction (setupRigidBody 0x8B957)
+vostok::physics::bt_collision_object	ball	0x100	f32	m_ccdSweptSphereRadius: of the ball swept along its way, m (integrateTransforms 0x9C94D)
+vostok::physics::bt_collision_object	far	0x104	f32	m_ccdMotionThreshold: how far it moves in a step before the ball is swept, m (0x9C84E); and the speed it is left with (0x9CA78)
 vostok::physics::bt_collision_shape	vtable	0x0	u32	its vtable (btCylinderShape's CYLINDER_VTABLE for the game's cylinders, the Y axis's)
 vostok::physics::bt_collision_shape	convex	0x0	obj<vostok::physics::bt_convex_shape>	itself as a btConvexInternalShape: only for the convex types the game makes (box 0, sphere 8, capsule 10, cylinder 13; create_bt_primitive)
 vostok::physics::bt_collision_shape	compound	0x0	obj<vostok::physics::bt_compound_shape>	itself as a btCompoundShape: only for type 31
@@ -2897,8 +2921,15 @@ survarium::image	collision_geometry_vtable2	0xA13454	u32	its second, at +4 (RTTI
 survarium::image	collision_geometry_info	0xACED3C	u32	the collision geometry's allocation info, as 0x3046F0 passes it (0x304719: 0xACED34 + 8, 0x420789's lea eax,[ecx+8])
 vostok::physics::bt_dynamic_rigid_body	shape	0x10	ptr<vostok::physics::collision_shape>	its shape (grenade_core's destructor 0x30379A)
 vostok::physics::bt_dynamic_rigid_body	bullet	0x14	ptr<vostok::physics::bt_rigid_body>	its Bullet body (create_dynamic_rigid_body 0x357100)
-vostok::physics::bt_rigid_body	linear_damping	0x100	f32	damping, Bullet's member order (grenade_core's make 0x303890 writes 0.01)
-vostok::physics::bt_rigid_body	angular_damping	0x104	f32	damping (grenade_core's make 0x303890 writes 0.03)
+vostok::physics::bt_rigid_body	object	0x0	obj<vostok::physics::bt_collision_object>	itself as a btCollisionObject
+vostok::physics::bt_rigid_body	inverse_inertia_there	0x110	f32	m_invInertiaTensorWorld: three rows of four f32 (updateInertiaTensor 0x8C2E0)
+vostok::physics::bt_rigid_body	linear	0x140	f32	m_linearVelocity, a float4, m/s
+vostok::physics::bt_rigid_body	angular	0x150	f32	m_angularVelocity, a float4, rad/s
+vostok::physics::bt_rigid_body	inverse_mass	0x160	f32	m_inverseMass
+vostok::physics::bt_rigid_body	weight	0x180	f32	m_gravity, a float4: the force its weight is, newtons (setGravity 0x8C1B4; applyGravity 0x9B13A)
+vostok::physics::bt_rigid_body	inverse_inertia	0x1A0	f32	m_invInertiaLocal, a float4 (0x8C2E9)
+vostok::physics::bt_rigid_body	slow_linear	0x1EC	f32	m_linearSleepingThreshold, m/s (0x9B8E5)
+vostok::physics::bt_rigid_body	slow_angular	0x1F0	f32	m_angularSleepingThreshold, rad/s (0x9B92E)
 vostok::physics::collision_shape	flags	0xFC	u32	its resource flags (0.28's sponge shape gets 2, its +174h)
 survarium::image	physics_allocator	0x1F1D384	obj<survarium::physics_allocator_slot>	the physics allocator's slot (grenade_core's destructor 0x3037A6 frees a body to it)
 survarium::image	destroy_body_function	0xA1F294	u32	"vostok::physics::destroy_dynamic_rigid_body", the free's function name (0x3037CE)

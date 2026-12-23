@@ -142,7 +142,8 @@ pub trait Scene {
     type Stands: Copy;
 
     fn count(&self) -> usize;
-    fn body(&self, which: usize) -> Body;
+    /// None when others move it.
+    fn body(&self, which: usize) -> Option<Body>;
     fn put(&mut self, which: usize, body: &Body);
 
     /// Whether two of the things touch at all.
@@ -175,8 +176,7 @@ pub fn step(scene: &mut impl Scene, ms: u32) {
     let (count, dt) = steps(ms);
     for _ in 0..count {
         for which in 0..scene.count() {
-            let mut body = scene.body(which);
-            if body.state != State::Asleep {
+            if let Some(mut body) = awake(scene, which) {
                 body.fall(dt);
                 let contacts = contacts(scene, which, &body);
                 body.push_off(&contacts, dt);
@@ -185,18 +185,15 @@ pub fn step(scene: &mut impl Scene, ms: u32) {
         }
         for one in 1..scene.count() {
             for other in 0..one {
-                if scene.touch_each_other(one, other) {
-                    let (mut a, mut b) = (scene.body(one), scene.body(other));
-                    if push_apart(&mut a, &mut b, dt) {
-                        scene.put(one, &a);
-                        scene.put(other, &b);
-                    }
+                let (Some(mut a), Some(mut b)) = (scene.body(one), scene.body(other)) else { continue };
+                if scene.touch_each_other(one, other) && push_apart(&mut a, &mut b, dt) {
+                    scene.put(one, &a);
+                    scene.put(other, &b);
                 }
             }
         }
         for which in 0..scene.count() {
-            let mut body = scene.body(which);
-            if body.state != State::Asleep {
+            if let Some(mut body) = awake(scene, which) {
                 body.move_on(scene, which, dt);
                 body.tire(dt);
                 scene.put(which, &body);
@@ -205,12 +202,18 @@ pub fn step(scene: &mut impl Scene, ms: u32) {
     }
 }
 
+fn awake(scene: &impl Scene, which: usize) -> Option<Body> {
+    scene.body(which).filter(|body| body.state != State::Asleep)
+}
+
 /// Where a thing is deepest in what it touches; none when it is in nothing.
 pub fn touch<S: Scene>(scene: &S, which: usize) -> Option<Touch<S::Stands>> {
-    let body = scene.body(which);
+    let body = scene.body(which)?;
     let mut contacts = contacts(scene, which, &body);
     for other in (0..scene.count()).filter(|&other| other != which && scene.touch_each_other(which, other)) {
-        contacts.between(&body, &scene.body(other), Met::Thing(other));
+        if let Some(thing) = scene.body(other) {
+            contacts.between(&body, &thing, Met::Thing(other));
+        }
     }
     contacts
         .iter()
@@ -686,8 +689,8 @@ mod tests {
             self.things.len()
         }
 
-        fn body(&self, which: usize) -> Body {
-            self.things[which]
+        fn body(&self, which: usize) -> Option<Body> {
+            Some(self.things[which])
         }
 
         fn put(&mut self, which: usize, body: &Body) {

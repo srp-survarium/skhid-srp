@@ -1,0 +1,10 @@
+# Patch 474: a tick of the physics world is Rust (world_tick.rs over crates/physics): bullet_physics_world::tick whole,
+# with Bullet's dynamics world, its narrowphase, its solver and the contact notices behind it. Part 1d of
+# docs/PLAN-RUST-ENGINE.md. In place of patch 371.
+name = "world_tick"
+patch = 474
+
+# the match's simulation asks for it once a step, before the players' and the items' own ticks
+[[hook]]
+site = "physics.tick"
+handler = "on_tick"

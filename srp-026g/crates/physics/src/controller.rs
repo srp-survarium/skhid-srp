@@ -377,6 +377,17 @@ pub struct StepNotes {
     pub down_slide: bool,
 }
 
+/// Whether two bodies are in each other as the world's tick asks (`characters_overlap` 0x75340): two short upright
+/// segments about their feet nearer than two radii. The capsule it is asked with (0x75670) has a radius of 0.38 m and
+/// half a straight part of 0.26 m, the first taken off the second.
+pub fn in_each_other(feet: Vec3, other: Vec3) -> bool {
+    const RADIUS: f32 = 0.38;
+    const HALF: f32 = RADIUS - 0.26;
+    let apart = other - feet;
+    let over = (apart.y.abs() - 2.0 * HALF).max(0.0);
+    (apart.x * apart.x + apart.z * apart.z) + over * over < (2.0 * RADIUS) * (2.0 * RADIUS)
+}
+
 fn dims_of((w, h): (f32, f32)) -> (f32, f32) {
     (w * 0.5, (h - w) * 0.5)
 }
