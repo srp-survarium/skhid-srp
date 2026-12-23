@@ -909,7 +909,8 @@ at 0x29094F..0x2909BC; linearized with pow 2.2 at insert 0x2909C0), `intensity` 
 intensity, +60h radius, +64h attenuation power (its bits as the object has them: 0x290856, set_properties 0x1C4745, cb0[12].w at 0x181AEF), +68h side width, +6Ch geometry, +71h dot_normal,
 +72h smart_attenuation, +73h affect_specular. PROVEN.
 
-The visible list (scene_view+1CD24h) is split by intensity (0x1858E0): lights with intensity <= 1
+The visible list (scene_view+1CD24h), sorted by radius, widest first (0x1B7210, 0x1B9790), is split by
+intensity (0x1858E0): lights with intensity <= 1
 form list A, > 1 list B. Effects: 24 at stage+64h, `effect_ambient_light<n, affect_specular,
 geometry, mode>` with n = 0 plain, 1 dot_normal, 2 smart_attenuation (idx at 0x1819B1..0x181A12).
 
@@ -2937,7 +2938,6 @@ PROVEN for the 0.26g column (sections 1, 4, 5, 6); the 0.10b column is the sourc
 - The AA, motion-blur, depth-of-field and lens branches of the post-process, branch by branch.
 - Foliage and vegetation materials; terrain permutations other than the basic one; most of the 886
   G-buffer variants (detail-normal layers, UV scrolling, other discard rules).
-- The order of ambient lights (no sort found on the render path).
 - `stage_shadow_mask` beyond its output target; the step of the sun cascades' scroll that loses a
   caster after a jump (section 4.5).
 

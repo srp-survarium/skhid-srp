@@ -4239,3 +4239,12 @@ va	status	ref_021d	name
 0x003d27a0	inferred-high		vostok::render::render_target_pool::make_target [descriptive]
 0x001c9760	inferred-high		vostok::render::light::release_static_shadow_buffers [descriptive]
 0x001c9660	inferred-high		vostok::render::light::~light
+0x000268d0	inferred-high		vostok::math::curve_line_points<float4>::evaluate [descriptive]
+0x00026750	inferred-high		vostok::math::curve_line_points<float4>::recalculate_ranges [descriptive]
+0x001bfcb0	inferred-high		vostok::math::float4 colour to linear, rgb to the power 2.2 [descriptive]
+0x001c9f40	inferred-high		vostok::render::light::set_direction from its matrix [descriptive]
+0x001b9670	inferred-high		vostok::render::remove_if of ambient lights not enabled or occluded [descriptive]
+0x001b8ed0	inferred-high		vostok::render::sort of ambient lights, largest radius first [descriptive]
+0x001b9170	inferred-high		stlport introsort loop of ambient lights by radius [descriptive]
+0x001b9260	inferred-high		stlport final insertion sort of ambient lights by radius [descriptive]
+0x001b9790	inferred-high		stlport insertion sort of ambient lights by radius [descriptive]
