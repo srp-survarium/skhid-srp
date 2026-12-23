@@ -88,6 +88,7 @@ impl TextureKind {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Texture {
+    /// `t51` for the one in register 51 when the program does not define it.
     pub name: String,
     pub register: u32,
     pub kind: TextureKind,

@@ -3,6 +3,7 @@
 //! Every register number in here is below the count its table declares, and every block is closed: the reader
 //! (`tokens`) checks both once.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::number::{Comparison, Rounding};
@@ -359,6 +360,8 @@ pub struct Code {
     pub table: Vec<[u32; 4]>,
     /// One more than the greatest declared register number.
     pub inputs: u32,
+    /// Input registers that hold the first vertex's value in every pixel. The others are interpolated.
+    pub flat_inputs: BTreeSet<u32>,
     pub outputs: u32,
     pub body: Block,
 }

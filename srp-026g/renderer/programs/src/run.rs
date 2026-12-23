@@ -63,8 +63,10 @@ pub enum Remark {
     Infinity(Certainty),
     /// A comparison gives true on one card and false on another.
     OpenComparison,
-    /// The way through the program, or whether a pixel is kept, hangs on such a comparison.
+    /// The way through the program hangs on such a comparison.
     OpenBranch,
+    /// Whether the pixel is kept hangs on such a comparison.
+    OpenDiscard,
     /// A register is read that nothing was written to: its content is undefined.
     Unwritten,
     /// The register to read or write, or the texel to load, differs from card to card.
@@ -379,7 +381,7 @@ impl<const N: usize> Machine<'_, N> {
                         },
                     };
                     if discards.is_open() {
-                        self.note(pixel, Remark::OpenBranch);
+                        self.note(pixel, Remark::OpenDiscard);
                     }
                 }
             }
@@ -502,9 +504,9 @@ impl<const N: usize> Machine<'_, N> {
                 by,
             } => {
                 let mut results = [[[None; 4]; N]; 2];
-                let ways: [(&Option<Target>, fn(u32, u32) -> Option<u32>); 2] =
-                    [(quotient, u32::checked_div), (remainder, u32::checked_rem)];
-                for ((to, divide), results) in ways.into_iter().zip(&mut results) {
+                let divisions = [u32::checked_div, u32::checked_rem];
+                let targets = [quotient, remainder];
+                for ((to, divide), results) in targets.iter().zip(divisions).zip(&mut results) {
                     let Some(to) = to else { continue };
                     for pixel in self.pixels() {
                         for c in to.mask.components() {
@@ -579,7 +581,7 @@ impl<const N: usize> Machine<'_, N> {
                     .word(*block, row, c)
                     .transpose()
                     .map_err(RunFault::NotGiven)?;
-                return Ok(self.from_table(word, sure, pixel));
+                return Ok(self.constant(word, sure, pixel));
             }
             Register::Table(index) => {
                 let (row, sure) = self.index(index, pixel)?;
@@ -589,7 +591,7 @@ impl<const N: usize> Machine<'_, N> {
                     .table
                     .get(row as usize)
                     .map(|row| row[c.at()]);
-                return Ok(self.from_table(word, sure, pixel));
+                return Ok(self.constant(word, sure, pixel));
             }
             Register::Temp(temp) => self.temps[temp.at()][pixel][c.at()],
             Register::Array(array, index) => {
@@ -612,7 +614,7 @@ impl<const N: usize> Machine<'_, N> {
         Ok(written.unwrap_or(Lane::anything(0)))
     }
 
-    fn from_table(&mut self, word: Option<u32>, sure: bool, pixel: usize) -> Lane {
+    fn constant(&mut self, word: Option<u32>, sure: bool, pixel: usize) -> Lane {
         if word.is_none() {
             self.note(pixel, Remark::BeyondBlock);
         }

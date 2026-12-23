@@ -120,8 +120,7 @@ struct Given {
 
 impl Given {
     fn constants(self, program: &Program) -> Constants<'_> {
-        let mut constants = Constants::of(program);
-        constants.fill(|constant, word| match constant.name.as_str() {
+        let value = |name: &str, word: usize| match name {
             "a" => self.a[word].to_bits(),
             "b" => self.b[word].to_bits(),
             "c" => self.c[word].to_bits(),
@@ -131,7 +130,15 @@ impl Given {
             // Row n holds n + 1 times 1, 10, 100 and 1000.
             "rows" => ((word / 4 + 1) as f32 * 10_f32.powi(word as i32 % 4)).to_bits(),
             name => panic!("unknown constant {name}"),
-        });
+        };
+        let mut constants = Constants::of(program);
+        for block in &program.blocks {
+            let all = block.constants.iter();
+            let words: Vec<u32> = all
+                .flat_map(|constant| (0..constant.words).map(|word| value(&constant.name, word)))
+                .collect();
+            constants.set_block(&block.name, &words).unwrap();
+        }
         constants
     }
 }
@@ -678,12 +685,9 @@ fn what_a_program_asks_of_a_texture() {
 /// Four pixels that differ only in `TEXCOORD0`.
 fn quad<'p>(program: &'p PixelProgram, t: [[f32; 4]; 4], textures: &mut Asked) -> Run<'p, 4> {
     let mut attributes = Attributes::of(program.program());
-    attributes.fill(|element, pixel, c| {
-        if element.is("TEXCOORD", 0) {
-            t[pixel][c.at()].to_bits()
-        } else {
-            0
-        }
+    attributes.fill(|element| {
+        let named = element.is("TEXCOORD", 0);
+        t.map(|pixel| pixel.map(|x| if named { x.to_bits() } else { 0 }))
     });
     let given = Given {
         a: [2.5; 4],
@@ -816,6 +820,29 @@ fn a_discarded_pixel_runs_on() {
     let fates = [0, 1, 2, 3].map(|pixel: usize| run.shaded[pixel].fate);
     assert_eq!(fates, [Fate::Discarded, Fate::Kept, Fate::Kept, Fate::Kept]);
     assert_eq!(colours(&run)[0][0].sure(), Some((-1.0_f32).to_bits()));
+}
+
+#[test]
+fn an_open_way_is_told() {
+    let program = pixel("p_open");
+    let log = 3_f32.log2();
+    let remarks = |t: [[f32; 4]; 4]| {
+        let run = quad(&program, t, &mut Asked::default());
+        let remarks: Vec<_> = run.notes.iter().map(|n| (n.pixel, n.remark)).collect();
+        (run.shaded[1].fate, run.covers_every_card(), remarks)
+    };
+    let clear = [3.0, 1.0, 2.0, 0.0];
+    assert_eq!(remarks([clear; 4]), (Fate::Kept, true, vec![]));
+    // Only whether the pixel is kept: the numbers hold on every card.
+    let open = (1, Remark::OpenComparison);
+    let (fate, covers, told) = remarks([clear, [3.0, log, 2.0, 0.0], clear, clear]);
+    assert!(matches!(fate, Fate::Open { .. }) && covers, "{fate:?}");
+    assert_eq!(told, [open, (1, Remark::OpenDiscard)]);
+    let (fate, covers, told) = remarks([clear, [3.0, 1.0, log, 0.0], clear, clear]);
+    assert!(fate == Fate::Kept && !covers, "{fate:?}");
+    // The compiler made two `if`s of it, one for each side.
+    let branch = (1, Remark::OpenBranch);
+    assert_eq!(told, [open, branch, branch]);
 }
 
 #[test]

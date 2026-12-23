@@ -313,7 +313,9 @@ impl Reader<'_> {
                 };
                 let register = self.declared(TEXTURE)?;
                 self.next()?;
-                let name = name_of(&mut self.names.textures, "texture", register)?.name;
+                // Some programs were given one more texture after they were compiled, without a definition.
+                let bound = name_of(&mut self.names.textures, "texture", register);
+                let name = bound.map_or_else(|_| format!("t{register}"), |bound| bound.name);
                 self.out.textures.push(Texture {
                     name,
                     register,
@@ -356,6 +358,10 @@ impl Reader<'_> {
             | "dcl_input_ps_siv" | "dcl_input_ps_sgv" => {
                 let register = self.declared(INPUT)?;
                 self.out.code.inputs = self.out.code.inputs.max(register + 1);
+                const CONSTANT: u32 = 1;
+                if head.bits(11, 4) == CONSTANT {
+                    self.out.code.flat_inputs.insert(register);
+                }
                 self.at = self.end;
             }
             "dcl_output" | "dcl_output_siv" | "dcl_output_sgv" => {

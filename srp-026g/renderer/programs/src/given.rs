@@ -55,32 +55,23 @@ impl<'p> Constants<'p> {
         self.write(
             name,
             &values.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
-            Some(ConstantKind::Float),
+            ConstantKind::Float,
         )
     }
 
     /// Sets a constant of whole numbers.
     pub fn set_wholes(&mut self, name: &str, values: &[u32]) -> Result<&mut Self, GivenError> {
-        self.write(name, values, Some(ConstantKind::Whole))
+        self.write(name, values, ConstantKind::Whole)
     }
 
-    /// Sets any constant, a structure among them, by its raw words.
-    pub fn set_words(&mut self, name: &str, values: &[u32]) -> Result<&mut Self, GivenError> {
-        self.write(name, values, None)
-    }
-
-    /// Asks for every word of every constant.
-    pub fn fill(&mut self, mut value: impl FnMut(&Constant, usize) -> u32) -> &mut Self {
-        for (block, words) in self.blocks.iter().zip(&mut self.words) {
-            for constant in &block.constants {
-                for word in 0..constant.words {
-                    if let Some(slot) = words.get_mut(constant.first_word + word) {
-                        *slot = Some(value(constant, word));
-                    }
-                }
-            }
+    /// Sets a whole block from its start, as the words of a constant buffer.
+    pub fn set_block(&mut self, name: &str, words: &[u32]) -> Result<&mut Self, GivenError> {
+        let block = self.blocks.iter().position(|block| block.name == name);
+        let block = block.ok_or_else(|| GivenError::NoConstant(name.to_owned()))?;
+        for (slot, word) in self.words[block].iter_mut().zip(words) {
+            *slot = Some(*word);
         }
-        self
+        Ok(self)
     }
 
     fn find(&self, name: &str) -> Result<(usize, &'p Constant), GivenError> {
@@ -97,10 +88,10 @@ impl<'p> Constants<'p> {
         &mut self,
         name: &str,
         values: &[u32],
-        kind: Option<ConstantKind>,
+        kind: ConstantKind,
     ) -> Result<&mut Self, GivenError> {
         let (block, constant) = self.find(name)?;
-        if kind.is_some_and(|kind| kind != constant.kind) {
+        if constant.kind != kind {
             return Err(GivenError::ConstantKind {
                 name: name.to_owned(),
                 holds: constant.kind,
@@ -189,12 +180,10 @@ impl<'p, const N: usize> Attributes<'p, N> {
         self.write(name, index, values, |kind| kind != ElementKind::Float)
     }
 
-    /// Asks for every component of every input, by pixel and component.
-    pub fn fill(&mut self, mut value: impl FnMut(&Element, usize, Component) -> u32) -> &mut Self {
+    /// Asks for every input, as the bits of its components for each pixel.
+    pub fn fill(&mut self, mut values: impl FnMut(&Element) -> [[u32; 4]; N]) -> &mut Self {
         for element in self.elements {
-            let values =
-                std::array::from_fn(|pixel| Component::ALL.map(|c| value(element, pixel, c)));
-            self.place(element, values);
+            self.place(element, values(element));
         }
         self
     }
