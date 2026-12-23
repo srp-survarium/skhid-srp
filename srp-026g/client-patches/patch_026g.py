@@ -3058,13 +3058,17 @@ POSITION_PRECISION = (
 # tables (0x3D257C, 0x3D0D38). The five shared maps (stage_lights' constructor), a static_shadows
 # lamp's kept ones where they are first made (0x1C97D0) and where their size changed (0x1C9A40), each
 # with its second try; render_target's constructor lets 39 through as a depth format in place of
-# 55 (D16_UNORM), which nothing asks for; bytes_per_pixel's table gives 39 four bytes. No relocation
-# is under the sites.
+# 55 (D16_UNORM), which nothing asks for; bytes_per_pixel's table gives 39 four bytes. The render
+# targets' pool, which these ask first (resource_pools::allocate_rt_pool 0x11AAE0), holds them in the
+# same format: its rows of 200 maps of 256 (128 with 1 GB of video memory or less) and of one each of
+# 1024, 512, 256, 128 and 64 have no other user. Its first row of one 256 (0x11AB7D, the decals'
+# occlusion bake 0x1307E2) and the sun's cascades' rows stay 53. No relocation is under the sites.
 LAMP_SHADOW_DEPTH = tuple((va, bytes.fromhex("6a35"), bytes.fromhex("6a27")) for va in (
     0x18EF86, 0x18EFD3, 0x18F026, 0x18F073, 0x18F0BB, 0x1C98D4, 0x1C999B, 0x1C9AF6, 0x1C9B49)) + (
     (0x3D1F48, bytes.fromhex("83ff37"), bytes.fromhex("83ff27")),
     (0x162952 + 39, b"\x05", b"\x02"),
-)
+) + tuple((va, bytes.fromhex("c744241c35000000"), bytes.fromhex("c744241c27000000")) for va in (
+    0x11ABCF, 0x11ABFE, 0x11AC2D, 0x11AC5C, 0x11AC8B, 0x11ACBA))
 
 # Hardware sRGB albedo (patch 427). Give RT 13 its own typed format.
 # Both views inherit it. As for patch 343, mark the new format as four

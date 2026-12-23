@@ -902,7 +902,15 @@ impl LoadedMap {
 
 /// The map of the match the engine world's game has in its world, none in
 /// the lobby (the world's match 0), before the engine runs or without a name.
-pub fn loaded_map(_: &Thread) -> Option<LoadedMap> {
+pub fn loaded_map(thread: &Thread) -> Option<LoadedMap> {
+    // SAFETY: as named_map: the game's embedded world and its match pointer.
+    unsafe { raw::image::engine_world().world()?.game()?.world().pvp_match()? };
+    named_map(thread)
+}
+
+/// The map the game's name of one says: from game_world::load's start the one
+/// it loads, later the one in its world; in the lobby still the last match's.
+pub fn named_map(_: &Thread) -> Option<LoadedMap> {
     // SAFETY: the image's engine world slot, the engine world, its game, the
     // game's embedded world and its match are live while the game runs (each
     // pointer 0 when absent, as match_core in artefact_skills reads them);
@@ -911,7 +919,6 @@ pub fn loaded_map(_: &Thread) -> Option<LoadedMap> {
     // vtable +34h, a live and a replay client alike).
     unsafe {
         let game = raw::image::engine_world().world()?.game()?;
-        game.world().pvp_match()?;
         let name = super::ui::c_string(game.map_name().begin().cast_const(), 0x200)?.to_bytes();
         if name.is_empty() {
             return None;

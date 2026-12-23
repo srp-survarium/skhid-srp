@@ -8865,3 +8865,15 @@ va	name	location	role	basis
 0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+4	the world core	observed
 0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	entry ESP+8	the effect's start, ms: the match's own (0x318238: the rule's start + its countdown)	observed
 0x0030a580	survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]	entry ESP+4	the effect	observed
+0x003d2670	vostok::render::render_target_pool::take [descriptive]	EAX	description: format, width, height, use, memory use, samples (18h bytes), the rows' key	observed
+0x003d2670	vostok::render::render_target_pool::take [descriptive]	entry ESP+4	the pool	observed
+0x003d26d0	vostok::render::render_target_pool::give_back [descriptive]	ESI	render target; its texture and views (+0Ch..+18h) are compared with each slot's	observed
+0x003d26d0	vostok::render::render_target_pool::give_back [descriptive]	EDI	the pool	observed
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	EAX	how many targets	observed
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	ESI	their description	observed
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	entry ESP+4	the pool	observed
+0x003d27a0	vostok::render::render_target_pool::make_target [descriptive]	EAX	description; formats 21, 39, 44, 53 are drawn as 45, 40, 20, 55 (0x3D2BEC)	observed
+0x003d27a0	vostok::render::render_target_pool::make_target [descriptive]	entry ESP+4	the record written	observed
+0x001c9760	vostok::render::light::release_static_shadow_buffers [descriptive]	EAX	light receiver	observed
+0x001c9660	vostok::render::light::~light	EAX	light receiver	observed
+0x0011aae0	vostok::render::resource_pools::allocate_rt_pool	EAX	resource pools receiver; +0 the render targets' pool	observed

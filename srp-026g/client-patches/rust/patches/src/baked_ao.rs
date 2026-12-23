@@ -2,16 +2,18 @@
 //! (docs/notes/baked-ao.md; #4567).
 //!
 //! `ao-bake` writes the grids of a map's project from its static render models
-//! (`baked_ao/<level>/<weather>_<mode>.aogrid` in the game data, the `ao-grid` crate). When a match's project is
-//! inserted its file is asked of the resources; when its bytes come, the render thread makes 3D textures of them
-//! over a few frames. From then on the occlusion stage draws its two targets from the grids and nothing of the
+//! (`baked_ao/<level>/<weather>_<mode>.aogrid` in the game data, the `ao-grid` crate). When the game asks for a
+//! match's project ([`on_load`]) the map's files are asked too; as they come the render thread makes textures of them,
+//! at the end of its frames ([`on_frame_ended`]). The level's own query is not ended before the bake is whole or known
+//! to have a fault ([`on_query_ready`]): the loading screen stays, and no baked map is seen without its shade. From then
+//! on the occlusion stage draws its two targets from the grids and nothing of the
 //! map from the screen (patch 240's baked frame, ao_contact.rs: it asks [`frame`] at the stage's start, calls [`shade`] when
 //! the draw's program is bound and [`drawn`] after the stage's draws): what a surface gets is the same from every
 //! view (the owner, 2026-12-22: "I would expect on to be only"), and every reader of the two targets reads it.
-//! With the Ambient occlusion setting Off the stage draws nothing, as on any map, and nothing of the bake is asked for or
-//! kept ([`follow`]): switched on again, the map's files are asked as at its start.
+//! With the Ambient occlusion setting Off the stage draws nothing, as on any map, and nothing of the bake is asked for,
+//! waited for or kept ([`follow`]): switched on again, the map's files are asked, and made textures over many frames.
 //!
-//! Nothing stands in for the bake ([`occlusion`]). While a baked map's files load, or when one of them is missing or
+//! Nothing stands in for the bake ([`occlusion`]). While a baked map's files load (switched on in a match), or when one of them is missing or
 //! refused, its occlusion is absent: full light, never the screen's. A surface whose own part is wrong is absent alone
 //! ([`ABSENT`](ao_grid::surface::ABSENT)), and so is the movers' shade. Each such [`Fault`] is one red console line a
 //! map load, naming the map. A map that was never baked is one too, and draws the game's own occlusion.
@@ -21,7 +23,7 @@
 //! drawn from both sides has them for each: `ao-bake` also writes the project's index
 //! (`baked_ao/<project>.aosurf`) and the bundles of its placed models' blocks (`baked_ao/store/`,
 //! `ao_grid::surface`). The index is asked with the grids; the render thread makes the pages and tables, and the
-//! bundles come one at a time (asked at the game's tick, fed at `gbuffer.targets_set`). While the map is drawn
+//! bundles come some at a time (asked at the game's tick). While the map is drawn
 //! the G-buffer pass writes each pixel's triangle record into a fourth target (`gbuffer.targets_set`,
 //! `gbuffer.draw` with `baked_draw_026g.asm`, `gbuffer.models_drawn`), and the stage's draw reads the texel by it.
 //!
@@ -46,22 +48,24 @@
 use core::ffi::CStr;
 
 use crate::vostok::baked_ao::{self as stage, Fill, Filled, GridFile, Refused, Textures};
+use crate::vostok::clock::RealTime;
 use crate::vostok::baked_surface::{self as surface, BundleFile, Drawn, Fed, IndexFile, Loading, ProjectVisuals, Surface, Targets};
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Line};
+use crate::vostok::dispatch::{Level, Rest};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::movers::{self, Missing, Movers, ShapesFile};
 use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::{self, RenderSceneId, StageSite};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::ssao;
-use crate::vostok::world::{LoadedMap, loaded_map};
-use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, Thread, baked_ao_methods_vtable_handle};
+use crate::vostok::world::{LoadedMap, loaded_map, named_map};
+use crate::vostok::{BakedAoOnQueryReadyExit, Context, Flow, Lock, NoExit, OrigCcDelegateExecute, Thread, baked_ao_methods_vtable_handle};
 
 const NAME: &CStr = c"srp_baked_ao_status";
 
 static COMMAND: Command = Command::new();
 
-/// The bytes of layers the render thread sends a frame while a texture fills.
+/// The bytes the render thread sends a frame while a match is shown.
 const FRAME_BYTES: usize = 2 << 20;
 
 /// The occlusion target's neutral value on a 0.11 weather's scene, whose programs read 2.5 times the target
@@ -72,11 +76,46 @@ const V011_ENCODE: f32 = 102.0 / 255.0;
 #[derive(Clone, Copy)]
 struct Map {
     loaded: LoadedMap,
+    place: Place,
+}
+
+/// Where a map's project is.
+#[derive(Clone, Copy)]
+enum Place {
+    /// Being loaded: the loading screen is up. `held`: since when its query is done and waits for the bake.
+    Loading { held: Option<RealTime> },
+    /// The bake is waited for no more: the load's end is under way.
+    Ending,
+    In(Inserted),
+}
+
+/// A project in the world.
+#[derive(Clone, Copy)]
+struct Inserted {
     project: ProjectId,
     scene: RenderSceneId,
     /// The project's render visuals, read only while the grid's state names this map (the project is alive
     /// until `gone` takes the map out of the state, under the state's lock).
     visuals: ProjectVisuals,
+}
+
+impl Map {
+    fn inserted(&self) -> Option<Inserted> {
+        match self.place {
+            Place::In(inserted) => Some(inserted),
+            Place::Loading { .. } | Place::Ending => None,
+        }
+    }
+
+    /// The bytes a frame may send: with no match shown there is no frame to keep short.
+    fn budget(&self) -> usize {
+        if self.inserted().is_some() { FRAME_BYTES } else { usize::MAX }
+    }
+
+    /// How many bundles are asked for at a time.
+    fn ahead(&self) -> usize {
+        if self.inserted().is_some() { 1 } else { AHEAD }
+    }
 }
 
 /// The loaded map's texels (its map is the grid's).
@@ -91,7 +130,7 @@ enum Texels {
     Faulty,
     /// The index's bytes are in; the render thread has yet to make the pages and tables.
     Indexed(IndexFile),
-    Loading(Loading, Bundle),
+    Loading(Loading, Bundles),
     Ready(Surface, Casting),
 }
 
@@ -120,13 +159,32 @@ enum Shapes {
     In(ShapesFile),
 }
 
-/// The bundle a loading surface wants.
+/// The most bundles asked for or held at a time: 4 MiB each on average, 15 the largest.
+const AHEAD: usize = 4;
+
+/// The bundles a loading surface wants next, the one to feed first ([`Loading::wanted`]).
+struct Bundles([Bundle; AHEAD]);
+
 enum Bundle {
-    /// To be asked of the resources at the game's next tick.
+    /// To be asked of the resources at a tick of the game's.
     Wanted,
     Asked(Serial),
     /// Its bytes are in; the render thread feeds its blocks.
     Arrived(BundleFile),
+}
+
+impl Bundles {
+    const NONE: Bundles = Bundles([const { Bundle::Wanted }; AHEAD]);
+
+    /// The first was fed: the next is the first.
+    fn fed(&mut self) {
+        self.0[0] = Bundle::Wanted;
+        self.0.rotate_left(1);
+    }
+
+    fn asked(&self, serial: Serial) -> Option<usize> {
+        self.0.iter().position(|bundle| matches!(bundle, Bundle::Asked(asked) if *asked == serial))
+    }
 }
 
 /// A part of the baked occlusion, as a fault names it.
@@ -304,7 +362,7 @@ impl Faults {
 
 /// The loaded map's grid.
 enum Grid {
-    /// No match's project is in.
+    /// No match is in or being loaded.
     NoMap,
     /// The Ambient occlusion setting is Off, or its files are yet to be asked at the game's next tick.
     Unasked(Map),
@@ -325,6 +383,13 @@ impl Grid {
         match self {
             Grid::NoMap => None,
             Grid::Unasked(map) | Grid::Asked(map, _) | Grid::NoFile(map) | Grid::Faulty(map) | Grid::Arrived(map, _) | Grid::Filling(map, _) | Grid::Ready(map, _) => Some(*map),
+        }
+    }
+
+    fn set_place(&mut self, to: Place) {
+        match self {
+            Grid::NoMap => {}
+            Grid::Unasked(map) | Grid::Asked(map, _) | Grid::NoFile(map) | Grid::Faulty(map) | Grid::Arrived(map, _) | Grid::Filling(map, _) | Grid::Ready(map, _) => map.place = to,
         }
     }
 }
@@ -470,10 +535,38 @@ impl State {
         }
     }
 
+    /// Whether the player would see more of the bake come after the map: a part of it is still on its way.
+    fn coming(&self) -> bool {
+        match self.bake() {
+            Bake::Coming => true,
+            Bake::Whole => matches!(self.shapes, Shapes::Asked(_)),
+            Bake::Never | Bake::Faulty => false,
+        }
+    }
+
     /// The map's surface has a fault: it has none until it is loaded again.
     fn surface_fault(&mut self, fault: Fault) -> Texels {
         self.faults.add(fault);
         Texels::Faulty
+    }
+}
+
+/// What a finished level's query does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// It waits for the bake, from the first dispatch that finds it done.
+    Wait,
+    /// It ends as the game's, `waited` on for the bake or not.
+    Now { waited: Option<RealTime> },
+}
+
+/// A map's place and the end of its level's query, when a dispatch finds the query done: `coming`, a part of its bake
+/// is still on its way; `wanted`, the Ambient occlusion setting is on.
+fn level_done(place: Place, coming: bool, wanted: bool, now: RealTime) -> (Place, End) {
+    match place {
+        Place::Loading { held } if coming && wanted => (Place::Loading { held: held.or(Some(now)) }, End::Wait),
+        Place::Loading { held } => (Place::Ending, End::Now { waited: held }),
+        Place::Ending | Place::In(_) => (place, End::Now { waited: None }),
     }
 }
 
@@ -546,14 +639,67 @@ fn path<'a>(name: &[u8], ending: &[u8], room: &'a mut [u8; PATH]) -> Option<&'a 
 /// The movers' shapes in the game data.
 const SHAPES: &CStr = c"resources/baked_ao/movers.shapes";
 
-/// project.insert: a match's project is in, and its bake is asked for. (The lobby's scenes are no map: nothing is asked.)
+/// `game_world.load`: a match's project is about to be asked for, and its bake with it.
+pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let map = named_map(thread).map(|loaded| Map { loaded, place: Place::Loading { held: None } });
+    STATE.with(thread, |state| let_go(state, map.map_or(Grid::NoMap, Grid::Unasked)));
+    follow(thread);
+    Flow::Continue
+}
+
+/// `resources.query_ready`: the level's query is done. While its bake is on its way it waits, back at the end of its list
+/// for the next dispatch: the loading screen stays, the match's link is served, and to the game it is a load that takes
+/// longer. Every file asked is answered, one that is not in the game data too, and what a device refuses is a fault: the
+/// wait ends.
+pub fn on_query_ready(ctx: &mut Context<'_>) -> Flow<BakedAoOnQueryReadyExit> {
+    let Some(level) = Level::at(ctx) else { return Flow::Continue };
+    let thread = ctx.thread();
+    let now = RealTime::now(thread);
+    let end = STATE.with(thread, |state| {
+        let Some(map) = state.grid.map() else { return End::Now { waited: None } };
+        let (place, end) = level_done(map.place, state.coming(), ssao::drawn(), now);
+        state.grid.set_place(place);
+        end
+    });
+    match end {
+        End::Wait => match level.put_off(ctx) {
+            Rest::Next => Flow::Continue,
+            Rest::Done => Flow::Exit(BakedAoOnQueryReadyExit::Left),
+        },
+        End::Now { waited } => {
+            if let Some(since) = waited {
+                log::line(&[Piece::Text("baked_ao: the level waited for its bake, ms "), Piece::Dec(now.since(since))]);
+            }
+            Flow::Continue
+        }
+    }
+}
+
+/// project.insert: a match's project is in. (The lobby's scenes are no map.)
 pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(loaded) = loaded_map(thread) else { return Flow::Continue };
     let project = ProjectView::at_insert(ctx).expect("project.insert's project");
     let Some(scene) = project.render_scene() else { return Flow::Continue };
-    let map = Map { loaded, project: project.id(), scene, visuals: project.baked_visuals() };
-    STATE.with(thread, |state| let_go(state, Grid::Unasked(map)));
+    let inserted = Inserted { project: project.id(), scene, visuals: project.baked_visuals() };
+    with_state(thread, |state| {
+        if !state.grid.map().is_some_and(|map| map.loaded.name() == loaded.name()) {
+            let_go(state, Grid::Unasked(Map { loaded, place: Place::In(inserted) }));
+            return;
+        }
+        state.grid.set_place(Place::In(inserted));
+        let known = match &state.texels {
+            Texels::Loading(loading, _) => loading.of_project(inserted.visuals),
+            Texels::Ready(surface, _) => surface.of_project(inserted.visuals),
+            // Looked at when the index comes to the render thread.
+            Texels::None | Texels::Asked(_) | Texels::NoFile | Texels::Faulty | Texels::Indexed(_) => true,
+        };
+        if !known {
+            retire(state);
+            state.texels = state.surface_fault(Fault::OtherMap);
+        }
+    });
     follow(thread);
     Flow::Continue
 }
@@ -614,29 +760,37 @@ fn retire(state: &mut State) {
     }
 }
 
-/// `game.tick`: the setting is followed, and the bundle a loading surface wants is asked of the resources.
+/// `game.tick`: the setting is followed, and the bundles a loading surface wants are asked of the resources.
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    STATE.with(thread, |state| {
+        // A tick after the load's end with no project in: the game gave the match up (the lobby had moved on).
+        if state.grid.map().is_some_and(|map| matches!(map.place, Place::Ending)) {
+            let_go(state, Grid::NoMap);
+        }
+    });
     follow(thread);
-    let mut room = [0; PATH];
-    let asked = STATE.with(thread, |state| {
-        let Texels::Loading(loading, bundle @ Bundle::Wanted) = &mut state.texels else { return None };
-        let (_, id) = loading.wanted()?;
+    while let Some((serial, id)) = STATE.with(thread, next_bundle) {
         let mut name = [0u8; 6 + 32];
         name[..6].copy_from_slice(b"store/");
         name[6..].copy_from_slice(&digits(&id));
-        path(&name, b".aobundle\0", &mut room)?;
-        let serial = state.serial;
-        state.serial = serial.next();
-        *bundle = Bundle::Asked(serial);
-        Some((serial, name))
-    });
-    if let Some((serial, name)) = asked
-        && let Some(path) = path(&name, b".aobundle\0", &mut room)
-    {
+        let mut room = [0; PATH];
+        let path = path(&name, b".aobundle\0", &mut room).expect("a bundle's path fits");
         resources::query_data(thread, path, serial, crate::vostok::baked_ao_on_loaded_entry());
     }
     Flow::Continue
+}
+
+/// The next bundle to ask for, now asked with this serial.
+fn next_bundle(state: &mut State) -> Option<(Serial, ao_grid::surface::Id)> {
+    let ahead = state.grid.map()?.ahead();
+    let Texels::Loading(loading, bundles) = &mut state.texels else { return None };
+    let (after, bundle) = bundles.0.iter_mut().enumerate().take(ahead).find(|(_, bundle)| matches!(bundle, Bundle::Wanted))?;
+    let id = loading.wanted(after)?;
+    let serial = state.serial;
+    state.serial = serial.next();
+    *bundle = Bundle::Asked(serial);
+    Some((serial, id))
 }
 
 /// The grid's query came back (on the thread that asked: the game's).
@@ -653,7 +807,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let asked = STATE.with(thread, |state| match (&state.texels, &state.grid) {
         _ if matches!(state.shapes, Shapes::Asked(asked) if asked == serial) => Some(Asked::Shapes),
         (Texels::Asked(asked), _) if *asked == serial => Some(Asked::Index),
-        (Texels::Loading(_, Bundle::Asked(asked)), _) if *asked == serial => Some(Asked::Bundle),
+        (Texels::Loading(_, bundles), _) if bundles.asked(serial).is_some() => Some(Asked::Bundle),
         (_, Grid::Asked(_, asked)) if *asked == serial => Some(Asked::Grids),
         _ => None,
     });
@@ -674,16 +828,17 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
         Some(Asked::Bundle) => {
             let file = results.data(tag, |bytes| bytes.map(BundleFile::copy_of));
             with_state(thread, |state| {
-                let Texels::Loading(loading, bundle @ Bundle::Asked(_)) = &mut state.texels else { return };
+                let Texels::Loading(loading, bundles) = &mut state.texels else { return };
+                let Some(after) = bundles.asked(serial) else { return };
                 let why = match file {
                     Some(Ok(file)) => {
-                        *bundle = Bundle::Arrived(file);
+                        bundles.0[after] = Bundle::Arrived(file);
                         return;
                     }
                     Some(Err(refused)) => refused.into(),
                     None => Why::Missing,
                 };
-                let (_, id) = loading.wanted().expect("the bundle asked for");
+                let id = loading.wanted(after).expect("the bundle asked for");
                 state.texels = state.surface_fault(Fault::Part(Part::Bundle(id), why));
             });
         }
@@ -731,22 +886,16 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
 
 fn gone(ctx: &Context<'_>, project: Option<ProjectId>) {
     STATE.with(ctx.thread(), |state| {
-        if project.is_some() && state.grid.map().map(|map| map.project) == project {
+        if project.is_some() && state.grid.map().and_then(|map| map.inserted()).map(|inserted| inserted.project) == project {
             let_go(state, Grid::NoMap);
         }
     });
 }
 
-/// `gbuffer.targets_set`, each frame the G-buffer stage draws, on the render thread: a surface whose map is gone
-/// is let go; the loaded map's index is made pages and tables and its bundles are fed, some bytes a frame; and
-/// while the map's whole baked occlusion is drawn, the fourth target takes the triangles' records.
-pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let drawn = render_stage::drawn_scene(ctx, StageSite::GbufferTargets);
+/// `render.frame_ended`, on the render thread after each frame, one without a scene too (the loading screen's): a surface
+/// whose map is gone is let go, and what came of the map's files is made textures.
+pub fn on_frame_ended(ctx: &mut Context<'_>) -> Flow<NoExit> {
     with_state(ctx.thread(), |state| {
-        if state.sides != Sides::Even {
-            surface::sides_unread(ctx);
-            state.sides = Sides::Even;
-        }
         if let Some(surface) = state.leaving.take() {
             surface::not_drawing(ctx);
             drop(surface);
@@ -754,7 +903,9 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             state.targets = Record::None;
             state.pane_targets = Record::None;
         }
-        load(ctx, state);
+        let Some(map) = state.grid.map() else { return };
+        fill(ctx, state, map.budget());
+        load(ctx, state, &map);
         // The grids and the surface are one bake's: of the same geometry.
         if let (Grid::Ready(_, textures), Texels::Ready(surface, _)) = (&state.grid, &state.texels)
             && textures.geometry() != surface.geometry()
@@ -762,8 +913,32 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             surface::not_drawing(ctx);
             state.texels = state.surface_fault(Fault::OtherGeometry);
         }
+    });
+    Flow::Continue
+}
+
+/// `gbuffer.targets_set`, each frame the G-buffer stage draws, on the render thread: while the map's whole baked occlusion
+/// is drawn, the fourth target takes the triangles' records.
+pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let drawn = render_stage::drawn_scene(ctx, StageSite::GbufferTargets);
+    with_state(ctx.thread(), |state| {
+        if state.sides != Sides::Even {
+            surface::sides_unread(ctx);
+            state.sides = Sides::Even;
+        }
+        // The render device may have been made again since the last frame.
+        if matches!(&state.texels, Texels::Ready(surface, _) if !surface.usable(ctx)) {
+            surface::not_drawing(ctx);
+            state.texels = state.surface_fault(Fault::Part(Part::Surface, Why::DeviceLost));
+        }
+        if let Grid::Ready(map, textures) = &state.grid
+            && !textures.usable(ctx)
+        {
+            state.grid = Grid::Faulty(*map);
+            state.faults.add(Fault::Part(Part::Grids, Why::DeviceLost));
+        }
         let on = crate::hud_options::baked_ao(ctx.thread()) && ssao::drawn();
-        state.recorded = on && matches!(&state.grid, Grid::Ready(map, _) if drawn == Some(map.scene)) && record(ctx, state);
+        state.recorded = on && matches!(&state.grid, Grid::Ready(map, _) if drawn.is_some() && map.inserted().map(|inserted| inserted.scene) == drawn) && record(ctx, state);
         state.recording = if state.recorded { Recording::FirstPerson } else { Recording::Done };
         if !state.recorded {
             surface::not_drawing(ctx);
@@ -772,41 +947,67 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The map's surface, a frame's step further.
-fn load(ctx: &Context<'_>, state: &mut State) {
-    let map = state.grid.map();
-    state.texels = match core::mem::replace(&mut state.texels, Texels::None) {
-        Texels::Indexed(index) => match map {
-            Some(map) if !Surface::of_project(index.index(), map.visuals) => state.surface_fault(Fault::OtherMap),
-            Some(_) => match Loading::begin(ctx, index) {
-                Ok(loading) => Texels::Loading(loading, Bundle::Wanted),
-                Err(surface::Refused::Block) => state.surface_fault(Fault::Part(Part::Index, Why::Unreadable)),
-                Err(refused) => state.surface_fault(Fault::Part(Part::Surface, refused.into())),
-            },
-            None => Texels::None,
+/// The map's grids, a frame's step further: `budget` bytes of them at most.
+fn fill(ctx: &Context<'_>, state: &mut State, budget: usize) {
+    let (grid, why) = match core::mem::replace(&mut state.grid, Grid::NoMap) {
+        Grid::Arrived(map, file) => match Fill::begin(ctx, file) {
+            Ok(fill) => (Grid::Filling(map, fill), None),
+            Err(refused) => (Grid::Faulty(map), Some(refused.into())),
         },
-        Texels::Loading(mut loading, Bundle::Arrived(file)) => {
-            let (_, id) = loading.wanted().expect("the bundle that came");
-            let mut sent = 0;
-            loop {
-                match loading.feed(ctx, &file) {
-                    Fed::More(bytes) if sent + bytes < FRAME_BYTES => sent += bytes,
-                    Fed::More(_) => break Texels::Loading(loading, Bundle::Arrived(file)),
-                    Fed::Bundle if loading.wanted().is_some() => break Texels::Loading(loading, Bundle::Wanted),
-                    Fed::Bundle => break ready(ctx, state, loading),
-                    Fed::Lost => break state.surface_fault(Fault::Part(Part::Surface, Why::DeviceLost)),
-                    Fed::Refused(refused) => break state.surface_fault(Fault::Part(Part::Bundle(id), refused.into())),
-                }
+        Grid::Filling(map, fill) => match fill.send(ctx, budget) {
+            Filled::Partly(fill) => (Grid::Filling(map, fill), None),
+            Filled::Whole(textures) => {
+                let [[x, y, z], [fx, fy, fz]] = textures.layouts().map(|layout| layout.cells());
+                log::line(&[
+                    Piece::Text("baked_ao: the map's grids are loaded, near cells "), Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y),
+                    Piece::Text(" x "), Piece::Dec(z), Piece::Text(", far cells "), Piece::Dec(fx), Piece::Text(" x "), Piece::Dec(fy),
+                    Piece::Text(" x "), Piece::Dec(fz), Piece::Text(", video memory KiB "), Piece::Dec((textures.bytes() >> 10) as u32),
+                ]);
+                (Grid::Ready(map, textures), None)
             }
-        }
-        // A map with an index and no bundle at all has nothing to wait for.
-        Texels::Loading(loading, Bundle::Wanted) if loading.wanted().is_none() => ready(ctx, state, loading),
-        Texels::Ready(surface, _) if !surface.usable(ctx) => {
-            surface::not_drawing(ctx);
-            state.surface_fault(Fault::Part(Part::Surface, Why::DeviceLost))
-        }
+            Filled::Lost => (Grid::Faulty(map), Some(Why::DeviceLost)),
+        },
+        other => (other, None),
+    };
+    state.grid = grid;
+    if let Some(why) = why {
+        state.faults.add(Fault::Part(Part::Grids, why));
+    }
+}
+
+/// The map's surface, a frame's step further.
+fn load(ctx: &Context<'_>, state: &mut State, map: &Map) {
+    state.texels = match core::mem::replace(&mut state.texels, Texels::None) {
+        // A map still being loaded is looked at when its project is in.
+        Texels::Indexed(index) if map.inserted().is_some_and(|inserted| !index.of_project(inserted.visuals)) => state.surface_fault(Fault::OtherMap),
+        Texels::Indexed(index) => match Loading::begin(ctx, index) {
+            Ok(loading) => Texels::Loading(loading, Bundles::NONE),
+            Err(surface::Refused::Block) => state.surface_fault(Fault::Part(Part::Index, Why::Unreadable)),
+            Err(refused) => state.surface_fault(Fault::Part(Part::Surface, refused.into())),
+        },
+        Texels::Loading(loading, bundles) => feed(ctx, state, loading, bundles, map.budget()),
         other => other,
     };
+}
+
+/// The bundles that came go to the pages and the tables, in their order, `budget` bytes of them.
+fn feed(ctx: &Context<'_>, state: &mut State, mut loading: Loading, mut bundles: Bundles, budget: usize) -> Texels {
+    let mut sent = 0;
+    loop {
+        let Some(id) = loading.wanted(0) else { return ready(ctx, state, loading) };
+        let Bundle::Arrived(file) = &bundles.0[0] else { return Texels::Loading(loading, bundles) };
+        match loading.feed(ctx, file) {
+            Fed::More(bytes) => {
+                sent += bytes;
+                if sent >= budget {
+                    return Texels::Loading(loading, bundles);
+                }
+            }
+            Fed::Bundle => bundles.fed(),
+            Fed::Lost => return state.surface_fault(Fault::Part(Part::Surface, Why::DeviceLost)),
+            Fed::Refused(refused) => return state.surface_fault(Fault::Part(Part::Bundle(id), refused.into())),
+        }
+    }
 }
 
 /// The fourth target is bound for the map's surface: true when each pixel's record is written this frame.
@@ -919,8 +1120,8 @@ pub fn on_pixel_created(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `gbuffer.draw` for a surface instance `baked_draw_026g.asm` does not know: its window is found and bound.
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     with_state(ctx.thread(), |state| {
-        let (Texels::Ready(surface, casting), Some(map)) = (&mut state.texels, state.grid.map()) else { return };
-        match surface.drawn(ctx, map.visuals, casting.movers()) {
+        let (Texels::Ready(surface, casting), Some(inserted)) = (&mut state.texels, state.grid.map().and_then(|map| map.inserted())) else { return };
+        match surface.drawn(ctx, inserted.visuals, casting.movers()) {
             Drawn::Entered => {}
             Drawn::OtherModel(visual) => state.faults.add(Fault::Model(visual)),
             Drawn::NoPerson(refused) => {
@@ -968,36 +1169,11 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// At the occlusion stage's start, each frame it draws, on the render thread: a file whose bytes came is made
-/// textures, a few layers a frame. What this frame's occlusion is, for the scene `drawn`; `alpha`: a 0.11 weather's.
+/// At the occlusion stage's start, each frame it draws, on the render thread: what this frame's occlusion is, for the
+/// scene `drawn`; `alpha`: a 0.11 weather's.
 pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool) -> Occlusion {
     with_state(ctx.thread(), |state| {
-        let (grid, why) = match core::mem::replace(&mut state.grid, Grid::NoMap) {
-            Grid::Arrived(map, file) => match Fill::begin(ctx, file) {
-                Ok(fill) => (Grid::Filling(map, fill), None),
-                Err(refused) => (Grid::Faulty(map), Some(refused.into())),
-            },
-            Grid::Filling(map, fill) => match fill.send(ctx, FRAME_BYTES) {
-                Filled::Partly(fill) => (Grid::Filling(map, fill), None),
-                Filled::Whole(textures) => {
-                    let [[x, y, z], [fx, fy, fz]] = textures.layouts().map(|layout| layout.cells());
-                    log::line(&[
-                        Piece::Text("baked_ao: the map's grids are loaded, near cells "), Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y),
-                        Piece::Text(" x "), Piece::Dec(z), Piece::Text(", far cells "), Piece::Dec(fx), Piece::Text(" x "), Piece::Dec(fy),
-                        Piece::Text(" x "), Piece::Dec(fz), Piece::Text(", video memory KiB "), Piece::Dec((textures.bytes() >> 10) as u32),
-                    ]);
-                    (Grid::Ready(map, textures), None)
-                }
-                Filled::Lost => (Grid::Faulty(map), Some(Why::DeviceLost)),
-            },
-            Grid::Ready(map, textures) if !textures.usable(ctx) => (Grid::Faulty(map), Some(Why::DeviceLost)),
-            other => (other, None),
-        };
-        state.grid = grid;
-        if let Some(why) = why {
-            state.faults.add(Fault::Part(Part::Grids, why));
-        }
-        let of_map = drawn.is_some() && state.grid.map().map(|map| map.scene) == drawn;
+        let of_map = drawn.is_some() && state.grid.map().and_then(|map| map.inserted()).map(|inserted| inserted.scene) == drawn;
         let drawing = occlusion(state.bake(), state.recorded, crate::hud_options::baked_ao(ctx.thread()), of_map);
         state.drawing = (drawing, if alpha { V011_ENCODE } else { 1.0 });
         drawing
@@ -1021,8 +1197,8 @@ pub(crate) fn shade(ctx: &Context<'_>) {
         surface.shade(ctx, targets);
         state.sides = Sides::Written;
         movers::none(ctx);
-        let (Shapes::In(shapes), Casting::Movers(movers)) = (&state.shapes, &mut *casting) else { return };
-        let cast = if panes { movers.cast_again(ctx).map(|()| Missing::default()) } else { movers.cast(ctx, surface, map.visuals, shapes, targets) };
+        let (Shapes::In(shapes), Casting::Movers(movers), Some(inserted)) = (&state.shapes, &mut *casting, map.inserted()) else { return };
+        let cast = if panes { movers.cast_again(ctx).map(|()| Missing::default()) } else { movers.cast(ctx, surface, inserted.visuals, shapes, targets) };
         match cast {
             Ok(missing) => {
                 if let Some(key) = missing.shape {
@@ -1148,6 +1324,25 @@ mod tests {
             }
             assert_eq!(occlusion(Bake::Never, recorded, true, true), Occlusion::Game);
         }
+    }
+
+    #[test]
+    fn a_level_waits_for_its_bake_and_then_ends_once() {
+        let [first, later] = [1, 2].map(RealTime::at);
+        let done = |place, coming, wanted, now| level_done(place, coming, wanted, now);
+        let (place, end) = done(Place::Loading { held: None }, true, true, first);
+        assert!(matches!((place, end), (Place::Loading { held: Some(since) }, End::Wait) if since == first));
+        // Each dispatch asks again; the wait counts from the first.
+        let (place, end) = done(place, true, true, later);
+        assert!(matches!((place, end), (Place::Loading { held: Some(since) }, End::Wait) if since == first));
+        for (coming, wanted) in [(false, true), (true, false), (false, false)] {
+            let (place, end) = done(place, coming, wanted, later);
+            assert!(matches!(place, Place::Ending));
+            assert_eq!(end, End::Now { waited: Some(first) });
+        }
+        // Whole before the level is: no wait.
+        assert_eq!(done(Place::Loading { held: None }, false, true, first).1, End::Now { waited: None });
+        assert_eq!(done(Place::Ending, true, true, later).1, End::Now { waited: None });
     }
 
     #[test]

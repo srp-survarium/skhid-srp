@@ -78,6 +78,22 @@ impl IndexFile {
     pub fn size(&self) -> usize {
         self.bytes.get().len()
     }
+
+    /// Whether the project's render visuals are the baked ones: as many, each block's at its position.
+    pub fn of_project(&self, project: ProjectVisuals) -> bool {
+        // SAFETY: the project is alive (ProjectVisuals' rule); its visuals are `visual_count` records.
+        unsafe {
+            if project.0.visual_count().read() != self.index.visuals {
+                return false;
+            }
+            let Some(visuals) = project.0.visuals() else { return self.index.visuals == 0 };
+            self.index.blocks().all(|block| {
+                // A render visual's transform is a row-vector 4 x 4: its position the last row's first three.
+                let transform = visuals.at(block.visual as usize).transform();
+                (0..3).all(|axis| read(transform.add(12 + axis)).to_bits() == block.position[axis].to_bits())
+            })
+        }
+    }
 }
 
 /// A bundle's bytes in memory of ours.
@@ -417,6 +433,7 @@ struct Model {
 
 /// A map's surface on the render device, whole.
 pub struct Surface {
+    index: IndexFile,
     fine: Viewed,
     blocked: Viewed,
     triangles: Viewed,
@@ -468,7 +485,6 @@ impl Drop for Surface {
 /// A map's surface being loaded from its bundles.
 pub struct Loading {
     surface: Surface,
-    index: IndexFile,
     /// Each block's bases in the map's tables: the counts of the blocks before it.
     bases: Array<Counts>,
     /// Room for one block's largest table.
@@ -549,6 +565,7 @@ impl Loading {
                     + 4 * u64::from(MOST_TRIANGLES) * 4
             },
             device,
+            index,
         };
         let mut scratch = Bytes::allocate(largest.max(MOST_TRIANGLES as usize * 4)).ok_or(Refused::Memory)?;
         let marks = &mut scratch.get_mut()[..MOST_TRIANGLES as usize * 4];
@@ -556,22 +573,27 @@ impl Loading {
             marks.as_chunks_mut::<4>().0.fill(record.to_le_bytes());
             update(context, window.resource, 0, Region { left: 0, top: 0, front: 0, right: marks.len() as u32, bottom: 1, back: 1 }, marks, marks.len() as u32);
         }
-        Ok(Loading { surface, index, bases, scratch, bundle: 0, cursor: 0 })
+        Ok(Loading { surface, bases, scratch, bundle: 0, cursor: 0 })
     }
 
-    /// The bundle wanted next: its number in the index and its id; none when every bundle was fed.
-    pub fn wanted(&self) -> Option<(u32, ao_grid::surface::Id)> {
-        self.index.index().bundles().nth(self.bundle as usize).map(|bundle| (self.bundle, bundle.id))
+    /// The bundle wanted `after` others: 0 the one to feed next; none past the last.
+    pub fn wanted(&self, after: usize) -> Option<ao_grid::surface::Id> {
+        self.surface.index.index().bundles().nth(self.bundle as usize + after).map(|bundle| bundle.id)
     }
 
     /// How many bundles are left, the one being fed with them.
     pub fn left(&self) -> u32 {
-        self.index.index().bundles().len() as u32 - self.bundle
+        self.surface.index.index().bundles().len() as u32 - self.bundle
     }
 
     /// The bytes it holds in the game's memory: the index and the scratch.
     pub fn held(&self) -> usize {
-        self.index.size() + self.scratch.get().len()
+        self.surface.index.size() + self.scratch.get().len()
+    }
+
+    /// Whether the project's render visuals are the baked ones ([`IndexFile::of_project`]).
+    pub fn of_project(&self, project: ProjectVisuals) -> bool {
+        self.surface.of_project(project)
     }
 
     /// The whole surface, once no bundle is wanted.
@@ -595,7 +617,7 @@ impl Loading {
     /// One block of the bundle `file` (the wanted one) goes to the device; on the render thread.
     pub fn feed(&mut self, _: &Context<'_>, file: &BundleFile) -> Fed {
         let Some((device, context)) = device().filter(|(device, _)| *device == self.surface.device) else { return Fed::Lost };
-        let index = self.index.index;
+        let index = self.surface.index.index;
         let next = index.blocks().enumerate().skip(self.cursor as usize).find(|(_, entry)| entry.bundle == self.bundle);
         let Some((at, entry)) = next else {
             self.bundle += 1;
@@ -712,8 +734,8 @@ pub fn register_hosts(ctx: &Context<'_>) {
     HOST.with(ctx.thread(), |slot| *slot = host);
 }
 
-/// The project a surface's render visuals are looked up in: only on the render thread while the patch's state says
-/// the project is alive (the caller holds that state's lock).
+/// The project a surface's render visuals are looked up in: at its insert, and on the render thread while the patch's
+/// state says the project is alive (the caller holds that state's lock).
 #[derive(Clone, Copy)]
 pub struct ProjectVisuals(raw::SimpleGameProject);
 
@@ -762,20 +784,9 @@ impl Surface {
         device().is_some_and(|(device, _)| device == self.device)
     }
 
-    /// Whether the project's render visuals are the baked ones: as many, each block's at its position.
-    pub fn of_project(index: &Index<'_>, project: ProjectVisuals) -> bool {
-        // SAFETY: the project is alive (the caller's rule); its visuals are `visual_count` records.
-        unsafe {
-            if project.0.visual_count().read() != index.visuals {
-                return false;
-            }
-            let Some(visuals) = project.0.visuals() else { return index.visuals == 0 };
-            index.blocks().all(|block| {
-                // A render visual's transform is a row-vector 4 x 4: its position the last row's first three.
-                let transform = visuals.at(block.visual as usize).transform();
-                (0..3).all(|axis| read(transform.add(12 + axis)).to_bits() == block.position[axis].to_bits())
-            })
-        }
+    /// Whether the project's render visuals are the baked ones ([`IndexFile::of_project`]).
+    pub fn of_project(&self, project: ProjectVisuals) -> bool {
+        self.index.of_project(project)
     }
 
     /// The bake's rule of distance: how near a face closes its direction, how far it leaves it open.

@@ -12,6 +12,8 @@ handler = "on_create"
 [[hook]]
 site = "resources.query_ready"
 handler = "on_ready"
+# before patch 446's (baked_ao.toml), which may take the item out of the walk
+order = 0
 
 # the walks over: the per-frame dispatch's hold and line
 [[hook]]
