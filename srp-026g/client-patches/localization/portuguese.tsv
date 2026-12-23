@@ -3976,8 +3976,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aa_fxaa_hint	FXAA: bordas suaves e imagem mais suave no geral; coisas finas piscam. Pouco custo de FPS.
 st_srp_aa_off_hint	Desligado: a imagem mais nítida, mas com bordas serrilhadas e coisas finas piscando. Sem custo de FPS.
 st_srp_aa_smaa_hint	SMAA 1x: bordas suaves e imagem nítida; coisas finas piscam. Pouco custo de FPS.
-st_srp_aa_smaa_t2x_hint	SMAA T2x: pisca pouco, quase tão nítido; o que se move pode parecer duplicado por um instante. Custa um pouco mais de FPS.
-st_srp_aa_taa_hint	TAA (melhor para a maioria): pisca menos que todos, mas é o menos nítido; o que se move pode deixar rastro. Pouco custo de FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: pisca pouco, quase tão nítido; o que se move pode parecer duplicado por um instante. Custa mais FPS.
+st_srp_aa_taa_hint	TAA (melhor para a maioria): pisca menos que todos, mas é o menos nítido; o que se move pode deixar rastro. Custa mais FPS.
 st_srp_aim_movement	Movimento ao mirar
 st_srp_ak74_legs	Bipé
 st_srp_ak74_legs_desc	AK-74 · Bipé

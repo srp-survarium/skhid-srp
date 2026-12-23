@@ -102,15 +102,21 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     - SMAA 1x: one sample a pixel, its edges found and blended (three passes); sharp; a line thinner
       than a pixel breaks into pieces that flicker as the view moves (#4525).
     - FXAA: one pass after a light pre-sharpen; softer than SMAA 1x, and thin lines flicker as with
-      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). GPU time
-      (#4399): about SMAA 1x's.
+      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). GPU time:
+      below.
     - SMAA T2x: SMAA on frames jittered by the stock pair, each averaged with the one before
       (renderer-026g.md 10, version 4): far rods 47 to 79 % lit, 2.7 to 1.0 pieces; grass changes
       0.19 to 0.03 % standing; textures 2 to 4 % softer; what the motion vectors miss (particles, a
       moving thing's edge) shows for a frame where it was. SMAA 1x's passes, one resolve and the
-      objects' motion vectors: the most GPU time of the five (not timed).
+      objects' motion vectors: the most GPU time of the five.
     - TAA: eight jittered frames accumulated (patch 347): the steadiest and the softest, more in
       motion; what the vectors miss can trail. The 85 % and 67 % scales need it.
+  - GPU time of each choice's own passes over Off (a bench of 2026-12-23, not the game: RTX 3060 Ti, DXVK, 2560x1440,
+    100 %, a picture of 15 % edge pixels, TAA's and T2x's resolve on a made-up scene): FXAA 0.28 to 0.34 ms, SMAA 1x
+    0.41 to 0.58, TAA 0.83 standing and 1.0 moving, SMAA T2x 0.97 to 1.13 and 1.05 to 1.21 (by the SMAA pack).
+    TAA and T2x also need the objects' motion
+    vectors, a second draw of the depth and its copy, which it does not count. So the hint says "small" of
+    the first two and "more" of the last two.
   - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene
     larger (the jitter half a scene pixel) and scale it down; 85 % and 67 % compute the opaque
     scene's colour at fewer points and draw all else at the window's size, with TAA only

@@ -3976,8 +3976,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aa_fxaa_hint	FXAA: smooth edges and a softer picture overall; thin things flicker. Small FPS cost.
 st_srp_aa_off_hint	Off: the sharpest picture, but edges are jagged and thin things flicker. Costs no FPS.
 st_srp_aa_smaa_hint	SMAA 1x: smooth edges and a sharp picture; thin things flicker. Small FPS cost.
-st_srp_aa_smaa_t2x_hint	SMAA T2x: little flicker, nearly as sharp; moving things can look doubled for a moment. Costs a bit more FPS.
-st_srp_aa_taa_hint	TAA (best for most): the least flicker, but the softest picture; moving things can leave a trail. Small FPS cost.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: little flicker, nearly as sharp; moving things can look doubled for a moment. Costs more FPS.
+st_srp_aa_taa_hint	TAA (best for most): the least flicker, but the softest picture; moving things can leave a trail. Costs more FPS.
 st_srp_aim_movement	Movement while aiming
 st_srp_ak74_legs	Bipod
 st_srp_ak74_legs_desc	AK-74 · Bipod

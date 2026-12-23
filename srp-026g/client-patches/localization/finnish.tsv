@@ -3976,8 +3976,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aa_fxaa_hint	FXAA: tasaiset reunat ja kauttaaltaan pehmeämpi kuva; ohuet asiat välkkyvät. Pieni FPS-kustannus.
 st_srp_aa_off_hint	Pois: terävin kuva, mutta reunat ovat sahalaitaisia ja ohuet asiat välkkyvät. Ei FPS-kustannusta.
 st_srp_aa_smaa_hint	SMAA 1x: tasaiset reunat ja terävä kuva; ohuet asiat välkkyvät. Pieni FPS-kustannus.
-st_srp_aa_smaa_t2x_hint	SMAA T2x: vain vähän välkettä, lähes yhtä terävä; liikkuva voi näkyä hetken kahtena. Vähän suurempi FPS-kustannus.
-st_srp_aa_taa_hint	TAA (paras useimmille): vähiten välkettä, mutta pehmein kuva; liikkuvasta voi jäädä vana. Pieni FPS-kustannus.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: vain vähän välkettä, lähes yhtä terävä; liikkuva voi näkyä hetken kahtena. Suurempi FPS-kustannus.
+st_srp_aa_taa_hint	TAA (paras useimmille): vähiten välkettä, mutta pehmein kuva; liikkuvasta voi jäädä vana. Suurempi FPS-kustannus.
 st_srp_aim_movement	Liike tähdätessä
 st_srp_ak74_legs	Kaksijalka
 st_srp_ak74_legs_desc	AK-74 · Kaksijalka

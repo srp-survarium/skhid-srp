@@ -3976,8 +3976,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aa_fxaa_hint	FXAA: glatke ivice i u celini mekša slika; tanke stvari trepere. Mali trošak FPS-a.
 st_srp_aa_off_hint	Isključeno: najoštrija slika, ali su ivice nazubljene, a tanke stvari trepere. Bez troška FPS-a.
 st_srp_aa_smaa_hint	SMAA 1x: glatke ivice i oštra slika; tanke stvari trepere. Mali trošak FPS-a.
-st_srp_aa_smaa_t2x_hint	SMAA T2x: malo treperenja, skoro jednako oštro; ono što se kreće može nakratko da se udvostruči. Malo veći trošak FPS-a.
-st_srp_aa_taa_hint	TAA (najbolje za većinu): najmanje treperenja, ali najmekša slika; za pokretnim može ostati trag. Mali trošak FPS-a.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: malo treperenja, skoro jednako oštro; ono što se kreće može nakratko da se udvostruči. Veći trošak FPS-a.
+st_srp_aa_taa_hint	TAA (najbolje za većinu): najmanje treperenja, ali najmekša slika; za pokretnim može ostati trag. Veći trošak FPS-a.
 st_srp_aim_movement	Kretanje tokom nišanjenja
 st_srp_ak74_legs	Dvonožac
 st_srp_ak74_legs_desc	AK-74 · Dvonožac

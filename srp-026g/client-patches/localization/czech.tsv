@@ -3976,8 +3976,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aa_fxaa_hint	FXAA: hladké hrany a celkově měkčí obraz; tenké věci blikají. Stojí málo FPS.
 st_srp_aa_off_hint	Vypnuto: nejostřejší obraz, ale hrany jsou zubaté a tenké věci blikají. Nestojí žádné FPS.
 st_srp_aa_smaa_hint	SMAA 1x: hladké hrany a ostrý obraz; tenké věci blikají. Stojí málo FPS.
-st_srp_aa_smaa_t2x_hint	SMAA T2x: málo blikání, skoro stejně ostré; pohyblivé věci se mohou na chvíli zdvojit. Stojí o něco víc FPS.
-st_srp_aa_taa_hint	TAA (pro většinu nejlepší): nejméně blikání, ale nejměkčí obraz; za pohybem může zůstat stopa. Stojí málo FPS.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: málo blikání, skoro stejně ostré; pohyblivé věci se mohou na chvíli zdvojit. Stojí víc FPS.
+st_srp_aa_taa_hint	TAA (pro většinu nejlepší): nejméně blikání, ale nejměkčí obraz; za pohybem může zůstat stopa. Stojí víc FPS.
 st_srp_aim_movement	Pohyb při míření
 st_srp_ak74_legs	Dvojnožka
 st_srp_ak74_legs_desc	AK-74 · Dvojnožka

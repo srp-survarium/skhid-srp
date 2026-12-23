@@ -3976,8 +3976,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aa_fxaa_hint	FXAA: sima élek és összességében lágyabb kép; a vékony dolgok vibrálnak. Kevés FPS-be kerül.
 st_srp_aa_off_hint	Ki: a legélesebb kép, de az élek recések, a vékony dolgok vibrálnak. Nem kerül FPS-be.
 st_srp_aa_smaa_hint	SMAA 1x: sima élek és éles kép; a vékony dolgok vibrálnak. Kevés FPS-be kerül.
-st_srp_aa_smaa_t2x_hint	SMAA T2x: kevés vibrálás, majdnem ugyanolyan éles; a mozgó dolgok egy pillanatra megkettőződhetnek. Kicsit több FPS-be kerül.
-st_srp_aa_taa_hint	TAA (a legtöbbeknek ez a legjobb): a legkevesebb vibrálás, de a leglágyabb kép; a mozgó dolgok csíkot húzhatnak. Kevés FPS-be kerül.
+st_srp_aa_smaa_t2x_hint	SMAA T2x: kevés vibrálás, majdnem ugyanolyan éles; a mozgó dolgok egy pillanatra megkettőződhetnek. Több FPS-be kerül.
+st_srp_aa_taa_hint	TAA (a legtöbbeknek ez a legjobb): a legkevesebb vibrálás, de a leglágyabb kép; a mozgó dolgok csíkot húzhatnak. Több FPS-be kerül.
 st_srp_aim_movement	Mozgás célzás közben
 st_srp_ak74_legs	Villaállvány
 st_srp_ak74_legs_desc	AK-74 · Villaállvány
