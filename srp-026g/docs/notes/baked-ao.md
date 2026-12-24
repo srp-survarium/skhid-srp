@@ -350,6 +350,8 @@ is refused; nothing else stands in for it. The rule itself is said once more, pl
 - **The same bytes.** Two bakes of `level_07/day_4` on an RTX 3060 Ti gave the same files, one with 6 threads and in part beside
   a game, one with 12 and none. What a point sees hangs on nothing but the point, and threads' results are put in order. Another
   card or driver may build its structures otherwise, and then choose another of two faces at one place.
+  *Without `--light` the light's code leaves no trace:* a program without it (`wip/bake-plain`) and today's give the same files of
+  `v011w_level_03_evn/evening_4`, and of `level_07/day_4` all but two of 34 million colour texels, 0.1 % apart: one rounding step.
 - **Time.** With 6 threads and the card to itself, whole and with the colour: `level_07/day_4` 166 s (the processor's rays before:
   19.6 min), `v011w_level_03_evn/evening_4` 192 s.
 
@@ -492,7 +494,9 @@ stays the game's. It lies over the finished bake of the same models and distance
   | of the probes' light, from nowhere | 0.40 | 0.69 |
 
   The finished bake of Vector, read as the game does at the same places: 0.61, 0.80, 0.97, 1.20, 1.83, and 0.95 where no sky is seen. Its texels are
-  20 cm wide, so the brightest hundredth is less bright than at single points.
+  20 cm wide, so the brightest hundredth is less bright than at single points. The Radar's: 0.71, 0.86, 0.99, 1.23, 1.69 and 0.97.
+  Traced again at every fourth pixel of the 18 views, each view as a whole is within 0.02 of its file; off by over a quarter are 1.8 % of the
+  pixels on Vector and 1.2 % on the Radar: small lit patches a texel blurs, and the dark bands below.
   Two faces after one another give 0.997 of the light three do, one gives 0.97, and four change nothing.
 - **One sky a map.** 0.26g's clouds are seen through dust that thins over `mie_fog_base_height`, so the sky is another for a
   place over that. `Shine::of` refuses a map with a face over it. None has: Vector's faces end at 38 m and its evening's sky changes over 75 m, and 0.11's clouds have no dust.
@@ -535,11 +539,34 @@ stays the game's. It lies over the finished bake of the same models and distance
   - *Tried on paper and worse: the traced light at the picture's own place* in place of a sum over places (P there, A the probe's light there, A - P from
     nowhere everywhere). The place is known (baked-light.md), but it says little of the probe's others. Places without sky under 0.8 of b1,
     though the places of the probe that they see do not explain it: Radar 34 %, Vector 22 %; with one sum 30 % and 23 %; with two 7 % and 6 %.
-  - **Known limit, decided 2026-12-24 to stay for now:** between two rooms of one probe a lamp in one still takes from the other, up to the probe's
-    T / M inside. Of the places without sky 7 % on the Radar and 6 % on Vector are under 0.8 of b1 with nothing in their own room to explain it. Vector's
-    lockers (-12 18 -31) keep 0.88 in all, by their own room alone 0.94; the Radar's consoles (-23 8 -27) lose 9 % to the rooms with lamps beside them.
-    The mend would be M and T for each place over the places of the probe that it sees (on paper up to the 500 nearest, all together 0.98 and 0.96 of the light
-    of places without sky): some rays between the counted points, and each texel would need the sums of its room.
+  - **The next step, if the owner wants the real light** (decided 2026-12-24: not before, and then before any further bake). Two things:
+    1. *Sums for each room.* Between two rooms of one probe a lamp in one still takes from the other, up to the probe's T / M inside. Without the
+       step the Radar's consoles (-23 8 -27) and the wall with its two windows (-27 8 -33) lose 9 to 14 % for no reason: the views have 0.87 and 0.89 of b1, by
+       their own rooms alone those places would keep 0.97 and 0.96, and no lamp is in either. So the Radar's bake is not shown. Vector's lockers (-12 18 -31) keep 0.88, by
+       their own room 0.94. Of all places without sky 7 % on the Radar and 6 % on Vector are under 0.8 with nothing in their own room to explain it.
+       *The rule:* M and T for each place over the places of the probe that it sees, in place of all of them; the rest as now. On paper, with up to
+       the 500 nearest, places without sky keep 0.98 (Radar) and 0.96 (Vector) in all, for 0.97 on both now: the sum hardly moves, but no room pays for another.
+       *Its cost:* at most 500 rays for each counted point, 150 million on the Radar, against some 256 and more for each of its 24 million coarse texels; and a
+       texel has to take the sums of the points it sees, blended, or the light jumps where the seen ones change (not worked out: doors are where it will
+       show). Then b3 of both maps anew (687 and 866 s). Nothing in the game changes. b4 and the bakes without `--light` stay.
+    2. *Dark bands at the foot of walls.* A wall goes on under its floor, and the coarse texel there sees no light. Read between it and the
+       one above, the wall's lowest centimetres are too dark. Against the light traced at the pixel, wall pixels up to 6 cm over a floor in the 18 views:
+
+       | | under 0.8 of the right light | under 0.6 | strips of 10 cm of wall with a band | its height, 50 and 90 % | its darkest, middle |
+       |---|---|---|---|---|---|
+       | Radar b3 | 18 % | 9 % | 18 % | 9 cm, 15 cm | 0.60 |
+       | Vector b3 | 7.5 % | 0.7 % | 14 % | 3 cm, 10 cm | 0.73 |
+       | b1, either | 1.5 % | 0.1 % | | | |
+
+       On the Radar `lamp` (-19 7 -13), `window`, `consoles` (-23 7 -27) and `door` have it, a quarter to a third of the lowest 10 cm; `windows` and `one-lamp` do not. At ceilings
+       it is 1 to 3 %. b1 has next to none: its shade is in texels of 5 cm, and its colour has no brightness. (Its direction and its open share
+       are coarse too and were not looked at there.)
+       *Ways to end it:*
+       - *The texel asks which side it is on.* One that no eye sees, and that a face cuts off from a neighbour an eye does see, takes that neighbour's light
+         (`fill` does this already for texels inside a solid). Eight rays of 20 to 28 cm for each coarse texel, 3 % more than its 256 first rays, so under half a
+         minute of the Radar's 866 s (calculated, not measured); nothing in the game, the file or the video memory. b3 and b4 anew. This is the one to build.
+       - *Finer texels.* Of 10 cm for the light alone they take 101 MB more on the Radar, 333 of the 268 the bound allows, and the band is half as high, not
+         gone. At walls alone they need rectangles of their own: another file format and another program in the game.
   - *One factor for all colours* in the smaller of the two keeps the hue of a coloured lamp; the smaller colour by colour would pull it
     to the probe's (`a_coloured_lamp_keeps_its_hue_and_the_probe_its_own`). It also keeps the sum of the smaller ones under M in every colour, so step 3 closes to M
     exactly.
@@ -558,9 +585,10 @@ stays the game's. It lies over the finished bake of the same models and distance
   - *Vector's finished file* has less: against the light traced at the pixel itself, 8 to 11 % of the pixels where the game's light steps over 1.5 times
     (0.36 % of all) are off by over a quarter, and 3 to 4 % where it hardly steps, by the texel's width alone. So about 0.02 % of the pixels are the lines'. A texel
     with no surface at its place takes its neighbours' value (`fill`), which the paper count leaves out: at the 1,076 pixels it marks it has 1.30 in the
-    middle, the file 0.93.
+    middle, the file 0.93. Of today's rule none are found on Vector in the same way (3 to 5 % where the light steps hard, 4 % where it hardly does),
+    and at most 0.02 % on the Radar.
   - **Decided 2026-12-24, not to be built: no say for a texel behind a wall.** What is left is a floor or a wall that goes on behind another
-    wall: its texel there holds the next room's light. The mend would be a few rays a coarse texel at the bake: one that a wall cuts off from its
+    wall: its texel there holds the next room's light. (At the foot of a wall it is another matter, and worse: the next step above.) The mend would be a few rays a coarse texel at the bake: one that a wall cuts off from its
     neighbours takes their value, at no cost in the game. Its limit: under a wall of less than two texels (40 cm) both rooms read the same
     texel, and it cannot help. It is not worth 0.02 %.
 - **Next, if the lines show (not built): the light itself, in place of the game's.** The coarse page holds that light
