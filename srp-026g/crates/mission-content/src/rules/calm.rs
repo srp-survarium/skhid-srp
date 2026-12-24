@@ -10,8 +10,8 @@ use mission::cast::Patrol;
 use mission::words::Formation;
 use mission::{Name, Span};
 
+use super::Breach;
 use super::draws::Draws;
-use super::{Breach, Men};
 use crate::files::{FileFault, Sources};
 use crate::forms::{OrderKind, StepKind};
 use crate::read::{Given, Lines, Mention};
@@ -31,59 +31,6 @@ pub enum CalmSlip {
         post: String,
         sites: BTreeSet<String>,
     },
-    /// A character who has no body at the start, or no place, and whom no line brings or orders.
-    NeverComes { character: Name },
-    /// The group that lives at this site can have more men there than it has posts.
-    Crowded {
-        group: Name,
-        men: i64,
-        site: String,
-        posts: i64,
-    },
-}
-
-/// A man for whom his site has no post gets no body: he counts as alive, and nobody can kill him. A post that is manned
-/// only after an alarm is nobody's when the mission begins.
-pub(super) fn crowded_sites(sources: &Sources, men: &Men) -> Vec<FileFault> {
-    let files = sources.map_files();
-    let files = files.filter(|file| file.checked.block() == "sites");
-    let sites = files.flat_map(|file| file.checked.lines().all("site"));
-    let posts: Vec<(Name, i64)> = sites
-        .map(|site| {
-            let wary = site.block().at_most_once("when-wary");
-            let kept_back: Vec<Name> = wary
-                .and_then(|line| line.at_most_one("man"))
-                .unwrap_or_default();
-            let posts = site.block().all("post");
-            let manned = posts.filter(|post| !kept_back.contains(&post.one("id")));
-            (site.one("id"), manned.count() as i64)
-        })
-        .collect();
-    let draws = Draws(&sources.head().variants);
-    let mut faults = Vec::new();
-    for (file, group) in sources.groups() {
-        let life = group.block().at_most_once("life");
-        let Some(line) = life.and_then(|life| life.block().at_most_once("site")) else {
-            continue;
-        };
-        let name: Name = group.one("id");
-        let count = men.at_start.get(name.as_str()).copied().unwrap_or_default();
-        let lives_at = named(line, "id");
-        let drawn = draws.names(&lives_at);
-        let crowded = posts
-            .iter()
-            .find(|(site, posts)| drawn.contains(site.as_str()) && *posts < count);
-        faults.extend(crowded.map(|(site, posts)| {
-            let slip = Breach::Calm(CalmSlip::Crowded {
-                group: name.clone(),
-                men: count,
-                site: site.to_string(),
-                posts: *posts,
-            });
-            file.fault(line.node.line, slip)
-        }));
-    }
-    faults
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -100,12 +47,10 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         }));
     }
     let posts = Posts::of(sources);
-    let ordered = called(sources, &[StepKind::Order]);
-    let brought = called(sources, &[StepKind::Order, StepKind::Bring]);
+    let ordered = ordered(sources);
     for (file, group) in sources.groups() {
         let slips = [pair_apart(group), nowhere(group, &ordered)];
         let slips = slips.into_iter().flatten();
-        let slips = slips.chain(never_come(group, &ordered, &brought));
         let slips = slips.chain(posts.of_others(group));
         faults.extend(slips.map(|(line, slip)| file.fault(line.node.line, Breach::Calm(slip))));
     }
@@ -172,48 +117,20 @@ fn nowhere<'a>(group: Given<'a>, ordered: &BTreeSet<String>) -> Option<(Given<'a
     (!has_place).then_some((group, CalmSlip::Nowhere { group: name }))
 }
 
-/// The characters who wait for the story to bring them, and are never asked for: they have no body at the start, or
-/// nothing says where they are.
-fn never_come<'a>(
-    group: Given<'a>,
-    ordered: &BTreeSet<String>,
-    brought: &BTreeSet<String>,
-) -> Vec<(Given<'a>, CalmSlip)> {
-    if group.flag("template") {
-        return Vec::new();
-    }
-    let has_life = group.block().at_most_once("life").is_some();
-    let is_placed = has_life || ordered.contains(&named(group, "id"));
-    let characters = group.block().all("character");
-    let waiting = characters.filter(|line| match line.block().at_most_once("starts") {
-        Some(starts) => !starts.at_most_one("body").unwrap_or(true),
-        None => !is_placed,
-    });
-    let unasked = waiting.filter(|line| {
-        let own = [named(*line, "id"), named(group, "id"), named(group, "side")];
-        !own.iter().any(|own| brought.contains(own))
-    });
-    let slip = |line: Given<'a>| {
-        let character = line.one("id");
-        (line, CalmSlip::NeverComes { character })
-    };
-    unasked.map(slip).collect()
-}
-
-/// Whom some step of these kinds names in at least one way to draw the options. Where another way is drawn, nobody asks
-/// for such men, and they never come.
-fn called(sources: &Sources, kinds: &[StepKind]) -> BTreeSet<String> {
+/// Whom some step tells what to do in at least one way to draw the options. Where another way is drawn, nobody asks for the
+/// men of such a group, and they never come.
+fn ordered(sources: &Sources) -> BTreeSet<String> {
     let lines = sources
         .own_files()
         .flat_map(|file| file.checked.lines().deep());
-    let steps = lines.filter(|line| line.step().is_some_and(|kind| kinds.contains(&kind)));
+    let orders = lines.filter(|line| line.step() == Some(StepKind::Order));
     let draws = Draws(&sources.head().variants);
-    let mut called = BTreeSet::new();
-    for step in steps {
-        let Mention(who) = step.one("w");
-        called.extend(draws.names(&who).into_iter().map(str::to_owned));
+    let mut ordered = BTreeSet::new();
+    for order in orders {
+        let Mention(who) = order.one("w");
+        ordered.extend(draws.names(&who).into_iter().map(str::to_owned));
     }
-    called
+    ordered
 }
 
 /// Who ever holds the posts of which site.
@@ -319,20 +236,6 @@ impl fmt::Display for CalmSlip {
                     write!(f, "holds the posts of {} alone", sites.join(", "))
                 }
             }
-            CalmSlip::NeverComes { character } => write!(
-                f,
-                "'{character}' never comes: he has no body or no place at the start, and no line brings or orders him"
-            ),
-            CalmSlip::Crowded {
-                group,
-                men,
-                site,
-                posts,
-            } => write!(
-                f,
-                "'{group}' can have {men} men at the site '{site}', which has posts for {posts}: a man without a post \
-                 has no body, and nobody can kill him"
-            ),
             CalmSlip::Nowhere { group } => write!(
                 f,
                 "nothing says where the men of the group '{group}' are: they have no life and no order"

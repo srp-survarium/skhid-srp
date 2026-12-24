@@ -9,7 +9,6 @@ use super::written::{Asked, Side, Written};
 use crate::forms::ReadingKind;
 use crate::lists::{Kind, Range, Thing, Unit, lists};
 use crate::names::Seen;
-use crate::rules::Men;
 
 /// A condition that comes out the same whatever happens in the match.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,12 +31,10 @@ impl Settled {
         written: &Written,
         names: Seen,
         head: &Head,
-        men: &Men,
     ) -> Option<Settled> {
         let mut asks = Asks {
             names,
             head,
-            men,
             unknowns: Vec::new(),
             numbers: Vec::new(),
         };
@@ -191,8 +188,6 @@ fn sorted(numbers: impl Iterator<Item = f64>) -> Vec<f64> {
 struct Asks<'a> {
     names: Seen<'a>,
     head: &'a Head,
-    /// The most men that there can be.
-    men: &'a Men,
     unknowns: Vec<Unknown>,
     /// What the unknowns are compared with.
     numbers: Vec<f64>,
@@ -271,14 +266,6 @@ impl Asks<'_> {
             }
             ReadingKind::RestartsUsed => CanBe::whole(0, self.head.restarts),
             ReadingKind::Killed if self.is_character(&asked.about[0]) => CanBe::whole(0, 1),
-            ReadingKind::Alive | ReadingKind::Left | ReadingKind::Killed
-                if self.men.most(&asked.about[0]).is_some() =>
-            {
-                CanBe::whole(0, self.men.most(&asked.about[0]).unwrap_or_default())
-            }
-            ReadingKind::FoesIn if self.men.everybody().is_some() => {
-                CanBe::whole(0, self.men.everybody().unwrap_or_default())
-            }
             ReadingKind::Variant => CanBe::Words(inside(Thing("option"))),
             ReadingKind::Answer => {
                 let mut answers = inside(Thing("answer"));

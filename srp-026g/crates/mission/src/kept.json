@@ -1,8 +1,8 @@
 {
   "form": 17,
-  "hash": "a19fec23cc1b5afece71586a256e34941679a81a55197f26ba85e4183b47d7dd",
+  "hash": "0a6683a7e060d60350523c5f8e7dff85c946841a3bbd9332153c7e31d0d2ae97",
   "mission": {
-    "sources": "075bc1647f2f383131855324a2cee1ae844d9f3a249bbe0f0106da8abe28d115",
+    "sources": "51befd177f822c213543bb70ee98449ea4951cae6e782c33af34c6d26b6615f6",
     "head": {
       "name": "first",
       "version": 1,
@@ -11,7 +11,7 @@
       "map": "meadow",
       "humans": {
         "least": 1,
-        "most": 2
+        "most": 1
       },
       "time_limit": 60.0,
       "restarts": 0,
@@ -56,8 +56,7 @@
         }
       ],
       "stages": [
-        "crossing",
-        "mill"
+        "crossing"
       ],
       "tracks": [],
       "bonus": 500
@@ -584,16 +583,6 @@
           "yaw": null,
           "entry": null,
           "seat": null
-        },
-        "well": {
-          "position": {
-            "x": 9.0,
-            "y": 0.0,
-            "z": 0.0
-          },
-          "yaw": null,
-          "entry": null,
-          "seat": null
         }
       },
       "respawn_groups": {
@@ -1010,7 +999,7 @@
                   "has_body": true
                 },
                 "needed": {
-                  "Stage": "mill"
+                  "Stage": "crossing"
                 }
               }
             }
@@ -1041,7 +1030,7 @@
       },
       "gate": {
         "at": [
-          "well"
+          "bridge"
         ],
         "spares": []
       }
@@ -1074,6 +1063,25 @@
             "only_if": null,
             "fires": "Once",
             "steps": [
+              {
+                "Deed": {
+                  "Wave": {
+                    "wave": 0,
+                    "group": "raiders",
+                    "from": [
+                      "bridge",
+                      "tree_1"
+                    ],
+                    "after": null,
+                    "entry_wait": 20.0,
+                    "order": {
+                      "Stay": "bridge"
+                    },
+                    "count": 4,
+                    "per_player": 1.0
+                  }
+                }
+              },
               {
                 "Objective": {
                   "objective": "find",
@@ -1118,7 +1126,7 @@
             ]
           },
           {
-            "line": 11,
+            "line": 16,
             "on": {
               "Happening": {
                 "Enter": "bridge_end"
@@ -1199,7 +1207,7 @@
             ]
           },
           {
-            "line": 23,
+            "line": 28,
             "on": {
               "Happening": {
                 "Use": {
@@ -1218,7 +1226,7 @@
             ]
           },
           {
-            "line": 26,
+            "line": 31,
             "on": {
               "Happening": {
                 "Use": {
@@ -1234,12 +1242,12 @@
             "fires": "Once",
             "steps": [
               {
-                "Goto": "mill"
+                "Goto": "crossing"
               }
             ]
           },
           {
-            "line": 29,
+            "line": 34,
             "on": {
               "Happening": {
                 "Seen": "villagers"
@@ -1266,7 +1274,7 @@
             ]
           },
           {
-            "line": 33,
+            "line": 38,
             "on": {
               "Timer": "brew"
             },
@@ -1288,7 +1296,7 @@
             ]
           },
           {
-            "line": 37,
+            "line": 42,
             "on": {
               "When": {
                 "Numbers": {
@@ -1314,7 +1322,7 @@
             ]
           },
           {
-            "line": 40,
+            "line": 45,
             "on": {
               "Happening": {
                 "Done": {
@@ -1335,7 +1343,7 @@
             ]
           },
           {
-            "line": 43,
+            "line": 48,
             "on": {
               "NoProgress": 120.0
             },
@@ -1351,7 +1359,7 @@
             ]
           },
           {
-            "line": 46,
+            "line": 51,
             "on": {
               "Happening": {
                 "Use": {
@@ -1378,53 +1386,6 @@
               {
                 "Fail": "Burnt."
               }
-            ]
-          }
-        ]
-      },
-      "mill": {
-        "goal": null,
-        "rules": [
-          {
-            "line": 3,
-            "on": "Entered",
-            "prompt": null,
-            "only_if": null,
-            "fires": "Once",
-            "steps": [
-              {
-                "Deed": {
-                  "Wave": {
-                    "wave": 0,
-                    "group": "raiders",
-                    "from": [
-                      "bridge",
-                      "tree_1"
-                    ],
-                    "after": null,
-                    "entry_wait": 20.0,
-                    "order": {
-                      "Stay": "bridge"
-                    },
-                    "count": 4,
-                    "per_player": 1.0
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "line": 10,
-            "on": {
-              "Happening": {
-                "Enter": "bridge_end"
-              }
-            },
-            "prompt": null,
-            "only_if": null,
-            "fires": "Once",
-            "steps": [
-              "Win"
             ]
           }
         ]

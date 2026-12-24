@@ -20,9 +20,6 @@ pub fn is_in_reach(trap: Position, feet: Position) -> bool {
     flat <= TRAP_REACH_M && (feet.y - trap.y).abs() <= TRAP_FLOOR_M
 }
 
-/// So many the game's own set of traps holds, and a mission has one set.
-pub const TRAP_PLACES: usize = 24;
-
 /// Bear traps, one at each of these points.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trap {
@@ -64,18 +61,18 @@ impl Asks for Trap {
 mod tests {
     use super::*;
 
-    /// The gate's trap lies at the well and spares nobody, the ditch's spare the millers.
+    /// The gate's trap lies on the bridge and spares nobody, the ditch's spare the millers.
     #[test]
     fn a_trap_catches_who_steps_near_it_on_its_own_floor() {
         let mission = crate::kept_mission();
         let [gate, ditch] = ["gate", "ditch"].map(|name| &mission.traps[&Name::new(name).unwrap()]);
         let [millers, locals] = ["millers", "locals"].map(|side| Name::new(side).unwrap());
         let map = &mission.map;
-        let well = map.points[&Name::new("well").unwrap()].position;
+        let bridge = map.points[&Name::new("bridge").unwrap()].position;
         let off = |x: f64, y: f64| Position {
-            x: well.x - x,
-            y: well.y + y,
-            ..well
+            x: bridge.x - x,
+            y: bridge.y + y,
+            ..bridge
         };
         for (feet, is_caught) in [
             (off(0.0, 0.0), true),
