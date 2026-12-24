@@ -274,11 +274,12 @@ impl Means {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::Bvh;
+    use crate::card::Scene;
+    use crate::card::tests::CARD;
     use crate::eyes::Eyes;
     use crate::eyes::tests::{around, level, room};
     use crate::lights::{Diffuse, Kind, Rgb, Source, Sun};
-    use crate::look::{OFF, Plain, Way};
+    use crate::look::{OFF, Way};
     use crate::paint::Gives;
     use crate::shine::tests::{added, under};
     use crate::shine::{Shine, SkyMap};
@@ -428,15 +429,7 @@ mod tests {
             sky: SkyMap::new(4, |_| [0.5; 3]),
             over: None,
         };
-        let bvh = Bvh::build(&faces, Vec::new());
-        let plain = Plain {
-            bvh: &bvh,
-            through: &vec![false; faces.len()],
-            eyes: &Eyes::nowhere(),
-            gives: &gives,
-            shine: &shine,
-        };
-        let way = Way {
+        let ways = [Way {
             directions: crate::bake::directions(256),
             over: -1.0,
             full: 0.25,
@@ -444,7 +437,7 @@ mod tests {
             eyes: false,
             bounces: 2,
             lamps: 3,
-        };
+        }];
         let points: Vec<Point> = (0..128)
             .map(|at| Point {
                 at: Vec3::new(
@@ -459,7 +452,9 @@ mod tests {
                 model: 0,
             })
             .collect();
-        let views: Vec<View> = points.iter().map(|point| plain.look(point, &way)).collect();
+        let eyes = Eyes::nowhere();
+        let scene = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &ways, 1);
+        let views = scene.unwrap().look(&points);
         let means = Means::of(&shine.lights, &points, &views);
         let join = Join::Spread(&means);
         for (point, view) in points.iter().zip(&views) {
