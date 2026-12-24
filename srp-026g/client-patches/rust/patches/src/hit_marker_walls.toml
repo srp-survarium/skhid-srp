@@ -5,10 +5,6 @@ name = "hit_marker_walls"
 patch = 167
 
 [[hook]]
-site = "bullet.pierced"
-handler = "on_pierced"
-
-[[hook]]
 site = "damage_collector.hit"
 handler = "on_hit"
 order = 0

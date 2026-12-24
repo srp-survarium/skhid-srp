@@ -18,6 +18,7 @@ use core::ptr::NonNull;
 
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::questions::Answers;
 use super::world::{floats, read, write_floats, Player};
 use crate::raw;
 
@@ -99,67 +100,19 @@ impl<'t> Player<'t> {
     /// Every hit of its view ray, `length` long, nearest first (ray_query
     /// sorts them): from its eye (+47Ch) along its view (+46Ch), with the
     /// use scan's filter. None without a physics world.
-    pub fn use_ray(&self, length: f32) -> Option<UseHits<'t>> {
-        // SAFETY: the live player's physics world and its eye matrix; the
-        // vector is ours, set up as detect_usable_object sets its own
-        // (0x2D850F..0x2D851F), the world appends to it.
-        unsafe {
-            let world = self.this.physics_world()?;
-            let mut room = raw::RayHitsStorage::zeroed();
-            let hits = room.handle();
-            hits.set_allocator(Some(raw::image::mt_allocator()));
+    pub fn use_ray(&self, length: f32) -> Option<impl Iterator<Item = UseHit<'t>> + use<'t>> {
+        // SAFETY: the live player's physics world and its eye matrix.
+        let hits = unsafe {
             let eye = self.this.eye();
-            raw::engine_ray_query(Some(world), eye.add(12), eye.add(8), length, Some(hits), GROUP, MASK);
-            Some(UseHits { room, thread: PhantomData })
-        }
+            Answers::along(self.thread, self.this.physics_world()?, floats(eye.add(12)), floats(eye.add(8)), length, GROUP, MASK)
+        };
+        Some(hits.map_while(|hit| Some(UseHit { object: hit.object?, point: hit.point, thread: PhantomData })))
     }
 
     /// The user data a usable object's can_use gets (+130h).
     fn use_user(&self) -> raw::UsableUser {
         // SAFETY: an object inside the live player.
         unsafe { self.this.use_user() }
-    }
-}
-
-/// A use scan's hits (a buffer_vector the world filled), freed when dropped
-/// as detect_usable_object frees its own (0x2D866D).
-pub struct UseHits<'t> {
-    room: raw::RayHitsStorage,
-    thread: PhantomData<&'t Thread>,
-}
-
-impl<'t> UseHits<'t> {
-    /// Its hits in their order; one without an object (none: ray_query
-    /// names every hit's) ends them.
-    pub fn iter(&mut self) -> impl Iterator<Item = UseHit<'t>> + '_ {
-        let hits = self.room.handle();
-        // SAFETY: the vector the world filled, alive while self is.
-        let (begin, end) = unsafe { (hits.begin(), hits.end()) };
-        let count = match (begin, end) {
-            (Some(begin), Some(end)) => end.index_from(begin).unwrap_or(0),
-            _ => 0,
-        };
-        (0..count).map_while(move |i| {
-            // SAFETY: the i-th of `count` hits of the vector.
-            let hit = unsafe { begin?.at(i) };
-            // SAFETY: as above; the object a live physics object.
-            let (object, point) = unsafe { (hit.object()?, floats(hit.point())) };
-            Some(UseHit { object, point, thread: PhantomData })
-        })
-    }
-}
-
-impl Drop for UseHits<'_> {
-    fn drop(&mut self) {
-        let hits = self.room.handle();
-        // SAFETY: the vector's own block, from its allocator (ours).
-        unsafe {
-            if let (Some(begin), Some(allocator)) = (hits.begin(), hits.allocator()) {
-                raw::engine_mt_free(Some(allocator), begin.address() as usize as *mut c_void,
-                                    raw::image::HITS_DEALLOCATE as usize as *const u8,
-                                    raw::image::STD_ALLOCATOR_FILE as usize as *const u8, FREE_LINE);
-            }
-        }
     }
 }
 

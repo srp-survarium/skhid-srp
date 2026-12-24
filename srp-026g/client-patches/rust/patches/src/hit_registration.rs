@@ -4,7 +4,7 @@
 //! hits the simulation confirmed, counted where the game decides each:
 //!
 //! - a shot: a bullet `bullet_manager::emit_bullet` made for the player
-//!   (`bullet.emitted`), one a fire time (a shotgun's pellets share it; a
+//!   (patch 496), one a fire time (a shotgun's pellets share it; a
 //!   re-simulated tick emits the same shot at the same time again);
 //! - a hit: the player's bullet writing into its collector
 //!   (`damage_collector.hit`), by victim and time (a re-simulation writes the

@@ -55,6 +55,7 @@ vtable	slot	va	class	base	basis
 0x009e2af4	0x00	0x000716c0	vostok::physics::bt_animated_rigid_body	vostok::physics::base_physics_object	observed: RTTI (the locator at -4 names vostok::physics::bt_animated_rigid_body); get_collision_group (0.10b base_physics_object slot 0)
 0x009e2af4	0x10	0x00070c00	vostok::physics::bt_animated_rigid_body	vostok::physics::base_physics_object	observed: get_triangle_material (the word at +38h)
 0x009e2af4	0x14	0x00070c10	vostok::physics::bt_animated_rigid_body	vostok::physics::base_physics_object	observed: the walker behaviour of a face: always 0
+0x009e2ebc	0x48	0x00075e20	vostok::physics::bullet_physics_world	vostok::physics::world	observed: RTTI; ray_test (a bullet's, 0x32D625)
 0x009e2ebc	0x4c	0x00077560	vostok::physics::bullet_physics_world	vostok::physics::world	observed: RTTI (the locator at -4 names vostok::physics::bullet_physics_world); ray_query
 0x009e2fcc	0x14	0x0008def0	btSphereShape	btConvexInternalShape	observed: the base setLocalScaling (stores the scale's absolute value only); the radius is implicit x times scale x
 0x009e3b9c	0x04	0x0007b730	vostok::physics::bullet_character_controller	btActionInterface	observed: the controller's first vtable (+0); updateActions calls it at 0x9B846 (13,698 of 13,698 traced steps return to 0x9B848)
@@ -100,6 +101,8 @@ vtable	slot	va	class	base	basis
 0x00a10b24	0x04	0x00300040	survarium::base_player	vostok::collision::game_object	observed: RTTI (the locator at -4 names survarium::base_player, the vostok::collision::game_object at +118h); cast_to_collision_geometry (0.10b collision::game_object slot 1)
 0x00a10b70	0x04	0x00300040	vostok::collision::game_object	vostok::collision::game_object	observed: RTTI (the locator at -4 names vostok::collision::game_object); cast_to_collision_geometry (0.10b collision::game_object slot 1)
 0x00a11094	0x2c	0x002e0ba0	survarium::weapon_core	survarium::weapon_core	observed: update_logic (the selector's tick), called through the hands' object only at 0x2D768A and 0x2D772D
+0x00a11094	0x7c	0x002e43a0	survarium::weapon_core	survarium::weapon_core	observed: player_stance: how its user stands (the bullet's constructor 0x32BADB)
+0x00a04174	0x7c	0x002e43a0	survarium::weapon	survarium::weapon_core	observed: player_stance, not overridden
 0x00a12d24	0x20	0x00300040	survarium::players_checker	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::players_checker); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a1327c	0x20	0x00246380	survarium::resupply_zone_core	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::resupply_zone_core); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a1327c	0x30	0x002f8080	survarium::resupply_zone_core	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::resupply_zone_core); can_use (detect_usable_object 0x2D85CE)
@@ -240,6 +243,7 @@ vtable	slot	va	class	base	basis
 0x00a0755c	0x04	0x0026da50	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_player_damaged; called by generate_hit_event alone (0x2DA164)
 0x00a0755c	0x08	0x0026da80	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_player_weapon_firing; called by base_player::on_fire alone (0x2D78A5)
 0x00a0755c	0x18	0x0026daf0	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: the damage record's add (0x2F58E0); called by generate_hit_event alone (0x2DA10A)
+0x00a0755c	0x24	0x00075af0	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: a bullet that did damage is over; called by bullet_manager::free_bullet alone (0x321B24); does nothing
 0x00a0755c	0x30	0x0026db40	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: serialize (shared_statistics::serialize 0x2F5AC0 of +8); called by game_world_core::serialize alone (0x2D265F)
 0x00a0755c	0x34	0x0026db60	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: deserialize (0x2F5BE0 of +8, then the scores 0x26DC30); called by the world's apply alone (0x2D2B18), its reader the statistics section's bytes (0x2D2AEE..0x2D2B09)
 0x00a13fb8	0x18	0x00303c10	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +18h throw_grenade (transform, velocity), as grenade_set_core::throw_grenade 0x30A321 calls it
@@ -340,6 +344,8 @@ vtable	slot	va	class	base	basis
 0x009ff344	0x7c	0x0026df70	survarium::replay_network_client	survarium::base_network_client	observed: the replay player's select_player 0x233EFC (view 0, first person) calls [[game+53ACh]]+7Ch
 0x009ff344	0x88	0x0026e0d0	survarium::replay_network_client	survarium::base_network_client	observed: the replay player's select_player 0x233EEF (a view other than 0) calls [[game+53ACh]]+88h
 0x00a08864	0x20	0x0027a2c0	survarium::match_client	vostok::network::match_client	observed: concrete table slot, the send of the queued packets: stores its time argument at +8, clears the queued byte +4 (that +1Ch sets) and calls match_client::send_queued_packets 0x379760 on its pool (+578B0h); network_client::send_frame 0x27CBF0 calls it each frame (0x27CF4A) and close_current_match after reason 2's 0xE0 (0x27A865)
+0x009fc53c	0x18	0x0025b6b0	survarium::game_world	survarium::bullet_manager_engine	observed: add_tracer, called through bullet_manager+90h by emit_bullet 0x3228C5 and deserialize 0x321CED
+0x009fc53c	0x1c	0x0025b790	survarium::game_world	survarium::bullet_manager_engine	observed: remove_tracer, called through bullet_manager+90h by free_bullet 0x321B49 and destroy_all_bullets 0x3229A5
 0x009fc53c	0x20	0x0025b7e0	survarium::game_world	survarium::bullet_manager_engine	observed: update_tracer, called through bullet_manager+90h by bullet_manager::update_tracer_impl 0x3226E2 (a functor of the manager's queue, run after the bullets' ticks): the streak's matrix from the bullet's place; returns at once for a bullet without a tracer (+8Ah == FFFFh, 0x25B7FD)
 0x008c05e0	0x04	0x00543a90	Scaleform::GFx::AMP::Server	Scaleform::GFx::AmpServer	reviewed: the Server's constructor 0x541E96 writes the table at object+8; the null server's table 0x8BDD30 holds a stub popping the same at each slot
 0x008c05e0	0x10	0x0053e830	Scaleform::GFx::AMP::Server	Scaleform::GFx::AmpServer	reviewed: the Server's constructor 0x541E96 writes the table at object+8; the null server's table 0x8BDD30 holds a stub popping the same at each slot
@@ -385,6 +391,7 @@ vtable	slot	va	class	base	basis
 0x00a1f2f0	0xc	0x00356f70	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; the Bullet collision object +14h (world add 0x758B0, remove 0x75A8F)
 0x00a1f2f0	0x18	0x003578b0	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; set_transform (&float4x4)
 0x00a1f2f0	0x1c	0x00357890	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; get_transform (&out) -> &out
+0x009e2af4	0x1c	0x00070f20	vostok::physics::bt_animated_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; get_transform (&out) -> &out, of a hit model's body (explode 0x3396CE)
 0x00a13428	0x20	0x002f8fe0	survarium::collision_geometry	survarium::collision_geometry	observed: RTTI; set_transform (&float4x4): its ghost [+18h]'s transform, then the world's vt+20h
 0x00a0b900	0x0	0x003193f0	survarium::damage_zone	survarium::serializable_object	observed: RTTI offset 130h (serializable_object's); serialize (writer, auxiliary)
 0x00a0b900	0x4	0x00319470	survarium::damage_zone	survarium::serializable_object	observed: RTTI offset 130h; deserialize (reader, auxiliary, unread)
@@ -654,3 +661,33 @@ vtable	slot	va	class	base	basis
 0x00a16620	0x00	0x00319e00	survarium::damage_zone_core	survarium::player_actions_subscriber	observed: RTTI (at +12Ch of the zone); hears what a player in the zone does (hit_impl 0x2D9E2A)
 0x00a10aac	0x40	0x002d9f40	survarium::base_player	survarium::base_player	observed: generate_hit_event; hit_impl calls it (0x2D9ED1)
 0x009fb35c	0x40	0x001f3c70	survarium::player	survarium::base_player	observed: generate_hit_event; calls base_player's (0x1F3C9F)
+0x009fb3dc	0x00	0x00246380	survarium::player	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a043dc	0x00	0x00246380	survarium::victory_item	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a0455c	0x00	0x00246380	survarium::booby_trap	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a046e0	0x00	0x00300040	survarium::grenade	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a10a6c	0x00	0x00246380	survarium::hit_receiver	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a10b24	0x00	0x00246380	survarium::base_player	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a10b70	0x00	0x00300040	vostok::collision::game_object	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a13454	0x00	0x00300040	survarium::collision_geometry	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a13eec	0x00	0x00246380	survarium::victory_item_core	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a13ff8	0x00	0x00300040	survarium::grenade_core	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a141a4	0x00	0x00246380	survarium::booby_trap_core	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x00a1c01c	0x00	0x00246380	survarium::hittable_object	vostok::collision::game_object	observed: RTTI; cast_to_hit_receiver: itself, or 0 for what takes no hits
+0x009fb3dc	0x10	0x00300040	survarium::player	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a043dc	0x10	0x00246390	survarium::victory_item	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a0455c	0x10	0x00300040	survarium::booby_trap	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a046e0	0x10	0x00300040	survarium::grenade	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a10a6c	0x10	0x00300040	survarium::hit_receiver	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a10b24	0x10	0x00300040	survarium::base_player	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a10b70	0x10	0x00300040	vostok::collision::game_object	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a13454	0x10	0x00300040	survarium::collision_geometry	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a13eec	0x10	0x00246390	survarium::victory_item_core	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a13ff8	0x10	0x00300040	survarium::grenade_core	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a141a4	0x10	0x00300040	survarium::booby_trap_core	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x00a1c01c	0x10	0x00300040	survarium::hittable_object	vostok::collision::game_object	observed: RTTI; the victory item it is, or 0 (apply_hit_impulse 0x32E3EE)
+0x009fb3dc	0x24	0x002d9a60	survarium::player	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a10b24	0x24	0x002d9a60	survarium::base_player	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a043dc	0x24	0x00300af0	survarium::victory_item	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a13eec	0x24	0x00300af0	survarium::victory_item_core	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a0455c	0x24	0x00305540	survarium::booby_trap	survarium::hit_receiver	observed: RTTI; hit with a hit type (ret 28h), the slot bullet::try_pierce calls (0x32DA3A)
+0x00a1f2f0	0x20	0x00357370	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_dynamic_rigid_body	observed: RTTI; apply_impulse (apply_hit_impulse 0x32E449)

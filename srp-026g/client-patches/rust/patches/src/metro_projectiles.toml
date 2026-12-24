@@ -7,11 +7,6 @@ site = "resources.query_done"
 handler = "on_loaded"
 
 [[hook]]
-site = "bullet.emitted"
-handler = "on_bullet_emitted"
-order = 1
-
-[[hook]]
 site = "tracer.add"
 handler = "on_tracer_add"
 
@@ -22,21 +17,6 @@ handler = "on_tracer_update"
 [[hook]]
 site = "tracer.remove"
 handler = "on_tracer_remove"
-
-[[hook]]
-site = "bullet.decal_front"
-handler = "on_decal_front"
-order = 1
-
-[[hook]]
-site = "bullet.decal_back"
-handler = "on_decal_back"
-order = 1
-
-[[hook]]
-site = "bullet.decal_collide"
-handler = "on_decal_collide"
-order = 1
 
 [[hook]]
 site = "game_world.after_move"

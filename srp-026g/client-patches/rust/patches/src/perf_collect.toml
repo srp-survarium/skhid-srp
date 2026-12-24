@@ -55,12 +55,6 @@ site = "game_world.deactivate"
 handler = "on_deactivate"
 order = 10
 
-# hit registration: a bullet emitted
-[[hook]]
-site = "bullet.emitted"
-handler = "on_emitted"
-order = 0
-
 # a bullet's hit into its shooter's collector, after patch 167's (order 0)
 [[hook]]
 site = "damage_collector.hit"

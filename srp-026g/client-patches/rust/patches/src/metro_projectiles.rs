@@ -7,19 +7,13 @@
 use crate::vostok::projectiles;
 use crate::vostok::resources::{QueryResults, QueryTag};
 use crate::vostok::{
-    Context, Flow, MetroProjectilesOnDecalBackExit, MetroProjectilesOnDecalCollideExit,
-    MetroProjectilesOnDecalFrontExit, MetroProjectilesOnTracerAddExit,
+    Context, Flow, MetroProjectilesOnTracerAddExit,
     MetroProjectilesOnTracerRemoveExit, MetroProjectilesOnTracerUpdateExit, NoExit,
     metro_projectiles_on_loaded_entry,
 };
 
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     projectiles::on_loaded(results, tag);
-}
-
-pub fn on_bullet_emitted(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    projectiles::on_bullet_emitted(ctx);
-    Flow::Continue
 }
 
 pub fn on_tracer_add(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnTracerAddExit> {
@@ -41,30 +35,6 @@ pub fn on_tracer_update(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnTracerU
 pub fn on_tracer_remove(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnTracerRemoveExit> {
     if projectiles::on_tracer_remove(ctx) {
         Flow::Exit(MetroProjectilesOnTracerRemoveExit::Handled)
-    } else {
-        Flow::Continue
-    }
-}
-
-pub fn on_decal_front(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnDecalFrontExit> {
-    if projectiles::on_decal_front(ctx) {
-        Flow::Exit(MetroProjectilesOnDecalFrontExit::Skip)
-    } else {
-        Flow::Continue
-    }
-}
-
-pub fn on_decal_back(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnDecalBackExit> {
-    if projectiles::on_decal_back(ctx) {
-        Flow::Exit(MetroProjectilesOnDecalBackExit::Skip)
-    } else {
-        Flow::Continue
-    }
-}
-
-pub fn on_decal_collide(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnDecalCollideExit> {
-    if projectiles::on_decal_collide(ctx) {
-        Flow::Exit(MetroProjectilesOnDecalCollideExit::Skip)
     } else {
         Flow::Continue
     }

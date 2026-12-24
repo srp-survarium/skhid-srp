@@ -1,23 +1,17 @@
-//! bullet::check_collision 0x32D4E0 at `bullet.ray_traced` (sites_026g.tsv):
-//! the bullet, its ray's result, and the ray itself in the function's frame
-//! (sites_026g.tsv's `holds`). The bullet manager's
-//! effect queues, for a body hit the game did not see.
-//!
-//! Read only: the bullet goes on exactly as before (the hook replays the
-//! two moves of the result it sits on).
-//!
-//! At the `bullet.decal_*` sites, a hit about to queue its decal: whether to
-//! queue it is the patch's (the hook exits past add_decal or replays).
+//! What our patches make of a bullet: of its ray, once the game's ray test has run (`BulletRay`), and of a mark it is about to
+//! leave (`BulletDecal`). The bullet manager's effect queues, for a hit the game did not see.
 
-use super::context::Context;
+use game_core::bullet::Look;
+
+use super::questions::RayHit;
+use super::ray_test::living_body;
 use super::world::{BodyId, floats, read};
 use crate::raw;
 use super::geometry::{WorldPoint, RayDirection};
 use super::project::PhysicsId;
 use ::ragdoll::shot::Blow;
 
-/// The material a living player's hit model is to bullets: every hit body's
-/// +38h is 10, `actor` (bt_animated_rigid_body's ctor 0x70E70); the pair
+/// The material a living player's hit model is to bullets (actor): the pair
 /// bullet x actor plays fx/material_hits/blod and body_hits.
 const ACTOR: u32 = 10;
 /// The material pairs' table is 128 by 128 (material_pair 0x306D50).
@@ -31,22 +25,23 @@ impl MaterialId {
     pub fn value(self) -> u32 { self.0 }
 }
 
-/// A bullet's ray just traced, its result not yet read.
+/// A bullet's ray and what it met.
 pub struct BulletRay<'t> {
     bullet: raw::Bullet,
-    result: raw::RayResult,
-    /// check_collision's frame.
-    frame: raw::CheckCollisionFrame,
-    _thread: &'t super::Thread,
+    look: Look,
+    hit: Option<RayHit>,
+    thread: &'t super::Thread,
 }
 
 impl<'t> BulletRay<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<BulletRay<'t>> {
-        use raw::site::bullet_ray_traced as site;
-        // SAFETY: the context is this site's: the bullet, its ray's result and
-        // check_collision's frame, alive while it runs, on its thread.
-        let (bullet, result, frame) = unsafe { (site::bullet(ctx)?, site::result(ctx)?, site::frame(ctx)?) };
-        Some(BulletRay { bullet, result, frame, _thread: ctx.thread() })
+    /// # Safety
+    /// The bullet is alive while this is, and what the ray met.
+    pub(super) unsafe fn of(bullet: raw::Bullet, look: Look, hit: Option<RayHit>, thread: &'t super::Thread) -> BulletRay<'t> {
+        BulletRay { bullet, look, hit, thread }
+    }
+
+    pub fn thread(&self) -> &'t super::Thread {
+        self.thread
     }
 
     pub fn physics(&self) -> Option<PhysicsId> {
@@ -62,7 +57,7 @@ impl<'t> BulletRay<'t> {
         // the result borrows this hook's thread.
         unsafe {
             if read(self.bullet.quiet()) != 0 { return None; }
-            SurfaceBreakEffects::on(self.bullet.manager()?, source, target, self._thread)
+            SurfaceBreakEffects::on(self.bullet.manager()?, source, target, self.thread)
         }
     }
 
@@ -120,39 +115,29 @@ impl<'t> BulletRay<'t> {
 
     /// The ray's origin.
     pub fn origin(&self) -> [f32; 3] {
-        // SAFETY: check_collision's frame, alive while it runs.
-        unsafe { floats(self.frame.origin()) }
+        self.look.from.to_array()
     }
 
     /// The ray's unit direction.
     pub fn direction(&self) -> [f32; 3] {
-        // SAFETY: as origin.
-        unsafe { floats(self.frame.direction()) }
+        self.look.direction.to_array()
     }
 
     /// The ray's length.
     pub fn length(&self) -> f32 {
-        // SAFETY: as origin.
-        unsafe { read(self.frame.length()) }
+        self.look.length
     }
 
     /// Where the ray hit something (the level, a living player), if it did.
     pub fn struck(&self) -> Option<[f32; 3]> {
-        // SAFETY: the result, check_collision's local, alive while it runs.
-        unsafe { self.result.object().map(|_| floats(self.result.point())) }
+        self.hit.map(|hit| hit.point)
     }
 
-    /// The living player's hit model the ray hit, if that is what it hit (a
-    /// bt_animated_rigid_body of material actor).
+    /// The living player's hit model the ray hit, if that is what it hit.
     pub fn struck_body(&self) -> Option<BodyId> {
-        // SAFETY: the result's object, alive while check_collision runs; its
-        // material read only once its vtable says it is a bt_animated_rigid_body.
-        unsafe {
-            let object = self.result.object()?;
-            let body = read(object.vtable()) == raw::image::ANIMATED_BODY_VTABLE
-                && u32::from(read(object.body().material())) == ACTOR;
-            body.then_some(BodyId(object.address()))
-        }
+        let object = self.hit?.object?;
+        // SAFETY: what the ray met, alive with it.
+        unsafe { living_body(object) }.then(|| BodyId(object.address()))
     }
 
     /// The game's own effects of this bullet in a living body, at `point`:
@@ -193,37 +178,18 @@ impl<'t> BulletRay<'t> {
 }
 
 
-/// The four places a bullet's hit queues its decal (bullet_manager::add_decal
-/// 0x321FA0), each at its material pair's decal slot (sites_026g.tsv
-/// `bullet.decal_*`): entering, leaving, ricocheting off and stopping in a
-/// surface.
-#[derive(Clone, Copy, Debug)]
-pub enum DecalSite { Enter, Leave, Ricochet, Stop }
-
 /// A bullet's hit, its decal not yet queued. The decal is the game world's,
 /// at the hit's point, a world-space box of a ring of ids: no model owns it,
 /// so a model removed later leaves it where it was.
 pub struct BulletDecal<'t> {
-    bullet: raw::Bullet,
-    hit: raw::RayResult,
-    _thread: &'t super::Thread,
+    pub(super) bullet: raw::Bullet,
+    pub(super) hit: RayHit,
+    pub(super) thread: &'t super::Thread,
 }
 
 impl<'t> BulletDecal<'t> {
-    pub fn at(ctx: &'t Context<'_>, site: DecalSite) -> Option<BulletDecal<'t>> {
-        use raw::site::{bullet_decal_back as leave, bullet_decal_collide as stop, bullet_decal_front as enter,
-                        bullet_decal_reflect as ricochet};
-        // SAFETY: the context is this site's: the bullet and its hit, alive
-        // while the process_* function runs, on its thread.
-        let (bullet, hit) = unsafe {
-            match site {
-                DecalSite::Enter => (enter::bullet(ctx)?, enter::hit(ctx)?),
-                DecalSite::Leave => (leave::bullet(ctx)?, leave::hit(ctx)?),
-                DecalSite::Ricochet => (ricochet::bullet(ctx)?, ricochet::hit(ctx)?),
-                DecalSite::Stop => (stop::bullet(ctx)?, stop::hit(ctx)?),
-            }
-        };
-        Some(BulletDecal { bullet, hit, _thread: ctx.thread() })
+    pub fn thread(&self) -> &'t super::Thread {
+        self.thread
     }
 
     pub fn physics(&self) -> Option<PhysicsId> {
@@ -233,15 +199,14 @@ impl<'t> BulletDecal<'t> {
 
     /// The material struck (None outside the material pairs' table).
     pub fn surface(&self) -> Option<MaterialId> {
-        // SAFETY: the bullet's struck material, set by check_collision before
-        // this hit's processing; the material table's, alive for the job.
+        // SAFETY: the bullet's struck material, set before its marks; the
+        // material table's, alive for the job.
         unsafe { MaterialId::parse(u32::from(read(self.bullet.surface()?.id()))) }
     }
 
     /// Where the decal goes: the hit's point.
     pub fn point(&self) -> Option<WorldPoint> {
-        // SAFETY: the hit, check_collision's local, alive while it runs.
-        WorldPoint::parse(unsafe { floats(self.hit.point()) })
+        WorldPoint::parse(self.hit.point)
     }
 }
 /// A material pair's `particle_orientation` (+74h, its loader 0x307095), as

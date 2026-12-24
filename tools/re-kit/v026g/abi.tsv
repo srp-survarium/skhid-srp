@@ -189,6 +189,7 @@ va	name	source	ret_cleanup	result
 0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	manual	8	AL 0 whatever the face: by its slope (xor eax,eax / ret 8); bt_dynamic_rigid_body's too
 0x00070c20	btCollisionObject::setWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +10h
 0x00070c80	btCollisionObject::setInterpolationWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +50h
+0x00070f20	vostok::physics::bt_animated_rigid_body::get_transform	manual	4	EAX: the out pointer, filled with the Bullet object's (+30h) world transform (its +10h) as a float4x4 (0x74620)
 0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	manual	8	ST0: the hit fraction; writes +4 fraction, +30h normal (Bullet frame), +40h point, +50h object
 0x00074170	btTriangleShape::getAabb	manual	12	none; the box, two float4s, the margin in it
 0x00074210	btSphereShape::btSphereShape	manual	4	EAX this (40h bytes): vtable 0x9E2FCC, type 8, implicit dims +20h (radius, 0, 0), margin +30h = the radius, local scaling +10h (1, 1, 1)
@@ -198,6 +199,7 @@ va	name	source	ret_cleanup	result
 0x00075b00	vostok::physics::bullet_physics_world::add	manual	4	none; the bt_constraint overload (world vtable 0x9E2EBC +24h): btDiscreteDynamicsWorld vtable+30h addConstraint([c+4], false). No caller in 0.26g: no constraint class exists
 0x00075b20	vostok::physics::bullet_physics_world::remove	manual		the bt_constraint overload (vtable +30h): tail jump to btDiscreteDynamicsWorld vtable+34h removeConstraint([c+4])
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	manual	32	EAX: the result it was given (entry ESP+4), written: 28h bytes, game frame: +0 the hit point, +0Ch the hit fraction of direction x length (0 on a miss), +10h the hit normal, +1Ch the object (the collision object's +0F8h; 0: no hit, +0..+0Bh and +10h..+1Bh then not written), +20h the triangle index (-1 none), +24h byte: a compound child's
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	manual	8	none; pushes the body by the impulse at the hit's point, and wakes it
 0x00076920	vostok::physics::bullet_physics_world::object_query	manual	24	none; every hit (the callback 0x77320 never lowers the closest fraction) pushed by 0x78730 to the vector as a 28h record in ray_test's layout; a bare convex object's hit dereferences a null LocalShapeInfo (0x77403); inc [0x1F1D380]. Not for the ragdoll
 0x00078450	vostok::physics::count_triangles [descriptive]	manual	0	none; adds to the count: a mesh's triangles, a compound's children's, and of a primitive its shape type's number
 0x000784f0	vostok::physics::bullet_physics_world::triangle_count [descriptive]	manual	0	EAX: 0x78450 over every object; only logged, when a project goes in (0x285BD7, 0x318BF6: vtable +78h)
@@ -1334,7 +1336,7 @@ va	name	source	ret_cleanup	result
 0x002e4010	survarium::weapon_core::reload_to_idle_pred	manual	0	AL 1 when the reload state ended, or the selector state is 4, or the user is not alive
 0x002e4280	survarium::weapon_core::time_calculator_id	manual	4	
 0x002e4300	survarium::weapon_core::time_calculator	manual	8	
-0x002e43a0	survarium::weapon_core::player_stance	manual	0	
+0x002e43a0	survarium::weapon_core::player_stance	manual	0	EAX: how its user stands (0..7: twice their posture's number, one more while the gun is aimed; 0 for a dead one): a bullet's m_initiator_stance
 0x002e4850	boost::random::normal_distribution<float>::operator()<boost::random::minstd_rand>	manual	0	XMM0: mean + sigma x Box-Muller sample; EDI = {mean +0, sigma +4, r1 +8, r2 +0Ch, rho +10h, cached +14h}, EAX = the generator; rho = sqrt(-2 ln(1 - r2)), cos/sin of 2 pi r1 by the cached flag
 0x002e49f0	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>	manual	0	XMM0: uniform in [a, b) (stack+4, stack+8), rejection on b; ESI = minstd_rand state (x 48271 mod 2^31 - 1)
 0x002e4d80	survarium::damage_model::damage_model	manual	0	
@@ -2194,12 +2196,17 @@ va	name	source	ret_cleanup	result
 0x003b8d20	vostok::input::platform::keyboard::execute	manual	0	
 0x003b9af0	vostok::input::platform::keyboard::process	manual	4	
 0x00306d50		manual	0	EAX: the material pair record of the two material ids (a 128x128 table at +308h, each id first mapped by its material's +66h base id, the default id +1030Ch for an empty slot): +8 the decals, +18h the sound, +24h..+28h the particles (4-byte slots, the next one +64h), +74h the particles' parameter, +8Ch the decal's size
+0x00307230	survarium::material_pair::front_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +78h; steps the global LCG 0xAA32F8
+0x003072a0	survarium::material_pair::back_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +7Ch; steps the global LCG 0xAA32F8
+0x00307310	survarium::material_pair::reflection_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +80h; steps the global LCG 0xAA32F8
+0x00307380	survarium::material_pair::collision_decal_size [descriptive]	manual	0	ST0: the size of a mark, 1 plus or minus a random share of +8Ch, times +88h; steps the global LCG 0xAA32F8
 0x00307870	survarium::collision_sensor::min_normalised_distance	manual	4	xmm0: the least damage_zone_shape::normalised_distance over the shapes (array +14h, count +18h), from 1.0
 0x00309dc0	survarium::grenade_set_core::want_throw	manual	8	
 0x00309f00	survarium::grenade_set_core::hand_transform	manual	4	EAX: the out pointer (the hand matrix written there)
 0x003223e0	survarium::bullet_manager::play_particle	manual	20	none; queues the particle at the point (a functor on the manager's +30h stack, run after the bullets' tick, threads too); nothing when the manager's +90h (the renderer) is 0
 0x003222f0	survarium::bullet_manager::play_sound	manual	12	none; queues the sound at the point as play_particle does
 0x00321fa0	survarium::bullet_manager::add_decal	manual	32	none; queues the hit decal (a functor on the manager's +30h stack, add_decal_impl 0x322100 after the bullets' tick: game_world's world-space decal of the next id of a ring, not tied to any model); nothing when the manager's +90h (the renderer) or the decal is 0
+0x003225d0	survarium::bullet_manager::update_tracer	manual	20	none; queues a bullet's trail for after the bullets' tick (a functor on the manager's +30h stack, update_tracer_impl 0x3226C0); nothing without the manager's engine (+90h)
 0x0032e460	survarium::player_shootmarks_storage::add_shootmark	manual	8	AL: 1 the first time the bullet's (id +4, segment +84h) is seen for the shooter's place (a list of 32 a place), else its count after one more: a bullet's effects play once however often its tick is simulated again
 0x00070e70	vostok::physics::bt_animated_rigid_body::bt_animated_rigid_body	manual	12	EAX: this; its material id (+38h, the vtable's +10h answers it) := 10, game material actor (game_materials/game.materials), and the collision object's +0F8h := this: a player's hit model is actor to the bullets (pair 7 x 10: fx/material_hits/blod, decals/bullet_body_in)
 0x00070f40	vostok::physics::new_bt_element_joint	manual		
@@ -2597,6 +2604,7 @@ va	name	source	ret_cleanup	result
 0x00042050		manual	4	ECX: the new CRC, also written to [EAX] (the count, 0, when there are no bytes); EDX past the bytes; EAX kept
 0x003b9c00	vostok::input::platform::keyboard::get_dik_name	manual	12	AL: 0 when DirectInput has no name (GetProperty failed or an empty name) or wcstombs_s 0x420C5F answered EINVAL, else 1
 0x002e1c80	survarium::weapon::min_damage	manual	0	XMM0 low32: a round's least damage, weapon +51Ch bullet_damage x +534h min_damage_amount x ammo +20h k_min_damage_amount x +08h k_damage; for the weapon's own melee data (EAX = weapon+53Ch) apply_modifier 0x2D5AE0 index 3Bh of ammo +20h x +08h instead (try_pierce 0x32DA5A: through a player the bullet keeps this, its pierce factor this / its damage)
+0x00246390	survarium::victory_item_core::game_object_item (adjustor)	manual	0	EAX: ECX-58h, the victory item whose vostok::collision::game_object (+58h) ECX is
 0x002e1cf0	survarium::weapon::damage	manual	0	XMM0 low32: weapon +51Ch bullet_damage x ammo +08h k_damage; for the weapon's own melee data (EAX = weapon+53Ch) apply_modifier 0x2D5AE0 index 3Bh of ammo +08h instead (bullet::bullet 0x32BB38: the bullet's damage +70h)
 0x00323a10	survarium::game_material::load_from_config	manual	8	none; fills a material from its game_materials/game.materials entry (fields in abi_inputs)
 0x0032d960	survarium::bullet::try_pierce	manual	16	AL: 1 pierced, its damage +70h, piercing +74h and speed times k = 1 - (1 - t)^2, t = clamp((P - A) / A, 0, 1) (1 when A = 0), P the bullet +74h, A the material's armor ([bullet+4Ch]+4Ch); its direction turned by up to ammo +34h x material +5Ch radians at random; 0 when k <= 0 (check_collision 0x32D88A then tries try_reflect 0x32DE40). No thickness or angle term. Through a player (receiver vtable +8 non-zero) k = min_damage 0x2E1C80 / damage
@@ -2641,6 +2649,7 @@ va	name	source	ret_cleanup	result
 0x00357a90	vostok::physics::bt_ghost_object::get_collision_group	manual	0	AX: the collision group (+18h's +0C8h's +4); the high half of EAX is not set
 0x002f8bb0	survarium::collision_geometry::cast_to_collision_geometry	manual	0	EAX: ECX - 4, the collision_geometry whose collision::game_object ECX is
 0x00300040		manual	0	EAX: 0 (xor eax,eax / ret: one body for many virtuals that return nothing, e.g. cast_to_collision_geometry and cast_to_usable of the classes that are no such thing)
+0x00300af0	survarium::victory_item_core::hit	manual	40	none: a ret, a battery takes no hits
 0x00246380		manual	0	EAX: ECX (mov eax,ecx / ret: one body for many virtuals that return this, e.g. a usable object's cast_to_usable)
 0x002dc390	survarium::collision_geometry::query_objects_by_type<survarium::usable_object>	manual	12	
 0x00300710	survarium::victory_item_core::can_use	manual	4	AL: 1 when the user carries nothing ([user+0x10C]+0x178 is 0), his hand is not broken (byte +0x389 of [user+0x108] vtable+8, the damage model's broken hands) and [user+0x128] vtable+0x50 says no; else 0
@@ -2874,7 +2883,7 @@ va	name	source	ret_cleanup	result
 0x002fa400	survarium::victory_item_core_cook::on_animations_loaded [descriptive]	manual	4	the cook's queries callback: three 6-clip arrays (take, carry, put; each 4 player clips then 2 battery clips, query order) at ESP+58h, +40h, +28h, then initialize_logic (call 0x2FA7E4, ESI the battery kept)
 0x00338940	survarium::victory_item_core_take_state::victory_item_core_take_state	manual	12	EAX: the state (ESI); vtable 0xA1BF84, kind +20h 1, +24h -3, +28h 0, the clip index to wait +0CCh 0FFh, +0E8h the scale (first player clip's frames / 30 / time, 0x30D750)
 0x00301920	survarium::victory_item_core::initialize_logic	manual	20	
-0x00322830	survarium::bullet_manager::emit_bullet	manual	32	EAX: the bullet
+0x00322830	survarium::bullet_manager::emit_bullet	manual	32	none; EAX is what push_back 0x322A30 leaves there, the bullet's place in the list
 0x00372420	survarium::weapon_core_throw_grenade_base_substate::is_ready_for_transition	manual	0	AL: 1 (mov al,1 / ret; folded: also take -> carry's and hit -> carry's predicate)
 0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	manual	0	AL: 0 (xor al,al / ret, folded): the take state's vtable +20h (0xA1BFA4); victory_item_core::is_ready_to_be_deactivated 0x301270 asks the current state
 0x0039ede0	vostok::animation::mixing::n_ary_tree::dump_animation_states	manual	8	EAX tree; [esp+4] dumper (vtable +4 begin(tree+2Ch), +0Ch dump_state(an animation_state_info record of 0x260 bytes at its own ESP+88h, refilled for each state of tree+10h, stride 0B0h), +8 end)
@@ -3922,3 +3931,14 @@ va	name	source	ret_cleanup	result
 0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	manual	0	
 0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	manual	12	
 0x0033f440	survarium::armor::on_hit [descriptive]	manual	16	no result; for a part it covers takes degrade_per_use (+230h) x the damage off its condition (+260h), down to 0 (observed)
+0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	manual	0	none; the entry on top, its +0 the old top (cmpxchg8b with the count at +4), and one more in +0Ch
+0x00323200	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl	manual	0	EAX: room for one, 0 without any; +30h counts it. A full pool calls its out-of-memory function first (0x323211)
+0x00321af0	survarium::bullet_manager::free_bullet	manual	4	none
+0x003228e0	survarium::bullet_manager::destroy_bullet	manual	4	none; its first bullet is over
+0x003226f0	survarium::bullet_manager::tick_bullets	manual	12	none
+0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	manual	4	none; one block: 192 bullets, their list, and 6 queue entries for each
+0x003219a0	survarium::bullet_manager::bullet_manager	manual	16	EAX: the manager
+0x003220c0	survarium::bullet_manager::clear [descriptive]	manual	0	none; no bullets, and none of its 64 decals (its engine, slot +14h)
+0x0025b6b0	survarium::game_world::add_tracer	manual	4	none; the bullet's +8Ah gets the tracer's number
+0x0025b790	survarium::game_world::remove_tracer	manual	4	none
+0x00075af0	vostok::empty_function (ret 4) [descriptive]	manual	4	none: a ret, which many tables share

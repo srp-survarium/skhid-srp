@@ -18,7 +18,7 @@ transient-body bit 0x800. All bodies still enter the world and receive the
 original box update; collision behavior is preserved.
 
 `check_bullet_bounds_026g.py` executes the native constructor, add/remove,
-AABB union/getter, trajectory calculation and bullet cutoff. The original
+AABB union/getter and a bullet's tick with its cutoff. The original
 code keeps a bullet below the level after a transient body has extended the
 bounds, but removes it in a fresh world. The repaired code removes it in
 both histories and preserves bullets inside the level. Controls cover

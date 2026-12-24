@@ -301,7 +301,7 @@ player's game saw it, sent as the performance summary is (the same opt-in, a min
 confirmed <n>, markers without a confirmed hit <n>, confirmed without a marker <n>, markers unsettled
 <n>, trial none`.
 
-- **Shots:** the player's bullets `emit_bullet` makes (`bullet.emitted`, 0x3228A8, the bullet's
+- **Shots:** the player's bullets `emit_bullet` makes (`bullet_manager.rs` `on_emit`, 0x322830, the bullet's
   shooter +8's place), one a fire time (+5Ch as the constructor wrote it): a shotgun's pellets are one
   shot; a re-simulated tick emits the same shot again at the same time. The player is the network
   client's local player (in a replay the watched one), as each frame's move finds it.

@@ -440,7 +440,7 @@
   simulation change (the hud alone reads the icon).
 - **The ragdoll's knockback.** The same rule (`vostok::battery::struck_by_battery`, one copy)
   tells a strike where the ragdoll records a living player's hit, its bullet's ray
-  (`bullet.ray_traced`, `BulletRay::melee`): a blunt bullet is `Blow::BatteryStrike` by it,
+  (`BulletRay::melee`): a blunt bullet is `Blow::BatteryStrike` by it,
   else `Blow::GunStock`; a round none (the hit's record, `shot::Hit::blow: Option<Blow>`). At the death
   `shot::knocked_back(push, blow, kit)` pushes 1 + kit + the blow's own knockback times the hit
   (`BATTERY_STRIKE_KNOCKBACK = FORCE_PROTEIN_KNOCKBACK / 2`; the crate's test ties
@@ -458,9 +458,8 @@
   - the stance at the constructor (`weapon_core::player_stance` 0x2E43A0, the gun's vtable
     +7Ch: the user's alive +33Ch, the posture's kind);
   - the melee damage, `weapon::damage` 0x2E1CF0 and `weapon::min_damage` 0x2E1C80, melee branch
-    (the user's kit +115h, profile +6B8h): the constructor 0x32BB38, update_bullet_position at
-    every flight step 0x32F09A and 0x32F0B6, the hit dispatch 0x32DA5A, the pierce or ricochet
-    0x32E35C (the five callers).
+    (the user's kit +115h, profile +6B8h): the constructor, every flight step, a hit and a
+    ricochet (`vostok/bullet_flight.rs`).
   Four filtered lohooks at those reads (`gun.stance_user` 0x2E43A3, `gun.stance_posture`
   0x2E43B9, `gun.melee_damage_user` 0x2E1D00, `gun.melee_falloff_user` 0x2E1C99), their entries
   calling the handler only when the read gave 0 (never natively: no gun shoots while not held),
@@ -529,9 +528,9 @@ address (no relocation), and the query (query_resources 0xE5B60) and its result 
     damage 1.5, its stance the one the original gives a held gun in that posture; the gun's
     bytes unchanged; the recovery's clip end: the carry, no second strike;
   - the bullet's flight with the game's own bullet::tick 0x32C180: a tick meeting nothing (every
-    step reading the gun's melee damage), and one meeting a body (check_collision, the step to
-    the point, try_pierce hitting the target once with the carrier as shooter and the gun's item
-    as source, reading the damage again at 0x32DA5A); the gun never written;
+    step reading the gun's melee damage), and one meeting a body (the step to the point, the
+    target hit once with the carrier as shooter and the gun's item as source, the damage read
+    again); the gun never written;
   - put away mid-swing through the game's deactivate: the strike only with the clip ended and
     the carrier alive; a dead carrier's swing may be put away, a living one's not;
   - saved in the ram's swing, the shove's swing and the shove's carry and loaded by another
@@ -540,7 +539,7 @@ address (no relocation), and the query (query_resources 0xE5B60) and its result 
   - the melee key while the carrier's posture is a jump: the carry stays (sprint, run: the
     swing); a strike whose gun has no player: the substitution's named panic;
   - controls in the original exe: the constructor faults at 0x2E43A3, the flight at 0x2E1D00.
-  - the aim: 15 ray tests from the eye as check_collision's (the melee distance, group 10h, mask
+  - the aim: 15 ray tests from the eye as a bullet's own (the melee distance, group 10h, mask
     48h, unflipped, the requester's shooter the carrier's); a body off the look within the
     battery's width (0.22..0.4 m right) or below the look at its height: the bullet along the
     first ray to it, one hit (the game's bullet::tick); a body just past its width (0.36 m) or
@@ -569,7 +568,7 @@ address (no relocation), and the query (query_resources 0xE5B60) and its result 
   shove (the owner was playing the content then).
 - `check_world_roundtrip_026g.py`: its three worlds pass; its three coverage failures (0x252B48,
   0x310224, 0x33A51B, other patches' sites) fail the same on origin/main.
-- Not proven: the pierce or ricochet at 0x32E35C (the same 0x2E1C80, its lohook, not run);
+- Not proven: a strike's ricochet (the same 0x2E1C80, its lohook, not run);
   other hittables' hit (+24h) with a strike's source item (lamps, a battery's body): not
   traced; the victim's hit_impl and the kill and hit events read the source item's slot and
   dictionary entry, never its gun's user (static, 0x2D9F97, 0x2DA1EA, 0x2DA3F7).

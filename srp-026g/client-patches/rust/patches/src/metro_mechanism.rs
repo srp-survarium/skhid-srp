@@ -34,16 +34,6 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_bullet_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_bullet_init(ctx);
-    Flow::Continue
-}
-
-pub fn on_pierce_clamp(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_pierce_clamp(ctx);
-    Flow::Continue
-}
-
 pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let (mut hold_r_ms, mut was_r_held, mut in_reload_ms, dt) = LOCAL_HOLD.with(thread, |local| {

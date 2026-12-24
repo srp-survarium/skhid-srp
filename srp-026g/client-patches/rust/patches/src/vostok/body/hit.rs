@@ -147,8 +147,8 @@ impl<'t> Body<'t> {
 
             let damage = part.hit(hit, id, dealt.damage(), read(hit.raw.piercing()));
             if let Some(bullet) = hit.bullet() {
-                let most = read(bullet.hurt());
-                bullet.hurt().write(if most > damage { most } else { damage });
+                let most = read(bullet.dealt());
+                bullet.dealt().write(if most > damage { most } else { damage });
             }
             self.tell_hurt(hit, damage);
             if damage > 0.0 {
@@ -408,7 +408,7 @@ impl Victim<'_> {
             let pain = body.part(c"pain".as_ptr().cast());
             let pain_before = pain.health().now;
             let bullet = hit.bullet();
-            let first = bullet.is_some_and(|bullet| read(bullet.hurt()) == 0.0);
+            let first = bullet.is_some_and(|bullet| read(bullet.dealt()) == 0.0);
             if !body.hit(hit) {
                 return;
             }

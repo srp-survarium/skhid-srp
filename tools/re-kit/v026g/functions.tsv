@@ -3398,3 +3398,13 @@ va	status	ref_021d	name
 0x00329d50	observed		survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]
 0x002dc0f0	observed		std::vector<survarium::recent_hit>::push_back [descriptive]
 0x00319e00	observed		survarium::damage_zone_core::on_player_action [descriptive]
+0x000336f0	observed		vostok::threading::mpmc_free_stack::push [descriptive]
+0x00323200	reviewed	0x001ff2fd	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl
+0x00321d10	reviewed	0x001fe601	survarium::bullet_manager::tick
+0x003226f0	reviewed	0x001fec4a	survarium::bullet_manager::tick_bullets
+0x00321af0	reviewed	0x001fe3c7	survarium::bullet_manager::free_bullet
+0x003228e0	reviewed	0x001fedfa	survarium::bullet_manager::destroy_bullet
+0x00322730	reviewed	0x001fec7c	survarium::bullet_manager::construct_bullets_memory_allocator
+0x003219a0	reviewed	0x001fe299	survarium::bullet_manager::bullet_manager
+0x003220c0	observed		survarium::bullet_manager::clear [descriptive]
+0x00161120	observed		vostok::buffer_vector<void *>::erase (first, last) [descriptive]

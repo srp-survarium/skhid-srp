@@ -777,15 +777,8 @@ impl Line {
 /// at the next step, once a shot, and shows the game's body-hit effects.
 /// Reads the game's memory only (and calls the bullet manager's own effect
 /// queues), so the bullet goes on exactly as before.
-pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    if let Some(ray) = BulletRay::at(ctx) {
-        bullet(&ray, thread);
-    }
-    Flow::Continue
-}
-
-fn bullet(ray: &BulletRay<'_>, thread: &Thread) {
+pub fn shoot(ray: &BulletRay<'_>) {
+    let thread = ray.thread();
     // Keep a living player's hit for its death, even with no corpses in the world.
     let living_round = if let Some(body) = ray.struck_body()
         && let Some(point) = ray.struck()

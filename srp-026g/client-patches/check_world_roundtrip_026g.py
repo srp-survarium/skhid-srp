@@ -171,16 +171,13 @@ OWN_CHECKS = {
                    "check_artefact_skills_026g.py `check_cascade_activation` (saved, loaded by a late joiner, saved "
                    "the same)",
     (0x3137EC, 5): "carry.ground_load: as carry.ground_save",
-    (0x321C3B, 5): "bullet_history.saved: patch 75's lamp words after the bullets' history (the bullets section, "
-                   "no decoder); check_lamps_026g.py (a rollback's and a late joiner's load: the lamps the words say)",
-    (0x321D01, 7): "bullet_history.loaded: as bullet_history.saved",
-    (0x32C148, 7): "bullet.save_quiet: the quiet byte always written (the bullets section, no decoder); "
-                   "check_weapon_pickup_026g.py `bullet_record` (written and read in step)",
-    (0x32BE12, 7): "bullet.load_quiet: the quiet byte always read, as bullet.save_quiet",
-    (0x32BDBA, 5): "bullet.load_ordinal: an ordinal past the loading gun's ammo is none (the same in a world whose "
-                   "guns match); check_weapon_pickup_026g.py `bullet_record`",
-    (0x321CA0, 6): "bullets.load_record: a record whose shooter has no gun in its slot passed over, no bullet made "
-                   "(none in a world whose guns match); check_weapon_pickup_026g.py `bullet_record`",
+    (0x321B90, 176): "bullets.save (patches 495, 496): the bullets' records are Rust's, each quiet byte always written (the bullets "
+                   "section, no decoder); check_bullet_flight_026g.py and check_bullet_manager_026g.py (their bytes, and the "
+                   "bullets made of them); patch 75's lamp words after them: check_lamps_026g.py (a rollback's and a late "
+                   "joiner's load: the lamps the words say)",
+    (0x321C50, 181): "bullets.load: as bullets.save; an ordinal past the loading gun's ammo is none, and a record whose shooter has "
+                   "no gun in its slot is passed over (neither in a world whose guns match); check_weapon_pickup_026g.py "
+                   "`bullet_record`",
     (0x334F66, 10): "battery.save: patch 92's life after each battery's record (the statistics, modes 2 and 3; "
                     "none in the recorded match); check_battery_progress_026g.py (a load gives every life back)",
     (0x3350D0, 6): "battery.load: as battery.save",

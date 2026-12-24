@@ -27,6 +27,8 @@ DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50003000, 0x5004
 OPS, OP_SIZE, LEFT, LEFT_SIZE, THINGS, THINGS_SIZE = 256, 0x60, 0x6000, 0x9000, 0xF000, 0x7800
 FRAME_SIZE = THINGS + THINGS_SIZE
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54
+#: the import slot of GetCurrentThreadId
+THREAD_ID = 0x870118
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a
 #: pointer leads, or a pointer in what it leads to; takes memory; writes a word
 CALL, ASK, COPY, COPY_AT, COPY_AT_AT, TAKE, WRITE = 1, 2, 3, 4, 5, 6, 7
@@ -46,6 +48,7 @@ frame equ {FRAME}
     push esi
     push edi
     mov dword [top], {ROOM}
+    mov dword [{THREAD_ID:#x}], thread
 {setup}
     mov ebp, frame
 .op:
@@ -137,6 +140,9 @@ bump:
 nothing:
     ret
 full: ud2
+thread:                                 ; which thread this is: our locks ask
+    mov eax, 1
+    ret
 give:                                   ; what is freed is written over: nobody reads it any more
     mov eax, [esp + 4]
     test eax, eax
@@ -176,7 +182,7 @@ class Program:
         assert len(self.ops) < OPS - 1 and len(args) <= ARGS, (len(self.ops), args)
         self.ops.append(struct.pack("<7IfI", kind, fn, eax, ecx, edx, esi, edi, xmm2, len(args))
                         + b"".join(struct.pack("<f" if isinstance(arg, float) else "<I", arg) for arg in args).ljust(4 * ARGS, b"\0")
-                        + struct.pack("<4I", *(UNTOUCHED,) * 4))
+                        + struct.pack("<3I", *(UNTOUCHED,) * 3))
         return FRAME + (len(self.ops) - 1) * OP_SIZE + RESULT
 
     def call(self, fn, *args, **held):
@@ -233,6 +239,8 @@ class Check:
     extra: str = ""
     #: the size of a dump's parts, if it is of several things (their words are named alike)
     parts: dict = field(default_factory=dict)
+    #: what we ship of the original's code that was ported, where that is not the original's: (where, its bytes, ours)
+    patched: tuple = ()
 
     def words(self, program, frame, other=None):
         """{(what, where in it): the word} of what is compared; `other`: only of what is not the same there."""
@@ -283,6 +291,15 @@ class Check:
                 lines.append(f"  FAIL case {group}/{n}, {program.what}: {what} +{at:X}h is {now:#x} ({as_float(now):.8g}), "
                              f"the original's {was:#x} ({as_float(was):.8g})")
         return seen, lines
+
+    def shipped(self, original):
+        """The original with `patched` in it."""
+        out = bytearray(original)
+        for va, was, now in self.patched:
+            at = patch.file_offset(va)
+            assert out[at:at + len(was)] == was and len(was) == len(now), f"{va:#x} is not what it was"
+            out[at:at + len(was)] = now
+        return bytes(out)
 
     def turns(self, original):
         """(where, what stands there, what instead) of every sum, product and branch of `ported`."""
@@ -385,6 +402,7 @@ def main(check, doc, seed, says, cases=20_000):
         section, late_join = (Path(p).read_bytes() for p in (patch.default_bin("section"), patch.late_join_bin()))
         built = bytes(patch.build(original, "section", section, None, late_join)[0])
     assert built[patch.file_offset(check.entry)] == 0xE9, f"the built exe has {check.entry:#x} as the original"
+    original = check.shipped(original)
     groups = range((args.cases + GROUP - 1) // GROUP)
     every = check.turns(original)
     with ProcessPoolExecutor(4) as pool:

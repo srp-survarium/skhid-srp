@@ -49,10 +49,9 @@ leaves)", "red ones are still shown when killed"; then "Through a wall, kill sho
   (bullet +4Ch) and the hit receiver the ray met (0 for the level); try_pierce reads the
   material's armor at its +4Ch (0x32D980). The bullet keeps only counts (+84h, +88h), so the
   patch notes what it went through.
-- **The patch** (three lohooks, `sites_026g.tsv`):
-  - `bullet.pierced` (0x32D88A, check_collision once try_pierce let the bullet through): a round
-    (ranged ammo) through a surface whose material's armor (its +4Ch, read from the game as
-    try_pierce reads it) is not 0 is noted by its key
+- **The patch** (a call from the bullet's flight and two lohooks, `sites_026g.tsv`):
+  - `bullet_flight.rs`, once a bullet went through something: a round
+    (ranged ammo) through a surface whose material's armor (its +4Ch) is not 0 is noted by its key
     (its id, +4: the manager's count of bullets fired, which a reloaded world gives it again),
     the last 128. Not its +5Ch, m_born_time_in_ms: change_trajectory moves that on at every
     pierce (0x32EE7E), so the hit on the body behind the wall had another;

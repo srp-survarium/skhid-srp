@@ -131,6 +131,8 @@ class Run(hide.Run):
             self.ret(0)
         elif address == QUERY:                      # EAX requests, ECX count; callback, allocator, users, parent, flag
             count, requests, users = reg(UC_X86_REG_ECX), reg(UC_X86_REG_EAX), arg(3)
+            if not users:                           # another patch's, at its first frame
+                return self.ret(0)
             batch = [(self.read(requests + 8 * n), self.read(requests + 8 * n + 4), self.read(users + 4 * n))
                      for n in range(count)]
             variant = self.read(batch[0][2], 0x30) if count == 1 and batch[0][2] else None
@@ -448,7 +450,7 @@ def main():
     print("ok the donor destroyed while its gun cooks: the completion gives the gun, recipe and profile back")
 
     stage2(patched, original)
-    bullet_record(patched, original)
+    bullet_record(patched)
     holster(patched)
     keep_and_reuse(patched)
     one_gun_a_copy(patched)
@@ -517,7 +519,7 @@ HINT, HINT_AFTER, HINT_AVAILABLE = 0x2F80E4, 0x2F80EA, 0x2F8116
 RESUPPLY, RESUPPLY_AFTER = 0x2F81B8, 0x2F81BE
 CLIENT_RESUPPLY, CLIENT_RESUPPLY_AFTER = 0x2954EF, 0x2954F5
 NEW_SPANS = {SAVE_SITE: 6, LOAD_SITE: 6, REMOVE_SITE: 6, CAN_USE: 6, HINT: 6, RESUPPLY: 6, CLIENT_RESUPPLY: 6,
-             0x2D7650: 5, 0x2D76D0: 6, 0x32C148: 7, 0x32BE12: 7, 0x32BDBA: 5, 0x321CA0: 6}
+             0x2D7650: 5, 0x2D76D0: 6}
 WRITE_U8, DEACTIVATE, FORGET, SET_USER, INITIALIZE, ACTIVATE, ACTIVE_PLAYER = (
     0x1F3DE0, 0x244860, 0x3919E0, 0x2445E0, 0x2449E0, 0x244610, 0x2D0AB0)
 SET_OWNER = 0x243590                        # inventory_item::set_owner: the item's +250h/+254h (ret 8)
@@ -2250,65 +2252,17 @@ def its_own_drop(patched):
           "same copy and writes the same record")
 
 
-def bullet_record(patched, original):
-    """A bullet's record names its weapon by its shooter's slot and the ammo's ordinal; after a pickup's swap
-    the slot holds another gun than the one that fired a bullet in flight (the 85a crash: a rifle's records
-    read with a shotgun in the slot, its quiet byte read where none was written, every record after out of
-    step). The game's own branch sites, run: the original writes the quiet byte (+80h) only for an ammo of
-    more than one pellet and reads it only for the loading gun's such ammo; the patched build always writes
-    and reads it, and an ordinal past the loading gun's ammo is none."""
-    SAVE, SAVE_WRITE, SAVE_SKIP = 0x32C148, 0x32C151, 0x32C171
-    LOAD, LOAD_READ, LOAD_SKIP = 0x32BE12, 0x32BE1B, 0x32BE29
-    ORDINAL, ORDINAL_CALL = 0x32BDBA, 0x32BDC8
-
-    def quiet_bytes(data, pellets_at_save, pellets_at_load):
-        """(written, read) quiet bytes of one record: saved with the firing gun's ammo, loaded with the gun
-        in the slot then."""
-        r = Pick(data)
-        bullet, saved_ammo, loaded_ammo, material = r.blk(0x90), r.blk(0x50), r.blk(0x50), r.blk(0x10)
-        r.emu.mem_write(saved_ammo + 0x44, bytes([pellets_at_save]))
-        r.emu.mem_write(loaded_ammo + 0x44, bytes([pellets_at_load]))
-        r.word(bullet + 0x40, saved_ammo)
-        r.lohook(SAVE, SAVE_WRITE, {UC_X86_REG_ESI: bullet}, stops=(SAVE_WRITE, SAVE_SKIP))
-        written = r.stopped == SAVE_WRITE
-        r.lohook(LOAD, LOAD_READ, {UC_X86_REG_EDI: bullet, UC_X86_REG_EAX: material, UC_X86_REG_ECX: loaded_ammo},
-                 stops=(LOAD_READ, LOAD_SKIP))
-        assert r.read(bullet + 0x4C) == material, "the struck material stored as the replaced mov does"
-        return int(written), int(r.stopped == LOAD_READ)
-
-    # The original: a rifle's record (1 pellet) loaded with a shotgun (10) in the slot reads a byte it lacks.
-    assert quiet_bytes(original, 1, 10) == (0, 1), "the original's misstep"
-    assert quiet_bytes(original, 1, 1) == (0, 0) and quiet_bytes(original, 10, 10) == (1, 1)
-    # Patched: always one, written and read: every swap, and the native swap-free cases, in step.
-    for save, load in ((1, 10), (10, 1), (1, 1), (10, 10)):
-        assert quiet_bytes(patched, save, load) == (1, 1), (save, load)
-
-    # The ordinal: past the loading gun's ammo count it is that count (0x2E2750's none, +53Ch); within, kept.
-    r = Pick(patched)
-    shotgun = r.gun()
-    r.emu.mem_write(shotgun + 0x5B0, bytes([3]))
-    bullet = r.blk(0x90)
-    r.word(bullet + 0xC, shotgun + 0x10)
-    for ordinal, want in ((16, 3), (22, 3), (4, 3), (3, 3), (2, 2), (0, 0)):
-        out, _ = r.lohook(ORDINAL, ORDINAL_CALL, {UC_X86_REG_EDI: bullet, UC_X86_REG_ECX: 0x1234500 | ordinal})
-        assert out[UC_X86_REG_ECX] == 0x1234500 | want, (ordinal, hex(out[UC_X86_REG_ECX]))
-        assert out[UC_X86_REG_EAX] == shotgun, "the weapon passed on as the replaced code computes it"
-    o = Pick(original)
-    o_gun = o.gun()
-    o.emu.mem_write(o_gun + 0x5B0, bytes([3]))
-    o_bullet = o.blk(0x90)
-    o.word(o_bullet + 0xC, o_gun + 0x10)
-    out, _ = o.lohook(ORDINAL, ORDINAL_CALL, {UC_X86_REG_EDI: o_bullet, UC_X86_REG_ECX: 16})
-    assert out[UC_X86_REG_ECX] & 0xFF == 16, "the original passes it on unchecked"
-
+def bullet_record(patched):
+    """A bullet's record names its weapon by its shooter's slot; after a pickup's swap the slot may hold no gun. What the
+    record of another gun's bullet is read as is check_bullet_flight_026g.py's."""
     # A record whose shooter has no gun in its slot (a bullet in flight when a swap moved its gun into a
-    # cooked inventory names the donor's 10): the loader reads a null gun (0x2E2753, 2026-11-17). The
-    # deserialize loop's record (0x321CA0) is passed over, 69 bytes, no bullet made; one with a gun goes on.
-    RECORD_SITE, RECORD_ALLOC, RECORD_SKIP = 0x321CA0, 0x321CA6, 0x321CFC
+    # cooked inventory names the donor's 10): the game read a null gun of it (0x2E2753, 2026-11-17).
+    # bullet_manager::deserialize passes it over, 69 bytes, no bullet made; one with a gun gets a room.
+    LOAD, ROOM = 0x321C50, 0x323200
 
     def load_record(item_of, slot=10, place=4):
-        """Where the loop goes for a record of `place` naming `slot`, the shooter's slot holding
-        `item_of(r)` (0: empty), the engine's get_player answering the shooter; the reader's step."""
+        """How far the load of one record of `place` naming `slot` goes, a bullet's room or its end, the shooter's
+        slot holding `item_of(r)` (0: empty), the engine's get_player answering the shooter; and how much is read."""
         r = Pick(patched)
         player, inventory = r.blk(0x200), r.blk(0x200)
         r.word(player + 0x10C, inventory)
@@ -2321,37 +2275,37 @@ def bullet_record(patched, original):
         r.word(engine, vtable)
         manager = r.blk(0x100)
         r.word(manager + 0x90, engine)
-        r.word(manager + 0x80, 0x5A5A5A5A)
-        data = bytearray(69 * 2)
-        data[63], data[65] = place, slot
+        pool, bullets = r.blk(0x40), r.blk(4)
+        for off, value in ((0x80, pool), (8, bullets), (0xC, bullets), (0x10, bullets + 4)):
+            r.word(manager + off, value)
+        data = bytearray(16 + 69)
+        data[12], data[16 + 63], data[16 + 65] = 1, place, slot
         at, reader = r.blk(len(data)), r.blk(12)
         r.emu.mem_write(at, bytes(data))
         for off, value in ((0, at), (4, at), (8, len(data))):
             r.word(reader + off, value)
-        out, _ = r.lohook(RECORD_SITE, RECORD_ALLOC, {UC_X86_REG_EDI: manager, UC_X86_REG_EBX: reader},
-                          stops=(RECORD_ALLOC, RECORD_SKIP))
-        return r.stopped, r.read(reader + 4) - at, out[UC_X86_REG_ESI], r.log
+        sp = hide.STACK + 0x9000
+        r.word(sp, hide.SENTINEL)
+        r.word(sp + 4, reader)
+        r.lohook(LOAD, None, {UC_X86_REG_EAX: manager}, stops=(ROOM, hide.SENTINEL), sp=sp)
+        assert r.read(manager + 0xC) == bullets, "no bullet is listed"
+        return r.stopped, r.read(reader + 4) - at, r.log
 
-    went, step, esi, _ = load_record(lambda r: r.gun() + 0x10)
-    assert (went, step, esi) == (RECORD_ALLOC, 0, 0x5A5A5A5A), (hex(went), step, hex(esi))
-    went, step, _, log = load_record(lambda r: 0)
-    assert (went, step) == (RECORD_SKIP, 69), (hex(went), step)
+    went, read, _ = load_record(lambda r: r.gun() + 0x10)
+    assert (went, read) == (ROOM, 16), (hex(went), read)
+    went, read, log = load_record(lambda r: 0)
+    assert (went, read) == (hide.SENTINEL, 16 + 69), (hex(went), read)
     assert any("a loaded bullet of place 4 names its slot 10, which has no gun: not made" in l for l in log), log
-    went, step, _, _ = load_record(lambda r: r.stack(30), slot=7)
-    assert (went, step) == (RECORD_SKIP, 69), "an item that is not a gun is no gun"
-    print("ok a bullet's record after a swap: the original writes the quiet byte only for multi-pellet ammo and "
-          "reads it by the loading gun's (a rifle's record with a shotgun in the slot: written 0, read 1, out of "
-          "step); patched it is always written and read (rifle to shotgun, shotgun to rifle, and the swap-free "
-          "rifle and shotgun alike: in step), the struck material stored as before; an ordinal past the loading "
-          "gun's ammo is its count (none), one within is kept, where the original passes 16 on; a record whose "
-          "shooter has no gun in its slot (empty, or an item that is not a gun) is passed over, 69 bytes, no "
-          "bullet made, logged; one with a gun goes on to the allocation, the replaced mov done")
+    went, read, _ = load_record(lambda r: r.stack(30), slot=7)
+    assert (went, read) == (hide.SENTINEL, 16 + 69), "an item that is not a gun is no gun"
+    print("ok a bullet's record whose shooter has no gun in its slot (empty, or an item that is not a gun) is passed over, "
+          "69 bytes, no bullet made, logged; one with a gun gets a room")
 
 
 def stage2(patched, original):
     no_branch_into(original)
     print("ok nothing in the original branches into the new spans (0x2DAF70, 0x2DB4CF, 0x2DA790, 0x2F809C, "
-          "0x2F80E4, 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650 and its switch 0x2D76D0, the bullet record's 0x32C148, 0x32BE12, 0x32BDBA)")
+          "0x2F80E4, 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650 and its switch 0x2D76D0)")
 
     r = Pick(patched)
     r.setup()
@@ -2589,7 +2543,7 @@ def stage2(patched, original):
 WEAPON_DRAW, WEAPON_DRAWN, WEAPON_SKIPPED = 0x2477C8, 0x2477CE, 0x2477DF
 ICONS_SITE, ICONS_AFTER = 0x23AA10, 0x23AA16
 BUILDER_END, BUILDER_AFTER = 0x2421B0, 0x2421B5
-RAY_TEST, REMOVE_MODEL, TRANSLATE = 0x75E20, 0x21F40, 0x1FF0F0
+RAY_TEST, RAY_QUERY, REMOVE_MODEL, TRANSLATE = 0x75E20, 0x77560, 0x21F40, 0x1FF0F0
 USE_GATHER, USE_FREE = 0x2DC390, 0xEB5B0     # the use scan's usable objects' query and its frees
 USE = 1 << 21
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
@@ -2608,22 +2562,22 @@ class Prompt(Pick):
         self.wall, self.removed = False, []
         for at in (RAY_TEST, REMOVE_MODEL, TRANSLATE):
             self.emu.hook_add(UC_HOOK_CODE, self.fixtures, begin=at, end=at)
-        # The physics world: ray_test by its address; the use scan's ray_query
-        # (vtable+4Ch) and what it asks of a hit by stubs. use_hit: None, no
+        # The physics world: ray_test and the use scan's ray_query by the game's
+        # addresses, and what it asks of a hit by stubs. use_hit: None, no
         # usable object in the use ray; "usable" or "refusing", one whose
         # can_use says yes or no.
         self.use_hit = None
         self.world, table, self.use_stubs = self.blk(0x10), self.blk(0x100), self.blk(0x40)
         self.emu.mem_write(self.use_stubs, b"\xCC" * 0x40)
         self.word(self.world, table)
-        self.word(table + 0x4C, self.use_stubs)
-        for at in (self.use_stubs, self.use_stubs + 0x10, self.use_stubs + 0x20, self.use_stubs + 0x30,
+        self.word(table + 0x4C, RAY_QUERY)
+        for at in (RAY_QUERY, self.use_stubs + 0x10, self.use_stubs + 0x20, self.use_stubs + 0x30,
                    USE_GATHER, USE_FREE):
             self.emu.hook_add(UC_HOOK_CODE, self.use_scan, begin=at, end=at)
 
     def use_scan(self, emu, address, *_):
         sp, s = emu.reg_read(UC_X86_REG_ESP), self.use_stubs
-        if address == s:                            # ray_query(world; origin, direction, length, hits, group, mask)
+        if address == RAY_QUERY:                    # (ECX world; origin, direction, length, hits, group, mask)
             if self.use_hit is not None:
                 hit, obj, obj_table, owner, owner_table = (self.blk(0x28), self.blk(0x10), self.blk(0x10),
                                                            self.blk(0x10), self.blk(0x10))

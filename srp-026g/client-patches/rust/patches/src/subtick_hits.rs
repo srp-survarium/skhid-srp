@@ -31,12 +31,12 @@
 
 #![forbid(unsafe_code)]
 
+use game_core::bullet::Span;
 use physics::pair_detector::Transform;
 
 use crate::frame::flip;
-use crate::vostok::ray_test::{Body, Flight, RayTest, Step, Struck};
+use crate::vostok::ray_test::{Body, RayTest, Step, Struck};
 use crate::vostok::types::Place;
-use crate::vostok::{Context, Flow, NoExit};
 use crate::world_questions::{self, Asker, Line, OWN_NORMALS};
 
 type Vec3 = [f32; 3];
@@ -75,9 +75,9 @@ pub fn along(origin: Vec3, direction: Vec3, length: f32, point: Vec3) -> f32 {
 /// The seconds before the step's end the bullet was `along` its ray: the
 /// game's own hit time there (check_collision 0x32D7D6: start + (end -
 /// start) x along), at least 0.
-pub fn age(flight: Flight, along: f32) -> f32 {
+pub fn age(flight: Span, along: f32) -> f32 {
     let at = flight.start + (flight.end - flight.start) * along;
-    let age = flight.step_end - at;
+    let age = flight.tick_end - at;
     if age > 0.0 { age } else { 0.0 }
 }
 
@@ -117,17 +117,9 @@ fn moved_back(place: Transform, back: Vec3) -> Transform {
     Transform { origin: [x - back[0], y - back[1], z + back[2]], ..place }
 }
 
-/// check_collision after the game's ray test (`bullet.ray_traced`, first
-/// of the site's chain: the ragdoll and the lamps read the hit it leaves).
-pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(mut ray) = RayTest::at(ctx) {
-        test(&mut ray);
-    }
-    Flow::Continue
-}
-
-fn test(ray: &mut RayTest<'_>) {
-    let (Some(flight), Some(step)) = (ray.flight(), ray.step()) else { return };
+/// A bullet's ray, traced by the game's own ray test.
+pub fn test(ray: &mut RayTest<'_>) {
+    let (flight, Some(step)) = (ray.flight(), ray.step()) else { return };
     let (origin, direction, length) = (ray.origin(), ray.direction(), ray.length());
     let mut near_ray: [Option<Near<'_>>; Place::COUNT] = core::array::from_fn(|_| None);
     let mut count = 0;
@@ -179,7 +171,7 @@ mod tests {
 
     /// A first segment fired at the step's start: 0..0.05 s, the step
     /// ending at 0.05.
-    const WHOLE: Flight = Flight { start: 0.0, end: 0.05, step_end: 0.05 };
+    const WHOLE: Span = Span { start: 0.0, end: 0.05, tick_end: 0.05 };
 
     #[test]
     fn the_crossing_is_the_games_hit_time() {
@@ -189,10 +181,10 @@ mod tests {
         assert!((age - 0.04).abs() < 1e-7, "{age}");
         // a piece of the flight ending before the step's end (the trajectory's
         // next piece is another ray): the end of the piece is still before it
-        let piece = Flight { start: 0.0, end: 0.03, step_end: 0.05 };
+        let piece = Span { start: 0.0, end: 0.03, tick_end: 0.05 };
         assert!((super::age(piece, 1.0) - 0.02).abs() < 1e-7);
         // a segment after a pierce: its times since the pierce
-        let pierced = Flight { start: 0.0, end: 0.012, step_end: 0.012 };
+        let pierced = Span { start: 0.0, end: 0.012, tick_end: 0.012 };
         assert_eq!(super::age(pierced, 1.0), 0.0);
     }
 
@@ -236,8 +228,8 @@ mod tests {
 
     #[test]
     fn the_steps_end_is_the_steps_end() {
-        // a ray starting at the step's end (start = end = step_end): crossed now
-        let now = Flight { start: 0.05, end: 0.05, step_end: 0.05 };
+        // a ray starting at the step's end (start = end = tick_end): crossed now
+        let now = Span { start: 0.05, end: 0.05, tick_end: 0.05 };
         assert_eq!(age(now, 0.0), 0.0);
         assert_eq!(age(now, 1.0), 0.0);
         assert_eq!(back_at(age(now, 0.5), step(100, 150)), None);
@@ -247,7 +239,7 @@ mod tests {
     fn a_bullet_spawned_in_the_step() {
         // fired 20 ms before the step's end: its flight is 0..0.02 s; crossed
         // halfway, 10 ms before the end, a fifth of a whole step's move
-        let fired = Flight { start: 0.0, end: 0.02, step_end: 0.02 };
+        let fired = Span { start: 0.0, end: 0.02, tick_end: 0.02 };
         let share = share(age(fired, 0.5), step(100, 150));
         assert!((share - 0.2).abs() < 1e-6, "{share}");
         // its whole flight is in the step: never back by more than its age
@@ -258,7 +250,7 @@ mod tests {
     fn a_zero_length_segment() {
         // check_collision returns before its ray test for a ray under its
         // epsilon; were one tested, its crossing is its start
-        let ray = Flight { start: 0.01, end: 0.01, step_end: 0.05 };
+        let ray = Span { start: 0.01, end: 0.01, tick_end: 0.05 };
         let a = age(ray, along([1.0; 3], [0.0, 0.0, 1.0], 0.0, [5.0; 3]));
         assert!((a - 0.04).abs() < 1e-7);
     }

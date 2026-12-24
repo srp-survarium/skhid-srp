@@ -1,0 +1,9 @@
+# Patch 497: what a blast does is Rust (blast.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "blast"
+patch = 497
+uses = ["lamps", "bullet_manager"]
+
+[[hook]]
+site = "bullets.explode"
+handler = "on_explode"
+replaces = true

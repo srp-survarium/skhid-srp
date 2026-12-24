@@ -34,6 +34,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, not run (patch 485) |
 | 2f | The match: how a player stands, moves and jumps, and how fast | **written**, not proven (patch 486) |
 | 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492), the original's bits over 20,000 bodies, hits and pieces |
+| 2h | The match: bullets and blasts | **built**, not played (patches 495 to 497), the original's bits over 20,000 bullets, matches of them and blasts |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -483,6 +484,22 @@ In this order, because each uses the ones before:
   live, are hit by everything the game has, heal, are saved and loaded. All 120, 178 and 51 changed sums, products and
   branches of the original's are noticed, but for those named there with their reason.
 
+**2h, bullets: how** (2026-12-24).
+
+- `game-core`'s `bullet` is one bullet from its shot to its end. Its path is made of stretches, one from the shot and one from
+  every wall it goes through or off, and a place on it is a function of time alone. That is the original's own good idea, and
+  what makes rule 7 easy here: any tick looks at the same path. Only the straight pieces a tick looks along are cut otherwise.
+- `bullets` says which of them fly on, `blast` whom an explosion hurts. What is there to be met is asked from the match, by a
+  trait: the physics world's rays now, any other world's later.
+- A bullet and the pool it lies in stay the game's memory, and so does the queue of what is shown of it: another thread draws
+  from there. What a bullet leaves behind (marks, sounds, sparks, its trail) is asked for by the game's functions, in its order.
+- Nineteen of our hooks and three changed instructions on that way are lines of it now: hits at the millisecond a bullet
+  crossed a player, no falloff of what it pierces, every wall's price, lamps, ragdolls, bolts, pressure.
+- The original ticks more than 255 bullets on several threads, with other results. A match has room for 192: that way is gone.
+- Proof: `check_bullet_flight_026g.py`, `check_bullet_manager_026g.py` and `check_blast_026g.py`: 20,000 bullets among made-up
+  walls and bodies, whole matches of them, and blasts. All 683, 74 and 58 changed sums, products and branches of the original's
+  are noticed, but for those named there with their reason.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -682,3 +699,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2g | How long a tick is, where it heals or hurts | The same bits below 2^24 ms, four and a half hours | A tick is 50 ms | patch 490 |
 | 2g | A body part with more than eight things wrong with it, a wrong that is none of the nine, a kind of hit past the last | The game stops with a report. The original writes past a list | A world is checked before it is loaded; nothing in the game makes one | patches 490, 491 |
 | 2g | A grenade's hit that nobody dealt | It hits. The original stops with a fault | The game always names somebody | patch 491 |
+| 2h | A blast at a bone its victim's hit model has not, a bullet with no gun, more bullets than there is room for | The game stops with a report. The original reads or writes past the end | A world is checked before it is loaded; nothing in the game makes one | patches 495 to 497 |
+| 2h | A stretch of a bullet's path longer than 2^24 ms, a number below 1e-38, the last bit of an arc cosine | May differ | A bullet lives seconds; the processor makes such numbers nothing | patch 495 |
+| 2h | More than 255 bullets at once | One way of ticking them, the original's for fewer | There is room for 192 | patch 496 |

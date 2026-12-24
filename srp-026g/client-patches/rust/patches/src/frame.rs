@@ -33,6 +33,11 @@ pub fn to_game(place: &Transform) -> GameMatrix {
     m
 }
 
+/// A point of a thing that stands at `place`, both in the game's space, as the game's matrices are multiplied (0xEE700).
+pub fn placed(place: &GameMatrix, [x, y, z]: Vec3) -> Vec3 {
+    core::array::from_fn(|of| x * place[of] + y * place[4 + of] + z * place[8 + of] + place[12 + of])
+}
+
 fn plain(value: f32) -> f32 {
     if value == 0.0 { 0.0 } else { value }
 }

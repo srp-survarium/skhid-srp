@@ -22,10 +22,9 @@
 //!    of the ammunition item; the class name is LIKELY, from its RTTI type
 //!    descriptor, twin of `weapon_damage_params` at 0x332330). PROVEN.
 //! 2. The damage falls by one factor with the bullet's speed (the stock
-//!    game lowered the armour piercing by the same factor; client patch 173,
-//!    `PIERCE_DISTANCE` in `client-patches/patch_026g.py`, makes the store of
-//!    it at 0x32F174 a nop, so the piercing keeps the muzzle's at every
-//!    distance: `docs/notes/client_patch.md` 3.94, PROVEN): full up to
+//!    game lowered the armour piercing by the same factor; with client patch
+//!    173 the piercing keeps the muzzle's at every distance:
+//!    `docs/notes/client_patch.md` 3.94, PROVEN): full up to
 //!    `max_damage_distance × k_max_damage_distance`, down to
 //!    `min_damage_amount × k_min_damage_amount` of it at `min_damage_distance
 //!    × k_min_damage_distance`, flat after (`compute_damage_speed` 0x32C520,
@@ -532,8 +531,7 @@ pub fn derive_armour(
 /// (its damage, piercing and speed are each times it): `1 − q³ (2 − q)` where
 /// `q = resistance / power < 1`, 0 when `power <= resistance` (the bullet
 /// stops); a wall of resistance 0 keeps all, also for a power of 0. Client
-/// patch 175 (`PIERCE_WALLS`, `client-patches/patch_026g.py`,
-/// `docs/notes/client_patch.md` 3.96): PROVEN. The stock rule it replaced,
+/// patch 175 (`docs/notes/client_patch.md` 3.96): PROVEN. The stock rule it replaced,
 /// which a blast still keeps, is [`blast_wall_share`].
 pub fn wall_share(power: f32, resistance: f32) -> f32 {
     if resistance == 0.0 {

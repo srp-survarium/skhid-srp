@@ -546,9 +546,9 @@ field offsets. The engine functions and their ABIs remain in the engine
 library and re-kit. Native handles stay behind the registry's interface;
 workers can reach only the patch's simulation data.
 
-Bullet and frame handlers share the existing `bullet.ray_traced` (0x32D627)
-and `game_world.after_move` (0x1F7C3C) sites with ragdolls, in explicit order.
-One generated entry saves/restores the machine and replays the native span.
+The bullet's flight (`bullet_flight.rs`) calls the lamps after the ragdolls once its ray has met
+what it meets; the frame handler shares the `game_world.after_move` (0x1F7C3C) site with them, in
+explicit order. One generated entry saves/restores the machine and replays the native span.
 The ray is clipped at the nearest native hit before testing fixtures; the
 original bullet and collision result remain unchanged.
 
@@ -615,11 +615,10 @@ scaled by (R - d) / R and by what the game's trace 0x3393F0 leaves of
 material with `physic/armor` v > 0 multiplies it by 1 - (1 - c)^2, c =
 clamp((s - v) / v, 0, 1); armor 0, glass, passes), when that is above 0.
 
-The lohook `bullet_manager.explode` at its entry (`sub esp,0BCh`, replayed)
-breaks every intact fixture whose bounds' nearest point to the centre is
-within `splash_radius` and that the same trace reaches with something left,
-through `engine_explosion_reach` (the game's own function, not a copy of its
-rule): a wall stops it as it stops the damage, a window does not. A blast
+The blast is Rust (patch 497, `thrown_and_placed.md`). Before it hurts anybody
+it breaks every intact fixture whose bounds' nearest point to the centre is
+within `splash_radius` and that the same trace reaches with something left
+(`blast::reaches`): a wall stops it as it stops the damage, a window does not. A blast
 inside a fixture's bounds needs no trace. Each break goes through the same
 transition as a bullet's, under the same lock, into the same bullet history:
 rollback, resimulation and late joins agree, and only the first break of a
@@ -719,8 +718,7 @@ the glass. The collision of every stock fixture (and the ported alarm, white
 and plafon ones) is all `glass`, and the collision stays after a break, so
 later shots at a broken lamp hit the same glass.
 
-Four lohooks sit at the material pair's decal slot of each hit kind
-(`bullet.decal_front`/`back`/`reflect`/`collide`: entering, leaving,
+The bullet's flight asks the lamps before each mark it leaves (entering, leaving,
 ricocheting off and stopping in a surface). A hit of the metadata's
 `break_material` inside any fixture's bounds (1 cm margin) skips the
 `add_decal` call; its sound and particles stay. The shot that breaks a lamp
@@ -734,8 +732,8 @@ their broken models) and other places keep their marks. The ported v0.21
 
 ## History and compatibility
 
-The epilogues of `bullet_manager::serialize` (0x321C3B) and `deserialize`
-(0x321D01) append/read the lamp state in the existing bullet-history blob:
+`bullet_manager::serialize` (0x321B90) and `deserialize` (0x321C50; patch 496's
+`bullet_manager.rs`) append/read the lamp state in the existing bullet-history blob:
 `u32 0x31504D4C` (LMP1), `u32 fixture_count`, then `ceil(count/32)` u32 words,
 low bit first, 1 meaning Broken. The limit is 256 lamps and 1,024 presentation
 bindings per project. The suffix is at most 40 bytes. Maps without metadata
@@ -781,10 +779,10 @@ repeated hits, quiet bullets, effects, history loading, malformed suffixes,
 rollback/resimulation, ordinary removal, destructor fallback and reset.
 Additional cases verify that a wrong binding leaves the map unbound and a
 malformed one refuses, both before any vtable changes, and unconfigured scenery.
-The four decal sites run natively up to add_decal: no glass mark inside a
+A bullet's tick in each of the four ways, up to add_decal: no glass mark inside a
 fixture (or its margin) for an intact lamp, a broken one, after rollback and
 in a late joiner; marks of another material, outside the bounds and on maps
-without metadata are queued. Renderer/effect queue endpoints, add_decal, the splash trace 0x3393F0, the
+without metadata are queued. Renderer/effect queue endpoints, add_decal, what a blast asks of the physics world, the
 writer's byte sink and OS services are stubbed; the native material-pair lookup runs normally.
 
 The Rust port was checked once against the C reference (commit `a4f05203`,

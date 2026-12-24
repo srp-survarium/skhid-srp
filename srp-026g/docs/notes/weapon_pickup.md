@@ -806,17 +806,16 @@ cooked gun).
   than one pellet (0x32C148) and read only for the loading gun's such ammo
   (0x32BE15): a rifle's bullets in flight across a swap to a shotgun
   (+44h = 10) were read one byte out of step, then a slot of 0 (a helmet)
-  and an ordinal of 16 into a null table. Now (`bullet.save_quiet`,
-  `bullet.load_quiet`) the byte is always written and read, and
-  (`bullet.load_ordinal`) an ordinal at or past the loading gun's ammo
+  and an ordinal of 16 into a null table. Now (patch 495, `bullet_flight`)
+  the byte is always written and read, and an ordinal at or past the loading gun's ammo
   count is that count, its own none (+53Ch). A record is one byte longer
   for a one-pellet ammo; the server keeps the bullets' section opaque.
 - **A record whose slot is empty** (the 0x2E2753 crash, rev62,
   2026-11-17): the slot a record names is the gun's own (+254h) at the
   save, so a bullet in flight when a swap moved its gun into a cooked
   inventory names that inventory's slot (the donor's 10), which the shooter
-  may have empty; the loader read a null gun. `bullets.load_record` (the
-  deserialize loop, 0x321CA0) looks the record's shooter up as the loader
+  may have empty; the loader read a null gun. `loads_bullet` (asked before each
+  record by patch 496's load, 0x321C50) looks the record's shooter up as the loader
   does (the engine's get_player, 0x1F7660) and passes a record with no gun
   in its slot over (69 bytes, no bullet made, a log line). That game then
   lacks one bullet the others have until it lands, so its world hash may

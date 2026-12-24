@@ -32,6 +32,7 @@ use srp_validate::world::{ArtefactWear, WearRate};
 
 use super::{artefact_skills, carry_ground::GroundItem};
 
+use super::questions::Answers;
 use super::world::{PhysicsWorld, read};
 use super::{Context, GameCell, Handle, Reg, Thread};
 use crate::raw;
@@ -877,7 +878,7 @@ impl Sponge<'_> {
     fn splash_hit(&self, centre: [f32; 3], time: u32, owner: Option<Place>) {
         let mut out = raw::SplashParametersStorage::zeroed();
         let player = self.owner_player(owner);
-        // SAFETY: our template copied into our room, the world's hit manager.
+        // SAFETY: our template copied into our room, the world's bullets.
         unsafe {
             let hit = out.handle();
             core::ptr::copy_nonoverlapping(
@@ -894,8 +895,8 @@ impl Sponge<'_> {
                 *hit.stamina() = modified(player, M_DAMAGE, read(hit.stamina()));
                 *hit.stopping() = modified(player, M_DAMAGE, read(hit.stopping()));
             }
-            let Some(hits) = self.world().and_then(|w| w.hits()) else { return };
-            raw::engine_splash_hit(at!(hit), at!(hits), centre.as_ptr(), time);
+            let Some(bullets) = self.world().and_then(|w| w.bullets()) else { return };
+            raw::engine_splash_hit(Some(hit), Some(bullets), centre.as_ptr(), time);
             self.inflictor().set_instigator(None); // the zone's ticks name him again each time
         }
     }
@@ -1036,12 +1037,12 @@ fn fresh_bones(world: raw::CoreWorld) {
 
 impl Sponge<'_> {
     /// A living player other than the thrower in its way from `from` to
-    /// `to`: spheres of SENSOR_RADIUS at most that far apart, each the hit
-    /// manager's collision query the splash makes (0x339650..0x339679).
+    /// `to`: spheres of SENSOR_RADIUS at most that far apart, each asked as a
+    /// blast asks who is near it.
     fn in_the_way(&self, from: [f32; 3], to: [f32; 3], thrower: Thrower) -> bool {
         let Some(world) = self.world() else { return false };
-        // SAFETY: the world's hit manager and its query object.
-        let Some(query) = (unsafe { world.hits() }).and_then(|h| unsafe { h.collision() }) else { return false };
+        // SAFETY: the world's bullets and its physics world.
+        let Some(query) = (unsafe { world.bullets() }).and_then(|bullets| unsafe { bullets.physics() }) else { return false };
         fresh_bones(world);
         let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
         let length2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
@@ -1052,39 +1053,14 @@ impl Sponge<'_> {
         for i in 1..=steps {
             let k = i as f32 / steps as f32;
             let centre = [from[0] + d[0] * k, from[1] + d[1] * k, from[2] + d[2] * k];
-            let mut found = raw::FoundObjectsStorage::zeroed();
-            let mut hit = false;
-            // SAFETY: the query fills our vector from its allocator, freed as
-            // the splash frees it (0x3398CE); the found objects' owners live.
-            unsafe {
-                let list = found.handle();
-                list.set_allocator(Some(raw::image::splash_found_allocator()));
-                raw::engine_object_query(Some(query), centre.as_ptr(), SENSOR_RADIUS, 0x10, 0x40, Some(list));
-                if let (Some(first), Some(end)) = (list.begin(), list.end()) {
-                    let count = end.address().saturating_sub(first.address()) as usize / raw::FoundObject::SIZE;
-                    for n in 0..count {
-                        let owner = first.at(n).object().and_then(|o| o.owner());
-                        let player = owner.and_then(|o| raw::engine_collision_owner(Some(o)));
-                        if let Some(player) = player {
-                            let place = read(player.place());
-                            let thrower_hit = thrower.place().is_some_and(|p| p.get() == place);
-                            if read(player.alive()) != 0 && !thrower_hit {
-                                hit = true; // a corpse is no contact
-                                break;
-                            }
-                        }
-                    }
-                }
-                if let Some(first) = list.begin() {
-                    raw::engine_pthreads_free(
-                        list.allocator(),
-                        at!(first),
-                        raw::image::SPLASH_FOUND_FUNCTION,
-                        raw::image::SPLASH_FOUND_FILE,
-                        0x67,
-                    );
-                }
-            }
+            // SAFETY: the world and the players in it are alive.
+            let hit = unsafe {
+                Answers::within(self.thread, query, centre, SENSOR_RADIUS).filter_map(|found| found.player()).any(|(.., player)| {
+                    let place = read(player.place());
+                    let is_thrower = thrower.place().is_some_and(|p| p.get() == place);
+                    read(player.alive()) != 0 && !is_thrower // a corpse is no contact
+                })
+            };
             if hit {
                 return true;
             }

@@ -13,14 +13,6 @@ handler = "on_destroyed"
 order = 4
 
 [[hook]]
-site = "mech.bullet_init"
-handler = "on_bullet_init"
-
-[[hook]]
-site = "mech.pierce_clamp"
-handler = "on_pierce_clamp"
-
-[[hook]]
 site = "input_builder.end"
 handler = "on_input_end"
 order = 5

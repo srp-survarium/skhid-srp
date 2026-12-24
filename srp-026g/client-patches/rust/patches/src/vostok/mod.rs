@@ -121,6 +121,8 @@ pub mod stamina;
 pub mod saving;
 pub mod spread;
 pub mod body;
+pub mod bullet_flight;
+pub mod bullet_manager;
 pub mod physics_world;
 pub mod questions;
 pub mod shapes;

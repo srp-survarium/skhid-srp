@@ -3,9 +3,8 @@
 //!
 //! The rule is read from the exe (`bullet::try_pierce` 0x32D960; the material loader 0x323A7B
 //! stores the key `armor` of `game.materials` at material+0x4C, which the bullet reads as the
-//! resistance) with client patch 175 (`PIERCE_WALLS`, try_pierce's k in place at 0x32D99E,
-//! `docs/notes/client_patch.md` 3.96). PROVEN. For a bullet of pierce `P` meeting a front face of
-//! armor `R`:
+//! resistance) with client patch 175 (`game_core::bullet`, `docs/notes/client_patch.md` 3.96).
+//! PROVEN. For a bullet of pierce `P` meeting a front face of armor `R`:
 //!
 //! ```text
 //! k = 1 - (R / P)^2                   (armor 0 is free: k = 1; 0 or less when P <= R: the bullet stops)

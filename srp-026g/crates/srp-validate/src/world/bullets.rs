@@ -64,11 +64,11 @@
 //!   step can pass it was not traced); the stance (`weapon_core::
 //!   player_stance` 0x2E43A0 gives 0..=5, LIKELY, other initiators not
 //!   traced; nothing indexes by it on load); the ammunition's ordinal (patch
-//!   85 makes one past the loading gun's list its none, `bullet.
-//!   load_ordinal` 0x32BDBA: a picked-up gun's bullet may name any); the
+//!   495 makes one past the loading gun's list its none: a picked-up
+//!   gun's bullet may name any); the
 //!   material (the reader's table has a null default, 0x32BDF7..0x32BE05;
 //!   its size is not in the context); `m_buck_shot`, the pellet's number in
-//!   its shot (`instant_fire` passes its pellet counter, 0x2E24E9; patch 85
+//!   its shot (`instant_fire` passes its pellet counter, 0x2E24E9; patch 495
 //!   saves it for every bullet), bounded by an ammunition's pellets, which
 //!   the context does not have.
 //!

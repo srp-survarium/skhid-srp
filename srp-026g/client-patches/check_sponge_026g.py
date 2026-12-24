@@ -1295,7 +1295,7 @@ def main():
           and plain_ebx == sponge_ebx == 0,
           f"stock {stock_hits}, sponge {sponge_hits}")
 
-    # 8. The splash (0x339630, the game's own) on made-up players at several distances, against 0.28's damage.
+    # 8. The splash (0x339630, patch 497) on made-up players at several distances, against 0.28's damage.
     srun = Run(pe_sections(built))
     sgame = Game(srun, options)
     srun.stub(lambda r: None, 4, at=0x2DA5B0)                     # the player's bones as they are
@@ -1312,11 +1312,9 @@ def main():
                                         4)}))
         srun.word(obj + 0xC, owner)
         srun.word(owner, srun.vtable({0: (lambda r, p=p: p + 0x118, 0), 2: (lambda r, p=p: p, 0)}))
-        world_matrix = srun.allocate(0x40)
-        srun.floats(world_matrix, translation(*position))
+        srun.floats(p + 0x40C, translation(*position))
         srun.word(p + 0x118, srun.vtable({
-            9: (lambda r, place=place: recorded.append((place, tuple(r.arg(i) for i in range(10)))), 0x28),
-            10: (lambda r, m=world_matrix: m, 0)}))
+            9: (lambda r, place=place: recorded.append((place, tuple(r.arg(i) for i in range(10)))), 0x28)}))
         a, b_, c = srun.allocate(0x200), srun.allocate(0x40), srun.allocate(0x40)
         bones = srun.allocate(0x50 * 19)                   # the 19 hit targets' bones
         for i in range(19):
@@ -1324,6 +1322,7 @@ def main():
         srun.word(p + 0x498, a)
         srun.word(a + 0x12C, b_)
         srun.word(b_ + 0x34, c)
+        srun.word(c + 0x10, 19)
         srun.word(c + 0x18, bones)
         return {"object": obj, "place": place, "distance": distance}
     distances = [0.5, 3.0, 7.5, 9.99, 10.5, 14.0]
