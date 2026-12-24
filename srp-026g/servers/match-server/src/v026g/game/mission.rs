@@ -227,7 +227,12 @@ impl People {
             let mut spots = point.into_iter().chain(round.into_iter().flatten());
             let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
             let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
-            let is_free = |spot: &Vec3| taken.iter().all(|other| position(*spot).distance(position(*other)) >= APART);
+            let side = &self.mission.cast.groups[men[man].group].side;
+            let is_free = |spot: &Vec3| {
+                let spot = position(*spot);
+                let is_taken = taken.iter().any(|other| spot.distance(position(*other)) < APART);
+                !is_taken && !self.mission.has_trap_for(side, spot)
+            };
             let at = spots.find(is_free).unwrap_or(near);
             let looks = his_point.and_then(|point| bots::ahead(map, point));
             Duty::Post(Post { at, looks: looks.into_iter().collect() })

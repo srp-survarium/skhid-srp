@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, Start};
-use ::mission::map::Position;
+use ::mission::map::{Point, Position};
 use ::mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
-use ::mission::things::Trap;
+use ::mission::things::{Trap, is_in_reach};
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
@@ -29,7 +29,7 @@ use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_v
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
-use crate::v026g::missions::Missions;
+use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
 
@@ -391,6 +391,34 @@ fn a_man_of_a_mission_keeps_to_his_place() {
     assert!(!walks_when_shown_at(&mut bench, 2, away(0.0)));
     assert!(walks_when_shown_at(&mut bench, 2, away(8.0)));
     bench.assert_no_faults();
+}
+
+/// Two men begin at the bridge. The second gets a spot beside it, another one if there is a trap on it that does not spare him.
+#[test]
+fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
+    let kept = ::mission::kept_mission();
+    let bridge = kept.map.points[&name("bridge")].position;
+    let own_side = kept.cast.groups[&name("villagers")].side.clone();
+    let spot_with = |trap: Option<(Position, Option<Name>)>| {
+        let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
+        let guard = |own: &str| {
+            let starts = Some(Start { at: name("bridge"), has_body: true });
+            People::Character(Character { name: name(own), starts, needed: None, ..baker.clone() })
+        };
+        let mut mission = with_a_patrol_of(vec![guard("first"), guard("second")]);
+        if let Some((at, spares)) = trap {
+            mission.map.points.insert(name("snare"), Point { position: at, yaw: None, entry: None, seat: None });
+            mission.traps = [(name("snares"), Trap { at: vec![name("snare")], spares: spares.into_iter().collect() })].into();
+        }
+        let mut bench = patrol_bench(mission, open_floor());
+        assert!(bench.until(3_000, |bench| [2, 3].iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));
+        bench.game().post_of(2).expect("his spot")
+    };
+    let spot = spot_with(None);
+    assert!(spot.distance(bridge) >= APART);
+    assert_eq!(spot_with(Some((spot, Some(own_side)))), spot);
+    let other = spot_with(Some((spot, None)));
+    assert!(!is_in_reach(spot, other) && other.distance(bridge) >= APART, "{other:?} after {spot:?}");
 }
 
 /// Whether the body at this place walks when the game of player 0 shows it here for a while.

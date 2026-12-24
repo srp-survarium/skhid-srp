@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Name;
+use crate::{Mission, Name};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
 
@@ -13,6 +13,12 @@ pub const TRAP_REACH_M: f64 = 0.6;
 
 /// Further apart in height than this, two points are on floors of their own.
 pub const TRAP_FLOOR_M: f64 = 1.0;
+
+/// Whether a body whose feet are here sets off a trap that lies there.
+pub fn is_in_reach(trap: Position, feet: Position) -> bool {
+    let flat = (feet.x - trap.x).hypot(feet.z - trap.z);
+    flat <= TRAP_REACH_M && (feet.y - trap.y).abs() <= TRAP_FLOOR_M
+}
 
 /// Bear traps, one at each of these points.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,12 +32,16 @@ pub struct Trap {
 impl Trap {
     /// Whether a man of this side whose feet are here is caught by one of them.
     pub fn catches(&self, side: &Name, feet: Position, map: &Map) -> bool {
-        let is_at = |point: &Name| {
-            let trap = map.points[point].position;
-            let flat = (feet.x - trap.x).hypot(feet.z - trap.z);
-            flat <= TRAP_REACH_M && (feet.y - trap.y).abs() <= TRAP_FLOOR_M
-        };
-        !self.spares.contains(side) && self.at.iter().any(is_at)
+        let mut traps = self.at.iter().map(|point| map.points[point].position);
+        !self.spares.contains(side) && traps.any(|trap| is_in_reach(trap, feet))
+    }
+}
+
+impl Mission {
+    /// Whether a trap would catch a man of this side whose feet are here. All of them lie from a match's start on.
+    pub fn has_trap_for(&self, side: &Name, feet: Position) -> bool {
+        let mut traps = self.traps.values();
+        traps.any(|trap| trap.catches(side, feet, &self.map))
     }
 }
 
