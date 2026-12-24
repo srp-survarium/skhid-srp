@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::cast::People;
-use mission::{Mission, Name, NotDrawn, Unloadable};
+use mission::{Mission, Name, NameKind, NotDrawn, Text, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -250,6 +250,35 @@ fn a_mission_that_lacks_what_it_names_is_not_loaded() {
     let why = Mission::load(&mission.save()).unwrap_err();
     let told = "the mission asks for the route 'loop', which it does not have";
     assert_eq!(why.to_string(), told);
+}
+
+#[test]
+fn a_line_that_counts_what_the_mission_lacks_is_not_loaded() {
+    let whole = compiled(&full_texts()).unwrap();
+    let with = |line: &str| {
+        let mut mission = whole.clone();
+        mission.head.about = Text::read(line).unwrap();
+        Mission::load(&mission.save()).map(drop)
+    };
+    for line in [
+        "{n:villagers} men",
+        "One.|{now:bell_rung}.",
+        "One.|{now:locals}.",
+        "One.|{left:find}.",
+    ] {
+        assert_eq!(with(line), Ok(()), "{line}");
+    }
+    for (line, kind) in [
+        ("{n:locals} men", NameKind::Group),
+        ("One.|{now:find}.", NameKind::Counted),
+        ("One.|{left:villagers}.", NameKind::Objective),
+    ] {
+        let why = with(line).unwrap_err();
+        assert!(
+            matches!(why, Unloadable::Unknown { kind: own, .. } if own == kind),
+            "{line}"
+        );
+    }
 }
 
 #[test]

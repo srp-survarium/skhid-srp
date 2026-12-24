@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
-use mission::{Name, Speaker};
+use mission::{Name, Speaker, Text};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
@@ -227,7 +227,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
 }
 
 /// Who says it, and the line.
-pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, String) {
+pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text) {
     reader.not_yet_values(line, &["to", "gesture", "at"]);
     reader.not_yet_lines(line.block(), &["at-share"]);
     (reader.one(line, "a"), line.one("t"))

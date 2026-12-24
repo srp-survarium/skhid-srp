@@ -118,7 +118,7 @@ fn a_mission_with_nothing_wrong_is_written_as_it_loads() {
     let root = missions("right", None);
     let said = check(&root, "first").unwrap();
     let mission = Mission::load(&fs::read_to_string(root.join("first.json")).unwrap()).unwrap();
-    assert_eq!(mission.head.title, "First");
+    assert_eq!(mission.head.title.written(), "First");
     let hash = &mission.sources;
     let told = format!("first version 1: nothing is wrong. The hash of its files is {hash}\n");
     assert_eq!(said, told);
