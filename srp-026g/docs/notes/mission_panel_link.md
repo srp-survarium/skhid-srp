@@ -37,6 +37,12 @@ handler of 0xF6 never sees it: the upload request's code reads no payload and wo
 
 The movie says a line with `ExternalInterface.call("srp_mission_line", line)`. The patch gives it its number and
 sends it at the next frame that has room in the packet pool. One line waits at most, and it goes with its match.
+A line that is said while the game has no connection to the match server is dropped without a word in the log.
+
+Seen in a game (2026-12-24, a local server, the hud with its panel): the movie is called straight from the received
+message and may answer inside that call. It did both times: `L` from inside `M|`, and an answer to
+the last of 41 lines that were sent at once, 23 ms after them. That answer told the lines' numbers in the server's
+order and, of the longest line, all its 1093 letters (2000 bytes) and its last word.
 
 A game without the patch drops the message with a line in its log.
 
