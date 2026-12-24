@@ -491,7 +491,7 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     let mut mission = mission(Humans { least: 2, most: 3 }, STANDING);
     let stranger = mission.cast.groups[&name("villagers")].people[..1].to_vec();
     mission.cast.sides.insert(name("strangers"));
-    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, life: None });
+    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None });
     let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
     let people = mission.cast.men().len();
     let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, people });
