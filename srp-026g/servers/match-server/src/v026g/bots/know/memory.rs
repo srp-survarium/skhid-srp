@@ -172,7 +172,7 @@ impl SightWindow {
 /// Why a look at a live sight found nobody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Miss {
-    /// Farther than `SenseTuning::sight_m`.
+    /// Farther than the bot sees so far off the middle of its view (`sense::SightShape`).
     Range,
     /// Outside the view's width (`SenseTuning::view_deg`) at the bot's yaw.
     Cone,
