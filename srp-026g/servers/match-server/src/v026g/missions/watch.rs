@@ -3,6 +3,8 @@
 //! **A use** is the game's own: it begins only as the key goes down, on what the player looks at within the key's reach. It
 //! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew. A key that
 //! was down before the player came into the match, or lived again, uses nothing.
+//!
+//! Only what fires a rule now can be used ([`Run::uses`]), and just that is offered to whoever looks at it ([`offered`]).
 
 #![forbid(unsafe_code)]
 
@@ -16,10 +18,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::map::Position;
-use mission::story::{Event, Happening};
+use mission::story::Happening;
 use mission::{Map, Name, Seconds, Spot};
 
-use super::run::{Happened, Run};
+use super::run::{Happened, Run, Use, World};
 
 /// The match as the watch sees it at one moment.
 pub struct Sight<'a> {
@@ -28,8 +30,7 @@ pub struct Sight<'a> {
     pub players: BTreeMap<usize, Player>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
-    /// Whether nothing of the map stands between two places. The second one is a little before what a player looks at: a
-    /// point lies on a floor, which would stand in the way itself.
+    /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
 
@@ -75,9 +76,9 @@ struct Hold {
 impl Watch {
     /// What has happened since the last look. A player who comes into the match, or lives again, comes into the areas
     /// where he stands.
-    pub fn look(&mut self, sight: &Sight, run: &Run) -> Vec<Happened> {
+    pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Vec<Happened> {
         let map = &run.mission().map;
-        let uses = awaited_uses(run);
+        let uses = run.uses(sight.at, world);
         let mut happened = Vec::new();
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
@@ -159,27 +160,17 @@ impl Seen {
     }
 }
 
-/// For so long somebody has to hold the use key at the spot for one of the present stage's rules.
-struct Use<'a> {
-    spot: &'a Spot,
-    hold: Option<Seconds>,
-}
-
-/// Each once, however many rules wait for it.
-fn awaited_uses(run: &Run) -> Vec<Use<'_>> {
-    let rules = run.mission().stages[&run.state().stage].rules.iter();
-    let happenings = rules.filter_map(|rule| match &rule.on {
-        Event::Happening(happening) => Some(happening),
-        Event::Entered | Event::Timer(_) | Event::NoProgress(_) | Event::When(_) => None,
-    });
-    let happenings: BTreeSet<_> = happenings.collect();
-    let uses = happenings
-        .into_iter()
-        .filter_map(|happening| match happening {
-            Happening::Use { spot, hold } => Some(Use { spot, hold: *hold }),
-            Happening::Enter(_) | Happening::Seen(_) | Happening::Done(_) => None,
-        });
-    uses.collect()
+/// For each living player what he could use now, if he looks at something of the kind.
+pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Use<'a>> {
+    let uses = run.uses(sight.at, world);
+    let before = |player: &Player| {
+        let spots = uses.iter().map(|one| one.spot);
+        let spot = player.eye.looks_at(spots, sight, &run.mission().map)?;
+        uses.iter().find(|one| one.spot == spot).copied()
+    };
+    let players = sight.players.iter();
+    let offered = players.filter_map(|(place, player)| Some((*place, before(player)?)));
+    offered.collect()
 }
 
 fn areas_at(map: &Map, feet: Position) -> BTreeSet<Name> {

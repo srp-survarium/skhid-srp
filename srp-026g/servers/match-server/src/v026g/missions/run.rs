@@ -25,12 +25,14 @@ mod state;
 mod tests;
 mod timeline;
 mod unplayable;
+mod uses;
 
 pub use conditions::World;
 pub use round::{Happened, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use unplayable::Unplayable;
+pub use uses::Use;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -94,13 +96,16 @@ impl Run {
     }
 
     pub fn holds(&self, condition: &Condition, world: &dyn World) -> bool {
-        let asked = Asked {
+        self.asked(world).holds(condition)
+    }
+
+    fn asked<'a>(&'a self, world: &'a dyn World) -> Asked<'a> {
+        Asked {
             mission: &self.mission,
             difficulty: &self.difficulty,
             state: &self.state,
             world,
-        };
-        asked.holds(condition)
+        }
     }
 
     fn playing<'a>(&'a mut self, world: &'a dyn World) -> Playing<'a> {
