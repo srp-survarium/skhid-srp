@@ -6,5 +6,9 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The kept compiled mission (`kept_mission`), for the tests of whoever plays one.
+test-support = []
+
 [dependencies]
 mission.workspace = true
