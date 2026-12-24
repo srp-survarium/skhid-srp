@@ -39,8 +39,8 @@ check_free_for_all_026g.py's harness:
     switch installs it (the own gun put away and parked, the weapon's calls in order), its stack
     filled to the kit's bags; the record saved with the pick (kit bits 3); the next tick changes
     nothing;
-  - at a respawn: the removal lets the pick go (the own gun back in slot 7), the spawn's initialize
-    (0x2DADC0..0x2DAE52, run whole) takes the rung's gun in hand as the kit's own: installed
+  - at a respawn: the removal lets the pick go (the own gun back in slot 7), the spawn takes the
+    rung's gun in hand as the kit's own, both the game's own whole (whole_life_026g.py): installed
     before, the same copy re-used (no cook), its magazine loaded by its own initialize from a
     stack of the kit's bags; on the first gun's rung and on the battery's the kit's own gun;
   - after a world load: a record naming a ladder pick and a pending one (a late joiner: no
@@ -61,6 +61,7 @@ import check_catch_battery_026g as ctb
 import check_free_for_all_026g as ffa
 import patch_026g as base
 import quiet_player_026g as quiet_player
+import whole_life_026g as whole_life
 
 GUNS = 15
 
@@ -241,6 +242,8 @@ def let_go(run, battery, rule, holder):
     run.emu.mem_write(put_down, bytes.fromhex("c3") + bytes(3) + bytes.fromhex("c20400"))
     run.word(clips, methods)
     run.word(methods + 0xC, put_down + 4)                 # its clips stop
+    run.word(methods, put_down + 4)                       # it is usable again
+    run.word(battery + 0x54, methods)
     run.emu.mem_write(EVENT_NEW, b"\xB8" + struct.pack("<I", event) + b"\xC3")
     run.emu.mem_write(EVENT_FILE, b"\xC3")
     mine = run.read(battery)
@@ -486,22 +489,20 @@ def battery_case(original, built, check):
 FREE, RELEASE, TYPE_ID_FN = 0x1539D0, 0xE0210, 0x205C60
 INVOKER, DISPATCH = 0x202300, 0xE5AB0
 WEAPON_VTABLE = 0xA04174
-DEACTIVATE, SET_USER, INITIALIZE, ACTIVATE, SET_OWNER = 0x244860, 0x2445E0, 0x2449E0, 0x244610, 0x243590
+DEACTIVATE, SET_USER, INITIALIZE, ACTIVATE = 0x244860, 0x2445E0, 0x2449E0, 0x244610
 CAN_HOLD, VT4, VT_UPDATE, VT_READY = 0x301CA0, 0x2E3800, 0x2E0BA0, 0x2E2F00
-WRITE_U8, SELECT_ANIMATIONS, SET_NEW_ACTIVE, PROFILE_CTOR = 0x1F3DE0, 0x2D9690, 0x2D8210, 0x2F73F0
+SELECT_ANIMATIONS, SET_NEW_ACTIVE, PROFILE_CTOR = 0x2D9690, 0x2D8210, 0x2F73F0
 PROFILE_SIZE, KIT_STRIDE, KIT_SLOTS, ITEMS, ITEM = 0x4634, 0x704, 0x98, 0x1568, 0xB4
 MEMORY_IAT, WRITE_IAT = 0x870164, 0x870108
-SPAWN_GUN, SPAWN_DONE = 0x2DADC0, 0x2DAE52
-SAVE_SITE, SAVE_AFTER, LOAD_SITE, LOAD_AFTER = 0x2DAF70, 0x2DAF76, 0x2DB4CF, 0x2DB4D5
-RESTORED_SITE, RESTORED_AFTER = 0x2DB7F3, 0x2DB7F9   # pickup.animation_restored (base_player::deserialize)
 FIND_HOLDER = 0x392530                               # find_object_holder: ECX begin, ESI end, EDI &object
 TREE = 0xE850
 RECOIL_DRIVER, SHAKE_DRIVER, LOOK_DRIVER, CORE_DRIVER = 0x2E3840, 0x2E39B0, 0x2FBF90, 0x340BC0
 WEIGHT_DRIVERS, TIME_DRIVERS = 0x2E4300, 0x2E4380   # the weapon's vtable +8Ch, +90h (out, index); ret 8
-REMOVE_SITE, REMOVE_AFTER, KILLED, KILLED_PAST = 0x2DA790, 0x2DA796, 0x2DA3DF, 0x2DA3E5
 CLIENT, OPTIONS_HOLDER = 0x33000000, 0x34000000
 RESERVED, CAPACITY, OWN_ROUNDS = 195, 30, 90
+IS_A_STACK = 0x22A                                   # of a dictionary's entry: an item of its kind is so many of it
 SLOT7, SLOT8 = 7, 8
+OWN_GUN = 6                                          # a place's own gun is the first of its six objects of the world
 
 
 def reserved(place, role):
@@ -515,8 +516,7 @@ class Guns(Hands):
     query (kept), its completion through the game's boost invoker 0x202300 from
     dispatch_callbacks (a cooked inventory of the profile copy's slot-7 and slot-8 items), the
     weapon's own calls (kept; initialize binds its stack, loads it when +5F4h asks), its asks
-    (ready to be put away while `ready`), the record's byte writer, the address space's look and
-    the log's lines."""
+    (ready to be put away while `ready`), the address space's look and the log's lines."""
 
     def __init__(self, data):
         super().__init__(data)
@@ -526,7 +526,7 @@ class Guns(Hands):
         self.word(CLIENT, 0x9FFB14)                        # the live client: its options are virtual
         self.word(CLIENT + 0x1F1C48, OPTIONS_HOLDER)
         self.word(OPTIONS_HOLDER + 0xC + 0x577B0, 0x5EED)  # the match's seed: its id
-        self.queries, self.done, self.weapon_calls, self.written, self.lines, self.made = [], 0, [], bytearray(), [], []
+        self.queries, self.done, self.weapon_calls, self.lines, self.made, self.lives = [], 0, [], [], [], {}
         self.clips = self.allocate(0x10054)
         self.clip_ids = self.allocate(64)
         self.initial_clip = self.allocate(0x20)
@@ -536,10 +536,6 @@ class Guns(Hands):
         self.word(self.clips + 0xE04C, self.clip_ids + 64)
         self.registered_clips, self.quiet = {}, set()
         self.ready = True
-        self.item_vtable, self.bare_ret = self.allocate(0x40), self.allocate(0x10)
-        emu.mem_write(self.bare_ret, b"\xC3")
-        self.word(self.item_vtable + 0x28, SET_OWNER)
-        self.word(self.item_vtable + 0x34, self.bare_ret)
         self.holder_vtable = self.allocate(0x10)
         self.word(self.holder_vtable + 4, SET_NEW_ACTIVE)
         self.imports = self.allocate(0x20)
@@ -547,8 +543,12 @@ class Guns(Hands):
         self.word(MEMORY_IAT, self.imports)
         self.word(WRITE_IAT, self.imports + 0x10)
         for at in (FREE, RELEASE, TYPE_ID_FN, DISPATCH, DEACTIVATE, SET_USER, INITIALIZE, ACTIVATE,
-                   CAN_HOLD, VT4, VT_UPDATE, VT_READY, WRITE_U8, SELECT_ANIMATIONS, 0x2DF720, self.imports, self.imports + 0x10):
+                   CAN_HOLD, VT4, VT_UPDATE, VT_READY, SELECT_ANIMATIONS, 0x2DF720, self.imports, self.imports + 0x10):
             emu.hook_add(ctb.UC_HOOK_CODE, self.engine, begin=at, end=at)
+
+    def past(self, emu, address, size, user):
+        if address != ctb.INPUT_ON:                        # an item says that it is of another class: no input runs here
+            super().past(emu, address, size, user)
 
     def present(self, emu, address, size, user):
         # The battery fixture already hooks query_resources. Handle the inventory
@@ -593,6 +593,7 @@ class Guns(Hands):
         elif address == SET_USER:
             self.weapon_calls.append(("set_user", ecx, arg(1)))
             self.word(ecx + 8, arg(1))
+            core_of(self, ecx, arg(1))
             self.ret(0, 4)
         elif address == INITIALIZE:                        # binds the retained stack (0x2E2A99), loads it
             slots, selected = self.read(ecx + 0x5AC), self.read(ecx + 0x5B1, 1)
@@ -615,9 +616,6 @@ class Guns(Hands):
             self.ret(0, 0)
         elif address == VT_READY:
             self.ret(1 if self.ready else 0, 0)
-        elif address == WRITE_U8:                          # EAX &value, the writer; ret 14h
-            self.written.append(self.read(emu.reg_read(ctb.UC_X86_REG_EAX), 1))
-            self.ret(0, 0x14)
         elif address == SELECT_ANIMATIONS:
             self.ret(0, 4)
         elif address == self.imports:                      # GlobalMemoryStatusEx(status)
@@ -661,9 +659,10 @@ class Guns(Hands):
     def entry(self, dict_id, clip=None):
         """A dictionary entry (its dict id at +0); an ammunition's config: parameters/clip_size and
         required_bags (entry +114h its config, +108h the root)."""
-        entry = self.allocate(0x120)
+        entry = self.allocate(0x240)
         self.emu.mem_write(entry, struct.pack("<H", dict_id))
         if clip:
+            self.emu.mem_write(entry + IS_A_STACK, b"\1")
             config, holder = self.allocate(0x200), self.allocate(0x110)
             data = ctb.bcw.dump({"parameters": {"clip_size": clip, "required_bags": 1}})
             self.emu.mem_write(config, ctb.research.loaded(data, config))
@@ -676,7 +675,7 @@ class Guns(Hands):
         gun = self.allocate(0x1820)
         self.word(gun, WEAPON_VTABLE)
         item = gun + 0x10
-        self.word(item, self.item_vtable)
+        self.word(item, whole_life.GUNS_ITEM)
         self.word(item + 0xD0, 1)
         self.word(item + 0x24C, 2)
         self.word(item + 0x25C, self.entry(dict_id))
@@ -692,7 +691,7 @@ class Guns(Hands):
 
     def stack(self, dict_id, count):
         item = self.allocate(0x280)
-        self.word(item, self.item_vtable)
+        self.word(item, whole_life.AN_ITEM)
         self.word(item + 0xD0, 1)
         self.word(item + 0x25C, self.entry(dict_id, clip=CAPACITY))
         self.emu.mem_write(item + 0x260, struct.pack("<H", count))
@@ -738,26 +737,25 @@ class Guns(Hands):
         for at, value in ((0x10C, inventory), (0x6B8, profile), (0xF474, game_world), (0xD0, 3), (0x128, own),
                           (0x12C, own), (0x324, time), (0x328, 1000)):
             self.word(player + at, value)
+        self.emu.mem_write(player + ALIVE, b"\1")
+        self.quiet.add(player)
+        self.lives[player] = whole_life.Life(self.emu, player, ctb.STACK + 0x8000)
         return inventory, own, ammo
 
-    def lohook(self, site, after, regs, stack=()):
-        eip, _ = self.span(site, after, regs, stack)
-        assert eip == after, (hex(site), hex(eip))
-
     def save(self, player):
-        """The record base_player::serialize writes first (pickup.save, the native byte writer)."""
-        self.written = bytearray()
-        self.lohook(SAVE_SITE, SAVE_AFTER, {ctb.UC_X86_REG_EBX: player, ctb.UC_X86_REG_ESI: 0x5A5A0000})
-        return bytes(self.written)
+        """The record that a world has of a player before all else."""
+        return self.lives[player].saved().guns
 
-    def load(self, player, data):
-        """The record base_player::deserialize reads first (pickup.load), the reader's begin, cursor, size."""
-        at, reader = self.allocate(0x40), self.allocate(0x10)
-        self.emu.mem_write(at, data)
-        for off, value in ((0, at), (4, at), (8, len(data))):
-            self.word(reader + off, value)
+    def load(self, player, data, held, pending=None, of_another=False):
+        """A world with this record is loaded, in which the objects of these numbers are in the player's hands and on the way
+        there; whether the game goes on after it."""
+        state = self.lives[player].saved()._replace(guns=data).holding(held, pending)
         self.weapon_calls = []
-        self.lohook(LOAD_SITE, LOAD_AFTER, {ctb.UC_X86_REG_EBX: player, ctb.UC_X86_REG_ESI: reader})
+        try:
+            self.lives[player].loaded(state, self.read(player + 0x324), of_another)
+        except (AssertionError, ctb.research.UcError):
+            return False
+        return True
 
     def rungs(self, progress):
         """The rule's state read through slot 16 (the snapshot's rules loop), each place's ladder
@@ -772,23 +770,20 @@ class Guns(Hands):
         assert eip == 0x2D2B5F, hex(eip)
 
     def kill(self, killer, victim, gun, time, *, headshot=False):
-        """generate_killed_event of `victim` (its site, after the enqueue) by a bullet of `gun`."""
+        """The match hears that `victim` died of a bullet of `gun`."""
         bullet = self.allocate(0x100)
         self.word(bullet + 0xC, gun + 0x10)
         self.word(bullet + 0x40, self.allocate(0x40))
-        frame = [0] * 0x18
-        frame[0x44 // 4], frame[0x48 // 4] = time, self.read(killer + 0x114, 1)
-        # generate_killed_event keeps the bullet in EBP and reuses its argument at 0x2DA30F.
-        frame[0x54 // 4] = (bullet & ~0xff) | int(headshot)
-        self.lohook(KILLED, KILLED_PAST, {ctb.UC_X86_REG_ESI: victim, ctb.UC_X86_REG_EBP: bullet}, frame)
+        self.lives[victim].is_killed(time, self.read(killer + 0x114, 1), "face" if headshot else "body", bullet=bullet)
 
     def tick(self, player):
         if player not in self.quiet:
             self.quiet.add(player)
             quiet_player.quiet(self.emu, player, self.allocate(quiet_player.SIZE))
         self.emu.mem_write(player + SELECT, b"\0")
-        self.lohook(PLAYER_TICK, quiet_player.tick_goes_on(self.emu, player), {ctb.UC_X86_REG_ECX: player},
-                    [0, self.read(player + 0x324)])
+        past = quiet_player.tick_goes_on(self.emu, player)
+        eip, _ = self.span(PLAYER_TICK, past, {ctb.UC_X86_REG_ECX: player}, [0, self.read(player + 0x324)])
+        assert eip == past, hex(eip)
 
     def active(self, player, ready):
         """The game's tick_active_object of `player` (run whole), the gun in hands ready to be put away
@@ -798,20 +793,14 @@ class Guns(Hands):
         return self.weapon_calls + [c for c in self.calls if c[0] == "forget"]
 
     def remove(self, player):
-        """base_player::remove(1) of the respawn (its entry, pickup.remove), then what it does after:
-        nothing in hands (0x2DA7FF, 0x2DA81E)."""
+        """They are taken out of the world for a respawn."""
         self.weapon_calls, self.calls = [], []
-        self.lohook(REMOVE_SITE, REMOVE_AFTER, {ctb.UC_X86_REG_ECX: player}, [0xDEADBEEF, 1])
-        self.word(player + 0x128, 0)
-        self.word(player + 0x12C, 0)
+        self.lives[player].leaves()
 
     def spawn(self, player, time):
-        """The spawn's base_player::initialize from its kit's setup on (arms_race.spawn_gun 0x2DADC0)
-        to its end (0x2DAE52), run whole: the gun in slot 7 taken in hand by the game's own code."""
-        self.word(player + 0x324, time)
-        self.word(player + 0x328, time)
+        """They come into it again: the gun in slot 7 is taken in hand by the game's own code."""
         self.weapon_calls = []
-        self.lohook(SPAWN_GUN, SPAWN_DONE, {ctb.UC_X86_REG_ESI: player, ctb.UC_X86_REG_EBX: 0})
+        self.lives[player].is_born(time)
 
 
 def record(slot7=None, pending=None, wear7=1.0):
@@ -957,7 +946,7 @@ def gun_cases(run, players, registry, time_rule, check):
     queries = len(run.queries)
     run.spawn(killer, 70_000)
     loaded_at_spawn = [c for c in run.weapon_calls if c[0] == "initialize"]
-    check("the spawn (base_player::initialize from 0x2DADC0, run whole): the rung's gun taken in hand by the "
+    check("the spawn (base_player::initialize, run whole): the rung's gun taken in hand by the "
           "game's own code (inventory::action, set_user, initialize, activate), the copy let go re-used (no "
           "cook)", len(run.queries) == queries and run.read(killer + HELD) == copy and
           run.read(killer + PENDING) == copy and run.slot(inventory, SLOT7) == copy + 0x10 and
@@ -978,19 +967,17 @@ def gun_cases(run, players, registry, time_rule, check):
     _, loaded_own, _ = run.racer(loaded, 8, game_world, registry, 80_000)
     loaded_inventory = run.read(loaded + 0x10C)
     queries = len(run.queries)
-    run.load(loaded, record(slot7=(75_000, 3), pending=(79_000, 4, 8)))
+    run.load(loaded, record(slot7=(75_000, 3), pending=(79_000, 4, 8)), reserved(8, 7), reserved(8, "pending"))
     gun3 = run.slot(loaded_inventory, SLOT7) - 0x10
     gun4 = run.read(registry + 4 * reserved(8, "pending"))
     check("a world's record (a late joiner's: no copy) naming the ladder's gun 3 picked and gun 4 pending: both "
-          "cooked in the load's wait, gun 3 installed with no weapon call, gun 4 registered under the pending id",
+          "cooked in the load's wait, gun 3 installed and in their hands in place of their own, gun 4 registered under the "
+          "pending id",
           len(run.queries) == queries + 3 and gun3 in run.registered_clips and gun4 in run.registered_clips
-          and run.weapon_calls == [] and
+          and [c[:2] for c in run.weapon_calls] == [("deactivate", loaded_own), ("set_user", gun3), ("activate", gun3)] and
           run.slot(loaded_inventory, SLOT7) == gun3 + 0x10 and run.read(registry + 4 * reserved(8, 7)) == gun3 and
-          run.read(registry + 4 * reserved(8, "pending")) == gun4 and run.read(gun3 + 8) == 0, str(run.weapon_calls))
-    # The reader: held and pending from the state's ids (its set_user of the held one).
-    run.word(loaded + HELD, gun3)
-    run.word(loaded + PENDING, gun4)
-    run.word(gun3 + 8, loaded)
+          run.read(registry + 4 * reserved(8, "pending")) == gun4 and run.read(loaded + HELD) == gun3 and
+          run.read(loaded + PENDING) == gun4, str(run.weapon_calls))
     queries = len(run.queries)
     run.tick(loaded)
     check("... its tick starts nothing more (a switch under way)", len(run.queries) == queries and
@@ -1007,11 +994,8 @@ def gun_cases(run, players, registry, time_rule, check):
     run.racer(last, 9, game_world, registry, 90_000)
     last_inventory = run.read(last + 0x10C)
     first_snapshot(run, 9, record(slot7=(85_000, 14)), progress, check)
-    run.load(last, record(slot7=(85_000, 14)))
+    run.load(last, record(slot7=(85_000, 14)), reserved(9, 7))
     gun14 = run.slot(last_inventory, SLOT7) - 0x10
-    run.word(last + HELD, gun14)
-    run.word(last + PENDING, gun14)
-    run.word(gun14 + 8, last)
     run.kill(last, victim, gun14, 90_000)
     queries = len(run.queries)
     run.tick(last)
@@ -1037,10 +1021,10 @@ def gun_cases(run, players, registry, time_rule, check):
     check("a second copy of the ladder's gun 1, cooked for another place's spawn while the first is in "
           "hands, and taken back at its next spawn", second not in (copy, -0x10) and
           run.slot(rejoined_inventory, SLOT7) == second + 0x10 and run.save(rejoined) == record(slot7=(72_000, 1)))
-    run.load(killer, record())
+    run.load(killer, record(), OWN_GUN * 6)
     check("... a rollback to before the killer's spawn gives the first copy back to its drop (idle, cooked "
           "first)", run.slot(inventory, SLOT7) == own + 0x10)
-    run.load(rejoined, record(slot7=(71_000, 1)))
+    run.load(rejoined, record(slot7=(71_000, 1)), reserved(11, 7))
     check("... and the rollback to before the second spawn reinstalls the copy that first spawn's pick had, "
           "not the other idle copy of the gun", run.slot(rejoined_inventory, SLOT7) == second + 0x10,
           f"{run.slot(rejoined_inventory, SLOT7) - 0x10:#x}, {second:#x} wanted, {copy:#x} the other")
@@ -1141,111 +1125,79 @@ def hands_bound(run, player):
     return ok and found != end
 
 
-def restored(run, player, resolves=0):
-    """base_player::deserialize past deserialize_state: pickup.animation_restored with its frame's fifth
-    argument (1: a world read from the network, which resolve_links binds). False: the game stopped."""
-    frame = run.allocate(0x40)
-    run.word(frame + 0x18, resolves)
-    try:
-        eip, _ = run.span(RESTORED_SITE, RESTORED_AFTER, {ctb.UC_X86_REG_EBX: player, ctb.UC_X86_REG_EBP: frame})
-    except Exception:
-        return False
-    return eip == RESTORED_AFTER
-
-
-def read_held(run, player, registry, held_id):
-    """The native reader's held object (0x2DB626..0x2DB654): the registry's entry for the id the state
-    saved, set_user'd (0x2DB675); its core's user the player."""
-    gun = run.read(registry + 4 * held_id)
-    run.word(player + HELD, gun)
-    run.word(player + PENDING, gun)
-    if gun:
-        run.word(gun + 8, player)
-        run.emu.mem_write(gun + 0xD, b"\1")       # animated (activate's; 0x2D9034 tests it)
-        core_of(run, gun, player)
-    return gun
-
-
 def hands_cases(run, check, registry, killer, inventory, rejoined, rejoined_inventory, rejoined_own, copy, second,
                 extra):
     """After every rollback that has an object in hands, the held object is its tree's, whichever copy
-    the load installed."""
+    the load installed. The game reads the held object's number, a state's, from the registry; its tree
+    is the one of the time the state is of."""
     killer_pick, rejoined_pick = reserved(6, 7), reserved(11, 7)
+    held = lambda player: run.read(player + HELD)
     # (b) A third pick of one copy within the history's reach: the oldest is no longer remembered. The
     # killer's copy (cooked first) is in his hands while place 11's respawns take back its own, then
     # idle again when place 11's rollback looks for one.
-    run.load(killer, record(slot7=(70_000, 1)))
-    check("(the killer's rollback takes back the copy his pick had)", read_held(run, killer, registry, killer_pick) == copy)
+    run.load(killer, record(slot7=(70_000, 1)), killer_pick)
+    check("(the killer's rollback takes back the copy his pick had)", held(killer) == copy)
     run.remove(rejoined)
     run.spawn(rejoined, 73_000)
     run.remove(rejoined)
     run.spawn(rejoined, 74_000)
-    run.load(killer, record())
-    read_held(run, killer, registry, 6 * 6)
-    run.load(rejoined, record(slot7=(71_000, 1)))
-    gun = read_held(run, rejoined, registry, rejoined_pick)
+    run.load(killer, record(), OWN_GUN * 6)
     animation_tree(run, rejoined, second)
-    unbound = not hands_bound(run, rejoined)
-    stopped = not restored(run, rejoined)
+    went_on = run.load(rejoined, record(slot7=(71_000, 1)), rejoined_pick)
+    taken = held(rejoined)                        # the other copy, now in place 11's hands
     check("a copy's third pick in reach: the rollback naming its first gets another copy (the oldest pick "
           "is not remembered), and its tree, which names the copy then in hands, is bound to it: holders, "
           "poses and the drivers of weight roles 1 (the core's user), 2 and 4 (a part of its core) and of "
           "time role 1 as the held gun's own vtable gives them",
-          gun not in (second, 0) and unbound and not stopped and hands_bound(run, rejoined), f"{gun:#x}, {second:#x}")
-    taken = gun                                   # the other copy, now in place 11's hands
+          went_on and taken not in (second, 0) and hands_bound(run, rejoined), f"{taken:#x}, {second:#x}")
 
     # (a) A handover read in the wrong order: place 6 (read first) held `taken` at the restored time; it
     # is in place 11's hands now (read after), so place 6's load cannot have it and installs another.
-    run.load(killer, record(slot7=(70_000, 1)))
-    gun = read_held(run, killer, registry, killer_pick)
     animation_tree(run, killer, taken)
-    unbound = not hands_bound(run, killer)
-    bound_first = restored(run, killer) and hands_bound(run, killer)
-    run.load(rejoined, record())
-    own = read_held(run, rejoined, registry, 6 * 11)
-    animation_tree(run, rejoined, own)
+    bound_first = run.load(killer, record(slot7=(70_000, 1)), killer_pick) and hands_bound(run, killer)
+    gun = held(killer)
+    animation_tree(run, rejoined, rejoined_own)
     before = tree_bytes(run, rejoined)
+    went_on = run.load(rejoined, record(), OWN_GUN * 11)
     check("a handover read in place order: the first place's exact copy is still the later place's, it "
           "gets another and its tree is bound to it; the later place's own gun back, its tree untouched",
-          gun not in (taken, 0) and unbound and bound_first and own == rejoined_own and restored(run, rejoined)
+          gun not in (taken, 0) and bound_first and held(rejoined) == rejoined_own and went_on
           and tree_bytes(run, rejoined) == before and hands_bound(run, rejoined), f"{gun:#x}, {taken:#x}")
 
     # A hands holder bound to nothing (an earlier load's refused install) while a gun is held.
     animation_tree(run, killer, 0)
-    check("a hands holder of 0 with a gun held: bound to it", restored(run, killer) and hands_bound(run, killer))
+    check("a hands holder of 0 with a gun held: bound to it",
+          run.load(killer, record(slot7=(70_000, 1)), killer_pick) and hands_bound(run, killer))
 
     # (c) No idle copy of the gun: a fresh one is cooked in the load and bound.
     run.remove(rejoined)
     run.spawn(rejoined, 75_000)
     other, other_inventory = extra
-    queries = len(run.queries)
-    run.load(other, record(slot7=(75_000, 1)))
-    fresh = read_held(run, other, registry, reserved(12, 7))
+    queries, pick, other_pick = len(run.queries), record(slot7=(75_000, 1)), reserved(12, 7)
     animation_tree(run, other, second)
+    went_on = run.load(other, pick, other_pick)
+    fresh = held(other)
     check("no idle copy of the gun: the load cooks a fresh one, and its tree is bound to it",
-          len(run.queries) == queries + 1 and fresh not in (copy, second, 0) and restored(run, other)
-          and hands_bound(run, other), f"{fresh:#x}")
+          went_on and len(run.queries) == queries + 1 and fresh not in (copy, second, 0) and hands_bound(run, other),
+          f"{fresh:#x}")
+
+    def left_alone(names, pick, number, **how):
+        """Whether the game goes on after a load whose tree names an object, with that tree as it was; the log's new lines."""
+        animation_tree(run, other, names, **{key: how.pop(key) for key in ("holders",) if key in how})
+        before, lines = tree_bytes(run, other), len(run.lines)
+        return run.load(other, pick, number, **how) and tree_bytes(run, other) == before, run.lines[lines:]
 
     # A refused reinstall: a record that does not decode is read as empty, the pick is given back, its
     # reserved entry emptied, and the reader's held id (the pick's) names nothing. The game goes on out
     # of step until a resync, the tree as restored (no write: the hands' transform skips an empty hand).
-    run.load(other, b"\x63" + bytes(28))
-    empty = read_held(run, other, registry, reserved(12, 7))
-    animation_tree(run, other, fresh)
-    before = tree_bytes(run, other)
-    lines = len(run.lines)
+    went_on, lines = left_alone(fresh, b"\x63" + bytes(28), other_pick)
     check("a reinstall refused (a record that does not decode): nothing in hands, the game goes on, the tree "
           "left as restored, the log says so",
-          empty == 0 and restored(run, other) and tree_bytes(run, other) == before
-          and any("which hold nothing" in line for line in run.lines[lines:]))
+          went_on and held(other) == 0 and any("which hold nothing" in line for line in lines))
 
     # A world read from the network: resolve_links binds its tree (its fifth argument 1); nothing here.
-    run.load(other, record(slot7=(75_000, 1)))
-    read_held(run, other, registry, reserved(12, 7))
-    animation_tree(run, other, second)
-    before = tree_bytes(run, other)
-    check("a world from the network: its tree left to resolve_links",
-          restored(run, other, resolves=1) and tree_bytes(run, other) == before)
+    went_on, _ = left_alone(second, pick, other_pick, of_another=True)
+    check("a world from the network: its tree left to resolve_links", went_on)
 
     # The drivers' getters (vtable +8Ch, +90h) are only the weapon's and the weapon core's in the exe.
     getters = [at for at in range(0x9E0000, 0xA80000, 4) if run.read(at) in (WEIGHT_DRIVERS, TIME_DRIVERS)]
@@ -1254,31 +1206,25 @@ def hands_cases(run, check, registry, killer, inventory, rejoined, rejoined_inve
           " ".join(f"{at:#x}" for at in getters))
 
     # A held object of another class (a battery) and an unbound tree: no driver of its called, no stop.
-    battery = run.allocate(0x200)
-    run.word(battery, 0xA042AC)
+    battery = run.read(registry + 4 * (FIRST_BATTERY + 12))
     run.emu.mem_write(battery + 0xD, b"\1")
-    run.word(other + HELD, battery)
-    animation_tree(run, other, second)
-    before = tree_bytes(run, other)
-    lines = len(run.lines)
+    went_on, lines = left_alone(second, pick, FIRST_BATTERY + 12)
     check("a held battery and a tree naming a gun: left as restored (no driver called), the game goes on",
-          restored(run, other) and tree_bytes(run, other) == before
-          and any("no gun: left as restored" in line for line in run.lines[lines:]))
+          went_on and held(other) == battery and any("no gun: left as restored" in line for line in lines))
 
     # No holder of the hands for a held gun: while it is animated, its transform would be written past
     # the holders. A state a load of this game's own never makes (its held id names nothing when its
     # tree has no hands): the game stops and says why; not animated, nothing is written: it goes on.
-    read_held(run, other, registry, reserved(12, 7))
-    animation_tree(run, other, second, holders=((None, 0),))
-    gun = run.read(other + HELD)
+    gun = run.slot(other_inventory, SLOT7) - 0x10
     run.emu.mem_write(gun + 0xD, b"\0")
-    lines = len(run.lines)
+    went_on, lines = left_alone(second, pick, other_pick, holders=((None, 0),))
     check("a restored tree with no holder for a held gun not animated: the game goes on, the log says so",
-          restored(run, other) and any("not animated" in line for line in run.lines[lines:]))
+          went_on and held(other) == gun and any("not animated" in line for line in lines))
     run.emu.mem_write(gun + 0xD, b"\1")
-    lines = len(run.lines)
+    went_on, lines = left_alone(second, pick, other_pick, holders=((None, 0),))
     check("... animated: the game stops before the write, the log says why",
-          not restored(run, other) and any("stopped before its transform" in line for line in run.lines[lines:]))
+          not went_on and any("stopped before its transform" in line for line in lines))
+
 
 if __name__ == "__main__":
     main()
