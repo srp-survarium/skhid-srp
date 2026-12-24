@@ -21,7 +21,7 @@ import calm_clips  # noqa: E402
 import clips  # noqa: E402
 
 PACK_ID, VERSION = 'calm-walk', '3'
-FRAMES_OFF, METRES_OFF = 0.01, 0.05
+FRAMES_OFF, METRES_OFF = 0.01, 0.001
 ROOT_MOTION, FORWARD = 'object_movement', 2
 PIECES = 'anim_intervals'
 
