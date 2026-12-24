@@ -5,29 +5,42 @@ package survarium.mission
    // One row of a brief: a grey word (where, who, time, pay) and what the mission says to it.
    public class MissionBriefRow
    {
-      public static const WORDS:Array = ["where","who","time","pay"];
+      private static const WORDS:Object = {
+         where:"st_srp_hud_brief_where",who:"st_srp_hud_brief_who",time:"st_srp_hud_brief_time",
+         pay:"st_srp_hud_brief_pay"};
       // What the panel words itself, from a number.
-      public static const COUNTED:Array = ["time","pay"];
+      private static const COUNTED:Object = {
+         time:"st_srp_hud_brief_time_value",pay:"st_srp_hud_brief_pay_value"};
 
       private var _word:String;
       private var _text:String;
 
-      // `word`: one of WORDS.
+      public static function isWord(word:String) : Boolean
+      {
+         return WORDS.hasOwnProperty(word);
+      }
+
+      public static function isCounted(word:String) : Boolean
+      {
+         return COUNTED.hasOwnProperty(word);
+      }
+
+      // `word`: isWord.
       public function MissionBriefRow(word:String, text:String)
       {
          _word = word;
          _text = text;
       }
 
-      // `word`: one of COUNTED. `count`: minutes, silver.
+      // `word`: isCounted. `count`: minutes, silver.
       public static function counted(word:String, count:int) : MissionBriefRow
       {
-         return new MissionBriefRow(word,LocalizationData.format("st_srp_hud_brief_" + word + "_value",grouped(String(count))));
+         return new MissionBriefRow(word,LocalizationData.format(COUNTED[word],grouped(String(count))));
       }
 
       public function get word() : String
       {
-         return LocalizationData.getName("st_srp_hud_brief_" + _word);
+         return LocalizationData.getName(WORDS[_word]);
       }
 
       public function get text() : String
