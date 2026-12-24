@@ -117,6 +117,11 @@ package
             case "chat":
                _hud.focus_chat(rest == "open");
                break;
+            case "say":
+               _hud.show_chat(true);
+               _hud.add_tab({id:1,name:"All",channels:[5],channel_to_send:5});
+               _hud.add_chat_message({type:5,name:rest.split("|")[0],text:rest.split("|")[1]});
+               break;
             case "type":
                _hud.chat.text_inpput.text = rest;
                break;
@@ -228,6 +233,7 @@ package
             case "talk": return sheet();
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
+            case "chat-line": return typedLine();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
@@ -337,6 +343,17 @@ package
          }
          shown.sortOn("x",Array.NUMERIC);
          return shown.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" ");
+      }
+
+      // Whether the newest message ends above the line being typed.
+      private function typedLine() : String
+      {
+         var rows:DisplayObjectContainer = _hud.chat.messageContainer;
+         var message:TextField = Object(rows.getChildAt(rows.numChildren - 1)).textContainer.textField;
+         var foot:Number = _hud.globalToLocal(message.localToGlobal(new Point(0,message.textHeight))).y;
+         var typed:TextField = _hud.chat.text_inpput.textField;
+         var head:Number = _hud.globalToLocal(typed.localToGlobal(new Point())).y;
+         return foot <= head ? "clear" : "under the typed line by " + Math.round(foot - head);
       }
 
       // The soft shade under a talk is full from here on, inward from its sides and down from its upper edge.
