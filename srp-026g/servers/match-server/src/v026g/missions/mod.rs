@@ -10,6 +10,7 @@
 //! - [`posts`]: who holds which post of a site;
 //! - [`spots`]: where each stands when several have one point;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
+//! - [`observer`]: the match around a mission at one moment, as the server reckons it;
 //! - [`in_play`]: a mission as a match plays it, of the next three;
 //! - [`run`]: the story, from what happens in the match to what is to be done for it;
 //! - [`tell`]: what the players' panels show of the story;
@@ -24,6 +25,7 @@ mod folder;
 pub mod in_play;
 #[cfg(test)]
 mod meadow;
+pub mod observer;
 mod posts;
 pub mod run;
 pub(super) mod spots;
