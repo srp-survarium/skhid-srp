@@ -17,7 +17,7 @@
 //! - **Again** as he gets there, without a stop, and on a proof: no way leads there, or an enemy he knows of is nearer it than he. That
 //!   proof waits till the leg is [`n::HOLD_S`] old: a man who turns about at every sound gets nowhere.
 
-use super::{Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use super::{goals, ground};
 use crate::v026g::bots::{path, rays, view};
 
@@ -62,7 +62,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: true,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };

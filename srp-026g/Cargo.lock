@@ -457,6 +457,8 @@ version = "0.1.0"
 dependencies = [
  "log",
  "mapdata",
+ "mission",
+ "mission-content",
  "quick-order",
  "session",
  "survarium",
@@ -538,6 +540,8 @@ dependencies = [
  "map-cache",
  "mapdata",
  "mapdata-srchash",
+ "mission",
+ "mission-content",
  "mission-rule",
  "range-desk",
  "recoil",

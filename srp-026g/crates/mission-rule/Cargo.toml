@@ -6,6 +6,11 @@ edition.workspace = true
 [lints]
 workspace = true
 
+# `runs`: the kept runs of the rule (`src/runs.rs`), for the dev-dependencies of whoever plays it. The exe's patch never enables it
+# (link_026g.py passes no features).
+[features]
+runs = []
+
 [dependencies]
 weapon-pickup = { path = "../weapon-pickup" }
 
