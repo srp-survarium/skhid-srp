@@ -28,6 +28,7 @@ fn parse(text: &[u8]) -> [(u32, u32); MOST] {
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(place) = native::look(ctx) {
         MEN.update(ctx.thread(), |men| men | 1 << place);
+        native::say(ctx);
     }
     Flow::Continue
 }

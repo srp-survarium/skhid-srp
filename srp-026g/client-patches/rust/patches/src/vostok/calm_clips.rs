@@ -1,10 +1,11 @@
 //! A stand-in for the calm clips' loading with the mission's rule, for a first try in the game. Not to
 //! be merged: the list is found at the gun in a kit that names it, and the rule's word at the clock.
 
-use super::calm_walk::List;
+use super::calm_walk::{Doing, List, Plays, Ticked};
 use super::cell::GameCell;
 use super::context::Context;
 use super::hook::Thread;
+use super::log::{Piece::{Dec, Text}, line};
 use super::world::read;
 use crate::raw;
 
@@ -41,4 +42,29 @@ pub fn look(ctx: &Context<'_>) -> Option<u8> {
         LIST.set(thread, gun.weapon().user_animations()?.clips());
         Some(read(player.place()))
     }
+}
+
+/// Where he is and what he plays, a line a tick: mm from (-1000, -1000) m, ms left.
+pub fn say(ctx: &Context<'_>) {
+    let Some(calm) = list(ctx.thread()) else { return };
+    let Some(ticked) = Ticked::at(ctx, calm) else { return };
+    // SAFETY: the ticked player's transform, 16 floats.
+    let place = unsafe {
+        let Some(player) = raw::site::battery_carrier_tick::player(ctx) else { return };
+        [12, 13, 14].map(|at| ((read(player.transform().add(at)) + 1000.0) * 1000.0) as u32)
+    };
+    let (name, step, left) = match ticked.plays() {
+        Plays::Calm(playing) => (match playing.clip {
+            super::calm_walk::Clip::Stand => "stand",
+            super::calm_walk::Clip::Walk => "walk",
+            super::calm_walk::Clip::Start => "start",
+            super::calm_walk::Clip::Stop => "stop",
+        }, playing.step as u32, playing.left),
+        Plays::Plain => ("plain", 9, 0.0),
+        Plays::Gait => ("gait", 9, 0.0),
+        Plays::Other => ("other", 9, 0.0),
+    };
+    line(&[Text("calm try "), Dec(time(ctx.thread())), Text(" "), Dec(u32::from(ticked.place().get())),
+        Text(if ticked.doing() == Doing::Stands { " stands " } else { " walks " }), Text(name), Text(" "), Dec(step), Text(" "),
+        Dec((left * 1000.0) as u32), Text(" "), Dec(place[0]), Text(" "), Dec(place[1]), Text(" "), Dec(place[2])]);
 }
