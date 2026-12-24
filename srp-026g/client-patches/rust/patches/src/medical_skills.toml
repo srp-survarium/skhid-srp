@@ -39,11 +39,6 @@ handler = "on_wound"
 order = 1
 
 [[hook]]
-site = "medical.artefact"
-handler = "on_artefact"
-order = 1
-
-[[hook]]
 site = "medical.pocket_count"
 handler = "on_pocket_count"
 # After Tank Pocket or Tank Depth (patch 180, order 1) adds to it: the clamp to the six pockets of five.

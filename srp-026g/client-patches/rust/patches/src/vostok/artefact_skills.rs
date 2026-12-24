@@ -65,7 +65,7 @@ pub(super) fn worn_kind(artefact: raw::Artefact) -> bool {
     artefact_kind(artefact).is_some()
 }
 
-/// A copy at its activation (artefact_base::action's hook, after its enable_active): its kind and
+/// A copy at its activation (after its enable_active): its kind and
 /// its active's milliseconds as that enable_active set them. Coil has its own area hook.
 pub(super) fn activated(artefact: raw::Artefact) -> Option<(SharedKind, u32)> {
     let kind = kind_of(artefact)?;
@@ -229,21 +229,14 @@ fn interference(thread: &Thread, core: raw::CoreWorld, player: raw::Player) -> I
     taken
 }
 
-/// A Coil's activation (artefact_base::action's hook 0x313333, after its enable_active set its
-/// time: the config's duration x modifier 39): its time at the power it fires with, and the places
+/// A Coil's activation (after its enable_active set its time: the config's duration x modifier 39): its time at the power it fires with, and the places
 /// of every living player within reach of the holder or one of its Cascade teammates (the
 /// owner, 2026-12-14: "when you activate it, you cannot activate artis too"): until its active ends,
 /// wherever they go, their artefacts give nothing and fire nothing ([`disabled`]). Each active one
 /// of theirs, a Coil's but, ends now and starts its cooldown when the disabling ends
 /// ([`cut_active`]); one cooling keeps its cooldown running. The places are saved and loaded with the active copy, as Cascade's
 /// ([`activate`], `save`, `load`).
-pub fn coil_activated(ctx: &Context<'_>) {
-    use raw::site::medical_artefact as site;
-    let thread = ctx.thread();
-    // SAFETY: the actual activation owns this item.
-    let Some(artefact) = (unsafe { site::item(ctx) }).map(|item| unsafe { item.item().artefact() }) else {
-        return;
-    };
+pub(super) fn coil_activated(thread: &Thread, artefact: raw::Artefact) {
     if artefact_kind(artefact) != Some(keeper::Kind::Coil) {
         return;
     }
@@ -280,7 +273,7 @@ pub fn coil_activated(ctx: &Context<'_>) {
     for player in roster.restricted(reached).iter() {
         for (copy, kind, state) in contained(player.get()) {
             if state == State::Active && kind != keeper::Kind::Coil {
-                cut_active(copy, disabling);
+                cut_active(thread, copy, disabling);
             }
         }
     }
@@ -306,11 +299,11 @@ pub fn longest_disabling(thread: &Thread, place: srp_validate::Place) -> Option<
 /// cooldown starts for active"): its active ends now, as its time running out ends it
 /// (artefact_base::end_active 0x313530: its disable_active, its cooldown, its passive state; its
 /// glow ends with the state), and its cooldown starts when the disabling ends, `disabling` ms on.
-pub(super) fn cut_active(artefact: raw::Artefact, disabling: u32) {
+pub(super) fn cut_active(thread: &Thread, artefact: raw::Artefact, disabling: u32) {
     // SAFETY: an active copy in its holder's containers (end_active reads its holder's kit for the
     // cooldown's modifier 38, as at its own end); its own cooldown, which end_active just set.
     unsafe {
-        raw::engine_artefact_end_active(Some(artefact));
+        super::artefact_base::Artefact::of(artefact, thread).end_active();
         let cooldown = artefact.cooldown_left();
         *cooldown = (*cooldown).saturating_add(disabling);
     }
@@ -351,23 +344,6 @@ pub fn lifebone_uncounted(ctx: &Context<'_>) -> bool {
     }
 }
 
-/// Patch 54's press (artefacts_026g.asm `ready`) for a copy it would fire: one a Coil disables, or
-/// one past the 4 of its kind that count for its holder, does not fire (its fires 0), so it stays
-/// ready and its active adds nothing (Spring's active nodes, Lifebone's heal, Onyx's second more for
-/// each fired), and no use is spent.
-pub fn fire(ctx: &Context<'_>) {
-    use raw::site::artefact_fire as site;
-    // SAFETY: the press's frame: a live copy in its holder's containers, its fires.
-    unsafe {
-        let Some(frame) = site::frame(ctx) else {
-            return;
-        };
-        if frame.artefact().is_some_and(|artefact| uncounted(ctx.thread(), artefact)) {
-            *frame.fires() = 0;
-        }
-    }
-}
-
 /// Whether one of `player`'s artefact containers holds an active Onyx.
 fn active_onyx(player: raw::Player) -> bool {
     carried(player).any(|copy| copy.kind == SharedKind::Both(Kind::Onyx) && copy.state == State::Active)
@@ -396,24 +372,16 @@ pub fn lands_unhurt(ctx: &Context<'_>) -> bool {
 /// Larkspur II: a Larkspur's actual activation (never a restore) fills its holder's stamina, and
 /// that of each teammate the activation reached (Cascade's, Medic's share just before this: the
 /// places it healed).
-pub fn larkspur(ctx: &Context<'_>) {
-    use raw::site::medical_artefact as site;
-    // SAFETY: the actual activation owns this item.
-    let artefact = unsafe {
-        let Some(item) = site::item(ctx) else {
-            return;
-        };
-        item.item().artefact()
-    };
+pub(super) fn larkspur(thread: &Thread, artefact: raw::Artefact) {
     if kind_of(artefact) != Some(SharedKind::Both(Kind::Lifebone)) {
         return;
     }
     let Some(player) = holder(artefact).filter(|&player| skills(player).larkspur()) else {
         return;
     };
-    let reached = reached(ctx.thread(), artefact);
+    let reached = reached(thread, artefact);
     // SAFETY: the live holder's world core (0 when it has none).
-    let roster = Roster::of(ctx.thread(), unsafe { player.world_core() });
+    let roster = Roster::of(thread, unsafe { player.world_core() });
     let teammates = roster.iter().map(Player::get).filter(|&teammate| {
         // SAFETY: a roster player's own place.
         srp_validate::Place::new(unsafe { *teammate.place() }).is_some_and(|place| reached.contains(place))
@@ -424,7 +392,7 @@ pub fn larkspur(ctx: &Context<'_>) {
             let stamina = filled.stamina();
             // A worn copy gives its power's share of the whole bar, never past full.
             let full = *stamina.maximum();
-            *stamina.current() = (*stamina.current() + full * power(ctx.thread(), artefact, Phase::Active)).min(full);
+            *stamina.current() = (*stamina.current() + full * power(thread, artefact, Phase::Active)).min(full);
         }
     }
 }
@@ -543,38 +511,26 @@ pub(super) fn activate(thread: &Thread, artefact: raw::Artefact, reached: Reache
     set_reached(thread, artefact, Some(reached));
 }
 
-/// The bytes an active copy saves (artefact_base::serialize after its cooldown, 0x313735): the
-/// places its activation reached, a u32 of their bits ([`Reached`]); none in another state.
-pub fn save(ctx: &Context<'_>) {
-    use raw::site::carry_ground_save as site;
-    // SAFETY: artefact_base::serialize's live artefact and writer.
-    let (Some(item), Some(writer)) = (unsafe { site::item(ctx) }, unsafe { site::writer(ctx) }) else {
-        return;
-    };
+/// The bytes an active copy saves after its cooldown: the places its activation reached, a u32 of
+/// their bits ([`Reached`]); none in another state.
+pub(super) fn save(thread: &Thread, item: raw::Artefact, writer: raw::BufferWriter) {
     // SAFETY: the artefact's own state.
     if State::parse(unsafe { *item.state() }) == State::Active {
-        super::carry_runtime::write_bytes(writer, &reached(ctx.thread(), item).bits().to_le_bytes());
+        super::carry_runtime::write_bytes(writer, &reached(thread, item).bits().to_le_bytes());
     }
 }
 
-/// As [`save`] at artefact_base::deserialize (0x3137EC, its state just read): an active copy's
-/// places read back; another state has none.
-pub fn load(ctx: &Context<'_>) {
-    use raw::site::carry_ground_load as site;
-    // SAFETY: artefact_base::deserialize's live artefact.
-    let Some(item) = (unsafe { site::item(ctx) }) else {
-        return;
-    };
-    // SAFETY: the state deserialize just read.
+/// What [`save`] wrote, once the state is read: an active copy's places; another state has none.
+pub(super) fn load(thread: &Thread, item: raw::Artefact, reader: raw::BufferReader) {
+    // SAFETY: a live artefact's own state.
     let reached = if State::parse(unsafe { *item.state() }) == State::Active {
-        // SAFETY: artefact_base::deserialize's live reader.
-        let bytes = unsafe { site::reader(ctx) }.and_then(super::carry_runtime::read_bytes::<4>);
+        let bytes = super::carry_runtime::read_bytes::<4>(reader);
         // The world check (patch 87) refused a world with a place past the 20 before its load.
         Some(bytes.and_then(|bytes| Reached::new(u32::from_le_bytes(bytes))).unwrap_or(Reached::EMPTY))
     } else {
         None
     };
-    set_reached(ctx.thread(), item, reached);
+    set_reached(thread, item, reached);
 }
 
 /// What `recipient` gets of `kind` from its teammates: their copies' passives (Resonance, within
@@ -1109,39 +1065,32 @@ pub fn wear_init(ctx: &mut Context<'_>) {
     }
 }
 
-pub fn wear_spawn(ctx: &mut Context<'_>) {
-    // SAFETY: the site holds the live artefact base.
-    if let Some(item) = unsafe { raw::site::artefact_wear_spawn::item(ctx) } {
-        set_wear(item, ArtefactWear::FRESH);
-    }
+/// A copy as new, at its anomaly's spawn.
+pub(super) fn renew(item: raw::Artefact) {
+    set_wear(item, ArtefactWear::FRESH);
 }
 
-pub fn wear_save(ctx: &mut Context<'_>) {
-    use raw::site::artefact_wear_save as site;
-    // SAFETY: the serializer holds this live artefact and the writer for its state.
-    let (Some(item), Some(writer)) = (unsafe { site::item(ctx) }, unsafe { site::writer(ctx) }) else { return };
+/// The byte a world saves of a copy in `state`: its few uses are in it. Many are written before it.
+pub(super) fn save_wear(item: raw::Artefact, state: u8, writer: raw::BufferWriter) -> u8 {
     let wear = wear(item);
-    let state = ctx.reg(Reg::Eax) as u8;
-    if let Some(byte) = wear.inline(state) {
-        ctx.set_reg8(Reg::Eax, byte);
-    } else {
+    wear.inline(state).unwrap_or_else(|| {
         let [lo, hi] = wear.uses().to_le_bytes();
         super::carry_runtime::write_bytes(writer, &[ArtefactWear::EXTENDED, lo, hi]);
-        // The native writer appends the ordinary state byte after the extension.
-    }
+        state
+    })
 }
 
-pub fn wear_load(ctx: &mut Context<'_>) {
-    use raw::site::artefact_wear_load as site;
-    // SAFETY: the deserializer holds the live artefact and its reader just after the first byte.
-    let Some(item) = (unsafe { site::item(ctx) }) else { return };
-    let byte = ctx.reg(Reg::Eax) as u8;
+/// What [`save_wear`] wrote: the state.
+pub(super) fn load_wear(item: raw::Artefact, reader: raw::BufferReader) -> Option<u8> {
+    let [byte] = super::carry_runtime::read_bytes(reader)?;
     let (state, wear) = if byte == ArtefactWear::EXTENDED {
-        let Some([lo, hi, state]) = (unsafe { site::reader(ctx) }).and_then(super::carry_runtime::read_bytes) else { return };
+        let [lo, hi, state] = super::carry_runtime::read_bytes(reader)?;
         (state, ArtefactWear::new(u16::from_le_bytes([lo, hi])))
-    } else { ArtefactWear::from_inline(byte) };
+    } else {
+        ArtefactWear::from_inline(byte)
+    };
     set_wear(item, wear);
-    ctx.set_reg(Reg::Eax, u32::from(state));
+    Some(state)
 }
 
 /// The Pilgrim container's restoration at a player's tick (`battery.carrier_tick`: EDI now, EBP the
@@ -1185,10 +1134,9 @@ pub(super) fn spend_use(item: raw::Artefact) {
     set_wear(item, wear(item).after_use());
 }
 
-pub fn wear_use(ctx: &mut Context<'_>) {
-    // SAFETY: the site holds the live artefact base.
-    if let Some(item) = unsafe { raw::site::artefact_wear_use::item(ctx) }
-        && artefact_kind(item).is_some_and(wears) {
+/// An activation costs a copy a use, of a kind that wears.
+pub(super) fn wear_use(item: raw::Artefact) {
+    if artefact_kind(item).is_some_and(wears) {
         spend_use(item);
     }
 }

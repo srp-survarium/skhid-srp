@@ -1,0 +1,389 @@
+//! What every artefact does alike in the game's memory, for patch 502 (artefact_base): each is an item, in a container of
+//! an anomaly or in a player's inventory, on the match's own thread. What its kind gives is the kind's own; what the skills
+//! make of it is in `artefact_skills`.
+
+use core::iter::once;
+
+use artefact_carry::keeper::Kind;
+use engine_math::GameTime;
+use game_core::artefact::{Holder, State, Times, Turn, cooldown, cooled, longer_together};
+
+use super::carry_runtime::read_bytes;
+use super::context::{Context, Reg};
+use super::hook::Thread;
+use super::modifiers::KitModifiers;
+use super::world::read;
+use super::{artefact, artefact_skills, carry_ground, inventory, medical};
+use crate::raw::{self, site};
+
+/// The slots a press looks for more artefacts of its kind in.
+const SLOTS: core::ops::RangeInclusive<usize> = 13..=18;
+/// The kind of item an artefact is.
+const ARTEFACT: u32 = 1;
+
+/// An artefact, wherever it is.
+#[derive(Clone, Copy)]
+pub(super) struct Artefact<'t> {
+    raw: raw::Artefact,
+    thread: &'t Thread,
+}
+
+impl<'t> Artefact<'t> {
+    /// # Safety
+    /// `raw` is a live artefact, on the thread that ticks its world.
+    pub(super) unsafe fn of(raw: raw::Artefact, thread: &'t Thread) -> Self {
+        Artefact { raw, thread }
+    }
+
+    fn item(self) -> raw::Item {
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.item() }
+    }
+
+    fn state(self) -> State {
+        // SAFETY: `of`'s contract.
+        State::parse(unsafe { read(self.raw.state()) })
+    }
+
+    fn set_state(self, state: State) {
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.state().write(state.word()) };
+    }
+
+    fn times(self) -> Times {
+        // SAFETY: `of`'s contract.
+        unsafe { Times { to_grow: read(self.raw.spawn_left()), to_cool: read(self.raw.cooldown_left()) } }
+    }
+
+    fn set_times(self, times: Times) {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            self.raw.spawn_left().write(times.to_grow);
+            self.raw.cooldown_left().write(times.to_cool);
+        }
+    }
+
+    fn player(self) -> Option<raw::Player> {
+        // SAFETY: `of`'s contract; an inventory lives as long as what it holds, and in its holder.
+        unsafe { Some(self.item().inventory()?.holder()?.player()) }
+    }
+
+    fn holder(self) -> Holder {
+        match self.player() {
+            None => Holder::Nobody,
+            // SAFETY: a live player.
+            Some(player) if unsafe { read(player.alive()) } == 0 => Holder::Dead,
+            Some(_) => Holder::Alive,
+        }
+    }
+
+    /// Whether its slot counts how many of it there are.
+    fn is_stack(self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.item().entry().expect("artefact: its entry").stack()) != 0 }
+    }
+
+    fn count(self) -> u16 {
+        // SAFETY: `of`'s contract.
+        if self.is_stack() { unsafe { read(self.item().count()) } } else { 1 }
+    }
+
+    /// Its passive again, and it cools from now on.
+    fn cool_down(self) {
+        let player = self.player().expect("artefact: whose");
+        // SAFETY: `of`'s contract; its player's kit is live.
+        unsafe {
+            let kit = KitModifiers::of(medical::kit_modifiers(player).expect("artefact: a player's kit"), self.thread);
+            self.raw.cooldown_left().write(cooldown(&kit, read(self.raw.cooldown())));
+        }
+        self.set_state(State::Passive);
+    }
+
+    /// Its active is over. A use costs one of a kind that has only so many: the last one is gone from its inventory.
+    pub(super) fn end_active(self) {
+        // SAFETY: `of`'s contract; one that works is in an inventory's slot.
+        unsafe {
+            if read(self.raw.default_count()) != u16::MAX {
+                inventory::set_count(self.item(), self.count().wrapping_sub(1));
+            }
+            if self.is_stack() && self.count() == 0 {
+                return raw::engine_inventory_remove(self.item().inventory(), read(self.item().inventory_slot()));
+            }
+            raw::engine_artefact_disable_active(Some(self.raw));
+        }
+        self.cool_down();
+    }
+
+    fn tick(self, passed: u32, time: GameTime) {
+        let (state, mut times) = (self.state(), self.times());
+        times.pass(state, passed);
+        self.set_times(times);
+        match state.turn(times, self.holder()) {
+            Turn::Nothing => {}
+            Turn::Ripens => self.set_state(State::Grown),
+            // SAFETY: `of`'s contract.
+            Turn::Works => unsafe {
+                raw::engine_artefact_tick_active(Some(self.raw), passed, time.0);
+                if raw::engine_artefact_active_is_over(Some(self.raw)) != 0 {
+                    self.end_active();
+                }
+            },
+            Turn::Orphaned => {
+                if state == State::Active {
+                    self.end_active();
+                }
+                if self.count() > 0 {
+                    // SAFETY: `of`'s contract.
+                    unsafe { raw::engine_artefact_disable_passive(Some(self.raw)) };
+                    self.set_state(State::Orphaned);
+                }
+            }
+        }
+    }
+
+    /// Whether a press fires it: a cool one that counts for its holder.
+    fn is_ready(self) -> bool {
+        self.state() == State::Passive && self.times().to_cool == 0 && !artefact_skills::uncounted(self.thread, self.raw)
+    }
+
+    /// It and the others of its kind in the inventory it is in, which one press fires together.
+    fn together(self) -> impl Iterator<Item = Artefact<'t>> {
+        let others = SLOTS.filter_map(move |slot| {
+            // SAFETY: `of`'s contract; an item of its class, by the vtable, is an artefact like it.
+            unsafe {
+                let other = self.item().inventory()?.slots().at(slot).item()?;
+                let alike = other != self.item()
+                    && read(other.vtable()) == read(self.item().vtable())
+                    && read(other.kind()) == ARTEFACT;
+                alike.then(|| Artefact { raw: other.artefact(), thread: self.thread })
+            }
+        });
+        once(self).chain(others)
+    }
+
+    fn activate(self, time: GameTime) {
+        artefact_skills::wear_use(self.raw);
+        // SAFETY: `of`'s contract; its effect is played for the player who has it.
+        unsafe {
+            raw::engine_artefact_enable_active(Some(self.raw), time.0);
+            raw::engine_artefact_effect(self.raw.address() as *mut _, time.0);
+        }
+        medical::share_active(self.thread, self.raw, time);
+        artefact_skills::larkspur(self.thread, self.raw);
+        artefact_skills::coil_activated(self.thread, self.raw);
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.active_since().write(time.0) };
+        self.set_state(State::Active);
+    }
+
+    /// Its key goes down: every ready one of its kind works from now on, several Onyx longer than one, and the others cool
+    /// anew, so that they will be ready together.
+    fn press(self, time: GameTime) {
+        let ready = self.together().filter(|one| one.is_ready()).count() as u32;
+        if ready == 0 {
+            return;
+        }
+        for one in self.together().filter(|one| one.is_ready()) {
+            one.activate(time);
+            if artefact::kind(one.item()) == Some(Kind::Onyx) {
+                // SAFETY: `of`'s contract, and it is an Onyx.
+                unsafe {
+                    let left = one.raw.onyx().active_left();
+                    left.write(read(left).wrapping_add(longer_together(ready)));
+                }
+            }
+        }
+        for one in self.together() {
+            // SAFETY: `of`'s contract.
+            let held = unsafe { one.item().inventory() }.is_some();
+            if held && one.state() == State::Passive && one.times().to_cool != 0 {
+                one.cool_down();
+            }
+        }
+    }
+}
+
+pub fn tick(ctx: &mut Context<'_>) {
+    use site::artefact_base_tick as at;
+    // SAFETY: at tick's start ECX is an artefact and the rest on the stack.
+    unsafe {
+        let told = at::arguments(ctx).expect("artefact: tick's arguments");
+        let artefact = Artefact::of(at::artefact(ctx).expect("artefact: which"), ctx.thread());
+        artefact.tick(read(told.elapsed()), GameTime(read(told.time())));
+    }
+}
+
+pub fn press(ctx: &mut Context<'_>) {
+    use site::artefact_base_press as at;
+    // SAFETY: at action's start ECX is an artefact and the rest on the stack.
+    unsafe {
+        let told = at::arguments(ctx).expect("artefact: action's arguments");
+        if read(told.pressed()) != 0 {
+            let artefact = Artefact::of(at::artefact(ctx).expect("artefact: which"), ctx.thread());
+            artefact.press(GameTime(read(told.time())));
+        }
+    }
+}
+
+/// A player has it from now on.
+pub fn taken(ctx: &mut Context<'_>) {
+    // SAFETY: at on_taken's start ECX is an artefact in a player's inventory.
+    unsafe {
+        let artefact = Artefact::of(site::artefact_base_taken::artefact(ctx).expect("artefact: which"), ctx.thread());
+        raw::engine_artefact_enable_passive(Some(artefact.raw));
+        artefact.set_state(State::Passive);
+    }
+}
+
+/// Its player has it no more: it is still in the inventory while this runs.
+pub fn removed(ctx: &mut Context<'_>) {
+    // SAFETY: at on_removed's start ECX is an artefact in a player's inventory.
+    unsafe {
+        let artefact = Artefact::of(site::artefact_base_removed::artefact(ctx).expect("artefact: which"), ctx.thread());
+        if artefact.state() == State::Active {
+            raw::engine_artefact_disable_active(Some(artefact.raw));
+        }
+        raw::engine_artefact_disable_passive(Some(artefact.raw));
+        artefact.set_state(State::Away);
+    }
+}
+
+/// An anomaly puts it in one of its containers, where it starts to grow, as new.
+pub fn grow(ctx: &mut Context<'_>) {
+    use site::artefact_base_grow as at;
+    // SAFETY: at on_spawned's start EAX is an artefact and the container on the stack.
+    unsafe {
+        let raw = at::artefact(ctx).expect("artefact: which");
+        let container = at::arguments(ctx).and_then(|told| told.container()).expect("artefact: which container");
+        artefact_skills::renew(raw);
+        let count = match read(raw.default_count()) {
+            u16::MAX => 1,
+            count => count,
+        };
+        inventory::set_count(raw.item(), count);
+        raw.container_id().write(read(container.id()));
+        let artefact = Artefact::of(raw, ctx.thread());
+        artefact.set_times(Times { to_grow: read(raw.spawn_time()), to_cool: 0 });
+        artefact.set_state(State::Growing);
+    }
+}
+
+pub fn end_active(ctx: &mut Context<'_>) {
+    // SAFETY: at end_active's start EDI is an artefact that works.
+    unsafe { Artefact::of(site::artefact_base_end_active::artefact(ctx).expect("artefact: which"), ctx.thread()) }.end_active();
+}
+
+/// The time of its effect: it stands at the beginning until the artefact works no more.
+pub fn effect_time(ctx: &mut Context<'_>) {
+    use site::artefact_base_effect_time as at;
+    // SAFETY: at calculate's start ECX is an artefact's calculator and the place of the answer on the stack.
+    let answer = unsafe {
+        let raw = at::calculator(ctx).and_then(|calculator| calculator.artefact()).expect("artefact: whose effect");
+        let answer = at::arguments(ctx).and_then(|told| told.result()).expect("artefact: where the time goes");
+        answer.interval().write(0);
+        answer.time().write(0.0);
+        answer.ended().write(u8::from(Artefact::of(raw, ctx.thread()).state() != State::Active));
+        answer.address()
+    };
+    ctx.set_reg(Reg::Eax, answer);
+}
+
+/// What its cell of the screen says: which item it is, how many, and how cool one that cools is.
+pub fn shown(ctx: &mut Context<'_>) {
+    use site::artefact_base_shown as at;
+    // SAFETY: at get_item_props' start ECX is an artefact and the cell on the stack.
+    unsafe {
+        let raw = at::artefact(ctx).expect("artefact: which");
+        let cell = at::arguments(ctx).and_then(|told| told.cell()).expect("artefact: get_item_props' argument");
+        cell.dict_id().write(read(raw.item().entry().expect("artefact: its entry").dict_id()));
+        cell.count().write(read(raw.item().count()));
+        let left = read(raw.cooldown_left());
+        if left > 0 {
+            cell.cooled().write(cooled(left, read(raw.cooldown())));
+        }
+    }
+}
+
+/// Saves it, by the game's writers, which name each value for the dump of a world that is not the others'.
+pub fn save(ctx: &mut Context<'_>) {
+    use site::artefact_base_save as at;
+    // SAFETY: at serialize's start ECX is an artefact and the rest on the stack. A writer copies its value before it
+    // returns; the names are terminated statics.
+    unsafe {
+        let raw = at::artefact(ctx).expect("artefact: which");
+        let told = at::arguments(ctx).expect("artefact: serialize's arguments");
+        let writer = told.writer().expect("artefact: serialize's writer");
+        let (file, function) = (c"artefact_base.rs".as_ptr().cast(), c"artefact_base::save".as_ptr().cast());
+        let word = |value: *mut u32, name: &core::ffi::CStr| {
+            raw::engine_write_u32(value.cast(), Some(writer), file, 0, function, name.as_ptr().cast());
+        };
+        let byte = |value: *const u8, name: &core::ffi::CStr| {
+            raw::engine_write_u8(value.cast(), Some(writer), file, 0, function, name.as_ptr().cast());
+        };
+        raw::engine_item_serialize(Some(raw.item()), Some(writer), read(told.context()));
+        let state = Artefact::of(raw, ctx.thread()).state();
+        let first = artefact_skills::save_wear(raw, state.word() as u8, writer);
+        byte(&raw const first, c"m_state");
+        if state.is_contained() {
+            byte(raw.container_id(), c"m_container_id");
+            if state == State::Growing {
+                word(raw.spawn_left(), c"m_time_left_to_spawn");
+            }
+        } else {
+            word(raw.cooldown_left(), c"m_time_left_to_cool");
+        }
+        carry_ground::save(ctx.thread(), raw, writer);
+        artefact_skills::save(ctx.thread(), raw, writer);
+        word(raw.active_since(), c"m_last_activation_time_ms");
+        if read(told.context()) != 0 {
+            raw::engine_effect_save(read(told.context()), Some(raw.effect()));
+        }
+    }
+}
+
+/// Loads it. Without the effects' context it plays the effect of its active from its start.
+pub fn load(ctx: &mut Context<'_>) {
+    use site::artefact_base_load as at;
+    // SAFETY: at deserialize's start ECX is an artefact and the rest on the stack. The item's own part comes first: it says
+    // whose it is.
+    unsafe {
+        let raw = at::artefact(ctx).expect("artefact: which");
+        let told = at::arguments(ctx).expect("artefact: deserialize's arguments");
+        let reader = told.reader().expect("artefact: deserialize's reader");
+        let saved = "artefact: a world that ends in an artefact";
+        let word = || u32::from_le_bytes(read_bytes(reader).expect(saved));
+        raw::engine_item_deserialize(Some(raw.item()), Some(reader), read(told.context()), read(told.third()));
+        let artefact = Artefact::of(raw, ctx.thread());
+        raw.container_id().write(u8::MAX);
+        let mut times = Times { to_grow: u32::MAX, to_cool: 0 };
+        let state = State::parse(u32::from(artefact_skills::load_wear(raw, reader).expect(saved)));
+        artefact.set_state(state);
+        if state.is_contained() {
+            let [container] = read_bytes(reader).expect(saved);
+            raw.container_id().write(container);
+            if state == State::Growing {
+                times.to_grow = word();
+            }
+        } else {
+            times.to_cool = word();
+        }
+        artefact.set_times(times);
+        carry_ground::load(ctx.thread(), raw, reader);
+        artefact_skills::load(ctx.thread(), raw, reader);
+        raw.active_since().write(word());
+        let effect = raw.effect();
+        if read(told.context()) != 0 {
+            raw::engine_effect_load(read(told.context()), Some(effect));
+            if let Some(player) = artefact.player() {
+                raw::engine_effect_link(Some(player.effects()), Some(effect));
+            }
+            return;
+        }
+        raw::engine_effect_forget(Some(effect), 0);
+        effect.set_resource(None);
+        effect.part().write(u32::MAX);
+        if state == State::Active {
+            raw::engine_artefact_effect(raw.address() as *mut _, read(raw.active_since()));
+        }
+    }
+}

@@ -494,9 +494,9 @@ binds the model's owner (site 0x2D706F). Native respawn reset restores that maxi
 loading current health does not multiply it again. Adrenalin reads normalized
 body health; native damage and healing request movement selection again.
 
-Medic runs at actual artefact activation (0x313333, ESI item, EDI simulation
-time), after native enable/effect and before the activation timestamp/state
-assignment. It obtains the source from item+250h / inventory+174h, reads its
+Medic runs at actual artefact activation (`Artefact::activate` of
+`vostok/artefact_base.rs`), after the kind's enable and the effect and before the
+activation timestamp/state assignment. It obtains the source from item+250h / inventory+174h, reads its
 simulation core, then visits active places in order. The visual effect helper is
 also invoked by deserialize and must never perform this gameplay healing.
 It excludes self, enemies, dead/inactive players and targets outside Cascade's reach (6 m;
@@ -631,15 +631,12 @@ The owner reported Medic failing between two human allies in live match
 the account read confirms skill 341 selected. Match logs contain resyncs; their
 cause has not been established from those logs.
 
-The direct failure was an activation-path bypass. The existing `fire_kind`
-detour at 0x313300 activated each ready artefact in arena code, copying native
-enable/effect/timestamp/state instructions. The review moved Medic to 0x313333
-inside native action, so the normal pressed path never reached it. The fix
-calls the existing original-action bridge from each ready artefact's activation.
-This preserves multi-artefact activation and Onyx timing, reaches Medic once per
-actual activation, and keeps deserialize/visual reconstruction free of healing.
+The direct failure was an activation-path bypass: the press had an activation of
+its own beside the native one, and only the native one reached Medic. A press now
+has one activation, `Artefact::activate`, for each ready artefact: Medic comes once per
+actual activation, and deserialize/visual reconstruction heals nobody.
 
-The real-entry regression starts at the detoured 0x313300, runs native Lifebone
+The real-entry regression starts at the press 0x313300, runs a Lifebone's
 activation and checks an ally's health. The exact revision-45 EXE leaves it at
 0.1 instead of 1.0. This test also covers multiple Larkspurs, repeated presses,
 key-up, and pressing an active artefact while another of its kind is ready.

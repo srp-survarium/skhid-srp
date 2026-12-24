@@ -13,6 +13,7 @@ use crate::{
 };
 use super::effect::OwnedEffect;
 use super::medkit::Medicine;
+use engine_math::GameTime;
 use game_core::medicine;
 use srp_validate::Places;
 use core::{
@@ -859,26 +860,21 @@ pub(super) unsafe fn protects(item: raw::Medkit, course: medicine::Course) -> bo
 /// places reached are the copy's for its whole active (patch 109's aura gives a Spring's and an
 /// Onyx's active to them where it is used, wherever they go, `artefact_skills::activate`); an
 /// activation without the share reaches none.
-pub fn share_active(ctx: &mut Context<'_>) {
+pub(super) fn share_active(thread: &Thread, artefact: raw::Artefact, time: GameTime) {
     use crate::artefact_skills::{Kind, SharedKind};
-    use raw::site::medical_artefact as site;
     // SAFETY: the actual activation owns this item and its inventory holder.
     // The visual effect helper is also called on restore and must not heal.
     unsafe {
-        let Some(item) = site::item(ctx) else {
-            return;
-        };
-        let artefact = item.item().artefact();
+        let item = artefact.medical();
         let Some((kind, length_ms)) = super::artefact_skills::activated(artefact) else {
             return;
         };
-        let source = item.item().inventory().and_then(|v| v.holder()).map(|holder| Player::new(ctx.thread(), holder.player()));
+        let source = item.item().inventory().and_then(|v| v.holder()).map(|holder| Player::new(thread, holder.player()));
         let mut reached = Places::EMPTY;
         if let Some(source) = source.filter(|source| source.skills().is_medic()) {
-            let time = ctx.reg(super::Reg::Edi);
             let reach = crate::artefact_skills::CASCADE_REACH * crate::artefact_skills::CASCADE_REACH;
             for place in 0..20 {
-                let Some(target) = source.at_place(ctx.thread(), place) else {
+                let Some(target) = source.at_place(thread, place) else {
                     continue;
                 };
                 if !target.0.active() || !source.ally(target.0) || source.distance_squared(target.0) > reach {
@@ -886,14 +882,14 @@ pub fn share_active(ctx: &mut Context<'_>) {
                 }
                 reached = Places::new(reached.bits() | 1 << place).unwrap_or(reached);
                 if kind == SharedKind::Both(Kind::Lifebone) {
-                    heal_as_lifebone(item, target.0, time);
+                    heal_as_lifebone(item, target.0, time.0);
                 }
-                if let Some(resource) = super::artefact_skills::worn_resource(ctx.thread(), artefact).or_else(|| item.active_resource()) {
-                    OwnedEffect::emit(ctx.thread(), resource, Some(length_ms)).play_timed(ctx.thread(), target.0.at, time);
+                if let Some(resource) = super::artefact_skills::worn_resource(thread, artefact).or_else(|| item.active_resource()) {
+                    OwnedEffect::emit(thread, resource, Some(length_ms)).play_timed(thread, target.0.at, time.0);
                 }
             }
         }
-        super::artefact_skills::activate(ctx.thread(), artefact, reached);
+        super::artefact_skills::activate(thread, artefact, reached);
     }
 }
 

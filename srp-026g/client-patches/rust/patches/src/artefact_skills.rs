@@ -802,27 +802,6 @@ pub fn on_shared_regeneration(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Cascade's places with each active copy a world saves (artefact_base::serialize, after its
-/// cooldown): the teammates its activation reached keep its active to its end.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::save(ctx);
-    Flow::Continue
-}
-
-/// The same read back by a world's load (artefact_base::deserialize): a rollback and a late joiner
-/// give the active to the places its activation reached.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::load(ctx);
-    Flow::Continue
-}
-
-/// The own cap at patch 54's press (its `ready`, for each copy it would fire): a copy past the 4
-/// of its kind that count for its holder does not fire and stays ready.
-pub fn on_fire(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::fire(ctx);
-    Flow::Continue
-}
-
 /// The own cap at an Onyx's protect (0x312BF0): a passive Onyx past the 4 that count for its
 /// holder leaves the hit as it is.
 pub fn on_own_onyx(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnOnyxExit> {
@@ -851,13 +830,6 @@ pub fn on_landing(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnLandingExit> {
     }
 }
 
-/// The Coil's activation (artefact_base::action 0x313333, after its enable_active): the artefacts
-/// of every other living player in its reach disabled to its active's end.
-pub fn on_coil(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::coil_activated(ctx);
-    Flow::Continue
-}
-
 static TOLD: crate::vostok::GameCell<Told> = crate::vostok::GameCell::new(Told::Nothing);
 
 /// Every frame of a match: the viewed player whose artefacts a Coil disables is told once an
@@ -883,12 +855,6 @@ pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Larkspur II at an artefact's actual activation (artefact_base::action 0x313333).
-pub fn on_larkspur(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::larkspur(ctx);
-    Flow::Continue
-}
-
 /// Spring II, patch 54's entry at a Spring's passive link: its reload nodes' values.
 pub fn on_spring_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::spring_reload(ctx);
@@ -897,26 +863,6 @@ pub fn on_spring_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_wear_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::wear_init(ctx);
-    Flow::Continue
-}
-
-pub fn on_wear_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_spawn(ctx);
-    Flow::Continue
-}
-
-pub fn on_wear_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_save(ctx);
-    Flow::Continue
-}
-
-pub fn on_wear_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_load(ctx);
-    Flow::Continue
-}
-
-pub fn on_wear_use(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::wear_use(ctx);
     Flow::Continue
 }
 

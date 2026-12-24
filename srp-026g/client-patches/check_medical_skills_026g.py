@@ -49,6 +49,22 @@ class MedicalGame(Game):
         self.word(self.core+0x1845c,self.places+20*0x30)
         self.pools={}
         self.player(0,0,(0,0,0),PLAYER,KITS)
+    def activate(self,item,time):
+        """A press that fires this copy alone, without its kind's own active and its own glow; it has as many uses spent
+        as after it. False if it is one too many of its kind to fire: here it
+        is active all the same."""
+        inventory=self.read(item+0x250)
+        others=[at for at in (self.read(inventory+0x10c+4*slot) for slot in range(13,19)) if at not in (0,item)]
+        uses=bytes(self.emu.mem_read(item+0x286,2))
+        self.emu.mem_write(item+0x286,struct.pack('<H',max(int.from_bytes(uses,'little')-1,0)))
+        for at in others:self.word(at+0x24c,0)
+        self.word(item+0x280,3);self.word(item+0x28c,0)
+        with self.without((self.read(self.read(item)+0x80),4),(0x313350,8)):self.call(0x313300,(1,time),ecx=item)
+        for at in others:self.word(at+0x24c,1)
+        fired=self.read(item+0x280)==4
+        self.word(item+0x280,4)
+        self.emu.mem_write(item+0x286,uses)
+        return fired
     def emit(self,emu,address,size,_):
         # Native resource emit (0x329050) runs; only the renderer's emitter is
         # substituted. Each emission owns a new mutable effect with count 1.
@@ -329,7 +345,7 @@ def run(data,padding=0,kit=0):
         # serialized life state. Every peer must still choose the same allies.
         for at in [PLAYER,ally,second]:g.emu.mem_write(at+0x33f,bytes([inserted]))
         g.ranks(skill);g.effects.clear()
-        g.step(0x313333,6,esi=item,edi=1234)
+        assert g.activate(item,1234)
         assert g.effects==([ally,second] if skill else []),g.effects
         assert g.read(source_effect+0x1c)==1
         assert all(g.read(e+0x1c)==1 for e in g.emitted)  # guard released its ref
@@ -394,7 +410,7 @@ def run(data,padding=0,kit=0):
     for at in [ally,second]:close(g.float(g.pools[at]['body']+0xa0),.1)
     # Missing visual resources must not disable the gameplay skill.
     g.word(item+0x290,0)
-    g.step(0x313333,6,esi=item,edi=2234)
+    assert g.activate(item,2234)
     for at in [ally,second]:close(g.float(g.pools[at]['body']+0xa0),g.float(g.pools[at]['body']+0x9c))
     assert g.effects==before
     print('Medic: activation-only healing; visual reconstruction never heals; missing visuals do not disable healing: PASS')
@@ -448,8 +464,7 @@ def check_combo(data,kit=0):
     return outcome
 
 def check_pressed_entry(data):
-    # Start at the public, already-detoured action entry, not inside its body.
-    # Rev45's fire_kind copied the activation body and silently bypassed Medic.
+    # A press as a whole, the kinds' own actives in it: it must not bypass Medic.
     g=MedicalGame(data)
     g.ranks(1<<20)
     ally=g.player(1,0,(1,0,0))

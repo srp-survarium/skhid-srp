@@ -120,6 +120,7 @@ pub mod modifiers;
 pub mod stamina;
 pub mod medkit;
 pub mod oxygen_tank;
+pub mod artefact_base;
 mod protectors;
 mod ticks;
 pub mod physics_world;

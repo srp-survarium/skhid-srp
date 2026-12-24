@@ -729,11 +729,6 @@ pub fn on_heal(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::heal(ctx);
     Flow::Continue
 }
-pub fn on_artefact(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::share_active(ctx);
-    Flow::Continue
-}
-
 /// The native profile getter has already added base, skills and equipment.
 /// Cap both the number of pockets (15) and their capacity (17) at return.
 pub fn on_pocket_count(ctx: &mut Context<'_>) -> Flow<NoExit> {

@@ -330,12 +330,8 @@ class Match:
         self.ids += 1
 
     def activate(self, item, time=1234):
-        """The copy's activation (artefact_base::action's hook 0x313333, Medic's path): the
-        teammates Cascade reaches now keep its active to its end."""
-        # A press (the native action through this site) leaves 0x313339's block translated without
-        # the stop at it: dropped, so the step ends there.
-        self.g.emu.ctl_remove_cache(0x313333, 0x313348)
-        self.g.step(0x313333, 6, esi=item, edi=time)
+        """The copy's activation: the teammates Cascade reaches now keep its active to its end."""
+        self.g.activate(item, time)
 
     def artefact(self, player, enable_active, state, size=0x1000, activate=True, vtable=None):
         """An artefact of the kind `enable_active` (or of `vtable`) in the player's next container;
@@ -1156,8 +1152,7 @@ def check_share_matrix(data):
       stagger's slow (patch 54's list 42) taken away;
     - Onyx: before the part's protectors, as the game's protect of that Onyx;
     - Lifebone: its passive at the part's regeneration tick;
-    - the activation (artefact_base::action's hook 0x313333, Medic's path, every kind since the
-      owner's rev51 games): the recipient plays the kind's activation glow (the copy's
+    - the activation (every kind's since the owner's rev51 games): the recipient plays the kind's activation glow (the copy's
       active_resource, the active's length, the timed clock) and a Lifebone's heals it (every body
       part full). On main only a Lifebone's did: a Spring's and an Onyx's played nothing.
     Up to the reach and past it: Resonance 9 m, Cascade 6 m (the owner, 2026-11-07; were 8 m and
@@ -1222,7 +1217,7 @@ def check_share_matrix(data):
                 for pool in g.pools[PLAYER].values():
                     g.word(pool + 0xA0, bits(0.1))
                 g.effects.clear()
-                g.step(0x313333, 6, esi=item, edi=1234)
+                g.activate(item, 1234)
                 gets = shared and skill == CASCADE
                 assert g.effects == ([PLAYER] if gets else []), (kind, skill, distance, g.effects)
                 if gets:
@@ -1240,38 +1235,50 @@ def check_share_matrix(data):
     return outcomes
 
 
-SAVE_AT = 0x313735   # artefact_base::serialize after the cooldown (ESI the copy, EDI the writer), 6 bytes
-LOAD_AT = 0x3137EC   # artefact_base::deserialize after the state's fields (EBX the copy, EDI the reader), 5 bytes
-WRITE_U8 = 0x1F3DE0  # the game's byte writer (EAX the byte; five arguments, ret 14h)
+SAVE, LOAD = 0x313670, 0x313760     # artefact_base::serialize and deserialize
+ITEM_SAVE, ITEM_LOAD = (0x2FFDF0, 8), (0x2FFF10, 12)    # the item's own part, which comes first
+WRITE_U8, WRITE_U32 = 0x1F3DE0, 0x1F48A0    # the game's writers (EAX the value's address; five arguments, ret 14h)
+EFFECT = 0x313350, 8
 
 
-def save(m, item):
-    """The bytes the patches write at artefact_base::serialize's site for `item` (the game's byte
-    writer stubbed to record them)."""
+def saved(m, item):
+    """What a world has of `item`: its state's byte, with its uses in it or before it, and what the patches keep after its
+    cooldown."""
     g = m.g
     if not hasattr(m, 'saved'):
         m.saved = bytearray()
 
         def write(emu, address, size, _):
             esp = emu.reg_read(UC_X86_REG_ESP)
-            m.saved.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
+            if address == WRITE_U8:                 # the cooldown and the last activation are words
+                m.saved.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
             emu.reg_write(UC_X86_REG_EIP, g.read(esp))
             emu.reg_write(UC_X86_REG_ESP, esp + 4 + 20)
-        g.emu.hook_add(UC_HOOK_CODE, write, begin=WRITE_U8, end=WRITE_U8)
+        for at in (WRITE_U8, WRITE_U32):
+            g.emu.hook_add(UC_HOOK_CODE, write, begin=at, end=at)
     m.saved.clear()
-    g.step(SAVE_AT, 6, esi=item, edi=g.block(0x20), ebx=0)
-    return bytes(m.saved)
+    with g.without(ITEM_SAVE):
+        g.call(SAVE, (g.block(0x20), 0), ecx=item)
+    head = 4 if m.saved[0] == 0xFF else 1
+    return bytes(m.saved[:head]), bytes(m.saved[head:])
 
 
-def load(m, item, stream):
-    """artefact_base::deserialize's site for `item` over `stream`: how many bytes the patches read."""
+def save(m, item):
+    return saved(m, item)[1]
+
+
+def load(m, item, stream, head=None):
+    """`item` loaded from what the patches keep of one (and `head`, of its own state): how many bytes of it they read."""
     g = m.g
-    at, reader = g.block(len(stream) + 4), g.block(12)
-    g.emu.mem_write(at, stream)
-    for off, value in ((0, at), (4, at), (8, len(stream))):
+    head = head or saved(m, item)[0]
+    packed = head + bytes(4) + stream + bytes(4)
+    at, reader = g.block(len(packed)), g.block(12)
+    g.emu.mem_write(at, packed)
+    for off, value in ((0, at), (4, at), (8, len(packed))):
         g.word(reader + off, value)
-    g.step(LOAD_AT, 5, ebx=item, edi=reader, esi=0)
-    return g.read(reader + 4) - at
+    with g.without(ITEM_LOAD, EFFECT):
+        g.call(LOAD, (reader, 0, 0), ecx=item)
+    return g.read(reader + 4) - at - len(head) - 8
 
 
 def check_cascade_activation(data):
@@ -1382,10 +1389,6 @@ def check_wear(data):
     m = Match(data)
     g = m.g
     item = m.spring(PLAYER, 3)
-    # Install the stub for the engine's byte writer. The outer writer normally
-    # supplies the state byte immediately after our optional prefix.
-    save(m, item)
-    writer = g.block(0x20)
     for uses in range(1, 36):
         power = .8 ** (uses - 1)
         g.call(0x313300, (1, 1000 * uses), ecx=item)
@@ -1396,20 +1399,15 @@ def check_wear(data):
         assert int.from_bytes(g.emu.mem_read(item + 0x286, 2), 'little') == uses
         remaining = power * .8
         close(m.getter(4), 1 + .05 * remaining + .1 * power)
-        # Native writer's state local, then the loader's dispatch and a second save.
-        for state in (4, 3, 5, 6):
-            m.saved.clear()
-            g.step(0x3136a3, 5, eax=state, esi=item, edi=writer)
-            wire = bytes(m.saved) + bytes(g.emu.mem_read(STACK - 0x100 + 0x1f, 1))
+        for state in (4, 3, 5):
+            g.word(item + 0x280, state)
+            wire, reached = saved(m, item)
             assert wire == (bytes([(uses << 3) | state]) if uses < 32 else b'\xff' + uses.to_bytes(2, 'little') + bytes([state]))
-            restored, reader, tail = g.block(0x400), g.block(12), g.block(4)
-            g.emu.mem_write(tail, wire[1:] + b'\x00')
-            for off, value in ((0, tail), (4, tail), (8, len(wire) - 1)):
-                g.word(reader + off, value)
-            g.step(0x3137a0, 6, eax=wire[0], ebx=restored, edi=reader)
+            restored = g.block(0x400)
+            assert load(m, restored, reached, wire) == len(reached)
             assert g.read(restored + 0x280) == state
             assert int.from_bytes(g.emu.mem_read(restored + 0x286, 2), 'little') == uses
-            assert g.read(reader + 4) == tail + len(wire) - 1
+        g.word(item + 0x280, 4)
         g.call(0x311970, ecx=item)
         g.word(item + 0x280, 3)
         g.word(item + 0x28c, 500)
@@ -1417,8 +1415,9 @@ def check_wear(data):
         assert int.from_bytes(g.emu.mem_read(item + 0x286, 2), 'little') == uses
         g.word(item + 0x28c, 0)
         close(m.getter(4), 1 + .05 * remaining)
-    g.step(0x3134c0, 7, eax=item)
+    g.call(0x3134c0, (g.block(0x70),), eax=item)
     assert g.emu.mem_read(item + 0x286, 2) == bytes(2)
+    g.word(item + 0x280, 3)
     # A very worn copy and a fresh sibling both fire and each advances independently.
     g.emu.mem_write(item + 0x286, (255).to_bytes(2, 'little'))
     fresh = m.spring(PLAYER, 3)
@@ -1693,8 +1692,7 @@ def coil(m, player, uses, state=4):
     """A Coil in `player`'s next container as the cook makes one (coil_construct: Rattle's object
     with the Coil's vtable; its reach 10 m at +368h, its Interference's reach 10 m at +36Ch and
     share 0.1 at +370h; in its active its duration 10000 ms at +364h once its enable_active ran),
-    `uses` uses spent (an activation's among them, 0x31331C); not yet through the activation's
-    hook."""
+    `uses` uses spent (an activation's among them); not yet activated."""
     g = m.g
     item = m.artefact(player, None, state, size=0x400, activate=False, vtable=COIL_VT)
     g.word(item + 0x364, 10000 if state == 4 else 0)
@@ -1820,7 +1818,7 @@ def check_cascade_coil(data):
 
 
 def check_coil(data):
-    """The Coil (docs/notes/coil.md). Its activation (artefact_base::action's hook 0x313333, after its
+    """The Coil (docs/notes/coil.md). Its activation (artefact_base::action, after its
     enable_active) takes the places of every living player within its reach (10 m), its holder's
     too, and while it is active every artefact of theirs gives nothing (a passive Spring's nodes
     through the game's getters) and fires nothing (patch 54's press of a ready Spring through the

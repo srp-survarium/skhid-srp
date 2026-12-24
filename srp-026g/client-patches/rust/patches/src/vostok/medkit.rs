@@ -13,7 +13,7 @@ use super::hook::Thread;
 use super::modifiers::KitModifiers;
 use super::ticks::{self, TickList};
 use super::world::read;
-use super::{medical, protectors};
+use super::{inventory, medical, protectors};
 use crate::raw::{self, site};
 
 /// A medicine, wherever it is.
@@ -279,12 +279,7 @@ pub fn press(ctx: &mut Context<'_>) {
             return;
         }
         Medicine::of(kept.0, ctx.thread()).start(GameTime(read(told.time())));
-        if read(count) != stock.used() {
-            count.write(stock.used());
-            if let Some(inventory) = item.inventory() {
-                inventory.weight_dirty().write(1);
-            }
-        }
+        inventory::set_count(item, stock.used());
     }
 }
 

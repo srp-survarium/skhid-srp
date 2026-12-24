@@ -157,13 +157,6 @@ fn death_hands(player: &Player<'_>, thread: &Thread) -> Option<Hands> {
 pub fn gun_in_hands_at_death(player: &Player<'_>, thread: &Thread) -> bool {
     death_hands(player, thread) != Some(Hands::Artefact)
 }
-pub fn on_ground_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::carry_ground::save(ctx); Flow::Continue
-}
-pub fn on_ground_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::carry_ground::load(ctx); Flow::Continue
-}
-
 /// After set_input's copy: patch 85 plays a pickup command from the raw
 /// actions first, then the carry filters them (it writes the whole mask),
 /// then patch 85 holds the fire of a pickup waiting for its switch.

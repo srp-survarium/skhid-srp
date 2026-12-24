@@ -666,16 +666,8 @@ def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtab
     assert g.events[-1] == ('removed', g.item_ptr)
     assert g.save(donor)[13] == 0
     refs = g.read(g.item_ptr + 0xD0)
-    # State 6 extends exactly the native item's stream; preserve it on replay.
-    g.saved.clear()
-    g.site(0x313735, [0x31373B], esi=g.item_ptr, edi=g.snapshot, ebx=0)
-    release = bytes(g.saved); assert len(release) == 20
-    g.emu.mem_write(g.snapshot, release)
-    for off,val in ((0,g.snapshot),(4,g.snapshot),(8,20)): g.word(g.reader+off,val)
-    g.site(0x3137EC, [0x3137F1], ebx=g.item_ptr, edi=g.reader, esi=0)
-    assert g.read(g.reader+4) == g.snapshot+20
-    # Execute native artefact_base serialization/deserialization around the
-    # extension, including cooldown and the following active-start timestamp.
+    # State 6 extends exactly the artefact's stream, between its cooldown and
+    # the time of its last activation; preserve it on replay.
     # Inventory-item base serialization is a separately tested boundary.
     g.emu.mem_write(0x2FFDF0,bytes.fromhex('c20800'))
     g.emu.mem_write(0x2FFF10,bytes.fromhex('c20c00'))
@@ -687,11 +679,12 @@ def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtab
     g.word(g.item_ptr+0x2A0,0x12345678); g.saved.clear()
     g.site(0x313670,[STOP],(g.snapshot,0),ecx=g.item_ptr)
     stream=bytes(g.saved)
+    release = stream[5:-4]; assert len(release) == 20
     assert stream == b'\6'+struct.pack('<I',12345)+release+struct.pack('<I',0x12345678)
     g.emu.mem_write(g.snapshot,stream)
     for off,val in ((0,g.snapshot),(4,g.snapshot),(8,len(stream))): g.word(g.reader+off,val)
     g.word(g.item_ptr+0x2A0,0)
-    g.site(0x313760,[0x31383F],(g.reader,0,0),ecx=g.item_ptr)
+    g.site(0x313760,[STOP],(g.reader,0,0),ecx=g.item_ptr)
     assert g.read(g.reader+4) == g.snapshot+len(stream) and g.read(g.item_ptr+0x2A0) == 0x12345678
     g.rendered.clear(); g.word(g.world+0x18FC0, 1800)
     g.site(g.draw_entry, [g.draw_past, STOP], ecx=g.callback)

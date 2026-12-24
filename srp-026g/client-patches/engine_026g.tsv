@@ -16,7 +16,6 @@ engine_show_message	0x2375c0	ECX:key ESP+4:game_world_ui ESP+8:first ESP+12:seco
 engine_find_pool	0x2e58b0	EAX:pools ECX:name	struct medical_pool *engine_find_pool(struct medical_pools *pools, const char *const *name)	thunk
 engine_increase_health	0x32a420	ESI:pool ESP+4:time ESP+8:amount	void engine_increase_health(struct medical_pool *pool, unsigned int time, float amount)	thunk
 engine_artefact_effect	0x313350	ESP+4:artefact ESP+8:time	void engine_artefact_effect(void *artefact, unsigned int time)	thunk	
-engine_artefact_end_active	0x313530	EDI:artefact	void engine_artefact_end_active(struct artefact *artefact)	thunk	
 engine_apply_modifier	0x2d5ae0	EAX:modifiers ESI:index ESP+4:value ESP+8:weight	float engine_apply_modifier(const struct player_params_modifiers_container *modifiers, unsigned int index, float value, float weight)	thunk	
 engine_apply_kit_parameter	0x2f7660	EAX:kit ECX:parameter ESP+4:base ESP+8:profile ESP+12:dictionary	float engine_apply_kit_parameter(unsigned int kit, unsigned int parameter, float base, const struct player_profile *profile, const struct items_dictionary *dictionary)	thunk
 engine_setup_profile	0x284b10	EAX:profile ESP+4:lobby_character ESP+8:kit	void engine_setup_profile(const void *profile, void *character, unsigned int kit)	thunk	
@@ -673,3 +672,13 @@ engine_call_event	0x019770	EAX:event	void engine_call_event(struct function0 *ev
 engine_item_serialize	0x2ffdf0	ECX:item ESP+4:writer ESP+8:context	void engine_item_serialize(struct item *item, struct buffer_writer *writer, unsigned int context)	thunk	
 engine_item_deserialize	0x2fff10	ECX:item ESP+4:reader ESP+8:context ESP+12:third	void engine_item_deserialize(struct item *item, struct buffer_reader *reader, unsigned int context, unsigned int third)	thunk	
 engine_tell_drug_listener	0x3fe2c0	EAX:delegate ESP+4:first ESP+8:second ESP+12:last	void engine_tell_drug_listener(struct drug_listener *listener, unsigned int time, struct medkit *medkit, unsigned int active)	thunk	
+engine_artefact_tick_active	survarium::artefact_base+0x78	ECX:artefact ESP+4:elapsed ESP+8:time	void engine_artefact_tick_active(struct artefact *artefact, unsigned int elapsed, unsigned int time)	virtual	
+engine_artefact_enable_passive	survarium::artefact_base+0x7c	ECX:artefact	void engine_artefact_enable_passive(struct artefact *artefact)	virtual	
+engine_artefact_enable_active	survarium::artefact_base+0x80	ECX:artefact ESP+4:time	void engine_artefact_enable_active(struct artefact *artefact, unsigned int time)	virtual	
+engine_artefact_disable_passive	survarium::artefact_base+0x84	ECX:artefact	void engine_artefact_disable_passive(struct artefact *artefact)	virtual	
+engine_artefact_disable_active	survarium::artefact_base+0x88	ECX:artefact	void engine_artefact_disable_active(struct artefact *artefact)	virtual	
+engine_artefact_active_is_over	survarium::artefact_base+0x8c	ECX:artefact	unsigned char engine_artefact_active_is_over(struct artefact *artefact)	virtual	
+engine_effect_save	0x2e5c90	EAX:writer ECX:game_effect_ptr_wrapper	void engine_effect_save(unsigned int writer, struct game_effect_ptr_wrapper *effect)	thunk	
+engine_effect_load	0x2e5cf0	ESI:reader ESP+4:game_effect_ptr_wrapper	void engine_effect_load(unsigned int reader, struct game_effect_ptr_wrapper *effect)	thunk	
+engine_effect_link	0x2dda80	ESP+4:game_effect_player ESP+8:game_effect_ptr_wrapper	void engine_effect_link(struct game_effect_player *player, struct game_effect_ptr_wrapper *effect)	thunk	
+engine_effect_forget	0x2de6b0	ESP+4:game_effect_ptr_wrapper EDI:none	void engine_effect_forget(struct game_effect_ptr_wrapper *effect, unsigned int other)	thunk	

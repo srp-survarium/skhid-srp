@@ -37,6 +37,7 @@ import os
 import struct
 import sys
 import zlib
+from contextlib import contextmanager
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, \
@@ -72,8 +73,10 @@ ONYX = {0xEE8: 7, 0xEF0: 0.95, 0xEF8: 0.95, 0xF00: 0.35, 0xF08: 0.35, 0xF0C: 5.0
 
 MEMORY, STACK, STOP, STUB = 0x20000000, 0x21008000, 0x22000000, 0x22000100
 HINT, GAME = 0x22000800, 0x22001000      # an activation hint's text, the game (its hud at +1FCh)
-HOLDER, HOLDER_VT, PLAYER, KITS, CONFIG, POOLS, DM, NAMES = (MEMORY + 0x10000 * i for i in range(1, 9))
-GET_PLAYER, GET_DM, ENABLE_ACTIVE, RET4, RET8 = (STUB + 0x10 * i for i in range(5))
+HOLDER_VT, PLAYER, KITS, CONFIG, POOLS, DM, NAMES = (MEMORY + 0x10000 * i for i in range(2, 9))
+HOLDER = PLAYER + 0x108                  # the holder of his inventory in him
+GET_PLAYER, GET_DM, ENABLE_ACTIVE, RET4, RET8, THREAD_ID = (STUB + 0x10 * i for i in range(6))
+THREAD_ID_SLOT = 0x870118                # the import of GetCurrentThreadId, for the patches' locks
 
 # The release's numbers (srp-026g/scripts/content-edit/artefacts.tsv).
 SPRING = {"passive": {"movement_speed_mod": 0.05, "max_carried_weight_mod": 0.0, "aim_time_mod": -0.05},
@@ -136,11 +139,14 @@ class Game:
         emu.mem_write(ENABLE_ACTIVE, b"\xC2\x04\x00")
         emu.mem_write(RET4, b"\xC2\x04\x00")
         emu.mem_write(RET8, b"\xC2\x08\x00")
+        emu.mem_write(THREAD_ID, b"\xB8\x01\x00\x00\x00\xC3")
+        self.word(THREAD_ID_SLOT, THREAD_ID)
         self.word(HOLDER, HOLDER_VT)
         self.word(HOLDER_VT + 0x8, GET_DM)
         self.word(HOLDER_VT + 0xC, GET_PLAYER)
         self.word(PLAYER + 0x6B8, KITS)        # kit 0 (+115h is 0)
         self.word(DM, DM + 0x100)              # the owner: its pools at +108h
+        self.word(PLAYER + 0x2E0, DM + 0x100)
         self.next = MEMORY + 0xA0000
         self.pressed, self.notified = [], 0
         emu.hook_add(UC_HOOK_CODE, self.on_code, begin=STUB, end=STUB + 0x100)
@@ -185,6 +191,20 @@ class Game:
         for name, value in regs.items():
             self.emu.reg_write(REGISTER[name], value)
         self.emu.emu_start(va, STOP, count=2_000_000)
+
+    @contextmanager
+    def without(self, *functions):
+        """These functions of the exe, (address, the bytes of its arguments), do nothing meanwhile."""
+        kept = [(va, bytes(self.emu.mem_read(va, 3))) for va, _ in functions]
+        for va, takes in functions:
+            self.code(va, b"\xC2" + struct.pack("<H", takes))
+        yield
+        for va, was in kept:
+            self.code(va, was)
+
+    def code(self, va, made):
+        self.emu.mem_write(va, made)
+        self.emu.ctl_remove_cache(va, va + len(made))
 
     # A Spring with the config `tree`, its holder the made-up player.
     def spring(self, tree):

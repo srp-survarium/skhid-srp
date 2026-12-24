@@ -3855,3 +3855,15 @@ va	name	source	ret_cleanup	result
 0x002d5d00	vostok::intrusive_list::unlink	manual	0	takes a node out of its list: its neighbours joined, its links 0, the count one less; nothing when the list is empty
 0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	manual	0	void: each listener that is not empty is called with the event
 0x0033d360	survarium::medkit::register_in_game_world	manual	4	
+0x003118c0	survarium::artefact_spring_core::enable_passive_effects	manual	0	none
+0x00311960	survarium::artefact_spring_core::disable_passive_effects	manual	0	none
+0x00311970	survarium::artefact_spring_core::disable_active_effects	manual	0	none
+0x00312170	survarium::artefact_lifebone_core::tick_impl	manual	8	none
+0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	manual	0	none
+0x00312370	survarium::artefact_lifebone_core::disable_passive_effects	manual	0	none
+0x00312460	survarium::artefact_lifebone_core::active_effect_ended	manual	0	AL: whether its active is over
+0x00312810	survarium::artefact_onyx_core::enable_passive_effects	manual	0	none
+0x00312950	survarium::artefact_onyx_core::disable_passive_effects	manual	0	none
+0x00312a30	survarium::artefact_onyx_core::disable_active_effects	manual	0	none
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	manual	0	none
+0x002de6b0	survarium::game_effect_ptr_wrapper::assign	manual	4	EAX: the wrapper's cell

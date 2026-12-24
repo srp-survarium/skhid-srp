@@ -3278,16 +3278,16 @@ va	name	location	role	basis
 0x003119e0	survarium::artefact_spring_core::deserialize	stack+4	reader	inferred
 0x00311bc0	survarium::artefact_spring_core::add_active_modifiers	EAX	the Spring (its active nodes at +360h, +370h, +380h)	observed
 0x00311da0	survarium::artefact_spring_core::remove_active_modifiers	stack+4	the Spring	observed
-0x00312250	survarium::artefact_lifebone_core::enable_active_effects	ECX	the Lifebone	observed
+0x00312250	survarium::artefact_lifebone_core::enable_active_effects	ECX	the artefact, a Lifebone	observed
 0x00312250	survarium::artefact_lifebone_core::enable_active_effects	stack+4	the time (the slot is scratch after 0x3122E2)	observed
 0x00312470	survarium::artefact_lifebone_core::serialize	ECX	artefact	inferred
 0x00312470	survarium::artefact_lifebone_core::serialize	stack+4	writer	inferred
 0x00312470	survarium::artefact_lifebone_core::serialize	stack+8	secondary_context	inferred
 0x003124b0	survarium::artefact_lifebone_core::deserialize	ECX	artefact	inferred
 0x003124b0	survarium::artefact_lifebone_core::deserialize	stack+4	reader	inferred
-0x003127e0	survarium::artefact_onyx_core::tick_impl	ECX	the Onyx (its active time left +F14h, ms, counted down to 0)	observed
+0x003127e0	survarium::artefact_onyx_core::tick_impl	ECX	the artefact, an Onyx (its active time left +F14h, ms, counted down to 0)	observed
 0x003127e0	survarium::artefact_onyx_core::tick_impl	stack+4	the elapsed ms	observed
-0x003128c0	survarium::artefact_onyx_core::enable_active_effects	ECX	the Onyx: +F14h = active/duration ms (+F10h) x M39 (artefact_duration), +F18h = absorb_total (+F0Ch)	observed
+0x003128c0	survarium::artefact_onyx_core::enable_active_effects	ECX	the artefact, an Onyx: +F14h = active/duration ms (+F10h) x M39 (artefact_duration), +F18h = absorb_total (+F0Ch)	observed
 0x003128c0	survarium::artefact_onyx_core::enable_active_effects	stack+4	the time	observed
 0x00312a80	survarium::artefact_onyx_core::serialize	ECX	artefact	inferred
 0x00312a80	survarium::artefact_onyx_core::serialize	stack+4	writer	inferred
@@ -6224,9 +6224,9 @@ va	name	location	role	basis
 0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	EDI at 0x2D5B0C	the index ESI's node list (+110h + index x 14h: +4 its first node; a node {prev, next +4, index +8, value +0Ch}); the loop 0x2D5B20 sums the values into XMM1 as value + sum, in list order, with no count of what linked them (each carried Spring's passive node adds); patch 109's artefact.own_modifier	observed
 0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	EDI at 0x2D5C46	one pair's index's node list, summed into XMM2 (0x2D5C50, XMM3 0) in list order with no count; patch 109's artefact.own_modifiers	observed
 0x00312bf0	survarium::artefact_onyx_core::protect	ECX	at entry the Onyx; one protector of each carried Onyx in each part it protects is called (enable_passive_effects 0x312810), with no count of the holder's Onyx: n passive Onyx multiply a hit n times; patch 109's artefact.own_onyx returns at its ret 0Ch (0x312CB9) for one past the 4 that count	observed
-0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX	the Lifebone: its records +354h..+358h (34h each: the part's name +0, rate +1Ch/+20h, delay s +24h/+28h, limit +2Ch/+30h); node i (+490h + i x 28h) linked at the tail of the named part's regeneration modifiers (+2E8h: head +4, tail +8; next +20h)	observed
-0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX+250h	the Lifebone's inventory, read at once with its holder [+174h] (0x3121A7..0x3121B3, no null check): an artefact in no inventory faults at 0x3121AD reading 0x174 (rev51 live crash, on_taken from a replayed spawn's setup_from_profile)	observed
-0x00312810	survarium::artefact_onyx_core::enable_passive_effects	ECX	the Onyx: its parts +0C90h..+0C94h (1Ch each, the name +0); protector i (+340h + i x 70h, protect 0x312BF0 bound by the constructor 0x312777) linked into the named part's protectors (+0BCh count, +0C4h head, +0C8h tail; next +68h)	observed
+0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX	the artefact, a Lifebone: its records +354h..+358h (34h each: the part's name +0, rate +1Ch/+20h, delay s +24h/+28h, limit +2Ch/+30h); node i (+490h + i x 28h) linked at the tail of the named part's regeneration modifiers (+2E8h: head +4, tail +8; next +20h)	observed
+0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	ECX+250h at 0x3121A7	the Lifebone's inventory, read at once with its holder [+174h] (0x3121A7..0x3121B3, no null check): an artefact in no inventory faults at 0x3121AD reading 0x174 (rev51 live crash, on_taken from a replayed spawn's setup_from_profile)	observed
+0x00312810	survarium::artefact_onyx_core::enable_passive_effects	ECX	the artefact, an Onyx: its parts +0C90h..+0C94h (1Ch each, the name +0); protector i (+340h + i x 70h, protect 0x312BF0 bound by the constructor 0x312777) linked into the named part's protectors (+0BCh count, +0C4h head, +0C8h tail; next +68h)	observed
 0x00329ff0	survarium::body_part_parameters::hit_by_type	ESP+144h at 0x32A020	&piercing, which each protector (+0C4h, called through 0x3FE2C0 with the hit, &damage, &piercing) and the armour read (0x32A058); EBX &damage, EDI the hit, EBP the pool; patch 109's artefact.shared_protection	observed
 0x00312bf0	survarium::artefact_onyx_core::protect	ECX (fields)	the Onyx's numbers: +0EE8h its hit type, +0EECh/+0EF0h passive damage add/mul, +0EF4h/+0EF8h passive piercing, +0EFCh/+0F00h active damage, +0F04h/+0F08h active piercing, +0F18h the active's absorb (enable_active 0x312934 copies absorb_total +0F0Ch); nothing written to the Onyx	observed
 0x003134c0	survarium::artefact_base::on_spawned	EAX	the artefact; sets count +260h (from +27Ch, 0xFFFF -> 1, marking the owner inventory +184h), +284h = the container +64h, +288h = +278h, cooldown +28Ch = 0, state 1	observed
@@ -6609,7 +6609,7 @@ va	name	location	role	basis
 0x0032ab90	survarium::body_part::apply_threshold_affects [descriptive]	EAX	the threshold	observed
 0x0032ab90	survarium::body_part::apply_threshold_affects [descriptive]	entry ESP+4	the pool	observed
 0x0032ab90	survarium::body_part::apply_threshold_affects [descriptive]	entry ESP+8	the time, ms	observed
-0x00312450	survarium::artefact_lifebone_core::disable_active_effects	ECX	the Lifebone	observed
+0x00312450	survarium::artefact_lifebone_core::disable_active_effects	ECX	the artefact, a Lifebone	observed
 0x00248ad0	survarium::step_manager::on_step	ECX at 0x248B58	the physics world (game world +4D4Ch, +130h): the ground ray is its vtable+48h ray_test with filter group 30h and mask 8 (pushed at 0x248B14, 0x248B02), 0 and 1: it meets the collision objects of cgroup & 8 whose cmask has 10h or 20h (cmask 16 and 20: the level; walker_collision, cgroup 2, never)	observed
 0x00248ad0	survarium::step_manager::on_step	ECX at 0x248B75	the ray's hit object: its vtable+10h (bt_static_rigid_body::get_triangle_material 0x3570A0) with the hit's triangle index and compound flag gives the ground's material id for material_pair 0x306D50 (EDI); the foliage step is a foliage triangle met before the ground	observed
 0x002f8850	survarium::static_collision::insert	ESI at 0x2F892E	the static collision: its cgroup (u16 +44h) and cmask (u16 +46h) are the group and the mask of the body in the world's add (vtable+2Ch, 0x758B0) at 0x2F8944	observed
@@ -9057,3 +9057,25 @@ va	name	location	role	basis
 0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	EDI	the event: the time, the medkit, a byte 1 at the start of its use and 0 at the end (0x33D4E0..0x33D4F6)	observed
 0x0033d360	survarium::medkit::register_in_game_world	ECX	the medkit	observed
 0x0033d360	survarium::medkit::register_in_game_world	stack+4	the core world: kept at +248h, its counter's next number (+18FB0h) the tick node's order (+278h)	observed
+0x00311890	survarium::artefact_spring_core::tick_impl	ECX	the artefact	observed
+0x00311890	survarium::artefact_spring_core::tick_impl	stack+4	the elapsed ms	observed
+0x00311890	survarium::artefact_spring_core::tick_impl	stack+8	the time	observed
+0x003118c0	survarium::artefact_spring_core::enable_passive_effects	ECX	the artefact	observed
+0x003118d0	survarium::artefact_spring_core::enable_active_effects	ECX	the artefact	observed
+0x003118d0	survarium::artefact_spring_core::enable_active_effects	stack+4	the time	observed
+0x00311960	survarium::artefact_spring_core::disable_passive_effects	ECX	the artefact	observed
+0x00311970	survarium::artefact_spring_core::disable_active_effects	ECX	the artefact	observed
+0x00311990	survarium::artefact_spring_core::active_effect_ended	ECX	the artefact	observed
+0x00312170	survarium::artefact_lifebone_core::tick_impl	ECX	the artefact	observed
+0x00312170	survarium::artefact_lifebone_core::tick_impl	stack+4	the elapsed ms	observed
+0x00312170	survarium::artefact_lifebone_core::tick_impl	stack+8	the time	observed
+0x00312370	survarium::artefact_lifebone_core::disable_passive_effects	ECX	the artefact	observed
+0x00312460	survarium::artefact_lifebone_core::active_effect_ended	ECX	the artefact	observed
+0x003127e0	survarium::artefact_onyx_core::tick_impl	stack+8	the time	observed
+0x00312950	survarium::artefact_onyx_core::disable_passive_effects	ECX	the artefact	observed
+0x00312a30	survarium::artefact_onyx_core::disable_active_effects	ECX	the artefact	observed
+0x00312a50	survarium::artefact_onyx_core::active_effect_ended	ECX	the artefact	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	EAX	the writer of a world's effects	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	ECX	the game_effect_ptr_wrapper	observed
+0x002de6b0	survarium::game_effect_ptr_wrapper::assign	stack+4	the game_effect_ptr_wrapper, its cell	observed
+0x002de6b0	survarium::game_effect_ptr_wrapper::assign	EDI	the effect it refers to from now on, 0 none	observed

@@ -425,6 +425,7 @@ class Game:
         self.collision = r.allocate(0x40)
         self.targets = []
         r.word(self.collision, r.vtable({19: (self.ray_query, 0x18), 24: (self.sphere_query, 0x14)}))
+        r.stub(self.sphere_query, 0x14, at=0x760C0, name="objects_in_radius")   # the same of the physics world
         self.vector_allocator = r.allocate(0x10)
         r.word(self.vector_allocator, r.vtable({6: (lambda r: None, 0x10)}))
         self.hits = r.allocate(0x100)
@@ -626,6 +627,8 @@ def check_sensor_lifetime(data, patched, check):
     r.word(0x1F1D384, allocator)
     for start, end, offset in ((0x70E70, 0x70E8D, 4), (0x7B150, 0x7B173, 8), (0x356C20, 0x356C43, 4),
                                (0x357010, 0x357031, 4), (0x3578F0, 0x357913, 4)):
+        if patched and start == 0x7B150:
+            continue                     # a walker is made in Rust (patch 478)
         obj = r.allocate(0x40)
         reached, _ = r.span(start, end, {}, (STOP, obj, 0, 0))
         holder, size = allocations[-1]

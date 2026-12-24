@@ -1254,8 +1254,6 @@ survarium::player	stamina	0x6C0	obj<survarium::player_stamina>	the embedded stam
 survarium::player_stamina	maximum	0x0	f32	the most stamina: player_stamina::regenerate clamps current to it (0x329925 movss xmm1,[edi])
 survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenerate writes it at 0x329938 / 0x32994F)
 survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
-survarium::artefact_fire_frame	artefact	0x4	ptr<survarium::artefact>	artefact.fire's first argument (by the site ESP, the return address at +0): a copy patch 54's press would fire (state 3, cooldown 0)
-survarium::artefact_fire_frame	fires	0x8	u32	its second: pushed 1; 0 written for a copy past the 4 of its kind that count for its holder (it does not fire and stays ready)
 survarium::rattle_gains_frame	player	0x4	ptr<survarium::player>	artefact.rattle_gains first argument, the player making the sound (ESP+0 holds the return address)
 survarium::rattle_gains_frame	gains	0x8	ptr<skhid::rattle_gains>	second argument, storage owned by rattle_026g.c for this call
 skhid::rattle_gains	steps	0x0	f32	step volume multiplier
@@ -3392,3 +3390,15 @@ survarium::carried_shown_arguments	cell	0x4	ptr<survarium::quick_cell>	an item's
 survarium::quick_cell	dict_id	0x0	u16	which item it is (update_quick_slot 0x23A200)
 survarium::quick_cell	timer	0x2	u16	the seconds it shows
 survarium::quick_cell	count	0x4	u16	how many there are
+survarium::artefact	cooldown	0x274	u32	its config's `cooldown_sec`, ms (the constructor 0x313110)
+survarium::artefact	spawn_time	0x278	u32	its config's `spawn_sec`, ms: how long it grows (0x313150)
+survarium::artefact	container_id	0x284	u8	the container that has it while it grows and is grown, 255 none (on_spawned 0x313506)
+survarium::artefact	spawn_left	0x288	u32	ms left to grow (tick 0x313238, serialize's `m_time_left_to_spawn`)
+survarium::artefact	effect	0x294	obj<survarium::game_effect_ptr_wrapper>	the effect its active plays (effect 0x31337A)
+survarium::artefact	medical	0x0	obj<survarium::medical_artefact>	itself as the medical skills read one: only what every kind has, and a Lifebone's after its vtable
+survarium::item	kind	0x24C	u32	the item's kind, its constructor's argument: 1 an artefact (0x312FDA)
+survarium::game_effect_ptr_wrapper	part	0x8	u32	which of a composite effect's parts it is, u32::MAX the whole (serialize's `m_single_effect_index`, 0x2E5CDF)
+survarium::artefact_container_core	id	0x64	u8	its number among its world's containers (on_spawned 0x313503 keeps it)
+survarium::artefact_grow_arguments	container	0x4	ptr<survarium::artefact_container_core>	on_spawned's: the container it grows in
+survarium::artefact_effect_clock	artefact	0x8	ptr<survarium::artefact>	an artefact's active_effect_time_calculator (+268h): whose effect's time it gives (0x312FF4)
+survarium::quick_cell	cooled	0x6	u8	how cool it is, in hundredths; nothing is written of one that does not cool (0x3138F4)

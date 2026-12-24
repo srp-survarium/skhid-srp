@@ -867,7 +867,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
 
 ## Larkspur II (533)
 
-- The activation (artefact_base's action, 0x313333, never a restore or a visual) sets the
+- The activation (`Artefact::activate` of `vostok/artefact_base.rs`, never a restore or a visual) sets the
   holder's stamina to its maximum. A worn copy adds its power's share of the whole bar, never past
   full (the owner, 2026-11-26: a 51% Larkspur gives +51% energy, not 51% of what is missing).
   Repeat presses during a cooldown and key-up do nothing.
@@ -925,16 +925,16 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
     never carry over), read only while the copy is active (state 4). The aura reads it in place of
     the distance; the room and the copies that count are as before.
   - Saved with the world: artefact_base::serialize writes the places (u32, bits 0..19) after the
-    cooldown of an active copy (0x313735, `artefact_skills::on_save`, patch 78's dropped copy's site,
-    order 2; none in another state) and deserialize reads them back (0x3137EC, `on_load`), so a
+    cooldown of an active copy (`artefact_skills::save`; none in another state) and deserialize
+    reads them back (`artefact_skills::load`), so a
     rollback and a late joiner have the activation's own. `srp-validate` reads them
     (`ArtefactState::Active::reached`, a place past the 20 refused).
   - Checked: `check_artefact_skills_026g.py` `check_cascade_activation` (a Spring's active kept at
     30 m, none for one activated at 7 m and walked to 1 m, an Onyx's active protection at 30 m;
     the record of place 0 alone with a teammate at 30 m and an enemy at 1 m, none without
     Cascade, none for a passive copy; a late joiner loads it, shares, saves the same 4 bytes; a
-    load of none shares none); the rest of the check with every active copy activated through
-    0x313333; srp-validate's object test. Not played.
+    load of none shares none); the rest of the check with every active copy activated by
+    a press; srp-validate's object test. Not played.
   - Onyx II and Larkspur II with it: `check_cascade_seconds` (the landing of a teammate reached by
     an Onyx's activation, the carrier then 30 m away; the stamina of one reached by a Larkspur's;
     none without the carrier's skill, without Cascade, for a passive copy, another kind, a teammate
@@ -987,9 +987,8 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   - Larkspur (Lifebone): `artefact.own_lifebone` (regeneration_modifier's start 0x312590, ECX
     the Lifebone its subscriber's invoker 0x312640 calls it on): one past the 4 returns at its
     `ret 8`, the part's tick as it was.
-  - The press: patch 54's `ready` (artefacts_026g.asm, for the pressed copy and each of its kind
-    in the slots) asks patch 109's entry `artefact.fire` (`vostok::artefact_skills::fire`), which
-    leaves out a copy past the 4 that count; Onyx's extra time counts only the copies fired.
+  - The press (`Artefact::is_ready` of `vostok/artefact_base.rs`, for the pressed copy and each of
+    its kind in the slots) leaves out a copy past the 4 that count; Onyx's extra time counts only the copies fired.
   - The carriers: `shared` offers each carrier's copies that count (`own`).
 - Changes what a match computes: a clause of the `next` row.
 
@@ -1103,7 +1102,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   Lifebone's record for the part (+354h), as its regeneration callback (0x312590) does to the
   rate, delay and limit.
 - Every kind's activation: skill 542's edit-list entry also sets modifier 43 (`armored_trap`)
-  bit 20, patch 94's Medic (`share_active`, `medical.artefact` 0x313333): the kind and its
+  bit 20, patch 94's Medic (`medical::share_active`, at an activation): the kind and its
   active's milliseconds from the copy (`artefact_skills::activated`: Spring +394h, Lifebone
   +494h, Onyx +F14h, each its enable_active's), the kind's own active_resource (+290h) played on
   each recipient with Medic's timed clock, a Lifebone's heal; 20 instances of each kind's

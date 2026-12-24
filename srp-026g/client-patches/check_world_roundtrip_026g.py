@@ -183,14 +183,14 @@ OWN_CHECKS = {
                    "two tables back, the next world is the one loaded; a world without them is written back "
                    "without them)",
     (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
-    (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
-    (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",
-    (0x313735, 6): "carry.ground_save: a dropped artefact's 20 bytes in the objects section (no decoder locates "
-                   "them); check_artefact_carry_026g.py (state 6's 20 bytes saved, then loaded); and patch 109's "
-                   "4 bytes of an active one (state 4), the places Cascade's activation reached; "
+    (0x313670, 6): "artefact_base.save (patch 502): the original's fields in its order (check_artefact_base_026g.py); "
+                   "its uses in and before the state's byte (check_artefact_skills_026g.py check_wear round-trips "
+                   "compact and extended counts); a dropped artefact's 20 bytes in the objects section (no decoder "
+                   "locates them); check_artefact_carry_026g.py (state 6's 20 bytes saved, then loaded); and patch "
+                   "109's 4 bytes of an active one (state 4), the places Cascade's activation reached; "
                    "check_artefact_skills_026g.py `check_cascade_activation` (saved, loaded by a late joiner, saved "
                    "the same)",
-    (0x3137EC, 5): "carry.ground_load: as carry.ground_save",
+    (0x313760, 5): "artefact_base.load: as artefact_base.save",
     (0x321C3B, 5): "bullet_history.saved: patch 75's lamp words after the bullets' history (the bullets section, "
                    "no decoder); check_lamps_026g.py (a rollback's and a late joiner's load: the lamps the words say)",
     (0x321D01, 7): "bullet_history.loaded: as bullet_history.saved",

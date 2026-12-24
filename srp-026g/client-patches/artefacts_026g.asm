@@ -1,10 +1,9 @@
 ; Patch 54: the artefacts (build 2777): Spring's aim time and stopping power,
-; Lifebone's heal, one press fires every artefact of its kind, Onyx fired
-; together 1 s longer each and reducing a hit once (2026-10-25). Its numbers
+; Lifebone's heal, Onyx fired together reducing a hit once (2026-10-25). Its numbers
 ; are in the artefacts' configs (release/content.tsv artefacts.tsv); this
 ; is what the stock code could not read or do.
 ; The arena's block artefacts.code (link_026g.py links it; patch_026g.py's
-; ARTEFACTS_HOOKS jump to the six entries by their names).
+; ARTEFACTS_HOOKS jump to the entries by their names).
 ; client_patch.md section 3.51; the rules: ../docs/notes/artefacts.md.
 ;
 ; A Spring (artefact_spring_core, type 6) keeps its config at +340h, filled
@@ -32,12 +31,11 @@
 ; active's. Their values are patch 109's (its entry artefact_skills_on_spring_reload
 ; at the passive's link: the holder's Spring II, else 0).
 BITS 32
-global artefacts_loader, artefacts_link, artefacts_unlink, artefacts_lifebone, artefacts_fire
+global artefacts_loader, artefacts_link, artefacts_unlink, artefacts_lifebone
 global artefacts_stagger, artefacts_onyx, artefacts_popup, artefacts_link_passive, artefacts_unlink_passive
 extern artefact_skills_on_heal_amount
 extern medical_skills_on_stopping  ; patch 94's generated entry (rust_patches.md, `entry`)
 extern artefact_skills_on_spring_reload  ; patch 109's (cdecl: the Spring)
-extern artefact_skills_on_fire  ; patch 109's (cdecl: the artefact, its fires in/out)
 section .text
 
 %define CONFIG_CHILD 0xF6B10       ; eax = a config value, edi = a key: eax = its child
@@ -52,11 +50,7 @@ section .text
 %define LIFEBONE_BACK 0x3122B0     ; Lifebone's enable_active: its holder's modifiers, the timer
 %define FIND_POOL 0x2E58B0         ; eax = the damage model's pools, ecx = &name: eax = the pool or 0
 %define INCREASE_HEALTH 0x32A420   ; esi = a pool; (time, amount), `ret 8`
-%define ACTION_BACK 0x31330A       ; artefact_base::action after its state test: `jne 0x313344`
-%define COOLDOWN_START 0x3135BD    ; an active's end, edi = the artefact: its cooldown (+28Ch), state 3
-%define ONYX_ENABLE 0x3128C0       ; Onyx's enable_active (vtable +80h): its active time +F14h, ms
 %define ONYX_TIME_LEFT 0xF14       ; an Onyx's active time left, ms (its tick 0x3127E0 counts it down)
-%define ONYX_EXTRA_MS 1000         ; each Onyx fired with others: 1 s more for all of them
 %define ONYX_HIT_BACK 0x312C0A     ; Onyx's hit callback after its state test: `mov eax,[esp+8]`
 %define POPUP_SHOW 0x25F9E8        ; Onyx's client update: `push 14h`, then set_parameterized_message
 %define POPUP_SKIP 0x25F9F8        ; ... after it: the state seen, the function's end
@@ -80,18 +74,16 @@ artefacts_unlink:
     jmp near unlink_active         ; +10 from 0x311DA0
 artefacts_lifebone:
     jmp near lifebone_active       ; +15 from 0x3122AA
-artefacts_fire:
-    jmp near fire_kind             ; +20 from 0x313300
 artefacts_stagger:
-    jmp near stagger               ; +25 from 0x2DBD89
+    jmp near stagger               ; +20 from 0x2DBD89
 artefacts_onyx:
-    jmp near onyx_hit              ; +30 from 0x312C03
+    jmp near onyx_hit              ; +25 from 0x312C03
 artefacts_popup:
-    jmp near onyx_popup            ; +35 from 0x25F9DD
+    jmp near onyx_popup            ; +30 from 0x25F9DD
 artefacts_link_passive:
-    jmp near link_passive          ; +40 from 0x311AD0
+    jmp near link_passive          ; +35 from 0x311AD0
 artefacts_unlink_passive:
-    jmp near unlink_passive        ; +45 from 0x311D10
+    jmp near unlink_passive        ; +40 from 0x311D10
 
 ; The loader at 0x33AE13 `mov dword [esi+48h],13h` (the active's third
 ; node): ebx = `data`, esi = the config; eax, edi and xmm0 are the next
@@ -339,182 +331,6 @@ lifebone_active:
     popad
     mov ecx, [edi+0x250]
     jmp LIFEBONE_BACK
-
-; artefact_base::action 0x313300 (thiscall: pressed, the time; `ret 8`),
-; its first ten bytes `push esi; mov esi,ecx; cmp dword [esi+280h],3`. A
-; press (key-down) activates the one pressed and every other artefact of its
-; class (vtable) and kind 1 in the inventory's artefact slots that is ready,
-; each as action activates one, and returns: so a press of one cooling or
-; active still fires the ready ones of its kind. A key-up goes on as the
-; original (it does nothing). Onyx (its enable_active 0x3128C0): each Onyx
-; fired adds ONYX_EXTRA_MS to every fired one's active time (+F14h), so n
-; fired together are all active 3 s + (n - 1) s and end together. Ready
-; (below) leaves out a copy past the 4 of its kind that count (patch 109): a
-; press fires at most 4, and a fifth adds no time. A press that fires one
-; starts the cooldown of every other copy of the kind on its cooldown again
-; (recool): copies taken and fired one after another cool down together from
-; then on, never in turns.
-fire_kind:
-    cmp byte [esp+4], 0
-    je .original
-    pushad
-    mov esi, ecx                   ; the one pressed
-    mov edi, [esp+0x28]            ; the time (pushad 20h, the return, pressed)
-    xor edx, edx                   ; how many are ready
-    mov ecx, esi
-    call ready
-    adc edx, 0
-    mov eax, [esi+0x250]           ; the inventory
-    test eax, eax
-    jz .counted
-    mov ebp, FIRST_SLOT
-.count:
-    mov ecx, [eax+0x10C+ebp*4]
-    call kin
-    jnc .count_next
-    call ready
-    adc edx, 0
-.count_next:
-    inc ebp
-    cmp ebp, LAST_SLOT
-    jbe .count
-.counted:
-    xor ebx, ebx                   ; the time each fired one gets on top
-    dec edx
-    js .end                        ; none ready: nothing fires, no cooldown starts again
-    jz .extra
-    mov eax, [esi]
-    cmp dword [eax+0x80], ONYX_ENABLE
-    jne .extra
-    imul ebx, edx, ONYX_EXTRA_MS
-.extra:
-    mov ecx, esi
-    call activate
-    mov ebp, FIRST_SLOT
-.slot:
-    mov eax, [esi+0x250]
-    test eax, eax
-    jz .done
-    mov ecx, [eax+0x10C+ebp*4]
-    call kin
-    jnc .next
-    call activate
-.next:
-    inc ebp
-    cmp ebp, LAST_SLOT
-    jbe .slot
-.done:
-    mov ecx, esi
-    call recool
-    mov ebp, FIRST_SLOT
-.cool:
-    mov eax, [esi+0x250]
-    test eax, eax
-    jz .end
-    mov ecx, [eax+0x10C+ebp*4]
-    call kin
-    jnc .cool_next
-    call recool
-.cool_next:
-    inc ebp
-    cmp ebp, LAST_SLOT
-    jbe .cool
-.end:
-    popad
-    ret 8
-.original:
-    push esi
-    mov esi, ecx
-    cmp dword [esi+0x280], 3
-    jmp ACTION_BACK
-
-; ecx = a slot's artefact (or 0), esi = the one pressed: CF = 1 when it is
-; another of its class (vtable) and kind 1. Keeps every register.
-kin:
-    test ecx, ecx
-    jz .no
-    cmp ecx, esi
-    je .no
-    push eax
-    mov eax, [ecx]
-    cmp eax, [esi]
-    pop eax
-    jne .no
-    cmp dword [ecx+0x24C], 1
-    jne .no
-    stc
-    ret
-.no:
-    clc
-    ret
-
-; ecx = an artefact: CF = 1 when it is ready, in its passive (state 3) with
-; no cooldown (+28Ch), and one of the 4 copies of its kind that count for its
-; holder (patch 109's entry artefact_skills_on_fire makes its fires 0 for one
-; past them: at most 4 copies of a kind count, the owner 2026-11-07; it does
-; not fire and stays ready). Keeps every register.
-ready:
-    cmp dword [ecx+0x280], 3
-    jne .no
-    cmp dword [ecx+0x28C], 0
-    jne .no
-    push 1                         ; its fires
-    push ecx
-    call artefact_skills_on_fire
-    cmp dword [esp+4], 0
-    lea esp, [esp+8]               ; the flags kept
-    je .no
-    stc
-    ret
-.no:
-    clc
-    ret
-
-; ecx = an artefact, edi = the time, ebx = the time on top (ms): if it is
-; ready, activated through the original action body (including its Medic hook):
-; its enable_active, effect, time (+2A0h), state 4; then ebx more on its
-; active time (+F14h, an Onyx's; ebx is 0 for any other kind). Keeps ebx,
-; esi, edi and ebp.
-activate:
-    call ready
-    jnc .no
-    push esi
-    mov esi, ecx
-    push edi
-    push 1
-    ; Skip only the fire_kind entry detour, not hooks inside native action.
-    ; The bridge recreates its prologue and the original ret 8 cleans args.
-    call fire_kind.original
-    test ebx, ebx
-    jz .own
-    add [esi+ONYX_TIME_LEFT], ebx
-.own:
-    pop esi
-.no:
-    ret
-
-; ecx = an artefact: one in its passive on its cooldown (state 3, +28Ch not
-; 0) starts the cooldown again, as the end of an active starts it
-; (0x3135BD..0x313638, edi = the artefact: cooldown_sec x 1000 (+274h) times
-; its holder's modifier 38 into +28Ch, state 3, then `pop esi; pop ecx;
-; ret`). Keeps every register.
-recool:
-    cmp dword [ecx+0x280], 3
-    jne .no
-    cmp dword [ecx+0x28C], 0
-    je .no
-    cmp dword [ecx+0x250], 0       ; its inventory: the holder's modifiers
-    je .no
-    pushad
-    mov edi, ecx
-    call .start
-    popad
-.no:
-    ret
-.start:
-    push ecx                       ; the two the game's code pops before its ret
-    push esi
-    jmp COOLDOWN_START
 
 ; Onyx's hit callback 0x312BF0 (thiscall: the hit, &damage, &armour
 ; piercing; `ret 0Ch`) at 0x312C03 `cmp dword [ecx+280h],3`, after its hit
