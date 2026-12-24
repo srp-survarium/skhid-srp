@@ -1949,9 +1949,9 @@ mod tests {
         assert_eq!(bodies_of(1 << 7 | 1 << 8), Err(Reason::MissionBody { place: 8 }));
 
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
-        let mut newer = rule.encode();
-        newer[0] += 1;
-        for not_ours in [bytes(&[]), bytes(&tdm), bytes(&newer), bytes(&[&rule.encode()[..], &tdm].concat())] {
+        let mut no_state = rule.encode();
+        no_state[0] = u8::MAX;
+        for not_ours in [bytes(&[]), bytes(&tdm), bytes(&no_state), bytes(&[&rule.encode()[..], &tdm].concat())] {
             let section = Section { at: 0, bytes: &not_ours };
             assert_eq!(reason(rules(&section, &mission)), Some(Reason::NoMissionRule));
         }
