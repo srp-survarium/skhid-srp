@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::names::{Asks, Kind, all};
+use crate::names::{Asks, NameKind, all};
 use crate::words::TestResult;
 use crate::{Name, Seconds, Whereabouts};
 
@@ -55,7 +55,7 @@ pub struct Expect {
 }
 
 impl Asks for Trial {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Trial {
             humans: _,
             from,
@@ -63,34 +63,34 @@ impl Asks for Trial {
             stages,
             expect: _,
         } = self;
-        all(Kind::Stage, from, each);
+        all(NameKind::Stage, from, each);
         acts.asks(each);
         for (stage, hints) in stages {
-            each(Kind::Stage, stage);
+            each(NameKind::Stage, stage);
             hints.asks(each);
         }
     }
 }
 
 impl Asks for Act {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Act::Kill(name) => each(Kind::Character, name),
+            Act::Kill(name) => each(NameKind::Character, name),
         }
     }
 }
 
 impl Asks for Hint {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Hint::Walk { to, avoid } => {
-                each(Kind::Point, to);
-                all(Kind::Group, avoid, each);
+                each(NameKind::Point, to);
+                all(NameKind::Group, avoid, each);
             }
             Hint::Use(at) => at.asks(each),
-            Hint::Clear(group) => each(Kind::Group, group),
-            Hint::Answer(Pick::Topic(topic)) => each(Kind::Topic, topic),
-            Hint::Answer(Pick::Answer(answer)) => each(Kind::Answer, answer),
+            Hint::Clear(group) => each(NameKind::Group, group),
+            Hint::Answer(Pick::Topic(topic)) => each(NameKind::Topic, topic),
+            Hint::Answer(Pick::Answer(answer)) => each(NameKind::Answer, answer),
             Hint::Start | Hint::Back => {}
         }
     }

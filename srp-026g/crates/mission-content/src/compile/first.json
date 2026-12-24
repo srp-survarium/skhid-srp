@@ -1,8 +1,8 @@
 {
-  "form": 3,
-  "hash": "0fb2ac189ddd6e1136963cc9a12853a2222725954be49e9b4ea6829557d5a4a3",
+  "form": 4,
+  "hash": "3299a3fb2596d6813e5a188071ce83c1489c4f232ff9665b8658ced7e3b1fea0",
   "mission": {
-    "sources": "1e0b587ce2ba715905aea5685cbe04f9c2acd62668a88de888ac122dd0c15cbf",
+    "sources": "03e9e1ec25f32673b0c617459db831a4e9296dca89fd3380e4d72395d6b31d87",
     "head": {
       "name": "first",
       "version": 1,
@@ -425,6 +425,7 @@
       }
     },
     "map": {
+      "project": "valley/day",
       "points": {
         "bridge": {
           "position": {
@@ -671,7 +672,17 @@
       "sites": {
         "barn": {
           "center": "room",
-          "posts": [],
+          "posts": [
+            {
+              "name": "stall",
+              "kind": "inside",
+              "priority": 1,
+              "place": "Inside",
+              "look": [],
+              "face": null,
+              "behind": null
+            }
+          ],
           "gatherings": {},
           "reliefs": [],
           "radio": null,
@@ -679,7 +690,7 @@
           "entries": [],
           "when_wary": {
             "keep": [
-              "door"
+              "stall"
             ],
             "man": [],
             "leave": [],

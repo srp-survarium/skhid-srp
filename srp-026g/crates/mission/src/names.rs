@@ -8,6 +8,7 @@
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use crate::cast::People;
 use crate::talk::Question;
@@ -15,7 +16,7 @@ use crate::{Mission, Name};
 
 /// What a name asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Kind {
+pub enum NameKind {
     Act,
     Answer,
     Area,
@@ -54,43 +55,90 @@ pub enum Kind {
     Variant,
 }
 
+/// As the language calls it.
+impl fmt::Display for NameKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            NameKind::Act => "act",
+            NameKind::Answer => "answer",
+            NameKind::Area => "area",
+            NameKind::Character => "character",
+            NameKind::Crate => "crate",
+            NameKind::Cutscene => "cutscene",
+            NameKind::Difficulty => "difficulty",
+            NameKind::Door => "door",
+            NameKind::Fact => "fact",
+            NameKind::Faction => "faction",
+            NameKind::Gesture => "gesture",
+            NameKind::Group => "group",
+            NameKind::Look => "look",
+            NameKind::Objective => "objective",
+            NameKind::Option => "option",
+            NameKind::Pastime => "pastime",
+            NameKind::Point => "point",
+            NameKind::Pose => "pose",
+            NameKind::Post => "post",
+            NameKind::Profile => "profile",
+            NameKind::Prop => "prop",
+            NameKind::Question => "question",
+            NameKind::RespawnGroup => "respawn-group",
+            NameKind::Route => "route",
+            NameKind::Scene => "scene",
+            NameKind::ShownName => "shown-name",
+            NameKind::Side => "side",
+            NameKind::Site => "site",
+            NameKind::Stage => "stage",
+            NameKind::Talk => "talk",
+            NameKind::Target => "target",
+            NameKind::Thing => "thing",
+            NameKind::Topic => "topic",
+            NameKind::Track => "track",
+            NameKind::Trap => "trap",
+            NameKind::Variant => "variant",
+        })
+    }
+}
+
 /// A part of a mission that can ask for others.
 pub(crate) trait Asks {
     /// Gives `each` every name by which it asks for something. The name of a clock is none: a clock is there while it
     /// runs, and nobody looks it up.
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name));
+    ///
+    /// It gives them to be changed: as a match begins, the thing that an option has drawn takes the place of its alias.
+    /// Whoever looks a mission through goes the same way.
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name));
 }
 
 impl<T: Asks> Asks for Option<T> {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         self.iter_mut().for_each(|part| part.asks(each));
     }
 }
 
 impl<T: Asks> Asks for Vec<T> {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         self.iter_mut().for_each(|part| part.asks(each));
     }
 }
 
 impl<T: Asks> Asks for BTreeMap<Name, T> {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         self.values_mut().for_each(|part| part.asks(each));
     }
 }
 
 /// Gives `each` these names, which all ask for the same.
 pub(crate) fn all<'a>(
-    kind: Kind,
+    kind: NameKind,
     names: impl IntoIterator<Item = &'a mut Name>,
-    each: &mut dyn FnMut(Kind, &mut Name),
+    each: &mut dyn FnMut(NameKind, &mut Name),
 ) {
     names.into_iter().for_each(|name| each(kind, name));
 }
 
 impl Mission {
     /// A name that asks for something the mission does not have, if there is one.
-    pub(crate) fn unknown(&mut self) -> Option<(Kind, Name)> {
+    pub(crate) fn unknown(&mut self) -> Option<(NameKind, Name)> {
         let given = self.given();
         let variants = self.head.variants.clone();
         let mut unknown = None;
@@ -110,7 +158,10 @@ impl Mission {
 
     /// Everything that can be asked for and is there. Of the kinds that are left out no mission can be compiled yet that
     /// has one, so nothing can ask for them.
-    fn given(&self) -> BTreeMap<Kind, BTreeSet<Name>> {
+    ///
+    /// A post, an option and a topic only have to be somewhere in the mission. That each belongs to the site, the variant or
+    /// the talk that asks for it, the reader of the mission's files has seen to.
+    fn given(&self) -> BTreeMap<NameKind, BTreeSet<Name>> {
         fn keys<T>(table: &BTreeMap<Name, T>) -> Vec<&Name> {
             table.keys().collect()
         }
@@ -139,37 +190,40 @@ impl Mission {
             Question::Job(job) => &job.name,
         });
         let all = [
-            (Kind::Act, keys(&motions.acts)),
-            (Kind::Area, keys(&map.areas)),
-            (Kind::Character, characters.collect()),
-            (Kind::Crate, keys(&map.crates)),
-            (Kind::Difficulty, keys(&shared.difficulties)),
+            (NameKind::Act, keys(&motions.acts)),
+            (NameKind::Area, keys(&map.areas)),
+            (NameKind::Character, characters.collect()),
+            (NameKind::Crate, keys(&map.crates)),
+            (NameKind::Difficulty, keys(&shared.difficulties)),
             (
-                Kind::Fact,
+                NameKind::Fact,
                 head.facts.iter().map(|fact| &fact.name).collect(),
             ),
-            (Kind::Faction, keys(&shared.factions)),
-            (Kind::Gesture, keys(&motions.gestures)),
-            (Kind::Group, keys(&cast.groups)),
-            (Kind::Look, keys(&shared.looks)),
-            (Kind::Objective, keys(objectives)),
-            (Kind::Option, options.map(|option| &option.name).collect()),
-            (Kind::Pastime, keys(&shared.pastimes)),
-            (Kind::Point, keys(&map.points)),
-            (Kind::Pose, keys(&motions.poses)),
-            (Kind::Post, posts.map(|post| &post.name).collect()),
-            (Kind::Profile, keys(&shared.profiles)),
-            (Kind::Prop, keys(&shared.props)),
-            (Kind::RespawnGroup, keys(&map.respawn_groups)),
-            (Kind::Route, keys(&map.routes)),
-            (Kind::ShownName, keys(&shared.shown_names)),
-            (Kind::Side, keys(&cast.sides)),
-            (Kind::Site, keys(&map.sites)),
-            (Kind::Stage, keys(stages)),
-            (Kind::Talk, keys(talks)),
-            (Kind::Topic, topics.collect()),
+            (NameKind::Faction, keys(&shared.factions)),
+            (NameKind::Gesture, keys(&motions.gestures)),
+            (NameKind::Group, keys(&cast.groups)),
+            (NameKind::Look, keys(&shared.looks)),
+            (NameKind::Objective, keys(objectives)),
             (
-                Kind::Variant,
+                NameKind::Option,
+                options.map(|option| &option.name).collect(),
+            ),
+            (NameKind::Pastime, keys(&shared.pastimes)),
+            (NameKind::Point, keys(&map.points)),
+            (NameKind::Pose, keys(&motions.poses)),
+            (NameKind::Post, posts.map(|post| &post.name).collect()),
+            (NameKind::Profile, keys(&shared.profiles)),
+            (NameKind::Prop, keys(&shared.props)),
+            (NameKind::RespawnGroup, keys(&map.respawn_groups)),
+            (NameKind::Route, keys(&map.routes)),
+            (NameKind::ShownName, keys(&shared.shown_names)),
+            (NameKind::Side, keys(&cast.sides)),
+            (NameKind::Site, keys(&map.sites)),
+            (NameKind::Stage, keys(stages)),
+            (NameKind::Talk, keys(talks)),
+            (NameKind::Topic, topics.collect()),
+            (
+                NameKind::Variant,
                 head.variants.iter().map(|variant| &variant.name).collect(),
             ),
         ];
@@ -182,7 +236,7 @@ impl Mission {
 }
 
 impl Asks for Mission {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Mission {
             sources: _,
             head,
