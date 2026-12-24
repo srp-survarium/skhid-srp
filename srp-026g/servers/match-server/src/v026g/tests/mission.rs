@@ -495,7 +495,8 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     for humans in [0, 1, 4] {
         assert_eq!(made(roster(&mission, humans)), refused, "{humans} players");
     }
-    let wrong: [(&str, fn(&mut Vec<MatchPlayer>)); 6] = [
+    type Change = fn(&mut Vec<MatchPlayer>);
+    let wrong: [(&str, Change); 6] = [
         ("one man too few", |players| drop(players.pop())),
         ("one man too many", |players| players.push(players[3].clone())),
         ("a man on the other side", |players| players[3].profile.team ^= 1),
