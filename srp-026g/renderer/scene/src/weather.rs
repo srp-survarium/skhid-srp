@@ -96,7 +96,7 @@ pub fn numbers(
 }
 
 /// Of length 1 (0x34E1E0).
-fn to_sun(settings: &Settings<'_>) -> [f32; 3] {
+pub(crate) fn to_sun(settings: &Settings<'_>) -> [f32; 3] {
     let [around, above] = [settings.sun.around, settings.sun.above]
         .map(|Degrees(angle)| f64::from(angle).to_radians());
     [

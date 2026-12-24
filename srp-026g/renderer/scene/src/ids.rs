@@ -69,6 +69,8 @@ ids! {
     MovingId: "moving things";
     ParticlesId: "particles";
     ProbeId: "probes";
+    /// What probes saw. Files with the same bytes have one.
+    CubeId: "cubes of probes";
     WiresId: "sets of wires";
     /// By the order in which they are painted.
     DecalId: "decals";

@@ -2,6 +2,7 @@
 use game_files::model::LevelRule;
 use game_files::{Path, Variant};
 
+use crate::ambient::Ambient;
 use crate::decals::{Decals, Looks};
 use crate::draws::Draws;
 use crate::geometry::Geometry;
@@ -34,6 +35,7 @@ pub struct Map {
     pub(crate) classes: Column<ClassId, Class>,
     pub(crate) names: Names,
     pub(crate) weather: Weather,
+    pub(crate) ambient: Ambient,
 }
 
 /// The placed models: all of the project's `render_visuals`, and what its stations show. All columns are of the same
@@ -126,5 +128,10 @@ impl Map {
 
     pub fn weather(&self) -> &Weather {
         &self.weather
+    }
+
+    /// Its columns are of the same things as those of [`Self::objects`].
+    pub fn ambient(&self) -> &Ambient {
+        &self.ambient
     }
 }

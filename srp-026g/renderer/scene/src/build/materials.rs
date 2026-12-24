@@ -169,9 +169,19 @@ impl Textures {
         slot: &'static str,
         name: Option<&TextureName<'_>>,
     ) -> Result<Option<TextureId>, MapError> {
-        let Some(texture) = name.map(TextureName::path) else {
-            return Ok(None);
-        };
+        name.map(|name| self.need(files, by, slot, name))
+            .transpose()
+    }
+
+    /// The same of one that has to be there.
+    pub fn need(
+        &mut self,
+        files: &mut impl Files,
+        by: &Path,
+        slot: &'static str,
+        name: &TextureName<'_>,
+    ) -> Result<TextureId, MapError> {
+        let texture = name.path();
         let Some(stamp) = files.stamp(&texture) else {
             return Err(MapError::NoFile {
                 by: by.clone(),
@@ -179,14 +189,11 @@ impl Textures {
             });
         };
         let taken = self.take(files, &texture, stamp)?;
-        if taken.is_none() {
-            return Err(MapError::NotFlat {
-                by: by.clone(),
-                slot,
-                texture,
-            });
-        }
-        Ok(taken)
+        taken.ok_or_else(|| MapError::NotFlat {
+            by: by.clone(),
+            slot,
+            texture,
+        })
     }
 
     /// `None`: the file is no flat picture.

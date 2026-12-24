@@ -174,6 +174,24 @@ impl<I: Id> WorldBoxes<I> {
         Ok(())
     }
 
+    /// The box around all of them. `None` where there are none.
+    pub(crate) fn around(&self) -> Option<WorldBox> {
+        let mut around = WorldBox {
+            middle: [0.0; 3],
+            half: [0.0; 3],
+        };
+        for axis in 0..3 {
+            let sides = self.middle[axis].rows().iter().zip(self.half[axis].rows());
+            let sides = sides.map(|(middle, half)| (middle - half, middle + half));
+            let (least, most) = sides.reduce(|(least, most), (other_least, other_most)| {
+                (least.min(other_least), most.max(other_most))
+            })?;
+            around.middle[axis] = (least + most) / 2.0;
+            around.half[axis] = (most - least) / 2.0;
+        }
+        Some(around)
+    }
+
     pub fn of(&self, thing: I) -> WorldBox {
         WorldBox {
             middle: std::array::from_fn(|axis| self.middle[axis][thing]),

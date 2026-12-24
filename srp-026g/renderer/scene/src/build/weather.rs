@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use game_files::project::{Kind, Project};
+use game_files::project::{Kind, Look, Project};
 use game_files::texture::{Format, Shape};
+use game_files::weather::Weather as Settings;
 use game_files::{Files, Path, Texture, TextureName};
 use shaders::finish::CUBE_SIDE;
 use shaders::sky::{BySlot, Slot};
@@ -10,21 +11,29 @@ use crate::MapError;
 use crate::finish::Cube;
 use crate::weather::{self, Unread, Weather};
 
-pub fn weather(
-    files: &mut impl Files,
+/// Those of the map's one `environment`.
+pub fn settings<'project, 'bytes>(
     path: &Path,
-    project: &Project<'_>,
-    textures: &mut Textures,
-) -> Result<Weather, MapError> {
+    project: &'project Project<'bytes>,
+) -> Result<&'project Settings<'bytes>, MapError> {
     let mut all = (project.objects.iter()).filter_map(|object| match &object.kind {
-        Kind::Environment(weather) => Some(weather),
+        Kind::Environment(weather) => Some(&**weather),
         _ => None,
     });
     let (Some(settings), None) = (all.next(), all.next()) else {
         let project = path.clone();
         return Err(MapError::NotOneWeather { project });
     };
-    let (row, air, finish) = weather::numbers(&project.look, settings).map_err(|unread| {
+    Ok(settings)
+}
+
+pub fn weather(
+    files: &mut impl Files,
+    path: &Path,
+    (look, settings): (&Look, &Settings<'_>),
+    textures: &mut Textures,
+) -> Result<Weather, MapError> {
+    let (row, air, finish) = weather::numbers(look, settings).map_err(|unread| {
         let project = path.clone();
         match unread {
             Unread::NoLight(colour) => MapError::NoLight {

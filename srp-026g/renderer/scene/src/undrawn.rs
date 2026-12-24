@@ -26,7 +26,6 @@ pub enum Unseen {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Object {
-    AmbientLight,
     AmbientVolume,
     /// Its box ends where the game's begins, or before that. The game divides by 0 and paints all that is behind it.
     DecalWithoutBox,
@@ -42,7 +41,6 @@ pub enum Object {
     Moving,
     Particles,
     Person,
-    Probe,
     SkyOcclusion,
     Wires,
 }

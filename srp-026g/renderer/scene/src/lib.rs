@@ -10,7 +10,9 @@
 //! which battery stations are in play.
 
 pub mod air;
+pub mod ambient;
 mod build;
+pub mod cells;
 mod changing;
 pub mod decals;
 pub mod draws;

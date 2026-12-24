@@ -45,6 +45,12 @@ pub enum MapError {
     TwoLayersOf011 { project: Path },
     #[error("{file} grades colours, and is no cube of 16 with 8 bits a colour")]
     NoCube { file: Path },
+    #[error(
+        "{file} is of a probe, and is no cube of 32 to 512 with mips down to 4, or for its light from all sides of 16"
+    )]
+    NoProbeCube { file: Path },
+    #[error("{project}: client_objects[{number}] is a light in a box, and its scale has a 0")]
+    FlatLight { project: Path, number: u32 },
     /// Such a model has no thickness, and its normals no direction.
     #[error("{project}: {list}[{number}], {model}, has a scale of 0")]
     Flat {

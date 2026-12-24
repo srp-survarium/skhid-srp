@@ -7,6 +7,7 @@ use game_files::{Asked, Files, Path, ReadError, Stamp, StillName, Text};
 use shaders::surface::SurfaceKey;
 
 use super::materials::Materials;
+use crate::ambient::Ambient;
 use crate::decals::{Decals, Looks};
 use crate::draws::{Draws, Kind, Level, Levels};
 use crate::geometry::{Meshes, Taken};
@@ -159,7 +160,7 @@ impl Models {
         stills: Stills,
         rows: Vec<(Kind, StillId)>,
         (lamps, names_of_lamps): (Lamps, Column<LampId, String>),
-        (stations, objects): (Column<StationId, Box<[Thing]>>, Objects),
+        (stations, objects, ambient): (Column<StationId, Box<[Thing]>>, Objects, Ambient),
         (decals, looks, names_of_looks): (Decals, Looks, Column<LookId, Path>),
         weather: Weather,
     ) -> Result<Map, TooMany> {
@@ -191,6 +192,7 @@ impl Models {
                 lamps: names_of_lamps,
             },
             weather,
+            ambient,
         })
     }
 }

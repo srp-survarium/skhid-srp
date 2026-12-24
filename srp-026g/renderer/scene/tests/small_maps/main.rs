@@ -333,6 +333,28 @@ proptest! {
     }
 
     #[test]
+    fn a_place_has_the_narrower_probe_first_and_each_has_its_own_cube(plan in plan::plans()) {
+        let map = built(&mut plan.archive()).expect("a whole project").map;
+        let ambient = map.ambient();
+        // A probe is the wider the later it stands in the project, and no two are as wide.
+        let numbers = plan.objects.iter().enumerate().filter(|(_, it)| it.kind == ObjectKind::Probe);
+        let numbers: Vec<_> = numbers.map(|(number, _)| number).collect();
+        prop_assert_eq!(ambient.probes.rows().len(), numbers.len());
+        for (row, number) in ambient.probes.rows().iter().zip(numbers) {
+            let cube = &ambient.cubes.files.rows()[row.cube as usize];
+            let file = format!("textures/{}.dds", Plan::cube(number));
+            prop_assert_eq!(cube.sharp.as_str(), file);
+            prop_assert_eq!(ambient.cubes.side >> row.first_mip as u32, cube.side);
+        }
+        for cell in &ambient.cells.rows {
+            let [probes, lights, ..] = cell.counts.to_le_bytes().map(usize::from);
+            let entries = &ambient.cells.entries[cell.first as usize..][..probes + lights];
+            let (probes, lights) = entries.split_at(probes);
+            prop_assert!(probes.is_sorted() && lights.is_sorted(), "{:?}", entries);
+        }
+    }
+
+    #[test]
     fn an_event_changes_what_its_lamp_or_station_has_and_nothing_else(
         plan in plan::plans(),
         events in prop::collection::vec(happens(), 0..12),
