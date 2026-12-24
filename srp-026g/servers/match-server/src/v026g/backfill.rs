@@ -25,11 +25,11 @@ use session::v026g::match_kind::PaidAs;
 use session::v026g::persist::history::{KitItem, Play};
 use session::v026g::replays::ReplayId;
 use session::v026g::rewards::{self, MatchEnd, MatchResult, PlayerResult};
+use srp_validate::world;
 use survarium::v026g::maps::{MapId, MatchMap, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{
     self, BatteryRecords, EVENTS, KITS, PlayerStatistics,
 };
-use survarium::v026g::match_msgs::static_info::Kind;
 
 use super::record::{self, ACCEPTED_WORLD, NOTE};
 use super::world_check;
@@ -402,7 +402,7 @@ fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
                     recording.places(),
                     mode,
                     batteries,
-                    options.map_or(Kind::Plain, |options| options.kind),
+                    options.map_or(world::Kind::Plain, |options| options.kind.world()),
                     records,
                 );
                 let Some(read) = decoded.and_then(|decoded| decoded.statistics) else {

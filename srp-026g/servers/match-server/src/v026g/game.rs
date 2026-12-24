@@ -2569,7 +2569,7 @@ impl Game {
             self.snapshot_players(),
             self.game_mode(),
             self.batteries(),
-            self.formed.world_kind(),
+            self.formed.beyond.world(),
             BatteryRecords::Patch92,
         )
     }

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, fs, io};
 
+#[cfg(test)]
+use mission::Humans;
 use mission::{Mission, Name, Unloadable};
 use mission_rule::Tables;
 use srp_validate::MAX_PLAYERS;
@@ -19,10 +21,12 @@ pub struct Missions {
     by_map: BTreeMap<MapId, OnMap>,
 }
 
+/// The mission of a map.
 #[derive(Clone, Debug)]
-struct OnMap {
-    mission: Arc<Mission>,
-    tables: Arc<Tables>,
+pub struct OnMap {
+    pub mission: Arc<Mission>,
+    /// Of each of its matches.
+    pub tables: Arc<Tables>,
 }
 
 /// Why a server does not start with a folder of missions.
@@ -121,15 +125,28 @@ impl Missions {
         Ok(Missions { by_map })
     }
 
+    /// One mission on this map, for so many players and with these tables: for the tests of what a match does with it.
+    #[cfg(test)]
+    pub(crate) fn one(map: MapId, humans: Humans, tables: Tables) -> Missions {
+        let mut mission = mission_content::kept_mission();
+        mission.head.humans = humans;
+        let on_map = OnMap {
+            mission: Arc::new(mission),
+            tables: Arc::new(tables),
+        };
+        Missions {
+            by_map: [(map, on_map)].into(),
+        }
+    }
+
     /// Each mission with its map.
     pub fn by_map(&self) -> impl Iterator<Item = (MapId, &Arc<Mission>)> {
         let by_map = self.by_map.iter();
         by_map.map(|(&map, on_map)| (map, &on_map.mission))
     }
 
-    /// The tables of the mission on this map.
-    pub fn tables(&self, map: MapId) -> Option<Arc<Tables>> {
-        self.by_map.get(&map).map(|on_map| on_map.tables.clone())
+    pub fn on_map(&self, map: MapId) -> Option<&OnMap> {
+        self.by_map.get(&map)
     }
 }
 
@@ -195,10 +212,9 @@ mod tests {
     use mission::cast::People;
 
     use super::*;
-    use crate::v026g::missions::kept_mission;
 
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = kept_mission();
+        let mut mission = mission_content::kept_mission();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
         mission
@@ -224,8 +240,8 @@ mod tests {
             .map(|(map, mission)| (map, mission.head.name.as_str()))
             .collect();
         assert_eq!(told, [(elsewhere.id, "yard")]);
-        assert!(missions.tables(elsewhere.id).is_some());
-        assert!(missions.tables(here.id).is_none());
+        assert!(missions.on_map(elsewhere.id).is_some());
+        assert!(missions.on_map(here.id).is_none());
     }
 
     /// What the server says of missions that it does not take.
