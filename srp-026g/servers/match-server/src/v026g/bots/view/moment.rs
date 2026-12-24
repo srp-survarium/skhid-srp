@@ -447,7 +447,7 @@ pub(crate) struct MatchView {
     /// Research: what the HUD shows of the units, the same for both teams but for each team's own roster
     /// ([`super::UnitsShown`]); `None` outside Research or before a world said.
     pub(crate) research: Option<super::UnitsShown>,
-    /// Artifact Hunt: its rounds and its artefact as both teams' screens show them; `None` in another mode or before a world said.
+    /// Artifact Hunt: the map's numbers, its round and its artefact as both teams' screens show them; `None` in another mode.
     pub(crate) hunt: Option<HuntShown>,
     /// Timed batteries: the stations in play (the minimap); `None` when the server could not draw them (map data older
     /// than version 9), so every station may be.
@@ -470,9 +470,9 @@ impl MatchView {
         self.mode.objective()
     }
 
-    /// What puts the mode's artefact into `team`'s base, which the maps show; none in a mode that brings it to no base, or before a world said.
+    /// What puts the mode's artefact into `team`'s base, which the maps show; none in a mode that brings it to no base.
     pub(crate) fn put_by(&self, team: Team) -> Option<PutRule> {
-        self.hunt.map(|hunt| hunt.bases[team.index()])
+        self.hunt.map(|hunt| hunt.map.put_by(team))
     }
 
     /// The mode's artefact while everyone's maps show it: Catch the Artifact's or Artifact Hunt's. None in a mode without one, and while
@@ -481,7 +481,7 @@ impl MatchView {
         match self.standing {
             Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
             Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
-            Standing::Teams { .. } => self.hunt.and_then(HuntShown::artefact),
+            Standing::Teams { .. } => self.hunt.and_then(|hunt| hunt.round.artefact()),
         }
     }
 

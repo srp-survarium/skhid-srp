@@ -753,15 +753,16 @@ mod tests {
             bots.entered(place, true, 100);
         }
         let bases = [Vec3::ZERO, Vec3::new(50.0, 0.0, 0.0)];
-        let mut hunt = HuntShown::awaited_for_test(1_000, bases);
+        let HuntShown { map, mut round } = HuntShown::awaited_for_test(1_000, bases);
+        bots.tracker.set_hunt(map);
         // When each commander's pass is due after the world of `time`, which shows `of`: at 100 s if that world wakes it not.
         let mut due_after = |time: u32, of: HuntArtefact| {
             for slot in bots.sides.slots() {
                 bots.sides.side_mut(slot).clock.next = 100_000;
             }
-            let RoundShown::Play { of: shown, .. } = &mut hunt.round else { panic!("a round is played") };
+            let RoundShown::Play { of: shown, .. } = &mut round else { panic!("a round is played") };
             *shown = of;
-            bots.facts(WorldFacts { hunt: Some(hunt), ..stats(time, vec![(0, 0, 0); 2]) });
+            bots.facts(WorldFacts { hunt: Some(round), ..stats(time, vec![(0, 0, 0); 2]) });
             bots.sides.iter().map(|state| state.clock.next).collect::<Vec<u32>>()
         };
         let at = Vec3::new(25.0, 0.13, 0.0);

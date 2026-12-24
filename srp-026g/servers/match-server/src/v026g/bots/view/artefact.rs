@@ -69,7 +69,7 @@ impl TakeRule {
     }
 
     /// The rule by which `team` puts the artefact into its base; none where it is held and brought nowhere. Dear, for the base is felt for
-    /// ([`PutRule::of`]): in a match the bases are read from the view (`MatchView::hunt`).
+    /// ([`PutRule::of`]): in a match the bases are read from the view (`MatchView::put_by`).
     pub(crate) fn put_by(self, team: Team) -> Option<PutRule> {
         match self {
             Self::Catch(_) => None,

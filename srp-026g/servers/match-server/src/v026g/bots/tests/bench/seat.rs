@@ -81,8 +81,8 @@ impl Seats {
         // server gives it (`game/driven.rs`), each bot's protected enemies after every world (`Bots::share_protection`),
         // and the stand-in's damage model's protection (`standin_protection.rs`: the spawn, the bases, a shot's end).
         let protection_on = bench_settings().is_on("SRP_BENCH_PROTECTION");
-        let spawn_protection = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into())
-            .map_or(SpawnProtection::none(mode.sides()), |row| row.spawn_protection);
+        let row = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into());
+        let spawn_protection = row.map_or(SpawnProtection::none(mode.sides()), |row| row.spawn_protection);
         if protection_on {
             bots.set_spawn_protection(spawn_protection);
             eprintln!("  spawn protection: {spawn_protection:?} ms");
@@ -91,7 +91,9 @@ impl Seats {
         // Research: the units of the match's config, as the live server gives them (`game/driven.rs`): the map's load makes
         // their spots.
         bots.set_research_units(super::game::research_units(level, mode));
-        bots.set_artefact(survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(crate::v026g::bots::view::TakeRule::of_map));
+        if let Some(row) = row {
+            bots.set_artefact_of(row);
+        }
         let started = Instant::now();
         let (summary, late_map) = give_map(&mut bots, world);
         let ready_ms = started.elapsed().as_secs_f32() * 1e3;

@@ -59,9 +59,7 @@ use crate::v026g::drive::key;
 
 pub(crate) use artefact::{ArtefactOnMap, PutRule, TakeRule};
 use carriers::{Carry, UsePress};
-#[cfg(test)]
-pub(crate) use hunt::HuntArtefact;
-pub(crate) use hunt::{HuntMap, HuntShown};
+pub(crate) use hunt::{HuntArtefact, HuntMap, HuntShown};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
 pub(crate) use moment::{
@@ -126,8 +124,8 @@ pub(crate) struct WorldFacts {
     pub(crate) battery_clock: Option<BatteryClock>,
     /// Research: what the HUD shows of the units ([`UnitsShown`]); `None` outside Research.
     pub(crate) research: Option<UnitsShown>,
-    /// Artifact Hunt: its rounds and its artefact as the screen shows them; `None` in another mode, or the world did not say.
-    pub(crate) hunt: Option<HuntShown>,
+    /// Artifact Hunt: its round and its artefact as the screen shows them; `None` in another mode, or the world did not say.
+    pub(crate) hunt: Option<RoundShown<HuntArtefact>>,
     /// What the HUD shows of a lone rule besides the kills; `None`: nothing, a match of two teams, or the world did not say.
     pub(crate) lone: Option<LoneShown>,
     /// [Gap 13] The respawn rule's waiting places and when each respawns (`m_player_respawn_times`, absolute match ms);
@@ -341,8 +339,6 @@ pub(super) struct Tracker {
     /// `survarium::v026g::maps::MapMode::respawn_time`), before a radio's shortening (the respawn rule 0x316AA0 through
     /// the getter 0x2D5AE0); `None` until the match sets it.
     plain_respawn_ms: Option<u32>,
-    /// Artifact Hunt: what the artefact adds to its carrier's speed factor (`MapMode::artefact_carrier_movement`); 0 in another mode.
-    artefact_term: f32,
     deaths: VecDeque<Death>,
     kill_feed: KillFeed,
     world_time: u32,
@@ -425,7 +421,6 @@ impl Tracker {
             protection: Vec::new(),
             spawn_protection: SpawnProtection::none(mode.sides()),
             plain_respawn_ms: None,
-            artefact_term: 0.0,
             deaths: VecDeque::new(),
             kill_feed: KillFeed::default(),
             world_time: 0,
@@ -1187,7 +1182,11 @@ impl Tracker {
             return false;
         };
         // [A388 (e) gap 18] A carrier's level is its kit's with empty hands and the battery's term; the artefact's, his kit's with its own.
-        state.body_mut().set_carried(carried, self.artefact_term);
+        let term = match carried {
+            Carried::Artefact => self.hunt.map_or(0.0, |hunt| hunt.map.carrier_term()),
+            Carried::Nothing | Carried::Battery(_) => 0.0,
+        };
+        state.body_mut().set_carried(carried, term);
         state.alive = fix.alive;
         let new_life = state.spawned != fix.inserted;
         if new_life && let Some(pockets) = state.throws.pockets_mut() {
@@ -1285,8 +1284,8 @@ impl Tracker {
         if let Some(research) = &facts.research {
             self.research = Some(research.clone());
         }
-        if facts.hunt.is_some() {
-            self.hunt = facts.hunt;
+        if let (Some(hunt), Some(round)) = (&mut self.hunt, facts.hunt) {
+            hunt.round = round;
         }
         if let Some(respawns) = &facts.respawns {
             self.respawn_at.iter_mut().for_each(|at| *at = None);
@@ -1379,9 +1378,9 @@ impl Tracker {
             .is_some_and(|(spawned, shot)| shot >= spawned)
     }
 
-    /// Artifact Hunt: what the artefact adds to its carrier's speed factor.
-    pub(super) fn set_artefact_term(&mut self, term: f32) {
-        self.artefact_term = term;
+    /// Artifact Hunt: the map's numbers. Before the first world.
+    pub(super) fn set_hunt(&mut self, map: HuntMap) {
+        self.hunt = Some(HuntShown::before(map));
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio).

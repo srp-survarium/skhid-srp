@@ -6,7 +6,7 @@ use super::*;
 
 use crate::v026g::bots::plays::{PlayKind, Rank, Running, default_tuning};
 use crate::v026g::bots::routes::HumanRoute;
-use crate::v026g::bots::view::{HuntArtefact, HuntShown, RestartShown, RestartStep, RoundClock, RoundShown, Then};
+use crate::v026g::bots::view::{HuntArtefact, HuntMap, RestartShown, RestartStep, RoundClock, RoundShown, Then};
 
 /// Six bots of team 0 (three pairs: the leaders draw routes, the followers follow) and one of team 1 on the field with two routes for side 0.
 fn bots_on(seed: u32) -> (Bots, Game, Arc<World>) {
@@ -49,7 +49,7 @@ fn poll(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool) -> Vec<Stri
 }
 
 /// [`poll`] whose worlds show Artifact Hunt as `shown` has it at their time; the inputs made too.
-fn poll_shown(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool, shown: impl Fn(u32) -> Option<HuntShown>) -> (Vec<Made>, Vec<String>) {
+fn poll_shown(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool, shown: impl Fn(u32) -> Option<RoundShown<HuntArtefact>>) -> (Vec<Made>, Vec<String>) {
     while game.tick + TICK_MS <= clock {
         game.step();
     }
@@ -151,16 +151,14 @@ fn without_a_countdown_the_same_rule_runs_at_the_commanders_pass_in_play() {
 }
 
 /// Artifact Hunt over one restart, by match time: a round, its end told at 6 s, the fade at 9 s, the countdown from 10 s to 15 s, a round.
-fn over_a_restart(time: u32) -> Option<HuntShown> {
-    let awaited = HuntShown::awaited_for_test(time, [Vec3::new(16.0, 0.0, 30.0), Vec3::new(64.0, 0.0, 30.0)]);
+fn over_a_restart(time: u32) -> Option<RoundShown<HuntArtefact>> {
     let restart = |step, until| RoundShown::Restart(RestartShown { step, until, then: Then::Round });
-    let round = match time {
+    Some(match time {
         0..6_000 | 15_000.. => RoundShown::Play { clock: RoundClock::Regular { next_wave: 20_000, every_ms: 20_000 }, of: HuntArtefact::Awaited },
         6_000..9_000 => restart(RestartStep::Decided, 9_000),
         9_000..10_000 => restart(RestartStep::Fade, 10_000),
         10_000..15_000 => restart(RestartStep::Countdown, 15_000),
-    };
-    Some(HuntShown { round, ..awaited })
+    })
 }
 
 /// A round restarts: the bots play on for its first seconds and rest from the fade to the end the countdown told, though the match's clock
@@ -169,6 +167,7 @@ fn over_a_restart(time: u32) -> Option<HuntShown> {
 #[test]
 fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
     let (mut bots, mut game, _) = bots_in(survarium::v026g::maps::RuleMode::ArtefactHunt, 4);
+    bots.tracker.set_hunt(HuntMap::for_test([Vec3::new(16.0, 0.0, 30.0), Vec3::new(64.0, 0.0, 30.0)]));
     for clock in (0..=3_000).step_by(25) {
         poll_shown(&mut bots, &mut game, clock, false, over_a_restart);
     }

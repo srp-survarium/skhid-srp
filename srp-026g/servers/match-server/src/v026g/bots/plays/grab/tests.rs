@@ -280,7 +280,7 @@ fn real_places_in_zones() {
     use crate::v026g::bots::hunt_spots::tests::each_built_map;
     use crate::v026g::bots::pools::Pools;
     use crate::v026g::bots::side::TEAMS;
-    use crate::v026g::bots::view::PutRule;
+    use crate::v026g::bots::view::{HuntMap, PutRule};
     use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
     let profiles = [BotTier::Low, BotTier::Mid, BotTier::High].into_iter().flat_map(|tier| {
         BotRole::ALL.map(|role| bot_profile(0, 0, role, BotEquipment::of(tier, RusherKits::owners())))
@@ -296,7 +296,7 @@ fn real_places_in_zones() {
         s.pools = Some(Pools::FULL);
         s.tactics = tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project));
         s.memo = Default::default();
-        s.view.hunt.as_mut().expect("the hunt's map").bases = TEAMS.map(|team| rule.put_by(team).expect("a base a team"));
+        s.view.hunt.as_mut().expect("the hunt's field has its picture").map = HuntMap::of_map(map).expect("the mode's numbers");
         let in_zones = |at: &Vec3| stands_for(&s.tactics, PressFor::Take { at: *at, rule }).iter().any(|stand| stand.through_zones);
         let places: Vec<(usize, Vec3)> = rule.places().into_iter().enumerate().filter(|(_, at)| in_zones(at)).collect();
         for (k, at) in places {
