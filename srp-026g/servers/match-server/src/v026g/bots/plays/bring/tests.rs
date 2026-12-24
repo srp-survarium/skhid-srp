@@ -124,3 +124,91 @@ fn shut_from_his_base_he_goes_towards_it() {
     goes(&s);
     assert!(goes(&s).1, "to a stand, with USE asked");
 }
+
+/// The keys a step presses.
+fn presses(step: Step) -> u32 {
+    let Step::Continue(intent) = step else { panic!("{step:?}") };
+    intent.press
+}
+
+/// In a pocket he goes on while his escape has exits to try. Once it is given up he drops it, and again if no world shows him without it for a
+/// while: with it he would stay there for good.
+#[test]
+fn given_up_in_a_pocket_he_lets_go_of_it() {
+    use crate::v026g::bots::escape::Trapped;
+    let mut s = hunt(Some(0));
+    let (target, mut rng) = (home(&s), Rng::new(5));
+    let mut state = start(target, &s.cx(0), &mut rng);
+    let mut step = |s: &Scenario| step(&mut state, target, &s.cx(0), &mut rng);
+    let trapped = |s: &Scenario, gave_up| s.tactics.escapes.set_trapped_for_test(0, Some(Trapped { since: s.view.clock, gave_up, shut: None }));
+    trapped(&s, false);
+    assert_eq!(presses(step(&s)), 0, "he still tries");
+    trapped(&s, true);
+    assert_eq!(presses(step(&s)), key::DROP);
+    s.view.clock += 500;
+    assert_eq!(presses(step(&s)), 0, "no world yet");
+    s.view.clock += LET_GO_AGAIN_MS;
+    assert_eq!(presses(step(&s)), key::DROP, "the press was lost");
+    has_it(&mut s, None);
+    assert_eq!(step(&s), Step::Failed(NO_WAY_HOME));
+    let left = crate::v026g::bots::plays::left_ms;
+    assert!(left(NO_WAY_HOME).is_some() && left("no base of ours").is_none(), "he leaves it for a while, however long he had it");
+}
+
+/// The first think, `THINK_MS` apart, at which a carrier drops the artefact, ms from now: he stands where he is, and each search of the drive's
+/// for the goal he is sent to fails, which shuts what lies near that goal for a while. He waits [`WAIT_MS`] at most. `found_ms`: he finds a
+/// way then and gets some metres on, and no farther.
+fn drops_it_after(s: &mut Scenario, found_ms: Option<u32>) -> Option<u32> {
+    use crate::v026g::bots::drive::REPLAN_MOVED_M;
+    use crate::v026g::bots::search::NO_WAY_KEEP_MS;
+    s.tuning.unstick.home_no_way_ms = Some(WAIT_MS);
+    let (target, mut rng, from) = (home(s), Rng::new(5), s.view.clock);
+    let mut state = start(target, &s.cx(0), &mut rng);
+    (0..6 * NO_WAY_KEEP_MS).step_by(THINK_MS as usize).find(|&ms| {
+        s.view.clock = from + ms;
+        if found_ms == Some(ms) {
+            s.no_way_to.clear();
+            s.view.places[0].feet.x -= 2.0 * GOT_AWAY_M;
+        }
+        let now = s.view.clock;
+        let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else { panic!("no failure takes the play from him") };
+        if let Go::To { at, .. } = intent.go {
+            s.no_way_to.retain(|&(goal, until)| now < until && goal.distance_xz(at) > REPLAN_MOVED_M);
+            s.no_way_to.push((at, now + NO_WAY_KEEP_MS));
+        }
+        intent.press == key::DROP
+    })
+}
+
+const THINK_MS: u32 = 500;
+
+/// The bound of his wait for a way home (`UnstickTuning::home_no_way_ms`).
+const WAIT_MS: u32 = 20_000;
+
+/// With every search for his way home failing he waits for one as long as a battery's carrier does, then drops it, though each stand is his to
+/// try again before that. Once he has got away, the next wait begins anew.
+#[test]
+fn without_a_way_home_he_waits_for_one_and_lets_go_of_it() {
+    // To try the stands all round the base takes him so long at most.
+    const TRIES_MS: u32 = 8_000;
+    let at_first = drops_it_after(&mut hunt(Some(0)), None).expect("he keeps it for ever");
+    assert!((WAIT_MS..WAIT_MS + TRIES_MS).contains(&at_first), "{at_first} ms");
+    let found_ms = TRIES_MS + THINK_MS;
+    let later = drops_it_after(&mut hunt(Some(0)), Some(found_ms)).expect("he keeps it for ever");
+    assert!((found_ms + WAIT_MS..found_ms + WAIT_MS + TRIES_MS).contains(&later), "{later} ms");
+}
+
+/// Where the regions rule every way home out, behind a zone that is on now, he is sent to no goal: the drive would refuse it, and the play would
+/// end with his wait at every think. He lets go after the same time.
+#[test]
+fn ruled_out_by_the_regions_he_stays_and_lets_go_of_it() {
+    use crate::v026g::bots::anomalies::Control;
+    use crate::v026g::bots::tactics::tests::{box_zone, field_with};
+    let mut s = hunt(Some(0));
+    s.play_on(field_with(|map| map.zones.push(box_zone("wall", Vec3::new(28.0, 0.0, 20.0), Vec3::new(1.5, 3.0, 21.0), 0.5))));
+    s.tactics.hazards.zones[0].control = Control::Timer;
+    let ground = s.cx(0).home_of(s.view.places[0].side).expect("ground at his base");
+    assert!(s.cx(0).search_refuses(ground, false), "the zone cuts the field in two");
+    assert_eq!(drops_it_after(&mut s, None), Some(WAIT_MS));
+    assert!(s.no_way_to.is_empty(), "he was sent somewhere: {:?}", s.no_way_to);
+}

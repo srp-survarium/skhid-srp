@@ -329,12 +329,17 @@ type StrandWhy = (Result<u32, crate::v026g::bots::tactics::NoGate>, Option<crate
 impl Strand {
     /// The wait of a carrier at `now` standing at a way home every search fails: what it waits as next, or `None` to let go. A gate whose time and grace are
     /// past with the searches still failing is missed, and the bound of a no-way runs from then.
-    pub(super) fn next(self, now: u32, wait_ms: u32) -> Option<Self> {
+    pub(in super::super) fn next(self, now: u32, wait_ms: u32) -> Option<Self> {
         match self {
             Self::NoWay { until } | Self::Missed { until } if now >= until => None,
             Self::Gate { opens } if now >= opens.saturating_add(GATE_GRACE_MS) => Some(Self::Missed { until: now.saturating_add(wait_ms) }),
             wait => Some(wait),
         }
+    }
+
+    /// [`Self::of_with_why`]'s wait alone.
+    pub(in super::super) fn of(cx: &Ctx, home: Vec3, wait_ms: u32) -> Self {
+        Self::of_with_why(cx, home, wait_ms).0
     }
 
     /// The wait of a carrier that finds every search for the way home failed at `cx.now`: a gate when only zones that switch shut it and the schedule opens
@@ -370,7 +375,7 @@ impl Strand {
 /// [`super::goals::NO_WAY_FRESH_MS`]: a proof is kept [`crate::v026g::bots::search::NO_WAY_KEEP_MS`] after its last search whether or not a way was found since, and
 /// a carrier whose gate has opened would count as stranded for that long and wait for the gate again at once. With it off, the proof as long as it is kept
 /// (`Ctx::no_way_lately`), the rule of the bound alone.
-pub(super) fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
+pub(in super::super) fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
     if cx.tuning.unstick.home_gate_max_ms.is_some() {
         cx.no_way_failing(home)
     } else {

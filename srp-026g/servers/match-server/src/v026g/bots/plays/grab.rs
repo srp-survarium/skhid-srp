@@ -101,7 +101,7 @@ pub(in super::super) enum Answer {
 pub(in super::super) enum Refusal {
     /// Its walk there takes longer than the artefact still lies there.
     TooFar { walk_s: f32, left_s: f32 },
-    /// It gave this artefact up lately, its way there proved shut ([`Ctx::set_aside`]).
+    /// It gave this artefact up lately, its way there proved shut, or let go of one with which it found no way home ([`Ctx::set_aside`]).
     SetAside,
     /// Out of rounds, or another test of every play ([`Ctx::candidate`]).
     Unfit,
@@ -161,6 +161,9 @@ fn offer(cx: &Ctx, Lying { at, until, rule }: Lying, needs: f32) -> Result<Candi
         return Err(Refusal::TooFar { walk_s: walk_ms / 1000.0, left_s: left_ms / 1000.0 });
     }
     let target = TargetRef::Point(at);
+    if cx.home_of(cx.me.side).is_some_and(|home| cx.set_aside(PlayKind::Bring, TargetRef::Point(home))) {
+        return Err(Refusal::SetAside);
+    }
     let Some(mut candidate) = cx.candidate(PlayKind::Grab, target, None) else {
         return Err(if cx.set_aside(PlayKind::Grab, target) { Refusal::SetAside } else { Refusal::Unfit });
     };
@@ -216,7 +219,7 @@ pub(crate) enum After {
     /// It is held: away from everyone.
     Away(evade::State),
     /// It is brought home.
-    Home(bring::State),
+    Home(bring::Way),
 }
 
 /// A team's taker goes this long after his first press, ms: the drive has pressed once more by then (`drive::PRESS_AGAIN_MS`). A lost press
@@ -225,7 +228,7 @@ const PRESSES_MS: u32 = 600;
 
 impl After {
     fn new(cx: &Ctx) -> Self {
-        if cx.view.objective().prize_is_held() { Self::Away(evade::State::default()) } else { Self::Home(bring::State::begin(cx)) }
+        if cx.view.objective().prize_is_held() { Self::Away(evade::State::default()) } else { Self::Home(bring::Way::begin(cx)) }
     }
 
     /// Whether the bot, which has `pressed`, goes now. A press is its step's, a little ahead of the think that reads it.

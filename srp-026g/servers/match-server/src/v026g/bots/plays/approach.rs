@@ -20,6 +20,7 @@ pub(in super::super) struct ShutStands {
     no_way_through: u32,
     unpriced: u32,
     way_home: u32,
+    pocket: u32,
     no_way_ever: u32,
     own_proof: u32,
     crews_proof: u32,
@@ -36,6 +37,7 @@ impl ShutStands {
             Some(Closed::NoWayThrough) => self.no_way_through += 1,
             Some(Closed::Unpriced) => self.unpriced += 1,
             Some(Closed::WayHome) => self.way_home += 1,
+            Some(Closed::Pocket) => self.pocket += 1,
             Some(Closed::NoWayEver) => self.no_way_ever += 1,
             Some(Closed::OwnProof) => self.own_proof += 1,
             Some(Closed::CrewsProof) => self.crews_proof += 1,
@@ -53,9 +55,9 @@ impl ShutStands {
 
 impl std::fmt::Display for ShutStands {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { zone, too_dear, no_way_through, unpriced, way_home, no_way_ever, own_proof, crews_proof, no_route } = self;
+        let Self { zone, too_dear, no_way_through, unpriced, way_home, pocket, no_way_ever, own_proof, crews_proof, no_route } = self;
         write!(f, "zones {zone}, a walk through zones too dear {too_dear}, none found {no_way_through}, not priced yet {unpriced}, ")?;
-        write!(f, "zones on the way home {way_home}, no way ever {no_way_ever}, ")?;
+        write!(f, "zones on the way home {way_home}, in a pocket {pocket}, no way ever {no_way_ever}, ")?;
         write!(f, "no way by its own search {own_proof}, by its crew's {crews_proof}, no route {no_route}")
     }
 }
@@ -71,8 +73,10 @@ enum Closed {
     NoWayThrough,
     /// Such a walk leads there, and has no price yet.
     Unpriced,
-    /// It bears that walk, and not the way home from there with the artefact, or that way is not searched yet ([`bears_home`]).
+    /// It bears that walk, and not the way home from there with the artefact, or that way is not searched yet ([`shuts_home`]).
     WayHome,
+    /// It is in a pocket that a bot gets out of, and not with the artefact: by no sprint jump and no steep climb ([`Ctx::escape_known`]).
+    Pocket,
     /// The floors have no way there for it, whatever a search found ([`Ctx::reachable`]).
     NoWayEver,
     /// A search of its own found none lately ([`Ctx::no_way_lately`]).
@@ -87,7 +91,7 @@ enum Closed {
 /// What keeps this bot from `stand`, one for `press`, now; none: it can go there. The cheapest test first.
 fn closed(cx: &Ctx, press: PressFor, stand: &Stand) -> Option<Closed> {
     zone_shuts(cx, stand)
-        .or_else(|| (!bears_home(cx, press, stand, &mut None)).then_some(Closed::WayHome))
+        .or_else(|| shuts_home(cx, press, stand, &mut None))
         .or_else(|| no_way(cx, stand))
         .or_else(|| cx.search_refuses(stand.feet, true).then_some(Closed::NoRoute))
 }
@@ -107,13 +111,18 @@ fn zone_shuts(cx: &Ctx, stand: &Stand) -> Option<Closed> {
     (!open).then_some(Closed::Zone)
 }
 
-/// Whether this bot, once it has done `press` at `stand`, bears its way on: with the artefact taken in zones that are on all match, the way home
-/// ([`Ctx::bears_carry_home`]).
-fn bears_home(cx: &Ctx, press: PressFor, stand: &Stand, walk_in: &mut WalkIn) -> bool {
-    match press {
-        PressFor::Take { .. } => !stand.through_zones || cx.bears_carry_home(stand.feet, walk_in),
-        PressFor::Put(_) => true,
-    }
+/// What keeps this bot from getting home with the artefact once it has taken it at `stand`: the pocket there, or zones that are on all match
+/// ([`Ctx::bears_carry_home`]). Nothing where none is brought home.
+fn shuts_home(cx: &Ctx, press: PressFor, stand: &Stand, walk_in: &mut WalkIn) -> Option<Closed> {
+    let PressFor::Take { .. } = press else { return None };
+    let shut = if !cx.escape_known(stand.feet, true) {
+        Closed::Pocket
+    } else if stand.through_zones && !cx.bears_carry_home(stand.feet, walk_in) {
+        Closed::WayHome
+    } else {
+        return None;
+    };
+    cx.home_of(cx.me.side).map(|_| shut)
 }
 
 /// What says that this bot has no way to `stand`; none: it has one ([`Ctx::can_go`]). In zones that go on and off by a known
@@ -236,16 +245,21 @@ impl Approach {
     /// home from there. None: it can go to none that has not had its turns.
     pub(super) fn stand(&mut self, cx: &Ctx, press: PressFor) -> Option<Stand> {
         if let Some(stand) = self.stand
-            && (no_way(cx, &stand).is_some() || !bears_home(cx, press, &stand, &mut self.walk_in))
+            && (no_way(cx, &stand).is_some() || shuts_home(cx, press, &stand, &mut self.walk_in).is_some())
         {
             *self = Self::after(cx, press, std::mem::take(&mut self.failed));
         }
         self.stand
     }
 
+    /// Whether it has a stand to go to.
+    pub(super) fn has_stand(&self) -> bool {
+        self.stand.is_some()
+    }
+
     /// Whether it is a few metres from what it presses for, on its way to a stand.
     pub(super) fn arrives(&self, cx: &Ctx, press: PressFor) -> bool {
-        self.stand.is_some() && near(cx, press)
+        self.has_stand() && near(cx, press)
     }
 
     /// The drive pressed on the way to `stand`: the stands that failed if that press did nothing.

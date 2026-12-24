@@ -1358,17 +1358,11 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Failed(why) => {
+            // What it proved out of reach is left as long as a goal no way leads to; another only if the play was quick to fail.
             if let Some(a) = bot.playing.assignment.as_ref()
-                && (now < a.since + plays::QUICK_FAIL_MS || plays::collect::fails_aside(why))
+                && let Some(keep) = plays::left_ms(why).or_else(|| (now < a.since + plays::QUICK_FAIL_MS).then_some(plays::SET_ASIDE_MS))
             {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
-                // A battery proved out of reach is left as long as a goal no
-                // way leads to.
-                let keep = if plays::collect::fails_aside(why) {
-                    NO_WAY_KEEP_MS
-                } else {
-                    plays::SET_ASIDE_MS
-                };
                 bot.features.memory.set_aside.push((a.kind, a.target, now + keep));
             }
             // [A394] Failed Collect plays count toward the team's memory, except personal

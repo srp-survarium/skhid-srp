@@ -737,6 +737,17 @@ pub(super) const QUICK_FAIL_MS: u32 = 2_000;
 /// times a second in the owner's match of 2026-10-16).
 pub(super) const SET_ASIDE_MS: u32 = 8_000;
 
+/// How long what a play that failed for `why` was about is left, ms, however long the play had run: it proved that out of the bot's reach for now.
+/// None for any other failure.
+pub(super) fn left_ms(why: &str) -> Option<u32> {
+    if why == bring::NO_WAY_HOME {
+        // His mates leave a goal so long to which one of them proved no way.
+        Some(super::search::TEAM_NO_WAY_KEEP_MS)
+    } else {
+        collect::fails_aside(why).then_some(super::search::NO_WAY_KEEP_MS)
+    }
+}
+
 /// Whether each threat has a teammate of his own to cover him: `sees[t][m]`
 /// is whether teammate `m` may cover threat `t`. The first threat left
 /// free by the largest one-to-one match (augmenting paths; a few of each),

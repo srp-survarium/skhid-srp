@@ -66,6 +66,8 @@ pub(crate) struct Scenario {
     /// Whose proofs those are: its own, or its crew's.
     pub(super) no_ways_are_the_crews: bool,
     pub(super) no_way: Option<(Vec3, u32)>,
+    /// `BotFacts::set_aside`.
+    pub(super) set_aside: Vec<(PlayKind, TargetRef, u32)>,
     pub(super) dry: bool,
     /// `BotFacts::hit` (item 15).
     pub(super) hit: Option<crate::v026g::bots::concede::Hit>,
@@ -158,6 +160,7 @@ impl Scenario {
             no_way_to: Vec::new(),
             no_ways_are_the_crews: false,
             no_way: None,
+            set_aside: Vec::new(),
             dry: false,
             hit: None,
             ammo: Default::default(),
@@ -349,7 +352,7 @@ impl Scenario {
                 no_way_to: &self.no_way_to,
                 own_no_way_to: if self.no_ways_are_the_crews { &[] } else { &self.no_way_to },
                 no_way: self.no_way,
-                set_aside: &[],
+                set_aside: &self.set_aside,
                 failed_stands: &self.failed_stands,
                 prowling: &self.prowling,
                 at_stay: self.at_stay.as_deref(),

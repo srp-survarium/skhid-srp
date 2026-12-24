@@ -284,6 +284,18 @@ fn nobody_is_sent_for_one_out_of_the_bots_reach() {
     }
 }
 
+/// Who let go of one with which he found no way home is not sent for it for a while.
+#[test]
+fn who_found_no_way_home_with_it_leaves_it_for_a_while() {
+    let mut s = hunt(4);
+    let home = s.cx(0).home_of(s.view.places[0].side).expect("ground at his base");
+    let until = s.view.clock + 1_000;
+    s.set_aside = vec![(PlayKind::Bring, TargetRef::Point(home), until)];
+    assert_eq!(score(&s), None);
+    s.view.clock = until;
+    assert!(score(&s).is_some());
+}
+
 /// Where the plays offered to bot 0 lead it at their first step, each begun some times for what it draws.
 fn leads(s: &mut Scenario) -> Vec<(PlayKind, Vec3)> {
     const DRAWS: u64 = 20;

@@ -38,10 +38,10 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
 use mapdata::{UsePose, UseStand};
 
-pub(super) use carry::WalkIn;
+pub(super) use carry::{Strand, WalkIn, no_way_home};
 pub(in super::super) use carry::HealthyMan;
 pub(super) use crossing::WalkThrough;
-use carry::{NO_WAY_HOME_FROM_IT, Strand};
+use carry::NO_WAY_HOME_FROM_IT;
 #[cfg(test)]
 pub(crate) use crossing::routed_asks;
 pub(super) use crossing::stop_short;
@@ -63,7 +63,7 @@ pub(crate) use take_block::contract_inputs;
 pub(crate) use take_block::POCKET_BLOCK;
 pub(crate) use take_block::{ENTRY_PENDING, TakeBlocks, note_take_blocks, take_blocks};
 
-use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home, not_taken_yet, stand_in_line};
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, not_taken_yet, stand_in_line};
 #[cfg(test)]
 use carry::tally;
 use crossing::crossing_leaves_give_up;
@@ -81,7 +81,7 @@ const TAKE_HOLD_FIRE_MS: u32 = 2_000;
 /// A carrier letting go of its battery presses again (fire, which drops it
 /// as the drop key does: 0x2D8E73..0x2D8EC8, PROVEN) if the view still
 /// shows it carried this long after: past the worlds' lag. GUESS.
-const LET_GO_AGAIN_MS: u32 = 2_500;
+pub(super) const LET_GO_AGAIN_MS: u32 = 2_500;
 /// A put-in takes this long before the battery is in, ms: the battery's put
 /// state lasts `states[2].put_time`, 0.6 s (`docs/notes/battery_pickup.md`;
 /// a take's battery is in hand at once). PROVEN that the state lasts it;
