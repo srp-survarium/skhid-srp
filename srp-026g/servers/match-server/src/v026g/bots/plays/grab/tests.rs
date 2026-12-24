@@ -392,8 +392,9 @@ fn hunt_on(map: &survarium::v026g::maps::MapMode, tactics: crate::v026g::bots::t
 
 /// What the offer costs the commanders at the places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map`): the
 /// artefact has just appeared, eight bots a side stand at their spawns, each in a kit of its own, and all are asked at each pass, as the polls
-/// between give their budgets. Prints the longest pass, by the thread's time, what each question took of all of them, asked by itself in the
-/// offer's order, and what a bot that is sent takes to choose its stand.
+/// between give their budgets. Prints the longest pass, by the thread's time, the longest of the polls between, and in how many searches for a way
+/// into the zone the floors to start from were looked for in one poll, which no budget holds; what each question took of all of them, asked by
+/// itself in the offer's order; and what a bot that is sent takes to choose its stand.
 #[test]
 #[ignore = "a measurement; needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
 fn real_places_in_zones_cost() {
@@ -431,15 +432,24 @@ fn real_places_in_zones_cost() {
                 stands.iter().for_each(|stand| drop(s.tactics.carrier_static_way(stand.feet, home, s.side, true)));
             }
             let ms = |since: std::time::Duration| thread().saturating_sub(since).as_secs_f32() * 1000.0;
+            let begun = || memo::entry_steps_counts::take().1;
+            // The longest of the polls to the next pass and the most searches begun in one, and those begun in the last, which the pass is in.
             let between = |s: &mut Scenario| {
-                (0..POLLS_A_PASS).for_each(|_| s.memo.new_poll(Some(&s.tactics), memo::ENTRY_POPS_A_POLL));
                 s.view.clock += POLLS_A_PASS * POLL_MS;
+                (0..POLLS_A_PASS).fold((0.0f32, 0, 0), |(longest, most, _), _| {
+                    let since = thread();
+                    s.memo.new_poll(Some(&s.tactics), memo::ENTRY_POPS_A_POLL);
+                    let (took, begun) = (ms(since), begun());
+                    (longest.max(took), most.max(begun), begun)
+                })
             };
             s.memo = Default::default();
             s.memo.press_stands(&s.tactics, press);
-            let (mut passes, mut offered) = ([0.0f32; PASSES], 0);
+            begun();
+            let (mut passes, mut offered, mut longest_poll, mut most_begun) = ([0.0f32; PASSES], 0, 0.0f32, 0);
             for pass in &mut passes {
-                between(&mut s);
+                let (longest, most, last) = between(&mut s);
+                longest_poll = longest_poll.max(longest);
                 offered = 0;
                 for place in 0..BOTS {
                     dressed(&mut s, place);
@@ -448,10 +458,12 @@ fn real_places_in_zones_cost() {
                     *pass += ms(since);
                     offered += usize::from(!out.is_empty());
                 }
+                most_begun = most_begun.max(most).max(last + begun());
             }
             let (longest, most) = passes.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).expect("a pass");
             let (name, last) = (format!("{} place {k}, {} stands", map.project, stands.len()), passes[PASSES - 1]);
             println!("{name}: pass {longest} is the longest, {most:.1} ms, the last {last:.1}; offered to {offered} of {BOTS}");
+            println!("  the longest poll between {longest_poll:.1} ms; in one poll {most_begun} searches begun at most");
             s.memo = Default::default();
             s.memo.press_stands(&s.tactics, press);
             let (mut asked, [mut far, mut walk, mut home, mut way, mut drive]) = (0, [0.0f32; 5]);
@@ -483,8 +495,9 @@ fn real_places_in_zones_cost() {
             println!("  {PASSES} passes, {asked} stands asked: {parts}");
             dressed(&mut s, 0);
             let (cx, since) = (s.cx(0), thread());
+            begun();
             start(TargetRef::Point(at), &cx, &mut Rng::new(5));
-            println!("  a stand chosen in {:.1} ms", ms(since));
+            println!("  a stand chosen in {:.1} ms, {} searches begun", ms(since), begun());
         }
     });
 }
