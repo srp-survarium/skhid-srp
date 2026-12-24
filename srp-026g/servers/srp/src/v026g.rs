@@ -31,6 +31,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use lobby_server::v026g::missions::{NotInGame, Roster};
 use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
 use login_server::offline_sync::Profile;
@@ -704,8 +705,9 @@ impl Stack {
                 .map_err(io::Error::other)?;
         // A folder of missions with a fault starts nothing.
         let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
-        let by_map = missions.by_map().map(|(map, mission)| (map, mission.clone()));
-        options.lobby.rooms.missions = by_map.collect();
+        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Roster::of(mission)?)));
+        let rosters: Result<_, NotInGame> = rosters.collect();
+        options.lobby.rooms.missions = rosters.map_err(io::Error::other)?;
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;

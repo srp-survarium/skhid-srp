@@ -168,7 +168,11 @@ fn server_bot_name(n: usize) -> String {
 /// too; so are their roles (`loadouts::bot_roles`). Its face is `face`
 /// (`face-choice.md`: a bot's, fixed for its match, `Faces::bot_face`).
 pub fn server_bot(n: usize, team: u8, role: BotRole, equipment: BotEquipment, face: Face) -> MatchPlayer {
-    let mut profile = survarium::v026g::loadouts::bot_profile(n, team, role, equipment);
+    of_the_server(loadouts::bot_profile(n, team, role, equipment), face)
+}
+
+/// A place that the match server plays: it has no account.
+fn of_the_server(mut profile: MatchProfile, face: Face) -> MatchPlayer {
     profile.face = face;
     MatchPlayer {
         session_id: 0,
@@ -1072,7 +1076,8 @@ impl Core<'_> {
         let pvb = self.pvb_launching.get(&match_id).copied();
         // A room's match: the map its vote chose, the room's minimum,
         // whether it has a PIN and its bots (`rooms`).
-        let room = self.room_launching.get(&match_id).copied();
+        let room = self.room_launching.get(&match_id).cloned();
+        let room = room.as_ref();
         let room_played = room.map(|room| room.played);
         let unix = quests::now();
         // Its players' levels, and the highest of their equipment levels
@@ -1153,14 +1158,14 @@ impl Core<'_> {
         // Against bots, a room's with bots too: paid as against bots; a room
         // with a PIN, with bots or without, says so to its games (the
         // collision view, `collision-view.md`).
-        let (kind, bot_fill) = match (pvb, room.map(|room| room.kind)) {
+        let (kind, bot_fill) = match (pvb, room.map(|room| &room.kind)) {
             // The match of the one player who chose it: nobody comes into it.
             (Some(_), _) => (MatchKind::WithBots(BotsFrom::Play), None),
             (None, Some(RoomKind::WithBots { bots: RoomBots { from, fill }, .. })) => {
-                (MatchKind::WithBots(from), Some(fill))
+                (MatchKind::WithBots(*from), Some(*fill))
             }
             // Nobody comes into it, so nobody takes a body's place.
-            (None, Some(RoomKind::Mission { .. })) => (MatchKind::Mission, None),
+            (None, Some(RoomKind::Mission(_))) => (MatchKind::Mission, None),
             (None, Some(RoomKind::Private)) => (MatchKind::PrivateRoom, None),
             (None, Some(RoomKind::Open) | None) => (MatchKind::Normal, None),
         };
@@ -1202,13 +1207,20 @@ impl Core<'_> {
         // Their faces: fixed for the match, by the second it is made.
         let faces = Faces::shared();
         let players = players.map(|mut players| {
-            players.extend(
-                bot_teams
-                    .iter()
-                    .zip(&bot_roles)
-                    .enumerate()
-                    .map(|(n, (&team, &role))| server_bot(n + 1, team, role, bot_equipment, faces.bot_face(unix, n + 1))),
-            );
+            let face = |n: usize| faces.bot_face(unix, n + 1);
+            match room.map(|room| &room.kind) {
+                Some(RoomKind::Mission(roster)) => {
+                    let profiles = roster.profiles(bot_tier, self.settings.pvb.rusher_kits).into_iter();
+                    players.extend(profiles.enumerate().map(|(n, profile)| of_the_server(profile, face(n))));
+                }
+                None | Some(RoomKind::Open | RoomKind::Private | RoomKind::WithBots { .. }) => players.extend(
+                    bot_teams
+                        .iter()
+                        .zip(&bot_roles)
+                        .enumerate()
+                        .map(|(n, (&team, &role))| server_bot(n + 1, team, role, bot_equipment, face(n))),
+                ),
+            }
             players
         });
         let plain = |map_id: maps::MapId| (map_id, maps::MatchMap::of(map_id).map(Played::plain));
