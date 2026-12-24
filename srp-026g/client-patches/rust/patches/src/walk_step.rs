@@ -17,7 +17,6 @@ use physics::ray::RayFlags;
 
 use crate::convex_cast;
 use crate::ray_cast;
-use crate::vostok::OrigStepControllerForWalkStepOnStep as Original;
 use crate::vostok::contact::{self, Touch};
 use crate::vostok::controller::SteppedController;
 use crate::vostok::convex_cast::TakesSweep;
@@ -28,7 +27,7 @@ use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Shape, 
 const SETTINGS: Settings = Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE };
 
 /// The physics world asks a controller for its step of `dt` seconds.
-pub fn on_step(_original: &Original, controller: &mut SteppedController<'_>, world: &mut QueriedWorld<'_>, dt: f32) {
+pub fn on_step(controller: &mut SteppedController<'_>, world: &mut QueriedWorld<'_>, dt: f32) {
     let before = controller.body();
     let mut body = before;
     let around = Around { world, body: controller, underfoot: Cell::new(Underfoot::Unasked) };

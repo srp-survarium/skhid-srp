@@ -8,3 +8,4 @@ patch = 473
 [[hook]]
 site = "controller.step"
 handler = "on_step"
+replaces = true

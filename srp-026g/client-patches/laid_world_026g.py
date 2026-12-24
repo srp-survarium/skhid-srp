@@ -1,8 +1,8 @@
 """A physics world laid by hand into the memory of a check, for the original and for the built exe alike. The original
 asks the laid one: a btCollisionWorld with a btAxisSweep3 and the two trees of its btDbvtBroadphase
 (check_object_queries_026g.world_of). The built exe has a world of its own (patch 476, world_contents), so there the same
-objects are put into one that its own functions make: each with the box its leaf has, in the order in which the original's
-trees offer them."""
+objects are put into one that its own functions make, in the order in which the original's trees offer them: each as a
+box that has its leaf's box around it, and then again as what it is."""
 import struct
 import subprocess
 import tempfile
@@ -18,8 +18,11 @@ AROUND_M = struct.unpack("<f", struct.pack("<f", 0.02))[0]
 ROOM_SIZE = 0x40000
 #: in the laid world: the built exe's own, 0 before it is made; and where its objects are listed: how many, then each
 OWN, LIST = 0, 4
-#: in a laid object: its leaf
-LEAF = 4
+#: in a laid object: where the box is that it is while it is put into the built exe's world, its middle and its halves
+#: (seat)
+SEAT = 4
+#: a btBoxShape's class
+BOX_METHODS = 0x9E4AFC
 
 
 def heap(room, size):
@@ -106,9 +109,22 @@ world_asked:                            ; (the laid world): the one to ask
     add esi, 4
     mov ebx, [esi]
     push edi
-    mov edi, [ebx + 0xCC]
-    push dword [edi]
-    mov dword [edi], boxes_class
+    push dword [ebx + 0xCC]
+    mov dword [ebx + 0xCC], seated
+    mov edx, [ebx + {SEAT}]
+%assign lane 0
+%rep 16
+    push dword [ebx + 0x10 + lane]
+%if lane >= 0x30
+    mov eax, [edx + lane - 0x30]
+    mov [ebx + 0x10 + lane], eax
+    mov eax, [edx + 0x10 + lane - 0x30]
+    mov [seated + 0x20 + lane - 0x30], eax
+%else
+    mov dword [ebx + 0x10 + lane], (lane % 0x14 == 0) * __float32__(1.0)
+%endif
+%assign lane lane + 4
+%endrep
     mov eax, [ebx + 0xC8]
     movzx ecx, word [eax + 6]
     push ecx
@@ -119,7 +135,12 @@ world_asked:                            ; (the laid world): the one to ask
     mov ecx, [ebp + {OWN}]
     mov eax, [ecx]
     call [eax + 0x1C]
-    pop dword [edi]
+%assign lane 0x3C
+%rep 16
+    pop dword [ebx + 0x10 + lane]
+%assign lane lane - 4
+%endrep
+    pop dword [ebx + 0xCC]
     pop edi
     jmp .object
 .all:
@@ -144,24 +165,8 @@ world_done:                             ; (the laid world): it is asked no more
     ret 4
 align 4
 laid_physics: times 0x100 db 0
-boxes_class: dd 0, .box                 ; getAabb(place of an object, lowest, highest): its leaf's box, without the room
-.box:
-    mov ecx, [esp + 4]
-    mov ecx, [ecx - 0x10 + {LEAF}]
-%assign lane 0
-%rep 3
-    mov eax, [esp + 8]
-    movss xmm0, [ecx + lane]
-    addss xmm0, [.around]
-    movss [eax + lane], xmm0
-    mov eax, [esp + 12]
-    movss xmm0, [ecx + 0x10 + lane]
-    subss xmm0, [.around]
-    movss [eax + lane], xmm0
-%assign lane lane + 4
-%endrep
-    ret 12
-.around: dd {struct.unpack("<I", struct.pack("<f", AROUND_M))[0]}
+align 16
+seated: dd {BOX_METHODS}, 0, 0, 0, 1.0, 1.0, 1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 {heap(room, size)}"""
 
 
@@ -195,15 +200,44 @@ class InUnicorn:
         return self.emu.reg_read(UC_X86_REG_EAX)
 
 
-def box(low, high):
-    """The box as an object of the built exe can have it: what is left of its numbers without the room and with it."""
-    f32 = lambda v: struct.unpack("<f", struct.pack("<f", v))[0]
+def f32(v):
+    return struct.unpack("<f", struct.pack("<f", v))[0]
 
-    def stays(v, room):
-        v = f32(v)
-        for _ in range(4):
-            if (then := f32(f32(v + room) - room)) == v:
-                return v
-            v = then
-        raise ValueError(v)
-    return [stays(v, AROUND_M) for v in low], [stays(v, -AROUND_M) for v in high]
+
+def bits(value, by):
+    """The float `by` steps from it, away from 0 or towards it."""
+    return struct.unpack("<f", struct.pack("<I", struct.unpack("<I", struct.pack("<f", value))[0] + by))[0]
+
+
+def side(low, high):
+    """The middle and the half of what the built exe gives this side of a box, its room around it; or None."""
+    for by in (0, 1, -1, 2, -2):
+        middle = f32((low + high) / 2)
+        middle = bits(middle, by) if middle else middle
+        half = f32(f32(high - AROUND_M) - middle)
+        for more in (0, 1, -1, 2, -2):
+            one = bits(half, more) if half else half
+            if f32(f32(middle - one) - AROUND_M) == low and f32(f32(middle + one) + AROUND_M) == high:
+                return middle, one
+    return None
+
+
+def box(low, high):
+    """The box, or a side beside it that an object of the built exe can have around it."""
+    sides = []
+    for a, b in zip(map(f32, low), map(f32, high)):
+        for _ in range(8):
+            if side(a, b):
+                break
+            middle = f32((a + b) / 2)
+            half = f32(f32(b - AROUND_M) - middle)
+            a, b = f32(f32(middle - half) - AROUND_M), f32(f32(middle + half) + AROUND_M)
+        assert side(a, b), (a, b)
+        sides.append((a, b))
+    return [a for a, _ in sides], [b for _, b in sides]
+
+
+def seat(low, high):
+    """What an object has at SEAT to have this box, one of box()'s, around it in the built exe's world."""
+    sides = [side(a, b) for a, b in zip(low, high)]
+    return struct.pack("<8f", *(m for m, _ in sides), 0.0, *(h for _, h in sides), 0.0)

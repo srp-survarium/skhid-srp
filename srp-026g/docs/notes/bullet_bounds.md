@@ -12,10 +12,10 @@ when the collision group matches bits 0xA. That includes level groups 2 and
 8, but also grenades (0x818) and victory items (0xA18). `get_world_aabb`
 (0x728F0) returns this cache to `bullet::update_bullet_position` (0x32EE90).
 
-The `bullet_bounds_static` hook at 0x758E1 excludes groups carrying the
-transient-body bit 0x800 from bounds growth. All bodies still enter Bullet
-and receive the original broadphase update; collision behavior is preserved.
-The hook is NASM in the linked `.srpx` arena, with no additional state.
+The hook `physics.bounds` at 0x758E1 (`vostok/contents.rs`, patch 476) stands
+where the original grows the bounds, and excludes groups carrying the
+transient-body bit 0x800. All bodies still enter the world and receive the
+original box update; collision behavior is preserved.
 
 `check_bullet_bounds_026g.py` executes the native constructor, add/remove,
 AABB union/getter, trajectory calculation and bullet cutoff. The original
@@ -23,8 +23,9 @@ code keeps a bullet below the level after a transient body has extended the
 bounds, but removes it in a fresh world. The repaired code removes it in
 both histories and preserves bullets inside the level. Controls cover
 both transient groups, static level groups, repeated insertions, unrelated
-groups, arguments, stack cleanup and callee-saved registers. Body insertion,
-shape queries and broadphase update are fixture endpoints.
+groups, arguments, stack cleanup and callee-saved registers. Body insertion
+and broadphase update are fixture endpoints. `check_world_contents_026g.py`
+compares the bounds after every body that is put in, bit for bit.
 
 A private recorded-match experiment also reproduces the observed missing
 projectile by changing only its bounds decision; eight complete native

@@ -9,7 +9,7 @@ missing, and on it boxes, stairs, walls and corners of them, ramps about the ste
 ceilings, spheres, cylinders and capsules that stand, lie or lean, piles of them in one compound, meshes; a body's own
 object and things its group does not meet too. Faces answer that they are walked by their slope, walked, or not walked.
 It lives 32 steps: it walks, runs, turns, stands, crouches, stands up, sprints, jumps, falls, lands, its ticks whole or
-cut in parts of 1 ms and up.
+cut in parts of 1 ms and up. Then it is ended.
 
 Compared after every step, bit for bit: the whole controller but for what its sweeps keep for themselves, the shape
 its object was given, each landing its owner is told of (its speed, and the body as it is then); and at the end the
@@ -39,10 +39,12 @@ import native_run_026g as native
 import patch_026g as patch
 from check_object_queries_026g import DATA, FRAME, SSE2_FLAG
 
-UPDATE_ACTION, CONSTRUCTOR, SET_SHAPE, SET_CROUCH = 0x7B730, 0x7B150, 0x7F100, 0x7F1A0
+UPDATE_ACTION, CONSTRUCTOR, DESTRUCTOR, SET_SHAPE, SET_CROUCH = 0x7B730, 0x7B150, 0x7B620, 0x7F100, 0x7F1A0
 PROLOGUE = bytes.fromhex("558bec83e4f0")
-#: the physics allocator, and the word a controller's memory is
+#: the physics allocator
 ALLOCATOR = 0x1F1D384
+#: the word a controller's memory is before it is made
+NOBODY_WROTE = 0xCDCDCDCD
 CONTROLLER_SIZE, CONTROLLER = 0x2C790, queries.OBJECTS
 #: what the engine allocates in a body's life comes from here, and is never given back
 HEAP, HEAP_SIZE = CONTROLLER + CONTROLLER_SIZE, 0x400000
@@ -109,7 +111,7 @@ lives:
 {"".join(f"    mov byte [{at}], {value}" + chr(10) for at, value in FLAGS.items())}
     mov edi, body
     mov ecx, {CONTROLLER_SIZE // 4}
-    mov eax, 0xCDCDCDCD
+    mov eax, {NOBODY_WROTE:#x}
     rep stosd
     push dword [frame + {GRAVITY}]
     push frame + {CROUCHING}
@@ -124,7 +126,13 @@ lives:
     mov [asked], eax
 {"".join(f"    mov [body + {at}], eax" + chr(10) for at in WORLDS)}    mov eax, [frame + {PROXY}]
     mov [body + 0x138], eax
-    mov dword [body + 0x1A0], pairs
+    xor eax, eax                        ; a built exe's has no pairs: who asks them stops
+    cmp byte [{laid.MAKE}], 0xE9
+    je .no_pairs
+    mov eax, pairs                      ; its own until it ends
+.no_pairs:
+    xchg eax, [body + 0x1A0]
+    mov [own_pairs], eax
     mov eax, frame + {STANDING}
     mov esi, body
     call {SET_SHAPE}
@@ -194,6 +202,10 @@ lives:
     mov eax, [ecx]
     call [eax + 0x20]
 .out_of_world:
+    mov eax, [own_pairs]
+    mov [body + 0x1A0], eax
+    mov edi, body
+    call {DESTRUCTOR}
     pop edi
     pop esi
     pop ebx
@@ -264,7 +276,7 @@ nowhere:
 %assign lane lane + 4
 %endrep
     jmp step_end.back
-pairs: dd pairs_class                   ; the object's pairs: how often a shape was set is counted
+pairs: dd pairs_class                   ; the original object's pairs: how often a shape was set is counted
 pairs_class: times 9 dd 0
     dd .start_over
 .start_over:
@@ -273,7 +285,9 @@ pairs_class: times 9 dd 0
     ret 8
 allocator: dd .class
 .class: times 4 dd 0
-    dd .take
+    dd .take, 0, .give
+.give:                                  ; (memory, what, function, line)
+    ret 16
 .take:
     push dword 0
     push dword [esp + 8]
@@ -294,6 +308,7 @@ take.full: ud2
 heap: dd 0
 asked: dd 0
 step: dd 0
+own_pairs: dd 0
 left: dd 0
 times {BY_SLOPE} - ($ - $$) db 0xCC
 by_slope: times 4 dd 0                  ; what an object is in the game: its material and how a face is walked
@@ -398,8 +413,7 @@ def shape_of(kind, half):
 
 
 def flat_mesh(rng, memory, triangles, size):
-    return queries.mesh(rng, memory, triangles, [queries.box_of(t) for t in triangles], size, "random",
-                        rng.choice((0.04, 0.04, 0.0))).at
+    return queries.mesh(memory, triangles, size, rng.choice((0.04, 0.04, 0.0))).at
 
 
 def box_corners(half):
@@ -496,22 +510,18 @@ def something(rng, memory, height):
         lies = tilt(rng.choice((0.0, math.pi / 2, rng.uniform(0, math.pi))))
         put(memory.put(shape.bytes(0)), half, (0.0, radius * rng.uniform(-0.5, 1.0), 0.0), lies)
     elif what == "pile":
-        children, boxes = [], []
+        children = []
         for n in range(rng.randint(2, 7)):
             half = [rng.uniform(0.1, 0.8) for _ in range(3)]
             kind = rng.choice((shapes.BOX, shapes.BOX, shapes.SPHERE, shapes.CYLINDER, shapes.CAPSULE))
             shape, half = shape_of(kind, half)
             place = queries.times(yaw(rng.uniform(-3, 3)), tilt(rng.choice((0.0, 0.0, math.pi / 2, 0.4)))), \
                 [rng.uniform(-1, 1), rng.uniform(0, 1.2), rng.uniform(-1, 1)]
-            children.append((place, memory.put(shape.bytes(0)), shape.kind))
-            around = reach_of(place[0], half)
-            boxes.append(([a - h for a, h in zip(place[1], around)], [a + h for a, h in zip(place[1], around)]))
+            children.append((place, memory.put(shape.bytes(0))))
         if rng.random() < 0.5:                                             # a model's mesh is its last child
             half = [rng.uniform(0.2, 1.0) for _ in range(3)]
-            children.append((queries.HERE, flat_mesh(rng, memory, box_corners(half), 1.0), queries.MESH))
-            boxes.append(([-h - 0.05 for h in half], [h + 0.05 for h in half]))
-        made = queries.compound(memory, queries.shaped(rng, len(boxes), "random"), children, boxes, 2.0)
-        put(made.at, (3.0, 3.0, 3.0), (0.0, 0.0, 0.0))
+            children.append((queries.HERE, flat_mesh(rng, memory, box_corners(half), 1.0)))
+        put(queries.compound(memory, children, 2.0).at, (3.0, 3.0, 3.0), (0.0, 0.0, 0.0))
     elif what == "lean":
         half = [rng.uniform(0.1, 0.8) for _ in range(3)]
         put(*solid(rng, memory, half), (0.0, rng.uniform(0.0, 0.8), 0.0), shapes.basis(rng))
@@ -661,14 +671,16 @@ def words_of(frame, n):
 
 
 def first_difference(one, other):
-    """(step, the places) where two bodies' lives part; None where they do not."""
+    """(step, the places) where two bodies' lives part; None where they do not. What the first never wrote is no part of
+    it."""
     if one[LEFT:] == other[LEFT:]:
         return None
     for n in range(STEPS):
         a, b = words_of(one, n), words_of(other, n)
         if a != b:
             # how often a step sets the shape is the engine's own business: the shape is compared
-            places = [PLACES[i] for i in range(len(PLACES)) if a[4 * i:4 * i + 4] != b[4 * i:4 * i + 4]
+            places = [PLACES[i] for i in range(len(PLACES))
+                      if a[4 * i:4 * i + 4] not in (b[4 * i:4 * i + 4], struct.pack("<I", NOBODY_WROTE))
                       and PLACES[i] not in FOURTH | ADDRESSES and PLACES[i] != "shape set"]
             if places:
                 return n, places
@@ -688,13 +700,13 @@ def make(seed, group):
     assert (memory.put(b"", CONTROLLER_SIZE), memory.put(b"", HEAP_SIZE), memory.put(b"", ROOM_SIZE)) == (CONTROLLER, HEAP, ROOM)
     yards = [yard(rng, memory) for _ in range(25)]
     bodies = [body(rng, yards) for _ in range(GROUP)]
-    return bodies, native.Job(DATA, (), DATA, memory.bytes(), FRAME, [b.frame for b in bodies])
+    return bodies, lambda exe: native.Job(DATA, (), DATA, memory.made(exe), FRAME, [b.frame for b in bodies])
 
 
 def check(seed, group, original, built):
     bodies, job = make(seed, group)
     runner, lines, fine = native.Runner(), [], True
-    clean, ours = runner.run(reference(original), job), runner.run(built, job)
+    clean, ours = runner.run(reference(original), job(original)), runner.run(built, job(built))
     apart, seen = Counter(), Counter()
     for n, (one, (a, left_a), (b, left_b)) in enumerate(zip(bodies, clean, ours)):
         for step in range(STEPS):
@@ -742,6 +754,7 @@ def turn(seed, group, original, sites):
     bodies, job = make(seed, group)
     runner = native.Runner(seconds=40)
     base = reference(original)
+    job = job(original)
     expected = runner.run(base, job)
     told = []
     for site in sites:

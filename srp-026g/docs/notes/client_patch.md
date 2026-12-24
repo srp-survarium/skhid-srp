@@ -3163,8 +3163,8 @@ section table (0x210..0x400): 12 slots
   .srpx .srpxd                                     (the arena's code and its data, 11 and 12)
 
 the arena (VA 0xA42D000; `link_026g.py` prints every block), on 2026-12-10:
-  .srpx   0xa42d000..0xa58d5e4  read, execute   the 16 code blocks, in ARENA's order
-    bullet_bounds.code, match_stat_map.code, weight_ui.code, research.code, artefacts.code, ...,
+  .srpx   0xa42d000..0xa58d5e4  read, execute   the 15 code blocks, in ARENA's order
+    match_stat_map.code, weight_ui.code, research.code, artefacts.code, ...,
     patches.code (0xa43d000, 0x14e0b8 bytes), ..., ambient_021.code
   .srpxd  0xa58e000..0xa7917cc  read, write     the 12 data and state blocks, in ARENA's order
     weight_ui.state, research.data, research.state, match_keys.state, hide_ui.data, ...,
@@ -4293,7 +4293,7 @@ The rules and the layout: `weapon-kit.md`. PROVEN in the code, run with Unicorn
 The physics world's cached AABB includes historical grenade/victory-item
 insertions, yet is not saved. Native bullet motion uses it to delete
 out-of-bounds bullets, so a fresh world can delete one that an older world
-keeps. The linked `bullet_bounds_static` hook keeps transient groups out
+keeps. The hook `physics.bounds` (0x758E1) keeps transient groups out
 of this bounds growth while preserving body insertion and broadphase
 updates. The stock divergence and patched convergence run in
 `check_bullet_bounds_026g.py`. See [bullet_bounds.md](bullet_bounds.md) for

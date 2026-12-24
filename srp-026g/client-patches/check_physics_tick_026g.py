@@ -308,7 +308,7 @@ def code(at, frame, heap):
     movaps [place + 0x30], xmm0
     mov eax, edi
     mov ecx, place
-    call {PLACE_BODY}
+    call {native.OWN + PLACE_BODY}
     push 8
     push 0x818
     push ebx
@@ -489,17 +489,9 @@ listeners: times 40 dd 0
 
 # --- the yards (a box has a pointer where a capsule has its axis: none)
 
-def mesh(rng, memory, triangles, margin=0.04):
-    """A level's mesh, whole enough to be put into a real world: its box too."""
-    boxes = [queries.box_of(t) for t in triangles]
-    made = queries.mesh(rng, memory, triangles, boxes, 1.0, "random", margin)
-    low = [min(b[0][k] for b in boxes) - margin for k in range(3)]
-    high = [max(b[1][k] for b in boxes) + margin for k in range(3)]
-    at = made.at - DATA
-    memory.data[at + 0x10:at + 0x30] = struct.pack("<8f", *low, 0.0, *high, 0.0)
-    tree = struct.unpack_from("<I", memory.data, at + 0x40)[0] - DATA
-    struct.pack_into("<I", memory.data, tree + 0x9C, 0)                    # walked without a stack, as the game's are
-    return made.at
+def mesh(memory, triangles, margin=0.04):
+    """A level's mesh."""
+    return queries.mesh(memory, triangles, 1.0, margin).at
 
 
 BOX_MARGIN = 0.04
@@ -528,7 +520,7 @@ class Solid:
 
 
 def sheet(rng, memory, triangles, **stands):
-    return Solid(mesh(rng, memory, triangles), triangles, (), **stands)
+    return Solid(mesh(memory, triangles), triangles, (), **stands)
 
 
 def box(memory, half, **stands):
@@ -678,7 +670,7 @@ def make(seed, group, at):
     else:
         yards = [yard(rng, memory) for _ in range(12)]
         cases = [throw(rng, yards, shapes_at) for _ in range(GROUP)]
-    return cases, native.Job(CODE_AT, (), DATA, memory.bytes(), frame, [c.frame for c in cases])
+    return cases, lambda exe: native.Job(CODE_AT, (), DATA, memory.made(exe), frame, [c.frame for c in cases])
 
 
 @dataclass
@@ -778,12 +770,12 @@ def first_touch(life, thrown):
 
 def check_thrown(seed, group, original, built, program=None):
     cases, job = make(seed, group, THROWN)
-    runner, rows, lines = native.Runner(), [], []
-    one = runner.run(original, job)
+    runner, rows, lines = native.Runner(original=original), [], []
+    one = runner.run(original, job(original))
     if program:
         other = [(frame, one[0][1]) for frame in by_crate(program, cases, [frame for frame, _ in one])]
     else:
-        other = runner.run(built, job)
+        other = runner.run(built, job(built))
     for n, (case, (a, left_a), (b, left_b)) in enumerate(zip(cases, one, other)):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (case.what, left_a, left_b)
         for which, kind in enumerate(case.kinds):
@@ -818,8 +810,8 @@ ISLAND = 0x14C
 
 def check_enemies(seed, group, original, built):
     cases, job = make(seed, group, ENEMIES)
-    runner, lines, seen = native.Runner(), [], Counter()
-    one, other = (runner.run(exe, job) for exe in (walk.reference(original), built))
+    runner, lines, seen = native.Runner(original=original), [], Counter()
+    one, other = (runner.run(exe, job(exe)) for exe in (walk.reference(original), built))
     skipped = {i for i, place in enumerate(walk.PLACES[:WALKER_LEFT // 4]) if place in walk.FOURTH | walk.ADDRESSES | {ISLAND}}
     marked = walk.PLACES.index(0x204)
     for n, (case, (a, left_a), (b, left_b)) in enumerate(zip(cases, one, other)):

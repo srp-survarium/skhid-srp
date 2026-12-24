@@ -856,6 +856,7 @@ vostok::physics::bt_collision_object	user	0xF8	ptr<vostok::physics::hit_object>	
 vostok::physics::bt_collision_object	kind	0xF4	u32	m_internalType: 2 a rigid body, 4 a ghost (0x9B4F4 tests bit 2)
 vostok::physics::bt_collision_object	body	0x0	obj<vostok::physics::bt_rigid_body>	itself, when its kind is 2
 vostok::physics::bt_collision_object	ghost	0x0	obj<vostok::physics::bt_ghost>	itself, when its kind is 4
+vostok::physics::bt_collision_object	methods	0x0	u32	its vtable, by which the game ends it (+4)
 vostok::physics::bt_ghost	object	0x0	obj<vostok::physics::bt_collision_object>	itself as a btCollisionObject
 vostok::physics::bt_ghost	found_count	0x114	u32	m_overlappingObjects' size: how many things meet its box (collect_overlaps 0x3579FA)
 vostok::physics::bt_ghost	found_room	0x118	u32	m_overlappingObjects' capacity
@@ -876,12 +877,15 @@ vostok::physics::closest_ray_result_callback	single_pass	0x6A	u8	set: needsColli
 vostok::physics::closest_ray_result_callback	size	0x70	size	the callback: 6Bh bytes used (ray_test keeps it at ESP+40h of its frame)
 survarium::player	controller	0x494	ptr<survarium::player_controller>	its character controller's holder (assign_physics_transform 0x2D942A: [[+494h]] the controller)
 survarium::player_controller	controller	0x0	ptr<vostok::physics::bullet_character_controller>	the controller (get_transform 0x7F5C0's ESI)
+vostok::physics::capsule_sizes	diameter	0x0	f32	of a walker's capsule (setup_shape_dim 0x7F109)
+vostok::physics::capsule_sizes	height	0x4	f32	its whole height, the round ends with it (0x7F10D)
 vostok::physics::bullet_character_controller	walk	0x20	f32	the walk asked of its next step, a float4, Bullet frame: a displacement over the step's dt (the player's root motion); each step zeroes it (0x7B7BA)
 vostok::physics::bullet_character_controller	air_control	0x30	f32	a jump's air control, a float4: a speed (0x7BF2C); each step zeroes it (0x7B7CE)
 vostok::physics::bullet_character_controller	working_position	0x40	f32	where the capsule's centre is while it is stepped, a float4 (player_step 0x7BE6A copies +0B0h here); after a step its end over a whole tick, in millimetres (0x7C7A1)
 vostok::physics::bullet_character_controller	standing	0x60	f32	the standing capsule's two sizes: its diameter and its height (ctor 0x7B1E4)
 vostok::physics::bullet_character_controller	crouching	0x68	f32	the crouched capsule's (0x7B1F6)
 vostok::physics::bullet_character_controller	object	0x70	obj<vostok::physics::bt_collision_object>	its own ghost object (a btPairCachingGhostObject, ctor 0xA66F0)
+vostok::physics::bullet_character_controller	capsule	0x1B0	obj<vostok::physics::bt_collision_shape>	its capsule, a member (the ctor 0x7B255 makes it in place)
 vostok::physics::bullet_character_controller	dims	0x1D0	f32	the capsule's implicit dimensions: its radius, half the height of its straight part, its radius (setup_shape_dim 0x7F151)
 vostok::physics::bullet_character_controller	input_crouch	0x200	u8	m_input_is_in_crouch: the crouch key as the player's input has it (apply_new_input 0x2D89EE)
 vostok::physics::bullet_character_controller	can_stand	0x202	u8	m_can_stand: a crouched body has room to stand (step_down's end 0x7E884; 0x7F23F, 0x7F250)
@@ -904,6 +908,9 @@ survarium::assign_physics_transform_frame	ends_tick	0x10	u8	base_player::assign_
 vostok::physics::bt_broadphase_proxy	group	0x4	u16	m_collisionFilterGroup (needsCollision 0x75BD8; 40h a hit model)
 vostok::physics::bt_broadphase_proxy	mask	0x6	u16	m_collisionFilterMask: the groups that meet it (needsCollision 0x73D7E)
 vostok::physics::bullet_physics_world	listeners	0xC	obj<vostok::physics::contact_listener>	the header of its map of contact listeners by object (a multimap, 0x78310): parent is the root, left the first
+vostok::physics::bullet_physics_world	bounds	0x48	f32	m_world_aabb, the game's frame: its two float3 corners around all that ever came to stay (0x759B8)
+vostok::physics::add_body_arguments	group	0xC	u16	of bullet_physics_world::add (0x758B0), by its EBP: what the thing is
+vostok::physics::add_body_frame	world	0x10	ptr<vostok::physics::bullet_physics_world>	of the same, by its ESP: the world (0x758C9)
 vostok::physics::bullet_physics_world	collision_world	0x3C	ptr<vostok::physics::bt_collision_world>	what is in it: ours (vostok::contents, patch 476) in the place of the btDiscreteDynamicsWorld that initialize 0x74B20 made
 vostok::physics::bt_collision_world	methods	0x0	u32	its table of methods, which the game calls what joins and leaves by (0x758C7, 0x7F4BE, 0x308109)
 vostok::physics::bt_collision_world	size	0x4	size	ours: what the game reads of it
@@ -921,6 +928,13 @@ vostok::physics::bt_collision_object	slow_for	0xE8	f32	m_deactivationTime: how l
 vostok::physics::bt_collision_object	friction	0xEC	f32	m_friction (setupRigidBody 0x8B957)
 vostok::physics::bt_collision_object	ball	0x100	f32	m_ccdSweptSphereRadius: of the ball swept along its way, m (integrateTransforms 0x9C94D)
 vostok::physics::bt_collision_object	far	0x104	f32	m_ccdMotionThreshold: how far it moves in a step before the ball is swept, m (0x9C84E); and the speed it is left with (0x9CA78)
+vostok::physics::bt_collision_object	stretch	0xB0	f32	m_anisotropicFriction, a float4: 1 along each axis (the ctor 0x8E889)
+vostok::physics::bt_collision_object	contact_reach	0xC4	f32	m_contactProcessingThreshold (the ctor 0x8E8A9: 1e18)
+vostok::physics::bt_collision_object	island	0xDC	i32	m_islandTag1: -1, none (the ctor 0x8E8B9)
+vostok::physics::bt_collision_object	companion	0xE0	i32	m_companionId: -1, none (the ctor 0x8E8C3)
+vostok::physics::bt_collision_object	bounce	0xF0	f32	m_restitution (setupRigidBody 0x8B963)
+vostok::physics::bt_collision_object	hit_at	0xFC	f32	m_hitFraction: 1 (the ctor 0x8E8E5)
+vostok::physics::bt_collision_object	size	0x110	size	a btCollisionObject (a ghost's list is at +110h, a body's tensor at +110h)
 vostok::physics::bt_collision_shape	vtable	0x0	u32	its vtable (btCylinderShape's CYLINDER_VTABLE for the game's cylinders, the Y axis's)
 vostok::physics::bt_collision_shape	convex	0x0	obj<vostok::physics::bt_convex_shape>	itself as a btConvexInternalShape: only for the convex types the game makes (box 0, sphere 8, capsule 10, cylinder 13; create_bt_primitive)
 vostok::physics::bt_collision_shape	compound	0x0	obj<vostok::physics::bt_compound_shape>	itself as a btCompoundShape: only for type 31
@@ -928,25 +942,32 @@ vostok::physics::bt_collision_shape	mesh	0x0	obj<vostok::physics::bt_triangle_me
 vostok::physics::bt_convex_shape	scaling	0x10	f32	m_localScaling, a float4 (btSphereShape's radius is dimensions.x times its x: getMargin 0x74280)
 vostok::physics::bt_convex_shape	dimensions	0x20	f32	m_implicitShapeDimensions, a float4 (scaled): a box's and a cylinder's half extents less the margin (btBoxShape::getAabb 0xA97C3), a sphere's radius before its scaling, a capsule's radius and half height (getAabb 0xA5B2B)
 vostok::physics::bt_convex_shape	margin	0x30	f32	m_collisionMargin (btConvexInternalShape::getMargin 0x74190)
-vostok::physics::bt_convex_shape	up_axis	0x40	u32	a capsule's m_upAxis, 0 to 2 (btCapsuleShape::getAabb 0xA5B1C: its radius dimensions[(up + 2) % 3], its half height dimensions[up])
+vostok::physics::bt_convex_shape	up_axis	0x40	u32	a capsule's and a cylinder's m_upAxis: 1, y (0x7A360, 0x7A30A: the game makes no other); a box's m_polyhedron, 0
+vostok::physics::bt_convex_shape	shape	0x0	obj<vostok::physics::bt_collision_shape>	itself as a btCollisionShape
 vostok::physics::bt_compound_shape	child_count	0x10	u32	m_children's size (btCompoundShape::setLocalScaling 0x8AD9F)
 vostok::physics::bt_compound_shape	children	0x18	ptr<vostok::physics::bt_compound_child>	m_children's data (0x8ADBF)
-vostok::physics::bt_compound_shape	tree	0x40	ptr<vostok::physics::bt_dbvt>	m_dynamicAabbTree, made with the compound (its ctor 0x8A2C1)
+vostok::physics::bt_compound_shape	child_room	0x14	u32	m_children's capacity
+vostok::physics::bt_compound_shape	lowest	0x20	f32	m_localAabbMin, a float4 (getAabb 0x8A900); 1e18 while it is empty
+vostok::physics::bt_compound_shape	highest	0x30	f32	m_localAabbMax, a float4; -1e18 while it is empty
+vostok::physics::bt_compound_shape	ours	0x40	u32	the address of its children and their boxes, ours (vostok::making); m_dynamicAabbTree in the original
+vostok::physics::bt_compound_shape	scaling	0x50	f32	m_localScaling, a float4 (setLocalScaling 0x8AF15)
+vostok::physics::bt_compound_shape	shape	0x0	obj<vostok::physics::bt_collision_shape>	itself as a btCollisionShape
+vostok::physics::bt_compound_shape	size	0x60	size	a btCompoundShape (create_compound_shape's allocation 0x7A4A6)
 vostok::physics::bt_compound_child	transform	0x0	obj<vostok::physics::bt_transform>	the child's transform in the compound, its origin already scaled with it (setLocalScaling 0x8AD90 scales each child's shape and origin)
 vostok::physics::bt_compound_child	shape	0x40	ptr<vostok::physics::bt_collision_shape>	m_childShape (0x8AE20)
+vostok::physics::bt_compound_child	kind	0x44	u32	m_childShapeType (addChildShape 0x8A44C)
+vostok::physics::bt_compound_child	margin	0x48	f32	m_childMargin (0x8A472)
 vostok::physics::bt_compound_child	size	0x50	size	btCompoundShapeChild (0x8AEFD)
-vostok::physics::triangle_callback	vtable	0x0	u32	its vtable: a btTriangleCallback's (processTriangle at +4, which processNode 0xA8969 calls)
-vostok::physics::triangle_callback	visitor	0x4	u32	ours alone (a callback of the collision view's, vostok::shape): the address of the walk's visitor; the game reads nothing past the vtable
-vostok::physics::triangle_callback	size	0x8	size	ours: the vtable and the visitor
-vostok::physics::triangle_callback_methods	rtti	-4	u32	native complete object locator (0xA3D4DC)
-vostok::physics::triangle_callback_methods	size	0x8	size	two methods: the destructor 0xC55B0, processTriangle 0xC5600 (+4; thiscall, ret 0Ch)
-vostok::physics::image	convex_triangle_callback_methods	0x9E4F90	obj<vostok::physics::triangle_callback_methods>	btConvexTriangleCallback's vtable including RTTI at -4 (RTTI .?AVbtConvexTriangleCallback@@)
-vostok::physics::image	cylinder_vtable	0x9E4B9C	u32	btCylinderShape's vtable (RTTI; the exe has no btCylinderShapeX or Z)
 vostok::physics::image	give_memory	0xA7AAE8	u32	Bullet's sAllocFunc, which its shapes and bodies still ask (through 0xA7AAF0): bullet_physics_world::initialize sets it (0x74B33)
 vostok::physics::image	take_memory	0xA7AAEC	u32	Bullet's sFreeFunc (0x74B50)
 vostok::physics::image	say	0x1F1D3A4	u32	where Bullet's warnings go (0x74F06)
 vostok::physics::image	bullet_alloc	0x74410	u32	the game's function for give_memory: its physics allocator
 vostok::physics::image	bullet_free	0x74440	u32	the game's function for take_memory
+vostok::physics::image	box_methods	0x9E4AFC	u32	btBoxShape's vtable (0xA9726)
+vostok::physics::image	cylinder_methods	0x9E4B9C	u32	btCylinderShape's vtable (0xA9D9C)
+vostok::physics::image	capsule_methods	0x9E48A4	u32	btCapsuleShape's vtable (0xA5E61)
+vostok::physics::image	compound_methods	0x9E405C	u32	btCompoundShape's vtable (0x8A240)
+vostok::physics::image	sensor_methods	0x9E4920	u32	btPairCachingGhostObject's vtable (0xA672B)
 vostok::physics::image	bullet_log	0x74A50	u32	the game's function for say
 vostok::physics::bt_collision_shape	shape_type	0x4	u32	m_shapeType (8 a sphere, 31 a compound; rayTestSingle 0xA02EB)
 vostok::physics::bt_collision_shape	mark	0x8	u32	m_userPointer: a hit target's element of its config (0x7101D); of the ball around a hit model's targets, its last child, the body's address and one, which no ray hits (0x715E9, 0x75C68)
@@ -1192,8 +1213,6 @@ vostok::memory::filled_list	begin	0x0	u32	a buffer_vector handed to a call to be
 vostok::memory::filled_list	end	0x4	u32	past its last value
 vostok::memory::filled_list	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what makes and frees its room
 vostok::memory::filled_list	room_end	0xC	u32	its room's end (0x777DE)
-vostok::memory::filled_list	hits	0x0	obj<vostok::physics::ray_hits>	itself as a ray's hits
-vostok::memory::filled_list	found	0x0	obj<survarium::found_objects>	itself as the objects found in a radius
 survarium::usable_list	begin	0x0	ptr<survarium::usable_slot>	a buffer_vector<usable_object*> {begin, end, allocator, capacity end}, query_objects_by_type's result (detect_usable_object's at 0x2D859F..0x2D85AF): the first
 survarium::usable_list	end	0x4	ptr<survarium::usable_slot>	past the last
 survarium::usable_list	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what grows it (0x2DC429 by 0x1E1C0) and frees it: the multithreaded one (0xA8001C)
@@ -2947,6 +2966,13 @@ vostok::physics::bt_rigid_body	rigid_flags	0x20C	u32	m_rigidbodyFlags: bit 0 BT_
 vostok::physics::bt_rigid_body	inverse_inertia	0x1A0	f32	m_invInertiaLocal, a float4 (0x8C2E9)
 vostok::physics::bt_rigid_body	slow_linear	0x1EC	f32	m_linearSleepingThreshold, m/s (0x9B8E5)
 vostok::physics::bt_rigid_body	slow_angular	0x1F0	f32	m_angularSleepingThreshold, rad/s (0x9B92E)
+vostok::physics::bt_rigid_body	ways	0x170	f32	m_linearFactor, a float4: what share of a push moves it along each axis (set_linear_factor 0x356F80)
+vostok::physics::bt_rigid_body	drag	0x1D0	f32	m_linearDamping and, after it, m_angularDamping (setDamping 0x8BC60)
+vostok::physics::bt_rigid_body	extra_drag	0x1D8	u8	m_additionalDamping, and at +1DCh its four numbers (0x8B818)
+vostok::physics::bt_rigid_body	extra_drags	0x1DC	f32	m_additionalDampingFactor, m_additionalLinearDampingThresholdSqr, m_additionalAngularDampingThresholdSqr, m_additionalAngularDampingFactor (0x8B824)
+vostok::physics::bt_rigid_body	turns	0x240	f32	m_angularFactor, a float4 (create_dynamic_rigid_body 0x3572EB)
+vostok::physics::bt_rigid_body	inverse_mass_ways	0x250	f32	m_invMass, a float4: the inverse mass times m_linearFactor (0x8C2B6, 0x356FE7)
+vostok::physics::bt_rigid_body	size	0x290	size	a btRigidBody (its makers' allocation, 0x35722D)
 vostok::physics::collision_shape	flags	0xFC	u32	its resource flags (0.28's sponge shape gets 2, its +174h)
 vostok::physics::collision_shape	bullet	0x108	ptr<vostok::physics::bt_collision_shape>	its Bullet shape (recover_from_penetrations 0x763E4, the ghosts' cook 0x357AFD)
 survarium::image	physics_allocator	0x1F1D384	obj<survarium::physics_allocator_slot>	the physics allocator's slot (grenade_core's destructor 0x3037A6 frees a body to it)
@@ -3240,31 +3266,38 @@ vostok::physics::bt_closest_point_input	transform_b	0x40	obj<vostok::physics::bt
 vostok::physics::bt_closest_point_input	maximum_distance_squared	0x80	f32	m_maximumDistanceSquared
 vostok::physics::bt_detector_result	vtable	0x0	u32	the vtable of what a detector reports to (addContactPoint at +0Ch)
 vostok::physics::bt_convex_shape	corners	0x50	f32	a btTriangleShape's m_vertices1, three float4 (type 1 alone)
+vostok::physics::bt_convex_shape	size	0x50	size	a btBoxShape, btCylinderShape or btCapsuleShape (create_bt_primitive's allocations 0x7A29D, 0x7A2FC, 0x7A348)
 survarium::image	epa_solver_vtable	0x9E47CC	u32	btGjkEpaPenetrationDepthSolver's vtable (RTTI; calcPenDepth 0xB7EE0 at +4)
 vostok::physics::bt_convex_result_callback	closest_fraction	0x4	f32	m_closestHitFraction (0xA2A67)
-vostok::physics::bt_quantized_bvh	lowest	0x10	f32	m_bvhAabbMin, a float4 (0xC32D1)
-vostok::physics::bt_quantized_bvh	highest	0x20	f32	m_bvhAabbMax, a float4 (0xC3325)
-vostok::physics::bt_quantized_bvh	scale	0x30	f32	m_bvhQuantization, a float4: steps a metre (0xC3351)
-vostok::physics::bt_quantized_bvh	node_count	0x44	u32	m_curNodeIndex, the count of its nodes (0xA83AD)
-vostok::physics::bt_quantized_bvh	nodes	0x94	ptr<vostok::physics::bt_quantized_node>	m_quantizedContiguousNodes' data (0xC3051)
-vostok::physics::bt_quantized_node	lowest	0x0	u16	m_quantizedAabbMin, three u16
-vostok::physics::bt_quantized_node	highest	0x6	u16	m_quantizedAabbMax, three u16
-vostok::physics::bt_quantized_node	number	0xC	i32	m_escapeIndexOrTriangleIndex: a leaf's part (above bit 21) and triangle, else minus the count of its subtree's nodes (0xC3762, 0xC3795)
-vostok::physics::bt_quantized_node	size	0x10	size	a btQuantizedBvhNode (0xC37A7)
-vostok::physics::bt_dbvt_volume	lowest	0x0	f32	a btDbvtAabbMm's mi, a float4
-vostok::physics::bt_dbvt_volume	highest	0x10	f32	its mx, a float4
-vostok::physics::bt_dbvt_node	volume	0x0	obj<vostok::physics::bt_dbvt_volume>	a btDbvtNode's box
-vostok::physics::bt_dbvt_node	parent	0x20	ptr<vostok::physics::bt_dbvt_node>	0 at the root (insertleaf 0xAA180)
-vostok::physics::bt_dbvt_node	first	0x24	ptr<vostok::physics::bt_dbvt_node>	childs[0] of an inner node (0xA58A5)
-vostok::physics::bt_dbvt_node	child	0x24	u32	dataAsInt of a leaf: which child of the compound it is (0xA58B5)
-vostok::physics::bt_dbvt_node	second	0x28	ptr<vostok::physics::bt_dbvt_node>	childs[1] of an inner node, 0 in a leaf (0xA57C7)
-vostok::physics::bt_dbvt	root	0x0	ptr<vostok::physics::bt_dbvt_node>	m_root: 0 while the compound has no child (0xA29CA)
 vostok::physics::bt_triangle_mesh_shape	margin	0xC	f32	m_collisionMargin (getMargin 0x79CE0): its triangles'
 vostok::physics::bt_triangle_mesh_shape	triangles	0x30	ptr<vostok::physics::bt_triangle_source>	m_meshInterface, always a btTriangleIndexVertexArray (0x7A777)
-vostok::physics::bt_triangle_mesh_shape	tree	0x40	ptr<vostok::physics::bt_quantized_bvh>	m_bvh, always quantized (made at 0x7A831)
+vostok::physics::bt_triangle_mesh_shape	lowest	0x10	f32	m_localAabbMin, a float4 (getAabb 0xA79C0)
+vostok::physics::bt_triangle_mesh_shape	highest	0x20	f32	m_localAabbMax, a float4
+vostok::physics::bt_triangle_mesh_shape	ours	0x40	u32	the address of its tree of triangles, ours (vostok::making), 0 before it is made (0x79EF3); m_bvh in the original
+vostok::physics::bt_triangle_mesh_shape	shape	0x0	obj<vostok::physics::bt_collision_shape>	itself as a btCollisionShape
 vostok::physics::bt_triangle_source	scaling	0x10	f32	m_scaling, a float4: each corner's coordinates times it (0xA845A)
 vostok::physics::bt_triangle_source	part_count	0x24	u32	m_indexedMeshes' size: 1 (0x7A7DB)
 vostok::physics::bt_triangle_source	parts	0x2C	ptr<vostok::physics::bt_indexed_mesh>	m_indexedMeshes' data
+vostok::physics::bt_body_plan	mass	0x0	f32	btRigidBodyConstructionInfo (its ctor 0x70CE0): m_mass
+vostok::physics::bt_body_plan	mover	0x4	u32	m_motionState: 0, the game gives none
+vostok::physics::bt_body_plan	place	0x10	obj<vostok::physics::bt_transform>	m_startWorldTransform
+vostok::physics::bt_body_plan	shape	0x50	ptr<vostok::physics::bt_collision_shape>	m_collisionShape
+vostok::physics::bt_body_plan	inertia	0x60	f32	m_localInertia, a float4
+vostok::physics::bt_body_plan	drag	0x70	f32	m_linearDamping, m_angularDamping
+vostok::physics::bt_body_plan	friction	0x78	f32	m_friction
+vostok::physics::bt_body_plan	bounce	0x7C	f32	m_restitution
+vostok::physics::bt_body_plan	slow_linear	0x80	f32	m_linearSleepingThreshold
+vostok::physics::bt_body_plan	slow_angular	0x84	f32	m_angularSleepingThreshold
+vostok::physics::bt_body_plan	extra_drag	0x88	u8	m_additionalDamping
+vostok::physics::bt_body_plan	extra_drags	0x8C	f32	its four numbers
+vostok::physics::new_capsule_arguments	radius	0x4	f32	btCapsuleShape::btCapsuleShape's (0xA5E20) one stack argument, at its start; its height is in XMM2
+vostok::physics::new_child_arguments	shape	0x4	ptr<vostok::physics::bt_collision_shape>	addChildShape's (0x8A3E0) one stack argument, at its start
+vostok::physics::moved_child_arguments	compound	0x4	ptr<vostok::physics::bt_compound_shape>	updateChildTransform's (0x8A620) first stack argument, at its start
+vostok::physics::moved_child_arguments	last	0x8	u8	its second: whether the compound's own box is made anew
+vostok::physics::gone_child_arguments	child	0x4	u32	removeChildShapeByIndex's (0x8A6F0) one stack argument, at its start
+vostok::physics::new_body_frame	mass	0x2C	f32	create_dynamic_rigid_body's (0x357100) frame at 0x357159: the mass
+vostok::physics::new_body_frame	inertia	0x30	f32	the local inertia, a float4, zeros
+vostok::physics::new_body_arguments	shape	0xC	ptr<vostok::physics::collision_shape>	create_dynamic_rigid_body's second argument over its EBP
 vostok::physics::bt_indexed_mesh	triangle_count	0x0	u32	m_numTriangles (0x7A701)
 vostok::physics::bt_indexed_mesh	indices	0x4	ptr<u32>	m_triangleIndexBase: three u32 a triangle (stride 0Ch, type 2: 0x7A720, 0x7A72C)
 vostok::physics::bt_indexed_mesh	vertex_count	0xC	u32	m_numVertices (0x7A711)

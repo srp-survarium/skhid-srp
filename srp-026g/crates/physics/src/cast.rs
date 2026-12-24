@@ -43,7 +43,7 @@ use crate::pair_detector::{
 use crate::penetration::Convex;
 use crate::ray::{Basis, ConvexShape, inverse};
 use crate::sqrt;
-use crate::trees::Bounds;
+use crate::bounds::Bounds;
 
 /// 0xA2DA0C: `SIMD_EPSILON` 2^-23.
 const SIMD_EPSILON: f32 = f32::from_bits(0x3400_0000);

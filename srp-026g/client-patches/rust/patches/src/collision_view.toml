@@ -46,15 +46,3 @@ check = "check_collision_view_026g.py"
 site = "cc_delegate.execute"
 handler = "on_execute"
 proof = "collision through console_commands::execute"
-
-# the mesh query's callback: a copy of btConvexTriangleCallback's vtable,
-# processTriangle ours
-[[vtable]]
-name = "triangles"
-source = "convex_triangle_callback_methods"
-check = "check_collision_view_026g.py"
-
-[[hook]]
-site = "triangle_callback.process"
-handler = "on_triangle"
-proof = "a mesh's triangles through processAllTriangles' callback"

@@ -26,7 +26,7 @@ use crate::formulas::{Ball, Block, Capsule, ball_out_of_ball, box_out_of_box, ca
 use crate::pair_detector::{ClosestPointInput, Detector, Margins, Penetration, Transform, WorldShape};
 use crate::penetration::Convex;
 use crate::ray::{ConvexShape, inverse};
-use crate::trees::Bounds;
+use crate::bounds::Bounds;
 
 /// `gContactBreakingThreshold`, metres: by how much every box in the world is larger than what is in it (0x9FF67).
 const CONTACT_M: f32 = 0.02;

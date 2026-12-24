@@ -4,7 +4,8 @@
 name = "closest_points"
 patch = 470
 
-# the detector's start: every sweep of a character controller or a thrown thing, and the bodies' contacts
+# the detector's start: Bullet, which asked it, is gone with part 1g; check_closest_points_026g.py still does
 [[hook]]
 site = "physics.closest_points"
 handler = "on_closest_points"
+replaces = true

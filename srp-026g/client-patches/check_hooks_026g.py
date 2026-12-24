@@ -229,6 +229,12 @@ def test_splice():
         check(False, "splice must refuse a prologue with a branch")
     except hooks_026g.Bad:
         check(True, "splice refuses a prologue with a relative branch (cannot relocate)")
+    # one that is the whole function relocates nothing: any prologue, no
+    # trampoline and no Original
+    h = hooks_026g.splice_hook(patch, dict(row, replaces=True), sites, fns, branchy)
+    text = hooks_026g.rs_text([h]) + hooks_026g.asm_text([h])
+    check("crate::fix::h()" in text and h["orig"] not in text and "_tramp" not in text,
+          "splice that replaces: any prologue, no trampoline, a handler without an Original")
 
 
 def test_code():
@@ -330,6 +336,13 @@ def lohook_saved(save):
     out = run_lohook(dict(base, original=span, exits=[("there", exit_at)]), exit_stub, exit_at)
     check(out["eip"] == exit_at and out["eax"] != 0x1234,
           f"lohook Exit: control jumps to the named exit {exit_at:#x} without replaying")
+    # One that is the whole function never replays: out by the `ret` it names,
+    # with what the handler wrote, whatever the shim left in EAX
+    branch = bytes.fromhex("e800000000")
+    out = run_lohook(dict(base, original=branch, exits=[("there", exit_at)], replaces=True), set_ecx, exit_at)
+    check(out["eip"] == exit_at and out["ecx"] == 0xC0FFEE and out["esp"] == STACK + 0x80000
+          and all(out[r] == SENTINELS[r] for r in SAVED),
+          f"lohook that replaces: leaves by its one exit {exit_at:#x} with the Context's writes")
     # A no-op handler must preserve incoming arithmetic flags on every
     # dispatch path, including when the replayed span does not set them.
     for flow, stub, until, exits in (("Continue", noop_stub, LOHOOK_PAST, []),

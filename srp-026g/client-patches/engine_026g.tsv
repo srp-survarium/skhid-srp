@@ -320,8 +320,6 @@ engine_step_manager	survarium::game_world+0x34	ECX:world	struct step_manager *en
 engine_triangle_material	vostok::physics::base_physics_object+0x10	ECX:body ESP+4:triangle ESP+8:compound	unsigned short engine_triangle_material(struct hit_object *object, unsigned int triangle, unsigned int compound)	virtual	
 engine_is_first_view	0x1f3bd0	ECX:player	unsigned int engine_is_first_view(struct player *player)	thunk	
 engine_draw_lines	0x11cd10	EAX:vertex-end ESP+4:renderer ESP+8:vertex-begin ESP+12:index-begin ESP+16:index-end ESP+20:flag	void engine_draw_lines(const void *vertex_end, struct system_renderer *renderer, const void *vertex_begin, const unsigned short *index_begin, const unsigned short *index_end, unsigned int technique)	thunk	
-engine_process_all_triangles	0x0a8660	ECX:shape ESP+4:callback ESP+8:aabbMin ESP+12:aabbMax	void engine_process_all_triangles(struct bt_collision_shape *shape, struct triangle_callback *callback, const float *aabb_min, const float *aabb_max)	thunk	
-engine_triangle_process	0x0c5600	ECX:callback ESP+4:triangle ESP+8:part ESP+12:index	void engine_triangle_process(struct triangle_callback *callback, const float *triangle, unsigned int part, unsigned int index)	thiscall	callback: TriangleSink, triangle: Triangle, part: u32, index: u32 ->
 engine_scroll_view_set_follow	0x349c60	ECX:view ESP+4:follow	void engine_scroll_view_set_follow(struct ui_scroll_view *view, unsigned int follow)	thiscall
 engine_scroll_set_position	0x349ca0	ECX:source ESP+4:position	void engine_scroll_set_position(struct scroll_source *source, float position)	thiscall
 engine_draw_triangles	0x11e370	ESP+4:renderer ESP+8:vertex-begin ESP+12:vertex-end ESP+16:index-begin ESP+20:index-end ESP+24:override	void engine_draw_triangles(struct system_renderer *renderer, const void *vertex_begin, const void *vertex_end, const unsigned short *index_begin, const unsigned short *index_end, unsigned int override_flag)	thunk	
@@ -646,7 +644,6 @@ engine_tick_physics	0x075550	ECX:world ESP+4:elapsed ESP+8:value	void engine_tic
 engine_tell_contact	0x202300	ESP+4:buffer ESP+8:argument	void engine_tell_contact(const void *bound, const void *notice)	cdecl	
 engine_next_listener	0x405490	ESP+4:node	struct contact_listener *engine_next_listener(struct contact_listener *node)	cdecl	
 engine_place_controller	0x07f6d0	EAX:transform ESP+4:controller	void engine_place_controller(const float *transform, struct bullet_character_controller *controller)	thunk	
-engine_set_capsule	0x07f100	EAX:capsule ESI:bullet_character_controller	void engine_set_capsule(const float *capsule, struct bullet_character_controller *controller)	thunk	
 engine_call_landing	0x0803d0	EAX:delegate ESP+4:speed	void engine_call_landing(void *delegate, float speed)	thunk	
 engine_walker_behaviour	vostok::physics::base_physics_object+0x14	ECX:body ESP+4:triangle ESP+8:compound	unsigned char engine_walker_behaviour(struct hit_object *object, unsigned int triangle, unsigned int compound)	virtual	
 engine_sweep_wants	btCollisionWorld::ConvexResultCallback+0x4	ECX:callback ESP+4:proxy	unsigned char engine_sweep_wants(struct bt_convex_result_callback *callback, struct bt_broadphase_proxy *proxy)	virtual	
@@ -663,7 +660,16 @@ engine_wake_around	0x075130	ECX:world ESP+4:object	void engine_wake_around(struc
 engine_count_triangles	0x0784f0	ECX:world	unsigned int engine_count_triangles(struct bullet_physics_world *world)	thiscall	world: TickedWorld -> u32
 engine_put_in	0x09fdd0	ECX:world ESP+4:object ESP+8:group ESP+12:mask	void engine_put_in(struct bt_collision_world *world, struct bt_collision_object *object, unsigned int group, unsigned int mask)	thiscall	world: QueriedWorld, object: QueriedObject, group: u32, mask: u32
 engine_take_out	0x0a0270	ECX:world ESP+4:object	void engine_take_out(struct bt_collision_world *world, struct bt_collision_object *object)	thiscall	world: QueriedWorld, object: QueriedObject
+engine_free_physics	0x074440	ESP+4:allocation	void engine_free_physics(void *allocation)	cdecl	
+engine_cylinder_radius	0x0a9bc0	ECX:cylinder	float engine_cylinder_radius(struct bt_collision_shape *cylinder)	thiscall	cylinder: QueriedShape -> f32
+engine_scale_shape	0x0a9be0	ECX:shape ESP+4:scaling	void engine_scale_shape(struct bt_collision_shape *shape, struct bt_vector3 *scaling)	thiscall	shape: QueriedShape, scaling: QueriedPoint
+engine_scale_ball	0x08def0	ECX:shape ESP+4:scaling	void engine_scale_ball(struct bt_collision_shape *shape, struct bt_vector3 *scaling)	thiscall	shape: QueriedShape, scaling: QueriedPoint
+engine_scale_compound	0x08ad90	ECX:compound ESP+4:scaling	void engine_scale_compound(struct bt_collision_shape *compound, struct bt_vector3 *scaling)	thiscall	compound: QueriedShape, scaling: QueriedPoint
+engine_weigh_compound	0x08ac50	ECX:compound ESP+4:mass ESP+8:inertia	void engine_weigh_compound(struct bt_collision_shape *compound, float mass, struct bt_vector3 *inertia)	thiscall	compound: QueriedShape, mass: f32, inertia: QueriedPoint
+engine_end_convex	0x0a5d80	ECX:shape ESP+4:flags	void engine_end_convex(struct bt_collision_shape *shape, unsigned int flags)	thiscall	shape: QueriedShape, flags: u32
+engine_end_box	0x0907a0	ECX:shape ESP+4:flags	void engine_end_box(struct bt_collision_shape *shape, unsigned int flags)	thiscall	shape: QueriedShape, flags: u32
+engine_end_compound	0x08a300	ECX:compound ESP+4:flags	void engine_end_compound(struct bt_collision_shape *compound, unsigned int flags)	thiscall	compound: QueriedShape, flags: u32
+engine_end_body	0x08b2a0	ECX:body ESP+4:flags	void engine_end_body(struct bt_collision_object *body, unsigned int flags)	thiscall	body: QueriedObject, flags: u32
+engine_end_sensor	0x0a6760	ECX:sensor ESP+4:flags	void engine_end_sensor(struct bt_collision_object *sensor, unsigned int flags)	thiscall	sensor: QueriedObject, flags: u32
 engine_put_in_walker	0x09bc00	ECX:world ESP+4:walker	void engine_put_in_walker(struct bt_collision_world *world, struct bullet_character_controller *walker)	thiscall	world: QueriedWorld, walker: SteppedController
 engine_take_out_walker	0x09bcf0	ECX:world ESP+4:walker	void engine_take_out_walker(struct bt_collision_world *world, struct bullet_character_controller *walker)	thiscall	world: QueriedWorld, walker: SteppedController
-engine_shape_box	btCollisionShape+0x4	ECX:shape ESP+4:place ESP+8:lowest ESP+12:highest	void engine_shape_box(struct bt_collision_shape *shape, struct bt_transform *place, float *lowest, float *highest)	virtual	
-engine_shape_triangles	0x078450	ESP+4:shape ESP+8:count	void engine_shape_triangles(struct bt_collision_shape *shape, unsigned int *count)	cdecl	

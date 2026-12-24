@@ -8,46 +8,61 @@ patch = 476
 [[hook]]
 site = "physics.make"
 handler = "on_make"
+replaces = true
 
 [[hook]]
 site = "physics.unmake"
 handler = "on_unmake"
+replaces = true
 
 # what joins and leaves: the level, what is thrown, hit models, sensors, controllers
 [[hook]]
+site = "physics.bounds"
+handler = "on_bounds"
+replaces = true
+
+[[hook]]
 site = "physics.put_in"
 handler = "on_put_in"
+replaces = true
 
 [[hook]]
 site = "physics.take_out"
 handler = "on_take_out"
+replaces = true
 
 [[hook]]
 site = "physics.put_in_walker"
 handler = "on_put_in_walker"
+replaces = true
 
 [[hook]]
 site = "physics.take_out_walker"
 handler = "on_take_out_walker"
+replaces = true
 
 # what was moved
 [[hook]]
 site = "physics.update_box"
 handler = "on_update_box"
+replaces = true
 
 [[hook]]
 site = "physics.moved"
 handler = "on_moved"
+replaces = true
 
 # a body is taken away from under others
 [[hook]]
 site = "physics.wake_around"
 handler = "on_wake_around"
+replaces = true
 
 # the log's count when a project goes in
 [[hook]]
 site = "physics.count_triangles"
 handler = "on_count"
+replaces = true
 
 # who is in an anomaly's, a trap's or a mode's zone
 [[hook]]
@@ -57,3 +72,4 @@ handler = "on_sensor_asks"
 [[hook]]
 site = "physics.sensor_asks_anew"
 handler = "on_sensor_asks_anew"
+replaces = true

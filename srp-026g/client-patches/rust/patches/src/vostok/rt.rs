@@ -120,17 +120,30 @@ mod game {
     const ALIGNED: usize = 8;
 
     // SAFETY: HeapAlloc gives a block of its own of at least the size asked for, aligned to ALIGNED, or 0; it stays
-    // until HeapFree. No layout of ours asks for more alignment (refused), and any thread may call both.
+    // until HeapFree. What is to be aligned to more begins further on in a bigger block, whose address is before it: at
+    // least ALIGNED bytes are free there. Any thread may call both.
     unsafe impl GlobalAlloc for ProcessHeap {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            assert!(layout.align() <= ALIGNED, "rt: a block aligned to more than the heap's");
-            // SAFETY: the heap every process has.
-            unsafe { (raw::engine_heap_alloc)((raw::engine_get_process_heap)(), 0, layout.size() as u32).cast() }
+            let more = if layout.align() > ALIGNED { layout.align() } else { 0 };
+            // SAFETY: the heap every process has; `more` bytes on, at most, are still in the block.
+            unsafe {
+                let size = (layout.size() + more) as u32;
+                let block: *mut u8 = (raw::engine_heap_alloc)((raw::engine_get_process_heap)(), 0, size).cast();
+                if more == 0 || block.is_null() {
+                    return block;
+                }
+                let given = block.add(more - block as usize % more);
+                given.cast::<*mut u8>().sub(1).write(block);
+                given
+            }
         }
 
-        unsafe fn dealloc(&self, block: *mut u8, _: Layout) {
-            // SAFETY: the caller's: a block `alloc` gave, not given back yet.
-            unsafe { (raw::engine_heap_free)((raw::engine_get_process_heap)(), 0, block.cast()) };
+        unsafe fn dealloc(&self, given: *mut u8, layout: Layout) {
+            // SAFETY: the caller's: what `alloc` gave for the same layout, not given back yet.
+            unsafe {
+                let block = if layout.align() > ALIGNED { given.cast::<*mut u8>().sub(1).read() } else { given };
+                (raw::engine_heap_free)((raw::engine_get_process_heap)(), 0, block.cast());
+            }
         }
     }
 

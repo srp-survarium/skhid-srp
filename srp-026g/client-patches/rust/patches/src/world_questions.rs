@@ -22,11 +22,7 @@ use crate::vostok::questions::{
 };
 use crate::vostok::ray_cast::TakesRay;
 use crate::vostok::shapes::{Candidate, QueriedObject, QueriedWorld, Spot};
-use crate::vostok::{
-    Context, Flow, OrigObjectQueryForWorldQuestionsOnReach as OriginalReach,
-    OrigRayQueryForWorldQuestionsOnRayThrough as OriginalThrough, OrigRayTestForWorldQuestionsOnRay as OriginalRay,
-    OrigRecoverForWorldQuestionsOnPushOut as OriginalPushOut, WorldQuestionsOnSensorExit,
-};
+use crate::vostok::Context;
 
 /// A mesh's normal is its triangle's own, whichever side of it was hit (kF_KeepUnflippedNormal).
 pub const OWN_NORMALS: RayFlags = RayFlags(2);
@@ -35,7 +31,6 @@ const TURNED_NORMALS: RayFlags = RayFlags(0);
 /// The first thing a ray meets.
 #[allow(clippy::too_many_arguments)]
 pub fn on_ray(
-    _original: &OriginalRay,
     world: &mut AskedWorld<'_>,
     answer: &mut RayAnswer<'_>,
     origin: &GamePoint,
@@ -88,7 +83,6 @@ pub fn first_with(
 /// Everything a ray meets, the nearest first.
 #[allow(clippy::too_many_arguments)]
 pub fn on_ray_through(
-    _original: &OriginalThrough,
     world: &mut AskedWorld<'_>,
     origin: &GamePoint,
     direction: &GamePoint,
@@ -113,7 +107,6 @@ pub fn on_ray_through(
 
 /// The objects a ball touches, the nearest first.
 pub fn on_reach(
-    _original: &OriginalReach,
     world: &mut AskedWorld<'_>,
     centre: &GamePoint,
     radius: f32,
@@ -146,7 +139,6 @@ const PUSHES: u32 = 3;
 /// Pushes a shape out of what it stands in. Whether it stands in nothing then, but for the last push, which is not looked
 /// at again.
 pub fn on_push_out(
-    _original: &OriginalPushOut,
     world: &mut AskedWorld<'_>,
     shape: &mut HeldShape<'_>,
     from: &GamePlace,
@@ -171,11 +163,10 @@ pub fn on_push_out(
 }
 
 /// Whether an object that a sensor's box met is in the sensor.
-pub fn on_sensor(ctx: &mut Context<'_>) -> Flow<WorldQuestionsOnSensorExit> {
+pub fn on_sensor(ctx: &mut Context<'_>) {
     let asked = SensorQuestion::at(ctx);
     let touched = are_in_each_other(&asked.other, &asked.sensor);
     asked.answer(touched);
-    Flow::Exit(WorldQuestionsOnSensorExit::Answered)
 }
 
 /// Two objects of any shapes; two meshes never are, as in the original, which has no test for them.

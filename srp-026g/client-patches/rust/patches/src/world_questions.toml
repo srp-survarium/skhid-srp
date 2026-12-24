@@ -8,23 +8,28 @@ patch = 475
 [[hook]]
 site = "physics.ray_test"
 handler = "on_ray"
+replaces = true
 
 # what the player looks at to use it, what a blast goes through
 [[hook]]
 site = "physics.ray_query"
 handler = "on_ray_through"
+replaces = true
 
 # whom a blast reaches
 [[hook]]
 site = "physics.objects_in_radius"
 handler = "on_reach"
+replaces = true
 
 # a trap that is put down moves out of what it stands in
 [[hook]]
 site = "physics.recover"
 handler = "on_push_out"
+replaces = true
 
 # who is in an anomaly, a trap's or a mode's zone
 [[hook]]
 site = "physics.sensor_touched"
 handler = "on_sensor"
+replaces = true

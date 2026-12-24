@@ -25,7 +25,8 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1d | Physics: thrown and dropped things | **built**, not played: the physics world's whole tick (patch 474), with a rigid body step of our own. In a built exe things fly as in the original to the bit and enemies part alike; after a touch throws end in the same spread |
 | 1e | Physics: what the match asks its world | **built**, not played: rays, blasts, traps that are put down and sensors (patch 475). Compared in real worlds: 312,000 rays the original's bits, sensors and blasts the same but for 1 in 5,000 |
 | 1f | Physics: what is in its world | **built**, not played: who joins, leaves and moves, and what each sensor's box meets (patch 476), in a world of our own. In a built exe 192,000 such steps leave the same lists, rays and bodies as the original |
-| 1g | Physics: shapes, bodies and their constructors. **Bullet is gone** | next |
+| 1g | Physics: shapes, bodies and their constructors. **Bullet is gone** | **built**, not played: 29 functions that make, change and end them (patch 477), the original's bits over 20,000 lives. Nothing gets to Bullet any more, so the build writes `int3` over it: 384 KB, 4.5 % of the game's code |
+| 1h | Physics: what is left of the game's own layer around it: who asks for a shape, a body or a sensor, a walker's set-up, saving and loading | next |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -170,7 +171,7 @@ one-bit change.
    no bot map: `built-keys.tsv` is recorded again, with the reason in the PR. A changed result
    moves an `*_ALGO` number, all 16 maps are rebuilt, and the bot gate in `AGENTS.md` applies.
    Done: closest points (patch 470), sweeps (patch 471) and rays (patch 472), in place of patches
-   225, 262, 264, 268, 401, 403 and 404. Patch 235 (keeping the world's trees up to date) goes when
+   225, 262, 264, 268, 401, 403 and 404. Patch 235 (a box moved with its thing) goes when
    its native callers do.
 2. The character controller, every remaining difference bounded and written down.
 3. Rigid bodies: grenades, the Sponge and batteries. Dropped guns and traps are none: they are put where they lie.
@@ -283,6 +284,29 @@ differences says, and Bullet's native code is unreachable.
   asleep and are woken at random; after each step every sensor's list, a ray, every body's weight and state and the count of
   triangles are compared. The checks of 1b to 1e ran again on the new exe, with their hand-made worlds put into it by its own
   functions (`laid_world_026g.py`): the same bits as before.
+
+**1g, shapes, bodies and sensors: how** (2026-12-24).
+
+- The cut: every function that makes a box, ball, cylinder, capsule, compound, mesh, body or sensor, changes it or ends it.
+  The game's own code still asks for them, still holds their memory and still reads their fields, so the fields stay where
+  they were; what only Bullet read is ours now. A mesh holds our tree in the place of the one with 65,536 steps a side, a
+  compound our tree of boxes.
+- Most of these take their arguments in registers no convention names. A hook that `replaces` its code may now begin
+  anywhere and hands over the machine's registers; it leaves by one named exit.
+- With that nobody calls Bullet. `gone_026g.py` finds what no code gets to any more from the exe's own relocations and
+  instructions, `gone_026g.tsv` lists it, and the build writes `int3` over it. So a way there nobody saw stops the game with a
+  report at the place, where it would have run old code on objects it no longer knows. A patch that still writes there stops
+  the build. Each later part makes that list longer; the last one makes it everything.
+- The traps found two ways the search had missed, both calls through a method table: a walker that crouches had its list of
+  pairs told so (`0x7F18D`), and whatever comes to stay is asked for its box, by which the world's bounds grow (`0x75972`).
+  Without the traps the first would have called through memory nobody writes any more. Both are Rust now, and with the second
+  the rule that thrown things leave the bounds alone (bullet_bounds.md). Then every indirect call in the physics layer that is
+  left was read, and the whole exe searched for calls through a shape's table: there is no other.
+- Proof: `check_world_things_026g.py`. Both exes make, change, push and end things at random with their own functions, and
+  every word of them that is not a side's own is compared; each sum and product of the original's, turned the other way, is
+  told. `check_gone_026g.py`: nothing gets to what is gone. What a check itself asks of Bullet it asks of a copy of the
+  original's code at another place (`native_run_026g.py`), so a trap it meets is always the game's own. The checks of 1a to 1f ran again on the exe without Bullet, their
+  shapes made by each exe itself (`made_shapes_026g.py`).
 
 ### 2. The match
 
@@ -431,6 +455,8 @@ until its simulation passes the same replays.
 | 2026-12-24 | A sensor's list of what its box meets is made when it asks. Bullet kept every pair in the world up to date all the time | mine |
 | 2026-12-24 | Rust in the arena may allocate, from the process's heap. Before, everything had a fixed room | mine |
 | 2026-12-24 | A thing put into the world twice, or moved when it is in none, stops the game with a report | mine |
+| 2026-12-24 | Native code nobody gets to any more is overwritten in the exe we ship, not only in a test build | mine |
+| 2026-12-24 | Shapes and bodies stay in the game's memory in Bullet's layout until the code that reads them is Rust too | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
 ## Open decisions
@@ -488,3 +514,4 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1f | What a sensor's list holds, and what a leaving thing wakes | Exactly what the box meets. The original's has about 1 in 30 more, and wakes a body beside the box once in 1,000 times. Who is *in* a sensor is asked after that and is the same | Its broadphase rounds every box outwards, to 1/65,536 of the map | patch 476 |
 | 1f | Two things a ray meets at the very same distance | The one that joined first. The original: whichever its tree offered first | That order hung on each game's own past | patch 476 |
 | 1f | The order in which bodies walk after one has left | The others keep theirs. The original put the last one in the gap | Same order for all who saw the same joins | patch 476 |
+| 1f | How many triangles the log says a map has | The number it has. The original adds a mesh's vertices, and for a box, a ball or a cylinder the number of its kind | Only the log shows it | patch 476 |

@@ -8,3 +8,4 @@ patch = 471
 [[hook]]
 site = "physics.sweep_world"
 handler = "on_sweep_world"
+replaces = true

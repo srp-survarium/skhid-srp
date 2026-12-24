@@ -35,10 +35,7 @@ impl<'t> AskedWorld<'t> {
 macro_rules! read_at_once {
     ($($(#[$doc:meta])* $name:ident: $from:ident($count:literal) -> $into:ty;)*) => {$(
         $(#[$doc])*
-        pub struct $name {
-            at: *const f32,
-            value: $into,
-        }
+        pub struct $name($into);
 
         impl $name {
             /// # Safety
@@ -46,16 +43,12 @@ macro_rules! read_at_once {
             pub(super) unsafe fn from_raw(_: &Thread, at: *const f32) -> $name {
                 // SAFETY: this function's contract.
                 let read: [f32; $count] = unsafe { floats(at.cast_mut()) };
-                $name { at, value: $from(&read) }
-            }
-
-            pub(super) fn raw(&self) -> *const f32 {
-                self.at
+                $name($from(&read))
             }
 
             /// In the physics world's space.
             pub fn there(&self) -> $into {
-                self.value
+                self.0
             }
         }
     )*};
@@ -83,10 +76,6 @@ impl<'t> PlaceAnswer<'t> {
     /// `at` is the argument the game hands a hooked call: a matrix of its own, to be written.
     pub(super) unsafe fn from_raw(_: &'t Thread, at: *mut f32) -> PlaceAnswer<'t> {
         PlaceAnswer { at, _call: PhantomData }
-    }
-
-    pub(super) fn raw(&self) -> *mut f32 {
-        self.at
     }
 
     pub fn give(&mut self, place: &Transform) {
@@ -196,10 +185,6 @@ impl RayHit {
 pub struct Answered(raw::RayResult);
 
 impl Answered {
-    pub(super) fn of(at: Option<raw::RayResult>) -> Answered {
-        Answered(at.expect("questions: a ray's answer"))
-    }
-
     pub(super) fn address(&self) -> u32 {
         self.0.address()
     }
@@ -249,7 +234,7 @@ pub type HitList<'t> = FilledList<'t, RayHit>;
 pub type FoundList<'t> = FilledList<'t, Found>;
 
 macro_rules! filled_lists {
-    ($($name:ident($raw:ident, $view:ident);)*) => {$(
+    ($($name:ident($raw:ident);)*) => {$(
         impl<'t> Handle<'t> for $name<'t> {
             type Raw = raw::$raw;
             unsafe fn from_raw(_: &'t Thread, native: Option<Self::Raw>) -> Option<Self> {
@@ -257,19 +242,12 @@ macro_rules! filled_lists {
                 Some(FilledList { native: unsafe { native?.list() }, _call: PhantomData })
             }
         }
-
-        impl $name<'_> {
-            pub(super) fn raw(&self) -> raw::$raw {
-                // SAFETY: it was made of one (`from_raw`).
-                unsafe { self.native.$view() }
-            }
-        }
     )*};
 }
 
 filled_lists! {
-    HitList(RayHits, hits);
-    FoundList(FoundObjects, found);
+    HitList(RayHits);
+    FoundList(FoundObjects);
 }
 
 impl<T: Copy> FilledList<'_, T> {

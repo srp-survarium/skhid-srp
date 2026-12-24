@@ -1,0 +1,154 @@
+# Patch 477: shapes, bodies and sensors are made, changed and ended by Rust (world_things.rs over crates/physics). Part 1g
+# of docs/PLAN-RUST-ENGINE.md: with it nothing of Bullet's code runs any more.
+name = "world_things"
+patch = 477
+
+# a box, a cylinder, a capsule (a ball's constructor is the game's own copy, 0x74210)
+[[hook]]
+site = "physics.make_box"
+handler = "on_make_box"
+replaces = true
+
+[[hook]]
+site = "physics.make_cylinder"
+handler = "on_make_cylinder"
+replaces = true
+
+[[hook]]
+site = "physics.make_capsule"
+handler = "on_make_capsule"
+replaces = true
+
+[[hook]]
+site = "physics.cylinder_radius"
+handler = "on_cylinder_radius"
+replaces = true
+
+[[hook]]
+site = "physics.scale_shape"
+handler = "on_scale_shape"
+replaces = true
+
+[[hook]]
+site = "physics.scale_ball"
+handler = "on_scale_ball"
+replaces = true
+
+[[hook]]
+site = "physics.end_convex"
+handler = "on_end_convex"
+replaces = true
+
+[[hook]]
+site = "physics.end_box"
+handler = "on_end_box"
+replaces = true
+
+# shapes put together
+[[hook]]
+site = "physics.make_compound"
+handler = "on_make_compound"
+replaces = true
+
+[[hook]]
+site = "physics.add_child"
+handler = "on_add_child"
+replaces = true
+
+[[hook]]
+site = "physics.move_child"
+handler = "on_move_child"
+replaces = true
+
+[[hook]]
+site = "physics.remove_child"
+handler = "on_remove_child"
+replaces = true
+
+[[hook]]
+site = "physics.scale_compound"
+handler = "on_scale_compound"
+replaces = true
+
+[[hook]]
+site = "physics.end_compound"
+handler = "on_end_compound"
+replaces = true
+
+# a mesh and its tree
+[[hook]]
+site = "physics.make_mesh"
+handler = "on_make_mesh"
+replaces = true
+
+[[hook]]
+site = "physics.make_mesh_tree"
+handler = "on_make_mesh_tree"
+replaces = true
+
+[[hook]]
+site = "physics.end_mesh"
+handler = "on_end_mesh"
+replaces = true
+
+# a body: how hard it is to turn, itself, and what is done to it
+[[hook]]
+site = "physics.weigh_shape"
+handler = "on_weigh_shape"
+replaces = true
+
+[[hook]]
+site = "physics.weigh_compound"
+handler = "on_weigh_compound"
+replaces = true
+
+[[hook]]
+site = "physics.make_object"
+handler = "on_make_object"
+replaces = true
+
+[[hook]]
+site = "physics.make_body"
+handler = "on_make_body"
+replaces = true
+
+[[hook]]
+site = "physics.body_turned"
+handler = "on_body_turned"
+replaces = true
+
+[[hook]]
+site = "physics.spin_body"
+handler = "on_spin_body"
+replaces = true
+
+[[hook]]
+site = "physics.push_body"
+handler = "on_push_body"
+replaces = true
+
+[[hook]]
+site = "physics.end_body"
+handler = "on_end_body"
+replaces = true
+
+# a sensor, and the one in a controller
+[[hook]]
+site = "physics.make_sensor"
+handler = "on_make_sensor"
+replaces = true
+
+[[hook]]
+site = "physics.end_sensor"
+handler = "on_end_sensor"
+replaces = true
+
+[[hook]]
+site = "physics.size_walker"
+handler = "on_size_walker"
+replaces = true
+
+[[hook]]
+site = "physics.end_walker_sensor"
+handler = "on_end_walker_sensor"
+replaces = true

@@ -105,7 +105,7 @@ static unsigned long long now(void) {
     return (unsigned long long)hi << 32 | lo;
 }
 
-static void work(const char *exe, const char *job, const char *out) {
+static void work(const char *exe, const char *job, const char *own, const char *out) {
     u32 size;
     u8 *image = file(exe, &size), *pe = image + *(u32 *)(image + 60);
     u8 *section = pe + 24 + *(unsigned short *)(pe + 20);
@@ -122,6 +122,11 @@ static void work(const char *exe, const char *job, const char *out) {
     copy((void *)j.data, bytes + sizeof j, j.data_size);
     const u8 *frames = bytes + sizeof j + j.data_size;
     stack_top = (u32 *)((u32)map(STACK, STACK_SIZE) + STACK_SIZE - 0x100);
+    u8 *code = file(own, &size); /* the check's own code: its address, then the bytes; none: the address alone */
+    if (size > 4) {
+        map(*(u32 *)code & ~4095u, (size + 8191) & ~4095u);
+        copy((void *)*(u32 *)code, code + 4, size - 4);
+    }
     g_entry = j.entry, g_ecx = j.ecx, g_mxcsr = j.mxcsr, g_fpcw = j.fpcw;
 
     u32 total = j.repeats ? 8 : j.count * (j.frame_size + sizeof(struct left));
@@ -165,8 +170,8 @@ static void work(const char *exe, const char *job, const char *out) {
 }
 
 __attribute__((used)) static void start(u32 *sp) {
-    if (sp[0] != 4) quit("native_run <exe> <job> <out>\n");
-    work((const char *)sp[2], (const char *)sp[3], (const char *)sp[4]);
+    if (sp[0] != 5) quit("native_run <exe> <job> <own code> <out>\n");
+    work((const char *)sp[2], (const char *)sp[3], (const char *)sp[4], (const char *)sp[5]);
     sys(1, 0, 0, 0, 0, 0, 0);
 }
 __asm__(".text; .globl _start; _start: mov %esp,%eax; and $-16,%esp; sub $12,%esp; push %eax; call start");

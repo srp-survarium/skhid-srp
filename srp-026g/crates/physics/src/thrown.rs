@@ -28,6 +28,7 @@
 
 use engine_math::Vec3;
 
+use crate::body::inverse_inertia_there;
 use crate::cast::Turning;
 use crate::closest_points;
 use crate::motion::{Motion, integrate};
@@ -522,10 +523,9 @@ impl Moving {
 }
 
 impl Thing {
-    /// `updateInertiaTensor` 0x8C2E0: one over its moment of inertia about the world's axes.
+    /// One over its moment of inertia about the world's axes.
     pub fn inverse_inertia(&self) -> [[f32; 3]; 3] {
-        let (rows, own) = (self.place.basis.map(Vec3::from_array), self.make.inverse_inertia);
-        rows.map(|a| rows.map(|b| a.scaled(own).dot(b)))
+        inverse_inertia_there(&self.place.basis, self.make.inverse_inertia.to_array())
     }
 }
 

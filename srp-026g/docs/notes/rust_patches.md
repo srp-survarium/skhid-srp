@@ -144,7 +144,7 @@ NH3API's HiHook/LoHook applied at build time:
 | Kind | What | The handler gets |
 |---|---|---|
 | `call` | a game `call F` (and any pushes before it) | F's typed arguments and `Original<F>`; it decides whether and when to `orig.call(..)`, and returns F's result or a named `Exit` |
-| `splice` | a function's start, through a trampoline | the same, the original a trampoline; `replace` when ours is the whole body |
+| `splice` | a function's start, through a trampoline | the same, the original a trampoline; none when ours is the whole function (`replaces = true`) |
 | `pointer` | a function pointer in the image | the same; `Original` is the old pointer |
 | `lohook` | a detour anywhere (>= 5 bytes) | `&mut Context`, returning a `Flow` |
 | `vtable` | a run-time copy of a vtable with slots ours | each slot in its convention |
@@ -311,6 +311,16 @@ kept, the right bytes cleaned):
 - `splice`: the function's convention entry plus a trampoline (the relocated
   prologue, checked branch-free, then a jump past the start our jump
   replaced), which the handler's `Original` calls;
+- `replaces = true` on a `splice`'s or a `lohook`'s `[[hook]]`: ours stands in
+  place of the game's own code. Nothing is relocated or replayed, so the first
+  instructions may be anything (addresses too: their base relocations go). A
+  splice is the whole function, and its handler gets the arguments alone. A
+  lohook is everything from its site to the site's one exit, and its handler
+  takes the `Context` and returns nothing: so a function whose arguments are in
+  registers no convention names is replaced whole, its exit a `ret` of it.
+  What it replaces, and whatever only that code called, is gone: run
+  `gone_026g.py <original> --write` after such a hook, and the build writes
+  `int3` over what `gone_026g.tsv` lists;
 - `code`: a hand-written cave the site jumps to, linked into `patches.code`
   with a byte limit (the escape hatch for what no typed kind fits);
 - `lohook`: a detour jumped to from a span (>= 5 bytes, branch-free so

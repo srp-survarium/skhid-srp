@@ -9013,3 +9013,23 @@ va	name	location	role	basis
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+16	the function (a char*, not read)	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+20	the file (a char*, not read)	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+24	the line (not read)	observed
+0x000a9bc0	btCylinderShape::getRadius	ECX	the cylinder	observed
+0x000a9be0	btBoxShape::setLocalScaling	ECX	the shape: a box, a cylinder or a capsule	observed
+0x000a9be0	btBoxShape::setLocalScaling	entry ESP+4	the new scaling, a btVector3	observed
+0x0008def0	btConvexInternalShape::setLocalScaling	ECX	the shape	observed
+0x0008def0	btConvexInternalShape::setLocalScaling	entry ESP+4	the new scaling, a btVector3	observed
+0x0008ad90	btCompoundShape::setLocalScaling	ECX	the compound	observed
+0x0008ad90	btCompoundShape::setLocalScaling	entry ESP+4	the new scaling, a btVector3	observed
+0x0008ac50	btCompoundShape::calculateLocalInertia	ECX	the compound	observed
+0x0008ac50	btCompoundShape::calculateLocalInertia	entry ESP+4	the mass, an f32	observed
+0x0008ac50	btCompoundShape::calculateLocalInertia	entry ESP+8	the inertia written, a btVector3	observed
+0x000a5d80	btConvexInternalShape::`scalar deleting destructor'	ECX	the shape	observed
+0x000a5d80	btConvexInternalShape::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x000907a0	btBoxShape::`scalar deleting destructor'	ECX	the shape, a box	observed
+0x000907a0	btBoxShape::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x0008a300	btCompoundShape::`scalar deleting destructor'	ECX	the compound	observed
+0x0008a300	btCompoundShape::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x0008b2a0	btRigidBody::`scalar deleting destructor'	ECX	the body	observed
+0x0008b2a0	btRigidBody::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	ECX	the sensor (a ghost)	observed
+0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
