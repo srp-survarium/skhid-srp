@@ -30,7 +30,6 @@ pub(crate) struct Round {
 
 /// A part of a way.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(not(test), expect(dead_code, reason = "no match gives a round yet"))]
 pub(crate) enum Leg {
     Stop(Stop),
     /// One of these is drawn each time that he comes by, never the same twice in a row.

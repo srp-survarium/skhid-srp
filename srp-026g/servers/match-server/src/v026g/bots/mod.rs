@@ -205,6 +205,7 @@ use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
 pub(super) use plays::duty::Duty;
+pub(super) use plays::round::{Behind, Leg, Round, Stop};
 pub(super) use plays::sentry::Post;
 #[cfg(test)]
 use drive::JUMP_HOLD_MS;

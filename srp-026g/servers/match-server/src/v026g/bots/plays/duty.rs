@@ -8,7 +8,6 @@ pub(crate) enum Duty {
     /// He stands at his post (`Sentry`).
     Post(Post),
     /// He goes round (`Round`).
-    #[cfg_attr(not(test), expect(dead_code, reason = "no match gives a round yet"))]
     Round(Round),
 }
 
