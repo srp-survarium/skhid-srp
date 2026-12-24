@@ -483,15 +483,15 @@ stays the game's. It lies over the finished bake of the same models and distance
 
   | | Vector `level_07/day_4` | Radar Station `v011w_level_03_evn/evening_4` |
   |---|---|---|
-  | darkest hundredth and tenth, at most | 0.49, 0.66 | 0.57, 0.78 |
-  | middle place | 0.92 | 0.98 |
-  | brightest tenth and hundredth, at least | 1.36, 2.28 | 1.26, 1.80 |
-  | under 0.05, under 0.2 | none, none | none, 0.05 % |
-  | all light; of the places under 0.15 in b1 | 1.00; 0.97 | 1.00; 1.04 |
-  | of the probes' light, from nowhere | 0.43 | 0.69 |
+  | darkest hundredth and tenth, at most | 0.48, 0.69 | 0.49, 0.78 |
+  | middle place | 0.95 | 0.98 |
+  | brightest tenth and hundredth, at least | 1.28, 2.14 | 1.26, 1.83 |
+  | under 0.05, under 0.2 | none, none | none, 0.09 % |
+  | all light; of the places under 0.15 in b1 | 1.00; 0.98 | 1.00; 1.03 |
+  | of the probes' light, from nowhere | 0.40 | 0.69 |
 
-  The finished bake of Vector, read as the game does at the same places: 0.51, 0.68, 0.92, 1.32, 1.95. Its texels are 20 cm wide, so the
-  brightest hundredth is less bright than at single points (2.31 by the card at 205,000 points).
+  The finished bake of Vector, read as the game does at the same places: 0.51, 0.70, 0.96, 1.26, 1.82. Its texels are 20 cm wide, so the
+  brightest hundredth is less bright than at single points.
   Two faces after one another give 0.997 of the light three do, one gives 0.97, and four change nothing.
 - **One sky a map.** 0.26g's clouds are seen through dust that thins over `mie_fog_base_height`, so the sky is another for a
   place over that. `Shine::of` refuses a map with a face over it. None has: Vector's faces end at 38 m and its evening's sky changes over 75 m, and 0.11's clouds have no dust.
@@ -502,9 +502,13 @@ stays the game's. It lies over the finished bake of the same models and distance
 - **Joined to the probes** (`join.rs`). The probes' pictures have all the map's lights in them, at a level the authors chose for each
   (baked-light.md): traced light added to them would count those twice. So what a probe gives in all stays, and is split.
   With M the probe's light on all it lights, shaded as in the bake under this one, and T the traced light there by the probe's shares, both in the
-  game's units: a place has the traced light as it is, times f, and of the probe's own light the part 1 - f T / M, which comes from nowhere,
-  with the tint and the share that bake has there. f is 1 while T is under M in every colour, else the least M / T of the three. What
-  lies under the probes (0.11's skylight) is treated as one more.
+  game's units (`Given`, `Means::split`):
+  1. Each place has the smaller of the traced light t and the authors' m: t times the largest factor up to 1 at which no colour is over m.
+  2. Of what is over it, all places have the same part k: 1 where T is no more than M in any colour, so a place has t whole; else as much
+     as M leaves, 0 at the least.
+  3. What is left up to M comes from nowhere, each colour by itself, as a part of m, with the tint and the share the bake under this one has there.
+
+  What lies under the probes (0.11's skylight) is treated as one more.
   - A probe gives as much as before in all, in every colour. A room lit evenly stays as it was, where two probes overlap too, and nothing jumps
     (`a_floor_lit_evenly_keeps_the_games_light_where_two_probes_overlap`, `each_probe_gives_as_much_as_before_and_nothing_jumps`).
   - A map with no light of its own gets its texels as without `--light`, byte for byte (`a_near_face_takes_the_light_away_once`,
@@ -516,12 +520,14 @@ stays the game's. It lies over the finished bake of the same models and distance
     0.06 in four places looked at (-56 9 -13, -25 7 -18, -18 8 24, -22 29 -13; now 0.77 to 0.89). There T / M is 0.15 to 0.29, and 0.31 for the box
     over the whole map: no real light there explains the authors' level. On Vector T / M is 0.59 at the middle of the light, and 22 of 55 probes
     have T over M, with 8 % of the light.
-  - *Where T is over M nothing is left for the split,* and the probe is spread by T whole, at M / T of it. Vector's `indoor(15)` covers many rooms, a
-    few with sunny windows: T / M is 4.96. Its room with the shelves (85 25 -33) gets 0.034 by the rays, more than the 0.022 the authors gave, and is left
-    with 0.007, so with the lights placed there it is at 0.75 of b1. Of the 11 views of Vector 8 are darker in their ambient light (by
-    3 to 23 %) and 3 lighter (2 to 16 %).
-  - *One factor for all colours* keeps the hue of a coloured lamp: each colour cut at its own M would pull it to the probe's. By the brightness
-    alone the lamp's hue would go over the whole room.
+  - *Why the smaller first.* A probe over many rooms has T over M by the sun in a few of them. Cut by one M / T, the others would lose light their
+    authors gave them for a window elsewhere: Vector's `indoor(15)` has T / M 4.96, and its room with the shelves (85 25 -33) was at 0.75 of b1, though
+    the rays alone bring it 0.034 and the authors gave 0.022. Now it is at 0.99 (`a_room_gets_no_less_for_the_sun_in_another_of_its_probe`). 26 of
+    Vector's 73 probes have T over M in a colour, 1 of the Radar's 36. At T = M and under it the rule is the split alone
+    (`at_the_authors_sum_and_under_it_the_traced_light_is_whole`).
+  - *One factor for all colours* in the smaller of the two keeps the hue of a coloured lamp; the smaller colour by colour would pull it
+    to the probe's (`a_coloured_lamp_keeps_its_hue_and_the_probe_its_own`). It also keeps the sum of the smaller ones under M in every colour, so step 3 closes to M
+    exactly.
   - *Open: the sun in the probes.* How strong the sun was in the pictures is not known for the Radar Station (Vector's: 0.76 to 1.13 of the live
     one), and `diffuse_multiplier` is taste. Were the traced light 1.7 times as strong, the darkest tenth outside on Vector would go from
     0.60 to 0.36, inside from 0.72 to 0.70, and no place would be under 0.05. So the shade outside may be too light, never too dark.
@@ -530,11 +536,18 @@ stays the game's. It lies over the finished bake of the same models and distance
   `alone` holds the traced light and the ambient lights that add over all of the ambient light the game draws there, no probe.
 - The bake prints how much the game's light is changed at the middle point and at the ends, and the places where it is changed most.
 - **False lines.** A probe's light can end on a line, and a coarse texel is 20 cm wide: read half way between four texels, a factor over a
-  sharp edge is off. It shows as a bright line beside a dark one along the border. In the 18 views of the pictures, at the worst place
-  between texels, `spread` is off by more than a tenth at 0.31 % of Vector's pixels and 1.56 % of the Radar Station's, by more than a quarter at
-  0.17 and 0.46 %; `alone` 0.61 and 2.19 %, 0.28 and 1.97 %. The most are in the Radar Station's `window` (7.5 % of the picture, 0.77 to 1.48
-  times) and `consoles` (2.6 %, 0.80 to 1.32), and in Vector's `yard` (1.4 %, 0.73 to 1.59) and `ivy` (1.1 %, up to 1.75).
-  The game's own light has a hard edge at the same places.
+  sharp edge is off. It shows as a bright line beside a dark one along the border, at the game's own hard edge.
+  - *How many* (18 views of the pictures, at the worst place between texels). The Radar Station: 0.01 % of the pixels off by over a tenth. Before its ball
+    probes were drawn with their soft edge (baked-light.md) it was 1.56 %, 7.5 % in `window`. Vector: 0.17 %, at the edges of box probes that
+    stand in a wall or a door frame.
+  - *Vector's finished file* has less: against the light traced at the pixel itself, 8 to 11 % of the pixels where the game's light steps over 1.5 times
+    (0.36 % of all) are off by over a quarter, and 3 to 4 % where it hardly steps, by the texel's width alone. So about 0.02 % of the pixels are the lines'. A texel
+    with no surface at its place takes its neighbours' value (`fill`), which the paper count leaves out: at the 1,076 pixels it marks it has 1.30 in the
+    middle, the file 0.93.
+  - **Decided 2026-12-24, not to be built: no say for a texel behind a wall.** What is left is a floor or a wall that goes on behind another
+    wall: its texel there holds the next room's light. The mend would be a few rays a coarse texel at the bake: one that a wall cuts off from its
+    neighbours takes their value, at no cost in the game. Its limit: under a wall of less than two texels (40 cm) both rooms read the same
+    texel, and it cannot help. It is not worth 0.02 %.
 - **Next, if the lines show (not built): the light itself, in place of the game's.** The coarse page holds that light
   and not its ratio to the game's, and nothing is multiplied over an edge.
   - *The pass.* One full-screen draw at the end of the ambient stage, after the shade is multiplied in (renderer-026g.md 5, after
