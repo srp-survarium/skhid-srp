@@ -637,16 +637,19 @@ mod tests {
     #[test]
     fn a_copy_of_him_run_ahead_does_what_he_then_does() {
         const AHEAD_S: u32 = 20;
-        let nothing_to_see = |round: &mut Round| {
+        let nothing_to_see = |mut round: Round| {
             for leg in &mut round.way {
                 let Leg::Stop(stop) = leg else { panic!("no stop") };
                 stop.looks.clear();
             }
+            round
         };
         for seed in 0..100 {
             let men = || {
                 let mut yard = pair(seed * 10);
-                yard.men.iter_mut().for_each(|man| if seed % 2 == 0 { nothing_to_see(&mut man.round) });
+                if seed % 2 == 0 {
+                    yard = Yard::new(yard.men.into_iter().map(|man| nothing_to_see(man.round)).collect(), seed * 10);
+                }
                 yard.runs(30 + seed as u32 % 60);
                 yard
             };
