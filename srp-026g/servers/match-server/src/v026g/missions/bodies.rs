@@ -175,10 +175,10 @@ mod tests {
             "no game has shown the first"
         );
         field.gone.insert(1, 4.4);
-        assert_eq!(come(&mut bodies, 2, &field), []);
+        assert!(come(&mut bodies, 2, &field).is_empty());
         field.gone.insert(1, 4.5);
         assert_eq!(come(&mut bodies, 3, &field), [2]);
-        assert_eq!(come(&mut bodies, 4, &field), [], "each comes once");
+        assert!(come(&mut bodies, 4, &field).is_empty(), "each comes once");
     }
 
     #[test]
@@ -214,12 +214,15 @@ mod tests {
         let at = Duration::from_millis;
         assert_eq!(brought(&free).round(at(10_000), &free), [entry(false)]);
         let mut bodies = brought(&watched);
-        assert_eq!(bodies.round(at(14_900), &watched), []);
+        assert!(bodies.round(at(14_900), &watched).is_empty());
         assert_eq!(bodies.round(at(15_000), &watched), [entry(true)]);
         let mut bodies = brought(&watched);
         assert_eq!(bodies.round(at(12_000), &free), [entry(false)]);
         bodies.died(0);
         bodies.bring(0, &bridge, at(20_000));
-        assert_eq!(bodies.round(at(30_000), &free), [], "the dead stay dead");
+        assert!(
+            bodies.round(at(30_000), &free).is_empty(),
+            "the dead stay dead"
+        );
     }
 }
