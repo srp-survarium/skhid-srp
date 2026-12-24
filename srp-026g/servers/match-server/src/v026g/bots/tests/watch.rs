@@ -19,6 +19,7 @@ use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
 use super::*;
 
 mod crossing;
+mod guided;
 
 const PLAYER: Place = 0;
 /// He looks at the player, 20 m away.
