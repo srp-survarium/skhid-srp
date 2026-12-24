@@ -21,10 +21,6 @@ site = "srp.booster_unmade"
 handler = "on_booster_unmade"
 
 [[hook]]
-site = "srp.armour_linked"
-handler = "on_armour_linked"
-
-[[hook]]
 site = "srp.booster_linked"
 handler = "on_booster_linked"
 

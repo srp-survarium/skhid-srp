@@ -3491,3 +3491,17 @@ survarium::hit_by_part_arguments	item	0x20	ptr<survarium::item>	0x2D9B4E
 survarium::hit_change_arguments	damage	0x4	ptr<survarium::damage_cell>	by ESP at toxic_damage_listener's start 0x3328F0 (0x33290F)
 survarium::wound_change_arguments	hit	0x4	ptr<survarium::hit_info>	by ESP at pain_after_hit_listener's start 0x332CB0 (0x332D0D)
 survarium::wound_change_arguments	damage	0x8	ptr<survarium::damage_cell>	0x332D36
+survarium::armor	item	0x0	obj<survarium::item>	its inventory_item, at its start (0x33EAB5)
+survarium::armor	wear	0x230	f32	its config's degrade_per_use: the condition a point of damage takes (0x33F4AF)
+survarium::armor	covers	0x268	ptr<survarium::armor_cover>	its config's body_part_params, one for each part it covers: a buffer_vector (0x33F0CF)
+survarium::armor	covers_end	0x26C	ptr<survarium::armor_cover>	0x33F0D9
+survarium::armor	listener	0x808	obj<survarium::hurt_listener>	its own, to hits of every kind: it calls on_hit 0x33F440 (0x33F31B)
+survarium::armor	nodes	0x838	ptr<survarium::modifier_node>	one for each of its 68 numbers that is not 0 (0x33F3C9)
+survarium::armor	node_count	0x83C	u32	0x33F3B6
+survarium::armor_cover	name	0x0	ptr<u8>	the part's (0x33F143)
+survarium::armor_cover	health	0x1C	f32	added to the part's most (0x33F297)
+survarium::armor_cover	regeneration_speed	0x20	f32	added to the part's, a second (0x33F161)
+survarium::armor_cover	against	0x24	f32	added to the part's armour, of each of the 8 kinds of hit (0x33F2C2)
+survarium::armor_cover	size	0x44	size	0x33F2F4
+survarium::armor_hit_arguments	part	0x4	ptr<u8>	by ESP at on_hit's start 0x33F440: the part's name (0x33F470)
+survarium::armor_hit_arguments	damage	0x8	f32	0x33F4B7

@@ -106,8 +106,8 @@ class Run:
             self.word(BLOCK + 4 * index, bits(value))
         # The armour piece: its holder's vtable +0Ch the player, its nodes {prev, next, index, value}.
         self.word(ARMOUR + 0x250, INVENTORY)
-        self.word(INVENTORY + 0x174, HOLDER)
-        self.word(HOLDER, HOLDER + 0x10)
+        self.word(INVENTORY + 0x174, PLAYER + 0x108)
+        self.word(PLAYER + 0x108, HOLDER + 0x10)
         self.word(HOLDER + 0x10 + 0xC, GET_PLAYER)
         for i, (index, value) in enumerate(nodes):
             emu.mem_write(NODES + 0x10 * i, struct.pack("<IIIf", 0, 0, index, value))

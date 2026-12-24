@@ -380,6 +380,7 @@ pub mod walker;
 pub mod modifiers;
 pub mod stamina;
 pub mod body;
+pub mod armour;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

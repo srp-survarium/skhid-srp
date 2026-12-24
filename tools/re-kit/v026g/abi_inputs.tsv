@@ -9091,3 +9091,8 @@ va	name	location	role	basis
 0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+28	whether it is the bullet's first hit that did anything, a byte: the event is counted	observed
 0x001f3c70	survarium::player::generate_hit_event	entry ESP+16	the most health a part lost in the hit, a float	observed
 0x001f3c70	survarium::player::generate_hit_event	entry ESP+28	whether it is the bullet's first hit that did anything, a byte: the event is counted	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	ECX	the piece (its own listener's function object +810h, made at 0x33ED90 over the functor table 0xA1C934)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+4	the hit part's name (compared with its body_part_params' at 0x33F477)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+8	the damage (0x33F4B7)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+0Ch	the hit's time (not read)	observed
+0x0033f440	survarium::armor::on_hit [descriptive]	entry ESP+10h	who did it (not read)	observed

@@ -6,6 +6,7 @@ use core::iter::successors;
 
 use engine_math::GameTime;
 use game_core::body::{Affect, Broken, Change, Health, Regeneration};
+use game_core::hit::HitKind;
 use game_core::modifiers::{Modifier, Modifiers};
 
 use super::artefact_hunt::RuleReader;
@@ -17,6 +18,7 @@ use super::world::read;
 use super::{artefact_skills, medical};
 use crate::raw::{self, site};
 
+pub mod armour;
 pub mod hit;
 
 /// A body, a player's.
@@ -51,6 +53,15 @@ impl<'t> Body<'t> {
         unsafe { successors(self.raw.pools().first(), |part| part.next()) }.map(move |raw| Part { raw, thread })
     }
 
+    /// The part of a name.
+    ///
+    /// # Safety
+    /// `name` is a terminated string.
+    unsafe fn part(self, name: *const u8) -> Part<'t> {
+        // SAFETY: the caller's; a part's own name is terminated.
+        self.parts().find(|part| unsafe { medical::name_equal(part.name(), name) }).expect("body: a part of that name")
+    }
+
     fn set_broken(self, broken: Broken) {
         // SAFETY: `of`'s contract.
         unsafe {
@@ -67,6 +78,26 @@ impl<'t> Body<'t> {
                 part.raw.set_last_protector(None);
                 part.raw.protector_count().write(0);
             }
+        }
+    }
+
+    /// One more hears of the hits on it, after the others.
+    ///
+    /// # Safety
+    /// `listener` is in no list, and lives until the lists are made empty.
+    unsafe fn add_later_listener(self, listener: raw::HurtListener) {
+        // SAFETY: `of`'s contract and the caller's.
+        unsafe {
+            let listeners = self.raw.later_hurt_listeners();
+            listener.set_next(None);
+            raw::engine_lock_mutex(Some(listeners.lock()));
+            listeners.count().write(read(listeners.count()) + 1);
+            match listeners.last().filter(|_| listeners.first().is_some()) {
+                Some(last) => last.set_next(Some(listener)),
+                None => listeners.set_first(Some(listener)),
+            }
+            listeners.set_last(Some(listener));
+            (raw::engine_leave_critical_section)(Some(listeners.lock()));
         }
     }
 
@@ -112,6 +143,11 @@ impl<'t> Part<'t> {
     fn hit_kinds(self) -> impl Iterator<Item = raw::PartHitKind> {
         // SAFETY: as `thresholds`.
         unsafe { successors(self.raw.hit_kinds(), |kind| kind.next()) }
+    }
+
+    fn hit_kind(self, kind: HitKind) -> raw::PartHitKind {
+        // SAFETY: a part's config is live.
+        self.hit_kinds().find(|at| unsafe { read(at.kind()) } == kind as u32).expect("body: a kind of hit it knows")
     }
 
     fn affects(self) -> Affects {

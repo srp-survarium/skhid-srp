@@ -2,6 +2,7 @@
 //! and the world. Every game of a match computes the same, to the bit. Nothing here knows the game's memory: the client's
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
+//! - [`armour`]: what a worn piece adds to a body, and how it wears;
 //! - [`body`]: a body's parts, their health and what is wrong with them;
 //! - [`hit`]: what of a hit reaches a part of a body, and what it does there;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
@@ -10,6 +11,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod armour;
 pub mod body;
 pub mod hit;
 pub mod modifiers;

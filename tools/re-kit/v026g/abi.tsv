@@ -3864,3 +3864,4 @@ va	name	source	ret_cleanup	result
 0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	manual	4	
 0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	manual	0	
 0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	manual	12	
+0x0033f440	survarium::armor::on_hit [descriptive]	manual	16	no result; for a part it covers takes degrade_per_use (+230h) x the damage off its condition (+260h), down to 0 (observed)

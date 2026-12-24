@@ -131,15 +131,6 @@ impl<'t> Body<'t> {
         }
     }
 
-    /// The part of a name.
-    ///
-    /// # Safety
-    /// `name` is a terminated string.
-    unsafe fn part(self, name: *const u8) -> Part<'t> {
-        // SAFETY: the caller's; a part's own name is terminated.
-        self.parts().find(|part| unsafe { medical::name_equal(part.name(), name) }).expect("body: a part of that name")
-    }
-
     /// One hit on the part it names: whether it did anything.
     fn hit(self, hit: Hit) -> bool {
         // SAFETY: a hit's record and what it names are live.
@@ -240,11 +231,6 @@ impl Part<'_> {
         }
         self.pass_on(hit, kind, id, damage);
         damage
-    }
-
-    fn hit_kind(self, kind: HitKind) -> raw::PartHitKind {
-        // SAFETY: a part's config is live.
-        self.hit_kinds().find(|at| unsafe { read(at.kind()) } == kind as u32).expect("body: a kind of hit it knows")
     }
 
     /// What protections, armour and skills leave of a hit.

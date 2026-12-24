@@ -278,7 +278,9 @@ class Game:
         self.emu.mem_write(scene + 0x2FA, b"\x01")
         config = self.cfg({"parameters": {"srp_quiet_steps_modifier": 0.15}})
         self.site(0x33EAA0, 0x33EAAA, {}, struct.pack("<III", DONE, boots, config))
-        self.site(0x33F3B4, 0x33F3BC, {UC_X86_REG_EDI: boots, UC_X86_REG_EAX: player})
+        self.word(boots + 0x250, boots + 0x900)           # its inventory, whose holder is the player
+        self.word(boots + 0x900 + 0x174, player + 0x108)
+        self.site(0x33F3A0, 0x33F439, {UC_X86_REG_EDI: boots})
         self.word(args + 4, 0x23FC31)  # landing's call, saved EDI its player
         self.listener = listener
         frame = bytearray(0x60)

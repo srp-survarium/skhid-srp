@@ -81,9 +81,9 @@ from the current kit on every call. Nothing is cached outside the table or saved
 
 ## The hook points, and why they are all (the exact exe, 2026-11-29)
 
-Linking (`srp.armour_linked` 0x33F3B4, `srp.booster_linked` 0x33F9A4): inside armor::add_modifiers
-(0x33F3A0) and booster::add_modifiers (0x33F990), after the holder's player is known, before the nodes'
-loop; the kit is the player's current one (+6B8h profile, +115h kit), as the loop's. No code calls
+Linking: in armor::add_modifiers (0x33F3A0, ours whole since patch 492: `vostok/body/armour.rs`) and in
+booster::add_modifiers (0x33F990, the hook `srp.booster_linked` 0x33F9A4), after the holder's player is
+known, before the nodes are linked; the kit is the player's current one (+6B8h profile, +115h kit), as the loop's. No code calls
 either function but its two thunks, vtable slots +38h (0x33F370, 0x33F960: inventory::setup_from_profile
 0x2FD1B6, every slot's item at a spawn) and +6Ch (0x33F380, 0x33F970: inventory_item::deserialize then
 add_modifiers, from inventory::deserialize 0x2FE7CE at a world load); no data names them but those

@@ -103,7 +103,8 @@ fn unmade(thread: &Thread, item: Option<raw::Item>) {
     }
 }
 
-fn linked(thread: &Thread, item: Option<raw::Item>, player: Option<raw::Player>) {
+/// An item's nodes join the kit in use of who holds it: an armour's (patch 492) and a booster's.
+pub(super) fn linked(thread: &Thread, item: Option<raw::Item>, player: Option<raw::Player>) {
     if let (Some(item), Some(kit)) = (item, player.and_then(KitKey::current)) {
         apply(thread, Event::Linked(ItemKey(item.address()), kit));
     }
@@ -133,15 +134,7 @@ pub fn booster_unmade(ctx: &Context<'_>) {
     unmade(ctx.thread(), unsafe { raw::site::srp_booster_unmade::item(ctx) });
 }
 
-/// `srp.armour_linked`: armor::add_modifiers links the piece's nodes into its holder's kit.
-pub fn armour_linked(ctx: &Context<'_>) {
-    use raw::site::srp_armour_linked as site;
-    // SAFETY: EDI the piece, EAX its holder's player.
-    let (item, player) = unsafe { (site::item(ctx), site::player(ctx)) };
-    linked(ctx.thread(), item, player);
-}
-
-/// `srp.booster_linked`: booster::add_modifiers, as the armour's.
+/// `srp.booster_linked`: booster::add_modifiers links the booster's nodes into its holder's kit.
 pub fn booster_linked(ctx: &Context<'_>) {
     use raw::site::srp_booster_linked as site;
     // SAFETY: EDI the booster, EAX its holder's player.
