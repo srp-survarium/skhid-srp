@@ -625,7 +625,7 @@ After each step the viewer shows more, and each is held to a stage of proof.md 1
 - **On the card:** four buffers of geometry (white stands for the colours an author gave none), the still models' places, one uniform buffer with a row for each material, a texture for each file with all its mips, a bind group for each material. All
   pipelines are made in `Renderer::prepare`; the counts are in the table. What a picture tells the card goes through three mapped buffers in turn, each with room for the whole map. `resize` makes the targets and their bind groups again and nothing else.
 - **Limits:** the device is asked for WebGPU's defaults and BC textures, whatever the card has. A map over one is refused by name in `prepare`. Neither `primitive-index` nor 1,024 layers are asked for yet.
-- **What is not there is loud.** Nothing drawn is magenta. Magenta stripes lie over each surface whose material has a part that no program draws, but for `Wind`: such a surface is whole and stands still. What has no place in the picture (glass, decals,
+- **What is not there is loud.** Nothing drawn is magenta. Magenta stripes lie over each surface whose material has a part that no program draws, but for `Wind`: such a surface is whole and stands still. What has no place in the picture (glass,
   lamps, particles) is counted by name at the start.
 
 | 2560x1440, MiB | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
@@ -670,6 +670,40 @@ The viewer shows the game's picture (`--show game`, key G) beside each target. T
 - Not there: bloom, the meter, grain, the coloured edges, blur by distance, Filmic.
 
 **Proven** (`shader-proof`, the tables of shaders.md 6.5; `still-proof` for the decals, proof.md 1.6).
+
+| 2560x1440, MiB | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---:|---:|---:|---:|
+| Pipelines | 40 | 43 | 33 | 40 |
+| Textures, with those of decals and sky | 681 | 1,040 | 611 | 725 |
+| Targets, with the copy of `Normal`, and `Shown` for a host without a window | 141 | 141 | 141 | 141 |
+| All of the card's memory | 903 | 1,295 | 816 | 916 |
+
+### 10.3 The memory of textures
+
+Counted, not built. "Read" is what a picture of 1440 lines and 65 degrees reads in its middle, 16 samples along the longer way, Distance detail Maximum. The places are the floors that the bots' builder reached from the respawns
+(331,418 on Vector, 362,966 in London, 664,197 on Radar Station), standing and crouched; Rudnya has no such floors and a flood fill of 191,045.
+"Seen from one place" is all around it, six pictures at each of 61 places; without walls it is what lies near enough. MiB:
+
+| | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---:|---:|---:|---:|
+| All mips of all files, as now | 681 | 1,040 | 611 | 725 |
+| Read from any place | 681 | 1,008 | 611 | 725 |
+| Seen from one place, median and most | 236, 378 | 354, 482 | 224, 350 | 232, 393 |
+| The same with a scope of 4 times | 312, 447 | 516, 716 | 305, 459 | 322, 516 |
+| Near one place, walls not counted, median and most | 504, 594 | 614, 702 | 391, 475 | 438, 503 |
+| No side over 1,024 | 426 | 538 | 439 | 461 |
+| No side over 512 | 113 | 155 | 130 | 124 |
+
+- **There is nothing to leave out unseen.** On three maps the finest mip of every texture is read from somewhere, in London of all but 23 of 697. A list made ahead saves 32 MiB on one map.
+- **256 MiB, as the old game allows itself, do not hold what one place shows** in London, nor the fullest places of the other maps. Where the old game keeps to them it shows coarser mips there than the picture asks for.
+
+| Choice | Costs |
+|---|---|
+| All mips, loaded before the map starts (now) | 611 to 1,040 MiB, and 816 to 1,295 for all that the card holds at 2560x1440 without light. A card of 2 GB has room, one of 1 GB does not. No code, nothing comes in later |
+| No side over 1,024, or 512 | 426 to 538 MiB, or 113 to 155. One number at loading. It is seen: whatever is nearer than its texels are coarse |
+| By need, from the place | At the best the row "near one place", as a turn or a door must not wait: at the fullest places 87 to 338 MiB less than all. A queue, uploads during play, and WebGPU has no texture whose mips come and go, so each change makes a texture and its bind groups again. Mips come in late, and a map does not start whole |
+
+**Advice:** all mips, and the bound on a texture's side as the player's setting for small cards, never chosen silently. By need only if a card that must be supported holds neither.
 
 ## 11. For the plan
 

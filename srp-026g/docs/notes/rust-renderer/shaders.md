@@ -608,6 +608,9 @@ the released ones for the maps with 0.11e's sky and for London, Rudnya and the s
 - **The limit of the sky was corrected once.** The angle comes from `atan2`, which lavapipe has to 2e-5 of a radian. That was first allowed near the sun only; three numbers at the horizon were over by up to 4.3 limits, as the haze is steep there. Now the shipped program is run at both ends of that
   angle, and what it changes there is added.
 - **What it found in ours:** the light that the eye is used to was held within its bounds after it had been raised to 0.001 and not before (70 numbers). Mended.
+- **A second witness, for the whole renderer.** The shipped programs were run by another interpreter than `programs` too, at exact angles in place of the dome's corners, and compared with what `Light` holds after a real frame on lavapipe: Vector by day (400
+  directions), in the evening (47) and in rain (46). Limit: 0.1 %, half a step of a 16-bit float, and what 1.5 of 255 steps of the texture decoder change. None is beyond, the worst has 0.48 of its limit; the median is off by 0.06, 0.08 and 0.23 %. With the camera
+  turned by 90 degrees 374 of the 400 are beyond. This holds what `shader-proof` does not see: the ray of a pixel, the bindings, the formats.
 
 | Planted fault | Numbers beyond, where it shows most; 0 without the fault |
 |---|---|

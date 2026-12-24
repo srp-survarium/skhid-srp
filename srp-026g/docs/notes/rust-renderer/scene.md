@@ -548,6 +548,7 @@ Known: with a world in and the old renderer running, 1,061 to 1,095 MiB of addre
 - The 64-bit program may map the prepared file whole; the format allows both.
 - What stays on the card is all with a budget: geometry up to 90.5 MiB, probes up to 35.7, textures by the setting. All mips up to 512 are
   118 to 157 MiB, up to 1024 are 442 to 545. So the 256 MiB of today are met with 512 everywhere and larger ones by need.
+  What a place reads, and what each way costs: frame.md 10.3.
 - When the new renderer is chosen, the old one must not load its textures and buffers as well. That is the boundary's task; the numbers here hold only then.
 - wgpu's own use of address space in a 32-bit process is not known (open 2).
 
