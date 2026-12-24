@@ -158,25 +158,35 @@ fn on_landing(landing: Vec3, point: Vec3) -> bool {
     landing.distance_xz(point) < LANDING_SHUT_M && (landing.y - point.y).abs() < LANDING_SHUT_UP_M
 }
 
-/// The landings of the drops off where a body stands (`feet`): every Drop and GapDrop link of the floors within
-/// `near_m` across and [`DROP_TOP_M`] up or down of the feet that goes [`mapdata::grid::LIP_DROP_M`] or more down.
-/// The drop the route took is among them, and those beside it that end on the same ground (a ledge's drops land
+/// The drops off where a body stands (`feet`), each from its top's floor to its landing's: every Drop and GapDrop link of the
+/// floors within `near_m` across and [`DROP_TOP_M`] up or down of the feet that goes [`mapdata::grid::LIP_DROP_M`] or more
+/// down. The drop the route took is among them, and those beside it that end on the same ground (a ledge's drops land
 /// side by side, a cell apart).
-pub(crate) fn drops_off(grid: &mapdata::grid::WalkGrid, feet: Vec3, near_m: f32) -> Vec<Vec3> {
-    let mut landings: Vec<Vec3> = Vec::new();
+pub(crate) fn drop_links_off(grid: &mapdata::grid::WalkGrid, feet: Vec3, near_m: f32) -> Vec<(mapdata::NodeId, mapdata::NodeId)> {
+    let mut drops = Vec::new();
     for node in grid.floors_in([feet.x - near_m, feet.z - near_m, feet.x + near_m, feet.z + near_m]) {
         let top = grid.position(node);
         if top.distance_xz(feet) > near_m || (top.y - feet.y).abs() > DROP_TOP_M {
             continue;
         }
         for (to, kind) in grid.links(node) {
-            let landing = grid.position(to);
             if matches!(kind, mapdata::grid::LinkKind::Drop | mapdata::grid::LinkKind::GapDrop)
-                && top.y - landing.y >= mapdata::grid::LIP_DROP_M
-                && !landings.contains(&landing)
+                && top.y - grid.position(to).y >= mapdata::grid::LIP_DROP_M
             {
-                landings.push(landing);
+                drops.push((node, to));
             }
+        }
+    }
+    drops
+}
+
+/// The landings of the drops off where a body stands ([`drop_links_off`]), each once.
+pub(crate) fn drops_off(grid: &mapdata::grid::WalkGrid, feet: Vec3, near_m: f32) -> Vec<Vec3> {
+    let mut landings: Vec<Vec3> = Vec::new();
+    for (_, to) in drop_links_off(grid, feet, near_m) {
+        let landing = grid.position(to);
+        if !landings.contains(&landing) {
+            landings.push(landing);
         }
     }
     landings
@@ -276,10 +286,8 @@ impl Stuck {
         for &landing in landings {
             self.shut(Shut { kind: ShutKind::Drop, landing, lasts: Lasts::Until(time + kept_ms) }, time);
         }
-        if let Some((take_off, landing)) = taken {
-            let link = super::super::dead_links::FailedLink { kind: FailedKind::Drop, take_off, landing };
-            self.failed_links.push(link);
-            self.keep_fail(time, link);
+        if let Some(taken) = taken {
+            self.tell_failed_drop(time, taken);
         }
         #[cfg(test)]
         {
@@ -287,6 +295,24 @@ impl Stuck {
             drop_shuts::add(drop_shuts::LANDINGS, landings.len() as u64);
             self.drop_watch = Some((time, at));
         }
+    }
+
+    /// A drop that caught the body on the way down (`walk_off::Caught`), `taken` from its take-off to its landing: the `drops` off that
+    /// top ([`drop_links_off`]) are shut to every search of this body for `kept_ms`, the top is a fall's spot for it and its team
+    /// ([`Self::fell`]), and the match hears of the one it took. The drops alone are shut, not the floors they land on: the way
+    /// round may go over those (level_04's terrace at (93, 11.8, 53): its drops end on the steps of the stairs down).
+    pub(crate) fn caught_on_drop(&mut self, time: u32, taken: (Vec3, Vec3), drops: Vec<(mapdata::NodeId, mapdata::NodeId)>, kept_ms: u32) {
+        self.mark_failed_link(time, taken.0, true);
+        self.shut_drops.retain(|&(_, until)| until > time);
+        self.shut_drops.extend(drops.into_iter().map(|drop| (drop, time + kept_ms)));
+        self.tell_failed_drop(time, taken);
+    }
+
+    /// The drop it took, from its take-off to its landing, told to the match as a link it failed (`dead_links.rs`).
+    fn tell_failed_drop(&mut self, time: u32, (take_off, landing): (Vec3, Vec3)) {
+        let link = super::super::dead_links::FailedLink { kind: FailedKind::Drop, take_off, landing };
+        self.failed_links.push(link);
+        self.keep_fail(time, link);
     }
 
     /// Keeps `shut` (a landing within an earlier one of its kind lengthens that one) and lets the ended ones go.
