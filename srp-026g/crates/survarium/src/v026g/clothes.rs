@@ -77,7 +77,7 @@ impl Clothes {
                     put_on(&mut worn, MASK, name);
                 }
             }
-            Some(false) => worn.retain(|&(slot, _)| slot != MASK),
+            Some(false) => worn.retain(|&(slot, name)| slot != MASK && !covers(name, MASK)),
             None => {}
         }
         for own in &self.own {
@@ -235,19 +235,20 @@ mod tests {
     #[test]
     fn who_is_to_wear_a_mask_wears_one_and_who_is_not_shows_his_face() {
         let shows = |(_, name): &(u8, &'static str)| !covers(name, MASK);
-        for (tier, outfit) in outfits() {
-            for faction in ["scavengers", "black_market", "renaissance", "border"] {
+        let of_factions = ["scavengers", "black_market", "renaissance", "border"].map(dressed);
+        for clothes in of_factions.into_iter().chain([Clothes::default()]) {
+            for (tier, outfit) in outfits() {
                 let with_mask = |mask| {
                     let clothes = Clothes {
                         mask: Some(mask),
-                        ..dressed(faction)
+                        ..clothes.clone()
                     };
                     let worn = clothes.over(tier, &outfit);
                     assert!(worn.iter().all(shows), "{worn:?}");
                     worn.iter().any(|&(slot, _)| slot == MASK)
                 };
-                assert!(with_mask(true), "{faction} {tier}");
-                assert!(!with_mask(false), "{faction} {tier}");
+                assert!(with_mask(true), "{tier} {clothes:?}");
+                assert!(!with_mask(false), "{tier} {clothes:?}");
             }
         }
     }
