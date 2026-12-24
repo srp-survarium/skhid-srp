@@ -13,7 +13,7 @@ use mission_rule::{Command, Life, Place, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
-use survarium::v026g::match_msgs::ServerMessage;
+use survarium::v026g::match_msgs::{ServerMessage, id};
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
@@ -283,15 +283,16 @@ fn a_man_does_not_come_in_where_a_player_could_see_him_by_then() {
     }
 }
 
-/// From the datagram on that tells the only game to let this place in, its line carries nothing to it for so long.
-fn lose_the_entry(bench: &mut Bench, place: u8, silence_ms: u64) {
+/// From the datagram on that has a message with this id about this place, the line carries nothing to the only game for so
+/// long.
+fn lose_from(bench: &mut Bench, id: u8, place: u8, silence_ms: u64) {
     let is_silent = Arc::new(AtomicBool::new(false));
     let line = is_silent.clone();
     bench.clients[0].lose = Some(Box::new(move |datagram| {
-        let tells = datagram.windows(3).any(|bytes| bytes[0] == 0xE9 && bytes[2] == place);
+        let tells = datagram.windows(3).any(|bytes| bytes[0] == id && bytes[2] == place);
         line.fetch_or(tells, Ordering::Relaxed) || tells
     }));
-    assert!(bench.until(10_000, |_| is_silent.load(Ordering::Relaxed)), "place {place} was never let in");
+    assert!(bench.until(10_000, |_| is_silent.load(Ordering::Relaxed)), "no message {id:#x} about place {place}");
     bench.run(silence_ms);
     bench.clients[0].lose = None;
 }
@@ -311,7 +312,7 @@ fn with_a_lost_man(is_needed: bool) -> (Bench, u8) {
     let second = 3;
     let_the_first_go_on(&mut bench);
     show(&mut bench, 0, None);
-    lose_the_entry(&mut bench, second, 1_500);
+    lose_from(&mut bench, id::PLAYER_ENTERED, second, 1_500);
     assert!(!bench.clients[0].entered().contains(&second));
     (bench, second)
 }
@@ -322,6 +323,24 @@ fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
     let (mut bench, lost) = with_a_lost_man(false);
     run_with_lives(&mut bench, 1, 5_000);
     assert!(bench.clients[0].entered().contains(&lost));
+    bench.assert_no_faults();
+}
+
+/// His life got lost with his entry. He comes again with one life, not behind the old one.
+#[test]
+fn a_man_whose_life_got_lost_too_is_given_one_new_life() {
+    let mut bench = patrol_bench(with_a_patrol(2), walking_map_of(missions_map()));
+    let second = 3;
+    let_the_first_go_on(&mut bench);
+    show(&mut bench, 0, None);
+    lose_from(&mut bench, id::PROFILE_INPUT_RELAY, second, 1_500);
+    run_with_lives(&mut bench, 1, 5_000);
+    assert!(bench.clients[0].entered().contains(&second));
+    let values = bench.clients[0].got(|message| match *message {
+        ServerMessage::ProfileInputRelay { player, value, .. } if player == second => Some(value),
+        _ => None,
+    });
+    assert_eq!(values.len(), Command::SPAWN_TICKS as usize, "{values:?}");
     bench.assert_no_faults();
 }
 
@@ -357,7 +376,7 @@ fn a_man_who_never_got_into_the_match_is_not_dead() {
     let (second, third) = (3, 4);
     let_the_first_go_on(&mut bench);
     show(&mut bench, 0, None);
-    lose_the_entry(&mut bench, second, 1_500);
+    lose_from(&mut bench, id::PLAYER_ENTERED, second, 1_500);
     show(&mut bench, usize::from(second), None);
     bench.run(10_000);
     let entered = bench.clients[0].entered();
