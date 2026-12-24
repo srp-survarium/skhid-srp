@@ -23,20 +23,11 @@ pub(crate) enum Awareness {
 }
 
 /// What a man who is not alarmed keeps in mind besides the thing before him, and goes back to.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ease {
     guard: Guard,
     /// When he was last suspicious for nothing: a second faint sign soon after counts for more.
     stirred: Option<Time>,
-    /// The mates who said that they go to look, and have not reported. He watches for them whatever else he hears.
-    watched: Vec<Watched>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Watched {
-    mate: Place,
-    goes_to: Where,
-    since: Time,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,22 +82,11 @@ pub(crate) enum Order {
 
 impl Ease {
     fn new(guard: Guard) -> Self {
-        Self { guard, stirred: None, watched: Vec::new() }
+        Self { guard, stirred: None }
     }
 
     fn at_least(self, least: Guard) -> Self {
         Self { guard: self.guard.max(least), ..self }
-    }
-
-    fn watching(mut self, mate: Place, goes_to: Where, since: Time) -> Self {
-        self.watched.retain(|watched| watched.mate != mate);
-        self.watched.push(Watched { mate, goes_to, since });
-        self
-    }
-
-    fn hears_from(mut self, mate: Place) -> Self {
-        self.watched.retain(|watched| watched.mate != mate);
-        self
     }
 }
 
@@ -132,10 +112,8 @@ impl Awareness {
         Self::AtPost { ease: Ease::new(guard) }
     }
 
-    /// A man who watches a mate go to look has stopped for it: he is suspicious.
     pub(crate) fn level(&self) -> Alert {
         match self {
-            Self::AtPost { ease } if !ease.watched.is_empty() => Alert::Suspicious,
             Self::AtPost { ease: Ease { guard: Guard::Calm, .. } } => Alert::Calm,
             Self::AtPost { ease: Ease { guard: Guard::Wary { .. }, .. } } => Alert::Wary,
             Self::Suspicious { .. } => Alert::Suspicious,
@@ -158,16 +136,16 @@ impl Awareness {
     }
 
     /// The man after `event` at `now`, and what he calls out. The time that has passed since his last step counts first.
-    pub(crate) fn step(self, now: Time, event: Event, numbers: &Numbers) -> (Self, Vec<Call>) {
+    pub(super) fn step(self, now: Time, event: Event, numbers: &Numbers) -> (Self, Vec<Call>) {
         let mut step = Step { now, numbers, calls: Vec::new() };
         let man = step.time_passes(self);
         let man = match event {
             Event::Quiet => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
-            Event::Heard { by, call } => step.hears(man, by, call),
+            Event::Heard { call, .. } => step.hears(man, call),
             Event::Bell(at) => step.alarmed(man, at),
-            Event::Group(guard) => man.with_ease(|ease| ease.at_least(guard)),
+            Event::Group(guard) => man.at_least(guard),
             Event::Sent(sign) => step.sent(man, sign),
             Event::Arrived => step.arrives(man),
             Event::Order(order) => step.ordered(man, order),
@@ -175,24 +153,14 @@ impl Awareness {
         (man, step.calls)
     }
 
-    /// The same man with something changed in what he keeps in mind. One who searches or fights keeps nothing of it, and is wary for
-    /// good afterwards.
-    fn with_ease(self, change: impl FnOnce(Ease) -> Ease) -> Self {
+    /// The same man, back at his post no less watchful than `least`. Whoever searches or fights is wary for good afterwards.
+    fn at_least(self, least: Guard) -> Self {
         match self {
-            Self::AtPost { ease } => Self::AtPost { ease: change(ease) },
-            Self::Suspicious { of, since, ease } => Self::Suspicious { of, since, ease: change(ease) },
-            Self::Looking { into, phase, since, ease } => Self::Looking { into, phase, since, ease: change(ease) },
+            Self::AtPost { ease } => Self::AtPost { ease: ease.at_least(least) },
+            Self::Suspicious { of, since, ease } => Self::Suspicious { of, since, ease: ease.at_least(least) },
+            Self::Looking { into, phase, since, ease } => Self::Looking { into, phase, since, ease: ease.at_least(least) },
             Self::Searching { .. } | Self::Fighting { .. } => self,
         }
-    }
-
-    /// The same man sent to a post. He still watches for the mates who went to look.
-    fn posted(self, guard: Guard) -> Self {
-        let watched = match self {
-            Self::AtPost { ease } | Self::Suspicious { ease, .. } | Self::Looking { ease, .. } => ease.watched,
-            Self::Searching { .. } | Self::Fighting { .. } => Vec::new(),
-        };
-        Self::AtPost { ease: Ease { watched, ..Ease::new(guard) } }
     }
 }
 
@@ -218,7 +186,7 @@ struct Step<'a> {
 
 impl Step<'_> {
     fn time_passes(&mut self, mut man: Awareness) -> Awareness {
-        while let Some(next) = self.next(&man).filter(|next| next.due <= self.now) {
+        while let Some(next) = self.goes_down(&man).filter(|next| next.due <= self.now) {
             man = next.man;
             self.calls.extend(next.calls);
         }
@@ -226,37 +194,17 @@ impl Step<'_> {
     }
 
     /// What becomes of `man` if nothing else happens to him; none for a man at a post that he can keep for good.
-    fn next(&self, man: &Awareness) -> Option<Next> {
-        let missed = match man {
-            Awareness::AtPost { ease } | Awareness::Suspicious { ease, .. } | Awareness::Looking { ease, .. } => self.misses_a_mate(ease),
-            Awareness::Searching { .. } | Awareness::Fighting { .. } => None,
-        };
-        missed.into_iter().chain(self.goes_down(man)).min_by_key(|next| next.due)
-    }
-
-    /// A mate who went to look should have been back: that is a sign by itself. He tells of all who are overdue by the time he speaks.
-    fn misses_a_mate(&self, ease: &Ease) -> Option<Next> {
-        let overdue = |watched: &Watched| watched.since.after(self.numbers.walk + self.numbers.report);
-        let missed = |watched: &Watched| Trouble { news: News::Missed(watched.mate), at: watched.goes_to };
-        let first = ease.watched.iter().min_by_key(|watched| overdue(watched))?;
-        let since = overdue(first);
-        let by_then = ease.watched.iter().filter(|watched| overdue(watched) <= since.after(self.numbers.startle));
-        let tell = by_then.fold(self.startled(since, missed(first)), |tell, watched| tell.with(missed(watched)));
-        Some(Next::silently(since, Awareness::Searching { round: first.goes_to, since, tell }))
-    }
-
-    /// Each level's own time.
     fn goes_down(&self, man: &Awareness) -> Option<Next> {
         let n = self.numbers;
         Some(match man {
             Awareness::AtPost { ease } => match ease.guard {
                 Guard::Calm | Guard::WARY_FOR_GOOD => return None,
                 Guard::Wary { until: Until::At(due) } => {
-                    Next::silently(due, Awareness::AtPost { ease: Ease { guard: Guard::Calm, ..ease.clone() } })
+                    Next::silently(due, Awareness::AtPost { ease: Ease { guard: Guard::Calm, ..*ease } })
                 }
             },
             Awareness::Suspicious { since, ease, .. } => {
-                let ease = Ease { stirred: Some(*since), ..ease.clone() };
+                let ease = Ease { stirred: Some(*since), ..*ease };
                 Next::silently(since.after(n.faces), Awareness::AtPost { ease })
             }
             Awareness::Looking { into, phase, since, ease } => {
@@ -265,7 +213,7 @@ impl Step<'_> {
                     LookPhase::Going => (since.after(n.walk), vec![Call::Nothing(*into)]),
                     LookPhase::There { .. } => (since.after(n.look), vec![Call::Nothing(*into)]),
                 };
-                let ease = Ease { stirred: None, ..ease.clone() }.at_least(n.wary_from(due));
+                let ease = Ease { stirred: None, ..*ease }.at_least(n.wary_from(due));
                 Next { due, man: Awareness::AtPost { ease }, calls }
             }
             Awareness::Searching { round, since, tell: Tell::Startled { until, troubles } } => {
@@ -292,10 +240,7 @@ impl Step<'_> {
             Strength::Strong => self.looks_into(man, sign),
             Strength::Grave(news) => self.troubled(man, Trouble { news, at: sign.at }),
             Strength::Alarm => self.alarmed(man, sign.at),
-            Strength::Far => {
-                let wary = self.numbers.wary_from(self.now);
-                man.with_ease(|ease| ease.at_least(wary))
-            }
+            Strength::Far => man.at_least(self.numbers.wary_from(self.now)),
         }
     }
 
@@ -340,10 +285,18 @@ impl Step<'_> {
             Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => {
                 Awareness::Searching { round: trouble.at, since, tell: self.startled(since, trouble) }
             }
+            // Whoever has an enemy to find does not go to look for a mate.
+            Awareness::Searching { round, since, tell } if matches!(trouble.news, News::Missed(_)) => {
+                Awareness::Searching { round, since, tell: self.has_more_to_tell(tell, trouble) }
+            }
             Awareness::Searching { tell, .. } => {
                 Awareness::Searching { round: trouble.at, since, tell: self.has_more_to_tell(tell, trouble) }
             }
-            Awareness::Fighting { enemy, contact, tell } => Awareness::Fighting { enemy, contact, tell: tell.with(trouble) },
+            // Of the enemy they know from him already, and not of a mate who is gone.
+            Awareness::Fighting { enemy, contact, tell } => {
+                let tell = if trouble.news.mate().is_some() { self.has_more_to_tell(tell, trouble) } else { tell.with(trouble) };
+                Awareness::Fighting { enemy, contact, tell }
+            }
         }
     }
 
@@ -397,17 +350,19 @@ impl Step<'_> {
         }
     }
 
-    fn hears(&mut self, man: Awareness, by: Place, call: Call) -> Awareness {
+    fn hears(&mut self, man: Awareness, call: Call) -> Awareness {
         match call {
-            Call::Look(sign) => self.watches(man, by, sign.at),
-            Call::Nothing(_) | Call::BreaksOff => man.with_ease(|ease| ease.hears_from(by)),
-            Call::Trouble(trouble) => self.alarmed(man, trouble.at),
+            Call::Look(_) => self.lets_a_mate_go(man),
+            Call::Nothing(_) | Call::BreaksOff => man,
+            Call::Trouble(trouble) => match (trouble.news, man) {
+                (News::Missed(_), man @ (Awareness::Searching { .. } | Awareness::Fighting { .. })) => man,
+                (_, man) => self.alarmed(man, trouble.at),
+            },
         }
     }
 
-    /// A mate goes to look. Whoever is not on his own way to something stays at his post for it.
-    fn watches(&self, man: Awareness, mate: Place, goes_to: Where) -> Awareness {
-        let man = man.with_ease(|ease| ease.watching(mate, goes_to, self.now));
+    /// Whoever is not on his own way to something stays at his post for it.
+    fn lets_a_mate_go(&self, man: Awareness) -> Awareness {
         match man {
             Awareness::Suspicious { since, ease, .. } => Awareness::AtPost { ease: Ease { stirred: Some(since), ..ease } },
             Awareness::Looking { phase: LookPhase::Facing, ease, .. } => Awareness::AtPost { ease },
@@ -465,8 +420,8 @@ impl Step<'_> {
         self.breaks_off(&man);
         match order {
             Order::Against(at) => Awareness::Searching { round: at, since: self.now, tell: Tell::Told },
-            Order::Hold => man.posted(Guard::WARY_FOR_GOOD),
-            Order::LieInWait => man.posted(Guard::Calm),
+            Order::Hold => Awareness::at_post(Guard::WARY_FOR_GOOD),
+            Order::LieInWait => Awareness::at_post(Guard::Calm),
         }
     }
 }

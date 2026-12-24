@@ -16,7 +16,7 @@ impl News {
         self == other || self > other && self.mate().is_some() && self.mate() == other.mate()
     }
 
-    fn mate(self) -> Option<Place> {
+    pub(super) fn mate(self) -> Option<Place> {
         match self {
             Self::Missed(mate) | Self::Body(mate) | Self::ManDown(mate) => Some(mate),
             Self::ShotAt | Self::Enemy => None,

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::super::tuning::{AlertTuning, Difficulty, Metres, Positive};
+use super::super::tuning::{AlertTuning, LevelTimes, Metres, Positive};
 
 /// A moment of the match's information clock (`MatchView::clock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -55,9 +55,11 @@ pub(crate) struct Numbers {
 }
 
 impl Numbers {
-    pub(crate) fn of(tuning: &AlertTuning, difficulty: Difficulty) -> Self {
+    /// None but a reason if the level's times do not fit the others.
+    pub(crate) fn of(tuning: &AlertTuning, level: &LevelTimes) -> Result<Self, String> {
+        tuning.takes(level)?;
         let time = |seconds: Positive| Duration::from_secs_f32(seconds.get());
-        Self {
+        Ok(Self {
             turn: time(tuning.turn_s),
             faces: time(tuning.faces_s),
             second_sign: time(tuning.second_sign_s),
@@ -66,12 +68,12 @@ impl Numbers {
             one_look: tuning.one_look_m,
             report: time(tuning.report_s),
             wary: time(tuning.wary_s),
-            startle: time(tuning.startle_s.at(difficulty)),
+            startle: time(level.startle_s),
             contact: time(tuning.contact_s),
-            search: time(tuning.search_s.at(difficulty)),
+            search: time(level.search_s),
             vain_look: time(tuning.vain_look_s),
             vain_looks: tuning.vain_looks,
-        }
+        })
     }
 
     pub(super) fn wary_from(&self, start: Time) -> Guard {

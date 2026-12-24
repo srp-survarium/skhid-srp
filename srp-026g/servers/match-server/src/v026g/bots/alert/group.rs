@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use mission::words::{Alarm, Alert};
 
 use super::super::view::Place;
-use super::{Awareness, Call, Guard, News, Numbers, Sign, Time, Until};
+use super::{Call, Guard, Man, News, Numbers, Sign, Time, Until};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GroupAlarm {
@@ -136,13 +136,13 @@ impl Group {
     }
 
     /// `alert()` of the mission language: the group's alarm or its most aware man, whichever is higher.
-    pub(crate) fn alert<'a>(&self, men: impl IntoIterator<Item = &'a Awareness>) -> Alert {
+    pub(crate) fn alert<'a>(&self, men: impl IntoIterator<Item = &'a Man>) -> Alert {
         let alarm = match self.alarm.level() {
             Alarm::Calm => Alert::Calm,
             Alarm::Wary => Alert::Wary,
             Alarm::Fighting => Alert::Fighting,
         };
-        men.into_iter().map(Awareness::level_told).fold(alarm, Alert::max)
+        men.into_iter().map(Man::level_told).fold(alarm, Alert::max)
     }
 
     fn time_passes(&mut self, now: Time, numbers: &Numbers) {

@@ -2,13 +2,12 @@ use std::collections::VecDeque;
 
 use mission::words::{Alarm, Alert};
 
-use super::super::super::tuning::{AlertTuning, Difficulty};
 use super::super::super::view::Place;
-use super::super::tests::{Man, place, seconds, sign, trouble};
+use super::super::tests::{self, NORMAL, Soldier, place, seconds, sign, trouble};
 use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Known, News, Noise, Numbers, Shot, SignKind, Until};
 
 fn numbers() -> Numbers {
-    Numbers::of(&AlertTuning::default(), Difficulty::Normal)
+    tests::numbers(NORMAL)
 }
 
 fn group() -> Group {
@@ -85,23 +84,23 @@ fn a_group_reckons_with_a_man_until_it_knows_that_he_is_gone() {
 
 #[test]
 fn the_story_does_not_hear_of_a_man_inside_his_two_seconds() {
-    let (group, mut man) = (group(), Man::calm());
+    let (group, mut man) = (group(), Soldier::calm());
     man.gets(0.0, Event::Enemy(place(7.0)));
     assert_eq!(group.alert([&man.is]), Alert::Looking);
     man.gets(2.0, Event::Quiet);
-    assert_eq!(group.alert([&man.is, &Man::calm().is]), Alert::Fighting);
-    assert_eq!(group.alert([&Man::calm().is]), Alert::Calm);
+    assert_eq!(group.alert([&man.is, &Soldier::calm().is]), Alert::Fighting);
+    assert_eq!(group.alert([&Soldier::calm().is]), Alert::Calm);
 }
 
 /// Five men within a shout of each other, and their group.
 struct Camp {
-    men: Vec<Man>,
+    men: Vec<Soldier>,
     group: Group,
 }
 
 impl Camp {
     fn new() -> Self {
-        Self { men: vec![Man::calm(); 5], group: group() }
+        Self { men: vec![Soldier::calm(); 5], group: group() }
     }
 
     fn gets(&mut self, man: Place, s: f32, event: Event) {
@@ -201,7 +200,7 @@ fn a_man_stopped_inside_his_two_seconds_leaves_the_camp_as_it_was() {
     camp.gets(0, 1.0, Event::Enemy(place(7.0)));
     camp.gets(0, 2.9, Event::Quiet);
     assert_eq!(camp.group, group());
-    assert!(camp.men[1..].iter().all(|man| man.is == Man::calm().is));
+    assert!(camp.men[1..].iter().all(|man| man.is == Soldier::calm().is));
 
     camp.gets(0, 3.0, Event::Quiet);
     assert_eq!(camp.group.was_alarmed(), Alarm::Fighting);

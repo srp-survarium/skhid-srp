@@ -10,6 +10,7 @@
 mod awareness;
 mod calls;
 mod group;
+mod man;
 mod signs;
 #[cfg(test)]
 mod tests;
@@ -21,6 +22,7 @@ use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, LookPhase, Order, Tell};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
+pub(crate) use man::Man;
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
 pub(crate) use times::{Guard, Numbers, Time, Until};
 
