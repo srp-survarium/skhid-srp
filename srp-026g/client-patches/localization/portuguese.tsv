@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Onde
 st_srp_hud_brief_who	Quem
 st_srp_hud_by_radio	por rádio
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
+st_srp_hud_enemy_alarm	deu o alarme!
+st_srp_hud_enemy_calmed	se acalmou
+st_srp_hud_enemy_grenade	atirou uma granada!
+st_srp_hud_enemy_noticed	notou algo
+st_srp_hud_enemy_searching	está procurando você
 st_srp_hud_faction_wars_attack	Ataque
 st_srp_hud_faction_wars_start	Guerras de facções\nLeve baterias ao dispositivo da sua equipe.\nReconheça os aliados pelo uniforme. Eles não têm marcadores.
 st_srp_hud_faction_wars_support	Apoio
@@ -4458,6 +4463,7 @@ st_srp_hud_freeze_win	Vitória
 st_srp_hud_friend_not_sent	Pedido de amizade não enviado
 st_srp_hud_friend_sent	Pedido de amizade enviado
 st_srp_hud_language	pt
+st_srp_hud_metres	m
 st_srp_hud_mute_hide	Ocultar chat
 st_srp_hud_mute_mask	Mostrar chat como <muted>
 st_srp_hud_mute_not_sent	Não enviado

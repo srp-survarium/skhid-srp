@@ -32,14 +32,10 @@ use weapon_kit::{RECORDS, Record, Wire};
 use super::context::Context;
 use super::hook::Thread;
 use super::lobby;
-use super::ui::{GFX_NUMBER, GFX_UINT, TEXT_LIMIT, c_string, string_argument};
+use super::ui::{TEXT_LIMIT, c_string, number_argument, string_argument};
 use super::upgrades::{self, Records};
 use crate::raw;
 
-/// A GFx value's type of a signed int (Scaleform::GFx::Value's VT_Int).
-const GFX_INT: u32 = 3;
-/// A GFx value's type bits (the rest its managed and display bits).
-const GFX_TYPE: u32 = 0x3F;
 /// The lobby's inventory requests (`46 <sub>`, the lobby's parse_inventory).
 const INVENTORY_REQUEST: u32 = 0x46;
 /// srp's sub of them: an item's form switched (`46 0B <u32 item>`).
@@ -78,25 +74,10 @@ impl<'c> LobbyCall<'c> {
         self.thread
     }
 
-    /// The call's argument `index` when it is a whole number a u32 holds: a
-    /// GFx uint, an int not below 0, or a Number (an AS3 `uint` reaches the
-    /// exe as one of them; the native handlers read their +8, 0x29A837).
+    /// The call's argument `index` when it is a whole number a u32 holds.
     pub fn uint_argument(&self, index: u32) -> Option<u32> {
-        // SAFETY: the callback's arguments and their count, alive for the
-        // call; `index` below the count.
-        let (kind, low, high) = unsafe {
-            if index >= *self.frame.count() {
-                return None;
-            }
-            let value = self.frame.arguments()?.at(index as usize);
-            (*value.kind() & GFX_TYPE, *value.value(), *value.value_high())
-        };
-        match kind {
-            GFX_UINT => Some(low),
-            GFX_INT => u32::try_from(low as i32).ok(),
-            GFX_NUMBER => whole(f64::from_bits(u64::from(high) << 32 | u64::from(low))),
-            _ => None,
-        }
+        // SAFETY: the callback's arguments and their count, alive for the call.
+        unsafe { number_argument(self.frame.arguments(), *self.frame.count(), index) }.and_then(whole)
     }
 
     /// The call's argument `index` when it is a string.
