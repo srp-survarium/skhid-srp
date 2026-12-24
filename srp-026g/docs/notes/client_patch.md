@@ -7122,9 +7122,11 @@ PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`); not run in
 - **Which match.** A mission's options carry the entry `{14, 1, 1}` in srp's block (`mission_rule::TAG`), read at the
   match's start and at a replay's (`OptionsRead::srp_entry`). Each read begins a rule of its own; without the entry
   there is none, and every hook goes on as if it were not there.
-- **In the world.** After the respawn rule's own bytes and before the mode's, where a shooting range has its desk, a
-  free-for-all its spawns and Freeze Tag its round: no match has two of them. Patch 87 tells the world check which one
-  to ask for. A world without it is refused there, so a load that finds none is a fault of ours and stops the game.
+- **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns
+  and Freeze Tag its round: no match has two of them. It is the mode's rule: a mission's config names the rules 93, 91
+  and 94 alone, so the core has no object of a mode rule, and patch 87 tells the world check by the options' entry that
+  the match is of mode 22 (`world_context::from_client`, as it does for Freeze Tag). A world without the state is
+  refused there, so a load that finds none is a fault of ours and stops the game.
 - **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
   server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.
 - **Where they are read.** A place's own tick (0x321790) will not do: it is in the list of ticks only while the place is

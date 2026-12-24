@@ -1,7 +1,8 @@
 //! Patch 600: a mission's rule in the game (docs/notes/client_patch.md).
 //!
-//! A mission is a Team Deathmatch whose options carry the rule's entry (`mission_rule::TAG`). The
-//! rule's state is part of its world: saved after the respawn rule's bytes, loaded with them, and
+//! A mission is a match whose options carry the rule's entry (`mission_rule::TAG`), of a mode of its
+//! own without a rule of the engine's. The rule's state is part of its world as its mode's rule:
+//! saved after the respawn rule's bytes, loaded with them, and
 //! changed by nothing but the match server's commands, which every game plays at their tick. What a
 //! command does is the crate's (`mission_rule::State::step`), the same for the world check and the
 //! match server. In any other match this patch does nothing.

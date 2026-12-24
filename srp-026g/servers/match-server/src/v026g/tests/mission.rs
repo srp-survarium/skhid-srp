@@ -1,5 +1,5 @@
-//! A mission match (`MatchKind::Mission`): one to three players and the server's places, the bodies of its people, in a
-//! match of Team Deathmatch's mode that is none of its matches.
+//! A mission match (`MatchKind::Mission`): one to three players and the server's places, the bodies of its people, on a
+//! mission's map.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -8,8 +8,8 @@ use mission_rule::Verdict;
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
 use srp_validate::world::Kind;
+use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::match_msgs::rules::state;
-use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::static_info::Start;
 
 use super::{Bench, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
@@ -17,10 +17,15 @@ use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
 
+/// The mission's map of the test data.
+fn missions_map() -> MapId {
+    maps::missions().next().expect("the test data has one").id
+}
+
 /// A mission's roster: `humans` players on team 0, then the server's bodies up to twenty places, the first of them the
 /// players' friend and the rest on team 1.
 fn mission_setup(humans: usize) -> MatchSetup {
-    let mut setup = setup(MAX_PLAYERS, MAP_TDM);
+    let mut setup = setup(MAX_PLAYERS, missions_map());
     setup.kind = MatchKind::Mission;
     for (place, player) in setup.players.iter_mut().enumerate() {
         player.profile.team = u8::from(place > humans);
@@ -81,7 +86,7 @@ fn nobody_joins_a_mission() {
 }
 
 /// A mission is made with one to three players on team 0 and the server's bodies at every other of the twenty places, on
-/// a map of Team Deathmatch.
+/// a mission's map; and no other match is made on that map.
 #[test]
 fn a_mission_needs_its_roster_and_a_map_of_its_mode() {
     let made = |setup: MatchSetup| MatchRegistry::new("127.0.0.1", 1236).create_growing(setup).map(drop);
@@ -100,42 +105,36 @@ fn a_mission_needs_its_roster_and_a_map_of_its_mode() {
     for setup in [one_place_short, against_the_others, test_bot] {
         assert_eq!(made(setup), Err(CreateError::MissionRoster));
     }
-    let elsewhere = MatchSetup { played: setup(1, MAP_BATTERIES).played, ..mission_setup(3) };
-    assert!(matches!(made(elsewhere), Err(CreateError::StaticInfo(_))));
+    for map in [MAP_BATTERIES, MAP_TDM] {
+        let elsewhere = MatchSetup { played: setup(1, map).played, ..mission_setup(3) };
+        assert!(matches!(made(elsewhere), Err(CreateError::StaticInfo(_))));
+    }
+    assert!(matches!(made(setup(2, missions_map())), Err(CreateError::StaticInfo(_))));
+    assert!(made(setup_vs_bots(2, missions_map())).is_err());
 }
 
-/// No death ends a mission, though the tickets are gone and a whole team is dead, which ends a match of Team Deathmatch;
-/// its rule's verdict does.
+/// Nothing but its rule's verdict ends a mission. It has no score: team points in a world, more than any other mode's
+/// could be, are no reason to doubt the world and make no winner.
 #[test]
 fn a_mission_ends_by_its_verdict_alone() {
-    let everybody_dead = Tdm { tickets: [0, 0], alive_players_mask: 0b1, active_players_mask: 0b1 };
+    let mut bench = mission_bench(1, Settings::default());
+    bench.join(0);
+    assert!(bench.until(3_000, playing));
+    let soon = |bench: &Bench| bench.clock() / 50 * 50 + 100;
+    bench.clients[0].sim.points_from = Some((soon(&bench), [900, 0]));
     let ended = |bench: &mut Bench| bench.until(60_000, |bench| bench.registry.match_count() == 0);
-    let in_play = |mut bench: Bench, players: &[usize]| {
-        for &player in players {
-            bench.join(player);
-        }
-        assert!(bench.until(60_000, |bench| bench.game().rule_state() == state::IN_PROCESS));
-        let soon = bench.clock() / 50 * 50 + 100;
-        for &player in players {
-            bench.clients[player].sim.tdm_from = Some((soon, everybody_dead));
-        }
-        bench
-    };
-    let mut deathmatch = in_play(Bench::vs_bots(2, MAP_TDM, Settings::default(), &[1]), &[0]);
-    assert!(ended(&mut deathmatch));
-
-    let mut mission = in_play(mission_bench(1, Settings::default()), &[0]);
-    assert!(!ended(&mut mission));
-    mission.clients[0].sim.verdict_from = Some((mission.clock() / 50 * 50 + 100, Verdict::Won));
-    assert!(ended(&mut mission));
-    assert_eq!(mission.results.try_recv().expect("over").end, MatchEnd::ModeRule);
+    assert!(!ended(&mut bench));
+    bench.clients[0].sim.verdict_from = Some((soon(&bench), Verdict::Won));
+    assert!(ended(&mut bench));
+    let result = bench.results.try_recv().expect("over");
+    assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, None));
 }
 
 /// The match's own time ends no mission: past it the verdict still does. One that never has a verdict is stopped when its
 /// map's time is over once more.
 #[test]
 fn a_mission_plays_past_the_matchs_time() {
-    let match_ms = u64::from(setup(1, MAP_TDM).played.map().match_time) * 1_000;
+    let match_ms = u64::from(mission_setup(1).played.map().match_time) * 1_000;
     let past_the_time = || {
         let mut bench = mission_bench(1, Settings::default());
         bench.join(0);

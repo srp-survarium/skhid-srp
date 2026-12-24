@@ -752,7 +752,7 @@ impl fmt::Display for Reason {
             Reason::NoResearchRule => f.write_str("no research rule"),
             Reason::NoSpawnHistory => f.write_str("no free-for-all spawn history"),
             Reason::NoRangeDesk => f.write_str("no shooting range desk state after the respawn rule"),
-            Reason::NoMissionRule => f.write_str("no mission rule state after the respawn rule"),
+            Reason::NoMissionRule => f.write_str("no mission rule after the respawn rule"),
             Reason::NoFreezeTagRule => f.write_str("invalid Freeze Tag state"),
             Reason::FreezeTagTime => f.write_str("the Freeze Tag rule's time is not of the world's"),
             Reason::SpawnPointPast {

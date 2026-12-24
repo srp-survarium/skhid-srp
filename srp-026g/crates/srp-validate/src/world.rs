@@ -53,7 +53,7 @@ mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
-    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, Mission, ModeRule, Phase,
+    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
     CatchTheBattery, PlaceList, Range, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
     Timelimit,
     rules,
@@ -162,8 +162,8 @@ pub enum Kind {
     /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
     /// ([`range_desk::State`]) after the respawn rule, and a player's record may name a desk build.
     Range,
-    /// A mission (options tag [`mission_rule::TAG`]): its rules carry the mission's own
-    /// ([`mission_rule::State`]) after the respawn rule.
+    /// A mission (options tag [`mission_rule::TAG`]), the kind of every match of mode 22 and of no
+    /// other: its mode's rule is the mission's own ([`mission_rule::State`]).
     Mission,
 }
 
@@ -176,7 +176,7 @@ impl Kind {
         }
     }
 
-    /// The bytes of srp's own state between the respawn rule and Team Deathmatch's.
+    /// The bytes of srp's own state after the respawn rule.
     pub fn state_bytes(self) -> usize {
         match self {
             Kind::Plain => 0,

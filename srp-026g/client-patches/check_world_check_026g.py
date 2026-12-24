@@ -168,7 +168,8 @@ class Run:
         self.word(CORE+0x18828, table+8)
         self.word(table, rule)
         self.word(table+4, respawn)
-        self.word(rule, {2:0xA06AB4,3:0xA06C04,4:0xA06CBC,5:0xA06A54,20:0}[mode])
+        # A mission (22) has no rule object of its mode: its options name it.
+        self.word(rule, {2:0xA06AB4,3:0xA06C04,4:0xA06CBC,5:0xA06A54,20:0,22:0}[mode])
         self.word(rule+0x10c, {5:5,20:7}.get(mode, 0))
         self.word(rule+0x110, table+0x100)
         self.word(rule+0x114, table+0x100+batteries*4)

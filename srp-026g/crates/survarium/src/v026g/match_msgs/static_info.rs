@@ -715,7 +715,7 @@ pub struct MatchOptions {
     pub start: Start,
     /// What the match is beyond its mode, which its worlds are read and checked with too. A shooting
     /// range exactly on a range's map ([`maps::MapMode::world_kind`], the entry [`SRPX_RANGE`]); a
-    /// mission on any other map of Team Deathmatch (the entry [`SRPX_MISSION`]).
+    /// mission exactly on a map of [`maps::GameMode::Mission`] (the entry [`SRPX_MISSION`]).
     pub kind: Kind,
 }
 
@@ -1667,12 +1667,10 @@ impl SrpBlock {
         if factions.is_some_and(|factions| map.mode() != maps::GameMode::FactionWars || !war_factions(factions)) {
             return None;
         }
-        let by_map = map.map().world_kind();
         if kind == Kind::Mission {
-            let fits = matches!(map.mode(), maps::GameMode::TeamDeathmatch | maps::GameMode::Mission) && by_map == Kind::Plain;
-            return fits.then_some(Self::Mission);
+            return (map.mode() == maps::GameMode::Mission).then_some(Self::Mission);
         }
-        if kind != by_map {
+        if kind != map.map().world_kind() {
             return None;
         }
         Some(match map.mode() {
@@ -1684,7 +1682,7 @@ impl SrpBlock {
             },
             maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
             maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
-            // A mission's match says itself that it is one.
+            // Played by a mission alone.
             maps::GameMode::Mission => return None,
             maps::GameMode::TeamDeathmatch if kind == Kind::Range => Self::Range,
             maps::GameMode::Batteries
@@ -1821,24 +1819,29 @@ mod tests {
         }
     }
 
-    /// A mission's match: its entry is the mode's, on a map of Team Deathmatch; read back. Of another
-    /// value or length, twice, beside another mode's entry or on another mode's map: refused.
+    /// A mission's match: its entry is the mode's, on a mission's map; read back. Of another value or
+    /// length, twice, beside another mode's entry, without it or on another mode's map: refused.
     #[test]
     fn a_missions_options_carry_its_entry_and_read_back() {
-        let plain = MatchOptions { map: map_of(maps::GameMode::TeamDeathmatch), ..options(vec![alice()]) };
-        let without = options_bytes(&plain, dictionary()).unwrap();
-        let mission = MatchOptions { kind: Kind::Mission, ..plain.clone() };
+        let map = maps::missions().next().and_then(|map| maps::MatchMap::of(map.id)).expect("a mission's map");
+        let mission = MatchOptions { map, kind: Kind::Mission, ..options(vec![alice()]) };
         let bytes = options_bytes(&mission, dictionary()).unwrap();
-        assert_eq!(bytes[without.len()..], b"SRPX\x0e\x01\x01"[..]);
+        // The map's whole id comes first.
+        let entry = bytes.len() - 3;
+        assert_eq!(bytes[entry..], [SRPX_MISSION, 1, 1]);
         assert_eq!(parse_options(&bytes, dictionary()), Ok(mission.clone()));
-        for bad in [&b"SRPX\x0e\x01\x00"[..], b"SRPX\x0e\x02\x01\x01", b"SRPX\x0e\x01\x01\x0e\x01\x01", b"SRPX\x0e\x01\x01\x0d\x01\x01"] {
-            assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");
+        for bad in [&b"\x0e\x01\x00"[..], b"\x0e\x02\x01\x01", b"\x0e\x01\x01\x0e\x01\x01", b"\x0e\x01\x01\x0d\x01\x01", b""] {
+            assert!(parse_options(&[&bytes[..entry], bad].concat(), dictionary()).is_err(), "{bad:?}");
         }
-        let elsewhere = MatchOptions { map: blackout_map(), ..mission };
-        assert_eq!(options_bytes(&elsewhere, dictionary()), Err(StaticInfoError::SrpBlock));
+        for elsewhere in [blackout_map(), map_of(maps::GameMode::TeamDeathmatch)] {
+            let elsewhere = MatchOptions { map: elsewhere, ..mission.clone() };
+            assert_eq!(options_bytes(&elsewhere, dictionary()), Err(StaticInfoError::SrpBlock));
+        }
         // A shooting range is its map's, and this one has none.
-        let no_range = MatchOptions { kind: Kind::Range, ..plain };
-        assert_eq!(options_bytes(&no_range, dictionary()), Err(StaticInfoError::SrpBlock));
+        for kind in [Kind::Plain, Kind::Range] {
+            let other = MatchOptions { kind, ..mission.clone() };
+            assert_eq!(options_bytes(&other, dictionary()), Err(StaticInfoError::SrpBlock), "{kind:?}");
+        }
     }
 
     /// A private room's match (tag 8, exe patch 156: the collision view): its entry last,
