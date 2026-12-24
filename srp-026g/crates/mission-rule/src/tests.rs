@@ -55,7 +55,7 @@ fn places() -> impl Iterator<Item = Place> {
 /// Two points and three characters of a match whose first four places are players'.
 fn tables() -> Tables {
     let points = [1.0, 2.0].map(|x| Point::at([x, 0.0, 0.0], 0.0).unwrap());
-    let characters = Kit::ALL.map(|kit| Character { kit });
+    let characters = Kit::ALL.map(|kit| Character { kit, ..Default::default() });
     Tables::of((4..PLACES).map(place).collect(), &points, &characters, &[]).unwrap()
 }
 
