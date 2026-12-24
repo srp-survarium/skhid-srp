@@ -21,7 +21,7 @@ use super::super::layers::MapLayers;
 #[cfg(test)]
 use super::super::objective::Mode;
 use super::super::objective::ModeRules;
-use super::super::plays::sentry::Post;
+use super::super::plays::duty::Duty;
 use super::super::search::SearchMemory;
 use super::super::side::{BadSide, Part, Relations, Scope, Side};
 use super::super::side_states::SideStates;
@@ -385,10 +385,10 @@ impl Bots {
         Ok(())
     }
 
-    /// The post that the bot at `place` holds from now on; none takes it from him.
-    pub(crate) fn give_post(&mut self, place: Place, post: Option<Post>) {
+    /// The duty that the bot at `place` has from now on; none takes it from him.
+    pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
-            bot.playing.post = post;
+            bot.playing.duty = duty;
         }
     }
 

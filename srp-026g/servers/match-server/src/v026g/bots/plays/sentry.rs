@@ -1,6 +1,7 @@
 //! A man at his post: he goes to it, stands there, and looks at one thing after another. Which post he has is given to him
-//! ([`Post`], `Bots::give_post`), and as long as he has one he is offered nothing that he would rather do.
+//! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do.
 
+use super::duty::Duty;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 
 /// A place to stand, and what there is to see from it.
@@ -38,41 +39,56 @@ pub(super) const PLAY: Play = Play {
 };
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if let Some(post) = cx.bot.post {
+    if let Some(post) = given(cx) {
         out.extend(cx.candidate(PlayKind::Sentry, TargetRef::Point(post.at), None));
     }
 }
 
-/// Which of the things he looks at now, and until when.
+fn given<'a>(cx: &Ctx<'a>) -> Option<&'a Post> {
+    cx.bot.duty.and_then(Duty::post)
+}
+
+/// Which of the things that a calm man has to see he looks at now, and until when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct State {
+pub(crate) struct Gaze {
     thing: usize,
     until: u32,
 }
 
+impl Gaze {
+    pub(super) fn begins(things: &[Vec3], cx: &Ctx, rng: &mut Rng) -> Self {
+        Self::at(rng.below(things.len()), cx, rng)
+    }
+
+    /// The times are drawn for each man, so that no two at one fire turn their heads together.
+    fn at(thing: usize, cx: &Ctx, rng: &mut Rng) -> Self {
+        let seconds = rng.range(cx.num(n::LOOK_MIN_S), cx.num(n::LOOK_MAX_S));
+        Self { thing, until: cx.now + (seconds * 1000.0) as u32 }
+    }
+
+    /// Where he looks now: from one thing to the next. Who has nothing to see looks about.
+    pub(super) fn rests_on(&mut self, things: &[Vec3], cx: &Ctx, rng: &mut Rng) -> Look {
+        if cx.now >= self.until {
+            *self = Self::at((self.thing + 1) % things.len().max(1), cx, rng);
+        }
+        things.get(self.thing).map_or(Look::Around, |&thing| Look::At(thing))
+    }
+}
+
+pub(crate) type State = Gaze;
+
 pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    let things = cx.bot.post.map_or(0, |post| post.looks.len());
-    looks_at(rng.below(things.max(1)), cx, rng)
+    Gaze::begins(given(cx).map_or(&[], |post| &post.looks), cx, rng)
 }
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let Some(post) = cx.bot.post.filter(|post| target == TargetRef::Point(post.at)) else {
+    let Some(post) = given(cx).filter(|post| target == TargetRef::Point(post.at)) else {
         return Step::Done("the post is his no more");
     };
     if cx.me.feet.distance_xz(post.at) > cx.num(n::AT_M) {
         return Step::Continue(Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M)));
     }
-    if cx.now >= state.until {
-        *state = looks_at((state.thing + 1) % post.looks.len().max(1), cx, rng);
-    }
-    let look = post.looks.get(state.thing).map_or(Look::Around, |&thing| Look::At(thing));
-    Step::Continue(Intent::stay().looking(look))
-}
-
-/// The times are drawn for each man, so that no two at one fire turn their heads together.
-fn looks_at(thing: usize, cx: &Ctx, rng: &mut Rng) -> State {
-    let seconds = rng.range(cx.num(n::LOOK_MIN_S), cx.num(n::LOOK_MAX_S));
-    State { thing, until: cx.now + (seconds * 1000.0) as u32 }
+    Step::Continue(Intent::stay().looking(state.rests_on(&post.looks, cx, rng)))
 }
 
 #[cfg(test)]
@@ -82,6 +98,7 @@ mod tests {
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
+    const POST: Vec3 = Vec3::new(20.0, 0.0, 30.0);
     const GATE: Vec3 = Vec3::new(40.0, 0.0, 10.0);
     const ROAD: Vec3 = Vec3::new(70.0, 0.0, 30.0);
     const FIRE: Vec3 = Vec3::new(22.0, 0.0, 30.0);
@@ -90,7 +107,7 @@ mod tests {
     fn field(looks: &[Vec3]) -> Scenario {
         let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
-        s.post = Some(Post { at: Vec3::new(20.0, 0.0, 30.0), looks: looks.to_vec() });
+        s.duty = Some(Duty::Post(Post { at: POST, looks: looks.to_vec() }));
         s
     }
 
@@ -107,9 +124,9 @@ mod tests {
     #[test]
     fn he_goes_to_his_post_and_looks_from_one_thing_to_the_next() {
         let mut s = field(&[GATE, ROAD, FIRE]);
-        let target = TargetRef::Point(s.post.as_ref().unwrap().at);
+        let target = TargetRef::Point(POST);
         let looks = looks_of(&s.run(0, PlayKind::Sentry, target, 600, 100, 1.5));
-        assert!((s.view.places[0].feet.distance_xz(Vec3::new(20.0, 0.0, 30.0))) <= 1.0);
+        assert!((s.view.places[0].feet.distance_xz(POST)) <= 1.0);
         let there = looks.iter().position(|&look| look != Look::Path).expect("he gets there");
         assert!((60..=70).contains(&there), "9 m at 1.5 m/s: {there}");
         // How long he looked at each thing, tenths of a second, but for the first, which began on his way, and the last.
@@ -128,8 +145,8 @@ mod tests {
     fn a_post_with_one_thing_to_see_or_none_is_held_too() {
         for (looks, want) in [(&[GATE][..], Look::At(GATE)), (&[], Look::Around)] {
             let mut s = field(looks);
-            s.view.places[0].feet = Vec3::new(20.0, 0.0, 30.0);
-            let target = TargetRef::Point(Vec3::new(20.0, 0.0, 30.0));
+            s.view.places[0].feet = POST;
+            let target = TargetRef::Point(POST);
             assert!(looks_of(&s.run(0, PlayKind::Sentry, target, 200, 100, 1.5)).iter().all(|&look| look == want));
         }
     }
@@ -140,7 +157,8 @@ mod tests {
         let mut s = field(&[GATE]);
         s.enemy(1, 1, Vec3::new(35.0, 0.0, 30.0), Some(Source::Seen));
         assert_eq!(s.candidates(0)[0].kind, PlayKind::Sentry);
-        let target = TargetRef::Point(s.post.take().unwrap().at);
+        s.duty = None;
+        let target = TargetRef::Point(POST);
         assert!(s.candidates(0).iter().all(|candidate| candidate.kind != PlayKind::Sentry));
         assert!(matches!(s.run(0, PlayKind::Sentry, target, 1, 100, 1.5)[..], [Step::Done(_)]));
     }

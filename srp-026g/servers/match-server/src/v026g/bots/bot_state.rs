@@ -375,8 +375,8 @@ pub(super) struct BotPlaying {
     /// The enemy and the place its Crossfire began on, and when
     /// (`commit.crossfire_point`): the choke after the memory forgot him.
     pub(super) held_choke: Option<(Place, Vec3, u32)>,
-    /// The post it was given ([`Bots::give_post`](super::Bots::give_post)).
-    pub(super) post: Option<plays::sentry::Post>,
+    /// The duty it was given ([`Bots::give_duty`](super::Bots::give_duty)).
+    pub(super) duty: Option<plays::duty::Duty>,
     pub(super) partner: Option<Place>,
     /// Whether its partner has it for partner too (a pair); a team's odd
     /// bot has a partner one way, for its trades only.
@@ -394,7 +394,7 @@ impl BotPlaying {
             intent_for: 0,
             use_pressed: None,
             held_choke: None,
-            post: None,
+            duty: None,
             partner: None,
             paired: false,
         }
@@ -419,8 +419,8 @@ impl BotPlaying {
             intent_for: _,
             use_pressed,
             held_choke,
-            // Its post is his to take who gave it.
-            post: _,
+            // Its duty is his to take who gave it.
+            duty: _,
             // Its partner is the commander's to change.
             partner: _,
             paired: _,

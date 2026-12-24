@@ -5,6 +5,7 @@ use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
+use super::plays::duty::Duty;
 use super::plays::sentry::Post;
 use super::side::{Party, Scope};
 use super::soak::party_points;
@@ -68,7 +69,7 @@ impl Match {
             let feet = at(if place == PLAYER { player } else { STANDS[place] });
             (game.bodies[place].feet, game.bodies[place].node) = (feet, world.grid.locate(feet, 1.0));
             bots.entered(place, true, 0);
-            bots.give_post(place, Some(Post { at: feet, looks: vec![at(LOOKS[place])] }));
+            bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])] })));
         }
         Self { bots, game, clock: 0, next_world: 1_000 }
     }
@@ -104,7 +105,7 @@ impl Match {
     /// The player kills this man, who stands at `at` then: with a shot that everybody hears, or with none.
     fn kills(&mut self, man: Place, stands: [f32; 2], to: Shot) {
         self.game.bodies[man].feet = at(stands);
-        self.bots.give_post(man, Some(Post { at: at(stands), looks: vec![at(LOOKS[man])] }));
+        self.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(LOOKS[man])] })));
         self.until(self.clock + 1_500);
         if to == Shot::Loud {
             self.bots.set_shot_reach_of(PLAYER, Some(240.0));
@@ -240,7 +241,7 @@ fn a_man_who_dies_unnoticed_is_missed_by_nobody_until_he_is_found() {
     game.until(8_000);
     assert_eq!((game.level(GUARD), game.level(FAR), game.known(MATE)), (Alert::Calm, Alert::Calm, Some(Known::Present)));
 
-    game.bots.give_post(GUARD, Some(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])] }));
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])] })));
     while game.level(GUARD) == Alert::Calm {
         game.step(GUARD);
         assert!(game.clock < 14_000, "he does not find him");

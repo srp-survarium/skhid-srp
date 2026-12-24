@@ -40,6 +40,7 @@ pub(super) mod cover_human;
 mod cover_spot;
 pub(super) mod crossfire;
 pub(super) mod cut;
+pub(super) mod duty;
 mod escort;
 mod evade;
 pub(super) mod flank;
@@ -64,6 +65,7 @@ pub(super) mod raid;
 pub(super) mod resupply;
 pub(super) mod retreat;
 pub(super) mod roam;
+pub(super) mod round;
 mod search_area;
 pub(super) mod sentry;
 mod sneak;
@@ -255,6 +257,8 @@ plays! {
     Sentry(sentry),
     /// Stop for something he has noticed: face it, go there, look round, search the ground.
     LookInto(look_into),
+    /// Go the round it was given at a calm pace, with a while at each stop.
+    Round(round),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -390,12 +394,22 @@ pub(super) enum Pace {
     /// `Cruise`, to a destination: with `pace.goal_clause` the gate also walks the last `pace.goal_walk_m` metres to it when a known danger is within the ring of
     /// the destination, as the plays' own rule did (a battery's stand, a cut point, a hold spot). A play that goes by a waypoint hands `Cruise`.
     Arrive,
+    /// As a man who expects nothing: straight ahead alone, with slow turns (`drive/calm.rs`). Whom the match does not call calm
+    /// ([`super::body::BodyTrack::tell_calm`]) walks.
+    Calm(Then),
     /// Crouched.
     Sneak,
     /// Out of somewhere first (a grenade's blast, a damage zone's floor): the sprint wherever the way allows, on a short route and with
     /// no wait to face it (`motor::Gait::Escape`), and what of the reflex's wish slows the legs is let go by the reason
     /// ([`super::drive`], `escape_legs`).
     Escape(EscapeWhy),
+}
+
+/// What a man who walks calmly does once he is where he goes: he has to know it some steps before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Then {
+    Stands,
+    GoesOn,
 }
 
 /// Why a body is escaping ([`Pace::Escape`]): the reason decides what the reflex keeps while the legs run.
@@ -679,8 +693,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) slot: Option<SlotKey>,
     /// When it last ran each play.
     pub(super) last_ran: &'a [(PlayKind, u32)],
-    /// The post it was given, if any.
-    pub(super) post: Option<&'a sentry::Post>,
+    /// The duty it was given, if it keeps it now.
+    pub(super) duty: Option<&'a duty::Duty>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
     /// Its partner (play 21), if it has one.
@@ -2128,7 +2142,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round, _) => None,
     }
 }
 

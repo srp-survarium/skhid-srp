@@ -1188,7 +1188,7 @@ fn decide(
             current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
             slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
-            post: bot.features.alert.keeps(bot.playing.post.as_ref()),
+            duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
             errand: bot.features.alert.errand(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
