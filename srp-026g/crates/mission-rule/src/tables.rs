@@ -94,11 +94,11 @@ pub struct Character {
 pub struct Kit(u8);
 
 impl Kit {
-    /// A place brings three.
-    const COUNT: u8 = 3;
+    /// The kits a place brings.
+    pub const ALL: [Kit; 3] = [Kit(0), Kit(1), Kit(2)];
 
     pub const fn new(number: u8) -> Option<Kit> {
-        if number < Self::COUNT {
+        if (number as usize) < Self::ALL.len() {
             Some(Kit(number))
         } else {
             None
