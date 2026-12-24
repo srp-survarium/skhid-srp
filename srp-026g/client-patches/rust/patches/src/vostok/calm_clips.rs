@@ -1,4 +1,4 @@
-//! The native side of patch 605: a list of a body's clips, loaded with a match's world.
+//! The native side of patch 607: a list of a body's clips, loaded with a match's world.
 //!
 //! The match core's cook asks for the world's settings, its rules and its players in one query
 //! (`pvp_match_core_cook::translate_query` 0x2CC270) and makes the core once all of it is there

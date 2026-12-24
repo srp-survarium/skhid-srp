@@ -7164,7 +7164,7 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
   in the world until the server takes the place out of the match, which removes it (0x316BE0).
 
-### 3.162 The clips of a calm man (patch 605)
+### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
 

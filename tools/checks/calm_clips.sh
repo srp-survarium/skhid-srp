@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 605: a mission's world loads the clips of a calm man, through the game's own code.
+# Patch 607: a mission's world loads the clips of a calm man, through the game's own code.
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

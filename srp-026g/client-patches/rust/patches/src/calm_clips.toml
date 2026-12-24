@@ -1,7 +1,7 @@
-# Patch 605: a mission's match has the clips of a calm man (docs/notes/client_patch.md). The logic is
+# Patch 607: a mission's match has the clips of a calm man (docs/notes/client_patch.md). The logic is
 # calm_clips.rs over vostok/calm_clips.rs.
 name = "calm_clips"
-patch = 605
+patch = 607
 
 # the world of a match asks for its rules and players: one more place
 [[hook]]

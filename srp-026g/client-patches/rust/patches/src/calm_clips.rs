@@ -1,4 +1,4 @@
-//! Patch 605: a mission's match has the clips of a calm man (docs/notes/client_patch.md).
+//! Patch 607: a mission's match has the clips of a calm man (docs/notes/client_patch.md).
 //!
 //! They are a list of their own, as every weapon and the battery have one, and no item names it. A
 //! mission's world asks for it in the one query for its rules and players, so the match waits for it.

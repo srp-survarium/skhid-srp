@@ -143,7 +143,7 @@ pub mod weapon_pickup;
 pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
-// patch 605: the clips of a calm man, loaded with a mission's world
+// patch 607: the clips of a calm man, loaded with a mission's world
 pub mod calm_clips;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;

@@ -11097,7 +11097,7 @@ No end of a match reads the state. No other match is touched, and
 save and load and both loads of a world, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).
 
-## The clips of a calm man (patch 605, unreleased)
+## The clips of a calm man (patch 607, unreleased)
 
 A body of a mission can walk calmly, and its clips for that are a list of their own,
 `gameplay/srp/calm_walk.user_animations`, which no weapon names. In a mission the
@@ -11109,4 +11109,4 @@ its clips, says so in its log and stops. No other match is touched.
 
 Checked: `tools/check calm-clips` (Unicorn: the cook's requests and what it does with
 the answer, in the original and the build). See
-[the note](../docs/notes/client_patch.md#3162-the-clips-of-a-calm-man-patch-605).
+[the note](../docs/notes/client_patch.md#3162-the-clips-of-a-calm-man-patch-607).

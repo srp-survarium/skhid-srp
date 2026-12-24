@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 605 (calm_clips): a mission's match loads the clips of a calm man with its world and numbers them
+"""Patch 607 (calm_clips): a mission's match loads the clips of a calm man with its world and numbers them
 with its rules' (docs/notes/client_patch.md).
 
     python check_calm_clips_026g.py <original survarium.exe>
