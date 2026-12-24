@@ -335,7 +335,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         let stale_strike_point = cx.tuning.tdm.strike.is_some()
             && matches!(target, TargetRef::Point(pt) if !has_partner_death_near(cx, pt))
-            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == Some(crate::v026g::bots::objective::ScoreKind::Tickets));
+            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().has_strikes());
         if !stale_strike_point {
             out.extend(cx.candidate(PlayKind::Trade, target, None));
         }
@@ -1199,6 +1199,18 @@ mod tests {
             out.is_empty(),
             "unreachable gather_at must not be offered or leaked to Rank::Alarm: {out:#?}"
         );
+    }
+
+    /// Once the strike is over the walk to its point is no trade any more, and the bot is free for what comes next, the artefact say.
+    #[test]
+    fn a_strikes_point_is_left_when_the_strike_is_over() {
+        for mode in [TeamMode::TeamDeathmatch, TeamMode::ArtefactHunt] {
+            let mut s = Scenario::field(Mode::Teams(mode));
+            s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+            s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+            s.current = Some((PlayKind::Trade, TargetRef::Point(Vec3::new(35.0, 0.0, 30.0)), s.view.clock));
+            assert!(trades(&s).is_empty(), "{mode:?}");
+        }
     }
 
     #[test]

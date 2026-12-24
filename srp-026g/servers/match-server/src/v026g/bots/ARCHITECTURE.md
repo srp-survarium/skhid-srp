@@ -146,7 +146,8 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `breach.rs`: the Breach job on a held spot: two crossers and a pinner.
 - `group.rs`: grouping up and trading in Team Deathmatch.
 - `pincer.rs`: two teammates heading for one objective come in on two lanes.
-- `tdm_strike.rs`: a split-angle strike for a trailing team in Team Deathmatch.
+- `tdm_strike.rs`: a split-angle strike of a team at men, when the mode lets it (`ObjectiveMap::strike_now`): Team Deathmatch's trailing team, and
+  either team of Artifact Hunt while the artefact is awaited.
 - `carrier_strike.rs`: the strike with a carried battery: when one lands (Arms Race's last rung), and keeping out of an enemy carrier's reach.
 
 ### Team, root and the per-poll pipeline
@@ -477,7 +478,8 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
    `plays::Running` (Research's capturer on its stand), a body running it at the objective being busy for the
    commander's jobs and pre-emption, and the others for no body), `refills_on_a_clock`, `clock`,
    `tickets`, `score_gap`,
-   `last_stand`, `enemy_back_at`, `jobs`, `carrier_alarm`; and `TeamObjectiveView`.
+   `last_stand`, `enemy_back_at`, `jobs`, `carrier_alarm`, `has_strikes`, `strike_now`; and `TeamObjectiveView`. `Mode::routes_of` says whose human routes its
+   bots walk.
 3. **Items, a home, score and respawn are four questions.** `has_items()` (batteries, carried to a container), `home()` (what a side
    brings the mode's item to: a container, or Artifact Hunt's base), `score()` (items, tickets, points or rounds) and
    `may_respawn(view, side)` (always, while tickets last, or in the waves of a round) each answer one thing, from the mode's

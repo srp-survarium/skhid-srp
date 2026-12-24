@@ -21,8 +21,8 @@
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
 //!   knowledge holds, seen or told, never the tracker's truth).
 //! - **When** and how hard: [`ObjectiveMap::clock`], [`ObjectiveMap::score_gap`],
-//!   [`ObjectiveMap::tickets`], [`ObjectiveMap::last_stand`]; and how many of a side go about a mode's one item:
-//!   [`ObjectiveMap::jobs`].
+//!   [`ObjectiveMap::tickets`], [`ObjectiveMap::last_stand`]; how many of a side go about a mode's one item:
+//!   [`ObjectiveMap::jobs`]; and whether those without a job of it may strike at men ([`ObjectiveMap::strike_now`]).
 //! - A **number per team mode** ([`ObjectiveMap::by_mode`]): a [`ByMode`] holds one for each, so a mode added later breaks
 //!   every such number at compile time instead of falling to a default.
 //!
@@ -46,9 +46,8 @@ use super::body::Carried;
 #[cfg(test)]
 use super::know::TeamKnowledge;
 use super::side::Side;
-use super::tuning::Jobs;
-use super::tuning::JobsTable;
-use super::view::{LoneShown, MatchView, Place, PlaceView, RoundClock, Standing};
+use super::tuning::{Jobs, JobsTable, TdmStrikeTuning};
+use super::view::{LoneShown, MatchView, Place, PlaceView, RoundClock, Standing, TakeRule};
 
 /// The modes the bots play, by the match's shape.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -172,6 +171,16 @@ impl Mode {
             Self::Lone(LoneMode::FreeForAll) => RuleMode::FreeForAll,
             Self::Lone(LoneMode::CatchTheBattery) => RuleMode::CatchTheBattery,
             Self::Lone(LoneMode::ArmsRace) => RuleMode::ArmsRace,
+        }
+    }
+
+    /// The mode whose human routes the bots walk (`routes.rs`): its own. Artifact Hunt has none in the table: its bots walk Team
+    /// Deathmatch's of the level, whose two teams start from the same bases.
+    pub(super) fn routes_of(self) -> RuleMode {
+        match self {
+            Self::Teams(TeamMode::ArtefactHunt) => RuleMode::TeamDeathmatch,
+            Self::Teams(TeamMode::Batteries | TeamMode::TimedBatteries | TeamMode::TeamDeathmatch | TeamMode::Research)
+            | Self::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => self.rules(),
         }
     }
 
@@ -622,6 +631,29 @@ impl ObjectiveMap {
         }
     }
 
+    /// Whether a mode's teams strike at men at all ([`super::tdm_strike`]); [`Self::strike_now`] says when.
+    pub(super) fn has_strikes(self) -> bool {
+        matches!(self.score(), Some(ScoreKind::Tickets | ScoreKind::Rounds))
+    }
+
+    /// Whether `side` may strike at men now ([`super::tdm_strike`]): only while its dead come back, and where no objective but the men is
+    /// to be had. In Team Deathmatch the side that trails begins one, for it has the other's hold to break; in Artifact Hunt either side
+    /// does while the artefact is awaited, and leaves it when the artefact is there.
+    pub(super) fn strike_now(self, view: &MatchView, side: Side, time_left_s: f32, rule: &TdmStrikeTuning) -> StrikeNow {
+        if !self.may_respawn(view, side) {
+            return StrikeNow::No;
+        }
+        match self.score() {
+            Some(ScoreKind::Tickets) => match view.standing.points(side) {
+                Some(points) if rule.trails(points.gap(), time_left_s) => StrikeNow::MayBegin,
+                Some(_) => StrikeNow::GoesOn,
+                None => StrikeNow::No,
+            },
+            Some(ScoreKind::Rounds) if view.artefact().is_none() => StrikeNow::MayBegin,
+            Some(ScoreKind::Rounds | ScoreKind::Items | ScoreKind::Points) | None => StrikeNow::No,
+        }
+    }
+
     /// What a side brings the mode's item home to: the plays that go with a carrier or against one are offered where there is a
     /// home (`plays::Ctx::home_of` finds each side's). None where nothing is brought home.
     pub(super) fn home(self) -> Option<Home> {
@@ -999,6 +1031,17 @@ impl TeamObjectiveView<'_> {
 /// ([`ObjectiveMap::may_wait_at`]), a trap from either. The base's room and the way out of it (GUESS).
 pub(super) const BASE_KEEP_M: f32 = 20.0;
 
+/// Whether a side may strike at men now ([`ObjectiveMap::strike_now`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StrikeNow {
+    /// It may not, and one under way ends.
+    No,
+    /// One under way goes on, and none begins.
+    GoesOn,
+    /// One may begin.
+    MayBegin,
+}
+
 /// What keeps a body busy with the objective ([`ObjectiveMap::busy_with_objective`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ObjectiveBusy {
@@ -1019,6 +1062,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Theft;
     use crate::v026g::bots::plays::tests::Scenario;
+    use crate::v026g::bots::view::{ArtefactOnMap, HuntArtefact, RestartShown, RestartStep, RoundShown, Then};
     use crate::v026g::bots::view::{HuntArtefact, HuntShown, RestartShown, RestartStep, RoundShown, Then};
 
     /// Fully behind at 5 tickets, and nothing said of rounds.
@@ -1292,6 +1336,60 @@ mod tests {
                 assert_eq!(objective.enemy_back_at(&s.view, Side::SECOND, 5_000, 8_000), can.then_some(13_000), "{mode:?}");
                 // The old `has_homes() || can_respawn[team]` of the retreat and the reflex.
                 assert_eq!(objective.may_respawn(&s.view, Side::FIRST), !tdm || can, "{mode:?}");
+            }
+        }
+    }
+
+    /// In Team Deathmatch the side that trails far enough begins a strike at men, sooner in the last minutes, and a side whose dead stay
+    /// dead has none. Nor has a mode whose objective is there all the time, however far a side trails.
+    #[test]
+    fn a_side_that_trails_in_team_deathmatch_begins_a_strike() {
+        let rule = TdmStrikeTuning::default();
+        let (early, late) = (rule.late_left_s, rule.late_left_s - 1.0);
+        let asked = |mode: Mode, points, can_respawn, time_left_s| {
+            let mut s = Scenario::field(mode);
+            s.view.standing.set_points(points);
+            s.view.standing.set_can_respawn([can_respawn, true]);
+            mode.objective().strike_now(&s.view, Side::FIRST, time_left_s, &rule)
+        };
+        let deathmatch = Mode::Teams(TeamMode::TeamDeathmatch);
+        for (points, time_left_s, want) in [
+            ([10, 10], late, StrikeNow::GoesOn),
+            ([13, 10], late, StrikeNow::GoesOn),
+            ([10, 12], early, StrikeNow::GoesOn),
+            ([10, 12], late, StrikeNow::MayBegin),
+            ([10, 13], early, StrikeNow::MayBegin),
+        ] {
+            assert_eq!(asked(deathmatch, points, true, time_left_s), want, "{points:?}, {time_left_s} s left");
+        }
+        assert_eq!(asked(deathmatch, [0, 13], false, early), StrikeNow::No);
+        for mode in [TeamMode::Batteries, TeamMode::TimedBatteries, TeamMode::Research] {
+            assert_eq!(asked(Mode::Teams(mode), [10, 90], true, late), StrikeNow::No, "{mode:?}");
+            assert!(!Mode::Teams(mode).objective().has_strikes(), "{mode:?}");
+        }
+    }
+
+    /// Artifact Hunt: either side strikes while the artefact is awaited, ahead or behind, and neither while it is on the maps, when the dead
+    /// stay dead, nor between two rounds.
+    #[test]
+    fn either_side_strikes_while_the_artefact_is_awaited() {
+        let mode = Mode::Teams(TeamMode::ArtefactHunt);
+        let mut s = Scenario::field(mode);
+        s.view.standing.set_points([3, 1]);
+        let regular = RoundClock::Regular { next_wave: 30_000, every_ms: 20_000 };
+        let sudden_death = RoundClock::SuddenDeath { until: 90_000, alive: [4, 4] };
+        let carried = HuntArtefact::OnMap(ArtefactOnMap::Carried { by: 0 });
+        let restart = RestartShown { step: RestartStep::Decided, until: 23_000, then: Then::Round };
+        for (round, want) in [
+            (RoundShown::Play { clock: regular, of: HuntArtefact::Awaited }, StrikeNow::MayBegin),
+            (RoundShown::Play { clock: regular, of: carried }, StrikeNow::No),
+            (RoundShown::Play { clock: sudden_death, of: HuntArtefact::Awaited }, StrikeNow::No),
+            (RoundShown::Restart(restart), StrikeNow::No),
+        ] {
+            s.view.hunt.as_mut().expect("the mode's picture").round = round;
+            for side in [Side::FIRST, Side::SECOND] {
+                let now = mode.objective().strike_now(&s.view, side, 400.0, &TdmStrikeTuning::default());
+                assert_eq!(now, want, "{side}, {round:?}");
             }
         }
     }

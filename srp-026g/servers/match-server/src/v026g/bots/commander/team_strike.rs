@@ -1,26 +1,20 @@
-//! A stage of the commander pass (`commander.rs`): the team's coordinated strike in Team Deathmatch (`tdm.strike`): its picture and its one transition.
+//! A stage of the commander pass (`commander.rs`): the team's coordinated strike at men (`tdm.strike`): its picture and its one transition.
 
-use super::super::{Place, Vec3, objective, threat};
+use super::super::objective::StrikeNow;
+use super::super::{Place, Vec3, threat};
 use super::{
     PUSH_FRAG_TARGET_M, CommanderPass, FragCx, bot_archetype, collect_idle_strike_targets, strike_free, strike_gather_spot,
     target_flushed_for, trigger_strike_commit_frag,
 };
 
 impl CommanderPass<'_> {
-    /// The team's coordinated strike in Team Deathmatch (`tdm.strike`): its picture and its one transition.
+    /// The team's coordinated strike at men (`tdm.strike`): its picture and its one transition.
     pub(super) fn stage_team_strike(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
-        // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left. A lone side has no
-        // tickets against one enemy, and no strike.
-        if let Some(rule) = tuning.tdm.strike
-            && let Some(points) = view.standing.points(side)
-        {
-            let tdm_can_respawn =
-                view.objective().score() == Some(objective::ScoreKind::Tickets) && view.objective().may_respawn(view, side);
-            let ticket_gap = points.gap();
-            let time_left_s = self.sides.side(slot).signals.time_left_s;
+        if let Some(rule) = tuning.tdm.strike {
+            let strike_now = view.objective().strike_now(view, side, self.sides.side(slot).signals.time_left_s, &rule);
             let is_idle = self.sides.side(slot).knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
-            if !is_idle || (tdm_can_respawn && super::super::tdm_strike::trailing_for_strike(ticket_gap, time_left_s, &rule)) {
+            if !is_idle || strike_now == StrikeNow::MayBegin {
                 let team_state = self.sides.side(slot);
                 let strike_bots: Vec<super::super::tdm_strike::Member> = self
                     .bots
@@ -133,9 +127,7 @@ impl CommanderPass<'_> {
                     .is_some_and(|t| target_flushed_for(&team_state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
                 let picture = super::super::tdm_strike::Picture {
                     now,
-                    tdm_can_respawn,
-                    ticket_gap,
-                    time_left_s,
+                    strike_now,
                     bots: &strike_bots,
                     targets: &targets,
                     target_flushed,
@@ -148,7 +140,7 @@ impl CommanderPass<'_> {
                 let before = std::mem::take(&mut state.knowledge.orders.tdm_strike);
                 let (next, event) = before.clone().next(&picture, &rule);
                 if let Some(ev) = event {
-                    log::debug!("commander: {side} tdm_strike at {now} ms: {ev:?} (gap={ticket_gap:.1}, left={time_left_s:.0}s)");
+                    log::debug!("commander: {side} tdm_strike at {now} ms: {ev:?} ({strike_now:?})");
                 }
                 let committed_now = match (&before, &next) {
                     (
