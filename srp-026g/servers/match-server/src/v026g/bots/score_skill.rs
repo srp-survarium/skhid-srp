@@ -12,7 +12,7 @@
 
 use super::objective::{ByMode, Score, TeamMode};
 use super::tuning::SkillTuning;
-use super::view::TeamPoints;
+use super::view::{KnownEnd, TeamPoints};
 
 /// The least points a side is reckoned to make a minute (tickets it loses, Research's points it earns): a match's first quiet
 /// minutes say little of its pace. Rounds are fewer: theirs is the pace that wins as the clock runs out.
@@ -25,8 +25,8 @@ pub(super) struct ScoreNow {
     /// How the mode scores, with the map's numbers.
     pub(super) score: Score,
     pub(super) points: TeamPoints,
-    pub(super) time_left_s: f32,
-    pub(super) total_s: f32,
+    pub(super) played_s: f32,
+    pub(super) end: KnownEnd,
 }
 
 impl ScoreNow {
@@ -34,8 +34,8 @@ impl ScoreNow {
     /// side's), whichever is less. Tickets run out, and Research's goal and the rounds that win are reached, often enough before the clock;
     /// the battery modes go by the clock.
     fn left_min(&self) -> f32 {
-        let clock = self.time_left_s / 60.0;
-        let played = ((self.total_s - self.time_left_s) / 60.0).max(1.0);
+        let clock = self.end.left_s / 60.0;
+        let played = (self.played_s / 60.0).max(1.0);
         let [ours, theirs] = [self.points.ours, self.points.theirs].map(|points| points as f32);
         let (to_go, made, least) = match self.score {
             Score::Items { .. } => return clock,
@@ -43,7 +43,7 @@ impl ScoreNow {
             Score::Points { goal, .. } => ((goal / research_rule::MICRO) as f32 - ours.max(theirs), ours + theirs, LEAST_PACE),
             Score::Rounds { to_win } => {
                 let goal = f32::from(to_win);
-                (goal - ours.max(theirs), ours + theirs, goal / (self.total_s / 60.0).max(1.0))
+                (goal - ours.max(theirs), ours + theirs, goal / (self.end.total_s / 60.0).max(1.0))
             }
         };
         clock.min(to_go.max(0.0) / (made / 2.0 / played).max(least))
@@ -116,7 +116,7 @@ mod tests {
     /// The score of `mode` with its test map's numbers, `ours` to `theirs`, `left_min` minutes before the end of fifteen.
     fn score(mode: TeamMode, ours: u32, theirs: u32, left_min: f32) -> ScoreNow {
         let ModeRules::Teams { score, .. } = ModeRules::from(Mode::Teams(mode)) else { panic!("{mode:?} is a mode of two teams") };
-        ScoreNow { mode, score, points: TeamPoints { ours, theirs }, time_left_s: left_min * 60.0, total_s: 900.0 }
+        ScoreNow { mode, score, points: TeamPoints { ours, theirs }, played_s: 900.0 - left_min * 60.0, end: KnownEnd { left_s: left_min * 60.0, total_s: 900.0 } }
     }
 
     /// The part after `looks` looks at the score `now` gives of each look's number, 30 s apart.

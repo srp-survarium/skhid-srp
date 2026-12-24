@@ -51,11 +51,52 @@ fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
             for character in (0..64).filter_map(CharacterRow::new) {
                 let life = Life { point, character };
                 let command = Command::Spawn { place: at, life };
-                assert_eq!(command.values().count(), 4);
+                assert_eq!(command.values().count() as u32, Command::SPAWN_TICKS);
                 let mut state = State::EMPTY;
                 assert_eq!(send(&mut state, 0, command), Stepped::Done(command));
                 assert_eq!(state.life(at), Some(life));
             }
+        }
+    }
+}
+
+/// By it the server finds out what got lost on the way to the games.
+#[test]
+fn a_state_has_a_command_once_its_last_value_is_played() {
+    let commands = [
+        spawn(7, 37, 5),
+        Command::End(Verdict::Won),
+        Command::LayTrap(trap(5)),
+        Command::TakeTrap(trap(6)),
+    ];
+    for command in commands {
+        let mut state = State::EMPTY;
+        send(&mut state, 3, spawn(7, 1, 1));
+        send(&mut state, 3, Command::LayTrap(trap(6)));
+        for value in command.values() {
+            assert!(!state.has(command));
+            state.step(place(3), value);
+        }
+        assert!(state.has(command));
+        state.died(place(7));
+        assert!(through_the_world(&state).has(command));
+    }
+}
+
+#[test]
+fn a_command_replaces_an_earlier_one_about_the_same_thing() {
+    let end = Command::End(Verdict::Won);
+    assert!(spawn(7, 37, 5).replaces(spawn(7, 1, 1)) && end.replaces(end));
+    for earlier in [spawn(8, 37, 5), end] {
+        assert!(!spawn(7, 37, 5).replaces(earlier));
+    }
+    assert!(!end.replaces(spawn(7, 37, 5)));
+
+    let (lay, take) = (Command::LayTrap(trap(5)), Command::TakeTrap(trap(5)));
+    for command in [lay, take] {
+        assert!(command.replaces(lay) && command.replaces(take));
+        for earlier in [Command::LayTrap(trap(6)), Command::TakeTrap(trap(6)), end] {
+            assert!(!command.replaces(earlier) && !earlier.replaces(command));
         }
     }
 }

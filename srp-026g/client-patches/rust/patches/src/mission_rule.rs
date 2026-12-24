@@ -1,11 +1,12 @@
 //! Patch 600: a mission's rule in the game (docs/notes/client_patch.md).
 //!
-//! A mission is a Team Deathmatch whose options carry its tables of points and characters
-//! (`mission_rule::Tables`). The rule's state is part of its world: saved after the respawn rule's
-//! bytes, loaded with them, and changed by nothing but the match server's commands, which every game
-//! plays at their tick. What a command does is the crate's (`mission_rule::State::step`). Each life of
-//! a body begins at the point and as the character that the rule names for its place, and the
-//! mission's own traps lie where it says (patch 605). In any other match this patch does nothing.
+//! A mission is a match whose options carry its tables of points and characters
+//! (`mission_rule::Tables`), of a mode of its own without a rule of the engine's. The rule's state is
+//! part of its world as its mode's rule: saved after the respawn rule's bytes, loaded with them, and
+//! changed by nothing but the match server's commands, which every game plays at their tick. What a
+//! command does is the crate's (`mission_rule::State::step`). Each life of a body begins at the point
+//! and as the character that the rule names for its place, and the mission's own traps lie where it
+//! says (patch 605). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
 use mission_rule::{Command, Fault, PLACES, Place, State, Stepped, Tables, TrapRow};

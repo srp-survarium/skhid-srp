@@ -110,6 +110,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
     PlaceView {
         place,
         side: body.side,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,
@@ -414,6 +415,7 @@ impl BlockTally {
             PlaceView {
                 place,
                 side: body.side,
+                part: crate::v026g::bots::side::Part::Whole,
                 bot: true,
                 present: true,
                 alive: true,

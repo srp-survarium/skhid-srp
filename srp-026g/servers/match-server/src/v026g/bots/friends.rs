@@ -266,7 +266,7 @@ const TOUCH_HEIGHT_M: f32 = 1.0;
 
 /// The living, present bodies that `me`'s shots must miss.
 fn spared_bodies<'a>(me: &'a PlaceView, view: &'a MatchView) -> impl Iterator<Item = &'a PlaceView> {
-    view.bodies_of(me.side)
+    view.spared_by(me.side)
         .filter(move |other| other.place != me.place && other.alive && other.present)
 }
 
@@ -398,7 +398,7 @@ fn ray_to_segment(from: Vec3, dir: Vec3, reach: f32, a: Vec3, b: Vec3) -> Option
 mod tests {
     use super::*;
     use crate::v026g::bots::body::Carried;
-    use crate::v026g::bots::side::Side;
+    use crate::v026g::bots::side::{Relations, Side};
 
     /// The spread from the data is half the game's cone (`player_bots_weapons.md` §9): the base alone with the sights
     /// in; from the hip the stance's part times the weapon's hip multiplier too; a shotgun's pellets turn again by
@@ -431,6 +431,7 @@ mod tests {
         PlaceView {
             place,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot,
             present: true,
             alive: true,
@@ -504,6 +505,21 @@ mod tests {
         let dir = line_to(&me, enemy.chest());
         let v = view(vec![me.clone(), enemy, other_enemy, dead]);
         assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 30.0, spread: 0.05, ahead_s: 0.0 }, &t), None);
+    }
+
+    /// Whoever is no foe is spared: a man of a party that this one leaves alone holds its fire as a mate does.
+    #[test]
+    fn a_man_of_a_side_at_peace_blocks_the_line_and_a_foe_does_not() {
+        let t = FriendlyFireTuning::default();
+        let of = |place, number, z: f32| PlaceView { side: Side::party(number), ..body(place, 0, Vec3::new(0.0, 0.0, z), true) };
+        let (me, foe, between) = (of(0, 1, 0.0), of(1, 0, 30.0), of(2, 5, 15.0));
+        let dir = line_to(&me, foe.chest());
+        let blocks = |relations: Relations| {
+            let view = MatchView { relations, ..view(vec![me.clone(), foe.clone(), between.clone()]) };
+            blocking(&me, &view, &Shot { dirs: &[dir], distance: 30.0, spread: 0.05, ahead_s: 0.0 }, &t).is_some()
+        };
+        assert!(blocks(Relations::at_peace_for_test(&[[1, 5]])));
+        assert!(!blocks(Relations::default()));
     }
 
     #[test]

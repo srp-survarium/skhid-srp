@@ -121,7 +121,7 @@ impl RouteTopic for OpenedFire {
                 if bots.bots[place].is_none() || !body.alive || !him.alive || him.side == body.side || off_m >= FAR_M {
                     continue;
                 }
-                let veil = clouds.veil(now, &bots.sides.tuning_of(Scope::Side(body.side)).smoke);
+                let veil = clouds.veil(now, &bots.sides.tuning_of(Scope::whole(body.side)).smoke);
                 if veil.hides(eye, Game::chest(him)) || !tactics.world.sight.visible(eye, Game::chest(him)) {
                     continue;
                 }

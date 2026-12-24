@@ -4,7 +4,7 @@ use core::iter::once;
 
 use weapon_pickup::Place;
 
-use crate::value::{Bits, Code, Payload, SPAWN_DATA_BITS, Value};
+use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -135,10 +135,34 @@ pub enum Command {
 const PLACE_BITS: u32 = 5;
 
 impl Command {
+    /// How many wire ticks a [`Command::Spawn`] takes.
+    pub const SPAWN_TICKS: u32 = 1 + SPAWN_DATA as u32;
+
     /// Its values, in the order the server sends them, one a wire tick.
     pub fn values(self) -> impl Iterator<Item = Value> {
         let (code, payload) = self.pack();
         once(Value::Code(code)).chain(payload.values(code.data()))
+    }
+
+    /// The place it is about. None: it is about no one's.
+    pub fn place(self) -> Option<Place> {
+        match self {
+            Command::Spawn { place, .. } => Some(place),
+            Command::End(_) | Command::LayTrap(_) | Command::TakeTrap(_) => None,
+        }
+    }
+
+    /// Whether it sets what the `earlier` one set, so that nothing is left of that one.
+    pub fn replaces(self, earlier: Command) -> bool {
+        match self {
+            Command::Spawn { place, .. } => {
+                matches!(earlier, Command::Spawn { place: of, .. } if of == place)
+            }
+            Command::End(_) => matches!(earlier, Command::End(_)),
+            Command::LayTrap(trap) | Command::TakeTrap(trap) => {
+                matches!(earlier, Command::LayTrap(of) | Command::TakeTrap(of) if of == trap)
+            }
+        }
     }
 
     fn pack(self) -> (Code, Payload) {

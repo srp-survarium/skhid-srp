@@ -1,0 +1,26 @@
+# Patch 601: the mission panel's link in the game (docs/notes/mission_panel_link.md). Only the decisions: which
+# sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_panel.rs.
+name = "mission_panel"
+patch = 601
+
+# A message with lines for the panel is taken here and goes no further.
+[[hook]]
+site = "match_dispatch.message"
+handler = "on_message"
+order = 3                           # after patch 114's check of every message (message_check.toml, order 1)
+
+[[hook]]
+site = "hud.callback"
+handler = "on_hud_call"
+order = 3                           # after the calls of patches 86 and 66 (tab_cursor.toml, voice.toml)
+
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 21
+
+# A line that still waits goes with its connection.
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 14

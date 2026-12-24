@@ -4,8 +4,9 @@
 use std::fmt;
 
 use srp_validate::arms_race_rule;
-use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
+use survarium::v026g::maps::{GameMode, MapMode, RuleMode};
 
+use super::super::side::MatchShape;
 #[cfg(test)]
 use super::super::side::Side;
 use super::{Home, ObjectiveMap};
@@ -91,6 +92,7 @@ impl Mode {
     pub(in super::super) fn with_batteries(side: Side) -> Self {
         match side {
             Side::Team(_) => Self::Teams(TeamMode::Batteries),
+            Side::Party(_) => panic!("{side} has no battery in any mode"),
             Side::Lone(_) => Self::Lone(LoneMode::ArmsRace),
         }
     }
@@ -101,7 +103,7 @@ impl Mode {
         RuleMode::of_config(id).ok_or(Unsupported(id)).and_then(Self::of_rules)
     }
 
-    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag is none the bots play.
+    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag and a mission are none the bots play.
     pub(in super::super) fn of_rules(rules: RuleMode) -> Result<Self, Unsupported> {
         match rules {
             RuleMode::Batteries => Ok(Self::Teams(TeamMode::Batteries)),
@@ -112,7 +114,7 @@ impl Mode {
             RuleMode::FreeForAll => Ok(Self::Lone(LoneMode::FreeForAll)),
             RuleMode::CatchTheBattery => Ok(Self::Lone(LoneMode::CatchTheBattery)),
             RuleMode::ArmsRace => Ok(Self::Lone(LoneMode::ArmsRace)),
-            RuleMode::FreezeTag => Err(Unsupported(rules.number())),
+            RuleMode::FreezeTag | RuleMode::Mission => Err(Unsupported(rules.number())),
         }
     }
 
@@ -156,11 +158,11 @@ impl Mode {
         ObjectiveMap { mode: self }
     }
 
-    /// Whether its places play in two teams or each alone.
-    pub(crate) fn sides(self) -> Sides {
+    /// Into what sides its places are split.
+    pub(crate) fn shape(self) -> MatchShape {
         match self {
-            Self::Teams(_) => Sides::Teams,
-            Self::Lone(_) => Sides::Own,
+            Self::Teams(_) => MatchShape::Teams,
+            Self::Lone(_) => MatchShape::Alone,
         }
     }
 }

@@ -7,7 +7,7 @@ use mapdata::Vec3;
 use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::side::Side;
-use crate::v026g::bots::view::{MatchView, Place, PlaceView, Standing};
+use crate::v026g::bots::view::{MatchTime, MatchView, Place, PlaceView, Standing};
 
 impl MatchView {
     /// A Team Deathmatch view at `clock` of `places` and nothing else: 600 s of 900 left, no points, no batteries, marks,
@@ -16,8 +16,7 @@ impl MatchView {
         MatchView {
             clock,
             mode: Mode::Teams(TeamMode::TeamDeathmatch),
-            time_left_s: 600.0,
-            total_s: 900.0,
+            time: MatchTime::before_the_end(600.0, 900.0),
             standing: Standing::Teams { points: [0, 0], can_respawn: [true, true] },
             places,
             batteries: Vec::new(),
@@ -28,6 +27,7 @@ impl MatchView {
             world_time: 0,
             battery_clock: None,
             research: None,
+            relations: Default::default(),
             hunt: None,
             stations_in_play: None,
             grenades: Vec::new(),
@@ -42,6 +42,7 @@ impl PlaceView {
         PlaceView {
             place,
             side,
+            part: crate::v026g::bots::side::Part::Whole,
             bot: false,
             present: true,
             alive: true,

@@ -27,7 +27,7 @@ fn the_modes_the_bots_play_parse() {
     ] {
         assert_eq!(Mode::parse(rules.number()).map(Mode::id), Ok(rules.number()));
         assert_eq!(Mode::of_rules(rules).map(Mode::rules), Ok(rules));
-        assert_eq!(Mode::of_rules(rules).map(Mode::sides), Ok(rules.sides()), "{rules:?}");
+        assert_eq!(Mode::of_rules(rules).map(Mode::shape), Ok(rules.sides().into()), "{rules:?}");
     }
     assert_eq!(Mode::parse(0), Err(Unsupported(0)));
     assert_eq!(Mode::parse(6), Err(Unsupported(6)));
@@ -55,6 +55,7 @@ fn every_mode_gets_its_bot_mode_or_none() {
         (G::ArtefactHunt, Some(Mode::Teams(TeamMode::ArtefactHunt))),
         (G::CatchTheBattery, Some(Mode::Lone(LoneMode::CatchTheBattery))),
         (G::ArmsRace, Some(Mode::Lone(LoneMode::ArmsRace))),
+        (G::Mission, None),
     ];
     assert_eq!(table.map(|(game, _)| game), GameMode::ALL);
     for (game, mode) in table {

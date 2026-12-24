@@ -4886,6 +4886,22 @@ mod tests {
         assert_eq!(all.totals.played_ms, 6 * 600_000);
     }
 
+    /// A match of every mode the lobby has a number for is read back as it was kept: a mode the summary does not know
+    /// is an error, and with it the whole list.
+    #[test]
+    fn a_match_of_every_mode_is_read_back() {
+        let dir = TempDir::new("every-mode");
+        let (mut repository, history) = repository(&dir);
+        for (at, mode) in (1_000..).zip(LobbyMode::ALL) {
+            let kept = record(PUBLIC, at);
+            repository.record_match(&MatchRecord { info: MatchInfo { mode, ..kept.info }, ..kept }).unwrap();
+        }
+        let mut read: Vec<LobbyMode> =
+            history.matches(None, 100, None).unwrap().into_iter().map(|summary| summary.info.mode).collect();
+        read.reverse();
+        assert_eq!(read, LobbyMode::ALL);
+    }
+
     /// The maps and modes views' sums: the counted public matches of the
     /// window by map, mode and winner, and by mode and step; kept until a
     /// match is written, of any kind.
@@ -4966,8 +4982,8 @@ mod tests {
         assert_eq!(more.played.iter().map(|played| played.matches).sum::<u64>(), 5);
         assert!(more.steps.contains(&ModeStep { mode: KeptMode::Known(tdm), step: 2, matches: 1 }));
         assert_eq!(KeptMode::of_number(tdm.number()), KeptMode::Known(tdm));
-        assert_eq!(KeptMode::of_number(200), KeptMode::Unknown(200), "a mode srp no longer plays");
-        assert_eq!(KeptMode::Unknown(200).number(), 200);
+        assert_eq!(KeptMode::of_number(250), KeptMode::Unknown(250), "a mode srp no longer plays");
+        assert_eq!(KeptMode::Unknown(250).number(), 250);
     }
 
     #[test]

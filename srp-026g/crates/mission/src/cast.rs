@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{Formation, Relation};
-use crate::{Company, DeadEnd, Name, Span, Who};
+use crate::{Company, DeadEnd, Metres, Name, Span, Who};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
@@ -76,6 +76,11 @@ impl Cast {
         let is_he = |man: &Man| man.character.is_some_and(|own| own.name == *character);
         let place = men.iter().position(is_he);
         place.unwrap_or_else(|| panic!("the cast has no character '{character}'"))
+    }
+
+    pub fn character(&self, name: &Name) -> &Character {
+        let man = self.men().swap_remove(self.man(name));
+        man.character.expect("the place is a character's")
     }
 
     /// The places among [`Cast::men`] of all of them. The players have none.
@@ -161,6 +166,11 @@ pub struct Patrol {
     pub formation: Option<Formation>,
     /// In metres.
     pub gap: Option<Span>,
+}
+
+impl Patrol {
+    /// Up to this distance the one of a pair misses the other once he is gone.
+    pub const PAIR_APART: Metres = Metres(10.0);
 }
 
 impl Asks for Cast {
@@ -314,6 +324,7 @@ mod tests {
         assert_eq!(cast.of(&Who::Company(group)), [2, 3, 4]);
         assert_eq!(cast.of(&Who::Character(name("miller"))), [4]);
         assert_eq!(cast.man(&name("miller")), 4);
+        assert_eq!(cast.character(&name("miller")).name, name("miller"));
         assert!(cast.of(&Who::Humans).is_empty());
     }
 

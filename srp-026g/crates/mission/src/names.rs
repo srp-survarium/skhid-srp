@@ -10,9 +10,9 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::cast::People;
+use crate::cast::{Cast, People};
 use crate::talk::Question;
-use crate::{Mission, Name};
+use crate::{Company, Mission, Name};
 
 /// What a name asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -55,6 +55,15 @@ pub enum NameKind {
     Track,
     Trap,
     Variant,
+}
+
+/// What a line for players counts under a name ([`NameKind::Counted`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Counted {
+    /// The value of the fact of this name.
+    Fact,
+    /// Those of them who live.
+    Living(Company),
 }
 
 /// As the language calls it.
@@ -149,6 +158,24 @@ pub(crate) fn all<'a>(
 }
 
 impl Mission {
+    /// What is counted under this name, if anything is.
+    pub fn counted(&self, name: &Name) -> Option<Counted> {
+        self.all_counted().remove(name)
+    }
+
+    /// If two of them have one name, it is the fact's first and then the group's.
+    fn all_counted(&self) -> BTreeMap<Name, Counted> {
+        let Cast { sides, groups, .. } = &self.cast;
+        let living = |company: fn(Name) -> Company| {
+            move |name: &Name| (name.clone(), Counted::Living(company(name.clone())))
+        };
+        let sides = sides.iter().map(living(Company::Side));
+        let groups = groups.keys().map(living(Company::Group));
+        let facts = self.head.facts.iter();
+        let facts = facts.map(|fact| (fact.name.clone(), Counted::Fact));
+        sides.chain(groups).chain(facts).collect()
+    }
+
     /// A name that asks for something the mission does not have, if there is one.
     pub(crate) fn unknown(&mut self) -> Option<(NameKind, Name)> {
         let given = self.given();
@@ -190,7 +217,7 @@ impl Mission {
         } = self;
         let motions = &shared.motions;
         let facts = head.facts.iter().map(|fact| &fact.name);
-        let counted = facts.clone().chain(cast.groups.keys()).chain(&cast.sides);
+        let counted = self.all_counted();
         let options = head.variants.iter().flat_map(|variant| &variant.options);
         let posts = map.sites.values().flat_map(|site| &site.posts);
         let people = cast.groups.values().flat_map(|group| &group.people);
@@ -207,7 +234,7 @@ impl Mission {
             (NameKind::Act, keys(&motions.acts)),
             (NameKind::Area, keys(&map.areas)),
             (NameKind::Character, characters.collect()),
-            (NameKind::Counted, counted.collect()),
+            (NameKind::Counted, keys(&counted)),
             (NameKind::Crate, keys(&map.crates)),
             (NameKind::Difficulty, keys(&shared.difficulties)),
             (NameKind::Fact, facts.collect()),

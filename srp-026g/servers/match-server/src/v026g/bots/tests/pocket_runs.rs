@@ -160,12 +160,7 @@ fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: 
                 bots.facts(facts);
             }
         }
-        let now = Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        };
+        let now = Clock::running(clock, 600.0, 900.0);
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
         bots.go_on_searching();
@@ -494,12 +489,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
                 bots.facts(facts);
             }
         }
-        let now = Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        };
+        let now = Clock::running(clock, 600.0, 900.0);
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
         bots.go_on_searching();

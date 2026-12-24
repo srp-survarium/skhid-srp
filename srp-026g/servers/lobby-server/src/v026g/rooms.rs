@@ -86,10 +86,8 @@
 use survarium::v026g::equipment_level::EquipmentLevel;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use udp_transport::relay::Peer;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use mission::Mission;
 use session::matchmaking_policy::{self as policy, BotFill, BotSeats, Closed, GoesTo, Worth};
 use session::v026g::match_kind::BotsFrom;
 use session::v026g::presets::{self, Offer};
@@ -112,6 +110,7 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::{MAINTENANCE_WINDOW, Profile};
 use super::core::{Core, Who};
+use super::missions::Roster;
 use super::play::{MatchPlayer, Running, match_profile};
 
 /// The rooms a mission is played from: those with a PIN and bots.
@@ -227,16 +226,16 @@ impl ListGroup {
     }
 }
 /// The rooms' settings in the lobby.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     /// The most rooms at once (`RoomRules::rooms_most`).
     pub max_rooms: usize,
     /// `SRP_ROOMS_EXTRA_MAPS`: playable ids a pool may hold besides the
     /// match pool.
     pub extra_maps: Vec<maps::MapId>,
-    /// The missions that the match server has, by their maps: what a room with a PIN and bots may play
-    /// besides the bots' maps. None in the environment: whoever starts both servers sets them.
-    pub missions: BTreeMap<maps::MapId, Arc<Mission>>,
+    /// The rosters of the missions that the match server has, by their maps: what a room with a PIN and
+    /// bots may play besides the bots' maps. None in the environment: whoever starts both servers sets them.
+    pub missions: BTreeMap<maps::MapId, Roster>,
 }
 
 impl Default for Config {
@@ -340,7 +339,7 @@ impl RoomNote {
 }
 
 /// A room's match being made (`play::launch`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct RoomLaunch {
     /// What its vote chose.
     pub played: Played,
@@ -352,7 +351,7 @@ pub(super) struct RoomLaunch {
 }
 
 /// What a room's match is, for its bots and its pay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum RoomKind {
     /// Paid as any match.
     Open,
@@ -363,28 +362,28 @@ pub(super) enum RoomKind {
     /// (`MatchKind::WithBots`, the owner's of 2026-11-05: "this should still
     /// give bot rewards").
     WithBots { bots: RoomBots, start: BotSeats },
-    /// A mission, with this many bodies of the server's on team 1 (`MatchKind::Mission`).
-    Mission { bodies: usize },
+    /// A mission (`MatchKind::Mission`).
+    Mission(Roster),
 }
 
 impl RoomKind {
     /// The places the server's have at its start.
-    pub(super) fn server_seats(self) -> BotSeats {
+    pub(super) fn server_seats(&self) -> BotSeats {
         match self {
             Self::Open | Self::Private => BotSeats::Teams([0, 0]),
-            Self::WithBots { start, .. } => start,
-            Self::Mission { bodies } => BotSeats::Teams([0, bodies]),
+            Self::WithBots { start, .. } => *start,
+            Self::Mission(roster) => BotSeats::Teams(roster.on_teams()),
         }
     }
 }
 
 /// Who of the server's plays beside a room's players in its next match ([`Core::room_beside`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Beside {
     Nobody,
     Bots(RoomBots),
     /// The people of its map's mission.
-    Mission,
+    Mission(Roster),
 }
 
 /// The server's bots a room's match is made with: whose they are, and how
@@ -2767,9 +2766,9 @@ impl Core<'_> {
     fn room_beside(&self, key: u32, card: model::Card, now: Instant) -> Result<Beside, RoomCode> {
         let map = card.played.map();
         let room = self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)));
-        if self.settings.rooms.missions.contains_key(&map.id) {
+        if let Some(roster) = self.settings.rooms.missions.get(&map.id) {
             return match room {
-                Some((_, MISSIONS_FROM)) => self.one_more_with_bots(key, now).map(|()| Beside::Mission),
+                Some((_, MISSIONS_FROM)) => self.one_more_with_bots(key, now).map(|()| Beside::Mission(roster.clone())),
                 Some(_) | None => Err(RoomCode::NotMade),
             };
         }
@@ -2837,9 +2836,11 @@ impl Core<'_> {
         let door = room.spec.door;
         // A private room plays its owner's arrangement as it is (the
         // owner's of 2026-10-26): no sides drawn.
-        let arranged = match door {
-            Door::Open { .. } => None,
-            Door::Private { .. } => Some(room.arranged()),
+        let arranged = match (door, &beside) {
+            // They go into a mission together, whatever sides the room had.
+            (_, Beside::Mission(_)) => Some([room.members.clone(), Vec::new()]),
+            (Door::Open { .. }, _) => None,
+            (Door::Private { .. }, _) => Some(room.arranged()),
         };
         let members = room.members.clone();
         let unfit: Vec<(u32, Fit)> = members
@@ -2857,6 +2858,13 @@ impl Core<'_> {
             .iter()
             .filter_map(|&account_id| self.room_ready(account_id))
             .collect();
+        if let Beside::Mission(roster) = &beside
+            && let Err(why) = roster.takes(ready.len() as u32)
+        {
+            log::info!("Room {key}: no match of its mission for {} players", ready.len());
+            self.room_not_started(key, why, now);
+            return;
+        }
         // The match's equipment level: the highest gear level of the
         // players placed (the owner's of 2026-11-01); each counts for its
         // K/D there.
@@ -2998,7 +3006,7 @@ impl Core<'_> {
             (Beside::Bots(bots), _) => {
                 RoomKind::WithBots { bots, start: bots.fill.bots_to_start([teams[0].len(), teams[1].len()]) }
             }
-            (Beside::Mission, _) => RoomKind::Mission { bodies: session::MAX_PLAYERS_PER_MATCH.saturating_sub(seated) },
+            (Beside::Mission(roster), _) => RoomKind::Mission(roster),
             (Beside::Nobody, wire::Entry::Pin) => RoomKind::Private,
             (Beside::Nobody, wire::Entry::Open) => RoomKind::Open,
         };

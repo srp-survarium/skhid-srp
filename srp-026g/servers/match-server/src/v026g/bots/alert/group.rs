@@ -1,0 +1,214 @@
+//! What a group of a mission has been told ([`GroupAlarm`]) and what it knows of its men ([`Known`]).
+//!
+//! A man can be above his group: he alone looks into a noise. The group learns of it when he calls out.
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+
+use mission::words::{Alarm, Alert};
+
+use super::super::view::Place;
+use super::{Call, Guard, Man, News, Numbers, Sign, Time, Until};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GroupAlarm {
+    OnGuard(Guard),
+    /// It is in a fight, or was a moment ago. `contact`: when it last knew of an enemy.
+    Raised { contact: Time },
+}
+
+/// What a group knows of one of its men. Whoever hands out posts and meetings asks this, not who is alive: a man killed unseen
+/// keeps his post until his group knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Known {
+    Present,
+    /// He is not where he should be.
+    Missed,
+    Dead,
+}
+
+/// All that can happen to a group.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum GroupEvent {
+    /// Nothing new: only time has passed.
+    Quiet,
+    /// One of its men calls out.
+    Called { by: Place, call: Call },
+    /// All of it knows of an enemy at once: a loud gun or a blast near it, the bell, the story's alarm; or a man who has told
+    /// senses him still.
+    EnemyAbout,
+    /// One of its men died, whoever saw it.
+    Fell { man: Place, to: Shot },
+    /// Another group says over the radio that it is raised.
+    Radio,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shot {
+    /// Every man heard it, and one of them does not answer.
+    Loud,
+    Quiet,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Group {
+    alarm: GroupAlarm,
+    /// The most it ever was.
+    highest: Alarm,
+    vain: Option<VainLooks>,
+    men: BTreeMap<Place, Known>,
+}
+
+/// The looks that found nothing, forgotten some time after the last: else one noise after another would draw a man away for ever.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct VainLooks {
+    count: u8,
+    last: Sign,
+    forgotten: Time,
+}
+
+impl GroupAlarm {
+    fn level(self) -> Alarm {
+        match self {
+            Self::OnGuard(Guard::Calm) => Alarm::Calm,
+            Self::OnGuard(Guard::Wary { .. }) => Alarm::Wary,
+            Self::Raised { .. } => Alarm::Fighting,
+        }
+    }
+}
+
+impl Group {
+    pub(crate) fn new(men: impl IntoIterator<Item = Place>, guard: Guard) -> Self {
+        let alarm = GroupAlarm::OnGuard(guard);
+        Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect() }
+    }
+
+    pub(crate) fn step(&mut self, now: Time, event: GroupEvent, numbers: &Numbers) {
+        self.time_passes(now, numbers);
+        match event {
+            GroupEvent::Quiet => {}
+            GroupEvent::Called { by, call } => {
+                self.learns(by, Known::Present);
+                self.called(call, now, numbers);
+            }
+            GroupEvent::EnemyAbout => self.raise(now),
+            GroupEvent::Fell { man, to: Shot::Loud } => {
+                self.learns(man, Known::Dead);
+                self.raise(now);
+            }
+            // In a fight it counts its men. Else his group goes on reckoning with him.
+            GroupEvent::Fell { man, to: Shot::Quiet } => match self.alarm {
+                GroupAlarm::Raised { .. } => self.learns(man, Known::Dead),
+                GroupAlarm::OnGuard(_) => {}
+            },
+            GroupEvent::Radio => self.at_least(Guard::WARY_FOR_GOOD),
+        }
+        self.highest = self.highest.max(self.alarm.level());
+    }
+
+    pub(crate) fn alarm(&self) -> GroupAlarm {
+        self.alarm
+    }
+
+    /// How watchful a man of it is at the least, wherever he stands.
+    pub(crate) fn guard(&self) -> Guard {
+        match self.alarm {
+            GroupAlarm::OnGuard(guard) => guard,
+            GroupAlarm::Raised { .. } => Guard::WARY_FOR_GOOD,
+        }
+    }
+
+    /// What it knows of `man`; none if he is not one of its men.
+    pub(crate) fn known(&self, man: Place) -> Option<Known> {
+        self.men.get(&man).copied()
+    }
+
+    /// How many men it sends to look into a sign.
+    pub(crate) fn men_for_a_look(&self) -> usize {
+        if self.vain.is_some() { 2 } else { 1 }
+    }
+
+    /// `was-alarmed()` of the mission language. A man who was stopped before he told anybody has not moved it.
+    pub(crate) fn was_alarmed(&self) -> Alarm {
+        self.highest
+    }
+
+    /// `alert()` of the mission language: the group's alarm or its most aware man, whichever is higher.
+    pub(crate) fn alert<'a>(&self, men: impl IntoIterator<Item = &'a Man>) -> Alert {
+        let alarm = match self.alarm.level() {
+            Alarm::Calm => Alert::Calm,
+            Alarm::Wary => Alert::Wary,
+            Alarm::Fighting => Alert::Fighting,
+        };
+        men.into_iter().map(Man::level_told).fold(alarm, Alert::max)
+    }
+
+    fn time_passes(&mut self, now: Time, numbers: &Numbers) {
+        if let GroupAlarm::Raised { contact } = self.alarm
+            && contact.after(numbers.contact + numbers.search) <= now
+        {
+            self.alarm = GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD);
+        }
+        if let GroupAlarm::OnGuard(Guard::Wary { until: Until::At(end) }) = self.alarm
+            && end <= now
+        {
+            self.alarm = GroupAlarm::OnGuard(Guard::Calm);
+        }
+        self.vain = self.vain.filter(|vain| now < vain.forgotten);
+    }
+
+    fn called(&mut self, call: Call, now: Time, numbers: &Numbers) {
+        match call {
+            Call::Look(_) | Call::BreaksOff => {}
+            Call::Nothing(sign) => self.looked_in_vain(sign, now, numbers),
+            Call::Trouble(trouble) => match trouble.news {
+                News::Missed(mate) => {
+                    self.learns(mate, Known::Missed);
+                    self.at_least(Guard::WARY_FOR_GOOD);
+                }
+                News::Body(mate) => {
+                    self.learns(mate, Known::Dead);
+                    self.at_least(Guard::WARY_FOR_GOOD);
+                }
+                News::ShotAt => self.at_least(Guard::WARY_FOR_GOOD),
+                News::ManDown(mate) => {
+                    self.learns(mate, Known::Dead);
+                    self.raise(now);
+                }
+                News::Enemy => self.raise(now),
+            },
+        }
+    }
+
+    /// Two men may have gone for the one sign: it counts once.
+    fn looked_in_vain(&mut self, sign: Sign, now: Time, numbers: &Numbers) {
+        let before = match self.vain {
+            Some(vain) if vain.last == sign => return,
+            Some(vain) => vain.count,
+            None => 0,
+        };
+        let count = before.saturating_add(1);
+        self.vain = Some(VainLooks { count, last: sign, forgotten: now.after(numbers.vain_look) });
+        self.at_least(if count < numbers.vain_looks { numbers.wary_from(now) } else { Guard::WARY_FOR_GOOD });
+    }
+
+    fn raise(&mut self, contact: Time) {
+        self.alarm = GroupAlarm::Raised { contact };
+    }
+
+    fn at_least(&mut self, least: Guard) {
+        match self.alarm {
+            GroupAlarm::OnGuard(guard) => self.alarm = GroupAlarm::OnGuard(guard.max(least)),
+            GroupAlarm::Raised { .. } => {}
+        }
+    }
+
+    /// The dead stay dead, and only its own men are its concern.
+    fn learns(&mut self, man: Place, news: Known) {
+        if let Some(known) = self.men.get_mut(&man).filter(|known| **known != Known::Dead) {
+            *known = news;
+        }
+    }
+}

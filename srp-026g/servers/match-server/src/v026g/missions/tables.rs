@@ -2,7 +2,7 @@
 //!
 //! The rows are a contract between the server, which commands lives by them, and whoever reads a recording:
 //! - a point of the mission's map is the row of its place among the map's points in the order of their names;
-//! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the other one.
+//! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on.
 //!
 //! A mission's own traps are in none of them yet: the server commands none.
 
@@ -10,11 +10,23 @@ use std::fmt;
 
 use mission::Name;
 use mission::map::{Map, Point as MapPoint};
-use mission_rule::{Side, Tables};
 use mission_rule::tables::{Character, Kit, Point};
+use mission_rule::{CharacterRow, Life, PointRow, Side, Tables};
+use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-/// The teams that a mission can have as long as it is played by Team Deathmatch's rule: the players' and the other.
-const TEAMS: [u8; 2] = [0, 1];
+/// The kit that a man of a mission brings.
+const FIRST: Kit = Kit::ALL[0];
+
+/// The characters that a life can name, in the order of their rows.
+fn characters() -> impl Iterator<Item = Character> {
+    let sides = (0..Side::COUNT).filter_map(Side::new);
+    sides.flat_map(|side| Kit::ALL.map(|kit| Character { kit, side }))
+}
+
+fn row_of(character: Character) -> Option<CharacterRow> {
+    let row = characters().position(|one| one == character)?;
+    CharacterRow::new(u8::try_from(row).ok()?)
+}
 
 /// Why a map's points make no table.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,9 +43,33 @@ pub fn tables_of(map: &Map) -> Result<Tables, Unfit> {
         .iter()
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
-    let of_side = |side| Kit::ALL.map(|kit| Character { kit, side });
-    let characters: Vec<Character> = TEAMS.into_iter().filter_map(Side::of_team).flat_map(of_side).collect();
+    let characters: Vec<Character> = characters().collect();
     Tables::of(&points, &characters, &[]).ok_or(Unfit::Points(points.len()))
+}
+
+/// Why a match has no such life: its games could not begin it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoLife {
+    /// The map's tables have no such point.
+    NoPoint(Name),
+    /// The place has no first kit, so the games have made no body for it.
+    NoKit,
+    /// The place's team is that of no side.
+    NoSide(u8),
+}
+
+/// A life in the first kit that begins at this point of the map, for the place with this profile. He is of the side
+/// whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
+pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, NoLife> {
+    let row = map.points.keys().position(|name| name == point);
+    let row = row.and_then(|row| PointRow::new(u16::try_from(row).ok()?));
+    let point = row.ok_or_else(|| NoLife::NoPoint(point.clone()))?;
+    let kit = profile.loaded_kit(usize::from(FIRST.get()));
+    kit.ok_or(NoLife::NoKit)?;
+    let side = Side::of_team(profile.team);
+    let character = side.and_then(|side| row_of(Character { kit: FIRST, side }));
+    let character = character.ok_or(NoLife::NoSide(profile.team))?;
+    Ok(Life { point, character })
 }
 
 /// A point as the games are told it; none if it lies too far out. A life that begins at one without a yaw looks north.
@@ -60,13 +96,26 @@ impl fmt::Display for Unfit {
     }
 }
 
+impl fmt::Display for NoLife {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoLife::NoPoint(name) => write!(f, "the map's tables have no point '{name}'"),
+            NoLife::NoKit => f.write_str("its place has no first kit"),
+            NoLife::NoSide(team) => write!(f, "its place is in team {team}, which is no side's"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use mission::Degrees;
     use mission::map::Position;
-    use mission_rule::{CharacterRow, Life, PointRow};
+    use survarium::v026g::faces::Face;
+    use survarium::v026g::match_msgs::static_info::{
+        KIT_NOT_LOADED, KIT_USABLE, MatchKit, NO_PROTECTION, Notice,
+    };
 
     use super::*;
 
@@ -119,10 +168,64 @@ mod tests {
                 .map(|(point, character)| (point.position()[0], character.side.get(), character.kit.get()))
         };
         assert_eq!(
-            [rows(0, 0), rows(1, 1), rows(2, 2), rows(0, 3), rows(0, 5)],
-            [Some((1.0, 0, 0)), Some((2.0, 0, 1)), Some((3.0, 0, 2)), Some((1.0, 1, 0)), Some((1.0, 1, 2))]
+            [rows(0, 0), rows(1, 1), rows(2, 2), rows(0, 3), rows(0, 23)],
+            [Some((1.0, 0, 0)), Some((2.0, 0, 1)), Some((3.0, 0, 2)), Some((1.0, 1, 0)), Some((1.0, 7, 2))]
         );
-        assert_eq!((rows(3, 0), rows(0, 6)), (None, None));
+        assert_eq!((rows(3, 0), rows(0, 24)), (None, None));
+    }
+
+    /// The profile of a place in this team that has kits in these states.
+    fn profile(team: u8, states: &[u8]) -> MatchProfile {
+        let kits = states.iter().zip(0..);
+        let kits = kits.map(|(&state, id)| MatchKit {
+            state,
+            ..MatchKit::empty(id, "")
+        });
+        MatchProfile {
+            team,
+            name: String::new(),
+            clan_tag: String::new(),
+            protection: NO_PROTECTION,
+            kits: kits.collect(),
+            items: Vec::new(),
+            squad: 0,
+            face: Face::DEFAULT,
+            notice: Notice::Skipped,
+        }
+    }
+
+    #[test]
+    fn a_life_that_the_games_could_not_begin_is_refused() {
+        let map = map([
+            (name("barn"), point(1.0, None)),
+            (name("mill"), point(2.0, None)),
+        ]);
+        let life_at = |point, kits| life_at(&map, &name(point), &profile(1, kits));
+        assert!(life_at("mill", &[KIT_USABLE]).is_ok());
+        let no_point = NoLife::NoPoint(name("well"));
+        assert_eq!(life_at("well", &[KIT_USABLE]), Err(no_point));
+        let second_kit_alone = [KIT_NOT_LOADED, KIT_USABLE];
+        assert_eq!(life_at("mill", &second_kit_alone), Err(NoLife::NoKit));
+        assert_eq!(life_at("mill", &[]), Err(NoLife::NoKit));
+    }
+
+    /// A trap that spares the players' side would let a foe pass whose life named a character of theirs.
+    #[test]
+    fn a_man_is_of_the_side_whose_team_his_place_is_in() {
+        let map = map([
+            (name("barn"), point(1.0, None)),
+            (name("mill"), point(2.0, None)),
+        ]);
+        let tables = tables_of(&map).expect("tables");
+        let lives_as = |team| -> Result<(f32, u8, Kit), NoLife> {
+            let life = life_at(&map, &name("mill"), &profile(team, &[KIT_USABLE]))?;
+            let (point, character) = tables.rows(life).expect("the rows of a life");
+            Ok((point.position()[0], character.side.team(), character.kit))
+        };
+        for team in [0, 1, 4, 9] {
+            assert_eq!(lives_as(team), Ok((2.0, team, FIRST)));
+        }
+        assert_eq!(lives_as(2), Err(NoLife::NoSide(2)));
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.
