@@ -348,10 +348,7 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
     let eyes = alert::eyes(bot, state, &tuning.alert);
-    let senses = match &eyes {
-        Some(eyes) => sense::Senses::unalarmed(eyes, &tuning.alert, &tuning.sense),
-        None => sense::Senses::of(&tuning.sense, &tuning.cheats),
-    };
+    let senses = sense::Senses::by(eyes.as_ref(), tuning);
     // What hides a man is asked once a think for each in a clear line, and never with the leaves off.
     let leaves_s = tuning.sense.leaves_s;
     let (percepts, looks) = sense::sense_looks(

@@ -1,8 +1,9 @@
 //! The men of a mission's group on watch ([`Bots::keep_watch`]): what a player who comes into their sight has of their alarm.
 
 use mission::words::Alert;
+use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Noise, Sign, SignKind, Time, Where};
+use super::alert::{Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::sentry::Post;
 use super::side::{Party, Scope};
@@ -92,6 +93,28 @@ impl Match {
             self.game.take_input(&self.bots, made);
         }
         made.iter().filter(|made| made.place == man).fold(0, |keys, made| keys | made.input.actions)
+    }
+
+    fn until(&mut self, clock: u32) {
+        while self.clock < clock {
+            self.step(GUARD);
+        }
+    }
+
+    /// The player kills this man, who stands at `at` then: with a shot that everybody hears, or with none.
+    fn kills(&mut self, man: Place, stands: [f32; 2], to: Shot) {
+        self.game.bodies[man].feet = at(stands);
+        self.until(self.clock + 1_500);
+        if to == Shot::Loud {
+            self.bots.set_shot_reach_of(PLAYER, Some(240.0));
+            let fires = PlayerInput { time: WireTime::tick(self.game.tick), rotation: [0; 4], actions: key::FIRE };
+            self.bots.input(PLAYER, self.game.tick, 0, &fires);
+        }
+        self.game.kill(man, PLAYER, standin::Kill::Enemy, self.game.tick);
+    }
+
+    fn known(&self, man: Place) -> Option<Known> {
+        self.bots.sides.of(group()).features.alert.as_ref().expect("a watch").known(man)
     }
 
     fn level(&self, man: Place) -> Alert {
@@ -204,4 +227,43 @@ fn a_calm_man_goes_calmly_but_not_with_a_pistol() {
     assert_eq!(bots.calm_to_tell(), []);
     bots.set_weapon(FAR, Some(reflex::WeaponKind::Pistol));
     assert_eq!(bots.calm_to_tell(), [(FAR, false)]);
+}
+
+/// He falls 9 m behind the guard's back, to a gun that nobody hears. For his group he is at his post until the guard turns and finds him:
+/// it is wary then, and nobody is after an enemy whom nobody has seen.
+#[test]
+fn a_man_who_dies_unnoticed_is_missed_by_nobody_until_he_is_found() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.until(2_000);
+    game.kills(MATE, STANDS[MATE], Shot::Quiet);
+    game.until(8_000);
+    assert_eq!((game.level(GUARD), game.level(FAR), game.known(MATE)), (Alert::Calm, Alert::Calm, Some(Known::Present)));
+
+    game.bots.give_post(GUARD, Some(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])] }));
+    while game.level(GUARD) == Alert::Calm {
+        game.step(GUARD);
+        assert!(game.clock < 14_000, "he does not find him");
+    }
+    assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Searching, Some(Known::Present)), "he has not told yet");
+    game.until(game.clock + STARTLE_MS + 1_000);
+    assert_eq!((game.level(GUARD), game.level(FAR), game.known(MATE)), (Alert::Searching, Alert::Wary, Some(Known::Dead)));
+}
+
+/// His mate hears his cry and goes to look for whoever did it, once he has told. A loud shot tells everybody at once.
+#[test]
+fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {
+    let beside_the_guard = [32.0, 12.0];
+    let mut cries = Match::with_player_at(HIDDEN);
+    cries.until(2_000);
+    cries.kills(MATE, beside_the_guard, Shot::Quiet);
+    cries.until(cries.clock + 1_500);
+    assert_eq!((cries.level(GUARD), cries.known(MATE)), (Alert::Searching, Some(Known::Present)));
+    cries.until(cries.clock + STARTLE_MS + 1_000);
+    assert_eq!((cries.level(FAR), cries.known(MATE)), (Alert::Wary, Some(Known::Dead)));
+
+    let mut bangs = Match::with_player_at(HIDDEN);
+    bangs.until(2_000);
+    bangs.kills(MATE, STANDS[MATE], Shot::Loud);
+    bangs.until(bangs.clock + 1_500);
+    assert_eq!(bangs.known(MATE), Some(Known::Dead));
 }

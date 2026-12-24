@@ -3,15 +3,28 @@
 //! the cheats have a part in them.
 
 use super::super::alert::{Act, Eyes, Figure, Stance};
-use super::super::tuning::{AlertTuning, HearingTuning, Parts, SenseTuning};
+use super::super::tuning::{AlertTuning, HearingTuning, Parts, SenseTuning, Tuning};
 use super::super::view::PlaceView;
 use super::{Hearing, Senses, SightShape};
 use crate::v026g::drive::key;
 
 impl Senses {
+    /// Those of a man who sees by `eyes`, and with none those of every bot.
+    pub(in super::super) fn by(eyes: Option<&Eyes>, tuning: &Tuning) -> Self {
+        match eyes {
+            Some(eyes) => Self::unalarmed(eyes, &tuning.alert, &tuning.sense),
+            None => Self::of(&tuning.sense, &tuning.cheats),
+        }
+    }
+
+    /// Whether `me` can see a man where `him` stands, before any ray.
+    pub(in super::super) fn reach(&self, me: &PlaceView, him: &PlaceView) -> bool {
+        self.sight.reaches(me, him).is_ok()
+    }
+
     /// Those of a man who sees by `eyes`. What is so near that he feels it, and a gun nobody knows, are to him what they are to every
     /// bot (`sense`).
-    pub(in super::super) fn unalarmed(eyes: &Eyes, alert: &AlertTuning, sense: &SenseTuning) -> Self {
+    fn unalarmed(eyes: &Eyes, alert: &AlertTuning, sense: &SenseTuning) -> Self {
         let sight = SightShape {
             view_deg: alert.eyes.cone_deg.get(),
             touch_m: sense.touch_m,

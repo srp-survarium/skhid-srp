@@ -49,6 +49,24 @@ impl Default for HearingTuning {
     }
 }
 
+/// How a man finds a mate who lies dead.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct BodiesTuning {
+    /// A man who lies there does not move, so he is seen no farther off than this...
+    pub(crate) seen_m: Metres,
+    /// ...or than this, if leaves and grass hide so much of him.
+    pub(crate) seen_in_grass_m: Metres,
+    /// A share of him.
+    pub(crate) grass_hides: Positive,
+}
+
+impl Default for BodiesTuning {
+    fn default() -> Self {
+        Self { seen_m: Metres::of(15.0), seen_in_grass_m: Metres::of(3.0), grass_hides: Positive::of(0.7) }
+    }
+}
+
 /// How a man who neither searches nor fights sees, and how soon he is sure of somebody.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -119,6 +137,7 @@ const BACK_WITHIN_S: f32 = 60.0;
 pub(crate) struct AlertTuning {
     pub(crate) hears: HearingTuning,
     pub(crate) eyes: EyesTuning,
+    pub(crate) bodies: BodiesTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -150,6 +169,7 @@ impl Default for AlertTuning {
         Self {
             hears: HearingTuning::default(),
             eyes: EyesTuning::default(),
+            bodies: BodiesTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),

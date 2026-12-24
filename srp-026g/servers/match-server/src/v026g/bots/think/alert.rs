@@ -2,6 +2,8 @@
 //! knows ([`Event`]), and hands on to his group what he calls out. Here is also what is kept of it from one think to the next, by each
 //! man ([`BotState`]) and by his group ([`Watch`]).
 
+mod fallen;
+
 use mapdata::Vec3;
 
 use super::super::alert::{
@@ -13,6 +15,8 @@ use super::super::plays::look_into::THERE_M;
 use super::super::plays::sentry::Post;
 use super::super::side_states::SideState;
 use super::super::tuning::{AlertTuning, HearingTuning, Metres};
+#[cfg(test)]
+use super::super::alert::Known;
 #[cfg(test)]
 use super::super::tuning::LevelTimes;
 use super::super::view::{MatchView, Place, PlaceView, SoundKind};
@@ -28,6 +32,8 @@ pub(crate) struct BotState {
     listened: usize,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
+    /// Of how many of the dead of his group he had news when he last listened.
+    knew_of: usize,
     /// What his group sends him to look into, until his next think.
     sent: Option<Sign>,
 }
@@ -39,6 +45,8 @@ pub(crate) struct Watch {
     numbers: Numbers,
     /// All that its men have called out in the match, in order.
     calls: Vec<Said>,
+    /// Its men who died, in order.
+    fallen: Vec<fallen::Fallen>,
 }
 
 /// A call, and where the man stood who made it.
@@ -52,7 +60,7 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { man, listened: _, felt: _, sent } = self;
+        let Self { man, listened: _, felt: _, knew_of: _, sent } = self;
         *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
         *sent = None;
     }
@@ -126,9 +134,15 @@ impl BotState {
 }
 
 impl Watch {
+    /// What the group knows of this man of its own.
+    #[cfg(test)]
+    pub(crate) fn known(&self, man: Place) -> Option<Known> {
+        self.group.known(man)
+    }
+
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers) -> Self {
-        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new() }
+        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new() }
     }
 }
 
@@ -150,6 +164,7 @@ impl Watch {
 /// that is no man of a group.
 pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &[Percept]) {
     let Due { now, view, me, tuning, .. } = *due;
+    let eyes = eyes(bot, state, &tuning.alert);
     let SideState { knowledge, features, .. } = state;
     let Some(watch) = features.alert.as_mut() else {
         return;
@@ -158,6 +173,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let calls = bot.features.alert.listens(watch, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
     let mut events: Vec<Event> = calls.map(|said| Event::Heard { by: said.by, call: said.call }).collect();
     events.push(Event::Group(watch.group.guard()));
+    events.extend(fallen::events(due, eyes.as_ref(), watch, &mut bot.features.alert.knew_of));
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
         bot.features.alert.felt = Some(hit);
         events.push(Event::Enemy(hit_from(bot, me)));
