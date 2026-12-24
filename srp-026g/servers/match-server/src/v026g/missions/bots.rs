@@ -39,6 +39,13 @@ pub(crate) fn relations(cast: &Cast, sides: &[Side]) -> Relations {
     Relations::with_peace_between(at_peace.map(|pair| pair.map(|(_, &side)| side)))
 }
 
+/// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard.
+pub(crate) fn kind(mission: &Mission, man: usize) -> bots::Kind {
+    let person = mission.cast.men()[man].person;
+    let profile = &mission.shared.profiles[&person.profile];
+    bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
+}
+
 /// What this man does while nothing is wrong: he walks with his patrol, or holds his post at his group's site, which may be a round.
 /// Whoever has neither stands where he came in. `places`: of the mission's people in the match.
 pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize, came_in_at: &Name) -> bots::Duty {
@@ -95,6 +102,7 @@ fn looks(post: &Post) -> impl Iterator<Item = &Name> {
 
 #[cfg(test)]
 mod tests {
+    use mission::Metres;
     use mission::map::Round;
     use mission_content::kept_mission;
 
@@ -111,6 +119,17 @@ mod tests {
         let people = cast.men().into_iter().map(|man| mission_rule::Side::new(man.side).expect("a side").team());
         let teams = [0, 0].into_iter().chain(people);
         teams.map(|team| Side::of(MatchShape::Parties, 0, team).expect("a side")).collect()
+    }
+
+    #[test]
+    fn a_man_is_of_the_kind_that_his_profile_says() {
+        let mut mission = with_a_herd(1);
+        let men = mission.cast.men();
+        let man = men.iter().position(|man| man.group.as_str() == "herd").expect("a herd");
+        let profile = men[man].person.profile.clone();
+        let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
+        (his.sight, his.notice, his.starts_wary) = (Some(Metres(90.0)), Some(0.7), true);
+        assert_eq!(kind(&mission, man), bots::Kind::said(Some(90.0), Some(0.7), true));
     }
 
     /// The herd and the idle are of one side and still two groups.

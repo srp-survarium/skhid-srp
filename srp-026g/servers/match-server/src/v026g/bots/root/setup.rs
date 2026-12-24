@@ -12,7 +12,7 @@ use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
-use super::super::alert::Numbers;
+use super::super::alert::{Kind, Numbers};
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
@@ -377,12 +377,21 @@ impl Bots {
             let numbers = Numbers::of(&self.sides.tuning(slot).alert, level)?;
             let mut men = Vec::new();
             for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
+                let kind = bot.features.alert.kind();
                 bot.features.alert = BotState::on_guard();
+                bot.features.alert.is_of(kind);
                 men.push(bot.place);
             }
             self.sides.state_mut(slot).features.alert = Some(Watch::new(men, numbers));
         }
         Ok(())
+    }
+
+    /// The kind of man that the bot at `place` is, as his mission's author has him.
+    pub(crate) fn set_kind(&mut self, place: Place, kind: Kind) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.is_of(kind);
+        }
     }
 
     /// The duty that the bot at `place` has from now on; none takes it from him.

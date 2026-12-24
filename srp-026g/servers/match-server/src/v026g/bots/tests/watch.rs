@@ -3,14 +3,14 @@
 use mission::words::Alert;
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Event, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::Duty;
 use super::plays::sentry::Post;
 use super::side::{Party, Scope};
 use super::soak::party_points;
 use super::tactics::tests::field_with;
-use super::tuning::{CrewTunings, LevelTimes, Positive};
+use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
 use super::*;
 
 const PLAYER: Place = 0;
@@ -176,6 +176,28 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
         game.step(GUARD);
     }
     assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Searching, Alert::Wary]);
+}
+
+/// The player stands 20 m before the guard.
+#[test]
+fn a_man_sees_as_far_as_his_kind_does() {
+    let level_of = |kind| {
+        let mut game = Match::with_player_at(IN_SIGHT);
+        game.bots.set_kind(GUARD, kind);
+        game.until(8_000);
+        game.level(GUARD)
+    };
+    assert_ne!(level_of(Kind::ANY_MAN), Alert::Calm);
+    let short_sighted = Kind { ahead_m: Some(Metres::of(10.0)), ..Kind::ANY_MAN };
+    assert_eq!(level_of(short_sighted), Alert::Calm);
+}
+
+#[test]
+fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(FAR, Kind { starts_wary: true, ..Kind::ANY_MAN });
+    game.until(2_000);
+    assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
 }
 
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then, to the last field, is what it

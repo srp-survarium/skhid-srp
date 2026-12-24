@@ -7,18 +7,35 @@ use mission::words::Alert;
 
 use super::super::tuning::{EyesTuning, Metres, Positive};
 
-/// The numbers that an author may give a kind of man.
+/// What an author may say of a kind of man: how he senses, and whether his group stands on guard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Kind {
     /// How far he sees straight ahead; none: as far as any man.
     pub(crate) ahead_m: Option<Metres>,
     /// A factor on every time he needs to be sure.
     pub(crate) notice: Positive,
+    /// His group is on guard from the beginning.
+    pub(crate) starts_wary: bool,
 }
 
 impl Kind {
-    /// One without numbers of his own.
-    pub(crate) const ANY_MAN: Self = Self { ahead_m: None, notice: Positive::of(1.0) };
+    /// One of whom nothing is said.
+    pub(crate) const ANY_MAN: Self = Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false };
+
+    /// As a mission's author says it, within the bounds that its checker holds. None: as for any man.
+    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Self {
+        Self {
+            ahead_m: sight_m.map(|metres| Metres::of(metres as f32)),
+            notice: notice.map_or(Self::ANY_MAN.notice, |factor| Positive::of(factor as f32)),
+            starts_wary,
+        }
+    }
+}
+
+impl Default for Kind {
+    fn default() -> Self {
+        Self::ANY_MAN
+    }
 }
 
 /// How somebody is to be seen: his stance, and what he does in it.

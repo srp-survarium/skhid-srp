@@ -29,6 +29,8 @@ use super::Due;
 /// A bot's part.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BotState {
+    /// What a mission's author says of his kind.
+    kind: Kind,
     /// None for a bot that goes by no alarm: he aims and fires whenever he can.
     man: Option<Man>,
     /// How many of his group's calls there were when he last listened.
@@ -100,7 +102,7 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { man, listened: _, felt: _, knew_of: _, sent, mates_sent, stood: _, out } = self;
+        let Self { kind: _, man, listened: _, felt: _, knew_of: _, sent, mates_sent, stood: _, out } = self;
         *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
         (*sent, *out) = (None, false);
         mates_sent.clear();
@@ -111,6 +113,14 @@ impl BotState {
     /// A man of a group, calm.
     pub(crate) fn on_guard() -> Self {
         Self { man: Some(Man::at_post(Guard::Calm)), ..Self::default() }
+    }
+
+    pub(crate) fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    pub(crate) fn is_of(&mut self, kind: Kind) {
+        self.kind = kind;
     }
 
     /// What he does with his gun now.
@@ -232,7 +242,7 @@ impl Watch {
 /// How the bot sees while it neither searches nor fights; none if it does, or is no man of a group: then it senses as every bot does.
 pub(super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
     let (man, watch) = bot.features.alert.man.as_ref().zip(state.features.alert.as_ref())?;
-    Eyes::of(man.level(), &Kind::ANY_MAN, watch.numbers.notice, &tuning.eyes)
+    Eyes::of(man.level(), &bot.features.alert.kind, watch.numbers.notice, &tuning.eyes)
 }
 
 #[cfg(test)]
@@ -258,6 +268,9 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
     let calls = bot.features.alert.listens(watch, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
     events.extend(calls.map(|said| Event::Heard { by: said.by, call: said.call }));
+    if bot.features.alert.kind.starts_wary {
+        watch.group.stands_guard();
+    }
     events.push(Event::Group(watch.group.guard()));
     events.extend(fallen::events(due, eyes.as_ref(), watch, &bot.playing.beside, &mut bot.features.alert.knew_of));
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
