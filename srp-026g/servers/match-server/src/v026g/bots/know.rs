@@ -1282,6 +1282,11 @@ impl TeamKnowledge {
         self.marked.as_ref()?.stay()
     }
 
+    /// [`Self::marked_stay`], if that man is `who`.
+    pub(super) fn stay_of(&self, who: Place) -> Option<Stay> {
+        self.marked_stay().filter(|stay| stay.who == who)
+    }
+
     /// Where the enemy at `who` stays, as far as this side knows: a man on every map by his dot ([`Trail`]); a battery's carrier by the
     /// side's senses of the last `window_ms`, all within `still_m` ([`Self::carrier_still`]).
     pub(super) fn stays(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {

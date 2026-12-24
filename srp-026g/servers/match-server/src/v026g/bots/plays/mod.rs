@@ -700,6 +700,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) failed_stands: &'a [collect::FailedStand],
     /// The ground it has seen and the shooters it has heard, for its Prowl; empty for a bot of a team.
     pub(super) prowling: &'a prowl::Prowling,
+    /// What it did at the stay of the last man it went for where he stayed (`memory::BotState::at_stay`).
+    pub(super) at_stay: Option<&'a at_stay::AtStay>,
     /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for [`Intent::use_on_meet`]
     /// (`Bot::use_pressed`); none once the play asks for no such press.
     pub(super) use_pressed: Option<collect::UsePresses>,
@@ -2056,6 +2058,15 @@ impl Running {
         match self {
             Self::Strike(state) => state.take_set_aside(),
             _ => Vec::new(),
+        }
+    }
+
+    /// What the play did at the stay of the man it goes for, if it goes for one who stays: kept over its runs (`memory::BotState::at_stay`).
+    pub(super) fn at_stay(&self) -> Option<&at_stay::AtStay> {
+        match self {
+            Self::Prowl(state) => state.at_stay(),
+            Self::Intercept(state) => state.at_stay(),
+            _ => None,
         }
     }
 

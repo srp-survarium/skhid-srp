@@ -8,7 +8,6 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
-use super::bot_state::BotPlaying;
 use super::commander::Wake;
 use super::side::Side;
 use super::side_states::SideState;
@@ -101,13 +100,15 @@ impl Bots {
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
         remember(&due, bot, &state.knowledge, &percepts);
+        if let Some(at_stay) = bot.playing.running.as_ref().and_then(plays::Running::at_stay) {
+            bot.features.memory.at_stay = Some(Box::new(at_stay.clone()));
+        }
         // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
         let body = match bot.side {
             Side::Lone(_) => {
                 let body = body_seen(&self.tracker, bot.place);
                 let (prowls, seen_at) = (prowls(bot), body.map_or((me.feet, now), |body| (body.feet, body.world_ms)));
-                let run = prowl_run(&bot.playing);
-                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, run, prowls, seen_at };
+                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, prowls, seen_at };
                 bot.features.memory.prowling.think(&watch, &mut bot.rng);
                 body
             }
@@ -975,15 +976,8 @@ fn body_seen(tracker: &Tracker, place: Place) -> Option<stuck::BodySeen> {
 /// Whether the bot has meant to get on in a run of Prowl since its last think, its keys going to the game: a blind stop
 /// (`UnstickTuning::blind_stop_ms`) takes the walk keys its drive holds.
 fn prowls(bot: &Bot) -> bool {
-    bot.clocks.blind_since.is_none() && bot.intent_is_current() && prowl_run(&bot.playing).is_some_and(plays::prowl::State::means_to_walk)
-}
-
-/// The run of Prowl under way, if the running play is one.
-fn prowl_run(playing: &BotPlaying) -> Option<&plays::prowl::State> {
-    match &playing.running {
-        Some(plays::Running::Prowl(run)) => Some(run),
-        _ => None,
-    }
+    let means_to = matches!(&bot.playing.running, Some(plays::Running::Prowl(run)) if run.means_to_walk());
+    bot.clocks.blind_since.is_none() && bot.intent_is_current() && means_to
 }
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
@@ -1200,6 +1194,7 @@ fn decide(
             set_aside: &bot.features.memory.set_aside,
             failed_stands: &bot.features.memory.failed_stands,
             prowling: &bot.features.memory.prowling,
+            at_stay: bot.features.memory.at_stay.as_deref(),
             use_pressed: bot.playing.use_pressed,
             dry: bot.reflex.dry(),
             hit: bot.reflex.last_hit(),

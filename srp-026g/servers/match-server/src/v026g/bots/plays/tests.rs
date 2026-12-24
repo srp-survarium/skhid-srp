@@ -75,6 +75,8 @@ pub(crate) struct Scenario {
     pub(super) failed_stands: Vec<super::collect::FailedStand>,
     /// `BotFacts::prowling`.
     pub(super) prowling: super::prowl::Prowling,
+    /// `BotFacts::at_stay`.
+    pub(super) at_stay: Option<Box<super::at_stay::AtStay>>,
     /// `BotFacts::use_pressed`.
     pub(super) use_pressed: Option<super::collect::UsePresses>,
     /// `BotFacts::crossing`.
@@ -161,6 +163,7 @@ impl Scenario {
             ammo: Default::default(),
             failed_stands: Vec::new(),
             prowling: Default::default(),
+            at_stay: None,
             use_pressed: None,
             crossing: None,
             held_choke: None,
@@ -349,6 +352,7 @@ impl Scenario {
                 set_aside: &[],
                 failed_stands: &self.failed_stands,
                 prowling: &self.prowling,
+                at_stay: self.at_stay.as_deref(),
                 use_pressed: self.use_pressed,
                 dry: self.dry,
                 hit: self.hit,

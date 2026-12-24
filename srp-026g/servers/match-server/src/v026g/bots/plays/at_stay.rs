@@ -1,5 +1,5 @@
-//! How a player alone comes at a man who stays where he is, whom every map shows ([`Stay`]): for [`super::prowl`], which chooses whom it
-//! goes for and calls this once he is that man.
+//! How a bot comes at a man who stays where he is, whom every map shows ([`Stay`]): for [`super::prowl`], which chooses whom a player alone
+//! goes for and calls this once he is that man, and for [`super::intercept`], whose man carries the prize home and does not come.
 //!
 //! A bot that walks to such a man's feet is shot as it comes round the last corner: he looks at it already. A person who knows of a man in a
 //! corner comes to a place that sees the corner, with his view on it, waits a moment for him to show himself, and then goes in, his view
@@ -8,7 +8,11 @@
 //! - there it stands and looks at the place, until it sees him, sees the floor empty, or has looked for a while;
 //! - it does so once for each floor he may be on, and goes in then ([`AtStay::step`] says none). With no such floor it goes in at once.
 //!
-//! What it has done of this at one stay ([`AtStay`]) lasts over the runs of the play and a turn to another man ([`super::prowl::Prowling`]).
+//! In sight of him it fights him from that floor ([`AtStay::fight`]), and from anywhere else closes in on him as on any man
+//! (`prowl::close_in`). Bots of one side take floors apart from each other, if there are.
+//!
+//! What it has done of this at one stay ([`AtStay`]) lasts over the runs of the play and a turn to another man (`memory::BotState::at_stay`).
+//! Its numbers are in Prowl's table, for a tuning gives each number to a play.
 
 use std::sync::Arc;
 
@@ -16,17 +20,20 @@ use super::memo::STOREY_GAP_M;
 use super::prowl::n;
 use super::search_area::{SPOT_REACH_M, walk_to};
 use super::{Ctx, Go, Intent, Look, PlayKind, Rng, Step, Vec3};
-use crate::v026g::bots::know::{Stay, one_floor};
+use crate::v026g::bots::know::{Stay, Track, one_floor};
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 use crate::v026g::bots::threat::JOB_LEVELS_M;
 use crate::v026g::bots::view::{Place, still_eye};
 
 /// The lists of floors that see a place are kept for so long, ms: the ground does not change.
 const SPOTS_KEEP_MS: u32 = 60_000;
+/// Two bots of a side that watch one man do not stand within this of each other while there is another floor to watch from, metres: one
+/// grenade would be for both, and he would look at both at once (GUESS).
+const MATES_APART_M: f32 = 6.0;
 
 /// What a bot has done at a man's stay.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct AtStay {
+pub(crate) struct AtStay {
     /// Whose stay, and since when: at another it starts afresh.
     who: Place,
     since: u32,
@@ -95,8 +102,8 @@ impl AtStay {
     }
 
     /// The floor to watch his place from: of those that see it ([`spots`]) the nearest by the walk in the band its gun fights well in;
-    /// with none there, the one the least nearer to him than that. None farther than that; none for a man still far off, and for a floor
-    /// of his it has watched.
+    /// with none there, the one the least nearer to him than that; one by a mate's only where there is no other ([`MATES_APART_M`]). None
+    /// farther than that; none for a man still far off, and for a floor of his it has watched.
     fn find(&self, stay: Stay, cx: &Ctx) -> Option<Spot> {
         if self.watched.iter().any(|&his| one_floor(his, stay.at.y)) || cx.path_dist(stay.at) > cx.num(n::AT_STAY_START_M) {
             return None;
@@ -104,17 +111,23 @@ impl AtStay {
         let (low, high) = cx.bot.weapon.map_or((0.0, f32::MAX), |kind| cx.tuning.aim.combat.band(kind));
         let out_of_band = |at: Vec3| (low - at.distance_xz(stay.at)).max(0.0);
         let near = |at: &Vec3| at.distance_xz(stay.at) <= high && !self.shut.contains(at);
-        let mut spots: Vec<(f32, f32, Vec3)> =
-            spots(stay, cx).iter().copied().filter(near).map(|at| (out_of_band(at), cx.path_dist(at), at)).collect();
-        spots.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
-        let at = spots.into_iter().map(|(_, _, at)| at).find(|&at| can_go(cx, at) && sees(cx, at, stay))?;
+        let mut spots: Vec<(bool, f32, f32, Vec3)> = spots(stay, cx)
+            .iter()
+            .copied()
+            .filter(near)
+            .map(|at| (cx.spot_taken(at, MATES_APART_M), out_of_band(at), cx.path_dist(at), at))
+            .collect();
+        spots.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.total_cmp(&b.2)));
+        let at = spots.into_iter().map(|(.., at)| at).find(|&at| can_go(cx, at) && sees(cx, at, stay))?;
         Some(Spot { at, his: stay.at.y, watching: None })
     }
 
-    /// Whether the bot stands where it watches `who`'s place from: it fights him from there, and does not walk on to him.
-    pub(super) fn stands_for(&self, who: Place, feet: Vec3) -> bool {
+    /// The step against its man in sight, as `track` has him, for a bot at `feet` that stands where it watches his place from: it fights him from
+    /// there and does not walk on to him, for the floor under him may be the foot of a drop. None from anywhere else.
+    pub(super) fn fight(&self, track: &Track, feet: Vec3) -> Option<Step> {
         // A side step of the fight takes it no farther off than that.
-        self.who == who && self.spot.is_some_and(|spot| spot.watching.is_some() && spot.is_at(feet, 2.0 * SPOT_REACH_M))
+        let stands = self.who == track.who && self.spot.is_some_and(|spot| spot.watching.is_some() && spot.is_at(feet, 2.0 * SPOT_REACH_M));
+        stands.then(|| Step::Continue(Intent::stay().looking(Look::At(track.at))))
     }
 
     /// Whether it stands and watches: it means to stand.
@@ -122,9 +135,15 @@ impl AtStay {
         self.spot.is_some_and(|spot| spot.watching.is_some())
     }
 
-    /// A new life watches again: it knows as little of him as the first. The ways that are shut stay so.
-    pub(super) fn new_life(&mut self) {
+    /// It watches again, as if it had not yet: a new life knows as little of him as the first, and one that may not go in to him looks on. The
+    /// ways that are shut stay so.
+    pub(super) fn again(&mut self) {
         (self.spot, self.watched) = (None, Vec::new());
+    }
+
+    /// Whether it is about `who`.
+    pub(super) fn is_of(&self, who: Place) -> bool {
+        self.who == who
     }
 }
 
