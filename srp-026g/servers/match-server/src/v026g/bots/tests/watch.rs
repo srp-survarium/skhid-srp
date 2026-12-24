@@ -104,6 +104,7 @@ impl Match {
     /// The player kills this man, who stands at `at` then: with a shot that everybody hears, or with none.
     fn kills(&mut self, man: Place, stands: [f32; 2], to: Shot) {
         self.game.bodies[man].feet = at(stands);
+        self.bots.give_post(man, Some(Post { at: at(stands), looks: vec![at(LOOKS[man])] }));
         self.until(self.clock + 1_500);
         if to == Shot::Loud {
             self.bots.set_shot_reach_of(PLAYER, Some(240.0));
@@ -266,4 +267,22 @@ fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {
     bangs.kills(MATE, STANDS[MATE], Shot::Loud);
     bangs.until(bangs.clock + 1_500);
     assert_eq!(bangs.known(MATE), Some(Known::Dead));
+}
+
+/// A man hit from out of his sight says from where when his two seconds are over, and not before.
+#[test]
+fn a_man_who_is_hit_says_from_where_once_he_has_told() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.until(2_000);
+    game.game.bodies[MATE].health = 0.6;
+    while game.level(MATE) != Alert::Fighting {
+        game.step(MATE);
+        assert!(game.clock < 5_000, "he does not feel it");
+    }
+    let hit = game.clock;
+    let told = |game: &Match| game.bots.sides.of(group()).knowledge.shots_told(FAR, at(STANDS[MATE]), u32::MAX).count();
+    game.until(hit + STARTLE_MS - 50);
+    assert_eq!(told(&game), 0);
+    game.until(hit + STARTLE_MS + 1_000);
+    assert_eq!(told(&game), 1);
 }

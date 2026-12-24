@@ -86,3 +86,33 @@ impl Sees<'_> {
         !view.smoke.veil(view.clock, &tuning.smoke).hides(eye, him) && tactics.world.sight.visible(eye, him)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::super::leaves::Leaves;
+    use super::super::super::super::objective::{Mode, TeamMode};
+    use super::super::super::super::plays::tests::Scenario;
+    use super::super::super::super::tuning::Tuning;
+    use super::*;
+
+    const MATE: Place = 1;
+
+    /// He looks straight at the place, and it is no news to him that his mate is gone.
+    #[test]
+    fn a_man_who_lies_there_is_found_from_near_by_and_in_grass_from_nearer_still() {
+        for (away_m, hidden, is_found) in [(14.9, 0.0, true), (15.1, 0.0, false), (14.9, 0.6, true), (14.9, 0.8, false), (2.9, 0.8, true)] {
+            let stands = Vec3::new(20.0, 0.0, 15.0);
+            let lies = stands + Vec3::new(0.0, 0.0, away_m);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+            s.bot(0, 0, stands).yaw = 0.0;
+            s.bot(MATE, 0, lies);
+            s.tactics.leaves = Leaves::hiding(hidden);
+            let mut watch = Watch::for_test([0, MATE]);
+            watch.falls(MATE, lies, 0, Shot::Quiet);
+            let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
+            let found = Sign { kind: SignKind::Body(MATE), at: Where::At(lies), time: Time::of_clock(due.now) };
+            let want = if is_found { vec![Event::Sign(found)] } else { vec![] };
+            assert_eq!(events(&due, None, &watch, &mut 1), want, "{away_m} m away, {hidden} of him hidden");
+        }
+    }
+}

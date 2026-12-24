@@ -901,8 +901,10 @@ fn react(
         );
         state.knowledge.note_flushed_zone(at, blast_at);
     }
-    // Hit from a direction alone (the HUD's marker): its callout.
-    if let Some((at, bearing)) = bot.reflex.take_hit_note() {
+    // Hit from a direction alone (the HUD's marker): its callout, once it can tell.
+    if bot.features.alert.has_told()
+        && let Some((at, bearing)) = bot.reflex.take_hit_note()
+    {
         state.knowledge.call_shot_from(know::ShotFrom {
             by: bot.place,
             at,
