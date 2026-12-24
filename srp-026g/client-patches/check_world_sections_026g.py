@@ -50,6 +50,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP
 
 import patch_026g as base
+import windows_026g as windows
 
 CONSTRUCT, DESTROY, HASH, DESERIALIZE = 0x324510, 0x324910, 0x325150, 0x324D80
 WRITE, REALLOCATE = 0x7AC10, 0x7AB70
@@ -78,6 +79,7 @@ class Run:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         for at, size in ((ITEMS, 0x400000), (DATA, 0x100000), (HEAP, HEAP_ROOM), (STACK, STACK_ROOM),
                          (STOP, 0x1000)):
             emu.mem_map(at, size, UC_PROT_ALL)
@@ -186,6 +188,9 @@ class Run:
 
 
 HANDLER, LOAD, EPILOGUE, CLOSE = 0x27BFF0, 0x2D0B70, 0x27C1E0, 0x27A790
+UNPACKED = 0x27C0D0                      # the world unpacked: ESI its bytes, EDX their number (patch 87 checks it here)
+NETWORK_CLIENT_VTABLE = 0x9FFB14
+LINK, LINK_SIZE = 0x46000000, 0x60000    # the match link, which the patches at the handler read
 CODEC_VTABLE = 0x9FAFF4                  # the LZMA2 codec (network_client+4Ch)
 IMPORTS = (0x870048, 0x870108, 0x870040)  # CreateFileA, WriteFile, CloseHandle (patch 87's log)
 CLIENT, GAME, FAKE = 0x45000000, 0x45400000, 0x45500000
@@ -196,7 +201,7 @@ def unpack(run, packet):
     the load got, or what stopped it."""
     emu = run.emu
     if not getattr(run, "handler_ready", False):
-        for at, size in ((CLIENT, 0x200000), (GAME, 0x100000), (FAKE, 0x10000)):
+        for at, size in ((CLIENT, 0x200000), (GAME, 0x100000), (FAKE, 0x10000), (LINK, LINK_SIZE)):
             emu.mem_map(at, size, UC_PROT_ALL)
         vtable, stubs = FAKE + 0x100, FAKE + 0x200
         run.word(FAKE, vtable)
@@ -224,6 +229,9 @@ def unpack(run, packet):
             emu.reg_write(UC_X86_REG_EIP, run.read(sp))
 
         def stop(emu, address, size, _):
+            if address == UNPACKED:
+                run.unpacked = bytes(emu.mem_read(emu.reg_read(UC_X86_REG_ESI), emu.reg_read(UC_X86_REG_EDX)))
+                return
             run.stopped = address
             if address == LOAD:
                 reader = run.read(emu.reg_read(UC_X86_REG_ESP) + 8)
@@ -233,11 +241,13 @@ def unpack(run, packet):
 
         for address in run.unpack_stubs:
             emu.hook_add(UC_HOOK_CODE, stub, begin=address, end=address)
-        for address in (LOAD, EPILOGUE):
+        for address in (UNPACKED, LOAD, EPILOGUE):
             emu.hook_add(UC_HOOK_CODE, stop, begin=address, end=address)
         run.handler_ready = True
     emu.mem_write(CLIENT, bytes(0x200000))
+    run.word(CLIENT, NETWORK_CLIENT_VTABLE)
     run.word(CLIENT + 0x1F1C40, GAME)
+    run.word(CLIENT + 0x1F1C48, LINK)
     run.word(CLIENT + 0x4C, CODEC_VTABLE)
     run.word(CLIENT + 0x4C + 4, FAKE)
     emu.mem_write(CLIENT + 0x4C + 0x18, bytes([6]))      # the property byte of 0x8000 (0x357DD0)
@@ -245,7 +255,7 @@ def unpack(run, packet):
     emu.mem_write(DATA + 0x20000, packet)
     for i, value in enumerate((DATA + 0x20000, DATA + 0x20000, len(packet))):
         run.word(reader + 4 * i, value)
-    run.stopped, run.loaded, run.left = None, None, False
+    run.stopped, run.loaded, run.unpacked, run.left = None, None, None, False
     sp = STACK + STACK_ROOM - 0x100
     run.word(sp, STOP)
     for reg, value in ((UC_X86_REG_EAX, reader), (UC_X86_REG_ECX, CLIENT), (UC_X86_REG_ESP, sp),
@@ -363,8 +373,8 @@ def main():
     packet = bytes([1, 1]) + stream
     print(f"a packed 0xE8 of a world of {len(world):#x} bytes ({len(stream)} bytes packed)")
     loaded, stopped, left = unpack(ours, packet)
-    check(stopped == LOAD and loaded == world and not left,
-          "the build unpacks it whole and loads it")
+    check(ours.unpacked == world and stopped == EPILOGUE and not left,
+          "the build unpacks it whole, and patch 87 lets no made-up world in (check_world_check_026g.py)")
     loaded, stopped, left = unpack(stock, packet)
     check(stopped == LOAD and loaded is not None and len(loaded) == 0x8000 and loaded == world[:0x8000],
           f"the original's decode stops at its 0x8000 bytes: it loads {len(loaded or b''):#x} bytes of the world")

@@ -42,6 +42,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
     UC_X86_REG_ESP, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP
 
 import patch_026g as base
+import windows_026g as windows
 
 ITEM_BY_ID, ALLOCATION_NAME, ALLOCATE = 0x1F0090, 0x420789, 0x0E4F90
 CAN_MOVE, SETUP_BODY, CAMERA_SET = 0x2CA910, 0x284B16, 0x2845C0
@@ -79,6 +80,7 @@ class Emu:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         for at, size in ((CLIENT, 0x200000), (PLAYERS, 0x10000), (DICTIONARY, 0x10000), (ENTRIES, 0x10000),
                          (INVENTORY, 0x100000), (SCRATCH, 0x10000), (OTHER, 0x10000), (STACK - 0x10000, 0x10000),
                          (STOP, 0x1000), (CHARACTER, 0x10000), (MENU, 0x1000), (CAMERA, 0x1000)):

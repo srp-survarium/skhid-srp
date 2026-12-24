@@ -58,6 +58,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
     UC_X86_REG_ESP, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_FPSW
 
 import patch_026g as base
+import windows_026g as windows
 
 TICK, TICK_ON = base.KIT_CHANGE_TICK_VA, base.KIT_CHANGE_TICK_VA + 6
 SPAWN, PLACE_TICK, KIT_VIEW = 0x316DA0, 0x321790, 0x2678E0
@@ -89,6 +90,7 @@ class Emu:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         emu.mem_map(HEAP, 0x40000 + 60 * 0x1000 + CORE_SIZE, UC_PROT_ALL)
         emu.mem_map(0x2F000000, 0x10000, UC_PROT_ALL)
         emu.mem_map(STOP, 0x10000, UC_PROT_ALL)

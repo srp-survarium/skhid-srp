@@ -49,11 +49,13 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, U
 
 import patch_026g as P
 import check_revision6_026g as R
+import windows_026g as windows
 
 ROWS_VA, ROWS_END = 0x23B421, 0x23B477
 SET_ONLINE, UPDATE = 0x23A7F0, 0x236D30
-GAME = 0x5000000                       # [hud+18h]: the game world; +4D4Ch, then +124h: the options
+GAME = 0xC000000                       # [hud+18h]: the game world; +4D4Ch, then +124h: the options
 ONLINE = 0xC0                          # the hud: kd_stats' online of place i at +0C0h + 8i
+THE_GAMES_END = 0xA425000              # where the sections of the patches begin
 SHOWN = 0xBA                           # the hud: the list shown
 SAVED = {UC_X86_REG_EBX: 0x11111100, UC_X86_REG_EBP: 0x22222222,
          UC_X86_REG_ESI: 0x33333333, UC_X86_REG_EDI: R.HUD}
@@ -63,6 +65,18 @@ class Machine(R.Machine):
     def __init__(self, data, teams, online, names=None, own_team=1):
         super().__init__(data, teams, own_team, True)
         uc = self.uc
+        for name, rva, size, raw, raw_size, _ in P.Headers(data).sections(data):
+            if name.startswith((b".data", b".srp")):   # the patches look at the game's own and theirs
+                start = P.IMAGE_BASE + rva
+                begin, end = start, start + max(size, raw_size) + 0xFFF & ~0xFFF
+                image = data[raw:raw + min(size, raw_size)]
+                for first, last, _ in sorted(uc.mem_regions()) + [(end, end, 0)]:
+                    upto = min(first, end)     # what is there already stays
+                    if begin < upto:
+                        uc.mem_map(begin, upto - begin)
+                        uc.mem_write(begin, bytes(image[begin - start:upto - start]))
+                    begin = max(begin, last + 1)
+        windows.answer(uc)
         self.state = P.late_join_state_va(open(P.late_join_bin(), "rb").read())
         uc.mem_map(GAME, 0x10000)
         self.w(R.HUD + 0x18, GAME)
@@ -135,7 +149,8 @@ class Machine(R.Machine):
         (names, in the array's order) and the indexes they were put at (none
         when appended), the second list's rows, the enemies' ids, the
         movies' functions invoked."""
-        invoked = [event[1] for event in self.events if event[0] == "invoke"]
+        # by the game's own code: other patches tell the movie theirs, whose names are in their own data
+        invoked = [event[1] for event in self.events if event[0] == "invoke" and event[1] < THE_GAMES_END]
         if not invoked:
             return None
         arrays = [event[1] for event in self.events if event[0] == "array"]
