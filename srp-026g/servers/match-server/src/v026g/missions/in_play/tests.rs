@@ -145,7 +145,7 @@ fn begun_with_a_foe() -> InPlay {
     begun.unwrap_or_else(|why| panic!("{why}")).0
 }
 
-/// Kept at every moment in turn, also while he holds the key, and played to the end from there each time.
+/// Kept at every moment in turn, also while he holds the key, and played to the end from there twice.
 #[test]
 fn what_follows_a_moment_that_is_put_back_is_what_followed_it() {
     for kept_at in 0..MOMENTS.len() {
@@ -155,6 +155,7 @@ fn what_follows_a_moment_that_is_put_back_is_what_followed_it() {
             plays(&mut play, moment);
         }
         let kept = play.keep();
+        play.put_back(kept.clone());
         let goes_on = |play: &mut InPlay| -> Vec<Due> {
             let shown = opens_a_panel(play, MOMENTS[kept_at]);
             let rounds = after.iter().map(|&moment| plays(play, moment));
@@ -165,6 +166,26 @@ fn what_follows_a_moment_that_is_put_back_is_what_followed_it() {
         assert_eq!(play.keep(), kept, "at moment {kept_at}");
         assert_eq!(goes_on(&mut play), followed, "after moment {kept_at}");
     }
+}
+
+/// He held the key at the bell and read the hint about it. The key still counts as down.
+#[test]
+fn a_mission_that_is_put_back_goes_on_with_free_hands_and_without_the_hint() {
+    let mut play = begun();
+    MOMENTS[..3].iter().for_each(|&moment| drop(plays(&mut play, moment)));
+    let shown = |play: &mut InPlay| -> Vec<String> {
+        let due = opens_a_panel(play, MOMENTS[2]);
+        lines(&due).into_iter().map(str::to_owned).collect()
+    };
+    assert!(shown(&mut play).iter().any(|line| line.starts_with("H ")));
+    let kept = play.keep();
+    play.put_back(kept);
+    assert!(shown(&mut play).iter().all(|line| !line.starts_with("H ")));
+    for second in 4..9 {
+        assert_eq!(plays(&mut play, (second, 4.5, Some(3), false)).end, None, "nothing is held");
+    }
+    plays(&mut play, (9, 4.5, Some(9), false));
+    assert!(plays(&mut play, (11, 4.5, Some(9), false)).end.is_some(), "he rings anew");
 }
 
 #[test]

@@ -26,8 +26,8 @@ use mission::story::Deed;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::run::{Run, Use, World};
-pub use enemy::Does;
 use enemy::News;
+pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
 use words::{filled_in, reading_time};
 
@@ -67,15 +67,9 @@ pub struct Told {
 pub struct Teller {
     /// Only a panel that has said its language is told anything.
     panels: BTreeMap<usize, Panel>,
-    given: Given,
-}
-
-/// What the players were given to read that still counts. Every time in it is the story's.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Given {
     hint: Option<Hint>,
     caption: Option<Caption>,
-    pauses: enemy::Pauses,
+    pauses: Pauses,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -86,14 +80,12 @@ struct Panel {
 }
 
 /// The hint that was given last.
-#[derive(Clone, Debug, PartialEq)]
 struct Hint {
     text: Text,
     given: Duration,
 }
 
 /// What somebody is just saying.
-#[derive(Clone, Debug, PartialEq)]
 struct Caption {
     speaker: Speaker,
     line: Text,
@@ -125,13 +117,15 @@ impl Teller {
         self.panels.remove(&from);
     }
 
-    pub fn given(&self) -> &Given {
-        &self.given
+    /// What the players have read of their enemies lately, so that they do not read it again.
+    pub fn pauses(&self) -> &Pauses {
+        &self.pauses
     }
 
-    /// Takes back what was given to read since `given`. The panels show what they show: the next round tells each what of it is so no more.
-    pub fn put_back(&mut self, given: Given) {
-        self.given = given;
+    /// Goes on from the moment of these pauses, when nobody speaks and no hint is up. The panels show what they show: the next round tells
+    /// each what of it is so no more.
+    pub fn goes_on_from(&mut self, pauses: Pauses) {
+        (self.hint, self.caption, self.pauses) = (None, None, pauses);
     }
 
     /// What the panels are told after a round of the story from which these deeds came.
@@ -167,9 +161,9 @@ impl Teller {
             let Some(news) = News::of(does, moment) else {
                 continue;
             };
-            let reads = |to| does.concerns(to, moment) && self.given.pauses.is_over(to, &news, now);
+            let reads = |to| does.concerns(to, moment) && self.pauses.is_over(to, &news, now);
             let told = self.to_each(|to, language| reads(to).then(|| news.line(language, moment)));
-            told.iter().for_each(|told| self.given.pauses.begin(told.to, &news, now));
+            told.iter().for_each(|told| self.pauses.begin(told.to, &news, now));
             all.extend(told);
         }
         all
@@ -192,7 +186,7 @@ impl Teller {
     }
 
     fn hints(&mut self, hint: &Text, moment: Moment) {
-        self.given.hint = Some(Hint {
+        self.hint = Some(Hint {
             text: hint.clone(),
             given: moment.run.state().time,
         });
@@ -200,14 +194,14 @@ impl Teller {
 
     /// The hint for as long as a player of this language can still read it; None once that time is over.
     fn hint_line(&self, language: Option<Language>, moment: Moment) -> Option<String> {
-        let hint = self.given.hint.as_ref()?;
+        let hint = self.hint.as_ref()?;
         let text = filled_in(&hint.text, language, moment);
         let seconds = seconds_left(&text, hint.given, moment)?;
         Some(Line::Hint { seconds, text }.to_string())
     }
 
     fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
-        self.given.caption = Some(Caption {
+        self.caption = Some(Caption {
             speaker: speaker.clone(),
             line: line.clone(),
             since: moment.run.state().time,
@@ -229,7 +223,7 @@ impl Teller {
         language: Option<Language>,
         moment: Moment,
     ) -> Option<String> {
-        let caption = self.given.caption.as_ref()?;
+        let caption = self.caption.as_ref()?;
         let words = filled_in(&caption.line, language, moment);
         let seconds = seconds_left(&words, caption.since, moment)?;
         let line = Line::Caption {
