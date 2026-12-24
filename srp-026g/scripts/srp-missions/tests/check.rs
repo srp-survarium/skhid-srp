@@ -170,6 +170,29 @@ fn a_line_that_gives_no_letter_is_told() {
 }
 
 #[test]
+fn a_file_without_a_place_is_told_by_its_path_whatever_is_in_it() {
+    let no_text = [0xff, 0xfe, 0x00];
+    let root = missions("left", None);
+    fs::write(root.join("missions/first/cast.kdl~"), "format 1\n").unwrap();
+    fs::write(root.join("missions/first/.mission.kdl.swp"), no_text).unwrap();
+    fs::write(root.join("missions/first/Thumbs.db"), no_text).unwrap();
+    fs::write(root.join("missions/first/old.kdl"), no_text).unwrap();
+    let told = check(&root, "first").unwrap_err();
+    let of = |path: &str| format!("first/{path}:1: no kind of file has this path");
+    let places = [".mission.kdl.swp", "Thumbs.db", "cast.kdl~", "old.kdl"];
+    assert_eq!(told.lines().collect::<Vec<_>>(), places.map(of));
+}
+
+#[test]
+fn a_file_with_a_place_that_is_no_text_is_told_with_its_path() {
+    let root = missions("no_text", None);
+    let cast = root.join("missions").join("first").join("cast.kdl");
+    fs::write(&cast, [0xff, 0xfe, 0x00]).unwrap();
+    let told = check(&root, "first").unwrap_err();
+    assert!(told.starts_with(&format!("{}: ", cast.display())), "{told}");
+}
+
+#[test]
 fn a_folder_that_is_not_there_is_told_with_its_path() {
     let root = missions("nowhere", None);
     let told = check(&root, "third").unwrap_err();

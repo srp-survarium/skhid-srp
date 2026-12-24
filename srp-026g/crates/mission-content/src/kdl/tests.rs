@@ -20,7 +20,7 @@ fn a_line_reads_to_its_word_its_values_and_its_named_values() {
         // Some editors begin a file with this mark.
         "\u{FEFF}// What the squad finds.\n",
         "\n",
-        "stash box 3 -2 0.5 lies=\"ford_a \\\"uphill\\\" \\\\\" at = thing:sack open=#true shut=#false// here\r\n",
+        "stash box 3 -2 0.5 lies=\"ford_a \\\"uphill\\\" \\\\\" at = thing:sack open=#true shut=#false// here\n",
         "\tvariant weather {\n",
         "    option ambush// the first\n",
         "    option fog weight=2 {\n",
@@ -265,6 +265,17 @@ fn every_slip_has_a_message_of_its_own() {
             "{line}"
         );
     }
+}
+
+#[test]
+fn lines_that_end_as_windows_ends_them_are_told_once() {
+    let told = |line: u32| {
+        vec![format!(
+            "a.kdl:{line}: the lines end as Windows ends them, with CR LF: a mission's files have LF alone, for with the other the same lines have another hash. Set the editor, or git, to LF"
+        )]
+    };
+    assert_eq!(said("format 1\r\nmap \"meadow\"\r\n"), told(1));
+    assert_eq!(said("format 1\nmap \"meadow\"\r\n\r\n"), told(2));
 }
 
 #[test]

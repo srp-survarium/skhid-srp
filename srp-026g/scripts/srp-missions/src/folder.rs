@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
 
-use mission_content::files::Texts;
+use mission_content::files::{Texts, has_place};
 
 /// A file or folder that cannot be read or written.
 #[derive(Debug)]
@@ -43,7 +43,13 @@ fn read_folder(folder: &Path, path: &str, texts: &mut Texts) -> Result<(), Unusa
         if inner.is_dir() {
             read_folder(&inner, &path, texts)?;
         } else {
-            texts.insert(path, read(&inner)?);
+            // What an editor or the system leaves here is told by its path, and it may be no text at all.
+            let text = if has_place(&path) {
+                read(&inner)?
+            } else {
+                String::new()
+            };
+            texts.insert(path, text);
         }
     }
     Ok(())

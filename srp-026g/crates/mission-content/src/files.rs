@@ -94,6 +94,12 @@ struct Lines {
     nodes: Vec<Node>,
 }
 
+/// Whether the lists have a kind of file at this path. [`read`] tells a file without a place by its path alone,
+/// whatever is in it.
+pub fn has_place(path: &str) -> bool {
+    lists().file(path).is_some()
+}
+
 /// Reads the mission in the folder `name`. All files go through a stop before any goes through the next one;
 /// the map's files come after the head of the mission, which names the map.
 pub fn read(texts: &Texts, name: &str, game: &dyn GameData) -> Result<Sources, Vec<FileFault>> {
