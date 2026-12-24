@@ -53,6 +53,12 @@ package survarium.mission
          lay();
       }
 
+      // Where what stands over the captions has its foot: over the caption that shows, else where one would.
+      public function get top() : Number
+      {
+         return visible ? _speaker.y : _screenHeight - (_overChat ? FOOT_OVER_CHAT : FOOT);
+      }
+
       public function set overChat(value:Boolean) : void
       {
          _overChat = value;

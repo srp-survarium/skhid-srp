@@ -1570,10 +1570,12 @@ impl Rules {
         // Where srp's own state starts: before the tdm rule, where the mode has it.
         let tdm_bytes = if game_mode == RuleMode::TeamDeathmatch { Tdm::LEN } else { 0 };
         let state_at = middle.len().checked_sub(tdm_bytes + kind.state_bytes());
-        let mission = matches!(kind, Kind::Mission(_))
-            .then(|| middle.get(state_at?..)?.first_chunk())
-            .flatten()
-            .and_then(mission_rule::State::decode);
+        let mission = match kind {
+            Kind::Mission(tables) => state_at
+                .and_then(|at| middle.get(at..)?.get(..kind.state_bytes()))
+                .and_then(|bytes| mission_rule::State::decode(tables.layout(), bytes)),
+            Kind::Plain | Kind::Range => None,
+        };
         let (research_at, research) = match (game_mode == RuleMode::Research)
             .then(|| Research::read_back(middle))
             .flatten()

@@ -1,8 +1,8 @@
 //! The rule's state, and what changes it: a command's value, a body's death, a body's entry.
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
-use crate::command::{Command, Life, TRAPS, TrapRow, Verdict};
+use crate::command::{Command, Life, SOUNDS, Sign, TRAPS, TrapRow, Verdict};
 use crate::sides::Side;
 use crate::squad::{Squad, Stance};
 use crate::tables::{Character, Point, Tables};
@@ -15,6 +15,8 @@ pub struct State {
     pub(crate) bodies: [Option<Body>; PLACES as usize],
     /// Which of the mission's traps the server has laid.
     pub(crate) laid: [bool; TRAPS as usize],
+    /// Since when each of the mission's sounds plays.
+    pub(crate) sounds: [Option<u32>; SOUNDS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) outcome: Outcome,
@@ -42,6 +44,8 @@ pub(crate) struct Body {
     pub(crate) held: bool,
     /// It walks calmly in the life it lives or, while it is held, in its next.
     pub(crate) calm: bool,
+    /// The last sign he made in this life, and since when.
+    pub(crate) sign: Option<(Sign, u32)>,
 }
 
 /// What a lane has brought.
@@ -105,7 +109,9 @@ pub enum Fault {
     DataWithoutCode,
     /// The code and its data are no command.
     NoCommand,
-    /// Calm, for a place that has had no life: a player's, or a body's whose first got lost.
+    /// A life for the place of a player, whose lives are the game's own.
+    NoBody,
+    /// Calm or a sign, for a place that has had no life: a player's, or a body's whose first got lost.
     NoLife,
     /// Another verdict than the one that stands.
     Decided(Verdict),
@@ -128,6 +134,7 @@ impl State {
     pub const EMPTY: State = State {
         bodies: [None; PLACES as usize],
         laid: [false; TRAPS as usize],
+        sounds: [None; SOUNDS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -136,8 +143,8 @@ impl State {
         squad: Squad::EMPTY,
     };
 
-    /// `lane`'s value at its tick played: the one transition, total over the values.
-    pub fn step(&mut self, lane: Place, value: Value) -> Stepped {
+    /// `lane`'s value played at its tick `now`: the one transition, total over the values.
+    pub fn step(&mut self, tables: &Tables, now: u32, lane: Place, value: Value) -> Stepped {
         let at = usize::from(lane.get());
         match (value, self.lanes[at].coming) {
             (Value::Code(code), before) => {
@@ -155,7 +162,7 @@ impl State {
                     return Stepped::Received;
                 }
                 self.lanes[at].coming = None;
-                match self.finish(coming) {
+                match self.finish(tables, now, coming) {
                     Ok(command) => {
                         self.lanes[at].done = self.lanes[at].done.wrapping_add(1);
                         Stepped::Done(command)
@@ -167,15 +174,17 @@ impl State {
     }
 
     /// The effect of a command that has come whole.
-    fn finish(&mut self, whole: Coming) -> Result<Command, Fault> {
+    fn finish(&mut self, tables: &Tables, now: u32, whole: Coming) -> Result<Command, Fault> {
         let command = Command::unpack(whole.code, whole.payload).ok_or(Fault::NoCommand)?;
         match command {
+            Command::Spawn { place, .. } if !tables.bodies().contains(place) => return Err(Fault::NoBody),
             Command::Spawn { place, life } => {
                 let body = self.bodies[usize::from(place.get())].get_or_insert(Body {
                     life,
                     begun: false,
                     held: false,
                     calm: false,
+                    sign: None,
                 });
                 body.life = life;
                 body.begun = false;
@@ -195,6 +204,21 @@ impl State {
             }
             Command::LayTrap(trap) => self.laid[usize::from(trap.get())] = true,
             Command::TakeTrap(trap) => self.laid[usize::from(trap.get())] = false,
+            Command::Sign { place, sign } => {
+                let body = self.bodies[usize::from(place.get())].as_mut();
+                let body = body.ok_or(Fault::NoLife)?;
+                // one that is still made goes on, so a command that comes again changes nothing
+                let goes_on = signs(body, now) == Some(sign);
+                if !body.held && !goes_on {
+                    body.sign = Some((sign, now));
+                }
+            }
+            Command::BeginSound(sound) => {
+                if self.stroke(tables, sound, now).is_none() {
+                    self.sounds[usize::from(sound.get())] = Some(now);
+                }
+            }
+            Command::EndSound(sound) => self.sounds[usize::from(sound.get())] = None,
         }
         Ok(command)
     }
@@ -212,6 +236,10 @@ impl State {
             Command::FightEnded => self.fight_over(),
             Command::LayTrap(trap) => self.laid(trap),
             Command::TakeTrap(trap) => !self.laid(trap),
+            // a sign that is over does not matter any more, so one that got lost is not made late
+            Command::Sign { .. } => true,
+            Command::BeginSound(sound) => self.sound(sound).is_some(),
+            Command::EndSound(sound) => self.sound(sound).is_none(),
         }
     }
 
@@ -222,6 +250,7 @@ impl State {
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
             body.calm = false;
+            body.sign = None;
         }
     }
 
@@ -255,6 +284,11 @@ impl State {
     /// Whether `place` is a body that is not dead and walks calmly.
     pub fn calm(&self, place: Place) -> bool {
         self.body(place).is_some_and(|body| body.calm && !body.held)
+    }
+
+    /// The sign that the body at `place` makes with his hand at the time `now`.
+    pub fn sign(&self, place: Place, now: u32) -> Option<Sign> {
+        signs(&self.body(place)?, now)
     }
 
     /// Where a life of `place` begins, and as whom; none for a player's place, whose spawn is the
@@ -307,4 +341,10 @@ impl State {
     pub fn commands_done(&self, lane: Place) -> u8 {
         self.lanes[usize::from(lane.get())].done
     }
+}
+
+/// The sign that is made at `now`; one lasts its own time and is over.
+fn signs(body: &Body, now: u32) -> Option<Sign> {
+    let (sign, since) = body.sign?;
+    (now.checked_sub(since)? < sign.ms()).then_some(sign)
 }

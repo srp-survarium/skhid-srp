@@ -7125,7 +7125,9 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   step is played here and by the stand-in game of the bots' tests; the match server sends the values, and the world
   check reads the state.
 - **Which match.** A mission's options carry its tables in srp's block, which of its places are bodies, its points, its
-  characters and its own traps, one run of entries that begins with the tag 14 (`mission_rule::Tables`). They are read at the match's start and at a replay's
+  characters and its own traps, one run of entries that begins with the tag 14 (`mission_rule::Tables`). That entry also
+  has the number of the layout of the rule's state (`mission_rule::Layout`), so whoever reads a world of the match, a
+  recording's too, knows how many bytes the state has. They are read at the match's start and at a replay's
   (`OptionsRead::srp_block_from`), and are no part of the world. Each read begins a rule of its own; without the run,
   or with one that does not read, there is none, and every hook goes on as if it were not there.
 - **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns

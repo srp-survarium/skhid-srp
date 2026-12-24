@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Дзе
 st_srp_hud_brief_who	Хто
 st_srp_hud_by_radio	па рацыі
 st_srp_hud_catch_artifact_start	FFA: Злаві артэфакт\nЗнайдзіце артэфакт і ўтрымайце яго: перамагае той, хто першым пратрымае яго 3 хвіліны ў суме!
+st_srp_hud_enemy_alarm	падняў трывогу!
+st_srp_hud_enemy_calmed	супакоіўся
+st_srp_hud_enemy_grenade	кінуў гранату!
+st_srp_hud_enemy_noticed	нешта заўважыў
+st_srp_hud_enemy_searching	шукае вас
 st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Войны груповак\nНясіце батарэі да прылады сваёй каманды.\nПазнавайце сваіх па форме. Пазнак саюзнікаў няма.
 st_srp_hud_faction_wars_support	Падтрымка
@@ -4458,6 +4463,7 @@ st_srp_hud_freeze_win	Перамога
 st_srp_hud_friend_not_sent	Заяўка ў сябры не адпраўлена
 st_srp_hud_friend_sent	Заяўка ў сябры адпраўлена
 st_srp_hud_language	be
+st_srp_hud_metres	м
 st_srp_hud_mute_hide	Схаваць чат
 st_srp_hud_mute_mask	Паказваць чат як <muted>
 st_srp_hud_mute_not_sent	Не адпраўлена

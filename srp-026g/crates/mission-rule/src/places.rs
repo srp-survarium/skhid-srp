@@ -1,6 +1,6 @@
 //! Some of the match's places.
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
 /// A set of places, which may be empty.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

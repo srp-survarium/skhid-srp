@@ -37,7 +37,7 @@ DOWN, HELP, RISE, SPARED = 30_000, 5_000, 1_900, 1_000
 # The players: the ones who are no bodies by the match's tables.
 FALLEN, MATE = 0, 3
 BODIES = ((1 << rule.PLACES) - 1 & ~(1 << FALLEN | 1 << MATE)).to_bytes(3, "little")
-MISSION = ((14, BODIES), *rule.MISSION[1:])
+MISSION = ((14, rule.LAYOUT + BODIES), *rule.MISSION[1:])
 
 TIME_STATE, IN_PROCESS = respawn.CORE + 0x18FE4, 3
 PLAYER_TICK, SET_INPUT, HIT = (0x2DAA60, 0x2DAA65), (0x2D86E0, 0x2D86E6), (0x2D9CB1, 0x2D9CB7)

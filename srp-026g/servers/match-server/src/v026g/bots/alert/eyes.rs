@@ -5,8 +5,15 @@ use std::time::Duration;
 
 use mission::words::{Alert, Bracket};
 
-use super::super::signals::ManSkill;
 use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
+
+/// The skill of a man whom a mission's author gave one of his own: the bracket he fights in, and whether the match's dial moves him
+/// inside it. A man of it starts at its start, and the dial moves him by as much as it has moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ManSkill {
+    pub(crate) bracket: SkillBracket,
+    pub(crate) dialled: bool,
+}
 
 /// What an author may say of a kind of man: how he senses, and whether his group stands on guard.
 #[derive(Clone, Copy, Debug, PartialEq)]
