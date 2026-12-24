@@ -637,7 +637,7 @@ After each step the viewer shows more, and each is held to a stage of proof.md 1
 
 The textures are all mips of all files. scene.md 5.4 says what fits the old game's 256 MiB; nothing is left out yet, and nothing decides what would be.
 
-The window (a free camera, one key a view) compiles and has not been opened, and no graphics card has drawn this: the card was not free. Nothing here has been timed.
+The window (a free camera, one key a view) compiles and has not been opened, and no graphics card had drawn this at that step (the first run is in 10.2). Nothing here has been timed.
 
 ### 10.2 Steps 3 and 4 as built
 
@@ -680,6 +680,19 @@ The viewer shows the game's picture (`--show game`, key G) beside each target. T
 | Textures, with those of decals and sky | 681 | 1,040 | 611 | 725 |
 | Targets, with the copy of `Normal`, and `Shown` for a host without a window | 141 | 141 | 141 | 141 |
 | All of the card's memory | 903 | 1,295 | 816 | 916 |
+
+**The first run on a graphics card** (RTX 3060 Ti, driver 620.85.02, 2026-12-24): nine places at 2560x1440 without a window, no error, the same lists of what is missing and the same memory. Against lavapipe's pictures, in steps of 255:
+
+| | Equal | 1 step | 2 to 8 | More |
+|---|---|---|---|---|
+| Rooms: Vector, Radar Station, London | 99.60 to 99.79 % | 0.21 to 0.37 % | 0.005 to 0.02 % | 0.003 to 0.009 % |
+| The place in Rudnya, half open | 88.0 % | 10.7 % | 1.0 % | 0.32 % |
+| Outdoors, five places | 62.7 to 77.5 % | 21.7 to 35.8 % | 0.45 to 2.9 % | 0.16 to 1.6 % |
+
+- **The sky** (four cuts with nothing else in them, 4.1 million pixels) is equal or a step apart but for 0.2 % at two steps and 9 pixels at three.
+- **More than 8 steps:** in the six pictures looked at so, 97 to 99.7 % of these pixels have the other picture's colour in a pixel beside them. In the Radar Station's, with the most of them, they lie on leaves cut out by their texture, and trunks, walls and hills are equal.
+  The likely cause is the filter over texels and mips, which each maker does in its own way (shaders.md 4.4: outside the proof of formulas). That has not been isolated.
+- The window has still not been opened, and no frame has been timed.
 
 ### 10.3 The memory of textures
 
