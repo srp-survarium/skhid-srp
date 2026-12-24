@@ -120,9 +120,9 @@ mod tests {
             let Position { x, y, z } = mission.map.points[&name(point)].position;
             Vec3::new(x as f32, y as f32, z as f32)
         };
-        let posts = [0, 1, 2, 3].map(|man| post(&mission, first + man, &name("meeting")));
+        let posts = [0, 1, 2, 3].map(|man| post(&mission, first + man, &name("tree_1")));
         let of = |point, looks: &[&str]| bots::Post { at: at(point), looks: looks.iter().map(|look| at(look)).collect() };
-        assert_eq!(posts, [of("bridge", &["room", "log"]), of("log", &[]), of("meeting", &[]), of("meeting", &[])]);
+        assert_eq!(posts, [of("bridge", &["room", "log"]), of("log", &[]), of("tree_1", &[]), of("tree_1", &[])]);
     }
 
     #[test]
