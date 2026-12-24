@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::cast::{Character, Group, Patrol, People, Person, Routine, Side, Standing, Start};
+use mission::cast::{Character, Group, Patrol, People, Person, Routine, Standing, Start};
 use mission::{Cast, Name};
 
 use crate::definitions::Definitions;
@@ -18,10 +18,13 @@ pub(crate) fn read(definitions: &mut Definitions) -> Cast {
         reader.not_yet_lines(lines, &["roll-call"]);
         relations(reader, lines)
     });
+    let sides = definitions.all("cast", "side", |line| line.flag("with-players"));
+    let players = sides.iter().find(|(_, with_players)| **with_players);
+    let (players, _) =
+        players.unwrap_or_else(|| panic!("a checked cast has a side of the players"));
     Cast {
-        sides: definitions.all("cast", "side", |line| Side {
-            with_players: line.flag("with-players"),
-        }),
+        players: players.clone(),
+        sides: sides.into_keys().collect(),
         relations: relations.concat(),
         groups: definitions.told("cast", "group", group),
     }

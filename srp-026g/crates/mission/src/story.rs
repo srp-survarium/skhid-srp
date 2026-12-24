@@ -67,6 +67,21 @@ pub enum Event {
     Happening(Happening),
 }
 
+impl Event {
+    /// Whether it leaves something that is so from then on, as a player who came in is inside. A rule that fires once
+    /// counts that too, as its stage begins. (Of a condition a rule asks at that moment anyway.)
+    pub fn lasts(&self) -> bool {
+        match self {
+            Event::Happening(Happening::Enter(_) | Happening::Done(_)) => true,
+            Event::Entered
+            | Event::Timer(_)
+            | Event::When(_)
+            | Event::NoProgress(_)
+            | Event::Happening(Happening::Use { .. } | Happening::Seen(_)) => false,
+        }
+    }
+}
+
 /// Something that happens in the match around the story.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Happening {

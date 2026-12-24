@@ -1,4 +1,7 @@
-use mission::{Mission, Unloadable};
+use std::collections::BTreeMap;
+
+use mission::cast::People;
+use mission::{Mission, Name, NotDrawn, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -247,4 +250,22 @@ fn a_mission_that_lacks_what_it_names_is_not_loaded() {
     let why = Mission::load(&mission.save()).unwrap_err();
     let told = "the mission asks for the route 'loop', which it does not have";
     assert_eq!(why.to_string(), told);
+}
+
+#[test]
+fn an_alias_becomes_what_the_drawn_option_names() {
+    let name = |word: &str| Name::new(word).unwrap();
+    let mission = compiled(&texts()).unwrap();
+    let mission = Mission::load(&mission.save()).unwrap();
+    for (option, point) in [("left", "bridge"), ("right", "tree_1")] {
+        let drawn = BTreeMap::from([(name("way"), name(option))]);
+        let mission = mission.clone().drawn(&drawn).unwrap();
+        let [People::Character(baker)] = &mission.cast.groups[&name("villagers")].people[..] else {
+            panic!("{:?}", mission.cast);
+        };
+        assert_eq!(baker.starts.as_ref().unwrap().at, name(point));
+        assert!(!mission.save().contains("\"meeting\""), "{option}");
+    }
+    let none = BTreeMap::new();
+    assert_eq!(mission.drawn(&none), Err(NotDrawn(name("way"))));
 }

@@ -1,6 +1,6 @@
 //! Who is in a mission.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -10,7 +10,9 @@ use crate::{DeadEnd, Name, Span};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
-    pub sides: BTreeMap<Name, Side>,
+    pub sides: BTreeSet<Name>,
+    /// The players' own side.
+    pub players: Name,
     /// How two sides stand to each other at the start. Two that are not here are hostile.
     pub relations: Vec<Standing>,
     pub groups: BTreeMap<Name, Group>,
@@ -35,7 +37,7 @@ impl Cast {
             .groups
             .iter()
             .flat_map(|(name, group)| {
-                let with_players = self.sides[&group.side].with_players;
+                let with_players = group.side == self.players;
                 group.people.iter().flat_map(move |people| {
                     let (count, character, person) = match people {
                         People::Character(character) => (1, Some(character), &character.person),
@@ -53,12 +55,6 @@ impl Cast {
         men.sort_by_key(|man| !man.with_players);
         men
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Side {
-    /// The players' own side.
-    pub with_players: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,9 +130,11 @@ impl Asks for Cast {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Cast {
             sides: _,
+            players,
             relations,
             groups,
         } = self;
+        each(NameKind::Side, players);
         relations.asks(each);
         groups.asks(each);
     }
@@ -250,14 +248,14 @@ mod tests {
     /// The match gives its bodies out by this order, and dresses each for good.
     #[test]
     fn the_players_own_side_comes_first_then_the_groups_by_name_and_their_people_as_written() {
-        let side = |with_players| Side { with_players };
         let group = |side, people| Group {
             side: name(side),
             people,
             life: None,
         };
         let cast = Cast {
-            sides: [(name("millers"), side(false)), (name("guests"), side(true))].into(),
+            sides: [name("millers"), name("guests")].into(),
+            players: name("guests"),
             relations: Vec::new(),
             groups: [
                 (

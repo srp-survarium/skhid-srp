@@ -136,7 +136,35 @@ pub(crate) fn all<'a>(
     names.into_iter().for_each(|name| each(kind, name));
 }
 
+/// An option of this variant was not drawn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotDrawn(pub Name);
+
 impl Mission {
+    /// The mission with these options drawn, one of each variant. Each alias is replaced by the name of the thing that it
+    /// stands for, so whoever plays the mission meets none.
+    pub fn drawn(mut self, options: &BTreeMap<Name, Name>) -> Result<Mission, NotDrawn> {
+        let mut things = BTreeMap::new();
+        for variant in &mut self.head.variants {
+            let name = options.get(&variant.name);
+            let mut own = variant.options.iter();
+            let drawn = own.find(|option| Some(&option.name) == name);
+            let drawn = drawn.ok_or_else(|| NotDrawn(variant.name.clone()))?;
+            let aliases = drawn.aliases.iter();
+            things.extend(aliases.map(|alias| (alias.name.clone(), alias.names.clone())));
+            for option in &mut variant.options {
+                option.aliases.clear();
+            }
+        }
+        // An alias has a name that nothing else has.
+        self.asks(&mut |_, name| {
+            if let Some(thing) = things.get(name) {
+                name.clone_from(thing);
+            }
+        });
+        Ok(self)
+    }
+
     /// A name that asks for something the mission does not have, if there is one.
     pub(crate) fn unknown(&mut self) -> Option<(NameKind, Name)> {
         let given = self.given();
@@ -217,7 +245,7 @@ impl Mission {
             (NameKind::RespawnGroup, keys(&map.respawn_groups)),
             (NameKind::Route, keys(&map.routes)),
             (NameKind::ShownName, keys(&shared.shown_names)),
-            (NameKind::Side, keys(&cast.sides)),
+            (NameKind::Side, cast.sides.iter().collect()),
             (NameKind::Site, keys(&map.sites)),
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
@@ -255,5 +283,11 @@ impl Asks for Mission {
         stages.asks(each);
         talks.asks(each);
         trials.asks(each);
+    }
+}
+
+impl fmt::Display for NotDrawn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "no option of the variant '{}' was drawn", self.0)
     }
 }

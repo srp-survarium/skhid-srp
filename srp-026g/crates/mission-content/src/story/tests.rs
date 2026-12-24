@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use mission::condition::{Comparison, Condition, Quantity};
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::words::TaskVerb;
@@ -374,4 +376,32 @@ fn an_order_is_one_line() {
             format!("first/stages/crossing.kdl:15: an order is one line, this one has {count}");
         assert_eq!(compiled(&texts, super::stages), Err(vec![message]));
     }
+}
+
+/// The lists say of each event whether it lasts, for whoever writes a mission.
+#[test]
+fn an_event_lasts_as_the_lists_say() {
+    let written = |event: &Event| match event {
+        Event::Entered => "entered",
+        Event::Timer(_) => "timer",
+        Event::When(_) => "when",
+        Event::NoProgress(_) => "no-progress",
+        Event::Happening(Happening::Enter(_)) => "enter",
+        Event::Happening(Happening::Use { .. }) => "use",
+        Event::Happening(Happening::Seen(_)) => "seen",
+        Event::Happening(Happening::Done(_)) => "done",
+    };
+    let schema = include_str!("../../schema.txt").lines();
+    let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
+    let rows = rows.filter(|row| row[0] == "event");
+    let lasts: BTreeMap<_, _> = rows.map(|row| (row[2], row[row.len() - 1])).collect();
+    let stages = compiled(&texts(), super::stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let mut seen = BTreeSet::new();
+    for Rule { on, .. } in rules {
+        let word = written(on);
+        assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
+        seen.insert(word);
+    }
+    assert_eq!(seen.len(), 8, "{seen:?}");
 }

@@ -33,9 +33,11 @@ fn every_name_that_asks_for_something_is_looked_up() {
             not_missed.insert(if field.is_empty() { word } else { field });
         }
     }
-    // The names that are given ("names" is of an alias, which is missed itself) and those of the game's own data: "map",
-    // "model", "lies", "clip" and the second clip of a pair, "sit_down".
-    let others = ["clip", "lies", "map", "model", "name", "names", "sit_down"];
-    assert_eq!(not_missed.into_iter().collect::<Vec<_>>(), others);
+    // The names that are given ("names" is of an alias, which is missed itself; the two sides stand in a list), and those
+    // of the game's own data: "map", "model", "lies", "clip" and the second clip of a pair, "sit_down".
+    let given = ["locals", "millers", "name", "names"];
+    let others = ["clip", "lies", "map", "model", "sit_down"];
+    let others = BTreeSet::from_iter(given.into_iter().chain(others));
+    assert_eq!(not_missed, others);
     assert!(missed > 100, "{missed}");
 }

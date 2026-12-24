@@ -27,7 +27,7 @@ pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
-pub use names::NameKind;
+pub use names::{NameKind, NotDrawn};
 pub use saved::Unloadable;
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Played, Speaker, Spot, Whereabouts, Who};

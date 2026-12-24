@@ -1,5 +1,7 @@
 //! Conditions: what must hold before a rule, a step, a clock or a task goes on.
 
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
@@ -56,6 +58,20 @@ pub enum Comparison {
     AtMost,
     More,
     AtLeast,
+}
+
+impl Comparison {
+    /// Whether it holds for a left side that stands so to the right one. None: they cannot be compared.
+    pub fn holds(self, stands: Option<Ordering>) -> bool {
+        match self {
+            Comparison::Equal => stands == Some(Ordering::Equal),
+            Comparison::Unequal => stands != Some(Ordering::Equal),
+            Comparison::Less => stands.is_some_and(Ordering::is_lt),
+            Comparison::AtMost => stands.is_some_and(Ordering::is_le),
+            Comparison::More => stands.is_some_and(Ordering::is_gt),
+            Comparison::AtLeast => stands.is_some_and(Ordering::is_ge),
+        }
+    }
 }
 
 /// What a level is compared with.

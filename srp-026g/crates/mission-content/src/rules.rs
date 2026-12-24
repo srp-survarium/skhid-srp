@@ -2,6 +2,8 @@
 
 mod answers;
 mod calm;
+mod cast;
+mod draws;
 mod facts;
 mod rule;
 mod stages;
@@ -15,6 +17,7 @@ mod unused;
 
 pub use answers::AnswerSlip;
 pub use calm::CalmSlip;
+pub use cast::CastSlip;
 pub use facts::FactMisuse;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
@@ -43,6 +46,7 @@ pub enum Breach {
     Task(TaskSlip),
     Clash(Clash),
     Calm(CalmSlip),
+    Cast(CastSlip),
     Answer(AnswerSlip),
     Tab(TabSlip),
     Trap(TrapSlip),
@@ -63,6 +67,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(tasks::faults(sources));
     faults.extend(together::faults(sources));
     faults.extend(calm::faults(sources));
+    faults.extend(cast::faults(sources));
     faults.extend(answers::faults(sources));
     faults.extend(tab::faults(sources, game));
     faults.extend(traps::faults(sources));
@@ -126,6 +131,7 @@ impl fmt::Display for Breach {
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
+            Breach::Cast(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Tab(slip) => slip.fmt(f),
             Breach::Trap(slip) => slip.fmt(f),
