@@ -134,6 +134,13 @@ fn full_texts() -> Texts {
     texts.remove("first/things.kdl");
     // A site and a group do not share a name, and an answer needs a question that nobody can ask yet.
     let cast = cast::tests::CAST.replace("meadow_herd", "barn");
+    // What asks for a name in few places asks for one here.
+    let weaver = "        starts at=bridge\n    }";
+    let cast = cast.replace(
+        weaver,
+        &format!("        needed if-dead=crossing\n{weaver}"),
+    );
+    let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
@@ -153,7 +160,7 @@ fn full_texts() -> Texts {
         ("first/cast.kdl", &cast),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
         ("first/stages/crossing.kdl", story::tests::STAGE),
-        ("first/talks/buy.kdl", talk::tests::TALK),
+        ("first/talks/buy.kdl", &talk),
         ("first/tests/run.kdl", &trials),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
@@ -231,4 +238,13 @@ fn a_mission_that_is_cut_off_is_refused_wherever_it_ends() {
         let loaded = Mission::load(&whole[..end]);
         assert!(matches!(loaded, Err(Unloadable::Unread(_))), "{end}");
     }
+}
+
+#[test]
+fn a_mission_that_lacks_what_it_names_is_not_loaded() {
+    let mut mission = compiled(&full_texts()).unwrap();
+    mission.map.routes.clear();
+    let why = Mission::load(&mission.save()).unwrap_err();
+    let told = "the mission asks for the route 'loop', which it does not have";
+    assert_eq!(why.to_string(), told);
 }

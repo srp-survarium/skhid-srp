@@ -1,4 +1,4 @@
-use mission::cast::{Character, Group, Life, Patrol, People, Person, Side, Standing, Start};
+use mission::cast::{Character, Group, Patrol, People, Person, Routine, Side, Standing, Start};
 use mission::words::{Formation, Relation};
 use mission::{Cast, DeadEnd, Name, Span};
 
@@ -94,7 +94,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         },
         character("weaver", None, true, None),
     ];
-    let site = Life::Site(name("meadow_herd"));
+    let site = Routine::Site(name("meadow_herd"));
     let expected = Cast {
         sides: [
             (name("locals"), Side { with_players: true }),
@@ -113,7 +113,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         groups: [
             (
                 name("villagers"),
-                group("locals", villagers, Some(Life::Patrol(patrol))),
+                group("locals", villagers, Some(Routine::Patrol(patrol))),
             ),
             (name("herd"), group("millers", vec![], Some(site))),
             (name("idle"), group("millers", vec![], None)),

@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, NameKind, all};
 use crate::words::TestResult;
-use crate::{Name, Place, Seconds};
+use crate::{Name, Seconds, Whereabouts};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Trial {
@@ -29,7 +30,7 @@ pub enum Hint {
         to: Name,
         avoid: Option<Name>,
     },
-    Use(Place),
+    Use(Whereabouts),
     /// Fight that group until none is left.
     Clear(Name),
     Answer(Pick),
@@ -51,4 +52,46 @@ pub enum Pick {
 pub struct Expect {
     pub result: Option<TestResult>,
     pub within: Option<Seconds>,
+}
+
+impl Asks for Trial {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Trial {
+            humans: _,
+            from,
+            acts,
+            stages,
+            expect: _,
+        } = self;
+        all(NameKind::Stage, from, each);
+        acts.asks(each);
+        for (stage, hints) in stages {
+            each(NameKind::Stage, stage);
+            hints.asks(each);
+        }
+    }
+}
+
+impl Asks for Act {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Act::Kill(name) => each(NameKind::Character, name),
+        }
+    }
+}
+
+impl Asks for Hint {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Hint::Walk { to, avoid } => {
+                each(NameKind::Point, to);
+                all(NameKind::Group, avoid, each);
+            }
+            Hint::Use(at) => at.asks(each),
+            Hint::Clear(group) => each(NameKind::Group, group),
+            Hint::Answer(Pick::Topic(topic)) => each(NameKind::Topic, topic),
+            Hint::Answer(Pick::Answer(answer)) => each(NameKind::Answer, answer),
+            Hint::Start | Hint::Back => {}
+        }
+    }
 }

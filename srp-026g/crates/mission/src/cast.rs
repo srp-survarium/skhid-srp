@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, NameKind, all};
 use crate::words::{Formation, Relation};
 use crate::{DeadEnd, Name, Span};
 
@@ -73,7 +74,7 @@ pub struct Group {
     /// As the file orders them.
     pub people: Vec<People>,
     /// Where they live while nothing is wrong; None: where they are.
-    pub life: Option<Life>,
+    pub life: Option<Routine>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,7 +114,7 @@ pub struct Start {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Life {
+pub enum Routine {
     /// They hold the posts of this site.
     Site(Name),
     Patrol(Patrol),
@@ -127,6 +128,92 @@ pub struct Patrol {
     pub formation: Option<Formation>,
     /// In metres.
     pub gap: Option<Span>,
+}
+
+impl Asks for Cast {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Cast {
+            sides: _,
+            relations,
+            groups,
+        } = self;
+        relations.asks(each);
+        groups.asks(each);
+    }
+}
+
+impl Asks for Standing {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Standing { sides, relation: _ } = self;
+        all(NameKind::Side, sides, each);
+    }
+}
+
+impl Asks for Group {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Group { side, people, life } = self;
+        each(NameKind::Side, side);
+        people.asks(each);
+        life.asks(each);
+    }
+}
+
+impl Asks for People {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            People::Character(character) => character.asks(each),
+            People::Unnamed { count: _, person } => person.asks(each),
+        }
+    }
+}
+
+impl Asks for Person {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Person {
+            shown_name,
+            look,
+            profile,
+        } = self;
+        each(NameKind::ShownName, shown_name);
+        each(NameKind::Look, look);
+        each(NameKind::Profile, profile);
+    }
+}
+
+impl Asks for Character {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Character {
+            name: _,
+            person,
+            prefers,
+            starts,
+            needed,
+        } = self;
+        person.asks(each);
+        all(NameKind::Post, prefers, each);
+        starts.asks(each);
+        needed.asks(each);
+    }
+}
+
+impl Asks for Start {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Start { at, has_body: _ } = self;
+        each(NameKind::Point, at);
+    }
+}
+
+impl Asks for Routine {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Routine::Site(site) => each(NameKind::Site, site),
+            Routine::Patrol(Patrol {
+                route,
+                formation: _,
+                gap: _,
+            }) => each(NameKind::Route, route),
+        }
+    }
 }
 
 #[cfg(test)]

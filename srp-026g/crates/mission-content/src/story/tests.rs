@@ -1,7 +1,7 @@
 use mission::condition::{Comparison, Condition, Quantity};
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{Arrival, Company, Name, Place, Played, Seconds, Speaker, Spot, Who};
+use mission::{Arrival, Company, Name, Played, Seconds, Speaker, Spot, Whereabouts, Who};
 
 use crate::files::tests::{compiled, files};
 use crate::files::{Layer, Part, Texts};
@@ -208,7 +208,7 @@ fn a_stage_has_a_goal_and_rules() {
     let crossing = Stage {
         goal: Some(Goal {
             objective: name("find"),
-            marker: Some(Place::At(Spot::Point(name("bridge")))),
+            marker: Some(Whereabouts::At(Spot::Point(name("bridge")))),
         }),
         rules: vec![
             rule(4, Event::Entered, entered),

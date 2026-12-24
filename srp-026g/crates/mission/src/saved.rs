@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, TextHash};
+use crate::{Mission, Name, NameKind, TextHash};
 
 /// The form of the text. It is the next one whenever a type of this crate is written in another way.
 const FORM: u32 = 4;
@@ -25,8 +25,8 @@ struct Form {
 }
 
 #[derive(Deserialize)]
-struct Loaded {
-    mission: Mission,
+pub(crate) struct Loaded {
+    pub mission: Mission,
 }
 
 /// Why a text is no compiled mission.
@@ -37,6 +37,11 @@ pub enum Unloadable {
     Unread(String),
     /// It reads, and its mission is not saved as this text: it was damaged, or a value is missing or strange.
     Unlike,
+    /// It names something that it does not have.
+    Unknown {
+        kind: NameKind,
+        name: Name,
+    },
 }
 
 impl Mission {
@@ -50,20 +55,21 @@ impl Mission {
         to_text(&saved)
     }
 
-    /// The mission that was saved as this text. Its names are not looked up again: whoever plays it looks them
-    /// all up before the match begins, and refuses it there.
+    /// The mission that was saved as this text. Everything that it names is in it.
     pub fn load(text: &str) -> Result<Mission, Unloadable> {
         let Form { form } = read(text)?;
         if form != FORM {
             return Err(Unloadable::OtherForm(form));
         }
-        let Loaded { mission } = read(text)?;
+        let Loaded { mut mission } = read(text)?;
         // This holds the text against its hash, too, for the mission that was read is saved with a hash of its
         // own. And the reader takes a missing value for None and passes over one it does not know.
-        if mission.save() == text {
-            Ok(mission)
-        } else {
-            Err(Unloadable::Unlike)
+        if mission.save() != text {
+            return Err(Unloadable::Unlike);
+        }
+        match mission.unknown() {
+            Some((kind, name)) => Err(Unloadable::Unknown { kind, name }),
+            None => Ok(mission),
         }
     }
 }
@@ -73,7 +79,7 @@ fn to_text(value: &impl Serialize) -> String {
     text.unwrap_or_else(|why| panic!("a mission is always a text: {why}")) + "\n"
 }
 
-fn read<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, Unloadable> {
+pub(crate) fn read<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, Unloadable> {
     serde_json::from_str(text).map_err(|why| Unloadable::Unread(why.to_string()))
 }
 
@@ -88,6 +94,9 @@ impl fmt::Display for Unloadable {
             Unloadable::Unlike => f.write_str(
                 "this is not as this build saves a mission, it was damaged or changed, or another build saved it: compile it again",
             ),
+            Unloadable::Unknown { kind, name } => {
+                write!(f, "the mission asks for the {kind} '{name}', which it does not have")
+            }
         }
     }
 }
