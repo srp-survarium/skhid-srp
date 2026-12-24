@@ -70,11 +70,7 @@ fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
 
 /// The points at one of which a man comes in whom the story brings: where it says, or else where he belongs. Empty: he
 /// belongs nowhere.
-pub fn comes_to<'a>(
-    mission: &'a Mission,
-    man: &Man<'a>,
-    at: Option<&'a Arrival>,
-) -> &'a [Name] {
+pub fn comes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>) -> &'a [Name] {
     let map = &mission.map;
     match (at, own_start(man), &mission.cast.groups[man.group].life) {
         (Some(Arrival::Point(point)), _, _) => slice::from_ref(point),
@@ -232,7 +228,10 @@ mod tests {
         let mut mission = kept_mission();
         let bakery = mission.cast.men()[0].character.expect("the baker");
         let bakery = bakery.starts.as_ref().expect("his line").at.to_string();
-        assert_eq!(comes(&mission, 0, Some(Arrival::Point(name("log")))), ["log"]);
+        assert_eq!(
+            comes(&mission, 0, Some(Arrival::Point(name("log")))),
+            ["log"]
+        );
         assert_eq!(comes(&mission, 0, None), [bakery]);
         assert_eq!(comes(&mission, 1, None), ["bridge"]);
         let villagers = mission.cast.groups.get_mut(&name("villagers"));

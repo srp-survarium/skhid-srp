@@ -123,11 +123,7 @@ mod tests {
         comes_to(&["gate"], players, in_sight)
     }
 
-    fn comes_to(
-        wanted: &[&str],
-        players: &[f64],
-        in_sight: RangeInclusive<f64>,
-    ) -> Option<String> {
+    fn comes_to(wanted: &[&str], players: &[f64], in_sight: RangeInclusive<f64>) -> Option<String> {
         let map = road();
         let field = Field {
             map: &map,

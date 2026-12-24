@@ -24,21 +24,12 @@ enum Body {
     /// The mission began without him, and the story has not asked for him.
     Out(Out),
     /// He comes at this point when the man before him has gone on by `gap` metres from where he came in.
-    Behind {
-        man: usize,
-        stop: Name,
-        gap: f64,
-    },
+    Behind { man: usize, stop: Name, gap: f64 },
     /// He came in at this point.
-    In {
-        at: Name,
-    },
+    In { at: Name },
     /// He comes at one of these points, or else by one of these ways: the story has asked for him, or he was let in there
     /// and did not get into the match.
-    Wanted {
-        at: Vec<Name>,
-        ways: Ways,
-    },
+    Wanted { at: Vec<Name>, ways: Ways },
     /// He died, or he cannot come in at all.
     Gone,
 }
@@ -295,7 +286,11 @@ mod tests {
         play.bodies.lost(1);
         assert!(play.bodies.is_anybody_waiting());
         play.seen = vec!["bridge", "log"];
-        assert_eq!(play.round(), NOBODY, "the next man of the patrol waits, too");
+        assert_eq!(
+            play.round(),
+            NOBODY,
+            "the next man of the patrol waits, too"
+        );
         play.seen = vec!["bridge"];
         assert_eq!(play.round(), [at(1, "log")]);
         assert_eq!(play.round(), NOBODY);
