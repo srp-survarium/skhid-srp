@@ -2,6 +2,7 @@
 
 use mission::words::Alert;
 
+use super::alert::{Noise, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::sentry::Post;
 use super::side::{Party, Scope};
@@ -146,6 +147,29 @@ fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let [knows, as_ever] = [&game, &without_him].map(|game| format!("{:#?}", game.bots.sides.of(group())));
     let differs = knows.lines().zip(as_ever.lines()).enumerate().find(|(_, (one, other))| one != other);
     assert!(knows == as_ever, "the group's state differs from line {differs:?} on");
+}
+
+/// He goes there, looks round for 8 s, finds nothing, and is back at his post.
+#[test]
+fn a_man_sent_to_look_goes_there_and_comes_back() {
+    const NOISE: [f32; 2] = [26.0, 24.0];
+    let mut game = Match::with_player_at(HIDDEN);
+    while game.clock < 2_000 {
+        game.step(MATE);
+    }
+    let sign = Sign { kind: SignKind::Heard(Noise::Step), at: Where::At(at(NOISE)), time: Time::of_clock(2_000) };
+    game.bots.bots[MATE].as_mut().expect("a bot").features.alert.send(sign);
+    let mut comes_near = |place: [f32; 2], within_m: f32, by: u32| {
+        while game.game.bodies[MATE].feet.distance_xz(at(place)) > within_m {
+            game.step(MATE);
+            assert!(game.clock < by, "he is at {:?}, {:?}", game.game.bodies[MATE].feet, game.level(MATE));
+        }
+        (game.clock, game.level(MATE))
+    };
+    let (there, level) = comes_near(NOISE, 2.5, 14_000);
+    assert_eq!(level, Alert::Looking);
+    let (back, level) = comes_near(STANDS[MATE], 1.5, there + 22_000);
+    assert!(back > there + 8_000 && level == Alert::Wary, "back after {} ms, {level:?}", back - there);
 }
 
 /// He has told, and has the player before him: he fires once the games show him calm no more.

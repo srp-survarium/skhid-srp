@@ -295,6 +295,7 @@ fn bot_facts<'a>(
         slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
         last_ran: &bot.playing.last_ran,
         post: bot.features.alert.keeps(bot.playing.post.as_ref()),
+        errand: bot.features.alert.errand(),
         partner: bot.playing.partner,
         paired: bot.playing.paired,
         pantry: &bot.features.stock.pantry,

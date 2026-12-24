@@ -52,6 +52,7 @@ pub(super) mod hold_exit;
 mod hunt;
 pub(super) mod intercept;
 mod late_denial;
+pub(super) mod look_into;
 pub(super) mod memo;
 pub(super) mod memory;
 pub(super) mod num;
@@ -252,6 +253,8 @@ plays! {
     Bring(bring),
     /// Stand at the post it was given and look about from it.
     Sentry(sentry),
+    /// Stop for something he has noticed: face it, go there, look round, search the ground.
+    LookInto(look_into),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -678,6 +681,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// The post it was given, if any.
     pub(super) post: Option<&'a sentry::Post>,
+    /// What it has stopped its duty for, if anything.
+    pub(super) errand: Option<super::alert::Errand>,
     /// Its partner (play 21), if it has one.
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (a pair, play 25); a
@@ -2123,7 +2128,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto, _) => None,
     }
 }
 

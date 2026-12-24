@@ -1,0 +1,204 @@
+//! A man who has noticed something ([`Errand`]): he stops and faces it, goes there, looks round there, or goes round to find an enemy
+//! who was there. It is the first thing he would do until his alarm says otherwise (`alert.rs`), and then he goes back to his duty.
+
+use super::search_area::{next_spot, search_spots};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use crate::v026g::bots::alert::{Bearing, Errand, Where};
+use crate::v026g::bots::kin::forward;
+
+/// He is at the place that he goes to look at when he is this near it, metres.
+pub(in crate::v026g::bots) const THERE_M: f32 = 2.0;
+
+super::num::numbers! { LookInto {
+    /// On his way he keeps his eyes on the place from this near on, metres.
+    WATCHES_M = 10.0,
+    /// How far round the place he searches, metres: about as far as a man gets while he makes up his mind to go after him.
+    ROUND_M = 15.0,
+}}
+
+/// A thing of which he knows only the way it came from he sees this far off, metres.
+const FAR_M: f32 = 30.0;
+
+fn tuning() -> PlayTuning {
+    PlayTuning { rank: Rank::Alarm, considerations: Vec::new(), numbers: Default::default() }
+}
+
+/// This play's row of the table.
+pub(super) const PLAY: Play = Play {
+    kind: PlayKind::LookInto,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    needs: Has::Itself,
+    tuning,
+    numbers: NUMBERS,
+};
+
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+    if cx.bot.errand.is_some() {
+        out.extend(cx.candidate(PlayKind::LookInto, TargetRef::None, None));
+    }
+}
+
+/// His round of the ground where an enemy was; none before he goes one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct State(Option<Round>);
+
+#[derive(Clone, Debug, PartialEq)]
+struct Round {
+    of: Vec3,
+    spots: Vec<Vec3>,
+    next: usize,
+}
+
+pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
+    State::default()
+}
+
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+    let Some(errand) = cx.bot.errand else {
+        return Step::Done("nothing to look into any more");
+    };
+    Step::Continue(match errand {
+        Errand::Faces(at) => Intent::stay().looking(Look::At(place_of(at, cx))),
+        Errand::GoesTo(at) => goes(at, cx),
+        Errand::LooksRound(at) => looks_round(place_of(at, cx), cx),
+        Errand::Searches(of) => state.searches(of, cx),
+    })
+}
+
+fn place_of(at: Where, cx: &Ctx) -> Vec3 {
+    match at {
+        Where::At(place) => place,
+        Where::Towards(Bearing(yaw)) => {
+            let [x, z] = forward(yaw);
+            cx.me.feet + Vec3::new(x, 0.0, z) * FAR_M
+        }
+    }
+}
+
+fn goes(at: Vec3, cx: &Ctx) -> Intent {
+    let look = if cx.me.feet.distance_xz(at) <= cx.num(n::WATCHES_M) { Look::Watch(at) } else { Look::Path };
+    Intent::to(at, Pace::Walk).within(THERE_M).looking(look)
+}
+
+/// He sees nothing at his own feet.
+fn looks_round(at: Vec3, cx: &Ctx) -> Intent {
+    let look = if cx.me.feet.distance_xz(at) <= THERE_M { Look::Around } else { Look::At(at) };
+    Intent::stay().looking(look)
+}
+
+impl State {
+    /// He goes from one spot to the next, and once more when he has been to all of them. Where there is none to go to he looks about.
+    fn searches(&mut self, of: Vec3, cx: &Ctx) -> Intent {
+        let begins = || Round { of, spots: search_spots(cx, of, cx.num(n::ROUND_M)), next: 0 };
+        let round = match &mut self.0 {
+            Some(round) if round.of == of => round,
+            other => other.insert(begins()),
+        };
+        let next = next_spot(cx, &round.spots, &mut round.next).or_else(|| {
+            *round = begins();
+            next_spot(cx, &round.spots, &mut round.next)
+        });
+        let pace = if cx.me.feet.distance_xz(of) <= cx.num(n::ROUND_M) { Pace::Walk } else { Pace::Cruise };
+        next.map_or(Intent::stay(), |spot| Intent::to(spot, pace).within(THERE_M))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::Scenario;
+    use super::super::Go;
+    use super::*;
+    use crate::v026g::bots::know::Source;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+
+    const STANDS: Vec3 = Vec3::new(10.0, 0.0, 30.0);
+    const THING: Vec3 = Vec3::new(35.0, 0.0, 30.0);
+
+    fn field(errand: Errand) -> Scenario {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        s.bot(0, 0, STANDS);
+        s.errand = Some(errand);
+        s
+    }
+
+    /// What he does in so many tenths of a second, at 3 m/s.
+    fn does(s: &mut Scenario, tenths: usize) -> Vec<Intent> {
+        let steps = s.run(0, PlayKind::LookInto, TargetRef::None, tenths, 100, 3.0);
+        steps
+            .into_iter()
+            .map(|step| match step {
+                Step::Continue(intent) => intent,
+                Step::Done(why) | Step::Failed(why) => panic!("{why}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn he_stops_and_turns_to_a_place_or_to_the_way_a_thing_came_from() {
+        let yaw = 0.7;
+        for at in [Where::At(THING), Where::Towards(Bearing(yaw))] {
+            for intent in does(&mut field(Errand::Faces(at)), 20) {
+                let Look::At(seen) = intent.look else { panic!("{:?}", intent.look) };
+                match at {
+                    Where::At(place) => assert_eq!(seen, place),
+                    Where::Towards(_) => {
+                        let way = seen - STANDS;
+                        assert!((crate::v026g::bots::kin::yaw_of([way.x, way.z]) - yaw).abs() < 1e-3);
+                    }
+                }
+                assert_eq!(intent.go, Go::Stay);
+            }
+        }
+    }
+
+    #[test]
+    fn he_goes_to_the_place_and_has_his_eyes_on_it_for_the_last_steps() {
+        let mut s = field(Errand::GoesTo(THING));
+        let looks: Vec<Look> = does(&mut s, 100).into_iter().map(|intent| intent.look).collect();
+        assert!(s.view.places[0].feet.distance_xz(THING) <= THERE_M);
+        let ways: Vec<Look> = looks.chunk_by(|a, b| a == b).map(|same| same[0]).collect();
+        assert_eq!(ways, [Look::Path, Look::Watch(THING)]);
+    }
+
+    #[test]
+    fn there_he_looks_about_and_turns_to_what_he_hears_near_by() {
+        for (at, look) in [(STANDS, Look::Around), (THING, Look::At(THING))] {
+            let intents = does(&mut field(Errand::LooksRound(Where::At(at))), 20);
+            assert!(intents.iter().all(|intent| (intent.go, intent.look) == (Go::Stay, look)));
+        }
+    }
+
+    /// He goes on for as long as he is told to, at one place after another, and to the new place when it moves.
+    #[test]
+    fn he_searches_the_ground_where_the_enemy_was() {
+        let mut s = field(Errand::Searches(THING));
+        for of in [THING, Vec3::new(60.0, 0.0, 15.0)] {
+            s.errand = Some(Errand::Searches(of));
+            let mut spots: Vec<Vec3> = Vec::new();
+            for intent in does(&mut s, 600) {
+                let Go::To { at, .. } = intent.go else { panic!("he stands") };
+                assert!(at.distance_xz(of) <= 15.0 + THERE_M, "{at:?} is far from {of:?}");
+                if spots.last() != Some(&at) {
+                    spots.push(at);
+                }
+            }
+            assert!(spots.len() > 4, "{spots:?}");
+        }
+    }
+
+    /// He is after it though an enemy is near, and does nothing of it any more once it is over.
+    #[test]
+    fn it_is_the_first_thing_he_would_do_as_long_as_it_lasts() {
+        let mut s = field(Errand::GoesTo(THING));
+        s.enemy(1, 1, Vec3::new(35.0, 0.0, 30.0), Some(Source::Seen));
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::LookInto);
+        s.errand = None;
+        assert!(s.candidates(0).iter().all(|candidate| candidate.kind != PlayKind::LookInto));
+        assert!(matches!(s.run(0, PlayKind::LookInto, TargetRef::None, 1, 100, 3.0)[..], [Step::Done(_)]));
+    }
+}

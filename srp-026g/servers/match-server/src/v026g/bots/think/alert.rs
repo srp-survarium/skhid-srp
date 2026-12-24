@@ -4,9 +4,10 @@
 
 use mapdata::Vec3;
 
-use super::super::alert::{Bearing, Call, Event, Group, GroupEvent, Guard, Gun, Man, Noise, Numbers, Sign, SignKind, Time, Where};
+use super::super::alert::{Bearing, Call, Errand, Event, Group, GroupEvent, Guard, Gun, Man, Noise, Numbers, Sign, SignKind, Time, Where};
 use super::super::features::{Feature, Life};
 use super::super::know::{Percept, Source, Word};
+use super::super::plays::look_into::THERE_M;
 use super::super::plays::sentry::Post;
 use super::super::side_states::SideState;
 use super::super::tuning::{HearingTuning, Metres};
@@ -23,6 +24,8 @@ pub(crate) struct BotState {
     listened: usize,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
+    /// What his group sends him to look into, until his next think.
+    sent: Option<Sign>,
 }
 
 /// A group's part.
@@ -45,8 +48,9 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { man, listened: _, felt: _ } = self;
+        let Self { man, listened: _, felt: _, sent } = self;
         *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
+        *sent = None;
     }
 }
 
@@ -71,9 +75,26 @@ impl BotState {
         self.gun() == Gun::Free
     }
 
-    /// `post`, if he keeps it now: he leaves it to search and to fight, once the others know.
+    /// His group sends him to look into this.
+    #[cfg_attr(not(test), expect(dead_code, reason = "no group picks a man to go yet"))]
+    pub(crate) fn send(&mut self, sign: Sign) {
+        self.sent = Some(sign);
+    }
+
+    /// What he has stopped his duty for.
+    pub(crate) fn errand(&self) -> Option<Errand> {
+        self.man.as_ref().and_then(|man| man.awareness().errand())
+    }
+
+    /// `post`, if he keeps it now: he leaves it for an errand and for a fight.
     pub(crate) fn keeps<'a>(&self, post: Option<&'a Post>) -> Option<&'a Post> {
-        post.filter(|_| self.man.is_none() || self.gun() != Gun::Free)
+        let has_time = self.man.is_none() || (self.gun() == Gun::Down && self.errand().is_none());
+        post.filter(|_| has_time)
+    }
+
+    /// Whether he has come to the place that he goes to look at.
+    fn arrives(&self, me: &PlaceView) -> bool {
+        matches!(self.errand(), Some(Errand::GoesTo(at)) if me.feet.distance_xz(at) <= THERE_M)
     }
 
     /// What his mates have called out since he last listened.
@@ -130,6 +151,10 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let heard = percepts.iter().filter(|percept| percept.source == Source::Heard);
     let sign = |percept: &Percept| Sign { kind: sign_of(percept, view, me, &tuning.alert.hears), at: Where::At(percept.at), time };
     events.extend(heard.map(|percept| Event::Sign(sign(percept))));
+    events.extend(bot.features.alert.sent.take().map(Event::Sent));
+    if bot.features.alert.arrives(me) {
+        events.push(Event::Arrived);
+    }
     bot.features.alert.goes_through(events, time, me, watch);
     let is_known = sees_an_enemy && bot.features.alert.gun() == Gun::Free;
     let of_the_group = if is_known { GroupEvent::EnemyAbout } else { GroupEvent::Quiet };
@@ -202,11 +227,11 @@ mod tests {
 
     /// He has two seconds in which his gun comes up, a fight that ends 8 s after he saw the enemy, and a search of 30 s.
     #[test]
-    fn a_man_leaves_his_post_when_he_has_told_and_is_back_at_it_after_the_search() {
+    fn a_man_leaves_his_post_for_an_enemy_and_is_back_at_it_after_the_search() {
         let mut pair = Pair::on_guard();
         assert_eq!(pair.gets(0, 1.0, vec![]), (Gun::Down, true));
-        assert_eq!(pair.gets(0, 2.0, vec![ENEMY]), (Gun::ComesUp, true));
-        assert_eq!(pair.gets(0, 3.9, vec![]), (Gun::ComesUp, true));
+        assert_eq!(pair.gets(0, 2.0, vec![ENEMY]), (Gun::ComesUp, false));
+        assert_eq!(pair.gets(0, 3.9, vec![]), (Gun::ComesUp, false));
         assert_eq!(pair.gets(0, 4.0, vec![]), (Gun::Free, false));
         assert_eq!(pair.gets(0, 39.9, vec![]), (Gun::Free, false));
         assert_eq!(pair.gets(0, 40.0, vec![]), (Gun::Down, true));
