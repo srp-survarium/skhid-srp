@@ -4,7 +4,7 @@ use mission::words::{Alarm, Alert};
 
 use super::super::super::view::Place;
 use super::super::tests::{self, NORMAL, Soldier, place, seconds, sign, trouble};
-use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Known, News, Noise, Numbers, Shot, SignKind, Until};
+use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Hand, Known, News, Noise, Numbers, Shot, SignKind, Until};
 
 fn numbers() -> Numbers {
     tests::numbers(NORMAL)
@@ -32,6 +32,7 @@ fn what_a_group_is_told_moves_its_alarm() {
         (called(1, News::ManDown(2)), Alarm::Fighting, Alarm::Wary),
         (called(1, News::Enemy), Alarm::Fighting, Alarm::Wary),
         (GroupEvent::EnemyAbout, Alarm::Fighting, Alarm::Wary),
+        (GroupEvent::Bang(place(9.0)), Alarm::Fighting, Alarm::Wary),
         (GroupEvent::Fell { man: 2, to: Shot::Loud }, Alarm::Fighting, Alarm::Wary),
         (GroupEvent::Fell { man: 2, to: Shot::Quiet }, Alarm::Calm, Alarm::Calm),
         (GroupEvent::Radio, Alarm::Wary, Alarm::Wary),
@@ -92,6 +93,11 @@ fn the_story_does_not_hear_of_a_man_inside_his_two_seconds() {
     assert_eq!(group.alert([&Soldier::calm().is]), Alert::Calm);
 }
 
+/// These men, the first of them the nearest.
+fn hands(men: std::ops::Range<Place>) -> Vec<Hand> {
+    men.map(|man| Hand { man, is_out: false, way_m: Some(10.0 + man as f32) }).collect()
+}
+
 /// Five men within a shout of each other, and their group.
 struct Camp {
     men: Vec<Soldier>,
@@ -142,7 +148,7 @@ impl Camp {
         for man in 0..self.men.len() {
             self.gets(man, s, Event::Sign(shot));
         }
-        let goers = self.group.men_for_a_look();
+        let goers = self.group.sends_to_look(0, &hands(0..self.men.len())).len();
         for man in 0..goers {
             self.gets(man, s + 0.5, Event::Sent(shot));
         }
@@ -171,9 +177,33 @@ fn noises_draw_one_man_then_two_and_the_third_leaves_the_group_wary_for_good() {
     let mut camp = Camp::new();
     camp.is_lured(0.0);
     camp.group.step(seconds(193.4), GroupEvent::Quiet, &numbers());
-    assert_eq!(camp.group.men_for_a_look(), 2);
+    assert_eq!(camp.group.sends_to_look(0, &hands(0..5)), [0, 1]);
+    assert_eq!(camp.group.sends_to_look(1, &hands(0..5)), [0], "one of them looks already");
     camp.group.step(seconds(193.5), GroupEvent::Quiet, &numbers());
-    assert_eq!(camp.group.men_for_a_look(), 1);
+    assert_eq!(camp.group.sends_to_look(0, &hands(0..5)), [0]);
+}
+
+/// A man of five falls with a cry, and they all search. Two go to him; the group learns that one of these is dead, and another goes. An
+/// outing is over when nobody searches any more. An enemy draws every one of them.
+#[test]
+fn two_men_go_to_a_cry_and_the_others_stand_to_at_their_posts() {
+    let mut camp = Camp::new();
+    camp.gets(3, 0.0, Event::Sign(sign(SignKind::Heard(Noise::Cry(4)), 0.0)));
+    camp.gets(3, 2.0, Event::Quiet);
+    assert_eq!(camp.men[..4].iter().map(|man| man.is.level()).collect::<Vec<_>>(), [Alert::Searching; 4]);
+    let sends = |group: &mut Group| {
+        let counted_on: Vec<Hand> = hands(0..5).into_iter().filter(|hand| group.counts_on(hand.man)).collect();
+        group.sends(&counted_on)
+    };
+    assert_eq!(sends(&mut camp.group), [0, 1]);
+    camp.group.step(seconds(4.0), called(2, News::Body(1)), &numbers());
+    assert_eq!(sends(&mut camp.group), [0, 2]);
+    assert!(camp.group.sends(&[]).is_empty());
+    assert_eq!(sends(&mut camp.group), [0, 2, 3], "nobody has told them of anything since");
+    camp.group.step(seconds(60.0), called(2, News::Body(1)), &numbers());
+    assert_eq!(sends(&mut camp.group), [0, 2]);
+    camp.group.step(seconds(61.0), called(2, News::Enemy), &numbers());
+    assert_eq!(sends(&mut camp.group), [0, 2, 3]);
 }
 
 #[test]

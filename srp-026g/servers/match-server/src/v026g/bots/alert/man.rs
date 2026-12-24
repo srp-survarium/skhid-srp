@@ -9,22 +9,16 @@ use super::{Awareness, Call, Event, Guard, Numbers, Sign, SignKind, Strength, Ti
 pub(crate) struct Man {
     awareness: Awareness,
     /// He goes on waiting for them whatever else happens to him: who is gone is a fact of its own.
-    waits_for: Vec<GoneToLook>,
+    waits_for: Vec<Awaited>,
 }
 
-/// A mate who said that he goes to look, and of whom he has learned nothing since.
+/// A mate of whom he should learn something by `due`: who said that he goes to look, or was told to go.
 #[derive(Clone, Debug, PartialEq)]
-struct GoneToLook {
+struct Awaited {
     mate: Place,
-    to: Where,
-    since: Time,
-}
-
-impl GoneToLook {
-    /// When he should have been back.
-    fn overdue(&self, numbers: &Numbers) -> Time {
-        self.since.after(numbers.walk + numbers.report)
-    }
+    /// Where he is to be looked for if he is missed.
+    at: Where,
+    due: Time,
 }
 
 impl Man {
@@ -34,6 +28,11 @@ impl Man {
 
     pub(crate) fn awareness(&self) -> &Awareness {
         &self.awareness
+    }
+
+    /// What he is at `now` if nothing has happened to him since his last step: for his mates, who do not know that he is dead.
+    pub(crate) fn by_now(&self, now: Time, numbers: &Numbers) -> Awareness {
+        self.clone().step(now, Event::Quiet, numbers).0.awareness
     }
 
     pub(crate) fn level(&self) -> Alert {
@@ -54,32 +53,32 @@ impl Man {
     pub(crate) fn step(mut self, now: Time, event: Event, numbers: &Numbers) -> (Self, Vec<Call>) {
         let mut calls = Vec::new();
         let mut called;
-        while let Some(missed) = self.misses_a_mate(now, numbers) {
+        while let Some(missed) = self.misses_a_mate(now) {
             (self.awareness, called) = self.awareness.step(missed.time, Event::Sign(missed), numbers);
             calls.extend(called);
         }
-        self.learns_from(now, event);
+        self.learns_from(now, event, numbers);
         (self.awareness, called) = self.awareness.step(now, event, numbers);
         calls.extend(called);
         (self, calls)
     }
 
-    /// The first mate who should have been back by `now`: that is a sign by itself.
-    fn misses_a_mate(&mut self, now: Time, numbers: &Numbers) -> Option<Sign> {
-        let overdue = self.waits_for.iter().map(|gone| gone.overdue(numbers)).enumerate();
-        let (first, time) = overdue.min_by_key(|&(_, time)| time).filter(|&(_, time)| time <= now)?;
-        let GoneToLook { mate, to, .. } = self.waits_for.remove(first);
-        Some(Sign { kind: SignKind::MateMissed(mate), at: to, time })
+    /// The first mate of whom he should have learned something by `now`: that is a sign by itself.
+    fn misses_a_mate(&mut self, now: Time) -> Option<Sign> {
+        let due = self.waits_for.iter().map(|awaited| awaited.due).enumerate();
+        let (first, _) = due.min_by_key(|&(_, due)| due).filter(|&(_, due)| due <= now)?;
+        let Awaited { mate, at, due } = self.waits_for.remove(first);
+        Some(Sign { kind: SignKind::MateMissed(mate), at, time: due })
     }
 
     /// Whom he waits for after `event`. Whoever calls out is there, and nobody waits for a mate who is known to be gone.
-    fn learns_from(&mut self, now: Time, event: Event) {
+    fn learns_from(&mut self, now: Time, event: Event, numbers: &Numbers) {
         let gone = match event {
             Event::Heard { by, call } => {
                 self.waits_no_longer_for(by);
                 match call {
                     Call::Look(sign) => {
-                        self.waits_for.push(GoneToLook { mate: by, to: sign.at, since: now });
+                        self.waits_for.push(Awaited { mate: by, at: sign.at, due: now.after(numbers.walk + numbers.report) });
                         None
                     }
                     Call::Nothing(_) | Call::BreaksOff => None,
@@ -91,6 +90,13 @@ impl Man {
                 Strength::Weak | Strength::Strong | Strength::Alarm | Strength::Far => None,
             },
             Event::Dead(mate) => Some(mate),
+            // He is told once more while he does not come: that gives him no more time.
+            Event::MateSent { mate, stands } => {
+                if self.waits_for.iter().all(|awaited| awaited.mate != mate) {
+                    self.waits_for.push(Awaited { mate, at: stands, due: now.after(numbers.faces) });
+                }
+                None
+            }
             Event::Quiet | Event::Enemy(_) | Event::Bell(_) | Event::Group(_) | Event::Sent(_) | Event::Arrived | Event::Order(_) => None,
         };
         if let Some(mate) = gone {
@@ -99,6 +105,6 @@ impl Man {
     }
 
     fn waits_no_longer_for(&mut self, mate: Place) {
-        self.waits_for.retain(|gone| gone.mate != mate);
+        self.waits_for.retain(|awaited| awaited.mate != mate);
     }
 }

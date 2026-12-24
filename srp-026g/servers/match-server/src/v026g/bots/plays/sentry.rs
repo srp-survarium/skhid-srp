@@ -45,7 +45,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 fn given<'a>(cx: &Ctx<'a>) -> Option<&'a Post> {
-    cx.bot.duty.and_then(Duty::post)
+    Duty::now(cx).and_then(Duty::post)
 }
 
 /// Which of the things that a calm man has to see he looks at now, and until when.

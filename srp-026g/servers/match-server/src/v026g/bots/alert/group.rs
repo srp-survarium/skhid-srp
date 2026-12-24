@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 use mission::words::{Alarm, Alert};
 
 use super::super::view::Place;
-use super::{Call, Guard, Man, News, Numbers, Sign, Time, Until};
+use super::outing::{Outing, who_goes};
+use super::{Call, Guard, Hand, Man, News, Numbers, Sign, Time, Until, Where};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GroupAlarm {
@@ -36,9 +37,10 @@ pub(crate) enum GroupEvent {
     Quiet,
     /// One of its men calls out.
     Called { by: Place, call: Call },
-    /// All of it knows of an enemy at once: a loud gun or a blast near it, the bell, the story's alarm; or a man who has told
-    /// senses him still.
+    /// All of it knows of an enemy at once: the bell, the story's alarm; or a man who has told senses him still.
     EnemyAbout,
+    /// A loud gun or a blast near it, there. Every man of it heard that.
+    Bang(Where),
     /// One of its men died, whoever saw it.
     Fell { man: Place, to: Shot },
     /// Another group says over the radio that it is raised.
@@ -59,6 +61,8 @@ pub(crate) struct Group {
     highest: Alarm,
     vain: Option<VainLooks>,
     men: BTreeMap<Place, Known>,
+    /// The trouble that men of it go to, until nobody believes in an enemy any more.
+    outing: Option<Outing>,
 }
 
 /// The looks that found nothing, forgotten some time after the last: else one noise after another would draw a man away for ever.
@@ -82,7 +86,7 @@ impl GroupAlarm {
 impl Group {
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, guard: Guard) -> Self {
         let alarm = GroupAlarm::OnGuard(guard);
-        Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect() }
+        Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect(), outing: None }
     }
 
     pub(crate) fn step(&mut self, now: Time, event: GroupEvent, numbers: &Numbers) {
@@ -94,6 +98,10 @@ impl Group {
                 self.called(call, now, numbers);
             }
             GroupEvent::EnemyAbout => self.raise(now),
+            GroupEvent::Bang(at) => {
+                self.raise(now);
+                self.goes_to(Outing::to_a_bang(at));
+            }
             GroupEvent::Fell { man, to: Shot::Loud } => {
                 self.learns(man, Known::Dead);
                 self.raise(now);
@@ -125,9 +133,28 @@ impl Group {
         self.men.get(&man).copied()
     }
 
-    /// How many men it sends to look into a sign.
-    pub(crate) fn men_for_a_look(&self) -> usize {
-        if self.vain.is_some() { 2 } else { 1 }
+    /// Whom of `hands` it sends to look into a sign, while `looking` of its men are on a look already: one man, or two soon after a look
+    /// that found nothing.
+    pub(crate) fn sends_to_look(&self, looking: usize, hands: &[Hand]) -> Vec<Place> {
+        let men = if self.vain.is_some() { 2_usize } else { 1 };
+        who_goes(men.saturating_sub(looking), hands)
+    }
+
+    /// Whether it counts on `man`: on one who died and whom nobody has found or missed as on any other.
+    pub(crate) fn counts_on(&self, man: Place) -> bool {
+        self.known(man) == Some(Known::Present)
+    }
+
+    /// The place of the trouble that men of it go to.
+    pub(crate) fn outing_to(&self) -> Option<Where> {
+        self.outing.map(|outing| outing.to)
+    }
+
+    /// Who leaves his post of `hands`, all of its men who believe in an enemy. Without an outing each goes where he was told: by an order,
+    /// by the bell. With nobody left who believes in one the outing is over.
+    pub(crate) fn sends(&mut self, hands: &[Hand]) -> Vec<Place> {
+        self.outing = self.outing.filter(|_| !hands.is_empty());
+        self.outing.map_or_else(|| hands.iter().map(|hand| hand.man).collect(), |outing| outing.takes(hands))
     }
 
     /// `was-alarmed()` of the mission language. A man who was stopped before he told anybody has not moved it.
@@ -163,23 +190,30 @@ impl Group {
         match call {
             Call::Look(_) | Call::BreaksOff => {}
             Call::Nothing(sign) => self.looked_in_vain(sign, now, numbers),
-            Call::Trouble(trouble) => match trouble.news {
-                News::Missed(mate) => {
-                    self.learns(mate, Known::Missed);
-                    self.at_least(Guard::WARY_FOR_GOOD);
+            Call::Trouble(trouble) => {
+                self.goes_to(Outing::of(trouble));
+                match trouble.news {
+                    News::Missed(mate) => {
+                        self.learns(mate, Known::Missed);
+                        self.at_least(Guard::WARY_FOR_GOOD);
+                    }
+                    News::Body(mate) => {
+                        self.learns(mate, Known::Dead);
+                        self.at_least(Guard::WARY_FOR_GOOD);
+                    }
+                    News::ShotAt => self.at_least(Guard::WARY_FOR_GOOD),
+                    News::ManDown(mate) => {
+                        self.learns(mate, Known::Dead);
+                        self.raise(now);
+                    }
+                    News::Enemy => self.raise(now),
                 }
-                News::Body(mate) => {
-                    self.learns(mate, Known::Dead);
-                    self.at_least(Guard::WARY_FOR_GOOD);
-                }
-                News::ShotAt => self.at_least(Guard::WARY_FOR_GOOD),
-                News::ManDown(mate) => {
-                    self.learns(mate, Known::Dead);
-                    self.raise(now);
-                }
-                News::Enemy => self.raise(now),
-            },
+            }
         }
+    }
+
+    fn goes_to(&mut self, outing: Outing) {
+        self.outing = Some(self.outing.map_or(outing, |before| before.then(outing)));
     }
 
     /// Two men may have gone for the one sign: it counts once.

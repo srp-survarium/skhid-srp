@@ -4,10 +4,12 @@
 
 mod fallen;
 
+use std::time::Duration;
+
 use mapdata::Vec3;
 
 use super::super::alert::{
-    Bearing, Call, Errand, Event, Eyes, Group, GroupEvent, Guard, Gun, Kind, Man, Noise, Numbers, Sign, SignKind, Time, Where,
+    Awareness, Bearing, Call, Errand, Event, Eyes, Group, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -36,7 +38,34 @@ pub(crate) struct BotState {
     /// Of how many of the dead of his group he had news when he last listened.
     knew_of: usize,
     /// What his group sends him to look into, until his next think.
-    sent: Option<Sign>,
+    sent: Option<SentOut>,
+    /// The mates sent to look into what he has turned to, each with where he stood, until his next think.
+    mates_sent: Vec<(Place, Vec3)>,
+    /// Where he stood at his last think. There his mates have him, whatever has become of him since.
+    stood: Option<Vec3>,
+    /// While he believes in an enemy: his group has him go there. Else he stays at his post and faces the place.
+    out: bool,
+}
+
+/// A word to a man to go and look, and when his group no longer waits for him to set out.
+#[derive(Clone, Copy, Debug)]
+struct SentOut {
+    sign: Sign,
+    lapses: Time,
+}
+
+/// Longer than a man takes from one think to the next (`ThinkTuning::think_ms`).
+const SETS_OUT_WITHIN: Duration = Duration::from_secs(1);
+
+/// A man as his mates have him.
+pub(crate) struct Mate {
+    pub(crate) man: Place,
+    pub(crate) stands: Vec3,
+    pub(crate) awareness: Awareness,
+    /// He goes to the trouble that he believes in.
+    pub(crate) is_out: bool,
+    /// He has just been told to go and look.
+    pub(crate) is_sent: bool,
 }
 
 /// A group's part.
@@ -48,6 +77,16 @@ pub(crate) struct Watch {
     calls: Vec<Said>,
     /// Its men who died, in order.
     fallen: Vec<fallen::Fallen>,
+    /// The last sign that a man of it has turned to, until it is settled who goes.
+    faced: Option<Faced>,
+}
+
+/// A man has turned to a sign.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Faced {
+    pub(crate) by: Place,
+    pub(crate) stands: Vec3,
+    pub(crate) sign: Sign,
 }
 
 /// A call, and where the man stood who made it.
@@ -61,9 +100,10 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { man, listened: _, felt: _, knew_of: _, sent } = self;
+        let Self { man, listened: _, felt: _, knew_of: _, sent, mates_sent, stood: _, out } = self;
         *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
-        *sent = None;
+        (*sent, *out) = (None, false);
+        mates_sent.clear();
     }
 }
 
@@ -89,20 +129,34 @@ impl BotState {
     }
 
     /// His group sends him to look into this.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no group picks a man to go yet"))]
-    pub(crate) fn send(&mut self, sign: Sign) {
-        self.sent = Some(sign);
+    pub(crate) fn send(&mut self, sign: Sign, now: Time) {
+        self.sent = Some(SentOut { sign, lapses: now.after(SETS_OUT_WITHIN) });
+    }
+
+    /// His group sends this mate, who stands there, to look into what he has turned to.
+    pub(crate) fn mate_is_sent(&mut self, mate: Place, stands: Vec3) {
+        self.mates_sent.push((mate, stands));
+    }
+
+    /// His group has him go to the trouble he believes in, or not.
+    pub(crate) fn goes_out(&mut self, goes: bool) {
+        self.out = goes;
     }
 
     /// What he has stopped his duty for.
     pub(crate) fn errand(&self) -> Option<Errand> {
-        self.man.as_ref().and_then(|man| man.awareness().errand())
+        let errand = self.man.as_ref()?.awareness().errand()?;
+        Some(if self.out { errand } else { errand.at_his_post() })
     }
 
-    /// `duty`, if he keeps it now: he leaves it for an errand and for a fight.
+    /// `duty`, if he keeps it now: he leaves it for a fight, and for an errand but the one that keeps him at his post.
     pub(crate) fn keeps<'a>(&self, duty: Option<&'a Duty>) -> Option<&'a Duty> {
-        let has_time = self.man.is_none() || (self.gun() == Gun::Down && self.errand().is_none());
-        duty.filter(|_| has_time)
+        let keeps_it = self.man.is_none()
+            || match self.errand() {
+                None => self.gun() == Gun::Down,
+                Some(errand) => matches!(errand, Errand::StandsTo(_)),
+            };
+        duty.filter(|_| keeps_it)
     }
 
     /// Whether he has come to the place that he goes to look at.
@@ -115,6 +169,11 @@ impl BotState {
         let news = &watch.calls[self.listened..];
         self.listened = watch.calls.len();
         news.iter().filter(move |said| said.by != me)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn happens(&mut self, event: Event, now: Time, me: &PlaceView, watch: &mut Watch) {
+        self.goes_through(vec![event], now, me, watch);
     }
 
     /// He goes through `events`, which have happened to him since his last think. What he calls out, his group knows.
@@ -143,7 +202,30 @@ impl Watch {
 
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers) -> Self {
-        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new() }
+        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new(), faced: None }
+    }
+
+    pub(crate) fn group(&mut self) -> &mut Group {
+        &mut self.group
+    }
+
+    /// `bot` as his mates have him at `now`; none if they do not count on him. This is the one answer to who is left of a group: it asks
+    /// what the group knows, and never who is alive.
+    pub(crate) fn mate(&self, bot: &Bot, now: Time) -> Option<Mate> {
+        let BotState { man, sent, stood, out, .. } = &bot.features.alert;
+        let man = man.as_ref().filter(|_| self.group.counts_on(bot.place))?;
+        Some(Mate {
+            man: bot.place,
+            stands: (*stood)?,
+            awareness: man.by_now(now, &self.numbers),
+            is_out: *out,
+            is_sent: sent.is_some_and(|sent| now < sent.lapses),
+        })
+    }
+
+    /// The last sign that a man of it has turned to since it was last asked.
+    pub(crate) fn faced(&mut self) -> Option<Faced> {
+        self.faced.take()
     }
 }
 
@@ -171,8 +253,11 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
         return;
     };
     let time = Time::of_clock(now);
+    // Before the calls: a mate who has set out since says so in one of them.
+    let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
+    let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
     let calls = bot.features.alert.listens(watch, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
-    let mut events: Vec<Event> = calls.map(|said| Event::Heard { by: said.by, call: said.call }).collect();
+    events.extend(calls.map(|said| Event::Heard { by: said.by, call: said.call }));
     events.push(Event::Group(watch.group.guard()));
     events.extend(fallen::events(due, eyes.as_ref(), watch, &mut bot.features.alert.knew_of));
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
@@ -184,15 +269,24 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let sees_an_enemy = !seen.is_empty();
     events.extend(seen);
     let heard = percepts.iter().filter(|percept| percept.source == Source::Heard);
-    events.extend(heard.map(|percept| Event::Sign(sign_of(due, percept))));
+    let heard: Vec<Sign> = heard.map(|percept| sign_of(due, percept)).collect();
+    let bang = heard.iter().find(|sign| sign.kind == SignKind::NearBang).map(|sign| sign.at);
+    events.extend(heard.into_iter().map(Event::Sign));
     let half_seen = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock));
     events.extend(half_seen.map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
-    events.extend(bot.features.alert.sent.take().map(Event::Sent));
+    events.extend(bot.features.alert.sent.take().map(|sent| Event::Sent(sent.sign)));
     if bot.features.alert.arrives(me) {
         events.push(Event::Arrived);
     }
     bot.features.alert.goes_through(events, time, me, watch);
+    bot.features.alert.stood = Some(me.feet);
+    if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man.as_ref().map(Man::awareness) {
+        watch.faced = Some(Faced { by: bot.place, stands: me.feet, sign: *into });
+    }
     let is_known = sees_an_enemy && bot.features.alert.gun() == Gun::Free;
+    if let Some(at) = bang {
+        watch.group.step(time, GroupEvent::Bang(at), &watch.numbers);
+    }
     let of_the_group = if is_known { GroupEvent::EnemyAbout } else { GroupEvent::Quiet };
     watch.group.step(time, of_the_group, &watch.numbers);
 }
@@ -281,7 +375,8 @@ mod tests {
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));
 
-    /// He has two seconds in which his gun comes up, a fight that ends 8 s after he saw the enemy, and a search of 30 s.
+    /// He has two seconds in which his gun comes up, a fight that ends 8 s after he saw the enemy, and a search of 30 s, for which he leaves
+    /// his post only if his group has him go.
     #[test]
     fn a_man_leaves_his_post_for_an_enemy_and_is_back_at_it_after_the_search() {
         let mut pair = Pair::on_guard();
@@ -289,6 +384,8 @@ mod tests {
         assert_eq!(pair.gets(0, 2.0, vec![ENEMY]), (Gun::ComesUp, false));
         assert_eq!(pair.gets(0, 3.9, vec![]), (Gun::ComesUp, false));
         assert_eq!(pair.gets(0, 4.0, vec![]), (Gun::Free, false));
+        assert_eq!(pair.gets(0, 13.0, vec![]), (Gun::Free, true));
+        pair.men[0].0.goes_out(true);
         assert_eq!(pair.gets(0, 39.9, vec![]), (Gun::Free, false));
         assert_eq!(pair.gets(0, 40.0, vec![]), (Gun::Down, true));
     }

@@ -372,6 +372,39 @@ fn a_man_misses_each_mate_who_went() {
     assert_eq!(man.gets(75.0, Event::Quiet), [trouble(News::Missed(5), place(10.0))], "who has told says it at once");
 }
 
+/// A mate is told to go where he looks. Once he says that he goes, or that something else calls him, nobody misses him for it.
+#[test]
+fn a_mate_who_is_told_to_go_and_does_not_set_out_is_missed() {
+    let step = sign(SignKind::Heard(Noise::Step), 0.0);
+    let sent = Event::MateSent { mate: MATE, stands: place(9.0) };
+    let missed = trouble(News::Missed(MATE), place(9.0));
+    for (answer, calls) in [(None, vec![missed]), (Some(Call::Look(step)), vec![]), (Some(Call::BreaksOff), vec![])] {
+        let mut man = Soldier::calm();
+        man.gets(0.0, Event::Sign(step));
+        // Told once more, he has no more time for it.
+        man.gets(0.5, sent);
+        man.gets(1.5, sent);
+        if let Some(call) = answer {
+            man.gets(2.0, Event::Heard { by: MATE, call });
+        }
+        assert_eq!(man.gets(7.4, Event::Quiet), [], "{answer:?}");
+        assert_eq!(man.gets(7.5, Event::Quiet), calls, "{answer:?}");
+    }
+}
+
+/// Whoever is after an enemy already answers him who sent him, and goes nowhere. He holds his tongue while his gun comes up.
+#[test]
+fn a_man_who_cannot_go_says_so() {
+    let step = Event::Sent(sign(SignKind::Heard(Noise::Step), 1.0));
+    for level in [Searching, Fighting] {
+        let mut man = Soldier::at(level);
+        assert_eq!((man.gets(1.0, step), man.is.level()), (vec![Call::BreaksOff], level));
+    }
+    let mut startled = Soldier::calm();
+    startled.gets(0.0, Event::Enemy(place(9.0)));
+    assert_eq!(startled.gets(1.0, step), []);
+}
+
 #[test]
 fn a_man_who_searches_or_fights_says_that_a_mate_is_missing_and_goes_on() {
     for (event, level) in [(Event::Enemy(place(50.0)), Fighting), (Event::Bell(place(50.0)), Searching)] {

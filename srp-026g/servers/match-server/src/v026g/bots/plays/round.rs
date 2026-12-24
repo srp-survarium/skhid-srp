@@ -95,7 +95,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 fn given<'a>(cx: &Ctx<'a>) -> Option<&'a Round> {
-    cx.bot.duty.and_then(Duty::round)
+    Duty::now(cx).and_then(Duty::round)
 }
 
 impl Round {

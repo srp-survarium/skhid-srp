@@ -15,6 +15,18 @@ pub(crate) enum Errand {
     LooksRound(Where),
     /// An enemy was here, and he goes round to find him.
     Searches(Vec3),
+    /// The same, but others of his group go: he stays at his post and faces it.
+    StandsTo(Vec3),
+}
+
+impl Errand {
+    /// What it is to a man whom his group does not have go to a trouble.
+    pub(crate) fn at_his_post(self) -> Self {
+        match self {
+            Self::Searches(at) => Self::StandsTo(at),
+            Self::Faces(_) | Self::GoesTo(_) | Self::LooksRound(_) | Self::StandsTo(_) => self,
+        }
+    }
 }
 
 impl Awareness {

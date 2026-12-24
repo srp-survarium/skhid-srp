@@ -1,5 +1,6 @@
 //! What a man of a mission does while nothing is wrong, as the mission has it (`Bots::give_duty`).
 
+use super::Ctx;
 use super::round::Round;
 use super::sentry::Post;
 
@@ -12,6 +13,11 @@ pub(crate) enum Duty {
 }
 
 impl Duty {
+    /// The bot's, while nothing else has it stop.
+    pub(super) fn now<'a>(cx: &Ctx<'a>) -> Option<&'a Self> {
+        cx.bot.duty.filter(|_| cx.bot.errand.is_none())
+    }
+
     pub(super) fn post(&self) -> Option<&Post> {
         match self {
             Self::Post(post) => Some(post),
