@@ -41,7 +41,7 @@ impl Length {
 
 /// The settings of a match of two teams alone.
 const OF_TEAMS: [&str; 3] = ["SRP_BENCH_ONE_SIDE", "SRP_BENCH_START", "SRP_BENCH_UPGRADES_ONLY"];
-/// The stand-in camper's settings that Catch the Artifact's holder (`standin_holder.rs`) does not read: they are about a team's camper.
+/// The stand-in camper's settings that the one who keeps the artefact (`standin_holder.rs`) does not read: they are about a team's camper.
 const OF_A_TEAMS_CAMPER: [&str; 9] = [
     "SRP_BENCH_CAMPER_ARRIVE",
     "SRP_BENCH_CAMPER_AT",
@@ -61,9 +61,12 @@ fn shape_refusal(settings: &BenchSettings, mode: RuleMode) -> Option<String> {
     }
     let (others, shape) = match (mode, mode.sides()) {
         (RuleMode::ArtefactHunt, _) => {
-            (vec!["SRP_BENCH_ARMS", "SRP_BENCH_START"], "Artifact Hunt (SRP_BENCH_HUNT_START gives its rounds won and time gone)")
+            let others = [&["SRP_BENCH_ARMS", "SRP_BENCH_START"][..], &OF_A_TEAMS_CAMPER].concat();
+            (others, "Artifact Hunt (SRP_BENCH_HUNT_START gives its rounds won and time gone)")
         }
-        (_, Sides::Teams) => (vec!["SRP_BENCH_ARMS"], "two teams (SRP_BENCH_ONE_SIDE gives team 1 its own tuning)"),
+        (_, Sides::Teams) => {
+            (vec!["SRP_BENCH_ARMS", "SRP_BENCH_CAMPER_KEEPS"], "two teams (SRP_BENCH_ONE_SIDE gives team 1 its own tuning)")
+        }
         (RuleMode::CatchTheBattery, Sides::Own) => ([&OF_TEAMS[..], &OF_A_TEAMS_CAMPER].concat(), "Catch the Artifact"),
         (_, Sides::Own) => ([&OF_TEAMS[..], &["SRP_BENCH_CAMPER"]].concat(), "lone players (SRP_BENCH_ARMS makes a room two arms)"),
     };
@@ -309,8 +312,11 @@ mod tests {
         assert!(refused("SRP_BENCH_CAMPER", lone) && !refused("SRP_BENCH_CAMPER", catch) && !refused("SRP_BENCH_CAMPER", teams));
         assert!(refused("SRP_BENCH_CAMPER_MOVE", catch) && !refused("SRP_BENCH_CAMPER_MOVE", teams));
         assert!(!refused("SRP_BENCH_CAMPER_SPOT", catch) && !refused("SRP_BENCH_HUMAN", lone));
-        // How far a match is: the batteries in the containers, or the hunt's rounds.
+        // In both modes with an artefact he keeps it as the settings say.
         let hunt = RuleMode::ArtefactHunt;
+        assert!(refused("SRP_BENCH_CAMPER_MOVE", hunt) && !refused("SRP_BENCH_CAMPER", hunt));
+        assert!([catch, hunt].into_iter().all(|mode| !refused("SRP_BENCH_CAMPER_KEEPS", mode)) && refused("SRP_BENCH_CAMPER_KEEPS", teams));
+        // How far a match is: the batteries in the containers, or the hunt's rounds.
         assert!(refused("SRP_BENCH_START", hunt) && !refused("SRP_BENCH_START", RuleMode::Batteries));
         assert!([teams, lone, catch].into_iter().all(|mode| refused("SRP_BENCH_HUNT_START", mode)) && !refused("SRP_BENCH_HUNT_START", hunt));
     }

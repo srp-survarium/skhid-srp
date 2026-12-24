@@ -45,7 +45,10 @@ class Part(NamedTuple):
 
     @property
     def value(self) -> float | None:
-        return self.num / self.den if self.den else None
+        """None: nothing over nothing. Something over nothing is without end: a holder who never died."""
+        if self.den:
+            return self.num / self.den
+        return math.inf if self.num else None
 
 
 def share(cases: Iterable[bool]) -> Part:
@@ -384,6 +387,21 @@ def persons_deaths(m: Match) -> Part:
     return Part(sum(place == m.person for _, place in m.deaths), m.minutes)
 
 
+def person_dies_once_in_s(m: Match) -> Part:
+    """The seconds he had it over his deaths with it."""
+    until_end = m.story["played_s"] * 1000
+    held = sum((until_end if carry.until is None else carry.until) - carry.since for carry in m.persons_carries)
+    return Part(held / 1000, sum(carry.how == "died" for carry in m.persons_carries))
+
+
+def won_by_keeping_it(m: Match) -> Part:
+    """Whether his side won by the clock while he had it."""
+    result = m.story["result"]
+    has_it = any(carry.until is None for carry in m.persons_carries)
+    won = result is not None and result["why"] == "time out" and result["won"] == m.story["teams"][m.person]
+    return share([won and has_it])
+
+
 # --- the limits
 
 
@@ -486,6 +504,12 @@ WHOLE = (
 
 LATE = (Line("matches that end in a draw, begun level near the end", "%", draw, high=0.25, must=True),)
 
+HOLDER = (
+    Line("he dies with it once in", "s", person_dies_once_in_s, high=25, must=True, over=Over.CASES),
+    Line("matches his side wins by the clock while he has it", "%", won_by_keeping_it, high=0.10, must=True),
+)
+
+
 def carrier_lines(tier: str) -> tuple[Line, ...]:
     """The model carrier's, against bots of `tier`. His own four numbers come first: one who does not carry as people do measures nothing."""
     return (
@@ -517,6 +541,8 @@ def lines_of(kind: Kind, tier: str, tested: dict[str, int] | None) -> tuple[Line
             return (rounds_won(tested),)
         case Kind.CARRIER:
             return carrier_lines(tier)
+        case Kind.HOLDER:
+            return HOLDER
         case Kind.LATE:
             return LATE
         case Kind.WHOLE:

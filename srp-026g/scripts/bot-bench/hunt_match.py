@@ -37,6 +37,7 @@ class Kind(enum.Enum):
     WHOLE = "bots alone, the whole mode"
     HEAD_TO_HEAD = "one side has the change"
     CARRIER = "a model player who carries it home"
+    HOLDER = "a model player who keeps it"
     LATE = "bots alone, begun near the end"
 
 
@@ -146,11 +147,14 @@ class Match:
     @property
     def person(self) -> int | None:
         """The place of the model player, if one plays."""
-        return self.story["human"]
+        holder = self.story["holder"]
+        return self.story["human"] if holder is None else holder
 
     @property
     def kind(self) -> Kind:
-        if self.person is not None:
+        if self.story["holder"] is not None:
+            return Kind.HOLDER
+        if self.story["human"] is not None:
             return Kind.CARRIER
         return Kind.LATE if self.story["story"]["rounds"][0]["from"] < 0 else Kind.WHOLE
 

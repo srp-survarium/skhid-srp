@@ -21,6 +21,7 @@ POINT = [0.0, 0.0, 0.0]
 TABLES = {
     Kind.WHOLE: hunt_read.WHOLE,
     Kind.LATE: hunt_read.LATE,
+    Kind.HOLDER: hunt_read.HOLDER,
     Kind.CARRIER: hunt_read.carrier_lines("13-15"),
     Kind.HEAD_TO_HEAD: (hunt_read.rounds_won({"A": 0, "B": 1}),),
 }
@@ -52,7 +53,7 @@ def story(told: dict[str, Any] | None = None, **changes: Any) -> dict[str, Any]:
         "sudden_death": None,
     }
     return {
-        "map": "level_01/day-2v2", "seed": 1, "tier": "13-15", "played_s": 600, "teams": [0, 0, 1, 1], "human": None,
+        "map": "level_01/day-2v2", "seed": 1, "tier": "13-15", "played_s": 600, "teams": [0, 0, 1, 1], "human": None, "holder": None,
         "points": [POINT], "ground_m": 25.0, "bases": BASES, "base_keep_m": 20.0, "goal": 5, "score": [5, 1], "result": {"won": 0, "why": "collected", "at": 600_000},
         "held_inputs": 0, "lying": [], "story": rows | (told or {}),
     } | changes
@@ -121,6 +122,7 @@ class TheMatch(HuntReadTest):
     def test_the_kinds(self) -> None:
         self.assertIs(match().kind, Kind.WHOLE)
         self.assertIs(match(human=3).kind, Kind.CARRIER)
+        self.assertIs(match(human=3, holder=3).kind, Kind.HOLDER)
         self.assertIs(match(told={"rounds": [played_round(-90_000, None)]}).kind, Kind.LATE)
 
 
@@ -283,6 +285,22 @@ class ModelPlayers(HuntReadTest):
 
     def test_his_deaths_are_by_the_minute(self) -> None:
         self.assertEqual(self.value("his deaths", match([{"t": 5, "kill": [2, 0]}, {"t": 9, "kill": [0, 2]}], human=0)), 0.1)
+
+    def test_a_holder_dies_once_in_the_time_he_has_it(self) -> None:
+        held = [carry(3, 0, ended(30_000, "died", POINT)), carry(0, 40_000, ended(49_000, "died", POINT)), carry(3, 50_000, ended(60_000, "died", POINT))]
+        his = match(told={"carries": held}, human=3, holder=3)
+        self.assertEqual(self.value("he dies with it", his), 20)
+        never = match(told={"carries": [carry(3, 580_000, None)]}, human=3, holder=3)
+        self.assertEqual(self.value("he dies with it", his, never), 30)
+
+    def test_a_match_his_side_wins_while_he_has_it(self) -> None:
+        clock = {"won": 1, "why": "time out", "at": 900_000}
+        def ends(result: dict[str, Any], end: dict[str, Any] | None) -> float | None:
+            return self.value("matches his side wins", match(told={"carries": [carry(3, 800_000, end)]}, human=3, holder=3, result=result))
+
+        self.assertEqual(ends(clock, None), 1)
+        self.assertEqual(ends(clock, ended(850_000, "died", POINT)), 0)
+        self.assertEqual(ends(clock | {"won": 0}, None), 0)
 
     def test_the_rounds_of_the_side_with_the_change(self) -> None:
         rounds = [played_round(0, (90_000, 0)), played_round(99_000, (200_000, 0)), played_round(209_000, (300_000, 1)), played_round(309_000, None)]

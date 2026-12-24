@@ -250,6 +250,8 @@ gets better bots by it and that is in how matches end. A head-to-head is played 
 | from a wave to its last bot's first step | at most 1 s |  | a side's bots share the searches of a poll: GUESS |
 | bots' traps by a base or by a point | at most 0 | yes | the bots' rule: none within 20 m of a base's box (`objective::BASE_KEEP_M`) or 5 m of a point, over the ground, less the 0.7 m that one may land beside the place chosen for it |
 | matches that end in a draw, begun level near the end | at most 25 % | yes | the limit on draws over the limit on sudden deaths, by matches begun at 2:2 with 30 s to go |
+| he dies with it once in | at most 25 s | yes | the model holder, *all*: people 20 s in Catch the Artifact |
+| matches his side wins by the clock while he has it | at most 10 % | yes | keeping it must not win: GUESS |
 | his speed with it | 2.5 m/s to 3.1 m/s | yes | the model carrier's check, without which the run says nothing: people 2.7 to 2.8 |
 | his way with it over the straight line | at most 1.3 | yes | the same: people 1.1 to 1.2 |
 | his steps with it that he stands | at most 5 % | yes | the same, *all*: steps of 5 s under 0.4 m/s; people 1 % |
