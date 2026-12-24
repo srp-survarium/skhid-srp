@@ -330,6 +330,9 @@ until its simulation passes the same replays.
 | 2026-12-23 | Part 6: deferred with a thin first pass; one set of light functions; lights by cells of the world | mine, from frame.md |
 | 2026-12-23 | Part 6: WebGPU's default limits, but 1,024 texture layers; `primitive-index` and BC textures required | mine |
 | 2026-12-23 | Part 6: FXAA stays a choice beside SMAA and TAA | owner |
+| 2026-12-24 | Part 6: what the processor and the shaders share is declared once, by a plain Rust macro: no macro crate, no generated files | mine, from shaders.md 3.7 |
+| 2026-12-24 | Part 6: a solid material is a key of two facts (form, sides), one row of numbers and 11 texture slots. What no program draws yet has a name, and the loader has to say it | mine |
+| 2026-12-24 | Part 6: WGSL is written by hand. The shipped program, run by our interpreter, is the judge; ours runs on the processor for that (`renderer/shader-proof`) | mine, from shaders.md 6 |
 | 2026-12-23 | Cargo with LLVM, not Forge | proposed, told to the owner |
 | 2026-12-23 | A match is always played on one build: 32-bit and 64-bit builds need not give the same bits | owner |
 | 2026-12-23 | Thrown things may differ from the original's bits. Where Rapier is not the same on every machine, our copy of it is patched | owner |

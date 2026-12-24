@@ -1,6 +1,6 @@
 # From 14,745 compiled programs to a few WGSL sources
 
-2026-12-23. Read and counted, nothing compiled, nothing drawn. What was not settled is in section 9.
+2026-12-23, read and counted. 2026-12-24: the sources of steps 1, 2a and 2b are written (`renderer/shaders`) and held to the shipped programs (6.4); nothing is drawn yet. What is not settled is in section 9.
 
 How to read it:
 
@@ -344,63 +344,64 @@ Terrain materials are on none of the four maps. 15 other maps draw them, 13 of t
 
 ### 3.6 The record
 
-The parsed material, in the crate that reads the game's files. A texture exists only where its switch is on:
+The parsed material is `game_files::Material` (`crates/game-files/src/material.rs`), where a texture exists only while its switch is on. What the real files say otherwise than this note first had it:
+
+- **A material has several stages,** not one: a lens has three effects. So it is a struct of optional stages (`solid`, `decal`, `lit`, `forward`, `distortion`, `wires`), at least one of them there, and not one `Stage`. This crate takes the
+  `Surface` of the stage `solid`.
+- **`wind_motion` 3** is a fourth kind, in 5 materials (open 5).
+- **Of the missing defaults only four are ever needed:** `alpha_ref`, the detail normal's scale and tile, `wind_scale`.
+- The two cuts are apart because the data combines them: of 5,974 materials 36 have an alpha test and OLTA, 50 an alpha test and technique 2. None has OLTA and technique 2.
+
+The crate `shaders` makes three things from a `Surface`, each by a total function, and names the rest:
+
+| | Function | |
+|---|---|---|
+| The pipeline's key | `SurfaceKey::of` | `Form` x `Sides`. `Form` is one enum of the seven combinations of layers and cuts that a program exists for, so an impossible one cannot be written |
+| The numbers | `SurfaceRow::of` | below |
+| The textures | `textures` | by slot a file, or a neutral texture of one texel (2.3) |
+| What no source draws yet | `undrawn` | a list of names: tint, OLTA, detail colour, rim, drift, relief, blended normal, waves, sequence, displacement, wind, skin |
 
 ```rust
-struct Material { stage: Stage, sides: Sides, casts: Casts }
-
-enum Stage {
-    Surface(Surface), Terrain(Terrain), Decal(Decal),
-    Unlit(Unlit), Lit(Lit), Sprite(Sprite), Cone(Cone), Water(Water), Distort(Distort), Sky(Sky),
-}
-struct Surface {
-    base: Paint, tint: Option<Tint>, cut: Cut, layers: Layers,
-    roughness: Amount<Roughness>, fresnel: Amount<Reflectance>, specular: Amount<SpecularScale>,
-    normal: Option<Texture>, detail: Option<DetailNormal>, translucency: Option<Texture>,
-    emission: Option<Emission>, rim: Option<Rim>, drift: Drift, relief: Option<Relief>, wind: Wind, skin: Option<Skin>, rare: Option<Rare>,
-}
-enum Amount<T> { Same(T), Mapped { texture: Texture, from: T, to: T } }
-struct Cut     { below: Option<Alpha>, pattern: Option<Texture> }         // alpha test; OLTA
-enum Layers    { One, Two(Second), Torn(Weight) }                        // vertex_blend_technique 0, 1, 2
-enum Wind      { Still, Sways, Bends(Bending) }                          // wind_motion with the mesh's colour
-```
-
-The two cuts are separate because the data combines them: of 5,974 materials 36 have an alpha test and OLTA, 50 an alpha test and `Torn`. None has OLTA and `Torn`.
-
-From it two things are made, both total functions: the **pipeline's key** (an enum of small enums, so an impossible pipeline cannot be written) and the **row** for the card:
-
-```rust
-#[shared]                             // crate `shaders`
-struct SurfaceRow {                   // 208 bytes
+struct SurfaceRow {                   // 112 bytes
     base: LinearRgb,            alpha_cut: f32,
-    roughness: FromRange,       fresnel: FromRange,        // vec2 each: from, range
-    specular: FromRange,        detail_scale: f32, detail_tile: f32,
-    specular_scale: f32,        relief: f32, detail_colour_tile: f32, wind_kind: u32,
-    drift_normal: UvPerSecond,  drift_maps: UvPerSecond,
-    tint_r: Vec3, rim_saturation: f32,
-    tint_g: Vec3, rim_multiplier: f32,
-    tint_b: Vec3, rim_power: f32,
     emission: LinearRgb,        flicker_hertz: f32,
-    drift_emission: UvPerSecond, flicker_amount: f32, wind_scale: f32,
-    blend_falloff: f32, blend_strength: f32, blend_tile: f32, blend_mask_scale: f32,
-    blend_mask_turn: SinCos,    unused: [f32; 2],
-    bending: Vec3,              unused: f32,
+    roughness: FromRange,       fresnel: FromRange,        // vec2 each: from, range
+    specular: FromRange,        specular_scale: f32, flicker_intensity: f32,
+    detail_scale: f32, detail_tile: f32, second_tile: f32, second_normal: f32,
+    weight_falloff: f32, weight_strength: f32, mask: Mask, mask_scale: f32,
+    mask_turn: SinCos,          unused: [f32; 2],
 }
 ```
 
-- The shipped programs have the same numbers in two blocks of 272 and 88 bytes, mixed with dead ones.
-- 256 bytes a row with WebGPU's step for moving offsets: 72 KiB for Rudnya, the map with most materials (288).
+- **It has only what a source reads,** through step 2b. Fields for later would be numbers that nothing checks. Step 2c adds, with its sources: three rows of the tint's matrix with the rim's three numbers beside them, two drifts of uv for
+  the normal and all else and one for the emission, the relief's scale, the detail colour's tile, and three numbers for the waves; step 12 the wind's kind and four numbers. That makes 224 bytes, within the step of 256 for moving offsets.
+- **Two neutral values need a number of their own,** which 2.3 did not have. A second layer without a normal map keeps the first layer's normal: a flat map in its place would blend towards the vertex normal (`second_normal` is 0). And the
+  weight is sharpened by the tiled mask or else by the base's alpha, which no texture can stand for (`mask`).
+- **The details of a normal need a normal map.** The shipped program has them inside that branch, so without the map their scale is 0.
 - `smoothness_multiplier` is not in it. The game sets it to the weather's wetness at shading quality 0 and to 1 at all others (0x177575..0x1775B7).
-- Textures: base, normal, roughness, Fresnel, specular, detail normal, detail colour, translucency, emission, mask, OLTA: 11. A second layer adds 3, parallax 1. **15 of 16.** The materials pass needs no other texture (frame.md 4.1).
+- Textures: base, normal, roughness, Fresnel, specular, detail normal, translucency, emission, second base and normal, mask: 11 now. Step 2c adds the detail colour, the tint's mask, OLTA and parallax: **15 of 16.**
 - Whether the textures are bound by material or as arrays by class (scene.md 2) is for the `gpu` note. With arrays the row gets a layer for each slot and the bindings drop to 5.
+
+**For step 2c, read in the compile function (0x1DDD50) and not yet held to a program:**
+
+| Constant | Value |
+|---|---|
+| `constant_diffuse_mask_color` | the colour raised to 2.2 |
+| `hue_matrix_component_x`, `_y`, `_z` (0x1DF03C..0x1DF1A7) | a = hue x π; v = (cos a, 1 - cos a - sin a, 1 - cos a + sin a); n = v at length 1, or (0, 0, 1). x = (n.x, n.y, n.z), y = (n.z, n.x, n.y), z = (n.y, n.z, n.x). Used as `mul(colour, float3x3(x, y, z))` |
+| `fuzziness_parameters` | saturation, multiplier, power |
+| `detailed_bending_parameters` (0x1DF6C1) | frequency, leaf, branch |
 
 ### 3.7 One definition for both sides (rule 13)
 
-- The Rust type is the source. `#[shared]` writes the WGSL `struct` text next to it, and asserts at compile time that size, alignment and offsets are what WGSL's layout rules give for uniform buffers.
-  Padding is a named field, so nothing is silently moved.
-- The WGSL sources never write a `struct` for a buffer, a `@group`, a `@binding`, or an `override`'s name. They import them. A build step puts the text together; naga parses every result in a test on the processor, without a card.
-- Bindings are one Rust list for each group; from it come the bind group layout and the WGSL declarations.
-- Spaces are in names on the WGSL side, for WGSL has no newtypes: `_view`, `_world`, `_clip`, `_linear`, `_encoded`. On the Rust side they are types.
+- The Rust type is the source. `shared! { struct .. }` writes the WGSL `struct` from it and refuses to compile where Rust or WGSL's rules for uniform buffers would leave a hole or lay a field elsewhere. Padding is a named field. Each struct
+  states its size. A closed set of numbers is `choice! { enum .. }`, which also gives WGSL's constants.
+- **A plain `macro_rules!`, no macro crate and no build step.** A procedural macro would allow the spelling `#[shared]`, for a second crate with `syn` and `quote`, and could check no more: size and offset are known to the compiler and not to
+  it. A build step that reads a list would make the list the source and the Rust type a generated file.
+- Values go to the card as words, through the same macro. So no crate needs `unsafe`, or a derive that writes it.
+- The WGSL files never write a `struct` for a buffer, a `@group`, a `@binding`, a vertex attribute's or a target's location, or an `override`. All are declared from Rust: a group, a pass's vertex streams and its targets are one list each, from
+  which the crate `gpu` also takes the layout. `surface::source()` is the whole text.
+- naga reads every source in a test, without a card and with no optional capability, and its own layout of each struct is held to Rust's.
+- Spaces are in names on the WGSL side, for WGSL has no newtypes: `_own`, `_view`, `_world`, `_clip`, `_linear`, `_encoded`. On the Rust side they are types.
 
 ## 4. The way over
 
@@ -497,7 +498,7 @@ Not a problem, with the largest use:
 
 The shipped set uses few kinds of instruction: 78, saturating forms and data blocks counted. A program that runs them is small, and it knows Direct3D's rules exactly: NaN in `saturate`, in `min`, in conversions.
 
-- **Reference side:** `dxbc`, a Rust crate for tests only. It parses the shipped file into typed instructions (the reader that the four scripts share is the start) and runs one pixel or vertex. It keeps four pixels together for derivatives.
+- **Reference side:** `renderer/programs`, a Rust crate for tests only. It parses the shipped file into typed instructions (the reader that the four scripts share is the start) and runs one pixel or vertex. It keeps four pixels together for derivatives.
 - **Our side:** the WGSL entry point, wrapped into a compute pass that reads inputs from a buffer and writes 32-bit results. It runs through wgpu on a processor driver (lavapipe) every day, and on real cards before a release.
 - **Textures** are not sampled by a card on either side. Both sides get the same answers from a list: call n of this pixel returned this value. That takes makers' filters out of it. The coordinates, mip and offset that each side asked for are compared too.
 - **The interpreter itself is checked** against the Direct3D 11 runner, once for each kind of instruction and once for each family. Then the daily proof needs no Direct3D.
@@ -527,15 +528,58 @@ This agrees with proof.md 1.3 in inputs and limit. It changes only who plays the
 - **It must be able to fail** (proof.md 9). Four faults are planted and must be found: green read as red in roughness, `mix` in place of `lerp` with an infinite operand, a transposed matrix, the alpha test on the second layer's alpha.
 - When a program is meant to differ, the proof is run against the function before the change, and the change gets its row in "Differences".
 
+### 6.4 What it says, for steps 1, 2a and 2b
+
+`renderer/shader-proof`, run by hand: it needs the shipped programs, a game folder and lavapipe, and refuses any driver that is not the processor's. The same inputs every time.
+
+- **Inputs as made, not as 6.3 has them.** There are no recorded stages yet, so row 1 is every material of the live game's content with made-up vertices and texels. Of 5,808 materials with a surface 5,451 are drawn whole; the other 357 ask for something
+  of step 2c or 12 and are left out by name. That is 150 shipped programs, 6,394 pairs of a material and a kind of vertex, 1,465,984 pixels.
+- **The reference is the stock archive.** Releases added 3,156 programs to these four families for ports; some follow the look of an older build and are none. 18 materials, all of ports, have no stock program and are **not proven**.
+- **Two switches do nothing in a pixel program** and not all their values were compiled: `WIND_MOTION`, and `ALPHA_TEST_CONSIDER_VERTEX_BLEND` without an alpha test. The proof takes the value that exists.
+
+| Compared | Numbers | Beyond the limit |
+|---|---|---|
+| Clip position, motion, normal, tangent, binormal, uv, alpha of 65,536 vertices, kinds 1 and 2 | 1.2 million | 0 |
+| Cut or kept: materials' pass, and `z_only` against the thin pass | 1,465,984 and 368,576 | 0 |
+| Smoothness, Fresnel, translucency, specular intensity, emission | 1.2 million each, emission 360,405 | 0 |
+| Base colour as stored | 3,730,065 | **1**, by 1.2 limits |
+| Normal as stored, put into the shipped encoding | 2,486,710 | **90**, by up to 146 limits |
+| Places asked of textures | 12,313,856 | **22,193**, by up to 16 limits |
+| Sampler, times read, what only ours reads | 13 million | 0 |
+| Neutral values: 183 pairs of shipped programs, with a texture and without | 529,408 | 0, bit-equal |
+
+**So the proof ends with "beyond a limit".** The limits are the ones of 6.3 and stay. What the three rows are:
+
+- **Places.** All of the tiled mask, `(0.5 + turned) * scale`, at places up to some 160 repeats from the origin. The limit is 1/1024 of a texel and does not grow with the place; neighbouring floats are two limits apart from 16 on and sixteen from 128 on.
+  16,768 of them are neighbours. The driver's compiler multiplies the scale in before it adds, which WGSL allows. Held to the exact place, ours is off by 24.6 limits at most and the shipped one by 24.3: 0.024 of a texel, and neither is the better.
+- **Normals.** The shipped encoding divides by a length that goes to 0 towards the direction straight away from the eye. All 90 lie within 13.6 degrees of it, where nothing is seen. The two stored numbers stand for directions up to 8.4 degrees apart there. Our own
+  encoding has no such place.
+- **Colour.** Linear 0.0008, where the encoding subtracts two nearly equal numbers. 1.6e-6 of a step of 3.9e-3.
+
+What a card may do otherwise by Direct3D's own documents is not counted as beyond: a clip position in 8 % of the vertices, 10,192 places, 15,831 numbers of emission, 479 of normals, 92 cuts.
+
+**The planted faults,** as numbers beyond the limit with the fault and without it:
+
+| Fault | Found by |
+|---|---|
+| Roughness from red | smoothness 461,050 and 0; normals 156,494 and 84, for the details of a normal fade with roughness |
+| `mix` in place of `lerp` | base colour 90,983 and 0 |
+| Alpha test on the second layer | cut 127,100 and 0; cut of `z_only` 123,044 and 0 |
+| Projection transposed | clip depth, w and motion all, and 0 |
+
+**NaNs.** The shipped programs make them in 1,545 of the quads at the ends of their arguments (0 times infinity in the weight of two layers) and with most broken inputs. Ours gives a number at each.
+
+Not proven: a card. Filters, mips and sRGB are the card's (6.2), and another driver may fuse and reorder otherwise.
+
 ## 7. Order
 
 The order of frame.md 10. What each step needs from here:
 
 | Step there | Sources | Shipped programs to hold them to | Materials that need it, of the four maps |
 |---|---|---|---|
-| 1 depth and surface | `lib/number`, `lib/space`, `surface`: world vertex, thin | `vertex_base` 1 and 2, `z_only`, `depth_accumulate` | all |
-| 2a base | `surface`: colour, normal, roughness, Fresnel, specular | `gbuffer_pass`, sets without cut and second layer | most |
-| 2b | cut-out and two sides; second layer; detail normal; translucency; emission | the rest of the 143 sets but the next line | Vector has 75 with a second layer or its cut |
+| 1 depth and surface (**done**) | `lib/number`, `lib/space`, `surface`: world vertex, thin | `vertex_base` 1 and 2, `z_only`, `depth_accumulate` | all |
+| 2a base (**done**) | `surface`: colour, normal, roughness, Fresnel, specular | `gbuffer_pass`, sets without cut and second layer | most |
+| 2b (**done**) | cut-out and two sides; second layer; detail normal; translucency; emission | the rest of the 143 sets but the next line | Vector has 75 with a second layer or its cut |
 | 2c | tint, rim, scrolling, detail colour, OLTA, parallax, `RARE` | the last sets | few |
 | 3 | `decal` | `decal_base`, 5 programs | London 45, Radar Station 35 |
 | 4 | `finish`, `sky`, `fog` | tone curve and grading, sky, scattering | - |
@@ -565,7 +609,11 @@ The order of frame.md 10. What each step needs from here:
 |---|---|---|
 | Cheap materials for small things at shading quality 0 | no normal map under 0.75 of the screen measure | none: the same material at every distance and setting (rules 3 and 4) |
 | Parallax | only at the highest shading quality | a setting of its own, or always. 57 materials |
-| A surface without a normal map | vertex normal not normalised | normalised |
+| A surface without a normal map, and one with two layers | the normal is stored at the length that interpolation left it. The encoding reads that as another direction, and which one depends on where the eye is: light on it changes as one turns | the direction is stored. Between normals of a mesh 20, 30, 45 degrees apart the shipped error is up to 1.7, 3.8, 8.4 degrees at the edge of a shape and 0 where it faces the eye; between two layers 0.7 at p99, 2.8 at most (6.4) |
+| Normals of a model that is scaled unevenly | turned by the model's own matrix, which is wrong for them | by the inverse transpose, within 0.00001 degrees of the true one. Equal at even scale. With a scale ratio r the shipped one is off by up to atan r - atan 1/r. On the 17 of 29 map folders that could be measured 1 to 85 models a map are off by more than 1 degree on 11 maps and the lobby (of 263 to 2,237 models); the worst are stretched and flattened boxes, 84 degrees. None on 5 ports |
+| Second layer on a mesh without colours | its weight is the uv's x, by accident of what is bound (0x1DE124) | the colour is white, as everywhere else in the engine. Two parts of the four maps, both on Vector |
+| Holes in passes that write only depth | `z_only` and `depth_accumulate` leave out holes torn by the second layer; `depth_accumulate` reads mip 0; `z_only` takes a missing base as alpha 0, the G-buffer as 1 | one cut for every pass: what is not drawn hides nothing |
+| Weight of two layers at a vertex weight of 0 under a full mask | not a number, which the target stores as 0 | 0, by a guard. The same picture |
 
 **For the owner**
 
@@ -578,8 +626,8 @@ The order of frame.md 10. What each step needs from here:
 | | What | Would be settled by |
 |---|---|---|
 | 1 | What reading 11 textures costs where the old program read 4 | step 2b on a quiet machine: the full program against one made for the set |
-| 2 | Whether lavapipe computes our wrapped programs within the limits | the first proof |
-| 3 | Defaults marked "-" in 3.2 | reading 0x1DDD50 field by field. Nearly every material has every field, so few would use one |
+| 2 | The three rows of 6.4 beyond a limit: whether the limit for places should grow with the place, and the one for normals leave out what faces away. Not changed after the result | a decision |
+| 3 | The proof on recorded stages, and once on each maker's card | the recorder; the off-screen runner |
 | 4 | What the game binds when the file is missing | `on_texture_loaded` 0x3BDEB0 and `get_default_texture` 0x3BC7B0 |
 | 5 | How `wind_motion` 3 and the colour of a mesh choose between swaying and bending in each pass | `static_mesh_vertex_input*.h` against the shadow programs: the batched one uses `wind_scale`, the others do not |
 | 6 | Which old-look families are only other numbers | comparing each of the 64 with its 0.26g sister |
