@@ -7,56 +7,27 @@
 //! and the result it leaves is what check_collision then reads (the damage,
 //! the pierce, the decals, the other hooks at the site).
 //!
-//! Everything here is the game's own code on the game's own objects: the ray
-//! is made as ray_test makes it (its Bullet frame: z negated, -0 made 0), a
-//! hit model is tested by Bullet's rayTestSingle (0xA02D0) through the
-//! game's closest-ray callback (0x75B40: its filter and its hit model
-//! delegate, which poses the bones at the step's time as ray_test's second
-//! pass does), and a hit is written into the result as ray_test writes it.
-//! Nothing of the physics world is changed: a hit model moved back is tested
-//! at a copy of its transform, the body itself stays where it is.
+//! The rays are patch 475's (world_questions), which the game's own ray test is
+//! too: a hit model is posed at the step's time before it is tested. Nothing of
+//! the physics world is changed: a hit model moved back is tested at another
+//! place than its body's.
 //!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
 use super::carry_runtime::Key;
 use super::context::Context;
 use super::hook::Thread;
+use super::questions::{RayHit, Requester};
 use super::roster::Roster;
+use super::shapes::{Candidate, QueriedWorld};
 use super::types::{GameTime, Tick};
-use super::world::{BodyId, floats, read, write_floats};
+use super::world::{BodyId, floats, read};
+use crate::frame::flip;
 use crate::raw;
 
-/// check_collision's filter (0x32D5F1, 0x32D5F3): a bullet's ray is group
-/// 10h and meets the hittable level (8) and the hit models (40h).
-const BULLET_GROUP: u32 = 0x10;
-const BULLET_MASK: u32 = 0x48;
-/// The level alone: every object a bullet meets but the hit models.
-const LEVEL_MASK: u32 = 0x08;
-/// ray_test's last argument as check_collision passes it (1): m_flags bit 2,
-/// the unflipped normal (0x75F2E).
-const UNFLIPPED: u32 = 0x2;
-/// The callback's cutoff before any hit (the ctor's 1.0).
-const NO_HIT: f32 = 1.0;
 /// The material a living player's hit model is to bullets (actor), as
 /// vostok::bullet reads it.
 const ACTOR: u16 = 10;
-
-/// A float of the game's frame as ray_test hands it to Bullet: -0 is 0 (its
-/// `ucomiss` with 0 and the `jp`: equal and ordered gives 0).
-fn bullet_float(value: f32) -> f32 {
-    if value == 0.0 { 0.0 } else { value }
-}
-
-/// A point of the game's frame in Bullet's (z negated), as ray_test makes
-/// its ends: a float4 with w 0.
-fn to_bullet(point: [f32; 3]) -> [f32; 4] {
-    [bullet_float(point[0]), bullet_float(point[1]), bullet_float(-point[2]), 0.0]
-}
-
-/// A Bullet vector in the game's frame, as ray_test writes its result.
-fn from_bullet(point: [f32; 4]) -> [f32; 3] {
-    [bullet_float(point[0]), bullet_float(point[1]), bullet_float(-point[2])]
-}
 
 /// A character controller's move from `from` to `to`, its positions, in the
 /// game's frame. They are Bullet's: set_transform 0x7F6D0 writes its matrix
@@ -65,12 +36,8 @@ fn from_bullet(point: [f32; 4]) -> [f32; 3] {
 /// Both carry set_transform's offset of the capsule above the feet (along
 /// y, 0xA7DC00), which the difference cancels.
 fn controller_move(from: [f32; 3], to: [f32; 3]) -> [f32; 3] {
-    from_bullet([to[0] - from[0], to[1] - from[1], to[2] - from[2], 0.0])
+    flip([to[0] - from[0], to[1] - from[1], to[2] - from[2]])
 }
-
-/// Bullet's objects keep their vectors 16-byte aligned.
-#[repr(C, align(16))]
-struct Aligned<T>(T);
 
 /// The bullet's flight, in seconds since its segment's origin (bullet::tick
 /// 0x32C180: its spawn, or its last pierce or ricochet): the ray spans
@@ -125,7 +92,6 @@ pub struct Body<'t> {
     rigid: raw::BtAnimatedRigidBody,
     object: raw::BtCollisionObject,
     proxy: raw::BtBroadphaseProxy,
-    shape: raw::BtCollisionShape,
     _thread: &'t Thread,
 }
 
@@ -150,7 +116,7 @@ pub fn reset_pose_cache(ctx: &Context<'_>) {
     }
 }
 
-impl Body<'_> {
+impl<'t> Body<'t> {
     pub fn life(&self) -> Option<Key> {
         let player = super::world::Player { this: self.player, thread: self._thread };
         player.alive().then(|| player.carry_key()).flatten()
@@ -167,7 +133,13 @@ impl Body<'_> {
     pub fn root(&self) -> [f32; 3] {
         // SAFETY: the object is in the physics world for the hook; its
         // transform's origin is four f32.
-        from_bullet(unsafe { floats(self.object.transform().origin()) })
+        flip(unsafe { floats(self.object.transform().origin()) })
+    }
+
+    /// As a ray finds it in the world.
+    pub fn candidate(&self) -> Candidate<'t> {
+        // SAFETY: the hit model's proxy, in the physics world for the hook.
+        unsafe { Candidate::of(self.proxy) }
     }
 
     /// How far the player moved in the step, game frame: its character
@@ -279,13 +251,13 @@ impl<'t> RayTest<'t> {
     pub fn bodies(&self, mut each: impl FnMut(Body<'t>)) {
         for player in Roster::of(self.thread, self.core()).iter() {
             let player = player.get();
-            // SAFETY: the place owns this kit's player; his hit model, collision object,
-            // broadphase proxy and shape remain alive for the bullet job.
+            // SAFETY: the place owns this kit's player; his hit model, collision object
+            // and broadphase proxy remain alive for the bullet job.
             unsafe {
                 let Some(rigid) = player.hit_model().and_then(|model| model.body()) else { continue };
                 let Some(object) = rigid.object() else { continue };
-                let (Some(proxy), Some(shape)) = (object.broadphase(), object.root_shape().or_else(|| object.shape())) else { continue };
-                each(Body { player, rigid, object, proxy, shape, _thread: self.thread });
+                let Some(proxy) = object.broadphase() else { continue };
+                each(Body { player, rigid, object, proxy, _thread: self.thread });
             }
         }
     }
@@ -300,100 +272,33 @@ impl<'t> RayTest<'t> {
         }
     }
 
-    /// The game's ray test again into the result, the level alone (every
-    /// object a bullet meets but the hit models): what the bullet meets
-    /// before the hit models are tested where they stood.
-    pub fn trace_level(&mut self) {
-        let (origin, direction) = (self.origin(), self.direction());
-        // SAFETY: the physics world, the result (check_collision's) and our
-        // float3s, as check_collision calls it with the level's mask.
-        unsafe {
-            raw::engine_ray_test(Some(self.physics), Some(self.result), origin.as_ptr(), direction.as_ptr(), self.length(),
-                                 BULLET_GROUP, LEVEL_MASK, self.bullet.address() as usize as *const core::ffi::c_void,
-                                 1);
-        }
+    /// The world the bullet flies in.
+    pub fn world(&self) -> QueriedWorld<'t> {
+        // SAFETY: the physics world, alive for the bullet job.
+        unsafe { QueriedWorld::of(self.physics.collision_world().expect("ray_test: a world with its Bullet world")) }
     }
 
-    /// The ray's ends in Bullet's frame, as ray_test makes them: the origin
-    /// and origin + direction x length.
-    fn ends(&self) -> ([f32; 4], [f32; 4]) {
-        let (o, d, length) = (self.origin(), self.direction(), self.length());
-        let end = [o[0] + d[0] * length, o[1] + d[1] * length, o[2] + d[2] * length];
-        (to_bullet(o), to_bullet(end))
+    /// Who asks for its hits: the bullet, whose shooter's side is not hit.
+    pub fn requester(&self) -> Requester {
+        Requester::from_raw(self.bullet.address() as usize as *const core::ffi::c_void)
     }
 
-    /// Tests `body` against the ray, placed `back` (game frame) from where
-    /// it is (none: where it is), its bones as they are posed at the step's
-    /// end: a hit closer than the result's (if it has one) replaces it.
-    /// Whether it did.
-    pub fn trace_body(&mut self, body: &Body<'_>, back: Option<[f32; 3]>) -> bool {
-        let (from, to) = self.ends();
-        let mut callback = Aligned(raw::ClosestRayResultCallbackStorage::zeroed());
-        let mut from_t = Aligned(raw::BtTransformStorage::zeroed());
-        let mut to_t = Aligned(raw::BtTransformStorage::zeroed());
-        let mut moved = Aligned(raw::BtTransformStorage::zeroed());
-        let (callback, from_t, to_t, moved) =
-            (callback.0.handle(), from_t.0.handle(), to_t.0.handle(), moved.0.handle());
-        // SAFETY: the callback, the transforms and the ends are ours, the
-        // body's objects alive for the hook (the game's own ray test reads
-        // them alike from the bullet threads); the callback is the game's
-        // own, made by its constructor; rayTestSingle writes it alone (a
-        // compound's shape it swaps for each child it puts back).
-        unsafe {
-            raw::engine_ray_callback(Some(callback), from.as_ptr(), to.as_ptr(), BULLET_GROUP, BULLET_MASK,
-                                     Some(self.bullet));
-            *callback.flags() |= UNFLIPPED;
-            *callback.single_pass() = 1;
-            *callback.fraction() = match self.result.object() {
-                Some(_) => read(self.result.fraction()),
-                None => NO_HIT,
-            };
-            if raw::engine_ray_needs_collision(Some(callback), Some(body.proxy)) == 0 {
-                return false;
-            }
-            // the ray's ends as btSingleRayCallback 0xA3050 makes them
-            for (transform, origin) in [(from_t, from), (to_t, to)] {
-                write_floats(transform.basis(), [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
-                write_floats(transform.origin(), origin);
-            }
-            let world = match back {
-                None => body.object.transform(),
-                Some(back) => {
-                    let mut copy: [f32; 16] = floats(body.object.transform().basis());
-                    // the game frame's z is Bullet's -z
-                    copy[12] -= back[0];
-                    copy[13] -= back[1];
-                    copy[14] += back[2];
-                    write_floats(moved.basis(), copy);
-                    moved
-                }
-            };
-            raw::engine_ray_test_single(Some(from_t), Some(to_t), Some(body.object), Some(body.shape), Some(world),
-                                        Some(callback));
-            let Some(hit) = callback.object() else { return false };
-            // as ray_test writes its result (0x75F8F..0x760A9)
-            write_floats(self.result.point(), from_bullet(floats(callback.point())));
-            *self.result.fraction() = read(callback.fraction());
-            write_floats(self.result.normal(), from_bullet(floats(callback.normal())));
-            self.result.set_object(hit.user());
-            *self.result.part() = read(callback.part());
-            *self.result.part_kind() = read(callback.part_kind());
-        }
-        true
+    /// The hit the result names now.
+    pub fn hit(&self) -> Option<RayHit> {
+        // SAFETY: the result, check_collision's local.
+        unsafe { RayHit::read(self.result) }
+    }
+
+    /// The hit check_collision goes on with.
+    pub fn set_hit(&mut self, hit: Option<RayHit>) {
+        // SAFETY: as in `hit`.
+        unsafe { RayHit::write(self.result, hit) }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn frames_as_ray_test_makes_them() {
-        assert_eq!(to_bullet([1.0, -0.0, 2.0]).map(f32::to_bits), [1.0f32, 0.0, -2.0, 0.0].map(f32::to_bits));
-        assert_eq!(to_bullet([0.0, 0.0, 0.0])[2].to_bits(), 0.0f32.to_bits(), "-0 is 0");
-        assert_eq!(from_bullet([3.0, 4.0, -5.0, 9.0]), [3.0, 4.0, 5.0]);
-        assert!(bullet_float(f32::NAN).is_nan());
-    }
 
     #[test]
     fn a_controller_moves_in_bullets_frame() {

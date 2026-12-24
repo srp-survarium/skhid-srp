@@ -1,0 +1,30 @@
+# Patch 475: what the match asks its physics world is answered by Rust (world_questions.rs over crates/physics), in place
+# of bullet_physics_world's ray_test, ray_query, get_all_objects_in_radius and recover_from_penetrations, of the
+# sensors' contact test and of Bullet's narrowphase behind them. Part 1e of docs/PLAN-RUST-ENGINE.md.
+name = "world_questions"
+patch = 475
+
+# a bullet's ray, a step's sound, a trap's place, the lobby's camera
+[[hook]]
+site = "physics.ray_test"
+handler = "on_ray"
+
+# what the player looks at to use it, what a blast goes through
+[[hook]]
+site = "physics.ray_query"
+handler = "on_ray_through"
+
+# whom a blast reaches
+[[hook]]
+site = "physics.objects_in_radius"
+handler = "on_reach"
+
+# a trap that is put down moves out of what it stands in
+[[hook]]
+site = "physics.recover"
+handler = "on_push_out"
+
+# who is in an anomaly, a trap's or a mode's zone
+[[hook]]
+site = "physics.sensor_touched"
+handler = "on_sensor"

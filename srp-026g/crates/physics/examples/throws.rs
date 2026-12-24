@@ -8,7 +8,8 @@ use physics::cast::{Cast, CastEnd, Sweep, cast_convex, cast_triangle_within};
 use physics::motion::Motion;
 use physics::pair_detector::{Axis, Transform, Triangle, WorldShape};
 use physics::ray::{ConvexShape, inverse};
-use physics::thrown::{Body, Make, Reach, Scene, Slow, Standing, State, step, touch};
+use physics::overlap::Reach;
+use physics::thrown::{Body, Make, Scene, Slow, Standing, State, step, touch};
 use physics::trees::Bounds;
 
 const MARGIN: f32 = 0.04;

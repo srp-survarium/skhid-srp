@@ -12,7 +12,7 @@ use physics::ray::{
 use physics::trees::{Bounds, Ray};
 
 use crate::vostok::ray_cast::{RayHits, TakesRay};
-use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld, Shape, Spot};
+use crate::vostok::shapes::{Candidate, Child, Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld, Shape, Spot};
 use crate::vostok::{
     OrigRayTestSingleForRayCastOnRayTestSingle as OriginalAtOne, OrigRayTestWorldForRayCastOnRayTestWorld as Original,
 };
@@ -25,16 +25,7 @@ pub fn on_ray_test_world(
     end: &mut QueriedPoint<'_>,
     callback: &mut RayHits<'_>,
 ) {
-    let way = Way::between(start.read(), end.read());
-    let ray = Ray::through_world(way.from.origin, way.to.origin);
-    world.walk(|bounds| ray.meets(bounds), |found| {
-        // no hit is closer than one at the start
-        if callback.closest() != 0.0 && callback.wants(found) {
-            let mut object = found.object();
-            let (shape, place) = (object.shape(), object.place());
-            way.try_at(&mut object, &shape, &place, None, callback);
-        }
-    });
+    Way::between(start.read(), end.read()).through(world, |callback, found| callback.wants(found), callback);
 }
 
 /// A ray at one object: every hit closer than the callback has goes to it.
@@ -62,6 +53,24 @@ impl Way {
     pub fn between(from: Vec3, to: Vec3) -> Way {
         let at = |origin| Transform { origin, ..IDENTITY };
         Way { from: at(from), to: at(to) }
+    }
+
+    /// The ray through the world, at every object that `wants` answers yes to.
+    pub fn through<'t, T: TakesRay>(
+        &self,
+        world: &QueriedWorld<'t>,
+        wants: impl Fn(&T, &Candidate<'t>) -> bool,
+        callback: &mut T,
+    ) {
+        let ray = Ray::through_world(self.from.origin, self.to.origin);
+        world.walk(|bounds| ray.meets(bounds), |found| {
+            // no hit is closer than one at the start
+            if callback.closest() != 0.0 && wants(callback, found) {
+                let mut object = found.object();
+                let (shape, place) = (object.shape(), object.place());
+                self.try_at(&mut object, &shape, &place, None, callback);
+            }
+        });
     }
 
     /// The ray at one shape of the object, the whole or a compound's `child`.

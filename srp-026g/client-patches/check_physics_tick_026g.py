@@ -95,8 +95,8 @@ class Layout:
         return self.left + self.ticks * self.tick_size
 
 
-def code(at, frame, heap):
-    """The program of a case: makes its world, asks for its ticks, keeps what each left."""
+def world_made(frame, heap):
+    """The beginning of a program: the game's settings and a physics world of its own, at `world`."""
     settings = "".join(f"    mov dword [{va}], __float32__({value})\n" for va, value in walk.SETTINGS.items())
     settings += "".join(f"    mov byte [{va}], {value}\n" for va, value in walk.FLAGS.items())
     return f"""
@@ -141,7 +141,91 @@ frame equ {frame}
     mov ecx, [world]
     mov dword [ecx + 0x24], allocator
     call {WORLD_INITIALIZE}
+"""
 
+
+def helpers(heap):
+    """The end of a program: what puts bodies in their places, and the memory the game's functions ask for."""
+    return f"""
+placed:                                 ; the body of ebx at the place of esi
+    push edi
+    push esi
+    mov edi, [ebx + 0x14]
+    add edi, 0x10
+    mov ecx, 16
+    rep movsd
+    pop esi
+    mov edi, [ebx + 0x14]
+    add edi, 0x50
+    mov ecx, 16
+    rep movsd
+    pop edi
+    ret
+wrapped:                                ; the game's holder of the shape of eax
+    push eax
+    push 0x120
+    call take
+    add esp, 4
+    pop edx
+    mov dword [eax + 0xD0], 1000
+    mov [eax + 0x108], edx
+    ret
+allocator: dd .class
+.class: times 4 dd 0
+    dd .take
+    dd .again
+    dd .give
+.take:
+    push dword [esp + 4]
+    call take
+    add esp, 4
+    ret 20
+.again:                                 ; (block, bytes, ...): a larger one with what was in the first
+    push dword [esp + 8]
+    call take
+    add esp, 4
+    mov edx, [esp + 4]
+    test edx, edx
+    jz .new
+    push esi
+    push edi
+    mov esi, edx
+    mov edi, eax
+    mov ecx, [esp + 16]
+    shr ecx, 3                          ; it doubles at least: half of the new one is all that can be the old one's
+    rep movsd
+    pop edi
+    pop esi
+.new:
+    ret 24
+.give:
+    ret 16
+take:                                   ; (bytes): zeroed
+    push edi
+    mov edi, [heap]
+    mov ecx, [esp + 8]
+    add ecx, 15
+    and ecx, -16
+    add [heap], ecx
+    cmp dword [heap], {heap + HEAP_SIZE}
+    ja .full
+    push edi
+    shr ecx, 2
+    xor eax, eax
+    rep stosd
+    pop eax
+    pop edi
+    ret
+.full: ud2
+heap: dd 0
+world: dd 0
+nodes: times 24 dd 0
+"""
+
+
+def code(at, frame, heap):
+    """The program of a case: makes its world, asks for its ticks, keeps what each left."""
+    return world_made(frame, heap) + f"""
     mov ebp, frame + {at.statics}
 .static:
     cmp dword [ebp], 0
@@ -370,29 +454,6 @@ frame equ {frame}
     pop ebp
     ret
 
-placed:                                 ; the body of ebx at the place of esi
-    push edi
-    push esi
-    mov edi, [ebx + 0x14]
-    add edi, 0x10
-    mov ecx, 16
-    rep movsd
-    pop esi
-    mov edi, [ebx + 0x14]
-    add edi, 0x50
-    mov ecx, 16
-    rep movsd
-    pop edi
-    ret
-wrapped:                                ; the game's holder of the shape of eax
-    push eax
-    push 0x120
-    call take
-    add esp, 4
-    pop edx
-    mov dword [eax + 0xD0], 1000
-    mov [eax + 0x108], edx
-    ret
 told:                                   ; a listener's method: (this: which thing, notice)
     push esi
     push edi
@@ -408,51 +469,19 @@ told:                                   ; a listener's method: (this: which thin
     pop edi
     pop esi
     ret 4
-allocator: dd .class
-.class: times 4 dd 0
-    dd .take
-    dd 0
-    dd .give
-.take:
-    push dword [esp + 4]
-    call take
-    add esp, 4
-    ret 20
-.give:
-    ret 16
-take:                                   ; (bytes): zeroed
-    push edi
-    mov edi, [heap]
-    mov ecx, [esp + 8]
-    add ecx, 15
-    and ecx, -16
-    add [heap], ecx
-    cmp dword [heap], {heap + HEAP_SIZE}
-    ja .full
-    push edi
-    shr ecx, 2
-    xor eax, eax
-    rep stosd
-    pop eax
-    pop edi
-    ret
-.full: ud2
 align 16, db 0
 place: times 16 dd 0
 upright: dd 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0
 standing: dd 0.76, 1.8
 crouching: dd 0.76, 1.1
 info: dd 0, 0, 0, 0, 0.5, 0, 0.8, 1.0, 0, 0.005, 0.01, 0.01, 0.01, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0
-heap: dd 0
-world: dd 0
 which: dd 0
 left: dd 0
 length: dd 0
 things: times 8 dd 0
 walkers: times 8 dd 0
 listeners: times 40 dd 0
-nodes: times 24 dd 0
-"""
+""" + helpers(heap)
 
 
 def assembled(text):

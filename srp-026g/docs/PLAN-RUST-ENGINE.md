@@ -22,7 +22,8 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
 | 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
 | 1c | Physics: the character controller | **built**: the whole step (patch 473), by the code the bots walk by. The original's bits over 64,000 lives of a body, 2 million steps. Not played, not on main |
-| 1d | Physics: thrown and dropped things | **in work**: the physics world's whole tick is in the game (patch 474), with a rigid body step of our own. Not proven yet |
+| 1d | Physics: thrown and dropped things | **built**, not played: the physics world's whole tick (patch 474), with a rigid body step of our own. In a built exe things fly as in the original to the bit and enemies part alike; after a touch throws end in the same spread |
+| 1e | Physics: what the match asks its world | **built**, not played: rays, blasts, traps that are put down and sensors (patch 475). Compared in real worlds: 312,000 rays the original's bits, sensors and blasts the same but for 1 in 5,000 |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -244,6 +245,27 @@ differences says, and Bullet's native code is unreachable.
   flight bit for bit, enemies who walk into each other bit for bit, and after the first touch the ends of thousands of throws
   as a spread. With `--crate` it holds the crate alone against the original in seconds, before there is an exe.
 
+**1e, what the match asks its physics world: how** (2026-12-23).
+
+- The cut: the questions in the world's own vtable that the game asks. `ray_test` 0x75E20, `ray_query` 0x77560,
+  `get_all_objects_in_radius` 0x760C0, `recover_from_penetrations` 0x763D0, each whole; and the contact test of a sensor,
+  inside `ghost_object_contact_test` 0x357C20. `object_query` 0x76920 has no caller. `adjust_foot_transform` 0x778B0 goes with the legs'
+  animation, part 2: until then its sweep is patch 471's.
+- With it Bullet's narrowphase, dispatcher and manifolds have no caller left. The box trees do: adding, removing and moving
+  objects, and the sensors' lists of what their boxes meet, are the next part, 1f.
+- One kind of answer serves the tick, the blast, the trap and the sensor: `overlap.rs`' `WayOut`, how to get one shape out of
+  another. `parts.rs` asks it for each primitive, child and triangle within reach.
+- A hit model is posed when a ray first asks for it. The original did that in the middle of its walk and went through the
+  world once more after it; Rust poses before it tests, so one walk is enough.
+- Every list has an order that hangs on the world alone: the nearest first. The original's radius search has the order of
+  its box tree, which hangs on each game's own past, rollbacks too, and a blast deals its damage in that order.
+- Patch 103's rays, at where a player stood when a bullet crossed him, are the same code.
+- Two shapes of which one is round do not give the same answer the other way round. The game has its own near callback
+  (0x8F860) for that: the object nearer the world's origin goes first, so every player's game starts from the same one.
+  `parts.rs` keeps that rule. Two boxes, two capsules and two balls have a formula each (`formulas.rs`).
+- Proof: `check_world_questions_026g.py`, real worlds with hit models that are posed as they are asked, in both exes. With one
+  push instead of three, 2,009 of 2,015 pushes end within 0.1 mm of the original's.
+
 ### 2. The match
 
 In this order, because each uses the ones before:
@@ -384,6 +406,8 @@ until its simulation passes the same replays.
 | 2026-12-23 | A walk step keeps no answers from one step to the next | mine |
 | 2026-12-23 | Thrown things get a small step of our own, not Rapier: three kinds of body, nearly always alone. Rapier would need a second copy of the map, an allocator, and patches for the same bits | mine, against the first plan |
 | 2026-12-23 | Contacts of thrown things are found anew in every step, so a rollback cannot make two games part | mine |
+| 2026-12-23 | Lists from the physics world are ordered by distance, not by the box tree, so two games never deal a blast's damage in two orders | mine |
+| 2026-12-23 | A trap that is put down looks around anew after each of its three pushes. The original keeps to what it met at first, and can be pushed into something else | mine |
 | 2026-12-23 | A compound's tree is walked by its nodes' parents, with no array of waiting nodes: the same order, no memory, no deepest tree | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
@@ -433,3 +457,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1d | What a moving thing is stopped by | The original finds it by a box that is brought up to date once a tick; Rust asks where the thing is, every step. Of 4,300 things the original lost one through a thin floor, Rust none | A fast thing left its box within the tick | patch 474 |
 | 1d | The notice of a contact | One a tick, of the deepest place, where the thing is after the tick. The original gives one for each thing it touches, from where it was before the last step | Contacts are not kept. The game's listeners remember one contact alone | patch 474 |
 | 1d | Two enemies who walked into each other | Whether they did may part in the last bit of the distance (0.76 m) | Two upright segments, written as such and not as any two | patch 474 |
+| 1e | The order in which a blast reaches the objects around it | The nearest first. The original's order is that of its box tree | That order hangs on each game's own past, so it could part two games | patch 475 |
+| 1e | A trap put down deep in something | Up to 10 cm deep it ends where it did, to 1 mm, but for 1 in 100; deeper than that 1 in 30 ends elsewhere | It looks around anew after each push. The original keeps contacts of the push before, up to four a pair, and they can hide a deeper one | patch 475 |
+| 1e | Whether a trap's place is free | Less than 0.1 mm deep is free. Of the places the original refused, about half are taken now; none of up to 10 cm that it took is refused, but for 1 in 500 | After a push by the whole depth the rounding alone said whether the trap still touched | patch 475 |
+| 1e | A ball at the edge of a triangle | It gets out by the nearest edge. Bullet takes the last of the three that is within reach | The last one is a slip of `SphereTriangleDetector`'s loop | patch 475 |
+| 1e | All hits of a ray: how far along it each is | The hit's own distance. The original writes 1 for each | Nobody reads it | patch 475 |

@@ -28,14 +28,13 @@
 
 use engine_math::Vec3;
 
-use crate::cast::{Turning, compose};
-use crate::closest_points::{self, closest_points};
+use crate::cast::Turning;
+use crate::closest_points;
 use crate::motion::{Motion, integrate};
-use crate::pair_detector::{ClosestPointInput, Detector, Margins, Penetration, Transform, Triangle, WorldShape};
-use crate::penetration::Convex;
-use crate::ray::{ConvexShape, inverse};
+use crate::overlap::{Held, Reach, nearest};
+use crate::pair_detector::{Transform, Triangle, WorldShape};
+use crate::ray::ConvexShape;
 use crate::sqrt;
-use crate::trees::Bounds;
 
 /// 0xA2DBB4: a sixtieth of a second, the step the original's numbers are given for.
 const WHOLE_STEP_S: f32 = f32::from_bits(0x3C88_8889);
@@ -48,8 +47,6 @@ const LARGEST_TURN: f32 = core::f32::consts::FRAC_PI_2;
 const ALLOWED_PENETRATION_M: f32 = 0.04;
 /// `gContactBreakingThreshold`: how near a thing is touched, as a share of how far the thing reaches (0x8E560).
 const NEAR: f32 = 0.02;
-/// The same as metres: by how much every box in the world is larger than what is in it (0x9FF67).
-const CONTACT_M: f32 = 0.02;
 /// `m_erp`: the share of a penetration a step pushes out.
 const PUSHED_OUT: f32 = 0.2;
 /// `m_numIterations` as the game sets it (0x74B20).
@@ -137,42 +134,6 @@ pub struct Touch<M> {
     pub at: Vec3,
     /// Out of what it touches.
     pub normal: Vec3,
-}
-
-/// Where to look for what a thing may touch. What is near but not asked for is not touched, and the original asks each
-/// kind of thing its own way.
-#[derive(Clone, Copy, Debug)]
-pub struct Reach {
-    shape: ConvexShape,
-    place: Transform,
-}
-
-impl Reach {
-    /// The box that meets the box of what the thing may touch, in the world.
-    pub fn in_world(&self) -> Bounds {
-        self.about(&self.place, CONTACT_M)
-    }
-
-    /// The box that meets a child's box, in the frame of a compound at `place` (`btCompoundCollisionAlgorithm`).
-    pub fn in_compound(&self, place: &Transform) -> Bounds {
-        self.about(&self.seen_from(place), 0.0)
-    }
-
-    /// The box that meets a triangle's box, in the frame of a mesh at `place` (`setTimeStepAndCounters` 0xC5710). A
-    /// triangle's box is without the mesh's margin: so a thing that comes down on a floor touches it when it is in the
-    /// margin, not when it is only near.
-    pub fn in_mesh(&self, place: &Transform, margin: f32) -> Bounds {
-        self.about(&self.seen_from(place), margin)
-    }
-
-    fn seen_from(&self, place: &Transform) -> Transform {
-        compose(&inverse(place), &self.place)
-    }
-
-    fn about(&self, place: &Transform, around: f32) -> Bounds {
-        let (min, max) = self.shape.aabb(place);
-        Bounds { min: min.map(|low| low - around), max: max.map(|high| high + around) }
-    }
 }
 
 /// The things and what stands around them.
@@ -331,7 +292,7 @@ impl Body {
     }
 
     fn reach(&self) -> Reach {
-        Reach { shape: self.make.shape, place: self.place }
+        Reach::of(self.make.shape, self.place)
     }
 }
 
@@ -427,13 +388,14 @@ fn meet(
     mut touched: impl FnMut(Vec3, Vec3, f32),
 ) {
     let (own, own_margin) = body.make.shape.solid();
-    let Some(main) = nearest((&own, own_margin, &body.place), (shape, margin, place), near) else { return };
+    let other = Held { shape, margin, place };
+    let Some(main) = nearest(Held { shape: &own, margin: own_margin, place: &body.place }, other, near) else { return };
     let (normal, on_other) = (Vec3::from_array(main.normal_on_b), Vec3::from_array(main.point_on_b));
     touched(normal, on_other + normal * main.distance, main.distance);
     let WorldShape::Triangle(triangle) = shape else {
         for (end, round) in ends(&own, own_margin) {
             let at = Transform { basis: body.place.basis, origin: body.place.apply(end) };
-            let end = nearest((&WorldShape::Sphere, round, &at), (shape, margin, place), near);
+            let end = nearest(Held { shape: &WorldShape::Sphere, margin: round, place: &at }, other, near);
             if let Some(closest_points::Contact { normal_on_b, point_on_b, distance }) = end {
                 let normal = Vec3::from_array(normal_on_b);
                 touched(normal, Vec3::from_array(point_on_b) + normal * distance, distance);
@@ -451,23 +413,6 @@ fn meet(
             }
         }
     }
-}
-
-/// The nearest points of two shapes, if they are near.
-fn nearest(
-    (a, margin_a, at_a): (&WorldShape, f32, &Transform),
-    (b, margin_b, at_b): (&WorldShape, f32, &Transform),
-    near: f32,
-) -> Option<closest_points::Contact> {
-    let detector = Detector {
-        margins: Margins::Applied { a: margin_a, b: margin_b },
-        penetration: Penetration::Solver { catch_degeneracies: true },
-    };
-    let reach = (margin_a + margin_b) + near;
-    let input =
-        ClosestPointInput { transform_a: *at_a, transform_b: *at_b, maximum_distance_squared: reach * reach };
-    let (a, b) = (Convex { shape: a, margin: margin_a }, Convex { shape: b, margin: margin_b });
-    closest_points(&detector, a, b, &input).contact.filter(|contact| contact.distance <= near)
 }
 
 /// The balls a shape's ends are, in its own frame: each one's middle and its radius.
