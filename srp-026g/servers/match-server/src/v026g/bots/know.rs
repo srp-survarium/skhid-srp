@@ -738,12 +738,12 @@ impl TeamKnowledge {
         if !matches!(percept.source, Source::Seen | Source::Heard) {
             return;
         }
-        self.calls.callouts.push(Callout {
-            at: percept.time + delay_ms,
-            percept: Percept { source: Source::Told { by }, ..*percept },
-            reach: self.reach(Word::Callout, from),
-            taken: 0,
-        });
+        let reach = self.reach(Word::Callout, from);
+        if reach == Reach::Nobody {
+            return;
+        }
+        let percept = Percept { source: Source::Told { by }, ..*percept };
+        self.calls.callouts.push(Callout { at: percept.time + delay_ms, percept, reach, taken: 0 });
     }
 
     /// A bot of the team was hit from out of its sight: the teammates it

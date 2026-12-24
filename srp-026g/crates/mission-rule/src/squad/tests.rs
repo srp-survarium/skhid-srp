@@ -67,7 +67,7 @@ impl Game {
 
     fn command(&mut self, command: Command) {
         for value in command.values() {
-            self.rule.step(place(0), value);
+            self.rule.step(&tables(), self.now, place(0), value);
         }
     }
 

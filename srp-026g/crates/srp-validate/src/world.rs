@@ -191,7 +191,7 @@ impl Kind<'_> {
         match self {
             Kind::Plain => 0,
             Kind::Range => range_desk::State::BYTES,
-            Kind::Mission(_) => mission_rule::State::BYTES,
+            Kind::Mission(tables) => tables.layout().bytes(),
         }
     }
 }

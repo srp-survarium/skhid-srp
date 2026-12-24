@@ -2,18 +2,18 @@ package survarium.mission
 {
    // The match server's lines of a mission (docs/notes/mission_panel.md):
    // "<kind> <field> <field>...|<text>". Each is told to the panel as a call with its values; a line of
-   // an unknown kind, or with a field out of its domain, tells nothing.
+   // an unknown kind, or with a field out of its domain, tells nothing. Each reader says whether it told.
    public class MissionLines
    {
       // No number of a line has more digits.
       private static const DIGITS:int = 6;
 
-      public static function tell(line:String, panel:MissionPanel) : void
+      public static function tell(line:String, panel:MissionPanel) : Boolean
       {
          var bar:int = line.indexOf("|");
          if(bar < 0)
          {
-            return;
+            return false;
          }
          var fields:Array = line.substring(0,bar).split(" ");
          var text:String = line.substr(bar + 1);
@@ -21,41 +21,32 @@ package survarium.mission
          {
             case "M":
                panel.begin();
-               break;
+               return true;
             case "G":
-               tellGoal(fields,text,panel);
-               break;
+               return tellGoal(fields,text,panel);
             case "H":
-               tellHint(fields,text,panel);
-               break;
+               return tellHint(fields,text,panel);
+            case "E":
+               return tellEnemy(fields,text,panel);
             case "U":
-               tellPrompt(fields,text,panel);
-               break;
+               return tellPrompt(fields,text,panel);
             case "N":
-               tellTime(fields,panel);
-               break;
+               return tellTime(fields,panel);
             case "S":
-               if(fields[1] == "-")
-               {
-                  tellInTalk(fields,text,panel.talk);
-               }
-               else
-               {
-                  tellCaption(fields,text,panel);
-               }
-               break;
+               return fields[1] == "-" ? tellInTalk(fields,text,panel.talk) : tellCaption(fields,text,panel);
             case "T":
-               tellTalk(fields,text,panel);
-               break;
+               return tellTalk(fields,text,panel);
             case "Q":
             case "A":
             case "B":
-               tellInTalk(fields,text,panel.talk);
+               return tellInTalk(fields,text,panel.talk);
+            default:
+               return false;
          }
       }
 
       // G <task> <seconds left or -> <pin>|<the goal's line>
-      private static function tellGoal(fields:Array, text:String, panel:MissionPanel) : void
+      private static function tellGoal(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var task:Number = whole(fields[1]);
          var timed:Boolean = fields[2] != "-";
@@ -63,7 +54,7 @@ package survarium.mission
          var goalPin:MissionPin = fields.length == 4 ? pin(fields[3]) : null;
          if(isNaN(task) || isNaN(seconds) || goalPin == null)
          {
-            return;
+            return false;
          }
          panel.setGoal(task,text,goalPin);
          if(timed)
@@ -74,133 +65,162 @@ package survarium.mission
          {
             panel.stopClock();
          }
+         return true;
       }
 
       // H <seconds>|<the hint>
-      private static function tellHint(fields:Array, text:String, panel:MissionPanel) : void
+      private static function tellHint(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var seconds:Number = whole(fields[1]);
-         if(!isNaN(seconds) && text.length > 0)
+         if(isNaN(seconds) || text.length == 0)
          {
-            panel.hint(text,seconds);
+            return false;
          }
+         panel.hint(text,seconds);
+         return true;
+      }
+
+      // E <kind> <x>,<y>,<z>|<his name>: what an enemy does, where he was (whole centimetres)
+      private static function tellEnemy(fields:Array, name:String, panel:MissionPanel) : Boolean
+      {
+         var point:Array = fields.length == 3 ? String(fields[2]).split(",").map(centimetres) : [];
+         if(MissionEnemy.words(fields[1]) == null || point.length != 3 || point.some(isNotNumber) || name.length == 0)
+         {
+            return false;
+         }
+         panel.enemy(fields[1],name,point[0] / 100,point[2] / 100);
+         return true;
       }
 
       // U <kind> <seconds the key is held, or ->|<the mission's words>; U - -| for no prompt
-      private static function tellPrompt(fields:Array, text:String, panel:MissionPanel) : void
+      private static function tellPrompt(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var seconds:Number = fields[2] == "-" ? 0 : whole(fields[2]);
          if(fields[1] == "-")
          {
             panel.setPrompt(MissionPrompt.NONE);
+            return true;
          }
-         else if(MissionPrompt.isKind(fields[1]) && !isNaN(seconds))
+         if(!MissionPrompt.isKind(fields[1]) || isNaN(seconds))
          {
-            panel.setPrompt(new MissionPrompt(fields[1],text,seconds * 1000));
+            return false;
          }
+         panel.setPrompt(new MissionPrompt(fields[1],text,seconds * 1000));
+         return true;
       }
 
       // N <seconds left> <r: it runs, s: it stands>|
-      private static function tellTime(fields:Array, panel:MissionPanel) : void
+      private static function tellTime(fields:Array, panel:MissionPanel) : Boolean
       {
          var seconds:Number = whole(fields[1]);
          var runs:Boolean = fields[2] == MissionTime.RUNS;
-         if(!isNaN(seconds) && (runs || fields[2] == MissionTime.STANDS))
+         if(isNaN(seconds) || !runs && fields[2] != MissionTime.STANDS)
          {
-            panel.tellTime(seconds,runs);
+            return false;
          }
+         panel.tellTime(seconds,runs);
+         return true;
       }
 
       // S <seconds> <emblem> <how>|<the speaker's name>|<his words>
-      private static function tellCaption(fields:Array, text:String, panel:MissionPanel) : void
+      private static function tellCaption(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var seconds:Number = whole(fields[1]);
          var way:String = fields[3];
          var words:String = afterBar(text);
-         if(!isNaN(seconds) && MissionSpeaker.WAYS.indexOf(way) >= 0 && words.length > 0)
+         if(isNaN(seconds) || MissionSpeaker.WAYS.indexOf(way) < 0 || words.length == 0)
          {
-            panel.say(text.substring(0,text.indexOf("|")),way,words,seconds);
+            return false;
          }
+         panel.say(text.substring(0,text.indexOf("|")),way,words,seconds);
+         return true;
       }
 
       // T <talk> <emblem>|<the speaker's name>, or T -| at its end
-      private static function tellTalk(fields:Array, text:String, panel:MissionPanel) : void
+      private static function tellTalk(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var number:Number = whole(fields[1]);
          if(fields[1] == "-")
          {
             panel.endTalk();
+            return true;
          }
-         else if(!isNaN(number) && fields.length == 3)
+         if(isNaN(number) || fields.length != 3)
          {
-            panel.beginTalk(number,fields[2],text);
+            return false;
          }
+         panel.beginTalk(number,fields[2],text);
+         return true;
       }
 
       // The lines of the open talk; they say nothing while none is open (null).
-      private static function tellInTalk(fields:Array, text:String, talk:MissionTalk) : void
+      private static function tellInTalk(fields:Array, text:String, talk:MissionTalk) : Boolean
       {
          if(talk == null)
          {
-            return;
+            return false;
          }
          switch(fields[0])
          {
             case "S":
-               tellWords(fields,text,talk);
-               break;
+               return tellWords(fields,text,talk);
             case "Q":
                talk.ask(text);
-               break;
+               return true;
             case "A":
-               tellAnswer(fields,text,talk);
-               break;
+               return tellAnswer(fields,text,talk);
             case "B":
-               tellBrief(fields,text,talk);
+               return tellBrief(fields,text,talk);
+            default:
+               return false;
          }
       }
 
       // S - <emblem> <page> <pages>|<the speaker's name>|<his words>
-      private static function tellWords(fields:Array, text:String, talk:MissionTalk) : void
+      private static function tellWords(fields:Array, text:String, talk:MissionTalk) : Boolean
       {
          var page:Number = whole(fields[3]);
          var pages:Number = whole(fields[4]);
          var words:String = afterBar(text);
-         if(page >= 1 && page <= pages && words.length > 0)
+         if(!(page >= 1 && page <= pages) || words.length == 0)
          {
-            talk.say(words,page,pages);
+            return false;
          }
+         talk.say(words,page,pages);
+         return true;
       }
 
       // A <row> <kind> <rows> [*]|<the answer>, for a closed one <the answer>|<the reason>; "*": the mark
       // begins there
-      private static function tellAnswer(fields:Array, text:String, talk:MissionTalk) : void
+      private static function tellAnswer(fields:Array, text:String, talk:MissionTalk) : Boolean
       {
          var row:Number = whole(fields[1]);
          var kind:String = fields[2];
          var rows:Number = whole(fields[3]);
          if(isNaN(row) || isNaN(rows) || MissionAnswer.KINDS.indexOf(kind) < 0)
          {
-            return;
+            return false;
          }
          var closed:Boolean = kind == MissionAnswer.CLOSED && text.indexOf("|") >= 0;
          var label:String = closed ? text.substring(0,text.indexOf("|")) : text;
          talk.answer(row,rows,new MissionAnswer(kind,label,closed ? afterBar(text) : "",fields[4] == "*"));
+         return true;
       }
 
       // B <row> <rows> <word>|<the row>; of a time and a pay the server may tell the number alone (minutes,
       // silver)
-      private static function tellBrief(fields:Array, text:String, talk:MissionTalk) : void
+      private static function tellBrief(fields:Array, text:String, talk:MissionTalk) : Boolean
       {
          var number:Number = whole(fields[1]);
          var rows:Number = whole(fields[2]);
          var word:String = fields[3];
          if(isNaN(number) || isNaN(rows) || !MissionBriefRow.isWord(word))
          {
-            return;
+            return false;
          }
          var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
          talk.brief(number,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
+         return true;
       }
 
       // What stands behind the first bar of a text, "" where there is none.

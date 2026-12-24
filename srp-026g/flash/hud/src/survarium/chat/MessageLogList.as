@@ -33,6 +33,11 @@ package survarium.chat
       protected var _move:Number = 0;
       
       protected var _height:int = 0;
+
+      // The lines' width while they are narrowed (narrow), NaN at the chat's own.
+      private var _narrow:Number = NaN;
+      private var _ownWidth:Number = NaN;
+      private var _top:Number = NaN;
       
       protected var _hideTimer:Timer = new Timer(500);
       
@@ -100,6 +105,7 @@ package survarium.chat
       {
          var itemRenderer:MovieClip = new MessageRenderer();
          itemRenderer.textContainer.textField.styleSheet = this._style;
+         this.size(itemRenderer);
          if(!useAlpha)
          {
             itemRenderer.textContainer.alpha = 0;
@@ -131,6 +137,57 @@ package survarium.chat
          this.startTimer(this._longHideTime);
       }
       
+      // Lines no wider than `width`, for while something stands beside the chat: the newest message then
+      // stays however tall it is, and what is more than the list's height rises above its place.
+      public function narrow(width:Number) : void
+      {
+         _narrow = width;
+         this.relay();
+      }
+
+      public function widen() : void
+      {
+         _narrow = NaN;
+         this.relay();
+      }
+
+      private function size(renderer:MovieClip) : void
+      {
+         var field:Object = renderer.textContainer.textField;
+         if(isNaN(_ownWidth))
+         {
+            _ownWidth = field.width;
+         }
+         field.width = isNaN(_narrow) ? _ownWidth : _narrow;
+      }
+
+      // The rows anew at their new width, then as many as fit.
+      private function relay() : void
+      {
+         var at:Number = 0;
+         for each(var message:MovieClip in this._messages)
+         {
+            this.size(message);
+         }
+         for(var i:uint = 0; i < this._renderers.length; i++)
+         {
+            this.size(this._renderers[i]);
+            this._targets[i] = this._renderers[i].y = at;
+            at += this._renderers[i].textContainer.textField.textHeight;
+         }
+         this.validateRenderers();
+      }
+
+      // While narrowed, the list grows upward.
+      private function rise() : void
+      {
+         if(isNaN(_top))
+         {
+            _top = y;
+         }
+         y = isNaN(_narrow) ? _top : _top - Math.max(0,this.items_height() - _height);
+      }
+
       private function startTimer(value:int) : void
       {
          trace("LogListStartTimer::",value);
@@ -294,6 +351,7 @@ package survarium.chat
          this._move_tween.reset();
          this._move_tween.paused = true;
          _move_tween = new Tween(500,this,{move:0},{ease:Strong.easeOut});
+         this.rise();
       }
       
       protected function items_height() : uint
@@ -325,14 +383,16 @@ package survarium.chat
       
       protected function validateRenderers() : void
       {
-         while(this._height < this.messages_height())
+         var kept:uint = isNaN(_narrow) ? 0 : 1;
+         while(this._messages.length > kept && this._height < this.messages_height())
          {
             this._messages.splice(0,1);
          }
-         while(this._height < this.items_height())
+         while(this._renderers.length > kept && this._height < this.items_height())
          {
             this.hideItem();
          }
+         this.rise();
       }
    }
 }

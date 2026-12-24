@@ -1,5 +1,6 @@
 use super::*;
 use crate::v026g::bots::objective::{LoneMode, TeamMode};
+use crate::v026g::bots::shot_reach::every_reach;
 use crate::v026g::bots::side::TEAMS;
 
 fn fix(time: u32, feet: Vec3) -> Fix {
@@ -1287,4 +1288,14 @@ fn the_view_gives_the_artefact_the_maps_show() {
         let view = view_of(Standing::start(&mode.into(), 3));
         assert_eq!((view.artefact(), view.artefact_carrier()), (None, None), "{mode:?}");
     }
+}
+
+/// A gun with the game's distant sound is heard 240 m away; a silenced one has none.
+#[test]
+fn a_shot_is_quiet_when_its_gun_is_known_to_have_no_distant_sound() {
+    let is_quiet = |reach_m| Sound { from: 0, kind: SoundKind::Shot, at: Vec3::ZERO, time: 0, reach_m }.is_quiet_shot();
+    for (name, reach_m) in every_reach() {
+        assert_eq!(is_quiet(Some(reach_m)), reach_m != 240.0, "{name}: {reach_m} m");
+    }
+    assert!(!is_quiet(None));
 }
