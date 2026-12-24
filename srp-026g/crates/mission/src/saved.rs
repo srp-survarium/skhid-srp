@@ -4,10 +4,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Kind, Mission, Name, TextHash};
+use crate::{Mission, Name, NameKind, TextHash};
 
 /// The form of the text. It is the next one whenever a type of this crate is written in another way.
-const FORM: u32 = 4;
+const FORM: u32 = 5;
 
 #[derive(Serialize)]
 struct Saved<'a> {
@@ -39,7 +39,7 @@ pub enum Unloadable {
     Unlike,
     /// It names something that it does not have.
     Unknown {
-        kind: Kind,
+        kind: NameKind,
         name: Name,
     },
 }
@@ -95,7 +95,7 @@ impl fmt::Display for Unloadable {
                 "this is not as this build saves a mission, it was damaged or changed, or another build saved it: compile it again",
             ),
             Unloadable::Unknown { kind, name } => {
-                write!(f, "the mission asks for the {kind:?} '{name}', which it does not have")
+                write!(f, "the mission asks for the {kind} '{name}', which it does not have")
             }
         }
     }

@@ -35,14 +35,14 @@ struct Rule<'a> {
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let rules = rules(sources);
-    let draws = Draws::of(sources.head());
+    let draws = Draws(&sources.head().variants);
     let mut faults = Vec::new();
     for (place, rule) in rules.iter().enumerate() {
         let before = &rules[..place];
         let clashes = [
             before
                 .iter()
-                .find_map(|other| rule.with(other, sources, &draws)),
+                .find_map(|other| rule.with(other, sources, draws)),
             rule.clock_starts_again(&rules),
             rule.opens_once(),
         ];
@@ -83,7 +83,7 @@ impl Rule<'_> {
     }
 
     /// What is wrong between this rule and an `other` one that stands before it.
-    fn with(&self, other: &Rule, sources: &Sources, draws: &Draws) -> Option<Clash> {
+    fn with(&self, other: &Rule, sources: &Sources, draws: Draws) -> Option<Clash> {
         if self.file.path == other.file.path && same(self.line.node, other.line.node) {
             return Some(Clash::WrittenTwice {
                 first: other.place(),
@@ -112,7 +112,7 @@ impl Rule<'_> {
     }
 
     /// Whether one event can call both, by one name or by two that stand for one thing.
-    fn comes_with(&self, other: &Rule, draws: &Draws) -> bool {
+    fn comes_with(&self, other: &Rule, draws: Draws) -> bool {
         let ((event, own), (others_event, others)) = (self.event(), other.event());
         let alike =
             |((key, value), (others_key, others)): (&&(String, Value), &&(String, Value))| {

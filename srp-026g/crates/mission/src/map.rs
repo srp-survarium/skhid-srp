@@ -4,12 +4,14 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::names::{Asks, Kind, all};
+use crate::names::{Asks, NameKind, all};
 use crate::words::{Gun, PostKind, Rest};
 use crate::{Degrees, Metres, Name, Span};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Map {
+    /// The game's map project in which its points were measured and its missions are played.
+    pub project: String,
     pub points: BTreeMap<Name, Point>,
     /// The points at which players come back.
     pub respawn_groups: BTreeMap<Name, Vec<Name>>,
@@ -32,6 +34,7 @@ pub struct Position {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub position: Position,
+    /// As a compass: 0 looks north and 90 east. None: north.
     pub yaw: Option<Degrees>,
     /// A body may appear here.
     pub entry: Option<Entry>,
@@ -181,8 +184,9 @@ pub struct WhenWary {
 }
 
 impl Asks for Map {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Map {
+            project: _,
             points: _,
             respawn_groups,
             crates,
@@ -191,8 +195,8 @@ impl Asks for Map {
             routes,
             sites,
         } = self;
-        all(Kind::Point, respawn_groups.values_mut().flatten(), each);
-        all(Kind::Point, crates.values_mut(), each);
+        all(NameKind::Point, respawn_groups.values_mut().flatten(), each);
+        all(NameKind::Point, crates.values_mut(), each);
         areas.asks(each);
         routes.asks(each);
         sites.asks(each);
@@ -200,33 +204,33 @@ impl Asks for Map {
 }
 
 impl Asks for Area {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Area {
             ground,
             low: _,
             high: _,
         } = self;
         match ground {
-            Ground::Circle { at, r: _ } => each(Kind::Point, at),
+            Ground::Circle { at, r: _ } => each(NameKind::Point, at),
             Ground::Polygon(_) => {}
         }
     }
 }
 
 impl Asks for Route {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Route {
             round: _,
             when_wary,
             way,
         } = self;
-        all(Kind::Route, when_wary, each);
+        all(NameKind::Route, when_wary, each);
         way.asks(each);
     }
 }
 
 impl Asks for Leg {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Leg::Stop(stop) => stop.asks(each),
             Leg::Fork(ways) => ways.asks(each),
@@ -235,7 +239,7 @@ impl Asks for Leg {
 }
 
 impl Asks for Stop {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Stop {
             at,
             wait: _,
@@ -245,15 +249,15 @@ impl Asks for Stop {
             act,
             meet: _,
         } = self;
-        each(Kind::Point, at);
-        all(Kind::Point, look, each);
-        all(Kind::Pose, pose, each);
-        all(Kind::Act, act, each);
+        each(NameKind::Point, at);
+        all(NameKind::Point, look, each);
+        all(NameKind::Pose, pose, each);
+        all(NameKind::Act, act, each);
     }
 }
 
 impl Asks for Site {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Site {
             center,
             posts,
@@ -264,19 +268,19 @@ impl Asks for Site {
             entries,
             when_wary,
         } = self;
-        each(Kind::Point, center);
+        each(NameKind::Point, center);
         posts.asks(each);
         gatherings.asks(each);
         reliefs.asks(each);
-        all(Kind::Point, radio, each);
-        all(Kind::Point, alarm, each);
-        all(Kind::Point, entries, each);
+        all(NameKind::Point, radio, each);
+        all(NameKind::Point, alarm, each);
+        all(NameKind::Point, entries, each);
         when_wary.asks(each);
     }
 }
 
 impl Asks for Post {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Post {
             name: _,
             kind: _,
@@ -287,32 +291,32 @@ impl Asks for Post {
             behind: _,
         } = self;
         match place {
-            PostPlace::Point(point) => each(Kind::Point, point),
-            PostPlace::Route(route) => each(Kind::Route, route),
+            PostPlace::Point(point) => each(NameKind::Point, point),
+            PostPlace::Route(route) => each(NameKind::Route, route),
             PostPlace::Inside => {}
         }
-        all(Kind::Point, look, each);
-        all(Kind::Point, face, each);
+        all(NameKind::Point, look, each);
+        all(NameKind::Point, face, each);
     }
 }
 
 impl Asks for Gathering {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Gathering { posts, pastimes } = self;
-        all(Kind::Post, posts, each);
-        all(Kind::Pastime, pastimes, each);
+        all(NameKind::Post, posts, each);
+        all(NameKind::Pastime, pastimes, each);
     }
 }
 
 impl Asks for Relief {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Relief { post, every: _ } = self;
-        each(Kind::Post, post);
+        each(NameKind::Post, post);
     }
 }
 
 impl Asks for WhenWary {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let WhenWary {
             keep,
             man,
@@ -320,8 +324,8 @@ impl Asks for WhenWary {
             pairs: _,
             boss_inside: _,
         } = self;
-        all(Kind::Post, keep, each);
-        all(Kind::Post, man, each);
-        all(Kind::Post, leave, each);
+        all(NameKind::Post, keep, each);
+        all(NameKind::Post, man, each);
+        all(NameKind::Post, leave, each);
     }
 }

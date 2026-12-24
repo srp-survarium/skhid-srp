@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
-use crate::names::{Asks, Kind};
+use crate::names::{Asks, NameKind};
 use crate::words::TaskVerb;
 use crate::{Arrival, Name, Played, Seconds, Speaker, Spot, Whereabouts, Who};
 
@@ -156,7 +156,7 @@ pub enum Order {
 }
 
 impl Asks for Stage {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Stage { goal, rules } = self;
         goal.asks(each);
         rules.asks(each);
@@ -164,15 +164,15 @@ impl Asks for Stage {
 }
 
 impl Asks for Goal {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Goal { objective, marker } = self;
-        each(Kind::Objective, objective);
+        each(NameKind::Objective, objective);
         marker.asks(each);
     }
 }
 
 impl Asks for Rule {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Rule {
             line: _,
             on,
@@ -187,7 +187,7 @@ impl Asks for Rule {
 }
 
 impl Asks for Event {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Event::When(condition) => condition.asks(each),
             Event::Happening(happening) => happening.asks(each),
@@ -197,22 +197,22 @@ impl Asks for Event {
 }
 
 impl Asks for Happening {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Happening::Enter(area) => each(Kind::Area, area),
+            Happening::Enter(area) => each(NameKind::Area, area),
             Happening::Use { spot, hold: _ } => spot.asks(each),
-            Happening::Seen(group) => each(Kind::Group, group),
+            Happening::Seen(group) => each(NameKind::Group, group),
             Happening::Done(played) => played.asks(each),
         }
     }
 }
 
 impl Asks for Step {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Step::Goto(stage) => each(Kind::Stage, stage),
-            Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(Kind::Fact, fact),
-            Step::Objective { objective, verb: _ } => each(Kind::Objective, objective),
+            Step::Goto(stage) => each(NameKind::Stage, stage),
+            Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(NameKind::Fact, fact),
+            Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
             Step::Deed(deed) => deed.asks(each),
             Step::Win | Step::Fail(_) | Step::Timer { .. } | Step::Cancel(_) => {}
         }
@@ -220,11 +220,11 @@ impl Asks for Step {
 }
 
 impl Asks for Deed {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Deed::Hint(_) => {}
             Deed::Say { speaker, line: _ } => speaker.asks(each),
-            Deed::Talk(talk) => each(Kind::Talk, talk),
+            Deed::Talk(talk) => each(NameKind::Talk, talk),
             Deed::Bring { who, at } => {
                 who.asks(each);
                 at.asks(each);
@@ -239,9 +239,9 @@ impl Asks for Deed {
 }
 
 impl Asks for Order {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Order::Stay(point) => each(Kind::Point, point),
+            Order::Stay(point) => each(NameKind::Point, point),
             Order::Follow(who) => who.asks(each),
         }
     }

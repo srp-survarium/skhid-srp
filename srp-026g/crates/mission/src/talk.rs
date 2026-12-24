@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
-use crate::names::{Asks, Kind};
+use crate::names::{Asks, NameKind};
 use crate::story::Step;
 use crate::words::{OnDead, OnFight};
 use crate::{Metres, Name, Seconds, Speaker};
@@ -86,7 +86,7 @@ pub struct Away {
 }
 
 impl Asks for Talk {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Talk {
             with,
             greet,
@@ -97,7 +97,7 @@ impl Asks for Talk {
             on_dead: _,
             cleanup,
         } = self;
-        each(Kind::Character, with);
+        each(NameKind::Character, with);
         greet.asks(each);
         questions.asks(each);
         leave.asks(each);
@@ -106,14 +106,14 @@ impl Asks for Talk {
 }
 
 impl Asks for Answer {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Answer { label: _, steps } = self;
         steps.asks(each);
     }
 }
 
 impl Asks for Question {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Question::Topic(topic) => topic.asks(each),
             Question::Job(job) => job.asks(each),
@@ -122,7 +122,7 @@ impl Asks for Question {
 }
 
 impl Asks for Topic {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Topic {
             name: _,
             ask,
@@ -135,7 +135,7 @@ impl Asks for Topic {
 }
 
 impl Asks for Job {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Job {
             name: _,
             ask: _,
@@ -149,7 +149,7 @@ impl Asks for Job {
 }
 
 impl Asks for BriefLine {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             BriefLine::Say { speaker, line: _ } => speaker.asks(each),
             BriefLine::Row(_) => {}
