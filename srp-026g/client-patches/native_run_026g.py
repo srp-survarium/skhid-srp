@@ -59,6 +59,12 @@ class Endless(RuntimeError):
     """A run that did not come back."""
 
 
+def _spent():
+    """Seconds of the processor's all the runs so far took."""
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
+
+
 class Runner:
     """`original`: the exe whose code a check calls itself, at OWN from its place, for what a built exe no longer has: what
     the game calls stays at its place, where a function that is gone stops it."""
@@ -66,7 +72,8 @@ class Runner:
     def __init__(self, seconds=600, original=None):
         # of the processor's time: how busy the machine is says nothing of an exe
         self.seconds = seconds
-        self._folder = tempfile.TemporaryDirectory(prefix="native-run-")
+        # in memory where there is such a place: every run writes an exe and all it leaves
+        self._folder = tempfile.TemporaryDirectory(prefix="native-run-", dir="/dev/shm" if Path("/dev/shm").is_dir() else None)
         self.folder = Path(self._folder.name)
         self.program, self.own = self.folder / "native_run", self.folder / "own"
         self.own.write_bytes(own_code(original) if original else bytes(4))
@@ -78,10 +85,14 @@ class Runner:
         image, request, answers = (self.folder / name for name in ("exe", "job", "answers"))
         image.write_bytes(exe)
         request.write_bytes(job.bytes(repeats))
+        before = _spent()
         done = subprocess.run([self.program, image, request, self.own, answers], capture_output=True, text=True,
                               preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CPU, (self.seconds, self.seconds)))
         if done.returncode == -signal.SIGKILL:
-            raise Endless(f"a run was killed, after {self.seconds} s of the processor's or by somebody")
+            # the limit counts in ticks, and comes a little early
+            if _spent() - before < self.seconds - 1:
+                raise MemoryError("a run was killed from outside, which says nothing of the exe")
+            raise Endless(f"a run took {self.seconds} s of the processor's")
         words = done.stderr.split()
         if done.returncode and len(words) > 11 and all(len(w) == 8 for w in words):
             stopped, case, eip, address, *kept = (int(w, 16) for w in words)
