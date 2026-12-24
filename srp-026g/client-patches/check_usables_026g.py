@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Patches 513 and 514 (what a player can use, and ammo crates, in Rust): of the original exe and of the built one, on this
+machine's CPU (calls_026g.py):
+
+    python check_usables_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
+
+A case is two things that players use, which may share a shape: they come into a physics world and leave it, four players
+begin to use them and end it, and one of them is saved and loaded into the other. Or it is an ammo crate and a player at it,
+who may be of another team, lets the key go, looks at another thing or stays until they are filled up; the client's crate
+too. Compared are every answer, the things with their shapes and users, and all that was told on the way: the physics world,
+and the inventory, whose answers are the case's."""
+import struct
+
+import calls_026g as calls
+from calls_026g import BYTE, Check, Program
+from check_body_026g import LOG, LOG_SIZE, empty_log, logs
+from check_carried_026g import EXTRA as OF_A_PLAYER, Player, thing
+from check_grenades_026g import place
+from check_gun_026g import stands_in
+
+INSERT, REMOVE, PLACE, SAVE, LOAD, RESOLVE = 0x2F8300, 0x2F83C0, 0x2F8440, 0x2F8460, 0x2F84C0, 0x2F8510
+BEGIN, END, CAN_USE, USE_INFO, USE, FILLS, CLIENT_FILLS = 0x2F8570, 0x2F85B0, 0x2F8080, 0x2F80C0, 0x2F8120, 0x2F81A0, 0x2954D0
+#: a shape with who listens to it, as what is used is listed in it; and a player as who uses something
+GEOMETRY_TABLES, GEOMETRY, GHOST, OBJECT, ROOM_OF_USERS = (0xA13428, 0xA13454), 0x24, 0x1C, 0x120, 20
+USABLE, USER, USER_SIZE, ACTIONS, PRESSES_USE = 0x40, 0x130, 0x2C, 0x330, 1 << 21
+#: a player's team is in their profile, whose kits begin there; a world's players, and which of its places play
+PROFILE, KITS, KIT_SIZE, TEAM, PLAYERS, PLAYS = 0x6B8, 0xF4, 0x704, 0x45EC, 0x18458, 0x18FD8
+
+AT = calls.EXTRA + 0x100
+CRATE_TABLE, BEGINS, ENDS, LACKING = AT, AT + 0x50, AT + 0x60, AT + 0x70
+#: the physics world of the case: its own methods and its contents'
+SAYS, WORLD_TABLE, CONTENTS_TABLE = AT + 0x80, AT + 0x90, AT + 0xE8
+STANDS_IN = {0x2FDF50: "lacks", 0x2FDC10: "fills", 0x101330: "takes", 0x1015E0: "nothing", 0x421E7E: "take",
+             0x420F17: "nothing", 0x405FE0: "takes_of", 0x405F60: "nothing"}
+
+
+def table(at, slots):
+    return (f"times {at - AT:#x} - ($ - own) db 0\n"
+            f"    dd {', '.join(str(slots.get(slot, 'nothing')) for slot in range(0, max(slots) + 4, 4))}\n")
+
+
+#: what the physics world is told of the shapes in it, for the log
+PHYSICS_TELLS = """
+puts:                                   ; (an object, its group, its mask), into the contents
+    log 1, [esp + 4], [esp + 8], [esp + 12]
+    ret 12
+takes_out: log 2, [esp + 4]
+    ret 4
+updates: log 3, ecx, [esp + 4]
+    ret 4
+"""
+EXTRA = OF_A_PLAYER + f"""
+align 0x100
+own:
+{table(CRATE_TABLE, {0x48: FILLS})}
+times {BEGINS - AT:#x} - ($ - own) db 0
+    jmp begins
+align 16
+    jmp ends
+align 16
+lacking: dd 0
+align 16
+    jmp says
+{table(WORLD_TABLE, {0x20: "updates"})}
+{table(CONTENTS_TABLE, {0x1C: "puts", 0x20: "takes_out"})}
+{logs(LOG_SIZE)}
+{PHYSICS_TELLS}
+begins:                                 ; who uses nothing
+    mov eax, [esp + 4]
+    cmp dword [eax + 4], 0
+    je {BEGIN}
+    ret 8
+ends:                                   ; who uses this, or nothing
+    mov eax, [esp + 4]
+    cmp [eax + 4], ecx
+    je {END}
+    cmp dword [eax + 4], 0
+    je {END}
+    ret 4
+lacks:                                  ; al, which kit; (what is carried, whose profile)
+    movzx eax, al
+    log 4, eax, [esp + 4], [esp + 8]
+    mov eax, [lacking]
+    ret 8
+fills: log 5, [esp + 4], [esp + 8], [esp + 12]
+    ret 12
+takes: mov ecx, [esp + 4]
+    jmp bump
+says:                                   ; what is in the list ecx
+    log 6
+    mov edx, [ecx]
+.one:
+    cmp edx, [ecx + 4]
+    je .all
+    log [edx]
+    add edx, 4
+    jmp .one
+.all: ret
+takes_of:                               ; (how many bytes)
+    mov ecx, [esp + 4]
+    mov ecx, [ecx]
+    jmp bump
+heaps: times 16 dd 0
+"""
+SETUP = empty_log(LOG_SIZE) + "    mov dword [0x1F1D9C4], heaps\n" + "".join(stands_in(at, by) for at,
+                                                                             by in STANDS_IN.items())
+
+
+def a_physics_world(program, world_table, contents_table):
+    return program.put(thing(0x40, {0: world_table, 0x3C: program.put(struct.pack("<I", contents_table))}))
+
+
+class Area:
+    """The shape of what players use or step into, as its loading leaves it: in no physics world, with nobody in it."""
+
+    def __init__(self, rng, program, room, groups, place):
+        self.program, put = program, program.put
+        self.object = put(thing(OBJECT, {0x10: place, 0x50: place}))
+        self.ghost = put(thing(GHOST, {0x18: self.object}))
+        listeners = put(b"", 4 * room)
+        self.at = put(thing(GEOMETRY, {
+            0: struct.pack("<2I", *GEOMETRY_TABLES), 0xC: struct.pack("<3I", listeners, listeners, listeners + 4 * room),
+            0x18: self.ghost, 0x20: struct.pack("<2H", *groups)}))
+
+    def dump(self):
+        self.program.keep("geometry", "a shape", self.at, GEOMETRY)
+        self.program.keep("ghost", "a shape's ghost", self.ghost, GHOST)
+
+
+class Usable:
+    def __init__(self, rng, program, areas):
+        self.rng, self.program, self.areas, put = rng, program, areas, program.put
+        self.loaded = put(bytes(ROOM_OF_USERS))
+        self.at = put(thing(USABLE, {
+            8: struct.pack("<3I", self.loaded, self.loaded, self.loaded + ROOM_OF_USERS),
+            0x38: put(b"".join(struct.pack("<I", area.at) for area in areas)), 0x3C: len(areas)}))
+
+    def dump(self):
+        self.program.keep("usable", "what is used", self.at, USABLE)
+        self.program.keep("loaded", "who used it in a loaded world", self.loaded, ROOM_OF_USERS)
+
+
+def of_usables(rng):
+    program = Program("two that are used")
+    put, now = program.put, 50 * rng.randrange(1, 1 << 20)
+    areas = [Area(rng, program, rng.choice((1, 2)), (0x10, rng.randrange(1, 1 << 16)), place(rng)) for _ in range(3)]
+    usables = [Usable(rng, program, rng.sample(areas, rng.choice((1, 1, 2)))) for _ in range(2)]
+    physics = a_physics_world(program, WORLD_TABLE, CONTENTS_TABLE)
+    users, places = [], bytearray(0x30 * 20)
+    for n in rng.sample(range(20), 4):
+        at, kit = put(thing(0x98, {0xD0: 1000, 0x114: bytes((n, 0))}, 0xD0)) - 0xD0, rng.randrange(3)
+        program.fill(at + USER, thing(USER_SIZE, {0: at, 0x24: rng.uniform(0, 1)}))
+        struct.pack_into("<I", places, 0x30 * n + 4 * kit, at)
+        places[0x30 * n + 0xC] = kit
+        users.append((n, at + USER))
+    first = put(bytes(places))
+    world = put(thing(PLAYS + 4 - PLAYERS, {
+        PLAYERS: struct.pack("<2I", first, first + len(places)), PLAYS: sum(1 << n for n, _ in users)}, PLAYERS)) - PLAYERS
+    inside, room = [False, False], put(b"", 0x40)
+    saved, packet, reader = put(b"", 0x20), put(bytes(16)), put(bytes(12))
+    program.fill(packet, struct.pack("<4I", 0, saved, 0x20, 0))
+    writer = put(struct.pack("<6I", 0, 0, 0, 0, 0, packet))
+    for _ in range(rng.choice((8, 15, 25))):
+        which, what = rng.randrange(2), rng.random()
+        one = usables[which]
+        if what < 0.3:
+            program.call(REMOVE, one.at) if inside[which] else program.call(INSERT, one.at, physics)
+            inside[which] = not inside[which]
+        elif what < 0.7:
+            now += rng.choice((0, 50, 1000))
+            program.call(BEGINS, rng.choice(users)[1], now, ecx=one.at)
+        elif what < 0.85:
+            program.call(ENDS, rng.choice(users)[1], ecx=one.at)
+        elif what < 0.95:
+            program.gives(program.call(PLACE, room, ecx=one.at), "where it is")
+            program.dump("place", "a place", 0x40, esi=room)
+        else:                                                               # another world has it, whose players use nothing yet
+            program.write(packet + 12, 0)
+            program.call(SAVE, eax=one.at, edi=writer)
+            program.op(calls.COPY, ecx=3, esi=put(struct.pack("<3I", saved, saved, 0x20)), edi=reader)
+            for _, user in users:
+                program.write(user + 4, 0)
+                program.write(user + 0x28, 0)
+            other = usables[1 - which]
+            program.call(LOAD, eax=other.at, edi=reader)
+            program.op(calls.COPY, ecx=2, esi=put(bytes(8)), edi=one.at + 0x30)
+            program.write(one.at + 0x28, 0)
+            program.call(RESOLVE, ecx=other.at, esi=world)
+    for area in areas:
+        program.call(SAYS, ecx=area.at + 0xC)                               # who listens to it
+    for each in (*areas, *usables):
+        each.dump()
+    for n, user in users:
+        program.keep("user", "a player who uses something", user - USER + 0xD0, 0x98)
+    for what, at, size in (("what was saved", saved, 0x20), ("how much was saved", packet, 16),
+                           ("how much was loaded", reader, 12)):
+        program.keep("saved", what, at, size)
+    program.dump("told", "all that is told", LOG_SIZE, esi=LOG)
+    return program
+
+
+def of_a_crate(rng):
+    program = Program("an ammo crate")
+    put, player, now = program.put, Player(rng, program), 50 * rng.randrange(1, 1 << 20)
+    profile = struct.unpack_from("<I", program.things, player.at + PROFILE - calls.FRAME - calls.THINGS)[0]
+    end = calls.FRAME + calls.THINGS + len(program.things)                  # their team is past all of their kits
+    put(bytes(profile + TEAM + 4 - end))
+    program.fill(profile + TEAM, struct.pack("<I", rng.randrange(2)))
+    user = player.at + USER
+    program.fill(user, thing(USER_SIZE, {0: player.at, 8: now, 0x24: rng.uniform(0, 1)}))
+    program.fill(player.at + ACTIONS, struct.pack("<I", rng.choice((PRESSES_USE, 0xFFFFFFFF, PRESSES_USE,
+                                                                    0xFFFFFFFF ^ PRESSES_USE))))
+    takes, whose = rng.choice((0, 50, 200, 3000)), rng.choice((0, 1, 2, 3))
+    crate = put(thing(0x58, {0: CRATE_TABLE, 0x50: takes, 0x54: whose}))
+    # the client's asks who is at the screen: nobody here
+    screen = put(thing(0xA0, {0x9C: put(struct.pack("<I", put(bytes(8)))) - 0x53AC}))
+    clients = put(thing(0x60, {0x5C: screen}))
+    for _ in range(rng.choice((5, 9, 14))):
+        what = rng.random()
+        if what < 0.3:
+            program.write(LACKING, rng.randrange(3))
+            program.gives(program.call(CAN_USE, user, ecx=crate), "whether it can be used")
+        elif what < 0.6:
+            program.write(LACKING, rng.randrange(3))
+            program.gives(program.call(USE_INFO, user, ecx=crate), "what it says")
+        elif what < 0.9:
+            now += rng.choice((0, 50, 50, takes))
+            # al is a yes or a no: the rest of eax is whatever it was
+            program.gives(program.call(USE, user, now, rng.choice((crate, crate, crate, crate, 0, clients)), ecx=crate),
+                          "whether a use goes on", BYTE)
+        elif what < 0.95:
+            program.call(FILLS, player.at + 0x108, ecx=crate)
+        else:
+            program.call(CLIENT_FILLS, player.at + 0x108, ecx=clients)
+    program.keep("user", "a player who uses something", user, USER_SIZE)
+    program.keep("crate", "a crate", crate, 0x58)
+    program.dump("told", "all that is told", LOG_SIZE, esi=LOG)
+    return program
+
+
+CHECK = Check(
+    kinds=((of_usables, 0.6), (of_a_crate, 0.4)),
+    own={},
+    ported=((0x2F8080, 0x2F80BE), (0x2F80C0, 0x2F811C), (0x2F8120, 0x2F8191), (0x2F81A0, 0x2F81C7), (0x2954EF, 0x2954FD),
+            (0x2F8300, 0x2F83B0), (0x2F83C0, 0x2F8438), (0x2F8440, 0x2F8456), (0x2F8460, 0x2F84BD), (0x2F84C0, 0x2F8501),
+            (0x2F8510, 0x2F856C), (0x2F8570, 0x2F85AB), (0x2F85B0, 0x2F8617), (0x2F8620, 0x2F8666)),
+    entry=INSERT,
+    told=1.0,
+    # a time of 24 days and more; and one that is in a list, but behind its end
+    untold=frozenset((0x2F816F, 0x2F8181, 0x2F83F4)),
+    setup=SETUP,
+    extra=EXTRA,
+)
+
+if __name__ == "__main__":
+    calls.main(CHECK, __doc__, 513, "the built exe's usable things and ammo crates are the original's")

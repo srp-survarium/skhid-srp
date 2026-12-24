@@ -22,7 +22,7 @@ USE_TIME, ACTIVITY, AMOUNT, LETS_THROUGH, WORKS = 33, 34, 57, 58, 3
 #: where the skills of our own are packed among a kit's numbers: nobody has one here
 SKILLS = (40, 43, 45, 47)
 #: a large thing is made without what is before the first of it that anybody reads: its first and its size
-PLAYER, INVENTORY, WORLD, BODY, ENTRY = (0x100, 0x660), (0x100, 0x90), (0x18450, 0xB80), (0xD0, 0x460), (0x110, 0x120)
+PLAYER, INVENTORY, WORLD, BODY, ENTRY = (0xD0, 0x690), (0x100, 0x90), (0x18450, 0xB90), (0xD0, 0x460), (0x110, 0x120)
 PROTECTION, PROTECTORS = 0x90, 0xBC
 #: what is compared of a part of the body: its affects, its health and its protectors
 PART, PART_SIZE = 0x30, 0x9C
@@ -107,7 +107,7 @@ class Player:
         controller = program.put(thing(0x210, {0x201: bytes([rng.choice((0, 1))])}))
         self.counter = program.put(struct.pack("<I", rng.randrange(1000)))
         self.fill(self.at, PLAYER, {
-            0x108: HOLDER_TABLE, 0x10C: self.inventory, 0x114: bytes((place, which)), 0x2E0: self.body, 0x33C: b"\1",
+            0xD0: 1000, 0x108: HOLDER_TABLE, 0x10C: self.inventory, 0x114: bytes((place, which)), 0x2E0: self.body, 0x33C: b"\1",
             0x494: program.put(struct.pack("<4I", 0, controller, 0, 0)), 0x6B8: self.kit - 0xF4 - which * 0x704,
             0x6C0: 100.0, 0x72C: rng.uniform(0, 100)})
         self.fill(self.inventory, INVENTORY, {0x174: self.at + 0x108})
