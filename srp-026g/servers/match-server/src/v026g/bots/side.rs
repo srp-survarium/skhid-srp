@@ -12,6 +12,17 @@ use super::view::Place;
 /// The two teams, by their index.
 pub(crate) const TEAMS: [Team; 2] = [Team::First, Team::Second];
 
+/// What a side has: each rung with all below it. A play and a stage of the commander say what they need ([`Side::has`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Has {
+    /// The bot itself and nobody else.
+    Itself,
+    /// Mates to share work and word with.
+    Mates,
+    /// A base too, as one of two teams has: a side of the map, containers, units and points of its own.
+    Base,
+}
+
 /// Whom a place plays for. The allies of a place are the places of an equal side, its enemies all the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Side {
@@ -30,7 +41,23 @@ impl Side {
         side.ok_or(BadSide { sides, place, team })
     }
 
-    /// Its team. A thing only a team has (a base, a container, a side of the map) is asked for with this.
+    /// What it has.
+    pub(crate) fn has(self) -> Has {
+        match self {
+            Self::Team(_) => Has::Base,
+            Self::Lone(_) => Has::Itself,
+        }
+    }
+
+    pub(crate) fn has_mates(self) -> bool {
+        self.has() >= Has::Mates
+    }
+
+    pub(crate) fn has_base(self) -> bool {
+        self.has() >= Has::Base
+    }
+
+    /// Its team. A thing only a team has (a container, a unit, points) is found with this.
     pub(crate) fn team(self) -> Option<Team> {
         match self {
             Self::Team(team) => Some(team),
@@ -46,6 +73,27 @@ impl Side {
             Self::Team(Team::Second) => 1,
             Self::Lone(place) => srp_validate::own_side(place),
         }
+    }
+}
+
+/// Whose knowledge it is: what one bot of a scope senses all its bots know, and one commander gives them their plays. Who is a foe is
+/// told by the [`Side`], never by the scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scope {
+    /// A whole side: a team, or a player alone.
+    Side(Side),
+}
+
+impl Scope {
+    /// `team`'s: its players share all they know.
+    pub(crate) fn of_team(team: Team) -> Self {
+        Self::Side(Side::Team(team))
+    }
+
+    /// The side its bots play for.
+    pub(crate) fn side(self) -> Side {
+        let Self::Side(side) = self;
+        side
     }
 }
 
@@ -159,6 +207,13 @@ impl Crew {
     pub(crate) const SECOND: Self = Self(1);
 }
 
+/// The scopes the tests name: the two teams'.
+#[cfg(test)]
+impl Scope {
+    pub(crate) const FIRST: Self = Self::Side(Side::FIRST);
+    pub(crate) const SECOND: Self = Self::Side(Side::SECOND);
+}
+
 /// The sides the tests name.
 #[cfg(test)]
 impl Side {
@@ -216,6 +271,14 @@ mod tests {
         assert_eq!(Side::Lone(1).team(), None);
         assert_ne!(Side::Lone(1), Side::Lone(3));
         assert_ne!(Side::Lone(1), Side::SECOND);
+    }
+
+    /// A rung has all below it: a team has mates and a base, a player alone neither.
+    #[test]
+    fn a_team_has_a_base_and_a_lone_player_himself_alone() {
+        assert!(Has::Itself < Has::Mates && Has::Mates < Has::Base);
+        assert_eq!((Side::FIRST.has_mates(), Side::FIRST.has_base()), (true, true));
+        assert_eq!((Side::Lone(1).has_mates(), Side::Lone(1).has_base()), (false, false));
     }
 
     #[test]

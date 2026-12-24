@@ -82,13 +82,14 @@
 //! | variable | default | meaning |
 //! |---|---|---|
 //! | `SRP_ROOMS_EXTRA_MAPS` | (none) | `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps (one the game data cannot play is left out, with a warning) |
-//! | `SRP_MISSIONS` | `off` | `on`: a room with a PIN and bots may be made on a mission's map and plays the mission. For trials on a local server: it goes when missions are released |
 
 use survarium::v026g::equipment_level::EquipmentLevel;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use udp_transport::relay::Peer;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use mission::Mission;
 use session::matchmaking_policy::{self as policy, BotFill, BotSeats, Closed, GoesTo, Worth};
 use session::v026g::match_kind::BotsFrom;
 use session::v026g::presets::{self, Offer};
@@ -226,16 +227,16 @@ impl ListGroup {
     }
 }
 /// The rooms' settings in the lobby.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     /// The most rooms at once (`RoomRules::rooms_most`).
     pub max_rooms: usize,
     /// `SRP_ROOMS_EXTRA_MAPS`: playable ids a pool may hold besides the
     /// match pool.
     pub extra_maps: Vec<maps::MapId>,
-    /// The missions' maps while `SRP_MISSIONS` is on, else none: what a room with a PIN and bots
-    /// may hold besides the bots' maps.
-    pub missions: Vec<maps::MapId>,
+    /// The missions that the match server has, by their maps: what a room with a PIN and bots may play
+    /// besides the bots' maps. None in the environment: whoever starts both servers sets them.
+    pub missions: BTreeMap<maps::MapId, Arc<Mission>>,
 }
 
 impl Default for Config {
@@ -243,7 +244,7 @@ impl Default for Config {
         Self {
             max_rooms: wire::rules().rooms_most,
             extra_maps: Vec::new(),
-            missions: Vec::new(),
+            missions: BTreeMap::new(),
         }
     }
 }
@@ -263,32 +264,11 @@ impl Config {
             }),
             None => Vec::new(),
         };
-        let missions = if missions_on(var("SRP_MISSIONS").as_deref()) {
-            maps::missions().map(|map| map.id).collect()
-        } else {
-            Vec::new()
-        };
-        log::info!(
-            "Rooms: {max_rooms} at most, {} experimental maps, {} missions' maps",
-            extra_maps.len(),
-            missions.len(),
-        );
+        log::info!("Rooms: {max_rooms} at most, {} experimental maps", extra_maps.len());
         Self {
             max_rooms,
             extra_maps,
-            missions,
-        }
-    }
-}
-
-/// `SRP_MISSIONS`: `on`; unset, empty and `off` are off, and so is anything else, with an error in the log.
-fn missions_on(value: Option<&str>) -> bool {
-    match value.map(str::trim) {
-        Some("on") => true,
-        None | Some("" | "off") => false,
-        Some(other) => {
-            log::error!("SRP_MISSIONS is `{other}`; it must be on or off. Using off");
-            false
+            ..Self::default()
         }
     }
 }
@@ -516,7 +496,7 @@ impl Core<'_> {
     fn every_room_map(&self) -> Vec<RoomMap> {
         let pool = &self.settings.maps;
         let rooms = &self.settings.rooms;
-        let extra = rooms.extra_maps.iter().chain(&rooms.missions).filter(|id| !pool.contains(id));
+        let extra = rooms.extra_maps.iter().chain(rooms.missions.keys()).filter(|id| !pool.contains(id));
         let listed: Vec<RoomMap> = pool
             .iter()
             .map(|id| (*id, false))
@@ -533,7 +513,7 @@ impl Core<'_> {
         // kind ([`Self::bot_maps_behind`]).
         let made_with_bots = [BotsFrom::Room(wire::Entry::Pin), BotsFrom::Room(wire::Entry::Open)];
         let mut bot_maps = self.settings.pvb.bot_maps_ready(&made_with_bots);
-        bot_maps.extend(&self.settings.rooms.missions);
+        bot_maps.extend(self.settings.rooms.missions.keys());
         self.room_maps()
             .into_iter()
             .map(|RoomMap { map, extra }| PoolEntry {
@@ -2187,7 +2167,7 @@ impl Core<'_> {
         };
         let mut maps = self.settings.pvb.bot_maps_ready(&[from]);
         if from == MISSIONS_FROM {
-            maps.extend(&self.settings.rooms.missions);
+            maps.extend(self.settings.rooms.missions.keys());
         }
         maps
     }
@@ -2787,7 +2767,7 @@ impl Core<'_> {
     fn room_beside(&self, key: u32, card: model::Card, now: Instant) -> Result<Beside, RoomCode> {
         let map = card.played.map();
         let room = self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)));
-        if self.settings.rooms.missions.contains(&map.id) {
+        if self.settings.rooms.missions.contains_key(&map.id) {
             return match room {
                 Some((_, MISSIONS_FROM)) => self.one_more_with_bots(key, now).map(|()| Beside::Mission),
                 Some(_) | None => Err(RoomCode::NotMade),
@@ -3410,14 +3390,6 @@ fn phase_of(room: &model::Room, now: Instant) -> (RoomPhase, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn missions_are_on_by_the_word_on_alone() {
-        assert!(missions_on(Some(" on ")));
-        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(!missions_on(off), "{off:?}");
-        }
-    }
 
     #[test]
     fn public_brackets_include_level_ten_in_the_lower_one() {
