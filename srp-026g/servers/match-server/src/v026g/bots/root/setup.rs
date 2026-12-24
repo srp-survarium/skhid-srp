@@ -362,6 +362,14 @@ impl Bots {
         self.layers.leaves = leaves;
     }
 
+    /// The post that the bot at `place` holds from now on; none takes it from him.
+    #[expect(dead_code, reason = "for whoever hands out the posts of a mission's site")]
+    pub(crate) fn give_post(&mut self, place: Place, post: Option<super::super::plays::sentry::Post>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.playing.post = post;
+        }
+    }
+
     /// A place added to the match, whose roster has the team byte `team` (a late joiner: never a bot).
     pub(crate) fn push_place(&mut self, team: u8) -> Result<(), BadSide> {
         let side = Side::of(self.sides.shape(), self.bots.len(), team)?;
