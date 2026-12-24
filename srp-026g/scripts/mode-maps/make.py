@@ -195,7 +195,7 @@ def project_file(project):
 def team_maps(base):
     """{(level, weather): {mode: (id, cfg, config)}} of the maps_dict configs whose project the data
     has, the STALKER ports' left out; mode is mode.mode, Blackout's variant left out (its own copy of
-    a battery config)."""
+    a battery config), and so is a mission's map (Team Deathmatch's mode on a layout of its own)."""
     maps = {}
     dictionary = load(base, 'gameplay/db_static_dictionaries')['maps_dict']
     for entry in dictionary:
@@ -205,7 +205,9 @@ def team_maps(base):
         mode = bcw.loads(path.read_bytes())['mode']
         making = mode.get('match_making_params', {})
         project = making.get('map_name', '')
-        if 'srp_variant' in mode or project.startswith(STALKER) or not (base / project_file(project)).exists():
+        if 'srp_variant' in mode or 'srp_mission' in mode:
+            continue
+        if project.startswith(STALKER) or not (base / project_file(project)).exists():
             continue
         key = (making['map_id'], making['map_weather_id'])
         maps.setdefault(key, {})[mode['mode']] = (entry['id'], entry['cfg_mode_name'], mode)

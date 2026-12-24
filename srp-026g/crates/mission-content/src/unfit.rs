@@ -60,7 +60,7 @@ pub(crate) enum Unfit {
     DistanceOfNoEntry,
     /// A rule for a short line that has a take and a text, or neither.
     TakeOrText,
-    /// The rule at the line `first` is for the same event and the same men.
+    /// The rule at the line `first` is for the same event and the same men, and one of the two is a take.
     BarkTwice {
         first: u32,
     },
@@ -159,7 +159,7 @@ impl fmt::Display for Unfit {
             ),
             Unfit::BarkTwice { first } => write!(
                 f,
-                "this event has a rule for these men already (line {first})"
+                "this event has a rule for these men already (line {first}): only rows that all have a text are lines to choose from"
             ),
         }
     }

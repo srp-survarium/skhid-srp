@@ -30,7 +30,8 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for (file, trap) in sources.lines_of("things", "trap") {
         let mut fault = |slip| faults.push(file.fault(trap.node.line, Breach::Trap(slip)));
-        if sides.is_subset(&spared(trap)) {
+        // A cast without a side is told as such.
+        if !sides.is_empty() && sides.is_subset(&spared(trap)) {
             let trap = trap.one("id");
             fault(TrapSlip::CatchesNobody { trap });
         }
