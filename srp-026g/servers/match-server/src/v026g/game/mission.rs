@@ -27,9 +27,31 @@ pub(super) struct People {
     places: Vec<usize>,
     /// When each man came in, on the match's clock. None: he has not.
     since: Vec<Option<u32>>,
-    /// The newest world, by the match's places, until somebody has looked at it.
-    news: Option<(u32, Vec<Shown>)>,
+    /// The newest world, until it has been looked at.
+    news: Option<News>,
     sight: Sight,
+}
+
+/// A world that the match trusts.
+struct News {
+    time: u32,
+    /// By the match's places.
+    shown: Vec<Shown>,
+}
+
+impl News {
+    fn of(&self, place: usize) -> Shown {
+        self.shown.get(place).copied().unwrap_or(Shown::Unseen)
+    }
+
+    /// Where whoever has this place stands. None: he is dead, or the world does not say it.
+    fn feet(&self, place: usize) -> Option<Position> {
+        let Shown::Alive(body) = self.of(place) else {
+            return None;
+        };
+        let [x, y, z] = body.feet.map(f64::from);
+        Some(Position { x, y, z })
+    }
 }
 
 impl People {
@@ -60,7 +82,7 @@ impl People {
 
     /// A world that the match trusts, of this time: each place as it shows it.
     pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>) {
-        self.news = Some((time, shown));
+        self.news = Some(News { time, shown });
     }
 
     /// Whether somebody comes in as soon as a world shows that he can.
@@ -71,35 +93,32 @@ impl People {
     /// Who comes in now; `present` says by the match's places whose player is in the match.
     fn round(&mut self, present: &[bool]) -> Vec<Entry> {
         let mut entries = std::mem::take(&mut self.at_once);
-        if let Some((time, shown)) = self.news.take() {
-            self.see_the_dead(time, &shown);
-            entries.extend(self.come_unseen(&shown, present));
+        if let Some(news) = self.news.take() {
+            self.see_the_dead(&news);
+            entries.extend(self.come_unseen(&news, present));
         }
         entries
     }
 
-    fn see_the_dead(&mut self, time: u32, shown: &[Shown]) {
+    fn see_the_dead(&mut self, news: &News) {
         for (man, since) in self.since.iter().enumerate() {
-            let came = since.is_some_and(|since| time > since);
-            if came && shown[self.places[man]] == Shown::Dead {
+            let came = since.is_some_and(|since| news.time > since);
+            if came && news.of(self.places[man]) == Shown::Dead {
                 self.bodies.died(man);
             }
         }
     }
 
-    /// None come in while it is not known where a player is, or what he could see.
-    fn come_unseen(&mut self, shown: &[Shown], present: &[bool]) -> Vec<Entry> {
+    /// Nobody comes while the world does not say where a player is, or the map is not there to say what he could see.
+    fn come_unseen(&mut self, news: &News, present: &[bool]) -> Vec<Entry> {
         if !self.bodies.is_anybody_waiting() {
             return Vec::new();
         }
-        let players = (0..shown.len()).filter(|index| !self.places.contains(index));
-        let mut stand = Vec::new();
-        for player in players {
-            match shown[player] {
-                Shown::Alive(_) => stand.extend(feet(shown[player])),
-                Shown::Unseen if present[player] => return Vec::new(),
-                Shown::Unseen | Shown::Dead => {}
-            }
+        let is_player = |place: &usize| !self.places.contains(place);
+        let players: Vec<usize> = (0..present.len()).filter(is_player).collect();
+        let is_lost = |&player: &usize| present[player] && news.of(player) == Shown::Unseen;
+        if players.iter().any(is_lost) {
+            return Vec::new();
         }
         let Some(map) = self.sight.map() else {
             return Vec::new();
@@ -107,19 +126,11 @@ impl People {
         let men = self.places.iter().take(self.since.len());
         self.bodies.round(&Field {
             map: &self.mission.map,
-            players: stand,
+            players: players.into_iter().filter_map(|player| news.feet(player)).collect(),
             sees: &|player, man| sees(&map, player, man),
-            men: men.map(|&place| feet(shown[place])).collect(),
+            men: men.map(|&place| news.feet(place)).collect(),
         })
     }
-}
-
-fn feet(shown: Shown) -> Option<Position> {
-    let Shown::Alive(body) = shown else {
-        return None;
-    };
-    let [x, y, z] = body.feet.map(f64::from);
-    Some(Position { x, y, z })
 }
 
 /// What players could see on the match's map: the sight data that the server's bots have of it.
@@ -146,7 +157,10 @@ impl Sight {
 
     /// Nobody can tell what a player sees, so nobody comes in while players are about.
     fn has_none(&mut self, why: &str) {
-        log::error!("{}: {why}: nobody of its mission comes in after the start", self.project);
+        log::error!(
+            "{}: {why}: nobody of its mission comes in after the start",
+            self.project
+        );
         self.maps = None;
     }
 }
@@ -181,7 +195,10 @@ impl Game {
             let has_life = self.command_life(place, life_at(&people.mission.map, &at), now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.since[man] = Some(enters);
-            log::info!("Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}", self.id);
+            log::info!(
+                "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
+                self.id
+            );
         }
         self.people = Some(people);
     }
