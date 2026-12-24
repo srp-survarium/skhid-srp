@@ -917,7 +917,8 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     assert_eq!(result_within(&mut bench, 3_000), (MatchEnd::ModeRule, Some(0)));
 }
 
-/// The player stands so near to the weaver, the only man after the baker, that he looks at him wherever he looks.
+/// The player stands before the weaver, the only man after the baker, and looks at him: within the key's reach, and not so near that the
+/// weaver steps aside for him.
 #[test]
 fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     let talks = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
@@ -925,12 +926,14 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     one_weaver.head.variants[0].options.truncate(1);
     let mut bench = bench_of_one_at_the_bridge(with_rules(one_weaver, vec![once(talks, vec![Step::Win])]));
     let weaver = 2;
-    show(&mut bench, weaver, Some(bridge()));
+    let [x, y, z] = bridge();
+    show(&mut bench, weaver, Some([x, y, z]));
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
     bench.clients[0].say_on_panel(0, "L uk");
     bench.run(5_000);
     let lines = bench.clients[0].panel_lines();
     assert!(lines.iter().any(|line| line.starts_with("N ")), "his time: {lines:?}");
-    assert_eq!(lines.last().map(String::as_str), Some("U talk -|"));
+    assert_eq!(lines.last().map(String::as_str), Some("U talk -|"), "{lines:?}");
     assert_eq!(verdict(&bench), None);
     bench.clients[0].input(0, key::USE);
     assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
