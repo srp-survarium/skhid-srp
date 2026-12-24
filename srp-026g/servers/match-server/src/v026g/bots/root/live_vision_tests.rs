@@ -40,7 +40,7 @@ fn alive_fix(time: u32, feet: Vec3) -> body::Fix {
         controller: None,
         gates: None,
         jump: None,
-        carrying: None,
+        carried: None,
     }
 }
 

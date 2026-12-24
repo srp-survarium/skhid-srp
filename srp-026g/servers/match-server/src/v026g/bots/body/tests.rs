@@ -323,7 +323,7 @@ pub(crate) fn walled() -> WalkGrid {
 }
 
 fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
-    Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         time,
         alive: true,
         inserted: 100,
@@ -468,7 +468,7 @@ fn the_body_is_moved_on_by_its_inputs_and_put_back_by_a_world() {
     // kept.
     track.decided(2_050, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
     // The world has its tick's keys: forward.
-    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         ..fix(1_500, Vec3::new(5.0, 0.0, 6.0), 0.0)
     };
@@ -515,7 +515,7 @@ fn the_body_is_moved_on_by_its_inputs_and_put_back_by_a_world() {
     // Dead: nothing reckoned; alive again with a new spawn time is a
     // new life.
     track.fixed(
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             ..fix(2_000, Vec3::ZERO, 0.0)
@@ -525,7 +525,7 @@ fn the_body_is_moved_on_by_its_inputs_and_put_back_by_a_world() {
     );
     assert!(track.dead() && track.estimate().is_none());
     assert!(track.fixed(
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             inserted: 3_000,
             ..fix(3_200, Vec3::new(1.0, 0.0, 1.0), 0.0)
         },
@@ -559,7 +559,7 @@ fn a_body_moves_at_its_profiles_level_until_a_world_shows_its_own() {
     let z = track.estimate().unwrap().feet.z;
     assert!((z - kin.walk[0] * 0.9 * 0.90).abs() < 1e-3, "{z}");
     // A world shows it walking at 1.1: that is the life's level.
-    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let walking = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         speed: Some(kin.walk[0] * 1.1),
         ..fix(1_000, Vec3::ZERO, 0.0)
@@ -568,7 +568,7 @@ fn a_body_moves_at_its_profiles_level_until_a_world_shows_its_own() {
     assert!((track.level() - 1.1).abs() < 1e-5);
     // A new life: the profile's again.
     track.fixed(
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             inserted: 5_000,
             ..fix(5_000, Vec3::ZERO, 0.0)
         },
@@ -589,7 +589,7 @@ fn a_hurt_legs_term_is_kept_out_of_the_level_and_moves_the_body() {
     let mut track = BodyTrack::default();
     track.set_legs(Some(0.9));
     assert!((track.level() - 0.9).abs() < 1e-6);
-    let walking = |speed: f32, time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
+    let walking = |speed: f32, time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carried: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
     track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
     for k in 1..=7u32 {
         track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
@@ -631,7 +631,7 @@ fn a_reading_picks_the_kits_computed_level() {
         for k in 1..=7u32 {
             track.decided(at + k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
         }
-        track.fixed(Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(at + 400, Vec3::ZERO, 0.0) }, &kin, None);
+        track.fixed(Fix { fall: None, controller: None, gates: None, jump: None, carried: None, keys: key::FORWARD, speed: Some(speed), ..fix(at + 400, Vec3::ZERO, 0.0) }, &kin, None);
         track.level()
     };
     let mut track = BodyTrack::default();
@@ -650,7 +650,7 @@ fn the_level_is_read_only_from_a_settled_world() {
     let kin = Kinematics::default();
     let mut track = BodyTrack::default();
     track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
-    let world = |time: u32, speed: f32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
+    let world = |time: u32, speed: f32| Fix { fall: None, controller: None, gates: None, jump: None, carried: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
     // Two ticks into a walk from rest: in the fade (3.18 m/s of 3.71 would read 0.857).
     for k in 1..=2u32 {
         track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
@@ -1443,7 +1443,7 @@ fn a_jump_pressed_takes_the_reckoned_body_up_a_ledge() {
     );
     assert_eq!(at.air_until, 0);
     // A world after the jump: it did not get up.
-    let below = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let below = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         ..fix(2_000, Vec3::new(9.6, 0.0, 5.0), yaw)
     };
@@ -1458,7 +1458,7 @@ fn a_jump_pressed_takes_the_reckoned_body_up_a_ledge() {
     let mut track = BodyTrack::default();
     start(&mut track);
     walk(&mut track, 50, 1_000, Some(450));
-    let foot = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let foot = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         keys: key::FORWARD,
         ..fix(600, Vec3::new(9.4, 0.0, 5.0), yaw)
     };
@@ -1481,7 +1481,7 @@ fn the_view_is_the_base_pitch_and_the_kick_of_the_last_tick() {
     assert!((at.pitch - 0.02).abs() < 1e-6 && (at.view().units() - 0.04).abs() < 1e-6);
     // A world of tick 100: its base pitch, the bot's kick of that tick,
     // the ticks after played again.
-    let world = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let world = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         pitch: 0.025,
         ..fix(100, Vec3::ZERO, 0.0)
     };

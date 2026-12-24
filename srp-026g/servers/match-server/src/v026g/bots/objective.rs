@@ -562,7 +562,7 @@ impl ObjectiveMap {
     pub(super) fn home(self) -> Option<Home> {
         match self.mode {
             Mode::Teams(mode) => mode.shape().items.map(|_| Home::Container),
-            Mode::Lone(_) => None,
+            Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => None,
         }
     }
 
@@ -574,7 +574,7 @@ impl ObjectiveMap {
             Mode::Teams(mode) => match mode.shape().respawn {
                 RespawnKind::Always | RespawnKind::WhileTickets => after_the_delay(),
             },
-            Mode::Lone(_) => after_the_delay(),
+            Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => after_the_delay(),
         }
     }
 
@@ -757,7 +757,8 @@ impl ObjectiveMap {
     /// somewhere or by what is done with it (Arms Race's strike), nor in a mode without one.
     pub(super) fn prize_is_held(self) -> bool {
         match self.mode {
-            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => false,
+            Mode::Teams(TeamMode::Batteries | TeamMode::TimedBatteries | TeamMode::TeamDeathmatch | TeamMode::Research)
+            | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => false,
             Mode::Lone(LoneMode::CatchTheBattery) => true,
         }
     }

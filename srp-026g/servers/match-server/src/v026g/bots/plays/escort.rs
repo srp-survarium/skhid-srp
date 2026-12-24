@@ -255,7 +255,7 @@ pub(crate) enum State {
 }
 
 pub(super) fn start(
-    #[cfg_attr(not(test), expect(unused_variables, reason = "the bench asks where the carrier it stands for is"))] target: TargetRef,
+    _target: TargetRef,
     slot: Option<SlotKey>,
     cx: &Ctx,
     rng: &mut Rng,
@@ -263,7 +263,7 @@ pub(super) fn start(
     let num = |number| cx.num(number);
     let post = Post::of(slot);
     #[cfg(test)]
-    count_post(cx, target, post);
+    count_post(cx, slot);
     let until = cx.now + (rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S)) * 1000.0) as u32;
     match post {
         Post::Behind => State::Behind {
@@ -280,15 +280,16 @@ pub(super) fn start(
 /// The post a play begun gets, for the bench's tally (`hazards::damage_zone_fixes`): on the line to the post, pulled to a dry
 /// floor that sees the carrier, or none.
 #[cfg(test)]
-fn count_post(cx: &Ctx, target: TargetRef, post: Post) {
+fn count_post(cx: &Ctx, slot: Option<SlotKey>) {
     use crate::v026g::bots::hazards::damage_zone_fixes::{Ev, count};
-    let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.home_of(cx.me.side)) else {
+    let carrier = slot.and_then(|slot| cx.escort_carrier(TargetRef::Place((slot.key / Post::COUNT) as Place)));
+    let (Some(carrier), Some(home)) = (carrier, cx.home_of(cx.me.side)) else {
         return;
     };
     let him = carrier.feet;
     let left = him.distance_xz(home).max(1.0);
     let (dx, dz) = ((home.x - him.x) / left, (home.z - him.z) / left);
-    let (dir, least_m) = match post {
+    let (dir, least_m) = match Post::of(slot) {
         Post::Ahead => ((dx, dz), n::AHEAD_MIN_M),
         Post::Behind => ((-dx, -dz), n::BEHIND_MIN_M),
     };

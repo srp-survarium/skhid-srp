@@ -3,8 +3,9 @@
 
 use mapdata::Vec3;
 
-use super::{Holding, Place, Tracker};
+use super::{Place, Tracker};
 use super::moment::BatteryState;
+use super::super::body::Carried;
 use super::super::side::{Side, Team};
 
 /// The carriers' numbers. Each is a GUESS unless it says otherwise;
@@ -145,10 +146,8 @@ impl Tracker {
 
     /// The carriers, from a world's batteries (`self.batteries` is still
     /// the world before's) and, by place, who the world names carrying one (`holders`, [`WorldFacts::holders`]).
-    pub(super) fn carriers_seen(&mut self, batteries: &[BatteryState], holding: &[Holding], time: u32) {
-        let holders: Vec<Option<bool>> = holding.iter().map(|h| h.carries()).collect();
-        let holders = &holders[..];
-        let holds = |place: Place| holders.get(place).copied().flatten();
+    pub(super) fn carriers_seen(&mut self, batteries: &[BatteryState], holders: &[Option<Carried>], time: u32) {
+        let holds = |place: Place| Some(holders.get(place).copied().flatten()?.battery().is_some());
         self.carries.resize_with(batteries.len(), Carry::default);
         // Batteries no longer carried; and their carriers' deaths.
         for (battery, state) in batteries.iter().enumerate() {
@@ -369,25 +368,19 @@ impl Tracker {
     /// carrier). A place whose state was not read names nothing; with the match one-to-one no carried battery is left to
     /// it. Where the check holds the world's carriers replace the beliefs ([`Self::carriers_seen`]'s); where it fails the
     /// beliefs stand, and, with every place read, a note says so.
-    pub(super) fn carriers_named(&mut self, batteries: &[BatteryState], holding: &[Holding]) {
-        if holding.is_empty() || batteries.is_empty() {
+    pub(super) fn carriers_named(&mut self, batteries: &[BatteryState], holders: &[Option<Carried>]) {
+        if holders.is_empty() || batteries.is_empty() {
             return;
         }
         let carried = batteries.iter().filter(|b| matches!(b, BatteryState::Carried(_))).count();
-        let named: Vec<(usize, Place)> = holding
-            .iter()
-            .enumerate()
-            .filter_map(|(place, h)| match h {
-                Holding::Battery(id) => Some((usize::from(*id), place)),
-                Holding::Unread | Holding::Nothing => None,
-            })
-            .collect();
+        let named: Vec<(usize, Place)> =
+            holders.iter().enumerate().filter_map(|(place, carried)| Some(((*carried)?.battery()?, place))).collect();
         let distinct = named.iter().enumerate().all(|(i, &(battery, _))| named[..i].iter().all(|&(other, _)| other != battery));
         let one_to_one = distinct
             && named.len() == carried
             && named.iter().all(|&(battery, _)| matches!(batteries.get(battery), Some(BatteryState::Carried(_))));
         if !one_to_one {
-            if holding.iter().all(|h| *h != Holding::Unread) {
+            if holders.iter().all(Option::is_some) {
                 self.notes.push(format!(
                     "the world's carried ids do not name its {carried} carried batteries one to one: the carriers stay believed"
                 ));
@@ -417,7 +410,7 @@ impl Tracker {
     /// likeliest first: the living, near it, not believed to carry another
     /// battery, and for one taken from a container of `thieves_of`'s, not
     /// of that team; [Gap 2] never one the world shows carrying nothing (`holders`, [`WorldFacts::holders`]).
-    pub(super) fn candidates(&self, point: Vec3, thieves_of: Option<Team>, holders: &[Option<bool>], time: u32) -> Vec<Candidate> {
+    pub(super) fn candidates(&self, point: Vec3, thieves_of: Option<Team>, holders: &[Option<Carried>], time: u32) -> Vec<Candidate> {
         let lying_seen = self.batteries_time;
         let mut candidates: Vec<Candidate> = self
             .places
@@ -427,7 +420,7 @@ impl Tracker {
                 state.alive
                     && thieves_of.is_none_or(|team| Side::Team(team) != state.side)
                     && !self.carries.iter().any(|c| c.carrier == Some(*place))
-                    && holders.get(*place).copied().flatten() != Some(false)
+                    && holders.get(*place).copied().flatten() != Some(Carried::Nothing)
             })
             .filter_map(|(place, state)| {
                 let used = state

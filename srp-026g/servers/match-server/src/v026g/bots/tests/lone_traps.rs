@@ -30,7 +30,7 @@ fn room() -> (Bots, u32) {
     for (place, at) in [(KILLED, Vec3::new(24.0, 0.0, 14.0)), (1, Vec3::new(70.0, 0.0, 30.0)), (KILLER, HELD)] {
         bots.entered(place, true, 0);
         let fix = Fix {
-            fall: None, controller: None, gates: None, jump: None, carrying: None, time: 1_000, alive: true, inserted: 100,
+            fall: None, controller: None, gates: None, jump: None, carried: None, time: 1_000, alive: true, inserted: 100,
             feet: Some(at), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0),
         };
         bots.fixed(place, fix, Some(1.0));

@@ -121,7 +121,7 @@ pub(crate) struct Fix {
     /// object's selector was read: every body's, a human's too.
     pub(crate) jump: Option<super::jump_arc::WorldJump>,
     /// What this world's place block carries (`m_carried_item`), if read.
-    pub(crate) carrying: Option<Carried>,
+    pub(crate) carried: Option<Carried>,
 }
 
 /// The body as the bot reckons it at a tick.

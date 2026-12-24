@@ -1,6 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::{SearchCtx, fallback_within};
+use super::super::ctx::DriveTick;
 use super::super::{NoWayRetries, apply_own_trap_checked, door_route, no_way_line, path, stranded_leg, traps};
 
 /// The search ended: its route is walked, or its no-way is proven for the plays and said in the log.
@@ -20,8 +21,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     } else {
         traps::own_trap_route_checked(bot, me.feet, route.take(), time, tactics, objective, within)
     };
-    let (route, own_trap_refused) =
-        apply_own_trap_checked(bot, me, tactics, at, objective || view.objective().walk_is_objective(me), checked, time);
+    let (route, own_trap_refused) = apply_own_trap_checked(bot, DriveTick { me, tactics, tuning, time }, view, at, objective, checked);
     #[cfg(test)]
     if let Some((from, to)) = ends
         && !escaping

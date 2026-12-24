@@ -1024,7 +1024,7 @@ impl BodyTrack {
                 controller: Some(saved),
                 gates: None,
                 jump: None,
-                carrying: None,
+                carried: None,
             };
             let (mut arc, mut due) = (before.arc, before.client_due);
             if let Some(client) = self.client_at(&fix, saved.feet, level, after.step_creep, grid, (&mut arc, &mut due)) {

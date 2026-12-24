@@ -39,8 +39,7 @@ pub(super) fn walk(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, intent:
     let fallback = bot.features.traps.fallback_pending.take().is_some_and(|g| g.distance_xz(goal) <= REPLAN_MOVED_M);
     let within = fallback.then_some(traps::FALLBACK_REACH_M);
     let checked = traps::own_trap_route_checked(bot, me.feet, route, time, tactics, intent.objective, within);
-    let (route, own_trap_refused) =
-        apply_own_trap_checked(bot, me, tactics, goal, intent.objective || view.objective().walk_is_objective(me), checked, time);
+    let (route, own_trap_refused) = apply_own_trap_checked(bot, tick, view, goal, intent.objective, checked);
     bot.features.crossing.goal = crossed.then_some(goal);
     // Both ends were on floors, from one it may walk on: proven, unless the body's own shut drops are what
     // shut the way (`Stuck::no_way_is_proof`) and the search did not finish on the unshut filter (`was_unshut`).

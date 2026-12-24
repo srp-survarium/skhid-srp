@@ -50,7 +50,7 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
-use crate::v026g::bots::body::Fix;
+use crate::v026g::bots::body::{Carried, Fix};
 use crate::v026g::bots::guns::{first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
@@ -806,6 +806,11 @@ fn log_notes(id: u32, notes: Vec<Note>) {
     }
 }
 
+/// What a place carries by the world's word on it (`m_carried_item`).
+fn carried_by(world: &world_validation::PlaceWorld) -> Carried {
+    world.carried.as_ref().map(|battery| usize::from(battery.id())).into()
+}
+
 /// A world's statistics and batteries for the bots, and by place who carries a battery (`checked`: the world's typed views).
 fn world_facts(
     time: u32,
@@ -922,13 +927,7 @@ fn world_facts(
         holders: checked
             .places
             .iter()
-            .map(|place| match place.as_ref().filter(|world| world.motion.is_some()) {
-                None => crate::v026g::bots::view::Holding::Unread,
-                Some(world) => world
-                    .carried
-                    .as_ref()
-                    .map_or(crate::v026g::bots::view::Holding::Nothing, |c| crate::v026g::bots::view::Holding::Battery(c.id())),
-            })
+            .map(|place| place.as_ref().filter(|world| world.motion.is_some()).map(carried_by))
             .collect(),
         // [Gap 9] Each place's last kill's time.
         kill_times: decoded
@@ -1197,7 +1196,7 @@ impl Game {
                     };
                     portable.map(|portable| crate::v026g::bots::jump_arc::WorldJump::of(portable.selector()))
                 },
-                carrying: Some(world.carried.as_ref().map(|battery| usize::from(battery.id())).into()),
+                carried: Some(carried_by(world)),
             };
             let health = motion
                 .damage

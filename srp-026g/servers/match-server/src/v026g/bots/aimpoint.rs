@@ -1941,7 +1941,7 @@ mod tests {
         let kin = Kinematics::default();
         let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         tracker.entered(1, true);
-        let start = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let start = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             time: 1_000,
             alive: true,
             inserted: 10,
