@@ -78,6 +78,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, U
 
 import check_hide_ui_026g as hide
 import laid_bullet_026g as laid
+import a_match_026g as a_match
 import patch_026g as base
 
 INITIALIZE_LOGIC = 0x301920      # EAX the battery; take clips, take time, carry clips, put clips, put time; ret 14h
@@ -785,30 +786,29 @@ def main():
               "another game loading it: its own state of that index current, every field the saver's, the stream read "
               "to its end")
 
-    print("the kill feed's weapon icon (kill_feed.weapon_icon 0x2DA3CB: generate_killed_event writing the event)")
-    node, round_data = DATA + 0xE6000, DATA + 0xE7000
+    print("the kill feed's weapon icon (a player's death, whole: a_match_026g.py)")
+    round_data = DATA + 0xE7000
+    matches = {r: a_match.Match(r.emu, hide.STACK + 0x9000) for r in (old, new)}
 
     def kill_icon(r, data, held):
-        """generate_killed_event's write of the event's killer (5) and weapon
-        icon (48, what it took from the bullet's data) for a bullet of
-        GUN7's item with `data` (None: no bullet), its player holding `held`:
-        (killer, icon) of the event."""
+        """The killer (place 5, who holds `held`) and the weapon's icon in the event of a death by a bullet of GUN7's item
+        with `data`, or by that gun without one (None). The icon of either is 48."""
         r.made()
         r.word(PLAYER + 0x128, held)
-        r.emu.mem_write(node, bytes(0x28))
+        r.emu.mem_write(data + 0x50 if data else GUN7 + 0x10 + 0x224, bytes([48]))
         r.emu.mem_write(BULLET, bytes(0x100))
         r.word(BULLET + 0xC, GUN7 + 0x10)
         r.word(BULLET + 0x40, data or 0)
-        r.run(0x2DA3CB, (0x2DA3D1,), hide.STACK + 0x9000, {**hide.GAME, UC_X86_REG_EAX: node, UC_X86_REG_ECX: 5,
-                                                          UC_X86_REG_EDX: 48, UC_X86_REG_EBP: BULLET if data else 0})
-        return tuple(r.read(node + 1, 2))
+        matches[r].plays(5, PLAYER)
+        event = matches[r].is_killed(matches[r].plays(7), 60000, 5, source=GUN7 + 0x10, bullet=BULLET if data else 0)
+        return tuple(r.read(event + 1, 2))
 
     check(kill_icon(new, GUN7 + 0x53C, BATTERY) == (5, 200) and kill_icon(old, GUN7 + 0x53C, BATTERY) == (5, 48),
           "a strike's kill (its gun's melee data, its player holding the battery): the battery's icon 200 (the "
           "original: the gun stock's 48)")
     check(kill_icon(new, GUN7 + 0x53C, GUN7) == (5, 48), "a gun-stock hit's (the gun held): its icon")
     check(kill_icon(new, round_data, BATTERY) == (5, 48), "a round's, its shooter holding a battery now: its icon")
-    check(kill_icon(new, None, BATTERY) == (5, 48), "no bullet: the icon the function took")
+    check(kill_icon(new, None, BATTERY) == (5, 48), "no bullet: the icon of what killed")
 
     print("the controls: the game's own code without the patch (the original exe)")
     # emit_bullet with the deactivated gun: the first build's strike
