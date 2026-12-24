@@ -86,7 +86,7 @@ impl BotEffort {
         }
     }
 
-    /// A new life. Nothing here: `Bots::begin_life` starts both, the bar with the life's time and its kit's rates.
+    /// A new life. Nothing here: `Bots::fix_life_began` starts both, the bar with the life's time and its kit's rates.
     pub(super) fn new_life(&mut self) {
         let Self { stamina: _, pace: _ } = self;
     }
@@ -117,7 +117,7 @@ impl BotKeys {
     /// A new life.
     pub(super) fn new_life(&mut self) {
         let Self {
-            // `Bots::begin_life` clears it.
+            // `Bots::fix_life_began` clears it.
             sent_keys: _,
             // The debug trace runs on over lives.
             key_tick: _,
@@ -311,7 +311,7 @@ impl BotLife {
     /// A new life, begun at `feet`.
     pub(super) fn new_life(&mut self, feet: Vec3) {
         let Self {
-            // `Bots::begin_life` sets it.
+            // `Bots::fix_life_began` sets it.
             life_key: _,
             first_feet,
             // When it came into the match, not into this life.
@@ -870,7 +870,7 @@ impl BotMeasured {
             grenade_stats,
             sway_taken,
             burst_stats,
-            // The frags the new life carries: `Bots::begin_life`.
+            // The frags the new life carries: `Bots::fix_life_began`.
             frag_lives,
         } = self;
         *frag_rolls_refused += over.refused_no_frag();

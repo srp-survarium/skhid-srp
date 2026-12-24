@@ -295,7 +295,7 @@ mod tests {
         };
         let mut s = field(TeamMode::ArtefactHunt);
         assert_eq!(ranks(&s), [None; 2], "in a round whose dead come back");
-        let clock = RoundClock::SuddenDeath { until: 400_000, alive: [1, 1] };
+        let clock = RoundClock::SuddenDeath { until: 400_000 };
         s.view.hunt.as_mut().expect("the hunt's field has its picture").round = RoundShown::Play { clock, of: HuntArtefact::Awaited };
         assert_eq!(ranks(&s), [Some(Rank::Fight); 2]);
 

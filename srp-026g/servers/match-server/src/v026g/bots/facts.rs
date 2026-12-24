@@ -434,7 +434,7 @@ impl Bots {
         if let (Some(was), Some(is)) = (&before.hunt, &after.hunt)
             && was.round.placed_anew_by(&is.round)
         {
-            self.round_began(&after, before.world_time, &mut notes);
+            self.round_began(&after, &mut notes);
         }
         // [fix-team logging] The kills by kind of this world: the next one's deaths are told against them.
         if !kill_kinds.is_empty() {
@@ -443,13 +443,13 @@ impl Bots {
         notes
     }
 
-    /// Since the world of `last_world` everyone was put at a spawn point for a new round, as the world of `view` shows. What the sides knew of
-    /// each other goes with the round before; while the players are held in the countdown each side opens again, from where its bots stand
-    /// now. Each bot starts afresh as at a new life. For most that is done: the game takes every body out and spawns it, which the world's
-    /// word on the body told ([`Self::fixed`]); here it is for one whose life the world does not show begun since.
-    fn round_began(&mut self, view: &MatchView, last_world: u32, notes: &mut Vec<Note>) {
+    /// Everyone was put at a spawn point for a new round, as the world of `view` shows. What the sides knew of each other goes with the round
+    /// before, and so do its deaths; while the players are held in the countdown each side opens again, from where its bots stand now. The bots
+    /// themselves have started afresh: the game took every body out and spawned it in the fade ([`Self::fixed`]).
+    fn round_began(&mut self, view: &MatchView, notes: &mut Vec<Note>) {
         let now = view.clock;
         let opens = view.play_now(true).opens();
+        self.tracker.round_began();
         for state in self.sides.iter_mut() {
             state.round_began();
             if opens {
@@ -457,9 +457,6 @@ impl Bots {
             }
         }
         notes.push(Note::decision(usize::MAX, now, "a new round: the sides forget the one before".to_owned()));
-        for body in view.places.iter().filter(|body| body.alive && body.spawned <= last_world) {
-            self.begin_life(body.place, now, body.feet, notes);
-        }
     }
 
     /// The enemy at `who` died (at the hands of `killers`), and `side` (his enemies) knew he

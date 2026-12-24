@@ -30,8 +30,7 @@ impl JobsTable {
 
 impl Default for JobsTable {
     /// People mostly send one man for it (at the take no mate is within 25 m in 46 of 82 cases of the recorded matches). For a carrier
-    /// half of the living go, rounded up; the other half fights where it is, which is mostly where the carrier's mates are. No bench has
-    /// set them yet.
+    /// half of the living go, rounded up; the other half fights where it is, which is mostly where the carrier's mates are.
     fn default() -> Self {
         Self([(1, 1), (1, 1), (1, 2), (2, 2), (2, 3), (2, 3), (2, 4), (2, 4)].map(|(take, for_carrier)| Jobs { take, for_carrier }))
     }
@@ -40,17 +39,17 @@ impl Default for JobsTable {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct HuntTuning {
-    /// A side this share of the rounds that win behind is fully behind ([`crate::v026g::bots::signals::BEHIND_FULL`]): three tenths, as ten
-    /// batteries, a hundred of Research's points and their three and thirty: of five rounds, one and a half, so that one lost round is two
-    /// thirds of it. A design value, not a measured one: a side that presses harder after one round may die before the artefact is there.
-    /// `None`: a gap in rounds moves nobody.
-    pub(crate) gap_full_share: Option<Positive>,
+    /// A side this share of the rounds that win behind is fully behind ([`crate::v026g::bots::signals::BEHIND_FULL`]): three tenths, as in the
+    /// modes that score otherwise (3 of the 10 batteries that win, 30 of Research's 100 points). Of five rounds that is one and a half, so one
+    /// lost round is two thirds of it. A design value, not a measured one: a side that presses harder after one round may die before the
+    /// artefact is there.
+    pub(crate) gap_full_share: Positive,
     pub(crate) jobs: JobsTable,
 }
 
 impl Default for HuntTuning {
     fn default() -> Self {
-        Self { gap_full_share: Some(Positive::of(0.3)), jobs: JobsTable::default() }
+        Self { gap_full_share: Positive::of(0.3), jobs: JobsTable::default() }
     }
 }
 

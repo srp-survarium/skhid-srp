@@ -26,7 +26,8 @@ impl TickCtx<'_> {
                 bot.motor.rest();
                 scripted
             }
-            (None, Some(at), Some(me), Some(tactics)) if bot.may_act(play) => {
+            // The input is for the step `time`, ahead of the poll's moment.
+            (None, Some(at), Some(me), Some(tactics)) if bot.may_act(play) && !view.held_at(time) => {
                 // The base pitch: `drive_tick` adds the kick.
                 let me = PlaceView {
                     feet: at.feet,
