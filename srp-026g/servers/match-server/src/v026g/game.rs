@@ -7057,9 +7057,11 @@ impl Game {
         let stall = self.settings.timing.pvb_stall;
         // The wait is counted in play only: a request a game did not
         // answer before it was resynced or left is no stall of the game it
-        // is now.
+        // is now, and a mission's player whom it holds outside while its
+        // map is read does not play yet (that wait has its own limit).
+        let is_held = self.holds_the_players();
         for peer in self.peers.iter_mut().flatten() {
-            if peer.stage != Stage::Live {
+            if peer.stage != Stage::Live || is_held {
                 peer.unanswered_since = None;
             }
         }
