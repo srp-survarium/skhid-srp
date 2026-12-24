@@ -68,7 +68,8 @@ pub struct Watch {
     players: BTreeMap<usize, Before>,
     /// The points that each character was at.
     characters: BTreeMap<Name, BTreeSet<Name>>,
-    /// The places of the players who lay then.
+    /// The places of the players who stood then, and of those who lay, from whom what has become of them is told.
+    stood: BTreeSet<usize>,
     down: BTreeSet<usize>,
 }
 
@@ -113,10 +114,13 @@ pub enum Offer<'a> {
 }
 
 impl Watch {
-    /// The same, but that nobody holds a key at anything.
-    pub fn with_free_hands(&self) -> Watch {
+    /// The same as it is kept to go on from: nobody holds a key at anything, and nothing is told of what became of the
+    /// players in between, only what becomes of them from the next look on.
+    pub fn as_kept(&self) -> Watch {
         let mut watch = self.clone();
         watch.players.values_mut().for_each(|before| before.hold = None);
+        watch.stood.clear();
+        watch.down.clear();
         watch
     }
 
@@ -176,6 +180,7 @@ impl Watch {
         }
         self.characters.retain(|who, _| sight.characters.contains_key(who));
         self.looked = sight.at;
+        self.stood = players.keys().copied().collect();
         self.players = players;
         self.down.clone_from(&sight.down);
         seen
@@ -184,7 +189,7 @@ impl Watch {
     /// What has become of the players who stood or lay at the last look. One who lay and is neither lying nor standing now
     /// is dead for good, also if he has left the match.
     fn fates<'a>(&'a self, sight: &'a Sight) -> impl Iterator<Item = HumanEvent> + 'a {
-        let stood = self.players.keys().filter_map(|place| {
+        let stood = self.stood.iter().filter_map(|place| {
             let fell = sight.down.contains(place).then_some(HumanEvent::Down);
             fell.or_else(|| sight.dead.contains(place).then_some(HumanEvent::Died))
         });
