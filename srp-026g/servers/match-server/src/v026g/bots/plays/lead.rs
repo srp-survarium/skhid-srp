@@ -54,10 +54,14 @@ super::num::numbers! { Lead {
     PASSES_M = 2.0,
     /// A player is past him who is so much nearer to a stop that is to come, metres.
     PASSED_M = 3.0,
+    /// So much of his way he counts for that, metres.
+    LOOKS_FOR_THEM_M = 60.0,
     /// So long he looks ahead from a cover that names no time, seconds.
     LOOKS_S = 1.0,
     /// He sets out on no stretch that an enemy who searches or fights is this near to, metres.
     CLEAR_M = 15.0,
+    /// Such an enemy who is this near makes him hurry, metres.
+    HUNTED_M = 40.0,
 }}
 
 /// He makes for a place this near a stop, metres: he is there before his legs halt.
@@ -229,9 +233,17 @@ impl State {
         }
     }
 
-    /// Whether all who stand are further on the way than he: each is nearer to the stop next to him, of those that are to come.
+    /// Whether all who stand are further on the way than he: each is nearer to the stop next to him, of those that come next. A way may
+    /// come back to where it was, so whoever is near a later stop may as well be behind.
     fn have_passed(&self, squad: &Squad, cx: &Ctx) -> bool {
-        let to_come: Vec<Vec3> = std::iter::once(&self.stop).chain(self.ahead.every()).map(|stop| stop.at).collect();
+        let to_come = std::iter::once(&self.stop).chain(self.ahead.every()).map(|stop| stop.at);
+        let goes_m = to_come.scan((cx.me.feet, 0.0), |(from, gone_m), to| {
+            *gone_m += distance(*from, to);
+            *from = to;
+            Some((to, *gone_m))
+        });
+        let near = goes_m.enumerate().take_while(|(n, (_, gone_m))| *n == 0 || *gone_m <= cx.num(n::LOOKS_FOR_THEM_M));
+        let to_come: Vec<Vec3> = near.map(|(_, (stop, _))| stop).collect();
         let is_past = |player: &&PlaceView| {
             let next_to_him = to_come.iter().min_by(|&&one, &&other| distance(player.feet, one).total_cmp(&distance(player.feet, other)));
             next_to_him.is_some_and(|&stop| distance(player.feet, stop) + cx.num(n::PASSED_M) <= distance(cx.me.feet, stop))
@@ -295,9 +307,9 @@ impl State {
         }
     }
 
-    /// He hurries after players who are past him, and while somebody hunts them. Else he goes as the nearest of them does.
+    /// He hurries after players who are past him, and while somebody near by hunts them. Else he goes as the nearest of them does.
     fn pace(&self, squad: &Squad, cx: &Ctx) -> Pace {
-        if self.have_passed(squad, cx) || !cx.bot.hunters.is_empty() {
+        if self.have_passed(squad, cx) || cx.bot.hunters.iter().any(|&at| distance(at, cx.me.feet) <= cx.num(n::HUNTED_M)) {
             Pace::Cruise
         } else if squad.nearest.is_some_and(|(player, _)| player.crouched()) {
             Pace::Sneak
@@ -437,6 +449,16 @@ mod tests {
         assert_eq!(squad.stands_at(10), COVERS[0], "one is behind");
     }
 
+    /// Its last stop is beside the first, where the player still stands.
+    #[test]
+    fn a_player_behind_him_has_not_passed_him_where_the_way_comes_back() {
+        let there = COVERS.map(|at| Leg::Stop(stop(at)));
+        let back = [65.0, 45.0, 25.0, 4.0].map(|x| Leg::Stop(stop(Vec3::new(x, 0.0, 37.0))));
+        let mut squad = Squad::of(Lead { way: there.into_iter().chain(back).collect(), ..leads(How::Cover) });
+        squad.player_is_at(3.0);
+        assert_eq!(squad.stands_at(20), COVERS[1]);
+    }
+
     #[test]
     fn he_waits_in_his_cover_while_no_player_stands() {
         let mut squad = Squad::of(leads(How::Cover));
@@ -472,6 +494,8 @@ mod tests {
         assert_eq!(squad.stands_at(10), COVERS[0]);
         squad.s.hunters = vec![Vec3::new(15.0, 0.0, 16.0)];
         assert_eq!(squad.think().pace, Pace::Cruise, "he hurries");
+        squad.s.hunters = vec![Vec3::new(75.0, 0.0, 5.0)];
+        assert_eq!(squad.think().pace, Pace::Walk, "that one is far away");
     }
 
     /// The way parts after the first stop and comes together at the last.
