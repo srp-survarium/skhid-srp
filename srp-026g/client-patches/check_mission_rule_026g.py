@@ -67,7 +67,7 @@ PLAYERS, PLAYER_SIZE, KITS = 0x36200000, 0x1000, 3
 SELECT, SPAWN, REMOVE = 0x3171D0, 0x316DA0, 0x1F2870
 ON_EVENT, KILL = 0x316AA0, 1             # thiscall (event, its data, time), ret 0Ch; a kill's data: killer, victim
 MAY_RESPAWN, TIME_WITH_GEAR = 0x317700, 0x2D5AE0
-KILLED = respawn.DATA + 0x57000
+EVENT_DATA = respawn.DATA + 0x57000
 RESPAWN_MS = 5000                        # the map's time to respawn
 STUBS = PLAYERS + PLACES * KITS * PLAYER_SIZE
 RULE_TABLE, PLAYER_TABLE, MODEL_TABLE = STUBS + 0x100, STUBS + 0x200, STUBS + 0x300
@@ -198,9 +198,13 @@ class Game(respawn.Run):
         """The player at place 0 kills him, or himself."""
         kit, = self.emu.mem_read(PLACES_FIRST + place * PLACE_SIZE + 0xC, 1)
         self.emu.mem_write(self.player(place, kit) + 0x33C, b"\x00")
-        self.emu.mem_write(KILLED, bytes([0, place]))
+        self.hears(KILL, place, time)
+
+    def hears(self, event, place, time):
+        """The respawn rule's handler of an event that names place 0 and `place`."""
+        self.emu.mem_write(EVENT_DATA, bytes([0, place]))
         sp = hide.STACK + 0x9000 - 16
-        self.emu.mem_write(sp, struct.pack("<4I", respawn.RETURN, KILL, KILLED, time))
+        self.emu.mem_write(sp, struct.pack("<4I", respawn.RETURN, event, EVENT_DATA, time))
         after, sp_after = self.run(ON_EVENT, (respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: respawn.RULE})
         assert self.stopped == respawn.RETURN and sp_after == sp + 16, hex(self.stopped or 0)
         assert all(after[register] == hide.GAME[register] for register in KEPT_REGISTERS)
@@ -428,7 +432,7 @@ def life(place, time, row, character):
     return "in", place, kit_of(character), time, tuple(near(0.02 * step) for step in steps), near(heading * math.tau / 256)
 
 
-def each_life_begins_as_commanded(exe, plain):
+def each_life_begins_as_commanded(exe):
     run = read_run("lives.txt")
     rules, start = rules_of(run), mission(3, 3)
     # By the tick, for each place that enters in it: the rows that the last command for the place named.
@@ -456,12 +460,13 @@ def each_life_begins_as_commanded(exe, plain):
             game.lives.clear()
             assert all(game.protection(place, worn[place]) == UNPROTECTED for place in happens["enters"])
             assert all(game.next_life(place) == back[place] for place in range(PLACES)), f"at {time} ms"
+            game.hears(KILL + 1, 2, time)                # another event of the match is nobody's death
             for place in happens["dies"]:
                 game.dies(place, time)
                 assert game.next_life(place) == time + RESPAWN_MS
-                if place == 0:
-                    back[place] = game.next_life(place)
-            assert game.serialize()[len(plain):] == rules[time], f"at {time} ms"
+            assert game.serialize().endswith(rules[time]), f"at {time} ms"      # after the times of those who wait
+        if 0 in happens["dies"]:
+            back[0] = time + RESPAWN_MS                  # the player's, which no one takes from him
     assert back[0] != NEVER and len(set(rules.values())) > 20
     print(f"ok: {sum(map(len, begins.values()))} lives of two places begin at their points, in their characters' kits, "
           f"unprotected; a body that died stays dead until it enters, a player has his time; after each tick the world "
@@ -538,7 +543,7 @@ def main():
     what_else_a_list_holds(exe, plain)
     which_match_is_a_mission(exe, original, plain)
     the_world_check(exe)
-    each_life_begins_as_commanded(exe, plain)
+    each_life_begins_as_commanded(exe)
     whose_lives_the_rule_has(exe, original)
 
 
