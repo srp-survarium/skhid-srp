@@ -106,7 +106,7 @@ use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
 use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::rules::{self, TimelimitParams, TimelimitRule, Transition};
-use survarium::v026g::match_msgs::snapshot::{self, Rules, Standing, Statistics, event};
+use survarium::v026g::match_msgs::snapshot::{self, BatteryRecords, Rules, Standing, Statistics, event};
 use survarium::v026g::match_msgs::upload::{Pushed, Reassembler, Upload};
 use survarium::v026g::match_msgs::{
     ClientMessage, FORCED_MISMATCH, Generation, PlayerInput, ServerMessage, TICK_MS, TimeReply,
@@ -2551,14 +2551,21 @@ impl Game {
             return false;
         }
         let tickets = u16::try_from(self.formed.played.map().tickets_count).unwrap_or(u16::MAX);
-        snapshot::decode(
+        self.decoded(snapshot)
+            .is_some_and(|decoded| decoded.first_load_loses_the_standing(self.game_mode(), tickets))
+    }
+
+    /// A world of this match, read ([`snapshot::decode_as`]).
+    fn decoded<'a>(&self, snapshot: &'a Snapshot) -> Option<snapshot::Decoded<'a>> {
+        snapshot::decode_as(
             snapshot.time,
             &snapshot.body,
             self.snapshot_players(),
             self.game_mode(),
             self.batteries(),
+            self.formed.world_kind(),
+            BatteryRecords::Patch92,
         )
-        .is_some_and(|decoded| decoded.first_load_loses_the_standing(self.game_mode(), tickets))
     }
 
     /// A player back in a Team Deathmatch has loaded its first world, and
@@ -4729,13 +4736,7 @@ impl Game {
     /// Every game of the match starts from this world, the one that gave it too, so it is put
     /// right once, here.
     fn forget_earlier_finders(&self, index: usize, snapshot: &mut Snapshot) {
-        let Some(decoded) = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        ) else {
+        let Some(decoded) = self.decoded(snapshot) else {
             return;
         };
         let Some(body) = decoded.with_nothing_found() else {
@@ -4771,13 +4772,7 @@ impl Game {
         {
             return Some("players in it".to_owned());
         }
-        let decoded = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        )?;
+        let decoded = self.decoded(snapshot)?;
         if let Some(read) = &decoded.rules
             && read
                 .kills_deaths
@@ -4807,13 +4802,7 @@ impl Game {
         if self.game_mode().sides() == Sides::Own && self.mode_end_at.is_some() {
             return;
         }
-        let Some(decoded) = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        ) else {
+        let Some(decoded) = self.decoded(snapshot) else {
             log::warn!(
                 "Match {:#x}: the snapshot at {} ms could not be read",
                 self.id,

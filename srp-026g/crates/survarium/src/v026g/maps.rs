@@ -569,6 +569,12 @@ impl MapMode {
         !matches!(self.shooting_range, MapStations::None)
     }
 
+    /// What a match on it is beyond its mode by the map alone: a shooting range on a range's map
+    /// (its weapon desk), no more on any other.
+    pub fn world_kind(&self) -> srp_validate::world::Kind {
+        if self.is_range() { srp_validate::world::Kind::Range } else { srp_validate::world::Kind::Plain }
+    }
+
     /// One of the STALKER maps (`stalker-maps.md`): its project a `v010b_` port (Clear Sky's
     /// mp_bath, mp_military_1, mp_training_camp and mp_rembasa, the SoC Station and Depository),
     /// in every mode.

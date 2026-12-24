@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
-use srp_validate::Team;
+use srp_validate::{Team, world};
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -381,6 +381,11 @@ impl Formed {
     /// When its play begins: decided by its kind and the places it was made with, whoever joined later.
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
+    }
+
+    /// What its options say it is beyond its mode.
+    pub fn world_kind(&self) -> world::Kind {
+        self.played.map().world_kind()
     }
 }
 
@@ -938,6 +943,7 @@ impl MatchRegistry {
             ladder,
             factions: equipment.factions(),
             start: start_of(setup.kind, places.len()),
+            kind: map.world_kind(),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -1108,6 +1114,7 @@ impl MatchRegistry {
                 ladder: next.equipment.ladder(),
                 factions: next.equipment.factions(),
                 start: next.start(),
+                kind: next.world_kind(),
             },
             Dictionary::shared(),
         )
