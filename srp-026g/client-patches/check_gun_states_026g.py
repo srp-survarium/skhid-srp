@@ -27,7 +27,11 @@ class Doing(Life):
 
     def __init__(self, rng, program):
         super().__init__(rng, program)
-        self.can = [what for what in WISHES if what == HIDE or what in self.states]
+        if self.alone:                                                     # what takes no ammunition has none in it either
+            self.has_ammunition = False
+            self.is_at(self.weapon, (ROUNDS, bytes((self.capacity, 0, 0, self.queues))), (CHAMBER + 1, b"\0"))
+        lacks = {THROW: not self.grenades, FIRE: not self.has_ammunition, RELOAD: not self.has_ammunition, CHAMBERS: not self.has_ammunition}
+        self.can = [what for what in WISHES if what in self.states and not lacks.get(what)]
         if THROW in self.states and rng.random() < 0.8:
             self.is_at(self.parts[-1], (FREES, b"\1"))                     # most let their gun go once a grenade flew
 

@@ -9,7 +9,7 @@ use engine_math::GameTime;
 use game_core::action::{Burst, Hurry, Loading, ShotClips, Throwing, Trigger};
 
 use super::artefact_hunt::RuleReader;
-use super::context::ActionMask;
+use super::ActionMask;
 use super::deserialize::throwable;
 use super::gun::{InHand, load as load_gun, make, rounds, set_rounds, stack};
 use super::hearing::{CLIP_OVER, Hearer};
@@ -654,7 +654,7 @@ impl Grenade {
             let Some(item) = self.0.grenade() else { return };
             let index = read(self.0.grenade_index());
             let mut hand = [0.0f32; 16];
-            raw::engine_hand_transform(item.address() as usize as *mut _, hand.as_mut_ptr());
+            raw::engine_hand_transform(item.address() as usize as *mut _, hand.as_mut_ptr().cast());
             raw::engine_set_scale(hand.as_mut_ptr(), [1.0; 3].as_ptr());
             match held(hands.thread, self.0) {
                 Held::Nothing => {}

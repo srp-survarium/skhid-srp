@@ -53,11 +53,6 @@ fn kept_death_animation(index: u32, count: u32) -> Option<u32> {
     (index != 0 && index >= count).then_some(0)
 }
 
-/// A double-barrel's or a pistol's fire state holds exactly two fire
-/// animations, in the object at +164h (both constructors, 0x30F660 and
-/// 0x30FF40, make an array of 2 there): a layout, not content.
-const FIRE_ANIMATIONS: u8 = 2;
-
 /// What `inventory` has in one of its slots, if it can be thrown: a sponge or a grenade set. A world names any.
 ///
 /// # Safety

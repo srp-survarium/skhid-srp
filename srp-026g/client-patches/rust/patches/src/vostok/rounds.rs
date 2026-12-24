@@ -98,7 +98,7 @@ impl Chambering {
         // (+538h) is an address, taken and compared.
         let round = unsafe {
             raw::site::rounds_chamber::state(ctx)
-                .and_then(|state| state.weapon())
+                .and_then(|state| state.gun())
                 .and_then(|weapon| weapon.retained_ammo())
                 .map(|item| AmmoId(item.ammo_data().address()))
         };
