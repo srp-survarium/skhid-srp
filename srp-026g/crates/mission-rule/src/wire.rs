@@ -4,7 +4,7 @@
 //! |---|---|---|
 //! | 1 | the version of this layout | 1 |
 //! | 1 | the verdict | 0 none, 1 won, 2 lost |
-//! | 20 x 3 | each place: what it is (1), its arrival (2, little-endian) | 0 no body and a zero arrival, 1 a body, 2 a body held dead; the point in the arrival's lowest 10 bits, the character above |
+//! | 20 x 3 | each place: what it is (1), its life (2, little-endian) | 0 no body and a zero life, 1 a body, 2 a body held dead; the point in the life's lowest 10 bits, the character above |
 //! | 20 x 5 | each lane: the commands done (1), the command coming (1), its data so far (3) | the values as they came on the wire, zero for those that have not; no data without a code |
 //!
 //! Every state has one writing: [`State::decode`] takes no bytes that [`State::encode`] does not
@@ -12,7 +12,7 @@
 
 use weapon_pickup::PLACES;
 
-use crate::command::{Arrival, Verdict};
+use crate::command::{Life, Verdict};
 use crate::state::{Body, Coming, Lane, State};
 use crate::value::{MOST_DATA, Value};
 
@@ -56,9 +56,9 @@ impl State {
             *body = match *bytes {
                 [NO_BODY, 0, 0] => None,
                 [tag @ (FREE | HELD), low, high] => {
-                    let arrival = Arrival::of(u16::from_le_bytes([low, high]));
+                    let life = Life::of(u16::from_le_bytes([low, high]));
                     Some(Body {
-                        arrival,
+                        life,
                         held: tag == HELD,
                     })
                 }
@@ -73,10 +73,10 @@ impl State {
 }
 
 fn encode_body(body: &Option<Body>) -> [u8; BODY] {
-    let Some(Body { arrival, held }) = body else {
+    let Some(Body { life, held }) = body else {
         return [NO_BODY, 0, 0];
     };
-    let [low, high] = arrival.bits().to_le_bytes();
+    let [low, high] = life.bits().to_le_bytes();
     [if *held { HELD } else { FREE }, low, high]
 }
 

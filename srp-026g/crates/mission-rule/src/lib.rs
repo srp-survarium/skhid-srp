@@ -6,24 +6,28 @@
 //! body stays dead, how the mission ended, and the command each lane is in the middle of. All of it
 //! is in the world, so a game that is set right, rolls back or comes back misses nothing.
 //!
+//! What a life's two rows mean, where and as whom, stands in the match's tables ([`Tables`]), which
+//! its options carry.
+//!
 //! Pure Rust, no engine pointers and no allocation: the exe patch, srp-validate, the match server
 //! and the stand-in game share it, so a game, the world's check and the server's mirror step alike.
 
-#![cfg_attr(not(test), no_std)]
+#![cfg_attr(not(any(test, feature = "runs")), no_std)]
 #![forbid(unsafe_code)]
 
 mod command;
+#[cfg(any(test, feature = "runs"))]
+pub mod runs;
 mod state;
+pub mod tables;
 mod value;
 mod wire;
 
-pub use command::{Arrival, Character, Command, Point, Verdict};
-pub use state::{Fault, Played, State};
+pub use command::{CharacterRow, Command, Life, PointRow, Verdict};
+pub use state::{Fault, State, Stepped};
+pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};
 pub use weapon_pickup::{PLACES, Place};
-
-/// The tag of a mission's entry in srp's block of the match options, whose one byte is 1.
-pub const TAG: u8 = 14;
 
 #[cfg(test)]
 mod tests;
