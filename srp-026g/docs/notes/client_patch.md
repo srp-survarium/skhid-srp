@@ -7225,6 +7225,26 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
 - **The key that kills one's own player** is bit 24 of the input. It is read as the input comes, since a held player's is not
   kept. In a standing player it makes a deadly hit like any other, so the rule is told of the key, and he dies.
 
+### 3.166 What a player sees of a fallen squad (patch 610)
+
+PROVEN in the code, run under Unicorn (`check_mission_squad_view_026g.py`). Not run in a game.
+
+- **What it is.** A player who lies or gets up is seen from outside, as before a match's start. He gives up by holding
+  the key that kills one's own player for a second. The hud movie and the icons movie are told of the squad when
+  something of it changes: who lies and the seconds left, whom the player could help and with whose medkit, and how
+  far a help and a giving up have come. It is all read from the rule's state of this game's world (patch 609).
+- **The camera** is the one of the warmup (mode 3), which Freeze Tag uses for a frozen player. It is taken and given back
+  after the simulation's move (`game_world.after_move`).
+- **The key.** That camera builds no input of the keys (0x2411EE). But what stands in the handler's keys (+33Ch) is sent
+  whatever the camera is (0x1F78DC), and it is emptied before the next frame's keys (0x2410D1). So the patch puts the
+  bit there once the key has been held long enough. A help that begins to run does not stop it.
+- **Whom he could help** is asked with the rule's own words: the same look, the same reach and the same medkits. It is
+  asked of this game's newest world, so the prompt can be a moment ahead of the rule.
+- **Once the fight is over** nobody's time runs any more: a movie is told that he lies and has no seconds, and the key
+  does nothing. A help still works.
+- **The next match.** The patch keeps what it told each movie last and tells the differences, so the first frame of the
+  next match takes back what still stood.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
