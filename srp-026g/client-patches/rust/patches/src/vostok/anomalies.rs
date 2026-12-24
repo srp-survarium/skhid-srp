@@ -115,10 +115,14 @@ impl<'t> Anomaly<'t> {
                 Deed::Run => self.raw.by_run(),
                 Deed::Sprint => self.raw.by_sprint(),
                 Deed::Jump => self.raw.by_jump(),
+                Deed::Shot => self.raw.by_shooting(),
                 Deed::Hit => self.raw.by_hit(),
             })
         };
         self.feed(gives as f32 * amount);
+        if deed == Deed::Shot {
+            self.set_stirred(Stirred { by_shot: true, ..self.stirred() });
+        }
     }
 
     /// The state it is in or comes into now. One that lasts a while is not left before.
