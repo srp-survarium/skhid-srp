@@ -3,6 +3,7 @@
 mod answers;
 mod calm;
 mod cast;
+mod clocks;
 mod draws;
 mod facts;
 mod rule;
@@ -19,6 +20,7 @@ mod uses;
 pub use answers::AnswerSlip;
 pub use calm::CalmSlip;
 pub use cast::CastSlip;
+pub use clocks::AlwaysRuns;
 pub use facts::FactMisuse;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
@@ -51,6 +53,7 @@ pub enum Breach {
     Clash(Clash),
     Calm(CalmSlip),
     Cast(CastSlip),
+    Clock(AlwaysRuns),
     Answer(AnswerSlip),
     Tab(TabSlip),
     Use(UseSlip),
@@ -73,6 +76,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(together::faults(sources));
     faults.extend(calm::faults(sources));
     faults.extend(cast::faults(sources));
+    faults.extend(clocks::faults(sources));
     faults.extend(answers::faults(sources));
     faults.extend(tab::faults(sources, game));
     faults.extend(uses::faults(sources));
@@ -139,6 +143,7 @@ impl fmt::Display for Breach {
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
+            Breach::Clock(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Tab(slip) => slip.fmt(f),
             Breach::Use(slip) => slip.fmt(f),
