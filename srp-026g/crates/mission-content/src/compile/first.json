@@ -1,8 +1,8 @@
 {
   "form": 4,
-  "hash": "226a446f1955da1412eb00a9b721951cf7aa3fe8b1b5d277b1cdfea23533989c",
+  "hash": "b608b24b02494e3dd72afc0e0bca60d13f093cba1956753e4c2868a6c0acd4ca",
   "mission": {
-    "sources": "ce848fa1731cb2e2b5a288dbb6a121fad7cbdff02e9b0a3884e10963ffd30558",
+    "sources": "1e0b587ce2ba715905aea5685cbe04f9c2acd62668a88de888ac122dd0c15cbf",
     "head": {
       "name": "first",
       "version": 1,
@@ -781,14 +781,11 @@
       }
     },
     "cast": {
-      "sides": {
-        "locals": {
-          "with_players": true
-        },
-        "millers": {
-          "with_players": false
-        }
-      },
+      "sides": [
+        "locals",
+        "millers"
+      ],
+      "players": "locals",
       "relations": [
         {
           "sides": [
@@ -853,7 +850,9 @@
                   "at": "bridge",
                   "has_body": true
                 },
-                "needed": null
+                "needed": {
+                  "Stage": "crossing"
+                }
               }
             }
           ],
@@ -1316,7 +1315,11 @@
         "cleanup": [
           {
             "Deed": {
-              "Hint": "The shop is closed."
+              "Release": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
             }
           }
         ]

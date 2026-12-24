@@ -5,6 +5,7 @@ use std::fmt;
 use mission::Name;
 
 use super::Breach;
+use super::draws::Draws;
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::{EventKind, StepKind};
@@ -34,11 +35,14 @@ struct Rule<'a> {
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let rules = rules(sources);
+    let draws = Draws::of(sources.head());
     let mut faults = Vec::new();
     for (place, rule) in rules.iter().enumerate() {
         let before = &rules[..place];
         let clashes = [
-            before.iter().find_map(|other| rule.with(other, sources)),
+            before
+                .iter()
+                .find_map(|other| rule.with(other, sources, &draws)),
             rule.clock_starts_again(&rules),
             rule.opens_once(),
         ];
@@ -65,20 +69,28 @@ fn rules(sources: &Sources) -> Vec<Rule<'_>> {
     rules.collect()
 }
 
+fn words<'a>(named: &[&'a (String, Value)]) -> Vec<&'a str> {
+    let words = named.iter().filter_map(|(_, value)| match value {
+        Value::Word(word) => Some(word.as_str()),
+        _ => None,
+    });
+    words.collect()
+}
+
 impl Rule<'_> {
     fn place(&self) -> String {
         format!("{}:{}", self.file.path, self.line.node.line)
     }
 
     /// What is wrong between this rule and an `other` one that stands before it.
-    fn with(&self, other: &Rule, sources: &Sources) -> Option<Clash> {
+    fn with(&self, other: &Rule, sources: &Sources, draws: &Draws) -> Option<Clash> {
         if self.file.path == other.file.path && same(self.line.node, other.line.node) {
             return Some(Clash::WrittenTwice {
                 first: other.place(),
             });
         }
         let both_leave = self.is_live_with(other)
-            && self.event() == other.event()
+            && self.comes_with(other, draws)
             && self.leaves()
             && other.leaves()
             && !self.shuts_out(other, sources);
@@ -97,6 +109,20 @@ impl Rule<'_> {
             || of_a_stage(self)
                 && of_a_stage(other)
                 && self.file.layer.lasts_beside(&other.file.layer)
+    }
+
+    /// Whether one event can call both, by one name or by two that stand for one thing.
+    fn comes_with(&self, other: &Rule, draws: &Draws) -> bool {
+        let ((event, own), (others_event, others)) = (self.event(), other.event());
+        let alike =
+            |((key, value), (others_key, others)): (&&(String, Value), &&(String, Value))| {
+                let names = matches!((value, others), (Value::Word(_), Value::Word(_)));
+                key == others_key && (value == others || names)
+            };
+        event == others_event
+            && own.len() == others.len()
+            && own.iter().zip(&others).all(alike)
+            && draws.can_be_same(&words(&own), &words(&others))
     }
 
     /// The event with everything that is said of it.

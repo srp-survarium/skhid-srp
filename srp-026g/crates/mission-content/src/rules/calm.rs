@@ -10,6 +10,7 @@ use mission::words::Formation;
 use mission::{Name, Span};
 
 use super::Breach;
+use super::draws::Draws;
 use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Lines, Mention};
@@ -152,17 +153,19 @@ fn nowhere<'a>(group: Given<'a>, ordered: &BTreeSet<String>) -> Option<(Given<'a
     (!has_place).then_some((group, CalmSlip::Nowhere { group: name }))
 }
 
-/// Whom some step tells what to do.
+/// Whom some step tells what to do, by whatever name.
 fn ordered(sources: &Sources) -> BTreeSet<String> {
     let lines = sources
         .own_files()
         .flat_map(|file| file.checked.lines().deep());
     let orders = lines.filter(|line| line.step() == Some(StepKind::Order));
-    let who = orders.map(|order| {
+    let draws = Draws::of(sources.head());
+    let mut ordered = BTreeSet::new();
+    for order in orders {
         let Mention(who) = order.one("w");
-        who
-    });
-    who.collect()
+        ordered.extend(draws.names(&who).into_iter().map(str::to_owned));
+    }
+    ordered
 }
 
 impl fmt::Display for CalmSlip {

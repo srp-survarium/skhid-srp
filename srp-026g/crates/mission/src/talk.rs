@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
+use crate::names::{Asks, Kind};
 use crate::story::Step;
 use crate::words::{OnDead, OnFight};
 use crate::{Metres, Name, Seconds, Speaker};
@@ -82,4 +83,76 @@ pub struct Away {
     pub stop_after: Seconds,
     /// What he calls after them.
     pub call: Option<String>,
+}
+
+impl Asks for Talk {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Talk {
+            with,
+            greet,
+            questions,
+            leave,
+            on_fight: _,
+            on_away: _,
+            on_dead: _,
+            cleanup,
+        } = self;
+        each(Kind::Character, with);
+        greet.asks(each);
+        questions.asks(each);
+        leave.asks(each);
+        cleanup.asks(each);
+    }
+}
+
+impl Asks for Answer {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Answer { label: _, steps } = self;
+        steps.asks(each);
+    }
+}
+
+impl Asks for Question {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        match self {
+            Question::Topic(topic) => topic.asks(each),
+            Question::Job(job) => job.asks(each),
+        }
+    }
+}
+
+impl Asks for Topic {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Topic {
+            name: _,
+            ask,
+            only_if,
+            closed: _,
+        } = self;
+        ask.asks(each);
+        only_if.asks(each);
+    }
+}
+
+impl Asks for Job {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Job {
+            name: _,
+            ask: _,
+            brief,
+            start,
+            back: _,
+        } = self;
+        brief.asks(each);
+        start.asks(each);
+    }
+}
+
+impl Asks for BriefLine {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        match self {
+            BriefLine::Say { speaker, line: _ } => speaker.asks(each),
+            BriefLine::Row(_) => {}
+        }
+    }
 }
