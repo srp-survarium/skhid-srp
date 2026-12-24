@@ -42,8 +42,14 @@ package survarium.mission
          made.selectable = made.mouseEnabled = false;
          made.multiline = true;
          made.autoSize = TextFieldAutoSize.LEFT;
-         made.filters = [new GlowFilter(0,0.75,3,3,1.6,2),new DropShadowFilter(2,90,0,0.55,4,4,1)];
+         made.filters = edge();
          return made;
+      }
+
+      // The dark edge of a letter, and of a sign that stands among letters.
+      public static function edge() : Array
+      {
+         return [new GlowFilter(0,0.75,3,3,1.6,2),new DropShadowFilter(2,90,0,0.55,4,4,1)];
       }
 
       // `text` in one line, or in several where it is wider than `most`.

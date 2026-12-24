@@ -4431,6 +4431,7 @@ st_srp_hud_brief_time	Время
 st_srp_hud_brief_time_value	до %1$s мин
 st_srp_hud_brief_where	Где
 st_srp_hud_brief_who	Кто
+st_srp_hud_by_radio	по рации
 st_srp_hud_catch_artifact_start	FFA: Поймай артефакт\nНайдите артефакт и удержите его: побеждает тот, кто первым продержит его 3 минуты в сумме!
 st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Войны группировок\nНесите батареи к устройству своей команды.\nУзнавайте своих по форме. Меток союзников нет.
@@ -4474,6 +4475,7 @@ st_srp_hud_perf_limit_vsync	Ограничивает: вертикальная �
 st_srp_hud_perf_memory	Видеопамять: %1$s/%2$s ГБ
 st_srp_hud_perf_ms	%1$s мс
 st_srp_hud_perf_worst	Худшее за %3$s с: %1$s FPS, кадр %2$s мс
+st_srp_hud_radio	Рация
 st_srp_hud_renaissance_faction	Армия Возрождения
 st_srp_hud_scavengers_faction	Бродяги
 st_srp_hud_talk_choose	выбрать

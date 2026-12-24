@@ -21,7 +21,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
-| `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem, how his words reach this player, his name, his words, for so long. A caption shows the name and the words |
+| `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
 | `S - <emblem> <page> <pages>\|<name>\|<words>` | The open talk's own words. They stay until the next ones, which take the brief and the answers away; words of several pages say which this is |
 | `Q\|<question>` | The question that the next words answer |
@@ -51,6 +51,8 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A hint** stands small under the goal, or alone in its place.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
   one replaces the older; over the chat's lines while the player types.
+- **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has
+  "Radio" for a name.
 - **A talk** stands low in the middle on the Tab list's ground, as high as its words: emblem, name and
   faction, the question, his words, the brief, the answers, the keys. Nothing shows before his first words,
   and no answers before the last page. The crosshair, the ammunition and the quick slots are away meanwhile.

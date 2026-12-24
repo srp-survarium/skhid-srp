@@ -19,7 +19,8 @@ package
       private static const MISSION:int = 200;
       // Texts whose middles are nearer than this stand on one line of a talk.
       private static const LINE_APART:Number = 12;
-      private static const TEXTS:Object = {st_srp_hud_language:"en",st_srp_hud_border_faction:"Settlers",
+      private static const TEXTS:Object = {st_srp_hud_language:"en",st_srp_hud_radio:"Radio",
+         st_srp_hud_by_radio:"by radio",st_srp_hud_border_faction:"Settlers",
          st_srp_hud_talk_use:"E",st_srp_hud_talk_choose:"choose",st_srp_hud_talk_wheel:"wheel",
          st_srp_hud_talk_move:"move",st_srp_hud_talk_next:"next",st_srp_hud_brief_where:"Where",
          st_srp_hud_brief_who:"Who",st_srp_hud_brief_time:"Time",st_srp_hud_brief_pay:"Pay",
@@ -192,13 +193,13 @@ package
             case "goal": return words("MissionGoal",0);
             case "hint": return words("MissionGoal",1);
             case "goal-ground": return part("MissionGoal").visible ? "there" : "gone";
-            case "speaker": return words("MissionCaption",0);
-            case "words": return words("MissionCaption",1);
+            case "speaker": return speaker();
+            case "words": return words("MissionCaption",0);
             case "clock": return words("MissionClock",0);
             case "talk": return sheet();
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
-            case "words-foot": return String(foot(field("MissionCaption",1)));
+            case "words-foot": return String(foot(field("MissionCaption",0)));
             case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
             case "sent": return _sent.join(", ");
             case "pins": return pins(_hud.minimap);
@@ -240,6 +241,26 @@ package
       {
          var talk:* = _hud.mission.talk;
          return talk != null && talk.answers.length > 0 ? talk.answers[talk.mark].label : "";
+      }
+
+      // Who speaks in the caption, with a "~" for the sign of waves; "" while there is none.
+      private function speaker() : String
+      {
+         var caption:DisplayObjectContainer = part("MissionCaption");
+         var row:DisplayObjectContainer;
+         var shown:Array = [];
+         for(var i:int = 0; caption.visible && i < caption.numChildren; i++)
+         {
+            if(getQualifiedClassName(caption.getChildAt(i)) == "survarium.mission::MissionSpeaker")
+               row = caption.getChildAt(i) as DisplayObjectContainer;
+         }
+         for(i = 0; row != null && i < row.numChildren; i++)
+         {
+            var child:DisplayObject = row.getChildAt(i);
+            if(child.visible) shown.push({text:child is TextField ? TextField(child).text : "~",x:child.x});
+         }
+         shown.sortOn("x",Array.NUMERIC);
+         return shown.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" ");
       }
 
       // Every text of the open talk from the top down, each line from the left.

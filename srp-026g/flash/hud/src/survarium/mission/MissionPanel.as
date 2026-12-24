@@ -160,13 +160,13 @@ package survarium.mission
       }
 
       // No caption shows while a talk is open.
-      public function say(name:String, words:String, seconds:int) : void
+      public function say(name:String, way:String, words:String, seconds:int) : void
       {
          if(_talk != null)
          {
             return;
          }
-         _caption.say(name,words,seconds * 1000,getTimer());
+         _caption.say(name,way,words,seconds * 1000,getTimer());
          follow();
       }
 

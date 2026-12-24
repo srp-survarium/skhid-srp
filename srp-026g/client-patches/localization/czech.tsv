@@ -4431,6 +4431,7 @@ st_srp_hud_brief_time	Čas
 st_srp_hud_brief_time_value	nejvýše %1$s min
 st_srp_hud_brief_where	Kde
 st_srp_hud_brief_who	Kdo
+st_srp_hud_by_radio	vysílačkou
 st_srp_hud_catch_artifact_start	FFA: Chyť artefakt\nNajdi artefakt a udrž ho: vyhrává ten, kdo ho jako první udrží celkem 3 minuty!
 st_srp_hud_faction_wars_attack	Útok
 st_srp_hud_faction_wars_start	Války frakcí\nNoste baterie k zařízení svého týmu.\nSpoluhráče poznáte podle uniforem. Značky spoluhráčů jsou skryté.
@@ -4474,6 +4475,7 @@ st_srp_hud_perf_limit_vsync	Omezuje: vertikální synchronizace
 st_srp_hud_perf_memory	Videopaměť: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Nejhorší za %3$s s: %1$s FPS, snímek %2$s ms
+st_srp_hud_radio	Vysílačka
 st_srp_hud_renaissance_faction	Armáda znovuzrození
 st_srp_hud_scavengers_faction	Mrchožrouti
 st_srp_hud_talk_choose	vybrat

@@ -4431,6 +4431,7 @@ st_srp_hud_brief_time	Time
 st_srp_hud_brief_time_value	up to %1$s minutes
 st_srp_hud_brief_where	Where
 st_srp_hud_brief_who	Who
+st_srp_hud_by_radio	by radio
 st_srp_hud_catch_artifact_start	FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!
 st_srp_hud_faction_wars_attack	Attack
 st_srp_hud_faction_wars_start	Faction Wars\nBring batteries to your team’s device.\nRecognize teammates by their uniforms. There are no teammate markers.
@@ -4474,6 +4475,7 @@ st_srp_hud_perf_limit_vsync	Limit: vertical sync
 st_srp_hud_perf_memory	Video memory: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
+st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	The Renaissance Army
 st_srp_hud_scavengers_faction	Scavengers
 st_srp_hud_talk_choose	choose
