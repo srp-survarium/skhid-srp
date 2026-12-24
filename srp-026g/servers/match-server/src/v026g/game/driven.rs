@@ -1114,7 +1114,8 @@ impl Game {
             range.world(snapshot.time, &shown(checked));
         }
         if let Some(people) = self.people.as_mut() {
-            people.world(snapshot.time, shown(checked));
+            let in_match = decoded.rules.as_ref().map(|rules| rules.timelimit.players_mask);
+            people.world(snapshot.time, shown(checked), in_match);
         }
         let Some(walkers) = self.walkers.as_mut() else {
             return;

@@ -2,6 +2,8 @@
 //! match of Team Deathmatch's mode that is none of its matches.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ::mission::cast::{People, Start};
@@ -254,6 +256,34 @@ fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
     bench.assert_no_faults();
 }
 
+/// From the datagram on that tells the only game to let this place in, its line carries nothing to it for so long.
+fn lose_the_entry(bench: &mut Bench, place: u8, silence_ms: u64) {
+    let is_silent = Arc::new(AtomicBool::new(false));
+    let line = is_silent.clone();
+    bench.clients[0].lose = Some(Box::new(move |datagram| {
+        let tells = datagram.windows(3).any(|bytes| bytes[0] == 0xE9 && bytes[2] == place);
+        line.fetch_or(tells, Ordering::Relaxed) || tells
+    }));
+    assert!(bench.until(10_000, |_| is_silent.load(Ordering::Relaxed)), "place {place} was never let in");
+    bench.run(silence_ms);
+    bench.clients[0].lose = None;
+}
+
+/// No other game is there to put the only one right. The match's world shows that the man is not in it.
+#[test]
+fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
+    let mut bench = patrol_bench(mission_setup(1));
+    let (first, second) = (2, 3);
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&first) && plays(bench)));
+    show(&mut bench, usize::from(first), None);
+    show(&mut bench, 0, None);
+    lose_the_entry(&mut bench, second, 1_500);
+    assert!(!bench.clients[0].entered().contains(&second));
+    run_with_lives(&mut bench, 1, 5_000);
+    assert!(bench.clients[0].entered().contains(&second));
+    bench.assert_no_faults();
+}
+
 /// The second player's game loads while the first plays, so it hears of the people in another way.
 #[test]
 fn no_body_enters_before_its_life() {
@@ -268,6 +298,8 @@ fn no_body_enters_before_its_life() {
     for player in [0, 1] {
         assert_eq!(bench.clients[player].entered().len(), 2 + STANDING, "player {player}");
     }
+    let entries = bench.game().events();
+    assert_eq!(entries.len(), 2 + STANDING, "everybody was let in once: {entries:?}");
     bench.assert_no_faults();
 }
 

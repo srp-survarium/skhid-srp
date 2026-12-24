@@ -10,7 +10,7 @@ use mapdata::{Vec3, World};
 use mission_rule::{Command, Life, Place, Value};
 use session::v026g::pvb;
 
-use super::{Game, Settings};
+use super::{Game, RELAY_TAKEN_MS, Settings};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::view::still_eye;
 use crate::v026g::missions::{Bodies, Entry, Field, life_at};
@@ -25,11 +25,21 @@ pub(super) struct People {
     at_once: Vec<Entry>,
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
-    /// When each man came in, on the match's clock. None: he has not.
-    since: Vec<Option<u32>>,
+    came: Vec<Came>,
     /// The newest world, until it has been looked at.
     news: Option<News>,
     sight: Sight,
+}
+
+/// Whether a man is in the match. The times are the match's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Came {
+    /// He has not come yet, or what his games were sent for it got lost.
+    No,
+    /// His games were told to let him in at this time. No world has shown yet that they did.
+    Told(u32),
+    /// He came in at this time.
+    In(u32),
 }
 
 /// A world that the match trusts.
@@ -37,6 +47,8 @@ struct News {
     time: u32,
     /// By the match's places.
     shown: Vec<Shown>,
+    /// The places that are in the match, as a mask. None: the world does not say it.
+    in_match: Option<u32>,
 }
 
 impl News {
@@ -51,6 +63,11 @@ impl News {
         };
         let [x, y, z] = body.feet.map(f64::from);
         Some(Position { x, y, z })
+    }
+
+    /// Whether this place is in the match. None: the world does not say it.
+    fn has(&self, place: usize) -> Option<bool> {
+        Some(self.in_match? >> place & 1 == 1)
     }
 }
 
@@ -70,7 +87,7 @@ impl People {
             sight.has_none("the server has no map data");
         }
         Some(People {
-            since: vec![None; mission.cast.men().len()],
+            came: vec![Came::No; mission.cast.men().len()],
             mission,
             bodies,
             at_once,
@@ -80,29 +97,49 @@ impl People {
         })
     }
 
-    /// A world that the match trusts, of this time: each place as it shows it.
-    pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>) {
-        self.news = Some(News { time, shown });
+    /// A world that the match trusts, of this time: each place as it shows it, and which of them are in the match.
+    pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, in_match: Option<u32>) {
+        self.news = Some(News { time, shown, in_match });
     }
 
-    /// Whether somebody comes in as soon as a world shows that he can.
+    /// Whether somebody comes in as soon as a world shows that he can, or one has to show whether he did.
     pub(super) fn need_world(&self) -> bool {
-        self.bodies.is_anybody_waiting() && self.sight.maps.is_some()
+        let is_told = self.came.iter().any(|came| matches!(came, Came::Told(_)));
+        is_told || self.bodies.is_anybody_waiting() && self.sight.maps.is_some()
     }
 
     /// Who comes in now; `present` says by the match's places whose player is in the match.
     fn round(&mut self, present: &[bool]) -> Vec<Entry> {
         let mut entries = std::mem::take(&mut self.at_once);
         if let Some(news) = self.news.take() {
+            self.see_who_came(&news);
             self.see_the_dead(&news);
             entries.extend(self.come_unseen(&news, present));
         }
         entries
     }
 
+    /// Whoever was told to come in and is still not there when no game can put it right any more, comes again.
+    fn see_who_came(&mut self, news: &News) {
+        for (man, came) in self.came.iter_mut().enumerate() {
+            let Came::Told(at) = *came else { continue };
+            match news.has(self.places[man]) {
+                Some(true) => *came = Came::In(at),
+                Some(false) if news.time >= at + RELAY_TAKEN_MS => {
+                    log::warn!(
+                        "The mission's man {man} was to enter at {at} ms and is not in the match: he comes again"
+                    );
+                    *came = Came::No;
+                    self.bodies.lost(man);
+                }
+                Some(false) | None => {}
+            }
+        }
+    }
+
     fn see_the_dead(&mut self, news: &News) {
-        for (man, since) in self.since.iter().enumerate() {
-            let came = since.is_some_and(|since| news.time > since);
+        for (man, came) in self.came.iter().enumerate() {
+            let came = matches!(*came, Came::Told(at) | Came::In(at) if news.time > at);
             if came && news.of(self.places[man]) == Shown::Dead {
                 self.bodies.gone(man);
             }
@@ -123,7 +160,7 @@ impl People {
         let Some(map) = self.sight.map() else {
             return Vec::new();
         };
-        let men = self.places.iter().take(self.since.len());
+        let men = self.places.iter().take(self.came.len());
         self.bodies.round(&Field {
             map: &self.mission.map,
             players: players.into_iter().filter_map(|player| news.feet(player)).collect(),
@@ -209,7 +246,7 @@ impl Game {
             };
             let has_life = self.command_life(place, life, now);
             let enters = self.roster_change(None, place, true, has_life, now);
-            people.since[man] = Some(enters);
+            people.came[man] = Came::Told(enters);
             log::info!(
                 "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
                 self.id

@@ -31,6 +31,10 @@ enum Body {
     In {
         at: Name,
     },
+    /// He was let in at this point and did not get into the match: he comes again.
+    Again {
+        at: Name,
+    },
     /// He died, or he cannot come in at all.
     Gone,
 }
@@ -66,6 +70,13 @@ impl Bodies {
         self.0[man] = Body::Gone;
     }
 
+    /// He was let in, and the match does not have him.
+    pub fn lost(&mut self, man: usize) {
+        if let Body::In { at } = &self.0[man] {
+            self.0[man] = Body::Again { at: at.clone() };
+        }
+    }
+
     /// Who comes in now: only where no player could see it.
     pub fn round(&mut self, field: &Field) -> Vec<Entry> {
         let mut entries = Vec::new();
@@ -81,23 +92,22 @@ impl Bodies {
     /// Whether somebody waits to come in.
     pub fn is_anybody_waiting(&self) -> bool {
         let mut bodies = self.0.iter();
-        bodies.any(|body| matches!(body, Body::Behind { .. }))
+        bodies.any(|body| matches!(body, Body::Behind { .. } | Body::Again { .. }))
     }
 
     fn comes_in(&self, man: usize, field: &Field) -> Option<Name> {
-        let Body::Behind { man, stop, gap } = &self.0[man] else {
-            return None;
+        let wanted_at = match &self.0[man] {
+            Body::Behind { man, stop, gap } if self.has_gone_on(*man, stop, *gap, field) => stop,
+            Body::Again { at } => at,
+            Body::Out | Body::Behind { .. } | Body::In { .. } | Body::Gone => return None,
         };
-        if !self.has_gone_on(*man, stop, *gap, field) {
-            return None;
-        }
-        let entry = field.entry_for(stop, &|point| self.is_taken(point, field));
+        let entry = field.entry_for(wanted_at, &|point| self.is_taken(point, field));
         entry.cloned()
     }
 
     fn has_gone_on(&self, man: usize, point: &Name, gap: f64, field: &Field) -> bool {
         match self.0[man] {
-            Body::Out | Body::Behind { .. } => false,
+            Body::Out | Body::Behind { .. } | Body::Again { .. } => false,
             Body::In { .. } => away(field, man, point).is_some_and(|gone| gone >= gap),
             Body::Gone => true,
         }
@@ -107,7 +117,7 @@ impl Bodies {
     fn is_taken(&self, point: &Name, field: &Field) -> bool {
         self.0.iter().enumerate().any(|(man, body)| match body {
             Body::In { at } => away(field, man, point).map_or(at == point, |away| away < APART),
-            Body::Out | Body::Behind { .. } | Body::Gone => false,
+            Body::Out | Body::Behind { .. } | Body::Again { .. } | Body::Gone => false,
         })
     }
 }
@@ -229,6 +239,18 @@ mod tests {
         let mut play = Play::begin();
         play.bodies.gone(1);
         assert_eq!(play.round(), [at(2, "bridge")]);
+    }
+
+    #[test]
+    fn a_man_who_did_not_get_into_the_match_comes_again_by_the_same_rule() {
+        let mut play = Play::begin();
+        play.bodies.lost(1);
+        assert!(play.bodies.is_anybody_waiting());
+        play.seen = vec!["bridge", "log"];
+        assert_eq!(play.round(), NOBODY, "the next man of the patrol waits, too");
+        play.seen = vec!["bridge"];
+        assert_eq!(play.round(), [at(1, "log")]);
+        assert_eq!(play.round(), NOBODY);
     }
 
     #[test]
