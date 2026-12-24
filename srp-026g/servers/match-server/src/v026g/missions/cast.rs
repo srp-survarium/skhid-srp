@@ -1,5 +1,6 @@
 //! Where each of a mission's people is when it begins, and where he belongs.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::slice;
 
@@ -9,7 +10,7 @@ use mission::words::Formation;
 use mission::{Arrival, Drawn, Mission, Name};
 
 use super::entries::APART;
-use super::posts;
+use super::posts::{self, PostTable, Posts, Stand};
 
 /// Where a man is when the mission begins.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,10 +36,10 @@ pub enum Out {
 }
 
 /// For each of the mission's people, in the order of its match's bodies ([`mission::cast::Cast::men`]).
-pub fn begins(mission: &Drawn) -> Vec<Begins<'_>> {
+pub fn begins<'a>(mission: &'a Drawn, posts: &Posts) -> Vec<Begins<'a>> {
     let men: Vec<Numbered> = mission.cast.men().into_iter().enumerate().collect();
     let groups = men.chunk_by(|(_, man), (_, next)| man.group == next.group);
-    groups.flat_map(|men| of_group(mission, men)).collect()
+    groups.flat_map(|men| of_group(mission, posts, men)).collect()
 }
 
 /// A man with his place in the mission's list.
@@ -46,10 +47,10 @@ type Numbered<'a> = (usize, Man<'a>);
 
 /// For these men, who are a whole group. Whoever the story brings, by himself or in a wave, has no part in how the others
 /// share its life.
-fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
+fn of_group<'a>(mission: &'a Mission, posts: &Posts, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
     let there: Vec<&Numbered> = men.iter().filter(is_there).collect();
     let by_life = match mission.cast.groups[men[0].1.group].life.as_ref() {
-        Some(Routine::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], &there),
+        Some(Routine::Site(_)) => at_posts(mission, posts, &there),
         Some(Routine::Patrol(patrol)) => in_line(&mission.map, patrol, &there),
         None => vec![Begins::Out(Out::NoPlace); there.len()],
     };
@@ -64,13 +65,38 @@ fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
     begins.collect()
 }
 
-/// The post that each of the mission's people holds while his group's site is calm, in the order of its match's bodies.
-/// Whoever the story brings has none.
+/// Who has which post when the mission begins: at each site, over all who live there and are there.
+pub fn posts_at_start(mission: &Mission) -> Posts {
+    let men: Vec<Numbered> = mission.cast.men().into_iter().enumerate().collect();
+    let sites = mission.map.sites.iter().map(|(name, site)| {
+        let lives_here = |(_, man): &&Numbered| matches!(&mission.cast.groups[man.group].life, Some(Routine::Site(home)) if home == name);
+        let there: Vec<&Numbered> = men.iter().filter(lives_here).filter(is_there).collect();
+        let held = held(site, &there);
+        let holder = |post: &Post| {
+            let mut held = there.iter().zip(&held);
+            held.find_map(|(&&(man, _), his)| his.filter(|his| his.name == post.name).map(|_| man))
+        };
+        let posts = posts::manned_while_calm(site).map(|post| (post.name.clone(), holder(post)));
+        (name.clone(), PostTable::filled(posts))
+    });
+    sites.collect()
+}
+
+/// The post at which this man has his place, as its holder or beside him. None: he has no place at a site.
+pub fn post_of<'a>(mission: &'a Mission, posts: &Posts, man: usize) -> Option<(&'a Post, Stand)> {
+    let Routine::Site(site) = mission.cast.groups[mission.cast.men()[man].group].life.as_ref()? else {
+        return None;
+    };
+    let stand = posts.get(site)?.post_of(man)?;
+    let post = mission.map.sites[site].posts.iter().find(|post| post.name == *stand.post())?;
+    Some((post, stand))
+}
+
+/// The post of each of the mission's people as it begins, in the order of its match's bodies.
 pub fn posts_held(mission: &Mission) -> Vec<Option<&Post>> {
-    by_group(mission, |life, there| match life {
-        Some(Routine::Site(site)) => held(&mission.map.sites[site], there),
-        Some(Routine::Patrol(_)) | None => Vec::new(),
-    })
+    let posts = posts_at_start(mission);
+    let men = 0..mission.cast.men().len();
+    men.map(|man| post_of(mission, &posts, man).map(|(post, _)| post)).collect()
 }
 
 /// What the life of each man's group has for him, in the order of the match's bodies. `of_life` says it for those of a group who are
@@ -152,16 +178,15 @@ fn held<'a>(site: &'a Site, men: &[&Numbered]) -> Vec<Option<&'a Post>> {
     posts::held(site, &prefers)
 }
 
-/// Each at the post that he holds.
-fn at_posts<'a>(map: &'a Map, site: &'a Site, men: &[&Numbered]) -> Vec<Begins<'a>> {
-    let held = held(site, men).into_iter();
-    held.map(|post| match post.map(|post| &post.place) {
+/// Each at the post where he has his place.
+fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<Begins<'a>> {
+    let begins = men.iter().map(|&&(man, _)| match post_of(mission, posts, man).map(|(post, _)| &post.place) {
         Some(PostPlace::Point(point)) => Begins::At(point),
-        Some(PostPlace::Route(route)) => Begins::At(first_stop(map, route)),
+        Some(PostPlace::Route(route)) => Begins::At(first_stop(&mission.map, route)),
         Some(PostPlace::Inside) => Begins::Out(Out::Inside),
         None => Begins::Out(Out::NoPost),
-    })
-    .collect()
+    });
+    begins.collect()
 }
 
 /// One behind the other, past those who have a start of their own.
@@ -203,18 +228,18 @@ pub fn on_patrol(mission: &Mission, is_free: impl Fn(usize) -> bool) -> Vec<Opti
 
 /// The numbers of the men of the mission who walk behind each other or sit together while nothing is wrong, two by two.
 /// `is_free`: as for [`on_patrol`].
-pub fn pairs(mission: &Mission, is_free: impl Fn(usize) -> bool) -> Vec<[usize; 2]> {
+pub fn pairs(mission: &Mission, posts: &Posts, is_free: impl Fn(usize) -> bool) -> Vec<[usize; 2]> {
     let walkers = on_patrol(mission, &is_free).into_iter().enumerate();
     let walk = walkers.filter_map(|(man, walker)| Some([walker?.behind?, man]));
-    let gather = |one: &Post, other: &Post| {
-        let mut gatherings = mission.map.sites.values().flat_map(|site| site.gatherings.values());
-        gatherings.any(|gathering| [one, other].iter().all(|post| gathering.posts.contains(&post.name)))
-    };
-    let held = posts_held(mission);
-    let holders: Vec<(usize, &Post)> = held.into_iter().enumerate().filter_map(|(man, post)| Some((man, post?))).filter(|&(man, _)| is_free(man)).collect();
-    let of_two = holders.iter().flat_map(|one| holders.iter().map(move |other| (one, other)));
-    let sit = of_two.filter(|((man, post), (mate, his))| man < mate && gather(post, his));
-    walk.chain(sit.map(|((man, _), (mate, _))| [*man, *mate])).collect()
+    let gatherings = mission.map.sites.iter().flat_map(|(site, at)| at.gatherings.values().map(move |gathering| (site, gathering)));
+    let sit = gatherings.flat_map(|(site, gathering)| {
+        let holders = gathering.posts.iter().filter_map(|post| posts.get(site)?.holder(post));
+        let free: Vec<usize> = holders.filter(|&man| is_free(man)).collect();
+        let of_two = free.iter().flat_map(|&one| free.iter().map(move |&other| [one, other]));
+        of_two.filter(|[one, other]| one < other).collect::<Vec<_>>()
+    });
+    let sit: BTreeSet<[usize; 2]> = sit.collect();
+    walk.chain(sit).collect()
 }
 
 /// How far the men of a patrol walk behind each other, in metres; for two side by side: how far apart. One whose file
@@ -296,7 +321,8 @@ pub(super) mod tests {
     /// The point at which each man of the group begins, how far behind whom, or why he is out.
     fn begin(mission: &Mission, group: &str) -> Vec<String> {
         let mission = drawn(mission.clone());
-        let men = mission.cast.men().into_iter().zip(begins(&mission));
+        let posts = posts_at_start(&mission);
+        let men = mission.cast.men().into_iter().zip(begins(&mission, &posts));
         men.filter(|(man, _)| man.group.as_str() == group)
             .map(|(_, begins)| match begins {
                 Begins::At(point) => point.to_string(),
@@ -413,9 +439,9 @@ pub(super) mod tests {
         let men = mission.cast.men();
         let first_of = |group: &str| men.iter().position(|man| man.group.as_str() == group).expect("such a group");
         let [villager, herdsman] = [first_of("villagers") + 1, first_of("herd")];
-        assert_eq!(pairs(&mission, |_| true), [[villager, villager + 1], [herdsman, herdsman + 1]]);
-        assert_eq!(pairs(&mission, |man| man != villager), [[herdsman, herdsman + 1]]);
-        assert_eq!(pairs(&mission, |man| man != herdsman), [[villager, villager + 1]]);
+        assert_eq!(pairs(&mission, &posts_at_start(&mission), |_| true), [[villager, villager + 1], [herdsman, herdsman + 1]]);
+        assert_eq!(pairs(&mission, &posts_at_start(&mission), |man| man != villager), [[herdsman, herdsman + 1]]);
+        assert_eq!(pairs(&mission, &posts_at_start(&mission), |man| man != herdsman), [[villager, villager + 1]]);
     }
 
     #[test]
@@ -425,6 +451,17 @@ pub(super) mod tests {
         let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
         herd.people.insert(0, baker);
         assert_eq!(begin(&mission, "herd"), ["Awaited", "bridge", "log"]);
+    }
+
+    /// The baker waits for the story. The herd's man comes before the villagers, and the weaver stands where his own line
+    /// says.
+    #[test]
+    fn two_groups_of_one_site_share_its_posts() {
+        let mut mission = with_a_herd(1);
+        let villagers = mission.cast.groups.get_mut(&name("villagers"));
+        villagers.expect("villagers").life = Some(Routine::Site(name("lodge")));
+        assert_eq!(begin(&mission, "herd"), ["bridge"]);
+        assert_eq!(begin(&mission, "villagers"), ["Awaited", "log", "Inside", "bridge"]);
     }
 
     /// Its route begins with a fork, whose way across has no stop.

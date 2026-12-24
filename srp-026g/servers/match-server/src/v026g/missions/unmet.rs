@@ -15,7 +15,7 @@ use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
-use super::cast::posts_held;
+use super::cast::{post_of, posts_at_start};
 use super::folder::matches_of;
 
 /// Something that a mission asks for.
@@ -80,10 +80,10 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
 fn in_posts(mission: &Mission) -> Option<Unmet> {
     let mut drawn = matches_of(mission).flat_map(|(_, _, of_match)| with_each_option(of_match));
     drawn.find_map(|mission| {
-        let men = mission.cast.men().into_iter();
-        let mut held = men.zip(posts_held(&mission));
-        held.find_map(|(man, post)| {
-            let post = post.filter(|post| post.place == PostPlace::Inside)?;
+        let posts = posts_at_start(&mission);
+        let mut men = mission.cast.men().into_iter().enumerate();
+        men.find_map(|(number, man)| {
+            let (post, _) = post_of(&mission, &posts, number).filter(|(post, _)| post.place == PostPlace::Inside)?;
             let (group, post) = (man.group.clone(), post.name.clone());
             Some(Unmet {
                 asks: Asks::Post { group, post },
@@ -237,7 +237,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
-        (!shared.pastimes.is_empty(), "the pastimes"),
+        (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);

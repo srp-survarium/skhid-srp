@@ -32,6 +32,14 @@ impl Bots {
         })
     }
 
+    /// Whether the man of a group at `place` knows of no trouble: he is calm if he lives, and his group does not stand on guard.
+    /// None: he is no man of a group on watch.
+    pub(crate) fn is_at_ease(&self, place: Place, now: u32) -> Option<bool> {
+        let (bot, watch) = self.watch_of(place)?;
+        let is_calm = !self.tracker.is_alive(place) || bot.features.alert.level().is_none_or(|level| level == Alert::Calm);
+        Some(is_calm && !watch.is_on_guard(now))
+    }
+
     /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other.
     pub(crate) fn is_counted_on(&self, place: Place) -> bool {
         self.watch_of(place).is_some_and(|(_, watch)| watch.counts_on(place))
