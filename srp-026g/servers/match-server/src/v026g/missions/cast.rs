@@ -43,9 +43,10 @@ pub fn begins(mission: &Drawn) -> Vec<Begins<'_>> {
 /// A man with his place in the mission's list.
 type Numbered<'a> = (usize, Man<'a>);
 
-/// For these men, who are a whole group. Whoever the story brings has no part in how the others share its life.
+/// For these men, who are a whole group. Whoever the story brings, by a step or in a wave, has no part in how the others
+/// share its life.
 fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
-    let is_there = |(_, man): &&Numbered| own_start(man).is_none_or(|start| start.has_body);
+    let is_there = |(_, man): &&Numbered| !is_brought(man);
     let there: Vec<&Numbered> = men.iter().filter(is_there).collect();
     let by_life = match mission.cast.groups[men[0].1.group].life.as_ref() {
         Some(Routine::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], &there),
@@ -53,14 +54,18 @@ fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
         None => vec![Begins::Out(Out::NoPlace); there.len()],
     };
     let mut by_life = by_life.into_iter();
-    let begins = men.iter().map(|(_, man)| match own_start(man) {
-        Some(start) if !start.has_body => Begins::Out(Out::Awaited),
-        own => {
-            let by_life = by_life.next().expect("a place for each who is there");
-            own.map_or(by_life, |start| Begins::At(&start.at))
+    let begins = men.iter().map(|(_, man)| {
+        if is_brought(man) {
+            return Begins::Out(Out::Awaited);
         }
+        let by_life = by_life.next().expect("a place for each who is there");
+        own_start(man).map_or(by_life, |start| Begins::At(&start.at))
     });
     begins.collect()
+}
+
+fn is_brought(man: &Man) -> bool {
+    man.wave.is_some() || own_start(man).is_some_and(|start| !start.has_body)
 }
 
 fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
@@ -153,6 +158,22 @@ mod tests {
         group.people = vec![herd];
         group.life = Some(Routine::Site(name("lodge")));
         mission
+    }
+
+    #[test]
+    fn a_waves_men_wait_for_the_story_and_take_no_post() {
+        let mut mission = with_a_herd(1);
+        let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
+        let People::Unnamed { person, .. } = herd.people[0].clone() else {
+            panic!("the herd has no names");
+        };
+        let wave = People::Wave {
+            wave: 0,
+            count: 2,
+            person,
+        };
+        herd.people.insert(0, wave);
+        assert_eq!(begin(&mission, "herd"), ["Awaited", "Awaited", "bridge"]);
     }
 
     /// The point at which each man of the group begins, how far behind whom, or why he is out.
