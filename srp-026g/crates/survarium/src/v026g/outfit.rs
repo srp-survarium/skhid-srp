@@ -5,7 +5,7 @@ use super::bot_skills::{self, BotSkillTier};
 use super::clothes::{Clothes, Vest};
 use super::dictionary::Dictionary;
 use super::loadouts::{
-    self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
+    self, category, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
     BotPocketKit, BotRole, BotTier, Loadout, RusherKit, RusherKits,
 };
 use super::match_msgs::static_info::MatchProfile;
@@ -15,10 +15,41 @@ use super::skills::MODIFIERS;
 pub struct Outfit {
     pub role: BotRole,
     pub tier: GearTier,
+    /// The gun in his hands, in place of his role's. It takes the rounds of that one ([`Outfit::can_load_its_gun`]).
+    pub gun: Option<OwnGun>,
     pub clothes: Clothes,
     /// Whether he carries hand grenades, as many as his pocket holds. None: as the bots of his role do.
     pub grenades: Option<bool>,
 }
+
+/// A gun by the dictionary's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnGun(&'static str);
+
+/// Why a name is no gun for a man's hands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoGun {
+    /// The game has none of this name for the first weapon's place.
+    Unknown,
+    /// A calm man has no pose for one ([`equipment`]).
+    Pistol,
+}
+
+impl OwnGun {
+    pub fn named(name: &str) -> Result<OwnGun, NoGun> {
+        let dictionary = Dictionary::shared();
+        let item = dictionary.item_named(name).filter(|item| dictionary.fits(item.dict_id, WEAPON));
+        match item {
+            None => Err(NoGun::Unknown),
+            Some(item) if item.category == category::PISTOLS => Err(NoGun::Pistol),
+            Some(item) => Ok(OwnGun(&item.name)),
+        }
+    }
+}
+
+/// The profile slot of the first weapon, and that of its rounds.
+const WEAPON: u8 = 7;
+const ROUNDS: u8 = 8;
 
 /// The tier of a man's gear in a match that has a tier of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +69,16 @@ impl GearTier {
     }
 }
 
+/// What the men of a mission have of the match's gear.
+fn equipment(tier: BotTier, rushers: RusherKits) -> BotEquipment {
+    let mut equipment = BotEquipment::of(tier, rushers);
+    // A calm man of a mission has no pose for a pistol yet, so he takes the rusher's old gun instead.
+    if equipment.rusher == RusherKit::Pistol {
+        equipment.rusher = RusherKit::Control;
+    }
+    equipment
+}
+
 impl Outfit {
     /// The profile of the man who wears it, in a match of this tier. He has one kit, the first of his
     /// role's, and the skills of his tier, whatever the level of a piece of his own is.
@@ -49,11 +90,7 @@ impl Outfit {
         rushers: RusherKits,
     ) -> MatchProfile {
         let tier = self.tier.in_match_of(tier);
-        let mut equipment = BotEquipment::of(tier, rushers);
-        // A calm man of a mission has no pose for a pistol yet, so he takes the rusher's old gun instead.
-        if equipment.rusher == RusherKit::Pistol {
-            equipment.rusher = RusherKit::Control;
-        }
+        let equipment = equipment(tier, rushers);
         let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers();
         // Whoever would be too heavy to run wears a lighter vest.
         let mut lighter = [Vest::Medium, Vest::Light].into_iter();
@@ -66,6 +103,15 @@ impl Outfit {
         MatchProfile::from_loadouts(name, team, &[&kit], skills, Dictionary::shared(), 1)
     }
 
+    /// Whether his own gun takes the rounds of his kit, whatever tier the match has.
+    pub fn can_load_its_gun(&self, rushers: RusherKits) -> bool {
+        let kits = BotTier::ALL.map(|tier| self.kit(equipment(self.tier.in_match_of(tier), rushers), None));
+        kits.iter().all(|kit| {
+            let [gun, rounds] = [WEAPON, ROUNDS].map(|slot| kit.slot(slot));
+            gun.zip(rounds).is_some_and(|(gun, rounds)| Dictionary::shared().compatible(gun.dict_id, rounds.dict_id))
+        })
+    }
+
     fn kit(&self, equipment: BotEquipment, vest: Option<Vest>) -> Loadout {
         let clothes = Clothes {
             vest,
@@ -75,6 +121,11 @@ impl Outfit {
         let [new, upgrades] = [loadouts::new_kit(), loadouts::upgrades_on()];
         let mut items =
             loadouts::kit_items(equipment, self.role, 0, &clothes, new, upgrades, pockets);
+        if let Some(OwnGun(name)) = self.gun {
+            // The upgrades are of the gun that he leaves behind.
+            let gun = items.iter_mut().filter(|item| item.slot == WEAPON);
+            gun.for_each(|gun| (gun.name, gun.mods) = (name, &[]));
+        }
         match self.grenades {
             Some(true) => give_grenades(&mut items),
             Some(false) => items.retain(|item| !loadouts::is_grenade(item.name)),
@@ -118,7 +169,7 @@ mod tests {
     use crate::v026g::loadouts::{POCKET_SLOTS, SlotItem, bot_profile};
 
     const PACK: usize = 3;
-    const GUN: usize = 7;
+    const GUN: usize = WEAPON as usize;
 
     fn roles_and_tiers() -> impl Iterator<Item = (BotRole, BotTier)> {
         let roles = BotRole::ALL.into_iter();
@@ -131,12 +182,17 @@ mod tests {
         Outfit {
             role,
             tier: GearTier::Above(0),
+            gun: None,
             clothes: Clothes {
                 own: own.collect(),
                 ..Clothes::default()
             },
             grenades: None,
         }
+    }
+
+    fn with_the_gun(role: BotRole, gun: &str) -> Outfit {
+        Outfit { gun: Some(OwnGun::named(gun).unwrap()), ..with_own(role, &[]) }
     }
 
     impl Outfit {
@@ -163,6 +219,44 @@ mod tests {
             let bot = bot_profile(1, 1, role, equipment);
             assert_eq!(held(&man, GUN), held(&bot, GUN), "{role} {tier}");
             assert_eq!(held(&man, PACK), Some("edge_back_6"));
+        }
+    }
+
+    /// The rifles of these two tiers have the same rounds, and that of the third has others.
+    #[test]
+    fn a_man_with_a_gun_of_his_own_has_it_if_it_takes_the_rounds_of_his_kit() {
+        let with_a_rifle = |tier| Outfit { tier, ..with_the_gun(BotRole::Support, "ak_74n") };
+        for tier in [BotTier::Low, BotTier::Six] {
+            let man = with_a_rifle(GearTier::Always(tier));
+            assert!(man.can_load_its_gun(RusherKits::default()));
+            assert_eq!(held(&man.worn_by_scar(BotTier::High), GUN), Some("ak_74n"));
+        }
+        for tier in [GearTier::Always(BotTier::Mid), GearTier::Above(0)] {
+            assert!(!with_a_rifle(tier).can_load_its_gun(RusherKits::default()));
+        }
+        assert!(with_own(BotRole::Support, &[]).can_load_its_gun(RusherKits::default()), "his role's own");
+        assert_eq!([OwnGun::named("ak_74m_of_nobody"), OwnGun::named("edge_back_6")], [Err(NoGun::Unknown); 2]);
+        assert_eq!(OwnGun::named("pm"), Err(NoGun::Pistol));
+    }
+
+    /// The rushers of a match have the kit that the lobby is set to, and its rounds are what a gun must take.
+    #[test]
+    fn a_gun_is_loaded_by_the_rushers_kit_that_the_match_gives() {
+        let of_mid = |gun| Outfit { tier: GearTier::Always(BotTier::Mid), ..with_the_gun(BotRole::Rusher, gun) };
+        let [submachine_gun, shotgun] = ["ump45", "spas_12"].map(of_mid);
+        let loads = |kits| [&submachine_gun, &shotgun].map(|man| man.can_load_its_gun(kits));
+        assert_eq!(loads(RusherKits::owners()), [true, false]);
+        assert_eq!(loads(RusherKits::both(RusherKit::Control)), [false, true]);
+    }
+
+    #[test]
+    fn the_gun_of_his_role_is_loaded_by_its_own_kit() {
+        for (kits, (role, tier)) in
+            [RusherKits::owners(), RusherKits::default()].into_iter().flat_map(|kits| roles_and_tiers().map(move |man| (kits, man)))
+        {
+            let gun = held(&with_own(role, &[]).profile("Scar", 1, tier, kits), GUN).expect("a bot has a gun");
+            let man = Outfit { tier: GearTier::Always(tier), ..with_the_gun(role, gun) };
+            assert!(man.can_load_its_gun(kits), "{role} {tier} {gun}");
         }
     }
 

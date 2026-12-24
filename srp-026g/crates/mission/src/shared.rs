@@ -48,7 +48,8 @@ pub struct Look {
     pub faction: Name,
     pub role: Role,
     pub gear: Gear,
-    /// None, here and below: as the outfit has it.
+    /// The gun in his hands, by the game's own name: it takes the rounds of the outfit's. None, here and below: as the outfit has it.
+    pub gun: Option<String>,
     pub armour: Option<Armour>,
     pub mask: Option<bool>,
     /// Pieces of clothing, by the game's own names, each in place of the outfit's.
@@ -274,6 +275,7 @@ impl Asks for Look {
             faction,
             role: _,
             gear: _,
+            gun: _,
             armour: _,
             mask: _,
             wears: _,

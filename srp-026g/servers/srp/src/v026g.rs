@@ -724,7 +724,8 @@ impl Stack {
         // A folder of missions with a fault starts nothing.
         let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
         have_map_files(&missions, &options.lobby.pvb.map_files).map_err(io::Error::other)?;
-        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Rosters::of(mission)?)));
+        let rushers = options.lobby.pvb.rusher_kits;
+        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Rosters::of(mission, rushers)?)));
         let rosters: Result<_, NotInGame> = rosters.collect();
         options.lobby.rooms.missions = rosters.map_err(io::Error::other)?;
         // The match server first: the registry tells the port it got.

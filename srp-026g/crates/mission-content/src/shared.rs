@@ -63,6 +63,7 @@ fn look(reader: &mut Reader, line: Given) -> Look {
         faction: line.one("faction"),
         role: line.one("role"),
         gear: level.map_or(of_players, Gear::OfLevel),
+        gun: line.at_most_one("gun"),
         armour: line.at_most_one("armour"),
         mask: line.at_most_one("mask"),
         wears: line.at_most_one("wears").unwrap_or_default(),
