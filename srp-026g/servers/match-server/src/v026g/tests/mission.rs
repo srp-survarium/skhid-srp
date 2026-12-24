@@ -155,7 +155,8 @@ fn a_missions_people_begin_at_their_points() {
     entered.sort_unstable();
     let standing = 3..3 + STANDING as u8;
     assert_eq!(entered, [0, 1].into_iter().chain(standing.clone()).collect::<Vec<u8>>());
-    assert_eq!(bench.game().live_now(bench.now()).players, [2, STANDING as u8], "as the lobby is told");
+    let with_the_players = 2 + STANDING as u8;
+    assert_eq!(bench.game().live_now(bench.now()).players, [with_the_players, 0], "as the lobby is told");
 
     let client = &bench.clients[0];
     let options = client.model.options.as_ref().expect("the static info");
@@ -380,8 +381,9 @@ fn no_body_enters_before_its_life() {
     run_with_lives(&mut bench, 2, 1_000);
     bench.clients[1].ready();
     run_with_lives(&mut bench, 2, 5_000);
-    for player in [0, 1] {
-        assert_eq!(bench.clients[player].entered().len(), 2 + STANDING, "player {player}");
+    // The second player's game begins with a world that has the first player.
+    for (player, told) in [(0, 2 + STANDING), (1, 1 + STANDING)] {
+        assert_eq!(bench.clients[player].entered().len(), told, "player {player}");
     }
     let entries = bench.game().events();
     assert_eq!(entries.len(), 2 + STANDING, "everybody was let in once: {entries:?}");
@@ -435,6 +437,7 @@ fn a_players_game_cannot_command() {
     bench.join(0);
     bench.join(1);
     assert!(bench.until(3_000, two_play));
+    bench.run(1_000);
     let life = life(&bench, 0, 3).expect("a life");
     let place = Place::new(1).expect("a place");
     for value in (Command::Spawn { place, life }).values() {
