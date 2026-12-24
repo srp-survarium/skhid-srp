@@ -1,14 +1,14 @@
 //! What USE is pressed for where the mode has an artefact ([`PressFor`]): to take it where it lies, or to put it into a base. And the floors
 //! from which the press does it ([`stands_for`]), made once for all the bots (`Memo::press_stands`): by the map's load for the map's own
-//! places, at the first ask for one where the artefact was dropped.
+//! places, at the first ask for one where the artefact was dropped. The ground at a base ([`base_ground`]) is one of them.
 
-use mapdata::WalkGrid;
+use mapdata::{NodeId, WalkGrid};
 
 use super::{Vec3, collect};
 use crate::v026g::bots::path;
 use crate::v026g::bots::pitch::Pitch;
 use crate::v026g::bots::side::TEAMS;
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::{Tactics, WayTo};
 use crate::v026g::bots::view::{PutRule, TakeRule, still_eye};
 
 /// What USE is pressed for from a stand.
@@ -154,6 +154,30 @@ impl StandsBuild {
     pub(in super::super) fn done(self) -> Vec<Stand> {
         best_of(self.all, self.press.middle())
     }
+}
+
+/// The ground at the base of `put`'s team, for everyone who asks where the artefact is brought: that one of the base's `stands` its men walk to
+/// from their spawns, off the zones and sure before the others, standing before crouched, then the nearest to the box. None: they walk to
+/// none of them. Not the floor nearest to the box: that may lie inside it, where no way leads.
+pub(in super::super) fn base_ground(tactics: &Tactics, put: PutRule, stands: &[Stand]) -> Option<Vec3> {
+    let side = Some(PutRule::side_of(put.team()));
+    let reached: Vec<_> = spawn_floors(tactics, side).into_iter().map(|spawn| tactics.reach(spawn, side, false)).collect();
+    let leads = |stand: &&Stand| {
+        let floor = tactics.world.grid.locate(stand.feet, 0.1);
+        floor.is_some_and(|floor| reached.iter().any(|from| from.way(floor) != WayTo::Never))
+    };
+    let from_box = |stand: &Stand| stand.feet.distance_xz(put.middle());
+    let best = stands.iter().filter(leads).min_by(|a, b| {
+        let last = |stand: &Stand| (stand.through_zones, !stand.sure, stand.crouch);
+        last(a).cmp(&last(b)).then(from_box(a).total_cmp(&from_box(b)))
+    });
+    best.map(|stand| stand.feet)
+}
+
+/// The floors of `side`'s spawn points, found as the grid's build finds them: within this across, metres.
+pub(in super::super) fn spawn_floors(tactics: &Tactics, side: Option<i32>) -> Vec<NodeId> {
+    const FLOOR_M: f32 = 1.5;
+    tactics.spawns.of_side(side).filter_map(|spawn| tactics.world.grid.locate(spawn.position, FLOOR_M)).collect()
 }
 
 /// Those of `all` the stands at one thing, whose middle is `middle`, that [`stands_for`] keeps.

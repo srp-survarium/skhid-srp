@@ -1399,6 +1399,7 @@ mod tests {
     /// A battery is brought to its side's container, the artefact to its side's base; nothing is brought home in the other modes.
     #[test]
     fn a_sides_home_is_where_its_mode_brings_the_item() {
+        use super::super::view::TakeRule;
         for mode in Mode::ALL {
             let mut s = Scenario::field(mode);
             s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carried = Carried::Battery(0);
@@ -1407,14 +1408,17 @@ mod tests {
             let objective = mode.objective();
             assert_eq!(objective.has_items(), hauls, "{mode:?}");
             let homes = [Side::FIRST, Side::SECOND].map(|side| s.cx(0).home_of(side));
-            let places = [0, 1].map(|n| match objective.home() {
-                Some(Home::Container) => s.view.containers.get(n).map(|c| c.at),
-                Some(Home::Base) => s.view.hunt.map(|hunt| hunt.bases[n].base()),
-                None => None,
-            });
             let brings = hauls || mode == Mode::Teams(TeamMode::ArtefactHunt);
-            assert_eq!((homes, homes.map(|home| home.is_some())), (places, [brings; 2]), "{mode:?}");
-            assert!(homes[0].is_none() || homes[0] != homes[1], "{mode:?}: {homes:?}");
+            for (n, home) in homes.into_iter().enumerate() {
+                // Beside the base's box, from where the press reaches it.
+                let from_base = |at: Vec3| at.distance_xz(s.view.hunt.expect("the hunt's map").bases[n].base());
+                let right = match objective.home() {
+                    Some(Home::Container) => home == s.view.containers.get(n).map(|c| c.at),
+                    Some(Home::Base) => home.is_some_and(|at| from_base(at) <= TakeRule::REACH_M),
+                    None => home.is_none(),
+                };
+                assert!(right && home.is_some() == brings, "{mode:?}: {homes:?}");
+            }
             assert_eq!(objective.carries(&s.view.places[0]), hauls, "{mode:?}");
             assert!(!objective.carries(&s.view.places[1]), "{mode:?}");
             assert_eq!(objective.own_actors(&s.view, Side::FIRST).count(), usize::from(hauls), "{mode:?}");

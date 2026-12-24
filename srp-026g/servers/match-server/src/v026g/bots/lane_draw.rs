@@ -370,6 +370,19 @@ pub(super) fn two_lanes(tactics: &Tactics, [from, to]: [NodeId; 2], away_m: f32,
     Some(TwoLanes { first: lane(&first, cost), second: second.map(|(way, cost)| lane(&way, cost)) })
 }
 
+/// The two lanes by which `side` carries something from floor `from` to floor `to`: off the other side's spawn area and the zones that are on
+/// all match, but for those round `from`, which its carrier has to walk out of. The second comes [`LANE_TEST_M`] or more off the first
+/// somewhere.
+pub(super) fn carrier_lanes(tactics: &Tactics, [from, to]: [NodeId; 2], side: Option<i32>) -> Option<TwoLanes> {
+    let fixed_at = |node: NodeId| tactics.hazards.zones_at(node).filter(|zone| !zone.switches());
+    let round_him: Vec<_> = fixed_at(from).collect();
+    let open = |region: u32| {
+        let middle = tactics.regions().middle(region);
+        tactics.spawn_ok(middle, side, false) && fixed_at(middle).all(|zone| round_him.iter().any(|&his| std::ptr::eq(his, zone)))
+    };
+    two_lanes(tactics, [from, to], LANE_TEST_M, &open)
+}
+
 /// [plateau] The regions a held plateau lane keeps out of: all but its way's and those linked to them (its [`room`]).
 fn outside(tactics: &Tactics, way: &RegionWay) -> Arc<Vec<bool>> {
     let regions = tactics.regions();

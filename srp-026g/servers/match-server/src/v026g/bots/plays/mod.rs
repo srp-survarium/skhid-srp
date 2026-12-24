@@ -88,7 +88,7 @@ use super::signals::{MatchSignals, Mods, TacticsSkill};
 use super::stock::Pantry;
 use super::tactics::Tactics;
 use super::tuning::{Personality, PlayTuning, Tuning};
-use super::view::{ContainerView, HuntShown, MatchView, Place, PlaceView, SoundKind};
+use super::view::{ContainerView, MatchView, Place, PlaceView, SoundKind};
 
 /// The rank bands, highest first: a candidate of a higher band beats any
 /// of a lower one (research B1 point 3); the commander counts an
@@ -924,20 +924,13 @@ impl Ctx<'_> {
         self.view.container_of(self.me.side.team()?)
     }
 
-    /// Each side's home, where the mode's item is brought (`ObjectiveMap::home`); none where nothing is.
-    fn homes(&self) -> impl Iterator<Item = (Side, Vec3)> {
-        let (containers, bases): (&[ContainerView], Option<&HuntShown>) = match self.view.objective().home() {
-            Some(Home::Container) => (&self.view.containers, None),
-            Some(Home::Base) => (&[], self.view.hunt.as_ref()),
-            None => (&[], None),
-        };
-        let containers = containers.iter().map(|container| (Side::Team(container.team), container.at));
-        containers.chain(bases.into_iter().flat_map(|hunt| &hunt.bases).map(|put| (Side::Team(put.team()), put.base())))
-    }
-
-    /// `side`'s home ([`Self::homes`]).
+    /// Where `side` brings the mode's item ([`super::objective::ObjectiveMap::home`]), a floor its men walk to; none where nothing is brought.
     pub(super) fn home_of(&self, side: Side) -> Option<Vec3> {
-        self.homes().find(|&(whose, _)| whose == side).map(|(_, at)| at)
+        let team = side.team()?;
+        match self.view.objective().home()? {
+            Home::Container => self.view.container_of(team).map(|container| container.at),
+            Home::Base => self.memo.base_ground(self.tactics, self.view.put_by(team)?),
+        }
     }
 
     /// The other map side.

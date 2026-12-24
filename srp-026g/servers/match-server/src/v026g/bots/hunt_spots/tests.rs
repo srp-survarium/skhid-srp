@@ -55,6 +55,26 @@ fn a_field_with_two_bases_is_a_map_for_the_bots() {
     }
 }
 
+/// The ground at a base is beside its box, where its men walk to, though the floor nearest to the box lies inside it: no way and no lane leads
+/// there. Home is that ground, so the map is one for the bots.
+#[test]
+fn the_ground_at_a_base_is_beside_its_box() {
+    // The sides of the base's own box.
+    const HALF_M: f32 = 0.6;
+    let tactics = field(&walls_round(BASES[0], HALF_M));
+    let (grid, side) = (&tactics.world.grid, Some(PutRule::side_of(Team::First)));
+    let put = hunt(&PLACES, BASES).put_by(Team::First).expect("a base");
+    let floor = |at: Vec3| grid.locate(at, 3.0).expect("a floor");
+    let from_box = |at: Vec3| (at.x - BASES[0].x).abs().max((at.z - BASES[0].z).abs());
+    let nearest = floor(put.base());
+    assert!(from_box(grid.position(nearest)) < HALF_M, "{:?}", grid.position(nearest));
+    let ground = base_ground(&tactics, put, &stands_for(&tactics, PressFor::Put(put))).expect("ground at the base");
+    assert!(from_box(ground) > HALF_M && from_box(ground) <= TakeRule::REACH_M, "{ground:?}");
+    let lanes_from = |place: Vec3, to: NodeId| lane_draw::carrier_lanes(&tactics, [floor(place), to], side).is_some();
+    assert_eq!(PLACES.map(|place| (lanes_from(place, nearest), lanes_from(place, floor(ground)))), [(false, true); 2]);
+    check(&tactics, hunt(&PLACES, BASES)).expect("a map for the bots");
+}
+
 /// A place over every floor fails the check by its name, and so does a base.
 #[test]
 fn a_place_or_a_base_off_the_floors_fails_the_check() {
