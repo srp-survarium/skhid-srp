@@ -456,6 +456,9 @@ fn a_radio_works_until_a_step_cuts_it() {
     on enter=bank {
         cut-radio mill
         cut-radio mill
+    }
+    on enter=bank if=\"rung == 2\" {
+        win
     }";
     let mut play = play(&facts(&["rung"]), &[("ring", ring)]);
     play.enter(1, "orchard");

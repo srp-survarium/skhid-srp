@@ -35,6 +35,7 @@ fn alive(x: f64) -> Reckoned {
 /// The kept mission in a match of two players, at the places 0 and 1: the baker (2), two villagers (3, 4) and the weaver (5).
 struct Match {
     mission: Mission,
+    men: MenInPlaces,
     observer: Observer,
     places: [Reckoned; 6],
     presence: [Presence; 4],
@@ -49,8 +50,10 @@ impl Match {
         let mut places = [alive(30.0); 6];
         places[0] = alive(6.0);
         places[1] = alive(25.0);
+        let mission = kept_mission();
         Match {
-            mission: kept_mission(),
+            men: MenInPlaces::behind(2, &mission.cast),
+            mission,
             observer: Observer::default(),
             places,
             presence: [Presence::Alive; 4],
@@ -67,7 +70,7 @@ impl Match {
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let look = self
             .observer
-            .look(&self.mission, &MenInPlaces::behind(2, &self.mission.cast), at, &self.places, |man| presence[man], friend, &self.done);
+            .look(&self.mission, &self.men, at, &self.places, |man| presence[man], friend, &self.done);
         asks(&look)
     }
 
@@ -189,7 +192,7 @@ fn a_friend_waits_while_a_players_word_holds_him_and_he_lives() {
     a_match.told = Some(FriendWord::Wait);
     let baker = a_match.mission.cast.man(&name("baker"));
     a_match.presence[baker] = Presence::Dead;
-    a_match.places[PLACES[baker]] = Reckoned::Dead;
+    a_match.places[a_match.men.place_of(baker).expect("a place")] = Reckoned::Dead;
     assert_eq!(a_match.number(waits()), 0.0);
 }
 

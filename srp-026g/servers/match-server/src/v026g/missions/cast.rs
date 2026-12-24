@@ -446,13 +446,14 @@ pub(super) mod tests {
         assert_eq!(begin(&mission, "herd"), ["Awaited", "bridge", "log"]);
     }
 
-    /// The baker waits for the story. The herd's man comes before the villagers, and the weaver stands where his own line
-    /// says.
+    /// Both are of one side, so the herd's man comes before the villagers. The baker waits for the story, and the weaver stands
+    /// where his own line says.
     #[test]
     fn two_groups_of_one_site_share_its_posts() {
         let mut mission = with_a_herd(1);
-        let villagers = mission.cast.groups.get_mut(&name("villagers"));
-        villagers.expect("villagers").life = Some(Routine::Site(name("lodge")));
+        let side = mission.cast.groups[&name("herd")].side.clone();
+        let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+        (villagers.side, villagers.life) = (side, Some(Routine::Site(name("lodge"))));
         assert_eq!(begin(&mission, "herd"), ["bridge"]);
         assert_eq!(begin(&mission, "villagers"), ["Awaited", "log", "Inside", "bridge"]);
     }
