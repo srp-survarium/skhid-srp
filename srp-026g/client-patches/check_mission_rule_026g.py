@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
-from unicorn.x86_const import (UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EDX,
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import check_free_for_all_026g as respawn
@@ -471,6 +471,13 @@ def whose_lives_the_rule_has(exe, original):
         game, time = after_the_commands(exe, *full, start=start)
         assert begun_by_the_rule(game, time, NAMED) == list(NAMED) and not game.said
     print("ok: full tables are read to their last rows, live and in a replay; a player's life is the game's own")
+
+    game, whole = Game(exe, *full), 200                  # when the run's first command, of place 2, is whole
+    game.lanes(LANES)
+    for time in range(TICK_MS, whole, TICK_MS):
+        game.tick(time)
+    assert begun_by_the_rule(game, whole, (2,)) == [2]
+    print("ok: a command counts for a life that begins in the tick of its last value")
 
     nothing = "a life of a point, a character or a kit that the match has not"
     game, time = after_the_commands(exe, *mission(3, 3))
