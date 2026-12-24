@@ -24,8 +24,8 @@ use crate::sides::{Side, Sides};
 pub const TAG: u8 = 14;
 const MARK: [u8; 3] = [TAG, 1, 1];
 const POINTS: u8 = 15;
-/// The bytes of one character have no number of their own form: a character of other bytes gets another
-/// tag, or a recording of a match with these would be read wrongly.
+/// The bytes of one character have no number of their own form: a character whose bytes mean something
+/// else gets another tag, or a recording of a match with these would be read wrongly.
 const CHARACTERS: u8 = 16;
 const MISSIONS_TRAPS: u8 = 17;
 
@@ -490,6 +490,18 @@ mod tests {
         }
     }
 
+    /// Every kit of every side has a byte of its own.
+    #[test]
+    fn a_character_is_its_kit_and_its_side() {
+        for (kit, side, byte) in [(0, 0, 0x00), (2, 0, 0x02), (1, 3, 0x0D), (2, 7, 0x1E)] {
+            let character = character(kit, side);
+            assert_eq!(character.encode(), byte);
+            assert_eq!(Character::decode(byte), Some(character));
+        }
+        let read = (0..=u8::MAX).filter_map(Character::decode);
+        assert_eq!(read.count(), 3 * usize::from(Side::COUNT));
+    }
+
     #[test]
     fn what_no_tables_write_is_no_run() {
         let mark = || vec![14, 1, 1];
@@ -537,6 +549,10 @@ mod tests {
             (
                 "a kit that no place has",
                 vec![mark(), points(1), characters(&[0, 3])],
+            ),
+            (
+                "a kit that no place has, of side 7",
+                vec![mark(), points(1), characters(&[0x1F])],
             ),
             (
                 "a side that no mission has",

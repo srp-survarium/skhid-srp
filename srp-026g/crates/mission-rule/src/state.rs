@@ -186,7 +186,9 @@ impl State {
 
     /// Whether the server has laid `trap` and not taken it away since. It says nothing of what became
     /// of the trap: the game lays its own at the step that changes this and takes it away so. One that
-    /// went off or was disarmed is therefore taken away before it is laid again.
+    /// went off or was disarmed is therefore taken away before it is laid again. The rule does not know
+    /// the match's tables: it keeps a trap that they do not have as laid, as it keeps a life of a row
+    /// that is not there, and it is for whoever checks a world to refuse both.
     pub fn laid(&self, trap: TrapRow) -> bool {
         self.laid[usize::from(trap.get())]
     }
