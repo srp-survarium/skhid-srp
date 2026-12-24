@@ -1,0 +1,345 @@
+//! The tables of the design as rows, then the laws that hold whatever comes in whatever order.
+
+use mapdata::Vec3;
+use mission::words::Alert::{self, Calm, Fighting, Looking, Searching, Suspicious, Wary};
+
+use super::super::rng::Rng;
+use super::super::tuning::{AlertTuning, Difficulty};
+use super::*;
+
+/// The mates a man hears of.
+const MATE: usize = 3;
+const OTHER_MATE: usize = 4;
+
+/// A man stepped by hand, from calm at his post at second 0. Times are seconds.
+#[derive(Clone)]
+struct Man {
+    is: Awareness,
+    numbers: Numbers,
+}
+
+fn seconds(s: f32) -> Time {
+    Time::of_clock((s * 1000.0) as u32)
+}
+
+fn place(x: f32) -> Where {
+    Where::At(Vec3::new(x, 0.0, 0.0))
+}
+
+fn sign(kind: SignKind, s: f32) -> Sign {
+    Sign { kind, at: place(s), time: seconds(s) }
+}
+
+fn trouble(news: News, at: Where) -> Call {
+    Call::Trouble(Trouble { news, at })
+}
+
+impl Man {
+    fn on(difficulty: Difficulty) -> Self {
+        Self { is: Awareness::at_post(Guard::Calm), numbers: Numbers::of(&AlertTuning::default(), difficulty) }
+    }
+
+    fn calm() -> Self {
+        Self::on(Difficulty::Normal)
+    }
+
+    /// Brought to `level` by second 0, with nothing left to tell.
+    fn at(level: Alert) -> Self {
+        let mut man = Self::calm();
+        match level {
+            Calm => {}
+            Wary => man.is = Awareness::at_post(Guard::WARY_FOR_GOOD),
+            Suspicious => _ = man.gets(0.0, Event::Sign(sign(SignKind::Glimpse, 0.0))),
+            Looking => _ = man.gets(0.0, Event::Sent(sign(SignKind::Heard(Sound::Step), 0.0))),
+            Searching => _ = man.senses(0.0, SignKind::NearBang),
+            Fighting => {
+                man.senses(0.0, SignKind::NearBang);
+                man.gets(0.0, Event::Enemy(place(0.0)));
+            }
+        }
+        assert_eq!(man.is.level(), level);
+        man
+    }
+
+    /// What he calls out at `event`, which comes at second `s`.
+    fn gets(&mut self, s: f32, event: Event) -> Vec<Call> {
+        let (is, calls) = self.is.step(seconds(s), event, &self.numbers);
+        self.is = is;
+        calls
+    }
+
+    fn senses(&mut self, s: f32, kind: SignKind) -> Vec<Call> {
+        self.gets(s, Event::Sign(sign(kind, s)))
+    }
+
+    /// His level at second `s` if nothing comes before it.
+    fn level_at(&self, s: f32) -> Alert {
+        self.is.step(seconds(s), Event::Quiet, &self.numbers).0.level()
+    }
+}
+
+#[test]
+fn a_sign_moves_a_man_as_far_as_its_strength_lets_it() {
+    let from = [Calm, Wary, Suspicious, Looking, Searching, Fighting];
+    for (kind, to) in [
+        // The second faint one: he had turned to the first when it came.
+        (SignKind::Glimpse, [Suspicious, Suspicious, Looking, Looking, Searching, Fighting]),
+        (SignKind::Heard(Sound::Step), [Looking, Looking, Looking, Looking, Searching, Fighting]),
+        (SignKind::Body(MATE), [Searching, Searching, Searching, Searching, Searching, Fighting]),
+        (SignKind::NearBang, [Searching, Searching, Searching, Searching, Searching, Fighting]),
+        (SignKind::FarBang, [Wary, Wary, Suspicious, Looking, Searching, Fighting]),
+    ] {
+        for (from, to) in from.into_iter().zip(to) {
+            let mut man = Man::at(from);
+            man.senses(2.0, kind);
+            assert_eq!(man.is.level(), to, "{kind:?} to a man who is {from:?}");
+        }
+    }
+}
+
+#[test]
+fn only_an_enemy_he_is_sure_of_or_a_hit_makes_a_man_fight() {
+    for at in [place(7.0), Where::Towards(Bearing(1.0))] {
+        for level in [Calm, Wary, Suspicious, Looking, Searching, Fighting] {
+            let mut man = Man::at(level);
+            man.gets(1.0, Event::Enemy(at));
+            assert_eq!(man.is.level(), Fighting, "{at:?} to a man who is {level:?}");
+        }
+    }
+}
+
+#[test]
+fn steps_heard_while_he_turns_are_one_sign_and_the_next_is_the_second() {
+    let mut man = Man::calm();
+    for s in [0.0, 0.3, 0.6, 0.9] {
+        man.senses(s, SignKind::Heard(Sound::CrouchedStep));
+        assert_eq!(man.is.level(), Suspicious, "at {s} s");
+    }
+    man.senses(1.0, SignKind::Heard(Sound::CrouchedStep));
+    assert_eq!(man.is.level(), Looking);
+}
+
+#[test]
+fn a_man_back_at_his_post_remembers_the_first_faint_sign_for_twenty_seconds() {
+    for (second, level) in [(19.9, Looking), (20.0, Suspicious)] {
+        let mut man = Man::at(Suspicious);
+        assert_eq!(man.level_at(second), Calm);
+        man.senses(second, SignKind::Glimpse);
+        assert_eq!(man.is.level(), level, "the second sign at {second} s");
+    }
+}
+
+#[test]
+fn each_level_goes_down_by_its_own_time() {
+    // From the level, to the second in which he leaves it, and what he is then.
+    for (level, until, then) in [(Suspicious, 5.0, Calm), (Looking, 45.0, Wary), (Fighting, 8.0, Searching), (Searching, 30.0, Wary)] {
+        let man = Man::at(level);
+        assert_eq!((man.level_at(until - 0.001), man.level_at(until)), (level, then), "from {level:?}");
+    }
+    let mut man = Man::at(Looking);
+    man.gets(10.0, Event::Arrived);
+    assert_eq!((man.level_at(17.9), man.level_at(18.0)), (Looking, Wary));
+}
+
+#[test]
+fn a_small_scare_is_forgotten_and_an_alarm_is_not() {
+    let mut man = Man::at(Looking);
+    assert_eq!(man.gets(45.0, Event::Quiet), [Call::Nothing(sign(SignKind::Heard(Sound::Step), 0.0))]);
+    assert_eq!((man.level_at(134.9), man.level_at(135.0)), (Wary, Calm));
+    assert_eq!(Man::at(Searching).level_at(100_000.0), Wary);
+    // A scare does not make a man less watchful than he was.
+    let mut man = Man::at(Wary);
+    man.senses(1.0, SignKind::Heard(Sound::Step));
+    assert_eq!(man.level_at(100_000.0), Wary);
+}
+
+#[test]
+fn a_man_has_two_seconds_from_the_first_thing_he_has_to_tell() {
+    for (difficulty, until) in [(Difficulty::Easy, 3.0), (Difficulty::Normal, 2.0), (Difficulty::Hard, 1.2)] {
+        for level in [Calm, Suspicious, Looking] {
+            let mut man = Man { numbers: Numbers::of(&AlertTuning::default(), difficulty), ..Man::at(level) };
+            assert_eq!(man.gets(0.0, Event::Enemy(place(7.0))), []);
+            assert_eq!(man.gets(until - 0.01, Event::Quiet), []);
+            assert_eq!(man.gets(until, Event::Quiet), [trouble(News::Enemy, place(7.0))], "{difficulty:?}, from {level:?}");
+        }
+    }
+}
+
+#[test]
+fn the_two_seconds_do_not_start_again_and_he_tells_the_gravest_thing_he_knows() {
+    let mut man = Man::calm();
+    assert_eq!(man.senses(0.0, SignKind::Heard(Sound::Cry(MATE))), []);
+    assert_eq!(man.senses(0.5, SignKind::Body(OTHER_MATE)), []);
+    assert_eq!(man.gets(1.0, Event::Quiet), []);
+    let mut sees_who_did_it = man.clone();
+    assert_eq!(man.gets(2.0, Event::Quiet), [trouble(News::ManDown(MATE), place(0.0))]);
+
+    assert_eq!(sees_who_did_it.gets(1.5, Event::Enemy(place(7.0))), []);
+    assert_eq!(sees_who_did_it.gets(1.9, Event::Enemy(place(8.0))), []);
+    assert_eq!(sees_who_did_it.gets(2.0, Event::Quiet), [trouble(News::Enemy, place(8.0))]);
+}
+
+#[test]
+fn a_man_who_is_hit_knows_the_way_it_came_from_until_he_sees_who_did_it() {
+    let from = Where::Towards(Bearing(1.0));
+    let mut man = Man::calm();
+    man.gets(0.0, Event::Enemy(from));
+    let mut sees = man.clone();
+    assert_eq!(man.gets(2.0, Event::Quiet), [trouble(News::Enemy, from)]);
+    sees.gets(1.0, Event::Enemy(place(7.0)));
+    sees.gets(1.5, Event::Enemy(from));
+    assert_eq!(sees.gets(2.0, Event::Quiet), [trouble(News::Enemy, place(7.0))]);
+}
+
+#[test]
+fn an_alarm_that_reaches_a_man_ends_his_two_seconds() {
+    let alarms = [Event::Sign(sign(SignKind::NearBang, 1.0))];
+    for alarm in alarms {
+        for (first, news) in [(Event::Enemy(place(0.0)), News::Enemy), (Event::Sign(sign(SignKind::ShotAt, 0.0)), News::ShotAt)] {
+            let mut man = Man::calm();
+            man.gets(0.0, first);
+            assert_eq!(man.gets(1.0, alarm), [trouble(news, place(0.0))], "{alarm:?} after {first:?}");
+            assert_eq!(man.gets(3.0, Event::Quiet), []);
+        }
+
+        let mut warned = Man::calm();
+        assert_eq!(warned.gets(1.0, alarm), []);
+        assert_eq!(warned.is.level(), Searching, "{alarm:?}");
+        assert_eq!(warned.gets(1.5, Event::Enemy(place(7.0))), [trouble(News::Enemy, place(7.0))], "{alarm:?}");
+    }
+}
+
+#[test]
+fn a_man_back_at_his_post_has_two_seconds_again() {
+    let mut man = Man::at(Fighting);
+    assert_eq!(man.gets(38.0, Event::Quiet), []);
+    assert_eq!(man.is.level(), Wary);
+    assert_eq!(man.gets(39.0, Event::Enemy(place(7.0))), []);
+    assert_eq!(man.gets(41.0, Event::Quiet), [trouble(News::Enemy, place(7.0))]);
+}
+
+#[test]
+fn a_man_goes_to_look_when_his_group_sends_him_and_says_so() {
+    let step = sign(SignKind::Heard(Sound::Step), 0.0);
+    let mut man = Man::calm();
+    assert_eq!(man.gets(0.0, Event::Sign(step)), []);
+    assert_eq!(man.is, Awareness::Looking { into: step, phase: LookPhase::Facing, since: seconds(0.0), guard: Guard::Calm });
+    let mut stays = man.clone();
+    assert_eq!(man.gets(0.5, Event::Sent(step)), [Call::Look(step)]);
+    assert_eq!(man.gets(10.0, Event::Arrived), []);
+    assert_eq!(man.gets(18.0, Event::Quiet), [Call::Nothing(step)]);
+
+    // Whom nobody sends stands there no longer than a man who is only suspicious.
+    assert_eq!(stays.gets(5.0, Event::Quiet), []);
+    assert_eq!(stays.is.level(), Wary);
+}
+
+/// What a man's senses, his group and his legs bring him, one thing every few seconds at the most.
+fn made_up_events(seed: u64) -> impl Iterator<Item = (f32, Event)> {
+    let mut rng = Rng::new(seed);
+    let kinds = [
+        SignKind::Glimpse,
+        SignKind::Heard(Sound::CrouchedStep),
+        SignKind::Heard(Sound::Step),
+        SignKind::Heard(Sound::Cry(MATE)),
+        SignKind::Body(OTHER_MATE),
+        SignKind::ShotAt,
+        SignKind::NearBang,
+        SignKind::FarBang,
+    ];
+    let mut s = 0.0;
+    std::iter::from_fn(move || {
+        s += rng.range(0.0, 12.0);
+        let sensed = sign(kinds[rng.below(kinds.len())], s);
+        Some((
+            s,
+            match rng.below(8) {
+                0 => Event::Enemy(place(s)),
+                1 => Event::Sent(sensed),
+                2 => Event::Arrived,
+                _ => Event::Sign(sensed),
+            },
+        ))
+    })
+}
+
+const DIFFICULTIES: [Difficulty; 3] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard];
+
+const THINK_S: f32 = 0.05;
+
+/// The least time from one coming of a level to its next, if a man went down from it in between.
+fn hold(level: Alert, difficulty: Difficulty) -> f32 {
+    match level {
+        Calm | Wary => 0.0,
+        Suspicious | Looking => 5.0,
+        Searching => AlertTuning::default().search_s.at(difficulty).get(),
+        Fighting => 8.0,
+    }
+}
+
+#[test]
+fn no_level_is_left_by_the_clock_and_entered_again_inside_its_time() {
+    for difficulty in DIFFICULTIES {
+        for seed in 0..50 {
+            let mut man = Man::on(difficulty);
+            // For each level, when he last came to it and whether he has gone down from it since.
+            let mut came = [(0.0, false); 6];
+            let mut events = made_up_events(seed).take(200).peekable();
+            for tick in 0.. {
+                let s = tick as f32 * THINK_S;
+                let Some(&(due, event)) = events.peek() else { break };
+                let was = man.is.level();
+                if due <= s {
+                    events.next();
+                    man.gets(s, event);
+                } else {
+                    man.gets(s, Event::Quiet);
+                }
+                let is = man.is.level();
+                if is < was {
+                    came[was as usize].1 = true;
+                }
+                if is != was {
+                    let (last, went_down) = came[is as usize];
+                    let soon = s - last < hold(is, difficulty) - 2.0 * THINK_S;
+                    assert!(!(went_down && soon), "{difficulty:?}, {seed}: {is:?} at {last} s and again at {s} s");
+                    came[is as usize] = (s, false);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_man_left_alone_is_at_his_post_within_a_minute() {
+    for difficulty in DIFFICULTIES {
+        for seed in 0..2_000 {
+            let mut man = Man::on(difficulty);
+            let mut last = 0.0;
+            for (s, event) in made_up_events(seed).take(1 + seed as usize % 20) {
+                man.gets(s, event);
+                last = s;
+            }
+            let level = man.level_at(last + 60.0);
+            assert!(level <= Wary, "{difficulty:?}, {seed}: still {level:?}");
+        }
+    }
+}
+
+#[test]
+fn how_often_a_man_thinks_changes_neither_what_he_is_nor_what_he_calls_out() {
+    for seed in 0..500 {
+        let (mut seldom, mut often) = (Man::calm(), Man::calm());
+        let mut thought = 0.0;
+        for (s, event) in made_up_events(seed).take(50) {
+            let mut calls = Vec::new();
+            while thought + 0.3 < s {
+                thought += 0.3;
+                calls.extend(often.gets(thought, Event::Quiet));
+            }
+            calls.extend(often.gets(s, event));
+            assert_eq!(seldom.gets(s, event), calls, "{seed}, at {s} s");
+            assert_eq!(seldom.is, often.is, "{seed}, at {s} s");
+        }
+    }
+}

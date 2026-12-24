@@ -134,7 +134,8 @@ pub(super) use aim::TacticRow;
 #[cfg(test)]
 pub(super) use aim::TierSkill;
 use aim::TypeCalibration;
-use alert::AlertTuning;
+pub(super) use alert::AlertTuning;
+pub(super) use alert::Difficulty;
 pub(super) use alert::HearingTuning;
 pub(super) use combat::CombatTuning;
 pub(super) use cover::CoverRule;
@@ -328,6 +329,7 @@ impl Tuning {
     /// The values' sanity, for what the types do not hold: the sections' [`Check`]s, sorted by section.
     pub(super) fn validate(&self) -> Result<(), String> {
         self.aim.check()?;
+        self.alert.check()?;
         self.avoid.check()?;
         self.calibration.check()?;
         self.feel.check()?;

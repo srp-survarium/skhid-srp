@@ -46,7 +46,7 @@ macro_rules! bench {
 pub(super) mod accuracy;
 mod aim_settle;
 mod aimpoint;
-#[cfg_attr(not(test), expect(dead_code, reason = "a mission's men step it, and the bots play no mission"))]
+#[cfg_attr(not(test), expect(dead_code, unused_imports, reason = "a mission's men step it, and the bots play no mission"))]
 mod alert;
 pub mod anomalies;
 mod apart;

@@ -538,6 +538,7 @@ dependencies = [
  "map-cache",
  "mapdata",
  "mapdata-srchash",
+ "mission",
  "range-desk",
  "recoil",
  "research-rule",
