@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::{fmt, fs, io};
 
 use mission::{Mission, Name, Unloadable};
-use mission_rule::Tables;
+use mission_rule::{Places, Tables};
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
 
@@ -24,8 +24,8 @@ pub struct Missions {
 #[derive(Clone, Debug)]
 pub struct OnMap {
     pub mission: Arc<Mission>,
-    /// Of each of its matches.
-    pub tables: Arc<Tables>,
+    /// The rows of each of its matches.
+    rows: Tables,
 }
 
 /// Why a server does not start with a folder of missions.
@@ -157,14 +157,19 @@ impl OnMap {
                 bodies,
             });
         }
-        let tables = tables::tables_of(&mission.map).map_err(|why| Refused::Unfit {
+        let rows = tables::tables_of(&mission.map).map_err(|why| Refused::Unfit {
             mission: name(),
             why,
         })?;
         Ok(OnMap {
-            tables: Arc::new(tables),
+            rows,
             mission: Arc::new(mission),
         })
+    }
+
+    /// What the games of a match are told in which these places are bodies.
+    pub fn tables(&self, bodies: Places) -> Tables {
+        self.rows.clone().of_bodies(bodies)
     }
 }
 

@@ -1892,7 +1892,8 @@ mod tests {
         let tables = |points: usize, characters: usize, traps: usize| {
             let (all_points, all_characters) = ([Default::default(); 301], [Default::default(); 10]);
             let all_traps = [Default::default(); 6];
-            mission_rule::Tables::of(&all_points[..points], &all_characters[..characters], &all_traps[..traps]).unwrap()
+            let points = &all_points[..points];
+            mission_rule::Tables::of(Default::default(), points, &all_characters[..characters], &all_traps[..traps]).unwrap()
         };
         let a_body = Reason::MissionLife { place: 7 };
         let short_tables = [

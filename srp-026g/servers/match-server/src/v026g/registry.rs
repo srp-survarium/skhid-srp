@@ -39,7 +39,7 @@ use survarium::v026g::match_msgs::static_info::{
     self, MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
-use super::missions::{Missions, OnMap};
+use super::missions::Missions;
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -482,6 +482,12 @@ fn mission_roster(players: &[MatchPlayer], mission: &Mission) -> Result<(), Crea
     complete.then_some(()).ok_or(CreateError::MissionRoster { humans, people: men.len() })
 }
 
+/// The places of this roster at which the server's own bodies are.
+fn driven_places(players: &[MatchPlayer]) -> mission_rule::Places {
+    let places = (0..).map_while(mission_rule::Place::new).zip(players);
+    places.filter(|(_, player)| player.driven).map(|(place, _)| place).collect()
+}
+
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
 /// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
 /// [`pool_race_tier`]).
@@ -889,9 +895,10 @@ impl MatchRegistry {
                 (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None, map.beyond_mode())
             }
             MatchKind::Mission => {
-                let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                mission_roster(&setup.players, mission)?;
-                (None, Some(Mission::clone(mission)), static_info::Kind::Mission(tables.clone()))
+                let on_map = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
+                mission_roster(&setup.players, &on_map.mission)?;
+                let tables = on_map.tables(driven_places(&setup.players));
+                (None, Some(Mission::clone(&on_map.mission)), static_info::Kind::Mission(tables.into()))
             }
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None, map.beyond_mode()),
         };

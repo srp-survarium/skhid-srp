@@ -110,7 +110,7 @@ impl MatchHost for TestHost {
             // As the registry says it: a mission by the match, a shooting range by the map.
             kind: match setup.kind {
                 MatchKind::Mission => {
-                    let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()], &[]);
+                    let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]);
                     Kind::Mission(tables.expect("tables of one row").into())
                 }
                 _ => setup.played.map().beyond_mode(),

@@ -2048,6 +2048,13 @@ survarium::core_place	core	0x28	ptr<survarium::core_world>	its world core (apply
 survarium::core_place	place	0x2C	u8	its place (apply_profile_input 0x321790: movzx eax,byte [ecx+2Ch])
 survarium::core_world	kit_choices	0x89D8	ptr<survarium::kit_choice_list>	the places' profile-input (kit choice) lists, one of 480h a place (apply_profile_input 0x321797; change_input<profile_input>'s own entries 0x1FBE0A)
 survarium::core_world	kit_choices_end	0x89DC	ptr<survarium::kit_choice_list>	the lists' end: one list for each of the match's places, no more (the resize to the places' count 0x2D4050, called for both kinds of inputs at 0x2D3930)
+survarium::core_world	kept_presence	0x12288	ptr<survarium::kept_presence>	the newest of the kept masks of who is in the match (the history at +12280h: its count, +12284h the oldest, +12288h the newest): one from each time at which some place entered or left on; a rollback takes the core's mask from it (0x2D277D), and enter_match and leave_match ask it (0x2D183A, 0x2D1B4B)
+survarium::kept_presence	older	0x4	ptr<survarium::kept_presence>	the one before it (0x2D184A)
+survarium::kept_presence	places	0x8	u32	the places in the match from its time on, a bit each (on_player_entered_match 0x2D1F73, 0x2D1FDE)
+survarium::kept_presence	time	0xC	u32	its time, ms (0x2D1F7A)
+survarium::core_turn_frame	core	0x4	ptr<survarium::core_world>	on_player_entered_match's and on_player_left_match's first argument by the entry's ESP: the world core
+survarium::core_turn_frame	place	0x8	u8	their second, the place: its low byte (0x2D1F58, 0x2D20B4); the upper ones are process_events' pointer's
+survarium::core_turn_frame	time	0xC	u32	their third, the event's time, ms
 survarium::core_world	tick_ms	0x18FBC	u32	the tick's length, 50 (set at 0x2D00CD; pull_pin's grid 0x30A139)
 survarium::kit_choice_list	newest	0x8	ptr<survarium::kit_choice_node>	the newest node (apply_profile_input 0x3217A3 walks older from it)
 survarium::kit_choice_list	size	0x480	size	a place's list (lea eax,[eax+eax*8] / shl eax,7 at 0x32179D)

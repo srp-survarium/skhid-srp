@@ -219,7 +219,7 @@ mod tests {
 
     fn tables() -> Tables {
         let characters = KITS.map(|kit| Character { kit: Kit::new(kit).expect("a kit"), ..Default::default() });
-        Tables::of(&points(), &characters, &[]).expect("rows that a life can name")
+        Tables::of(runs::bodies(), &points(), &characters, &[]).expect("rows that a life can name")
     }
 
     fn spawn(place: Place, point: u16, character: u8) -> Command {
@@ -332,7 +332,7 @@ mod tests {
                 match event {
                     Event::Value { lane, value } => rule(&mut game).send_value(lane.get().into(), tick.ms, value),
                     Event::Enters(place) => rule(&mut game).enter(place.get().into(), tick.ms),
-                    Event::Dies(_) => {}
+                    Event::Leaves(_) | Event::Dies(_) => {}
                 }
             }
         }
@@ -355,7 +355,7 @@ mod tests {
         let mut game = play(&runs::commands());
         let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
         let done = Fault::Decided(Verdict::Won);
-        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, Fault::NoBody]);
+        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, Fault::NoLife]);
     }
 
     #[test]

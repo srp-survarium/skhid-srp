@@ -515,7 +515,7 @@ fn a_missions_roster_has_a_team_for_each_side() {
         info::MatchOptions { kind, players, ..one.clone() }
     };
     let sides: Vec<u8> = (0..mission_rule::Side::COUNT).filter_map(mission_rule::Side::new).map(|side| side.team()).collect();
-    let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()], &[]).unwrap();
+    let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
     let a_mission = || info::Kind::Mission(tables.clone().into());
     let mission = of_teams(a_mission(), &sides);
     let bytes = info::options_bytes(&mission, data.0).unwrap();
@@ -542,7 +542,8 @@ fn a_missions_roster_has_a_team_for_each_side() {
 fn a_missions_tables_pass_on_its_map() {
     let data = Data(Dictionary::shared());
     let map_of = |map: Option<&maps::MapMode>| map.and_then(|map| maps::MatchMap::of(map.id)).expect("a map of the mode");
-    let tables = mission_rule::Tables::of(&[Default::default(); 1024], &[Default::default(); 64], &[Default::default(); 24]).unwrap();
+    let bodies = (4..mission_rule::PLACES).filter_map(mission_rule::Place::new).collect();
+    let tables = mission_rule::Tables::of(bodies, &[Default::default(); 1024], &[Default::default(); 64], &[Default::default(); 24]).unwrap();
     let mut run = Vec::new();
     tables.write(|bytes| run.extend(bytes));
     let mission = info::MatchOptions { kind: info::Kind::Mission(tables.into()), ..options_on(map_of(maps::missions().next())) };
