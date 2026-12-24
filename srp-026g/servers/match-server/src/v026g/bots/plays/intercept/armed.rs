@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::super::at_stay::AtStay;
 use super::super::{Candidate, Ctx, Place, PlayKind, Rank, SlotKey, Step, TargetRef, Vec3};
-use super::posts::{Post, along, posts_at};
+use super::posts::{Post, posts_at};
 use super::stays::{self, Late};
 use super::{Carry, Run, cut_to, n, wait_at};
 use crate::v026g::bots::know::Stay;
@@ -29,7 +29,7 @@ pub(super) struct Hunted {
 impl Hunted {
     /// How far he is from his home by his way, metres.
     pub(super) fn home_m(&self) -> f32 {
-        let by_way = self.lanes.as_deref().and_then(|lanes| along(&lanes.first, self.at, self.home).last());
+        let by_way = self.lanes.as_deref().and_then(|lanes| lanes.first.ahead(self.at, self.home).last());
         by_way.map_or_else(|| self.at.distance_xz(self.home), |(metres, _)| metres)
     }
 
@@ -37,7 +37,7 @@ impl Hunted {
     fn metres_to(&self, point: Vec3) -> Option<f32> {
         let lanes = self.lanes.as_deref()?;
         let mut ways = std::iter::once(&lanes.first).chain(&lanes.second);
-        ways.find_map(|way| along(way, self.at, self.home).find(|&(_, at)| at == point)).map(|(metres, _)| metres)
+        ways.find_map(|way| way.ahead(self.at, self.home).find(|&(_, at)| at == point)).map(|(metres, _)| metres)
     }
 }
 

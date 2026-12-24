@@ -192,7 +192,7 @@ plays! {
     /// Play 2, and the answer to a theft (§4).
     Intercept(intercept),
     /// Play 3.
-    Escort(escort, slot),
+    Escort(escort),
     /// Play 4.
     Sneak(sneak),
     /// Play 8: an enemy holding an angle is flanked.

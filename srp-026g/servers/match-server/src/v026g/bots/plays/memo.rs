@@ -1286,7 +1286,7 @@ impl Memo {
     }
 
     /// The two lanes by which `side`'s man at `him` may carry something to `home` ([`carrier_lanes`]), kept by the region he is in: worked out
-    /// once as he comes into it, for every bot of the side that hunts him, and not by a search over the floors at each ask.
+    /// once as he comes into it, for every bot that hunts or escorts him, and not by a search over the floors at each ask.
     pub(super) fn lanes_home(&self, tactics: &Tactics, him: Vec3, home: Vec3, side: Option<i32>) -> Option<std::sync::Arc<TwoLanes>> {
         let (from, to) = tactics.route_endpoints(him, home)?;
         let key = (tactics.regions().of(from), to, side);
