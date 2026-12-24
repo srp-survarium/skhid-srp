@@ -6,9 +6,11 @@
 //!   first ([`first`], its walk against that of each enemy it knows of). A bot far behind another leaves it: under the bar of an
 //!   objective (`team::Bands`) the play gives way to the fights, and the taker is hunted by his dot. Not offered where its walk
 //!   takes longer than the artefact still lies there, or where it can get to no stand.
+//! - **By a team** it is a job of so many (`tuning::Jobs::take`), a slot each: the best placed go, and the others fight. Who goes is
+//!   held to it (`team::held_kind`), and from a few metres off he finishes the take before anything but his own life ([`finishing`]).
 //! - **Taking it** is the mode's own rule, asked by the drive on every tick ([`PressFor::done_within`], `drive::press_on_meet`): USE with the
 //!   view entering its sphere within the key's reach, nothing of the walkers' level before it. No time passes: the press is the take.
-//! - **After the press** it goes as the carrier goes ([`super::evade`]), for a world that shows who has the artefact comes up to 2 s
+//! - **After the press** it goes as the carrier goes ([`After`]), for a world that shows who has the artefact comes up to 2 s
 //!   later. One that shows it lying there still sends the bot back, to another stand.
 //! - **The stand** ([`super::press`], [`Approach`]): a floor from which the rule takes it (it may lie on a shelf, on a crate no way leads onto,
 //!   or at the foot of a platform) and to which this bot can go. Once all have failed twice the play fails.
@@ -20,7 +22,9 @@
 use super::approach::{Approach, Failed, ShutStands, near};
 use super::collect::use_seen;
 use super::press::PressFor;
-use super::{Candidate, Ctx, Family, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, evade};
+use super::{
+    Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3, considerations, evade,
+};
 use crate::v026g::bots::curve::Score;
 use crate::v026g::bots::objective::Progress;
 use crate::v026g::bots::view::{ArtefactOnMap, TakeRule};
@@ -127,16 +131,28 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(lying) = lying(cx) else {
         return;
     };
-    let offer = offer(cx, lying);
+    let slots = slots(cx);
+    let offer = offer(cx, lying, if slots.is_some() { 1.0 } else { need(cx) });
     cx.grab.set(Some(match offer {
         Ok(_) => Answer::Offered,
         Err(why) => Answer::Refused(why),
     }));
-    out.extend(offer);
+    let Ok(candidate) = offer else {
+        return;
+    };
+    match slots {
+        None => out.push(candidate),
+        Some(slots) => out.extend((0..slots).map(|key| Candidate { slot: Some(SlotKey { kind: PlayKind::Grab, key: key.into() }), ..candidate.clone() })),
+    }
 }
 
-/// The play for this bot, or the test that keeps it from it.
-fn offer(cx: &Ctx, Lying { at, until, rule }: Lying) -> Result<Candidate, Refusal> {
+/// How many bots of the side go for it, a slot each: a team's job. None for a player alone, who goes for himself.
+fn slots(cx: &Ctx) -> Option<u8> {
+    cx.view.objective().jobs(cx.view, cx.me.side, &cx.tuning.hunt.jobs).map(|jobs| jobs.take)
+}
+
+/// The play for this bot, which `needs` the artefact so much (`[0, 1]`), or the test that keeps it from it.
+fn offer(cx: &Ctx, Lying { at, until, rule }: Lying, needs: f32) -> Result<Candidate, Refusal> {
     // The walk to it takes longer than it lies there.
     let (walk_ms, left_ms) = (cx.path_dist(at) / cx.tuning.kin.walk[0] * 1000.0, until.saturating_sub(cx.now) as f32);
     if walk_ms > left_ms {
@@ -154,11 +170,11 @@ fn offer(cx: &Ctx, Lying { at, until, rule }: Lying) -> Result<Candidate, Refusa
     if let Some(shut) = ShutStands::all(cx, &all) {
         return Err(Refusal::Shut(shut));
     }
-    candidate.score = Score::new(candidate.score.get() * need(cx) * first(cx, at));
+    candidate.score = Score::new(candidate.score.get() * needs * first(cx, at));
     if candidate.score.is_zero() { Err(Refusal::Worthless) } else { Ok(candidate) }
 }
 
-/// How much this bot needs the artefact, `[NEED_LEAST, 1]`: by how far the longest holder is ahead of it, or by its own held time
+/// How much a bot alone needs the artefact, `[NEED_LEAST, 1]`: by how far the longest holder is ahead of it, or by its own held time
 /// when it is the one about to win.
 fn need(cx: &Ctx) -> f32 {
     let objective = cx.view.objective();
@@ -187,7 +203,30 @@ pub(crate) enum State {
     /// To a stand, or at it; the drive presses on the way.
     Take(Approach),
     /// Pressed at `at_ms`; no world after it yet.
-    Pressed { at_ms: u32, failed: Failed, away: evade::State },
+    Pressed { at_ms: u32, failed: Failed, after: After },
+}
+
+/// Where the legs go from the press on, before a world shows who has the artefact: as its carrier's go, by what wins the mode
+/// (`ObjectiveMap::prize_is_held`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum After {
+    /// It is held: away from everyone.
+    Away(evade::State),
+    /// It is brought home.
+    Home,
+}
+
+impl After {
+    fn new(cx: &Ctx) -> Self {
+        if cx.view.objective().prize_is_held() { Self::Away(evade::State::default()) } else { Self::Home }
+    }
+
+    fn legs(&mut self, cx: &Ctx) -> Intent {
+        match self {
+            Self::Away(away) => away.away(cx),
+            Self::Home => cx.home_of(cx.me.side).map_or_else(Intent::stay, |home| Intent::to(home, Pace::Run)),
+        }
+    }
 }
 
 pub(super) fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
@@ -195,6 +234,17 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
         (TargetRef::Point(at), Some(Lying { rule, .. })) => Approach::begin(cx, PressFor::Take { at, rule }),
         _ => Approach::nowhere(cx),
     })
+}
+
+/// Whether the bot in `state` is about to take the artefact it goes for, or has pressed and no world shows yet what came of it: a team's
+/// taker finishes that before another play (`team::Commit::Finish`). A mate who dies is an alarm, and an alarm takes a held play.
+pub(super) fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
+    match state {
+        State::Pressed { .. } => true,
+        State::Take(approach) => lying(cx)
+            .filter(|lying| target == TargetRef::Point(lying.at))
+            .is_some_and(|Lying { at, rule, .. }| approach.arrives(cx, PressFor::Take { at, rule })),
+    }
 }
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
@@ -209,9 +259,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         return Step::Done("it lies there no more");
     };
     let press = PressFor::Take { at, rule };
-    if let State::Pressed { at_ms, failed, away } = state {
+    if let State::Pressed { at_ms, failed, after } = state {
         if !use_seen(cx, *at_ms, 0) {
-            return Step::Continue(away.away(cx));
+            return Step::Continue(after.legs(cx));
         }
         *state = State::Take(Approach::after(cx, press, std::mem::take(failed)));
     }
@@ -222,9 +272,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         return Step::Failed("no stand takes it");
     };
     if let Some(pressed) = cx.bot.use_pressed.filter(|pressed| pressed.at == at) {
-        let mut away = evade::State::default();
-        let intent = away.away(cx);
-        *state = State::Pressed { at_ms: pressed.last, failed: approach.pressed(stand), away };
+        let mut after = After::new(cx);
+        let intent = after.legs(cx);
+        *state = State::Pressed { at_ms: pressed.last, failed: approach.pressed(stand), after };
         return Step::Continue(intent);
     }
     let go = approach.go(cx, press, stand);

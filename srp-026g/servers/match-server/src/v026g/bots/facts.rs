@@ -4,6 +4,7 @@ use super::{
 };
 use super::objective::DialReads;
 use super::signals::Gain;
+use super::view::ArtefactOnMap;
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
 /// recent, ms.
@@ -315,6 +316,15 @@ impl Bots {
         // The man on every map with the mode's artefact, to each side, its bot alive or dead.
         for state in self.sides.iter_mut() {
             state.knowledge.mark(state.side, before.artefact(), &after, time);
+        }
+        // What becomes of the artefact changes the jobs of a side that goes for it together: its commander gives them at its next poll,
+        // not at its own tick. A player alone has no such jobs, and his turn comes as ever.
+        if ArtefactOnMap::news(before.artefact(), after.artefact()) {
+            for slot in self.sides.slots() {
+                if after.objective().jobs(&after, self.sides.side(slot).side, &self.sides.tuning(slot).hunt.jobs).is_some() {
+                    self.sides.side_mut(slot).decide_by(time);
+                }
+            }
         }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
@@ -729,6 +739,45 @@ mod tests {
         };
         assert!(looks(false));
         assert!(!looks(true));
+    }
+
+    /// What becomes of Artifact Hunt's artefact wakes both teams' commanders at once: it appears, is taken, falls, is gone. A world that shows
+    /// nothing new of it wakes nobody.
+    #[test]
+    fn the_artefacts_news_wakes_both_commanders() {
+        use super::super::view::{HuntArtefact, HuntShown, RoundShown, TakeRule};
+        let sides = [Side::FIRST, Side::SECOND];
+        let mode = survarium::v026g::maps::RuleMode::ArtefactHunt;
+        let mut bots = Bots::new(0x7A1, mode, 0, &sides, &[true; 2], &[None; 2], Arc::new(Tuning::default()), Trace::none(0));
+        for place in 0..2 {
+            bots.entered(place, true, 100);
+        }
+        let bases = [Vec3::ZERO, Vec3::new(50.0, 0.0, 0.0)];
+        let mut hunt = HuntShown::awaited_for_test(1_000, bases);
+        // When each commander's pass is due after the world of `time`, which shows `of`: at 100 s if that world wakes it not.
+        let mut due_after = |time: u32, of: HuntArtefact| {
+            for slot in bots.sides.slots() {
+                bots.sides.side_mut(slot).clock.next = 100_000;
+            }
+            let RoundShown::Play { of: shown, .. } = &mut hunt.round else { panic!("a round is played") };
+            *shown = of;
+            bots.facts(WorldFacts { hunt: Some(hunt), ..stats(time, vec![(0, 0, 0); 2]) });
+            bots.sides.iter().map(|state| state.clock.next).collect::<Vec<u32>>()
+        };
+        let at = Vec3::new(25.0, 0.13, 0.0);
+        let lies = HuntArtefact::OnMap(ArtefactOnMap::Lying { at, until: 60_000, take: TakeRule::hunt_for_test(0.3, &[at], bases) });
+        let taken = HuntArtefact::OnMap(ArtefactOnMap::Carried { by: 0 });
+        for (time, of, wakes) in [
+            (1_000, HuntArtefact::Awaited, false),
+            (2_000, lies, true),
+            (3_000, lies, false),
+            (4_000, taken, true),
+            (5_000, taken, false),
+            (6_000, lies, true),
+            (7_000, HuntArtefact::Awaited, true),
+        ] {
+            assert_eq!(due_after(time, of), [if wakes { time } else { 100_000 }; 2], "{of:?}");
+        }
     }
 
     /// A match of `sides`, place 0 a human's, all alive at 1 s; then the world at 1.5 s with `deaths`, each `(victim, killer)`: its

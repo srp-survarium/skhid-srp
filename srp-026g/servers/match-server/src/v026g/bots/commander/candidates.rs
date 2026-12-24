@@ -112,9 +112,10 @@ impl CommanderPass<'_> {
                 // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
                 commits.push((bot.place, team::Commit::Held));
             } else if let Some(a) = bot.playing.assignment.as_ref()
-                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx) || r.capturing(a.target, &cx))
+                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, a.slot, &cx) || r.capturing(a.target, &cx))
             {
-                // [A394 (b)] A take within reach, unseen, before its first press: finished first. [Research] So is a
+                // [A394 (b)] A take within reach, unseen, before its first press: finished first; the artefact's by a bot its team
+                // sends too, seen or not. [Research] So is a
                 // capturer inside its unit with its team's ring running (design 5.2: kept against all but a heal, a
                 // retreat or a survival play).
                 commits.push((bot.place, team::Commit::Finish));
@@ -127,7 +128,7 @@ impl CommanderPass<'_> {
                 // [pincer] A pincer under way holds its play as a started play is held: against all but a named interrupter, while
                 // its play is still a candidate (`pincer`).
                 commits.push((bot.place, team::Commit::Held));
-            } else if bot.playing.assignment.as_ref().is_some_and(|a| team::held(a.kind, a.target, a.since, now)) {
+            } else if bot.playing.assignment.as_ref().is_some_and(|a| team::held(a, now)) {
                 // [fix-team 2] A started raid, job or Breach role, cover of a human (its first seconds) or Collect run: held.
                 commits.push((bot.place, team::Commit::Held));
             } else if bot.playing.running.as_ref().is_some_and(plays::Running::travelling) {

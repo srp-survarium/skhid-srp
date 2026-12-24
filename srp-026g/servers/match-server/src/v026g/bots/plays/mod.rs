@@ -1975,9 +1975,14 @@ impl Running {
         matches!(self, Self::Collect(collect::State::Take { .. }))
     }
 
-    /// [A394 (b)] Whether this is a Collect take to finish before another play ([`collect::finishing`]).
-    pub(super) fn finishing_take(&self, target: TargetRef, cx: &Ctx) -> bool {
-        matches!(self, Self::Collect(state) if collect::finishing(state, target, cx))
+    /// [A394 (b)] Whether this, on `target` by `slot`, is a take to finish before another play: a Collect's ([`collect::finishing`]), or
+    /// the artefact's by a bot its team sends ([`grab::finishing`]; a player alone has no slot).
+    pub(super) fn finishing_take(&self, target: TargetRef, slot: Option<SlotKey>, cx: &Ctx) -> bool {
+        match self {
+            Self::Collect(state) => collect::finishing(state, target, cx),
+            Self::Grab(state) => slot.is_some() && grab::finishing(state, target, cx),
+            _ => false,
+        }
     }
 
     /// [Research] Whether this is a capturer inside its unit with its team's ring running (`capture::capturing`): held as a

@@ -168,7 +168,9 @@ artefact lies it takes with its height (a player who knows the map's places read
   side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
 - `ArtefactOnMap::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends, and by `TakeRule` from where the
-  mode's own rule takes it); `MatchView::artefact_carrier` → `plays::evade` (the bot has it itself).
+  mode's own rule takes it); `MatchView::artefact_carrier` → `plays::evade` (the bot has it itself, where holding it wins).
+- What a new world shows of it (`ArtefactOnMap::news`: it appeared, was taken, fell, is gone) → `Bots::facts`: the commander of a side with
+  jobs about it (`ObjectiveMap::jobs`) gives them at its next poll.
 - `view::HuntShown::of` (`view/hunt.rs`), from the HUD the rule's own crate makes of the world's rule (`game/driven.rs` `world_facts`, the
   map's `MapMode::artefact_hunt`) → `WorldFacts::hunt` → `MatchView::hunt`, read by `MatchView::artefact` as Catch the Artifact's is.
 
