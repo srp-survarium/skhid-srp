@@ -23,7 +23,10 @@ const LETTERS: &str = "# number\twidth\tletter
 
 /// The smallest mission that is played. It is about people and places that no real mission has.
 const FILES: &[(&str, &str)] = &[
-    ("names.tsv", "emblem\tloner\ndress\tloner\n"),
+    (
+        "names.tsv",
+        "emblem\tloner\ndress\tloner\nproject\tvalley/day\n",
+    ),
     ("letters.tsv", LETTERS),
     (
         "missions/shared/factions.kdl",
@@ -35,7 +38,7 @@ const FILES: &[(&str, &str)] = &[
     ),
     (
         "missions/maps/meadow/points.kdl",
-        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\n",
+        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\nproject \"valley/day\"\n",
     ),
     (
         "missions/maps/meadow/areas.kdl",
@@ -165,6 +168,17 @@ fn a_line_that_gives_no_letter_is_told() {
             "{}:12: this is no letter",
             root.join("letters.tsv").display()
         );
+        assert!(told.starts_with(&place), "{told}");
+    }
+}
+
+#[test]
+fn a_list_of_the_games_data_that_is_not_there_is_told_with_its_path() {
+    for list in ["names.tsv", "letters.tsv"] {
+        let root = missions("no_list", None);
+        fs::remove_file(root.join(list)).unwrap();
+        let told = check(&root, "first").unwrap_err();
+        let place = format!("{}: ", root.join(list).display());
         assert!(told.starts_with(&place), "{told}");
     }
 }

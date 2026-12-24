@@ -7,7 +7,7 @@ use super::DEEPEST;
 /// A line that is not of the kind the language allows: the slips a hand is known to make, and what else
 /// KDL 2 has and the language has not.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Slip {
+pub(crate) enum Slip {
     // The line.
     /// A line that ends as Windows ends it.
     CarriageReturn,

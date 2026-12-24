@@ -20,7 +20,11 @@ use crate::{Fault, Unfit};
 pub(crate) fn read(definitions: &mut Definitions) -> Map {
     let mut points = definitions.sound("points", "point", point);
     points.extend(definitions.all("seats", "seat", seat));
+    let project = definitions.files("points", |_, lines| lines.once("project").one("p"));
     Map {
+        project: project.into_iter().next().unwrap_or_else(|| {
+            panic!("a checked mission starts at a point of its map, so the map has a file of them")
+        }),
         points,
         respawn_groups: definitions.all("points", "respawn-group", Given::names),
         crates: definitions.all("points", "crate", |line| line.one("at")),
