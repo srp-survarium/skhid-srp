@@ -13,6 +13,9 @@ impl GameNames for Game {
             ("clip", "sit_idle"),
             ("piece", "Pack-01"),
             ("sound", "crow"),
+            ("voice", "loner"),
+            ("model", "bottle"),
+            ("clip", "sit_down"),
         ];
         known.contains(&(kind, name))
     }
@@ -142,7 +145,7 @@ pub(crate) fn said(texts: &Texts) -> Vec<String> {
     faults.iter().map(ToString::to_string).collect()
 }
 
-fn files() -> Texts {
+pub(crate) fn files() -> Texts {
     with("first/mission.kdl", "format 1", "format 1")
 }
 
@@ -151,7 +154,7 @@ fn a_mission_is_read_with_its_map_and_the_shared_files() {
     assert_eq!(said(&files()), [""; 0]);
     let mission = read(&files(), "first", &Game).unwrap();
     assert_eq!(
-        (mission.name.as_str(), mission.map.as_str()),
+        (mission.head.name.as_str(), mission.head.map.as_str()),
         ("first", "meadow")
     );
 }

@@ -3,10 +3,14 @@
 //! A file can do nothing wrong here any more. To ask for a line or a value that the lists do not have is a
 //! fault of this crate, and panics.
 
-use mission::{Metres, Name, Seconds};
+mod value;
 
-use crate::kdl::{Node, Number, Value};
-use crate::lists::{Block, Kind, Line, Need, Slot, Times, Unit, lists};
+pub(crate) use value::Read;
+
+use mission::Name;
+
+use crate::kdl::{Node, Value};
+use crate::lists::{Block, Kind, Line, Need, Slot, Times, lists};
 
 /// The lines of a file, all of them as the lists say.
 #[derive(Debug)]
@@ -42,6 +46,11 @@ pub(crate) struct Given<'a> {
 }
 
 impl Checked {
+    /// What the lists call the lines of this file.
+    pub fn block(&self) -> &'static str {
+        self.block
+    }
+
     /// For [`crate::check`] alone, when it has found `nodes` to be as the lists say for this `block`.
     pub fn new(nodes: Vec<Node>, block: &'static str, values: Vec<Held>) -> Checked {
         Checked {
@@ -71,6 +80,13 @@ impl<'a> Lines<'a> {
 
     pub fn all(self, word: &str) -> impl Iterator<Item = Given<'a>> {
         self.standing(word, &[Times::Any, Times::AtLeastOnce])
+    }
+
+    /// The lines of all these `words`, as the file orders them.
+    pub fn in_order(self, words: &[&str]) -> impl Iterator<Item = Given<'a>> {
+        let mut lines: Vec<Given> = words.iter().flat_map(|word| self.all(word)).collect();
+        lines.sort_by_key(|line| line.node.line);
+        lines.into_iter()
     }
 
     /// The lines of this `word`, which by the lists stand one of these `times` in the block.
@@ -103,6 +119,24 @@ impl<'a> Given<'a> {
         }
     }
 
+    pub fn word(self) -> &'static str {
+        self.form.word
+    }
+
+    /// The names in the block of a line whose block is a list of names.
+    pub fn names(self) -> Vec<Name> {
+        let is_list = matches!(&self.form.block, Block::Names(kind) if Name::reads(kind));
+        assert!(
+            is_list,
+            "the lists give '{}' no list of names",
+            self.form.word
+        );
+        let nodes = self.node.block.as_deref().unwrap_or_default();
+        let name = |node: &Node| Name::new(&node.word);
+        let names: Option<Vec<Name>> = nodes.iter().map(name).collect();
+        names.unwrap_or_else(|| panic!("a checked list of '{}' holds no names", self.form.word))
+    }
+
     /// The kind the lists give the `slot`.
     pub fn kind(self, slot: &str) -> &'static Kind {
         let mut slots = self.form.values.iter().chain(&self.form.named);
@@ -121,6 +155,11 @@ impl<'a> Given<'a> {
 
     pub fn at_most_one<T: Read>(self, slot: &str) -> Option<T> {
         self.values(slot, Need::AtMostOne).pop()
+    }
+
+    /// A flag that is not raised when it is left out.
+    pub fn flag(self, slot: &str) -> bool {
+        self.at_most_one(slot).unwrap_or(false)
     }
 
     pub fn many<T: Read>(self, slot: &str) -> Vec<T> {
@@ -157,84 +196,6 @@ impl<'a> Given<'a> {
             .filter(|(key, _)| key == slot)
             .map(|(_, value)| read(value))
             .collect()
-    }
-}
-
-/// A type that a value is read as.
-pub(crate) trait Read: Sized {
-    /// Whether every value of this kind can be read so.
-    fn reads(kind: &Kind) -> bool;
-    /// None for a value of another kind.
-    fn read(value: &Value) -> Option<Self>;
-}
-
-impl Read for Name {
-    fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::New(_) | Kind::NameOf(_))
-    }
-
-    fn read(value: &Value) -> Option<Name> {
-        if let Value::Word(word) = value {
-            Name::new(word)
-        } else {
-            None
-        }
-    }
-}
-
-impl Read for String {
-    fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::Text | Kind::Quoted)
-    }
-
-    fn read(value: &Value) -> Option<String> {
-        if let Value::Text(text) = value {
-            Some(text.clone())
-        } else {
-            None
-        }
-    }
-}
-
-impl Read for i64 {
-    fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::Number(Unit::Whole, _))
-    }
-
-    fn read(value: &Value) -> Option<i64> {
-        if let Value::Number(Number::Whole(whole)) = value {
-            Some(*whole)
-        } else {
-            None
-        }
-    }
-}
-
-impl Read for Seconds {
-    fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::Number(Unit::Seconds, _))
-    }
-
-    fn read(value: &Value) -> Option<Seconds> {
-        if let Value::Number(number) = value {
-            Some(Seconds(number.get()))
-        } else {
-            None
-        }
-    }
-}
-
-impl Read for Metres {
-    fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::Number(Unit::Metres, _))
-    }
-
-    fn read(value: &Value) -> Option<Metres> {
-        if let Value::Number(number) = value {
-            Some(Metres(number.get()))
-        } else {
-            None
-        }
     }
 }
 

@@ -1,0 +1,96 @@
+//! Every motion that a mission can show. A clip is a name of the game's data; without one the motion is the
+//! game's own.
+
+use std::collections::BTreeMap;
+
+use crate::words::{Base, BodyPart, Gun, Rest};
+use crate::{Metres, Name, Seconds, Span};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Motions {
+    pub poses: BTreeMap<Name, Pose>,
+    pub gestures: BTreeMap<Name, Gesture>,
+    pub acts: BTreeMap<Name, Act>,
+    pub works: BTreeMap<Name, Work>,
+    pub pairs: BTreeMap<Name, Pair>,
+    pub openings: BTreeMap<Name, Opening>,
+}
+
+/// A body holds it until it is ended.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pose {
+    pub clip: Option<String>,
+    pub base: Base,
+    /// This is how that other pose looks at such a place, with the gun so.
+    pub stands_for: Option<Name>,
+    pub on: Option<Rest>,
+    pub gun: Option<Gun>,
+    /// The heights of a seat it fits, in metres.
+    pub height: Option<Span>,
+    /// The free room it needs behind the man.
+    pub room: Option<Metres>,
+    /// The acts into it, out of it, and out of it in alarm.
+    pub into: Option<Name>,
+    pub out: Option<Name>,
+    pub alarm: Option<Name>,
+}
+
+/// Made once, by the arms or by the whole body of a man who does not walk.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gesture {
+    pub clip: Option<String>,
+    pub length: Seconds,
+    pub body: BodyPart,
+}
+
+/// Made once, by the whole body.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Act {
+    pub clip: Option<String>,
+    pub length: Option<Seconds>,
+    /// When it has happened.
+    pub mark: Option<Seconds>,
+    /// The poses before and after; None: standing.
+    pub from: Option<Name>,
+    pub to: Option<Name>,
+    pub gun: Option<Gun>,
+}
+
+/// It goes round while a hold or a job lasts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Work {
+    pub clip: String,
+    pub round: Seconds,
+    pub base: Base,
+    /// How far the man is from the thing.
+    pub apart: Metres,
+    /// Taken where nothing names one.
+    pub usual: bool,
+}
+
+/// Two bodies in one motion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pair {
+    /// The first man's clip, and the second's.
+    pub clips: [String; 2],
+    pub length: Seconds,
+    /// When the thing changes hands.
+    pub mark: Seconds,
+    pub apart: Metres,
+    /// How far the second stands to the side of the first one's line.
+    pub aside: Metres,
+    /// Taken where nothing names one.
+    pub usual: bool,
+}
+
+/// A man opens a door.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opening {
+    pub clip: String,
+    pub length: Seconds,
+    /// When the door stops nothing any more.
+    pub mark: Seconds,
+    pub gun: Option<Gun>,
+    /// Taken where nothing names one.
+    pub usual: bool,
+}

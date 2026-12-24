@@ -1,0 +1,169 @@
+//! What every mission can use: people, levels, pastimes and motions.
+
+use std::collections::BTreeMap;
+
+use crate::words::{Armour, Bark, Bracket, Gun, OpensFire, PropKind, Role, SkillFrom};
+use crate::{Metres, Motions, Name, Seconds, Span};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shared {
+    pub factions: BTreeMap<Name, Faction>,
+    pub shown_names: BTreeMap<Name, ShownName>,
+    pub looks: BTreeMap<Name, Look>,
+    pub profiles: BTreeMap<Name, Profile>,
+    pub difficulties: BTreeMap<Name, Difficulty>,
+    pub pastimes: BTreeMap<Name, Pastime>,
+    pub props: BTreeMap<Name, Prop>,
+    pub motions: Motions,
+}
+
+/// Names of the game's own data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Faction {
+    /// Beside a speaker's name.
+    pub emblem: Option<String>,
+    /// Whose clothes its people wear.
+    pub dress: Option<String>,
+    /// Whose recorded lines they speak; None: their lines are text.
+    pub voice: Option<String>,
+}
+
+/// A name over a head and in the kill list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownName {
+    pub shown: String,
+    pub faction: Name,
+}
+
+/// The outfit that bots of this role have at the tier of the players' gear, in the faction's clothes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub faction: Name,
+    pub role: Role,
+    /// So many tiers above the players'.
+    pub tier_up: i64,
+    /// None, here and below: as the outfit has it.
+    pub armour: Option<Armour>,
+    pub mask: Option<bool>,
+    /// Pieces of clothing, by the game's own names, each in place of the outfit's.
+    pub wears: Vec<String>,
+    pub grenades: Option<i64>,
+}
+
+/// A kind of person. What is None is as it is for every man.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Profile {
+    pub skill: Option<Skill>,
+    /// How far he sees straight ahead while he is not fighting.
+    pub sight: Option<Metres>,
+    /// A factor on every time he needs to be sure of somebody.
+    pub notice: Option<f64>,
+    /// His group is on guard from the beginning.
+    pub starts_wary: bool,
+    pub fight: Fight,
+    pub follow: Follow,
+    pub calm: Calm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Skill {
+    pub bracket: Bracket,
+    pub from: Option<SkillFrom>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Fight {
+    /// How far he leaves his post.
+    pub leave_post: Option<Metres>,
+    pub run_to_alarm: bool,
+    pub fire: Option<OpensFire>,
+    /// He stays behind those he goes with.
+    pub keep_behind: bool,
+    /// Enemies pick him last, while he carries nothing and no order names him.
+    pub chosen_last: bool,
+    /// He marks enemies for his mates.
+    pub spots: bool,
+    /// Enemies who are not alarmed neither see nor hear him.
+    pub unnoticed: bool,
+    /// At a foe behind cover he throws before he fires.
+    pub grenade_first: bool,
+}
+
+/// How far a man keeps from those he goes with.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Follow {
+    pub near: Option<Metres>,
+    pub far: Option<Metres>,
+    /// A guide waits when they are further back.
+    pub wait_beyond: Option<Metres>,
+    /// A guide is never further before the nearest of them.
+    pub ahead: Option<Metres>,
+}
+
+/// How a man walks while nothing is wrong.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Calm {
+    pub metres_per_second: Option<f64>,
+    /// Seconds at a stop that names no time.
+    pub stop: Option<Span>,
+    /// Seconds to turn over.
+    pub turn: Option<f64>,
+}
+
+/// One level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Difficulty {
+    pub skill: Bracket,
+    /// A factor on every time an enemy needs to be sure.
+    pub notice: f64,
+    /// A factor on every count of enemies.
+    pub count: f64,
+    /// Until a dead player comes back at the checkpoint.
+    pub respawn: Seconds,
+}
+
+/// Something that calm men do together, until the first sign of trouble.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pastime {
+    pub men: Span,
+    /// In seconds.
+    pub lasts: Span,
+    pub each: Option<Bearing>,
+    pub talk: Option<Chat>,
+    pub acts: Vec<SmallAct>,
+    /// Which kind of short line they say.
+    pub line: Option<Bark>,
+}
+
+/// How a man holds himself, where his gun is and what he has in his hand.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bearing {
+    pub pose: Name,
+    pub gun: Option<Gun>,
+    pub holding: Option<Name>,
+}
+
+/// One man after another says a line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chat {
+    /// In seconds.
+    pub every: Span,
+    pub gesture: Option<Name>,
+}
+
+/// Now and then one of them does this.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SmallAct {
+    pub act: Name,
+    /// In seconds.
+    pub every: Span,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Prop {
+    pub kind: PropKind,
+    /// By the game's own name.
+    pub model: String,
+    /// What is left lying where the man is, once the pose ends in which he held it.
+    pub lies: Option<String>,
+}
