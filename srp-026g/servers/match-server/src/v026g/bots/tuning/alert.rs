@@ -81,6 +81,8 @@ pub(crate) struct AlertTuning {
     pub(crate) report_s: Positive,
     /// He is wary for this long after a small scare.
     pub(crate) wary_s: Positive,
+    /// His shout carries this far, walls or not, and his gunfire tells his mates as much as a shout.
+    pub(crate) shout_m: Metres,
     /// A fight is a search once he has sensed no enemy for this long.
     pub(crate) contact_s: Positive,
     /// A group remembers a look that found nothing for this long...
@@ -101,6 +103,7 @@ impl Default for AlertTuning {
             one_look_m: Metres::of(10.0),
             report_s: Positive::of(20.0),
             wary_s: Positive::of(90.0),
+            shout_m: Metres::of(25.0),
             contact_s: Positive::of(8.0),
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,

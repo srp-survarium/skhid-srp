@@ -101,7 +101,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `sense.rs`: what a bot sees and hears at a think: the only way enemy facts reach it besides callouts and cheats. How far its senses reach is one value, `Senses`.
 - `cheats.rs`: the small cheats, all here; they give only `Source::Cheat` percepts, which the motor cannot aim at.
 - `know.rs`: what a team knows (`TeamKnowledge`), and the names other files use of `know/`. Every enemy fact carries the sense it came by.
-- `know/`: parts split out of `know.rs`: `know/memory.rs` (what one bot knows of each enemy: `Source`, `Memory`), `know/noticing.rs` (how long it takes to notice a man whom leaves hide, and when it loses him: `Noticing`), `know/lanes.rs` (each enemy human's lanes: `HumanLanes`), `know/region_field.rs` (the danger of the map's regions), `know/units.rs` (the team's belief of Research's units: `UnitBeliefs`, an attack on one of ours), `know/minimap.rs` (the dot of Catch the Artifact's carrier, a percept for every player), `know/marked.rs` (that carrier as a side knows him, read at every world: `Marked`; the one rule of when a man stays where he is: `Trail`; its tests `know/marked/tests.rs`); `know/tests.rs` holds the unit tests.
+- `know/`: parts split out of `know.rs`: `know/memory.rs` (what one bot knows of each enemy: `Source`, `Memory`), `know/noticing.rs` (how long it takes to notice a man whom leaves hide, and when it loses him: `Noticing`), `know/lanes.rs` (each enemy human's lanes: `HumanLanes`), `know/reach.rs` (how far a word goes among the bots of a scope: `Telling`, `Reach`), `know/region_field.rs` (the danger of the map's regions), `know/units.rs` (the team's belief of Research's units: `UnitBeliefs`, an attack on one of ours), `know/minimap.rs` (the dot of Catch the Artifact's carrier, a percept for every player), `know/marked.rs` (that carrier as a side knows him, read at every world: `Marked`; the one rule of when a man stays where he is: `Trail`; its tests `know/marked/tests.rs`); `know/tests.rs` holds the unit tests.
 - `alert.rs`: how alarmed a man of a mission's group is, from calm to fighting (`Awareness`, `Man`), how alarmed his group is (`Group`), and the types their parts share. Pure: signs, calls and times in, new states and what a man calls out.
 - `alert/`: parts split out of `alert.rs`: `alert/signs.rs` (what he can sense of an enemy or of a mate's trouble, and how much each sign can do: `SignKind::strength`), `alert/awareness.rs` (the levels and the one function that moves them: `Awareness::step`), `alert/man.rs` (a man among his mates: his awareness, and whom of them he waits for: `Man`), `alert/calls.rs` (what he calls out to his mates), `alert/times.rs` (moments of the match, how long he stays wary, and the numbers he goes by), `alert/group.rs` (what a group has been told and what it knows of its men: `Group`; `alert/group/tests.rs`).
 - `fairness.rs`: the bench's fairness count: decisions that read an enemy position the team had not sensed in 15 s.
@@ -257,6 +257,11 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
 
   What bots know is never gathered by `bot.side == side`, and `a.side != b.side` says only that two bodies block each other, as they do in the
   game, foes or not.
+- **What a mate tells: the reach** (`know/reach.rs`). What a scope knows (`TeamKnowledge`) is there for all its bots. What goes into
+  a bot's own memory or turns his head because a mate told him is a `Word`: a callout, a mate's death by the kill feed, "shot from there".
+  Who hears it is one question, `TeamKnowledge::reach`. A whole side has its radio: all of them hear all of it. The men of a group have
+  their voices alone (`Telling::Voice`): only a shout, only those near. `MatchView::deaths` is the whole match's kill feed, so a play that
+  reads a mate's death there asks the reach first.
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Else a slot for each side with a
   bot, in the order of their first bots' places (every player alone: a slot a bot), and none for a side of people alone: nobody there
   asks it.

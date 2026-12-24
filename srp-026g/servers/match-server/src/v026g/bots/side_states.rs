@@ -53,13 +53,13 @@ pub(super) struct SideState {
 }
 
 impl SideState {
-    /// A scope's at the match's start.
-    fn new(scope: Scope, crew: Crew) -> Self {
+    /// A scope's at the match's start, its bots of `crew`, which plays by `tuning`.
+    fn new(scope: Scope, crew: Crew, tuning: &Tuning) -> Self {
         let side = scope.side();
         Self {
             scope,
             crew,
-            knowledge: TeamKnowledge::default(),
+            knowledge: TeamKnowledge::of(scope, tuning),
             mods: Mods::default(),
             signals: MatchSignals::default(),
             cheats: side.has_base().then(CheatClock::default),
@@ -111,7 +111,7 @@ impl SideState {
 #[cfg(test)]
 impl SideState {
     pub(super) fn fresh(side: Side) -> Self {
-        Self::new(Scope::whole(side), Crew::of(side))
+        Self::new(Scope::whole(side), Crew::of(side), &Tuning::default())
     }
 }
 
@@ -172,7 +172,11 @@ impl SideStates {
                 with_a_bot
             }
         };
-        let sides: Vec<SideState> = scopes.into_iter().map(|scope| SideState::new(scope, tunings.crew_of(scope.side()))).collect();
+        let state = |scope: Scope| {
+            let crew = tunings.crew_of(scope.side());
+            SideState::new(scope, crew, tunings.of(crew))
+        };
+        let sides: Vec<SideState> = scopes.into_iter().map(state).collect();
         // The crews up to the last one a side is of, whichever of them the first slot's is.
         let count = sides.iter().map(|state| state.crew.index() + 1).max().unwrap_or(0);
         let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone())).collect();
