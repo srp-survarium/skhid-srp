@@ -291,8 +291,8 @@ fn real_places_in_zones() {
     for item in ITEMS.iter().filter(|item| matches!(item.drug, Drug::Medkit | Drug::Antitoxin)) {
         item.treats.iter().chain(item.also).for_each(|&(pool, amount)| mended.add(pool, amount));
     }
-    let kits = bots_armours();
     each_built_map(|map, rule, tactics| {
+        let kits = bots_armours();
         let mut s = hunt(1);
         s.tuning = Default::default();
         s.tactics = tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project));
