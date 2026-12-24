@@ -9,7 +9,6 @@ use std::time::Duration;
 use ::mission::cast::{Character, People, Start};
 use ::mission::map::Position;
 use ::mission::{Humans, Mission, Name};
-use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
@@ -270,18 +269,16 @@ fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
     bench.assert_no_faults();
 }
 
-/// The wall hides the bridge and the map's other entry from the player where he is. If he runs along it, he is past its
-/// end by the time at which somebody who comes in now stands there.
+/// The wall hides both of the map's entries from a player who stands behind it. From near its end he could be past it by
+/// the time at which somebody who comes in now stands there.
 #[test]
-fn a_man_does_not_come_in_where_a_running_player_will_see_him() {
-    for (keys, comes) in [(0, true), (keys::FORWARD | keys::SPRINT, false)] {
+fn a_man_does_not_come_in_where_a_player_could_see_him_by_then() {
+    for (from_the_end, comes) in [(20.0, true), (4.0, false)] {
         let mut bench = patrol_bench(with_a_patrol(2), walled_map_of(missions_map()));
         let_the_first_go_on(&mut bench);
-        show(&mut bench, 0, Some([-21.0, 0.0, -4.0]));
-        let player = bench.clients[0].sim.player_states[0].as_mut();
-        player.expect("the player's body").actions_mask = keys;
+        show(&mut bench, 0, Some([-21.0, 0.0, -from_the_end]));
         bench.run(5_000);
-        assert_eq!(bench.clients[0].entered().contains(&3), comes, "keys {keys:#x}");
+        assert_eq!(bench.clients[0].entered().contains(&3), comes, "{from_the_end} m from the wall's end");
         bench.assert_no_faults();
     }
 }

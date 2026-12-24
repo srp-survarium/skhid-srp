@@ -977,7 +977,6 @@ fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
                 Shown::Alive(range_targets::Body {
                     feet: body.feet(),
                     yaw: motion.rotation_y,
-                    keys: motion.actions_mask,
                     speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
                     life: motion.inserted_time_ms,
                 })
