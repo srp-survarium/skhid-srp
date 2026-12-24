@@ -71,7 +71,7 @@ rewards); the lobby (`GameMode.RESEARCH`, the rooms' and matches' mode names).
   draw.
 - **Late joiners, rollbacks, replays:** the rule's whole state is in the world (21 + 96 bytes a
   unit); a joiner, a resync or a replay computes the same.
-- **Bots (Player vs Bots):** not offered in Research yet (srp's bots play modes 2 to 4). The bench plays it: its
+- **Bots:** offered with them (`session::v026g::pvb::BOT_PLAYS`). The bench plays it: its
   stand-in runs this rule (`bots/tests/standin_research.rs`) on the bodies every 50 ms, and its Research cells are
   `<level>/5`.
 
