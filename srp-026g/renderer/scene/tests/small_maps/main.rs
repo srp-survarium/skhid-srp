@@ -10,12 +10,12 @@ use game_files::Path;
 use proptest::prelude::*;
 use scene::draws::{Kind, Level};
 use scene::geometry::Colours;
-use scene::ids::Id;
+use scene::ids::{Bits, Column, Id};
 use scene::material::{Amount, Casts, Reflectance, Sides};
-use scene::space::{Facing, Own};
-use scene::{Built, Map, MapError, Slot, Unseen, build};
+use scene::space::{Facing, Own, WorldFromOwn};
+use scene::{Built, Changing, Condition, Event, Map, MapError, Slot, Unseen, build};
 
-use plan::{Archive, Mesh, Plan, Stages, Still, solid};
+use plan::{Archive, Mesh, ObjectKind, Part, Plan, Stages, Still, solid};
 
 fn built(files: &mut Archive) -> Result<Built, MapError> {
     build(files, &Path::new(Plan::PROJECT).expect("a path"))
@@ -132,6 +132,101 @@ fn keeps_its_word(map: &Map) {
     assert_eq!(end as usize, draws.rows().len());
 }
 
+/// Of the solid surfaces that a level names.
+fn vertices(plan: &Plan, still: &Still) -> Vec<[f32; 3]> {
+    let of_model = plan.models[still.model].surfaces.iter();
+    let solid = |material: usize| plan.materials[material].stages != Stages::Water;
+    of_model
+        .filter(|it| it.levels.contains(&true) && solid(it.materials[still.variant]))
+        .flat_map(|it| plan.meshes[it.mesh].places.clone())
+        .collect()
+}
+
+/// A match as plain lists: which lamps are broken, and where a piece in the air is, by its still.
+#[derive(Clone, Default)]
+struct Plain {
+    broken: Vec<bool>,
+    flown: BTreeMap<usize, WorldFromOwn>,
+}
+
+impl Plain {
+    fn there(&self, part: Part) -> bool {
+        match part {
+            Part::Always => true,
+            Part::Whole(lamp) => !self.broken[lamp],
+            Part::Broken(lamp) => self.broken[lamp],
+            Part::Loose(_) => false,
+        }
+    }
+
+    /// Whether `changing` shows and lights the same.
+    fn is(&self, plan: &Plan, map: &Map, changing: &Changing) -> Result<(), TestCaseError> {
+        for (still, _) in map.stills().models.iter() {
+            let part = plan.stills[still.row()].part;
+            prop_assert_eq!(
+                changing.stills().has(still),
+                self.there(part),
+                "{:?}",
+                still
+            );
+        }
+        let objects = |kind| {
+            plan.objects
+                .iter()
+                .filter(move |object| object.kind == kind)
+        };
+        let wanted = |kind| {
+            objects(kind)
+                .map(|object| self.there(object.part))
+                .collect::<Vec<_>>()
+        };
+        fn has<I: Id, T>(bits: &Bits<I>, of: &Column<I, T>) -> Vec<bool> {
+            of.iter().map(|(id, _)| bits.has(id)).collect()
+        }
+        let of = map.objects();
+        prop_assert_eq!(
+            has(changing.lights(), &of.lights),
+            wanted(ObjectKind::Light)
+        );
+        prop_assert_eq!(
+            has(changing.ambient_lights(), &of.ambient_lights),
+            wanted(ObjectKind::AmbientLight)
+        );
+        prop_assert_eq!(
+            has(changing.particles(), &of.particles),
+            wanted(ObjectKind::Particle)
+        );
+        prop_assert_eq!(
+            has(changing.probes(), &of.probes),
+            wanted(ObjectKind::Probe)
+        );
+
+        let loose: BTreeMap<_, _> = (changing.loose(map))
+            .map(|(piece, placed)| (map.lamps().pieces[piece].still, *placed))
+            .collect();
+        for (still, world) in map.stills().world.iter() {
+            let planned = &plan.stills[still.row()];
+            let flies = matches!(planned.part, Part::Loose(lamp) if self.broken[lamp]);
+            prop_assert_eq!(loose.contains_key(&still), flies, "{:?}", still);
+            let Some(placed) = loose.get(&still) else {
+                continue;
+            };
+            prop_assert_eq!(&placed.world, self.flown.get(&still.row()).unwrap_or(world));
+            for own in vertices(plan, planned) {
+                let at = placed.world.place(Own(own)).0;
+                for axis in 0..3 {
+                    let off = (at[axis] - placed.holds.middle[axis]).abs();
+                    prop_assert!(off <= placed.holds.half[axis], "{at:?} {placed:?}");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A lamp and what becomes of it, or a piece and where it flies.
+type Happens = (bool, usize, bool, [f32; 3]);
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 500, failure_persistence: None, ..ProptestConfig::default() })]
 
@@ -157,17 +252,9 @@ proptest! {
             }
         }
 
-        let vertices = |still: &Still| {
-            let of_model = plan.models[still.model].surfaces.iter();
-            let solid = |material: usize| plan.materials[material].stages != Stages::Water;
-            of_model
-                .filter(move |it| it.levels.contains(&true) && solid(it.materials[still.variant]))
-                .flat_map(|it| plan.meshes[it.mesh].places.clone())
-                .collect::<Vec<_>>()
-        };
         for ((id, world), still) in map.stills().world.iter().zip(&plan.stills) {
             let holds = map.stills().boxes.of(id);
-            for own in vertices(still) {
+            for own in vertices(&plan, still) {
                 let at = world.place(Own(own)).0;
                 let by_hand = put(still, own.map(f64::from));
                 for axis in 0..3 {
@@ -184,9 +271,52 @@ proptest! {
             of_model.filter(|it| it.levels.contains(&true)).map(|it| it.materials[still.variant])
         });
         let waters = waters.filter(|&material| plan.materials[material].stages != Stages::Solid).count();
-        let listed: Vec<_> = undrawn.counts().collect();
+        let listed: Vec<_> = undrawn.counts().filter(|(it, _)| !matches!(it, Unseen::Object(_))).collect();
         let expected = (waters > 0).then_some((Unseen::Effect(scene::Effect::Water), waters as u32));
         prop_assert_eq!(listed, expected.into_iter().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn an_event_changes_what_its_lamp_has_and_nothing_else(
+        plan in plan::plans(),
+        events in prop::collection::vec(any::<Happens>(), 0..12),
+    ) {
+        let map = built(&mut plan.archive()).expect("a whole project").map;
+        let mut changing = Changing::at_first(&map);
+        let mut plain = Plain { broken: vec![false; plan.lamps], ..Plain::default() };
+        plain.is(&plan, &map, &changing)?;
+        let pieces = map.lamps().pieces.rows().len();
+        for (flies, which, breaks, to) in events {
+            if flies && pieces > 0 {
+                let piece = map.lamps().pieces.id(which % pieces).expect("a piece");
+                let still = map.lamps().pieces[piece].still.row();
+                let Part::Loose(lamp) = plan.stills[still].part else { panic!("no piece") };
+                let [x, y, z] = to.map(|to| to % 1000.0);
+                let Some(world) = WorldFromOwn::new([[0.0, 0.0, 1.0, x], [0.0, 1.0, 0.0, y], [-1.0, 0.0, 0.0, z]]) else {
+                    continue;
+                };
+                let before = changing.clone();
+                let done = changing.apply(&map, Event::Piece(piece, world));
+                prop_assert_eq!(done.is_ok(), plain.broken[lamp]);
+                if done.is_ok() {
+                    plain.flown.insert(still, world);
+                } else {
+                    prop_assert_eq!(&before, &changing);
+                }
+            } else if let Some(id) = map.lamps().lamps.id(which % plan.lamps.max(1)) {
+                let condition = if breaks { Condition::Broken } else { Condition::Whole };
+                changing.apply(&map, Event::Lamp(id, condition)).expect("a lamp turns either way");
+                let lamp = id.row();
+                if !breaks {
+                    plain.flown.retain(|still, _| plan.stills[*still].part != Part::Loose(lamp));
+                }
+                plain.broken[lamp] = breaks;
+            }
+            plain.is(&plan, &map, &changing)?;
+        }
+        if plain.broken.iter().all(|broken| !broken) {
+            prop_assert_eq!(changing, Changing::at_first(&map));
+        }
     }
 }
 
@@ -218,7 +348,10 @@ fn single(rotation: [f32; 3]) -> Plan {
             position: [10.0, 20.0, 30.0],
             rotation,
             scale: [1.0, 2.0, 3.0],
+            part: Part::Always,
         }],
+        objects: Vec::new(),
+        lamps: 0,
     }
 }
 

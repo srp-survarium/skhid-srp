@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! From the game's files to a [`Map`].
 
+mod lamps;
 mod materials;
 mod models;
 
@@ -64,8 +65,11 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
             undrawn.add(*unseen);
         }
     }
+    let objects = lamps::objects(&parsed.objects)?;
+    let extent = |still| models.get(stills.models[still]).extent;
+    let (lamps, names) = lamps::lamps(&parsed.lamps, &stills, &objects, extent)?;
     Ok(Built {
-        map: models.finish(stills, rows)?,
+        map: models.finish(stills, rows, (lamps, names), objects)?,
         undrawn,
     })
 }

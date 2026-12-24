@@ -14,6 +14,34 @@ pub struct Plan {
     pub meshes: Vec<Mesh>,
     pub models: Vec<Model>,
     pub stills: Vec<Still>,
+    pub objects: Vec<Object>,
+    /// How many there are.
+    pub lamps: usize,
+}
+
+/// What a thing is to a lamp.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part {
+    /// It has nothing to do with one.
+    Always,
+    Whole(usize),
+    Broken(usize),
+    /// Of a still: it flies off.
+    Loose(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Object {
+    pub kind: ObjectKind,
+    pub part: Part,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ObjectKind {
+    Light,
+    AmbientLight,
+    Particle,
+    Probe,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -60,6 +88,43 @@ pub struct Still {
     pub position: [f32; 3],
     pub rotation: [f32; 3],
     pub scale: [f32; 3],
+    pub part: Part,
+}
+
+fn part() -> impl Strategy<Value = Part> {
+    prop_oneof![
+        2 => Just(Part::Always),
+        1 => any::<usize>().prop_map(Part::Whole),
+        1 => any::<usize>().prop_map(Part::Broken),
+        1 => any::<usize>().prop_map(Part::Loose),
+    ]
+}
+
+impl Part {
+    /// The part of one of `lamps`, by what is left after a division.
+    fn among(self, lamps: usize) -> Self {
+        match self {
+            _ if lamps == 0 => Self::Always,
+            Self::Always => Self::Always,
+            Self::Whole(lamp) => Self::Whole(lamp % lamps),
+            Self::Broken(lamp) => Self::Broken(lamp % lamps),
+            Self::Loose(lamp) => Self::Loose(lamp % lamps),
+        }
+    }
+}
+
+fn object() -> impl Strategy<Value = Object> {
+    use ObjectKind::{AmbientLight, Light, Particle, Probe};
+    let kind = prop::sample::select(vec![Light, AmbientLight, Particle, Probe]);
+    (kind, part()).prop_map(|(kind, part)| {
+        let part = match part {
+            // Only a probe has another in its place.
+            Part::Broken(lamp) if kind != Probe => Part::Whole(lamp),
+            Part::Loose(lamp) => Part::Whole(lamp),
+            part => part,
+        };
+        Object { kind, part }
+    })
 }
 
 fn material() -> impl Strategy<Value = Material> {
@@ -107,13 +172,15 @@ fn still() -> impl Strategy<Value = Still> {
         prop::array::uniform3(-900.0_f32..900.0),
         prop::array::uniform3(-7.0_f32..7.0),
         scale,
+        part(),
     )
-        .prop_map(|(model, variant, position, rotation, scale)| Still {
+        .prop_map(|(model, variant, position, rotation, scale, part)| Still {
             model,
             variant,
             position,
             rotation,
             scale,
+            part,
         })
 }
 
@@ -131,13 +198,17 @@ pub fn plans() -> impl Strategy<Value = Plan> {
         prop::collection::vec(mesh(), 1..4),
         prop::collection::vec(model, 1..4),
         prop::collection::vec(still(), 0..9),
+        prop::collection::vec(object(), 0..9),
+        0..4_usize,
     )
-        .prop_map(|(materials, meshes, models, stills)| {
+        .prop_map(|(materials, meshes, models, stills, objects, lamps)| {
             let mut plan = Plan {
                 materials,
                 meshes,
                 models,
                 stills,
+                objects,
+                lamps,
             };
             for surface in plan.models.iter_mut().flat_map(|model| &mut model.surfaces) {
                 surface.mesh %= plan.meshes.len();
@@ -145,6 +216,10 @@ pub fn plans() -> impl Strategy<Value = Plan> {
             }
             for still in &mut plan.stills {
                 still.model %= plan.models.len();
+                still.part = still.part.among(lamps);
+            }
+            for object in &mut plan.objects {
+                object.part = object.part.among(lamps);
             }
             plan
         })
@@ -410,11 +485,106 @@ impl Plan {
             ("temporary_render_visuals", none()),
             ("collision_objects", none()),
             ("temporary_collision_objects", none()),
-            ("client_objects", none()),
+            ("client_objects", self.objects()),
+            ("srp_lamps", self.table_of_lamps()),
         ]);
         write(Self::PROJECT.to_owned(), &project);
         files.extend(meshes);
         Archive(files)
+    }
+}
+
+impl Plan {
+    /// The `n`-th object of a kind is at (`n`, 0, 0), so only the kind tells some apart.
+    fn place_of(&self, object: usize) -> f32 {
+        let kind = self.objects[object].kind;
+        let before = (self.objects[..object].iter()).filter(|other| other.kind == kind);
+        before.count() as f32
+    }
+
+    fn objects(&self) -> ConfigValue {
+        let objects = self.objects.iter().enumerate().map(|(number, object)| {
+            let kind = match object.kind {
+                ObjectKind::Light => "light",
+                ObjectKind::AmbientLight => "ambient_light",
+                ObjectKind::Particle => "particle",
+                ObjectKind::Probe => "environment_probe",
+            };
+            table(&[
+                ("game_object_type", text(kind)),
+                ("full_name", text(format!("object {number}"))),
+                ("position", Float3([self.place_of(number), 0.0, 0.0])),
+                ("rotation", Float3([0.0; 3])),
+                ("scale", Float3([1.0; 3])),
+            ])
+        });
+        ConfigValue::Indexed(objects.collect())
+    }
+
+    fn table_of_lamps(&self) -> ConfigValue {
+        let row = |lamp: usize| {
+            let named = |entries: Vec<ConfigValue>| {
+                let entry = |(number, value)| (format!("it{number}"), value);
+                ConfigValue::Named(entries.into_iter().enumerate().map(entry).collect())
+            };
+            let visuals = self.stills.iter().enumerate().filter_map(|(index, still)| {
+                let state = match still.part {
+                    Part::Whole(of) if of == lamp => 0,
+                    Part::Broken(of) if of == lamp => 1,
+                    _ => return None,
+                };
+                let index = Integer(index as i32);
+                Some(table(&[("index", index), ("state", Integer(state))]))
+            });
+            let loose = (self.stills.iter().enumerate())
+                .filter(|(_, still)| still.part == Part::Loose(lamp))
+                .map(|(index, _)| table(&[("index", Integer(index as i32))]));
+            let objects = |kind: ObjectKind, part: Part| {
+                let of_lamp = self.objects.iter().enumerate();
+                let places = of_lamp
+                    .filter(|(_, object)| object.kind == kind && object.part == part)
+                    .map(|(number, _)| {
+                        let x = Float(self.place_of(number));
+                        table(&[("x", x), ("y", Float(0.0)), ("z", Float(0.0))])
+                    });
+                named(places.collect())
+            };
+            let struck = [
+                "min_x",
+                "min_y",
+                "min_z",
+                "max_x",
+                "max_y",
+                "max_z",
+                "glass_from_x",
+                "glass_from_y",
+                "glass_from_z",
+                "glass_to_x",
+                "glass_to_y",
+                "glass_to_z",
+            ];
+            let mut row: Vec<_> = struck.map(|key| (key, Float(0.0))).into();
+            let whole = Part::Whole(lamp);
+            row.extend([
+                ("visuals", named(visuals.collect())),
+                ("loose", named(loose.collect())),
+                ("lights", objects(ObjectKind::Light, whole)),
+                ("ambient_lights", objects(ObjectKind::AmbientLight, whole)),
+                ("particles", objects(ObjectKind::Particle, whole)),
+                ("probes", objects(ObjectKind::Probe, whole)),
+                ("stand_ins", objects(ObjectKind::Probe, Part::Broken(lamp))),
+            ]);
+            (format!("lamp{lamp}"), table(&row))
+        };
+        table(&[
+            ("version", Integer(3)),
+            ("break_material", Integer(29)),
+            ("effect_material", Integer(7)),
+            (
+                "lamps",
+                ConfigValue::Named((0..self.lamps).map(row).collect()),
+            ),
+        ])
     }
 }
 
