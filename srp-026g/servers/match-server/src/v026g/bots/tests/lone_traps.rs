@@ -37,7 +37,7 @@ fn room() -> (Bots, u32) {
         bots.bots[place].as_mut().unwrap().features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
     }
     let now = 1_100;
-    bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     (bots, now)
 }
 
@@ -54,7 +54,7 @@ fn killed(bots: &mut Bots, deaths: usize, now: u32) {
 fn polled(bots: &mut Bots, from: u32, ms: u32) -> (bool, bool) {
     let (mut sent, mut going) = (false, false);
     for clock in (from + 100..=from + ms).step_by(100) {
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
         let points = &bots.sides.of(Side::Lone(KILLED)).knowledge.trapping.camper_traps;
         sent |= points.iter().any(|c| c.shooter == KILLER && matches!(c.state, CamperTrapState::Sent { placer: KILLED, .. }));
         going |= bots.bots[KILLED].as_ref().unwrap().playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot);

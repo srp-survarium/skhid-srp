@@ -76,7 +76,7 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
                 bots.facts(facts);
             }
         }
-        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         // The commander's dead links at its cadence (`commander::dead_links_poll`), without its plays: the bot walks its intent.
         if clock >= next_commander {

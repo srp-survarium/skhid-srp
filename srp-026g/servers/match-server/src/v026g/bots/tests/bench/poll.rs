@@ -20,7 +20,7 @@ fn polled(m: &mut MatchBench) -> (Vec<Made>, Vec<Note>) {
         clock,
         time_left_s: (limit_ms - clock) as f32 / 1000.0,
         total_s: limit_s as f32,
-        playing: true,
+        match_runs: true,
     };
     let (made, notes) = timed_poll(bots, clock_now, times);
     raids.polled(bots, &notes, &made);

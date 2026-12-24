@@ -112,7 +112,7 @@ pub(crate) fn a_carrier_fallen_under_its_walkway_route_gets_home() {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;
@@ -185,7 +185,7 @@ pub(crate) fn walk_to_goals(
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         let view = bots
             .tracker

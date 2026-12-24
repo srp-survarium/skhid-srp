@@ -53,7 +53,7 @@ impl Bots {
             .collect();
         Frame {
             clock: At(view.clock),
-            playing: clock.playing,
+            playing: clock.match_runs,
             owner,
             bots,
             batteries: view.batteries.clone(),

@@ -36,7 +36,7 @@ pub(crate) fn a_bot_that_left_is_forgotten() {
                     clock: 6_000,
                     time_left_s: 0.0,
                     total_s: 0.0,
-                    playing: true,
+                    match_runs: true,
                 },
                 &bots.match_wide_tuning().kin,
                 None
@@ -48,7 +48,7 @@ pub(crate) fn a_bot_that_left_is_forgotten() {
         clock: 9_000,
         time_left_s: 600.0,
         total_s: 900.0,
-        playing: true,
+        match_runs: true,
     });
     assert!(made.iter().all(|made| made.place != 3));
 }
@@ -148,7 +148,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
         clock,
         time_left_s: 600.0,
         total_s: 900.0,
-        playing: true,
+        match_runs: true,
     };
     for place in 0..6 {
         bots.fixed(place, body(1_000, place, true), Some(1.0));

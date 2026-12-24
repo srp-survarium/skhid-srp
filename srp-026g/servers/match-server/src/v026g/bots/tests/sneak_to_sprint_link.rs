@@ -64,7 +64,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, pace: Pace, until: u32) -> O
                 bots.facts(facts);
             }
         }
-        let now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,

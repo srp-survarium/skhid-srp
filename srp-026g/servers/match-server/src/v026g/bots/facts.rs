@@ -110,7 +110,7 @@ impl Bots {
             clock,
             time_left_s: 0.0,
             total_s: 0.0,
-            playing: true,
+            match_runs: true,
         };
         let before = self.tracker.view(&at(time), &self.sides.match_wide().kin, None);
         // [fix-team logging] The kills by kind this world shows, against the last one's, for the death record.

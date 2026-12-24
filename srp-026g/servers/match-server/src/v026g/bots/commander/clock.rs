@@ -104,8 +104,8 @@ impl Bots {
         if clock.clock < self.sides.side(slot).clock.next {
             return false;
         }
-        self.opening_pass = !clock.playing;
-        if clock.playing {
+        self.opening_pass = !clock.match_runs;
+        if clock.match_runs {
             // Avoid running both teams' commanders on the exact same poll after a simultaneous
             // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
             // keeping the match-start opening pass symmetric (team 1 has not run yet).
@@ -142,7 +142,7 @@ impl Bots {
     /// Every player alone: the sides whose commander passes run in this poll, in the order they run ([`lone_served`]). The passes'
     /// notes say whether they are the start countdown's.
     pub(in super::super) fn lone_due(&mut self, clock: &Clock, view: &MatchView) -> Vec<SideSlot> {
-        self.opening_pass = !clock.playing;
+        self.opening_pass = !clock.match_runs;
         let bots = &self.bots;
         lone_served(&mut self.sides, clock, |side| in_match(bots, side, view))
     }
@@ -172,14 +172,14 @@ fn lone_served(sides: &mut SideStates, clock: &Clock, in_match: impl Fn(Side) ->
     for slot in sides.slots() {
         let state = sides.side(slot);
         let CommanderClock { next, last, opened, .. } = state.clock;
-        if clock.clock >= next && (clock.playing || (!opened && in_match(state.side))) {
+        if clock.clock >= next && (clock.match_runs || (!opened && in_match(state.side))) {
             due.push((floor.map_or(next, |floor| next.max(floor)), last, slot));
         }
     }
     due.sort_unstable();
     due.truncate(LONE_PASSES_A_POLL);
     for &(.., slot) in &due {
-        sides.side_mut(slot).clock.opened |= !clock.playing;
+        sides.side_mut(slot).clock.opened |= !clock.match_runs;
     }
     due.into_iter().map(|(.., slot)| slot).collect()
 }
@@ -210,7 +210,7 @@ mod tests {
     }
 
     fn clock(now: u32, playing: bool) -> Clock {
-        Clock { clock: now, time_left_s: 600.0, total_s: 900.0, playing }
+        Clock { clock: now, time_left_s: 600.0, total_s: 900.0, match_runs: playing }
     }
 
     /// One poll of the commanders, as `Bots::commanders` runs them where every player is alone: the passes [`lone_served`] gives,

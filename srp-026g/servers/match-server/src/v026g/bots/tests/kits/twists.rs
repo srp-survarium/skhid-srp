@@ -116,7 +116,7 @@ fn a_drawn_kit_is_a_choice_the_games_are_told() {
     let mut notes = Vec::new();
     let mut lives = |bots: &mut Bots, playing| {
         for _ in 0..50 {
-            bots.next_kit(0, &Clock { clock: 1_000, time_left_s: 600.0, total_s: 900.0, playing }, &mut notes);
+            bots.next_kit(0, &Clock { clock: 1_000, time_left_s: 600.0, total_s: 900.0, match_runs: playing }, &mut notes);
             bots.bots[0].as_mut().unwrap().new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
         }
         bots.take_kit_choices()

@@ -850,7 +850,7 @@ impl Bots {
         rays.thinks_left = self.thinks_due(&view);
         self.each_bot(&view, |bots, index| {
             // Before play begins: no plays, no routes, only rest.
-            if clock.playing {
+            if clock.match_runs {
                 bots.think(index, &view, &mut rays, &mut notes);
             }
             bots.sync_route_claim(index, now);

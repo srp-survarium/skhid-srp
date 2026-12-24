@@ -26,7 +26,7 @@ impl TickCtx<'_> {
                 bot.motor.rest();
                 scripted
             }
-            (None, Some(at), Some(me), Some(tactics)) if clock.playing => {
+            (None, Some(at), Some(me), Some(tactics)) if clock.match_runs => {
                 // The base pitch: `drive_tick` adds the kick.
                 let me = PlaceView {
                     feet: at.feet,

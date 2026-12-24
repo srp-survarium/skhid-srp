@@ -832,7 +832,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let work_viewed = super::bench_work::totals();
     super::path::slowest::part("commander");
     let mut commanders: Vec<(Side, f32, [u64; super::bench_work::KINDS])> = Vec::new();
-    super::route_twins::phase(clock.playing, now);
+    super::route_twins::phase(clock.match_runs, now);
     bots.commanders(&clock, &view, |bots, slot| {
         let side = bots.sides.side(slot).side;
         commander_teams |= 1 << column(side);
@@ -862,7 +862,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         let a = Instant::now();
         let before = if spike.is_some() { Some(super::bench_work::totals()) } else { None };
         // Before play begins: only rest.
-        if clock.playing {
+        if clock.match_runs {
             bots.think(index, &view, &mut rays, &mut notes);
         }
         bots.sync_route_claim(index, now);

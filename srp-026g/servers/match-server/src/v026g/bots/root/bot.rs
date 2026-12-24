@@ -45,7 +45,7 @@ impl Bots {
     /// ([`Bots::take_kit_choices`]). A step of every poll. Before play begins none: the games would respawn the bot in it at once,
     /// where it stands (their patch 31), not at its next life.
     pub(in super::super) fn next_kit(&mut self, index: usize, clock: &Clock, notes: &mut Vec<Note>) {
-        let Some(bot) = self.bots[index].as_mut().filter(|bot| clock.playing && bot.life.entered.is_some()) else { return };
+        let Some(bot) = self.bots[index].as_mut().filter(|bot| clock.match_runs && bot.life.entered.is_some()) else { return };
         let Some((kit, left, other)) = bot.pick_kit() else { return };
         let (worn, picked) = (bot.gear.kit + 1, kit + 1);
         let text = format!("picks kit {picked} for its next life: kit {worn} has {left} rounds left, kit {picked} {other}");

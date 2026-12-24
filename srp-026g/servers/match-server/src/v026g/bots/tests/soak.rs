@@ -250,7 +250,7 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
             clock,
             time_left_s: (limit_ms - clock) as f32 / 1000.0,
             total_s: limit_s as f32,
-            playing: true,
+            match_runs: true,
         });
         notes.iter().for_each(|note| out.decisions.note(note));
         notes.iter().for_each(|note| out.carry.note(note));

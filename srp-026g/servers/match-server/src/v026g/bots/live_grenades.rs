@@ -1077,7 +1077,7 @@ mod tests {
             clock: 3_000,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).grenades.len(), 1);
         tracker.launch_grenades(5_301, Some(&*world));
@@ -1223,7 +1223,7 @@ mod tests {
             clock: 6_000,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).smoke.all(), &clouds[..]);
         // Gone at its end.
