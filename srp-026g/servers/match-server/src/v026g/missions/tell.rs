@@ -78,6 +78,11 @@ impl Teller {
         lines.map(|line| Told { to: from, line }).collect()
     }
 
+    /// The player at this place has left the match. Whoever comes into it has a panel that must say its language first.
+    pub fn leaves(&mut self, from: usize) {
+        self.panels.remove(&from);
+    }
+
     /// What the panels are told after a round of the story from which these deeds came.
     pub fn round(&mut self, deeds: &[Deed], moment: Moment) -> Vec<Told> {
         let mut told = self.changed_goals(moment);

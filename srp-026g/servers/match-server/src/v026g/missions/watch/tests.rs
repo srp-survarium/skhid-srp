@@ -269,7 +269,8 @@ fn a_spot_is_used_only_within_reach_with_nothing_between() {
     for looks_elsewhere in [player(4.5, TREE), behind_him] {
         assert_eq!(told(&mut watched, looks_elsewhere), NOTHING);
     }
-    watched.wall = Some(4.8);
+    // However close behind the wall it is.
+    watched.wall = Some(4.95);
     assert_eq!(told(&mut watched, player(4.5, BRIDGE)), NOTHING);
 }
 
@@ -280,10 +281,9 @@ fn a_man_is_used_wherever_the_player_looks_at_him() {
         let told = watched.uses(key, &player(8.8, at(10.0, height)), &since(key));
         assert_eq!(told, [format!("{key} uses baker")], "{height}");
     }
-    // Nothing stands between them where they stand so close, but behind the player does.
-    watched.wall = Some(9.79);
-    let close_by = watched.uses(350, &player(9.8, at(10.0, 1.6)), &since(350));
-    assert_eq!(close_by, ["350 uses baker"]);
+    watched.wall = Some(9.95);
+    let behind_a_wall = watched.uses(350, &player(8.8, at(10.0, 1.0)), &since(350));
+    assert_eq!(behind_a_wall, NOTHING);
     watched.wall = None;
     let over_his_head = watched.uses(400, &player(8.8, at(10.0, 2.4)), &since(400));
     assert_eq!(over_his_head, NOTHING);

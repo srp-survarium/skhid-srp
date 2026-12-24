@@ -28,8 +28,7 @@ pub struct Sight<'a> {
     pub players: BTreeMap<usize, Player>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
-    /// Whether nothing of the map stands between two places. The second one is a little before what a player looks at: a
-    /// point lies on a floor, which would stand in the way itself.
+    /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
 
