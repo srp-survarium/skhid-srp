@@ -20,7 +20,8 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::drug::HitType;
+use game_core::hit::HitKind;
+
 use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorId, Pierce, Through};
 use crate::vostok::types::Place;
 use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit, Thread};
@@ -96,7 +97,7 @@ static MADE: Recent<Made> = Recent::new();
 static MARKS: [GameCell<Option<Mark>>; Place::COUNT] = [const { GameCell::new(None) }; Place::COUNT];
 
 fn through_wall(pierce: Pierce) -> bool {
-    pierce.kind == Some(HitType::Ranged) && pierce.through == Through::Wall
+    pierce.kind == Some(HitKind::Ranged) && pierce.through == Through::Wall
 }
 
 /// check_collision once try_pierce let a bullet through (`bullet.pierced`).
@@ -186,13 +187,13 @@ mod tests {
     fn walls_are_surfaces_of_armour_for_a_round() {
         let pierce = |kind, through| Pierce { bullet: BulletKey::for_test(1), kind, through };
         for wall in [0.10, 0.23, 20.0, f32::NAN] {
-            assert!(through_wall(pierce(Some(HitType::Ranged), Through::surface(wall))));
+            assert!(through_wall(pierce(Some(HitKind::Ranged), Through::surface(wall))));
         }
         for open in [0.0, -0.0] {
-            assert!(!through_wall(pierce(Some(HitType::Ranged), Through::surface(open))));
+            assert!(!through_wall(pierce(Some(HitKind::Ranged), Through::surface(open))));
         }
-        assert!(!through_wall(pierce(Some(HitType::Ranged), Through::Receiver)));
-        assert!(!through_wall(pierce(Some(HitType::Blunt), Through::surface(0.23))));
+        assert!(!through_wall(pierce(Some(HitKind::Ranged), Through::Receiver)));
+        assert!(!through_wall(pierce(Some(HitKind::Blunt), Through::surface(0.23))));
     }
 
     #[test]

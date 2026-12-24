@@ -661,17 +661,6 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// A part's hit_by_type: the overdose's hit passes over its modifiers,
-/// protectors (a worn oxygen tank's, a drug's) and armour (the owner: "it
-/// cannot be reduced").
-pub fn on_unreduced(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkillsOnUnreducedExit> {
-    if medical::dose_in_flight(ctx.thread()) {
-        Flow::Exit(crate::vostok::MedicalSkillsOnUnreducedExit::Unreduced)
-    } else {
-        Flow::Continue
-    }
-}
-
 pub fn on_duration_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::duration_start(ctx);
     Flow::Continue
@@ -690,24 +679,6 @@ pub fn on_use_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 pub fn on_initialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::initialize(ctx);
-    Flow::Continue
-}
-/// One pool's regeneration, past its own regeneration modifiers: the kit's
-/// Regeneration (on top of Metabolism's delay, set at initialization).
-pub fn on_regenerate(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::regenerate(ctx);
-    Flow::Continue
-}
-pub fn on_wound(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::wound(ctx);
-    Flow::Continue
-}
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::hit(ctx);
-    Flow::Continue
-}
-pub fn on_heal(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::heal(ctx);
     Flow::Continue
 }
 pub fn on_artefact(ctx: &mut Context<'_>) -> Flow<NoExit> {

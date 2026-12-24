@@ -71,7 +71,7 @@ CENSUS = {
         0x32964B: (OTHER, "player_stamina::reset: the stamina's own nodes"),
         0x32AD06: (OTHER, "body_part::apply_threshold_affects: a body part's threshold node"),
         0x32B19C: (OTHER, "body_part_parameters::deserialize: a body part's threshold node"),
-        0x33F3E7: (HOOKED, "armor::add_modifiers: srp.armour_linked 0x33F3B4 before its loop"),
+        0x33F3E7: (HOOKED, "armor::add_modifiers: armor.linked 0x33F3A0, all of it (patch 492)"),
         0x33F9D7: (HOOKED, "booster::add_modifiers: srp.booster_linked 0x33F9A4 before its loop"),
         0x525FC8: (OTHER, "Scaleform's MovieImpl code: no kit stride, not a modifier list"),
         0x571AE6: (OTHER, "STLport stream code: no kit stride, not a modifier list"),
@@ -172,8 +172,8 @@ class Life(Run):
         self.emu.mem_write(PLAYER_2, bytes(self.emu.mem_read(PLAYER, 0x700)))
         self.emu.mem_write(PLAYER_2 + 0x115, b"\1")
         self.emu.mem_write(GET_PLAYER_2, b"\xb8" + struct.pack("<I", PLAYER_2) + b"\xc3")
-        self.word(INVENTORY_2 + 0x174, HOLDER_2)
-        self.word(HOLDER_2, HOLDER_2 + 0x10)
+        self.word(INVENTORY_2 + 0x174, PLAYER_2 + 0x108)
+        self.word(PLAYER_2 + 0x108, HOLDER_2 + 0x10)
         self.word(HOLDER_2 + 0x10 + 0xC, GET_PLAYER_2)
         self.kind = {}
         self.player, self.inventory = PLAYER, INVENTORY

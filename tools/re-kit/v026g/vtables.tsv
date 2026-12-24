@@ -650,3 +650,7 @@ vtable	slot	va	class	base	basis
 0x00a0b8f8	0x0	0x00319e00	survarium::damage_zone	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
 0x00a16620	0x0	0x00319e00	survarium::damage_zone_core	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
 0x00a16a18	0x0	0x0033bb50	survarium::generic_anomaly_core	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
+0x00a0b8f8	0x00	0x00319e00	survarium::damage_zone	survarium::player_actions_subscriber	observed: RTTI (at +12Ch of the zone); hears what a player in the zone does (hit_impl 0x2D9E2A)
+0x00a16620	0x00	0x00319e00	survarium::damage_zone_core	survarium::player_actions_subscriber	observed: RTTI (at +12Ch of the zone); hears what a player in the zone does (hit_impl 0x2D9E2A)
+0x00a10aac	0x40	0x002d9f40	survarium::base_player	survarium::base_player	observed: generate_hit_event; hit_impl calls it (0x2D9ED1)
+0x009fb35c	0x40	0x001f3c70	survarium::player	survarium::base_player	observed: generate_hit_event; calls base_player's (0x1F3C9F)

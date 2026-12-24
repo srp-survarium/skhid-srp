@@ -287,11 +287,6 @@ pub fn on_booster_unmade(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_armour_linked(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::armour_linked(ctx);
-    Flow::Continue
-}
-
 pub fn on_booster_linked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::booster_linked(ctx);
     Flow::Continue
@@ -319,11 +314,6 @@ pub fn on_kit_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_kit_copied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::kit_copied(ctx);
-    Flow::Continue
-}
-
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::blast_hit(ctx);
     Flow::Continue
 }
 

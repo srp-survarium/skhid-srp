@@ -549,7 +549,7 @@ impl<'t> Leaping<'t> {
             stamina::jump(player.stamina(), self.moves.mover.thread);
             player.jump().write(self.leap() as u32);
             self.moves.stand_up();
-            if let (Some(first), Some(end)) = (player.action_hearers(), player.action_hearers_end()) {
+            if let (Some(first), Some(end)) = (player.subscribers(), player.subscribers_end()) {
                 for at in 0..end.index_from(first).expect("posture: who hears a player") {
                     raw::engine_action_heard(first.at(at).subscriber(), Some(player.hit_receiver()), JUMPS, 0.0);
                 }

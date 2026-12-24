@@ -95,17 +95,18 @@ impl Mover<'_> {
         unsafe {
             let staggering = Staggering { most: read(player.most_stagger()), lasts: read(player.stagger_lasts()) };
             let mut slows = 0.0;
-            if let (Some(first), Some(end)) = (player.blows(), player.blows_end()) {
+            let hits = player.recent_hits();
+            if let (Some(first), Some(end)) = (hits.first(), hits.end()) {
                 let count = end.index_from(first).expect("pace: the hits of a player");
-                let blow = |at: usize| Blow { at: GameTime(read(first.at(at).when())), slows: read(first.at(at).slows()) };
+                let blow = |at: usize| Blow { at: GameTime(read(first.at(at).time())), slows: read(first.at(at).stopping()) };
                 let mut felt = 0;
                 for at in (0..count).filter(|&at| staggering.is_felt(blow(at), now)) {
                     let Blow { at: when, slows } = blow(at);
-                    first.at(felt).when().write(when.0);
-                    first.at(felt).slows().write(slows);
+                    first.at(felt).time().write(when.0);
+                    first.at(felt).stopping().write(slows);
                     felt += 1;
                 }
-                player.set_blows_end(Some(first.at(felt)));
+                hits.set_end(Some(first.at(felt)));
                 slows = staggering.stagger((0..felt).map(blow), &self.kit(), |sum| medical::stopping(player, self.thread, sum));
             }
             let node = player.stagger();

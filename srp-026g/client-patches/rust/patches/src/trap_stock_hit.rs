@@ -9,13 +9,14 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::drug::HitType;
+use game_core::hit::HitKind;
+
 use crate::vostok::{trap, Context, Flow, TrapStockHitOnHitExit};
 
 /// booby_trap_core::hit's entry (`trap.hit`), before its test of the type.
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<TrapStockHitOnHitExit> {
     match trap::hit_kind(ctx) {
-        Some(HitType::Blunt) => Flow::Exit(TrapStockHitOnHitExit::Defuse),
+        Some(HitKind::Blunt) => Flow::Exit(TrapStockHitOnHitExit::Defuse),
         _ => Flow::Continue,
     }
 }

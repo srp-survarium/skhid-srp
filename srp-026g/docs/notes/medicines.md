@@ -231,8 +231,8 @@ make damage (though it cannot be reduced)".
   of it has no killer, as a zone's), no initiator, no source item.
 - It cannot be reduced (the owner, 2026-12-09: "oxygen tanks stop damage from green medkit +
   painkiller"). While its hit is in flight (`overdose_tick`'s `Dose::Applying`), each part it reaches
-  passes over all that takes from a hit: patch 94's `medical.unreduced` at hit_by_type 0x32A012 goes
-  on at 0x32A12F, past apply_hit_modifiers 0x332810 (modifiers 8 `anomaly_damage` and 41, the
+  passes over all that takes from a hit (patch 491's `Part::reduced`, the original's
+  0x32A012..0x32A12F): apply_hit_modifiers 0x332810 (modifiers 8 `anomaly_damage` and 41, the
   attacker's level rule), the part's protectors (+0C4h, each a delegate of a record linked into the
   part: a worn oxygen tank's, a drug's, an Onyx's, modifier 51 `toxic_damage` on `infection`; the
   shared protection 0x32A020), the armour with Isolation (0x32A058..0x32A0AC), the after-armour

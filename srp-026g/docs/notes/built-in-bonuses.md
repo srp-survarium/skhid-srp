@@ -237,7 +237,7 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
   each bone with piercing 1 (bullet_manager::explode pushes `fld1`, 0x339853, into hit_info +38h,
   which hit_body_part hands hit_by_type as P), so D x (1 - clamp(A - 1, 0, 1)) is D for every armour
   of 1 or less, explosive armour (and the stock armour roll's) included. So it is srp's modifier
-  `srp_blast_damage_modifier` (patch 229): at `medical.hit` (after Blast Drill) an explosive hit's
+  `srp_blast_damage_modifier` (patch 229): in patch 491's hit, after Blast Drill, an explosive hit's
   damage, before armour, is times max(0, 1 + the victim's kit's sum), on every body part: grenades and
   explosive traps alike, anyone's, the wearer's own too. Every body armour rolls it (mask character
   48); no item has it built in (`armor.tsv`'s `blast` column).

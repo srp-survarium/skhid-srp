@@ -13,8 +13,9 @@
 //! The kill's red marker is another call (0x23CF20), not reached from here.
 //! The fields are fields_026g.tsv's.
 
+use game_core::hit::HitKind;
+
 use super::context::Context;
-use super::drug::HitType;
 use super::types::Place;
 use super::world::read;
 use crate::raw;
@@ -69,7 +70,7 @@ impl Through {
 pub struct Pierce {
     pub bullet: BulletKey,
     /// Its ammo's damage type: a round's is ranged, a weapon's melee blunt.
-    pub kind: Option<HitType>,
+    pub kind: Option<HitKind>,
     pub through: Through,
 }
 
@@ -85,7 +86,7 @@ pub fn pierce(ctx: &Context<'_>) -> Option<Pierce> {
             0 => Through::surface(read(bullet.surface()?.armor())),
             _ => Through::Receiver,
         };
-        let kind = bullet.ammo().and_then(|ammo| HitType::parse(read(ammo.damage_type())));
+        let kind = bullet.ammo().and_then(|ammo| HitKind::at(read(ammo.damage_type())));
         Some(Pierce { bullet: BulletKey::of(bullet), kind, through })
     }
 }

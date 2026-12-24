@@ -16,10 +16,9 @@ made-up inventory's artefact slots, and Onyx's enable_active 0x3128C0,
 countdown 0x3127E0, end test 0x312A50 and hit callback 0x312BF0 on 1, 2
 and 3 Onyx, and the end of Onyx's client update from 0x25F9DD (the
 activation hint's set_parameterized_message 0x2375C0, a stub here). Stubs: the holder's two getters (the
-inventory's +174h, slots 2 and 3), a pool's two notifications from
-increase_health (0x32B920, 0x32A9C0), and the artefacts' enable_active in
-the action cases (they count presses). Says nothing about the HUD, the
-effects or a real match.
+inventory's +174h, slots 2 and 3) and the artefacts' enable_active in the
+action cases (they count presses). Says nothing about the HUD, the effects
+or a real match; who hears of a heal is check_body_026g.py's.
 
 The original must give the original's answers (a Spring's passive node 2
 max_carried_weight, no aim node; Lifebone heals no pool; one press fires one
@@ -50,7 +49,6 @@ ACTIVE_LINK, ACTIVE_UNLINK = 0x311BC0, 0x311DA0
 GETTER = 0x2D5AE0                        # eax = kit block +0F4h, esi = index; (base, k), `ret 8`
 LIFEBONE_ACTIVE = 0x312250               # thiscall (time), `ret 4`
 ACTION = 0x313300                        # thiscall (pressed, time), `ret 8`
-NOTIFY, THRESHOLDS = 0x32B920, 0x32A9C0  # increase_health's notifications: stubs
 STAGGER = 0x2DBCD0                       # eax = the player; (time), `ret 4`
 INVENTORY_ACTION = 0x2FCAA0              # edi = the inventory; (slot, pressed, time), `ret 0Ch`
 SPRING_ENABLE, SPRING_DISABLE = 0x3118D0, 0x311970   # thiscall: (time) `ret 4`; () `ret`
@@ -142,10 +140,8 @@ class Game:
         self.word(PLAYER + 0x6B8, KITS)        # kit 0 (+115h is 0)
         self.word(DM, DM + 0x100)              # the owner: its pools at +108h
         self.next = MEMORY + 0xA0000
-        self.pressed, self.notified = [], 0
+        self.pressed = []
         emu.hook_add(UC_HOOK_CODE, self.on_code, begin=STUB, end=STUB + 0x100)
-        emu.hook_add(UC_HOOK_CODE, self.on_notify, begin=NOTIFY, end=NOTIFY)
-        emu.hook_add(UC_HOOK_CODE, self.on_notify, begin=THRESHOLDS, end=THRESHOLDS)
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value))
@@ -164,15 +160,6 @@ class Game:
     def on_code(self, emu, address, size, _):
         if address == ENABLE_ACTIVE:
             self.pressed.append(emu.reg_read(UC_X86_REG_ECX))
-
-    def on_notify(self, emu, address, size, _):
-        # 0x32B920 (`ret 4`, eax = the pool's subscribers) and 0x32A9C0
-        # (ecx = the pool): counted and returned from.
-        self.notified += 1
-        esp = emu.reg_read(UC_X86_REG_ESP)
-        ret = self.read(esp)
-        emu.reg_write(UC_X86_REG_ESP, esp + (8 if address == NOTIFY else 4))
-        emu.reg_write(UC_X86_REG_EIP, ret)
 
     def call(self, va, args=(), **regs):
         esp = STACK - 0x100
@@ -353,10 +340,6 @@ def run(data, patched):
         got = {name: round(g.float(pool + 0xA0), 5) for name, pool in pools.items()}
         want = after if patched else {name: h for name, (_, h) in before.items()}
         expect(got == want, f"the pools {got} after the active, not {want}")
-        # increase_health: 0x32A9C0 after every heal, 0x32B920 when the pool is then full.
-        healed = [name for name in before if want[name] != before[name][1]]
-        full = [name for name in healed if want[name] == before[name][0]]
-        expect(g.notified == len(healed) + len(full), f"{g.notified} notifications for {len(healed)} heals")
         expect(g.read(life + 0x494) == 3000, "the active's timer set as before")
 
     # One press over an inventory: two Springs, an Onyx, a Spring on its

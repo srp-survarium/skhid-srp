@@ -23,6 +23,7 @@ use core::ffi::{CStr, c_void};
 use core::ptr::null;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
+use engine_math::GameTime;
 use technical_skills::smoke::{self, Cloud};
 use technical_skills::{Clock, Skills};
 
@@ -323,7 +324,7 @@ pub fn toxic_tick(ctx: &Context<'_>) {
 }
 
 /// Whether `player` has its eyes in a toxic cloud at `now`, anyone's: Forest Protection takes the
-/// cloud for an anomaly (`smoke.anomaly_zones`, patch 111's glow). The places and their kits'
+/// cloud for an anomaly (a hit's factor, patch 111's glow). The places and their kits'
 /// players as [`toxic_tick`] takes them.
 ///
 /// # Safety
@@ -350,16 +351,14 @@ pub(super) unsafe fn in_toxic_cloud(player: raw::Player, now: Clock) -> bool {
     }
 }
 
-/// Forest Protection in a toxic cloud (`smoke.anomaly_zones`, where a hit with an owner reads the
-/// victim's damage zones before modifier 41): true when the victim is in no zone but in a toxic
-/// cloud at the hit's time, so the native factor applies as in a zone.
-pub fn anomaly_zones(ctx: &Context<'_>) -> bool {
-    use raw::site::smoke_anomaly_zones as site;
-    // SAFETY: hit_body_part's live victim and hit.
-    unsafe {
-        let (Some(player), Some(hit)) = (site::player(ctx), site::hit(ctx)) else { return false };
-        read(player.damage_zones()) == 0 && in_toxic_cloud(player, Clock(read(hit.time())))
-    }
+/// Forest Protection in a toxic cloud: true when a player hit now is in no damage zone but in a
+/// toxic cloud, so modifier 41 applies as in a zone.
+///
+/// # Safety
+/// `player` is a live player of a match.
+pub(super) unsafe fn anomaly_zones(player: raw::Player, now: GameTime) -> bool {
+    // SAFETY: the caller's.
+    unsafe { read(player.damage_zones()) == 0 && in_toxic_cloud(player, Clock(now.0)) }
 }
 
 /// The toxic clouds of `player`'s stacks, in slot and object order, each with its stack.

@@ -750,21 +750,19 @@ survarium::medical_protection	coefficient	0x84	f32	damage coefficient
 survarium::medical_protection	threshold	0x88	f32	damage threshold
 survarium::medical_protection	size	0x90	size	Medical hook typed object boundary; medical-skills.md
 survarium::player_params_modifiers_container	medical_ranks	0xAC	f32	Medical hook typed object boundary; medical-skills.md
-survarium::medical_hit	name	0x0	ptr<u8>	hit body part name
-survarium::medical_hit	kind	0x1C	u32	hit type
-survarium::medical_hit	attacker	0x44	u8	the attacker's place, 0FFh none (hit_info::hit_info's stack+8, 0x32BA52; hit_impl passes it to generate_killed_event, 0x2D9F09)
+survarium::hit_info	name	0x0	ptr<u8>	hit body part name
+survarium::hit_info	attacker	0x44	u8	the attacker's place, 0FFh none (hit_info::hit_info's stack+8, 0x32BA52; hit_impl passes it to generate_killed_event, 0x2D9F09)
 survarium::medical_damage	owner	0x3B0	ptr<survarium::player>	owning player
 survarium::medical_damage	pools	0x108	obj<survarium::medical_pools>	body part lookup list
-survarium::medical_pools	first	0x0	ptr<survarium::medical_pool>	Medical hook typed object boundary; medical-skills.md
+survarium::medical_pools	first	0x8	ptr<survarium::medical_pool>	the first body part, in the order of the config (find_body_part 0x2E58B0)
 survarium::medical_pool	model	0x7C	ptr<survarium::medical_damage>	owning damage model
 survarium::medical_pool	maximum	0x9C	f32	maximum health
 survarium::medical_pool	health	0xA0	f32	current health
 survarium::medical_pool	delay	0xAC	u32	regeneration delay milliseconds
 survarium::medical_pool	previous_health	0xB4	f32	health at last hit
-survarium::medical_protect_frame	hit	0x4	ptr<survarium::medical_hit>	hit_info argument at entry
+survarium::medical_protect_frame	hit	0x4	ptr<survarium::hit_info>	hit_info argument at entry
 survarium::medical_protect_frame	damage	0x8	ptr<f32>	damage output argument at entry
 survarium::medical_heal_frame	elapsed	0x1C	f32	medkit::tick's active seconds of this tick (its ms x 0.001, fstp [esp+1Ch] at 0x33D8E3), which each influence's amount multiplies (0x33D937), by the site's ESP at medical.medicine_heal
-survarium::medical_damage_frame	amount	0x8	f32	local invulnerability adjusted damage at 0x2E50C7
 survarium::regeneration_frame	rate	0x10	f32	body_part::regenerate's rate after kit modifier 2 and the pool's own regeneration modifiers (the site's ESP+10h at 0x32A53F)
 survarium::regeneration_frame	limit	0x18	f32	its limit, the fraction of the maximum regeneration stops at (ESP+18h, read at 0x32A573)
 survarium::medical_artefact	removes	0x360	ptr<survarium::medical_remove>	configured removed-affect records begin
@@ -1322,7 +1320,6 @@ survarium::skill_onyx	active_piercing_add	0xF04	f32	piercing = (piercing + this)
 survarium::skill_onyx	active_piercing_mul	0xF08	f32	the active's piercing factor
 survarium::skill_onyx	absorb	0xF18	f32	the most an active takes off a hit: absorb_total (+0F0Ch) from enable_active (0x312934), only read by protect (0x312C77)
 survarium::damage_cell	value	0x0	f32	a hit's damage or piercing, a float the caller owns (body_part_parameters::hit_by_type's &damage EBX, &piercing ESP+144h)
-survarium::protectors_frame	piercing	0x144	ptr<survarium::damage_cell>	hit_by_type's &piercing argument by the ESP of its protectors' loop (0x32A042 mov edx,[esp+144h], 0x32A058)
 survarium::generic_anomaly_core	containers_begin	0x140	ptr<survarium::artefact_container_slot>	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
 survarium::generic_anomaly_core	containers_end	0x144	ptr<survarium::artefact_container_slot>	its artefact containers' vector end (spawn_artefact 0x31B70B)
 survarium::generic_anomaly_core	pool_count	0x1B4	u32	its pool's artefacts (register_artefacts 0x31B8EB, 0x31B97F): the cook makes count of each config artefacts entry, registered in that order
@@ -1351,6 +1348,7 @@ survarium::particle_read_frame	entry	0x28	obj<survarium::particle_effect_data>	t
 survarium::particle_effect_data	effect	0x0	obj<survarium::game_effect_ptr_wrapper>	the effect it presents: matched by on_event 0x2AC400's searches (0x2AC4F2, 0x2AC599), emptied by a stop's assign 0x2AC6C0 at 0x2AC615 (every entry that matched, only the last erased 0x2AC678), written by serialize 0x2AC720 when its resource is not 0 (0x2AC796)
 survarium::game_effect_ptr_wrapper	cell	0x0	ptr<survarium::game_effect_weak_cell>	the effect's weak reference (0 none; 0x2E5D40 reads the effect through it)
 survarium::game_effect_ptr_wrapper	resource	0x4	ptr<survarium::medical_effect_resource>	the effect's resource (the game effect's +10h): what serialize writes (0x2E5BB0) and what resolve_link 0x2DDA80 matches in its player's effects (the last effect of that resource in the list, every match taken in turn; none or resource 0: the cell 0)
+survarium::game_effect_ptr_wrapper	index	0x8	u32	m_single_effect_index: which of the effect's children it means, FFFFFFFFh the effect itself (0x2E5CDF, resolve_link 0x2DDAAA)
 survarium::game_effect_weak_cell	target	0x0	u32	the effect's address + 4 while it lives, 0 once it is gone (0x2E5D54: the effect is this - 4)
 survarium::game_effect_player	first	0x2C	ptr<survarium::medical_effect_node>	the first of the effects it plays (add 0x2DE090 links a new one after +30h's, remove 0x2DE350 walks them from here)
 survarium::game_effect_player	presenter	0x38	ptr<survarium::effect_presenter_holder>	where the effects it plays are presented: the holder set_effect_presenter 0x1F3740 last gave (its owner player's +390h; the owner's own default +3A8h before any)
@@ -2078,7 +2076,7 @@ survarium::grenade_slot	grenade	0x0	ptr<survarium::grenade_core>	one grenade obj
 survarium::grenade_slot	size	0x4	size	a pointer
 survarium::grenade_core	physics	0x148	u32	the physics world while it flies, 0 otherwise (throw 0x303C45, remove 0x303D88)
 survarium::grenade_core	explode_time	0x14C	u32	m_explode_time_ms, absolute; -1 not armed (arm 0x303B94, disarm 0x303D3B; saved)
-survarium::medical_hit	item	0x40	ptr<survarium::item>	the item the hit came from (hit_info ctor's tenth argument): a grenade's stack, a trap's set
+survarium::hit_info	item	0x40	ptr<survarium::item>	the item the hit came from (hit_info ctor's tenth argument): a grenade's stack, a trap's set
 survarium::killed_event_frame	time	0x44	u32	generate_killed_event's first argument by ESP at 0x2DA3DF: the hit's time (0x2DA3AD reads it there)
 survarium::killed_event_frame	killer	0x48	u8	its second: the killer's place, 0FFh none (0x2DA3B4)
 survarium::killed_event_frame	source	0x50	ptr<survarium::item>	its fourth: the item the kill came from (hit +40h; a grenade's own stack)
@@ -2164,7 +2162,7 @@ vostok::particle::image	smooth_noise_made	0x2261A34	u32	bit 0: the fractal sum 0
 survarium::player	owner	0x110	obj<survarium::bullet_owner>	its hit initiator / bullet owner (+4 its place; a grenade's +8 at a throw, 0x30A21A; weapon_core::set_user 0x2E299D)
 survarium::player	hit_receiver	0x118	obj<survarium::hit_receiver>	its hit receiver subobject: base_player::hit 0x2D9AE0's ECX (damage_zone_core 0x319C9A calls its vtable +20h)
 survarium::hit_part	name	0x4C	ptr<u8>	a hit's part descriptor as base_player::hit reads it: only its +4Ch, the part's name (0x2D9B0C, buffer_string 0x12780)
-survarium::hit_part	size	0x50	size	room for the descriptor up to its name
+survarium::hit_part	size	0x6C	size	a hit model has one for each bone (0x2D9A8F)
 survarium::hit_receiver	player	-0x118	obj<survarium::player>	the player whose hit receiver it is (base_player::hit 0x2D9B52: add esi,-118h)
 survarium::grenade_core	stack	0xC	ptr<survarium::grenade_set>	its stack, the thrower's pocket item (explode 0x24872E hands it to grenade_set_core::explode; deserialize 0x303F8C finds the thrower through it)
 survarium::select_profile_frame	value	0x4	u8	game_world::select_profile's argument by ESP at its start: the profile input's value (a kit 0..2 from the hud: movzx ecx,byte [eax+8] / push ecx at 0x233F1A; patch 180's Dead Man's Switch 80h)
@@ -2182,7 +2180,6 @@ survarium::weapon_sound_call_frame	now	0x10	u32	its invoke time, by its EBP
 survarium::weapon_sound_effect	weapon	0x30	ptr<survarium::weapon_core>	its weapon (on_sound_event 0x297C60, play_sound_callback 0x297E47: +594h its user's place)
 survarium::weapon_core	user	0x594	ptr<survarium::weapon_user>	its user: the holder's player + 110h (instant_fire calls its slot +4, 0x2E258D; on_sound_event and play_sound_callback read its place, 0x297C69, 0x297E50); deactivate leaves it (0x2E2EA4)
 survarium::weapon_user	place	0x4	u8	its player's place (player + 114h)
-survarium::medical_hit	time	0x3C	u32	the hit's simulation time, ms (hit_info +3Ch: base_player::hit's first argument, 0x2D9B72; body_part::hit stores it as the pool's last hit, 0x32A29B)
 survarium::hands_ik_frame	weapon	0x1C	ptr<survarium::weapon>	ESP+1Ch at hands_ik.aim_alignment (0x295AA5): the held item as a weapon (its vtable +70h at 0x295A07, kept at 0x295A09; never 0 here, the je at 0x295A0F)
 survarium::hands_ik_frame	item	0x0	ptr<vostok::float4x4>	ESP+0 at hands_ik.aim_alignment (0x295AA5): calculate_aim_alignment's one stack argument, the Item bone's matrix (the camera) in the user's bones, pushed at 0x295AA4 (EDI [ebp+0Ch] + its index x 40h); read by the call, never written
 survarium::hands_ik_tail	first_person	0x14	u8	ESP+14h at hands_ik.placed (0x295B00): process_hands_ik's first-person test (0x1F3BD0 of its user, kept at 0x295A03): not 0 when the user is the camera's first-person player
@@ -3485,11 +3482,6 @@ survarium::interval_dumper	speed	0x4C	f32	and how fast its clip plays (0x344484)
 survarium::interval_dumper	size	0x50	size	prepare_time_scale's local (0x3375BA, 0x33760A)
 survarium::image	leg_dumper_methods	0xA135BC	u32	weapon_user_animations_selector's own dumper of a tree of clips (0x2FBA93): its +0Ch 0x2FBA00 finds the foot on the ground
 survarium::selector_start_arguments	seed	0x4	u32	by ESP at set_first_state's start 0x2FBA50: the time a life begins, the seed (0x2FBA84)
-survarium::blow	when	0x0	u32	a hit that slows whom it hit: when (0x2DBD0B)
-survarium::blow	slows	0x4	f32	and how much (0x2DBD31)
-survarium::blow	size	0x8	size	a record (0x2DBCE9)
-survarium::player	blows	0x2E8	ptr<survarium::blow>	the hits that slow it, a vector, the oldest first (0x2DBCE2)
-survarium::player	blows_end	0x2EC	ptr<survarium::blow>	its end (0x2DBCDC)
 survarium::player	stagger	0x2F4	obj<survarium::modifier_node>	what they come to, a modifier of its speed in its kit (0x2DBE05)
 survarium::player	most_stagger	0x31C	f32	its config: they slow it no more than this (0x2DBD89)
 survarium::player	stagger_lasts	0x320	f32	for so long each, s (0x2DBD25)
@@ -3500,8 +3492,6 @@ survarium::player	jump_speeds	0x1B4	f32	at each m_jump_type x 4, from 5 on: what
 survarium::player	least_jump_speed	0x308	f32	a jump goes at least so fast, m/s (0x337291)
 survarium::player	speed	0x334	f32	m_linear_horizontal_speed: how fast it went in its last step, m/s (0x2D9541)
 survarium::player	sprints	0x748	u8	it sprints (0x336A3D)
-survarium::player	action_hearers	0x4C8	ptr<survarium::subscriber_slot>	who hears what it does, a vector (0x2D794B)
-survarium::player	action_hearers_end	0x4CC	ptr<survarium::subscriber_slot>	its end (0x2D7945)
 survarium::subscriber_slot	size	0x4	size	a vector's element (0x2D7971)
 survarium::medical_damage	broken_legs	0x388	u8	how many legs are broken (0x2DBF58)
 survarium::inventory	carried_weight	0x180	f32	what it weighs, kg (0x2DBF78)
@@ -3512,3 +3502,157 @@ survarium::clips_speed_arguments	posture	0x8	u32	0 standing, else crouched
 survarium::clips_speed_arguments	mode	0xC	u32	3 a sprint
 survarium::clips_speed_arguments	aims	0x10	u8	with a gun at the eye
 survarium::stagger_arguments	time	0x4	u32	by ESP at update_stagger's start 0x2DBCD0: now
+survarium::medical_damage	affect_listeners	0x118	obj<survarium::affect_listeners>	who hears of each affect: 9 lists by its number (dispatch_affect's EAX, 0x32A649)
+survarium::medical_damage	hurt_listeners	0x2C8	obj<survarium::hurt_listeners>	who hears of each hit, by its kind (hit_body_part 0x2E5150's first list)
+survarium::medical_damage	ticked	0x328	u32	m_last_tick_time_in_ms (0x2E5069)
+survarium::medical_damage	invulnerability_fades	0x330	u32	m_invulnerability_attenuation: how long the invulnerability takes to go once its time is over, ms (0x2E558C)
+survarium::medical_damage	affect_durations	0x38C	u32	how long each of the 9 affects lasts, s (apply_affects 0x32AC54)
+survarium::medical_damage	protector	0x3B8	obj<survarium::player_damage_protector>	its player_damage_protector, inside it (reset 0x2E52E8)
+survarium::player_damage_protector	model	0x0	ptr<survarium::medical_damage>	its damage model (0x332773)
+survarium::player_damage_protector	second_chance	0x4	u8	m_have_second_chance (0x2E53C9)
+survarium::player_damage_protector	last_hit	0x8	u32	m_last_hit_time_ms (0x2E53E6)
+survarium::affect_listeners	lock	0x8	obj<windows::critical_section>	a list's threading::mutex (dispatch_affect 0x2E590B)
+survarium::affect_listeners	first	0x24	ptr<survarium::affect_listener>	0x2E5914
+survarium::affect_listeners	size	0x30	size	a list for each affect (0x32A646)
+survarium::affect_listener	event	0x0	obj<boost::function0>	what it does: a boost::function of the part's name, the affect, the change and the time (0x2E55B0)
+survarium::affect_listener	next	0x20	ptr<survarium::affect_listener>	0x2E5925
+survarium::hurt_listeners	count	0x0	u32	0x2E52E0
+survarium::hurt_listeners	lock	0x8	obj<windows::critical_section>	its threading::mutex (0x2E52CC)
+survarium::hurt_listeners	first	0x24	ptr<survarium::hurt_listener>	0x2E52DA
+survarium::hurt_listeners	last	0x28	ptr<survarium::hurt_listener>	0x2E52DD
+survarium::hurt_listeners	size	0x30	size	the damage model has two of them, at +2C8h and +2F8h
+survarium::medical_pool	next	0x0	ptr<survarium::medical_pool>	the next body part (0x2E505F)
+survarium::medical_pool	hit_kinds	0x18	ptr<survarium::part_hit_kind>	what each kind of hit does to it, in the config's order (hit_by_type 0x32A06A)
+survarium::medical_pool	thresholds	0x28	ptr<survarium::part_threshold>	what its wounds bring, in the config's order (0x32A9C0)
+survarium::medical_pool	affects	0x30	ptr<survarium::part_affect>	what is wrong with it, 8 at most (0x32A60F)
+survarium::medical_pool	affects_end	0x34	ptr<survarium::part_affect>	0x32A608
+survarium::medical_pool	regeneration_speed	0xA4	f32	a second (0x32A4EB)
+survarium::medical_pool	regeneration_limit	0xA8	f32	where its regeneration stops, a share of the maximum (0x32A511)
+survarium::medical_pool	hit_time	0xB0	u32	m_last_hit_time (0x32A547)
+survarium::medical_pool	protector_count	0xBC	u32	0x2E535C
+survarium::medical_pool	first_protector	0xC4	ptr<survarium::part_protector>	who changes the hits it takes and refuses its affects (0x2E5350)
+survarium::medical_pool	last_protector	0xC8	ptr<survarium::part_protector>	0x2E5356
+survarium::medical_pool	slowdown	0xCC	obj<survarium::modifier_node>	m_movement_speed_modifier: what its wounds change of its owner's speed, of the kind 4 (0x32A9C0)
+survarium::medical_pool	hits	0xDC	ptr<survarium::part_hit>	what each hit did to it since its last tick that heals, 64 at most (0x32A5E1)
+survarium::medical_pool	hits_end	0xE0	ptr<survarium::part_hit>	0x32A5E7
+survarium::medical_pool	first_listener	0x2F8	ptr<survarium::part_listener>	who hears of its hits and of its full health (0x32B92A)
+survarium::medical_pool	effect	0x304	obj<survarium::game_effect_ptr_wrapper>	what it plays of its own effect while it is hurt (0x32A7CC)
+survarium::part_affect	kind	0x0	u32	the affect (0x32A630)
+survarium::part_affect	until	0x4	u32	when it ends, ms (0x32A627)
+survarium::part_affect	size	0x8	size	0x32A612
+survarium::part_hit	id	0x0	u32	the hit's id (0x32AEE0)
+survarium::part_hit	damage	0x4	f32	the most it did to the part (0x32AEF9)
+survarium::part_hit	size	0x8	size	0x32AEB0
+survarium::part_threshold	next	0x0	ptr<survarium::part_threshold>	0x32AA08
+survarium::part_threshold	share	0x4	f32	the share of the maximum under which it counts (0x32A9E0)
+survarium::part_threshold	slowdown	0x8	f32	what it changes of the owner's speed (0x32AA03)
+survarium::part_threshold	effect	0x14	obj<survarium::game_effect_ptr_wrapper>	what it plays of its effect: only the weak reference at its start (0x32ADA2)
+survarium::part_hit_kind	next	0x0	ptr<survarium::part_hit_kind>	0x32AFC4
+survarium::part_hit_kind	effect	0x18	obj<survarium::game_effect_ptr_wrapper>	what it plays of its effect (0x32AF74)
+survarium::part_listener	healed	0x20	obj<boost::function0>	a boost::function of the time and the part's name, called when it is in full health again (0x32B931)
+survarium::part_listener	next	0x40	ptr<survarium::part_listener>	0x32B934
+survarium::regeneration_node	event	0x0	obj<boost::function0>	the same node as the boost::function it is, of the part's name and its {speed, delay, limit} (0x32A530)
+survarium::part_name	text	0x0	ptr<u8>	a C string, by ECX at find_body_part's start (0x2E58B9)
+survarium::body_tick_arguments	model	0x4	ptr<survarium::medical_damage>	by ESP at damage_model::update's start 0x2E5040 (0x2E5046)
+survarium::body_tick_arguments	elapsed	0x8	u32	the tick's length, ms (0x2E504A)
+survarium::body_start_arguments	time	0x4	u32	by ESP at damage_model::reset's start 0x2E5290 (0x2E52F3)
+survarium::broken_limb_arguments	affect	0x8	u32	by ESP at on_broken_limb_affect's start 0x2E5370
+survarium::broken_limb_arguments	change	0xC	u32	0 it begins, 1 it ends, 2 it is cured (0x2E5377)
+survarium::body_save_arguments	effects	0x4	ptr<vostok::buffer_writer>	by ESP at damage_model::serialize's start 0x2E53B0: where the effects are saved, 0 for a world without them (0x2E53B1)
+survarium::body_load_arguments	model	0x4	ptr<survarium::medical_damage>	by ESP at damage_model::deserialize's start 0x2E5480 (0x2E5484)
+survarium::body_load_arguments	effects	0x8	ptr<vostok::buffer_reader>	where the effects were saved, 0 for a world without them (0x2E5504)
+survarium::heal_arguments	time	0x4	u32	by ESP at increase_health's start 0x32A420 (0x32A46D)
+survarium::heal_arguments	amount	0x8	f32	0x32A442
+survarium::cure_arguments	part	0x4	ptr<survarium::medical_pool>	by ESP at remove_affect's start 0x32A6A0 (0x32A6A6)
+survarium::cure_arguments	time	0x8	u32	0x32A6D0
+survarium::cure_arguments	affect	0xC	u32	0x32A6C3
+survarium::player	subscribers	0x4C8	ptr<survarium::subscriber_slot>	who hears what it does and what hits it: the damage zones it is in (0x2D9E09)
+survarium::player	subscribers_end	0x4CC	ptr<survarium::subscriber_slot>	0x2D9E03
+survarium::recent_hits	first	0x0	ptr<survarium::recent_hit>	the oldest (0x2DBCE2)
+survarium::recent_hits	end	0x4	ptr<survarium::recent_hit>	behind the last (0x2DBCDC)
+survarium::recent_hits	size	0x10	size	a vector (0x2DC0F0)
+survarium::recent_hit	time	0x0	u32	0x2D9CEE
+survarium::recent_hit	stopping	0x4	f32	how much it slows (0x2D9CF5)
+survarium::recent_hit	size	0x8	size	0x2DC0F0
+survarium::player	player_game_object	0x118	obj<survarium::player_game_object>	its game_object part, a zone's argument (0x2D9E1E)
+survarium::image	bullet_vtable	0xA19160	u32	bullet's vtable (RTTI): the only inflictor whose slot 0 answers itself
+survarium::image	weapon_item_vtable	0xA0422C	u32	a weapon's vtable as an inventory item, at +10h (RTTI): slot +4Ch answers the weapon
+survarium::image	weapon_core_item_vtable	0xA1114C	u32	a weapon_core's
+survarium::hit_inflictor	bullet	0x0	obj<survarium::bullet>	itself as a bullet: only when its vtable is BULLET_VTABLE, which the reader checks first
+survarium::item	weapon_item	0x0	obj<survarium::weapon_item>	itself as a weapon's: only when its vtable is one of the two weapon item vtables, which the reader checks first
+survarium::hit_info	name_end	0x4	u32	its name's end: a buffer_string of 16, its text inside (0x32B9FF)
+survarium::hit_info	name_room	0x8	u32	where the text's room ends
+survarium::hit_info	text	0xC	u8	the text, 16 bytes
+survarium::hit_info	initiator	0x20	ptr<survarium::hit_inflictor>	who did it: a bullet or a grenade, 0 for a zone's or a fall's (hit_body_part 0x2E50AF)
+survarium::hit_info	position	0x24	f32	where it hit, a float3: nothing reads it, and only a bullet's says it (0x32BA20)
+survarium::hit_info	direction	0x30	u32	base_player::hit 0x2D9A60's ninth argument, kept and not read (0x32BA35)
+survarium::hit_info	damage	0x34	f32	0x32BA3C
+survarium::hit_info	piercing	0x38	f32	0x32BA4A
+survarium::hit_info	size	0x48	size	base_player::hit's on its stack
+survarium::hit_model	parts	0x120	ptr<survarium::hit_part>	a hit's part of each bone, 6Ch each (base_player::hit 0x2D9A9D)
+survarium::hit_route	part	0x0	ptr<survarium::medical_pool>	a part that takes a share of another's hits (apply_damage 0x33FAC4)
+survarium::hit_route	share	0x4	f32	how much of it (0x33FAB0)
+survarium::hit_route	size	0x8	size	0x33FB7D
+survarium::part_hit_kind	kind	0x4	u32	hit_type_enum (0x32A071)
+survarium::part_hit_kind	armour	0x8	f32	what the worn items have against it, together (0x32A07E)
+survarium::part_hit_kind	route_count	0xC	u32	0x33FA86
+survarium::part_hit_kind	routes_only	0x10	u8	not 0: the part has no health of its own for it, all goes to others (0x32A23D)
+survarium::part_hit_kind	resource	0x14	ptr<survarium::medical_effect_resource>	the effect such a hit plays, 0 none (0x32A2C9)
+survarium::part_hit_kind	routes	0x24	obj<survarium::hit_route>	0x33FA8A
+survarium::part_threshold	affect_count	0xC	u32	0x32AB97
+survarium::part_threshold	affects	0x28	u32	the affects a part under it gets (0x32AB94)
+survarium::part_protector	on_hit	0x8	obj<boost::function0>	changes a hit's damage and piercing, 0 for nobody (0x32A030)
+survarium::part_protector	on_wound	0x28	obj<boost::function0>	changes the damage past the armour (0x32A0C0)
+survarium::part_protector	refuses	0x48	obj<boost::function0>	says whether an affect does not begin (0x32B9BB)
+survarium::part_protector	next	0x68	ptr<survarium::part_protector>	0x32A051
+survarium::hurt_listener	kind	0x0	u32	the kind of hit it hears of, 8 for all (0x2E5165)
+survarium::hurt_listener	hears	0x8	obj<boost::function0>	of the part's name, the damage, the time and who did it (0x2E5198)
+survarium::hurt_listener	next	0x28	ptr<survarium::hurt_listener>	0x2E51A0
+survarium::part_listener	wounded	0x0	obj<boost::function0>	of the part's name and the damage, called for a hit on it (0x32B8A1)
+survarium::medical_damage	later_hurt_listeners	0x2F8	obj<survarium::hurt_listeners>	who hears after them (0x2E51A7)
+survarium::player	recent_hits	0x2E8	obj<survarium::recent_hits>	the hits that slow it, {time, how much} each (0x2D9CFA)
+survarium::player_shared_statistics	behind	0x1F0	f32	the player's deaths less their kills, kept from -5 to 5 (on_player_killed 0x2F4F14, 0x2F5053)
+survarium::match_place	played	0x45F4	u32	a number of the player's profile, 0 for a newcomer (player_profile::deserialize 0x1F10CE; finish_match counts event 27 for one, 0x2F4E2A)
+survarium::bullet	hurt	0x54	f32	the most its hits did to a body, 0 before the first (hit_impl 0x2D9C84, hit_body_part 0x2E50EC)
+survarium::ammo_data	stopping_power	0xC	f32	how much its hit slows a player, times the weapon's (0x2D9D7E)
+survarium::ammo_data	stamina_damage	0x10	f32	how much stamina its hit takes, times the weapon's (0x2D9DB2)
+survarium::weapon	stopping_power	0x524	f32	0x2D9D8F
+survarium::weapon	stamina_damage	0x528	f32	0x2D9DC8
+survarium::player_event	killer	0x0	u8	a rule's event 1, a player's death: the killer's place (0x2D9EF1)
+survarium::player_event	victim	0x1	u8	0x2D9EF4
+survarium::player_event	size	0x4	size	
+survarium::hit_by_bone_arguments	time	0x4	u32	by ESP at base_player::hit's start 0x2D9A60 (0x2D9AAB)
+survarium::hit_by_bone_arguments	attacker	0x8	ptr<survarium::bullet_owner>	0x2D9AA3
+survarium::hit_by_bone_arguments	bone	0xC	u32	0x2D9A89
+survarium::hit_by_bone_arguments	kind	0x10	u32	0x2D9A76
+survarium::hit_by_bone_arguments	damage	0x14	f32	0x2D9A96
+survarium::hit_by_bone_arguments	piercing	0x18	f32	0x2D9A69
+survarium::hit_by_bone_arguments	initiator	0x1C	ptr<survarium::hit_inflictor>	0x2D9A6C
+survarium::hit_by_bone_arguments	position	0x20	ptr<f32>	0x2D9A79
+survarium::hit_by_bone_arguments	direction	0x24	u32	0x2D9A7E
+survarium::hit_by_bone_arguments	item	0x28	ptr<survarium::item>	0x2D9A66
+survarium::hit_by_part_arguments	time	0x4	u32	by ESP at base_player::hit's start 0x2D9AE0 (0x2D9B47)
+survarium::hit_by_part_arguments	attacker	0x8	ptr<survarium::bullet_owner>	0 for nobody (0x2D9AE6)
+survarium::hit_by_part_arguments	part	0xC	ptr<survarium::hit_part>	0x2D9AFF
+survarium::hit_by_part_arguments	kind	0x10	u32	0x2D9B2A
+survarium::hit_by_part_arguments	damage	0x14	f32	0x2D9B3A
+survarium::hit_by_part_arguments	piercing	0x18	f32	0x2D9B5E
+survarium::hit_by_part_arguments	initiator	0x1C	ptr<survarium::hit_inflictor>	0x2D9B2D
+survarium::hit_by_part_arguments	item	0x20	ptr<survarium::item>	0x2D9B4E
+survarium::hit_change_arguments	damage	0x4	ptr<survarium::damage_cell>	by ESP at toxic_damage_listener's start 0x3328F0 (0x33290F)
+survarium::wound_change_arguments	hit	0x4	ptr<survarium::hit_info>	by ESP at pain_after_hit_listener's start 0x332CB0 (0x332D0D)
+survarium::wound_change_arguments	damage	0x8	ptr<survarium::damage_cell>	0x332D36
+survarium::armor	item	0x0	obj<survarium::item>	its inventory_item, at its start (0x33EAB5)
+survarium::armor	wear	0x230	f32	its config's degrade_per_use: the condition a point of damage takes (0x33F4AF)
+survarium::armor	covers	0x268	ptr<survarium::armor_cover>	its config's body_part_params, one for each part it covers: a buffer_vector (0x33F0CF)
+survarium::armor	covers_end	0x26C	ptr<survarium::armor_cover>	0x33F0D9
+survarium::armor	listener	0x808	obj<survarium::hurt_listener>	its own, to hits of every kind: it calls on_hit 0x33F440 (0x33F31B)
+survarium::armor	nodes	0x838	ptr<survarium::modifier_node>	one for each of its 68 numbers that is not 0 (0x33F3C9)
+survarium::armor	node_count	0x83C	u32	0x33F3B6
+survarium::armor_cover	name	0x0	ptr<u8>	the part's (0x33F143)
+survarium::armor_cover	health	0x1C	f32	added to the part's most (0x33F297)
+survarium::armor_cover	regeneration_speed	0x20	f32	added to the part's, a second (0x33F161)
+survarium::armor_cover	against	0x24	f32	added to the part's armour, of each of the 8 kinds of hit (0x33F2C2)
+survarium::armor_cover	size	0x44	size	0x33F2F4
+survarium::armor_hit_arguments	part	0x4	ptr<u8>	by ESP at on_hit's start 0x33F440: the part's name (0x33F470)
+survarium::armor_hit_arguments	damage	0x8	f32	0x33F4B7

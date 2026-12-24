@@ -176,8 +176,8 @@ its own rolls (an isolation roll and the skill: `30 -> 60`).
   differ, revision 56; the card's line is its own text, `ui_desc/props_list`).
 - **The match** (PROVEN, `armour-params.md`, `artefact-skills.md`): a part's armour A against a
   hit's type is the sum over the worn pieces that cover the part (0x33F2DD); the hit keeps
-  D x (1 - clamp(A - P, 0, 1)) (0x32A07E). Resistance is our hook at 0x32A083
-  (`artefact.isolation`, `artefact_skills.rs` `Skills::armour`): A + 0.05 a rank for the four
+  D x (1 - clamp(A - P, 0, 1)) (0x32A07E). Resistance is ours
+  (`artefact_skills::isolation`, called by patch 491's hit): A + 0.05 a rank for the four
   anomalous types, before the piercing and the clamp. So no point past 100 stops more (the cap;
   P for an anomalous hit is the zone's `max_armor_piercing`, `armour-params.md`).
 - **Once a part, not once a piece:** the +5 a rank is added to the part's sum, whatever covers it

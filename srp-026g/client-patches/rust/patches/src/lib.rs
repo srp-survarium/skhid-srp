@@ -206,6 +206,7 @@ pub mod offline;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;
 pub mod tick_parts;
+pub mod player_hit;
 pub mod player_kit;
 pub mod start_at_once;
 pub mod profile_kit;
@@ -384,6 +385,8 @@ pub mod spread;
 pub mod gun;
 pub mod gun_life;
 pub mod gun_states;
+pub mod body;
+pub mod armour;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

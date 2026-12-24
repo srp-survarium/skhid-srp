@@ -306,8 +306,7 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   0.6, piercing 1: `booby_trap_core::hit_victim` 0x304A40), each routed to its leg's pool (`right_leg`,
   `left_leg`, health 0.5; at 0 its threshold gives -20% movement and the leg's affect: broken). A leg
   with more health than the hit leaves (Strong Bones, armour) stays whole in stock. Where
-  `body_part_parameters::hit_by_type` (0x329FF0) stores the new health (0x32A28B, `medical.wound`, order 2 after the medical
-  tree's; ESI the hit since 0x32A284) a leg's pool hit by an item that is a trap set (vtable
+  the hit (patch 491) stores a part's new health, `technical::bear_trap` says so: a leg's pool hit by an item that is a trap set (vtable
   0xA044D4 or 0xA14414) whose holder's kit has the skill is stored as 0. The native thresholds and
   affects follow from the stored health. Only the legs: the body's and the pain's shares are the
   stock ones.
@@ -360,7 +359,7 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   carries the kind (+1Ch, 3 explosive), the item (+40h: the thrower's grenade stack, or a trap's
   set) and the attacker's place (+44h, the place the game credits the kill to). A grenade stack is
   told by its vtable (the game's 0xA0B56C or the core's 0xA14824).
-- Blast Drill: at `medical.hit` (order 2, after the hand kill and Brothers in Arms) a grenade
+- Blast Drill: in the hit (patch 491, after the hand kill and Brothers in Arms) a grenade
   blast whose attacker is the victim or a teammate does `Skills::friendly_blast` of its damage
   (0.75/0.5) to a victim with the skill. Enemies' grenades and traps are left as they are; the
   blast's stamina damage and stopping power too. On a teammate's grenade it multiplies with
@@ -493,9 +492,9 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
     Unicorn check stubs base_player::hit).
 - Forest Protection (523) in the cloud ("also forest protection works inside of it"): its rule is
   the native one at 0x332810, a hit with an owner on a player whose damage-zone count (+2E4h) is
-  above 0 is x modifier 41. Where it reads the count (0x332833, `smoke.anomaly_zones`) a player in
-  no zone whose eyes are in a toxic cloud at the hit's time (hit +3Ch) leaves by the hook's exit
-  (0x33283C), where the factor applies as in a zone. Any toxic cloud counts, the player's own
+  above 0 is x modifier 41. Where the hit (patch 491) reads the count, a player in
+  no zone whose eyes are in a toxic cloud at the hit's time (hit +3Ch) counts as in one
+  (`technical_smoke::anomaly_zones`). Any toxic cloud counts, the player's own
   team's too (my pick: a zone protects whoever stands in it). Patch 111's glow asks the same
   (`effect::Player::in_toxic_smoke`, at the player's stamina clock), so the protected player shows
   it. The toxic dose itself has no owner's initiator (as a gas zone's), so it is not reduced.

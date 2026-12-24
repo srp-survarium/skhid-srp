@@ -16,7 +16,7 @@ from calls_026g import BYTE, Check, Program
 
 APPLY, LINK, UNLINK = 0x2D5AE0, 0x2D5A90, 0x2D5D00
 MAKE, SAVE, LOAD, START = 0x329290, 0x329310, 0x329400, 0x3295A0
-TICK, SPEND, BURDEN = 0x329790, 0x329A20, 0x329B20
+TICK, BURDEN = 0x329790, 0x329B20
 KINDS, LISTS, LIST, KIT = 68, 0x110, 0x14, 0x660
 PLAYER, STAMINA, STAMINA_SIZE = 0x1000, 0x6C0, 0x84
 SAVED = 29
@@ -88,8 +88,7 @@ def life(rng, program, at, numbers, now, steps):
     """What happens to a player in some ticks."""
     sprints = rng.random() < 0.5
     for _ in range(steps):
-        what, amount = rng.random(), rng.choice((0.0, 5.0, 200.0, rng.uniform(-5, 60)))
-        if what < 0.6:
+        if rng.random() < 0.75:
             now = max(now + rng.choice((50, 50, 50, 50, 0, 1000, 5000, rng.randrange(20000), -rng.randrange(100))), 0)
             if rng.random() < 0.2:                                         # they killed someone
                 program.write(at + BOOSTED, max(now - rng.randrange(3000), 0))
@@ -97,8 +96,6 @@ def life(rng, program, at, numbers, now, steps):
             # a yes or a no is a byte: the rest of its word is whatever it was
             told = program.call(TICK, now, 0xAB00 | sprints, 0xCD00 | rng.choice((0, 0, 1)), eax=at)
             program.gives(told, "a tick", BYTE)
-        elif what < 0.8:
-            program.call(SPEND, amount, eax=at)
         else:
             program.call(BURDEN, weight(rng, numbers), eax=at)
     return now
@@ -164,8 +161,8 @@ CHECK = Check(
     kinds=((of_a_kit, 0.5), (of_a_stamina, 0.5)),
     own={},
     ported=((0x2D59C0, 0x2D5A83), (0x2D5A90, 0x2D5ADA), (0x2D5AE0, 0x2D5B70), (0x2D5B80, 0x2D5BC0), (0x2D5D00, 0x2D5D4D), (0x2D5DD0, 0x2D5E0D), (0x329290, 0x329310),
-            (0x329310, 0x3293FE), (0x329400, 0x329598), (0x3295A0, 0x3296C0), (0x3296C0, 0x329707),
-            (0x329790, 0x3298BF), (0x3298C0, 0x329960), (0x329960, 0x329A1F), (0x329A20, 0x329A67), (0x329A70, 0x329B1F),
+            (0x329310, 0x3293FE), (0x329400, 0x329598), (0x3295A0, 0x3296C0),
+            (0x329790, 0x3298BF), (0x3298C0, 0x329960), (0x329960, 0x329A1F), (0x329A70, 0x329B1F),
             (0x329B20, 0x329C55)),
     entry=TICK,
     told=1.0,

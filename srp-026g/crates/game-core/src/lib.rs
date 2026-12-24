@@ -2,6 +2,9 @@
 //! and the world. Every game of a match computes the same, to the bit. Nothing here knows the game's memory: the client's
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
+//! - [`armour`]: what a worn piece adds to a body, and how it wears;
+//! - [`body`]: a body's parts, their health and what is wrong with them;
+//! - [`hit`]: what of a hit reaches a part of a body, and what it does there;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`stamina`]: the bar that sprinting and jumping empty;
 //! - [`spread`]: how far from its sight a gun shoots, [`scatter`]: where in that each shot goes;
@@ -14,11 +17,25 @@
 #![feature(core_float_math)]
 
 pub mod action;
+pub mod armour;
+pub mod body;
 pub mod breath;
 pub mod gun;
+pub mod hit;
 pub mod modifiers;
 pub mod pace;
 pub mod posture;
 pub mod scatter;
 pub mod spread;
 pub mod stamina;
+
+/// Between nothing and the most. What is no number is the most.
+fn held(value: f32, most: f32) -> f32 {
+    if 0.0 >= value {
+        0.0
+    } else if most >= value {
+        value
+    } else {
+        most
+    }
+}

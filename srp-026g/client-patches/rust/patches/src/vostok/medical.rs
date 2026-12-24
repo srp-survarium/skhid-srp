@@ -336,7 +336,7 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     DOSE.set(thread, Dose::Idle);
 }
 /// An overdose's hit in flight: inside it (`engine_player_hit`, on the
-/// simulation thread, which runs hit_by_type for each part it reaches)
+/// simulation thread, which deals it to each part it reaches)
 /// nothing takes any of it off (the owner: "it cannot be reduced").
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dose {
@@ -344,7 +344,7 @@ enum Dose {
     Applying,
 }
 static DOSE: GameCell<Dose> = GameCell::new(Dose::Idle);
-/// Whether the hit hit_by_type takes now is an overdose's.
+/// Whether the hit dealt now is an overdose's.
 pub fn dose_in_flight(thread: &Thread) -> bool {
     DOSE.get(thread) == Dose::Applying
 }
@@ -745,38 +745,25 @@ pub fn initialize(ctx: &mut Context<'_>) {
 const REGENERATION_DELAY: u32 = 10;
 const REGENERATION_LIMIT: u32 = 9;
 
-pub fn regenerate(ctx: &mut Context<'_>) {
-    use raw::site::medical_regenerate as site;
-    let delay = ctx.reg(Reg::Eax);
-    // SAFETY: body_part::regenerate's pool, its model's owner (bound at the
-    // constructor) and the frame's locals live for this hook.
-    let delay = unsafe {
-        let (Some(pool), Some(frame)) = (site::pool(ctx), site::frame(ctx)) else {
-            return;
-        };
-        // A pool that does not regenerate keeps its delay and limit: its
-        // owner's modifiers are not read (most parts, every tick).
-        let rate = *frame.rate();
-        if !Regeneration::regenerates(rate) {
-            return;
-        }
-        let Some(at) = pool.model().and_then(|m| m.owner()) else {
-            return;
-        };
-        let modifiers = Player::new(ctx.thread(), at).modifiers();
-        if modifiers.is_none() {
-            return;
-        }
-        let regeneration = Regeneration::parse(
+pub(super) fn regenerate(thread: &Thread, player: raw::Player, tick: &mut game_core::body::Regeneration) {
+    // A part that does not regenerate keeps its delay and limit: its
+    // owner's modifiers are not read (most parts, every tick).
+    if !Regeneration::regenerates(tick.speed) {
+        return;
+    }
+    let modifiers = Player::new(thread, player).modifiers();
+    if modifiers.is_none() {
+        return;
+    }
+    // SAFETY: the live player's current kit.
+    let regeneration = unsafe {
+        Regeneration::parse(
             raw::engine_apply_modifier(modifiers, REGENERATION_DELAY, 0.0, 1.0),
             raw::engine_apply_modifier(modifiers, REGENERATION_LIMIT, 1.0, 1.0) - 1.0,
         )
-        .unwrap_or_default();
-        let (delay, limit) = regeneration.apply(rate, delay, *frame.limit());
-        *frame.limit() = limit;
-        delay
-    };
-    ctx.set_reg(Reg::Eax, delay);
+    }
+    .unwrap_or_default();
+    (tick.delay, tick.limit) = regeneration.apply(tick.speed, tick.delay, tick.limit);
 }
 /// What the skills make of how fast a player goes: what a drug in use adds, and the factor of what health they have.
 ///
@@ -789,7 +776,7 @@ pub(super) unsafe fn speed(at: raw::Player, thread: &Thread) -> (f32, f32) {
     (drug, skills.hurt_speed(player.health()))
 }
 
-fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
+pub(super) fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
     // SAFETY: hit/heal's pool lives for the hook. Construction has no owner yet.
     unsafe {
         let Some(at) = pool.and_then(|p| p.model()).and_then(|m| m.owner()) else {
@@ -801,22 +788,13 @@ fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
         }
     }
 }
-pub fn heal(ctx: &mut Context<'_>) {
-    // SAFETY: generated typed register at this declared pool-heal site.
-    refresh_pool(ctx.thread(), unsafe { raw::site::medical_heal::pool(ctx) });
-}
-pub fn wound(ctx: &mut Context<'_>) {
-    // SAFETY: generated typed register at this declared pool-hit site.
-    refresh_pool(ctx.thread(), unsafe { raw::site::medical_wound::pool(ctx) });
-}
-/// Brothers in Arms (`medical.hit`, after the hand kill): a hit a teammate dealt, whatever it is (a
-/// bullet, the gun's stock, a grenade, a trap, a Sponge), does what the victim's skill leaves of it.
-/// The teammate is the hit's attacker, the place its kill would be credited to.
-pub fn hit(ctx: &mut Context<'_>) {
-    let Some(mut hit) = DealingHit::at(ctx) else { return };
+/// Brothers in Arms (after the hand kill): a hit a teammate dealt, whatever it is (a bullet, the
+/// gun's stock, a grenade, a trap, a Sponge), does what the victim's skill leaves of it. The
+/// teammate is the hit's attacker, the place its kill would be credited to.
+pub(super) fn hit(hit: &mut DealingHit<'_>) {
     let Some(attacker) = hit.attacker() else { return };
-    let victim = Player::new(ctx.thread(), hit.victim());
-    if victim.at_place(ctx.thread(), attacker.get()).is_some_and(|player| victim.ally(player.get())) {
+    let victim = Player::new(hit.thread(), hit.victim());
+    if victim.at_place(hit.thread(), attacker.get()).is_some_and(|player| victim.ally(player.get())) {
         hit.set_damage(victim.skills().allied_damage(hit.damage()));
     }
 }

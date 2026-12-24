@@ -1,0 +1,18 @@
+# Patch 492: a worn piece of armour is Rust (armour.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "armour"
+patch = 492
+
+[[hook]]
+site = "armor.assigned"
+handler = "on_assigned"
+replaces = true
+
+[[hook]]
+site = "armor.linked"
+handler = "on_linked"
+replaces = true
+
+[[hook]]
+site = "armor.hit"
+handler = "on_hit"
+replaces = true

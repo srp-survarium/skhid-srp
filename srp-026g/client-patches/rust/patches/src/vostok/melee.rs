@@ -1,53 +1,70 @@
-//! A hit damage_model::hit_body_part (0x2E5080) is dealing, at `medical.hit`
-//! (0x2E50C7): its damage is the hit's (+34h) times the victim's
-//! invulnerability, and goes next to the zone's armour and its pools
-//! (body_part_parameters::hit_by_type 0x329FF0). Every game runs it for
-//! every hit of every player in its simulation, so what is decided there is
-//! decided alike everywhere (patch 108, docs/notes/hand-kill.md). Every field
-//! is fields_026g.tsv's.
+//! A hit on its way to a part of a player's body (patch 491, `body::hit`): its damage is what the
+//! victim's invulnerability leaves, and goes next to the part's armour. Every game runs it for
+//! every hit of every player in its simulation, so what is decided there is decided alike
+//! everywhere (patch 108, docs/notes/hand-kill.md). Every field is fields_026g.tsv's.
 
-use super::context::Context;
-use super::drug::HitType;
+use game_core::hit::HitKind;
+
+use super::hook::Thread;
 use super::types::Place;
 use super::world::read;
 use crate::raw;
 
-/// The hit at `medical.hit`, before armour.
-pub struct DealingHit {
-    kind: Option<HitType>,
+/// The hit, before armour.
+pub struct DealingHit<'t> {
+    hit: raw::HitInfo,
     victim: raw::Player,
-    attacker: Option<Place>,
-    frame: raw::MedicalDamageFrame,
+    damage: f32,
+    thread: &'t Thread,
 }
 
-impl DealingHit {
-    pub fn at(ctx: &Context<'_>) -> Option<DealingHit> {
-        use raw::site::medical_hit as site;
-        // SAFETY: the context is this site's: hit_body_part's damage model
-        // (its owner the victim, alive: hit_impl returned at 0x2D9BA3
-        // otherwise), its hit_info and the frame holding the damage, on the
-        // thread running the hit.
-        unsafe {
-            let (hit, frame) = (site::hit(ctx)?, site::frame(ctx)?);
-            let victim = site::model(ctx)?.owner()?;
-            // 0FFh, no attacker, is past the places.
-            let own = read(victim.place());
-            let attacker = Place::new(u32::from(read(hit.attacker()))).filter(|at| at.get() != own);
-            Some(DealingHit { kind: HitType::parse(read(hit.kind())), victim, attacker, frame })
+/// Who dealt it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dealer {
+    /// A damage zone.
+    Nobody,
+    /// The victim (a fall, their own grenade).
+    Themselves,
+    /// Another player.
+    Player(Place),
+}
+
+impl<'t> DealingHit<'t> {
+    /// # Safety
+    /// `hit` is a live record of a hit on `victim`, a live player, on the thread that deals it.
+    pub(super) unsafe fn new(thread: &'t Thread, hit: raw::HitInfo, victim: raw::Player, damage: f32) -> DealingHit<'t> {
+        DealingHit { hit, victim, damage, thread }
+    }
+
+    pub fn kind(&self) -> Option<HitKind> {
+        // SAFETY: `new`'s contract.
+        HitKind::at(unsafe { read(self.hit.kind()) })
+    }
+
+    /// Who dealt it: the hit's attacker (+44h, the place kill credit and the kill feed name; 0FFh,
+    /// nobody, is past the places).
+    pub fn dealer(&self) -> Dealer {
+        // SAFETY: as `kind`.
+        let (attacker, own) = unsafe { (read(self.hit.attacker()), read(self.victim.place())) };
+        match Place::new(u32::from(attacker)) {
+            _ if attacker == own => Dealer::Themselves,
+            Some(place) => Dealer::Player(place),
+            None => Dealer::Nobody,
         }
     }
 
-    pub fn kind(&self) -> Option<HitType> {
-        self.kind
+    /// The other player who dealt it, at his place.
+    pub fn attacker(&self) -> Option<Place> {
+        match self.dealer() {
+            Dealer::Player(place) => Some(place),
+            Dealer::Nobody | Dealer::Themselves => None,
+        }
     }
 
-    /// The other player who dealt it, at his place: the hit's attacker (+44h,
-    /// the place kill credit and the kill feed name; hit_info::hit_info
-    /// 0x32BA52 stores the attacker object's +4 byte there). None for a hit
-    /// with no attacker (0FFh: a damage zone's own) and for the victim's own
-    /// (a fall, his own grenade).
-    pub fn attacker(&self) -> Option<Place> {
-        self.attacker
+    /// What it came from: a grenade's stack, a trap's set, a gun.
+    pub(super) fn item(&self) -> Option<raw::Item> {
+        // SAFETY: as `kind`.
+        unsafe { self.hit.item() }
     }
 
     /// The player it hits.
@@ -55,16 +72,16 @@ impl DealingHit {
         self.victim
     }
 
-    /// The damage the zone's armour and pools would be dealt from here.
-    pub fn damage(&self) -> f32 {
-        // SAFETY: the frame's local, written at 0x2E50B7 before the site.
-        unsafe { read(self.frame.amount()) }
+    pub(super) fn thread(&self) -> &'t Thread {
+        self.thread
     }
 
-    /// The damage the zone's armour and pools are dealt from here.
+    /// The damage the part's armour and pools would be dealt from here.
+    pub fn damage(&self) -> f32 {
+        self.damage
+    }
+
     pub fn set_damage(&mut self, damage: f32) {
-        // SAFETY: the frame's local, hit_body_part's own (0x2E50B7), read
-        // next by hit_by_type at 0x2E50D4.
-        unsafe { *self.frame.amount() = damage }
+        self.damage = damage;
     }
 }

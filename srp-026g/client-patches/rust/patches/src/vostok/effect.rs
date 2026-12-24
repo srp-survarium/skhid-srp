@@ -190,7 +190,12 @@ impl<'t> OwnedEffect<'t> {
         self.play(target, time, TIMED.listener(thread));
     }
 
-    fn play(&mut self, target: raw::Player, time: u32, calculator: raw::GameEffectListener) {
+    pub(super) fn effect(&mut self) -> Option<raw::GameEffect> {
+        // SAFETY: the slot holds this guard's own reference.
+        unsafe { self.slot.handle().effect() }
+    }
+
+    pub(super) fn play(&mut self, target: raw::Player, time: u32, calculator: raw::GameEffectListener) {
         // SAFETY: the target and resource live for this hook. Native add takes
         // its own reference; Drop releases only our temporary emit reference.
         unsafe {

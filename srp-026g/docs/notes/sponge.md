@@ -212,7 +212,7 @@ The owner, 2026-12-14: "make resistance skill not protect against sponge"; nothi
 kit holds is to take anything off the cloud. A zone's hit keeps damage x (1 -
 clamp(armour - piercing, 0, 1)) of each part it names (`hit_by_type` 0x32A07E):
 the armour is the worn pieces' for that part and type plus the Resistance
-skill's 0.05 a rank for the anomalous types (patch 109's hook at 0x32A083, five
+skill's 0.05 a rank for the anomalous types (patch 109's `isolation`, five
 ranks at most), and the piercing is the zone's `max_armor_piercing` (+1C4h, the
 loader 0x3195CC, an int or a float) times the hit curve where the body stands
 (`hit_objects` 0x319B85..0x319BEF). The six pools have no armour of their own

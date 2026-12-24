@@ -12,43 +12,11 @@ use crate::vostok::{
 };
 
 use artefact_carry::keeper;
+use game_core::body::Regeneration;
+use game_core::hit::HitKind;
 use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
 
 use crate::vostok::types::GameTime;
-
-/// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
-/// (table 0x92075C), against which armour is the card's isolation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HitKind {
-    Ranged,
-    Blunt,
-    Slash,
-    Explosive,
-    Toxic,
-    Radiation,
-    Fire,
-    Shock,
-}
-
-impl HitKind {
-    pub fn parse(value: u32) -> Option<Self> {
-        Some(match value {
-            0 => Self::Ranged,
-            1 => Self::Blunt,
-            2 => Self::Slash,
-            3 => Self::Explosive,
-            4 => Self::Toxic,
-            5 => Self::Radiation,
-            6 => Self::Fire,
-            7 => Self::Shock,
-            _ => return None,
-        })
-    }
-
-    fn anomalous(self) -> bool {
-        matches!(self, Self::Toxic | Self::Radiation | Self::Fire | Self::Shock)
-    }
-}
 
 /// The match's Keeper of the Artifacts draw, 1..=6, as srp rolls it once a match and writes it
 /// into every kit of every player (modifier 40 bits 9..11), with the skill or not: every game
@@ -217,7 +185,7 @@ impl Skills {
     /// Resistance: the part's armour `native` against a hit of `kind`, +0.05 a rank for the
     /// anomalous types, before the piercing's subtraction and the native clamp.
     pub fn armour(self, native: f32, kind: HitKind) -> f32 {
-        if kind.anomalous() {
+        if kind.is_anomalous() {
             native + f32::from(self.resistance().0) * Resistance::ARMOUR
         } else {
             native
@@ -554,15 +522,6 @@ impl OnyxProtection {
     }
 }
 
-/// One part's regeneration tick: its rate a second, the delay after a hit (ms) and the limit
-/// (a fraction of the maximum), as body_part::regenerate has them after its own modifiers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Regeneration {
-    pub rate: f32,
-    pub delay_ms: u32,
-    pub limit: f32,
-}
-
 /// What a Lifebone's passive does to one part's regeneration tick (its callback 0x312590),
 /// read once from a carried Lifebone's record for that part.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -587,19 +546,19 @@ impl LifeboneRegeneration {
         let full = self.apply(tick);
         if power == 1.0 { return full; }
         Regeneration {
-            rate: tick.rate + (full.rate - tick.rate) * power,
+            speed: tick.speed + (full.speed - tick.speed) * power,
             limit: tick.limit + (full.limit - tick.limit) * power,
-            delay_ms: (tick.delay_ms as f32 + (full.delay_ms as f32 - tick.delay_ms as f32) * power) as u32,
+            delay: (tick.delay as f32 + (full.delay as f32 - tick.delay as f32) * power) as u32,
         }
     }
 
     pub fn apply(self, tick: Regeneration) -> Regeneration {
         // As the callback: the delay as an unsigned float, each step a float, truncated to 64
         // bits (fistp, rounding toward 0) of which the low 32 are kept (a negative wraps).
-        let delay = (tick.delay_ms as f32 + self.delay_add * 1000.0) * self.delay_mul;
+        let delay = (tick.delay as f32 + self.delay_add * 1000.0) * self.delay_mul;
         Regeneration {
-            rate: (tick.rate + self.rate_add) * self.rate_mul,
-            delay_ms: delay as i64 as u32,
+            speed: (tick.speed + self.rate_add) * self.rate_mul,
+            delay: delay as i64 as u32,
             limit: (tick.limit + self.limit_add) * self.limit_mul,
         }
     }
@@ -765,43 +724,6 @@ pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Resonance and Cascade before a part's protectors (0x32A020): the shared Onyx.
-pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_protection(ctx);
-    Flow::Continue
-}
-
-/// Only the logic thread visits the pools of a damage model. Kit, team
-/// and place selection stay fixed during this one walk. Any standalone
-/// call, including one after an empty walk, must consult the live roster.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Pools {
-    Outside,
-    Candidates(srp_validate::Places),
-}
-
-impl crate::vostok::GateState for Pools {
-    const INACTIVE: Self = Self::Candidates(srp_validate::Places::EMPTY);
-    const FIRST_CALL: Option<Self> = Some(Self::Outside);
-}
-
-pub fn on_begin_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let scope = Pools::Candidates(artefact_skills::resonance_candidates(ctx));
-    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (scope, ()));
-    Flow::Continue
-}
-
-pub fn on_end_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (Pools::Outside, ()));
-    Flow::Continue
-}
-
-/// Resonance at a part's regeneration tick (0x32A53F, before patch 94's): the shared Lifebones.
-pub fn on_shared_regeneration(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_regeneration(ctx);
-    Flow::Continue
-}
-
 /// Cascade's places with each active copy a world saves (artefact_base::serialize, after its
 /// cooldown): the teammates its activation reached keep its active to its end.
 pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -833,12 +755,6 @@ pub fn on_own_onyx(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnOnyxExit> {
 /// for its holder leaves the part's tick as it is.
 pub fn on_own_lifebone(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnLifeboneExit> {
     if artefact_skills::lifebone_uncounted(ctx) { Flow::Exit(ArtefactSkillsOnOwnLifeboneExit::Done) } else { Flow::Continue }
-}
-
-/// Resistance at body_part_parameters::hit_by_type (0x32A083): XMM0 the part's armour.
-pub fn on_isolation(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::isolation(ctx);
-    Flow::Continue
 }
 
 /// Onyx II at the landing's start: the whole landing is its fall damage, skipped when the player
@@ -979,12 +895,12 @@ mod tests {
         let passive = LifeboneRegeneration {
             rate_add: 1.0 / 60.0, rate_mul: 1.0, delay_add: 0.0, delay_mul: 0.0, limit_add: 1.5, limit_mul: 1.0,
         };
-        let pool = Regeneration { rate: 0.0, delay_ms: 8000, limit: 0.0 };
+        let pool = Regeneration { speed: 0.0, delay: 8000, limit: 0.0 };
         for (uses, charge) in [(0, 1.0), (1, 0.7), (2, 0.49), (3, 0.343)] {
             let effect = passive.at_charge(ArtefactWear::new(uses).power(WearRate::Sponge));
             let scaled = effect.apply(pool);
-            assert!((scaled.rate - charge / 60.0).abs() < 1e-8);
-            assert_eq!((scaled.delay_ms, scaled.limit), (0, 1.5));
+            assert!((scaled.speed - charge / 60.0).abs() < 1e-8);
+            assert_eq!((scaled.delay, scaled.limit), (0, 1.5));
             assert_eq!(effect.at_power(pool, 0.0), pool);
         }
     }
@@ -1256,13 +1172,11 @@ mod tests {
     fn resistance_adds_isolation_to_the_anomalous_types_only() {
         for rank in 0..=5u8 {
             let skills = Skills::parse(f32::from(rank)).unwrap();
-            for value in 0..8 {
-                let kind = HitKind::parse(value).unwrap();
-                let want = if value >= 4 { 0.3 + 0.05 * f32::from(rank) } else { 0.3 };
+            for kind in HitKind::ALL {
+                let want = if kind.is_anomalous() { 0.3 + 0.05 * f32::from(rank) } else { 0.3 };
                 assert!((skills.armour(0.3, kind) - want).abs() < 1e-6, "{rank} {kind:?}");
             }
         }
-        assert_eq!(HitKind::parse(8), None);
     }
 
     #[test]
@@ -1350,12 +1264,12 @@ mod tests {
         assert_eq!(active.protect(4.0, 0.4), (1.0, 0.1));
         assert_eq!(active.protect(100.0, 0.4), (95.0, 0.1));
         let lifebone = LifeboneRegeneration { rate_add: 0.1, rate_mul: 1.0, delay_add: 0.0, delay_mul: 1.0, limit_add: 1.0, limit_mul: 1.0 };
-        let tick = Regeneration { rate: 0.03, delay_ms: 8000, limit: 0.5 };
+        let tick = Regeneration { speed: 0.03, delay: 8000, limit: 0.5 };
         let once = lifebone.apply(tick);
-        assert_eq!((once.rate, once.delay_ms, once.limit), (0.03 + 0.1, 8000, 1.5));
+        assert_eq!((once.speed, once.delay, once.limit), (0.03 + 0.1, 8000, 1.5));
         let sooner = LifeboneRegeneration { delay_add: -2.0, delay_mul: 0.5, ..lifebone };
-        assert_eq!(sooner.apply(tick).delay_ms, 3000);
+        assert_eq!(sooner.apply(tick).delay, 3000);
         // Below 0 wraps, as the native's (the delay then never ends).
-        assert_eq!(LifeboneRegeneration { delay_add: -9.0, ..sooner }.apply(tick).delay_ms, u32::MAX - 499);
+        assert_eq!(LifeboneRegeneration { delay_add: -9.0, ..sooner }.apply(tick).delay, u32::MAX - 499);
     }
 }
