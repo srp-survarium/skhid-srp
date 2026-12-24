@@ -27,6 +27,10 @@ impl Around for Baker {
     fn distance(&self, _: usize, _: &Name) -> Option<f64> {
         Some(self.metres)
     }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
+        Some(self.metres)
+    }
 }
 
 /// A talk opens as the story begins; when it is over the players are told where to go.
