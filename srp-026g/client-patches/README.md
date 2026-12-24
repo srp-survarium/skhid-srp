@@ -11107,6 +11107,21 @@ save and load and both loads of a world, and the core's whole way of a match wit
 late and lost messages, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).
 
+## A player who falls and is helped up (patch 609, unreleased)
+
+A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the squad has a
+medkit. A mate who looks at him with the use key held for 5 s helps him up, which takes one medkit; whom nobody helps
+in 30 s dies, and so does one who presses the key that kills one's own player. The rule is the crate `mission-rule`'s
+(`State::step_squad`), its state is patch 600's part of the world.
+
+`rust/patches/src/mission_squad.toml` binds the respawn rule's tick (the squad's step, after the match server's
+commands), a player's input and tick (one who lies has neither) and the place where a hit took health (a blow breaks
+the help that its victim gives). The body stands as it was: there are no clips of a lying man yet.
+
+No other match is touched, and `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(`check_mission_squad_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3165-a-player-who-falls-and-is-helped-up-patch-609).
+
 ## The mission panel's link (patch 601, unreleased)
 
 What a mission tells a player on the match screen comes from the match server in a message of its own

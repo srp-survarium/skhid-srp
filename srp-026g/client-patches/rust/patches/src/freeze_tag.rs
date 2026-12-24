@@ -219,7 +219,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if rule.is_none() && matches!(camera, vostok::freeze::Camera::Native) {
         return Flow::Continue;
     }
-    let next = camera.update(ctx, rule.as_ref());
+    let next = camera.update(ctx, |place| rule.is_some_and(|rule| is_frozen(&rule, place)));
     CAMERA.set(ctx.thread(), next);
     Flow::Continue
 }

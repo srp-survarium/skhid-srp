@@ -7095,7 +7095,7 @@ va	name	location	role	basis
 0x00317700	survarium::blackboard::get<bool> [descriptive]	entry ESP+4	out pointer to the bool	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	ECX	the respawn rule: +110h the blackboard, +114h respawn_time ms (an int of the config x 1000), +118h a factor (1.0), +134h the core, +138h the places' respawn times	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+4	the event's type; only 1 (a death) is handled	observed
-0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+8	{u8 killer, u8 victim}	observed
+0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+8	its data {u8 killer, u8 victim}	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	entry ESP+12	the event's time ([core+18FC0h]: the last finished step's)	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	at 0x316AFA..0x316B04	the victim's team's blackboard entry (index: team != 0) read through get<bool>; false: no time is set (exit 0x316BAA)	observed
 0x00316aa0	survarium::player_respawn_rule_base::on_event	at 0x316B6B	EAX the delay ms = floor(apply_modifier(kit, index 60, respawn_time ms, 1.0) x [rule+118h] + 0.5); EDI the rule, EBX the victim's player, [ESP+20h] the event's time, [ESP+1Ch] the data; then time + delay is put on the grid ([core+18FBCh] + 50 k, at or after it) and stored at +138h + 4 x victim (0x316BA3)	observed

@@ -7198,6 +7198,33 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
   in the world until the server takes the place out of the match, which removes it (0x316BE0).
 
+### 3.165 A player who falls and is helped up (patch 609)
+
+PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run in a game.
+
+- **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
+  squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
+  long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. The body
+  stands as it was for now: there are no clips of a lying man yet.
+- **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
+  kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
+  for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
+  is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
+  only gets his tick again.
+- **The time of the next life** is the respawn rule's (+138h), given at the kill (`on_event` 0x316AA0) and not at the
+  death. It is taken away as he falls and given anew as he dies, by the same handler. Only the respawn rule hears it
+  again: the kill list and the statistics have had the kill at the hit, whether he is helped up or not.
+- **The help.** The use key is a bit of the input (+330h, bit 21) of a player who is free to act. He looks at the one
+  who lies if his view (+47Ch along +46Ch, as the use scan goes) passes within 0.5 m of the line from the other's feet to 1 m above
+  them, and nothing of the map is between the two. How near he has to be, and for how long, is the crate's. A hit that took
+  health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
+- **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
+  (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
+- **Up again.** The body is made whole as Freeze Tag's thaw does it, and nobody can hurt him for a second
+  (the damage model's +32Ch).
+- **The key that kills one's own player** is bit 24 of the input. It is read as the input comes, since a held player's is not
+  kept. In a standing player it makes a deadly hit like any other, so the rule is told of the key, and he dies.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.

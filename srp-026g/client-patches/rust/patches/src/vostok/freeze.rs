@@ -24,11 +24,8 @@ pub enum Camera {
     Frozen { world: u32, restore: PlayerView },
 }
 impl Camera {
-    pub fn update(
-        self,
-        ctx: &Context<'_>,
-        rule: Option<&srp_validate::world::freeze::FreezeTag>,
-    ) -> Self {
+    /// `frozen`: whether whoever is at a place is to be seen from outside.
+    pub fn update(self, ctx: &Context<'_>, frozen: impl Fn(Place) -> bool) -> Self {
         let Some(world) = super::world::GameWorld::at_after_move(ctx) else {
             return Self::Native;
         };
@@ -57,12 +54,7 @@ impl Camera {
             let frozen = local.is_some_and(|player| {
                 read(player.alive()) != 0
                     && play == Some(Play::InProcess)
-                    && rule.is_some_and(|rule| {
-                        matches!(
-                            rule.player(place_of(player)),
-                            srp_validate::world::freeze::Player::Frozen { .. }
-                        )
-                    })
+                    && frozen(place_of(player))
             });
             match (self, frozen, mode) {
                 (
@@ -350,6 +342,17 @@ impl<'t> World<'t> {
             player.time().write(self.time);
             player.input_rotation().write(0);
             player.actions().write(0);
+        }
+    }
+    /// Nobody can hurt the player at `place` for `ms` from now on, as at a spawn (0x316E78).
+    pub fn spare(&mut self, place: Place, ms: u32) {
+        let damage = player_at(self.core, place).and_then(|player| {
+            // SAFETY: the roster's live player of the place, which owns its damage model.
+            unsafe { player.damage_model() }
+        });
+        if let Some(damage) = damage {
+            // SAFETY: as above, on the simulation's thread.
+            unsafe { damage.invulnerable_until().write(self.time.wrapping_add(ms)) };
         }
     }
     /// The statistics' tail: the round wins and the leader (`m_winner_team`, 2 when even), as every
