@@ -1,8 +1,8 @@
 # The mission panel (hud movie)
 
-What a mission tells a player on the match screen: the goal's line, its pin on the maps, its clock, hints
-and what people say. The hud owns one `MissionPanel` (`HUD.mission`, `flash/hud/src/survarium/mission/`). It
-knows no mission: it shows what the match server's lines say.
+What a mission tells a player on the match screen: the goal's line, its pin on the maps, its clock, hints,
+what people say and the talks one has with them. The hud owns one `MissionPanel` (`HUD.mission`,
+`flash/hud/src/survarium/mission/`). It knows no mission: it shows what the match server's lines say.
 
 ## The lines
 
@@ -21,11 +21,23 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
-| `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem, how his words reach this player, his name, his words, for so long. A caption shows the name and the words |
+| `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
+| `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
+| `S - <emblem> <page> <pages>\|<name>\|<words>` | The open talk's own words. They stay until the next ones, which take the brief and the answers away; words of several pages say which this is |
+| `Q\|<question>` | The question that the next words answer |
+| `A <row> <kind> <rows> [*]\|<answer>` | One row of the list of answers and how many rows it has. Kind: `y` takes the job on, starts or moves the mission; `w` any other; `g` a question asked already; `d` closed, and the text is `<answer>\|<reason>`. `*`: the mark begins here |
+| `B <row> <rows> <word>\|<text>` | One row of the brief behind its grey word: `where`, `who`, `time`, `pay`. For the last two the text may be the number alone (minutes, silver), and the panel words it. |
 
-A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the
-person with that place in the match and goes with him, as long as the game lists him on this player's
-minimap: his own side always, an enemy only while he is spotted. The maps need x and z.
+A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
+with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
+own side always, an enemy only while he is spotted. The maps need x and z.
+
+The rows of a list come in their order, row 1 first, and it shows when it is whole.
+
+The panel tells the server a pick in an open talk: `P <talk> <row>`, or row 0 for "go on" while there are
+pages to read. For 300 ms after new words or a new list no key picks, so that a key pressed twice does not
+answer what the player has not seen. After a pick no key picks until something new comes: the message loses
+none. The server decides what a pick does.
 
 A number has at most six digits. A line of an unknown kind, or with a field out of its domain, is taken and
 shows nothing, so a newer server can send more than this movie knows.
@@ -39,8 +51,16 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A hint** stands small under the goal, or alone in its place.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
   one replaces the older; over the chat's lines while the player types.
+- **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has
+  "Radio" for a name.
+- **A talk** stands low in the middle on the Tab list's ground, as high as its words: emblem, name and
+  faction, the question, his words, the brief, the answers, the keys. Nothing shows before his first words,
+  and no answers before the last page. The crosshair, the ammunition and the quick slots are away meanwhile.
+- **The keys of a talk** are the game's calls `root.mission_talk_turn(rows)` (the wheel),
+  `mission_talk_pick(row)` (1 to 6) and `mission_talk_take()` (the use key). Nothing calls them yet.
 
-A new match (`HUD.reset`) empties the panel.
+The top of the screen is the panel's alone: in a mission's mode (`HUD.GAME_MODE_MISSION`) the match's
+progress does not show, neither a score nor the match's clock. A new match (`HUD.reset`) empties the panel.
 
 ## The test
 
