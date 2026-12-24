@@ -22,34 +22,52 @@ const NEW_LINES: u32 = 400;
 const FAR_M: f32 = 150.0;
 
 impl Bots {
-    /// Every guide who waits learns to which of his next stops the players could go now. A step of every poll.
+    /// Every guide who waits learns to which of his next stops the players could go now. What he knows is always of those who would go
+    /// now: without players beside him he knows nothing, and when another comes up he asks anew before he thinks. A step of every poll.
     pub(in super::super) fn guides_look_ahead(&mut self, view: &MatchView) {
         let wants = |bot: &Bot| Some((bot.place, bot.playing.running.as_ref()?.wants_a_gap_to(bot.playing.duty.as_ref())));
-        let guides: Vec<(Place, Vec<Vec3>)> = self.bots.iter().flatten().filter_map(wants).filter(|(_, stops)| !stops.is_empty()).collect();
+        let guides: Vec<(Place, Vec<Vec3>)> = self.bots.iter().flatten().filter_map(wants).collect();
         for (guide, stops) in guides {
-            if !self.features.guides.asks(guide, view.clock) {
-                continue;
-            }
-            let mut ground = std::mem::take(&mut self.features.guides.ground);
-            let gaps = self.gaps_to(view, guide, &stops, &mut ground);
-            self.features.guides.ground = ground;
+            let goers = if stops.is_empty() { Vec::new() } else { self.goers(view, guide) };
+            let gaps = if goers.is_empty() {
+                Vec::new()
+            } else {
+                let places: Vec<Place> = goers.iter().map(|him| him.place).collect();
+                if !self.features.guides.asks(guide, &places, view.clock) {
+                    continue;
+                }
+                let mut ground = std::mem::take(&mut self.features.guides.ground);
+                let gaps = self.gaps_to(view, guide, &goers, &stops, &mut ground);
+                self.features.guides.ground = ground;
+                stops.into_iter().zip(gaps).collect()
+            };
             if let Some(bot) = self.bots[guide].as_mut() {
-                bot.features.alert.knows_the_gaps(stops.into_iter().zip(gaps).collect());
+                bot.features.alert.knows_the_gaps(gaps);
             }
         }
     }
 
-    /// For each of these stops whether the guide could lead the players there now.
-    fn gaps_to(&self, view: &MatchView, guide: Place, stops: &[Vec3], ground: &mut Ground) -> Vec<Gap> {
+    /// Who goes when this guide says "now": the players who are near enough to be told, and he himself, unless calm men overlook him.
+    /// Nobody while no player is near enough.
+    fn goers<'a>(&self, view: &'a MatchView, guide: Place) -> Vec<&'a PlaceView> {
+        let Some(guide) = view.place(guide) else {
+            return Vec::new();
+        };
+        let told_m = self.sides.match_wide().number(lead::n::TOLD_M);
+        let told = players_who_stand(view, guide.side).filter(|player| (player.feet - guide.feet).length() <= told_m);
+        let mut goers: Vec<&PlaceView> = told.collect();
+        if !goers.is_empty() && !view.relations.treated(guide.place).unnoticed {
+            goers.push(guide);
+        }
+        goers
+    }
+
+    /// For each of these stops whether these could go there with the guide now.
+    fn gaps_to(&self, view: &MatchView, guide: Place, goers: &[&PlaceView], stops: &[Vec3], ground: &mut Ground) -> Vec<Gap> {
         let (Some(tactics), Some(guide)) = (self.tactics.as_ref(), view.place(guide)) else {
             return vec![Gap::NotKnownYet; stops.len()];
         };
         let tuning = self.sides.match_wide();
-        let told_m = tuning.number(lead::n::TOLD_M);
-        let told = players_who_stand(view, guide.side).filter(|player| (player.feet - guide.feet).length() <= told_m);
-        // Whom calm men overlook gives nobody away.
-        let goers = [guide].into_iter().filter(|guide| !view.relations.treated(guide.place).unnoticed).chain(told);
-        let goers: Vec<&PlaceView> = goers.collect();
         let access = Access { time: view.clock, side: None, objective: false };
         let mut goes = |him: &'_ PlaceView, stop| finds_way(tactics, access, (him.feet, stop), &mut ground.ways);
         // None: one of them finds no way there.
