@@ -3174,4 +3174,4 @@ survarium::trap_contact_frame	sensor	-0x4	ptr<survarium::collision_sensor>	booby
 survarium::trap_contact_frame	cause	-0xC	u32	the cause of its hit: the bullet_owner of the trap's owner (0x304C87), 0 none (0x304C8C)
 survarium::collision_sensor	trap	-0x10	obj<survarium::booby_trap_core>	the trap whose sensor it is (+10h of the trap; on_enter's lea esi,[ebx-10h] 0x304D5A)
 survarium::trap_damage_part	amount	0x14	f32	one of the set's hits (its vector +274h, 1Ch bytes each): the damage (0x304B15)
-survarium::world_event	marks	0x5	u8	ours (patch 67): a kill's marks for its row in the kill list, which kill_feed_026g.asm adds to and hands to the movie; new_world_event zeroes it (0x2D43FB)
+survarium::world_event	marks	0x5	u8	ours (patch 67): a kill's marks for its row in the kill list, which kill_feed_026g.asm adds to and hands to the movie; new_world_event zeroes it (0x2D43F8, the dword at +4)
