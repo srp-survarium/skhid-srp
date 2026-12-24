@@ -272,8 +272,9 @@ fn a_team_sends_for_it_who_bears_the_way_home_through_the_zone() {
 }
 
 /// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables),
-/// for each side from its spawn, in each of the bots' kits: a man who has four tenths of every pool goes nowhere, and after his medkit and his
-/// antitoxin he goes where a man in full health does. That one goes in as many kits as the map build's check says. Prints how many.
+/// for each side from its spawn, in each of the bots' kits: a man in full health goes where the map build's check says that he does. One who has
+/// four tenths of every pool goes there only in a suit through which the zones take nothing, and after his medkit and his antitoxin wherever the
+/// man in full health does. Prints in how many kits each goes.
 #[test]
 #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
 fn real_places_in_zones() {
@@ -307,24 +308,27 @@ fn real_places_in_zones() {
             for team in TEAMS {
                 s.side = Some(PutRule::side_of(team));
                 let spawn = s.tactics.spawns.of_side(s.side).next().expect("a spawn point").position;
-                let mut goes = [0; 3];
-                let mut checked = 0;
-                for kit in &kits {
+                let name = format!("{} place {k} at ({:.1}, {:.1}, {:.1}), side {}", map.project, at.x, at.y, at.z, team.index());
+                let mut kits_of = [0; 3];
+                for (n, kit) in kits.iter().enumerate() {
                     s.zone_armour = kit.clone();
-                    for (goes, pools) in goes.iter_mut().zip([full, hurt, mended]) {
+                    let goes = [full, hurt, mended].map(|pools| {
                         s.pools = Some(pools);
                         s.bot(0, team.index() as u8, spawn).health = pools.body;
-                        *goes += usize::from(s.candidates(0).iter().any(|c| c.kind == PlayKind::Grab));
-                    }
+                        s.candidates(0).iter().any(|c| c.kind == PlayKind::Grab)
+                    });
                     let home = s.cx(0).home_of(s.view.places[0].side).expect("a home");
                     let man = HealthyMan { armour: kit, tuning: &s.tuning, pace: s.cx(0).carrier_pace() };
-                    checked += usize::from(stands.iter().any(|stand| man.fetches(&s.memo, &s.tactics, stand.feet, home, s.side)));
+                    let fetches = stands.iter().any(|stand| man.fetches(&s.memo, &s.tactics, stand.feet, home, s.side));
+                    let unharmed = stands.iter().all(|stand| {
+                        let floor = s.tactics.world.grid.locate(stand.feet, 0.1).expect("a floor's own place");
+                        s.tactics.hazards.cost_per_s(floor, Some(kit)).most() == 0.0
+                    });
+                    assert_eq!(goes, [fetches, fetches && unharmed, fetches], "{name}, kit {n}: in full health, hurt, mended");
+                    kits_of.iter_mut().zip(goes).for_each(|(count, goes)| *count += usize::from(goes));
                 }
-                println!(
-                    "{} place {k} at ({:.1}, {:.1}, {:.1}), side {}: goes in full health in {} of {} kits, hurt in {}, mended in {}",
-                    map.project, at.x, at.y, at.z, team.index(), goes[0], kits.len(), goes[1], goes[2]
-                );
-                assert_eq!(goes, [checked, 0, checked], "{} place {k}, side {}", map.project, team.index());
+                let [healthy, hurt, mended] = kits_of;
+                println!("{name}: goes in full health in {healthy} of {} kits, hurt in {hurt}, mended in {mended}", kits.len());
             }
         }
     });
