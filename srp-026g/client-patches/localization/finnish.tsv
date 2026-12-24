@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	Huonetta ei enää ole.
 st_srp_rooms_code_20	Toimettomuus bottiottelussa. Uusi bottihuone %1$s kuluttua.
 st_srp_rooms_code_21	Ottelua ei voitu luoda. Yritä uudelleen.
 st_srp_rooms_code_22	Valmiina pelaamaan: %1$s, tarvitaan: %2$s.
+st_srp_rooms_code_23	Valmiina pelaamaan: %1$s, tässä tehtävässä enintään: %2$s.
 st_srp_rooms_code_3	Väärä PIN-koodi.
 st_srp_rooms_code_4	Huone on täynnä.
 st_srp_rooms_code_5	Olet ottelussa.

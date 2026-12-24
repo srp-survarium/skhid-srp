@@ -2858,6 +2858,13 @@ impl Core<'_> {
             .iter()
             .filter_map(|&account_id| self.room_ready(account_id))
             .collect();
+        if let Beside::Mission(roster) = &beside
+            && let Err(why) = roster.takes(ready.len() as u32)
+        {
+            log::info!("Room {key}: no match of its mission for {} players", ready.len());
+            self.room_not_started(key, why, now);
+            return;
+        }
         // The match's equipment level: the highest gear level of the
         // players placed (the owner's of 2026-11-01); each counts for its
         // K/D there.

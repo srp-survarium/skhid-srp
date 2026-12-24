@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	Diesen Raum gibt es nicht mehr.
 st_srp_rooms_code_20	Inaktiv in einem Bot-Match. Neuer Raum mit Bots in %1$s.
 st_srp_rooms_code_21	Das Match konnte nicht erstellt werden. Versuche es erneut.
 st_srp_rooms_code_22	Spielbereit: %1$s, nötig: %2$s.
+st_srp_rooms_code_23	Spielbereit: %1$s, höchstens in dieser Mission: %2$s.
 st_srp_rooms_code_3	Falsche PIN.
 st_srp_rooms_code_4	Der Raum ist voll.
 st_srp_rooms_code_5	Du bist in einem Match.

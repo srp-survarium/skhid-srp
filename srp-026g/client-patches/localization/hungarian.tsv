@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	Ez a szoba már nem létezik.
 st_srp_rooms_code_20	Tétlenség egy botmeccsben. Új botos szoba %1$s múlva.
 st_srp_rooms_code_21	A meccs nem jött létre. Próbáld újra.
 st_srp_rooms_code_22	Játszani tud most: %1$s, szükséges: %2$s.
+st_srp_rooms_code_23	Játszani tud most: %1$s, legfeljebb ebben a küldetésben: %2$s.
 st_srp_rooms_code_3	Hibás PIN.
 st_srp_rooms_code_4	Ez a szoba megtelt.
 st_srp_rooms_code_5	Meccsben vagy.

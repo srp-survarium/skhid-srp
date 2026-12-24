@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	Ta soba više ne postoji.
 st_srp_rooms_code_20	Neaktivnost u meču sa botovima. Nova soba sa botovima za %1$s.
 st_srp_rooms_code_21	Meč nije mogao da se napravi. Pokušaj ponovo.
 st_srp_rooms_code_22	Mogu da igraju sada: %1$s, potrebno: %2$s.
+st_srp_rooms_code_23	Mogu da igraju sada: %1$s, najviše u ovoj misiji: %2$s.
 st_srp_rooms_code_3	Pogrešan PIN.
 st_srp_rooms_code_4	Ta soba je puna.
 st_srp_rooms_code_5	U meču si.

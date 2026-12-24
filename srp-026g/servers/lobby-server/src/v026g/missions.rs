@@ -10,10 +10,11 @@ use std::sync::Arc;
 use mission::cast::Man;
 use mission::shared::Look;
 use mission::words::{Armour, Role};
-use mission::{Mission, Name};
+use mission::{Humans, Mission, Name};
 use survarium::v026g::clothes::{Clothes, OwnPiece, Vest};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
+use survarium::v026g::lobby::rooms::RoomCode;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::outfit::Outfit;
 
@@ -32,6 +33,7 @@ struct Person {
 /// Who a room's match of a mission is made with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Roster {
+    humans: Humans,
     /// In the order of the match's bodies.
     people: Arc<[Person]>,
 }
@@ -41,8 +43,28 @@ impl Roster {
         let men = mission.cast.men().into_iter();
         let people = men.map(|man| Person::of(mission, man));
         Ok(Roster {
+            humans: mission.head.humans,
             people: people.collect::<Result<_, _>>()?,
         })
+    }
+
+    /// Whether so many players may play it; if not, what their room is told.
+    pub(super) fn takes(&self, ready: u32) -> Result<(), RoomCode> {
+        let Humans { least, most } = self.humans;
+        let told = |players: i64| u32::try_from(players).unwrap_or(u32::MAX);
+        if i64::from(ready) < least {
+            Err(RoomCode::TooFew {
+                ready,
+                needed: told(least),
+            })
+        } else if i64::from(ready) > most {
+            Err(RoomCode::TooManyForMission {
+                ready,
+                most: told(most),
+            })
+        } else {
+            Ok(())
+        }
     }
 
     /// How many of its people are on each team.
@@ -162,9 +184,10 @@ pub(super) mod tests {
         Name::new(word).expect("a name")
     }
 
-    /// A friend of the players, two guards and their lookout, in place of the kept mission's people.
+    /// For one to three players: a friend of theirs, two guards and their lookout, in place of the kept mission's people.
     pub(crate) fn a_mission() -> Mission {
         let mut mission = mission_content::kept_mission();
+        mission.head.humans = Humans { least: 1, most: 3 };
         let shared = &mut mission.shared;
         let faction = |dress: &str| Faction {
             emblem: None,

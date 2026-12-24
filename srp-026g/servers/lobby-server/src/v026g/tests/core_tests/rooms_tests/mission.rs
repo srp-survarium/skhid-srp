@@ -1,10 +1,11 @@
 //! A mission played from a player's own room: its people stand beside the players and against them.
 
-use ::mission::Mission;
+use ::mission::{Humans, Mission};
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
 
+use super::not_started::told;
 use super::standing_bots::with_maps;
 use super::*;
 use crate::v026g::missions::{Roster, tests::a_mission};
@@ -23,14 +24,8 @@ fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::MapId) {
     (world, map, other)
 }
 
-/// The match that these players start from a room of `kind` on `map`, the first its owner, if one is made.
-fn started(
-    world: &mut World,
-    players: &[&str],
-    pin: Option<u16>,
-    kind: PrivateKind,
-    map: maps::MapId,
-) -> Option<MatchSetup> {
+/// The owner of a room of `kind` on `map` with these players in it, the first of them.
+fn room(world: &mut World, players: &[&str], pin: Option<u16>, kind: PrivateKind, map: maps::MapId) -> usize {
     let owner = world.connect(players[0]);
     let place = world.core.room_entries().iter().position(|entry| entry.map_id == map).expect("the map is listed");
     let create = RoomCreate { pin, kind, pool: PoolPick::default().with(place) };
@@ -41,6 +36,18 @@ fn started(
         rows(world, member, ROOM_PIN_BASE + u32::from(PIN), 1);
         rows(world, member, ROOM_JOIN_BASE + key, 1);
     }
+    owner
+}
+
+/// The match that these players start from such a room, if one is made.
+fn started(
+    world: &mut World,
+    players: &[&str],
+    pin: Option<u16>,
+    kind: PrivateKind,
+    map: maps::MapId,
+) -> Option<MatchSetup> {
+    let owner = room(world, players, pin, kind, map);
     let before = world.host.made.locked().len();
     press_start(world, owner);
     let made = world.host.made.locked();
@@ -96,6 +103,21 @@ fn a_missions_people_stand_on_their_sides_in_their_own_clothes_behind_one_to_thr
             "{players:?}"
         );
     }
+}
+
+#[test]
+fn a_room_of_the_wrong_size_is_told_how_many_its_mission_takes() {
+    let mut mission = a_mission();
+    mission.head.humans = Humans { least: 2, most: 3 };
+    for (players, code, numbers) in [(&["Alice"][..], "22", "1;2"), (&["Alice", "Bob", "Carol", "Dave"], "23", "4;3")] {
+        let (mut world, map, _) = with_a_mission(&mission);
+        let owner = room(&mut world, players, Some(PIN), WITH_BOTS, map);
+        let answer = rows(&mut world, owner, ROOM_START, 1);
+        assert_eq!(told(&answer), (code.to_owned(), Some(numbers)), "{players:?}");
+        assert!(world.host.made.locked().is_empty(), "{players:?}");
+    }
+    let (mut world, map, _) = with_a_mission(&mission);
+    assert!(started(&mut world, &["Alice", "Bob"], Some(PIN), WITH_BOTS, map).is_some());
 }
 
 /// Neither a room anyone may join nor one of players alone plays a mission.

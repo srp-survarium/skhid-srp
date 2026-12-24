@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	That room is gone.
 st_srp_rooms_code_20	Inactive in a bot match. New room with bots in %1$s.
 st_srp_rooms_code_21	The match could not be made. Try again.
 st_srp_rooms_code_22	Can play now: %1$s, needed: %2$s.
+st_srp_rooms_code_23	Can play now: %1$s, most in this mission: %2$s.
 st_srp_rooms_code_3	Wrong PIN.
 st_srp_rooms_code_4	That room is full.
 st_srp_rooms_code_5	You are in a match.

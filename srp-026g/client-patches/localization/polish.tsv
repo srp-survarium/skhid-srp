@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	Ten pokój już nie istnieje.
 st_srp_rooms_code_20	Bezczynność w meczu z botami. Nowy pokój z botami za %1$s.
 st_srp_rooms_code_21	Nie udało się utworzyć meczu. Spróbuj ponownie.
 st_srp_rooms_code_22	Mogą teraz grać: %1$s, potrzeba: %2$s.
+st_srp_rooms_code_23	Mogą teraz grać: %1$s, najwięcej w tej misji: %2$s.
 st_srp_rooms_code_3	Błędny PIN.
 st_srp_rooms_code_4	Pokój jest pełny.
 st_srp_rooms_code_5	Jesteś w meczu.

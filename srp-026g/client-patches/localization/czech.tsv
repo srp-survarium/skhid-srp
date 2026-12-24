@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	Tato místnost už neexistuje.
 st_srp_rooms_code_20	Neaktivita v zápase s boty. Nová místnost s boty za %1$s.
 st_srp_rooms_code_21	Zápas se nepodařilo vytvořit. Zkus to znovu.
 st_srp_rooms_code_22	Mohou teď hrát: %1$s, potřeba: %2$s.
+st_srp_rooms_code_23	Mohou teď hrát: %1$s, nejvíce v této misi: %2$s.
 st_srp_rooms_code_3	Nesprávný PIN.
 st_srp_rooms_code_4	Tato místnost je plná.
 st_srp_rooms_code_5	Jsi v zápase.

@@ -4864,6 +4864,7 @@ st_srp_rooms_code_2	Essa sala não existe mais.
 st_srp_rooms_code_20	Inatividade em partida contra bots. Nova sala com bots em %1$s.
 st_srp_rooms_code_21	Não foi possível criar a partida. Tente de novo.
 st_srp_rooms_code_22	Podem jogar agora: %1$s, necessários: %2$s.
+st_srp_rooms_code_23	Podem jogar agora: %1$s, máximo nesta missão: %2$s.
 st_srp_rooms_code_3	PIN incorreto.
 st_srp_rooms_code_4	Essa sala está cheia.
 st_srp_rooms_code_5	Você está em uma partida.
