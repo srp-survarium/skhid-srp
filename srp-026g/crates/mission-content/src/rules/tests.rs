@@ -360,6 +360,14 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
             ],
         ),
         (
+            "enter=bridge_end again=5 from-now=#true",
+            "hint \"Ring the bell.\"",
+            vec![
+                "3: from-now= beside again=: a rule that fires again never counts what was before"
+                    .to_owned(),
+            ],
+        ),
+        (
             "enter=bridge_end",
             "wait 5\nwin",
             vec![format!("4: 'wait' {WAITS}")],
@@ -751,6 +759,54 @@ fn a_rule_of_a_chapter_meets_those_of_its_stages() {
     let told = "first/stages/mill/chapter.kdl:3: this rule and the one at first/stages/mill/barn.kdl:3 come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'";
     assert_eq!(chapter(win), [told]);
     assert_eq!(chapter("on use=tree_1 {\nwin\n}"), [""; 0]);
+}
+
+/// By the option that is drawn 'near' is the bridge's end or the glade, and 'far' the other one.
+#[test]
+fn two_names_for_one_place_are_one_event() {
+    let head = "    variant way {
+        option left {
+            let near bridge_end
+            let far glade
+        }
+        option right {
+            let near glade
+            let far bridge_end
+        }
+    }
+";
+    let areas = "format 1
+map \"meadow\"
+area bridge_end circle at=bridge r=5
+area glade circle at=tree_1 r=5
+";
+    let told = |one: &str, other: &str| {
+        let hint = |area: &str| format!("on enter={area} {{\nhint \"There.\"\n}}");
+        let rules = format!(
+            "on enter={one} {{\nwin\n}}\non enter={other} {{\ngoto crossing\n}}\n{}\n{}",
+            hint("near"),
+            hint("far"),
+        );
+        broken_with(head, &rules, &[("maps/meadow/areas.kdl", areas)])
+    };
+    let both = "first/stages/crossing.kdl:6: this rule and the one at first/stages/crossing.kdl:3 come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'";
+    assert_eq!(told("near", "bridge_end"), [both]);
+    assert_eq!(told("near", "far"), [""; 0]);
+}
+
+#[test]
+fn one_side_of_the_cast_is_the_players_own() {
+    let told = |sides: &str| {
+        let cast = format!("format 1\n{sides}\n");
+        broken_with("", "", &[("first/cast.kdl", &cast)])
+    };
+    assert_eq!(told("side hamlet with-players=#true\nside guards"), [""; 0]);
+    let none = "first/mission.kdl:2: no side of the cast is the players' own: one of them needs with-players=#true";
+    assert_eq!(told("side hamlet\nside guards"), [none]);
+    let two =
+        "first/cast.kdl:3: the players have a side already, at line 2: only one can be their own";
+    let sides = "side hamlet with-players=#true\nside guards with-players=#true";
+    assert_eq!(told(sides), [two]);
 }
 
 #[test]

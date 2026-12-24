@@ -1,6 +1,6 @@
-use mission::condition::{Comparison, Condition, Level, Quantity};
+use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
 use mission::words::{Alarm, Alert, Relation};
-use mission::{Company, Name, Place, Spot, Who};
+use mission::{Company, Name, Spot, Whereabouts, Who};
 
 use super::{Asked, Written, condition, counted};
 use crate::files::{Layer, Part};
@@ -23,6 +23,7 @@ const NAMES: &[(&str, &str, Option<&str>)] = &[
     ("answer", "pay", Some("toll")),
     ("answer", "wait", Some("price")),
     ("difficulty", "hard", None),
+    ("objective", "find_jars", None),
 ];
 
 const ASKER: Layer = Layer::Mission(Part::Other);
@@ -277,41 +278,61 @@ fn the_sides_may_stand_either_way_round() {
 #[test]
 fn a_reading_is_asked_about_a_man_a_group_a_side_or_a_place() {
     let left = |text: &str| match read(&format!("{text} == 1")) {
-        Ok(Condition::Numbers { left, .. }) => left,
+        Ok(Condition::Numbers {
+            left: Quantity::Reading(reading),
+            ..
+        }) => reading,
         other => panic!("{text}: {other:?}"),
     };
     let company = || Company::Group(name("herd"));
     assert_eq!(
         left("killed(baker)"),
-        Quantity::Killed(Who::Character(name("baker")))
+        Reading::Killed(Who::Character(name("baker")))
     );
     assert_eq!(
         left("killed(herd)"),
-        Quantity::Killed(Who::Company(company()))
+        Reading::Killed(Who::Company(company()))
     );
-    assert_eq!(left("alive(herd)"), Quantity::Alive(company()));
+    assert_eq!(left("alive(herd)"), Reading::Alive(company()));
     assert_eq!(
         left("left(millers)"),
-        Quantity::Left(Company::Side(name("millers")))
+        Reading::Left(Company::Side(name("millers")))
     );
     assert_eq!(
         left("held-by(sack, humans)"),
-        Quantity::HeldBy {
+        Reading::HeldBy {
             thing: name("sack"),
             who: Who::Humans
         }
     );
     assert_eq!(
         left("near(thing:sack, nearest-human)"),
-        Quantity::Near(Place::At(Spot::Thing(name("sack"))), Place::NearestHuman)
+        Reading::Near(
+            Whereabouts::At(Spot::Thing(name("sack"))),
+            Whereabouts::NearestHuman
+        )
     );
     assert_eq!(
         left("near(bridge, baker)"),
-        Quantity::Near(
-            Place::At(Spot::Point(name("bridge"))),
-            Place::At(Spot::Character(name("baker")))
+        Reading::Near(
+            Whereabouts::At(Spot::Point(name("bridge"))),
+            Whereabouts::At(Spot::Character(name("baker")))
         )
     );
+}
+
+#[test]
+fn what_the_story_knows_itself_is_no_reading_of_the_match() {
+    let left = |text: &str| match read(&format!("{text} == 1")) {
+        Ok(Condition::Numbers { left, .. }) => left,
+        other => panic!("{text}: {other:?}"),
+    };
+    assert_eq!(left("done(find_jars)"), Quantity::Done(name("find_jars")));
+    assert_eq!(
+        left("failed(find_jars)"),
+        Quantity::Failed(name("find_jars"))
+    );
+    assert_eq!(left("restarts-used()"), Quantity::RestartsUsed);
 }
 
 #[test]
@@ -377,7 +398,10 @@ fn every_reading_of_the_lists_is_read_with_everything_it_may_be_asked_about() {
             let whole = matches!(form.gives, Kind::Number(Unit::Whole | Unit::Percent, _));
             assert_eq!(read.is_ok(), whole, "{asked}");
             if let Ok(read) = read {
-                let quantity = format!("{:?}", counted(&read, seen).unwrap());
+                let quantity = match counted(&read, seen).unwrap() {
+                    Quantity::Reading(reading) => format!("{reading:?}"),
+                    of_the_story => format!("{of_the_story:?}"),
+                };
                 let called = quantity.split(|c: char| !c.is_alphanumeric()).next();
                 assert_eq!(called, Some(format!("{:?}", read.kind).as_str()));
             }

@@ -6,13 +6,13 @@ use crate::Fault;
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileFault {
     /// From the missions' folder.
-    pub file: String,
-    pub fault: Fault,
+    pub(crate) file: String,
+    pub(crate) fault: Fault,
 }
 
 /// What is wrong with a file beside its lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Filing {
+pub(crate) enum Filing {
     /// The lists have no kind of file at this path.
     NoKind,
     /// The mission has no `mission.kdl`.
