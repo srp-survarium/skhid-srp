@@ -328,7 +328,7 @@ fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     (rule.calm(place), rule.commands_done(place))
 }
 
-/// A man on watch goes calmly until he notices a player, and the games are told each once. Whoever goes by no alarm never does.
+/// A man goes calmly until he notices a player, and the games are told each once.
 #[test]
 fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
@@ -337,13 +337,8 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
     let stands = |x: f32, z: f32| Some([bridge.x as f32 + x, bridge.y as f32, bridge.z as f32 + z]);
     show(&mut bench, usize::from(man), stands(0.0, 0.0));
-    bench.run(2_000);
-    assert_eq!(calm_and_commands(&bench, man), (false, 1), "his life alone was commanded");
-
-    let id = bench.match_id;
-    bench.server.games.get_mut(&id).expect("the match is running").bots_keep_watch();
     bench.run(5_000);
-    assert_eq!(calm_and_commands(&bench, man), (true, 2));
+    assert_eq!(calm_and_commands(&bench, man), (true, 2), "his life and his calm were commanded");
 
     // Wherever he looks, the player comes to stand there.
     let round = [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)];

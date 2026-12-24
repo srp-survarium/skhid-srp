@@ -6,13 +6,15 @@ use std::collections::BTreeMap;
 use mapdata::Vec3;
 use mission::cast::Cast;
 use mission::map::{Leg, Map, Post, PostPlace, Stop};
+use mission::shared::Difficulty;
 use mission::words::Relation;
-use mission::{Mission, Name, Span};
+use mission::{Drawn, Mission, Name, Span};
 
 use super::cast::{Walker, on_patrol, pairs, posts_held};
 use super::entries::APART;
 use crate::v026g::bots;
 use crate::v026g::bots::side::{Part, Relations, Scope, Side};
+use crate::v026g::bots::tuning::{AlertTuning, LevelTimes};
 
 /// Whose knowledge the bot at each place of the match shares: his group's, as its people have one alarm and one set of orders. The
 /// players are one whole side. `sides`: of the match's places, the players' first and then the people's ([`Cast::men`]).
@@ -37,6 +39,16 @@ pub(crate) fn relations(cast: &Cast, sides: &[Side]) -> Relations {
     let pairs = named.iter().flat_map(|one| named.iter().map(move |other| [one, other]));
     let at_peace = pairs.filter(|[(one, _), (other, _)]| one < other && cast.relation(one, other) != Relation::Hostile);
     Relations::with_peace_between(at_peace.map(|pair| pair.map(|(_, &side)| side)))
+}
+
+/// The times that the people of this match go by, at its level.
+pub(crate) fn times(mission: &Drawn) -> Result<LevelTimes, String> {
+    LevelTimes::of(&mission.shared.difficulties[mission.level()])
+}
+
+/// Whether a man can go by the times of this level.
+pub(super) fn can_go_by(level: &Difficulty) -> Result<(), String> {
+    AlertTuning::default().takes(&LevelTimes::of(level)?)
 }
 
 /// What this man does while nothing is wrong: he goes to the point to which the story has sent him and stands there, walks with his

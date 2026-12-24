@@ -12,6 +12,7 @@ use mission_rule::Tables;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
 
+use super::bots;
 use super::tables::{self, Unfit};
 
 /// The missions that can be played, by their maps. The default: none.
@@ -50,6 +51,12 @@ pub enum Refused {
     },
     /// It has more people than a match has bodies beside its players.
     Crowded { mission: Name, seats: Seats },
+    /// The server's bots cannot go by the times of a level that it offers.
+    Level {
+        mission: Name,
+        level: Name,
+        why: String,
+    },
     /// A room chooses a map and gets its mission: nobody could choose between two on one.
     OneMap {
         map: MapId,
@@ -163,6 +170,14 @@ impl OnMap {
             mission: name(),
             why,
         })?;
+        for level in &mission.head.difficulties {
+            let times = &mission.shared.difficulties[level];
+            bots::can_go_by(times).map_err(|why| Refused::Level {
+                mission: name(),
+                level: level.clone(),
+                why,
+            })?;
+        }
         Ok(OnMap {
             tables: Arc::new(tables),
             mission: Arc::new(mission),
@@ -220,6 +235,11 @@ impl fmt::Display for Refused {
                 seats.in_waves,
                 seats.bodies()
             ),
+            Refused::Level {
+                mission,
+                level,
+                why,
+            } => write!(f, "the mission '{mission}' at its level '{level}': {why}"),
             Refused::OneMap {
                 map,
                 missions: [first, second],
@@ -233,6 +253,7 @@ impl fmt::Display for Refused {
 
 #[cfg(test)]
 mod tests {
+    use mission::Seconds;
     use mission::cast::People;
 
     use super::*;
@@ -289,6 +310,17 @@ mod tests {
             mission("barn", here.project),
         ]);
         assert!(two.contains("'yard'") && two.contains("'barn'"), "{two}");
+    }
+
+    #[test]
+    fn a_mission_with_a_level_that_no_man_can_go_by_is_refused() {
+        let [here, _] = two_maps();
+        let mut yard = mission("yard", here.project);
+        let level = yard.head.difficulties[0].clone();
+        yard.shared.difficulties.get_mut(&level).expect("a level").search = Seconds(53.0);
+        let told = refused(vec![yard]);
+        assert!(told.starts_with(&format!("the mission 'yard' at its level '{level}': ")), "{told}");
+        assert!(told.contains("search_s"), "{told}");
     }
 
     /// The kept mission has a wave of four and four other people, two of them without a name, and is for one player.

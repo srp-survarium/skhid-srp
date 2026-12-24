@@ -421,6 +421,11 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
+            if let Some(mission) = &formed.mission
+                && let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times))
+            {
+                log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
+            }
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
             walkers.bots.set_throws(throws);
@@ -1034,12 +1039,6 @@ impl Game {
         self.walkers
             .as_ref()
             .is_some_and(|walkers| walkers.bots.has_map())
-    }
-
-    /// The men of a mission's groups go by their alarm from now on, for the tests.
-    #[cfg(test)]
-    pub(crate) fn bots_keep_watch(&mut self) {
-        self.walkers.as_mut().expect("the server's bots").bots.keep_watch_as_usual();
     }
 
     /// TEST ONLY: how the bots' map is handed to them from now on ([`Handover`]).

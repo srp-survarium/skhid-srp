@@ -37,14 +37,6 @@ fn group() -> Scope {
     Scope::of_group(Party::numbered(1), 1)
 }
 
-impl Bots {
-    /// [`Bots::keep_watch`] with a startle of [`STARTLE_MS`].
-    pub(crate) fn keep_watch_as_usual(&mut self) {
-        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), ..LevelTimes::NORMAL };
-        self.keep_watch(&times).expect("times to go by");
-    }
-}
-
 /// One match of the three men and a player who only stands there.
 struct Match {
     bots: Bots,
@@ -67,7 +59,8 @@ impl Match {
         let driven = [false, true, true, true];
         let mode = Mode::Teams(TeamMode::TeamDeathmatch);
         let mut bots = Bots::new_with(0x7A1, mode, 0, &scopes, &driven, &[None; 4], tunings, Trace::none(0));
-        bots.keep_watch_as_usual();
+        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), ..LevelTimes::NORMAL };
+        bots.keep_watch(&times).expect("times to go by");
         bots.map_ready(world.clone());
         let mut game = Game::seated(world.clone(), &seats, 5, None, None, None);
         for place in 0..4 {

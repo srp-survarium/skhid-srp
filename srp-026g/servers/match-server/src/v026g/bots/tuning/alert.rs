@@ -1,6 +1,8 @@
 //! How alarmed a man of a mission's group gets (`alert`): what he hears and sees while he is not fighting and from how far, and
 //! the times he goes by. First values of the right size, chosen or read from the game's sounds; play sets them.
 
+use mission::shared::Difficulty;
+
 use super::limits::{Metres, Positive};
 use super::{Check, Deserialize, Serialize, check};
 
@@ -127,6 +129,18 @@ pub(crate) struct LevelTimes {
 impl LevelTimes {
     /// Those of the design's middle level.
     pub(crate) const NORMAL: Self = Self { startle_s: Positive::of(2.0), search_s: Positive::of(30.0), notice: Positive::of(1.0) };
+}
+
+impl LevelTimes {
+    /// Those of a mission's level.
+    pub(crate) fn of(level: &Difficulty) -> Result<Self, String> {
+        let positive = |what: &str, value: f64| Positive::try_from(value as f32).map_err(|why| format!("a level's {what}: {why}"));
+        Ok(Self {
+            startle_s: positive("startle", level.startle.0)?,
+            search_s: positive("search", level.search.0)?,
+            notice: positive("notice", level.notice)?,
+        })
+    }
 }
 
 /// The longest that a man left alone may take to be at his post again, seconds: a player waits for it.

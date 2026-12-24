@@ -367,7 +367,6 @@ impl Bots {
 
     /// The men of every group go by an alarm from now on (`alert.rs`), each calm at first, by these times of the mission's level. Or why no
     /// man can go by them.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the match of a mission, whose levels do not have these times yet"))]
     pub(crate) fn keep_watch(&mut self, level: &LevelTimes) -> Result<(), String> {
         for slot in self.sides.slots() {
             let scope = self.sides.state(slot).scope;
