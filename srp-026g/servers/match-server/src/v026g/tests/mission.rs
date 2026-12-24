@@ -7,7 +7,7 @@ use std::time::Duration;
 use ::mission::cast::{People, Start};
 use ::mission::map::Position;
 use ::mission::{Humans, Mission, Name};
-use mission_rule::{Command, Life, Place, Value, Verdict};
+use mission_rule::{Command, Life, Place, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapMode};
@@ -134,7 +134,7 @@ fn a_missions_people_begin_at_their_points_and_the_other_bodies_stay_out() {
     entered.sort_unstable();
     let standing = 3..3 + STANDING as u8;
     assert_eq!(entered, [0, 1].into_iter().chain(standing.clone()).collect::<Vec<u8>>());
-    assert_eq!(bench.game().live_now(bench.now()).players, [2, STANDING], "as the lobby is told");
+    assert_eq!(bench.game().live_now(bench.now()).players, [2, STANDING as u8], "as the lobby is told");
 
     let client = &bench.clients[0];
     let options = client.model.options.as_ref().expect("the static info");
