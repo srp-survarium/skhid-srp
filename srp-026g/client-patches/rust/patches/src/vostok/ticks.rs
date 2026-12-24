@@ -1,4 +1,5 @@
-//! The world's tick lists: each thing that is in one is called every tick, in the order they came into the world.
+//! The world's seven tick lists: at every step it calls what is in the first, then in the second and so on (atomic_tick
+//! 0x2D1E20), the things of a list in the order they came into the world.
 
 use super::world::read;
 use crate::raw;
@@ -6,8 +7,26 @@ use crate::raw;
 /// A list, by its place in the world's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TickList {
+    /// The places, who comes back, and the batteries that appear.
+    Players = 0,
+    /// The rules of a match's time and score.
+    Rules = 1,
     /// The medicines and oxygen tanks in use.
     ItemsInUse = 6,
+}
+
+/// The number of what comes into a world next: it is called after those of a lower one.
+///
+/// # Safety
+/// `world` is live, on the thread that changes it.
+pub(super) unsafe fn next_order(world: raw::CoreWorld) -> u32 {
+    // SAFETY: the caller's; a world has its counter from its start on.
+    unsafe {
+        let next = world.tick_counter().expect("ticks: a world's counter").value();
+        let order = read(next);
+        next.write(order.wrapping_add(1));
+        order
+    }
 }
 
 /// A thing comes into a world: its place in the order.
@@ -15,11 +34,19 @@ pub(super) enum TickList {
 /// # Safety
 /// `node` is a live thing's, `world` the world it is in from now on, on the thread that changes it.
 pub(super) unsafe fn come(world: raw::CoreWorld, node: raw::TickDelegate) {
-    // SAFETY: the caller's; a world has its counter from its start on.
+    // SAFETY: the caller's.
+    unsafe { node.order().write(next_order(world)) };
+}
+
+/// A thing comes into a world and is called from now on.
+///
+/// # Safety
+/// As `come`; it is in no list yet.
+pub(super) unsafe fn come_to(world: raw::CoreWorld, node: raw::TickDelegate, to: TickList) {
+    // SAFETY: the caller's.
     unsafe {
-        let next = world.tick_counter().expect("ticks: a world's counter").value();
-        node.order().write(read(next));
-        next.write(read(next).wrapping_add(1));
+        come(world, node);
+        join(world, node, to);
     }
 }
 

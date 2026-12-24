@@ -18,9 +18,10 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 import check_hide_ui_026g as hide
+import scored_026g as scored
+from scored_026g import points
 
 USE = 0x31C780                            # use_execute: ecx the container; the user, the time, what they look at; ret 0Ch
-NOTIFY = 0x2F5D40                         # notify_listener: eax the listener; place, event, amount; ret 0Ch
 COUNT_ARTEFACT = 0x26DAC0                 # the statistics handler's slot +10h: ecx the handler; place, kit; ret 8
 TAKE, TAKE_FREE, TAKE_FULL = 0x2FC850, 0x2FCA28, 0x2FC897
 
@@ -31,9 +32,10 @@ VTABLES = DATA + 0x6000                   # the container's (+48h told of the tr
 NOTHING, COUNTED = DATA + 0x7000, DATA + 0x7010
 RETURN = DATA + 0x4000
 CORE = DATA + 0x10000                     # the statistics handler at +18FA8h
-HANDLER = DATA + 0x30000                  # its shared statistics at +8, their listener at +31A0h
+HANDLER = DATA + 0x30000                  # its shared statistics at +8
 SHARED = HANDLER + 8
-LISTENER = SHARED + 0x31A0
+WEIGHTS = DATA + 0x8000                   # what the events are worth
+HUD = HANDLER + scored.HUD                # who hears of points
 ARTEFACT = DATA + 0x5000                  # what a full slot holds and what is taken
 RECORD, KITS = 0x1F8, 3
 
@@ -49,15 +51,15 @@ class Run(hide.Run):
         self.emu.mem_map(DATA, 0x40000, UC_PROT_ALL)
         self.emu.mem_map(KIT_ROOM, 0x2000, UC_PROT_ALL)              # a profile's three kits
         self.notified, self.counted, self.taken = [], [], 0
-        self.emu.hook_add(UC_HOOK_CODE, self.notify, begin=NOTIFY, end=NOTIFY)
+        self.emu.hook_add(UC_HOOK_CODE, self.notify, begin=scored.TELL, end=scored.TELL)
         self.emu.hook_add(UC_HOOK_CODE, self.count, begin=COUNTED, end=COUNTED)
         self.emu.hook_add(UC_HOOK_CODE, self.take, begin=TAKE, end=TAKE)
 
     def notify(self, emu, *_):
         sp = emu.reg_read(UC_X86_REG_ESP)
-        self.notified.append((emu.reg_read(UC_X86_REG_EAX), self.read(sp + 4), self.read(sp + 8), self.read(sp + 12)))
+        self.notified.append((emu.reg_read(UC_X86_REG_EAX), self.read(sp + 4), self.read(sp + 8)))
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
-        emu.reg_write(UC_X86_REG_ESP, sp + 16)
+        emu.reg_write(UC_X86_REG_ESP, sp + 12)
 
     def count(self, emu, *_):
         """The handler's count of a taken artefact, asked for by a use."""
@@ -97,7 +99,7 @@ class Run(hide.Run):
             self.word(SLOTS + 4 * i, ARTEFACT if full else 0)
         self.word(CONTAINER + 0x54, CORE)
         self.word(CORE + 0x18FA8, HANDLER if statistics else 0)
-        self.word(LISTENER, 0x12345 if listener else 0)
+        scored.weigh(self, HANDLER, WEIGHTS, listener)
 
     def transfer(self):
         """A use that ends in the artefact's transfer: what changed of the statistics ({address: (before, after)} by u16)."""
@@ -132,6 +134,11 @@ class Run(hide.Run):
         return self.stopped == TAKE_FREE
 
 
+def won(place, before, after):
+    """The place's points."""
+    return {scored.score(HANDLER, place): (before, after)}
+
+
 def diff(before, after, start=DATA):
     return {start + i: (struct.unpack_from("<H", before, i)[0], struct.unpack_from("<H", after, i)[0])
             for i in range(0, len(before), 2) if before[i:i + 2] != after[i:i + 2]}
@@ -146,10 +153,10 @@ def main():
     for label, slots in [('empty middle slot', [True, False, True]), ('every slot empty', [False, False]),
                          ('one slot, empty', [False]), ('last slot empty', [True, True, True, False])]:
         r.setup(slots)
-        assert r.transfer() == {cell(7, 16, 2): (0, 1)}, label
-        assert r.notified == [(LISTENER, 7, 16, 1)], (label, r.notified)
+        assert r.transfer() == {cell(7, 16, 2): (0, 1), **won(7, 0, points(16))}, label
+        assert r.notified == [(HUD, 7, points(16))], (label, r.notified)
         assert r.take_search(), label
-        print('ok', label, ': event 16 counted, the listener told; take_artefact takes the empty slot')
+        print('ok', label, ': event 16 counted, the hud told of its points; take_artefact takes the empty slot')
 
     for label, slots in [('every slot full', [True, True, True]), ('one slot, full', [True]), ('no slots', [])]:
         r.setup(slots)
@@ -159,7 +166,7 @@ def main():
         print('ok', label, ': nothing counted' + ('; take_artefact replaces the first slot' if slots else ''))
 
     r.setup([False], listener=False)
-    assert r.transfer() == {cell(7, 16, 2): (0, 1)} and r.notified == []
+    assert r.transfer() == {cell(7, 16, 2): (0, 1), **won(7, 0, points(16))} and r.notified == []
     print('ok no listener yet: counted, nobody told (as the game)')
 
     r.setup([False], statistics=False)
@@ -173,14 +180,15 @@ def main():
 
     for place, kit in [(0, 0), (19, 2), (3, 1)]:
         r.setup([False], place=place, kit=kit)
-        assert r.transfer() == {cell(place, 16, kit): (0, 1)}, (place, kit)
-        assert r.count_artefact(place, kit) == {cell(place, 5, kit): (0, 1)}, (place, kit)
-        assert r.notified == [(LISTENER, place, 5, 1)], r.notified
+        first, both = points(16), points(16) + points(5)
+        assert r.transfer() == {cell(place, 16, kit): (0, 1), **won(place, 0, first)}, (place, kit)
+        assert r.count_artefact(place, kit) == {cell(place, 5, kit): (0, 1), **won(place, first, both)}, (place, kit)
+        assert r.notified == [(HUD, place, both)], r.notified
     print('ok the game\'s own count of event 5 lands where our indexing puts event 5')
 
     r.setup([False])
     r.emu.mem_write(cell(7, 16, 2), struct.pack('<H', 0xFFFF))
-    assert r.transfer() == {cell(7, 16, 2): (0xFFFF, 0)}
+    assert r.transfer() == {cell(7, 16, 2): (0xFFFF, 0), **won(7, 0, points(16))}
     print('ok the count wraps as the game\'s inc word')
 
 

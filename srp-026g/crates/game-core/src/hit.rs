@@ -1,7 +1,7 @@
 //! A hit and a body (0.26g `base_player::hit_impl` 0x2D9B90, `damage_model::hit_body_part` 0x2E5080 and what they call): how
 //! much of its damage reaches a part, and what that does to it.
 
-use engine_math::GameTime;
+use engine_math::{GameTime, floor};
 
 use crate::body::Health;
 use crate::held;
@@ -119,11 +119,6 @@ pub fn friendly_anomaly(damage: f32, health: Health, kit: &impl Modifiers) -> Op
 pub fn pain_after_hit(damage: f32, hit: GameTime, last: GameTime, kit: &impl Modifiers) -> f32 {
     let until = floor(kit.applied(Modifier::PainDamageAfterHitTime, last.0 as f32));
     if hit.0 < until as u32 { kit.applied(Modifier::PainDamageAfterHitValue, damage) } else { damage }
-}
-
-fn floor(value: f32) -> i32 {
-    let whole = value as i32;
-    if whole as f32 > value { whole - 1 } else { whole }
 }
 
 /// A bullet counts once a part, by the most of its hits there.

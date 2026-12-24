@@ -1,24 +1,13 @@
-//! Courier's native sites (patch 109, crate::artefact_courier): the respawn rule's spawn
-//! (0x316DA0) at its start, the place's kit and the one it spawns in, and at its end, the new
+//! Courier's part of a spawn (patch 109, crate::artefact_courier): at its end, the new
 //! kit's player and its place's kits. The move is the inventory's (`Inventory::take_from_kit`).
 use super::inventory::Inventory;
 use super::world::read;
-use super::{Context, Thread, artefact_skills};
+use super::{Thread, artefact_skills};
 use crate::artefact_courier::{Carried, Kit};
 use crate::artefact_skills::Skills;
 use crate::raw;
 
-/// The spawn's start (`courier.spawn_kits`): its place, the place's kit and the kit it spawns in.
-pub fn spawn_kits(ctx: &Context<'_>) -> Option<(u32, u8, u8)> {
-    use raw::site::courier_spawn_kits as site;
-    // SAFETY: the spawn's BL (EBX, the place: movzx eax,bl at 0x316DA7) and EAX, its entry of the
-    // core's places ([core+18458h] + place x 30h, 0x316DC2..0x316DD4).
-    let (place, entry) = unsafe { (site::place(ctx) & 0xFF, site::entry(ctx)?) };
-    // SAFETY: the live entry's kit bytes; +0Ch is written only after this site (0x316DE3).
-    Some(unsafe { (place, read(entry.kit()), read(entry.next_kit())) })
-}
-
-/// The spawn's end (`courier.spawned`): the new kit's player, initialised and in the world.
+/// The spawn's end: the new kit's player, initialised and in the world.
 pub struct Spawned<'t> {
     player: raw::Player,
     world: raw::CoreWorld,
@@ -29,10 +18,9 @@ pub struct Spawned<'t> {
 }
 
 impl<'t> Spawned<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<Spawned<'t>> {
-        use raw::site::courier_spawned as site;
-        // SAFETY: the spawn's ESI, the new current kit's player, and BL its place.
-        let (player, place) = unsafe { (site::player(ctx)?, (site::place(ctx) & 0xFF) as u8) };
+    /// # Safety
+    /// `player` is live, on the match's thread, and just spawned at `place`.
+    pub(super) unsafe fn of(player: raw::Player, place: u8, thread: &'t Thread) -> Option<Spawned<'t>> {
         // SAFETY: the live player's world core; its places vector, bounded by its end.
         let (world, entry) = unsafe {
             let world = player.world_core()?;
@@ -42,7 +30,7 @@ impl<'t> Spawned<'t> {
         // SAFETY: the live entry's kit, the spawn's new one (0x316DE3).
         let kit = Kit::parse(unsafe { read(entry.kit()) })?;
         // The spawn's player is its place's current kit's.
-        (Self::kit_player(entry, kit)? == player).then_some(Spawned { player, world, entry, place, kit, thread: ctx.thread() })
+        (Self::kit_player(entry, kit)? == player).then_some(Spawned { player, world, entry, place, kit, thread })
     }
 
     fn kit_player(entry: raw::CorePlace, kit: Kit) -> Option<raw::Player> {

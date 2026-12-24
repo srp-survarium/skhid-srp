@@ -7,7 +7,7 @@ engine_allocated_size	0x0e5270	ECX:allocator	unsigned int engine_allocated_size(
 engine_dump_statistics	0x0e1370	ESP+4:flag	void engine_dump_statistics(unsigned int flag)	thunk	
 engine_match_rule_base	0x313900	EAX:this ESP+4:game_match_rule_type	void *engine_match_rule_base(void *rule, unsigned int type)	thunk	
 engine_write_u8	0x1f3de0	EAX:integer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_u8(const void *value, struct buffer_writer *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk	
-engine_write_u16	0x2f5da0	EAX:integer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_u16(const void *value, void *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk	
+engine_write_u16	0x2f5da0	EAX:integer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_u16(const void *value, struct buffer_writer *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk	
 engine_write_u32	0x1f48a0	EAX:integer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_u32(const void *value, struct buffer_writer *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk
 engine_statistics_notify	0x2f5d40	EAX:listener ESP+4:place ESP+8:event ESP+12:amount	void engine_statistics_notify(struct statistics_listener *listener, unsigned int place, unsigned int event, unsigned int amount)	thunk	
 engine_register_cook	0x102d10	EDI:cook	void engine_register_cook(void *cook)	thunk	
@@ -312,7 +312,6 @@ engine_cc_u32	0x01dcd0	EAX:object ESP+4:name ESP+8:value ESP+12:minimum ESP+16:m
 engine_render_u32_execute	0x3cd300	ECX:object ESP+4:arguments	void engine_render_u32_execute(void *object, const char *arguments)	thunk
 engine_message_box_a	0xaeff30	-	unsigned int engine_message_box_a(void *window, const char *text, const char *title, unsigned int flags)	import
 engine_exit_process	0x87020c	-	void engine_exit_process(unsigned int code)	import
-engine_respawn_point_clear	0x2f4800	ESI:point ESP+4:team ESP+8:players	unsigned int engine_respawn_point_clear(const struct respawn_point_core *point, unsigned int team, const struct player_vector *players)	thunk	
 engine_respawn_points_push	0x3174c0	ESI:vector ESP+4:point	void engine_respawn_points_push(struct respawn_point_vector *vector, struct respawn_point_core *const *point)	thunk	
 engine_sound_pan	0x057d70	ESP+4:scene ESP+8:panning ESP+12:sound_type ESP+16:position ESP+20:distance ESP+24:matrix ESP+28:coefficient	void engine_sound_pan(struct sound_scene *scene, struct panning_lut *table, struct sound_instance_proxy *proxy, const float *position, float distance, float *matrix, float *coefficient)	thunk	
 engine_listener_position	0x057560	EAX:scene ESI:out	float *engine_listener_position(struct sound_scene *scene, float *out)	thunk	
@@ -400,8 +399,6 @@ engine_timelimit_tick	0x317f10	ECX:object ESP+4:dt ESP+8:time ESP+12:step	void e
 engine_blackboard_set_bool	0x316630	EAX:index ESP+4:blackboard ESP+8:bool	void engine_blackboard_set_bool(unsigned int index, struct blackboard *blackboard, const unsigned char *value)	thunk	
 engine_register_hunt_cook	0x102d10	EDI:cook	void engine_register_hunt_cook(struct hunt_cook *cook)	thunk	
 engine_hunt_rule_base	0x313900	EAX:this ESP+4:game_match_rule_type	struct hunt_rule *engine_hunt_rule_base(void *rule, unsigned int type)	thunk	
-engine_player_remove	0x1f2870	ECX:player ESP+4:flag	void engine_player_remove(struct player *player, unsigned int flag)	thiscall	
-engine_spawn_player	0x316da0	ECX:rule ESP+4:place ESP+8:point ESP+12:time	void engine_spawn_player(struct player_respawn_rule_base *rule, unsigned int place, const unsigned int *point, unsigned int time)	thiscall	
 engine_set_hud_icon_type	0x23bea0	ESP+4:ui ESP+8:id ESP+12:type	void engine_set_hud_icon_type(struct game_world_ui *ui, unsigned int id, unsigned int type)	thunk	
 engine_state_hears	0x30db60	ECX:state ESP+4:parameters	unsigned int engine_state_hears(struct weapon_state *state, struct animation_callback_params *params)	thiscall	state: HearingState, params: AnimationEvent -> u32
 engine_subscribe_event_channel	0x391c40	ESI:channels ESP+4:name ESP+8:functor ESP+12:subscriber ESP+16:resource ESP+20:flag	void engine_subscribe_event_channel(struct event_channels *channels, const char *name, const struct event_functor *functor, const void *subscriber, const unsigned int *resource, unsigned int flag)	thunk	
@@ -742,7 +739,6 @@ engine_tell_hurt	0x2e5620	EAX:event ESP+4:part ESP+8:damage ESP+12:time ESP+16:i
 engine_remember_effect	0x329d50	EAX:effect ESP+4:kind	void engine_remember_effect(struct game_effect *effect, struct part_hit_kind *kind)	thunk	
 engine_splash_parameters	0x30a350	EAX:set ESP+4:out ESP+8:inflictor	void engine_splash_parameters(struct grenade_set *set, struct splash_parameters *out, struct hit_inflictor *inflictor)	thunk	
 engine_remember_hit	0x2dc0f0	ECX:hits EAX:entry	void engine_remember_hit(struct recent_hits *hits, const struct recent_hit *entry)	thunk	
-engine_tell_rules	0x2d1ea0	EDI:core ESP+4:type ESP+8:data	void engine_tell_rules(struct core_world *core, unsigned int type, struct player_event *data)	thunk	
 engine_tell_killed	0x2da170	ESI:victim ESP+4:time ESP+8:killer ESP+12:name ESP+16:source ESP+20:bullet	void engine_tell_killed(struct player *victim, unsigned int time, unsigned int killer, const char *name, struct item *source, struct bullet *bullet)	thunk	
 engine_tell_zone	survarium::player_actions_subscriber+0x0	ECX:subscriber ESP+4:player ESP+8:action ESP+12:amount	void engine_tell_zone(struct zone_subscriber *subscriber, struct player_game_object *player, unsigned int action, float amount)	virtual	
 engine_tell_hit	survarium::base_player+0x40	ECX:player ESP+4:time ESP+8:attacker ESP+12:victim ESP+16:health ESP+20:pain ESP+24:bullet ESP+28:counted	void engine_tell_hit(struct player *player, unsigned int time, unsigned int attacker, unsigned int place, float health, float pain, struct bullet *bullet, unsigned int counted)	virtual	
@@ -759,3 +755,24 @@ engine_usable_load	0x2f84c0	EAX:usable_receiver EDI:reader	void engine_usable_lo
 engine_container_searched	survarium::artefact_container_core+0x48	ECX:container ESP+4:player	void engine_container_searched(struct artefact_container_core *container, struct player *player)	virtual	
 engine_anomaly_container_used	survarium::generic_anomaly_core+0x28	ECX:generic_anomaly_core ESP+4:artefact_container_core ESP+8:current_time_ms	void engine_anomaly_container_used(struct generic_anomaly_core *anomaly, struct artefact_container_core *container, unsigned int time)	virtual	
 engine_statistics_artefact_taken	survarium::base_game_statistics_handler+0x10	ECX:handler ESP+4:place ESP+8:kit	void engine_statistics_artefact_taken(struct base_game_statistics_handler *statistics, unsigned int place, unsigned int kit)	virtual	
+engine_tell_score	0x04d370	EAX:listener ESP+4:place ESP+8:points	void engine_tell_score(struct score_listener *listener, unsigned int place, unsigned int points)	thunk	
+engine_respawn_kit_changed	survarium::player_respawn_rule_base+0x60	ECX:rule ESP+4:place	void engine_respawn_kit_changed(struct player_respawn_rule_base *rule, unsigned int place)	virtual	
+engine_statistics_kit_changed	survarium::base_game_statistics_handler+0x2C	ECX:handler ESP+4:time ESP+8:place ESP+12:before ESP+16:after	void engine_statistics_kit_changed(struct base_game_statistics_handler *handler, unsigned int time, unsigned int place, unsigned int before, unsigned int after)	virtual	
+engine_player_initialize	survarium::base_player+0x1C	ECX:player ESP+4:time ESP+8:position ESP+12:yaw ESP+16:pitch	void engine_player_initialize(struct player *player, unsigned int time, const float *position, float yaw, float pitch)	virtual	
+engine_player_insert	survarium::base_player+0x20	ECX:player ESP+4:link	void engine_player_insert(struct player *player, unsigned int link)	virtual	
+engine_player_take_out	survarium::base_player+0x24	ECX:player ESP+4:flag	void engine_player_take_out(struct player *player, unsigned int flag)	virtual	
+engine_zone_count	survarium::players_checker+0x30	ECX:checker ESP+4:elapsed ESP+8:time	void engine_zone_count(struct players_checker *checker, unsigned int elapsed, unsigned int time)	virtual	
+engine_sensor_remove	0x308170	ESP+4:sensor	void engine_sensor_remove(void *sensor)	thunk	
+engine_rules_on_event	0x2d1ea0	EDI:core ESP+4:event ESP+8:data	void engine_rules_on_event(struct core_world *core, unsigned int event, const struct kill_event *data)	thunk	
+engine_play_start_effect	0x2d37c0	ESP+4:core ESP+8:time	void engine_play_start_effect(struct core_world *core, unsigned int time)	stdcall	
+engine_log_message	0x111ed0	ESP+4:sink ESP+8:context ESP+12:template ESP+16:file ESP+20:line ESP+24:caller ESP+28:channel ESP+32:level ESP+36:format ESP+40:first ESP+44:second	void engine_log_message(const struct log_function *sink, unsigned int context, const struct log_helper *template_helper, const char *file, unsigned int line, const char *caller, const char *channel, unsigned int level, const char *format, unsigned int first, unsigned int second)	cdecl	
+engine_battery_register_animations	survarium::active_object+0x20	ECX:battery ESP+4:registry	void engine_battery_register_animations(struct victory_item_core *battery, void *registry)	virtual	
+engine_battery_transform	survarium::victory_item_core+0x24	ECX:battery ESP+4:matrix	void engine_battery_transform(struct victory_item_core *battery, float *matrix)	virtual	
+engine_battery_appeared	survarium::match_time_vi_spawn_rule_core+0x54	ECX:rule	void engine_battery_appeared(struct match_time_vi_spawn_rule_core *rule)	virtual	
+engine_container_save	0x31ce40	ESP+4:container EAX:writer	void engine_container_save(struct victory_items_container_core *container, struct buffer_writer *writer)	thunk	
+engine_container_load	0x31cee0	ESP+4:container EAX:reader	void engine_container_load(struct victory_items_container_core *container, struct buffer_reader *reader)	thunk	
+engine_usable_insert	0x2f8300	ESP+4:usable ESP+8:physics	void engine_usable_insert(struct usable_object *usable, struct bullet_physics_world *physics)	stdcall	
+engine_usable_remove	0x2f83c0	ESP+4:usable	void engine_usable_remove(struct usable_object *usable)	stdcall	
+engine_spawners_copy	0x3143d0	ESI:to ESP+4:from	void engine_spawners_copy(struct battery_spawner_vector *to, const struct battery_spawner_vector *from)	thunk	
+engine_spawners_resize	0x2f3100	EAX:vector EDX:count ESP+4:value	void engine_spawners_resize(struct battery_spawner_vector *vector, unsigned int count, struct battery_spawner *const *value)	thunk	
+engine_objects_push	0x2d4540	ESI:vector ESP+4:object	void engine_objects_push(struct object_vector *vector, struct inventory_slot *object)	thunk	

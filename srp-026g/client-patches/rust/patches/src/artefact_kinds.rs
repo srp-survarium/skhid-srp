@@ -1,4 +1,4 @@
-//! Patch 503: a Spring, a Lifebone and an Onyx are Rust (docs/PLAN-RUST-ENGINE.md, part 2): what each gives the player who
+//! Patch 503: a Spring, a Lifebone and an Onyx are Rust (docs/PLAN-RUST-ENGINE.md, part 2i): what each gives the player who
 //! has it, for how long after a press, and its place in a saved world.
 
 #![forbid(unsafe_code)]

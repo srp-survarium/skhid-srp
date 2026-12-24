@@ -1,32 +1,30 @@
-//! A free-for-all's sides in the respawn rule (patch 142; docs/notes/ffa.md).
-//! In a free-for-all srp gives each player a team of his own (4 + his
-//! place); the game's two-team respawn code then needs two changes, each at a
-//! site of sites_026g.tsv:
-//!
-//! - the respawn tick (`respawn.due_team`) puts each due player into his
-//!   team's vector, and it has two: a player of his own side goes into the
-//!   first (no player of team 0 is in such a match);
-//! - the tick's selection (`respawn.select`) of that vector: [`RespawnSelect`],
-//!   the team-2 group of points and the game's own clear test, one point at a
-//!   time.
-//!
-//! The maps a free-for-all is played on have no resupply zones (content
-//! edit no-ammo-crates-1): the zones' own code is the game's.
-//!
-//! Teams 0 and 1 keep the game's selection; patch 414 (spawn_clearance)
-//! reads two of its steps: a point's test before the game's clear test
-//! (`respawn.point_test`, [`PointTest`]) and the take of a shuffled
-//! candidate (`respawn.point_take`, [`PointTake`]).
+//! The respawn rule in the game's memory, for patch 506 (respawn_rule): when each place comes back, the points its teams
+//! have, and the spawn of a place in its next kit. All on the match's own thread. The modes that spawn otherwise are asked
+//! where the rule comes to what is theirs: a free-for-all (patch 142; docs/notes/ffa.md) has a side for each player, and
+//! chooses for them from the points that are nobody's ([`RespawnSelect`]).
 //!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
-use super::context::{Context, Reg};
-use super::hook::Thread;
-use super::world::{floats, read, Places};
-use crate::raw;
+use core::ffi::c_void;
 
-/// A player's side, from his profile's team: one of a match's two teams, or
-/// a side of his own (any other value: srp's free-for-all teams).
+use engine_math::{GameTime, Vec3};
+use game_core::order::Random;
+use game_core::respawn::{self as rule, Body, gun_seed};
+use game_core::statistics::{Place, Team};
+
+use super::artefact_hunt::{HuntWorld, RespawnTick, RuleReader};
+use super::context::Context;
+use super::hook::Thread;
+use super::inventory::SLOTS;
+use super::saving::Saving;
+use super::ticks::{self, TickList};
+use super::world::{Places, floats, read};
+use super::{courier, freeze, medical};
+use crate::raw::{self, site};
+use crate::{artefact_courier, artefact_hunt, free_for_all, freeze_tag, range_desk, spawn_clearance};
+
+/// A player's side, from their profile's team: one of a match's two teams, or a side of their own (any other value: srp's
+/// free-for-all teams).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Team(TwoTeams),
@@ -59,15 +57,6 @@ impl Side {
     }
 }
 
-/// The side of a live player.
-///
-/// # Safety
-/// `player` is alive on the hook's thread.
-unsafe fn side_of(player: raw::Player) -> Option<Side> {
-    // SAFETY: the caller's: a live player and its match profile.
-    unsafe { Some(Side::of(read(player.profile()?.team()))) }
-}
-
 /// The place's next spawn time (the respawn rule's, u32::MAX for none), none in a match without
 /// a respawn rule.
 ///
@@ -88,26 +77,345 @@ pub(super) unsafe fn respawn_time(core: raw::CoreWorld, place: u8) -> Option<u32
     }
 }
 
-/// At `respawn.due_team`: the due player's side (EAX, his team).
-pub fn due_side(ctx: &Context<'_>) -> Side {
-    // SAFETY: the context is this site's: EAX the team just read.
-    Side::of(unsafe { raw::site::respawn_due_team::team(ctx) })
+/// The game's number for no time: the place is not to come back.
+pub(super) const NO_TIME: u32 = u32::MAX;
+
+/// Up to `N` things, in order.
+pub(super) struct List<T, const N: usize> {
+    pub(super) items: [Option<T>; N],
+    pub(super) count: usize,
 }
 
-/// At `respawn.due_team`: the player goes into the first of the tick's two
-/// vectors (EAX 0, which the replayed `lea` multiplies into its offset).
-pub fn into_first_vector(ctx: &mut Context<'_>) {
-    ctx.set_reg(Reg::Eax, 0);
+impl<T: Copy, const N: usize> List<T, N> {
+    pub(super) const NONE: Self = Self { items: [None; N], count: 0 };
+
+    pub(super) fn add(&mut self, item: T) {
+        *self.items.get_mut(self.count).expect("a list of the match: too many") = Some(item);
+        self.count += 1;
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = T> + '_ {
+        self.items[..self.count].iter().flatten().copied()
+    }
 }
 
-/// A player of the due vector: his place and side (the crate `ffa-spawn`'s,
-/// which chooses his point).
+/// Players of a tick: every place's at most.
+type Players = List<raw::Player, { Place::COUNT }>;
+/// The points a tick gives them.
+type Points = List<raw::RespawnPointCore, { Place::COUNT }>;
+
+/// The points a group may have.
+const MOST_POINTS: usize = 512;
+/// The points are in three groups.
+const GROUPS: usize = 3;
+/// The group that is nobody's.
+const NOBODYS: usize = 2;
+
+/// Where a player is put into the world.
+#[derive(Clone, Copy)]
+pub(super) struct At {
+    pub position: [f32; 3],
+    pub yaw: f32,
+    /// How long nothing hurts them there, ms. A number that wraps ends before now: they are not protected, and what
+    /// their body kept of the last time goes.
+    pub protection: u32,
+}
+
+impl At {
+    /// # Safety
+    /// `point` is a live respawn point.
+    unsafe fn of(point: raw::RespawnPointCore) -> At {
+        // SAFETY: the caller's.
+        unsafe { At { position: floats(point.position()), yaw: read(point.yaw()), protection: read(point.protection_ms()) } }
+    }
+}
+
+/// # Safety
+/// `core` is a live match's, which has the place.
+unsafe fn entry_of(core: raw::CoreWorld, place: Place) -> raw::CorePlace {
+    // SAFETY: the caller's.
+    unsafe { core.places().expect("a match's places").at(place.index()) }
+}
+
+/// The player of the kit the place has now.
+///
+/// # Safety
+/// `core` is a live match's, which has the place.
+pub(super) unsafe fn player_of(core: raw::CoreWorld, place: Place) -> raw::Player {
+    // SAFETY: the caller's; an entry has a player of each kit the place may have.
+    unsafe {
+        let entry = entry_of(core, place);
+        entry.kits().at(usize::from(read(entry.kit()))).player().expect("a place's player")
+    }
+}
+
+/// The rule, of a match that goes on.
+#[derive(Clone, Copy)]
+pub(super) struct Rule<'t> {
+    raw: raw::PlayerRespawnRuleBase,
+    thread: &'t Thread,
+}
+
+impl<'t> Rule<'t> {
+    /// # Safety
+    /// `rule` is live, on the match's thread.
+    pub(super) unsafe fn of(rule: Option<raw::PlayerRespawnRuleBase>, thread: &'t Thread) -> Rule<'t> {
+        Rule { raw: rule.expect("respawn: whose rule"), thread }
+    }
+
+    pub(super) fn thread(self) -> &'t Thread {
+        self.thread
+    }
+
+    pub(super) fn core(self) -> raw::CoreWorld {
+        // SAFETY: `of`'s contract; the core is the rule's from the match's start on.
+        unsafe { self.raw.core() }.expect("respawn: a rule's world")
+    }
+
+    /// When the place comes back; [`NO_TIME`] when it does not.
+    pub(super) fn time(self, place: Place) -> u32 {
+        // SAFETY: `of`'s contract; the rule has a time of every place.
+        unsafe { read(self.raw.times().add(place.index())) }
+    }
+
+    pub(super) fn set_time(self, place: Place, time: u32) {
+        // SAFETY: as `time`.
+        unsafe { self.raw.times().add(place.index()).write(time) };
+    }
+
+    fn entry(self, place: Place) -> raw::CorePlace {
+        // SAFETY: `of`'s contract.
+        unsafe { entry_of(self.core(), place) }
+    }
+
+    fn player(self, place: Place) -> raw::Player {
+        // SAFETY: `of`'s contract.
+        unsafe { player_of(self.core(), place) }
+    }
+
+    /// The points of a group: those of teams 0 and 1, and nobody's.
+    fn group(self, group: usize) -> impl Iterator<Item = raw::RespawnPointCore> {
+        assert!(group < GROUPS, "respawn: a group of points");
+        // SAFETY: `of`'s contract; the rule has the first point and the count of each group.
+        let (first, count) = unsafe { (self.raw.points().at(group).point(), read(self.raw.counts().add(group)) as usize) };
+        first.into_iter().flat_map(move |first| {
+            // SAFETY: the group has so many points, one after the other.
+            (0..count).map(move |index| unsafe { first.at(index) })
+        })
+    }
+
+    /// Every point, in the order a world has them.
+    fn points(self) -> impl Iterator<Item = raw::RespawnPointCore> {
+        (0..GROUPS).flat_map(move |group| self.group(group))
+    }
+
+    /// The points for these of a team who come back now, the first for the first; who has none waits.
+    fn select(self, team: u32, due: &Players, living: &Players, step: Step, chosen: &mut Points) {
+        if free_for_all::select(self.thread, &mut RespawnSelect { rule: self, due, living, now: step.now, chosen }) {
+            return;
+        }
+        let mut free = List::<_, MOST_POINTS>::NONE;
+        for point in self.group(team as usize) {
+            // SAFETY: a live point of the rule, with its two zones, which count who is in them.
+            unsafe {
+                let (own, others) = (point.ally_zone().expect("respawn: a zone"), point.enemy_zone().expect("respawn: a zone"));
+                raw::engine_zone_count(Some(own), step.elapsed, step.now);
+                raw::engine_zone_count(Some(others), step.elapsed, step.now);
+                if read(own.inside()) != 0 || read(others.inside()) != 0 {
+                    continue;
+                }
+            }
+            let at = place_of(point);
+            let taken = living.iter().any(|player| spawn_clearance::within_reach(position(point), feet(player)));
+            if !taken && at.is_free(Team(team), bodies(living))
+            {
+                free.add(point);
+            }
+        }
+        // SAFETY: `of`'s contract.
+        let state = unsafe { self.raw.random() };
+        // SAFETY: as above.
+        let mut random = Random(unsafe { read(state) });
+        // SAFETY: a live point of the rule.
+        let priority = |point: &Option<raw::RespawnPointCore>| point.map_or(0, |point| unsafe { read(point.priority()) });
+        for point in rule::given(&mut free.items[..free.count], due.count, &mut random, priority).iter().flatten().copied() {
+            // Who it was for waits a tick, and is then measured against whoever came to the other point.
+            let at = position(point);
+            if !chosen.iter().any(|other| spawn_clearance::within_reach(at, position(other))) {
+                chosen.add(point);
+            }
+        }
+        // SAFETY: as above.
+        unsafe { state.write(random.0) };
+    }
+
+    /// Whether the place chose another kit than it plays, and plays on: alive and in the world.
+    fn switches(self, place: Place) -> bool {
+        // SAFETY: `of`'s contract; the match's places end where it says, and an entry has a player of each kit it may have.
+        unsafe {
+            let core = self.core();
+            let (Some(first), Some(end)) = (core.places(), core.places_end()) else { return false };
+            if end.index_from(first).is_none_or(|count| place.index() >= count) {
+                return false;
+            }
+            let entry = first.at(place.index());
+            let (kit, next) = (read(entry.kit()), read(entry.next_kit()));
+            if next == kit || next >= 3 || entry.kits().at(usize::from(next)).player().is_none() {
+                return false;
+            }
+            let player = self.player(place);
+            read(player.alive()) != 0 && read(player.inserted()) != 0
+        }
+    }
+
+    /// Puts the place's next kit where it stands (patch 31), with what is left of its protection. With none left, the time
+    /// it ends at wraps to the game's number for none.
+    pub(super) fn switch_kit(self, place: Place, now: u32) {
+        let player = self.player(place);
+        // SAFETY: `of`'s contract; a live player of the match, with their body.
+        let at = unsafe {
+            let until = read(player.damage_model().expect("respawn: a player's body").invulnerable_until());
+            let protection = if until != NO_TIME && until > now { until - now } else { !now };
+            At { position: feet(player), yaw: read(player.yaw()), protection }
+        };
+        // SAFETY: as above.
+        unsafe { raw::engine_player_take_out(Some(player), 1) };
+        self.spawn(place, &at, now);
+    }
+
+    /// Before the start, who chose another kit and has done nothing yet goes on in that one (patch 31).
+    fn switch_before_start(self, now: u32) {
+        // SAFETY: `of`'s contract.
+        let (state, statistics) = unsafe { (read(self.core().time_state()), self.core().statistics()) };
+        let (1 | 2, Some(statistics)) = (state, statistics) else { return };
+        for place in Place::all().filter(|&place| self.switches(place)) {
+            // SAFETY: the statistics of the match that goes on, on its thread.
+            if unsafe { super::match_statistics::Kept::told(Some(statistics)) }.is_untouched(place) {
+                self.switch_kit(place, now);
+            }
+        }
+    }
+
+    /// Puts the place's next kit into the world.
+    pub(super) fn spawn(self, place: Place, at: &At, time: u32) {
+        self.set_time(place, NO_TIME);
+        let entry = self.entry(place);
+        // SAFETY: `of`'s contract; the entry and its players are the match's; what the methods are told they copy.
+        unsafe {
+            let from = read(self.player(place).kit());
+            let (kit, next) = (read(entry.kit()), read(entry.next_kit()));
+            let leaving = artefact_courier::leaving(u32::from(place.get()), kit, next);
+            entry.kit().write(next);
+            let to = read(self.player(place).kit());
+            if from != to {
+                raw::engine_respawn_kit_changed(Some(self.raw), u32::from(place.get()));
+                if let Some(statistics) = self.core().statistics() {
+                    raw::engine_statistics_kit_changed(Some(statistics), time, u32::from(place.get()), u32::from(from), u32::from(to));
+                }
+            }
+            let player = self.player(place);
+            guns(player).for_each(|(_, gun)| as_new(gun, from != to));
+            raw::engine_player_initialize(Some(player), time, at.position.as_ptr(), at.yaw, 0.0);
+            if at.protection > 0 {
+                let body = player.damage_model().expect("respawn: a player's body");
+                body.invulnerable_until().write(time.wrapping_add(at.protection));
+                body.invulnerability_fades().write(0);
+            }
+            let (whose, kit) = (read(player.place()), read(player.kit()));
+            guns(player).for_each(|(slot, gun)| gun.random_state().write(gun_seed(whose, kit, slot, time)));
+            raw::engine_player_insert(Some(player), 1);
+            if let Some(spawned) = courier::Spawned::of(player, place.get(), self.thread) {
+                artefact_courier::spawned(leaving, &spawned);
+            }
+            if freeze_tag::holds_spawned(self.thread) {
+                freeze::freeze_spawn_in_play(player);
+            }
+        }
+    }
+
+    fn save_times(self, out: &Saving<'_>) {
+        let times = || Place::all().map(|place| (place, self.time(place))).filter(|&(_, time)| time != NO_TIME);
+        out.u32(c"players_mask", times().fold(0, |mask, (place, _)| mask | 1 << place.get()));
+        times().for_each(|(_, time)| out.u32(c"m_player_respawn_times[i]", time));
+    }
+
+    fn load_times(self, from: &RuleReader<'_>) {
+        from.parse(|from| {
+            let mask = from.u32()?;
+            for place in Place::all() {
+                self.set_time(place, if mask >> place.get() & 1 != 0 { from.u32()? } else { NO_TIME });
+            }
+            Some(())
+        })
+        .expect("respawn: a world with the rule's times");
+    }
+
+    /// The counts of its points' zones, in the order they are saved.
+    fn zone_counts(self) -> impl Iterator<Item = *mut u8> {
+        self.points().flat_map(|point| {
+            // SAFETY: a live point of the rule, with its two zones.
+            unsafe { [point.ally_zone(), point.enemy_zone()].map(|zone| zone.expect("respawn: a zone").inside()) }
+        })
+    }
+}
+
+/// A step of the match, as its rules are told of it.
+#[derive(Clone, Copy)]
+pub(super) struct Step {
+    pub elapsed: u32,
+    pub now: u32,
+}
+
+/// Where a player's feet are: the translation of the transform they are simulated in.
+fn feet(player: raw::Player) -> [f32; 3] {
+    // SAFETY: a player of the tick's, alive for it.
+    unsafe { floats(player.feet()) }
+}
+
+fn position(point: raw::RespawnPointCore) -> [f32; 3] {
+    // SAFETY: a point of the rule's, alive with it.
+    unsafe { floats(point.position()) }
+}
+
+fn place_of(point: raw::RespawnPointCore) -> rule::Point {
+    // SAFETY: as `position`.
+    unsafe {
+        rule::Point {
+            at: Vec3::from_array(position(point)),
+            ally_radius: read(point.ally_radius()),
+            enemy_radius: read(point.enemy_radius()),
+        }
+    }
+}
+
+fn team_of(player: raw::Player) -> u32 {
+    // SAFETY: a player of the match, with their profile.
+    unsafe { read(player.profile().expect("respawn: a player's profile").team()) }
+}
+
+fn bodies(players: &Players) -> impl Iterator<Item = Body> + '_ {
+    players.iter().map(|player| Body { at: Vec3::from_array(feet(player)), team: Team(team_of(player)) })
+}
+
+/// The guns in a player's inventory, by their slots.
+fn guns(player: raw::Player) -> impl Iterator<Item = (u8, raw::Weapon)> {
+    // SAFETY: a live player of the match; an item of a gun's class is in a gun.
+    unsafe { player.inventory() }.into_iter().flat_map(|inventory| {
+        (0..SLOTS as u8).filter_map(move |slot| unsafe {
+            let item = inventory.slots().at(usize::from(slot)).item()?;
+            let gun = [raw::image::WEAPON_ITEM_VTABLE, raw::image::WEAPON_CORE_ITEM_VTABLE].contains(&read(item.vtable()));
+            gun.then(|| (slot, item.active_object().weapon()))
+        })
+    })
+}
+
+/// A player who comes back: their place and side (the crate `ffa-spawn`'s, which chooses their point).
 pub type Due = ffa_spawn::Due<Side>;
 
-/// A point of the team-2 group (the crate `ffa-spawn`'s).
+/// A point that is nobody's (the crate `ffa-spawn`'s).
 pub use ffa_spawn::Point;
 
-/// An index of the team-2 group.
+/// An index of the points that are nobody's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PointIndex(usize);
 
@@ -117,246 +425,384 @@ impl PointIndex {
     }
 }
 
-/// select_respawn_points at `respawn.select`: one team vector's due players,
-/// the living ones, the rule's team-2 group, the vector of chosen points.
-pub struct RespawnSelect<'t> {
-    rule: raw::PlayerRespawnRuleBase,
-    frame: raw::RespawnSelectFrame,
-    _thread: &'t Thread,
+/// The choice of points for the players of a list who come back at a tick.
+pub struct RespawnSelect<'a> {
+    rule: Rule<'a>,
+    due: &'a Players,
+    living: &'a Players,
+    now: u32,
+    chosen: &'a mut Points,
 }
 
-impl<'t> RespawnSelect<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<RespawnSelect<'t>> {
-        use raw::site::respawn_select as site;
-        // SAFETY: the context is this site's: ECX the rule, EBP the frame of
-        // its select_respawn_points, alive while it runs on the game's thread.
-        let (rule, frame) = unsafe { (site::rule(ctx)?, site::frame(ctx)?) };
-        Some(RespawnSelect { rule, frame, _thread: ctx.thread() })
-    }
-
+impl RespawnSelect<'_> {
     /// The tick's time, ms.
     pub fn time(&self) -> u32 {
-        // SAFETY: the frame's argument, alive for the hook.
-        unsafe { read(self.frame.time()) }
+        self.now
     }
 
-    /// The due players, in the vector's order (the tick spawns the first as
-    /// many as points are chosen, in that order).
+    /// Who comes back, in the list's order: the first gets the first chosen point.
     pub fn due(&self) -> impl Iterator<Item = Due> + '_ {
-        // SAFETY: the frame's due vector, its begin..end players alive for
-        // the hook (the tick holds a reference on each).
-        let (first, count) = unsafe {
-            match self.frame.due() {
-                Some(due) => match (due.begin(), due.end()) {
-                    (Some(first), Some(end)) => (Some(first), end.index_from(first).unwrap_or(0)),
-                    _ => (None, 0),
-                },
-                None => (None, 0),
-            }
-        };
-        first.into_iter().flat_map(move |first| {
-            (0..count).filter_map(move |i| {
-                // SAFETY: i is under the vector's count; the player is alive.
-                unsafe {
-                    let player = first.at(i).player()?;
-                    Some(Due { place: read(player.place()), side: side_of(player)? })
-                }
-            })
-        })
+        // SAFETY: a player of the tick's, alive for it.
+        self.due.iter().map(|player| Due { place: unsafe { read(player.place()) }, side: Side::of(team_of(player)) })
     }
 
-    /// Where each living player stands, in the vector's order: the
-    /// translation of his simulated transform (+43Ch), which the game's own
-    /// clear test measures from (0x2F483A: the transform his collision
-    /// object gives, 0x1F17C0, its +30h).
+    /// Where each living player stands, in the list's order.
     pub fn living(&self) -> impl Iterator<Item = [f32; 3]> + '_ {
-        standing(self.frame, self._thread)
+        self.living.iter().map(feet)
     }
 
-    /// The places in the match now: the bits of the world core the tick
-    /// asks each place's player of (core_active_player 0x2D0AB0), the
-    /// world's, so every game counts alike. None without a core.
-    pub fn places_in_match(&self) -> Option<Places> {
-        // SAFETY: the rule's world core, alive for the hook; a plain value of it.
-        unsafe { Some(Places(read(self.rule.core()?.active_places()))) }
+    /// The places in the match now.
+    pub fn places_in_match(&self) -> Places {
+        // SAFETY: the rule's world; a plain value of it.
+        Places(unsafe { read(self.rule.core().active_places()) })
     }
 
-    /// The team-2 group's size.
     pub fn point_count(&self) -> usize {
-        // SAFETY: the rule's count, alive for the hook.
-        let count = unsafe { read(self.rule.team_2_count()) } as usize;
-        // SAFETY: as above, its array.
-        if unsafe { self.rule.team_2_points() }.is_some() { count } else { 0 }
+        self.rule.group(NOBODYS).count()
     }
 
     fn native(&self, index: PointIndex) -> Option<raw::RespawnPointCore> {
-        (index.0 < self.point_count()).then_some(())?;
-        // SAFETY: the rule's inline array of point_count points; the index is under it.
-        unsafe { Some(self.rule.team_2_points()?.at(index.0)) }
+        self.rule.group(NOBODYS).nth(index.0)
     }
 
-    /// The `index`th point of the team-2 group (None past the group).
+    /// The `index`th of nobody's points (None past them).
     pub fn point(&self, index: usize) -> Option<(PointIndex, Point)> {
-        let at = PointIndex(index);
-        let point = self.native(at)?;
-        // SAFETY: a point of the rule's group, alive for the hook.
-        let (position, enemy_radius) = unsafe { (floats::<3>(point.position()), read(point.enemy_radius())) };
-        Some((at, Point { position, enemy_radius }))
+        let point = place_of(self.native(PointIndex(index))?);
+        Some((PointIndex(index), Point { position: point.at.to_array(), enemy_radius: point.enemy_radius }))
     }
 
-    /// The game's own test (0x2F4800): no living player of `side` nearer than
-    /// the point's ally radius and none of another side nearer than its enemy
-    /// radius.
+    /// The rule's own test: nobody of `side` nearer than the point's ally radius, and nobody else than its enemy radius.
     pub fn is_clear(&self, index: PointIndex, side: Side) -> bool {
-        let Some(point) = self.native(index) else { return false };
-        // SAFETY: a point of the group and the frame's living players, alive
-        // for the hook; the function only reads them.
-        unsafe { raw::engine_respawn_point_clear(Some(point), side.team(), self.frame.living()) != 0 }
+        self.native(index).is_some_and(|point| place_of(point).is_free(Team(side.team()), bodies(self.living)))
     }
 
-    /// The next due player's point: pushed onto the chosen vector, which
-    /// holds as many as the due vector (both the tick's, room for 20).
+    /// The next due player's point.
     pub fn choose(&mut self, index: PointIndex) {
-        let Some(point) = self.native(index) else { return };
-        let mut chosen = Some(point);
-        // SAFETY: the frame's chosen vector, alive for the hook; push_back
-        // copies the pointer from our local.
-        unsafe { raw::engine_respawn_points_push(self.frame.chosen(), &mut chosen) }
-    }
-}
-
-/// Where each player of a select's living vector stands, in the vector's
-/// order: the translation of his simulated transform (+43Ch), which the
-/// game's own clear test measures from (0x2F483A: the transform his
-/// collision object gives, 0x1F17C0, its +30h). The vector is every place's
-/// player in the world (+33Fh) but the ones due at this tick, the dead in
-/// the world too (the tick 0x3168D9).
-fn standing<'t>(frame: raw::RespawnSelectFrame, _thread: &'t Thread) -> impl Iterator<Item = [f32; 3]> + 't {
-    // SAFETY: the frame's living vector, its begin..end players alive for
-    // the hook (the tick holds a reference on each).
-    let (first, count) = unsafe {
-        match frame.living() {
-            Some(living) => match (living.begin(), living.end()) {
-                (Some(first), Some(end)) => (Some(first), end.index_from(first).unwrap_or(0)),
-                _ => (None, 0),
-            },
-            None => (None, 0),
+        if let Some(point) = self.native(index) {
+            self.chosen.add(point);
         }
-    };
-    first.into_iter().flat_map(move |first| {
-        (0..count).filter_map(move |i| {
-            // SAFETY: i is under the vector's count; the player is alive.
-            unsafe { Some(floats::<3>(first.at(i).player()?.feet())) }
-        })
-    })
-}
-
-/// A point's position.
-fn position_of(point: raw::RespawnPointCore, _thread: &Thread) -> [f32; 3] {
-    // SAFETY: a point of the rule's groups, alive with the rule.
-    unsafe { floats::<3>(point.position()) }
-}
-
-/// At `respawn.point_test` (select_respawn_points of team 0 or 1, a point
-/// its zone checkers did not refuse, before the game's clear test 0x2F4800):
-/// the point and where the tick's living players stand.
-pub struct PointTest<'t> {
-    point: raw::RespawnPointCore,
-    frame: raw::RespawnSelectFrame,
-    thread: &'t Thread,
-}
-
-impl<'t> PointTest<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<PointTest<'t>> {
-        use raw::site::respawn_point_test as site;
-        // SAFETY: the context is this site's: ESI the point of the group the
-        // select walks, EBP the frame of its select_respawn_points, alive
-        // while it runs on the game's thread.
-        let (point, frame) = unsafe { (site::point(ctx)?, site::frame(ctx)?) };
-        Some(PointTest { point, frame, thread: ctx.thread() })
-    }
-
-    pub fn position(&self) -> [f32; 3] {
-        position_of(self.point, self.thread)
-    }
-
-    /// Where each body the game's clear test measures stands.
-    pub fn bodies(&self) -> impl Iterator<Item = [f32; 3]> + 't {
-        standing(self.frame, self.thread)
     }
 }
 
-/// At `respawn.point_take` (select_respawn_points of team 0 or 1, about to
-/// push its next candidate onto the chosen vector): the candidate and the
-/// points chosen before it at this select.
-pub struct PointTake<'t> {
-    point: raw::RespawnPointCore,
-    frame: raw::RespawnSelectFrame,
-    thread: &'t Thread,
+/// Before a spawn a gun forgets when it was used last, and in another kit than the last its fire mode and what was in it:
+/// a game that loaded a world has only the current kits' guns as they were left. A picked gun begins so too.
+///
+/// # Safety
+/// `gun` is a live player's.
+pub(super) unsafe fn as_new(gun: raw::Weapon, another_kit: bool) {
+    // SAFETY: the caller's; the recoil is four floats.
+    unsafe {
+        gun.last_tick().write(NO_TIME);
+        if another_kit {
+            gun.ammo_switch_time().write(NO_TIME);
+            gun.ammo_selected().write(0);
+            gun.next_ammo().write(0);
+            gun.loaded().write(0);
+            gun.fire_queue().write(0);
+            gun.aimed().write(0);
+            gun.state_5ec().write(6);
+            gun.chamber().write(0);
+            gun.auto_reload().write(0);
+            gun.recoil().cast::<[f32; 4]>().write([0.0; 4]);
+            gun.state_60c().write(u32::MAX);
+        }
+    }
 }
 
-impl<'t> PointTake<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<PointTake<'t>> {
-        use raw::site::respawn_point_take as site;
-        // SAFETY: the context is this site's: EAX the candidate (a point of
-        // the group), EBP the frame of its select_respawn_points, alive while
-        // it runs on the game's thread.
-        let (point, frame) = unsafe { (site::point(ctx)?, site::frame(ctx)?) };
-        Some(PointTake { point, frame, thread: ctx.thread() })
+/// The match takes the rule in: it is asked at every step.
+pub fn set_core(ctx: &mut Context<'_>) {
+    use site::respawn_rule_set_core as at;
+    // SAFETY: at set_game_world_core's start, which comes once, ECX is the rule, and the core is on the stack.
+    unsafe {
+        let rule = at::rule(ctx).expect("respawn: whose rule");
+        let core = at::arguments(ctx).and_then(|told| told.core()).expect("respawn: a rule's world");
+        rule.set_core(Some(core));
+        ticks::come_to(core, rule.tick(), TickList::Players);
     }
+}
 
-    pub fn position(&self) -> [f32; 3] {
-        position_of(self.point, self.thread)
+/// The event of a death.
+const DEATH: u32 = 1;
+/// The modifier of how long a player is dead.
+const RESPAWN_TIME: u32 = 60;
+
+/// Something happened: who died comes back, unless their team may not.
+pub fn event(ctx: &mut Context<'_>) {
+    use site::respawn_rule_event as at;
+    // SAFETY: at on_event's start ECX is the rule, and its three arguments are on the stack; a death's data are who killed
+    // whom.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let told = at::arguments(ctx).expect("respawn: on_event's arguments");
+        if read(told.event()) != DEATH {
+            return;
+        }
+        let victim = read(told.data().expect("respawn: who died").victim());
+        let place = Place::new(victim).expect("respawn: who died");
+        let player = rule.player(place);
+        let board = rule.raw.blackboard().expect("respawn: the match's blackboard");
+        if read(if team_of(player) == 0 { board.team_1_respawn() } else { board.team_2_respawn() }) == 0 {
+            return;
+        }
+        let modifiers = medical::kit_modifiers(player).expect("respawn: a player's modifiers");
+        let of_player = raw::engine_apply_modifier(Some(modifiers), RESPAWN_TIME, read(rule.raw.respawn_time()) as f32, 1.0);
+        let died = read(told.time());
+        let delay = rule::delay(of_player, read(rule.raw.respawn_scale()));
+        let delay = artefact_hunt::death_delay(&HuntWorld::of_core(rule.core(), rule.thread), died).unwrap_or(delay);
+        rule.set_time(place, rule::back_at(GameTime(died), delay, read(rule.core().tick_ms())).0);
     }
+}
 
-    /// The positions of the points already on the chosen vector.
-    pub fn chosen(&self) -> impl Iterator<Item = [f32; 3]> + 't {
-        let thread = self.thread;
-        // SAFETY: the frame's chosen vector, its begin..end the points
-        // push_back put there at this select, alive with the rule.
-        let (first, count) = unsafe {
-            match self.frame.chosen() {
-                Some(chosen) => match (chosen.begin(), chosen.end()) {
-                    (Some(first), Some(end)) => (Some(first), end.index_from(first).unwrap_or(0)),
-                    _ => (None, 0),
-                },
-                None => (None, 0),
-            }
+/// A place enters the match: it is in the world at once.
+pub fn entered(ctx: &mut Context<'_>) {
+    use site::respawn_rule_entered as at;
+    // SAFETY: at on_player_entered_match's start ECX is the rule, and the place and the time are on the stack.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let told = at::arguments(ctx).expect("respawn: who entered");
+        let place = read(told.place());
+        rule.set_time(Place::new(place).expect("respawn: who entered"), read(told.time()));
+        free_for_all::entered(rule.thread, srp_validate::Place::new(place).expect("respawn: who entered"));
+    }
+}
+
+/// A place leaves the match, and the world.
+pub fn left(ctx: &mut Context<'_>) {
+    use site::respawn_rule_left as at;
+    // SAFETY: at on_player_left_match's start ECX is the rule, and the place is on the stack.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let place = Place::new(read(at::arguments(ctx).expect("respawn: who left").place())).expect("respawn: who left");
+        rule.set_time(place, NO_TIME);
+        raw::engine_player_take_out(Some(rule.player(place)), 1);
+    }
+}
+
+/// The hud's seconds to wait.
+pub fn hud(ctx: &mut Context<'_>) {
+    use site::respawn_rule_hud as at;
+    // SAFETY: at fill_match_hud_state's start ECX is the rule, and the hud's state, whose place may be nobody's, and the
+    // time are on the stack.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let told = at::arguments(ctx).expect("respawn: the hud's state");
+        let state = told.state().expect("respawn: the hud's state");
+        let time = match read(state.place()) {
+            u8::MAX => NO_TIME,
+            place => rule.time(Place::new(place).expect("respawn: whose hud")),
         };
-        first.into_iter().flat_map(move |first| {
-            (0..count).filter_map(move |i| {
-                // SAFETY: i is under the vector's count; the slot holds a point of the group.
-                let point = unsafe { first.at(i).point()? };
-                Some(position_of(point, thread))
+        let at = (time != NO_TIME).then_some(GameTime(time));
+        state.respawn_seconds().write(rule::seconds_until(at, GameTime(read(told.time()))));
+    }
+}
+
+/// Saves when who comes back, for the class that has no points.
+pub fn save_base(ctx: &mut Context<'_>) {
+    use site::respawn_rule_save_base as at;
+    // SAFETY: at serialize's start ECX is the rule, and the writer is on the stack.
+    unsafe {
+        let writer = at::arguments(ctx).and_then(|told| told.writer());
+        Rule::of(at::rule(ctx), ctx.thread()).save_times(&Saving::of(writer, c"respawn", ctx.thread()));
+    }
+}
+
+/// The modes' part of the rule's section of a world.
+pub struct Saving<'t> {
+    writer: raw::BufferWriter,
+    _thread: &'t Thread,
+}
+
+impl Saving<'_> {
+    pub fn bytes(&self, bytes: &[u8]) {
+        super::carry_runtime::write_bytes(self.writer, bytes);
+    }
+}
+
+/// Saves the rule in a world, and after it what a mode has beside it.
+pub fn save(ctx: &mut Context<'_>) {
+    use site::respawn_rule_save as at;
+    // SAFETY: at serialize's start ECX is the rule, and the writer is on the stack.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let writer = at::arguments(ctx).and_then(|told| told.writer());
+        let out = Saving::of(writer, c"respawn", ctx.thread());
+        rule.save_times(&out);
+        out.u32(c"m_respawn_random.seed()", read(rule.raw.random()));
+        rule.zone_counts().for_each(|count| out.u8(c"m_inside_objects_count", read(count)));
+        let saving = Saving { writer: writer.expect("respawn: a world's writer"), _thread: rule.thread };
+        free_for_all::save(rule.thread, &saving);
+        freeze_tag::save(rule.thread, &saving);
+        range_desk::save(rule.thread, &saving);
+    }
+}
+
+pub fn load_base(ctx: &mut Context<'_>) {
+    use site::respawn_rule_load_base as at;
+    // SAFETY: at deserialize's start ECX is the rule, and the reader is on the stack.
+    unsafe {
+        let native = at::arguments(ctx).and_then(|told| told.reader());
+        Rule::of(at::rule(ctx), ctx.thread()).load_times(&RuleReader::from_raw(ctx.thread(), native));
+    }
+}
+
+/// The modes' part of the rule's section of a world that is loaded.
+pub struct Loading<'t> {
+    reader: raw::BufferReader,
+    _thread: &'t Thread,
+}
+
+impl Loading<'_> {
+    /// The next bytes; None, with none taken, when there are not so many.
+    pub fn bytes<const N: usize>(&self) -> Option<[u8; N]> {
+        super::carry_runtime::read_bytes(self.reader)
+    }
+}
+
+pub fn load(ctx: &mut Context<'_>) {
+    use site::respawn_rule_load as at;
+    // SAFETY: at deserialize's start ECX is the rule, and the reader is on the stack.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let native = at::arguments(ctx).and_then(|told| told.reader());
+        let reader = RuleReader::from_raw(rule.thread, native);
+        rule.load_times(&reader);
+        reader
+            .parse(|from| {
+                rule.raw.random().write(from.u32()?);
+                for count in rule.zone_counts() {
+                    count.write(from.u8()?);
+                }
+                Some(())
             })
-        })
+            .expect("respawn: a world with the rule's points");
+        let loading = Loading { reader: native.expect("respawn: a world's reader"), _thread: rule.thread };
+        free_for_all::load(rule.thread, &loading);
+        freeze_tag::load(rule.thread, &loading);
+        range_desk::load(rule.thread, &loading);
     }
 }
 
-/// At `respawn.save` (player_respawn_rule_core::serialize's end, after the
-/// rule's own bytes): `bytes` after them, with the game's byte writer.
-pub fn save(ctx: &Context<'_>, bytes: &[u8]) {
-    // SAFETY: the serialize's live writer (its argument, EBX).
-    if let Some(writer) = unsafe { raw::site::respawn_save::writer(ctx) } {
-        super::carry_runtime::write_bytes(writer, bytes);
+/// The sensor a point's zone is.
+fn sensor(zone: Option<raw::PlayersChecker>) -> *mut c_void {
+    zone.expect("respawn: a zone").address() as usize as *mut c_void
+}
+
+/// The points' zones join the world they count in, which each point knows.
+pub fn insert_zones(ctx: &mut Context<'_>) {
+    // SAFETY: at the function's start ECX is the rule; its points, their zones and the physics' world are live.
+    unsafe {
+        for point in Rule::of(site::respawn_rule_insert_zones::rule(ctx), ctx.thread()).points() {
+            let world = point.physics().map_or(core::ptr::null_mut(), |world| world.address() as usize as *mut c_void);
+            raw::engine_sensor_insert(sensor(point.ally_zone()), world);
+            raw::engine_sensor_insert(sensor(point.enemy_zone()), world);
+        }
     }
 }
 
-/// At `respawn.load` (player_respawn_rule_core::deserialize's end, after
-/// the rule's own bytes): the next `N` bytes, the reader past them; None
-/// (the reader as it was) when its stream has fewer.
-pub fn load<const N: usize>(ctx: &Context<'_>) -> Option<[u8; N]> {
-    // SAFETY: the deserialize's live reader (its argument, ESI).
-    super::carry_runtime::read_bytes(unsafe { raw::site::respawn_load::reader(ctx) }?)
+pub fn remove_zones(ctx: &mut Context<'_>) {
+    // SAFETY: at the function's start ECX is the rule; its points and their zones are live.
+    unsafe {
+        for point in Rule::of(site::respawn_rule_remove_zones::rule(ctx), ctx.thread()).points() {
+            raw::engine_sensor_remove(sensor(point.ally_zone()));
+            raw::engine_sensor_remove(sensor(point.enemy_zone()));
+        }
+    }
 }
 
-/// At `respawn.entered` (the rule's on_player_entered_match, a tick's
-/// entry of the place, every game at the same tick): the place.
-pub fn entered(ctx: &Context<'_>) -> Option<srp_validate::Place> {
-    // SAFETY: the entry's stack, its first argument the place.
-    srp_validate::Place::new(unsafe { read(raw::site::respawn_entered::frame(ctx)?.place()) })
+/// The spawn, for who calls it by the rule's class.
+pub fn spawn(ctx: &mut Context<'_>) {
+    use site::respawn_rule_spawn as at;
+    // SAFETY: at spawn_player's start ECX is the rule, and the place, a respawn point and the time are on the stack.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let told = at::arguments(ctx).expect("respawn: spawn_player's arguments");
+        let place = Place::new(read(told.place())).expect("respawn: who comes back");
+        rule.spawn(place, &At::of(told.point().expect("respawn: where")), read(told.time()));
+    }
 }
 
+/// The players of a vector of the game's.
+///
+/// # Safety
+/// The vector and its players are live.
+unsafe fn players(vector: Option<raw::PlayerVector>) -> Players {
+    let mut players = Players::NONE;
+    // SAFETY: the caller's.
+    unsafe {
+        let vector = vector.expect("respawn: a vector of players");
+        let count = vector.end().zip(vector.begin()).and_then(|(end, first)| end.index_from(first)).unwrap_or(0);
+        for index in 0..count {
+            let first = vector.begin().expect("respawn: a vector's first");
+            players.add(first.at(index).player().expect("respawn: a vector's player"));
+        }
+    }
+    players
+}
+
+/// The points for a team's, for who calls it by the rule's class.
+pub fn select(ctx: &mut Context<'_>) {
+    use site::respawn_rule_select as at;
+    // SAFETY: at select_respawn_points' start ECX is the rule, and its six arguments are on the stack: the last a vector
+    // with room for a point of each who is due.
+    unsafe {
+        let rule = Rule::of(at::rule(ctx), ctx.thread());
+        let told = at::arguments(ctx).expect("respawn: select_respawn_points' arguments");
+        let (due, living) = (players(told.due()), players(told.living()));
+        let mut chosen = Points::NONE;
+        let step = Step { elapsed: read(told.elapsed()), now: read(told.time()) };
+        rule.select(read(told.team()), &due, &living, step, &mut chosen);
+        for mut point in chosen.iter().map(Some) {
+            raw::engine_respawn_points_push(told.chosen(), &mut point);
+        }
+    }
+}
+
+/// A step of the match: who is due comes back, where there is a point for them.
+pub fn tick(ctx: &mut Context<'_>) {
+    use site::respawn_rule_tick as at;
+    // SAFETY: at the tick's start ECX is the rule, and what the match tells its rules of the step is on the stack.
+    let (rule, step) = unsafe {
+        let told = at::arguments(ctx).expect("respawn: the tick's arguments");
+        (Rule::of(at::rule(ctx), ctx.thread()), Step { elapsed: read(told.elapsed()), now: read(told.time()) })
+    };
+    rule.switch_before_start(step.now);
+    let tick = RespawnTick::of(rule, step);
+    freeze_tag::respawn_tick(&tick);
+    artefact_hunt::respawn_tick(&tick);
+
+    let (mut due, mut living) = ([Players::NONE, Players::NONE], Players::NONE);
+    for place in Place::all() {
+        let at = srp_validate::Place::new(place.get()).expect("respawn: a place");
+        let Some(player) = freeze::player_at(rule.core(), at) else { continue };
+        // SAFETY: a player of the match; a rule's time.
+        unsafe {
+            if rule.time(place) == step.now {
+                // Who has a side of their own is in the first team's.
+                due[usize::from(Side::of(team_of(player)) == Side::Team(TwoTeams::One))].add(player);
+            } else if read(player.inserted()) != 0 {
+                living.add(player);
+            }
+        }
+    }
+    for (team, due) in due.iter().enumerate().filter(|(_, due)| due.count > 0) {
+        let mut chosen = Points::NONE;
+        rule.select(team as u32, due, &living, step, &mut chosen);
+        for (index, player) in due.iter().enumerate() {
+            // SAFETY: a player of the match, and a live point of the rule.
+            unsafe {
+                let place = Place::new(read(player.place())).expect("respawn: who is due");
+                if let Some(point) = chosen.items.get(index).copied().flatten() {
+                    if read(player.inserted()) != 0 {
+                        raw::engine_player_take_out(Some(player), 1);
+                    }
+                    rule.spawn(place, &At::of(point), step.now);
+                } else {
+                    rule.set_time(place, rule.time(place).wrapping_add(rule::STEP));
+                }
+            }
+        }
+    }
+}
 /// A non-negative, finite duration from the signed integer config format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ProtectionMillis(u32);

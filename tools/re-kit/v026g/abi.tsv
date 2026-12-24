@@ -3957,3 +3957,14 @@ va	name	source	ret_cleanup	result
 0x00312a30	survarium::artefact_onyx_core::disable_active_effects	manual	0	none
 0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	manual	0	none
 0x002de6b0	survarium::game_effect_ptr_wrapper::assign	manual	4	EAX: the wrapper's cell
+0x0004d370	boost::function2::operator() [descriptive]	manual	8	calls the functor of (place, points) (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	manual	16	none; ret 10h alone
+0x002678e0	survarium::client_player_respawn_rule::on_kit_changed	manual	4	none
+0x001f2540	survarium::player::initialize	manual	16	none
+0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	manual	4	none; ret 4 alone, shared by other classes' methods
+0x002d37c0	survarium::game_world_core::play_start_effect [descriptive]	manual	8	none; emits the effect of the core's +19030h (0x329050) and plays it in the player at +18FE8h (0x2DE090); logic_tick 0x318238 alone calls it, as a match starts
+0x003143d0	stlp_std::vector<survarium::victory_item_spawner_core *>::operator= [descriptive]	manual	4	EAX the vector; grows by the vector's own allocator
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	manual	4	none
+0x003018e0	survarium::victory_item_core::register_animations [descriptive]	manual	4	none
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	manual	8	none
+0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	manual	4	none

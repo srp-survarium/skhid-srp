@@ -154,14 +154,20 @@ def st0(run):
     return struct.unpack("<f", run.emu.mem_read(STUBS + 0x400, 4))[0]
 
 
+LAST_CALLS = [["jmp", register] for register in ("eax", "ecx", "edx")]
+
+
 def exe_pops(original, va, cache={}):
     """What the real function's rets pop, from the original exe (the
     self-test's function_pops): the value, or None when they differ, none was
-    found or a branch could not be followed."""
+    found or a branch could not be followed. A last call through a register
+    (`jmp eax`) returns to the function's own caller, who knows one amount:
+    it pops what the rets found do."""
     if va not in cache:
         import selftest_026g as selftest
         image = cache.setdefault("image", selftest.Image(original))
         found, lost = selftest.function_pops(image, va)
+        lost = [where for where in lost if where.split(": ")[1].split() not in LAST_CALLS]
         cache[va] = found.pop() if len(found) == 1 and not lost else None
     return cache[va]
 
@@ -230,6 +236,7 @@ def at_entry(run, f, entry, pops, target=None, this=None):
                 f"({', '.join(f['args']) or 'none'}), called from the library" + (": " + "; ".join(where) if where else "")))
     result = {None: True, "EAX": eax == RESULT, "AL": eax == RESULT & 0xFF, "AX": eax == RESULT & 0xFFFF,
               "EDX:EAX": eax == RESULT and run.emu.reg_read(UC_X86_REG_EDX) == RESULT_HIGH,
+              "ST0": True,               # the way in and back has no instruction that changes it
               "XMM0": f["result"] == "XMM0" and st0(run) == 1.5}[f["result"]]
     out.append((moved == 4 and kept == KEPT and result,
                 f"{f['symbol']}: back with the stack balanced (esp +{moved}, the return address only), EBX ESI EDI "

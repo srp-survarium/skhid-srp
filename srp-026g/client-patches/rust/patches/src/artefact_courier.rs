@@ -17,7 +17,7 @@
 
 use crate::artefact_skills::Skills;
 use crate::vostok::log::{Piece::{Dec, Text}, line};
-use crate::vostok::{Context, Flow, GameCell, NoExit, courier};
+use crate::vostok::courier;
 
 /// One of a place's three kits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,22 +64,9 @@ pub struct Carried {
     pub left: u8,
 }
 
-/// The spawn in progress (set at its start, taken at its end, in the same call).
-static LEAVING: GameCell<Option<Leaving>> = GameCell::new(None);
-
-/// The respawn rule's spawn before it makes the chosen kit current.
-pub fn on_spawn_kits(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let leaving = courier::spawn_kits(ctx).and_then(|(place, current, next)| leaving(place, current, next));
-    LEAVING.set(ctx.thread(), leaving);
-    Flow::Continue
-}
-
 /// The respawn rule's spawn at its end: the new kit set up and in the world.
-pub fn on_spawned(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let leaving = LEAVING.get(ctx.thread());
-    LEAVING.set(ctx.thread(), None);
-    let Some(spawned) = courier::Spawned::at(ctx) else { return Flow::Continue };
-    let Some(from) = giver(spawned.skills(), leaving, spawned.place(), spawned.kit()) else { return Flow::Continue };
+pub fn spawned(leaving: Option<Leaving>, spawned: &courier::Spawned<'_>) {
+    let Some(from) = giver(spawned.skills(), leaving, spawned.place(), spawned.kit()) else { return };
     let carried = spawned.carry_from(from);
     if carried != Carried::default() {
         line(&[
@@ -88,7 +75,6 @@ pub fn on_spawned(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Text(" artefacts moved, "), Dec(carried.left.into()), Text(" left"),
         ]);
     }
-    Flow::Continue
 }
 
 #[cfg(test)]

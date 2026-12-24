@@ -18,7 +18,10 @@ use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::parse::Reader;
 use super::project::NativeVtable;
-use super::statistics::{Score, ScoreEvent};
+use super::respawn::{NO_TIME, Rule, Step};
+use super::ScoreEvent;
+use super::statistics::Score;
+use super::ticks::{self, TickList};
 use super::world::{Player, WorldKey, floats, read};
 use crate::raw;
 
@@ -28,9 +31,6 @@ pub const CLASS: usize = 481;
 /// game_match_rule_base's type of our rule (the game's code compares it with
 /// 0 and 1 only; 2 to 5 are the time rule's, kd's, tdm's and Research's).
 pub const RULE_TYPE: u32 = 6;
-/// The respawn rule's "no respawn" (the death handler never writes it, the
-/// hud shows none, the world does not save it).
-const NO_RESPAWN: u32 = u32::MAX;
 /// The roster places a world keeps.
 const PLACES: u8 = 20;
 /// The level collision filter of patch 78's rays (the foot IK's): no
@@ -191,7 +191,7 @@ impl HuntCook<'_> {
             tick.set_previous(None);
             tick.set_next(None);
             *tick.order() = 0;
-            *tick.enabled() = 0;
+            *tick.list() = 0;
             rule.set_core(None);
             rule.set_game(self.native.game());
             Some(RuleKey(rule.address()))
@@ -225,20 +225,7 @@ impl<'t> HuntRule<'t> {
             let delegate = self.native.tick();
             *delegate.object() = self.native.address();
             *delegate.function() = tick.entry() as usize as u32;
-            if let Some(counter) = core.tick_counter() {
-                *delegate.order() = read(counter.value());
-                *counter.value() = read(counter.value()).wrapping_add(1);
-            }
-            *delegate.enabled() = 1;
-            let list = core.logic_ticks();
-            *list.count() = read(list.count()).wrapping_add(1);
-            delegate.set_previous(list.tail());
-            delegate.set_next(None);
-            match list.tail() {
-                Some(tail) if list.head().is_some() => tail.set_next(Some(delegate)),
-                _ => list.set_head(Some(delegate)),
-            }
-            list.set_tail(Some(delegate));
+            ticks::come_to(core, delegate, TickList::Rules);
         }
     }
 
@@ -535,22 +522,10 @@ impl<'t> HuntWorld<'t> {
         Some(hit.point)
     }
 
-    /// The time rule's start of play (its +12Ch), the rules vector's entry of
-    /// type 2.
+    /// The time rule's start of play.
     pub fn play_start(&self) -> Option<u32> {
-        // SAFETY: the live core's rules vector; each rule's base type read
-        // before its layout is taken for the time rule's.
-        unsafe {
-            let first = self.core.rules_begin()?;
-            let count = self.core.rules_end()?.index_from(first)?;
-            for index in 0..count.min(64) {
-                let rule = first.at(index).rule()?;
-                if read(rule.rule_type()) == 2 {
-                    return Some(read(rule.time_start()));
-                }
-            }
-            None
-        }
+        // SAFETY: the live core, with its rules.
+        unsafe { Some(read(super::match_rules::time_rule(self.core)?.since())) }
     }
 
     /// Counts a score event for `place`'s cell of the kit it plays, and tells
@@ -613,97 +588,43 @@ impl ModifiersKey {
     }
 }
 
-/// The respawn rule's death handler after a death's delay (0x316B6B).
-pub struct DeathDelay<'c, 'm> {
-    ctx: &'c mut Context<'m>,
-    rule: raw::PlayerRespawnRuleBase,
-    time: u32,
-}
-
-impl<'c, 'm> DeathDelay<'c, 'm> {
-    pub fn at(ctx: &'c mut Context<'m>) -> Option<Self> {
-        use raw::site::respawn_death_delay as site;
-        // SAFETY: the handler's EDI and its frame at the site.
-        let (rule, time) = unsafe { (site::rule(ctx)?, read(site::frame(ctx)?.time())) };
-        Some(Self { rule, time, ctx })
-    }
-    pub fn world(&self) -> Option<HuntWorld<'_>> {
-        // SAFETY: the respawn rule's core, alive as long as the rule.
-        Some(HuntWorld { core: unsafe { self.rule.core() }?, thread: self.ctx.thread() })
-    }
-    pub fn thread(&self) -> &Thread {
-        self.ctx.thread()
-    }
-    /// The death's time (the event's: the step before's).
-    pub fn time(&self) -> u32 {
-        self.time
-    }
-    /// The delay the native grid and store then take, in place of the
-    /// native rule's (its respawn_time with the victim's modifier 60).
-    pub fn set_delay(&mut self, delay: u32) {
-        self.ctx.set_reg(Reg::Eax, delay);
-    }
-}
-
 /// The respawn rule's tick after its prologue (0x316826), before it reads
 /// any place's time: what a mode played in rounds does there
 /// (`crate::round_countdown::respawn_tick`, Artifact Hunt's and Freeze Tag's).
 pub struct RespawnTick<'t> {
-    rule: raw::PlayerRespawnRuleBase,
-    time: u32,
-    thread: &'t Thread,
+    rule: Rule<'t>,
+    step: Step,
 }
 
 impl<'t> RespawnTick<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<Self> {
-        use raw::site::respawn_tick as site;
-        // SAFETY: the tick's ECX and EBP frame at the site.
-        let (rule, time) = unsafe { (site::rule(ctx)?, read(site::frame(ctx)?.time())) };
-        Some(Self { rule, time, thread: ctx.thread() })
+    pub(super) fn of(rule: Rule<'t>, step: Step) -> Self {
+        Self { rule, step }
     }
-    pub fn world(&self) -> Option<HuntWorld<'t>> {
-        // SAFETY: the respawn rule's core.
-        Some(HuntWorld { core: unsafe { self.rule.core() }?, thread: self.thread })
+    pub fn world(&self) -> HuntWorld<'t> {
+        HuntWorld { core: self.rule.core(), thread: self.rule.thread() }
+    }
+    pub(super) fn core(&self) -> raw::CoreWorld {
+        self.rule.core()
+    }
+    pub fn thread(&self) -> &'t Thread {
+        self.rule.thread()
     }
     pub fn time(&self) -> u32 {
-        self.time
+        self.step.now
     }
-    /// Patch 31's switch for a round's countdown: `place` played in its chosen
-    /// kit where it stands, as `kit_change_026g.asm`'s `try_place` does before
-    /// the start (whose state test leaves the round's 4 to this tick, at the
-    /// same place of the step: the respawn rule's tick after its prologue,
-    /// before any place's time is read), less the clean record, which only
-    /// the first start asks for: the player out of the world (player::remove
-    /// 0x1F2870, the world player's vtable +24h, with 1), then the spawn
-    /// (0x316DA0, the respawn rules' vtable +5Ch) with a point of its feet,
-    /// its yaw and what is left of its protection (none left: -1 less now,
-    /// which the spawn adds to now). Whether it switched.
+    /// The step's milliseconds.
+    pub fn elapsed(&self) -> u32 {
+        self.step.elapsed
+    }
+    /// Patch 31's switch for a round's countdown: `place` played in its chosen kit where it stands, as before the start
+    /// (`Rule::switch_before_start`, whose state test leaves the round's 4 to this tick), less the clean record, which only
+    /// the first start asks for. Whether it switched.
     pub fn switch_kit(&self, place: u8) -> bool {
-        let Some(world) = self.world() else { return false };
-        if !world.kit_switch_due(place) {
-            return false;
+        let switches = self.world().kit_switch_due(place);
+        if switches {
+            self.rule.switch_kit(rule_place(place), self.step.now);
         }
-        let Some(player) = world.player(place) else { return false };
-        // SAFETY: the live player of the place, its feet, yaw and damage
-        // model; the rule and the time the tick's; the point ours, read by
-        // the spawn before it returns.
-        unsafe {
-            let until = match player.this.damage_model() {
-                Some(model) => read(model.invulnerable_until()),
-                None => u32::MAX,
-            };
-            let protection = match until.checked_sub(self.time) {
-                Some(left) if until != u32::MAX && left > 0 => left,
-                _ => !self.time,
-            };
-            let feet: [f32; 3] = floats(player.this.feet());
-            let yaw: f32 = read(player.this.yaw());
-            let point = [protection, protection, feet[0].to_bits(), feet[1].to_bits(), feet[2].to_bits(), yaw.to_bits(),
-                         protection, protection, protection];
-            raw::engine_player_remove(Some(player.this), 1);
-            raw::engine_spawn_player(Some(self.rule), u32::from(place), point.as_ptr(), self.time);
-        }
-        true
+        switches
     }
 
     /// Whether `place` is entering: in the match, its player out of the world (entered or came
@@ -712,45 +633,38 @@ impl<'t> RespawnTick<'t> {
     /// and its next removal with 1 read a null effect at 0x2DE36D (the round's start, or the
     /// respawn rule's leave handler 0x316BE0), as Freeze Tag's of 2026-11-22.
     fn entering(&self, place: u8) -> bool {
-        self.world().and_then(|world| world.player(place)).is_some_and(|player| !player.inserted())
+        self.world().player(place).is_some_and(|player| !player.inserted())
     }
     /// Every place due now is due no more, but an entering one.
     pub fn hold_due(&self) {
-        for place in (0..PLACES).filter(|place| !self.entering(*place)) {
-            // SAFETY: the rule's twenty respawn times (+138h).
-            unsafe {
-                let at = self.rule.times().add(usize::from(place));
-                if read(at) == self.time {
-                    at.write_volatile(NO_RESPAWN);
-                }
+        for place in (0..PLACES).filter(|&place| !self.entering(place)) {
+            if self.rule.time(rule_place(place)) == self.time() {
+                self.rule.set_time(rule_place(place), NO_TIME);
             }
         }
     }
-    /// `place` has no native time (-1: no respawn, and none on the hud, 0x316C35), but an
-    /// entering one.
+    /// `place` has no native time (no respawn, and none on the hud), but an entering one.
     pub fn void(&self, place: u8) {
         if place < PLACES && !self.entering(place) {
-            // SAFETY: the rule's twenty respawn times, the place below twenty.
-            unsafe { self.rule.times().add(usize::from(place)).write_volatile(NO_RESPAWN) };
+            self.rule.set_time(rule_place(place), NO_TIME);
         }
     }
     /// Every Sponge's cloud ends (`sponge::round_start`), before this tick's spawns.
     pub fn end_sponge_clouds(&self) {
-        if let Some(world) = self.world() {
-            super::sponge::round_start(world.core, self.thread);
-        }
+        super::sponge::round_start(self.core(), self.thread());
     }
     /// Every place of the match is due now: this tick takes out and spawns
-    /// each, alive or dead (0x31697F..0x3169BE).
+    /// each, alive or dead.
     pub fn everyone_now(&self) {
-        let Some(world) = self.world() else { return };
-        for place in 0..PLACES {
-            if world.player(place).is_some() {
-                // SAFETY: the rule's twenty respawn times.
-                unsafe { self.rule.times().add(usize::from(place)).write_volatile(self.time) };
-            }
+        let world = self.world();
+        for place in (0..PLACES).filter(|&place| world.player(place).is_some()) {
+            self.rule.set_time(rule_place(place), self.time());
         }
     }
+}
+
+fn rule_place(place: u8) -> game_core::statistics::Place {
+    game_core::statistics::Place::new(place).expect("respawn: a place")
 }
 
 impl<'t> Player<'t> {

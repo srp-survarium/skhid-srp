@@ -14,11 +14,11 @@
 #[cfg(test)]
 extern crate std;
 
+mod floor;
 mod time;
 pub mod trig;
 mod vec3;
-mod whole;
 
+pub use floor::{ceil, floor};
 pub use time::GameTime;
 pub use vec3::Vec3;
-pub use whole::{ceil, floor};

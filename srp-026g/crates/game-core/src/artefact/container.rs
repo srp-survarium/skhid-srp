@@ -53,7 +53,7 @@ pub enum Search {
 
 /// A search that has gone on for some time, ms, of the time that its config says.
 pub fn search(kit: &impl Modifiers, config: u32, passed: u32) -> Search {
-    let takes = ceil(kit.applied(Modifier::ArtefactSearchTime, config as f32));
+    let takes = ceil(kit.applied(Modifier::ArtefactSearchTime, config as f32)) as u32;
     if passed < takes { Search::GoesOn(passed as f32 / takes as f32) } else { Search::Over }
 }
 

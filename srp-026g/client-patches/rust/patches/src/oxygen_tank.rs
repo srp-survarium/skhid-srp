@@ -1,4 +1,4 @@
-//! Patch 501: oxygen tanks are Rust (docs/PLAN-RUST-ENGINE.md, part 2): a tank on and off, its air and its condition, what
+//! Patch 501: oxygen tanks are Rust (docs/PLAN-RUST-ENGINE.md, part 2i): a tank on and off, its air and its condition, what
 //! it keeps off, a crate that fills it, its cell of the screen, and its place in a saved world.
 
 #![forbid(unsafe_code)]

@@ -331,6 +331,7 @@ builds retain the old behavior too.
 - **Where.** `gather_victory_items_rule_core`'s event handler 0x313A50 (mode 3's rule shares it):
   - 0x313A62 `0F 85 D3 00 00 00` (`jnz 313B3Bh`, after `cmp dword [ecx+15Ch],-1`) → six `90`: an event after a completion is counted.
   - 0x313B34 `C6 81 60 01 00 00 00` (`mov byte [ecx+160h],0`, between `mov [ecx+15Ch],edx` and `ret 0Ch`) → seven `90`: the containers stay usable.
+  - Since patch 508 the whole rule is Rust (`batteries`), which counts every event and never closes the containers; no byte of the handler is patched.
 - **What is left:** the handler counts every put and take, sets the completion time when a team has all and takes it back when not: 0.21d's handler 0x1FB8A9, with 0.26g's 3 s.
 - **Checked** (`selftest_026g.py` check 13): the instructions around each site, no base relocation on either, no branch into either, `mov byte [reg+160h],0` nowhere else in the rule's code.
 - **Run outside the game** (2026-10-13, `client-patches/run_battery_rule.ps1`, removed 2026-11-26, in the git history; Windows 11): the handler's 238 bytes (0x313A50..0x313B3D; no call, no absolute address) copied out of an exe and called in a 32-bit process on a made-up rule object (ten batteries, `+0x15C` = -1, `+0x160` = 1, a world with no lobby menu). Revision 2 (the players' exe): nine puts 9:0; the tenth 10:0, time t + 3000, byte 0; the count set back to 9 as a rollback does; the same put again: **not counted**, 9:0, byte 0; a take and a put: not counted. Revision 3: the tenth 10:0, time set, byte 1; after the count is set back the same put gives 10:0 again; a take gives 9:0 and time -1; a put 10:0 and a new time; a count set back with no replay leaves the time set until the next event, which takes it back. This is the handler alone: `can_use`, the rollback itself and the server's reading of the world were not run.
@@ -363,7 +364,7 @@ builds retain the old behavior too.
 
 What it is for, what the game does and what was run: `client-patches/README.md`, "The late join". Here: where it is in the exe, and what the release changed.
 
-- **The sites** (`patch_026g.py`, `LATE_JOIN_PATCHES` and `LATE_JOIN_HOOKS`; each is checked against the original's bytes first). Rewritten in place, eight: `base_match_client::set_players_count` in both implementations (0x279610, 0x27A2E0: 17 bytes that worked out the mask size from the count become `mov eax,3` and nops), the kd stats rule's count (0x3237B4, `mov dl,[ecx+577B5h]` → `mov dl,14h`), the statistics handler's count (0x26D8F3, `mov al,[edx+577B5h]` → `mov al,14h`, since revision 9: §3.16), and the four loop ends of `shared_statistics::serialize` and `deserialize` (0x2F5ACF, 0x2F5AF4, 0x2F5BE6, 0x2F5C03: the compare with the live count at `+31E0h` → `cmp bl,14h`). Calls or jumps into the new code, eight, and the ready hook the upload patch has already: a player's animations (0x2CBF9B), a slot's ids (0x2D3880), the histories' constructor loop (0x2D3906), 0xD8's debug byte (0x27A23D), the 0xE4 case of `on_match_packet_received` (0x27A378), the player's deleting destructor (0x1F2013), `on_match_disconnected` (0x27B517), the `network_client` destructor (0x219E60), and `on_match_ready` (0x27AEA1, whose jump goes to the late join's `ready_hook`, which goes on to the upload code). None of the 16 holds an address: no base relocation is under one.
+- **The sites** (`patch_026g.py`, `LATE_JOIN_PATCHES` and `LATE_JOIN_HOOKS`; each is checked against the original's bytes first). Rewritten in place, three: `base_match_client::set_players_count` in both implementations (0x279610, 0x27A2E0: 17 bytes that worked out the mask size from the count become `mov eax,3` and nops) and the kd stats rule's count (0x3237B4, `mov dl,[ecx+577B5h]` → `mov dl,14h`); the statistics (patch 505) count every place's points (since revision 9: §3.16) and save and load every place's record, where the original goes by the roster (0x26D8F3, 0x2F5ACF, 0x2F5AF4, 0x2F5BE6, 0x2F5C03). Calls or jumps into the new code, eight, and the ready hook the upload patch has already: a player's animations (0x2CBF9B), a slot's ids (0x2D3880), the histories' constructor loop (0x2D3906), 0xD8's debug byte (0x27A23D), the 0xE4 case of `on_match_packet_received` (0x27A378), the player's deleting destructor (0x1F2013), `on_match_disconnected` (0x27B517), the `network_client` destructor (0x219E60), and `on_match_ready` (0x27AEA1, whose jump goes to the late join's `ready_hook`, which goes on to the upload code). None of the 11 holds an address: no base relocation is under one.
 - **The code** is the second page of `.srp` and what follows: 4096 bytes of `late_join_026g.asm`, whose entries are at fixed offsets (0, 96, 128, 1664, 1856, 2048, 2336, 2432, 3072), then the C code (3513 bytes as built). The first page of the section is what it is without the late join: the 420 bytes of upload code, then the default-server stub and the address when one is given. The state (a lock, the list of profiles being loaded, the game's functions it calls, the match it belongs to) is one zeroed, writable page of its own, `.srpd`, on the page after the code: RVA 0xA418000 with the code as built, no bytes in the file. So the exe has nine sections, `.srp` is 0x2DB9 bytes (0x2E00 in the file) and the certificate table moves to file 0xC4D800.
 - **What the release changed against the hand-built exe.** That exe had the code right behind the upload code, at offset 420 of the section, which is where the default-server stub goes: it could not have an address inside. The code now starts at the second page, whatever the first holds, and the exe has an address like any other (`--server=`). The code itself is the same sources; the C part is built by gcc 13.2.0 (Debian) here, another compiler than the author's, so the bytes differ. `late_join_026g.section.bin` is checked in with a `.json` that says where the C functions are and what built it; the release tools read it and need no compiler. `patch_026g.py --no-late-join` gives the revision 4 exe byte for byte (`3bd35a20…39fd`; `ae3ddf43…9f25` with `--server=skhid.link:1234`).
 - **Builds** (revision 6, with §3.12 and §3.13; revision 7's are in §3.14): 12 906 616 bytes, sha256 `c85026bb2224fdfad3f3219545e08615349c039a5e80c823abbc4f9083747bcc`; with `--server=skhid.link:1234` `82265418234cf12ad2cd410567608d84bc150cfb152e99fd79e34880f93551ba`. `late_join_026g.section.bin`: 7609 bytes, sha256 `346df54b03816accdb3c64ed6d4687d795ca1c299771716836723e366208afaf`; built twice, the same bytes; NASM 2.16.03 on Windows gives the 4096 bytes of assembly that 2.16.01 gave.
@@ -440,7 +441,7 @@ Seen on the players' server on 2026-10-14 (match 0x57b21c79: five at the start, 
   - `clear` (0x26D880, from `on_match_disconnected` 0x27B4C9) zeroes `m_scores` and the count at every match's end.
 - **The rollback.** `game_world_core::move` (0x2D2E40) loads a kept state (0x2D2770, at 0x2D2FF0 and 0x2D357A) whenever an input for a past tick comes; 0x2D2770 calls the handler's slot +0x34 (0x2D2B0F), and the ticks after it are played again, with their events. For a place of the start the load works the score out again, and the events add to that. **For a newcomer's place** (`>= m_players_count`: `lj_native_install` raises `options+0x577B5` and the live count, not +0x3240) the score was never worked out again, so every rollback over one of its events added it once more: two to four times in a match of ten, where nearly every input comes for a past tick.
 - **The 953.** `start_match` tells the hud a 0 only for the places below the roster, and the hud is not made anew between matches, so a newcomer's cell showed what a player had had in that place in an earlier match until its first score (LIKELY: the last match of that player's game had a newcomer in the same place, whose 255 would have been shown so inflated).
-- **The patch**: `STATISTICS_COUNT` in `patch_026g.py`: `mov al,[edx+577B5h]` at 0x26D8F3 (file 0x25CCF3) → `mov al,14h` + four nops, in the builds with the late join. The loaded value goes into +0x3240 alone (`push edi`, `mov [esi+3240h],al`, then `eax` is loaded anew). With 20, `recalculate_scores` works every place out again at every state loaded, and `start_match` tells the hud a 0 for every place at a match's start. Places with no player have zero statistics (the patched serialize writes all twenty records, and the worlds of real matches have zeros there): a score of 0, never told again. The live count stays the roster's. Readers of +0x3240 in .text: `start_match`'s store and loop, `recalculate_scores`' loop, and four stores of a zeroed register (the constructor 0x26D750, `clear`, the two `finish_match` 0x26D9C0 and 0x278CB0); nothing else. Nothing of the world changes: games of 7, 8 and 9 compute the same match and hash alike. The newcomer's own game was not affected for itself: its static info has every place up to it (`registry.rs`, the join rebuilds it), so its roster count covers it; it was for the places taken in after it.
+- **The patch**: `start_match` is patch 505's, which writes 20 where the original has the roster (`mov al,[edx+577B5h]` at 0x26D8F3). The value goes into +0x3240 alone (`push edi`, `mov [esi+3240h],al`, then `eax` is loaded anew). With 20, `recalculate_scores` works every place out again at every state loaded, and `start_match` tells the hud a 0 for every place at a match's start. Places with no player have zero statistics (the patched serialize writes all twenty records, and the worlds of real matches have zeros there): a score of 0, never told again. The live count stays the roster's. Readers of +0x3240 in .text: `start_match`'s store and loop, `recalculate_scores`' loop, and four stores of a zeroed register (the constructor 0x26D750, `clear`, the two `finish_match` 0x26D9C0 and 0x278CB0); nothing else. Nothing of the world changes: games of 7, 8 and 9 compute the same match and hash alike. The newcomer's own game was not affected for itself: its static info has every place up to it (`registry.rs`, the join rebuilds it), so its roster count covers it; it was for the places taken in after it.
 - **Revision 9.** `REVISION` is 9. It plays with 7 and 8; a server need not ask for it (`late_join::spoken_by`, the clock's factor from 8 on).
 - **Builds** (with §3.17): 12 907 128 bytes, sha256 `03202d5ee70b9523560f8e9b362b80939f9f7cf05a6f699bc08e9945700820b7` (no server), `f30c3c666bf87ed6eecaea613523f7259306b7881d3157dde1ed4d80149211a1` (`--server=skhid.link:1234`). Against the revision 8 exe of the same server (built again from `main`: 5701a96d…6aea, the released one): the revision byte, the six bytes, one byte of §3.17's jump and the PE checksum, nothing else. `--no-late-join` still gives the revision 4 exe byte for byte. `late_join_026g.section.bin` is unchanged.
 - **Checked:** `selftest_026g.py` 733 checks with §3.17's (check 17: the six bytes; `start_match`'s use of the count and the live count's copy beside it; `deserialize` and `recalculate_scores`; the vtable's slots; every reader of +0x3240; no branch or address into the six bytes). `check_late_join_026g.py` runs the game's own `start_match`, `on_event` (through the thunk and slot +0x44) and `deserialize` (the reader intercepted, a kept state put back) on a made-up handler for rosters of 1, 5, 8 and 19 with a newcomer, and 0, 1 and 3 rollbacks over a tick in which a starting place and the newcomer score: the original gives the newcomer 13, 26 and 52 for 13 and leaves every later cell at the earlier match's value, the build gives 13 each time and a 0 in every cell; given the original for the build it fails. `check_revision6_026g.py`, the C tests and `late_join_026g.py --check-bin` as before.
@@ -467,7 +468,7 @@ Seen on the players' server on 2026-10-14 (match 0x1ce45cbe, seven players at th
 - **The spawn.** PROVEN: every respawn rule has the spawn 0x316DA0 at vtable slot +0x5C (0xA16014, 0xA16084, the client's 0xA06D1C, single player 0xA06D8C; the value is in the file at those four slots only, and no branch aims at it). The rules tick through the node the base constructor makes (0x316700: `mov dword [esi+120h],317D30h`; 0x317D30 = `jmp [eax+50h]`), from the world's tick 0x2D1E20 (the tick's time) called by `move` 0x2D2E40 for the first run and every replay. The player respawn rule's slot +0x50 (0x316820) spawns each place whose respawn time (rule+0x138, in the world: 0x316C90 / 0x316D50) is the tick's time, calling slot +0x5C with (place, spawn point, that time). A player who enters a match gets its respawn time from the core's entered handler (0x2D2010: each rule's slot +0x20, 0x316BC0 = `rule[place] := time`), so a match's first spawn is one of these too. All modes of the game's list use rule 91 (`player_respawn_rule`); rule 92 (`single_player_respawn_rule`, whose slot +0x50 0x267980 spawns through 0x2679D0 and not through the spawn) only the test mode `loopback_client`.
 - **Inside the spawn** (PROVEN): 0x316DE3 makes the target the current kit; on a change of kit the rule's slot +0x60 (the client's view, 0x2678E0) and the statistics' slot +0x2C are told; 0x316E50 takes the new kit's player into `esi`; 0x316E70 calls its initialize (vtable+0x1C: `player` 0x1F2540 → `base_player` 0x2DAC00: transform, physics, animations, effects, damage model, then the inventory (player+0x10C) set up from the profile by 0x2FCB70, which writes the weapons' condition and a flag (+0x5F4) and makes no object, and a weapon taken in hand by `inventory::action` 0x2FCAA0) with the time in `ebp` (`mov ebp,[esp+20h]`, 0x316DC8, the third argument); on a protection time the damage model's timer; then at 0x316EA0 `mov edx,[esi]` / `mov eax,[edx+20h]` and the call that puts the player into the world (vtable+0x20, 0x2DA850: the tick lists, `+0x33F` = 1). `esi` and `ebp` are written nowhere between 0x316E50 and that call; after 0x316EA0 nothing reads a flag. A weapon can fire only from its fire state (0x30EBF0, the one caller of `instant_fire`) in the tick of a player in the world, so nothing draws from the new kit's weapons from the moment the kit is current to that call.
 - **The weapons of a player.** PROVEN: the inventory's 23 slots are pointers at +0x10C (0x2FCB70's last loop: `lea esi,[edi+10Ch]`, `mov ebp,17h`); a slot holds the item part of its object, which for a weapon is weapon+0x10; the weapon slots are 7 and 10 (the table at 0x925F98 that 0x2FCB70 sets weapons up by; `inventory::action` with 7 or 10 in 0x2DAC00; two weapons a kit in the late join's ids). An item is a weapon exactly when its vtable+0x70 (the bind every inventory item has, which the inventory calls for its slots, 0x2FC7D0) is `weapon_core`'s bind 0x2E30F0: the value is in the file only at 0xA0429C and 0xA111BC, +0x70 of the item vtables of `weapon` and `weapon_core` (their RTTI names, both at offset 0x10 of their objects). The player's place and kit are its bytes +0x114 and +0x115, the two the item header of the world carries (`inventory_item::serialize` 0x2FFDF0 through item+0x250 → +0x174 → the holder).
-- **The patch** (`WEAPON_RANDOM_HOOK` in `patch_026g.py`; `weapon_random_hook` at offset 3712 of `late_join_026g.asm`, 118 bytes in its free part, after `box_hook`): the five bytes at 0x316EA0 (file 0x3062A0), `8B 16 8B 42 20`, become `call 0xA426E80`. The code: `pushad`; the address of 0x2E30F0 taken relative to the code (call/pop: no absolute operand, no relocation); for each of the 23 slots of `[esi+10Ch]`, an item whose `[[item]+70h]` is that address gets at item+0x5AC (weapon+0x5BC) `h = ((place << 16 | kit << 8 | slot) * 0x85EBCA6B) ^ (time * 0x9E3779B1)` (mod 2^32), `state = (h ^ h >> 15) mod (2^31 - 2) + 1`, in 1..2^31-2 (0 would stay 0, 2^31-1 would become 0); `popad`; the two instructions; `ret`. It writes nothing else. `patch_026g.weapon_random_state` is the same formula. Only in the builds with the late join; `late_join_026g.section.bin` differs from revision 9's in those 118 bytes only (the C code after the assembly the same, byte for byte; built with the same gcc 13.2.0, GNU ld 2.41.90 and NASM 2.16.01; `--check-bin` current).
+- **The patch**: `gun_seed` of `crates/game-core/src/respawn.rs`, called by the spawn, which is Rust (patch 506, `vostok/respawn.rs`), after the initialize and before the player is put into the world. Each weapon of the 23 slots gets at weapon+0x5BC `h = ((place << 16 | kit << 8 | slot) * 0x85EBCA6B) ^ (time * 0x9E3779B1)` (mod 2^32), `state = (h ^ h >> 15) mod (2^31 - 2) + 1`, in 1..2^31-2 (0 would stay 0, 2^31-1 would become 0). A picked gun takes the same at its switch.
 - **Why every game computes the same.** The place, the kit and the slot are the player's and its inventory's, the same objects in every game; the time is the place's respawn time, which is in the world, on the 50 ms grid, and the same in a replay. After any spawn the new kit's weapons have that state in every game, whatever they had before; a kit's weapons can be drawn from only while it is current, and a kit becomes current only by a spawn (0x316DE3), by its slot being bound (0x32182D, at the start and at a join, before its first spawn, weapons fresh from the constructor in every game) or by a world loaded (with its weapons' states from the world). So a game that loaded a world mid-match agrees from the next spawn of each place on, and a rollback over a respawn into another kit gives the same state again.
 - **What else reads the state** (PROVEN): the world's hash (the current kit's weapons, now the same in every game); the match server's reading of a player's block skips the four bytes (`match_msgs/players.rs`, `MAGAZINE_AT`) and does not depend on them; the late-join code (`late_join_*.c`, `.asm`) never names +0x5BC (its newcomer's weapons come from the game's constructor in every game and are set at the newcomer's first spawn).
 - **Revision 10.** `REVISION` is 10. A game of 10 and one of 9 or before part at a match's first spawn (10 puts a state that is not 1 into every weapon of every spawned kit), so **a server asks for 10** (`SRP_MIN_PATCH_REVISION=10` with the check on). The match server needs nothing: `match_msgs::clock::factor` takes 8 to 0x7F as fast (10 included), `late_join::spoken_by` takes 5 and later. A late-join exe built by hand (`0x80`) is let in by the check and has not the patch.
@@ -505,7 +506,7 @@ Reported by the analysis of the evening matches of 2026-10-14 (players' server):
   - only the weapon in hand is ticked (vtable+28h, 0x2E09E0: `dt = time - [+5A4h]`, then `[+5A4h] = time`); the saved worlds show it: a kit's slot-10 weapon keeps the time of its last use while its owner plays with the slot-7 one.
   So a weapon not taken in hand at a spawn keeps +5A4h, and every weapon keeps the fire mode +5E6h (written by the constructor, the player's input 0x2E0CA0 and the deserialize alone) and the ammunition kind +5B1h (constructor, the tick at the end of a change of kind, the selection 0x2E0DE0 → 0x2E0E87 when the kind in use has no rounds, the kit's list 0x2E41D0, deserialize): what the kit's last life left in the games that played it, the constructor's in a game that loaded a world since. Both are in the world's bytes: the hash parts the games at the respawn. The magazine and the chamber are 0 after the removal above; the aim, the recoil, +5ECh, +5F5h and +5A8h of a weapon put away are LIKELY what the putting away (0x2DA7ED) leaves, not read further.
 - **Who reads +5A4h** (PROVEN: every [register+5A4h] of `.text`, eleven): the constructor, the tick and the activation, the serialize and the deserialize, the aim on and off (0x2E1B50, 0x2E1BF0: the weapon in hand), the change of ammunition kind (0x2E2650, the player's input on the weapon in hand), the client's draw of the weapon (0x244E10, the client weapon's vtable+48h), and 0x26D028 (another class's +5A4h, read by hand). So a weapon not in hand is not affected by its value until it is activated, and the activation sets it first.
-- **The patch** (`KIT_STATE_HOOK` in `patch_026g.py`; `kit_state_hook` at offset 3168 of `late_join_026g.asm`, 129 bytes in its free part, after `register_animations`): in the respawn rule's spawn (0x316DA0, §3.18) the five bytes at 0x316E57 (file 0x306257), `8B 16 8B 52 1C` (`mov edx,[esi]` / `mov edx,[edx+1Ch]`, the load of the initialize's call), become `call 0xA426C60`. There esi is the new kit's player, the spawn's own [esp+10h] the kit of the player that was current before and [esp+18h] the new one's (0x316E02, 0x316E06; the game's own test of a change of kit at 0x316E0A; both paths reach 0x316E53, which reads the spawn point at [esp+1Ch], with the same esp). For each item of the inventory's 23 slots whose vtable+70h is `weapon_core`'s bind 0x2E30F0 (as §3.18): +5A4h = -1 at every spawn; and at a spawn into another kit than the one before, the constructor's values (0x2DF0D0) of +5A8h (-1), +5B1h, +5B2h, +5E5h, +5E6h, +5E8h, +5F1h, +5F5h (0), +5ECh (6), +5FCh..+608h (0.0), +60Ch (-1) (`KIT_STATE_FIELDS`). Then the two instructions. Nothing else is written. The initialize then activates the weapon it puts in hand as it does a new one. `late_join_026g.section.bin` differs from §3.19's in those 129 bytes only (the C part byte for byte the same; `--check-bin` current).
+- **The patch**: `as_new` of `vostok/respawn.rs`, called by the spawn, which is Rust (patch 506), before the initialize. Every weapon of the new kit's player gets +5A4h = -1; when the kit is another than the one before also the constructor's values of the fire mode, the ammunition kind and the next, the magazine, the chamber, the aim, the four recoil floats, +5A8h, +5ECh, +5F5h and +60Ch. A picked gun begins the same way.
 - **Why every game ends alike.** The kit before and the new kit are the place's (in every world); at a change of kit the fields above are the constructor's in every game, whatever the kit's last life left; at a respawn into the same kit that kit's player was the current one, so it was in every world a game loaded and in every state a rollback loaded, and every game has it alike; +5A4h is -1 in every game at every spawn and the weapon in hand gets the spawn's time from its activation. A rollback over a spawn does the same again.
 - **What changes for a player** (compared with the original), exactly two things, both only after a respawn **into another kit** (a respawn into the same kit keeps them; the original kept them in the games that had played that kit, a game that had loaded a world since had the first ones anyway):
   - the kit's fire mode is forgotten: its weapons are back at mode 0, the first of each weapon's own list from its config (0x30AC90..0x30ACEF; a shot reads the list at the mode, 0x30E946..0x30E94C; a single-shot-only or burst-only weapon has one entry). PROVEN;
@@ -525,7 +526,7 @@ Reported by the analysis of the evening matches of 2026-10-14 (players' server):
 ### 3.21 Team Deathmatch's rule counts a death after its own end (found and written 2026-10-15, patch revision 11) — PROVEN: the handler run outside the game, the live signature made again; not run in a game
 
 - **Why.** match.md §37: in two live matches a team ran out of tickets and its players died one by one, and one dead player of that team stayed in the rule's alive mask for the rest of the match; the server saw a player alive and the match ran to the time limit (930 s and 925 s). The same mechanism as §3.9: the death handler (`tdm_rule_core` event 1, 0x316090) returns at once when the rule's completion time (+0x12C) is not -1; the end test 0x316470 sets it (now + 3000) when a team has no tickets and no player alive; the constructor (0x31601D) is the only other writer and the time is not serialized. A rollback over the death that completed the rule loads the tickets and the masks and not the time, and the replay of that death is skipped: the bit is back and stays, and so do the tickets.
-- **Where.** 0x3160F1 `0F 85 E6 00 00 00` (`jnz 3161DDh`, after `cmp dword [esi+12Ch],-1`) → six `90`. The jump of the other event (0x3160E4, "not event 1") stays.
+- **Where.** 0x3160F1 `0F 85 E6 00 00 00` (`jnz 3161DDh`, after `cmp dword [esi+12Ch],-1`) → six `90`. The jump of the other event (0x3160E4, "not event 1") stays. Since patch 507 the whole rule is Rust (`match_rules`), which counts every death; no byte of the handler is patched.
 - **What is left:** the handler counts every death: the ticket, the alive mask, the respawn flag, the recount and the end test, which sets the time again, later, at every death after the first end (the end test also writes it into the field +32Ch of every player in the alive mask, 0x316500, and 0 into +330h; the respawn rule writes the spawn time plus the spawn point's +20h there, 0x316E90, when that is not 0; the player's constructor sets -1 and 0, 0x2E5303, and its load reads both from the world, 0x2E54D3: a serialized field, LIKELY the protection after a spawn, so the end protects who is still alive until the completion time; what reads it was not traced). Nothing reads the time but the rule (`rule_completed` 0x316520, the end test and the guard; the world's save copies `rule_completed` into a history byte nothing reads, modes_maps.md §11); the match's end is the server's, which sets it 3 s after the first snapshot with a team out.
 - **What changes in the 3 s after a real end** (checked 2026-10-15 for the merge): a death there now costs its ticket, clears its bit and runs the end test again, which moves the completion time and the survivors' +32Ch to that death + 3 s. A ticket never goes below 0 (the handler takes one only from a team that has one, 0x31612C). The one case where the result can change: both teams at 0 tickets, one team out, and the other team's last alive players also die in those 3 s: the original's server counted that team the winner (by alive players, 0x316301), revision 11 and the server count a draw (`winner_tdm`). With the survivors protected by +32Ch (LIKELY) such a death should be rare; not seen in the data. Left as it was in 10 and before: a completion time from a world a rollback threw away in which a team was out, but is not out in the replay, stays set (no serialization takes it back); in 10 that client then skips every later death, in 11 it counts them and only writes that stale time into the survivors' +32Ch at each death (a world difference at each such death, which a resync puts right, not a stuck match). Such a rollback was not seen.
 - **Checked** (`selftest_026g.py` check 22): the six bytes are the original's in the build without the late join and nops in the default build; the instructions around them; the handler's only jumps to its return are the two named; no relocation under the six bytes and no branch into them; the rule's code touches +12Ch at seven places (the constructor, the guard, the end test's four, `rule_completed`).
@@ -813,7 +814,7 @@ The owner's wish: a kit may be changed while the match loads, not only after a d
 - **The state and the statistics** (PROVEN). The time rule writes its state to core+18FE4h at each change (0x317EFC waiting, 0x318291 countdown, 0x31816B in process) and in deserialize (0x318025): 1 waiting, 2 countdown, 3 in process. Nothing in the simulation but the batteries (0x3148B3) reads it: before the start a player could move and fire as in play, but the client's input is in its warmup mode then (below). A place's record of the shared statistics is at handler+8 + place×1F8h (0x2F5AE3): `events[28][3]` u16 (0x335750), then `received_damage[20][3]` f32 (0x3353C0), 198h bytes in all. The feet are player+43Ch (the matrix +40Ch, which deserialize 0x2DB8B9 and the tick 0x2D9461 write and the controller is set from).
 - **The pre-start camera and input** (PROVEN; the bug of the first build). The client's time rule ticks through 0x267AA0 (its node, 0x267A75): `logic_tick` (0x318100), then, for a tick first played (`time > [core+18FC4h]`, 0x267AD2) and a state other than the one the network client keeps for the camera (+1F1C60h, 0x267AE6), it keeps the new state (0x267AFB) and calls 0x27B1A0: the local player bound, then the player camera with the first person input (`switch_to_player_camera(1)`, 0x1F8200: the input handler's mode 0) in play (state 3), else the warmup's (`switch_to_warmup_camera`, 0x1F8190: mode 3, `process_warmup_mode` 0x242200, no movement) (0x27B1C8..0x27B1E5). The first world sets it the same way (0x27C147). The view of a spawn into another kit (0x2678E0) binds the new kit's player as the local one and then always calls `switch_to_player_camera(1)` (0x26794D): in the first build's game test (2026-10-17, two games, map 78) the kit changed and the player was then in first person and free to move during the countdown. A death and a respawn into another kit before the start did the same in the original.
 - **The patch** (`KIT_CHANGE_HOOKS` and `KIT_PICK` in `patch_026g.py`; `kit_change_026g.asm` at `.srp`+EC0h, 319 bytes):
-  - the tick's `push ebp` / `mov ebp,esp` / `sub esp,34h` (0x316820) become `jmp kit_change` and a nop. With the state 1 or 2, each place of the match (up to the end of the core's places, +1845Ch, as `active_player_ptr` 0x2D0AB0 checks: their buffer holds 20 and the entries past a match's places are as memory had them, an earlier match's dangling players among them) whose next kit is another (under 3, with a player), whose player is alive and in the world (a respawn time is set only for a dead player and an entering one is not in the world: none is due to spawn) and whose record is all zero is respawned: out of the world (vtable+24h, 1), then the spawn (rule vtable+5Ch) with a point on the stack: +8 the feet, +14h the yaw, +20h what is left of its invulnerability (+32Ch less now; when it is -1 or not after now, -1 less now, which the spawn adds to now: -1, not invulnerable, and +330h 0. A protection of 0 makes the spawn write neither and leaves the new kit's damage model with what an earlier life of that kit gave it, which a game that loaded a world since does not have: the world holds the kit in use's player alone, so the worlds' hashes would part). Then the three instructions and back to 0x316826;
+  - the respawn rule's tick (0x316820, Rust since patch 506: `switch_kits` in `vostok/respawn.rs`) does it first. With the state 1 or 2, each place of the match (up to the end of the core's places, +1845Ch, as `active_player_ptr` 0x2D0AB0 checks: their buffer holds 20 and the entries past a match's places are as memory had them, an earlier match's dangling players among them) whose next kit is another (under 3, with a player), whose player is alive and in the world (a respawn time is set only for a dead player and an entering one is not in the world: none is due to spawn) and whose record is all zero is respawned: out of the world (vtable+24h, 1), then the spawn (rule vtable+5Ch) with a point on the stack: +8 the feet, +14h the yaw, +20h what is left of its invulnerability (+32Ch less now; when it is -1 or not after now, -1 less now, which the spawn adds to now: -1, not invulnerable, and +330h 0. A protection of 0 makes the spawn write neither and leaves the new kit's damage model with what an earlier life of that kit gave it, which a game that loaded a world since does not have: the world holds the kit in use's player alone, so the worlds' hashes would part). Then the three instructions and back to 0x316826;
   - `push 1` / `call 0x1F8200` at 0x26794D become `call kit_view` and two nops: the player camera when the network client's +1F1C60h is 3, else `switch_to_warmup_camera` (edx = the game world), as 0x27B1C8 decides;
   - `call 0x23A1A0` / `push 0` at 0x23B7DA (the transition to alive) become `jmp ui_alive` and two nops: the call, then 0x2383B0 with 1 when the network client's +1F1C60h (`[[[hud+18h]+9Ch]+53ACh]`, the client 0x23B74F reads) is not 3, else 0, then 0x23B7FC;
   - `lea eax,[ebp+0D0h]` at 0x23B7FC (every update) becomes `call ui_start` and a nop: a live local player gets 0x2383B0 with 1 while that state is not 3 and with 0 when it is (0x2383B0 returns at once when the kits are as asked);
@@ -3705,7 +3706,7 @@ carrier, 2 points (40 hundredths of event 6, weighed 5) for each 10 m the
 battery comes nearer the carrier's team's container than it has been in its
 life, and pays them when the battery is put into that team's container
 (`battery_credit.md`). The game's own measure (`victory_item_event_manager`
-0x334810: the projection on the line between the containers,
+0x334810, Rust since patch 509: the projection on the line between the containers,
 `nearest_positions`, credited to `carried_distances` at events only) resets a
 team's nearest whenever the other team touches the battery, which two enemies
 passing it would farm, and the delivery shares depend on that reset; so the
@@ -3726,28 +3727,23 @@ after each record.
   the kept and the current; the steps the carrier's own team's band came
   nearer are held for its cell. No count, no listener: nothing shows. The
   first carry of a life sets both bands and holds nothing.
-- `battery.delivered` 0x334CEA (on_event's put-in after the shares and the
-  record's reset, `mov [ebx+0F8h],eax`, 6 bytes; EBX the record, ESI the
-  manager, EAX the putter's team, its [esp+8] from 0x334CC5): every held cell
-  of a place of that team is counted its steps x 40 of event 6 (the place's
-  record at the shared statistics, the manager - 2760h) and told to the
-  listener as patch 80 counts; the other team's are dropped; the life begins
-  again. `battery.match_start` 0x334999 (start_match once the containers'
-  positions are kept, `mov eax,[esi+0A38h]`, 6 bytes; ESI the manager): every
-  life begins again.
-- `battery.save` 0x334F66 (serialize after a record's first_finder, 10 bytes;
-  ESI the record, EDI the writer) writes the life with w<u8> 0x1F3DE0: the
-  two progress bytes, a count, then each held cell's (cell, steps) in rising
-  cell order; `battery.load` 0x3350D0 (deserialize after first_finder, 6
-  bytes; ESI the record, EDX the reader, EBP the manager) reads it within the
-  reader's size, a new life without it or for a life no game writes. The
-  server's decoder (`VictoryItemStatus::progress`, `::held`) reads them.
+- The rest is told by the batteries' records (patch 509, `vostok::deliveries`),
+  where the game's functions had these at the same point: a put-in, after the
+  shares and before the record's new owner: every held cell of a place of the
+  putter's team is counted its steps x 40 of event 6 and told to the listener
+  as patch 80 counts; the other team's are dropped; the life begins again.
+  `start`, once the containers' positions are kept: every life begins again.
+  `save`, after a record's first_finder: the life with w<u8> 0x1F3DE0: the two
+  progress bytes, a count, the last taker, then each held cell's (cell, steps)
+  in rising cell order; `load` reads it within the reader's size, a new life
+  without it or for a life no game writes. The server's decoder
+  (`VictoryItemStatus::progress`, `::held`) reads them.
 
 Simulation: the payment and the lives are in the world's statistics, so every
-client of a match must run it. `check_battery_progress_026g.py` runs the five
-hooks in the patched exe on made-up objects (a relay paid at its own team's
-delivery, steps dropped at the other team's), and the game's own serialize and
-deserialize of two records with the hooks inside.
+client of a match must run it. `check_battery_progress_026g.py` runs the
+carrier's tick and the statistics in the patched exe on made-up objects (a
+relay paid at its own team's delivery, steps dropped at the other team's), and
+saves and loads the statistics with two batteries.
 
 ### Per-weapon counts (patch 165)
 
@@ -3758,8 +3754,8 @@ and every site's proof are in `kill_weapon.md` (sections 2 to 4). Its state is o
 shared statistics counted (keyed by their address): 20 places of at most 16 entries, in rising dict
 id, "no weapon known" (dict id 0) first; a weapon past a place's fifteenth is counted as that.
 
-- `weapon_stats.killed` 0x26DA00 (the handler's on_player_killed, vtable 0xA0755C slot +0, 9 bytes;
-  ECX the handler, the site's ESP its 17 arguments): a death for the victim's place and the item in
+- `weapon_stats::killed`, which patch 505 calls first in the handler's on_player_killed (0x26DA00,
+  vtable 0xA0755C slot +0; ECX the handler, the site's ESP its 17 arguments): a death for the victim's place and the item in
   its hands, always, as event 2 (0x2F4F4E, 0x2F4FA4); a kill for the killer's place and the damage
   source's dict id (+10h) when the killer is a place, not the victim, of the other team, as event 0
   (0x2F5028..0x2F5084), a headshot with it (+38h, event 15), the distance between the two positions
@@ -3780,17 +3776,15 @@ id, "no weapon known" (dict id 0) first; a weapon past a place's fifteenth is co
 - The item in a player's hands: its held object (+128h) when one of its inventory's 23 slots holds
   it (a slot holds the object + 10h), by that item's dictionary entry (+25Ch, its +0 the dict id).
   The held object is only compared: a battery, which no slot has, is no weapon known.
-- `weapon_stats.made` 0x2F4BC1 and `weapon_stats.reset` 0x2F4C31 (the shared statistics'
-  constructor and their reset between matches, `mov [edi+31C0h],ebx` in both, 6 bytes; EDI the
-  statistics): the table begins, empty, where the records are zero.
-- `weapon_stats.save` 0x2F5BD0 (serialize's epilogue, 5 bytes; ESI the statistics, EDI the writer)
-  appends the block with `buffer_writer::w` (0x7AC10, `engine_append_packet_bytes`) while the
-  statistics are counted; `weapon_stats.load` 0x2F5C83 (deserialize with its tail read, 7 bytes; EDI
+- `weapon_stats::zeroed`, called by patch 505 when it makes the shared statistics (0x2F4B40) and when
+  it clears them between matches (0x26D880): the table begins, empty, where the records are zero.
+- `weapon_stats::save`, at the end of patch 505's serialize (0x26DB40), appends the block with `buffer_writer::w` (0x7AC10, `engine_append_packet_bytes`) while the
+  statistics are counted; `weapon_stats::load`, in its deserialize (0x26DB60) with the tail read (from
   the reader, whose bytes are the statistics section alone, 0x2D2AEE) takes what follows the tail:
   a block that reads is the table; none, or one that does not read, leaves the statistics uncounted
   and the game writing none until their next reset.
 - Who killed whom (2026-12-14; `kill_weapon.md` 4.5, `srp_validate::world::Deaths`): at
-  `weapon_stats.killed` the same death is also counted by its victim and the call's killer (+8, the
+  `weapon_stats::killed` the same death is also counted by its victim and the call's killer (+8, the
   dying hit's attacker; nobody for 0xFF and for the victim itself), with the call's headshot (+38h)
   and melee (+3Ch) bytes and whether the source's item category (+14h) is the grenades'
   (`[[0x1F1DA1C]]`, the game's test for event 25). The table is the weapons' twin: made, reset,
@@ -3833,11 +3827,10 @@ equality.
   quest's type, not the mode). No jump table, array index or bound takes it: 8 goes every "else"
   way, as Research's 5 does. The results screen's `game_mode` (0x29B7BE) is the server's byte,
   given to the lobby movie as it is.
-- `respawn.due_team` 0x3168CE (`lea edx,[eax+eax*2] / mov eax,[ebp-10h]`, 6 bytes; EAX the
-  team): a team of 2 or more becomes 0 for the vector index. No match mixes teams 0/1 with
-  others, so the first vector then holds only free-for-all players.
-- `respawn.select` 0x3171DC (`mov edi,[ecx+eax*4+194h]`, 7 bytes, after the frame and pushes; ECX
-  the rule, EBP the frame: +8 team, +0Ch due, +10h living, +18h time, +1Ch chosen): when the first
+- The respawn rule's tick (0x316820, Rust: patch 506): a player of team 2 or more falls due in the
+  first of its two groups, which wrote past them on the stack. No match mixes teams 0/1 with others,
+  so the first group then holds only free-for-all players.
+- The choice of points (0x3171D0, Rust: patch 506; `free_for_all::select`): when the first
   due player's team is 2 or more, every due player in order gets a point of the team-2 group
   (+190h, count +19Ch, 38h each; the first 128, every Free for All map's whole group: the survarium crate's map test holds them to it; the rule's own arrays have no bound, the cook allocates 1A8h + 38h a point, 0x2C6910):
   - a point's rank is the squared distance from its position (+8h) to the nearest living player
@@ -3851,7 +3844,7 @@ equality.
     former three-farthest edge bias and tick-modulo cycles at regular respawn intervals;
   - with no passing point, use the same mix among the five best-ranked points
     (or all points on a smaller map; equal ranks by point index).
-  Points are pushed with 0x3174C0; exit `done` 0x317354, the function's epilogue (ret 18h). The
+  The
   points' ally/enemy zone checkers (+28h/+2Ch) are not consulted. Every game computes the same:
   the inputs are the world's (positions, the rule's points, the tick's time, places), the code is
   the arena's (one build for every game of a match); selection mixing uses wrapping u32,
@@ -3872,17 +3865,14 @@ equality.
     serialized state (0x316F10: base 0x316C90's mask and times, the seed +1A0h, two checker bytes
     a point) has no player in it either. A position the player walks away from and a protection
     end shared by every point do not identify it;
-  - so the patch carries it: `respawn.save` 0x316FB8 (player_respawn_rule_core::serialize's end,
-    `pop edi .. pop ecx`, 5 bytes, then `ret 4`; EBX the writer) writes srp-validate's
+  - so the patch carries it: the end of the rule's save (0x316F10, Rust: patch 506) writes srp-validate's
     `SpawnHistory`, 40 bytes (for each of the 20 places its latest point and the one before, 0FFh
     none), with the game's w<u8> 0x1F3DE0, in a free-for-all only (the options' tag 3);
-    `respawn.load` 0x317038 (its deserialize's end, `pop edi .. pop ebx / ret 8`, 7 bytes; ESI
-    the reader) reads them back. So the 40 bytes sit in the rules section between the respawn
+    the end of its load (0x316FC0) reads them back. So the 40 bytes sit in the rules section between the respawn
     rule's points and the kd stats (snapshot_rules.md §2.3), where the server and patch 87 read
     them (srp-validate `ModeRule::FreeForAll`);
-  - `respawn.entered` 0x316BC0 (the rule's on_player_entered_match entry, `movzx eax,byte
-    [esp+4]`, 5 bytes; vtable 0xA16084 +20h, called at a tick's entry by game_world_core
-    0x2D2021): the place's history empties, so a new player (or one back) starts with none.
+  - as a place enters (0x316BC0, vtable 0xA16084 +20h, called at a tick's entry by game_world_core
+    0x2D2021) its history empties, so a new player (or one back) starts with none.
 - **No resupply hooks.** The maps a free-for-all is played on have no ammo crates (content edit
   `no-ammo-crates-1`, the owner, 2026-11-12/13: "there should just be no ammo crates"), so
   resupply_zone_core's can_use and use_hint (0x2F8080, 0x2F80C0) are the original's: the patch's
@@ -3921,17 +3911,14 @@ equality.
   subtraction of rule_completed 0x318360. Its roster count is read live through the
   match wrapper's options (+124h), the exact object late-join installation updates.
   This does not assume it aliases the client's options ([nc+1F1C48h]+0Ch).
-- **The terminal KD standing (2026-11-12).** `kd_stats.event` hooks on_event's entry
-  0x3237E0 (ECX the rule, ESP+4 event, +8 payload, +0Ch completed world time). For
-  FFA death events (1), the safe Rust hook reads its record count (+1B0h; the
-  growing-roster constructor fixes it at 20), inline KD
-  records (+110h, stride 8), and owning core (+1B4h). Once the target is present,
-  or the time rule is outside play, it returns through the original ret 0Ch at
-  0x323861. Otherwise the full original handler counts the victim's death and an
-  enemy killer's kill. The winning event finishes in full; later events change no
-  KD counters. Those native serialized records are the only completion state, so
-  deserialize 0x323910 restores both a pre-win world and a terminal world correctly.
-  Other modes and other event kinds run the original handler.
+- **The terminal KD standing (2026-11-12).** The rule of kills and deaths (patch 507,
+  `match_rules::kd_event`, for on_event 0x3237E0) asks `free_for_all::counts_a_death`
+  at every death. In free-for-all, once the target is among its records, or the time
+  rule is outside play, the death counts nothing. Otherwise the victim's death and an
+  enemy killer's kill are counted. The winning event finishes in full; later events
+  change no KD counters. Those serialized records are the only completion state, so a
+  loaded world restores both a pre-win world and a terminal world correctly. Other
+  modes count every death.
 - **The world check** (patch 87, `world_check::Match::of`): the game names its match's mode by its
   rule objects; a match with one respawn rule and no rule of a mode is a free-for-all's
   (srp-validate's `mode::FREE_FOR_ALL`: no rule between the respawn points and the kd stats).
@@ -4861,10 +4848,10 @@ code is (`rust/patches/src/artefact_hunt.rs`, `artefact_hunt.toml`, `src/vostok/
   stops the game: patch 87 refuses such a world first), 17 (hud +90h, +92h the scores, +4 the clock's
   whole seconds), 18. The tick (a `callback` of the time rule's convention, 0x317F10) steps the rule and,
   in play, sets the blackboard's two flags through `set<bool>` 0x316630 when they differ.
-- **The respawn rule**: `respawn.death_delay` 0x316B6B (EAX the delay: `Rule::respawn_at`'s wave less
-  the death's time; the native grid after it) and `respawn.tick` 0x316826 (shared with Freeze Tag, its
-  handler order 0, ours order 1: `Rule::spawning` holds, -1, the places due in a restart, and gives
-  every active place the step's time at the fade's end).
+- **The respawn rule** (Rust: patch 506) asks for the wave as a player dies (`Rule::respawn_at` less
+  the death's time, then the game's grid) and, before a step looks at who is due, for the round (after
+  Freeze Tag: `Rule::spawning` holds, -1, the places due in a restart, and gives every active place
+  the step's time at the fade's end).
 - **The input**: `carry.input` 0x2D86E0 gains the exit `held@0x2D8A0C` (apply_new_input's own `ret 8`,
   reached from its epilogue's `mov esp,ebp / pop ebp` with the entry's stack: proven under Unicorn, the
   two arguments popped); `artefact_carry::on_input` asks `artefact_hunt::input` first with patch 78's

@@ -1,4 +1,4 @@
-//! Patch 497: what a blast does is Rust (docs/PLAN-RUST-ENGINE.md, part 2): whom a grenade, a trap or the Sponge hurts, at
+//! Patch 497: what a blast does is Rust (docs/PLAN-RUST-ENGINE.md, part 2h): whom a grenade, a trap or the Sponge hurts, at
 //! which bones, and how much. It breaks the lamps first, as they were hooked in.
 
 #![forbid(unsafe_code)]

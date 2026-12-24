@@ -153,16 +153,25 @@ OWN_CHECKS = {
     (0x27C07C, 5): "WORLD_UNPACK (patch 98): the decompress and mutable_buffer capacity, as 0x27C059",
     (0x2D1050, 10): "first_load input and kit (late_join_026g.asm): the place's input and kit choice into the core's "
                     "lists at a first load, no bytes of the world; check_late_join_026g.py",
-    (0x2F5ACF, 6): "shared_statistics::serialize: twenty records, a constant, as its deserialize; selftest_026g.py",
-    (0x2F5AF4, 6): "shared_statistics::serialize: twenty records (its second loop)",
-    (0x2F5BE6, 6): "shared_statistics::deserialize: twenty records, as its serialize",
-    (0x2F5C03, 6): "shared_statistics::deserialize: twenty records (its second loop)",
-    (0x2F5BD0, 5): "weapon_stats.save: patch 165's per-weapon counts and who killed whom after the statistics' "
-                   "tail (the recorded match's worlds have neither, and a game that loaded such a world writes "
-                   "none); check_weapon_stats_026g.py (the game's own serialize and deserialize: a load gives the "
-                   "two tables back, the next world is the one loaded; a world without them is written back "
-                   "without them)",
-    (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
+    **{at: "statistics.save and statistics.load (patch 505): the statistics' section whole, with every place's record "
+           "and patch 165's two tables after the tail (the recorded match's worlds have neither, and a game that loaded "
+           "such a world writes none); check_match_statistics_026g.py (what is saved and what a load makes of it, "
+           "against the original's), check_weapon_stats_026g.py (a load gives the two tables back, the next world is "
+           "the one loaded; a world without them is written back without them)"
+       for at in ((0x26DB40, 0x11), (0x26DB60, 0x1A), (0x2F5AC0, 0x116), (0x2F5BE0, 0xAC), (0x335750, 0x157), (0x3358B0, 0xD1))},
+    **{at: "the batteries' records of the statistics (patch 509; modes 2 and 3, none in the recorded match), each with patch "
+           "92's life after it; check_match_statistics_026g.py (against the original's), check_battery_progress_026g.py (a "
+           "load gives every life back)"
+       for at in ((0x334DC0, 487), (0x334FB0, 347))},
+    **{at: "respawn.save and respawn.load, and the base rule's (patch 506): the rule's section whole; "
+           "check_respawn_rule_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x316C90, 182), (0x316D50, 69), (0x316F10, 173), (0x316FC0, 124))},
+    **{at: "time_rule, tdm_rule and kd_rule .save and .load (patch 507): the rules' sections whole; "
+           "check_match_rules_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x316340, 137), (0x3163D0, 81), (0x317F30, 148), (0x317FD0, 120), (0x323870, 151), (0x323910, 97))},
+    **{at: "gather_rule and vi_spawn_rule .save and .load (patch 508): the rules' sections whole; "
+           "check_batteries_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x313CA0, 299), (0x313DD0, 201), (0x3149B0, 478), (0x314B90, 310))},
     (0x313670, 6): "artefact_base.save (patch 502): the original's fields in its order (check_artefact_base_026g.py); "
                    "its uses in and before the state's byte (check_artefact_skills_026g.py check_wear round-trips "
                    "compact and extended counts); a dropped artefact's 20 bytes in the objects section (no decoder "
@@ -188,14 +197,6 @@ OWN_CHECKS = {
     (0x321C50, 181): "bullets.load: as bullets.save; an ordinal past the loading gun's ammo is none, and a record whose shooter has "
                    "no gun in its slot is passed over (neither in a world whose guns match); check_weapon_pickup_026g.py "
                    "`bullet_record`",
-    (0x334F66, 10): "battery.save: patch 92's life after each battery's record (the statistics, modes 2 and 3; "
-                    "none in the recorded match); check_battery_progress_026g.py (a load gives every life back)",
-    (0x3350D0, 6): "battery.load: as battery.save",
-    (0x316FB8, 5): "respawn.save: patch 142's spawn history, 40 bytes after the respawn rule's (the rules section, a "
-                   "free-for-all's only: the corpus is Team Deathmatch's, where it writes nothing); "
-                   "check_free_for_all_026g.py (saved after the game's own bytes, loaded by a late joiner and in a "
-                   "rollback, saved the same, the same choices after; another mode's bytes the game's alone)",
-    (0x317038, 7): "respawn.load: as respawn.save",
     (0x303DF8, 5): "smoke.save_state (patch 180, Toxic Smoke): grenade_core::serialize's current_state bit 3 when "
                    "the grenade keeps a toxic cloud (the objects section, no decoder); check_technical_smoke_026g.py "
                    "(serialize, then the load: the same cloud, the reader at its end)",

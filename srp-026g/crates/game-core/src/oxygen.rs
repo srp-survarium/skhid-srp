@@ -33,7 +33,7 @@ impl Air {
 
     /// The whole seconds left, as a player's screen says them.
     pub fn seconds(self) -> u32 {
-        floor(self.left as f32 * 0.001)
+        floor(self.left as f32 * 0.001) as u32
     }
 }
 

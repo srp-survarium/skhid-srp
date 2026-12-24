@@ -92,7 +92,7 @@ pub enum HandsSite {
 unsafe fn battery_of(player: raw::Player, place: u8, rule: RuleAddress) -> Option<raw::Item> {
     unsafe {
         let core = player.world_core()?;
-        let (objects, end) = (core.objects()?, core.objects_end()?);
+        let (objects, end) = (core.objects().begin()?, core.objects().end()?);
         let used = (end.address().wrapping_sub(objects.address()) / 4) as usize;
         let id = FIRST_BATTERY + usize::from(place);
         if id >= used {

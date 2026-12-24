@@ -1,4 +1,4 @@
-//! Patch 491: a hit on a player is Rust from `base_player::hit` on (docs/PLAN-RUST-ENGINE.md, part 2): what is taken off it on
+//! Patch 491: a hit on a player is Rust from `base_player::hit` on (docs/PLAN-RUST-ENGINE.md, part 2g): what is taken off it on
 //! its way to a part of the body, what it does there, and what follows for its victim.
 
 #![forbid(unsafe_code)]

@@ -10,14 +10,22 @@
 //! - [`bullets`]: those in the air, and which of them are over;
 //! - [`artefact`]: how artefacts grow, work and cool down;
 //! - [`medicine`]: medkits, bandages, painkillers and antitoxins in use;
-//! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`oxygen`]: oxygen tanks: their air and their condition;
 //! - [`protection`]: what a thing in use keeps off a part of the body;
+//! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`stamina`]: the bar that sprinting and jumping empty;
 //! - [`spread`]: how far from its sight a gun shoots, [`scatter`]: where in that each shot goes;
 //! - [`breath`]: how a gun at the eye sways, and holding one's breath;
 //! - [`gun`]: what a gun does, one thing after another, and what is in it, [`action`]: how each of these goes on;
-//! - [`posture`]: how a player stands, moves and jumps, [`pace`]: how fast.
+//! - [`posture`]: how a player stands, moves and jumps, [`pace`]: how fast;
+//! - [`statistics`]: what each place of a match did, and its score;
+//! - [`kills`]: whose kill a death is;
+//! - [`respawn`]: when and where a player comes back;
+//! - [`tickets`]: Team Deathmatch;
+//! - [`batteries`]: the batteries two teams carry to their containers;
+//! - [`deliveries`]: who brought a battery to its container;
+//! - [`time_limit`]: when a match begins and ends;
+//! - [`order`]: the shuffle and the sort a match goes by.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -26,22 +34,30 @@
 pub mod action;
 pub mod armour;
 pub mod artefact;
+pub mod batteries;
 pub mod blast;
 pub mod body;
 pub mod breath;
 pub mod bullet;
 pub mod bullets;
+pub mod deliveries;
 pub mod gun;
 pub mod hit;
+pub mod kills;
 pub mod medicine;
 pub mod modifiers;
+pub mod order;
 pub mod oxygen;
 pub mod pace;
 pub mod posture;
 pub mod protection;
+pub mod respawn;
 pub mod scatter;
 pub mod spread;
 pub mod stamina;
+pub mod statistics;
+pub mod tickets;
+pub mod time_limit;
 
 /// Between nothing and the most. What is no number is the most.
 fn held(value: f32, most: f32) -> f32 {

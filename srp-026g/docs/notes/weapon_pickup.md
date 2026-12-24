@@ -444,8 +444,8 @@ local: nothing synced, no `simulation_changes` row.
   takes condition 1.0 in every game (`donor_left_then_a_late_join`; without
   it the joiner had 1.0 and the others the donor's 0.7).
 - **A re-used copy** (seed 1 against 0x442aa381): at the switch the picked gun
-  takes a spawn's state: `KIT_STATE_FIELDS` and +5A4h before the initialize,
-  the spawn hook's seed (`weapon_pickup::spawn_seed`: the picker's place, kit,
+  takes a spawn's state: `as_new` of `vostok/respawn.rs` before the initialize,
+  the spawn's seed (`game_core::respawn::gun_seed`: the picker's place, kit,
   slot and the switch's time) after it.
 - **No cook in a tick**: an untaken drop's copy is kept 10 s past its body's
   removal (`KEEP_GONE_MS`, past any rollback) and a loaded record with its drop

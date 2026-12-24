@@ -1,4 +1,4 @@
-//! Patch 500: medicines are Rust (docs/PLAN-RUST-ENGINE.md, part 2): using a medkit, a bandage, a painkiller or an
+//! Patch 500: medicines are Rust (docs/PLAN-RUST-ENGINE.md, part 2i): using a medkit, a bandage, a painkiller or an
 //! antitoxin, what it heals and keeps off, and its place in a saved world.
 
 #![forbid(unsafe_code)]

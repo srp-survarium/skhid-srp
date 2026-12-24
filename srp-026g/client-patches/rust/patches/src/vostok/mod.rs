@@ -199,6 +199,8 @@ mod roster;
 mod world_load;
 mod ui;
 pub mod match_rules;
+pub mod batteries;
+pub mod deliveries;
 
 /// The generated hook glue (link_026g.py from the patches' TOML): each
 /// hook's `extern "C"` shim and its `Original`. Inside `vostok` so it reaches
@@ -309,6 +311,7 @@ pub mod duplet;
 mod artefact;
 pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;
+pub mod match_statistics;
 pub mod weapon_stats;
 pub mod second_sight;
 pub mod recoil;
@@ -317,7 +320,8 @@ pub mod rounds;
 pub mod sight_view;
 pub mod part_sets;
 pub mod range_bench;
-pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
+pub use game_core::statistics::{Cell, Event as ScoreEvent};
+pub use statistics::{Band, Batteries, Battery, BatteryCarry, Delivery, Held, Life, Progress, Team, BATTERIES};
 
 pub mod medical;
 pub mod artefact_skills;

@@ -131,23 +131,20 @@ fn dressed(build: &Build) -> Option<DeskCook> {
 
 /// The respawn rule's bytes saved: the desk's state after them, in a range match (srp-validate's
 /// `Range`, which the server and patch 87 read there).
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Desk::Range { state, .. } = DESK.get(ctx.thread()) {
-        respawn::save(ctx, &state.encode());
+pub fn save(thread: &Thread, world: &respawn::Saving<'_>) {
+    if let Desk::Range { state, .. } = DESK.get(thread) {
+        world.bytes(&state.encode());
     }
-    Flow::Continue
 }
 
 /// The respawn rule's bytes loaded (a late join, a resync, a rollback): the desk's state after them
 /// is the world's. Patch 87 and the server refuse a range world without one before its load, so a
 /// load without it is a fault of ours: the game stops.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Desk::Range { registered, .. } = DESK.get(thread) else { return Flow::Continue };
-    let state = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(&bytes));
+pub fn load(thread: &Thread, world: &respawn::Loading<'_>) {
+    let Desk::Range { registered, .. } = DESK.get(thread) else { return };
+    let state = world.bytes::<{ State::BYTES }>().and_then(|bytes| State::decode(&bytes));
     let Some(state) = state else { panic!("range desk: a range world loaded without its desk state") };
     DESK.set(thread, Desk::Range { state, registered });
-    Flow::Continue
 }
 
 /// Every game's place tick (`technical.place_tick`, a rollback's replay too): the desk's value of

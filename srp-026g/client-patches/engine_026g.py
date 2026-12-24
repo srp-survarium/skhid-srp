@@ -156,8 +156,10 @@ def result_of(text):
 
 def implementations(text, vtables=None):
     """(class, slot, [(vtable, va, class)]) of a virtual row's `va`
-    (`<class>+<slot>`): the re-kit's vtables.tsv rows of that slot whose
-    class is the class or derived from it (its `base`)."""
+    (`<class>+<slot>`): the re-kit's vtables.tsv rows of that slot in the
+    tables whose virtuals are the class's (their `base`), or, where none is
+    named so, in the class's own. The second would give another base's slot of
+    the same number too: a class has a table for each."""
     match = VIRTUAL.fullmatch(text.strip())
     if not match:
         raise Refused(f"a virtual function's va {text!r} is <class>+<slot> (survarium::x+0x20)")
@@ -165,8 +167,9 @@ def implementations(text, vtables=None):
     if slot % 4 or slot >= 0x400:
         raise Refused(f"{text}: a slot is a multiple of 4 under 0x400")
     vtables = read_tsv(REKIT / "vtables.tsv") if vtables is None else vtables
-    found = [(number(row["vtable"]), number(row["va"]), row["class"].strip()) for row in vtables
-             if number(row["slot"]) == slot and base in (row["class"].strip(), row["base"].strip())]
+    rows = [row for row in vtables if number(row["slot"]) == slot]
+    found = [(number(row["vtable"]), number(row["va"]), row["class"].strip())
+             for row in [row for row in rows if row["base"].strip() == base] or [row for row in rows if row["class"].strip() == base]]
     if not found:
         raise Refused(f"{text}: no vtables.tsv row of slot {slot:#x} for {base} or a class derived from it")
     return base, slot, found

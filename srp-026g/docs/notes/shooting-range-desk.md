@@ -104,7 +104,7 @@ check share it).
 ### 2.2 The desk state in the world (`range_desk::State`)
 
 A range match's rules section carries it after the respawn rule's bytes, where a free-for-all carries
-patch 142's spawn history (sites `respawn.save` / `respawn.load`; a range match is never a
+patch 142's spawn history (the end of the respawn rule's save and load; a range match is never a
 free-for-all). 926 bytes, fixed:
 
 | bytes | field | domain |

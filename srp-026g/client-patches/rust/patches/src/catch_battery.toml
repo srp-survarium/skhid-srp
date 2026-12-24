@@ -76,11 +76,6 @@ proof = "driven: slot 20 through the gather cook's results 0x2F29FB"
 site = "ctb_rule.tick"
 handler = "on_tick"
 
-# the statistics: no battery event counted without a battery rule
-[[hook]]
-site = "statistics.victory_item_event"
-handler = "on_statistics"
-
 # no "bring the battery to your base" at one's own take: there are no bases
 [[hook]]
 site = "game_world_ui.bring_to_base"

@@ -222,10 +222,10 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/ban_time.rs`, `src/ban_time.toml`, `src/vostok/login.rs` (`BanStatusText`), `src/vostok/clock.rs` (`FileTime`), `../crates/ban-reason` | Patch 116: a banned account's sign-in shows srp's reason, when the ban ends and how long it has left, from what srp's login server sends after a ban's code; two lohooks, at the sign-in answer and at set_status's built text |
 | `rust/patches/src/sign_in_cipher.rs`, `src/sign_in_cipher.toml`, `src/vostok/openssl.rs`, `../crates/sign-in-cipher`, `check_sign_in_cipher_026g.py` | Patch 139: the sign-in's password goes through srp's own cipher where the game's protocol had TLS; five lohooks, the user name's answer and OpenSSL's SSL_connect, SSL_read, SSL_write and SSL_get_error after their prologue; its check runs a sign-in through the patched exe against Python's `cryptography` (needs it and Unicorn) |
 | `rust/patches/src/free_for_all.rs`, `src/free_for_all.toml`, `src/vostok/respawn.rs`, `src/vostok/ui.rs` (`MatchClock`, the hud state), `../crates/ffa-spawn` (the choice of a respawn point, the patch's tests of it), `check_free_for_all_026g.py` | Patch 142: a free-for-all (mode 8), each player his own side: he respawns alone at one of all clear points of the map's team-2 group, the hud movie gets his kills, the most kills and the kill target (`root.set_ffa_progress`), and the match's start and end their messages; twelve lohooks (the KD death event, the respawn tick's batching and selection, the respawn rule's save, load and a place's entry (each place's last two spawn points), a point's protection read, the options' two reads, update_player_icons' start, initialize_match's start, the welcome's mark); its check runs them in the patched exe with the game's own code around, the original beside (needs Unicorn) |
-| `rust/patches/src/spawn_clearance.rs`, `src/spawn_clearance.toml`, `src/vostok/respawn.rs` (`PointTest`, `PointTake`), `sites_026g.tsv` (`respawn.point_test`, `respawn.point_take`), `fields_026g.tsv` (`respawn_point_vector`, `respawn_point_slot`), `check_spawn_clearance_026g.py` | Patch 414: a respawn point of teams 0 and 1 is not given with a body on it: select_respawn_points refuses a point with a body of the tick's living vector less than 1 m across and 2 m in height from it, whatever its radii (0x317250, before the game's clear test), and leaves a shuffled candidate that near a point taken before at the same select (0x31733D); a due player with no point waits a tick, as the game's rule does with none free ("Spawns clear of bodies" below; `../docs/notes/rules_and_score.md`, "The respawn"). The draw and the saved state are the game's; its check runs the whole select in both exes (needs Unicorn) |
+| `rust/patches/src/spawn_clearance.rs`, `src/vostok/respawn.rs`, `fields_026g.tsv` (`respawn_point_vector`, `respawn_point_slot`), `check_spawn_clearance_026g.py` | Patch 414: a respawn point of teams 0 and 1 is not given with a body on it: select_respawn_points refuses a point with a body of the tick's living vector less than 1 m across and 2 m in height from it, whatever its radii, before the game's clear test, and leaves a shuffled candidate that near a point taken before at the same select (both asked by the respawn rule, patch 506); a due player with no point waits a tick, as the game's rule does with none free ("Spawns clear of bodies" below; `../docs/notes/rules_and_score.md`, "The respawn"). The draw and the saved state are the game's; its check runs the whole select in both exes (needs Unicorn) |
 | `rust/patches/src/mode_welcome.rs`, `src/mode_welcome.toml` | Patches 142, 171, 270 and 279: the start line of srp's modes, one hook at `game_world_ui.welcome` (0x23B36A, after patch 88's): each mode says whether the match is its own and what its line needs (`Welcome`: Free for all's kills, Artifact Hunt, Catch the Artifact's held time as m:ss, Arms Race), and the dictionary's `st_start_match_welcome_message_<mode>` is shown with its `%1$s` for 6 s, as the game's welcome; the game's own modes (2, 3, 4; Research's 5 by `research_026g.asm`) keep the exe's; its tests are the crate's, its sites `check_free_for_all_026g.py`'s, `check_artefact_hunt_026g.py`'s and `check_catch_battery_026g.py`'s |
 | `rust/patches/src/battery_hit.rs`, `src/battery_hit.toml`, `src/vostok/battery.rs`, `check_battery_hit_026g.py` | Patch 143: a battery's carrier hits with it, two strikes in turn (the ram, the shove): five states appended to the battery's machine (each strike's swing and recovery: take states over the content's authored clips, 0.2 s and 0.35 s; the shove's own carry before them, so the carry the machine stands in is the strike that comes next) entered from a carry by the melee key, fsm::tick leaving a swing striking with the gun-stock hit's bullet (the impact; a battery put away never strikes); two lohooks (the cook's callback after initialize_logic, fsm::tick's taken transition), a runtime callback (carry -> swing's predicate), a runtime vtable copy (the swing's may-be-put-away) and four filtered lohooks where a bullet reads its deactivated gun's user or posture (the gun's player and its battery's posture instead); a lohook giving a strike's kill the kill feed's battery icon (200); and the battery cook's request buffer given room for 64 (three displacements of process_loading_victory_item_core 0x2FA050, BATTERY_COOK_REQUESTS in patch_026g.py: the stock room of 20 takes three states); its check runs them inside initialize_logic, fsm::tick, emit_bullet, bullet::tick, deactivate and a save and load (needs Unicorn) |
-| `rust/patches/src/artefact_skills.rs`, `src/artefact_skills.toml`, `src/vostok/artefact_skills.rs`, `check_artefact_skills_026g.py`, `src/artefact_keeper.rs`, `src/artefact_keeper.toml`, `src/vostok/keeper.rs`, `check_artefact_keeper_026g.py`, `src/artefact_courier.rs`, `src/artefact_courier.toml`, `src/vostok/courier.rs`, `check_artefact_courier_026g.py` | Patch 109: the artefact tree's skills the exe computes (`../docs/notes/artefact-skills.md`), their ranks packed in kit modifier 40; Resistance (+0.05 armour a rank against the anomalous hit types, 0x32A083), Onyx II (the landing 0x2D8220), Larkspur II (the activation, patch 502), Spring II (patch 54's reload nodes, its entry), Resonance and Cascade (the aura at the getters 0x2D5AE6 / 0x2D5C18, the protectors 0x32A020, the regeneration 0x32A53F), Keeper of the Artifacts (a Keeper gets a dormant artefact of the match's kind from the map's hidden pool at the match's start, into its first empty container, once a match: register_artefacts 0x31B8E0, the player's tick 0x2DAAD3), Courier (a respawn into another kit takes the dead kit's artefacts into the new kit's empty containers: the respawn rule's spawn 0x316DDA / 0x316EAB); their checks run the game's code for each (needs Unicorn) |
+| `rust/patches/src/artefact_skills.rs`, `src/artefact_skills.toml`, `src/vostok/artefact_skills.rs`, `check_artefact_skills_026g.py`, `src/artefact_keeper.rs`, `src/artefact_keeper.toml`, `src/vostok/keeper.rs`, `check_artefact_keeper_026g.py`, `src/artefact_courier.rs`, `src/vostok/courier.rs`, `check_artefact_courier_026g.py` | Patch 109: the artefact tree's skills the exe computes (`../docs/notes/artefact-skills.md`), their ranks packed in kit modifier 40; Resistance (+0.05 armour a rank against the anomalous hit types, 0x32A083), Onyx II (the landing 0x2D8220), Larkspur II (the activation, patch 502), Spring II (patch 54's reload nodes, its entry), Resonance and Cascade (the aura at the getters 0x2D5AE6 / 0x2D5C18, the protectors 0x32A020, the regeneration 0x32A53F), Keeper of the Artifacts (a Keeper gets a dormant artefact of the match's kind from the map's hidden pool at the match's start, into its first empty container, once a match: register_artefacts 0x31B8E0, the player's tick 0x2DAAD3), Courier (a respawn into another kit takes the dead kit's artefacts into the new kit's empty containers: the respawn rule's spawn 0x316DDA / 0x316EAB); their checks run the game's code for each (needs Unicorn) |
 | `rust/patches/src/forest_glow.rs`, `src/forest_glow.toml`, `src/vostok/effect.rs`, `check_forest_glow_026g.py` | Patch 111: Forest Protection's grey glow on the arms while it protects a player (inside a damage zone, a rank of modifier 41 in its kit), seen by everyone; and the leg quarters, each passive artefact copy counting for a player (own and Resonance's shared, at most 4 a kind) lighting a quarter of its legs in its kind's colour, shown only by a game whose local player's current kit has Artifact Sight (513, modifier 40 bit 12) or that has no local player (pack artefact-glow@13); a place's third-person presenter given back to its current kit's object (the stock game left it on another kit's after a respawn, so other games showed none of that player's effects); played from the player's simulation tick with its own calculator, which ends each when the game no longer shows it; its check runs the tick, the effects' query and callback, the clock and the cook in the built exe (needs Unicorn) |
 | `rust/patches/src/unplayed_match.rs`, `src/unplayed_match.toml`, `src/vostok/match_close.rs`, `check_unplayed_match_026g.py` | Patch 120: a match its game never played (the time rule's state 0: the handshake, a level loading, a level loaded before its first world) closes too, kicked, timed out, cut off or given its farewell: five lohooks (connect_to_match's connect, the logoff, close_current_match's guard, on_project_loaded's abort test, on_match_ready's end); its check runs each from the game's code on a made-up network client, the original beside (needs Unicorn; `../docs/notes/client_patch.md` section 3.74) |
 | `rust/patches/src/faces.rs`, `src/faces.toml`, `src/vostok/skin_cook.rs`, `check_faces_026g.py` | Patch 123: every player drawn with srp's face of the account (`../docs/notes/face-choice.md`): the faces srp gives: the account's and its squad's by name (0x87's and 0x88's byte), a match's or replay's by place (its options' entry 5) until its scene is left; the character cook's head made from `body_parts.heads[face]`, its mask or helmet variant by the kit's models, its hair, `f<face>_` in the skin's name; a worn helmet's or mask's `data_head_<face>` entry when its config has one; a late joiner's face from srp's block after its proposal's profile; eight lohooks; its check runs each site, the head beside the original's (needs Unicorn; `../docs/notes/client_patch.md` section 3.87) |
@@ -256,6 +256,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/body.rs`, `src/player_hit.rs`, `src/armour.rs` and their `.toml`, `src/vostok/body.rs`, `src/vostok/body/`, `srp-026g/crates/game-core` (`body.rs`, `hit.rs`, `armour.rs`), `a_hit_026g.py`, `check_body_026g.py`, `check_player_hit_026g.py`, `check_armour_026g.py`, `sites_026g.tsv` (`body.*`, `player_hit.*`, `armor.*`) | Patches 490 to 492: a player's body is Rust, the rules in `game-core`: its parts between hits, how they heal and what is wrong with them; what a hit does, from what is taken off it on its way to what its victim suffers; and what a worn piece adds and how it wears. `docs/PLAN-RUST-ENGINE.md`, part 2g; checked by `tools/check body`, `player-hit` and `armour` |
 | `rust/patches/src/bullet_flight.rs`, `src/bullet_manager.rs`, `src/blast.rs` and their `.toml`, `src/vostok/bullet_flight.rs`, `src/vostok/bullet_manager.rs`, `src/vostok/explosion.rs`, `srp-026g/crates/game-core` (`bullet.rs`, `bullets.rs`, `blast.rs`), `laid_bullet_026g.py`, `check_bullet_flight_026g.py`, `check_bullet_manager_026g.py`, `check_blast_026g.py` | Patches 495 to 497: bullets are Rust, the rules in `game-core`: a bullet's way through the air, what it goes through, glances off and hits, and what is seen and heard of it; which bullets a match has in the air, their record in a world; and whom a blast hurts. `docs/PLAN-RUST-ENGINE.md`, part 2h; checked by `tools/check bullet-flight`, `bullet-manager` and `blast` |
 | `rust/patches/src/medkit.rs`, `src/oxygen_tank.rs`, `src/artefact_base.rs`, `src/artefact_kinds.rs`, `src/artefact_container.rs` and their `.toml`, `src/vostok/` (the same names but `artefact_kinds`; `spring.rs`, `lifebone.rs`, `onyx.rs`, `protectors.rs`, `ticks.rs`), `srp-026g/crates/game-core` (`medicine.rs`, `oxygen.rs`, `protection.rs`, `artefact.rs`, `artefact/`), `check_carried_026g.py`, `check_artefact_base_026g.py`, `check_artefact_kinds_026g.py`, `check_artefact_container_026g.py` | Patches 500 to 504: what a player carries and uses is Rust, the rules in `game-core`: medicines, oxygen tanks, what every artefact does alike, what a Spring, a Lifebone and an Onyx give, and the containers of anomalies. `docs/PLAN-RUST-ENGINE.md`, part 2i; checked by `tools/check carried`, `artefact-base`, `artefact-kinds` and `artefact-container` |
+| `rust/patches/src/match_statistics.rs`, `src/respawn_rule.rs`, `src/match_rules.rs`, `src/batteries.rs` and their `.toml`, `src/vostok/match_statistics.rs`, `src/vostok/respawn.rs`, `src/vostok/match_rules.rs`, `src/vostok/batteries.rs`, `src/vostok/deliveries.rs`, `srp-026g/crates/game-core` (`statistics.rs`, `kills.rs`, `respawn.rs`, `order.rs`, `time_limit.rs`, `tickets.rs`, `batteries.rs`, `deliveries.rs`), `check_match_statistics_026g.py`, `check_respawn_rule_026g.py`, `check_match_rules_026g.py`, `check_batteries_026g.py` | Patches 505 to 509: the rules of a match are Rust, what they decide in `game-core`: what each place did and its score (505); when and where a player comes back (506); when a match begins and ends, its tickets, its kills and deaths (507); the batteries that two teams carry (508) and who is told of them (509, no entries of its own: 505 and 508 call it). `docs/PLAN-RUST-ENGINE.md`, part 2j; checked by `tools/check match-statistics`, `respawn-rule`, `match-rules` and `batteries` |
 | `gone_026g.tsv`, `gone_026g.py`, `check_gone_026g.py` | The game's code that nothing gets to any more, because Rust does its work: the build writes `int3` over it. `python gone_026g.py <original> --write` lists it anew after a hook got `replaces = true`; checked by `tools/check gone-code` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
@@ -411,7 +412,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/tick_parts.rs`, `src/tick_parts.toml`, `src/vostok/controller.rs` (`SpeedMeasure`) | Patch 168: a part of a tick says a player's speed as a whole tick does (`../docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it"): a lohook skips assign_physics_transform's store of m_linear_horizontal_speed unless the step ends a tick (`player.speed_measured`, 0x2D9541: a jump begun in a cut tick reads what an uncut one reads); whole ticks bit for bit; a simulation change (`../docs/notes/client_patch.md` section 3.93); checked by `check_measured_speed_026g.py`. Its other half, the least walk, is in patch 473 |
 | `rust/patches/src/forward_effects.rs`, `src/forward_effects.toml`, `src/vostok/effect_compile.rs` (`CompileBegin`, `Switches0d`, `send_tile_uv`), `check_forward_effects_026g.py` | Patch 169: the forward effects draw as 0.44a5's (`../docs/notes/client_patch.md` section 3.91): three lohooks in two effect compiles, forward_default's and particle_lighting's pushes for compile_begin (`forward.compile_begin` 0x1D910D, `particle_lighting.compile_begin` 0x1DB34B: the shader configuration's byte 0Dh, CONFIG_USE_OLTA for a DXT1 transparency map, CONFIG_USE_DISPLACEMENT for tiled maps, CONFIG_USE_FUZZINESS for the distortion of the emissive map alone) and forward_default's solid_color_specular, before its constant_tile_uv block (`forward.tile_uv` 0x1D964D: a tiled material's four factors as a float4, which stands: a set_constant keeps a name's first value); stage_lights' constructor and particle pass (`stage_lights.constructed` 0x19015D, `stage_lights.particle_probe` 0x19834B: probe_diffuse_mult registered and set); rendering only; the programs come with content pack forward-effects; its check runs both compiles in both exes on made-up materials (needs Unicorn) |
 | `rust/patches/src/parallax_uv.rs`, `src/parallax_uv.toml`, `src/vostok/effect_compile.rs` (`GstageParallax`) | Patch 183: the g-buffer's parallax constants as 0.44a5 sets them (`../docs/notes/client_patch.md` section 3.100): one lohook in effect_gstage_default_materials::compile's parallax block (`gstage.parallax` 0x1DFF85, before t_height_map's set_texture), `parallax_uv_scrolling_factors` and `parallax_uv_scale_factors` from the material's own fields by set_constant<float2> (0x1D9740, a new engine_026g.tsv row); rendering only; the programs come with the London packs |
-| `rust/patches/src/freeze_tag.rs`, `src/freeze_tag.toml`, `src/vostok/freeze.rs`, `../crates/srp-validate/src/world/freeze.rs`, `check_freeze_tag_026g.py` | Patch 160: Freeze Tag, mode 12 (`../docs/notes/freeze-tag.md`): a lethal hit freezes, a teammate thaws in 4 s within 2 m, a body by itself after 120 s, a team's last one fighting on the other's maps 15 s after his team was down to him (`minimap.enemy_spotted`, order 3; the hud told `root.freeze_tag_revealed` and the reveal `root.freeze_tag_reveal`, which it pops up for a few seconds), first to five rounds; the rule saved after the respawn rule's (version 4, 201 bytes; the game reads it by its version byte); `respawn.tick` (order 0, Artifact Hunt's 1) and `carry.input` (order 0, patch 78's 1, exit `held`) shared, each handler acting in its own mode. Unicorn: `tools/check freeze-native`. Not run in a game. |
+| `rust/patches/src/freeze_tag.rs`, `src/freeze_tag.toml`, `src/vostok/freeze.rs`, `../crates/srp-validate/src/world/freeze.rs`, `check_freeze_tag_026g.py` | Patch 160: Freeze Tag, mode 12 (`../docs/notes/freeze-tag.md`): a lethal hit freezes, a teammate thaws in 4 s within 2 m, a body by itself after 120 s, a team's last one fighting on the other's maps 15 s after his team was down to him (`minimap.enemy_spotted`, order 3; the hud told `root.freeze_tag_revealed` and the reveal `root.freeze_tag_reveal`, which it pops up for a few seconds), first to five rounds; the rule saved after the respawn rule's (version 4, 201 bytes; the game reads it by its version byte); the respawn rule (patch 506) asks it, and Artifact Hunt after it; `carry.input` (order 0, patch 78's 1, exit `held`) shared, each handler acting in its own mode. Unicorn: `tools/check freeze-native`. Not run in a game. |
 | `rust/patches/src/artefact_carry.rs`, `check_artefact_carry_026g.py` | Patch 78: H (the game's unused action `artefact`, default H, a controls row) + an artefact quick key lowers the weapon and raises the artefact above the right palm in both views; switching (with one in the hand, the other key alone) lowers the old item before raising the new one; H again drops it. Use takes an offered or dropped artefact into a free container, with the existing collection UI. Deterministic input/snapshots, native inventory ownership, model callbacks and matching damage poses. See [controls, architecture and validation](../docs/notes/held_artefact_transfer.md). |
 | `rust/patches/src/bake_cache.rs`, `src/bake_cache.toml`, `src/vostok/baker.rs`, `src/vostok/files.rs`, `src/vostok/crc32.rs`, `check_bake_cache_026g.py` | Patch 70: the baked camouflage and decal textures kept from game to game (the folder deleted only for another revision, its files back in the baker's list) and baked or loaded once while asked for again: seven `lohook`s (`sites_026g.tsv` bake.* and crc32.step); its check runs game::game's delete, the game's own check_loaded, translate_query's look-up, the texture made by a bake and a load, and finish_query on a made-up baker, folder and queries (needs Unicorn) |
 | `rust/patches/src/bake_async.rs`, `src/bake_async.toml`, `src/vostok/bake_gpu.rs`, `src/vostok/bake_hold.rs`, `check_bake_async_026g.py` | Patch 121: the camouflage/decal bake does not wait for the GPU: level 0 a GPU copy of the target, the compressed levels copied to stagings and flushed, at most 16 bakes on the GPU (with all taken, the oldest completed on the spot for the next), polled each dispatch with the no-wait map, the DDS allocated only then, and process_compression's own tail run, on a 1.5 ms budget a frame; the save owns the MT DDS (no copy), at most 256 saves and 128 MB not written yet. While a match is shown, a frame starts bakes (the draw and the issue) on a 2 ms budget, one at least: the others are held before their draw (`bake_hold`: nothing asked again) and start at the next frames' dispatches, oldest first, at once past 3 s or 64 held; such starts leave their Flushes to the dispatch's end (one for them), and no compress of patch 121's flushes a level (`../docs/notes/baked-textures.md`, "Bakes started in turn"); `SKHID_BAKE_LOG=on` logs each frame's bake work, `=unpaced` the same with every start at once and its every Flush. Fifteen `lohook`s (`sites_026g.tsv` bake.issue, bake.resume, bake.save, bake.free, save.freed, compress_mip.readback, resources.dispatched, engine.tick, game.exit_start, bake.draw, bake.redraw, bake.draw_flush, render_bake.flush, make_mips.flush, compress_mip.flush); its check runs them in Unicorn on a made-up D3D11 context |
@@ -1073,7 +1074,8 @@ original bytes first, so another build or an already patched file is refused.
 
 - **Where:** two instructions of the rule's container event handler
   (0x313A50) become `nop`s: `jnz 313B3Bh` at 0x313A62 (6 bytes) and
-  `mov byte [ecx+160h],0` at 0x313B34 (7 bytes).
+  `mov byte [ecx+160h],0` at 0x313B34 (7 bytes). Since patch 508 the rule is
+  Rust (`batteries`) and does neither, with no byte patched.
 - **Why:** when a team's count reaches the number of batteries, the rule
   stores its completion time and clears a byte that every container asks
   before it lets anybody use it; from then on it counts no event. Neither
@@ -1517,9 +1519,9 @@ in any game after a rollback over a respawn into another kit.
 slot +0x5C; every spawn of a match, the first too, and every replay of its
 tick goes through it) makes the new kit current, initialises its player
 (the inventory set up from the profile) and then puts it into the world.
-Between the two, the five bytes at 0x316EA0 (`mov edx,[esi]` /
-`mov eax,[edx+20h]`) become a call into `weapon_random_hook`
-(`late_join_026g.asm`, 118 bytes at offset 3712): each weapon of the
+Between the two (the spawn is Rust since patch 506, `gun_seed` of
+`crates/game-core`; it was `weapon_random_hook` of `late_join_026g.asm`)
+each weapon of the
 player's inventory (an item whose vtable+0x70 is weapon_core's bind
 0x2E30F0, which only the vtables of weapon_core and the client's weapon
 hold) gets the state
@@ -1528,8 +1530,8 @@ hold) gets the state
     state = (h ^ h >> 15) mod (2^31 - 2) + 1                                     (1 .. 2^31-2)
 
 from the player's place and kit, the slot and the spawn's time (the
-place's respawn time, which is in the world), the same in every game; then
-the two instructions. Nothing else is written. Only in the builds with the
+place's respawn time, which is in the world), the same in every
+game. Nothing else is written. Only in the builds with the
 late join (revision 10).
 
 **Revisions.** What a match computes changes at a match's first spawn: a
@@ -1618,14 +1620,14 @@ before a game's world parted that game from the others. (The removal of the
 player before a spawn already puts each magazine and chambered round back
 into the ammunition stack, 0x2E18E0.)
 
-**The patch.** At 0x316E57 in the respawn rule's spawn, the load of the
-initialize's call (`8B 16 8B 52 1C`) becomes a call into `kit_state_hook`
-(`late_join_026g.asm`, offset 3168, 129 bytes). Before the initialize, each
+**The patch.** In the respawn rule's spawn (Rust since patch 506, `as_new` of
+`vostok/respawn.rs`; it was `kit_state_hook` of `late_join_026g.asm`), before
+the initialize, each
 weapon of the new kit gets -1 as the time of its last tick (the
 constructor's) at every spawn, and at a spawn into another kit than the one
 before also the constructor's fire mode and ammunition kind, and as a safety
 (LIKELY no-ops) the magazine, chamber, aim, recoil and the activation's
-other fields (`KIT_STATE_FIELDS` in `patch_026g.py`). The initialize then activates the weapon it puts in hand
+other fields. The initialize then activates the weapon it puts in hand
 as a new one. A respawn into the same kit keeps the fire mode and the
 ammunition kind: that kit's player is in every world.
 
@@ -1667,7 +1669,8 @@ completed the rule leaves it set and the replay of that death is skipped
 **The patch.** The `jnz` at 0x3160F1 (six bytes) after `cmp dword
 [esi+12Ch],-1` becomes six nops: every death is counted (the ticket, the
 alive mask, the respawn flag, the end test, which sets the time again,
-later). Nothing else reads the time; the match's end is the server's, which
+later). Since patch 507 the rule is Rust (`match_rules`) and counts them
+itself, with no byte patched. Nothing else reads the time; the match's end is the server's, which
 reads the alive mask.
 
 **Not compatible with 10 or before:** a game of 10 does not count the death
@@ -4472,13 +4475,12 @@ points are held on the battery and paid when it is put into that team's containe
 at once, and dropped when the other team delivers it (the owner, 2026-11-01: the score ticking up
 mid-carry told the enemy who brings a battery in; `docs/notes/battery_credit.md`). The Rust
 `battery_progress` hook in `base_player::tick` (0x2DAAD3) holds the steps for the carrier's place
-and kit; at a put-in (0x334CEA) the container team's carriers are counted 40 hundredths of event 6
+and kit; at a put-in the container team's carriers are counted 40 hundredths of event 6
 a step and the statistics' listener told; each battery's life (its nearest band per team and the
-held steps) is the patch's own state, begun again at start_match (0x334999) and at a put-in, and
-saved after the record's own fields (0x334F66, 0x3350D0). A match's computation and the world's
+held steps) is the patch's own state, begun again at a match's start and at a put-in, and saved
+after the record's own fields. The batteries' records tell it of these (patch 509). A match's computation and the world's
 statistics change: every client of a match needs it, and the server reads 3 bytes and 2 a carrier
-more a battery. `check_battery_progress_026g.py` runs the hooks and the game's own serialize and
-deserialize.
+more a battery. `check_battery_progress_026g.py` runs the hook and the match's statistics.
 
 ## Per-weapon counts (patch 165, unreleased)
 
@@ -4506,9 +4508,8 @@ A free-for-all (mode 8) gives each player a team of his own (srp: 4 + his place;
 `docs/notes/ffa.md`), which the game's two-team respawn and hud code cannot carry. The Rust
 `free_for_all` hooks (`docs/notes/client_patch.md`, "Free for all (patch 142)"):
 
-- **Respawn.** The tick's batching (0x3168CE) puts a player of team 2 or more into the first of its
-  two due vectors (it wrote past them on the stack). The tick's selection (0x3171DC, exit to its
-  epilogue 0x317354) gives every such due player a point of the map's team-2 group (content edit
+- **Respawn.** The tick (0x316820) puts a player of team 2 or more into the first of its
+  two due vectors (it wrote past them on the stack). The tick's selection (0x3171D0) gives every such due player a point of the map's team-2 group (content edit
   ffa-1: 0.31's free-for-all points): each point is ranked by the squared distance to the nearest
   living player, a point given to another player at the same tick counting as a player; of the
   points that pass the game's own clear test (0x2F4800, with his own team) and have no given point
@@ -4522,7 +4523,7 @@ A free-for-all (mode 8) gives each player a team of his own (srp: 4 + his place;
   With none safe, he chooses among the five best-separated points (or all on a smaller map). Nobody waits; clients and replays agree.
 - **Never the last two** (the owner, 2026-11-15). Neither the pool nor the fallback offers a player
   the two points he last spawned at, unless the map has no other. Each place's last two point
-  indices are saved after the respawn rule's bytes (0x316FB8) and loaded with them (0x317038), 40
+  indices are saved after the respawn rule's bytes and loaded with them, 40
   bytes in a free-for-all's world only, which srp-validate reads (the server, patch 87); a place's
   entry (0x316BC0) empties its own.
 - **No ammo crates** (the owner, 2026-11-12/13): not the exe's. Content edit `no-ammo-crates-1`
@@ -5994,11 +5995,9 @@ death under flushed denormals and a replacement) and the patch's `gift` tests; n
 ## Courier: a dead kit's artefacts come along to the next kit (patch 109, unreleased)
 
 The artefact tree's 534 (`../docs/notes/artefact-skills.md` "Courier"), modifier 40 bit 14. The
-respawn rule's spawn (0x316DA0, every spawn of a match and every replay of its tick) gets two
-hooks: `courier.spawn_kits` (0x316DDA, before `mov [eax+0Ch],dl` makes the chosen kit current)
-reads the place's entry's +0Ch (the kit it was in) and +0Dh (the kit it spawns in) and keeps a
-change of kit for the end of the same call; `courier.spawned` (0x316EAB, the spawn's last pops,
-after the new kit's initialise and insert) moves, when the new kit has the bit, each artefact the
+respawn rule's spawn (0x316DA0, every spawn of a match and every replay of its tick) is Rust
+since patch 506 and knows the kit the place was in and the one it spawns in; at its end,
+after the new kit's initialise and insert, `artefact_courier::spawned` moves, when the new kit has the bit, each artefact the
 death left in the old kit's containers (state 5: the death unlinked its passive) into the new
 kit's empty containers, in container order, as many as fit. The old kit's container range is gone
 by then (the respawn rule's tick removes the dead player before the spawn, 0x31699B, and its
@@ -7439,7 +7438,7 @@ frozen places and progress. See [the rules and native lifecycle](../docs/notes/f
 `tools/check freeze-native` exercises the installed hooks, HUD calls and
 rollback. Frozen players reuse the native pre-match orbit and wheel zoom;
 thaw restores their previous camera. Two sites are shared with Artifact Hunt and patch 78, chained by order:
-`respawn.tick` (0x316826: a frozen or lethal body's death respawn is void,
+the respawn rule's tick (0x316820, Rust since patch 506: a frozen or lethal body's death respawn is void,
 then Artifact Hunt's path: the countdown's kit switches, what falls due in the
 3 s and the fade held, the fade's end making every place due at once) and `carry.input` (0x2D86E0: a held body's input leaves
 through the function's `ret 8` before patch 78 sees it). An actual local match
@@ -10797,22 +10796,20 @@ hold a standing body off (no spawn onto one in 124,959 spawns of the recordings)
 above or below a point is outside the radius's sphere and inside the new body's height, and Artifact Hunt's
 level_05 and level_08 have two points at one place in team 1's group, both given at one select.
 
-Patch 414's two lohooks (`spawn_clearance.rs`, `vostok::respawn`), in the game's own loop:
+Patch 414's two questions (`spawn_clearance.rs`), in the choice of points (0x3171D0, Rust since patch 506):
 
-- `respawn.point_test` (0x317250, after the zone checkers, before the clear test's pushes): a point with a
+- after the zone checkers, before the clear test: a point with a
   body of the living vector (either team, the dead in the world too: what the clear test measures, from the
-  feet, player+43Ch) less than 1 m away on the ground and 2 m in height goes to the loop's next point
-  (0x317270), where the checkers' and the clear test's refusals go;
-- `respawn.point_take` (0x31733D, the k-th shuffled candidate in EAX, before its push_back 0x3174C0): one
-  that near a point already on the chosen vector is not pushed (0x317349, the loop's increment).
+  feet, player+43Ch) less than 1 m away on the ground and 2 m in height is refused as by them;
+- as the k-th shuffled candidate is given: one that near a point already given is not.
 
 A due player left with no point waits for the next tick (+50 ms) as with no free point, and is then measured
 against the bodies that came. The candidates are the game's less the refused ones, so the shuffle, the sort
 and the rule's generator (saved in every world) run as the game's on them; nothing new is saved. The distance
 is single precision (subss, mulss, addss, andps, comiss; no square root), so every game of a match computes
 the same; every game of a match needs the patch, and a replay recorded before it plays out otherwise
-(`simulation_changes.tsv`). A free-for-all's selection (patch 142, team 2 and up) never reaches the two
-sites. Not covered: team 1's select at the tick team 0 spawned (one living vector for both; only the STALKER
+(`simulation_changes.tsv`). A free-for-all's selection (patch 142, team 2 and up) never reaches the
+two. Not covered: team 1's select at the tick team 0 spawned (one living vector for both; only the STALKER
 training camp's shared points meet it, enemies) and a body walking into a fresh one, which the recordings
 show in 0.56 % of spawns, mostly bots. Checked: `cargo test -p patches spawn_clearance` and
 `check_spawn_clearance_026g.py` (the whole select in both exes: the live data's London, School, Artifact Hunt

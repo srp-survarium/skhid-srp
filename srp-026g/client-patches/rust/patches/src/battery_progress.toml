@@ -10,19 +10,3 @@ handler = "on_carrier_tick"
 # before Resonance's re-selection (patch 109, order 2) and Forest Protection's glow
 # (patch 111, order 3)
 order = 1
-
-[[hook]]
-site = "battery.match_start"
-handler = "on_match_start"
-
-[[hook]]
-site = "battery.delivered"
-handler = "on_delivered"
-
-[[hook]]
-site = "battery.save"
-handler = "on_save"
-
-[[hook]]
-site = "battery.load"
-handler = "on_load"

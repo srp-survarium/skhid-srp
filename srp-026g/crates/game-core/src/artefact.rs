@@ -110,12 +110,12 @@ impl Times {
 
 /// How long it cools after a use, ms, of the cooldown its config says.
 pub fn cooldown(kit: &impl Modifiers, config: u32) -> u32 {
-    floor(kit.applied(Modifier::ArtefactCooldown, config as f32))
+    floor(kit.applied(Modifier::ArtefactCooldown, config as f32)) as u32
 }
 
 /// How long its active works after a press, ms, of the time its config says.
 pub fn works_for(kit: &impl Modifiers, config: u32) -> u32 {
-    floor(kit.applied(Modifier::ArtefactDuration, config as f32))
+    floor(kit.applied(Modifier::ArtefactDuration, config as f32)) as u32
 }
 
 /// The seconds its active has left, as its cell of the screen says them: one that has begun counts.

@@ -1,4 +1,4 @@
-//! Patch 490: the parts of a player's body are Rust between hits (docs/PLAN-RUST-ENGINE.md, part 2): how their health comes
+//! Patch 490: the parts of a player's body are Rust between hits (docs/PLAN-RUST-ENGINE.md, part 2g): how their health comes
 //! back, what is wrong with a wounded one and for how long, and their save and load.
 
 #![forbid(unsafe_code)]

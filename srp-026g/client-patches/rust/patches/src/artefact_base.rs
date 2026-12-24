@@ -1,4 +1,4 @@
-//! Patch 502: what every artefact does alike is Rust (docs/PLAN-RUST-ENGINE.md, part 2): it grows in a container, is taken
+//! Patch 502: what every artefact does alike is Rust (docs/PLAN-RUST-ENGINE.md, part 2i): it grows in a container, is taken
 //! and given back, is pressed with the others of its kind, cools down, and has its place in a saved world. What a kind
 //! gives is the kind's own.
 

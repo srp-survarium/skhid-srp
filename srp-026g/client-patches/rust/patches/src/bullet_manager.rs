@@ -1,4 +1,4 @@
-//! Patch 496: a match's bullets are Rust (docs/PLAN-RUST-ENGINE.md, part 2): who is made, flies on and is over, and their
+//! Patch 496: a match's bullets are Rust (docs/PLAN-RUST-ENGINE.md, part 2h): who is made, flies on and is over, and their
 //! record in a world. Our other patches of a shot and of that record are asked here, in the order they were hooked in.
 
 #![forbid(unsafe_code)]

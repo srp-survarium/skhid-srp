@@ -35,6 +35,8 @@
 use core::ffi::CStr;
 use core::sync::atomic::{AtomicU32, Ordering};
 
+use game_core::respawn::gun_seed;
+
 pub use weapon_pickup::{Ammo, AmmoBags, CarryRule, Handedness, Hands, Place, Refill, WeaponSlot, Wear,
                         PLACES};
 
@@ -281,7 +283,7 @@ pub enum Mode<'a> {
     /// gun's state (a fresh life's fields, unworn, its magazine loaded by its
     /// own initialize from its stack, which holds the weapon slot's bags in
     /// its rounds); the spawn then takes it in hand (inventory::action,
-    /// set_user, initialize, activate) and seeds it (weapon_random_hook) as
+    /// set_user, initialize, activate) and seeds it (`gun_seed`) as
     /// the kit's own gun.
     Spawn,
 }
@@ -845,7 +847,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 // copy re-used here, a fresh cook in another game: the live
                 // 0x1c0ebd31 had seed 1 against a kept copy's): as a spawn's.
                 let (place, kit, time) = (read(p.place()), read(p.kit()), read(p.time()));
-                new_life(w);
+                super::respawn::as_new(w, true);
                 super::mechanism::reset_weapon(player.thread, w.address(), None);
                 // Unworn: its wear is the donor's profile's in a game that
                 // saw the death, the static info's in one that joined after
@@ -856,7 +858,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 p.set_held_item(Some(gun));
                 raw::engine_weapon_set_user(Some(gun), Some(p));
                 raw::engine_weapon_initialize(Some(gun));
-                seed(w, place, kit, own.slot(), time);
+                *w.random_state() = gun_seed(place, kit, own.slot(), time);
                 let capacity = read(w.capacity());
                 let (loaded, chamber) = ammo.unwrap_or((capacity, false));
                 grant(w, Ammo::grant(capacity, loaded, chamber));
@@ -886,8 +888,8 @@ unsafe fn registry(core: raw::CoreWorld, id: RegistryId, gun: raw::Item) -> Resu
 unsafe fn registry_or(core: raw::CoreWorld, id: RegistryId, gun: raw::Item, replaced: Option<ItemId>)
                       -> Result<raw::InventorySlot, Refusal> {
     unsafe {
-        let objects = core.objects().ok_or(Refusal::NoPlayerState)?;
-        let end = core.objects_end().ok_or(Refusal::NoPlayerState)?;
+        let objects = core.objects().begin().ok_or(Refusal::NoPlayerState)?;
+        let end = core.objects().end().ok_or(Refusal::NoPlayerState)?;
         let used = end.address().wrapping_sub(objects.address()) / 4;
         if used > u32::from(RegistryId::RESERVED) {
             return Err(Refusal::RegistryTaken);
@@ -934,7 +936,7 @@ pub fn unregister_pending(player: &Player<'_>, registered: &Registered) {
     // registered address before it is written through.
     unsafe {
         let p = player.this;
-        if let Some(objects) = p.world_core().and_then(|core| core.objects()) {
+        if let Some(objects) = p.world_core().and_then(|core| core.objects().begin()) {
             let entry = objects.at(usize::from(registered.id.0));
             if entry.item().map(ItemId::of) == Some(registered.gun) {
                 entry.set_item(None);
@@ -1002,40 +1004,6 @@ unsafe fn binding(w: raw::Weapon) -> Option<Binding> {
         }
         Some(Binding { indices, count, selected })
     }
-}
-
-/// A picked gun's state as a spawn into another kit leaves a weapon's
-/// (patch_026g.py's kit_state_hook: `KIT_STATE_FIELDS` and +5A4h, before
-/// the initialize), so that every game's copy, re-used or fresh, starts the
-/// pick alike. The magazine and chamber are granted after.
-///
-/// # Safety
-/// `w` is a live weapon.
-unsafe fn new_life(w: raw::Weapon) {
-    unsafe {
-        *w.last_tick() = u32::MAX;
-        *w.ammo_switch_time() = u32::MAX;
-        *w.ammo_selected() = 0;
-        *w.next_ammo() = 0;
-        *w.loaded() = 0;
-        *w.fire_queue() = 0;
-        *w.aimed() = 0;
-        *w.state_5ec() = 6;
-        *w.chamber() = 0;
-        *w.auto_reload() = 0;
-        super::world::write_floats::<4>(w.recoil(), [0.0; 4]);
-        *w.state_60c() = u32::MAX;
-    }
-}
-
-/// A picked gun's random state as the spawn's weapon_random_hook sets a
-/// spawned kit's (after the initialize): from the picker's place, kit, the
-/// weapon slot and the switch's time, in 1..2^31-2.
-///
-/// # Safety
-/// `w` is a live weapon.
-unsafe fn seed(w: raw::Weapon, place: u8, kit: u8, slot: u8, time: u32) {
-    unsafe { *w.random_state() = weapon_pickup::spawn_seed(place, kit, slot, time) };
 }
 
 /// The granted magazine (and chamber) and reserve: the retained stack holds
@@ -1161,7 +1129,7 @@ pub fn restore(player: &Player<'_>, installed: &Installed) -> Result<(), Refusal
     unsafe {
         let Restorable { cooked, inventory, core, gun_item, own_item, gun } = restorable(player, installed)?;
         let own_bullets = own_item.active_object().weapon().bullet_manager();
-        let objects = core.objects().ok_or(Refusal::NoPlayerState)?;
+        let objects = core.objects().begin().ok_or(Refusal::NoPlayerState)?;
         let w = gun.weapon();
         let indices = w.ammo_slots();
         // Nothing written before here.
@@ -1299,7 +1267,7 @@ pub fn select_pending(player: &Player<'_>, registered: &Registered, slot: Weapon
     // with the registered gun before it is used.
     unsafe {
         let p = player.this;
-        let Some(objects) = p.world_core().and_then(|core| core.objects()) else { return };
+        let Some(objects) = p.world_core().and_then(|core| core.objects().begin()) else { return };
         let Some(gun) = objects.at(usize::from(registered.id.0)).item().filter(|&g| ItemId::of(g) == registered.gun) else { return };
         p.set_pending_item(Some(gun));
         if let Some(inventory) = p.inventory() {
@@ -1488,7 +1456,7 @@ fn spawned(player: &Player<'_>, installed: &Installed) {
             return;
         }
         let w = gun.weapon();
-        new_life(w);
+        super::respawn::as_new(w, true);
         *item.condition() = 1.0;
         *w.load_on_initialize() = 1;
         let own_gun = cooked.slots().at(usize::from(installed.slot.slot())).item().map(|i| i.active_object());

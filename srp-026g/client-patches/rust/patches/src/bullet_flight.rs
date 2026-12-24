@@ -1,4 +1,4 @@
-//! Patch 495: a bullet is Rust (docs/PLAN-RUST-ENGINE.md, part 2): its path through the air and what it meets on it, for its
+//! Patch 495: a bullet is Rust (docs/PLAN-RUST-ENGINE.md, part 2h): its path through the air and what it meets on it, for its
 //! manager (patch 496). Our other patches of a bullet's way are asked here, in the order they were hooked in.
 
 #![forbid(unsafe_code)]

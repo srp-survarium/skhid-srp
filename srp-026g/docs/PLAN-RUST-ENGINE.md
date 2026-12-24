@@ -36,6 +36,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492), the original's bits over 20,000 bodies, hits and pieces |
 | 2h | The match: bullets and blasts | **built**, not played (patches 495 to 497), the original's bits over 20,000 bullets, matches of them and blasts |
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 500 to 504), the original's bits over 20,000 cases of each |
+| 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509), the original's bits over 20,000 cases of each |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -516,6 +517,22 @@ In this order, because each uses the ones before:
   skills. All 127, 41, 89 and 46 changed sums, products and branches of the original's are noticed, but for those named there
   with their reason.
 
+**2j, the rules of a match: how** (2026-12-24).
+
+- What a rule decides is a type of its own in `game-core` that knows nothing of the game's memory: `statistics` and `kills`
+  (what counts, for whom, and how much), `respawn` (who comes back when, and at which points), `time_limit`, `tickets`,
+  `batteries` and `deliveries`. The client reads its memory into them and writes the answer back.
+- Chance is a part of the rules: `order` has the game's generator, its shuffle and its sort, which puts equal ones in an order
+  of its own. Every game of a match must draw the same.
+- A rule that told another something reads again what that may have changed.
+- Our modes that hold, make or refuse a respawn (Freeze Tag, Artifact Hunt, Free for All, the shooting range, kit changes,
+  points with a body on them) are asked in one place, in one order, where thirteen hooks and two pieces of assembly were.
+- The rules are still made by the game's code from the game's configs.
+- Proof: `check_match_statistics_026g.py`, `check_respawn_rule_026g.py`, `check_match_rules_026g.py` and
+  `check_batteries_026g.py`: whole matches of made-up events, saved and loaded between them. All 180, 115, 52 and 138 changed
+  sums, products and branches of the original's are noticed, and 276 with the batteries' part of the statistics, but for those
+  named there with their reason.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -721,3 +738,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2i | A world that ends inside a thing, a search that ends on an empty container, a kit's number above 2 | The game stops with a report. The original reads what is not there | A world is checked before it is loaded; nothing in the game makes one | patches 500 to 504 |
 | 2i | How long something is used or cools down, past 2^24 ms | May differ by the last bit | Four and a half hours; a match is shorter | patches 500 to 504 |
 | 2i | How full a cooling artefact's cell is drawn when its kind has no cooldown and time is left | Another number | No artefact of the game has none; it is only drawn | patch 502 |
+| 2j | A place from 20 on, a kit from 3, a team from 2, more than 512 points or spawners, 10 batteries on the hud or 5 areas | The game stops with a report. The original writes past its lists | A world is checked before it is loaded; no map has as many | patches 505 to 509 |
+| 2j | Who found or took a battery is no place of the match | It is nobody. The original counts for memory past the list | Only a broken world says so | patch 509 |
+| 2j | A choice between points where none is left to choose | The game stops with a report. The original looks for ever | No map has none | patch 506 |

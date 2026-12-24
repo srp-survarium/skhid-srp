@@ -671,8 +671,7 @@ vostok::query_callback	size	0x20	size	a boost::function<void (queries_result &)>
 survarium::player	pending_item	0x12C	ptr<survarium::item>	the active object to switch to (m_next; tick_active_object 0x2D7655 switches when it differs from +128h; deserialize 0x2DB7BA)
 survarium::player	not_seen	0xF4E2	u8	mt_draw's cull flag: not 0 when the model was not seen the last frame (cmp byte [ebx+0F4E2h],0 at 0x24757C; with +12Ch not 0 the game culls, jne 0x24758C)
 survarium::player	animation	0x750	u32	its animation player (forget_active_object's EAX, the switch 0x2D76E5)
-survarium::core_world	objects	0x18B4C	ptr<survarium::inventory_slot>	the active objects by registry id (a buffer_vector's begin: bind_to_game_core 0x2E3102 appends; base_player::deserialize resolves held 0x2DB644)
-survarium::core_world	objects_end	0x18B50	ptr<survarium::inventory_slot>	the registry's end (a buffer_vector's: bind_to_game_core 0x2E3112 and the victory items' 0x313F90 append there; capacity +18B54h = begin+3FCh, 255 ids; the constructor 0x2CFFFA, the destructor's reset 0x2D0336)
+survarium::core_world	objects	0x18B4C	obj<survarium::object_vector>	the active objects by registry id (a buffer_vector: bind_to_game_core 0x2E3102 and the victory items' 0x313F90 append; base_player::deserialize resolves held 0x2DB644)
 survarium::core_world	places	0x18458	ptr<survarium::core_place>	the match's places (a vector's begin, 30h a place: core_active_player 0x2D0AED; the late join's install appends one, late_join_install_026g.c)
 survarium::core_world	places_end	0x1845C	ptr<survarium::core_place>	the places' end (core_active_player 0x2D0AB0 bounds the place by it)
 survarium::core_world	active_places	0x18FD8	u32	the places in the world, a bit each (core_active_player 0x2D0AD4 refuses a place without it: a departed one)
@@ -690,17 +689,17 @@ survarium::weapon	core	0x4	ptr<survarium::core_world>	the bound world core (bind
 survarium::weapon	registry_id	0xC	u8	its index in core+18B4Ch (bind_to_game_core 0x2E311F; the held/pending ids serialized 0x2DB626)
 survarium::weapon	retained_ammo	0x538	ptr<survarium::item>	the retained ammunition stack (initialize 2E2A99..2E2ABA; load_magazine 2E17D0)
 survarium::weapon	bullet_manager	0x5A0	ptr<survarium::bullet_manager>	the bullet manager (set by 0x2D7570 for roster weapons; instant_fire passes it to emit_bullet 0x322830)
-survarium::weapon	last_tick	0x5A4	u32	m_last_tick_time_in_ms, -1 at every spawn (patch_026g.py KIT_STATE_TICK_FIELD; serialized 0x2E3130)
-survarium::weapon	ammo_switch_time	0x5A8	u32	m_ammo_switch_time_in_ms, -1 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	next_ammo	0x5B2	u8	m_next_ammo_id, 0 at a spawn into another kit (KIT_STATE_FIELDS)
+survarium::weapon	last_tick	0x5A4	u32	m_last_tick_time_in_ms, -1 at every spawn (serialized 0x2E3130)
+survarium::weapon	ammo_switch_time	0x5A8	u32	m_ammo_switch_time_in_ms, -1 at a spawn into another kit
+survarium::weapon	next_ammo	0x5B2	u8	m_next_ammo_id, 0 at a spawn into another kit
 survarium::weapon	random_state	0x5BC	u32	the spread's minstd_rand (constructor 0x2DF429 stores 1; client_patch.md 3.18, set at each spawn from place, kit, slot and time)
-survarium::weapon	fire_queue	0x5E6	u8	m_fire_queue_type, 0 at a spawn into another kit (KIT_STATE_FIELDS)
 survarium::weapon	fire_queue_types	0x5E0	ptr<u8>	how many rounds each of its ways to fire shoots at most, 255 as long as the key is held (0x30E94A)
-survarium::weapon	aimed	0x5E8	u8	m_aimed, 0 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	state_5ec	0x5EC	u32	6 at a spawn into another kit (KIT_STATE_FIELDS; serialized as a byte)
-survarium::weapon	auto_reload	0x5F5	u8	m_need_to_auto_reload, 0 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	recoil	0x5FC	f32	the recoil's four floats (+5FCh..+608h, serialized by 0x32FEE0), 0.0 at a spawn into another kit (KIT_STATE_FIELDS)
-survarium::weapon	state_60c	0x60C	u32	-1 at a spawn into another kit (KIT_STATE_FIELDS)
+survarium::weapon	fire_queue	0x5E6	u8	m_fire_queue_type, 0 at a spawn into another kit
+survarium::weapon	aimed	0x5E8	u8	m_aimed, 0 at a spawn into another kit
+survarium::weapon	state_5ec	0x5EC	u32	6 at a spawn into another kit (serialized as a byte)
+survarium::weapon	auto_reload	0x5F5	u8	m_need_to_auto_reload, 0 at a spawn into another kit
+survarium::weapon	recoil	0x5FC	f32	the recoil's four floats (+5FCh..+608h, serialized by 0x32FEE0), 0.0 at a spawn into another kit
+survarium::weapon	state_60c	0x60C	u32	-1 at a spawn into another kit
 survarium::weapon	ammo_slots	0x5AC	ptr<survarium::ammo_slot>	its compatible ammunition's inventory slot indices (cook 0x2C7855..0x2C79E5; initialize 2E2A99)
 survarium::weapon	ammo_count	0x5B0	u8	their count (2E41E5)
 survarium::weapon	ammo_selected	0x5B1	u8	the selected one's ordinal (2E2AA3; 2FDCFB)
@@ -729,9 +728,8 @@ survarium::victory_item_event_manager	container_0	0xA20	f32	team 0's container's
 survarium::victory_item_event_manager	container_1	0xA2C	f32	team 1's container's position, 3 f32 (start_match 0x334988)
 survarium::victory_item_event_manager	rule	0xA38	ptr<survarium::gather_victory_items_rule_core>	the battery rule, set by start_match (0x33490E); 0 in a mode without batteries (the clear 0x3348E5; serialize writes nothing then, 0x334DD0)
 survarium::victory_item_event_manager	options	0xA3C	ptr<survarium::match_options>	the match's options (start_match 0x334914): a place's team at +45ECh + place x 45FCh (on_event 0x334AD9..0x334AE3)
-survarium::victory_item_event_manager	statistics	-0x2760	obj<survarium::shared_statistics>	the shared statistics it is part of: the only manager is their +2760h (shared_statistics::on_victory_item_event 0x2F55D6: lea esi,[eax+2760h])
 survarium::victory_item_status	size	0x100	size	a battery's record (on_event 0x334B11: shl ecx,8)
-survarium::victory_item_status	last_taker	0xFD	u8	last player to take it from a container, FF nobody (on_event 0x334B4D writes; 0x334C74 compares for event 26); native save/load omit it, battery.save/load preserve it
+survarium::victory_item_status	last_taker	0xFD	u8	last player to take it from a container, FF nobody (on_event 0x334B4D writes; 0x334C74 compares for event 26); the original's worlds omit it, ours have it after the battery's life (patch 92)
 survarium::gather_victory_items_rule_core	items_begin	0x110	ptr<survarium::inventory_slot>	its batteries, a vector of item pointers (on_event's search 0x334AF4; serialize 0x313D76)
 survarium::gather_victory_items_rule_core	items_end	0x114	ptr<survarium::inventory_slot>	the vector's end (0x313D70)
 survarium::match_place	team	0x45EC	u32	the place's team, 0 or 1 (on_event 0x334AE3, is_solo_delivery 0x334D28)
@@ -1637,8 +1635,6 @@ survarium::update_camera_frame	pivot	0x10	f32	player::update_camera's local [esp
 survarium::game	map_name	0x55E0	obj<vostok::buffer_string>	the match's project, as its maps_dict id's game mode config names it (mode.match_making_params.map_name, e.g. level_01/day_2): network_client::query_players assigns it before game_world::load (0x27B085), the replay's query too (0x218F3C); a buffer_string over 200h bytes at +55ECh (game::game 0x1E9291); never cleared, so the last match's in the lobby
 vostok::file_open_options	assert_on_failure	0x8	u32	4179F passes to path normalization; 400D5 tests before file-open assertion
 vostok::replay_path	bytes	0x0	u8	Resolved ANSI replay path, caller-owned 260-byte buffer (1F02C0)
-survarium::player_respawn_rule_base	team_2_points	0x190	ptr<survarium::respawn_point_core>	the team-2 group of respawn points, inline (cook 0x2C6A12: team 0, 1, 2 at +188h, +18Ch, +190h; select 0x317397)
-survarium::player_respawn_rule_base	team_2_count	0x19C	u32	their count (counts at +194h, +198h, +19Ch; 0x317368)
 survarium::player_respawn_rule_base	core	0x134	ptr<survarium::core_world>	its world core: the tick (0x316820) asks it each place's player, core_active_player 0x2D0AB0 at 0x3168A8 with [rule+134h] (0x31689F); spawn_player 0x316DA0 reads its places
 survarium::respawn_point_core	position	0x8	f32	its position, a float3 (is_clear_for_team 0x2F483F)
 survarium::respawn_point_core	enemy_radius	0x34	f32	enemy_check_radius: no player of another team nearer (0x2F48A3)
@@ -1647,11 +1643,6 @@ survarium::player_vector	begin	0x0	ptr<survarium::player_slot>	a vector of playe
 survarium::player_vector	end	0x4	ptr<survarium::player_slot>	its end
 survarium::player_slot	player	0x0	ptr<survarium::player>	a player of the vector
 survarium::player_slot	size	0x4	size	a pointer
-survarium::respawn_select_frame	team	0x8	u32	select_respawn_points' team (ebp+8): the tick's due vector's index, 0 or 1
-survarium::respawn_select_frame	due	0xC	ptr<survarium::player_vector>	that team's due players (ebp+0Ch)
-survarium::respawn_select_frame	living	0x10	ptr<survarium::player_vector>	the living players (ebp+10h, given to 0x2F4800)
-survarium::respawn_select_frame	time	0x18	u32	the tick's time, ms (ebp+18h)
-survarium::respawn_select_frame	chosen	0x1C	ptr<survarium::respawn_point_vector>	the chosen points, one for each due player in order (ebp+1Ch; the tick spawns the first that many)
 survarium::respawn_point_vector	begin	0x0	ptr<survarium::respawn_point_slot>	a vector of point pointers: its first (filled by push_back 0x3174C0)
 survarium::respawn_point_vector	end	0x4	ptr<survarium::respawn_point_slot>	its end (push_back 0x3174C0 writes the point there and moves it on by 4)
 survarium::respawn_point_slot	point	0x0	ptr<survarium::respawn_point_core>	a point of the vector
@@ -1663,17 +1654,11 @@ survarium::game_world_ui	kd	0xBC	obj<survarium::hud_kd>	the hud state's +98h: a 
 survarium::hud_kd	kills	0x0	u16	the place's kills (the rule's +110h + 8 x place, 0x32399C)
 survarium::hud_kd	deaths	0x2	u16	its deaths (0x3239AC)
 survarium::hud_kd	size	0x8	size	a place's record (0x32399C: place x 8)
-survarium::match_rule	time_start	0x12C	u32	timelimit type 2 only: state start, rule_completed 0x318364
-survarium::match_rule	match_ms	0x138	u32	timelimit type 2 only: match duration, rule_completed 0x31837D
-survarium::match_rule	time_state	0x148	u32	timelimit type 2 only: state, rule_completed 0x31836B
 survarium::kd_stats_rule	records	0x110	obj<survarium::hud_kd>	twenty serialized KD records, on_event 0x3237EF and 0x323857
 survarium::kd_stats_rule	places	0x1B0	u8	serialized record count (patched constructor fixes it at 20); constructor 0x3237C3 and fill_match_hud_state 0x323982
 survarium::kd_stats_rule	core	0x1B4	ptr<survarium::core_world>	the owning world, on_event 0x32380C
-survarium::kd_event_frame	event	0x4	u32	on_event first argument: event 1 is a death, 0x3237E0
-survarium::kd_event_frame	time	0xC	u32	on_event third argument: completed world time, dispatched by 0x2D1EC0
 survarium::pvp_match	options	0x124	ptr<survarium::match_options>	borrowed match options (constructor 0x2D55B0 argument +10h); lj_native_install updates this roster, UI 0x23B42C..0x23B435 reads it
 survarium::respawn_point_core	protection_ms	0x20	u32	invulnerability duration in milliseconds, load 0x2F4628..0x2F4630 multiplies legacy seconds by 1000
-survarium::respawn_entered_frame	place	0x4	u8	player_respawn_rule_base::on_player_entered_match 0x316BC0's place (entry ESP+4, its low byte: movzx eax,byte [esp+4]); entry ESP+8 the enter time, which becomes the place's respawn time (+138h + 4 x place)
 survarium::throw_grenade_state	grenade_index	0x180	u8	m_grenade_index: the set's grenade being thrown, 0FFh none (initialize 0x33A45C); the world's byte as read (deserialize 0x33A640); grenade_set_core::pull_pin 0x30A120 gives the game's own (0x3103DD)
 survarium::image	grenade_set_vtable	0xA0B56C	u32	grenade_set's vtable (RTTI .?AVgrenade_set@survarium@@, offset 0; written at 0x25DD45 over grenade_set_core's)
 survarium::image	grenade_set_core_vtable	0xA14824	u32	grenade_set_core's vtable (RTTI .?AVgrenade_set_core@survarium@@, offset 0; its constructor 0x309AF8)
@@ -2021,19 +2006,19 @@ survarium::tick_delegate	function	0x4	u32	its function: thiscall (dt, time, step
 survarium::tick_delegate	previous	0x8	ptr<survarium::tick_delegate>	the list's previous
 survarium::tick_delegate	next	0xC	ptr<survarium::tick_delegate>	the list's next
 survarium::tick_delegate	order	0x10	u32	its key: the core's counter at registration (0x318070; atomic_tick's sort 0x2D1D20)
-survarium::tick_delegate	enabled	0x14	u8	1: called
+survarium::tick_delegate	list	0x14	u8	which of the core's lists it is in, the first 0 (0x316A56, 0x318076), FFh none (0x317DE2)
 survarium::tick_delegate	size	0x18	size	a delegate
 survarium::tick_list	count	0x0	u32	a tick list's delegates
 survarium::tick_list	head	0x4	ptr<survarium::tick_delegate>	its first
 survarium::tick_list	tail	0x8	ptr<survarium::tick_delegate>	its last
 survarium::tick_counter	value	0x0	u32	the next registration's order (timelimit's set_game_world_core 0x318066 reads and increments it)
-survarium::core_world	logic_ticks	0x18850	obj<survarium::tick_list>	atomic_tick's second list (core+18840h + 10h; the time rule's tick, 0x318070)
 survarium::core_world	tick_counter	0x18FB0	ptr<survarium::tick_counter>	the registrations' counter
 survarium::core_world	blackboard	0x188B0	obj<survarium::blackboard>	the rules' blackboard (0x2D58F0 gives it to slot 12)
 survarium::blackboard	team_1_respawn	0x8	u8	entry 0's bool: team 0 may respawn (0xFF from the constructor; the death handler 0x316AFA)
 survarium::blackboard	team_2_respawn	0x38	u8	entry 1's bool: any other team may respawn
 survarium::kill_event	killer	0x0	u8	a kill's data (hit_impl 0x2D9EF1): the killer's place
 survarium::kill_event	victim	0x1	u8	the victim's place (0x2D9EF4)
+survarium::kill_event	size	0x4	size	on hit_impl's stack (0x2D9EF1)
 survarium::match_hud_state	seconds_left	0x4	u32	the match's whole seconds left (the time rule's fill 0x267B10), shown by update_ui as root.set_match_time
 survarium::match_hud_state	team_zero_points	0x90	u16	team 0's points (tdm 0x316430; root.set_game_progress 0x2364C0)
 survarium::match_hud_state	team_one_points	0x92	u16	team 1's points
@@ -2052,10 +2037,6 @@ vostok::resources::cook_entry	cook	0x0	u32	a class's cook, 0 none
 vostok::resources::cook_entry	size	0x4	size	a place
 survarium::player_respawn_rule_base	times	0x138	u32	twenty scheduled respawn times; u32::MAX means unscheduled; tick 3168B4 compares against its time
 survarium::player_respawn_rule_base	respawn_time	0x114	u32	the config's respawn_time x 1000 (constructor 0x316783)
-survarium::respawn_tick_frame	elapsed	0x8	u32	player_respawn_rule_base::tick's first argument, the step's milliseconds
-survarium::respawn_tick_frame	time	0xC	u32	its second argument, the step's simulation time (0x3168B4 compares each place's time with it; 0x3169A2 passes it to the spawn)
-survarium::death_delay_frame	data	0x1C	ptr<survarium::kill_event>	the death handler's data at 0x316B6B (its argument: ESP+1Ch there)
-survarium::death_delay_frame	time	0x20	u32	the death's time at 0x316B6B (ESP+20h; read at 0x316B71)
 survarium::base_game_statistics_handler	team_zero_points	0x31D4	u16	team score, tdm rule writes at 316257; Research uses the same field
 survarium::base_game_statistics_handler	team_one_points	0x31D6	u16	second team score, tdm rule 316257
 survarium::base_game_statistics_handler	winner	0x31E4	u8	winning team 0 or 1, 2 for no winner; tdm rule and Research publish here
@@ -2230,7 +2211,6 @@ survarium::player	input_rotation	0x32C	u32	packed half2 input delta, cleared by 
 survarium::game_world	player_input	0x4D58	ptr<survarium::player_input_handler>	the camera/input handler, switch_to_warmup_camera 1F8190 and switch_to_player_camera 1F8200
 survarium::player_input_handler	turn	0x338	u32	packed half-float yaw/pitch input; process_warmup_mode 242211/242238 consumes it and 24229D clears it
 survarium::player_input_handler	wheel	0x348	f32	the mouse wheel's distance change, process_warmup_mode 242201 adds it to the native orbit distance
-survarium::match_rule	timelimit_core	0x128	ptr<survarium::core_world>	the client time rule's core (its node 0x267ACC reads [rule+128h]+18FC4h, the newest tick played)
 survarium::medical_damage	invulnerable_until	0x32C	u32	m_invulnerability_time_in_ms: the time until the player is invulnerable, -1 none (get_invulnerability 0x2E5550; the spawn writes time + its point's +20h, 0x316E78)
 survarium::player	yaw	0x490	f32	m_rotation_y: the yaw a spawn stores (0x2DAB70) and patch 31's switch keeps (kit_change_026g.asm YAW)
 survarium::weapon	breath	0x288	obj<survarium::breath_vibration_calculator>	its breath_vibration_calculator (weapon_core::tick 0x2E0A23 ticks it only while aimed, +5E8h; serialized only then, 0x31DA30)
@@ -3672,15 +3652,11 @@ survarium::hurt_listener	next	0x28	ptr<survarium::hurt_listener>	0x2E51A0
 survarium::part_listener	wounded	0x0	obj<boost::function0>	of the part's name and the damage, called for a hit on it (0x32B8A1)
 survarium::medical_damage	later_hurt_listeners	0x2F8	obj<survarium::hurt_listeners>	who hears after them (0x2E51A7)
 survarium::player	recent_hits	0x2E8	obj<survarium::recent_hits>	the hits that slow it, {time, how much} each (0x2D9CFA)
-survarium::player_shared_statistics	behind	0x1F0	f32	the player's deaths less their kills, kept from -5 to 5 (on_player_killed 0x2F4F14, 0x2F5053)
 survarium::match_place	played	0x45F4	u32	a number of the player's profile, 0 for a newcomer (player_profile::deserialize 0x1F10CE; finish_match counts event 27 for one, 0x2F4E2A)
 survarium::ammo_data	stopping_power	0xC	f32	how much its hit slows a player, times the weapon's (0x2D9D7E)
 survarium::ammo_data	stamina_damage	0x10	f32	how much stamina its hit takes, times the weapon's (0x2D9DB2)
 survarium::weapon	stopping_power	0x524	f32	0x2D9D8F
 survarium::weapon	stamina_damage	0x528	f32	0x2D9DC8
-survarium::player_event	killer	0x0	u8	a rule's event 1, a player's death: the killer's place (0x2D9EF1)
-survarium::player_event	victim	0x1	u8	0x2D9EF4
-survarium::player_event	size	0x4	size	
 survarium::hit_by_bone_arguments	time	0x4	u32	by ESP at base_player::hit's start 0x2D9A60 (0x2D9AAB)
 survarium::hit_by_bone_arguments	attacker	0x8	ptr<survarium::bullet_owner>	0x2D9AA3
 survarium::hit_by_bone_arguments	bone	0xC	u32	0x2D9A89
@@ -3732,9 +3708,8 @@ survarium::protector_list	last	0xC	ptr<survarium::damage_protector>	the last
 survarium::medical_damage	drug_listeners	0x51C	ptr<survarium::drug_listener>	who hears of a drug's start and end (0x2E5957)
 survarium::drug_listener	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x2E5960)
 survarium::drug_listener	next	0x20	ptr<survarium::drug_listener>	the next (0x2E5962)
-survarium::tick_delegate	list	0x14	u8	which of the world's lists it is in, 0FFh none (erase 0x2D2DB0)
 survarium::tick_list	size	0x10	size	a list (erase 0x2D2DB9: shl eax,4)
-survarium::core_world	ticks	0x18840	obj<survarium::tick_list>	the first of its tick lists
+survarium::core_world	ticks	0x18840	obj<survarium::tick_list>	the first of its tick lists (atomic_tick 0x2D1E20): the places' and who comes back (0x316A5A)
 survarium::carried_world_arguments	world	0x4	ptr<survarium::core_world>	register_in_game_world's
 survarium::carried_action_arguments	pressed	0x4	u8	an item's action: whether the key went down
 survarium::carried_action_arguments	time	0x8	u32	and when
@@ -3798,3 +3773,177 @@ survarium::container_set_arguments	artefact	0x4	ptr<survarium::artefact>	set_art
 survarium::image	use_container_key	0xA16BCC	u32	"st_use_artefact_container", what use_info answers of an artefact that can be searched out (0x31C735)
 survarium::image	no_artefact_slots_key	0xA16BE8	u32	"st_artefact_no_free_slots", what it answers to who has no container for it (0x31C76C)
 survarium::image	empty_text	0x9DB708	u32	"", what it answers else (0x31C773)
+survarium::base_game_statistics_handler	scores	0x31F0	u16	m_scores: the 20 places' points (on_event 0x26DB98)
+survarium::base_game_statistics_handler	score_listener	0x3218	obj<survarium::score_listener>	told a place's points when they change: the hud (network_client's setter 0x21C1E0; 0x26DBFF)
+survarium::base_game_statistics_handler	options	0x323C	ptr<survarium::match_options>	the match's options while it is played, 0 before and after (start_match 0x26D8ED, finish_match 0x26D9E6)
+survarium::base_game_statistics_handler	places	0x3240	u8	the places whose points are counted again at a load (0x26DC54): 20 in a match, 0 before and after
+survarium::score_listener	function	0x0	u32	a boost::function of (place, points): 0 while it is empty (0x26DC0B neg/sbb/test)
+survarium::shared_statistics	handler	-0x8	obj<survarium::base_game_statistics_handler>	the handler it is part of: the only ones are its +8 (its constructor 0x26D758)
+survarium::shared_statistics	present	0x31C0	u32	the places in the world at the match's end, a bit each (finish_match 0x2F4D00)
+survarium::shared_statistics	active	0x31C4	u32	m_active_in_match_players_mask, serialized last (0x2F5BC4): the tdm rule sets a player's bit when they enter the match and clears it when they leave (0x3165BA, 0x31660D); nothing clears it between two matches
+survarium::shared_statistics	team_points	0x31CC	u16	m_team_points: the two teams' (serialize 0x2F5B1C)
+survarium::shared_statistics	players_left	0x31D0	u32	the two teams' players who have not died for good, in Team Deathmatch (0x316292, 0x3162AB); zeroed with the rest (0x2F4BFC, 0x2F4C6C)
+survarium::shared_statistics	team_victory_items	0x31D8	u8	m_team_victory_items: the two teams' batteries (0x2F5590)
+survarium::shared_statistics	winner	0x31DC	u32	m_winner_team: 0 or 1, 2 for neither, 3 from a match's start (0x26D95A), 0FFh before (0x2F4BCD)
+survarium::shared_statistics	places	0x31E0	u8	the match's places, the late joiners with them (start_match 0x26D96A; late_join_install_026g.c)
+survarium::player_shared_statistics	received	0xA8	f32	received_damage[20][3]: by each place's kits since it was last cleared (0x2F5916)
+survarium::player_shared_statistics	hits	0x198	u32	last_hit_ms[20]: when it last hit each place, 0 never (0x2F5980)
+survarium::player_shared_statistics	last_kill	0x1E8	u32	last_killed_enemy_ms, 0 never (0x2F52A4)
+survarium::player_shared_statistics	last_hit	0x1EC	u8	last_hit_enemy_id, 0FFh nobody (0x2F5990)
+survarium::player_shared_statistics	killstreak	0x1EE	u16	enemies killed in this life (0x2F5293)
+survarium::player_shared_statistics	newbee	0x1F0	f32	newbee_bonus_player_action_coef: -5 to 5, a death +1, a kill -1 (0x2F4F14, 0x2F5053)
+survarium::player_shared_statistics	idle	0x1F4	u16	a word the constructor zeroes and nobody reads (0x33571B)
+survarium::player_shared_statistics	longest_killstreak	0x1F6	u16	the most enemies killed in one life (0x2F52B3)
+survarium::victory_item_event_manager	counter	0x0	u32	a boost::function (its table and kind) the game's own code told the batteries' events to (0x2F6896); patch 509 leaves it empty
+survarium::victory_item_status	carried	0x0	f32	for each place, for each of its three kits, how much of the way between the containers they brought it (0x334874..0x334890)
+survarium::victory_item_status	nearest	0xF0	f32	two f32: where on that way it has been the nearest to team 0's container, and to team 1's (0x334818..0x334856)
+survarium::victory_item_status	owner	0xF8	u32	the team whose container it was put into last, 3 none yet (0x3348D1, 0x334CEA)
+survarium::victory_item_status	first_finder	0xFC	u8	the player who spotted it first, 0FFh nobody (0x334B1F)
+survarium::match_options	event_weights	0x577BC	f32	what one of each of the 28 events is worth (on_event 0x26DBD1)
+survarium::finish_match_arguments	statistics	0x4	ptr<survarium::shared_statistics>	by ESP at shared_statistics::finish_match's start 0x2F4CF0: the statistics (0x2F4CFD)
+survarium::start_match_arguments	core	0x4	ptr<survarium::core_world>	by ESP at the statistics handler's start_match 0x26D8D0: the world core (0x26D8DE)
+survarium::start_match_arguments	options	0x8	ptr<survarium::match_options>	by ESP at the statistics handler's start_match 0x26D8D0: the match's options (0x26D8D7)
+survarium::player_killed_frame	time	0x4	u32	by ESP at on_player_killed's start 0x26DA00: now (0x26DA35)
+survarium::player_killed_frame	carrier	0x40	u8	by ESP at on_player_killed's start 0x26DA00: 16th: the victim carried a battery (0x26DA0E; event 10 to the killer)
+survarium::player_damaged_arguments	by	0x8	u8	by ESP at on_player_damaged's start 0x26DA50: the attacker's place, 0FFh none (0x26DA65)
+survarium::player_damaged_arguments	kit	0xC	u8	by ESP at on_player_damaged's start 0x26DA50: their kit (0x26DA61)
+survarium::player_damaged_arguments	of	0x14	u8	by ESP at on_player_damaged's start 0x26DA50: the victim's place (0x26DA5D)
+survarium::player_damaged_arguments	counted	0x20	u8	by ESP at on_player_damaged's start 0x26DA50: not 0 for a hit event 23 counts (0x26DA59)
+survarium::player_damaged_arguments	melee	0x28	u8	by ESP at on_player_damaged's start 0x26DA50: not 0 for a gun's own stock (0x26DA56)
+survarium::weapon_firing_arguments	place	0x4	u8	by ESP at on_player_weapon_firing's start 0x26DA80: the place (0x26DA89)
+survarium::weapon_firing_arguments	kit	0x8	u8	by ESP at on_player_weapon_firing's start 0x26DA80: its kit (0x26DA84)
+survarium::weapon_firing_arguments	bullets	0x14	u16	by ESP at on_player_weapon_firing's start 0x26DA80: the bullets fired (0x26DA80)
+survarium::victory_item_event_arguments	place	0x4	u8	by ESP at on_victory_item_event's start 0x26DAA0: the place (0x26DAAE)
+survarium::victory_item_event_arguments	kit	0x8	u8	by ESP at on_victory_item_event's start 0x26DAA0: its kit (0x26DAA9)
+survarium::victory_item_event_arguments	event	0xC	u32	by ESP at on_victory_item_event's start 0x26DAA0: 0 put into a container, 1 taken out of one, others the batteries' own (0x2F5576)
+survarium::victory_item_event_arguments	battery	0x10	ptr<survarium::item>	by ESP at on_victory_item_event's start 0x26DAA0: the battery (0x26DAA0)
+survarium::artefact_taken_arguments	place	0x4	u8	by ESP at on_artefact_taken's start 0x26DAC0: the place (0x26DAC5)
+survarium::artefact_taken_arguments	kit	0x8	u8	by ESP at on_artefact_taken's start 0x26DAC0: its kit (0x26DAC0)
+survarium::clear_damage_arguments	place	0x4	u8	by ESP at the clear of a place's received damage 0x26DAE0: the place
+survarium::received_damage_arguments	by	0x4	u8	by ESP at add_received_damage's start 0x26DAF0: the place that did it, 0FFh none (0x26DB00)
+survarium::received_damage_arguments	kit	0x8	u8	by ESP at add_received_damage's start 0x26DAF0: its kit (0x26DAF4)
+survarium::received_damage_arguments	of	0xC	u8	by ESP at add_received_damage's start 0x26DAF0: the place that took it (0x26DAF0)
+survarium::received_damage_arguments	amount	0x10	f32	by ESP at add_received_damage's start 0x26DAF0: the damage (0x26DAF8)
+survarium::trap_hit_arguments	time	0x4	u32	by ESP at on_trap_hit's start 0x26DB20: now (0x26DB29)
+survarium::trap_hit_arguments	place	0x8	u8	by ESP at on_trap_hit's start 0x26DB20: the trap's owner (0x26DB2F)
+survarium::trap_hit_arguments	kit	0xC	u8	by ESP at on_trap_hit's start 0x26DB20: their kit (0x26DB24)
+survarium::trap_hit_arguments	of	0x10	u8	by ESP at on_trap_hit's start 0x26DB20: whom it hit (0x26DB20)
+survarium::statistics_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at the statistics handler's serialize 0x26DB40: the writer
+survarium::statistics_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at the statistics handler's deserialize 0x26DB60: the reader; the second argument is not read
+survarium::event_counted_arguments	place	0x4	u8	by ESP at the statistics handler's on_event 0x26DB80: the place (0x26DB87)
+survarium::event_counted_arguments	event	0x8	u32	by ESP at the statistics handler's on_event 0x26DB80: the event (0x26DB9F)
+survarium::event_counted_arguments	amount	0xC	u16	by ESP at the statistics handler's on_event 0x26DB80: how many (0x26DBC3)
+survarium::match_rule	batteries	0x0	obj<survarium::gather_victory_items_rule_core>	itself as the battery rule: only once its type is 1 (start_match 0x26D982)
+survarium::player_respawn_rule_base	blackboard	0x110	ptr<survarium::blackboard>	the match's blackboard (on_event 0x316AE4)
+survarium::player_respawn_rule_base	respawn_scale	0x118	f32	what a death's delay is multiplied by (on_event 0x316B50)
+survarium::player_respawn_rule_base	tick	0x11C	obj<survarium::tick_delegate>	its delegate in the core's first tick list (set_game_world_core 0x316A50)
+survarium::player_respawn_rule_base	points	0x188	obj<survarium::respawn_point_slot>	the first point of each of its three groups: team 0's, team 1's, nobody's (0x316F49)
+survarium::player_respawn_rule_base	counts	0x194	u32	how many points each of the three groups has (0x316F57)
+survarium::player_respawn_rule_base	random	0x1A0	u32	m_respawn_random's state (serialize 0x316F21)
+survarium::respawn_point_core	yaw	0x14	f32	the yaw a player gets there (spawn_player 0x316E68)
+survarium::respawn_point_core	priority	0x18	u32	the points of a higher one are given first (0x317930)
+survarium::respawn_point_core	physics	0x24	ptr<vostok::physics::bullet_physics_world>	the world its zones go into (insert_zones 0x317142)
+survarium::respawn_point_core	ally_zone	0x28	ptr<survarium::players_checker>	counts the team's own in it (select 0x317227)
+survarium::respawn_point_core	enemy_zone	0x2C	ptr<survarium::players_checker>	counts the others in it (select 0x317232)
+survarium::respawn_point_core	ally_radius	0x30	f32	ally_check_radius: no player of the team nearer (0x2F4800)
+survarium::players_checker	inside	0x20	u8	m_inside_objects_count (update 0x2F43B6, serialize 0x316F7E)
+survarium::match_hud_state	place	0x0	u8	whose hud it is, FFh nobody's (the respawn rule's fill 0x316C25)
+survarium::match_hud_state	respawn_seconds	0x8	u32	the whole seconds until they come back (0x316C68)
+survarium::rule_core_arguments	core	0x4	ptr<survarium::core_world>	by ESP at a rule's set_game_world_core: the core
+survarium::rule_event_arguments	event	0x4	u32	by ESP at a rule's on_event: what happened, 0 the match's start and 1 a death
+survarium::rule_event_arguments	data	0x8	ptr<survarium::kill_event>	a death's: who killed whom
+survarium::rule_event_arguments	time	0xC	u32	when
+survarium::rule_place_arguments	place	0x4	u8	by ESP at a rule's on_player_entered_match and on_player_left_match: the place
+survarium::rule_place_arguments	time	0x8	u32	when
+survarium::rule_hud_arguments	state	0x4	ptr<survarium::match_hud_state>	by ESP at a rule's fill_match_hud_state: the hud's state
+survarium::rule_hud_arguments	time	0x8	u32	now
+survarium::rule_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at a rule's serialize: the writer
+survarium::rule_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at a rule's deserialize: the reader
+survarium::respawn_spawn_arguments	place	0x4	u8	by ESP at spawn_player 0x316DA0: the place
+survarium::respawn_spawn_arguments	point	0x8	ptr<survarium::respawn_point_core>	where
+survarium::respawn_spawn_arguments	time	0xC	u32	when
+survarium::respawn_select_arguments	team	0x4	u32	by ESP at select_respawn_points 0x3171D0: the group of points, and whose
+survarium::respawn_select_arguments	due	0x8	ptr<survarium::player_vector>	who comes back
+survarium::respawn_select_arguments	living	0xC	ptr<survarium::player_vector>	who is in the world
+survarium::respawn_select_arguments	elapsed	0x10	u32	the step's milliseconds
+survarium::respawn_select_arguments	time	0x14	u32	the step's time
+survarium::respawn_select_arguments	chosen	0x18	ptr<survarium::respawn_point_vector>	the points they get, in their order
+survarium::rule_step_arguments	elapsed	0x4	u32	by ESP at a rule's tick: the step's milliseconds
+survarium::rule_step_arguments	time	0x8	u32	the step's time
+survarium::match_rule	time_limit	0x0	obj<survarium::timelimit_rule_core>	itself as the time rule: only once its type is 2
+survarium::timelimit_rule_core	tick	0x110	obj<survarium::tick_delegate>	its delegate in the core's second list (set_game_world_core 0x318070)
+survarium::timelimit_rule_core	core	0x128	ptr<survarium::core_world>	the world it plays in (0x318054)
+survarium::timelimit_rule_core	since	0x12C	u32	m_state_start_time_ms: when its state began (0x317F51), -1 before
+survarium::timelimit_rule_core	now	0x130	u32	m_current_time_in_ms: its last tick (0x317F1F)
+survarium::timelimit_rule_core	entered	0x134	u32	m_players_mask: the places in the match, a bit each (0x3180D1)
+survarium::timelimit_rule_core	play_ms	0x138	u32	how long the match is played (match_time, 0x317E4A)
+survarium::timelimit_rule_core	wait_ms	0x13C	u32	how long it waits for players (wait_time, 0x317E67)
+survarium::timelimit_rule_core	countdown_ms	0x140	u32	the countdown (countdown_time, 0x317E92)
+survarium::timelimit_rule_core	enough	0x144	f32	the part of the places that is enough to begin (wait_player_percent, 0x317EB2)
+survarium::timelimit_rule_core	state	0x148	u32	m_current_state: 1 waits, 2 counts down, 3 is played (0x317F97)
+survarium::timelimit_rule_core	places	0x14C	u8	the places of the match's options (0x317E12)
+survarium::tdm_rule_core	tickets	0x110	u16	m_team_tickets: the two teams' (0x31635E)
+survarium::tdm_rule_core	tickets_at_start	0x114	u16	tickets_count of the mode's config (0x31604B)
+survarium::tdm_rule_core	blackboard	0x118	ptr<survarium::blackboard>	the match's (set_blackboard 0x267824)
+survarium::tdm_rule_core	players_left	0x11C	u8	the two teams' players who have not died for good (0x316234)
+survarium::tdm_rule_core	alive	0x120	u32	m_alive_players_mask: the places that have not died for good (0x316398)
+survarium::tdm_rule_core	in_match	0x124	u32	m_active_players_mask: the places in the match (0x3163B5)
+survarium::tdm_rule_core	core	0x128	ptr<survarium::core_world>	the world it plays in (set_game_world_core 0x267814)
+survarium::tdm_rule_core	end	0x12C	u32	when the match ends, -1 while both teams are there (0x316489, 0x316520); not in a world
+survarium::hud_kd	in_match	0x4	u8	whether the place is in the match (the rule's m_kd_stats[i].online, 0x3238DF)
+survarium::match_hud_state	players_left	0x94	u8	the two teams' players who have not died for good (tdm 0x316456, 0x316462)
+survarium::match_hud_state	kd	0x98	obj<survarium::hud_kd>	a record a place (kd_stats_rule::fill_match_hud_state 0x32399C)
+survarium::rule_time_arguments	time	0x4	u32	by ESP at a rule's on_match_ready and rule_completed: now
+survarium::rule_board_arguments	blackboard	0x4	ptr<survarium::blackboard>	by ESP at a rule's set_blackboard 0x267820: the match's
+survarium::time_step_arguments	rule	0x4	ptr<survarium::timelimit_rule_core>	by ESP at timelimit_rule_core::logic_tick 0x318100: the rule
+survarium::time_step_arguments	time	0x8	u32	the step's time
+survarium::gather_victory_items_rule_core	chosen	0x120	obj<survarium::battery_spawner_vector>	the spawners its batteries get, the first the first (select_spawners 0x313B4C, on_match_ready 0x314020)
+survarium::gather_victory_items_rule_core	containers_begin	0x130	ptr<survarium::victory_container_slot>	the two containers, a vector of pointers (serialize 0x313DA1)
+survarium::gather_victory_items_rule_core	containers_end	0x134	ptr<survarium::victory_container_slot>	the vector's end (0x313DA7)
+survarium::gather_victory_items_rule_core	random	0x140	u32	m_spawner_random's state (serialize 0x313CBB; the constructor's from the options, 0x3139E5)
+survarium::gather_victory_items_rule_core	stored	0x144	u8	m_team_points: the batteries in each team's container (on_event 0x313A74)
+survarium::gather_victory_items_rule_core	spawners	0x148	obj<survarium::battery_spawner_vector>	the map's spawners for its batteries (select_spawners 0x313B46)
+survarium::gather_victory_items_rule_core	core	0x158	ptr<survarium::core_world>	its world core (set_game_world_core 0x313F5D)
+survarium::gather_victory_items_rule_core	end	0x15C	u32	when the match ends, -1 not yet (on_event 0x313B2E, rule_completed 0x314230); in no world
+survarium::battery_spawner_vector	begin	0x0	ptr<survarium::battery_spawner_slot>	a vector of spawner pointers: its first (0x313C82)
+survarium::battery_spawner_vector	end	0x4	ptr<survarium::battery_spawner_slot>	its end (0x313C73)
+survarium::battery_spawner_slot	spawner	0x0	ptr<survarium::battery_spawner>	a spawner of the vector
+survarium::battery_spawner_slot	size	0x4	size	a pointer
+survarium::battery_spawner	transform	0x18	f32	where a battery lies, a row-major 4x4 (on_match_ready 0x314033)
+survarium::battery_spawner	priority	0x58	u32	the spawners of a higher one are chosen first (0x313B9D)
+survarium::battery_spawner	area	0x5C	u32	which of the map's five areas it is in (0x3151B5)
+survarium::battery_spawner	taken	0x60	u8	1 once it is chosen for a battery (0x3151F7)
+survarium::victory_container_slot	container	0x0	ptr<survarium::victory_items_container_core>	a container of the rule's vector
+survarium::victory_container_slot	size	0x4	size	a pointer
+survarium::victory_items_container_core	usable	0x0	obj<survarium::usable_object>	itself as its usable object (on_match_ready 0x31405D)
+survarium::victory_items_container_core	team	0x158	u32	whose it is (fill_match_hud_state 0x314102)
+survarium::victory_items_container_core	physics	0x15C	ptr<vostok::physics::bullet_physics_world>	the world it is put into (on_match_ready 0x314056)
+survarium::victory_item_core	core	0x4	ptr<survarium::core_world>	its world core (set_game_world_core 0x313F95)
+survarium::victory_item_core	id	0xC	u8	its place in the core's active objects (0x313F9D)
+survarium::victory_item_core	shown_to	0x1A4	u32	the teams whose hud shows it while it lies, bit 0 the first's (fill_match_hud_state 0x3141C0)
+survarium::victory_item_core	order	0x2C0	u32	its number among all that joined the match (0x313FA8)
+survarium::match_time_vi_spawn_rule_core	batteries	0x0	obj<survarium::gather_victory_items_rule_core>	what it has of its base (its constructor 0x3147B0)
+survarium::match_time_vi_spawn_rule_core	started_at	0x168	u32	m_match_start_time_ms (serialize 0x314B05)
+survarium::match_time_vi_spawn_rule_core	next	0x16C	u32	m_next_spawn_time_ms (0x314B22)
+survarium::match_time_vi_spawn_rule_core	out	0x170	u32	m_available_victory_items_count: the batteries that have appeared (0x314A31)
+survarium::match_time_vi_spawn_rule_core	every	0x174	u32	m_victory_items_spawn_time_ms (0x314B3F)
+survarium::match_time_vi_spawn_rule_core	variation	0x178	u32	m_victory_items_spawn_variation_ms (0x314B5C)
+survarium::match_time_vi_spawn_rule_core	started	0x17C	u8	m_match_started (0x314B79)
+survarium::match_time_vi_spawn_rule_core	positions	0x180	f32	the positions of the areas in use, 3 f32 each (on_match_ready 0x3159C9)
+survarium::match_time_vi_spawn_rule_core	positions_count	0x1BC	u8	how many (0x3159D7)
+survarium::match_time_vi_spawn_rule_core	tick	0x1C4	obj<survarium::tick_delegate>	its delegate in the core's first tick list (set_game_world_core 0x314CFA)
+survarium::match_time_vi_spawn_rule_core	areas	0x1DC	u8	which of the map's five areas are in use (select_spawn_points 0x31541C)
+survarium::match_hud_state	container_0	0x13C	f32	the first team's container's position, 3 f32 (gather 0x314120)
+survarium::match_hud_state	container_1	0x148	f32	the second team's (0x31414C)
+survarium::match_hud_state	batteries	0x154	f32	the positions of the batteries it shows, 3 f32 each, room for ten (0x3141F2)
+survarium::match_hud_state	batteries_count	0x1CC	u8	how many (0x314212)
+survarium::match_hud_state	areas	0x1D0	f32	the positions of the areas batteries appear in, 3 f32 each, room for five (vi_spawn 0x315FA4)
+survarium::match_hud_state	areas_count	0x20C	u8	how many (0x315FC7)
+survarium::object_vector	begin	0x0	ptr<survarium::inventory_slot>	its first
+survarium::object_vector	end	0x4	ptr<survarium::inventory_slot>	its end
+survarium::battery_moved_event	team	0x0	u32	whose container has another battery (gather on_event 0x313A72)
+survarium::battery_moved_event	taken_out	0x4	u32	0 put in, else taken out (0x313A6C)
+survarium::rule_event_arguments	moved	0x8	ptr<survarium::battery_moved_event>	event 2's: a battery put into a container or taken out of it
+survarium::rule_load_arguments	context	0x8	u32	a word the rule hands on to each battery's deserialize (0x313E46)
+survarium::rule_count_arguments	count	0x4	u32	by ESP at a rule's select_spawners: how many to choose
+survarium::rule_animations_arguments	registry	0x4	ptr<u8>	by ESP at a rule's slot +28h: who is told of the animations

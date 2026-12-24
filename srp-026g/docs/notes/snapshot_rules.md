@@ -253,9 +253,9 @@ if bit 7: u8 last_taker                pending fix: 0..19 roster place, FF nobod
 per held: u8 cell, u8 steps            cell = place x 3 + kit, < 60, rising; steps >= 1; paid at the delivery
 ```
 
-The pending fix uses the existing battery.save/load hooks to save native +FD with each life, without a second live copy. Legacy counts have no high bit and remain byte-for-byte round-trippable by the server. The new client loads them with no taker rather than keeping its own stale byte; old recordings are excluded by the simulation-change revision gate. See [battery_taker.md](battery_taker.md) for the regression and limits.
+The records' save and load (patch 509) put native +FD with each life, without a second live copy. Legacy counts have no high bit and remain byte-for-byte round-trippable by the server. The new client loads them with no taker rather than keeping its own stale byte; old recordings are excluded by the simulation-change revision gate. See [battery_taker.md](battery_taker.md) for the regression and limits.
 
-Mode 4 has no such records. The class is `victory_item_event_manager` (its strings, 0xA19D68; the object is `shared_statistics`+0x2760, the ten records from its +0x20, 0x100 bytes each). The reader is 0x334FB0.
+Mode 4 has no such records. The class is `victory_item_event_manager` (its strings, 0xA19D68; the object is `shared_statistics`+0x2760, the ten records from its +0x20, 0x100 bytes each). The game's reader is 0x334FB0; patch 509 is both now (`vostok::deliveries`).
 
 - **Omitted by the native codec; saved by the pending fix: who took the battery out of a container last** (PROVEN, 2026-10-14). The record's byte +0xFD is the roster place of the player whose "taken out of a container" event came last (event type 1, written at 0x334B4D), and event 26 is counted only when it is the player who puts the battery in (0x334C74). The writer ends with `first_finder` (+0xFC, 0x334F5A) and the reader with the same byte (0x3350CA): a load leaves +0xFD as that game had it. Nothing else of the record is left out (+0xF0 bytes of distances, the two positions, `owner_team` as a dword at +0xF8, `first_finder`; +0xFE and +0xFF are never used by the game; exe patch 92 saves its own state of the battery after `first_finder`), and of a player's record only the word at +0x1F4, which nothing reads.
 - **`first_finder` and +0xFD are set to 0xFF by the record's constructor and by nothing else** (PROVEN, 2026-10-14). The constructor is 0x3347F0, given to the array constructor at 0x2F4B7C in `shared_statistics`'s constructor 0x2F4B40. The reset between matches (0x2F4C20, called by the handler's 0x26D880 when a match's connection ends, 0x27B4C9) calls 0x3348A0, which zeroes the distances and sets `owner_team` to 3 and writes neither byte. The handler is a member of the network client, not of a match (+0x1EE8D8; the client's constructor 0x2199A0 makes it at 0x219AB0, and `game::create_network_client` 0x1EBFC0 makes the client). So a game that goes from one battery match to the next with the same network client keeps both bytes of the last one; seen (match.md §28). When the lobby makes a new client was not traced (`lobby_menu::on_render_scenes_ready` does it only with a byte at +0x5869 of the object it has at +0x9C set, 0x221C1D). `first_finder` is saved, so every game of a match takes the bytes of the game that gave the first world. Since 2026-12-22 the server sets them to nobody in that world ([battery-finders.md](battery-finders.md)).
@@ -284,12 +284,12 @@ Mode 4 has no such records. The class is `victory_item_event_manager` (its strin
 
 ### 3.5 The per-weapon counts — exe patch 165 (`weapon_stats`), added 2026-11-20
 
-What each place did with each weapon, kept by the patch beside the statistics and written after the tail by its hook at serialize's epilogue (0x2F5BD0; `kill_weapon.md` section 4, `client_patch.md` "Per-weapon counts"). The one definition of the layout and its domains is `crates/srp-validate/src/world/weapons.rs` (`Weapons`, `PlaceWeapons`, `WeaponCounts`), which the game, the match server's check and the results' decoder all read it with.
+What each place did with each weapon, kept by the patch beside the statistics and written after the tail by patch 505's serialize (0x26DB40; `kill_weapon.md` section 4, `client_patch.md` "Per-weapon counts"). The one definition of the layout and its domains is `crates/srp-validate/src/world/weapons.rs` (`Weapons`, `PlaceWeapons`, `WeaponCounts`), which the game, the match server's check and the results' decoder all read it with.
 
 ```
 u8   version                            1
 u16  length                             its places' bytes after it; then §3.6's block, or the blob's end
-N x (roster place):                     N = 20 from a patched game (STATISTICS_COUNT)
+N x (roster place):                     N = 20 from a patched game
     u8   n                              at most 16
     n x (30 bytes, rising dict_id):
         u16  dict_id                    the items dictionary's id; 0 (first): no weapon known

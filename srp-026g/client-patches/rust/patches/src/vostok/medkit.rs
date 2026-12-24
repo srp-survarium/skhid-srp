@@ -114,14 +114,14 @@ impl<'t> Medicine<'t> {
     pub(super) fn delay(&self) -> u32 {
         let delay = self.kept.times().delay(&self.kit);
         // SAFETY: `of`'s contract.
-        floor(unsafe { medical::adjusted_use_time(self.thread, self.holder, self.kept.0, delay) })
+        floor(unsafe { medical::adjusted_use_time(self.thread, self.holder, self.kept.0, delay) }) as u32
     }
 
     /// How long it works, ms.
     pub(super) fn activity(&self) -> u32 {
         let activity = self.kept.times().activity(&self.kit);
         // SAFETY: `of`'s contract.
-        floor(unsafe { medical::adjusted_duration(self.thread, self.holder, self.kept.0, activity) })
+        floor(unsafe { medical::adjusted_duration(self.thread, self.holder, self.kept.0, activity) }) as u32
     }
 
     pub(super) fn course(&self) -> Course {

@@ -1,4 +1,4 @@
-//! Patch 504: a container of an anomaly is Rust (docs/PLAN-RUST-ENGINE.md, part 2): who can search it, how long that takes,
+//! Patch 504: a container of an anomaly is Rust (docs/PLAN-RUST-ENGINE.md, part 2i): who can search it, how long that takes,
 //! whose the artefact in it is then, and its place in a saved world.
 
 #![forbid(unsafe_code)]

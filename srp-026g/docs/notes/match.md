@@ -786,7 +786,7 @@ saved worlds unless tagged.
     kit players; a world carries only the current one (and the profile with it). The others keep,
     in each game, what that game's own past left: their last life's in a game that played it, the
     constructor's in a game that loaded a world since (§3.20 in client_patch.md). A respawn into
-    another kit brings that player into the hashed world. Patch revision 10's `KIT_STATE_HOOK`
+    another kit brings that player into the hashed world. Since patch revision 10 the spawn
     resets a weapon's fields at such a spawn, but its own list of what it does not reset is open:
     a weapon's state machine (+468h), +3F8h, +320h, the object at +278h, the scope, artefacts,
     medkits (`m_active`, `m_activity_time_ms`, ...), oxygen tanks. A split a few seconds after a

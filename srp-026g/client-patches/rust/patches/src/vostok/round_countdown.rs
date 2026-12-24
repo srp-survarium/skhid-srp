@@ -68,9 +68,9 @@ pub fn camera_state(ctx: &mut Context<'_>) {
     // 0x267ACC) and its own state (+148h, the instruction replaced).
     let state = unsafe {
         let Some(rule) = raw::site::time_rule_camera_state::rule(ctx) else { return };
-        match rule.timelimit_core() {
+        match rule.core() {
             Some(core) if Play::of(core) == Play::RoundCountdown => COUNTDOWN,
-            _ => read(rule.time_state()),
+            _ => read(rule.state()),
         }
     };
     ctx.set_reg(Reg::Edi, state);

@@ -12,6 +12,7 @@ import check_free_for_all_026g as ffa
 import check_blackout_026g as blackout
 import check_hide_ui_026g as hide
 import check_kit_change_026g as kits
+import scored_026g as scored
 from check_ragdoll_026g import DEATH_QUERIES
 
 FREEZE = blackout.empty_options(blackout.srpx((6, b"\x01")))
@@ -21,8 +22,10 @@ LENGTH = 201
 # the round starts, the kit switches, then each place's record, then each team's down-to-one step (version 4).
 PHASE, TIME, STARTS, RECORDS = 1, 5, 9, 51
 STATS = ffa.DATA + 0x60000
+WEIGHTS = STATS + 0x4000        # what each event of the statistics is worth
 CAMERA_INPUT = ffa.DATA + 0x96000
 CAMERA_STACK = 0x36000000
+METHODS = CAMERA_STACK + 0x20000   # the players', as the rule calls them; a respawn point after them, at 0, 0, 0
 # The frozen glow's particle query (a frame's draw asks it): the game's query_resources stubbed and
 # recorded; one test answers it and checks what the scene renderer is given (its play, move and
 # remove stubbed: pops 28, 20, 12).
@@ -154,9 +157,14 @@ class Run(ffa.Run):
         self.word(ffa.CORE + 0x18FD8, (1 << len(teams)) - 1)
         self.word(ffa.CORE + 0x18FE4, 3)
         self.word(ffa.CORE + 0x18FA8, STATS)
+        scored.weigh(self, STATS, WEIGHTS, heard=False)
+        self.emu.mem_write(METHODS, struct.pack("<12I", *(0,) * 7, *(METHODS + at for at in (0x40, 0x50, 0x50)), 0, 0))
+        self.emu.mem_write(METHODS + 0x40, b"\xC2\x10\0")        # initialize: ret 10h
+        self.emu.mem_write(METHODS + 0x50, b"\xC2\x04\0")        # into the world, out of it: ret 4
         for i, team in enumerate(teams):
             p = ffa.player(i)
             self.make_player(i, team, i, (float(i), 0.0, 0.0))
+            self.word(p, METHODS)
             self.word(p + 0x120, ffa.CORE)
             self.word(p + 0x350, ffa.DATA + 0x1000)
             self.word(p + 0x2E0, ffa.DATA + 0xC000 + 0x100 * i)
@@ -164,11 +172,12 @@ class Run(ffa.Run):
         self.thaws.clear()
 
     def spawned(self, place):
-        # The end of the native spawn, after it installed a fresh, living kit.
+        # The rule's spawn, with a fresh, living kit in the player's initialize.
         self.emu.mem_write(ffa.player(place) + 0x33C, b"\x01\x00\x00\x01")
-        self.run(0x316EAB, (0x316EB0,), CAMERA_STACK + 0xFE000,
-                 {**hide.GAME, UC_X86_REG_ESI: ffa.player(place), UC_X86_REG_EBX: place})
-        assert self.stopped == 0x316EB0
+        sp = CAMERA_STACK + 0xFE000
+        self.emu.mem_write(sp, struct.pack("<4I", ffa.RETURN, place, METHODS + 0x80, 0))
+        self.run(0x316DA0, (ffa.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: ffa.RULE})
+        assert self.stopped == ffa.RETURN
 
     def out_of_world(self, place):
         """The place in the match, its player out of the world: it entered (or came back) and
@@ -200,7 +209,8 @@ class Run(ffa.Run):
         self.tick(decided + 3000, 3000)
         assert self.state()[PHASE] == 2
         self.tick(decided + 4000, 1000)
-        assert self.state()[PHASE] == 3 and self.times() == [decided + 4000] * 3
+        # Due at that step, and with no point here they wait another one.
+        assert self.state()[PHASE] == 3 and self.times() == [decided + 4050] * 3
         for i in range(3):
             self.spawned(i)
             assert self.read(ffa.player(i) + 0x33D, 1)[0] == 0
@@ -215,8 +225,8 @@ class Run(ffa.Run):
     def tick(self, time, elapsed=50):
         sp = hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<4I", ffa.RETURN, elapsed, time, 0))
-        self.run(0x316826, (0x31682B,), sp - 0x38, {**hide.GAME, UC_X86_REG_ECX: ffa.RULE, UC_X86_REG_EBP: sp - 4})
-        assert self.stopped == 0x31682B
+        self.run(0x316820, (ffa.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: ffa.RULE})
+        assert self.stopped == ffa.RETURN
 
     def player_tick(self, place, time):
         sp = hide.STACK + 0x8000
@@ -441,12 +451,13 @@ def main():
     r.tick(8100)
     # Its end: everyone due at once, a round start, every player waits for his spawn.
     assert r.state()[PHASE] == 3 and r.state()[STARTS:STARTS + 2] == b"\x01\x00"
-    assert r.times() == [8100] * 3 and r.tags() == [0, 0, 0]
+    # Due at that step, and with no point here they wait another one.
+    assert r.times() == [8150] * 3 and r.tags() == [0, 0, 0]
     # Rollback repeats the same spawn scheduling, exactly once.
     assert r.deserialize(before_restart) == len(before_restart)
     r.tick(8100)
     assert r.state()[STARTS:STARTS + 2] == b"\x01\x00"  # Counted once, as the spawns.
-    assert r.times() == [8100] * 3
+    assert r.times() == [8150] * 3
     # The native respawn path clears pending death: nobody is held in the countdown (the warmup
     # camera holds the input), the core's 4 on.
     for i in range(3):
@@ -482,7 +493,7 @@ def main():
     # After it, as Artifact Hunt's: the respawn rule's own times, the frozen's void; no countdown.
     r.word(ffa.RULE + 0x138 + 8, time + 8050)
     r.tick(time + 8050)
-    assert r.times() == [0xFFFFFFFF, 0xFFFFFFFF, time + 8050]
+    assert r.times() == [0xFFFFFFFF, 0xFFFFFFFF, time + 8100]
     assert r.read(ffa.CORE + 0x18FE4) == 3
     assert not r.player_tick(2, time + 8100) and r.player_tick(0, time + 8100)
     print("ok best of nine: the 3 s, the fade (its countdown state 4) and its end making everyone due, the "
@@ -700,7 +711,8 @@ def main():
     r.word(ffa.RULE + 0x138 + 4, 100)
     r.word(ffa.RULE + 0x138, 100)  # place 0's body: a time of its, held
     r.tick(100)
-    assert r.read(ffa.RULE + 0x138 + 4) == 100, "the entry spawn runs in the 3 s"
+    # Not held: due, and with no point here put off by one step.
+    assert r.read(ffa.RULE + 0x138 + 4) == 150, "the entry spawn runs in the 3 s"
     assert r.read(ffa.RULE + 0x138) == 0xFFFFFFFF
     print("ok a place that enters after a round spawns at its entry (a body's time is still held)")
 
@@ -713,7 +725,7 @@ def main():
     assert r.state()[RECORDS] == 3, "absent, it stays frozen"
     r.word(ffa.RULE + 0x138, 150)  # its entry
     r.tick(150)
-    assert r.read(ffa.RULE + 0x138) == 150, "the frozen rejoiner's entry spawn runs"
+    assert r.read(ffa.RULE + 0x138) == 200, "the frozen rejoiner's entry spawn runs"
     r.emu.mem_write(ffa.player(0) + 0x33C, b"\x01\x00\x00\x01")  # spawned: in the world, not lethal
     assert r.player_tick(0, 150)   # held: frozen in the rule, the hold makes it lethal
     assert bytes(r.emu.mem_read(ffa.player(0) + 0x33D, 1)) == b"\x01"

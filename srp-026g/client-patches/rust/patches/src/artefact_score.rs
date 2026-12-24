@@ -13,7 +13,7 @@
 use crate::vostok::{ArtefactPickup, ScoreEvent, Slots};
 
 /// What the score's extra 10 is counted in.
-const INTO_A_FREE_SLOT: ScoreEvent = ScoreEvent::WINNING_TEAM_VI_BONUS;
+const INTO_A_FREE_SLOT: ScoreEvent = ScoreEvent::WinningTeamVictoryItems;
 
 /// A container's artefact is about to go to who searched it out (patch 504). None when the match counts nothing.
 pub fn on_taken(pickup: Option<ArtefactPickup<'_>>) {

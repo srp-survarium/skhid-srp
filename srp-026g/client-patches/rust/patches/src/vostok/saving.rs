@@ -46,6 +46,10 @@ impl<'t> Saving<'t> {
         self.write(raw::engine_write_u32, name, value);
     }
 
+    pub fn u16(&self, name: &'static CStr, value: u16) {
+        self.write(raw::engine_write_u16, name, value);
+    }
+
     pub fn time(&self, name: &'static CStr, value: GameTime) {
         self.u32(name, value.0);
     }

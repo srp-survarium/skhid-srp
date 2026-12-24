@@ -186,7 +186,7 @@ impl<'t> Body<'t> {
             let shared = self.owner().world_core().and_then(|core| core.statistics()).expect("hit: a match's players").shared();
             let options = shared.options().expect("hit: a match's options");
             Standing {
-                behind: read(shared.players().at(usize::from(place)).behind()),
+                behind: read(shared.players().at(usize::from(place)).newbee()),
                 played: read(options.first_place().at(usize::from(place)).played()),
             }
         }
@@ -492,10 +492,10 @@ impl Victim<'_> {
         const KILLED: u32 = 1;
         // SAFETY: as `hit`; the rules read the two places before they return.
         unsafe {
-            let mut event = raw::PlayerEventStorage::zeroed();
+            let mut event = raw::KillEventStorage::zeroed();
             event.handle().killer().write(hit.attacker());
             event.handle().victim().write(read(self.raw.place()));
-            raw::engine_tell_rules(self.raw.world_core(), KILLED, Some(event.handle()));
+            raw::engine_rules_on_event(self.raw.world_core(), KILLED, Some(event.handle()));
             raw::engine_tell_killed(
                 Some(self.raw),
                 hit.now.0,

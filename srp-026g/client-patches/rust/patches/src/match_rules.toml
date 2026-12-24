@@ -1,0 +1,129 @@
+# Patch 507: the rules of time, tickets, and kills and deaths are Rust (match_rules.rs over crates/game-core). Part 2a of
+# docs/PLAN-RUST-ENGINE.md.
+name = "match_rules"
+patch = 507
+
+[[hook]]
+site = "time_rule.ready"
+handler = "on_time_ready"
+replaces = true
+
+[[hook]]
+site = "time_rule.tick"
+handler = "on_time_tick"
+replaces = true
+
+[[hook]]
+site = "time_rule.save"
+handler = "on_time_save"
+replaces = true
+
+[[hook]]
+site = "time_rule.load"
+handler = "on_time_load"
+replaces = true
+
+[[hook]]
+site = "time_rule.set_core"
+handler = "on_time_set_core"
+replaces = true
+
+[[hook]]
+site = "time_rule.entered"
+handler = "on_time_entered"
+replaces = true
+
+[[hook]]
+site = "time_rule.left"
+handler = "on_time_left"
+replaces = true
+
+[[hook]]
+site = "time_rule.step"
+handler = "on_time_step"
+replaces = true
+
+[[hook]]
+site = "time_rule.is_over"
+handler = "on_time_is_over"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.event"
+handler = "on_tdm_event"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.entered"
+handler = "on_tdm_entered"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.left"
+handler = "on_tdm_left"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.set_core"
+handler = "on_tdm_set_core"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.set_board"
+handler = "on_tdm_set_board"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.save"
+handler = "on_tdm_save"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.load"
+handler = "on_tdm_load"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.hud"
+handler = "on_tdm_hud"
+replaces = true
+
+[[hook]]
+site = "tdm_rule.is_over"
+handler = "on_tdm_is_over"
+replaces = true
+
+[[hook]]
+site = "kd_rule.event"
+handler = "on_kd_event"
+replaces = true
+
+[[hook]]
+site = "kd_rule.save"
+handler = "on_kd_save"
+replaces = true
+
+[[hook]]
+site = "kd_rule.load"
+handler = "on_kd_load"
+replaces = true
+
+[[hook]]
+site = "kd_rule.hud"
+handler = "on_kd_hud"
+replaces = true
+
+[[hook]]
+site = "kd_rule.set_core"
+handler = "on_kd_set_core"
+replaces = true
+
+[[hook]]
+site = "kd_rule.entered"
+handler = "on_kd_entered"
+replaces = true
+
+[[hook]]
+site = "kd_rule.left"
+handler = "on_kd_left"
+replaces = true

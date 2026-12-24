@@ -250,9 +250,9 @@ own projects are not changed" rules it out, and it is no cheaper.
 - **One guard** (PROVEN that it is needed): a take, a drop and a spot report to the statistics
   (`set_spotted` 0x301C92, the take 0x300CC7, the drop 0x301123: handler slot 3, 0x26DAA0 ->
   `shared_statistics::on_victory_item_event` 0x2F5570), which calls the manager's `on_event`
-  0x334AC0 (0x2F55E1), and that reads +A38h unchecked (0x334AEE..0x334B00). A hook at 0x2F5570's
-  entry (`56 8B 74 24 0C`, 5 bytes; EAX the statistics) leaves by its own `ret 0Ch` (0x2F55E8) when
-  the statistics' +3198h (the manager's rule) is 0. No mode test: a native battery mode always has
+  0x334AC0 (0x2F55E1), and that reads +A38h unchecked (0x334AEE..0x334B00). Patch
+  505, which has the whole event (0x26DAA0), does nothing when the statistics' +3198h (the manager's
+  rule) is 0. No mode test: a native battery mode always has
   its rule then. It also keeps 0x2F5590's `m_team_victory_items[team]` (indexed by a free-for-all
   side) out of reach, though types 0 and 1 (a container's) never happen here.
 
@@ -395,10 +395,10 @@ inside one step") reads the world and acts; nothing else of the patch changes th
 
 Its state is a free-for-all's only with SRPX tag 3, the kill target (`kills_to_win_in`), and its
 selection runs only in that state (`on_select`): a team of 4 + place with the native selection
-would index past the point groups (0x3171DC). So the mode needs patch 142 for any match of own
+would index past the point groups (0x3171D0). So the mode needs patch 142 for any match of own
 sides: a new SRPX entry `{10, 1, 1}` (this mode; free on main at writing) puts it in a free-for-all
-state without a goal. The spawns, the spawn history (`respawn.save`/`load`), the voice for all
-(patch 66, `free_for_all::running`) follow the state; the kill freeze (`kd_stats.event`), the
+state without a goal. The spawns, the spawn history, the voice for all
+(patch 66, `free_for_all::running`) follow the state; the kill freeze (`counts_a_death`), the
 progress and Free for all's messages only the goal. srp-validate's options check: tag 10 is a mode
 entry of own sides, as 3 is.
 
