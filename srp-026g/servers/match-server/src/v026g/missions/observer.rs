@@ -14,8 +14,9 @@ use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
 use super::in_play::Scene;
 use super::run::World;
-use super::tell::Around;
+use super::tell::{Around, Does};
 use super::watch::{Eye, Player, Press, Sight};
+use crate::v026g::bots::Did;
 
 #[cfg(test)]
 mod tests;
@@ -64,13 +65,15 @@ impl Observer {
         }
     }
 
-    /// The match at this time of the story. `presence`: how it stands with each of the mission's people.
+    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `done`: what the
+    /// bots who play them have done since the last look; what the dead have done is told no more.
     pub fn look<'m>(
         &mut self,
         mission: &'m Mission,
         at: Duration,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
+        done: &[Did],
     ) -> Look<'m> {
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (self.places.iter().enumerate())
@@ -120,8 +123,18 @@ impl Observer {
                 },
             ))
         });
+        let does = |did: &Did| {
+            let man = self.places.iter().position(|&place| place == did.by)?;
+            Some(Does {
+                man,
+                what: did.what,
+                at: men[man].feet?,
+                caused_by: did.caused_by,
+            })
+        };
         Look {
             at,
+            done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
             living,
             crowd: Crowd {
@@ -152,6 +165,7 @@ struct Character {
 /// ([`super::unmet`]).
 pub struct Look<'m> {
     at: Duration,
+    done: Vec<Does>,
     crowd: Crowd<'m>,
     /// The players who live, by their places.
     living: BTreeMap<usize, Player>,
@@ -172,6 +186,7 @@ impl Look<'_> {
             },
             world: self,
             around: self,
+            done: &self.done,
         }
     }
 
@@ -191,7 +206,7 @@ impl World for Look<'_> {
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
             Reading::Health(character) => self.health(character),
-            reading => (self.crowd.number(reading))
+            reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
                 .unwrap_or_else(|| unreachable!("a mission that asks {reading:?} is not played")),
         }
     }
@@ -232,7 +247,10 @@ impl Around for Look<'_> {
     }
 
     fn distance(&self, player: usize, character: &Name) -> Option<f64> {
-        let player = self.living.get(&player)?;
-        Some(player.feet.distance(self.characters.get(character)?.feet))
+        self.away(player, self.characters.get(character)?.feet)
+    }
+
+    fn away(&self, player: usize, from: Position) -> Option<f64> {
+        Some(self.living.get(&player)?.feet.distance(from))
     }
 }

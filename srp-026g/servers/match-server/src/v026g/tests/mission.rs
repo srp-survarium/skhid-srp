@@ -7,9 +7,9 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Character, Group, People, Start};
+use ::mission::cast::{Character, Group, People, Routine, Start};
 use ::mission::map::Position;
-use ::mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
+use ::mission::story::{Deed, Event, Fires, Happening, Order, Rule, Stage, Step};
 use ::mission::things::Trap;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Spot, Text, Who};
 use mapdata::motion::keys;
@@ -440,6 +440,40 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     });
     assert!(is_noticed);
     assert_eq!(calm_and_commands(&bench, man).1, 3);
+    bench.assert_no_faults();
+}
+
+/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, which is left on guard; then he walks the
+/// lodge's round. They see the player for a while, and then he is dead.
+#[test]
+fn after_an_alarm_a_sites_men_have_other_posts() {
+    let mut mission = with_a_patrol(1);
+    let villagers = &mission.cast.groups[&name("villagers")].people;
+    let two = villagers.iter().find_map(|people| match people {
+        People::Unnamed { person, .. } => Some(People::Unnamed { count: 2, per_player: None, person: person.clone() }),
+        People::Character(_) | People::Wave { .. } => None,
+    });
+    let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
+    herd.people = vec![two.expect("a man without a name")];
+    herd.life = Some(Routine::Site(name("lodge")));
+    let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
+    let mut bench = patrol_bench(mission, open_floor());
+    let place = u8::try_from(first + 1).expect("a place");
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    assert!(bench.game().post_of(first + 1).is_some(), "he sits at the fire");
+
+    let [x, y, z] = bridge();
+    show(&mut bench, usize::from(place), Some([x, y, z]));
+    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
+        show(&mut bench, 0, Some([x + east, y, z + north]));
+        bench.run(5_000);
+    }
+    assert!(bench.game().post_of(first + 1).is_some(), "nobody takes another post in the fight");
+    show(&mut bench, 0, None);
+    assert!(bench.until(90_000, |bench| bench.game().post_of(first + 1).is_none()), "he goes no round");
+    assert!(bench.game().post_of(first).is_some(), "the door is guarded as ever");
     bench.assert_no_faults();
 }
 
@@ -948,6 +982,70 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     assert_eq!(verdict(&bench), None);
     uses_what_he_looks_at(&mut bench.clients[0]);
     assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    bench.assert_no_faults();
+}
+
+/// The weaver stands at the bridge while the player is far away. When the player has been there the story has him go with the
+/// players, until one of them comes to him once more, further off, and sends him back.
+#[test]
+fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
+    let who = || Who::Character(name("weaver"));
+    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow(Who::Humans) });
+    let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
+    let goes_back = once(uses, vec![Step::Deed(Deed::Release(who()))]);
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them]), goes_back]);
+    mission.head.variants[0].options.truncate(1);
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
+    let [x, y, z] = bridge().map(f64::from);
+    let at_his_post = Position { x, y, z };
+    show(&mut bench, 0, Some(far));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+    assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
+
+    show(&mut bench, 0, Some(bridge()));
+    bench.run(5_000);
+    show(&mut bench, 0, Some(far));
+    assert!(walks_when_shown_at(&mut bench, weaver, at_his_post));
+
+    // Before the player, who looks at him, and not so near that he steps aside.
+    let [x, y, z] = far;
+    show(&mut bench, weaver.into(), Some([x, y, z + 1.4]));
+    bench.run(5_000);
+    bench.clients[0].input(0, key::USE);
+    bench.run(1_000);
+    assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
+    bench.assert_no_faults();
+}
+
+/// The first man of a patrol leaves his mate at the bridge and goes with the player. Until then the mate waits for him to go on.
+#[test]
+fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
+    let kept = ::mission::kept_mission();
+    let [_, People::Unnamed { person, .. }, People::Character(weaver)] = &kept.cast.groups[&name("villagers")].people[..] else {
+        panic!("{:?}", kept.cast)
+    };
+    let first = Character { starts: None, needed: None, ..weaver.clone() };
+    let mate = People::Unnamed { count: 1, per_player: None, person: person.clone() };
+    let goes = Deed::Order { who: Who::Character(first.name.clone()), order: Order::Follow(Who::Humans) };
+    let mission = with_rules(with_a_patrol_of(vec![People::Character(first), mate]), vec![at_the_bridge(vec![Step::Deed(goes)])]);
+    let mut bench = patrol_bench(mission, open_floor());
+    let (first, mate, far) = (2, 3, [-20.0, 0.0, 20.0]);
+    let_the_first_go_on(&mut bench);
+    show(&mut bench, 0, None);
+    run_with_lives(&mut bench, 1, 10_000);
+    assert!(bench.clients[0].entered().contains(&mate));
+
+    show(&mut bench, first, Some(bridge()));
+    show(&mut bench, 0, Some(bridge()));
+    bench.run(2_000);
+    show(&mut bench, 0, Some(far));
+    show(&mut bench, first, Some(far));
+    // Longer than he stands at any stop.
+    bench.run(12_000);
+    let [x, y, z] = bridge().map(f64::from);
+    assert!(walks_when_shown_at(&mut bench, mate, Position { x, y, z }));
     bench.assert_no_faults();
 }
 

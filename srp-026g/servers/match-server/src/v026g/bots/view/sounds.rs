@@ -1,4 +1,5 @@
-//! The sounds of the last few seconds ([`Sounds`]) and how far a listener has come in them ([`Heard`]).
+//! The sounds of the last few seconds ([`Sounds`]), the shots of silenced guns beside them ([`QuietShot`]), and how far a listener has come
+//! in them ([`Heard`]).
 //!
 //! A sound is stamped with the moment it was made, and a player's comes to the server with the input that made it: his ping later, after
 //! sounds made since. So nobody asks for the sounds made after some moment, where one that came late would be lost: a listener takes those
@@ -6,57 +7,101 @@
 
 use std::ops::Deref;
 
-use super::Sound;
+use mapdata::Vec3;
 
-/// The sounds of the last few seconds, in the order they came to the server.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Sounds {
-    kept: Vec<Sound>,
+use super::{Place, Sound};
+
+/// What happened in the last few seconds, in the order it came to the server.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Recent<T> {
+    kept: Vec<T>,
     /// How many came before the first of `kept`.
     gone: usize,
+}
+
+pub(crate) type Sounds = Recent<Sound>;
+
+/// A thing that is kept for a while after its moment.
+pub(crate) trait Timed {
+    fn time(&self) -> u32;
+}
+
+impl Timed for Sound {
+    fn time(&self) -> u32 {
+        self.time
+    }
+}
+
+/// A shot of a gun with a silencer, as the shooter looked when he fired it: whoever does not hear the gun can hear the bullet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct QuietShot {
+    pub(crate) by: Place,
+    pub(crate) time: u32,
+    pub(crate) eye: Vec3,
+    /// Of his view, as [`super::PlaceView`] has them.
+    pub(crate) yaw: f32,
+    pub(crate) pitch: f32,
+}
+
+impl Timed for QuietShot {
+    fn time(&self) -> u32 {
+        self.time
+    }
 }
 
 /// How many of the match's sounds a listener has taken.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Heard(usize);
 
-impl Sounds {
-    pub(crate) fn push(&mut self, sound: Sound) {
-        self.kept.push(sound);
+impl<T> Default for Recent<T> {
+    fn default() -> Self {
+        Self { kept: Vec::new(), gone: 0 }
+    }
+}
+
+impl<T> Recent<T> {
+    pub(crate) fn push(&mut self, new: T) {
+        self.kept.push(new);
     }
 
-    /// Lets go of the oldest, those made before `time`.
+    pub(super) fn extend(&mut self, new: impl IntoIterator<Item = T>) {
+        self.kept.extend(new);
+    }
+}
+
+impl<T: Timed> Recent<T> {
+    /// Lets go of the oldest, those of before `time`.
     pub(super) fn forget(&mut self, time: u32) {
-        let old = self.kept.iter().take_while(|sound| sound.time < time).count();
+        let old = self.kept.iter().take_while(|kept| kept.time() < time).count();
         self.kept.drain(..old);
         self.gone += old;
     }
 }
 
-impl Deref for Sounds {
-    type Target = [Sound];
+impl<T> Deref for Recent<T> {
+    type Target = [T];
 
-    fn deref(&self) -> &[Sound] {
+    fn deref(&self) -> &[T] {
         &self.kept
     }
 }
 
-impl From<Vec<Sound>> for Sounds {
-    fn from(kept: Vec<Sound>) -> Self {
+impl<T> From<Vec<T>> for Recent<T> {
+    fn from(kept: Vec<T>) -> Self {
         Self { kept, gone: 0 }
     }
 }
 
 impl Heard {
     /// Those of `sounds` not taken yet, now taken.
-    pub(crate) fn take<'a>(&mut self, sounds: &'a Sounds) -> &'a [Sound] {
+    pub(crate) fn take<'a, T>(&mut self, sounds: &'a Recent<T>) -> &'a [T] {
         let new = &sounds.kept[self.kept_before(sounds)..];
         *self = Self(sounds.gone + sounds.kept.len());
         new
     }
 
     /// The first of `sounds` not taken yet, now taken.
-    pub(crate) fn next(&mut self, sounds: &Sounds) -> Option<Sound> {
+    pub(crate) fn next<T: Copy>(&mut self, sounds: &Recent<T>) -> Option<T> {
         let next = self.kept_before(sounds);
         let sound = sounds.kept.get(next).copied()?;
         *self = Self(sounds.gone + next + 1);
@@ -64,15 +109,13 @@ impl Heard {
     }
 
     /// How many of the kept `sounds` he has taken.
-    fn kept_before(self, sounds: &Sounds) -> usize {
+    fn kept_before<T>(self, sounds: &Recent<T>) -> usize {
         self.0.saturating_sub(sounds.gone).min(sounds.kept.len())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use mapdata::Vec3;
-
     use super::super::SoundKind;
     use super::*;
 

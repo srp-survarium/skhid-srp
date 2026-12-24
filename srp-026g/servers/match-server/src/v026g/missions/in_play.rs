@@ -15,7 +15,7 @@ use mission::Drawn;
 use mission::story::Deed;
 
 use super::run::{End, NoStage, Note, Round, Run, Use, World};
-use super::tell::{Around, Moment, Teller, Told};
+use super::tell::{Around, Does, Moment, Teller, Told};
 use super::watch::{Sight, Watch, offered};
 
 /// The match around the mission at one moment.
@@ -23,6 +23,8 @@ pub struct Scene<'a> {
     pub sight: Sight<'a>,
     pub world: &'a dyn World,
     pub around: &'a dyn Around,
+    /// What the mission's people have done since the last look.
+    pub done: &'a [Does],
 }
 
 /// What the match does for the mission now.
@@ -62,7 +64,8 @@ impl InPlay {
         let had_ended = self.run.state().end.is_some();
         let happened = self.watch.look(&scene.sight, &self.run, scene.world);
         let round = self.run.round(scene.sight.at, happened, scene.world);
-        let due = self.due(round, scene);
+        let mut due = self.due(round, scene);
+        due.told.extend(self.enemies(scene));
         Due {
             end: due.end.filter(|_| !had_ended),
             ..due
@@ -82,6 +85,12 @@ impl InPlay {
     /// The panel of the player at this place is gone, or another has taken its place.
     pub fn panel_leaves(&mut self, from: usize) {
         self.teller.leaves(from);
+    }
+
+    fn enemies(&mut self, scene: &Scene) -> Vec<Told> {
+        let offered = offered(&scene.sight, &self.run, scene.world);
+        let moment = moment(&self.run, scene, &offered);
+        self.teller.enemies(scene.done, moment)
     }
 
     fn due(&mut self, round: Round, scene: &Scene) -> Due {

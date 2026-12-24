@@ -485,7 +485,7 @@ pub(super) struct Reflex {
     engage: ReflexEngage,
     /// What the enemies it knows of are worth shooting first.
     worth: ReflexWorth,
-    /// [Gap 8] The enemies that cannot be hurt now.
+    /// The enemies it does not shoot at: who cannot be hurt now, and whom it is not to wake.
     protection: ReflexProtection,
     /// The aim at the target: its error and wander, the sights, the parts of him that show.
     aim: ReflexAim,
@@ -1100,17 +1100,8 @@ impl Reflex {
         let off = off_by(me, point, error);
         // Play 19: spot him once he is in the crosshair, the cooldown kept.
         let mut keys = reload;
-        if self.spotting.spot_pending == Some(track.who())
-            && off <= c.spot_within_deg.to_radians()
-            && self
-                .spotting.last_spot
-                .is_none_or(|last| now >= last + c.spot_cooldown_ms)
-        {
+        if off <= c.spot_within_deg.to_radians() && self.spotting.calls_out(track.who(), now, c.spot_cooldown_ms) {
             keys |= key::SPOT;
-            self.spotting.last_spot = Some(now);
-            self.spotting.spotted.retain(|(who, _)| *who != track.who());
-            self.spotting.spotted.push((track.who(), now));
-            self.spotting.spot_pending = None;
         }
         // Fire when the view is near the aim, a reaction after noticing,
         // with a round in the weapon: an automatic weapon in bursts, any

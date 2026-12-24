@@ -9,11 +9,11 @@
 use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::map::PostPlace;
-use mission::shared::{Follow, Profile};
+use mission::cast::Routine;
+use mission::map::{PostPlace, Site};
+use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Order, Rule, Step};
-use mission::words::{OpensFire, SkillFrom};
-use mission::{DeadEnd, Drawn, ForMatch, Mission, Name};
+use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::posts_held;
 use super::folder::matches_of;
@@ -197,37 +197,51 @@ fn in_step(step: &Step) -> Option<&'static str> {
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Bring { .. } => None,
-        Deed::Wave { order, .. } => match order {
-            Some(Order::Follow(_)) => Some("order follow"),
-            Some(Order::Stay(_)) | None => None,
-        },
+        Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
+        Deed::Order { who: _, order } => in_order(order),
+        Deed::Release(_) => None,
         Deed::Talk(_) => Some("talk"),
-        Deed::Order { .. } => Some("order"),
-        Deed::Release(_) => Some("release"),
     }
 }
 
-/// What the mission says of its people and its levels that changes nothing yet: its story goes on without it.
+/// A man goes with the players, and with nobody else yet.
+fn in_order(order: &Order) -> Option<&'static str> {
+    match order {
+        Order::Stay(_) | Order::Follow(Who::Humans) => None,
+        Order::Follow(Who::Character(_) | Who::Company(_)) => Some("follow <who is no player>"),
+    }
+}
+
+/// The sites where somebody lives.
+fn homes_of(mission: &Mission) -> impl Iterator<Item = &Site> {
+    mission.cast.groups.values().filter_map(|group| match &group.life {
+        Some(Routine::Site(site)) => Some(&mission.map.sites[site]),
+        Some(Routine::Patrol(_)) | None => None,
+    })
+}
+
+/// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
-    let is_dialled = |his: &Profile| his.skill.is_some_and(|skill| skill.from == Some(SkillFrom::Dial));
+    let homes = || homes_of(mission);
+    let mut patrols = mission.cast.groups.values().filter_map(|group| match &group.life {
+        Some(Routine::Patrol(patrol)) => Some(&mission.map.routes[&patrol.route]),
+        Some(Routine::Site(_)) | None => None,
+    });
     let said = [
-        (of_a_profile(is_dialled), "the dial that moves a man inside his bracket (`from=dial`)"),
-        (of_a_profile(|his| his.fight.leave_post.is_some()), "the profiles' `leave-post`"),
-        (of_a_profile(|his| his.fight.run_to_alarm), "the profiles' `run-to-alarm`"),
-        (of_a_profile(|his| his.fight.fire == Some(OpensFire::WithHumans)), "the profiles' `fire=with-humans`"),
+        (homes().any(|site| site.radio.is_some()), "the sites' `radio`"),
+        (homes().any(|site| site.alarm.is_some()), "the sites' `alarm`"),
+        (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
+        (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
+        (patrols.any(|route| route.when_wary.is_some()), "the routes' `when-wary`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
-        (of_a_profile(|his| his.fight.chosen_last), "the profiles' `chosen-last`"),
-        (of_a_profile(|his| his.fight.spots), "the profiles' `spots`"),
-        (of_a_profile(|his| his.fight.unnoticed), "the profiles' `unnoticed`"),
-        (of_a_profile(|his| his.fight.grenade_first), "the profiles' `grenade-first`"),
-        (of_a_profile(|his| his.follow != Follow::default()), "the profiles' `follow`"),
-        (of_a_profile(|his| his.calm.metres_per_second.is_some()), "the profiles' calm `pace`"),
+        (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
+        (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes"),
-        (!shared.barks.is_empty(), "the short lines"),
+        (!shared.barks.is_empty(), "the words and voices of the short lines"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -253,9 +267,9 @@ impl fmt::Display for Unmet {
 #[cfg(test)]
 mod tests {
     use mission::shared::Skill;
-    use mission::words::Bracket;
+    use mission::words::{Bracket, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
-    use mission::cast::{People, Routine};
+    use mission::cast::People;
     use mission::kept_mission;
 
     use super::super::meadow::{self, Bell, name};
@@ -326,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wave_that_is_to_follow_somebody_is_told() {
+    fn a_man_goes_with_the_players_and_with_nobody_else() {
         let wave = |order| {
             let mut mission = with("");
             let rules = &mut mission.stages.get_mut(&name("ring")).expect("its stage").rules;
@@ -343,7 +357,9 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
-        assert_eq!(wave(Some(Order::Follow(mission::Who::Humans))), Some("order follow"));
+        assert_eq!(wave(Some(Order::Follow(Who::Humans))), None);
+        let baker = Who::Character(name("baker"));
+        assert_eq!(wave(Some(Order::Follow(baker))), Some("follow <who is no player>"));
     }
 
     #[test]
@@ -363,7 +379,8 @@ mod tests {
         assert_eq!(word(DeadEnd::Stage(name("ring"))), Some("if-dead=<stage>"));
     }
 
-    /// The sight of a man, his quickness, his guard and his stop at a calm stop are gone by; what nobody goes by is named.
+    /// The sight of a man, his quickness, his guard, his stay at a calm stop and how he holds his post are gone by; what nobody goes by is
+    /// named.
     #[test]
     fn what_a_profile_says_to_no_effect_is_named_word_by_word() {
         let mut mission = kept_mission();
@@ -372,21 +389,38 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.head.distances = None;
+        mission.map.routes.values_mut().for_each(|route| route.when_wary = None);
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));
             his.notice = Some(0.7);
             his.starts_wary = true;
             his.calm.stop = Some(mission::Span { low: 1.0, high: 2.0 });
+            his.fight.leave_post = Some(mission::Metres(0.0));
+            his.fight.run_to_alarm = true;
+            his.fight.fire = Some(OpensFire::WithHumans);
+            (his.fight.unnoticed, his.fight.chosen_last) = (true, true);
         }
         assert_eq!(without_effect(&mission), Vec::<&str>::new());
         let his = mission.shared.profiles.values_mut().next().expect("a profile");
         his.skill = Some(Skill { bracket: Bracket::Mid, from: Some(SkillFrom::Dial) });
         his.fight.spots = true;
-        his.calm.metres_per_second = Some(1.5);
+        his.fight.keep_behind = true;
         his.fight.fire = Some(OpensFire::Free);
-        let dial = "the dial that moves a man inside his bracket (`from=dial`)";
-        assert_eq!(without_effect(&mission), [dial, "the profiles' `spots`", "the profiles' calm `pace`"]);
+        assert_eq!(without_effect(&mission), ["the profiles' `keep-behind`"]);
+    }
+
+    #[test]
+    fn what_a_site_or_a_route_says_to_no_effect_is_named() {
+        let mut mission = kept_mission();
+        let of_the_map = |mission: &Mission| {
+            let said = without_effect(mission).into_iter();
+            said.filter(|what| what.contains("sites'") || what.contains("routes'")).collect::<Vec<_>>()
+        };
+        assert_eq!(of_the_map(&mission), ["the routes' `when-wary`"], "nobody lives at the lodge");
+        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
+        let all = ["the sites' `radio`", "the sites' `alarm`", "the sites' `relief`", "the sites' `boss-inside`", "the routes' `when-wary`"];
+        assert_eq!(of_the_map(&mission), all);
     }
 
     #[test]

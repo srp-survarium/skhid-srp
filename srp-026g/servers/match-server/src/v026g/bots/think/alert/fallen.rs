@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 use mission::cast::Patrol;
 
-use super::super::super::alert::{Event, Eyes, GroupEvent, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::super::super::alert::{Event, Eyes, GroupAlarm, GroupEvent, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::super::super::sense::Senses;
 use super::super::super::view::{Death, MatchView, Place, PlaceView, Sound, SoundKind};
 use super::super::Due;
@@ -12,9 +12,11 @@ use super::Watch;
 
 /// A man of a group who died, and where he lies: for as long as the match lasts, whatever becomes of his body in the games.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Fallen {
-    man: Place,
-    at: Vec3,
+pub(super) struct Fallen {
+    pub(super) man: Place,
+    pub(super) at: Vec3,
+    /// Who killed him, for the match alone: no man of the group goes by it.
+    pub(super) by: Option<Place>,
 }
 
 /// In metres over the place where a man died: the middle of him as he falls, and as he lies.
@@ -35,13 +37,24 @@ fn shot_heard(killers: &[Place], died: u32, view: &MatchView) -> Shot {
 impl Watch {
     /// The death of one of its men at the hands of `killers`, as the match has it: how loud it was, and where he lies.
     pub(crate) fn learns_of(&mut self, death: &Death, killers: &[Place], view: &MatchView) {
-        self.falls(death.place, death.at, death.time, shot_heard(killers, death.time, view));
+        let fallen = Fallen { man: death.place, at: death.at, by: killers.first().copied() };
+        self.falls(fallen, death.time, shot_heard(killers, death.time, view));
     }
 
-    /// One of its men died there.
-    pub(super) fn falls(&mut self, man: Place, at: Vec3, died: u32, to: Shot) {
-        self.group.step(Time::of_clock(died), GroupEvent::Fell { man, to }, &self.numbers);
-        self.fallen.push(Fallen { man, at });
+    /// One of its men died.
+    pub(super) fn falls(&mut self, fallen: Fallen, died: u32, to: Shot) {
+        self.group.step(Time::of_clock(died), GroupEvent::Fell { man: fallen.man, to }, &self.numbers);
+        self.fallen.push(fallen);
+    }
+
+    /// Whose doing it is that a man learns this of a mate.
+    pub(super) fn killer_in(&self, event: &Event) -> Option<Place> {
+        let mate = match event {
+            Event::Sign(Sign { kind: SignKind::MateFell(mate) | SignKind::Body(mate) | SignKind::Heard(Noise::Cry(mate)), .. }) => mate,
+            Event::Silent { mate, .. } => mate,
+            _ => return None,
+        };
+        self.fallen.iter().rfind(|fallen| fallen.man == *mate)?.by
     }
 }
 
@@ -85,7 +98,10 @@ pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, with: Compan
         } else if sees.him_lie(fallen) {
             SignKind::Body(fallen.man)
         } else {
-            let misses = with.misses(fallen, due.me.feet).filter(|_| watch.group.counts_on(fallen.man));
+            // The men of a group that fights call to each other: whoever is in reach of a call answers.
+            let is_called = matches!(watch.group.alarm(), GroupAlarm::Raised { .. }) && away <= due.tuning.alert.shout_m.get();
+            let called = is_called.then_some(Where::At(fallen.at));
+            let misses = with.misses(fallen, due.me.feet).or(called).filter(|_| watch.group.counts_on(fallen.man));
             return misses.map(|at| Event::Silent { mate: fallen.man, at });
         };
         Some(Event::Sign(Sign { kind, at: Where::At(fallen.at), time: Time::of_clock(due.now) }))
@@ -150,7 +166,7 @@ mod tests {
             s.bot(MATE, 0, lies);
             s.tactics.leaves = Leaves::hiding(hidden);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(MATE, lies, 0, Shot::Quiet);
+            watch.falls(Fallen { man: MATE, at: lies, by: None }, 0, Shot::Quiet);
             let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
             let found = Sign { kind: SignKind::Body(MATE), at: Where::At(lies), time: Time::of_clock(due.now) };
             let want = if is_found { vec![Event::Sign(found)] } else { vec![] };
@@ -160,29 +176,34 @@ mod tests {
 
     /// He falls behind the man's back, to a gun that nobody hears.
     #[test]
-    fn whoever_walks_or_sits_with_a_man_is_struck_by_his_silence() {
+    fn whoever_is_with_a_man_or_calls_to_him_in_a_fight_is_struck_by_his_silence() {
         let stands = Vec3::new(20.0, 0.0, 15.0);
         let (behind, here) = (|away_m: f32| stands - Vec3::new(0.0, 0.0, away_m), stands);
-        for (away_m, beside, follows, looks) in [
-            (9.9, vec![MATE], None, Some(behind(9.9))),
-            (10.1, vec![MATE], None, None),
-            (9.9, vec![], None, None),
-            (9.9, vec![MATE], Some(MATE), Some(behind(9.9))),
-            (14.0, vec![MATE], Some(MATE), Some(here)),
+        for (away_m, beside, follows, fights, looks) in [
+            (9.9, vec![MATE], None, false, Some(behind(9.9))),
+            (10.1, vec![MATE], None, false, None),
+            (9.9, vec![], None, false, None),
+            (9.9, vec![MATE], Some(MATE), false, Some(behind(9.9))),
+            (14.0, vec![MATE], Some(MATE), false, Some(here)),
+            (9.9, vec![], None, true, Some(behind(9.9))),
+            (14.9, vec![], None, true, Some(behind(14.9))),
         ] {
             let falls = behind(away_m);
             let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             s.bot(0, 0, stands).yaw = 0.0;
             s.bot(MATE, 0, falls);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(MATE, falls, 0, Shot::Quiet);
+            watch.falls(Fallen { man: MATE, at: falls, by: None }, 0, Shot::Quiet);
+            if fights {
+                watch.group.step(Time::of_clock(500), GroupEvent::EnemyAbout, &watch.numbers);
+            }
             let tuning = Tuning::default();
             let due = Due { now: 1_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &tuning };
             let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, watch.numbers.notice, &tuning.alert.eyes);
             let learns = |had| events(&due, eyes.as_ref(), &watch, Company { beside: &beside, follows }, had);
             let silent = looks.map(|at| Event::Silent { mate: MATE, at: Where::At(at) });
             for had in [0, 1] {
-                assert_eq!(learns(had), Vec::from_iter(silent), "{away_m} m away, beside {beside:?}, behind {follows:?}");
+                assert_eq!(learns(had), Vec::from_iter(silent), "{away_m} m away, beside {beside:?}, behind {follows:?}, in a fight: {fights}");
             }
         }
     }

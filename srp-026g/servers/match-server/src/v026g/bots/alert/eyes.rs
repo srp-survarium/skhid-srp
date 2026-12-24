@@ -3,9 +3,12 @@
 
 use std::time::Duration;
 
-use mission::words::{Alert, Bracket};
+use mapdata::Vec3;
+use mission::shared::Profile;
+use mission::words::{Alert, Bracket, OpensFire};
 
 use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
+use super::Where;
 
 /// The skill of a man whom a mission's author gave one of his own: the bracket he fights in, and whether the match's dial moves him
 /// inside it. A man of it starts at its start, and the dial moves him by as much as it has moved.
@@ -15,7 +18,7 @@ pub(crate) struct ManSkill {
     pub(crate) dialled: bool,
 }
 
-/// What an author may say of a kind of man: how he senses, and whether his group stands on guard.
+/// What an author may say of a kind of man: how he senses, whether his group stands on guard, and how he holds his post.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Kind {
     /// How far he sees straight ahead; none: as far as any man.
@@ -24,25 +27,50 @@ pub(crate) struct Kind {
     pub(crate) notice: Positive,
     /// His group is on guard from the beginning.
     pub(crate) starts_wary: bool,
+    /// How far he goes from his post for anything that calls him away; none: as far as it takes.
+    pub(crate) leaves_post: Option<Metres>,
+    /// He comes when his group is raised. Else he holds his post and faces the place.
+    pub(crate) runs_to_alarm: bool,
+    /// He goes with the players and holds his fire until they fight. It says nothing of a man who goes by an alarm.
+    pub(crate) fires_with_players: bool,
     /// How well he fights; none: as the bots of his side.
     pub(crate) skill: Option<ManSkill>,
     /// How long a turn takes him while he is calm, seconds; none: as any man.
     pub(crate) calm_turn_s: Option<Positive>,
+    /// Whether he presses the spot key: a man of a mission only if he is the players' friend and his kind says so.
+    pub(crate) spots: bool,
+    /// At a foe behind cover he throws a grenade before he fires.
+    pub(crate) grenade_first: bool,
 }
 
 impl Kind {
     /// One of whom nothing is said.
-    pub(crate) const ANY_MAN: Self =
-        Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false, skill: None, calm_turn_s: None };
+    pub(crate) const ANY_MAN: Self = Self {
+        ahead_m: None,
+        notice: Positive::of(1.0),
+        starts_wary: false,
+        leaves_post: None,
+        runs_to_alarm: true,
+        fires_with_players: false,
+        skill: None,
+        calm_turn_s: None,
+        spots: true,
+        grenade_first: false,
+    };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
-    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Result<Self, String> {
-        let ahead_m = sight_m.map(|metres| Metres::try_from(metres as f32)).transpose();
-        let notice = notice.map(|factor| Positive::try_from(factor as f32)).transpose();
+    pub(crate) fn of(profile: &Profile) -> Result<Self, String> {
+        let metres = |said: Option<mission::Metres>, what| {
+            said.map(|metres| Metres::try_from(metres.0 as f32)).transpose().map_err(|why| format!("{what}: {why}"))
+        };
+        let notice = profile.notice.map(|factor| Positive::try_from(factor as f32)).transpose();
         Ok(Self {
-            ahead_m: ahead_m.map_err(|why| format!("how far he sees: {why}"))?,
+            ahead_m: metres(profile.sight, "how far he sees")?,
             notice: notice.map_err(|why| format!("notice: {why}"))?.unwrap_or(Self::ANY_MAN.notice),
-            starts_wary,
+            starts_wary: profile.starts_wary,
+            leaves_post: metres(profile.fight.leave_post, "how far he leaves his post")?,
+            runs_to_alarm: profile.fight.run_to_alarm,
+            fires_with_players: profile.fight.fire == Some(OpensFire::WithHumans),
             ..Self::ANY_MAN
         })
     }
@@ -58,11 +86,35 @@ impl Kind {
         self
     }
 
-    /// A turn takes him `seconds` while he is calm; an error as for [`Self::said`].
+    /// `spots`: whether he presses the spot key; `grenade_first`: whether he throws before he fires.
+    pub(crate) fn fighting_as(mut self, spots: bool, grenade_first: bool) -> Self {
+        (self.spots, self.grenade_first) = (spots, grenade_first);
+        self
+    }
+
+    /// A turn takes him `seconds` while he is calm; an error as for [`Self::of`].
     pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Result<Self, String> {
         let turn = seconds.map(|seconds| Positive::try_from(seconds as f32)).transpose();
         self.calm_turn_s = turn.map_err(|why| format!("a calm turn: {why}"))?;
         Ok(self)
+    }
+
+    /// Whether he goes to a place, or the way that a thing came from, when his post is at `post`.
+    pub(crate) fn goes_as_far_as(&self, to: Where, post: Vec3) -> bool {
+        self.leaves_post.is_none_or(|limit| match to {
+            Where::At(place) => place.distance_xz(post) <= limit.get(),
+            Where::Towards(_) => limit.get() > 0.0,
+        })
+    }
+
+    /// Whether he ever goes away from his post.
+    pub(crate) fn may_leave(&self) -> bool {
+        self.leaves_post.is_none_or(|limit| limit.get() > 0.0)
+    }
+
+    /// Whether he is as far from his post, at `stands`, as he goes.
+    pub(crate) fn is_at_his_limit(&self, stands: Vec3, post: Vec3) -> bool {
+        self.leaves_post.is_some_and(|limit| stands.distance_xz(post) >= limit.get())
     }
 }
 
@@ -131,7 +183,8 @@ impl Eyes {
             Act::KeepsStill => tuning.keeps_still.get(),
         };
         let in_the_open = tuning.sure_near_s.get() + tuning.sure_far_s.get() * far.clamp(0.0, 1.0);
-        Duration::from_secs_f32(in_the_open * stance * act * self.slowness)
+        // Factors of a mission's author can make it longer than any time.
+        Duration::try_from_secs_f32(in_the_open * stance * act * self.slowness).unwrap_or(Duration::MAX)
     }
 }
 
@@ -191,6 +244,13 @@ mod tests {
             let eyes = eyes(level, &kind, Positive::of(notice));
             assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");
         }
+    }
+
+    #[test]
+    fn a_factor_beyond_all_times_makes_a_man_who_is_never_sure() {
+        let blind = Kind { notice: Positive::of(1e30), ..Kind::ANY_MAN };
+        let walks = figure(Stance::Upright, Act::Walks);
+        assert_eq!(eyes(Alert::Calm, &blind, NORMAL).sure_after(1.0, walks, &EyesTuning::default()), Duration::MAX);
     }
 
     #[test]
