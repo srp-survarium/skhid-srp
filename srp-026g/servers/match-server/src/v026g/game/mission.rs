@@ -68,6 +68,11 @@ impl Commanded {
         self.0.push((at, command));
     }
 
+    /// What was commanded for this place does not matter any more.
+    fn forget(&mut self, place: usize) {
+        self.0.retain(|(_, command)| command.place() != Some(named(place)));
+    }
+
     /// What has to be commanded again, by the rule of a world of this time that the match trusts.
     fn missing(&mut self, time: u32, rule: &State) -> Vec<Command> {
         let settled = self.0.extract_if(.., |(at, _)| is_settled(*at, time));
@@ -180,17 +185,18 @@ impl People {
         let mut again = Vec::new();
         let mut entries = std::mem::take(&mut self.at_once);
         if let Some(news) = self.news.take() {
+            self.see_who_came(&news);
+            self.see_the_dead(&news);
             if let Some(rule) = &news.rule {
                 again = self.commanded.missing(news.time, rule);
             }
-            self.see_who_came(&news);
-            self.see_the_dead(&news);
             entries.extend(self.come_unseen(&news, present, enters));
         }
         (again, entries)
     }
 
-    /// Whoever was asked in and is not there at a time that no game can change any more, comes again.
+    /// Whoever was asked in and is not there at a time that no game can change any more, comes again. He is given a new
+    /// life then, and his old one would only hold it up.
     fn see_who_came(&mut self, news: &News) {
         for (man, came) in self.came.iter_mut().enumerate() {
             match *came {
@@ -202,6 +208,7 @@ impl People {
                     log::warn!("The mission's man {man} was to enter at {at} ms and did not: he comes again");
                     *came = Came::Looks { until: news.time + LOOKS_FOR_AN_ENTRY };
                     self.bodies.lost(man);
+                    self.commanded.forget(self.places[man]);
                 }
                 Came::Looks { until } if news.time > until => {
                     *came = Came::No;
@@ -401,14 +408,20 @@ impl Game {
         self.people = Some(people);
     }
 
-    /// Commands the games, by the values of the place that it is about. Gives the time after its last value: a body
-    /// whose life it is may enter then.
+    /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
     fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
-        let lane = command.place().map_or(0, |place| usize::from(place.get()));
+        let lane = lane_of(command, &people.places);
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, now);
         people.commanded.add(after, command);
         after
     }
+}
+
+/// The place on whose lane the games are told of a command: the one that it is about, or else a body's. A player's game
+/// that comes back is not told what lies on its own player's lane.
+fn lane_of(command: Command, bodies: &[usize]) -> usize {
+    let own = command.place().map(|place| usize::from(place.get()));
+    own.or(bodies.first().copied()).unwrap_or(0)
 }
 
 /// The match's place at `index`, as a command names it.
@@ -435,6 +448,12 @@ mod tests {
             rule.step(named(0), value);
         }
         rule
+    }
+
+    #[test]
+    fn a_command_goes_on_the_lane_of_its_place_and_the_verdict_on_a_bodys() {
+        assert_eq!(lane_of(spawn(5, 7), &[2, 3, 4, 5]), 5);
+        assert_eq!(lane_of(Command::End(Verdict::Won), &[2, 3, 4, 5]), 2);
     }
 
     #[test]
