@@ -192,7 +192,7 @@ impl World for Look<'_> {
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
             Reading::Health(character) => self.health(character),
-            reading => (self.crowd.number(reading))
+            reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
                 .unwrap_or_else(|| unreachable!("a mission that asks {reading:?} is not played")),
         }
     }
