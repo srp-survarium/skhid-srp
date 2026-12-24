@@ -259,7 +259,7 @@ class Step:
         emu.mem_write(leaf, queries.floats4([-1e3] * 3, [1e3] * 3) + struct.pack("<4I", 0, proxy, 0, 0))
         emu.mem_write(proxy, struct.pack("<I2H", body, 2, 0xFFFF))
         emu.mem_write(body, queries.object_of(place, proxy, shape, made_by, leaf))
-        emu.mem_write(shape, box.bytes(0))
+        emu.mem_write(shape, box.bytes())
         self.word(made_by, OBJECT_VTABLE)
         self.word(OBJECT_VTABLE + 0x14, WALKER_OF)
         self.objects[made_by] = material

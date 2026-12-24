@@ -435,7 +435,7 @@ def big_compound(rng, memory, count, size=None):
         elif whole and pick > 0.95:
             at = big_compound(rng, memory, rng.randint(1, 4), reach).at
         else:
-            at = memory.put(primitive(rng, reach).bytes(0))
+            at = memory.put(primitive(rng, reach).bytes())
         children.append(((shapes.basis(rng), [(a + b) / 2 for a, b in zip(low, high)]), at))
     made, shape = compound(memory, children, size), memory.shapes[-1]
     if rng.random() < 0.4:                                                 # what a model does to its compounds
@@ -477,7 +477,7 @@ def world(rng, memory, trees, boxes, size):
         reach = math.dist(low, high) * rng.choice((0.4, 1.0, 1.0)) + 0.01
         pick = rng.random()
         if pick < 0.6:
-            shape = memory.put(primitive(rng, reach).bytes(0))
+            shape = memory.put(primitive(rng, reach).bytes())
         else:
             shape = (big_mesh if pick < 0.85 else big_compound)(rng, memory, rng.randint(1, 5), reach).at
         place = (rng.choice((shapes.IDENTITY, shapes.basis(rng))), [(a + b) / 2 for a, b in zip(low, high)])
@@ -568,7 +568,7 @@ class Case:
                 + struct.pack("<If4HIi", kind, closest, *self.kinds, *self.kinds, self.flags, self.number)
                 + bytes(FROM - CALLBACK - 24) + transform(self.start) + transform(self.end) + transform(self.place)
                 + object_of(self.place, FRAME + PROXY, self.asked, seat=FRAME + OWN_SEAT)
-                + (self.moving.bytes(0) if self.moving else bytes(0x90))
+                + (self.moving.bytes() if self.moving else bytes(0x90))
                 + struct.pack("<4I", self.asked, self.world or FRAME + OWN_WORLD, 0, 0x811C9DC5)
                 + struct.pack("<I2H2I", FRAME + OBJECT, 1, 0xFFFF, 0, 0)
                 + floats4([-1e30] * 3, [1e30] * 3) + struct.pack("<4I", 0, FRAME + PROXY, 0, 0)
@@ -614,7 +614,7 @@ def ray_at_primitive(rng, memory, _):
         start = end = [m + reach * rng.uniform(-1, 1) for m in middle]
     turned = shapes.basis(rng) if rng.random() < 0.2 else shapes.IDENTITY  # its normals are turned by the start's basis
     return Case(shapes.NAMES[shape.kind], (turned, start), (turned, end), (shapes.basis(rng), middle),
-                memory.put(shape.bytes(0)), None)
+                memory.put(shape.bytes()), None)
 
 
 def one_triangle(memory, corners, margin):
@@ -675,7 +675,7 @@ def between(rng, what, moving, reach, asked):
 def shape_at_primitive(rng, memory, _):
     size = 10 ** rng.uniform(-1, 0.7)
     a, b = primitive(rng, size), primitive(rng, size * rng.uniform(0.3, 3))
-    return between(rng, shapes.NAMES[b.kind], a, a.reach() + b.reach(), memory.put(b.bytes(0)))
+    return between(rng, shapes.NAMES[b.kind], a, a.reach() + b.reach(), memory.put(b.bytes()))
 
 
 def shape_at_triangle(rng, memory, _):

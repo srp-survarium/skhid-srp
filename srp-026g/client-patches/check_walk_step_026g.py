@@ -428,7 +428,7 @@ def solid(rng, memory, half, kind=None):
     if kind is None and rng.random() < 0.35:
         return flat_mesh(rng, memory, box_corners(half), max(half)), half
     shape, half = shape_of(shapes.BOX if kind is None else kind, half)
-    return memory.put(shape.bytes(0)), half
+    return memory.put(shape.bytes()), half
 
 
 STEEPEST = math.degrees(math.acos(0.57358))
@@ -508,7 +508,7 @@ def something(rng, memory, height):
         kind = rng.choice((shapes.SPHERE, shapes.CYLINDER, shapes.CAPSULE))
         shape, half = shape_of(kind, (radius, rng.choice((0.05, 0.3, 1.0)), radius))
         lies = tilt(rng.choice((0.0, math.pi / 2, rng.uniform(0, math.pi))))
-        put(memory.put(shape.bytes(0)), half, (0.0, radius * rng.uniform(-0.5, 1.0), 0.0), lies)
+        put(memory.put(shape.bytes()), half, (0.0, radius * rng.uniform(-0.5, 1.0), 0.0), lies)
     elif what == "pile":
         children = []
         for n in range(rng.randint(2, 7)):
@@ -517,7 +517,7 @@ def something(rng, memory, height):
             shape, half = shape_of(kind, half)
             place = queries.times(yaw(rng.uniform(-3, 3)), tilt(rng.choice((0.0, 0.0, math.pi / 2, 0.4)))), \
                 [rng.uniform(-1, 1), rng.uniform(0, 1.2), rng.uniform(-1, 1)]
-            children.append((place, memory.put(shape.bytes(0))))
+            children.append((place, memory.put(shape.bytes())))
         if rng.random() < 0.5:                                             # a model's mesh is its last child
             half = [rng.uniform(0.2, 1.0) for _ in range(3)]
             children.append((queries.HERE, flat_mesh(rng, memory, box_corners(half), 1.0)))

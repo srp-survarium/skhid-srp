@@ -82,7 +82,7 @@ class Game:
 
     def add(self, group, box):
         half, centre = ([(b + sign * a) / 2 for a, b in zip(*box)] for sign in (-1, 1))
-        self.u.mem_write(SHAPE, shapes.Shape(shapes.BOX, dims=half, margin=0.).bytes(0))
+        self.u.mem_write(SHAPE, shapes.Shape(shapes.BOX, dims=half, margin=0.).bytes())
         self.u.mem_write(PHYSBODY + 0x10, struct.pack('<16f', 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.,
                                                       centre[0], centre[1], -centre[2], 0.))
         self.events.clear()

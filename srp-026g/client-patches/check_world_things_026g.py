@@ -381,7 +381,7 @@ def of_a_body(rng):
         return program
     program.op(COPY, ecx=1, esi=program.put(struct.pack("<I", BODY_METHODS)), edi=body)
     program.op(COPY, ecx=4, esi=program.put(struct.pack("<4I", 0, 0, 0, 1)), edi=body + 0x1FC)
-    shape = program.put(shapes.Shape(shapes.BOX, [1.0] * 3).bytes(0)[:0x50])
+    shape = program.put(shapes.Shape(shapes.BOX, [1.0] * 3).bytes()[:0x50])
     odd = lambda low, high: rng.choice((0.0, rng.uniform(low, high), rng.uniform(low, high)))
     plan = struct.pack("<2I", 0, 0) + bytes(8) + transform((shapes.basis(rng), [rng.uniform(-300, 300) for _ in range(3)]))
     plan = struct.pack("<f", odd(0.01, 90)) + plan[4:] + struct.pack("<4I", shape, 0, 0, 0)

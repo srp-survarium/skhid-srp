@@ -524,7 +524,7 @@ def sheet(rng, memory, triangles, **stands):
 
 
 def box(memory, half, **stands):
-    return Solid(memory.put(shapes.Shape(shapes.BOX, half, BOX_MARGIN, up=0).bytes(0)), [], half, **stands)
+    return Solid(memory.put(shapes.Shape(shapes.BOX, half, BOX_MARGIN, up=0).bytes()), [], half, **stands)
 
 
 @dataclass
@@ -661,8 +661,8 @@ def make(seed, group, at):
     made = laid.assembled(code(at, frame, heap))
     assert CODE_AT + len(made) < queries.FRAME
     memory.data[CODE_AT - DATA:CODE_AT - DATA + len(made)] = made
-    shapes_at = {GRENADE: memory.put(shapes.Shape(shapes.CAPSULE, *MADE[GRENADE]).bytes(0)),
-                 BATTERY: memory.put(shapes.Shape(shapes.BOX, *MADE[BATTERY], up=0).bytes(0))}
+    shapes_at = {GRENADE: memory.put(shapes.Shape(shapes.CAPSULE, *MADE[GRENADE]).bytes()),
+                 BATTERY: memory.put(shapes.Shape(shapes.BOX, *MADE[BATTERY], up=0).bytes())}
     if at.walkers:
         flat = [[(-9.0, 0.0, -9.0), (-9.0, 0.0, 9.0), (9.0, 0.0, -9.0)], [(9.0, 0.0, -9.0), (-9.0, 0.0, 9.0), (9.0, 0.0, 9.0)]]
         floor = Yard("flat", [sheet(rng, memory, flat)], lambda x, z: 0.0, 9.0)

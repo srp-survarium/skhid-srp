@@ -417,7 +417,7 @@ def put(memory, shape):
         shape.up = 0
     if shape.kind == shapes.CAPSULE:
         shape.margin, shape.scaling = 0.04, [1.0] * 3
-    return memory.put(shape.bytes(0))
+    return memory.put(shape.bytes())
 
 
 def primitive(rng, memory, size):
