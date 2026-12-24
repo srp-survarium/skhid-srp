@@ -356,8 +356,8 @@ impl Relations {
 /// The scopes the tests name: the two teams'.
 #[cfg(test)]
 impl Scope {
-    pub(crate) const FIRST: Self = Self::Side(Side::FIRST);
-    pub(crate) const SECOND: Self = Self::Side(Side::SECOND);
+    pub(crate) const FIRST: Self = Self { side: Side::FIRST, part: Part::Whole };
+    pub(crate) const SECOND: Self = Self { side: Side::SECOND, part: Part::Whole };
 }
 
 /// The sides the tests name.

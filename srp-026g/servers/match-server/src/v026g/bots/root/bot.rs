@@ -25,7 +25,7 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
-use super::super::side::{Scope, Side};
+use super::super::side::Scope;
 use super::super::side_states::scope_bots;
 use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;

@@ -494,7 +494,7 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
     };
     let view = MatchView {
         mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
-        total_s: 600.0,
+        time: super::view::MatchTime::before_the_end(600.0, 600.0),
         world_time: 10_000,
         ..MatchView::for_test(10_000, vec![me.clone()])
     };
@@ -557,7 +557,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
     };
     let view = MatchView {
         mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
-        total_s: 600.0,
+        time: super::view::MatchTime::before_the_end(600.0, 600.0),
         world_time: 2_050,
         ..MatchView::for_test(2_050, vec![me.clone(), close_mate])
     };
