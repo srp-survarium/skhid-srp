@@ -13,7 +13,7 @@ pub mod pass;
 pub mod plan;
 
 pub use camera::{Camera, Eye, Lens, Size};
-pub use frame::{Frame, Shot, Stripes};
+pub use frame::{Frame, Paint, Shot, Stripes};
 pub use level::Detail;
 pub use pass::{Pass, PassId, Read, Write, passes};
 pub use plan::{Plan, PlanError};

@@ -191,6 +191,13 @@ impl<'here> Caster<'here> {
         })
     }
 
+    /// 1 / the depth that the plane of a hit's triangle has at a pixel, at or beside the hit's own.
+    pub fn plane(&self, hit: &Hit, [x, y]: [f64; 2]) -> f64 {
+        let corners = self.seen(self.triangle(hit));
+        let across = cross(minus(corners[1], corners[0]), minus(corners[2], corners[0]));
+        dot(across, self.ray([x + 0.5, y + 0.5])) / dot(across, corners[0])
+    }
+
     /// Where a hit's pixel lies on its triangle.
     pub fn footprint_of(&self, hit: &Hit, pixel: [u32; 2]) -> Footprint {
         let corners = self.seen(self.triangle(hit));

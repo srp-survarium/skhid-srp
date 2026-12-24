@@ -9,7 +9,7 @@ use shaders::surface::{Form, Mask, Slot, SurfaceRow};
 
 use game_files::texture::Encoding;
 
-use crate::texels::{Range, Texels};
+use crate::texels::{Past, Range, Texels};
 use crate::triangles::{Normals, Triangle};
 use crate::vector::{Vector, angle};
 
@@ -29,6 +29,14 @@ pub enum Holes {
     One,
     /// That is left to the card's filter.
     Perhaps,
+}
+
+/// How far the next pixel's place in a texture is, which chooses the mips.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steps {
+    AsFar,
+    /// It was taken from something else beside the surface, so it can be of any length.
+    OfAnother,
 }
 
 /// A texture's place: how much it is scaled, turned and moved from the surface's UV.
@@ -130,33 +138,9 @@ impl Surfaces {
         let Some(texture) = textures[slot] else {
             return Some(Range::only([1.0; 4]));
         };
-        let texture = &self.textures[texture];
         let turn = |[u, v]: [f64; 2]| [u * x - v * y + right, u * y + v * x + down];
         let around = at.uv.map(turn);
-        let along = |i: usize| around.map(|uv| uv[i]).into_iter();
-        let (u, v) = (both_ends(along(0)), both_ends(along(1)));
-
-        // How many texels a step of a pixel is long along the shorter and the longer axis of the pixel's place.
-        let sides = [texture.mips[0].width, texture.mips[0].height].map(f64::from);
-        let [one, two, three, four] = around;
-        let step = |i: usize| {
-            [
-                (two[i] + four[i] - one[i] - three[i]) / 4.0 * sides[i],
-                (three[i] + four[i] - one[i] - two[i]) / 4.0 * sides[i],
-            ]
-        };
-        let ([a, b], [c, d]) = (step(0), step(1));
-        let (squares, whole) = (a * a + b * b + c * c + d * d, (a * d - b * c).abs());
-        let root = (squares * squares - 4.0 * whole * whole).max(0.0).sqrt();
-        let longer = ((squares + root) / 2.0).sqrt();
-        let shorter = if longer > 0.0 { whole / longer } else { 0.0 };
-        // The filter's own steps between them, and that each two by two pixels have one step, differ by less than half
-        // a mip.
-        let last = texture.mips.len() as u32 - 1;
-        let mip = |texels: f64| (texels.max(1.0).log2()).clamp(0.0, f64::from(last));
-        let mips = (mip(shorter) - 0.5).max(0.0).floor() as u32
-            ..=((mip(longer) + 0.5).ceil() as u32).min(last);
-        texture.range([u[0], v[0]], [u[1], v[1]], mips)
+        filtered(&self.textures[texture], around, Past::Again, Steps::AsFar)
     }
 
     /// Between what the albedo lies at this pixel, in steps of its 8 bits. `None`: that would say nothing.
@@ -229,33 +213,14 @@ impl Surfaces {
         if turned {
             normal = normal.map(|x| -x);
         }
-        let direction = |[x, y]: [f64; 2]| -> Vector {
-            let z = (1.0 - x * x - y * y).max(0.0).sqrt();
-            std::array::from_fn(|i| tangent[i] * x + binormal[i] * y + normal[i] * z)
-        };
         // What the target's halves and an interpolation in 32 bits round away.
         const ROUNDED: f64 = 0.2;
         if textures[Slot::Normal].is_none() {
-            return Some((direction([0.0; 2]), ROUNDED));
+            return Some((normal, ROUNDED));
         }
         let at = At::new(map, triangle, footprint)?;
         let range = self.look(map, triangle.material, Slot::Normal, &at, AS_IT_IS)?;
-        // x lies in alpha, and y in green pointing down.
-        let [x, y] = [range.of(3), range.of(1)]
-            .map(|[least, most]| [least - FILTER, most + FILTER].map(|x| x * 2.0 - 1.0));
-        let of = |right: f64, down: f64| {
-            direction([x[0] + (x[1] - x[0]) * right, -(y[0] + (y[1] - y[0]) * down)])
-        };
-        let middle = of(0.5, 0.5);
-        // The farthest direction lies on the range's border, and not always at a corner.
-        const STEPS: u32 = 16;
-        let border = (0..=STEPS).flat_map(|step| {
-            let along = f64::from(step) / f64::from(STEPS);
-            [(along, 0.0), (along, 1.0), (0.0, along), (1.0, along)]
-        });
-        let widest = border
-            .map(|(right, down)| angle(middle, of(right, down)))
-            .fold(0.0, f64::max);
+        let (middle, widest) = bumped([tangent, binormal, normal], [1.0; 3], &range);
         Some((middle, widest + ROUNDED))
     }
 }
@@ -294,7 +259,71 @@ impl At {
     }
 }
 
-fn both_ends(numbers: impl Iterator<Item = f64>) -> [f64; 2] {
+/// The direction in the middle of all that a normal map's texels in `range` stand for, over the axes of its x, y and z,
+/// and by how many degrees another of them differs at most.
+pub fn bumped(axes: [Vector; 3], scale: Vector, range: &Range) -> (Vector, f64) {
+    // x lies in alpha, and y in green pointing down.
+    let [x, y] = [range.of(3), range.of(1)]
+        .map(|[least, most]| [least - FILTER, most + FILTER].map(|x| x * 2.0 - 1.0));
+    let of = |right: f64, down: f64| -> Vector {
+        let (x, y) = (x[0] + (x[1] - x[0]) * right, -(y[0] + (y[1] - y[0]) * down));
+        let own = [x, y, (1.0 - x * x - y * y).max(0.0).sqrt()];
+        std::array::from_fn(|i| {
+            (0..3)
+                .map(|axis| axes[axis][i] * own[axis] * scale[axis])
+                .sum()
+        })
+    };
+    let middle = of(0.5, 0.5);
+    // The farthest direction lies on the range's border, and not always at a corner.
+    const STEPS: u32 = 16;
+    let border = (0..=STEPS).flat_map(|step| {
+        let along = f64::from(step) / f64::from(STEPS);
+        [(along, 0.0), (along, 1.0), (0.0, along), (1.0, along)]
+    });
+    let widest = (border.map(|(right, down)| angle(middle, of(right, down)))).fold(0.0, f64::max);
+    (middle, widest)
+}
+
+/// Of all texels that any filter could take for a pixel. `around` are the places in the texture one pixel to each side, in
+/// the order of [`Footprint::around`].
+pub fn filtered(
+    texture: &Texels,
+    around: [[f64; 2]; 4],
+    past: Past,
+    steps: Steps,
+) -> Option<Range> {
+    let along = |i: usize| around.map(|uv| uv[i]).into_iter();
+    let (u, v) = (both_ends(along(0)), both_ends(along(1)));
+    // How many texels a step of a pixel is long along the shorter and the longer axis of the pixel's place.
+    let sides = [texture.mips[0].width, texture.mips[0].height].map(f64::from);
+    let [one, two, three, four] = around;
+    let step = |i: usize| {
+        [
+            (two[i] + four[i] - one[i] - three[i]) / 4.0 * sides[i],
+            (three[i] + four[i] - one[i] - two[i]) / 4.0 * sides[i],
+        ]
+    };
+    let ([a, b], [c, d]) = (step(0), step(1));
+    let (squares, whole) = (a * a + b * b + c * c + d * d, (a * d - b * c).abs());
+    let root = (squares * squares - 4.0 * whole * whole).max(0.0).sqrt();
+    let longer = ((squares + root) / 2.0).sqrt();
+    let shorter = if longer > 0.0 { whole / longer } else { 0.0 };
+    // The filter's own steps between them, and that each two by two pixels have one step, differ by less than half
+    // a mip.
+    let last = texture.mips.len() as u32 - 1;
+    let mip = |texels: f64| (texels.max(1.0).log2()).clamp(0.0, f64::from(last));
+    let mips = match steps {
+        Steps::AsFar => {
+            let first = (mip(shorter) - 0.5).max(0.0).floor() as u32;
+            first..=((mip(longer) + 0.5).ceil() as u32).min(last)
+        }
+        Steps::OfAnother => 0..=last,
+    };
+    texture.range([[u[0], v[0]], [u[1], v[1]]], past, mips)
+}
+
+pub fn both_ends(numbers: impl Iterator<Item = f64>) -> [f64; 2] {
     numbers.fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], x| {
         [a.min(x), b.max(x)]
     })
@@ -320,6 +349,6 @@ pub fn linear_from_srgb(x: f64) -> f64 {
 }
 
 /// The game's own way for a screen, without the straight part near black.
-fn encoded(linear: f64) -> f64 {
+pub fn encoded(linear: f64) -> f64 {
     1.055 * linear.powf(1.0 / 2.4) - 0.055
 }

@@ -37,6 +37,15 @@ pub struct Range {
 const OFF: f32 = 1.5 / 255.0;
 const OFF_BETWEEN: f32 = 0.03;
 
+/// What a filter finds past a texture's edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Past {
+    /// The texture again.
+    Again,
+    /// More of the edge.
+    Edge,
+}
+
 /// Past this many texels of a mip a [`Range`] says too little to be worth its time.
 const MOST: u32 = 1 << 12;
 
@@ -109,28 +118,36 @@ impl Texels {
     /// `None`: they are too many.
     pub fn range(
         &self,
-        least: [f64; 2],
-        most: [f64; 2],
+        [least, most]: [[f64; 2]; 2],
+        past: Past,
         mips: RangeInclusive<u32>,
     ) -> Option<Range> {
         let mut range = Range::NOTHING;
         for number in mips {
             let mip = &self.mips[number as usize];
             let sides = [mip.width, mip.height];
-            let first = [0, 1].map(|i| (least[i] * f64::from(sides[i]) - 0.5).floor());
-            let count = [0, 1].map(|i| {
-                let last = (most[i] * f64::from(sides[i]) - 0.5).floor() + 1.0;
-                (last - first[i] + 1.0).min(f64::from(sides[i])) as u32
+            let ends = [0, 1].map(|i| {
+                let side = f64::from(sides[i]);
+                let first = (least[i] * side - 0.5).floor();
+                let last = (most[i] * side - 0.5).floor() + 1.0;
+                match past {
+                    // Once around is all of them.
+                    Past::Again => [first, last.min(first + side - 1.0)],
+                    Past::Edge => [first, last].map(|at| at.clamp(0.0, side - 1.0)),
+                }
             });
-            if count[0] * count[1] > MOST {
+            let count = ends.map(|[first, last]| (last - first + 1.0) as u32);
+            if count[0].saturating_mul(count[1]) > MOST {
                 return None;
             }
-            let first = [0, 1].map(|i| first[i].rem_euclid(f64::from(sides[i])) as u32);
+            let inside = |i: usize, step: u32| {
+                (ends[i][0] + f64::from(step)).rem_euclid(f64::from(sides[i])) as u32
+            };
             let mut known = None;
             for down in 0..count[1] {
+                let y = inside(1, down);
                 for right in 0..count[0] {
-                    let x = (first[0] + right) % sides[0];
-                    let y = (first[1] + down) % sides[1];
+                    let x = inside(0, right);
                     let at = [x / 4, y / 4];
                     let block = match known {
                         Some((of, block)) if of == at => block,

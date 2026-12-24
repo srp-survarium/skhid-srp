@@ -13,11 +13,10 @@ mod picture;
 mod window;
 
 use anyhow::{Context, Result};
-use frame::{Plan, passes};
+use frame::Plan;
 use game_files::Path;
 use host::GameFiles;
 use scene::{Built, Part, Unseen};
-use shaders::target::Target;
 
 use arguments::{Arguments, Where};
 
@@ -28,11 +27,10 @@ fn main() -> Result<()> {
     let built = scene::build(&mut files, &path)?;
     say_what_is_missing(&built);
 
-    let plan = Plan::of(&passes(), &[Target::Picture])?;
     match &arguments.to {
-        Where::Files(first) => picture::draw(&arguments, first, &built, &mut files, plan),
-        Where::Stages(folder) => picture::stages(&arguments, folder, &built, &mut files, plan),
-        Where::Window => window::run(&arguments, &built, &mut files, plan),
+        Where::Files(first) => picture::draw(&arguments, first, &built, &mut files),
+        Where::Stages(folder) => picture::stages(&arguments, folder, &built, &mut files),
+        Where::Window => window::run(&arguments, &built, &mut files),
     }
 }
 
@@ -73,14 +71,14 @@ fn prepare<'here>(
     built: &'here Built,
     files: &mut GameFiles,
     plan: Plan,
-    back: &[Target],
+    host: gpu::Host<'_>,
     size: frame::Size,
 ) -> Result<gpu::Renderer<'here>> {
     println!("drawn by {}", card.name());
     let striped = |part: &Part| *part != Part::Wind;
     let lacking = (built.undrawn.parts()).map(|_, parts| parts.iter().any(striped));
     let renderer = pollster::block_on(gpu::Renderer::prepare(
-        card, &built.map, files, &lacking, plan, back, size,
+        card, &built.map, files, &lacking, plan, host, size,
     ))
     .context(PREPARE)?;
     println!("{} pipelines\n{}", renderer.pipelines(), renderer.budget());

@@ -68,12 +68,12 @@ pub fn key(surface: &Surface<'_>) -> SurfaceKey {
 #[error("a colour whose light is {0:?}, which is none")]
 pub struct NoLight(pub [f32; 3]);
 
-fn light(shares: [f32; 3]) -> Result<LinearRgb, NoLight> {
+pub(crate) fn light(shares: [f32; 3]) -> Result<LinearRgb, NoLight> {
     LinearRgb::new(shares).ok_or(NoLight(shares))
 }
 
 /// The game raises what the author saw to 2.2 (0x1BFCB0).
-fn light_of(Authored([red, green, blue, _]): Authored) -> Result<LinearRgb, NoLight> {
+pub(crate) fn light_of(Authored([red, green, blue, _]): Authored) -> Result<LinearRgb, NoLight> {
     // Of a number less than 0 the power is no number.
     light([red, green, blue].map(|share| f64::from(share).powf(2.2) as f32))
 }

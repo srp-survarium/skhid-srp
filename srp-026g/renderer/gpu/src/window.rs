@@ -4,20 +4,16 @@
 use std::fmt::Debug;
 
 use frame::Size;
-use shaders::present;
 use thiserror::Error;
 use wgpu::{Backends, CurrentSurfaceTexture, TextureFormat};
 
 use crate::card::{Card, CardError, Choice};
-use crate::layout;
-use crate::pipelines::module;
 use crate::renderer::Renderer;
 
 /// A window's own pictures, which the host's screen shows one after another.
 pub struct Window {
     surface: wgpu::Surface<'static>,
     wanted: wgpu::SurfaceConfiguration,
-    pipeline: wgpu::RenderPipeline,
 }
 
 #[derive(Debug, Error)]
@@ -82,41 +78,12 @@ impl Window {
         };
         surface.configure(&card.device, &wanted);
 
-        let device = &card.device;
-        let layout = layout::group(device, "present", &present::group());
-        let module = module(device, "present", present::source());
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("present"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("present"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some(present::VERTEX),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some(present::PIXEL),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        let window = Self {
-            surface,
-            wanted,
-            pipeline,
-        };
+        let window = Self { surface, wanted };
         Ok((card, window))
+    }
+
+    pub(crate) fn format(&self) -> TextureFormat {
+        self.wanted.format
     }
 
     /// The host resizes the renderer to the same.
@@ -125,7 +92,7 @@ impl Window {
         self.surface.configure(&card.device, &self.wanted);
     }
 
-    /// Shows the last picture of `renderer`, which is as large as the window. Waits for the screen if it is behind.
+    /// Shows the last picture of `renderer`, which is prepared for this window and as large. Waits for the screen if it is behind.
     pub fn show(&self, renderer: &Renderer<'_>) -> Result<Shown, WindowError> {
         let device = &renderer.card.device;
         let here = match self.surface.get_current_texture() {
@@ -154,9 +121,7 @@ impl Window {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, renderer.picture(), &[]);
-        pass.draw(0..3, 0..1);
+        renderer.show(&mut pass);
         drop(pass);
         renderer.card.queue.submit([commands.finish()]);
         renderer.card.queue.present(here);

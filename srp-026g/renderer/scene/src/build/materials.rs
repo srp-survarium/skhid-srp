@@ -77,12 +77,13 @@ impl Materials {
                     undrawn.lacks(absent);
                 }
                 let numbers = material::numbers(surface).map_err(|colour| MapError::NoLight {
-                    material: path.clone(),
+                    by: path.clone(),
                     colour,
                 })?;
-                let textures = self
-                    .textures
-                    .of(files, path, &material::textures(surface))?;
+                let mut textures = BySlot::new(|_| None);
+                for (slot, texture) in material::textures(surface).iter() {
+                    textures[slot] = (self.textures).of(files, path, slot.name(), *texture)?;
+                }
                 self.names.push(path.clone())?;
                 let key = material::key(surface);
                 Some(self.columns.push(key, numbers, textures, *casts)?)
@@ -160,32 +161,30 @@ pub struct Textures {
 }
 
 impl Textures {
-    /// The textures that the material `path` names, each read when it is asked for first.
-    fn of(
+    /// The texture `name` that the file `by` has in the slot of the name `slot`, read when it is asked for first.
+    pub fn of(
         &mut self,
         files: &mut impl Files,
-        path: &Path,
-        names: &BySlot<Option<&TextureName<'_>>>,
-    ) -> Result<BySlot<Option<TextureId>>, MapError> {
-        let mut taken = BySlot::new(|_| None);
-        for (slot, name) in names.iter() {
-            let Some(texture) = name.map(TextureName::path) else {
-                continue;
-            };
-            let Some(stamp) = files.stamp(&texture) else {
-                return Err(MapError::NoFile {
-                    by: path.clone(),
-                    file: texture,
-                });
-            };
-            taken[slot] = self.take(files, &texture, stamp)?;
-            if taken[slot].is_none() {
-                return Err(MapError::NotFlat {
-                    material: path.clone(),
-                    slot,
-                    texture,
-                });
-            }
+        by: &Path,
+        slot: &'static str,
+        name: Option<&TextureName<'_>>,
+    ) -> Result<Option<TextureId>, MapError> {
+        let Some(texture) = name.map(TextureName::path) else {
+            return Ok(None);
+        };
+        let Some(stamp) = files.stamp(&texture) else {
+            return Err(MapError::NoFile {
+                by: by.clone(),
+                file: texture,
+            });
+        };
+        let taken = self.take(files, &texture, stamp)?;
+        if taken.is_none() {
+            return Err(MapError::NotFlat {
+                by: by.clone(),
+                slot,
+                texture,
+            });
         }
         Ok(taken)
     }

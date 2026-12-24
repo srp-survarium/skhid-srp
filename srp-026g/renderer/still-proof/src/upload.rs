@@ -8,7 +8,8 @@ use game_files::texture::Encoding;
 use gpu::{Renderer, Texels as OnTheCard};
 use scene::Map;
 use scene::ids::{Column, MaterialId, TextureId};
-use shaders::surface::{Neutral, Slot};
+use shaders::slots::Neutral;
+use shaders::surface::Slot;
 use shaders::texels::{SIDE, Square};
 
 use crate::footprint::linear_from_srgb;

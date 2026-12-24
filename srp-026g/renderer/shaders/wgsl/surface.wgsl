@@ -225,17 +225,6 @@ fn look_at(in: MaterialsCrossing, front: bool) -> Look {
     );
 }
 
-// The texture has x in alpha, and y in green pointing down.
-fn normal_xy(texel: vec4f) -> vec2f {
-    let xy = texel.ag * 2.0 - 1.0;
-    return vec2f(xy.x, -xy.y);
-}
-
-fn normal_from_map(texel: vec4f) -> vec3f {
-    let xy = normal_xy(texel);
-    return normalize(vec3f(xy, sqrt(max(1.0 - dot(xy, xy), 0.0))));
-}
-
 fn flicker() -> f32 {
     return (sin(row.flicker_hertz * moment.time * 2.0 * 3.14159265) * 0.5 + 1.0) * row.flicker_intensity;
 }

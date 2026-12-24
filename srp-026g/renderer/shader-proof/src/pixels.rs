@@ -14,7 +14,8 @@ use shaders::bind::Filter;
 use shaders::seen::{Seen, Side};
 use shaders::shared;
 use shaders::shared::{SharedStruct, words};
-use shaders::surface::{Form, Neutral, Pass, Program, Slot};
+use shaders::slots::Neutral;
+use shaders::surface::{Form, Pass, Program, Slot};
 
 use crate::card::Card;
 use crate::game::Solid;
@@ -50,7 +51,7 @@ pub struct Ours(BTreeMap<Form, wgpu::ComputePipeline>);
 
 pub fn source(changes: &[Change]) -> Result<String> {
     let main = include_str!("../wgsl/pixels.wgsl");
-    harness::compute(changes, GivenPixel::STRUCT, main)
+    harness::surface(changes, GivenPixel::STRUCT, main)
 }
 
 impl Ours {
@@ -833,7 +834,7 @@ pub fn unpacked([u, v]: [f64; 2]) -> [f64; 3] {
     [x * length, y * length, z]
 }
 
-fn unfolded([u, v]: [f64; 2]) -> [f64; 3] {
+pub fn unfolded([u, v]: [f64; 2]) -> [f64; 3] {
     let z = 1.0 - u.abs() - v.abs();
     if z >= 0.0 {
         return [u, v, z];

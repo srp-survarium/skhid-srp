@@ -15,6 +15,7 @@
 mod build;
 pub mod chunk;
 mod config;
+pub mod decals;
 mod fault;
 mod files;
 pub mod lamps;
@@ -27,6 +28,7 @@ pub mod skeleton;
 pub mod space;
 pub mod stations;
 pub mod texture;
+pub mod weather;
 
 pub use config::Text;
 pub use fault::{Fault, ParseError};
@@ -39,3 +41,4 @@ pub use names::{Asked, MaterialName, SkeletonName, SkinnedName, StillName, Textu
 pub use project::Project;
 pub use skeleton::{BindPose, Skeleton};
 pub use texture::Texture;
+pub use weather::Weather;

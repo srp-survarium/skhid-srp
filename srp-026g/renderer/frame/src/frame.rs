@@ -3,7 +3,9 @@ use std::ops::Range;
 
 use scene::Map;
 use scene::draws::{Group, Level};
-use scene::ids::{Bits, Id, StillId};
+use scene::ids::{Bits, Id, LookId, StillId};
+use scene::space::WorldBoxes;
+use shaders::present::PresentRow;
 use shaders::show::Show;
 use shaders::view::{Moment, Seconds, View};
 
@@ -17,7 +19,10 @@ pub struct Shot {
     pub camera: Camera,
     pub time: Seconds,
     pub detail: Detail,
-    pub show: Show,
+    /// `None`: the picture as the game has it.
+    pub show: Option<Show>,
+    /// The player's, 1 for the game's.
+    pub gamma: f32,
     pub stripes: Stripes,
 }
 
@@ -40,7 +45,9 @@ pub struct Frame {
     seen: Box<[Option<Level>]>,
     instances: Vec<u32>,
     draws: Vec<Draw>,
+    paints: Vec<Paint>,
     colours: Box<[u32]>,
+    present: PresentRow,
 }
 
 /// One instanced draw.
@@ -50,6 +57,14 @@ struct Draw {
     group: usize,
     /// Its part of the instances, not empty.
     instances: Range<u32>,
+}
+
+/// Decals of one look that are painted one after another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Paint {
+    pub look: LookId,
+    /// Their rows in the map. Not empty.
+    pub decals: Range<u32>,
 }
 
 impl Frame {
@@ -62,7 +77,9 @@ impl Frame {
             seen: vec![None; stills].into(),
             instances: Vec::with_capacity(map.draws().rows().len()),
             draws: Vec::with_capacity(map.draws().groups().len()),
+            paints: Vec::with_capacity(map.decals().rows.rows().len()),
             colours: vec![0; stills].into(),
+            present: PresentRow::as_it_is(),
         };
         frame.next(map, there, shot);
         frame
@@ -74,25 +91,25 @@ impl Frame {
         self.shot = shot;
         self.see(map, there);
         self.list(map);
+        self.paint(map);
         self.colour(map);
+        self.present = match shot.show {
+            None => map.weather().present(shot.gamma),
+            Some(_) => PresentRow::as_it_is(),
+        };
     }
 
     fn see(&mut self, map: &Map, there: &Bits<StillId>) {
         let Shot { camera, detail, .. } = self.shot;
         let (stills, rules) = (map.stills(), map.rules());
-        let boxes = &stills.boxes;
         self.seen.fill(None);
-        camera.frustum().touch(
-            boxes.middle.each_ref().map(|column| column.rows()),
-            boxes.half.each_ref().map(|column| column.rows()),
-            |number| {
-                let still = stills.models.id(number).expect("every model has a box");
-                if there.has(still) {
-                    let rule = &rules[stills.models[still]];
-                    self.seen[number] = Some(level(rule, &boxes.of(still), &camera, detail));
-                }
-            },
-        );
+        touch(&camera, &stills.boxes, |still| {
+            if there.has(still) {
+                let rule = &rules[stills.models[still]];
+                let level = level(rule, &stills.boxes.of(still), &camera, detail);
+                self.seen[still.row()] = Some(level);
+            }
+        });
     }
 
     fn list(&mut self, map: &Map) {
@@ -112,13 +129,30 @@ impl Frame {
         }
     }
 
+    /// In the map's order, which is the one that they are painted in.
+    fn paint(&mut self, map: &Map) {
+        let decals = map.decals();
+        self.paints.clear();
+        touch(&self.shot.camera, &decals.boxes, |decal| {
+            // A map has no more than `u32::MAX` of anything.
+            let (row, look) = (decal.row() as u32, decals.looks[decal]);
+            match self.paints.last_mut() {
+                Some(last) if last.look == look && last.decals.end == row => last.decals.end += 1,
+                _ => self.paints.push(Paint {
+                    look,
+                    decals: row..row + 1,
+                }),
+            }
+        });
+    }
+
     fn colour(&mut self, map: &Map) {
         let models = map.stills().models.rows();
         for (number, colour) in self.colours.iter_mut().enumerate() {
             *colour = match self.shot.show {
-                Show::Still => colours::of_number(number),
-                Show::Model => colours::of_number(models[number].row()),
-                Show::Level => self.seen[number].map_or(0, colours::of_level),
+                Some(Show::Still) => colours::of_number(number),
+                Some(Show::Model) => colours::of_number(models[number].row()),
+                Some(Show::Level) => self.seen[number].map_or(0, colours::of_level),
                 _ => return,
             };
         }
@@ -134,6 +168,11 @@ impl Frame {
 
     pub fn moment(&self) -> Moment {
         Moment::at(self.shot.time)
+    }
+
+    /// How the finished picture gets onto a screen.
+    pub fn present(&self) -> PresentRow {
+        self.present
     }
 
     /// `None`: it is not there, or not in the picture.
@@ -156,8 +195,22 @@ impl Frame {
         (self.draws.iter()).map(|draw| (draw.group, &groups[draw.group], draw.instances.clone()))
     }
 
+    /// The decals that may be in the picture, in the order in which they are painted.
+    pub fn paints(&self) -> &[Paint] {
+        &self.paints
+    }
+
     /// Of each placed model. Only the views that colour by it read them.
     pub fn colours(&self) -> &[u32] {
         &self.colours
     }
+}
+
+/// Calls `seen` with each of `boxes` that may be in the picture, in their order.
+fn touch<I: Id>(camera: &Camera, boxes: &WorldBoxes<I>, mut seen: impl FnMut(I)) {
+    camera.frustum().touch(
+        boxes.middle.each_ref().map(|column| column.rows()),
+        boxes.half.each_ref().map(|column| column.rows()),
+        |number| seen(boxes.middle[0].id(number).expect("its box has the number")),
+    );
 }

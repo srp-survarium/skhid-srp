@@ -16,6 +16,7 @@ pub struct Plan {
     /// Those of the first station come after all that are of none, and so on.
     pub stills: Vec<Still>,
     pub objects: Vec<Object>,
+    pub decals: Vec<Decal>,
     /// How many there are.
     pub lamps: usize,
     pub stations: usize,
@@ -47,6 +48,18 @@ pub enum ObjectKind {
     Particle,
     Probe,
     Wires,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Decal {
+    /// 0 to 2. The last is of no decal.
+    pub material: usize,
+    pub position: [f32; 3],
+    pub rotation: [f32; 3],
+    pub width: f32,
+    pub depth: f32,
+    pub priority: i32,
+    pub on_stills: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -192,6 +205,26 @@ fn still() -> impl Strategy<Value = Still> {
         })
 }
 
+fn decal() -> impl Strategy<Value = Decal> {
+    let place = (
+        prop::array::uniform3(-900.0_f32..900.0),
+        prop::array::uniform3(-7.0_f32..7.0),
+    );
+    // The first two are no deeper than where every box begins.
+    let depth = prop::sample::select(vec![0.005, 0.01, 0.011, 0.5, 4.0]);
+    (0..3_usize, place, 0.1_f32..9.0, depth, -1..2, any::<bool>()).prop_map(
+        |(material, (position, rotation), width, depth, priority, on_stills)| Decal {
+            material,
+            position,
+            rotation,
+            width,
+            depth,
+            priority,
+            on_stills,
+        },
+    )
+}
+
 pub fn plans() -> impl Strategy<Value = Plan> {
     let surface = (any::<usize>(), any::<[usize; 2]>(), any::<[bool; 3]>()).prop_map(
         |(mesh, materials, levels)| Surface {
@@ -207,9 +240,10 @@ pub fn plans() -> impl Strategy<Value = Plan> {
         prop::collection::vec(model, 1..4),
         prop::collection::vec(still(), 0..9),
         prop::collection::vec(object(), 0..12),
+        prop::collection::vec(decal(), 0..9),
         (0..4_usize, 0..3_usize),
     )
-        .prop_map(|(materials, meshes, models, stills, objects, of)| {
+        .prop_map(|(materials, meshes, models, stills, objects, decals, of)| {
             let (lamps, stations) = of;
             let mut plan = Plan {
                 materials,
@@ -217,6 +251,7 @@ pub fn plans() -> impl Strategy<Value = Plan> {
                 models,
                 stills,
                 objects,
+                decals,
                 lamps,
                 stations,
             };
@@ -362,6 +397,30 @@ impl Material {
     }
 }
 
+/// Decals' material `number` lets through that part of what is under it.
+fn material_of_decals(number: usize) -> ConfigValue {
+    let numbers = [
+        ("blend_with_geometry_normals", Boolean(false)),
+        ("constant_diffuse", white(1.0)),
+        ("constant_fresnel", Float(0.04)),
+        ("constant_smoothness", Float(0.5)),
+        ("constant_specular_mask", Float(1.0)),
+        ("diffuse_alpha", Float(number as f32)),
+        ("normal_multiplier", Float3([1.0; 3])),
+        ("use_nmap", Boolean(false)),
+        ("use_normal_mask_texture", Boolean(false)),
+        ("use_reflection", Boolean(false)),
+        ("use_tdiffuse", Boolean(false)),
+        ("use_tfresnel", Boolean(false)),
+        ("use_tsmoothness", Boolean(false)),
+        ("use_tspecular_mask", Boolean(false)),
+    ];
+    let mut inside = vec![("effect_id", text("decals_default"))];
+    inside.extend(valued(&numbers));
+    let stage = table(&[("effect", table(&inside))]);
+    table(&[("material", table(&[("decals", stage)]))])
+}
+
 impl Mesh {
     /// Vertex `i` has the byte 16 `i` + `k` in each place `k` of what is no position.
     pub fn rest(vertex: usize) -> [u8; 16] {
@@ -433,6 +492,10 @@ impl Plan {
     pub const PROJECT: &'static str = "projects/small/client_project";
 
     pub fn archive(&self) -> Archive {
+        self.archive_under(&[environment(&[])])
+    }
+
+    pub fn archive_under(&self, weathers: &[ConfigValue]) -> Archive {
         let mut files = HashMap::new();
         for number in 0..3 {
             files.insert(
@@ -440,6 +503,7 @@ impl Plan {
                 dds(4 << number, 0),
             );
         }
+        files.insert("material_instances/d2.material".into(), solid(&[]));
         let mut write = |path: String, value: &ConfigValue| {
             files.insert(path, value.to_bytes().expect("a small table"));
         };
@@ -447,6 +511,12 @@ impl Plan {
             write(
                 format!("material_instances/m{number}.material"),
                 &material.file(&[]),
+            );
+        }
+        for number in 0..2 {
+            write(
+                format!("material_instances/d{number}.material"),
+                &material_of_decals(number),
             );
         }
         let mut meshes = Vec::new();
@@ -517,7 +587,7 @@ impl Plan {
             ),
             ("collision_objects", none()),
             ("temporary_collision_objects", none()),
-            ("client_objects", self.objects()),
+            ("client_objects", self.objects(weathers)),
             ("srp_lamps", self.table_of_lamps()),
             (
                 "server_objects",
@@ -538,7 +608,7 @@ impl Plan {
         before.count() as f32
     }
 
-    fn objects(&self) -> ConfigValue {
+    fn objects(&self, weathers: &[ConfigValue]) -> ConfigValue {
         let object = |kind: &str, name: String, x: f32, more: &[(&str, ConfigValue)]| {
             let every = [
                 ("game_object_type", text(kind)),
@@ -579,6 +649,22 @@ impl Plan {
             };
             let name = format!("object {number}");
             object(kind, name, self.place_of(number), more)
+        }));
+        objects.extend_from_slice(weathers);
+        objects.extend(self.decals.iter().map(|decal| {
+            table(&[
+                ("game_object_type", text("decal")),
+                ("full_name", text("a decal")),
+                ("decal_material", text(format!("d{}", decal.material))),
+                ("decal_width", Float(decal.width)),
+                ("decal_far_distance", Float(decal.depth)),
+                ("draw_priority", Integer(decal.priority)),
+                ("projection_on_static_geometry", Boolean(decal.on_stills)),
+                ("position", Float3(decal.position)),
+                ("rotation", Float3(decal.rotation)),
+                // The game takes no notice of it.
+                ("scale", Float3([3.0, 0.0, -1.0])),
+            ])
         }));
         ConfigValue::Indexed(objects)
     }
@@ -695,6 +781,63 @@ impl Plan {
             ),
         ])
     }
+}
+
+/// Clear sky, no fog, and a last picture as light as the game's own.
+pub fn environment(changes: &[(&'static str, ConfigValue)]) -> ConfigValue {
+    const NUMBERS: [&str; 21] = [
+        "atmosphere_miePi_multiplier",
+        "atmosphere_mieSun_multiplier",
+        "atmosphere_rayleighPi_multiplier",
+        "atmosphere_rayleighSun_multiplier",
+        "blueshift",
+        "mie_fog_bias",
+        "mie_fog_density",
+        "mie_fog_far_distance",
+        "mie_fog_near_distance",
+        "rayleigh_fog_density",
+        "rayleigh_fog_far_distance",
+        "rayleigh_fog_near_distance",
+        "sharpen_amount",
+        "sky_clouds_rotation",
+        "sky_clouds_rotation_speed",
+        "stratosphere_rotation",
+        "stratosphere_rotation_speed",
+        "sun_angle",
+        "sun_intensity",
+        "sun_position_azimut",
+        "vignette_effect_power",
+    ];
+    const OFF: [&str; 5] = [
+        "use_color_grading_texture",
+        "use_sharpen",
+        "use_sky_clouds",
+        "use_sky_clouds_lighting",
+        "use_stratosphere",
+    ];
+    let names = [
+        ("color_grading_texture", "t0"),
+        ("sky_clouds_texture", "t1"),
+        ("stratosphere_texture", "t2"),
+    ];
+    let mut entries: Vec<_> = NUMBERS.map(|key| (key, Float(1.0))).into();
+    entries.extend(OFF.map(|key| (key, Boolean(false))));
+    entries.extend(names.map(|(key, name)| (key, text(name))));
+    let colours = ["mie_fog_color", "sky_clouds_color", "sun_color"];
+    entries.extend(colours.map(|key| (key, white(1.0))));
+    entries.push(("sky_clouds_blend_mode", Integer(1)));
+    for (key, value) in changes {
+        entries.retain(|(old, _)| old != key);
+        entries.push((key, value.clone()));
+    }
+    table(&[
+        ("game_object_type", text("environment")),
+        ("full_name", text("weather")),
+        ("position", Float3([0.0; 3])),
+        ("rotation", Float3([0.0; 3])),
+        ("scale", Float3([1.0; 3])),
+        ("properties", table(&entries)),
+    ])
 }
 
 impl Still {

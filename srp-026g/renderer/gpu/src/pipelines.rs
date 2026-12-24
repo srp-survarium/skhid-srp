@@ -7,13 +7,18 @@ use scene::Map;
 use scene::draws::Group;
 use scene::ids::{Column, MaterialId};
 use scene::space::Facing;
-use shaders::show::{self, Show};
+use shaders::present;
 use shaders::surface::{self, Pass, Program, Sides, SurfaceKey};
 use shaders::target::Target;
 use wgpu::{CompareFunction, Face, FrontFace};
 
 use crate::Card;
+use crate::budget::Maker;
+use crate::decals::Decals;
+use crate::full_screen::FullScreen;
 use crate::layout;
+use crate::still::Textures;
+use crate::uploads::Uploads;
 
 /// What the still models are drawn with in one of the passes.
 pub(crate) struct Stills {
@@ -174,59 +179,6 @@ fn colours(targets: &[Target], step: &Step) -> Vec<Option<wgpu::ColorTargetState
     targets.iter().map(state).collect()
 }
 
-/// The programs of [`Show`].
-pub(crate) struct Views {
-    pub layout: wgpu::BindGroupLayout,
-    /// By their numbers.
-    pipelines: [wgpu::RenderPipeline; Show::ALL.len()],
-}
-
-impl Views {
-    /// `reads` are the pass's own.
-    pub fn new(card: &Card, reads: &[Target], step: &Step) -> Self {
-        let device = &card.device;
-        let layout = layout::group(device, "show", &show::group(reads));
-        let module = module(device, "show", show::source(reads));
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("show"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipelines = Show::ALL.map(|show| {
-            let options = wgpu::PipelineCompilationOptions {
-                constants: &[(Show::CHOICE.list, f64::from(show as u32))],
-                ..Default::default()
-            };
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(&format!("show {show:?}")),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some(show::VERTEX),
-                    compilation_options: options.clone(),
-                    buffers: &[],
-                },
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some(show::PIXEL),
-                    compilation_options: options,
-                    targets: &colours(&[Target::Picture], step),
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        });
-        Self { layout, pipelines }
-    }
-
-    pub fn of(&self, show: Show) -> &wgpu::RenderPipeline {
-        &self.pipelines[show as usize]
-    }
-}
-
 pub(crate) fn module(device: &wgpu::Device, name: &str, source: String) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(name),
@@ -237,19 +189,23 @@ pub(crate) fn module(device: &wgpu::Device, name: &str, source: String) -> wgpu:
 /// The pipelines of all steps of a plan.
 pub(crate) enum StepPipelines {
     Stills(Pass, Stills),
-    Show(Views),
+    Decals(Decals),
+    FullScreen(FullScreen),
 }
 
 impl StepPipelines {
     /// In the plan's order. `lacking`: those materials that have something no program draws.
     pub fn of(
-        card: &Card,
         layouts: &Layouts,
         map: &Map,
         lacking: &Column<MaterialId, bool>,
         plan: &Plan,
+        textures: &Textures,
+        uploads: &Uploads,
+        maker: &mut Maker<'_, '_>,
     ) -> Vec<Self> {
-        let of = |step: &Step| {
+        let card = maker.card;
+        let mut of = |step: &Step| {
             let stills = |pass, draws: &dyn Fn(&Group) -> bool| {
                 Self::Stills(pass, layouts.stills(card, map, pass, step, draws))
             };
@@ -257,9 +213,21 @@ impl StepPipelines {
                 PassId::Thin => stills(Pass::Thin, &|_| true),
                 PassId::Materials => stills(Pass::Materials, &|_| true),
                 PassId::Lacking => stills(Pass::Lacking, &|group| lacking[group.material]),
-                PassId::Show => Self::Show(Views::new(card, &step.own(), step)),
+                PassId::Decals => {
+                    Self::Decals(Decals::new(map, step, textures, &uploads.view, maker))
+                }
+                PassId::Sky => {
+                    Self::FullScreen(FullScreen::sky(map, step, textures, uploads, maker))
+                }
+                PassId::Finish => Self::FullScreen(FullScreen::finish(map, step, maker)),
+                PassId::Show => Self::FullScreen(FullScreen::show(card, step, uploads)),
+                PassId::Present => {
+                    let format = layout::target(present::TARGET);
+                    let reads = step.by_program();
+                    Self::FullScreen(FullScreen::present(card, &reads, format, uploads))
+                }
             }
         };
-        plan.steps().iter().map(of).collect()
+        plan.steps().iter().map(&mut of).collect()
     }
 }

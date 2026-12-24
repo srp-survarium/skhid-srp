@@ -9,7 +9,7 @@ struct Corner {
 @vertex
 fn corner(@builtin(vertex_index) vertex: u32, @builtin(instance_index) packed: u32) -> Corner {
     let first = vec2u(packed >> 4u & 0xffu, packed >> 12u & 0xffu) * TEXELS_SIDE;
-    return Corner(whole_picture(vertex), packed & 0xfu, first);
+    return Corner(whole_triangle(vertex), packed & 0xfu, first);
 }
 
 @fragment

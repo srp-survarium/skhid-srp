@@ -5,7 +5,7 @@ mod plan;
 
 use std::collections::BTreeMap;
 
-use binary_config_parser::ConfigValue::{Boolean, Float, Integer, String as Text};
+use binary_config_parser::ConfigValue::{self, Boolean, Float, Integer, String as Text};
 use game_files::Path;
 use proptest::prelude::*;
 use scene::draws::{Kind, Level};
@@ -14,7 +14,9 @@ use scene::ids::{Bits, Column, Id};
 use scene::material::Casts;
 use scene::space::{Facing, Own, WorldFromOwn};
 use scene::{Built, Changing, Condition, Event, Map, MapError, Station, Unseen, build};
+use shaders::sky;
 use shaders::surface::{Form, FromRange, Mask, Sides, Slot, SurfaceKey};
+use shaders::weather::Over;
 
 use plan::{Archive, Mesh, ObjectKind, Part, Plan, Stages, Still, solid};
 
@@ -102,13 +104,18 @@ fn drawn(map: &Map) -> BTreeMap<(usize, Level), Vec<Shown>> {
 /// Scaled, turned about one axis after another, moved.
 fn put(still: &Still, own: [f64; 3]) -> [f64; 3] {
     let scale = still.scale.map(f64::from);
-    let [x, y, z] = [own[0] * scale[0], own[1] * scale[1], own[2] * scale[2]];
-    let [a, b, c] = still.rotation.map(|angle| f64::from(angle).sin_cos());
-    let [x, y, z] = [x, y * a.1 + z * a.0, z * a.1 - y * a.0];
-    let [x, y, z] = [x * b.1 - z * b.0, y, x * b.0 + z * b.1];
-    let [x, y, z] = [x * c.1 + y * c.0, y * c.1 - x * c.0, z];
+    let scaled = [own[0] * scale[0], own[1] * scale[1], own[2] * scale[2]];
+    let [x, y, z] = turn(still.rotation, scaled);
     let at = still.position.map(f64::from);
     [x + at[0], y + at[1], z + at[2]]
+}
+
+/// About x, then y, then z.
+fn turn(rotation: [f32; 3], [x, y, z]: [f64; 3]) -> [f64; 3] {
+    let [a, b, c] = rotation.map(|angle| f64::from(angle).sin_cos());
+    let [x, y, z] = [x, y * a.1 + z * a.0, z * a.1 - y * a.0];
+    let [x, y, z] = [x * b.1 - z * b.0, y, x * b.0 + z * b.1];
+    [x * c.1 + y * c.0, y * c.1 - x * c.0, z]
 }
 
 /// All that a [`Map`]'s documentation promises and the files do not say.
@@ -297,6 +304,35 @@ proptest! {
     }
 
     #[test]
+    fn a_decal_lies_where_it_stands_over_those_of_a_lower_priority(plan in plan::plans()) {
+        let map = built(&mut plan.archive()).expect("a whole project").map;
+        // The highest priority last, and of equal ones the last of the project.
+        let painted = |it: &&plan::Decal| it.on_stills && it.depth > 0.01 && it.material < 2;
+        let mut left: Vec<_> = plan.decals.iter().filter(painted).collect();
+        for (decal, row) in map.decals().rows.iter().collect::<Vec<_>>().into_iter().rev() {
+            let highest = left.iter().map(|it| it.priority).max().expect("one is left");
+            let last = left.iter().rposition(|it| it.priority == highest).expect("the highest");
+            let planned = left.remove(last);
+            prop_assert_eq!((row.at, row.width, row.height), (planned.position, planned.width, 1.0));
+            let name = &map.names().looks[map.decals().looks[decal]];
+            prop_assert_eq!(name.as_str(), format!("material_instances/d{}.material", planned.material));
+            let holds = map.decals().boxes.of(decal);
+            for corner in 0..8 {
+                let [x, y, z] = [0, 1, 2].map(|bit| f64::from(corner >> bit & 1));
+                let width = f64::from(planned.width);
+                let ahead = 0.01 + z * (f64::from(planned.depth) - 0.01);
+                let at = turn(planned.rotation, [(x - 0.5) * width, y - 0.5, ahead]);
+                for axis in 0..3 {
+                    let at = at[axis] + f64::from(planned.position[axis]);
+                    let off = (at - f64::from(holds.middle[axis])).abs();
+                    prop_assert!(off <= f64::from(holds.half[axis]) + 1e-3, "{planned:?} {holds:?}");
+                }
+            }
+        }
+        prop_assert!(left.is_empty(), "{left:?}");
+    }
+
+    #[test]
     fn an_event_changes_what_its_lamp_or_station_has_and_nothing_else(
         plan in plan::plans(),
         events in prop::collection::vec(happens(), 0..12),
@@ -383,6 +419,7 @@ fn single(rotation: [f32; 3]) -> Plan {
             part: Part::Always,
         }],
         objects: Vec::new(),
+        decals: Vec::new(),
         lamps: 0,
         stations: 0,
     }
@@ -480,6 +517,49 @@ fn what_a_material_says_is_light_and_ids() {
 }
 
 #[test]
+fn a_weather_brings_its_sun_its_layers_and_what_it_leaves_out_of_the_picture() {
+    let whole = single([0.0; 3]);
+    let clouds = plan::environment(&[
+        ("sun_position_azimut", Float(90.0)),
+        ("sun_angle", Float(30.0)),
+        ("use_sky_clouds", Boolean(true)),
+        ("sharpen_amount", Float(3.0)),
+        ("vignette_effect_power", Float(0.1)),
+    ]);
+    let Built { map, .. } = built(&mut whole.archive_under(&[clouds])).expect("a whole project");
+    let (weather, names) = (map.weather(), map.names());
+    // Its light goes along z and down.
+    let wanted = [0.0, 0.5, -0.866_025_4];
+    let off = weather.row.to_sun.iter().zip(wanted);
+    assert!(
+        off.clone().all(|(is, wanted)| (is - wanted).abs() < 1e-6),
+        "{off:?}"
+    );
+    let layers = [&weather.row.stratosphere, &weather.row.clouds].map(|layer| layer.over);
+    assert_eq!(layers, [Over::Nothing, Over::Covers]);
+    let texture = weather.textures[sky::Slot::Clouds].expect("the layer has one");
+    assert_eq!(names.textures[texture].as_str(), "textures/t1.dds");
+    assert_eq!(weather.textures[sky::Slot::Stratosphere], None);
+    // The sharpening is switched off, and so little of a vignette is none.
+    assert_eq!((weather.sharpen, weather.finish.vignette), (1.0, 0.0));
+
+    let refused = |weathers: &[ConfigValue]| {
+        let built = built(&mut whole.archive_under(weathers));
+        built.map(|_| ()).expect_err("no weather").to_string()
+    };
+    let one = plan::environment(&[]);
+    let project = Plan::PROJECT;
+    let not_one = format!("{project}: it does not have one `environment`");
+    assert_eq!(refused(&[]), not_one);
+    assert_eq!(refused(&[one.clone(), one]), not_one);
+    let graded = plan::environment(&[("use_color_grading_texture", Boolean(true))]);
+    assert_eq!(
+        refused(&[graded]),
+        "textures/t0.dds grades colours, and is no cube of 16 with 8 bits a colour"
+    );
+}
+
+#[test]
 fn what_cannot_be_in_a_map_is_refused_by_name() {
     let whole = single([0.0; 3]);
     let error = |plan: &Plan, change: &dyn Fn(&mut Archive)| {
@@ -512,7 +592,7 @@ fn what_cannot_be_in_a_map_is_refused_by_name() {
     });
     assert_eq!(
         cube,
-        "material_instances/m0.material: textures/t0.dds for Base is no flat picture"
+        "material_instances/m0.material: textures/t0.dds for t_base is no flat picture"
     );
 
     let dark = error(&whole, &|files| {

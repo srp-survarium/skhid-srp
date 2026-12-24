@@ -258,7 +258,7 @@ render size.
 | 9 | `Wet` | `RainCover`, copy of `Normal` | `Normal`, `Params` | samples | rain |
 | 10 | `Ambient` | 3.3 | adds to `Light` | samples | always |
 | 11 | `Direct` | 3.3 | `Light` = lit x t + in-scatter + `Light` x t | samples | always |
-| 12 | `Sky` | sky tables, clouds | `Light` where depth is 0 | samples | always |
+| 12 | `Sky` | `Own(SampleDepth)`, sky tables, clouds | `Light` where depth is 0; the fog everywhere else until `Direct` has it | samples | always |
 | 13 | `Resolve` | samples' colour, depth, surface; the thin pass's four; history | `Scene`, `History` | out | samples are not pixels |
 | 14 | `Behind` | `Scene` | copy | out | water in view |
 | 15 | `SeeThrough` | `Own(Depth)`, `Whole(Behind)` for water, 3.3 | `Scene`, `Offsets` `rg16float` | out | always |
@@ -369,6 +369,7 @@ Cells of the world hold the list of lamps, probes and ambient lights that touch 
   weight of samples in `Resolve` (the curve's slope), which uses the number of the frame before.
 - The formulas are the original's (proof.md 1.3; the curve's exponential is `exp2`). What the meter may look at is an owner's question there (proof.md 11).
 - One sharpen, in `Present`, by the environment's `sharpen_amount`. RA found three in a row.
+- Two things have their place in `wgsl/finish.wgsl` already: bloom is added to the light before `curved`, and another curve of the player's choice (Filmic) stands in place of `curved`.
 - **Sun rays** are drawn twice today and spread from the sun's place on the screen, so they go when the sun leaves it. They do not pass rule 3. First version: none. Later, if
   wanted: light scattered in the fog along the ray, shaded by the sun's tiles. Owner's decision, section 11.
 - Lens flares (`use_dynamic_lens_flare`, 48 of 68 weathers), blur by distance (`use_bokeh_dof`, 25 of 68) and the lobby's effect when an item is upgraded (cut.md 1.4) are effects on the picture, like bloom. They come
@@ -425,6 +426,7 @@ the fog's part added by a second draw; how many materials need that is open 5.
 ### 5.3 Fog
 
 One function of the place, for solids (in `Direct`), sky (its own end), sheets, particles and the fog volumes' boxes. No pass draws fog over a finished picture.
+It is `fog(from_eye, eye_height)` in `wgsl/lib/fog.wgsl`, with a map's numbers in one `WeatherRow`: 0.26g's formula, and 0.11e's for the maps of our packs that have it. Until `Direct` exists, the pass `Sky` lays it over the solids.
 
 ### 5.4 Reflections
 
@@ -623,7 +625,7 @@ After each step the viewer shows more, and each is held to a stage of proof.md 1
 - **On the card:** four buffers of geometry (white stands for the colours an author gave none), the still models' places, one uniform buffer with a row for each material, a texture for each file with all its mips, a bind group for each material. All
   pipelines are made in `Renderer::prepare`; the counts are in the table. What a picture tells the card goes through three mapped buffers in turn, each with room for the whole map. `resize` makes the targets and their bind groups again and nothing else.
 - **Limits:** the device is asked for WebGPU's defaults and BC textures, whatever the card has. A map over one is refused by name in `prepare`. Neither `primitive-index` nor 1,024 layers are asked for yet.
-- **What is not there is loud.** Nothing drawn is magenta. Magenta stripes lie over each surface whose material has a part that no program draws, but for `Wind`: such a surface is whole and stands still. What has no place in the picture (glass, decals,
+- **What is not there is loud.** Nothing drawn is magenta. Magenta stripes lie over each surface whose material has a part that no program draws, but for `Wind`: such a surface is whole and stands still. What has no place in the picture (glass,
   lamps, particles) is counted by name at the start.
 
 | 2560x1440, MiB | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
@@ -635,7 +637,89 @@ After each step the viewer shows more, and each is held to a stage of proof.md 1
 
 The textures are all mips of all files. scene.md 5.4 says what fits the old game's 256 MiB; nothing is left out yet, and nothing decides what would be.
 
-The window (a free camera, one key a view) compiles and has not been opened, and no graphics card has drawn this: the card was not free. Nothing here has been timed.
+The window (a free camera, one key a view) compiles and has not been opened, and no graphics card had drawn this at that step (the first run is in 10.2). Nothing here has been timed.
+
+### 10.2 Steps 3 and 4 as built
+
+The viewer shows the game's picture (`--show game`, key G) beside each target. The passes are now `Thin`, `Materials`, `Decals`, `Sky`, `Finish`, `Show`, `Lacking`, `Present`.
+**There is no light yet.** What does not shine by itself is black, and has the fog's colour over it.
+
+**Decals** (`decal.wgsl`, one draw for each, a box seen from inside)
+
+- They paint over what the materials left, before light: albedo and normal and the two parameters, each by its own cover. The normal comes from a copy, so that a decal reads what lay there and writes the mixed one.
+- **Order:** the project's `draw_priority`, then the order of the file. The game sorts by the number alone and leaves equal ones to chance.
+- **Which stills:** every one that the solid passes draw. In the game a mark in the stencil keeps them off grass, and here the pixel's kind in the surface word does, which will also keep them off people. The format has four flags that say on what a decal may lie. The game reads them and uses
+  none; here a decal that is not for still models is not on them: 72 in 18 of 292 projects, none of the four maps.
+- **What the original does wrongly,** each a row in the plan's table: normals bent towards the eye; seams along the edges of things, where the mip comes from two pixels far apart; the texture's far edge
+  bleeding in at the box's border; an order left to chance. Where a decal lies is right in the game, and equal here: the program cuts at the box and at the angle. Kept with it is the angle's odd measure, a cosine held to the degrees over 90.
+- Four decals of London have a box 1 cm deep, `decal_far_distance` equal to the near plane: they are no box. They are counted by name and not drawn. The game paints them with numbers that are none.
+
+**Sky and fog** (`sky.wgsl`, `fog.wgsl`; one triangle)
+
+- **One weather a project.** `scene::weather` makes one row of numbers, a table of 256 angles for air and haze, three textures and the last picture's row from the `environment` object. Of the 292 projects 228 are read: 201 by 0.26g's formulas and 27 of our
+  packs by 0.11e's. **The other 64 are ports with 0.21d's sky, which has programs of its own: such a map is refused by name.** Nothing is put in its place.
+- **The sky is a function of the direction,** without the game's dome of 16 rings and its ball for the clouds. It ends nowhere: below the dome's edge its last colour goes on.
+- **Seen from high places:** farther than 7.65 degrees below the horizon the clouds have one colour, which the map names (`sky_clouds_fog_color`), as in the game. On Vector it is black, a strip over the end of the ground from the roofs.
+- **A surface that is not drawn is a hole with sky in it now,** where the picture was magenta before. The views of the targets still show it so, and the list at the start names it. On the four maps that is glass and water; on 0.11's Radar Station it is the ground, whose `Terrain`
+  materials have no program yet (15 maps draw them, none of the four).
+- The table has no angle around the sun, as the game's has one that changes nothing worth seeing (the row in the plan).
+- Two layers of clouds, the upper one first. The lower one has light from the sun where the project says so, with its normal map. No project has a picture of the sun or the moon.
+
+**The last picture** (`finish.wgsl`, `present.wgsl`)
+
+- **One fixed light that the eye is used to,** 0.18, in place of `Meter`. It goes into one number of the row, so step 10 only has to write that number.
+- The curve is `1 - 2^(-a c^1.2)`; London, Rudnya and the shooting range have their own `a` as today, 0.11e's maps have its curve. Then the dark turned blue, the encoding, the cube of 16 colours a side and the darker edges.
+- `Picture` has 10 bits a colour. `Present` sharpens it, and gives it the player's gamma in the same power, into a window or into `Shown` for a host without one. One program for both.
+- Not there: bloom, the meter, grain, the coloured edges, blur by distance, Filmic.
+
+**Proven** (`shader-proof`, the tables of shaders.md 6.5; `still-proof` for the decals, proof.md 1.6).
+
+| 2560x1440, MiB | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---:|---:|---:|---:|
+| Pipelines | 40 | 43 | 33 | 40 |
+| Textures, with those of decals and sky | 681 | 1,040 | 611 | 725 |
+| Targets, with the copy of `Normal`, and `Shown` for a host without a window | 141 | 141 | 141 | 141 |
+| All of the card's memory | 903 | 1,295 | 816 | 916 |
+
+**The first run on a graphics card** (RTX 3060 Ti, driver 620.85.02, 2026-12-24): nine places at 2560x1440 without a window, no error, the same lists of what is missing and the same memory. Against lavapipe's pictures, in steps of 255:
+
+| | Equal | 1 step | 2 to 8 | More |
+|---|---|---|---|---|
+| Rooms: Vector, Radar Station, London | 99.60 to 99.79 % | 0.21 to 0.37 % | 0.005 to 0.02 % | 0.003 to 0.009 % |
+| The place in Rudnya, half open | 88.0 % | 10.7 % | 1.0 % | 0.32 % |
+| Outdoors, five places | 62.7 to 77.5 % | 21.7 to 35.8 % | 0.45 to 2.9 % | 0.16 to 1.6 % |
+
+- **The sky** (four cuts with nothing else in them, 4.1 million pixels) is equal or a step apart but for 0.2 % at two steps and 9 pixels at three.
+- **More than 8 steps:** in the six pictures looked at so, 97 to 99.7 % of these pixels have the other picture's colour in a pixel beside them. In the Radar Station's, with the most of them, they lie on leaves cut out by their texture, and trunks, walls and hills are equal.
+  The likely cause is the filter over texels and mips, which each maker does in its own way (shaders.md 4.4: outside the proof of formulas). That has not been isolated.
+- The window has still not been opened, and no frame has been timed.
+
+### 10.3 The memory of textures
+
+Counted, not built. "Read" is what a picture of 1440 lines and 65 degrees reads in its middle, 16 samples along the longer way, Distance detail Maximum. The places are the floors that the bots' builder reached from the respawns
+(331,418 on Vector, 362,966 in London, 664,197 on Radar Station), standing and crouched; Rudnya has no such floors and a flood fill of 191,045.
+"Seen from one place" is all around it, six pictures at each of 61 places; without walls it is what lies near enough. MiB:
+
+| | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---:|---:|---:|---:|
+| All mips of all files, as now | 681 | 1,040 | 611 | 725 |
+| Read from any place | 681 | 1,008 | 611 | 725 |
+| Seen from one place, median and most | 236, 378 | 354, 482 | 224, 350 | 232, 393 |
+| The same with a scope of 4 times | 312, 447 | 516, 716 | 305, 459 | 322, 516 |
+| Near one place, walls not counted, median and most | 504, 594 | 614, 702 | 391, 475 | 438, 503 |
+| No side over 1,024 | 426 | 538 | 439 | 461 |
+| No side over 512 | 113 | 155 | 130 | 124 |
+
+- **There is nothing to leave out unseen.** On three maps the finest mip of every texture is read from somewhere, in London of all but 23 of 697. A list made ahead saves 32 MiB on one map.
+- **256 MiB, as the old game allows itself, do not hold what one place shows** in London, nor the fullest places of the other maps. Where the old game keeps to them it shows coarser mips there than the picture asks for.
+
+| Choice | Costs |
+|---|---|
+| All mips, loaded before the map starts (now) | 611 to 1,040 MiB, and 816 to 1,295 for all that the card holds at 2560x1440 without light. A card of 2 GB has room, one of 1 GB does not. No code, nothing comes in later |
+| No side over 1,024, or 512 | 426 to 538 MiB, or 113 to 155. One number at loading. It is seen: whatever is nearer than its texels are coarse |
+| By need, from the place | At the best the row "near one place", as a turn or a door must not wait: at the fullest places 87 to 338 MiB less than all. A queue, uploads during play, and WebGPU has no texture whose mips come and go, so each change makes a texture and its bind groups again. Mips come in late, and a map does not start whole |
+
+**Advice:** all mips, and the bound on a texture's side as the player's setting for small cards, never chosen silently. By need only if a card that must be supported holds neither.
 
 ## 11. For the plan
 
@@ -663,7 +747,7 @@ The window (a free camera, one key a view) compiles and has not been opened, and
 | Sharpen | once |
 | Particles | full size; lit by all lights with their shadows |
 
-Decals, grading and curve are meant to be equal.
+Grading and curve are equal, within the limits of shaders.md 6.5. Of a decal the colours and the parameters are; its normal is not, and is not meant to be (10.2).
 
 ## 12. Open
 
@@ -675,7 +759,7 @@ Decals, grading and curve are meant to be equal.
 | 4 | Rules of `Resolve`: never run in any build | step 13 |
 | 5 | How many see-through materials need three numbers for T and add light too | the blend modes of the 525 `forward_default` materials |
 | 6 | How many lights particles make at once | a count of the library's calls to add a light (cut.md 8.2) in recorded matches |
-| 7 | How a decal blends normals (into a copy, encoded) | the decal programs |
+| 7 | Settled: a decal reads a copy of the normals and writes the mixed one with the blend that all three targets share, alpha over what is there. The game shortens its normal by the strength first, which bends it towards the eye (10.2) | - |
 | 8 | Whether hands and gun cast sun or lamp shadows today, and the player's own body | the casters' mask in 0x1750C0 and 0x193AFA for the first person's models |
 | 9 | Settled: the sun's direction, `sky_shadows_*` and the fog do not change during a match (cut.md 2b). A still thing's sun shadow is drawn once | - |
 | 10 | Texture layers that Vulkan drivers of players' cards allow | the adapter's limits, in the players' reports |

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use scene::draws::{Group, Level};
 use scene::geometry::{Colours, Mesh};
-use scene::ids::{Column, Id, StillId};
+use scene::ids::{Column, DecalId, Id, StillId};
 use scene::space::{Facing, WorldFromOwn};
 use scene::{Built, Map};
 
@@ -22,6 +22,8 @@ pub fn print(built: &Built) {
         ("vertices", map.geometry().positions.len()),
         ("vertices with a colour", map.geometry().colours.len()),
         ("indices", map.geometry().indices.len()),
+        ("decals", map.decals().rows.rows().len()),
+        ("materials of decals", map.looks().numbers.rows().len()),
     ] {
         println!("  {count:>10}  {what}");
     }
@@ -106,6 +108,8 @@ fn columns(map: &Map) -> Vec<(&'static str, usize)> {
     let stills = map.stills();
     let geometry = map.geometry();
     let boxes = stills.boxes.middle.iter().chain(&stills.boxes.half);
+    let of_decals = map.decals().boxes.middle.iter();
+    let of_decals = of_decals.chain(&map.decals().boxes.half);
     vec![
         ("stills.boxes", boxes.map(bytes::<StillId, f32>).sum()),
         ("stills.models", bytes(&stills.models)),
@@ -113,6 +117,11 @@ fn columns(map: &Map) -> Vec<(&'static str, usize)> {
         ("rules", bytes(map.rules())),
         ("draws.groups", size_of_val(map.draws().groups())),
         ("draws.rows", size_of_val(map.draws().rows())),
+        ("decals.boxes", of_decals.map(bytes::<DecalId, f32>).sum()),
+        ("decals.rows", bytes(&map.decals().rows)),
+        ("decals.looks", bytes(&map.decals().looks)),
+        ("looks.numbers", bytes(&map.looks().numbers)),
+        ("looks.textures", bytes(&map.looks().textures)),
         ("geometry.meshes", bytes::<_, Mesh>(&geometry.meshes)),
         ("materials.keys", bytes(&map.materials().keys)),
         ("materials.numbers", bytes(&map.materials().numbers)),
@@ -140,9 +149,10 @@ pub fn line(built: &Built) -> String {
         .map(|file| format!("{} of {}", file.texture, file.material))
         .collect();
     format!(
-        "{} stills, {mirrored} mirrored, {} models, {} meshes, {} materials, {} textures, {} classes, {} draws, {} rows, \
+        "{} stills, {mirrored} mirrored, {} decals, {} models, {} meshes, {} materials, {} textures, {} classes, {} draws, {} rows, \
          {:.1} MiB; not there: {}; no file: {missing:?}",
         map.stills().models.rows().len(),
+        map.decals().rows.rows().len(),
         map.rules().rows().len(),
         map.geometry().meshes.rows().len(),
         map.materials().keys.rows().len(),

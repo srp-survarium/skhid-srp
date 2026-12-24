@@ -348,8 +348,8 @@ taken to world space with m_V2W. surface_parameters.z multiplies the probe back-
 (N reversed) and the composition translucency term, so it is a translucency / back-light
 weight (writes 0 in the plain variants). PROVEN (bytecode; formats 0x1632C5..0x16356A).
 Stencil: geometry pixels have a non-zero stencil (composition, apply_ambient_lights and decals
-test != 0 / a mask); bit 40h is the scratch bit the light-volume masks invert. LIKELY (states
-read, the G-buffer's stencil write value not read). Depth-buffer format: not read.
+test != 0 / a mask); bit 40h is the scratch bit the light-volume masks invert. The geometry writes
+81h, grass 82h (9.1). PROVEN (states and values read). Depth-buffer format: not read.
 
 ## 4. Lights
 
@@ -1458,7 +1458,18 @@ rgb   = (0.75 * phase * abs(r)^1.4 + m + mie_p * sun_colour) * (1 - saturate(m.r
 out   = clamp(rgb, 0, 10)
 ```
 
-Which frame values feed `power` and `sun_colour` was not pinned down.
+`power` is the environment's `sun_size`, `sun_colour` its `sun_color` to 2.2 times `sun_intensity`. The scattering
+table's first number, meant for `rayleigh_pi_multiplier`, is `sun_intensity` too (0x1A446A).
+
+**Stratosphere and clouds** (`stage_atmosphere::execute`, 0x1A4BA8..0x1A4DE6, forward). Both are drawn by
+`atmosphere_clouds.ps`, the stratosphere first and never with a normal map; one without a texture's name is left out
+(0x1A4DE6). They lie on a ball made by 0x1D0810: vertex k of a profile is (sin a, cos a, 0), a = k pi / rings, turned
+about y (0x15AE50), UV (theta / 2 pi, a / pi), with tangent and binormal along u and v and the normal inwards (0x1D04F0,
+0x14E800). The program shows the texture's upper 0.96 x 2 over the half turn from above to below; under tc.y 0.5208 it is
+one colour, `sky_clouds_fog_color`. Its colour is the mean of mips 2, 1 and 0; its fog goes along the way from the map's
+middle and not from the eye. `sky_clouds_blend_mode` 0 multiplies the sky, else it covers it by alpha. No project names a
+`sun_moon_texture`, so nobody draws a sun or a moon (0x1A46AA). PROVEN (code, bytecode; our program agrees with the shipped one,
+`renderer/shader-proof`).
 
 **The forward sky.** The shipped `sky_sphere.ps` writes 0 to both outputs (it does not sample a
 panorama, unlike the later source). `forward_sky.ps` averages `t_base` at LODs 2, 1 and 0, applies
@@ -1487,12 +1498,18 @@ geometry stage after the sky stage drew the rays for the same scene view.
 Copies the normal target (t 10 -> 11 `normal_copy`, 0x178AA5) then binds the three G-buffer
 targets normal (10), albedo (13), surface_parameters (15) (0x178AEF..0x178B34) and draws each
 decal box, lowest `draw_priority` first (`std::sort` 0x179650 on the decal's +0x6C; 0.31a2 sorts the same, 0x78D8A9), (`decal_instance::draw` 0x14DEB0) with `decal_default_material_effect` (0x1E3070,
-shader `decal_base`, depth test LESS_EQUAL no write, stencil test against the geometry bits,
-0x1E3288..0x1E3394). So decals modify the G-buffer before any lighting; they are lit like the
-surface. PROVEN. Blend: `deferred_decal.ps` writes the albedo with the decal alpha in o1.w and
-zeros elsewhere (e.g. 00adf4b1...d29172), consistent with per-target SRC_ALPHA blending from the
-material `blend_mode` (`effect_material_base::compile_begin` 0x1CD0B0): LIKELY, the per-target
-blend values were not read.
+shader `decal_base`, 0x1E3288..0x1E3394). So decals modify the G-buffer before any lighting; they are lit like the
+surface. PROVEN. Its state (PROVEN, code):
+
+- No depth test (0x50364 with 0), back sides of the box (front faces culled). What the box holds is decided in the program.
+- Stencil EQUAL 0x81 (0x1E334C, 0x14DE69). Default materials (0x1DE749), terrain (0x1E4AB3, 0x1E5A7B) and surfaces without a
+  material (0x1BFDC2) write 0x81, grass 0x82 (0x1CCCE5). The keys `projection_on_*` of a decal are read (0x28EA40) and
+  used by nobody.
+- One blend for all three targets (0x1E3644..0x1E365C, 0x3E2EA0): SRC_ALPHA / INV_SRC_ALPHA, alpha ONE / ONE. Write masks: normal 0xF,
+  albedo 0x7, parameters 0x3 (0x1E3790, 0x1E37B0, 0x1E37D0).
+- `t_normal` is `$user$normal_copy` (0x9F1E94). `blend_with_geometry_normals` is +1 or -1 (0x1E38CD), the angle's limit is in
+  90ths (0x28EE89), the colour is raised to 2.2 (0x1E36C4).
+- A decal whose effect is null is skipped (0x14DECC..0x14DED5). The order of equal priorities is `std::sort`'s, not stable.
 
 0.31a2's stage (0x78AE40, vtable slot 1) does the same: the copy (0x78AF2E), the three targets, the
 same per-decal effect choice from the instance's +0x4C/+0x50/+0x54. Target ids are the same in both
@@ -1711,11 +1728,13 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      L  = max(adapted, 0.001), Lb = max(adapted, 0.05)
      key = 1.03 - 0.1 / (2 + log10(L + 1))
      c *= pow(key / L, 0.2);  c = pow(c, 1.2)
-     c  = 1 - exp(-c * 4.5 / (10 * min(Lb, 2) + 1))          (exponential curve)
+     c  = 1 - 2^(-c * 4.5 / (10 * min(Lb, 2) + 1))           (`exp` of the bytecode is base 2)
      blueshift: l = dot(c, (0.3, 0.7, 0.2)); b = l * (0.8, 0.8, 1.4);
                 c = b + sat(l * blueshift + 0.21) * (c - b)
      LUT: c = srgb_decode(LUT3D(srgb_encode(c) * 15/16 + 1/32))
      vignette if image_grain.w > 0.1: c *= min(pow(1 - |uv - 0.5|^2, w + 1), 1)
+     Without a grading texture the LUT is a cube made at 0x1AF3B0 (texture 0x3BEBB0) with 16 i for step i of 15, not 17 i:
+     such a map is 0.94 times as bright (7 of 292 projects)
    DOF / bokeh variants (39254d25, a62ce2b4) when the scene uses them
 6 AA: r_antialiasing_method (opt+F0h) selects FXAA (post_process_fxaa, "L:fxaa"), MLAA,
    SRAA or temporal AA (effects at stage+B8h..+E4h); r_fxaa_quality_* tune FXAA
@@ -1723,6 +1742,9 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      c = 0.98*c + 0.02*(9c - 8 neighbours); then sRGB-style encode
      pow(c, 1/(2.4 * r_gamma_correction_factor)) * 1.055 - 0.055   (gamma here)
 8 copy_rewrite -> present (rt 52, RGBA8); present.ps is a plain copy
+9 the environment's own sharpen, in the last pass (`aberration.ps`, 10.1 "The targets"), at post-process quality 1 or more
+   (0x1B333F..0x1B3376, numbers 0x1B33F3..0x1B3435), on the encoded picture, so after the player's gamma:
+     c = sqrt(sharpen_amount * (c^2 - b^2) + b^2), b = `$user$present_downsampled` (53, half size, 0x141700) between its pixels
 ```
 
 Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
@@ -2779,7 +2801,7 @@ PROVEN for the 0.26g column (sections 1, 4, 5, 6); the 0.10b column is the sourc
 
 ## 15. Not read
 
-- Per-target decal blend values; the depth-stencil format and the G-buffer's stencil write value.
+- The depth-stencil format.
 - The writer of the skylight switch (stage+E4h); particle lighting; rain internals.
 - The AA, motion-blur, depth-of-field and lens branches of the post-process, branch by branch.
 - Foliage and vegetation materials; terrain permutations other than the basic one; most of the 886

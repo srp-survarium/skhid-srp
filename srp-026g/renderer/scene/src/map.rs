@@ -2,18 +2,20 @@
 use game_files::model::LevelRule;
 use game_files::{Path, Variant};
 
+use crate::decals::{Decals, Looks};
 use crate::draws::Draws;
 use crate::geometry::Geometry;
 use crate::ids::{
-    ClassId, Column, LampId, MaterialId, MeshId, ModelId, StationId, StillId, TextureId,
+    ClassId, Column, LampId, LookId, MaterialId, MeshId, ModelId, StationId, StillId, TextureId,
 };
 use crate::lamps::Lamps;
 use crate::material::Materials;
 use crate::space::{WorldBoxes, WorldFromOwn};
 use crate::texture::{Class, Texture};
 use crate::things::{Objects, Thing};
+use crate::weather::Weather;
 
-/// The solid surfaces of the models that stand on a map.
+/// The solid surfaces of the models that stand on a map, what is painted on them, and its weather.
 ///
 /// Only [`build`](crate::build) makes one and nothing changes it, so every id in it is of a row that is there.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,11 +26,14 @@ pub struct Map {
     pub(crate) stations: Column<StationId, Box<[Thing]>>,
     pub(crate) objects: Objects,
     pub(crate) draws: Draws,
+    pub(crate) decals: Decals,
+    pub(crate) looks: Looks,
     pub(crate) geometry: Geometry,
     pub(crate) materials: Materials,
     pub(crate) textures: Column<TextureId, Texture>,
     pub(crate) classes: Column<ClassId, Class>,
     pub(crate) names: Names,
+    pub(crate) weather: Weather,
 }
 
 /// The placed models: all of the project's `render_visuals`, and what its stations show. All columns are of the same
@@ -39,7 +44,7 @@ pub struct Map {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stills {
     /// Each holds every vertex of its model as [`WorldFromOwn::place`] puts it. The wind is not in it.
-    pub boxes: WorldBoxes,
+    pub boxes: WorldBoxes<StillId>,
     pub models: Column<StillId, ModelId>,
     pub world: Column<StillId, WorldFromOwn>,
 }
@@ -51,6 +56,7 @@ pub struct Names {
     /// The first of the files with these bytes, as for textures.
     pub meshes: Column<MeshId, Path>,
     pub materials: Column<MaterialId, Path>,
+    pub looks: Column<LookId, Path>,
     pub textures: Column<TextureId, Path>,
     /// Their keys in `srp_lamps`.
     pub lamps: Column<LampId, String>,
@@ -90,6 +96,14 @@ impl Map {
         &self.draws
     }
 
+    pub fn decals(&self) -> &Decals {
+        &self.decals
+    }
+
+    pub fn looks(&self) -> &Looks {
+        &self.looks
+    }
+
     pub fn geometry(&self) -> &Geometry {
         &self.geometry
     }
@@ -108,5 +122,9 @@ impl Map {
 
     pub fn names(&self) -> &Names {
         &self.names
+    }
+
+    pub fn weather(&self) -> &Weather {
+        &self.weather
     }
 }
