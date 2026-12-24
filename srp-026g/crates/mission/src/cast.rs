@@ -265,7 +265,7 @@ mod tests {
                     group("millers", vec![unnamed(2, "worker"), character("miller")]),
                 ),
                 (name("barn"), group("millers", vec![unnamed(1, "herder")])),
-                (name("scouts"), group("squad", vec![character("wren")])),
+                (name("scouts"), group("squad", vec![character("smith")])),
             ]
             .into(),
         };
@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(
             told,
             [
-                ("scouts", Some("wren"), "own", true),
+                ("scouts", Some("smith"), "own", true),
                 ("barn", None, "herder", false),
                 ("mill", None, "worker", false),
                 ("mill", None, "worker", false),
