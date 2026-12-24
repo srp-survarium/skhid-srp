@@ -9,6 +9,7 @@ words of what it leaves are an exe's own (Check), and hands both to `main`; then
 A word the original left as it was is not compared: nobody can have read it."""
 import argparse
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -22,7 +23,7 @@ import patch_026g as patch
 
 #: the program that makes the calls, what a check adds to it, a row of calls, and the memory their exe takes
 DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50003000, 0x50020000, 0x80000
-OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 192, 0x60, 0x4800, 0x7800, 0xC000, 0x7000
+OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 224, 0x60, 0x5400, 0x7800, 0xCC00, 0x9000
 FRAME_SIZE = LEFT + LEFT_SIZE
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a
@@ -283,15 +284,24 @@ class Check:
                 places = instructions(code)
             else:
                 places = [at for at in range(len(code) - 4) if code[at] == 0xF3 and code[at + 1] == 0x0F and code[at + 2] in SSE]
+            quiet = {at for one in LETS_GO.finditer(code) for at in map(one.start, (1, 2, 3))}
             for at in places:
                 was, now = turned(code[at:at + 4])
-                if now and start + at not in self.untold:
+                if now and at not in quiet and start + at not in self.untold:
                     out.append((start + at, was, now))
         return out
 
     def tells(self, seed, original, some):
-        """Which of `some` turns are told."""
-        programs, job = self.make(seed, "turns")
+        """Which of `some` turns are told: those that one group of rows does not tell go on to the next."""
+        out = []
+        for group in TURN_GROUPS:
+            some = [one for one in some if one[0] not in out]
+            if some:
+                out += self.told_by(self.make(seed, group), original, some)
+        return out
+
+    def told_by(self, made, original, some):
+        programs, job = made
         expected, out = native.Runner().run(original, job), []
         runner = native.Runner(TURN_SECONDS)
         for va, was, now in some:
@@ -310,6 +320,11 @@ class Check:
 
 
 GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
+TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns")
+#: how the original lets a functor go: is there one, is it plain bytes, has it a manager. All that a case has are plain bytes, and
+#: letting those go does nothing, so its three branches tell nothing whichever way they turn
+LETS_GO = re.compile(rb"(?:\x85\xC0|\x3B[\xC0-\xC7])(\x74.|\x0F\x84....)\xA8\x01(\x75.|\x0F\x85....)\x83\xE0\xFE\x8B\x00"
+                     rb"(?:\x85\xC0|\x3B[\xC0-\xC7])(\x74.)", re.S)
 #: addss and subss, mulss and minss, divss and mulss
 SSE = {0x58: 0x5C, 0x5C: 0x58, 0x59: 0x5D, 0x5E: 0x59}
 #: the same of the x87: which of add, mul, com, comp, sub, subr, div, divr instead

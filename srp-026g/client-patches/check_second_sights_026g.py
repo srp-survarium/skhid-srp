@@ -284,14 +284,18 @@ class PairedReload(reload.Machine):
             matrices = matrices[:192] + mag + matrices[256:]
         self.emu.mem_write(data, matrices)
         self.word(reload.WEAPON + 0x1810, DATA + 0xA1000)
-        self.word(reload.WEAPON + 0x330, reload.STATE)
-        self.word(reload.STATE + 0x124, state)
+        # what the gun does, for as long as it is drawn
+        does, reloads = self.read(reload.WEAPON + 0x330), self.state()
+        self.word(reload.WEAPON + 0x330, reloads)
+        self.word(reloads + 0x124, state)
         self.word(sp + 0xC, data)
         self.word(sp + 0x10, 10)
         self.word(DATA + 0xA4000, DATA + 0xA0000)
         self.pose = None
         self.game.site(0x244F3F, (0x244F5F,), {UC_X86_REG_EBP: sp, UC_X86_REG_EBX: reload.WEAPON,
                                              UC_X86_REG_EDI: DATA + 0xA4000 - 0x200064})
+        self.word(reload.WEAPON + 0x330, does)
+        self.word(reloads + 0x124, gun_user.RELOAD)
         assert self.emu.mem_read(data, len(matrices)) == matrices
         expected = bytearray(matrices)
         if turned:
@@ -310,7 +314,7 @@ class PairedReload(reload.Machine):
                     assert abs(actual[12+i]-want) < 1e-6, (bone, shown, actual, want)
 
     def start(self, loaded, reserve=120):
-        self.setup(reload.RELOAD_VTABLES["314 (sound handler)"], loaded, reserve)
+        self.setup(reload.RELOADS["314"], loaded, reserve)
         # setup clears the reload fixture up to INVENTORY. Give its player
         # a life and the two weapon slots the constructor check uses.
         player = reload.PLAYER
@@ -320,7 +324,30 @@ class PairedReload(reload.Machine):
         self.word(player + 0x328, self.spawned)
         self.word(reload.WEAPON + 0x10 + 0x25C, reload.WEAPON + 0x1000)
         self.word(reload.WEAPON + 0x1000, self.model)
-        self.initialize(picked=False)
+        self.begins()
+
+    def finalize(self):
+        """The reload is over, or left before its end."""
+        if self.read(self.state() + gun_user.whole.DONE, 1):
+            self.is_over()
+        else:
+            self.is_left()
+
+    def rests(self):
+        self.user.is_done()
+        assert self.user.goes_on(self.whole) == gun_user.IDLE
+
+    def joins(self, awaited):
+        """The same reload in the game of somebody who joins while it waits for that clip."""
+        self.rests()
+        self.begins()
+        self.byte(self.state() + gun_user.whole.AWAITED, awaited)
+        world = self.user.saved(self.whole)
+        self.is_left()
+        self.rests()
+        self.user.is_as(self.whole, world)
+        self.word(reload.WEAPON + 0x538, reload.AMMO)
+        assert self.user.doing() == gun_user.RELOAD
 
     def check_restored_exchange(self):
         # A player joining during the return sees the same hand take on
@@ -329,7 +356,7 @@ class PairedReload(reload.Machine):
         self.start(12, 30)
         assert self.picks(314)[0] == 0
         self.seat()
-        self.end(reload.HANDLE)
+        self.end(0)
         self.finalize()
         self.start(10, 12)
         assert self.picks(314)[0] == 4
@@ -342,11 +369,11 @@ class PairedReload(reload.Machine):
             self.start(active, spare)
             self.finalize()
             assert self.game.load(state, reload.PLAYER) == len(state)
-            self.deserialize(4)
+            self.joins(4)
             assert self.picks(314)[0] == 4
             self.seat()
             assert self.ammo() == (12, 0, 10)
-            self.end(reload.HANDLE + 4)
+            self.end(4)
             self.finalize()
             assert self.ammo() == (12, 0, 10)
             self.draw(False, 5, (True, True))
@@ -360,7 +387,7 @@ class PairedReload(reload.Machine):
             self.start(12, 30)
             assert self.picks(314) == (0, 0x164)
             self.seat()
-            self.end(reload.HANDLE)
+            self.end(0)
             self.finalize()
             assert self.ammo() == (30, 0, 12)
             self.start(remaining, 12)
@@ -374,7 +401,7 @@ class PairedReload(reload.Machine):
                     self.seat()
                     assert self.ammo() == (other, 0, old), self.ammo()
                 assert self.picks(314, posture=1)[0] == index
-                self.end(reload.HANDLE + index)
+                self.end(index)
                 self.finalize()
                 assert self.ammo() == (other, 0, old), self.ammo()
                 self.draw(index == 0, 5, (True, True))
@@ -393,7 +420,7 @@ class PairedReload(reload.Machine):
             self.seat()
             assert self.ammo() == (30, 0, left), self.ammo()
             self.draw(False, 4, (bool(left), True))
-            self.end(reload.HANDLE + index)
+            self.end(index)
             self.finalize()
             self.draw(True, 5, (bool(left), True))
             assert self.ammo() == (30, 0, left)
@@ -407,7 +434,7 @@ class PairedReload(reload.Machine):
                         assert self.ammo() == (0, 0, left)
                         continue
                     self.seat()
-                    self.end(reload.HANDLE + 6)
+                    self.end(6)
                     self.finalize()
                     self.draw(False, 3, (True, False))
                     assert self.ammo() == (left, 0, 0)
@@ -421,7 +448,7 @@ class PairedReload(reload.Machine):
                 assert self.picks(314) == (6, 0x168)
                 self.draw(True, 3, (False, False))
                 self.seat()
-                self.end(reload.HANDLE + 6)
+                self.end(6)
                 self.finalize()
                 self.draw(False, 3, (True, True))
         for loaded, index, item in [(12, 0, 0x164), (0, 6, 0x168), (0, 2, 0x164), (12, 4, 0x168)]:
@@ -436,7 +463,7 @@ class PairedReload(reload.Machine):
             self.draw(False, 4)  # baked reload curve, never turned twice
             assert self.picks(314, posture=1) == want
             assert self.picks(314) == want
-            self.end(reload.HANDLE + index)
+            self.end(index)
             self.finalize()
             self.draw(index < 4, 3)
             self.draw(index < 4, 5)
@@ -450,7 +477,7 @@ class PairedReload(reload.Machine):
         self.start(10, 12)
         assert self.picks(314, posture=1)[0] == 4
         self.seat()
-        self.end(reload.HANDLE + 4)
+        self.end(4)
         self.finalize()
         assert self.ammo() == (22, 0, 0)
         print("  ok paired reloads: four takes, cancellation, commit, posture, then plain with same ID")

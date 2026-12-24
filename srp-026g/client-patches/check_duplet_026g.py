@@ -165,7 +165,7 @@ class Run(recoil.Run):
         self.count, self.pellets, self.visits, user = count, [], [], self.user
         user.gun_does(gun_user.IDLE, gun_user.FIRE, gun_user.RELOAD, kind="two barrels" if gun == TOZ_66 else "a gun")
         user.is_loaded()
-        self.word(struct.unpack("<I", self.read(GUN))[0] + 0xA4, NOTIFY)
+        self.word(self.read(GUN) + 0xA4, NOTIFY)
         self.word(GUN + 0x26C, entry)
         self.word(ENTRY, gun)
         self.word(AMMO + 0x25C, ENTRY)
