@@ -31,10 +31,18 @@ impl Eye {
             let places = places_of(spot, sight, map).into_iter();
             places.map(move |place| (self.passes(place), place, spot))
         });
-        let near = places
-            .filter(|(distance, place, _)| *distance <= NEAR && (sight.is_clear)(self.at, *place));
+        let near = places.filter(|(distance, place, _)| {
+            *distance <= NEAR && (sight.is_clear)(self.at, self.short_of(*place))
+        });
         let nearest = near.min_by(|(one, ..), (other, ..)| one.total_cmp(other));
         nearest.map(|(_, _, spot)| spot)
+    }
+
+    /// On the line from the eye to the place, `NEAR` before it.
+    fn short_of(&self, place: Position) -> Position {
+        let back = less(self.at, place);
+        let share = (NEAR / dot(back, back).sqrt()).min(1.0);
+        less(place, times(back, -share))
     }
 
     /// How near the view passes the place on its way, in metres.

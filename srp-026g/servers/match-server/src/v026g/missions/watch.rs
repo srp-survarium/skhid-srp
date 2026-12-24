@@ -1,7 +1,8 @@
 //! What the players do, as the story hears of it: somebody comes into an area, somebody uses a thing of the story's.
 //!
 //! **A use** is the game's own: it begins only as the key goes down, on what the player looks at within the key's reach. It
-//! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew.
+//! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew. A key that
+//! was down before the player came into the match, or lived again, uses nothing.
 
 #![forbid(unsafe_code)]
 
@@ -27,53 +28,48 @@ pub struct Sight<'a> {
     pub players: BTreeMap<usize, Player>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
-    /// Whether nothing of the map stands between two places.
+    /// Whether nothing of the map stands between two places. The second one is a little before what a player looks at: a
+    /// point lies on a floor, which would stand in the way itself.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Player {
     pub feet: Position,
     pub eye: Eye,
-    pub use_key: UseKey,
+    /// Every press of the use key that has not ended before the last look, in their order.
+    pub presses: Vec<Press>,
 }
 
-/// The use key, since the watch last looked.
+/// The use key went down, and up again if it is not held any more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UseKey {
-    Up,
-    /// It went down at this time and is up again.
-    Tapped(Duration),
-    /// It is down since this time.
-    Held(Duration),
+pub struct Press {
+    pub down: Duration,
+    pub up: Option<Duration>,
 }
 
-/// What the watch remembers of the players from one look to the next.
+/// What the watch remembers from one look to the next.
 #[derive(Default)]
 pub struct Watch {
+    /// When it last looked.
+    looked: Duration,
     players: BTreeMap<usize, Seen>,
 }
 
 /// A player as he was last seen.
-#[derive(Default)]
 struct Seen {
     /// The areas that he was in.
     inside: BTreeSet<Name>,
-    hand: Hand,
+    /// When the last press of his key began that is known. News of a press can come late, so a later one is new even if it
+    /// began before the last look.
+    pressed: Duration,
+    hold: Option<Hold>,
 }
 
-#[derive(Default)]
-enum Hand {
-    #[default]
-    Free,
-    /// The key that went down at this time does nothing any more.
-    Spent { pressed: Duration },
-    /// The key that went down at this time is held at the spot, and has been counted up to here.
-    Uses {
-        spot: Spot,
-        pressed: Duration,
-        counted: Duration,
-    },
+/// The key is held at the spot, and has been counted for so long.
+struct Hold {
+    spot: Spot,
+    counted: Duration,
 }
 
 impl Watch {
@@ -85,19 +81,81 @@ impl Watch {
         let mut happened = Vec::new();
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
-            let before = self.players.remove(place).unwrap_or_default();
+            let before = self.players.remove(place);
+            let before = before.unwrap_or_else(|| Seen::first_after(self.looked));
             let inside = areas_at(map, player.feet);
             let entered = inside.difference(&before.inside).cloned();
             happened.extend(entered.map(|area| Happened {
                 at: sight.at,
                 what: Happening::Enter(area),
             }));
-            let (hand, used) = before.hand.next(player, sight, &uses, map);
+            let looks_at = player
+                .eye
+                .looks_at(uses.iter().map(|one| one.spot), sight, map);
+            let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
             happened.extend(used);
-            players.insert(*place, Seen { inside, hand });
+            let last = player.presses.last();
+            let pressed = last.map_or(before.pressed, |press| press.down);
+            let seen = Seen {
+                inside,
+                pressed,
+                hold,
+            };
+            players.insert(*place, seen);
         }
+        self.looked = sight.at;
         self.players = players;
         happened
+    }
+}
+
+impl Seen {
+    /// A player who was not there at the last look. A key that was down by then is none that he presses now.
+    fn first_after(looked: Duration) -> Seen {
+        Seen {
+            inside: BTreeSet::new(),
+            pressed: looked,
+            hold: None,
+        }
+    }
+
+    /// What he holds the key at now, and what he has used since the last look.
+    fn goes_on(
+        &self,
+        presses: &[Press],
+        looks_at: Option<&Spot>,
+        now: Duration,
+        uses: &[Use],
+    ) -> (Option<Hold>, Vec<Happened>) {
+        let (mut hold, mut used) = (None, Vec::new());
+        for press in presses {
+            let Some((spot, counted)) = self.used_with(press, looks_at) else {
+                continue;
+            };
+            let held = press.up.unwrap_or(now).saturating_sub(press.down);
+            used.extend(done(uses, spot, press.down, counted, held));
+            hold = press.up.is_none().then(|| Hold {
+                spot: spot.clone(),
+                counted: held,
+            });
+        }
+        (hold, used)
+    }
+
+    /// The spot that this press uses, and for how long it has been counted there by the last look. A new press is for what
+    /// he looks at now.
+    fn used_with<'a>(
+        &'a self,
+        press: &Press,
+        looks_at: Option<&'a Spot>,
+    ) -> Option<(&'a Spot, Option<Duration>)> {
+        if press.down > self.pressed {
+            return looks_at.map(|spot| (spot, None));
+        }
+        let hold = self.hold.as_ref()?;
+        // As he lets go he may look away already.
+        let is_at_it = press.up.is_some() || looks_at == Some(&hold.spot);
+        is_at_it.then_some((&hold.spot, Some(hold.counted)))
     }
 }
 
@@ -130,58 +188,12 @@ fn areas_at(map: &Map, feet: Position) -> BTreeSet<Name> {
     inside.cloned().collect()
 }
 
-impl Hand {
-    /// The hand after this look, and what it has used since the last one.
-    fn next(
-        self,
-        player: &Player,
-        sight: &Sight,
-        uses: &[Use],
-        map: &Map,
-    ) -> (Hand, Vec<Happened>) {
-        let spots = uses.iter().map(|one| one.spot);
-        let looks_at = player.eye.looks_at(spots, sight, map);
-        let (pressed, held_at, counted) = match (player.use_key, self) {
-            (UseKey::Up, _) => return (Hand::Free, Vec::new()),
-            (UseKey::Tapped(at), _) => {
-                let done = looks_at.map(|spot| done(uses, spot, at, None, Duration::ZERO));
-                return (Hand::Free, done.unwrap_or_default());
-            }
-            (UseKey::Held(since), Hand::Spent { pressed }) if pressed == since => {
-                return (Hand::Spent { pressed }, Vec::new());
-            }
-            (
-                UseKey::Held(since),
-                Hand::Uses {
-                    spot,
-                    pressed,
-                    counted,
-                },
-            ) if pressed == since => (pressed, Some(spot), Some(counted)),
-            (UseKey::Held(since), _) => (since, None, None),
-        };
-        match looks_at {
-            Some(spot) if held_at.is_none_or(|held_at| held_at == *spot) => {
-                let held = sight.at.saturating_sub(pressed);
-                let done = done(uses, spot, pressed, counted, held);
-                let hand = Hand::Uses {
-                    spot: spot.clone(),
-                    pressed,
-                    counted: held,
-                };
-                (hand, done)
-            }
-            _ => (Hand::Spent { pressed }, Vec::new()),
-        }
-    }
-}
-
-/// The uses of this spot whose time has come since the last look: the key went down at `pressed` and was held for `held`
-/// by now, and for `counted` by the last look (None: it was up).
+/// The uses of this spot whose time has come since the last look: the key went down at `down` and was held for `held` by
+/// now, and for `counted` by the last look (None: it is a new press).
 fn done(
     uses: &[Use],
     spot: &Spot,
-    pressed: Duration,
+    down: Duration,
     counted: Option<Duration>,
     held: Duration,
 ) -> Vec<Happened> {
@@ -190,7 +202,7 @@ fn done(
         let takes = one.hold.map_or(Duration::ZERO, Seconds::duration);
         let is_new = counted.is_none_or(|counted| takes > counted);
         (is_new && takes <= held).then(|| Happened {
-            at: pressed.saturating_add(takes),
+            at: down.saturating_add(takes),
             what: Happening::Use {
                 spot: spot.clone(),
                 hold: one.hold,
