@@ -10,7 +10,9 @@ A probe's light is read from its _diffuse.dds, or on a v0.11 weather from the co
 sharp cube. Both are made again by the rule they were made by, from the sharp cube's first level,
 and stored in the same file at the same size with finer steps (cubes.py); no other byte changes:
   _diffuse.dds   where its brightest value has fewer than 8 of the colour's 31 steps
-  sharp cube     of every probe of a v0.11 weather: the coarsest level only
+  sharp cube     of every probe of a v0.11 weather: the coarsest level only. Not of one with an alpha
+                 below 1 already: it holds light over 1, a sky, and whether its levels are the means
+                 of c / a or of c and a apart its files do not tell
 A _diffuse.dds that is not of its sharp cube (another build's rule, a cube changed since) is told and
 left as it is. Needs Python with numpy.
 """
@@ -61,7 +63,7 @@ def textures(game):
 
 def error(stored, true):
     """How far a light is off, by its own size; the darkest by a twentieth of the mean."""
-    return float(np.sqrt((((stored - true) / np.maximum(true, true.mean() / 20)) ** 2).mean()))
+    return float(np.sqrt((((stored - true) / np.maximum(true, max(true.mean() / 20, 1e-9))) ** 2).mean()))
 
 
 def remade(job):
@@ -70,8 +72,10 @@ def remade(job):
     sharp = cubes.Cube((game / 'textures' / (texture + '.dds')).read_bytes())
     if v011:
         path, cube = texture + '.dds', sharp
-        first = cube.count - 1
-        true = cubes.ratio(sharp.level(0))
+        first, true = cube.count - 1, sharp.level(0)
+        if true[..., 3].min() < 1:
+            return path, 'bright', None, 0, 0
+        true = true[..., :3]
         while true.shape[1] > max(1, sharp.side >> first):
             true = cubes.halved(true)
         normals = cubes.directions(8).reshape(-1, 3)

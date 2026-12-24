@@ -4,13 +4,14 @@ of their rooms (docs/notes/room-light.md).
 
   make_edits.py --game <folder with projects/*/*/client_project, as the rows before this list leave them>
 
-boxes.tsv is ao-bake's room-boxes' choice (`--fit`), the same for each project of a level that has the
-probe with the same box. A broken fixture's stand-in (`<probe>_lamp_off`) is the same room and moves
-with it, and so do the places the lamp table (`srp_lamps`) finds both by.
+boxes.tsv is what ao-bake's room-boxes prints; its rows with the verdict "moves" are made, in each project
+of the row's level that has the probe with the same box. A broken fixture's stand-in (`<probe>_lamp_off`)
+is the same room: it gets the same box, 1 cm higher, for the lamp table (`srp_lamps`) finds both by their
+places, which move with them. (The stand-ins had their sides further out, for the edge that was in the
+room: scripts/breakable-lamps/make_edits.py.)
 """
 import argparse
 import csv
-import fnmatch
 import json
 import struct
 import sys
@@ -21,6 +22,7 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit  # noqa: E402
 
 KEYS = ('position', 'scale', 'probe_side_width')
+STAND_IN, RISE = '_lamp_off', .01
 
 
 def short(number):
@@ -38,8 +40,9 @@ def plain(value):
 
 def rows():
     with open(HERE / 'boxes.tsv', newline='') as table:
-        lines = (line for line in table if not line.startswith('#'))
-        for row in csv.DictReader(lines, delimiter='\t'):
+        for row in csv.DictReader(table, delimiter='\t'):
+            if row['verdict'] != 'moves':
+                continue
             for state in ('was', 'to'):
                 numbers = {key: [float(x) for x in row[f'{key} {state}'].split()] for key in KEYS}
                 numbers['probe_side_width'] = numbers['probe_side_width'][0]
@@ -78,7 +81,7 @@ def main():
     entries, places = [], []
     for path in sorted((args.game / 'projects').glob('*/*/client_project')):
         level = path.parts[-3]
-        own = [row for row in boxes if fnmatch.fnmatch(level, row['levels'])]
+        own = [row for row in boxes if row['project'].split('/')[0] == level]
         if not own:
             continue
         project, file = path.read_bytes(), f'projects/{level}/{path.parts[-2]}/client_project'
@@ -88,15 +91,18 @@ def main():
                 objects[content_edit.entry_value(project, entry, 'full_name')] = entry
         moved = {}
         for row in own:
-            for name in (row['probe'], row['probe'] + '_lamp_off'):
+            for name, rise in ((row['probe'], 0), (row['probe'] + STAND_IN, RISE)):
                 if name not in objects:
                     continue
                 now = {key: content_edit.entry_value(project, objects[name], key) for key in KEYS}
-                # A stand-in lies 1 cm over its probe, so that the lamp table tells them apart.
-                over = [a - b for a, b in zip(now['position'], row['was']['position'])]
-                if max(map(abs, over)) > .0105 or not all(content_edit.same(now[key], row['was'][key]) for key in KEYS[1:]):
-                    continue
-                to = dict(row['to'], position=[round(a + round(b, 3), 3) for a, b in zip(row['to']['position'], over)])
+                x, y, z = row['was']['position']
+                if not content_edit.same(now['position'], [x, y + rise, z]):
+                    assert not rise, f'{file}: {name} is not over its probe'
+                    break
+                if not rise and not all(content_edit.same(now[key], row['was'][key]) for key in KEYS):
+                    break
+                x, y, z = row['to']['position']
+                to = dict(row['to'], position=[x, round(y + rise, 3), z])
                 changed = [key for key in KEYS if not content_edit.same(now[key], to[key])]
                 entries.append({'file': file, 'list': 'client_objects',
                                 'where': {'full_name': name, 'game_object_type': 'environment_probe'},
@@ -111,7 +117,7 @@ def main():
                     if abs(a - b) > 5e-4:
                         places.append({'file': file, 'path': f'{at}/{axis}', 'from': short(a), 'to': b})
     for row in boxes:
-        assert made[id(row)], f"{row['levels']}: no project has {row['probe']} as boxes.tsv has it"
+        assert made[id(row)], f"{row['project']}: no project has {row['probe']} as boxes.tsv has it"
     about = ("The boxes of the environment probes that end before their rooms' walls, or reach through them, moved to "
              'the walls (docs/notes/room-light.md). Written by scripts/room-light/make_edits.py from boxes.tsv.')
     edits = {'_about': about, 'set_entry': entries}
