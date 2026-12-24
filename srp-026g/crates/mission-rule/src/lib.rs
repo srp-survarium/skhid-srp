@@ -38,7 +38,7 @@ pub use command::{CharacterRow, Command, Life, PointRow, SOUNDS, Sign, SoundRow,
 pub use places::Places;
 pub use sides::{Side, Sides};
 pub use sounds::{Sound, SoundKind, Stroke, sounds};
-pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Member, REACH_M, RISE_MS, Stance};
+pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Member, REACH_M, RISE_MS, Stance, in_reach};
 pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};

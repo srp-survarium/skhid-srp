@@ -8,7 +8,7 @@
 //! passed over; to die he only has to get his tick again. In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Act, Alive, MEDKITS, Member, PLACES, Place, Stance, State};
+use mission_rule::{Act, Alive, MEDKITS, Member, PLACES, Place, Stance};
 
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::RespawnTick;
@@ -32,8 +32,13 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some((tick, mut world)) = RespawnTick::at(ctx).zip(World::at_tick(ctx)) else { return Flow::Continue };
     let Some(places) = tick.world() else { return Flow::Continue };
     let players: [_; PLACES as usize] = core::array::from_fn(|at| places.player(at as u8));
+    let fallen = (0..PLACES).filter_map(Place::new).zip(&players).filter_map(|(place, player)| {
+        let lies = matches!(rule.stance(place), Stance::Down { .. });
+        Some((place, player.as_ref().filter(|_| lies)?.feet()))
+    });
+    let clear = |from, to| world.clear(from, to);
     let members = core::array::from_fn(|at| players[at].as_ref().map_or(Member::Absent, |player| {
-        member(player, || looked_at(&rule, &world, player, &players))
+        member(player, || looked_at(player, fallen.clone(), clear))
     }));
     let actions = with_rule(ctx.thread(), |rule, tables| rule.step_squad(tables, tick.time(), &members));
     let Some(actions) = actions else { return Flow::Continue };
@@ -75,21 +80,20 @@ fn member(player: &Player<'_>, looked_at: impl FnOnce() -> Option<Place>) -> Mem
     })
 }
 
-/// The fallen player whom `player` looks at most exactly, nothing of the map between them.
-fn looked_at(
-    rule: &State,
-    world: &World<'_>,
+/// Which of the fallen `player` looks at most exactly, `clear` of the map between them. Each of `fallen` with where
+/// his feet are.
+pub fn looked_at(
     player: &Player<'_>,
-    players: &[Option<Player<'_>>; PLACES as usize],
+    fallen: impl Iterator<Item = (Place, [f32; 3])>,
+    clear: impl Fn(srp_validate::Place, srp_validate::Place) -> bool,
 ) -> Option<Place> {
     let view = player.view();
     let by = srp_validate::Place::new(player.place())?;
-    let fallen = (0..PLACES).filter_map(Place::new).zip(players).filter_map(|(place, fallen)| {
-        let past = past(view, fallen.as_ref()?.feet());
-        let lies = matches!(rule.stance(place), Stance::Down { .. });
-        (lies && past <= PAST_M * PAST_M && world.clear(by, srp_validate::Place::new(place.get())?)).then_some((past, place))
+    let seen = fallen.filter_map(|(place, feet)| {
+        let past = past(view, feet);
+        (past <= PAST_M * PAST_M && clear(by, srp_validate::Place::new(place.get())?)).then_some((past, place))
     });
-    fallen.min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, place)| place)
+    seen.min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, place)| place)
 }
 
 /// How far the view goes past the middle of a body whose feet are at `feet`, squared; without end for one

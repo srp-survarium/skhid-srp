@@ -24,11 +24,8 @@ pub enum Camera {
     Frozen { world: u32, restore: PlayerView },
 }
 impl Camera {
-    pub fn update(
-        self,
-        ctx: &Context<'_>,
-        rule: Option<&srp_validate::world::freeze::FreezeTag>,
-    ) -> Self {
+    /// `frozen`: whether whoever is at a place is to be seen from outside.
+    pub fn update(self, ctx: &Context<'_>, frozen: impl Fn(Place) -> bool) -> Self {
         let Some(world) = super::world::GameWorld::at_after_move(ctx) else {
             return Self::Native;
         };
@@ -57,12 +54,7 @@ impl Camera {
             let frozen = local.is_some_and(|player| {
                 read(player.alive()) != 0
                     && play == Some(Play::InProcess)
-                    && rule.is_some_and(|rule| {
-                        matches!(
-                            rule.player(place_of(player)),
-                            srp_validate::world::freeze::Player::Frozen { .. }
-                        )
-                    })
+                    && frozen(place_of(player))
             });
             match (self, frozen, mode) {
                 (

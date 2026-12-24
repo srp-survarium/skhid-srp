@@ -266,7 +266,7 @@ impl Picture {
             on_his_feet
                 && !self.before.hit.contains(by)
                 && helper.uses == Some(fallen)
-                && within(helper.feet, lies.feet, REACH_M)
+                && in_reach(helper.feet, lies.feet)
         })
     }
 
@@ -277,9 +277,10 @@ impl Picture {
     }
 }
 
-fn within(one: [f32; 3], other: [f32; 3], metres: f32) -> bool {
+/// Whether one whose feet are here can help one whose feet are there.
+pub fn in_reach(one: [f32; 3], other: [f32; 3]) -> bool {
     let squared: f32 = one.iter().zip(other).map(|(a, b)| (a - b) * (a - b)).sum();
-    squared <= metres * metres
+    squared <= REACH_M * REACH_M
 }
 
 #[cfg(test)]
