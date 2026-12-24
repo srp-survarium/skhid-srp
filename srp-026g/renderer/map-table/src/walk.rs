@@ -36,6 +36,8 @@ pub struct Walk {
     /// Of them, with a solid surface.
     solid: [usize; 3],
     triangles: [usize; 3],
+    /// Of each placed model, at each level.
+    pub by_still: Vec<[usize; 3]>,
     /// Solid ones whose material blends by a weight a vertex and whose mesh has no colour.
     weight_by_uv: [usize; 3],
     /// Solid ones with colours whose material says it is not made for them (`with_static_vertex_color_meshes`).
@@ -71,55 +73,81 @@ impl Kept<'_> {
     }
 }
 
-pub fn walk(files: &mut GameFiles, path: &Path, map: &Map) -> anyhow::Result<Walk> {
+pub fn walk(files: &mut GameFiles, project: &Project<'_>, map: &Map) -> anyhow::Result<Walk> {
     let mut walk = Walk::default();
-    let mut bytes = Vec::new();
-    let project = Project::parse(path, files.read(path, &mut bytes)?)?;
     let mut kept = Kept {
         files,
         bytes: HashMap::new(),
     };
 
     // The draw list the other way round: the groups of each placed model.
-    let mut groups = vec![Vec::<&Group>::new(); project.stills.len()];
+    let placed = placed(project);
+    let mut groups = vec![Vec::<&Group>::new(); placed.len()];
     for group in map.draws().groups() {
         for still in map.draws().rows_of(group) {
             groups[still.row()].push(group);
         }
     }
-    if map.stills().models.rows().len() != project.stills.len() {
+    if map.stills().models.rows().len() != placed.len() {
         walk.differences
             .push("another number of placed models".to_owned());
     }
 
-    for ((id, world), still) in map.stills().world.iter().zip(&project.stills) {
+    for ((id, world), (name, model, place)) in map.stills().world.iter().zip(&placed) {
         let number = id.row();
-        if let Some(entry) = off_place(world, &still.place) {
-            walk.differences
-                .push(format!("render_visuals[{number}]: {entry}"));
+        if let Some(entry) = off_place(world, place) {
+            walk.differences.push(format!("{name}: {entry}"));
         }
+        let mut by_level = [0; 3];
         for level in Level::ALL {
-            let surfaces = named(&mut kept, &still.model, level as usize)?;
+            let surfaces = named(&mut kept, model, level as usize)?;
             let mut wanted = Vec::new();
             for surface in &surfaces {
                 walk.placed[level as usize] += 1;
                 walk.solid(&kept, surface, world, level as usize, &mut wanted)?;
             }
             let mut drawn = drawn(map, world, &groups[number], level);
+            by_level[level as usize] = wanted.len();
             wanted.sort_unstable();
             drawn.sort_unstable();
             if wanted != drawn {
                 walk.differences.push(format!(
-                    "render_visuals[{number}], {}, {level:?}: {} triangles, {} drawn, {} of them the same",
-                    still.model.model.path(),
+                    "{name}, {}, {level:?}: {} triangles, {} drawn, {} of them the same",
+                    model.model.path(),
                     wanted.len(),
                     drawn.len(),
                     shared(&wanted, &drawn),
                 ));
             }
         }
+        walk.by_still.push(by_level);
     }
     Ok(walk)
+}
+
+/// What a match can place: what stands on the map, then what each station names. With what an error calls it.
+fn placed<'project>(
+    project: &'project Project<'project>,
+) -> Vec<(
+    String,
+    &'project Asked<StillName<'project>>,
+    &'project Placement<InMap>,
+)> {
+    let mut placed = Vec::new();
+    for (number, still) in project.stills.iter().enumerate() {
+        placed.push((
+            format!("render_visuals[{number}]"),
+            &still.model,
+            &still.place,
+        ));
+    }
+    for station in &project.rules.stations {
+        for id in station.shows.iter().flat_map(|shows| &shows.stills) {
+            let still = &project.mode_stills[id.0 as usize];
+            placed.push((still.name.to_string(), &still.model, &still.place));
+        }
+    }
+    placed
 }
 
 /// The files of a surface.

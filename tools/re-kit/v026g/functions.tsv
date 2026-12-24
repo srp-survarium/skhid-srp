@@ -359,6 +359,7 @@ va	status	ref_021d	name
 0x00123db0	reviewed	0x000dc6c9	vostok::render::render_model_cook::on_subresources_loaded
 0x001242b0	reviewed	0x000dc9da	vostok::render::render_model_cook::on_materials_loaded
 0x00124550	reviewed	0x000dca9a	vostok::render::render_model_cook::query_materail_effects
+0x001249c0	reviewed	0x000dcdc5	vostok::render::arrange_surfaces_by_lod
 0x00125060	reviewed	0x000dd285	vostok::render::render_model_cook::finish_model_creation
 0x001255f0	reviewed	0x000e61da	vostok::render::render_model_cook::delete_resource
 0x00126290	reviewed	0x000ddeae	vostok::render::skeleton_model_instance_cook::translate_query
@@ -442,6 +443,7 @@ va	status	ref_021d	name
 0x0014da30	reviewed	0x000f1e6b	vostok::render::decal_instance::get_effects
 0x0014dde0	reviewed	0x000f210b	vostok::render::decal_instance::render
 0x0014deb0	reviewed	0x000f2199	vostok::render::decal_instance::draw
+0x0014ea60	reviewed	0x000f282a	vostok::render::material::initialize_nomaterial_material
 0x0014ef90	reviewed	0x000f2ac6	vostok::render::scene::particle_engine::create_render_emitter_instance
 0x0014f000	reviewed	0x000f2b1d	vostok::render::scene::particle_engine::destroy
 0x0014f080	verified	0x000f2b53	vostok::render::scene::particle_engine::get_scene
@@ -1048,6 +1050,8 @@ va	status	ref_021d	name
 0x002617c0	reviewed	0x00196d8d	survarium::options_item_bool::initialize
 0x00261820	reviewed	0x00196dbc	survarium::options_item_bool::apply
 0x00261880	reviewed	0x00196e05	survarium::options_item_bool::revert
+0x002669a0	reviewed		survarium::match_time_vi_spawn_rule::on_match_ready [descriptive]
+0x002670d0	reviewed		survarium::match_time_vi_spawn_rule::on_match_finished [descriptive]
 0x00267a40	observed		survarium::timelimit_rule::timelimit_rule
 0x0026b1b0	reviewed	0x0019b33b	survarium::messaging_client::read_important_message
 0x0026cff0	reviewed	0x001a55c0	survarium::lobby_menu::on_mouse_key_action
@@ -1081,6 +1085,8 @@ va	status	ref_021d	name
 0x0027c1f0	reviewed	0x001a2eee	survarium::network_client::register_message_in_stats
 0x0027c5f0	reviewed	0x001a2fbb	survarium::network_client::process_player_entered_match
 0x0027c690	reviewed	0x001a301e	survarium::network_client::process_player_left_match
+0x00285620	reviewed		survarium::simple_game_project::insert_temporary [descriptive]
+0x002856a0	reviewed		survarium::simple_game_project::remove_temporary [descriptive]
 0x0028de20	reviewed	0x00177cdd	survarium::lobby_menu::add_quest
 0x0028e690	reviewed	0x0017713c	survarium::lobby_menu::create_quest_ui_message
 0x0028f350	reviewed	0x001a65a7	survarium::object_environment_probe::`scalar deleting destructor'
