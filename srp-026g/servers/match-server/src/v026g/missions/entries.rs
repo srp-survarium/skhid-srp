@@ -16,7 +16,7 @@ pub const APART: f64 = 1.5;
 /// The match around those who come, as its games have shown it last.
 pub struct Field<'a> {
     pub map: &'a Map,
-    /// Where the living players stand.
+    /// Where the living players stand, and where they can be by the time at which somebody who comes in now is there.
     pub players: Vec<Position>,
     /// Whether a player who stands at the first place has a clear line to any part of a man at the second.
     pub sees: &'a dyn Fn(Position, Position) -> bool,

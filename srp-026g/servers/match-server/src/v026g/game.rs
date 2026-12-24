@@ -4531,11 +4531,16 @@ impl Game {
         }
     }
 
+    /// The time of the first of the values that [`Self::relay_own`] relays now.
+    fn own_values_from(&self, free_from: u32, now: Instant) -> u32 {
+        grid_up((self.clock(now) + OWN_VALUES_LEAD_MS).max(free_from))
+    }
+
     /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
     /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
     /// Gives the first time after the last of them.
     fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, now: Instant) -> u32 {
-        let mut time = grid_up((self.clock(now) + OWN_VALUES_LEAD_MS).max(free_from));
+        let mut time = self.own_values_from(free_from, now);
         for value in values {
             // Never on a tick of another profile input of the place: a game keeps one value a place a tick (0x1FBFC2),
             // and would keep another than the others do.
