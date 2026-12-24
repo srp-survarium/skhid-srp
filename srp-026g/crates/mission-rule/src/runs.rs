@@ -8,33 +8,39 @@
 //! | line | what |
 //! |---|---|
 //! | `<ms> value <lane> <byte>` | a value of the lane's profile inputs, in hex, played in the tick |
-//! | `<ms> enters <place>` | the server lets the place into the match |
+//! | `<ms> enters <place>` | the server lets the place into the match: who comes, if anybody does, says [`State::entry`] |
+//! | `<ms> leaves <place>` | the server takes the place out of the match |
 //! | `<ms> dies <place>` | who lives at the place dies |
 //! | `<ms> world <bytes>` | the rule in the world after the tick, in hex: [`State::encode`] |
 //!
 //! The ticks go up. Each is one a game has, a multiple of [`TICK_MS`], and ends with its world. A
 //! run does not say which comes first within a tick: no command ends in a tick in which the place
 //! it names enters or dies, so every order comes to the same world.
+//!
+//! In every run place 0 is a player's and all others are bodies ([`bodies`]), and the match has
+//! three points and three characters.
 
 use std::format;
 use std::string::String;
 use std::vec::Vec;
 
-use weapon_pickup::Place;
+use weapon_pickup::{PLACES, Place};
 
-use crate::{State, Value};
+use crate::{Places, State, Value};
 
 /// The length of a game's tick.
 pub const TICK_MS: u32 = 50;
 
 const COMMANDS: &str = include_str!("../runs/commands.txt");
 const LIVES: &str = include_str!("../runs/lives.txt");
+const ENTRIES: &str = include_str!("../runs/entries.txt");
 
 /// What comes to a match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Value { lane: Place, value: Value },
     Enters(Place),
+    Leaves(Place),
     Dies(Place),
 }
 
@@ -54,6 +60,16 @@ pub fn commands() -> Vec<Tick> {
 /// The run of bodies that enter, die and enter again, with their commands.
 pub fn lives() -> Vec<Tick> {
     read(LIVES)
+}
+
+/// The run of places that are let in with a whole life and without one.
+pub fn entries() -> Vec<Tick> {
+    read(ENTRIES)
+}
+
+/// The bodies of a run's match.
+pub fn bodies() -> Places {
+    (1..PLACES).filter_map(Place::new).collect()
 }
 
 /// The ticks of a run. It panics at a line that is none: the runs are the crate's own.
@@ -89,6 +105,7 @@ fn event(what: &str) -> Option<Event> {
             value: Value::parse(u8::from_str_radix(byte, 16).ok()?)?,
         }),
         ["enters", number] => place(number).map(Event::Enters),
+        ["leaves", number] => place(number).map(Event::Leaves),
         ["dies", number] => place(number).map(Event::Dies),
         _ => None,
     }
@@ -111,30 +128,56 @@ pub fn hex(world: &[u8; State::BYTES]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Entry, Tables};
 
-    fn play(state: &mut State, event: Event) {
-        match event {
-            Event::Value { lane, value } => {
-                state.step(lane, value);
+    /// The rule of a match, and who is in it.
+    struct Match {
+        tables: Tables,
+        state: State,
+        present: [bool; PLACES as usize],
+    }
+
+    impl Match {
+        fn begin() -> Match {
+            let tables = Tables::of(bodies(), &[Default::default(); 3], &[Default::default(); 3]);
+            Match {
+                tables: tables.unwrap(),
+                state: State::EMPTY,
+                present: [false; PLACES as usize],
             }
-            Event::Enters(place) => state.entered(place),
-            Event::Dies(place) => state.died(place),
+        }
+
+        fn play(&mut self, event: Event) {
+            match event {
+                Event::Value { lane, value } => {
+                    self.state.step(lane, value);
+                }
+                Event::Enters(place) => {
+                    let present = &mut self.present[usize::from(place.get())];
+                    if !*present && self.state.entry(place, &self.tables) != Entry::Nobody {
+                        *present = true;
+                        self.state.entered(place);
+                    }
+                }
+                Event::Leaves(place) => self.present[usize::from(place.get())] = false,
+                Event::Dies(place) => self.state.died(place),
+            }
         }
     }
 
     /// The run with the worlds that the rule makes of it.
     fn with_worlds(run: &str) -> String {
-        let mut state = State::EMPTY;
+        let mut game = Match::begin();
         let mut written = String::new();
         for line in run.lines() {
             let what = line.split_once(' ').map_or("", |(_, what)| what);
             match (what.strip_prefix("world"), event(what)) {
                 (Some(_), _) => {
                     let ms = line.strip_suffix(what).expect(line);
-                    written += &format!("{ms}world {}", hex(&state.encode()));
+                    written += &format!("{ms}world {}", hex(&game.state.encode()));
                 }
                 (None, Some(event)) => {
-                    play(&mut state, event);
+                    game.play(event);
                     written += line;
                 }
                 (None, None) => written += line,
@@ -148,7 +191,7 @@ mod tests {
     /// is enough for a new one.
     #[test]
     fn the_worlds_of_the_runs_are_the_rules() {
-        for (name, run) in [("commands.txt", COMMANDS), ("lives.txt", LIVES)] {
+        for (name, run) in [("commands.txt", COMMANDS), ("lives.txt", LIVES), ("entries.txt", ENTRIES)] {
             let written = with_worlds(run);
             if let Some(folder) = std::env::var_os("SRP_WRITE_GOLDEN") {
                 std::fs::write(std::path::Path::new(&folder).join(name), &written).unwrap();
@@ -159,13 +202,27 @@ mod tests {
 
     #[test]
     fn the_order_within_a_tick_is_all_one() {
-        for run in [commands(), lives()] {
-            let mut state = State::EMPTY;
+        for run in [commands(), lives(), entries()] {
+            let mut game = Match::begin();
             for tick in run {
                 for &event in tick.events.iter().rev() {
-                    play(&mut state, event);
+                    game.play(event);
                 }
-                assert_eq!(hex(&state.encode()), hex(&tick.world), "{} ms", tick.ms);
+                assert_eq!(hex(&game.state.encode()), hex(&tick.world), "{} ms", tick.ms);
+            }
+        }
+    }
+
+    /// An entry of that run which brought nobody would be a slip in the run.
+    #[test]
+    fn in_the_run_of_lives_everybody_comes() {
+        let mut game = Match::begin();
+        for tick in lives() {
+            for event in tick.events {
+                game.play(event);
+                if let Event::Enters(place) = event {
+                    assert!(game.present[usize::from(place.get())], "{} ms", tick.ms);
+                }
             }
         }
     }

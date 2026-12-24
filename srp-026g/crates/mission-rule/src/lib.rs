@@ -3,11 +3,15 @@
 //!
 //! The server tells the story and commands the games; the rule keeps what a game needs of it to
 //! compute the same world as the others: where and as whom each body's next life begins, whose
-//! body stays dead, who walks calmly, how the mission ended, and the command each lane is in the middle of. All of it
-//! is in the world, so a game that is set right, rolls back or comes back misses nothing.
+//! body stays dead, who walks calmly, how the mission ended, and the command each lane is in the
+//! middle of. All of it is in the world, so a game that is set right, rolls back or comes back
+//! misses nothing.
 //!
-//! What a life's two rows mean, where and as whom, stands in the match's tables ([`Tables`]), which
-//! its options carry.
+//! No body comes into the match without a whole life ([`State::entry`]): a value that got lost on the
+//! way to one game would else put another body into it than into the rest.
+//!
+//! Which places are bodies, and what a life's two rows mean, where and as whom, stands in the match's
+//! tables ([`Tables`]), which its options carry.
 //!
 //! Pure Rust, no engine pointers and no allocation: the exe patch, srp-validate, the match server
 //! and the stand-in game share it, so a game, the world's check and the server's mirror step alike.
@@ -16,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 mod command;
+mod places;
 #[cfg(any(test, feature = "runs"))]
 pub mod runs;
 mod state;
@@ -24,7 +29,8 @@ mod value;
 mod wire;
 
 pub use command::{CharacterRow, Command, Life, PointRow, Verdict};
-pub use state::{Fault, State, Stepped};
+pub use places::Places;
+pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};
 pub use weapon_pickup::{PLACES, Place};

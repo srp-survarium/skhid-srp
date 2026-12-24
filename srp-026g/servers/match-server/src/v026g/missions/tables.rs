@@ -9,7 +9,7 @@ use std::fmt;
 use mission::Name;
 use mission::map::{Map, Point as MapPoint};
 use mission_rule::tables::{Character, Kit, Point};
-use mission_rule::{CharacterRow, Life, PointRow, Tables};
+use mission_rule::{CharacterRow, Life, Places, PointRow, Tables};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 /// The kit that a man of a mission brings.
@@ -29,14 +29,15 @@ pub enum Unfit {
     Points(usize),
 }
 
-pub fn tables_of(map: &Map) -> Result<Tables, Unfit> {
+/// Of a match that has no bodies yet: which of its places they are is each match's own.
+pub(super) fn tables_of(map: &Map) -> Result<Tables, Unfit> {
     let points = map
         .points
         .iter()
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
     let characters = Kit::ALL.map(|kit| Character { kit });
-    Tables::of(&points, &characters).ok_or(Unfit::Points(points.len()))
+    Tables::of(Places::default(), &points, &characters).ok_or(Unfit::Points(points.len()))
 }
 
 /// Why a match has no such life: its games could not begin it.

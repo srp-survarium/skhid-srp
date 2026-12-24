@@ -508,7 +508,8 @@ fn a_private_rooms_entry_passes_in_every_mode() {
 fn a_missions_tables_pass_on_its_map() {
     let data = Data(Dictionary::shared());
     let map_of = |map: Option<&maps::MapMode>| map.and_then(|map| maps::MatchMap::of(map.id)).expect("a map of the mode");
-    let tables = mission_rule::Tables::of(&[Default::default(); 1024], &[Default::default(); 64]).unwrap();
+    let bodies = (4..mission_rule::PLACES).filter_map(mission_rule::Place::new).collect();
+    let tables = mission_rule::Tables::of(bodies, &[Default::default(); 1024], &[Default::default(); 64]).unwrap();
     let mut run = Vec::new();
     tables.write(|bytes| run.extend(bytes));
     let mission = info::MatchOptions { kind: info::Kind::Mission(tables.into()), ..options_on(map_of(maps::missions().next())) };

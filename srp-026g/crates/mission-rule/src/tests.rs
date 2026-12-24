@@ -1,3 +1,4 @@
+use super::tables::{Character, Kit, Point};
 use super::*;
 
 fn place(n: u8) -> Place {
@@ -43,6 +44,13 @@ fn places() -> impl Iterator<Item = Place> {
     (0..PLACES).map(place)
 }
 
+/// Two points and three characters of a match whose first four places are players'.
+fn tables() -> Tables {
+    let points = [1.0, 2.0].map(|x| Point::at([x, 0.0, 0.0], 0.0).unwrap());
+    let characters = Kit::ALL.map(|kit| Character { kit });
+    Tables::of((4..PLACES).map(place).collect(), &points, &characters).unwrap()
+}
+
 #[test]
 fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
     for at in places() {
@@ -70,9 +78,23 @@ fn a_state_has_a_command_once_its_last_value_is_played() {
             state.step(place(3), value);
         }
         assert!(state.has(command));
+        state.entered(place(7));
         state.died(place(7));
         assert!(through_the_world(&state).has(command));
     }
+}
+
+/// The next life has a mark of its own, which can get lost as the first one's could.
+#[test]
+fn a_calm_for_the_next_life_is_missing_until_it_comes() {
+    let mut state = State::EMPTY;
+    send(&mut state, 0, spawn(7, 1, 1));
+    state.entered(place(7));
+    state.died(place(7));
+    send(&mut state, 0, spawn(7, 2, 2));
+    assert!(!state.has(calm(7, true)));
+    send(&mut state, 0, calm(7, true));
+    assert!(state.has(calm(7, true)));
 }
 
 #[test]
@@ -185,6 +207,90 @@ fn a_body_that_died_is_held_until_it_enters_again() {
 }
 
 #[test]
+fn a_body_comes_only_for_a_whole_life_whose_rows_are_there() {
+    let tables = tables();
+    let values: Vec<Value> = spawn(7, 1, 2).values().collect();
+    for come in 0..values.len() {
+        let mut state = State::EMPTY;
+        for &value in &values[..come] {
+            state.step(place(0), value);
+        }
+        assert_eq!(state.entry(place(7), &tables), Entry::Nobody, "{come} of its values");
+    }
+    for (point, character) in [(0, 0), (1, 2), (2, 0), (0, 3)] {
+        let mut state = State::EMPTY;
+        send(&mut state, 0, spawn(7, point, character));
+        let named = tables.rows(life(point, character));
+        let comes = named.map_or(Entry::Nobody, |(point, character)| Entry::Body { point, character });
+        assert_eq!(state.entry(place(7), &tables), comes, "point {point}, character {character}");
+    }
+    assert_eq!(tables.rows(life(1, 2)).unwrap().1.kit.get(), 2);
+}
+
+/// Else a game that lost a value of the next life would let the old one in, where he stood before.
+#[test]
+fn a_life_is_good_for_one_entry() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    let body = place(7);
+    let comes = |state: &State| state.entry(body, &tables) != Entry::Nobody;
+    send(&mut state, 0, spawn(7, 0, 0));
+    assert!(comes(&state));
+    state.entered(body);
+    assert!(!comes(&state));
+    state.died(body);
+    assert!(!comes(&through_the_world(&state)));
+    // the same rows again are another life
+    send(&mut state, 0, spawn(7, 0, 0));
+    assert!(comes(&through_the_world(&state)));
+}
+
+#[test]
+fn a_life_commanded_while_the_last_one_lives_waits_for_the_next_entry() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    let body = place(7);
+    send(&mut state, 0, spawn(7, 0, 0));
+    state.entered(body);
+    send(&mut state, 0, spawn(7, 1, 1));
+    state.died(body);
+    let (point, character) = tables.rows(life(1, 1)).unwrap();
+    assert_eq!(state.entry(body, &tables), Entry::Body { point, character });
+}
+
+/// The tables say who is a player, and not what the lanes have brought.
+#[test]
+fn a_player_comes_by_the_games_own_rule() {
+    let mut state = State::EMPTY;
+    for _ in 0..2 {
+        for at in places() {
+            assert_eq!(state.entry(at, &tables()) == Entry::Player, at.get() < 4);
+        }
+        send(&mut state, 0, spawn(3, 0, 0));
+    }
+}
+
+/// So a value that comes late lets somebody in where nobody came, and never the other way round.
+#[test]
+fn a_lost_value_costs_its_own_command_and_no_other() {
+    let sent = [spawn(7, 0, 0), spawn(8, 1, 1), calm(9, true), spawn(9, 1, 2), spawn(10, 0, 1)];
+    let values: Vec<(usize, Value)> =
+        (0..).zip(sent).flat_map(|(number, command)| command.values().map(move |value| (number, value))).collect();
+    let tables = tables();
+    for (lost, &(of, _)) in values.iter().enumerate() {
+        let mut state = State::EMPTY;
+        for (_, value) in values.iter().enumerate().filter(|&(at, _)| at != lost) {
+            state.step(place(0), value.1);
+        }
+        for (number, command) in (0..).zip(sent) {
+            if let Command::Spawn { place, .. } = command {
+                assert_eq!(state.entry(place, &tables) == Entry::Nobody, number == of, "value {lost} lost, {command:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_player_who_died_is_never_held() {
     let mut state = State::EMPTY;
     state.died(place(0));
@@ -241,7 +347,7 @@ fn a_dead_body_made_calm_is_calm_from_its_next_lifes_first_moment() {
 #[test]
 fn a_player_is_never_calm() {
     let mut state = State::EMPTY;
-    assert_eq!(send(&mut state, 0, calm(3, true)), Stepped::Fault(Fault::NoBody));
+    assert_eq!(send(&mut state, 0, calm(3, true)), Stepped::Fault(Fault::NoLife));
     assert_eq!(state, State::EMPTY);
 }
 
@@ -287,6 +393,7 @@ fn the_worlds_bytes_are_these() {
     send(&mut state, 0, spawn(1, 0x155, 0x2A));
     state.died(place(1));
     send(&mut state, 0, spawn(4, 0x201, 0));
+    state.entered(place(4));
     send(&mut state, 0, calm(4, true));
     send(&mut state, 0, Command::End(Verdict::Lost));
     for value in spawn(2, 0x3FF, 0x3F).values().take(3) {
@@ -295,7 +402,7 @@ fn the_worlds_bytes_are_these() {
     let mut bytes = [0; State::BYTES];
     bytes[..2].copy_from_slice(&[2, 2]);
     bytes[5..8].copy_from_slice(&[3, 0x55, 0xA9]);
-    bytes[14..17].copy_from_slice(&[5, 0x01, 0x02]);
+    bytes[14..17].copy_from_slice(&[13, 0x01, 0x02]);
     bytes[62..64].copy_from_slice(&[4, 0]);
     bytes[157..].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
     assert_eq!(state.encode(), bytes);

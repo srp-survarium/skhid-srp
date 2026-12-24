@@ -123,7 +123,9 @@ fn a_mission_plays_at_once_and_its_bodies_stand() {
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
-    assert!(matches!(options.kind, Kind::Mission(_)), "{:?}", options.kind);
+    let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
+    let people = the_mission().cast.men().len();
+    assert_eq!(tables.bodies(), (2..).map_while(Place::new).take(people).collect());
     assert_eq!(options.start, static_info::Start::AtOnce);
     assert!(bench.until(3_000, two_play), "{:?}", bench.clients[0].entered());
     assert!(!bench.game().has_walkers(), "no fighting bot");

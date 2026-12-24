@@ -1886,7 +1886,7 @@ mod tests {
         };
         let tables = |points: usize, characters: usize| {
             let (all_points, all_characters) = ([Default::default(); 301], [Default::default(); 10]);
-            mission_rule::Tables::of(&all_points[..points], &all_characters[..characters]).unwrap()
+            mission_rule::Tables::of(Default::default(), &all_points[..points], &all_characters[..characters]).unwrap()
         };
         let (whole_tables, short_tables) = (tables(301, 10), [tables(300, 10), tables(301, 9)]);
         let mut rule = mission_rule::State::EMPTY;

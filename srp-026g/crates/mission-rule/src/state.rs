@@ -3,12 +3,13 @@
 use weapon_pickup::{PLACES, Place};
 
 use crate::command::{Command, Life, Verdict};
+use crate::tables::{Character, Point, Tables};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
 /// A mission match's rule in its world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
-    /// Each place that is a body: one the server has given a character. A player's place never is.
+    /// Each body that the server has given a life. A player's place never is one.
     pub(crate) bodies: [Option<Body>; PLACES as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
@@ -20,6 +21,8 @@ pub struct State {
 pub(crate) struct Body {
     /// Its next life, or the one it lives: kept until the server commands another.
     pub(crate) life: Life,
+    /// It has entered the match with this life, and needs another to enter it again.
+    pub(crate) begun: bool,
     /// It died and has not entered the match since.
     pub(crate) held: bool,
     /// It walks calmly in the life it lives or, while it is held, in its next.
@@ -87,10 +90,22 @@ pub enum Fault {
     DataWithoutCode,
     /// The code and its data are no command.
     NoCommand,
-    /// Calm, for a place that is no body.
-    NoBody,
+    /// Calm, for a place that has had no life: a player's, or a body's whose first got lost.
+    NoLife,
     /// Another verdict than the one that stands.
     Decided(Verdict),
+}
+
+/// Who comes in where the match server lets a place enter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    /// A player: his life begins by the game's own rule.
+    Player,
+    /// A body, for the life that waits for it.
+    Body { point: Point, character: Character },
+    /// Nobody: the life of this body has not come whole, or names what the match has not. The place
+    /// stays out, unless what is missing still comes and the entry is played again.
+    Nobody,
 }
 
 impl State {
@@ -139,17 +154,18 @@ impl State {
         let command = Command::unpack(whole.code, whole.payload).ok_or(Fault::NoCommand)?;
         match command {
             Command::Spawn { place, life } => {
-                self.bodies[usize::from(place.get())]
-                    .get_or_insert(Body {
-                        life,
-                        held: false,
-                        calm: false,
-                    })
-                    .life = life;
+                let body = self.bodies[usize::from(place.get())].get_or_insert(Body {
+                    life,
+                    begun: false,
+                    held: false,
+                    calm: false,
+                });
+                body.life = life;
+                body.begun = false;
             }
             Command::Calm { place, calm } => {
                 let body = self.bodies[usize::from(place.get())].as_mut();
-                body.ok_or(Fault::NoBody)?.calm = calm;
+                body.ok_or(Fault::NoLife)?.calm = calm;
             }
             Command::End(verdict) => match self.verdict {
                 Some(stands) if stands != verdict => return Err(Fault::Decided(stands)),
@@ -163,8 +179,11 @@ impl State {
     pub fn has(&self, command: Command) -> bool {
         match command {
             Command::Spawn { place, life } => self.life(place) == Some(life),
-            // a death since then has ended it
-            Command::Calm { place, calm } => self.body(place).is_some_and(|body| body.held || body.calm == calm),
+            // the death of the life it was for has ended it
+            Command::Calm { place, calm } => {
+                let body = self.body(place);
+                body.is_some_and(|body| body.calm == calm || body.held && body.begun)
+            }
             Command::End(_) => self.verdict.is_some(),
         }
     }
@@ -179,9 +198,22 @@ impl State {
         }
     }
 
+    /// Who comes in if `place`, which is out of the match, enters it now.
+    pub fn entry(&self, place: Place, tables: &Tables) -> Entry {
+        if !tables.bodies().contains(place) {
+            return Entry::Player;
+        }
+        let waits = self.body(place).filter(|body| !body.begun);
+        match waits.and_then(|body| tables.rows(body.life)) {
+            Some((point, character)) => Entry::Body { point, character },
+            None => Entry::Nobody,
+        }
+    }
+
     /// `place` entered the match: a body's new life.
     pub fn entered(&mut self, place: Place) {
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
+            body.begun = true;
             body.held = false;
         }
     }

@@ -1858,7 +1858,7 @@ mod tests {
     #[test]
     fn a_missions_options_carry_its_tables_and_read_back() {
         let map = maps::missions().next().and_then(|map| maps::MatchMap::of(map.id)).expect("a mission's map");
-        let tables = Tables::of(&[Default::default(); 40], &[Default::default()]).unwrap();
+        let tables = Tables::of(Default::default(), &[Default::default(); 40], &[Default::default()]).unwrap();
         let mut run = Vec::new();
         tables.write(|bytes| run.extend(bytes));
         let mission = MatchOptions { map, kind: Kind::Mission(Arc::new(tables)), ..options(vec![alice()]) };
