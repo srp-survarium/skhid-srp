@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::story::{Event, Goal, Objective, Order, Rule, Stage, Step};
+use mission::story::{Deed, Event, Goal, Objective, Order, Rule, Stage, Step};
 use mission::{Name, Speaker};
 
 use crate::condition::Written;
@@ -50,13 +50,15 @@ fn goal(reader: &mut Reader, line: Given) -> Goal {
 
 /// None for a rule on an event that is not compiled yet.
 fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
-    reader.not_yet_values(line, &["calm", "from-now"]);
+    reader.not_yet_values(line, &["calm"]);
     let on = event(reader, line.event());
     let only_if: Option<Written> = line.at_most_one("if");
     let steps = steps(reader, line.block());
     Some(Rule {
+        line: line.node.line,
         on: on?,
         only_if: only_if.map(|written| reader.condition(&written)),
+        from_now: line.flag("from-now"),
         again: line.at_most_one("again"),
         steps,
     })
@@ -130,9 +132,14 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
     Some(match kind {
         StepKind::Goto => Step::Goto(line.one("to")),
         StepKind::Win => Step::Win,
+        StepKind::Fail => Step::Fail(line.one("why")),
         StepKind::Set => Step::Set {
             fact: line.one("f"),
             value: line.one("value"),
+        },
+        StepKind::Add => Step::Add {
+            fact: line.one("f"),
+            by: line.one("n"),
         },
         StepKind::Timer => {
             reader.not_yet_values(line, &["while", "paused"]);
@@ -141,6 +148,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
                 runs: line.one("s"),
             }
         }
+        StepKind::Cancel => Step::Cancel(line.one("id")),
         StepKind::Objective => {
             reader.not_yet_values(line, &["why"]);
             Step::Objective {
@@ -148,25 +156,22 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
                 verb: line.one("verb"),
             }
         }
-        StepKind::Hint => Step::Hint(line.one("t")),
+        StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
             let (speaker, line) = say(reader, line);
-            Step::Say { speaker, line }
+            Step::Deed(Deed::Say { speaker, line })
         }
-        StepKind::Talk => Step::Talk(line.one("t")),
-        StepKind::Bring => Step::Bring {
+        StepKind::Talk => Step::Deed(Deed::Talk(line.one("t"))),
+        StepKind::Bring => Step::Deed(Deed::Bring {
             who: reader.one(line, "w"),
             at: reader.at_most_one(line, "at"),
-        },
-        StepKind::Order => Step::Order {
+        }),
+        StepKind::Order => Step::Deed(Deed::Order {
             who: reader.one(line, "w"),
             order: order(reader, line)?,
-        },
-        StepKind::Release => Step::Release(reader.one(line, "w")),
-        StepKind::Add
-        | StepKind::Cancel
-        | StepKind::Checkpoint
-        | StepKind::Fail
+        }),
+        StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Checkpoint
         | StepKind::EndFight
         | StepKind::Track
         | StepKind::Do

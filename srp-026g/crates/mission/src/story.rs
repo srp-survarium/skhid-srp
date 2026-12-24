@@ -33,8 +33,12 @@ pub struct Goal {
 /// On this event, if this holds, these steps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rule {
+    /// Where it begins in the file of its stage.
+    pub line: u32,
     pub on: Event,
     pub only_if: Option<Condition>,
+    /// Only what happens from now on counts for it, and not what is already so as it becomes live.
+    pub from_now: bool,
     /// None: it fires once. Else it fires each time, but not sooner than so long after the last.
     pub again: Option<Seconds>,
     pub steps: Vec<Step>,
@@ -60,23 +64,39 @@ pub enum Event {
     NoProgress(Seconds),
 }
 
+/// The story itself takes every step but the last kind.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
     Goto(Name),
     Win,
+    /// The mission is lost, and why.
+    Fail(String),
     Set {
         fact: Name,
         value: i64,
+    },
+    /// The fact goes up or down.
+    Add {
+        fact: Name,
+        by: i64,
     },
     /// Starts this clock, anew if it runs.
     Timer {
         clock: Name,
         runs: Seconds,
     },
+    /// Stops this clock, if it runs.
+    Cancel(Name),
     Objective {
         objective: Name,
         verb: TaskVerb,
     },
+    Deed(Deed),
+}
+
+/// What the story has others do.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Deed {
     /// A line under the goal.
     Hint(String),
     Say {
