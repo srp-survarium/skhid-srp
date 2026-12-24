@@ -2,7 +2,7 @@
 //!
 //! - [`folder`]: the compiled missions that this server has, each on its map;
 //! - [`tables`]: what a mission's games are told of its points and its people's kits;
-//! - [`cast`]: who of a mission's people has which body, and where he is when it begins;
+//! - [`cast`]: where each of a mission's people is when it begins;
 //! - [`posts`]: who holds which post of a site.
 
 mod cast;

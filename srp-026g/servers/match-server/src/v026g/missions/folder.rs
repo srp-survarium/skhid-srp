@@ -8,6 +8,7 @@ use std::{fmt, fs, io};
 
 use mission::{Mission, Name, Unloadable};
 use mission_rule::Tables;
+use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
 
 use super::tables::{self, Unfit};
@@ -20,7 +21,7 @@ pub struct Missions {
 
 #[derive(Clone, Debug)]
 struct OnMap {
-    mission: Name,
+    mission: Arc<Mission>,
     tables: Arc<Tables>,
 }
 
@@ -44,6 +45,12 @@ pub enum Refused {
         mission: Name,
         why: Unfit,
     },
+    /// It has more people than a match has bodies beside the most players it takes.
+    Crowded {
+        mission: Name,
+        people: usize,
+        bodies: usize,
+    },
     /// Nobody could choose between them.
     OneMap {
         map: MapId,
@@ -61,7 +68,9 @@ impl Missions {
         let missions = Missions::read(Path::new(&folder))?;
         for map in maps::missions() {
             match missions.by_map.get(&map.id) {
-                Some(on_map) => log::info!("Map {}: the mission '{}'", map.id, on_map.mission),
+                Some(OnMap { mission, .. }) => {
+                    log::info!("Map {}: the mission '{}'", map.id, mission.head.name)
+                }
                 None => log::warn!(
                     "Map {}: no mission of the folder is made for it, so no room can play it",
                     map.id
@@ -95,54 +104,56 @@ impl Missions {
     ) -> Result<Missions, Refused> {
         let maps: BTreeMap<&str, MapId> = maps.map(|map| (map.project, map.id)).collect();
         let mut by_map: BTreeMap<MapId, OnMap> = BTreeMap::new();
-        for Mission { head, map, .. } in missions {
-            let mission = head.name;
-            let Some(&id) = maps.get(map.project.as_str()) else {
-                let project = map.project;
-                return Err(Refused::NoMap { mission, project });
+        for mission in missions {
+            let name = mission.head.name.clone();
+            let Some(&map) = maps.get(mission.map.project.as_str()) else {
+                return Err(Refused::NoMap {
+                    mission: name,
+                    project: mission.map.project,
+                });
             };
-            let tables = match tables::tables_of(&map) {
-                Ok(tables) => Arc::new(tables),
-                Err(why) => return Err(Refused::Unfit { mission, why }),
-            };
-            let before = by_map.insert(
-                id,
-                OnMap {
-                    mission: mission.clone(),
-                    tables,
-                },
-            );
-            if let Some(before) = before {
-                let missions = [before.mission, mission];
-                return Err(Refused::OneMap { map: id, missions });
+            let on_map = OnMap::of(mission)?;
+            if let Some(before) = by_map.insert(map, on_map) {
+                let missions = [before.mission.head.name.clone(), name];
+                return Err(Refused::OneMap { map, missions });
             }
         }
         Ok(Missions { by_map })
     }
 
-    /// The maps that have a mission, with its name.
-    pub fn maps(&self) -> impl Iterator<Item = (MapId, &Name)> {
-        self.by_map
-            .iter()
-            .map(|(&map, on_map)| (map, &on_map.mission))
-    }
-
-    /// One mission with these tables, for the tests of what a match does with them.
-    #[cfg(test)]
-    pub(crate) fn one(map: MapId, mission: &str, tables: Tables) -> Missions {
-        let mission = Name::new(mission).expect("a name");
-        let on_map = OnMap {
-            mission,
-            tables: Arc::new(tables),
-        };
-        Missions {
-            by_map: [(map, on_map)].into(),
-        }
+    /// Each mission with its map.
+    pub fn by_map(&self) -> impl Iterator<Item = (MapId, &Arc<Mission>)> {
+        let by_map = self.by_map.iter();
+        by_map.map(|(&map, on_map)| (map, &on_map.mission))
     }
 
     /// The tables of the mission on this map.
-    pub(crate) fn tables(&self, map: MapId) -> Option<Arc<Tables>> {
+    pub fn tables(&self, map: MapId) -> Option<Arc<Tables>> {
         self.by_map.get(&map).map(|on_map| on_map.tables.clone())
+    }
+}
+
+impl OnMap {
+    fn of(mission: Mission) -> Result<OnMap, Refused> {
+        let name = || mission.head.name.clone();
+        let people = mission.cast.men().len();
+        let players = usize::try_from(mission.head.humans.most).unwrap_or(MAX_PLAYERS);
+        let bodies = MAX_PLAYERS.saturating_sub(players);
+        if people > bodies {
+            return Err(Refused::Crowded {
+                mission: name(),
+                people,
+                bodies,
+            });
+        }
+        let tables = tables::tables_of(&mission.map).map_err(|why| Refused::Unfit {
+            mission: name(),
+            why,
+        })?;
+        Ok(OnMap {
+            tables: Arc::new(tables),
+            mission: Arc::new(mission),
+        })
     }
 }
 
@@ -160,6 +171,14 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
+            Refused::Crowded {
+                mission,
+                people,
+                bodies,
+            } => write!(
+                f,
+                "the mission '{mission}' has {people} people, and a match with the most players it takes has {bodies} bodies for them"
+            ),
             Refused::OneMap {
                 map,
                 missions: [first, second],
@@ -173,10 +192,13 @@ impl fmt::Display for Refused {
 
 #[cfg(test)]
 mod tests {
+    use mission::cast::People;
+
     use super::*;
+    use crate::v026g::missions::kept_mission;
 
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = super::super::kept_mission();
+        let mut mission = kept_mission();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
         mission
@@ -197,18 +219,25 @@ mod tests {
         let [here, elsewhere] = two_maps();
         let missions = vec![mission("yard", elsewhere.project)];
         let missions = Missions::on(missions, two_maps().into_iter()).expect("one mission");
-        let yard = Name::new("yard").expect("a name");
-        assert_eq!(missions.maps().collect::<Vec<_>>(), [(elsewhere.id, &yard)]);
+        let by_map = missions.by_map();
+        let told: Vec<_> = by_map
+            .map(|(map, mission)| (map, mission.head.name.as_str()))
+            .collect();
+        assert_eq!(told, [(elsewhere.id, "yard")]);
         assert!(missions.tables(elsewhere.id).is_some());
         assert!(missions.tables(here.id).is_none());
     }
 
-    #[test]
-    fn a_mission_of_no_map_and_a_second_one_on_a_map_are_refused_by_their_names() {
-        let refused = |missions| match Missions::on(missions, two_maps().into_iter()) {
+    /// What the server says of missions that it does not take.
+    fn refused(missions: Vec<Mission>) -> String {
+        match Missions::on(missions, two_maps().into_iter()) {
             Ok(_) => panic!("taken"),
             Err(refused) => refused.to_string(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_mission_of_no_map_and_a_second_one_on_a_map_are_refused_by_their_names() {
         let [here, _] = two_maps();
         let nowhere = refused(vec![mission("yard", "valley/night")]);
         assert!(
@@ -222,6 +251,28 @@ mod tests {
         assert!(two.contains("'yard'") && two.contains("'barn'"), "{two}");
     }
 
+    /// The kept mission has four people, two of them without a name, and is for one player.
+    #[test]
+    fn a_mission_with_a_man_too_many_is_refused_with_both_numbers() {
+        let [here, _] = two_maps();
+        let with_unnamed = |unnamed: i64| {
+            let mut mission = mission("yard", here.project);
+            let groups = mission.cast.groups.values_mut();
+            for people in groups.flat_map(|group| &mut group.people) {
+                if let People::Unnamed { count, .. } = people {
+                    *count = unnamed;
+                }
+            }
+            mission
+        };
+        assert!(Missions::on(vec![with_unnamed(17)], two_maps().into_iter()).is_ok());
+        let crowd = refused(vec![with_unnamed(18)]);
+        assert!(
+            crowd.contains("'yard' has 20 people") && crowd.contains("has 19 bodies"),
+            "{crowd}"
+        );
+    }
+
     /// A server that was given a mission it cannot read does not start as if it had none.
     #[test]
     fn a_folder_is_read_whole_or_refused() {
@@ -233,7 +284,7 @@ mod tests {
         let broken = Missions::read(&folder);
         fs::remove_dir_all(&folder).expect("the folder goes");
         let gone = Missions::read(&folder);
-        assert_eq!(empty.expect("no mission in it").maps().count(), 0);
+        assert_eq!(empty.expect("no mission in it").by_map().count(), 0);
         assert!(
             matches!(broken, Err(Refused::Unloadable { .. })),
             "{broken:?}"
