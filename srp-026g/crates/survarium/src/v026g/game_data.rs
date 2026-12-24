@@ -170,6 +170,7 @@ impl GameData {
         with_variant_maps(&mut data.files, BLACKOUT_EDITS);
         with_variant_maps(&mut data.files, FACTION_WARS_EDITS);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
+        with_mission_map(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
         with_faces(&mut data.files);
         with_checks(&mut data);
@@ -402,32 +403,9 @@ fn with_variant_maps(files: &mut BTreeMap<String, Vec<u8>>, source: &str) {
     fn list<'a>(edits: &'a serde_json::Value, edit: &str) -> &'a [serde_json::Value] {
         edits[edit].as_array().map_or(&[], Vec::as_slice)
     }
-    fn replace(value: &mut ConfigValue, replaced: &[(String, String)]) {
-        match value {
-            ConfigValue::String(text) => {
-                if let Some((_, to)) = replaced.iter().find(|(from, _)| from == text) {
-                    *text = to.clone();
-                }
-            }
-            ConfigValue::Named(entries) => {
-                for (_, value) in entries {
-                    replace(value, replaced);
-                }
-            }
-            ConfigValue::Indexed(items) => {
-                for value in items {
-                    replace(value, replaced);
-                }
-            }
-            _ => {}
-        }
-    }
     let edits: serde_json::Value =
         serde_json::from_str(source).expect("the edit list reads");
-    let replaced: Vec<(String, String)> = list(&edits, "replace_string")
-        .iter()
-        .map(|each| (text(&each["from"]), text(&each["to"])))
-        .collect();
+    let replaced = replaced_strings(&edits);
     let added: Vec<(String, String, String)> = list(&edits, "add_value")
         .iter()
         .map(|each| (text(&each["table"]), text(&each["key"]), text(&each["value"])))
@@ -457,7 +435,7 @@ fn with_variant_maps(files: &mut BTreeMap<String, Vec<u8>>, source: &str) {
             continue;
         };
         let mut config = ConfigValue::parse(bytes).expect("a battery config");
-        replace(&mut config, &replaced);
+        replace_strings(&mut config, &replaced);
         let ConfigValue::Named(tables) = &mut config else {
             panic!("{base} is a named table")
         };
@@ -478,6 +456,104 @@ fn with_variant_maps(files: &mut BTreeMap<String, Vec<u8>>, source: &str) {
         ]));
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));
+}
+
+/// The strings an edit list replaces in its configs (`replace_string`), each with its new one.
+fn replaced_strings(edits: &serde_json::Value) -> Vec<(String, String)> {
+    let text = |value: &serde_json::Value| value.as_str().expect("a text").to_owned();
+    let list = edits["replace_string"].as_array().map_or(&[][..], Vec::as_slice);
+    list.iter().map(|each| (text(&each["from"]), text(&each["to"]))).collect()
+}
+
+/// Every string of `value` that is one of `replaced`, by its new one.
+fn replace_strings(value: &mut ConfigValue, replaced: &[(String, String)]) {
+    match value {
+        ConfigValue::String(text) => {
+            if let Some((_, to)) = replaced.iter().find(|(from, _)| from == text) {
+                *text = to.clone();
+            }
+        }
+        ConfigValue::Named(entries) => {
+            entries.iter_mut().for_each(|(_, value)| replace_strings(value, replaced));
+        }
+        ConfigValue::Indexed(items) => {
+            items.iter_mut().for_each(|value| replace_strings(value, replaced));
+        }
+        _ => {}
+    }
+}
+
+/// The missions' Rudnya as the content patch makes it (`docs/notes/mission_maps.md`).
+const MISSION_EDITS: &str = include_str!("../../../../scripts/content-edit/mission-rudnya-1.json");
+
+/// [`MISSION_EDITS`]' map of the test data's own files: its config (the list's `copy`, `set`, `remove_item` and
+/// `replace_string`) and its `maps_dict` row. Its project is the copied one as it is: what the list puts elsewhere in it
+/// is nothing the server's tables hold. An edit of the config that is none of those stops the tests.
+fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeMap<String, Vec<u8>>) {
+    use serde_json::Value;
+
+    fn text(value: &Value) -> &str {
+        value.as_str().expect("a text")
+    }
+    fn number(value: &Value) -> ConfigValue {
+        match value.as_i64() {
+            Some(int) => ConfigValue::Integer(i32::try_from(int).expect("a config's int")),
+            None => ConfigValue::Float(value.as_f64().expect("a number") as f32),
+        }
+    }
+    fn at<'a>(value: &'a mut ConfigValue, path: &str) -> &'a mut ConfigValue {
+        path.split('/').fold(value, |value, key| match value {
+            ConfigValue::Named(entries) => {
+                &mut entries.iter_mut().find(|(name, _)| name == key).unwrap_or_else(|| panic!("no {path}")).1
+            }
+            _ => panic!("no {path}"),
+        })
+    }
+
+    let edits: Value = serde_json::from_str(MISSION_EDITS).expect("the edit list reads");
+    let list = |edit: &str| edits[edit].as_array().expect("the list's edits");
+    let [project, config] = list("copy").as_slice() else { panic!("a project and a config") };
+    for (edit, items) in edits.as_object().expect("the edit list is a table") {
+        let file = match edit.as_str() {
+            "_about" | "copy" | "add_entry" => continue,
+            "set" | "remove_item" | "replace_string" => &config["to"],
+            _ => &project["to"],
+        };
+        for item in items.as_array().expect("the list's edits") {
+            let alone = match item.get("files").or_else(|| item.get("file")) {
+                Some(Value::Array(files)) => files.iter().all(|each| each == file),
+                one => one == Some(file),
+            };
+            assert!(alone, "the test data does not make this {edit} of the missions' edit list: {item}");
+        }
+    }
+    let folder = |path: &Value| {
+        let path = text(path).strip_prefix(PROJECTS).and_then(|path| path.strip_suffix(PROJECT_MARKER));
+        path.expect("a project").to_owned()
+    };
+    projects.insert(folder(&project["to"]), projects[&folder(&project["from"])].clone());
+
+    let mut mode = ConfigValue::parse(&files[text(&config["from"])]).expect("the config parses");
+    for set in list("set") {
+        let held = at(&mut mode, text(&set["path"]));
+        assert_eq!(*held, number(&set["from"]), "a stale `from` in the missions' edit list");
+        *held = number(&set["to"]);
+    }
+    for gone in list("remove_item") {
+        let ConfigValue::Indexed(items) = at(&mut mode, text(&gone["path"])) else { panic!("a list") };
+        items.retain(|item| *item != number(&gone["value"]));
+    }
+    replace_strings(&mut mode, &replaced_strings(&edits));
+    files.insert(text(&config["to"]).to_owned(), mode.to_bytes().expect("a config"));
+
+    let mut dictionary = ConfigValue::parse(&files[super::dictionary::PATH]).expect("the dictionary parses");
+    let ConfigValue::Indexed(maps) = at(&mut dictionary, "maps_dict") else { panic!("maps_dict is a list") };
+    let row = &list("add_entry")[0]["values"];
+    maps.push(ConfigValue::Named(vec![
+        ("cfg_mode_name".into(), ConfigValue::String(text(&row["cfg_mode_name"]).to_owned())),
+        ("id".into(), number(&row["id"])),
+    ]));
+    files.insert(super::dictionary::PATH.to_owned(), dictionary.to_bytes().expect("a config"));
 }
 
 /// Free for all's maps as the content patch makes them of the live files

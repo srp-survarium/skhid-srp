@@ -3152,6 +3152,8 @@ st_mode_13_description	Pronađite artefakt "Sjaj Šume" i dostavite ga u svoju b
 st_mode_13_name	Lov na artefakt
 st_mode_19_description	Svaki se vojnik bori za sebe. Vrijeme dok nosite artefakt se broji i ostaje i nakon smrti i gubitka artefakta. Pobjeđuje onaj tko prvi zadrži artefakt ukupno dovoljno dugo; kad istekne vrijeme, pobjeđuje onaj tko ga je najdulje držao. Sekundi držanja: 180.
 st_mode_19_name	Svatko za sebe: Uhvati artefakt
+st_mode_200_description	Priča samo za vaš odred. Izvršavajte njezine zadatke: o njima ovisi kako će završiti.
+st_mode_200_name	Misija
 st_mode_20_description	Svaki se vojnik bori za sebe. Svi se penju istim ljestvama od 15 oružja, od najjačeg do najslabijeg: dva ubojstva svakim oružjem daju sljedeće. Nakon posljednjeg u rukama je baterija; jedno ubojstvo njezinim udarcem donosi pobjedu.
 st_mode_20_name	Svatko za sebe: Utrka u naoružanju
 st_modification_screen_edit_decal_hint	Za promjenu veličine i položaja oznake kliknite na njezino mjesto
@@ -4638,6 +4640,7 @@ st_srp_mode_cowboy_winchester	Svatko za sebe: Saloon (Winchester)
 st_srp_mode_faction_wars	Zaštitni uređaj: Ratovi frakcija
 st_srp_mode_free_for_all	Svatko za sebe
 st_srp_mode_freeze_tag	Zamrzavanje
+st_srp_mode_mission	Misija
 st_srp_mode_pistols	Svatko za sebe: Pištolji
 st_srp_mode_protective_device	Zaštitni uređaj
 st_srp_mode_racket	Svatko za sebe: Reket
