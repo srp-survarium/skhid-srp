@@ -12,7 +12,6 @@ package survarium.rooms
     import flash.external.ExternalInterface;
     import flash.geom.ColorTransform;
     import flash.geom.Matrix;
-    import flash.geom.Point;
     import flash.geom.Rectangle;
     import flash.text.TextField;
     import flash.text.TextFieldType;
@@ -20,14 +19,12 @@ package survarium.rooms
     import flash.utils.getDefinitionByName;
     import scaleform.clik.events.ButtonEvent;
     import scaleform.gfx.FocusManager;
-    import scaleform.gfx.MouseEventEx;
     import survarium.constants.UiSound;
 
     // The rooms window's look, the game's: its colours, the maps' renders,
     // and the parts its views are drawn of (texts, the game's buttons, the
     // footer, the close button, scrolled boxes, inputs, check boxes), in the
-    // window's content. Presses Scaleform gives the content itself, not the
-    // control under them, go to that control here (`route`).
+    // window's content. What a press on a control does is kept in `presses`.
     public class RoomsLook
     {
         public static const GOLD:uint = 0xE0A64E;
@@ -105,18 +102,10 @@ package survarium.rooms
         // The window's size in the design's units.
         internal var _w:Number = 900;
         internal var _h:Number = 500;
-        // The controls, each with what a press on it does: Scaleform gives the
-        // content itself the presses on some of them, likely those under a
-        // shape drawn later straight in it, as the footer's strip (rooms.md,
-        // "Presses"). So every control is here: one left out may take none.
-        internal var _routes:Array = [];
-        // The press being made went to its control here (`onContentDown`).
-        private var _taken:Boolean = false;
+        internal var presses:Presses;
         // A scrolled box: its rows go into the sprite it gives; done() sets
         // their height. The wheel and the bar's thumb move it.
         internal var _scrollInner:Sprite;
-        // Where it shows its rows, in the content.
-        private var _scrollBox:Rectangle;
         internal var _scrollThumb:Sprite;
         internal var _scrollTop:Number = 0;
         internal var _scrollViewH:Number = 0;
@@ -131,6 +120,7 @@ package survarium.rooms
         {
             super();
             _content = content;
+            presses = new Presses(content);
             _backdrop = backdrop;
             _font = font;
             _bold = bold;
@@ -197,7 +187,7 @@ package survarium.rooms
             }
             b.data = data;
             b.addEventListener(ButtonEvent.CLICK, handler, false, 0, true);
-            routeButton(b);
+            presses.addButton(b);
             return b;
         }
 
@@ -250,7 +240,7 @@ package survarium.rooms
                 b.y = 2;
                 _content.addChild(b);
                 b.addEventListener(ButtonEvent.CLICK, handler, false, 0, true);
-                routeButton(b);
+                presses.addButton(b);
                 return;
             }
             catch (e:Error)
@@ -281,12 +271,10 @@ package survarium.rooms
             over.visible = false;
             b.addChild(over);
             text(b, glyph, 0, glyph == "×" ? 0 : -1, size, 17, 0xE6E9EB, "center");
-            b.buttonMode = true;
-            b.mouseChildren = false;
             // Strong: a closure held weakly may be collected at once.
             b.addEventListener(MouseEvent.ROLL_OVER, function(e:Event):void { over.visible = true; });
             b.addEventListener(MouseEvent.ROLL_OUT, function(e:Event):void { over.visible = false; });
-            b.addEventListener(MouseEvent.CLICK, handler, false, 0, true);
+            presses.add(b, function(at:Sprite):void { handler(null); });
             _content.addChild(b);
         }
 
@@ -310,7 +298,7 @@ package survarium.rooms
             inner.mask = mask;
             _content.addChild(holder);
             _scrollInner = inner;
-            _scrollBox = new Rectangle(x, y, w, h);
+            presses.showRowsIn(inner, new Rectangle(x, y, w, h));
             _scrollTop = y;
             _scrollViewH = h;
             _scrollBarX = x + w + 4;
@@ -329,17 +317,12 @@ package survarium.rooms
                 _content.addChild(track);
                 _scrollThumb = new Sprite();
                 _scrollThumb.name = "scroll:thumb";
-                _scrollThumb.buttonMode = true;
                 var th:Number = Math.max(30, _scrollViewH * _scrollViewH / total);
                 _scrollThumb.graphics.beginFill(0x4C6070, 1);
                 _scrollThumb.graphics.drawRect(0, 0, 6, th);
                 _scrollThumb.graphics.endFill();
                 _scrollThumb.x = _scrollBarX;
-                _scrollThumb.addEventListener(MouseEvent.MOUSE_DOWN, onThumb, false, 0, true);
-                route(_scrollThumb, function(control:DisplayObject, e:MouseEvent):void
-                {
-                    onThumb(e);
-                });
+                presses.add(_scrollThumb, onThumb);
                 _content.addChild(_scrollThumb);
             }
             else
@@ -363,11 +346,9 @@ package survarium.rooms
             }
         }
 
-        private function onThumb(e:MouseEvent):void
+        private function onThumb(thumb:Sprite):void
         {
-            if (_content.stage == null || _scrollThumb == null)
-                return;
-            _scrollGrab = _content.mouseY - _scrollThumb.y;
+            _scrollGrab = _content.mouseY - thumb.y;
             _content.stage.addEventListener(MouseEvent.MOUSE_MOVE, onThumbMove);
             _content.stage.addEventListener(MouseEvent.MOUSE_UP, onThumbUp);
         }
@@ -407,12 +388,8 @@ package survarium.rooms
             tf.selectable = true;
             tf.mouseEnabled = true;
             tf.tabEnabled = true;
-            tf.addEventListener(MouseEvent.MOUSE_DOWN, onPress, false, 0, true);
             tf.addEventListener(MouseEvent.MOUSE_UP, onRelease, false, 0, true);
-            route(tf, function(control:DisplayObject, e:MouseEvent):void
-            {
-                focusAtEnd(control as TextField);
-            });
+            presses.add(tf, focusAtEnd);
             return tf;
         }
 
@@ -441,84 +418,6 @@ package survarium.rooms
         private static function caretToEnd(tf:TextField):void
         {
             tf.setSelection(tf.text.length, tf.text.length);
-        }
-
-        // A control and what a press on it does, (control, event).
-        public function route(control:DisplayObject, press:Function):void
-        {
-            _routes.push({"control": control, "press": press});
-        }
-
-        // A game button (CLIK) placed in the content: a press the content
-        // got itself clicks it as the game's own press would, sound and all.
-        internal function routeButton(b:*):void
-        {
-            route(b, function(control:DisplayObject, e:MouseEvent):void
-            {
-                var button:* = control;
-                if (button.enabled === false)
-                    return;
-                clickSound();
-                control.dispatchEvent(new ButtonEvent(ButtonEvent.CLICK));
-            });
-        }
-
-        // A press in the content: to the last control routed under it, unless
-        // Scaleform gave it to that control (or to something inside it)
-        // itself, which then has it (no double press).
-        public function onContentDown(e:MouseEvent):void
-        {
-            _taken = false;
-            // Only the left button presses (a right-click on a member is its
-            // equipment, RoomsWindow.onContentClick).
-            if (!isLeft(e))
-                return;
-            for (var i:int = _routes.length - 1; i >= 0; i--)
-            {
-                var r:Object = _routes[i];
-                var control:DisplayObject = r.control as DisplayObject;
-                if (!control.visible || !isAt(control, e))
-                    continue;
-                var at:DisplayObject = e.target as DisplayObject;
-                while (at != null && at != control && at != _content)
-                    at = at.parent;
-                _taken = at != control;
-                if (_taken)
-                    r.press(control, e);
-                return;
-            }
-        }
-
-        // The click of a press taken here, before any control hears it (the
-        // capture phase): what the press drew anew under the pointer is not
-        // pressed by its release too.
-        internal function onClickFirst(e:MouseEvent):void
-        {
-            if (_taken)
-                e.stopImmediatePropagation();
-            _taken = false;
-        }
-
-        internal static function isLeft(e:MouseEvent):Boolean
-        {
-            var ex:MouseEventEx = e as MouseEventEx;
-            return ex == null || ex.buttonIdx == MouseEventEx.LEFT_BUTTON;
-        }
-
-        // Whether `control` is drawn where the mouse event is: a scrolled
-        // box's row only where the box shows it, not where it lies hidden
-        // under the header or the footer.
-        internal function isAt(control:DisplayObject, e:MouseEvent):Boolean
-        {
-            if (control.stage == null || !control.hitTestPoint(e.stageX, e.stageY, false))
-                return false;
-            return _scrollInner == null || !_scrollInner.contains(control)
-                || _scrollBox.containsPoint(_content.globalToLocal(new Point(e.stageX, e.stageY)));
-        }
-
-        private function onPress(e:MouseEvent):void
-        {
-            focusAtEnd(e.currentTarget as TextField);
         }
 
         internal function line(box:Sprite, x:Number, y:Number, w:Number):void

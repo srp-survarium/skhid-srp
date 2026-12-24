@@ -227,10 +227,6 @@ package survarium.rooms
             listView = new RoomsList(this);
             createView = new RoomsCreate(this);
             roomView = new RoomsRoom(this);
-            // Presses Scaleform gives the content itself, not the control
-            // under them, go to that control (RoomsLook.route).
-            content.addEventListener(MouseEvent.MOUSE_DOWN, look.onContentDown);
-            content.addEventListener(MouseEvent.CLICK, look.onClickFirst, true);
             // A right-click on a member: its equipment (`onContentClick`).
             content.addEventListener(MouseEvent.CLICK, onContentClick);
             addEventListener(MouseEvent.MOUSE_WHEEL, look.onWheel, false, 0, true);
@@ -1259,7 +1255,7 @@ package survarium.rooms
                 look._content.removeChildAt(0);
             while (look._backdrop.numChildren > 0)
                 look._backdrop.removeChildAt(0);
-            look._routes = [];
+            look.presses.clear();
             listView._stateCells = {};
             listView._listHits = [];
             roomView._roomHits = [];
@@ -1360,28 +1356,14 @@ package survarium.rooms
                 }
                 look.text(tab, say(tabs[i][1]), 0, 9, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
                 tab.name = tabs[i][0];
-                tab.buttonMode = true;
-                tab.mouseChildren = false;
-                tab.addEventListener(MouseEvent.CLICK, onTab, false, 0, true);
+                look.presses.add(tab, onTab);
                 look._content.addChild(tab);
-                look.route(tab, function(control:DisplayObject, e:MouseEvent):void
-                {
-                    pickTab(control.name);
-                });
             }
         }
 
-        private function onTab(e:MouseEvent):void
+        private function onTab(tab:Sprite):void
         {
-            var ex:MouseEventEx = e as MouseEventEx;
-            if (ex != null && ex.buttonIdx != MouseEventEx.LEFT_BUTTON)
-                return;
-            pickTab(DisplayObject(e.currentTarget).name);
-        }
-
-        private function pickTab(which:String):void
-        {
-            var view:String = which == "myRoom" ? "room" : "list";
+            var view:String = tab.name == "myRoom" ? "room" : "list";
             if (_room == null || view == _view)
                 return;
             RoomsLook.clickSound();
@@ -1459,7 +1441,7 @@ package survarium.rooms
         // "Switch and enter". The view under it takes no press meanwhile.
         private function drawOffer():void
         {
-            look._routes = [];
+            look.presses.clear();
             var cover:Sprite = new Sprite();
             cover.graphics.beginFill(0x000000, 0.6);
             cover.graphics.drawRect(0, 0, look._w, look._h);
@@ -1645,7 +1627,7 @@ package survarium.rooms
                 {
                     var hit:Object = hits[i];
                     var control:DisplayObject = hit.control as DisplayObject;
-                    if (!look.isAt(control, e))
+                    if (!look.presses.isAt(control, e))
                         continue;
                     var nick:String = hit.place != null ? roomView.wholeName(int(hit.place), String(hit.name)) : String(hit.name);
                     LobbyMenu.showPlayerInfoMenu(nick, uint(hit.player), uint(hit.how), this);

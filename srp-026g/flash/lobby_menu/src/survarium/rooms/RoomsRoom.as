@@ -1,12 +1,10 @@
 package survarium.rooms
 {
    import survarium.Util;
-    import flash.display.DisplayObject;
     import flash.display.GradientType;
     import flash.display.Shape;
     import flash.display.Sprite;
     import flash.events.Event;
-    import flash.events.MouseEvent;
     import flash.filters.GlowFilter;
     import flash.geom.Matrix;
     import flash.text.TextField;
@@ -290,7 +288,7 @@ package survarium.rooms
         }
 
         // A small button of a row: a framed box with its label, the row's
-        // look; `act(m)` on a click (Scaleform's press too, RoomsLook.route).
+        // look; `act(m)` on a press.
         private function chip(inner:Sprite, label:String, x:Number, y:Number, h:int, act:Function, m:int):void
         {
             var box:Sprite = new Sprite();
@@ -301,15 +299,8 @@ package survarium.rooms
             box.graphics.drawRect(0, 0, CHIP_W, h);
             box.graphics.endFill();
             look.text(box, label, 0, int((h - 21) / 2), CHIP_W, 14, RoomsLook.GOLD, "center");
-            box.buttonMode = true;
-            box.mouseChildren = false;
             box.name = label + m;
-            box.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void
-            {
-                RoomsLook.clickSound();
-                act(m);
-            });
-            look.route(box, function(control:DisplayObject, e:MouseEvent):void
+            look.presses.add(box, function(at:Sprite):void
             {
                 RoomsLook.clickSound();
                 act(m);
@@ -500,10 +491,7 @@ package survarium.rooms
                 cell.x = 16 + (slot % CARD_COLUMNS) * (width + CARD_GAP);
                 cell.y = top + int(slot / CARD_COLUMNS) * (height + CARD_ROW_GAP);
                 cell.name = String(i);
-                cell.buttonMode = true;
-                cell.mouseChildren = false;
-                cell.addEventListener(MouseEvent.CLICK, onVote, false, 0, true);
-                look.route(cell, castVote);
+                look.presses.add(cell, onVote);
                 look._content.addChild(cell);
             }
             return bottom + 16;
@@ -659,15 +647,10 @@ package survarium.rooms
             return left;
         }
 
-        private function onVote(e:MouseEvent):void
-        {
-            castVote(e.currentTarget as DisplayObject, e);
-        }
-
-        private function castVote(control:DisplayObject, e:MouseEvent):void
+        private function onVote(card:Sprite):void
         {
             RoomsLook.clickSound();
-            win.ask(RoomsWire.VOTE + int(control.name), 1);
+            win.ask(RoomsWire.VOTE + int(card.name), 1);
         }
 
         private function onKick(e:Event):void

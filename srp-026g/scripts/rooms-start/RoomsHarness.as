@@ -418,7 +418,7 @@ package
                   var b:Rectangle = boxes[i];
                   var hit:Sprite = cells[i];
                   checkEmblems(hit, s[5] != selectedFactionWars ? [] : i == 2 ? [1,4] : i == 7 ? [3,2] : [], bad);
-                  if(hit.name != String(i) || hit.mouseChildren || !hit.hasEventListener(MouseEvent.CLICK)
+                  if(hit.name != String(i) || hit.mouseChildren || !hit.buttonMode
                      || !hit.hitTestPoint(b.x + b.width / 2, b.y + b.height / 2, true))
                      bad.push("wrong click target on card " + i);
                   if(i % 4 != 0 && b.left <= boxes[i - 1].right)
@@ -802,7 +802,7 @@ package
          findRows(win, rows);
          for each(var row:Sprite in rows)
             if(row.name == "1003")
-               row.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               row.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
          var members:Function = function(marks:Array):Array
          {
             var names:Array = ["S1;G;1003;5"];
@@ -1241,7 +1241,7 @@ package
          findRows(win, rows);
          for each(var row:Sprite in rows)
             if(row.name == key)
-               row.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               row.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
       }
 
       // The window's button labelled `label` pressed.
@@ -1689,8 +1689,7 @@ package
       }
 
       // The create window laid out as the game's, after checkCardsAt: "Only"'s tip opens beside its
-      // button and inside the window, in every language; a press anywhere closes the open list of a
-      // free-for-all's versions and is still the press of what it is on, one in the list does not.
+      // button and inside the window, in every language.
       private function checkCreateAt() : void
       {
          var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
@@ -1725,46 +1724,35 @@ package
          trace("ROOMS create: Only's tip beside its button, up to " + widest + " wide");
          removeChild(tips);
          Loc.setData(HarnessText.DATA.english);
-         pressNamed("bots:8");
-         var left:Array = [];
-         // Those beside the list, which is over some of the rest.
-         for each(var pressing:String in ["version:9", "versions:open", "tile:1_1", "maps:none", "weather:1", "bots:0"])
-         {
-            pressNamed("versions:open");
-            var target:DisplayObject = named(win, new RegExp("^" + pressing + "$"))[0];
-            target.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,5,5));
-            left.push(pressing + " " + named(win, /^version:/).length);
-            if(target.stage == null)
-               failures.push("create: a press on " + pressing + " with the versions' list open takes it away");
-            if(named(win, /^version:/).length != 0)
-               pressNamed("versions:open");
-         }
-         trace("ROOMS create, the versions' list after a press: " + left.join(", "));
-         if(left.join() != "version:9 9,versions:open 9,tile:1_1 0,maps:none 0,weather:1 0,bots:0 0")
-            failures.push("create: the versions' list after a press: " + left.join());
       }
 
-      // A press as the game may give it, with the window laid out as the game's. Ruffle's own hit test does not do what
-      // Scaleform's does, so the events are sent here: the button going down to the content alone (what lies under a shape
-      // drawn later straight in it) or to the control; the release and the click to the control there by then, which the
-      // press may have drawn anew, or to the content.
+      // A press as the game may give it, with the window laid out as the game's: the button going down, then the click that
+      // ends it, each to the content or to the control there by then (the press may have drawn it anew). Ruffle gives both to
+      // the control, so the events are sent here.
       private static const DELIVERIES:Array = [["content", "control"], ["content", "content"], ["control", "control"]];
 
-      private static const PRESSED:RegExp = /^(bots|modes?|only|onlyMap|versions?|maps?|weather|tile|scroll):/;
+      // The names of what is drawn to be pressed; a room's row is named by its key.
+      private static const PRESSED:RegExp = /^((bots|modes?|only|onlyMap|versions?|maps?|weather|tile|scroll):|\d+$)/;
+
+      private function get content() : DisplayObjectContainer
+      {
+         return win.getChildAt(1) as DisplayObjectContainer;
+      }
 
       private function pressAt(at:Point, delivery:Array) : void
       {
-         var content:DisplayObjectContainer = win.getChildAt(1) as DisplayObjectContainer;
-         var send:Function = function(to:DisplayObject, events:Array):void
-         {
-            var here:Point = to.globalToLocal(at);
-            for each(var event:String in events)
-               to.dispatchEvent(new MouseEvent(event,true,false,here.x,here.y));
-         };
-         var under:DisplayObject = delivery[0] == "control" ? controlAt(at) : null;
-         send(under != null ? under : content, [MouseEvent.MOUSE_DOWN]);
-         under = delivery[1] == "control" ? controlAt(at) : null;
-         send(under != null ? under : content, [MouseEvent.MOUSE_UP, MouseEvent.CLICK]);
+         sendMouse(delivery[0], at, [MouseEvent.MOUSE_DOWN]);
+         sendMouse(delivery[1], at, [MouseEvent.MOUSE_UP, MouseEvent.CLICK]);
+      }
+
+      private function sendMouse(receiver:String, at:Point, events:Array) : void
+      {
+         var to:DisplayObject = receiver == "control" ? controlAt(at) : null;
+         if(to == null)
+            to = content;
+         var here:Point = to.globalToLocal(at);
+         for each(var event:String in events)
+            to.dispatchEvent(new MouseEvent(event,true,false,here.x,here.y));
       }
 
       private function pressMiddle(name:String, delivery:Array) : void
@@ -1772,6 +1760,8 @@ package
          var found:Array = named(win, new RegExp("^" + name + "$"));
          if(found.length == 1)
             pressAt(middle(found[0]), delivery);
+         else
+            failures.push("a press on " + name + ": " + found.length + " drawn");
       }
 
       private function middle(control:DisplayObject) : Point
@@ -1814,36 +1804,67 @@ package
 
       private function checkPresses() : void
       {
-         var say:Object = HarnessText.DATA.english;
+         pressEveryMap();
+         pressHiddenRows();
+         pressScrollBar();
+         pressVersions();
+         pressBesideVersions();
+         ownPresses("create");
+         pressListRoom();
+         pressButton("Back");
+         ownPresses("list");
+         tellRoom(1003, false, false, 3, null, 0, [], ["C;0;61;2;1;8","C;1;117;1;0;4"]);
+         ownPresses("vote");
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         ownPresses("room");
+      }
+
+      // The create window anew, over these maps of the server's.
+      private function openCreate(pool:Array) : void
+      {
+         tell(["S1;M;" + pool.length + ";0;6.8;8;6.8;10"].concat(pool));
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         if(!pressButton("Back") || !pressButton(HarnessText.DATA.english.st_srp_rooms_new))
+            failures.push("presses: the create window does not open");
+      }
+
+      // Each press acts once, whoever gets it: none of the maps, one picture alone, a weather, a map's name (out, then in),
+      // a map alone, a mode (out, then in).
+      private function pressEveryMap() : void
+      {
          var pool:Array = [];
          for each(var level:int in [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 25, 26, 29, 31, 32])
             for each(var weather:int in [1, 3, 2])
                pool.push([pool.length, 60 + pool.length, level, weather, 4, 0, 1].join(";"));
-         tell(["S1;M;" + pool.length + ";0;6.8;8;6.8;10"].concat(pool));
-         tell(["S1;N;0;0;0"]);
-         tell(["S1;L;0;0"]);
-         if(!pressButton("Back") || !pressButton(say.st_srp_rooms_new))
-            return;
-         // Each press once, whoever gets it: none of the maps, one picture alone, a weather, a map's name (out, then in), a
-         // map alone, a mode (out, then in).
-         var steps:Array = [["maps:none", "0 / 48"], ["tile:2_3", "1 / 48"], ["tile:2_3", "0 / 48"], ["tile:2_3", "1 / 48"],
-            ["weather:1", "17 / 48"], ["map:2", "15 / 48"], ["map:2", "18 / 48"], ["onlyMap:3", "3 / 48"], ["map:3", "0 / 48"],
-            ["onlyMap:3", "3 / 48"], ["mode:4", "0 / 0"], ["mode:4", "3 / 48"], ["maps:all", "48 / 48"]];
+         openCreate(pool);
          for each(var delivery:Array in DELIVERIES)
+            pressSteps(delivery, [["maps:none", "0 / 48"], ["tile:2_3", "1 / 48"], ["tile:2_3", "0 / 48"], ["tile:2_3", "1 / 48"],
+               ["weather:1", "17 / 48"], ["map:2", "15 / 48"], ["map:2", "18 / 48"], ["onlyMap:3", "3 / 48"], ["map:3", "0 / 48"],
+               ["onlyMap:3", "3 / 48"], ["mode:4", "0 / 0"], ["mode:4", "3 / 48"], ["maps:all", "48 / 48"]]);
+      }
+
+      // Presses each [name, the maps counted after it]; `before` each one, when given, the control it follows on.
+      private function pressSteps(delivery:Array, steps:Array, before:String = null) : void
+      {
+         var got:Array = [];
+         for each(var step:Array in steps)
          {
-            var got:Array = [];
-            for each(var step:Array in steps)
-            {
-               pressMiddle(step[0], delivery);
-               var counted:String = mapsCounted();
-               got.push(step[0] + " " + counted);
-               if(counted != step[1])
-                  failures.push("a press given to the " + delivery.join(", its click to the ") + ": " + step[0] + " leaves " + counted + ", not " + step[1]);
-            }
-            trace("ROOMS presses, down to the " + delivery[0] + ", the click to the " + delivery[1] + ": " + got.join(", "));
+            if(before != null)
+               pressMiddle(before, delivery);
+            pressMiddle(step[0], delivery);
+            var counted:String = mapsCounted();
+            got.push(step[0] + " " + counted);
+            if(counted != step[1])
+               failures.push("a press given to the " + delivery.join(", its click to the ") + ": " + step[0] + " leaves " + counted + ", not " + step[1]);
          }
-         // Scrolled row by row: a weather's head takes its own press, not a picture hidden behind it; the foot's strip and
-         // the header none for a hidden row.
+         trace("ROOMS presses, down to the " + delivery[0] + ", the click to the " + delivery[1] + ": " + got.join(", "));
+      }
+
+      // Scrolled row by row: a weather's head takes its own press, not a picture hidden behind it; the foot's strip and
+      // the header none for a hidden row.
+      private function pressHiddenRows() : void
+      {
          pressNamed("maps:none");
          var over:int = 0;
          var strayed:Array = [];
@@ -1879,18 +1900,6 @@ package
          trace("ROOMS presses over " + over + " hidden rows: " + (strayed.length == 0 ? "none taken by them" : strayed.slice(0, 4).join("; ")));
          if(over < 20 || strayed.length != 0)
             failures.push("a scrolled-out row: " + over + " pressed over, " + strayed.length + " taken: " + strayed.slice(0, 4).join("; "));
-         // The bar's thumb, dragged from a press the content got.
-         var before:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
-         var thumb:DisplayObject = named(win, /^scroll:thumb$/)[0];
-         var content:DisplayObject = win.getChildAt(1);
-         var grab:Point = thumb != null ? content.globalToLocal(middle(thumb)) : new Point();
-         content.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,grab.x,grab.y));
-         var dragged:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
-         stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP,true));
-         trace("ROOMS presses, the scroll bar: " + (dragged ? "dragged" : "not dragged") + (stage.hasEventListener(MouseEvent.MOUSE_MOVE) ? ", never let go" : ""));
-         if(before || !dragged || stage.hasEventListener(MouseEvent.MOUSE_MOVE))
-            failures.push("the scroll bar's thumb: listened before " + before + ", dragged " + dragged);
-         checkPressesElsewhere();
       }
 
       private function onButton(at:Point) : Boolean
@@ -1900,17 +1909,26 @@ package
          return buttons.some(function(b:DisplayObject, ... rest):Boolean { return b.getBounds(stage).containsPoint(at); });
       }
 
-      // The same press elsewhere in the window: the open list of versions, a room of the list, a vote's card, the owner's
-      // move of a member.
-      private function checkPressesElsewhere() : void
+      // The bar's thumb, dragged from a press the content got, let go anywhere.
+      private function pressScrollBar() : void
       {
-         var say:Object = HarnessText.DATA.english;
+         var before:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         sendMouse("content", middle(named(win, /^scroll:thumb$/)[0]), [MouseEvent.MOUSE_DOWN]);
+         var dragged:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP,true));
+         var after:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         trace("ROOMS presses, the scroll bar: " + (dragged ? "dragged" : "not dragged") + (after ? ", never let go" : ""));
+         if(before || !dragged || after)
+            failures.push("the scroll bar's thumb: listened before " + before + ", dragged " + dragged + ", after " + after);
+      }
+
+      // The versions' list opened and one chosen: its box names it, the list is gone and no map is touched.
+      private function pressVersions() : void
+      {
+         openCreate(["0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
          var chosen:Array = [];
-         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
-         if(!pressButton("Back") || !pressButton(say.st_srp_rooms_new))
-            return;
          for each(var delivery:Array in DELIVERIES)
-            for each(var version:Array in [["version:9", "FFA: Racket"], ["version:0", say.st_srp_rooms_version_any]])
+            for each(var version:Array in [["version:9", "FFA: Racket"], ["version:0", HarnessText.DATA.english.st_srp_rooms_version_any]])
             {
                pressMiddle("versions:open", delivery);
                var open:int = named(win, /^version:/).length;
@@ -1923,58 +1941,63 @@ package
                      + "\", " + named(win, /^version:/).length + " still listed, maps " + mapsCounted());
             }
          trace("ROOMS presses, a version: " + chosen.join(", "));
-         // A room's row chosen by one press, joined by two: without its PIN that is refused in words.
-         for each(var way:Array in DELIVERIES)
+      }
+
+      // Beside the open list a press closes it and is still the press of what it is on.
+      private function pressBesideVersions() : void
+      {
+         for each(var delivery:Array in DELIVERIES)
          {
-            if(!pressButton("Back"))
-               return;
+            pressSteps(delivery, [["tile:1_1", "1 / 2"], ["maps:all", "2 / 2"], ["weather:1", "0 / 2"], ["maps:all", "2 / 2"],
+               ["maps:none", "0 / 2"], ["map:2", "1 / 2"], ["maps:all", "2 / 2"]], "versions:open");
+            if(named(win, /^version:/).length != 0)
+               failures.push("a press beside the open versions, given to the " + delivery.join() + ", leaves them open");
+         }
+      }
+
+      // A room of the list, chosen by one press, joined by two: without its PIN that is refused in words.
+      private function pressListRoom() : void
+      {
+         for each(var delivery:Array in DELIVERIES)
+         {
+            pressButton("Back");
             tell(["S1;L;1;0", "1001;15;0;8;1;0;0;61;1;Alice;0;0;0;0"]);
             var joins:Array = [];
             for(var press:int = 0; press < 2; press++)
             {
-               var row:DisplayObject = named(win, /^1001$/)[0];
-               var at:Point = middle(row);
-               var to:DisplayObject = way[0] == "control" ? row : win.getChildAt(1);
-               to.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,to.globalToLocal(at).x,to.globalToLocal(at).y));
-               to = way[1] == "control" ? named(win, /^1001$/)[0] : win.getChildAt(1);
-               to.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,to.globalToLocal(at).x,to.globalToLocal(at).y));
-               joins.push(createText(say.st_srp_rooms_pin_4_digits) != null);
+               pressMiddle("1001", delivery);
+               joins.push(createText(HarnessText.DATA.english.st_srp_rooms_pin_4_digits) != null);
             }
-            trace("ROOMS presses, a room of the list, given to the " + way.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
+            trace("ROOMS presses, a room of the list, given to the " + delivery.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
             if(joins[0] || !joins[1])
-               failures.push("a room of the list pressed, given to the " + way.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
-            pressButton(say.st_srp_rooms_new);
+               failures.push("a room of the list pressed, given to the " + delivery.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
+            // Out of the create window again the list asks for no PIN.
+            pressButton(HarnessText.DATA.english.st_srp_rooms_new);
          }
-         // A vote's card and the owner's move of a member are drawn anew by the server's answer alone: their press is one
-         // press, given here or to them.
-         var cards:Array = [];
-         tellRoom(1003, false, false, 3, null, 0, [], ["C;0;61;2;1;8","C;1;117;1;0;4"]);
-         voteCards(win, cards);
-         var heard:Array = [clicksHeard(cards[0])];
-         tellRoom(1001, true, true, 0, "01010", 0, []);
-         heard.push(clicksHeard(named(win, /^»0$/)[0]));
-         trace("ROOMS presses, clicks a vote's card and a member's move hear after a press here, and after their own: " + heard.join(", "));
-         if(heard.join() != "0 1,0 1")
-            failures.push("a vote's card and a member's move hear clicks: " + heard.join(", "));
       }
 
-      private function clicksHeard(control:DisplayObject) : String
+      // A control that hears the mouse by itself is made past the one place for it (survarium.rooms.Presses): none does but
+      // the game's own buttons and tips.
+      private function ownPresses(view:String) : void
       {
-         if(control == null)
-            return "no control";
-         var heard:int = 0;
-         var here:Function = function(e:MouseEvent):void { heard++; };
-         control.addEventListener(MouseEvent.CLICK, here);
-         var at:Point = middle(control);
-         var counts:Array = [];
-         for each(var to:DisplayObject in [win.getChildAt(1), control])
+         var own:Array = [];
+         var ToolTip:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.controls.ToolTip") as Class;
+         var look:Function = function(at:DisplayObjectContainer):void
          {
-            heard = 0;
-            to.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,to.globalToLocal(at).x,to.globalToLocal(at).y));
-            control.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,control.globalToLocal(at).x,control.globalToLocal(at).y));
-            counts.push(heard);
-         }
-         return counts.join(" ");
+            for(var i:int = 0; i < at.numChildren; i++)
+            {
+               var part:DisplayObject = at.getChildAt(i);
+               if("label" in part || part is ToolTip)
+                  continue;
+               if(part.hasEventListener(MouseEvent.MOUSE_DOWN) || part.hasEventListener(MouseEvent.CLICK))
+                  own.push(part.name);
+               if(part is DisplayObjectContainer)
+                  look(DisplayObjectContainer(part));
+            }
+         };
+         look(content);
+         if(own.length != 0)
+            failures.push(view + ": controls with a press of their own: " + own.join(", "));
       }
 
       // The room window as a player with no last room opens it, and what each choice does.
@@ -2197,7 +2220,31 @@ package
             if(said.join() != step[3].join())
                failures.push(step[0] + " asks \"" + said.join() + "\", not \"" + step[3].join() + "\"");
          }
+         // A vote and the owner's move of a member: asked once a press.
+         tellRoom(1003, false, false, 3, null, 0, [], ["C;0;61;2;1;8","C;1;117;1;0;4"]);
+         var cards:Array = [];
+         voteCards(win, cards);
+         askedOnce(asked, "a vote", cards[1], wire("VOTE") + 1, wire("VOTE") + 2);
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         askedOnce(asked, "a member's move", named(win, /^»0$/)[0], wire("MOVE"), wire("MOVE") + wire("MEMBERS_MAX") * wire("KICK_CHECKS"));
          checkStays();
+      }
+
+      // One whole press on `control` asks the server once for a start from `least` to `most`.
+      private function askedOnce(asked:Array, what:String, control:DisplayObject, least:int, most:int) : void
+      {
+         asked.length = 0;
+         if(control != null)
+            for each(var event:String in [MouseEvent.MOUSE_DOWN, MouseEvent.MOUSE_UP, MouseEvent.CLICK])
+               control.dispatchEvent(new MouseEvent(event));
+         var said:Array = asked.filter(function(call:String, ... rest):Boolean
+         {
+            var start:int = int(call.split(" ")[1]);
+            return start >= least && start < most;
+         });
+         trace("ROOMS " + what + " asks: " + said.join(", "));
+         if(said.length != 1)
+            failures.push(what + " asks " + said.length + " times: " + said.join(", "));
       }
 
       // New room, or the match settings' line, pressed in a room or in the queue of one takes nothing away before Create or Play
@@ -2424,7 +2471,7 @@ package
             return;
          }
          var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
-         found[0].dispatchEvent("label" in found[0] ? new ButtonEvent(ButtonEvent["CLICK"]) : new MouseEvent(MouseEvent.CLICK));
+         found[0].dispatchEvent("label" in found[0] ? new ButtonEvent(ButtonEvent["CLICK"]) : new MouseEvent(MouseEvent.MOUSE_DOWN));
       }
 
       // Presses the window's button labelled `label`.

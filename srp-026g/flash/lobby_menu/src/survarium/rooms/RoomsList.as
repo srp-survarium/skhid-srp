@@ -2,12 +2,10 @@ package survarium.rooms
 {
    import survarium.Util;
     import flash.display.Bitmap;
-    import flash.display.DisplayObject;
     import flash.display.Shape;
     import flash.display.Sprite;
     import flash.events.Event;
     import flash.events.KeyboardEvent;
-    import flash.events.MouseEvent;
     import flash.text.TextField;
     import flash.utils.getTimer;
     import scaleform.clik.controls.TextInput;
@@ -208,16 +206,9 @@ package survarium.rooms
                 room.phase == RoomPhase.IN_MATCH ? RoomsLook.GOLD : room.phase == RoomPhase.VOTE || room.phase == RoomPhase.COUNTDOWN ? RoomsLook.GREEN : RoomsLook.GREY);
             state.y += int(RoomsLook.fitSize(state, 12) / 2);
             _stateCells[String(room.key)] = state;
-            row.buttonMode = true;
-            row.mouseChildren = false;
             row.name = String(room.key);
-            row.addEventListener(MouseEvent.CLICK, onRow, false, 0, true);
+            look.presses.add(row, onRow);
             inner.addChild(row);
-            // A press the content got itself picks the row too.
-            look.route(row, function(control:DisplayObject, e:MouseEvent):void
-            {
-                pickRow(int(control.name));
-            });
         }
 
         private function twoLines(row:Sprite, column:int, tw:Number, first:String, firstColour:uint, second:String, secondColour:uint):void
@@ -446,17 +437,11 @@ package survarium.rooms
             }
         }
 
-        private function onRow(e:MouseEvent):void
-        {
-            // The left button only: two right-clicks are no join.
-            if (RoomsLook.isLeft(e))
-                pickRow(int(e.currentTarget.name));
-        }
-
         // A row pressed: chosen; pressed again within 450 ms, joined (as
         // Join, Queue for a full room).
-        private function pickRow(key:int):void
+        private function onRow(row:Sprite):void
         {
+            var key:int = int(row.name);
             RoomsLook.clickSound();
             var now:int = getTimer();
             if (key == _rowKey && now - _rowAt < 450)

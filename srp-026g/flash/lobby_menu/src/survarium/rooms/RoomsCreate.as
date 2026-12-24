@@ -253,9 +253,10 @@ package survarium.rooms
 
         internal function render():void
         {
+            // The maps last: with the foot drawn after them the game gave them no press (rooms.md, "Presses").
+            renderFoot();
             renderForm();
             renderMaps();
-            renderFoot();
         }
 
         // The left side: the bots, the PIN, the modes.
@@ -470,16 +471,12 @@ package survarium.rooms
         // list alone is taken away, as a render would take the control being pressed too.
         private function onAnyPress(e:MouseEvent):void
         {
-            if (under(_versionsList, e) || under(_versionsBox, e))
+            var pressed:DisplayObject = look.presses.controlOf(e);
+            if (pressed != null && (pressed == _versionsBox || _versionsList.contains(pressed)))
                 return;
-            if (_versionsList != null && _versionsList.parent != null)
+            if (_versionsList.parent != null)
                 _versionsList.parent.removeChild(_versionsList);
             showVersions(false);
-        }
-
-        private static function under(control:Sprite, e:MouseEvent):Boolean
-        {
-            return control != null && control.stage != null && control.hitTestPoint(e.stageX, e.stageY);
         }
 
         // A drawn control: named, and `act(what)` on a press, `what` its name after the colon.
@@ -487,17 +484,7 @@ package survarium.rooms
         {
             var what:String = name.substr(name.indexOf(":") + 1);
             control.name = name;
-            control.buttonMode = true;
-            control.mouseChildren = false;
-            // Strong: a closure held weakly may be collected at once.
-            control.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void
-            {
-                if (!RoomsLook.isLeft(e))
-                    return;
-                RoomsLook.clickSound();
-                act(what);
-            });
-            look.route(control, function(at:DisplayObject, e:MouseEvent):void
+            look.presses.add(control, function(at:Sprite):void
             {
                 RoomsLook.clickSound();
                 act(what);
