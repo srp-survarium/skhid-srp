@@ -418,3 +418,13 @@ fn a_player_who_dies_is_told_of_once_however_he_came_to_it() {
     assert_eq!(fates(&["stands", "lies", "gone", "gone"]), ["100 down", "200 died"], "he left as he lay");
     assert_eq!(fates(&["stands", "gone"]), NOTHING, "he left on his feet");
 }
+
+/// He stood when the watch was kept, and is dead when the story goes on from there.
+#[test]
+fn what_became_of_a_player_before_a_restart_is_not_told_after_it() {
+    let mut watched = Watched::new();
+    watched.look(0, &[(0, player(20.0, TREE))]);
+    watched.watch = watched.watch.as_kept();
+    watched.dead = [0].into();
+    assert_eq!(watched.look(100, &[]), NOTHING);
+}
