@@ -38,6 +38,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import check_closest_points_026g as shapes
+import laid_world_026g as laid
 import native_run_026g as native
 import patch_026g as patch
 
@@ -50,7 +51,7 @@ SSE2_FLAG = 0xA2B40B8
 SHARED_METHOD = 0x73550
 TRIANGLE_SOURCE_VTABLE = 0x9E3248
 MESH, COMPOUND = 21, 31
-DATA, FRAME, OBJECTS, DATA_SIZE = 0x50000000, 0x50020000, 0x50030000, 0x3000000
+DATA, HEAP, FRAME, OBJECTS, DATA_SIZE = 0x50000000, 0x50001000, 0x50020000, 0x50030000, 0x3000000
 
 #: a case's frame: the hits (how many, a hash of all, the first ones), what the callback does with one, the callback,
 #: the places, the object with its shape at +0CCh, the shape that moves, the shape asked, the world asked, the objects
@@ -60,7 +61,10 @@ LISTED, HIT_SIZE = 6, 0x40
 HITS, MODE, HIT, CALLBACK, FROM, TO, PLACE, OBJECT, MOVING, ASKED, WORLD, OFFERED, PROXY, LEAF, OWN_WORLD = (
     0, 8, 0x10, 0x190, 0x1C0, 0x200, 0x240, 0x280, 0x380, 0x410, 0x414, 0x418, 0x420, 0x430, 0x460)
 AXES, TREES, WORLD_SIZE = 0x50, 0xD0, 0x130
-FRAME_SIZE = OWN_WORLD + WORLD_SIZE
+OWN_LIST = OWN_WORLD + WORLD_SIZE
+FRAME_SIZE = OWN_LIST + 0x10
+#: what the built exe allocates comes from here
+ROOM, ROOM_SIZE = OBJECTS, 0x200000
 TAKE_ANY, TAKE_CLOSEST, ANSWER_HALF = 0, 1, 2
 
 CLEAN_SOLVER, RAY_CLASS, SWEEP_CLASS, AXES_CLASS, TREES_CLASS = 384, 512, 528, 544, 576
@@ -74,7 +78,7 @@ frame equ {FRAME}
     mov dword [{SSE2_FLAG}], 1
     mov dword [0xA7AAF0], take
     mov dword [0xA7AAF4], give
-    mov dword [heap], {DATA + 0x1000}
+    mov dword [heap], {HEAP}
 %endmacro
 entry 0
     push frame + {CALLBACK}
@@ -92,14 +96,27 @@ entry 1
     push frame + {FROM}
     push frame + {MOVING}
     push dword [frame + {WORLD}]
+    call world_asked
+    push eax
     call {SWEEP}
-    ret
+    jmp own_world_done
 entry 2
+    push dword [frame + {WORLD}]
+    call world_asked
+    mov ecx, eax
     push frame + {CALLBACK}
     push frame + {TO} + 0x30
     push frame + {FROM} + 0x30
-    mov ecx, [frame + {WORLD}]
     call {RAY}
+    ret
+own_world_done:
+    cmp dword [frame + {WORLD}], frame + {OWN_WORLD}
+    jne .shared
+    push frame + {OWN_WORLD}
+    call world_done
+    mov dword [frame + {OWN_WORLD + laid.OWN}], 0
+    mov dword [frame + {OBJECT + 0xC8}], frame + {PROXY}
+.shared:
     ret
 times {CLEAN_SOLVER} - ($ - $$) db 0xCC
 clean_solver:                           ; in front of the original's closest points: a simplex solver without a past
@@ -121,8 +138,9 @@ ray_class: dd 0, wants_ray, add_ray, {SHARED_METHOD}
 sweep_class: dd 0, wants_sweep, add_sweep, 0
 axes_class: dd 0, 0, 0, 0, 0, {AXES_RAY_TEST}, 0, 0
 trees_class: dd 0, 0, 0, 0, 0, {TREES_RAY_TEST}, 0, 0
-%macro asked_about 1                    ; needsCollision(proxy): counted, then as the game's own class answers
+%macro asked_about 1                    ; needsCollision(proxy): its object counted, then as the game's own class answers
     mov eax, [esp + 4]
+    mov eax, [eax]
     imul edx, [frame + {OFFERED} + 4], 0x01000193
     xor edx, eax
     mov [frame + {OFFERED} + 4], edx
@@ -230,7 +248,7 @@ take:                                   ; Bullet's allocator: (bytes, alignment)
 give:
     ret
 heap: dd 0
-"""
+{laid.code(ROOM, ROOM_SIZE)}"""
 
 
 def f32(v):
@@ -284,13 +302,13 @@ def primitive(rng, size):
 # --- the objects, laid into the memory every case reads
 
 class Memory:
-    def __init__(self, code=CODE):
+    def __init__(self, code=CODE, room=HEAP - DATA):
         with tempfile.TemporaryDirectory(prefix="object-queries-") as folder:
             source, out = Path(folder, "code.asm"), Path(folder, "code.bin")
             source.write_text(code)
             subprocess.run(["nasm", "-w-all", "-f", "bin", "-o", out, source], check=True)
             made = out.read_bytes()
-        assert len(made) < 0x1000
+        assert len(made) < room
         self.data, self.end = bytearray(DATA_SIZE), OBJECTS
         self.data[:len(made)] = made
 
@@ -444,9 +462,11 @@ def big_compound(rng, memory, count, how, size=None):
     return compound(memory, shaped(rng, count, how), children, boxes, size)
 
 
-def world_of(at, moved, settled):
-    """A btCollisionWorld at `at`: its btAxisSweep3 and that one's btDbvtBroadphase, by the roots of its two trees."""
+def world_of(at, moved, settled, listed=0):
+    """A btCollisionWorld at `at`: its btAxisSweep3 and that one's btDbvtBroadphase, by the roots of its two trees.
+    Where its objects are listed (laid_world_026g.py) is `listed`."""
     made = bytearray(b"\xAB" * WORLD_SIZE)
+    struct.pack_into("<2I", made, laid.OWN, 0, listed)
     struct.pack_into("<I", made, 0x4C, at + AXES)
     struct.pack_into("<I", made, AXES, DATA + AXES_CLASS)
     struct.pack_into("<I", made, AXES + 0x74, at + TREES)
@@ -455,9 +475,9 @@ def world_of(at, moved, settled):
     return bytes(made)
 
 
-def object_of(place, proxy, shape, user=0xABABABAB):
-    """A btCollisionObject; `user` is what it stands for in the game."""
-    return (b"\xAB" * 0x10 + transform(place) + b"\xAB" * 0x78 + struct.pack("<4I", proxy, shape, 0xABABABAB, shape)
+def object_of(place, proxy, shape, user=0xABABABAB, leaf=0):
+    """A btCollisionObject; `user` is what it stands for in the game, `leaf` its leaf in a laid world."""
+    return (struct.pack("<4I", 0, leaf, 0, 0) + transform(place) + b"\xAB" * 0x78 + struct.pack("<4I", proxy, shape, 0xABABABAB, shape)
             + b"\xAB" * 0x20 + struct.pack("<2I", user, 0xABABABAB))
 
 
@@ -480,16 +500,37 @@ def world(rng, memory, trees, boxes, size):
     roots, at = [], 0
     for count, how in trees:
         part = slice(at, at + count)
-        roots.append(linked(memory, shaped(rng, count, how) if count else None, boxes[part], proxies[part]))
+        roots.append((shaped(rng, count, how) if count else None, boxes[part], proxies[part]))
         at += count
+    return Object(laid_world(memory, *roots), boxes, size, [size * 1e-6] * 3)
+
+
+def laid_world(memory, *trees, joins_later=None):
+    """A world of the objects whose proxies hang in two trees: (its shape, the leaves' boxes, their proxies). The program
+    itself puts the one of the proxy `joins_later` into the built exe's."""
+    roots, listed = [linked(memory, *tree) for tree in trees], []
+    word = lambda at: struct.unpack_from("<I", memory.data, at - DATA)[0]
+    def hang(leaf):
+        first, second = word(leaf + 0x24), word(leaf + 0x28)
+        if second:                                                         # a query of the original meets the second first
+            return hang(second) + hang(first)
+        if first == joins_later:
+            return []
+        made = word(first)
+        struct.pack_into("<I", memory.data, made + laid.LEAF - DATA, leaf)
+        return [made]
+    for root in roots:
+        listed += hang(root) if root else []
     at = memory.put(b"", WORLD_SIZE)
-    memory.data[at - DATA:at - DATA + WORLD_SIZE] = world_of(at, *roots)
-    return Object(at, boxes, size, [size * 1e-6] * 3)
+    memory.data[at - DATA:at - DATA + WORLD_SIZE] = world_of(
+        at, *roots, memory.put(struct.pack(f"<{1 + len(listed)}I", len(listed), *listed)))
+    return at
 
 
 def big_world(rng, memory, count, how):
     size, moved = 10 ** rng.uniform(0, 2.5), rng.choice((0, count, rng.randint(0, count)))
-    return world(rng, memory, ((moved, how), (count - moved, how)), leaf_boxes(rng, count, size, 0.1), size)
+    boxes = [laid.box(*box) for box in leaf_boxes(rng, count, size, 0.1)]
+    return world(rng, memory, ((moved, how), (count - moved, how)), boxes, size)
 
 
 def many(rng, memory, make):
@@ -532,12 +573,12 @@ class Case:
         made = (struct.pack("<4I", 0, 0x811C9DC5, mode, 0) + bytes(CALLBACK - HIT)
                 + struct.pack("<If4HIi", kind, closest, *self.kinds, *self.kinds, self.flags, self.number)
                 + bytes(FROM - CALLBACK - 24) + transform(self.start) + transform(self.end) + transform(self.place)
-                + object_of(self.place, FRAME + PROXY, self.asked)
+                + object_of(self.place, FRAME + PROXY, self.asked, leaf=FRAME + LEAF)
                 + (self.moving.bytes(0) if self.moving else bytes(0x90))
                 + struct.pack("<4I", self.asked, self.world or FRAME + OWN_WORLD, 0, 0x811C9DC5)
                 + struct.pack("<I2H2I", FRAME + OBJECT, 1, 0xFFFF, 0, 0)
                 + floats4([-1e30] * 3, [1e30] * 3) + struct.pack("<4I", 0, FRAME + PROXY, 0, 0)
-                + world_of(FRAME + OWN_WORLD, 0, FRAME + LEAF))
+                + world_of(FRAME + OWN_WORLD, 0, FRAME + LEAF, FRAME + OWN_LIST) + struct.pack("<4I", 1, FRAME + OBJECT, 0, 0))
         assert len(made) == FRAME_SIZE
         return made
 
@@ -808,6 +849,7 @@ def check(name, seed, cases, original, built):
     """One group: its lines, and whether all is well."""
     make, make_big, turns, share = GROUPS[name]
     rng, memory, runner, lines, fine = random.Random(f"{seed} {name}"), Memory(), native.Runner(), [], True
+    assert memory.put(b"", ROOM_SIZE) == ROOM
     big = many(rng, memory, make_big) if make_big else None
     asked = [callback_of(rng, make(rng, memory, big)) for _ in range(int(cases * share))]
     asked += [broken(rng, callback_of(rng, make(rng, memory, big))) for _ in range(cases // 40)]

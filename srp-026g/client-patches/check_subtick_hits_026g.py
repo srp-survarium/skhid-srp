@@ -58,6 +58,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
                                UC_X86_REG_FPCW, UC_X86_REG_MXCSR)
 
+import laid_world_026g as laid
 import patch_026g as base
 from native_run_026g import FPCW, MXCSR
 
@@ -72,7 +73,7 @@ STUBS, STACK = 0x48000000, 0x48200000
 RET = STUBS + 0xF00                              # a return address: the stop of a function run
 # made-up memory
 PW, CW, CW_VT, BP, BP_VT, LIST = (HEAP + 0x100 * i for i in range(6))
-TREES, NODES = HEAP + 0x3000, HEAP + 0x3100      # a btDbvtBroadphase and the nodes of its one tree, 0x30 each
+LAID, LAID_LIST, LEAVES = HEAP + 0x3000, HEAP + 0x3010, HEAP + 0x3100  # what the patched exe's own world is made of
 BULLET, MANAGER, TIMES, MATRIX = HEAP + 0x1000, HEAP + 0x1200, HEAP + 0x1400, HEAP + 0x1500
 CORE = HEAP + 0x10000                            # +18458h places .. +18FD8h mask: 0x19000 bytes
 PLACES = HEAP + 0x40000
@@ -120,7 +121,6 @@ class World:
         self.u32(CW, CW_VT)
         self.u32(CW_VT + 0x18, COLLISION_WORLD_RAY_TEST)
         self.u32(CW + 0x4C, BP)
-        self.u32(BP + 0x74, TREES)
         self.u32(PW, PHYSICS_VTABLE)
         self.u32(PW + 0x3C, CW)
         # a hit model's delegate (boost::function: [+0]&~1 its table, +4 the
@@ -144,6 +144,7 @@ class World:
         self.u32(CORE + 0x1845C, PLACES + 20 * 0x30)
         self.u32(MANAGER + 0x98, PW)
         self.objects, self.players = 0, 0
+        self.laid = laid.InUnicorn(emu)
 
     # -- memory -----------------------------------------------------------
     def u32(self, at, value=None):
@@ -225,19 +226,18 @@ class World:
         self.u32(CORE + 0x18FD8, self.u32(CORE + 0x18FD8) | 1 << place)
         return {**body, "player": p}
 
-    def grow_tree(self):
-        """The objects in the tree the patched exe walks (vostok/shapes.rs): every box as wide as the world, so each
-        object is tried, as by the broadphase's stub."""
-        wide = struct.pack("<8f", *(-1e3,) * 3, 0, *(1e3,) * 3, 0)
-        node = lambda at, parent, first, second: self.emu.mem_write(at, wide + struct.pack("<3I", parent, first, second))
-        for n in range(self.objects):                    # a chain: each inner node holds a leaf and the rest
-            at, proxy, parent = NODES + 0x60 * n, self.u32(LIST + 4 * n), NODES + 0x60 * (n - 1) if n else 0
-            if n + 1 < self.objects:
-                node(at, parent, at + 0x30, at + 0x60)
-                node(at + 0x30, at, proxy, 0)
-            else:
-                node(at, parent, proxy, 0)
-        self.u32(TREES + 0x2C, NODES if self.objects else 0)
+    def world_asked(self):
+        """The world of the exe with the objects of now in it (laid_world_026g.py): each box as wide as the world, so
+        that each object is tried, as by the broadphase's stub."""
+        for n in range(self.objects):
+            proxy, leaf = self.u32(LIST + 4 * n), LEAVES + 0x20 * n
+            self.floats(leaf, [*(-1e3,) * 3, 0, *(1e3,) * 3, 0])
+            self.u32(self.u32(proxy) + laid.LEAF, leaf)
+            self.u32(LAID_LIST + 4 + 4 * n, self.u32(proxy))
+        self.u32(LAID_LIST, self.objects)
+        self.u32(LAID + laid.LIST, LAID_LIST)
+        world = self.laid.asked(LAID)
+        self.u32(PW + 0x3C, CW if world == LAID else world)
 
     def wall(self, position, radius):
         return self.body(position, radius, 0x08, 0x10, user=0x12340000)    # a vtable no hit model has
@@ -247,7 +247,7 @@ class World:
         result (28h bytes), the registers, the frame, the world's bytes
         before and after."""
         emu = self.emu
-        self.grow_tree()
+        self.world_asked()
         self.u32(BULLET + 8, shooter + 0x110)
         self.u32(BULLET + 0x44, MANAGER)
         self.u32(BULLET + 0x60, G)
@@ -281,8 +281,11 @@ class World:
         # the ray test is a call: ECX and EDX are whatever it left, and nothing reads them
         out = {r: emu.reg_read(r) for r in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
                                              UC_X86_REG_EBP)}
-        result = bytes(emu.mem_read(out[UC_X86_REG_EAX], 0x28))
-        return {"result": result, "regs": out, "frame": bytes(emu.mem_read(esp, 0xC0)), "same": before == after}
+        # what follows its last byte is nobody's, here and in its copy at the frame's +60h
+        result = bytes(emu.mem_read(out[UC_X86_REG_EAX], 0x25)).ljust(0x28, b"\0")
+        frame = bytearray(emu.mem_read(esp, 0xC0))
+        frame[0x85:0x88] = bytes(3)
+        return {"result": result, "regs": out, "frame": bytes(frame), "same": before == after}
 
 
 def hit(shot):

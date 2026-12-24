@@ -1,4 +1,11 @@
 vtable	slot	va	class	base	basis
+0x009e2fcc	0x04	0x000a6b50	btSphereShape	btCollisionShape	observed: RTTI; getAabb
+0x009e405c	0x04	0x0008a900	btCompoundShape	btCollisionShape	observed: RTTI; getAabb
+0x009e48a4	0x04	0x000a5b10	btCapsuleShape	btCollisionShape	observed: RTTI; getAabb
+0x009e4a84	0x04	0x000a79c0	btBvhTriangleMeshShape	btCollisionShape	observed: RTTI; getAabb
+0x009e4afc	0x04	0x000a97b0	btBoxShape	btCollisionShape	observed: RTTI; getAabb
+0x009e4b9c	0x04	0x000a97b0	btCylinderShape	btCollisionShape	observed: RTTI; getAabb
+0x009e50b4	0x04	0x000b2910	btConvexHullShape	btCollisionShape	observed: RTTI; getAabb
 0x00a0bc24	0x1c	0x001f65d0	survarium::post_process_game_effect_emitter	survarium::pure_game_effect_emitter	observed: made at 0x299C73; post-process by the cooks' order (post_process, hud, particle, sound), not by a name
 0x00a0bc24	0x20	0x00299d40	survarium::post_process_game_effect_emitter	survarium::pure_game_effect_emitter	observed: made at 0x299C73; post-process by the cooks' order (post_process, hud, particle, sound), not by a name
 0x00a0bc7c	0x1c	0x001f65d0	survarium::hud_game_effect_emitter	survarium::pure_game_effect_emitter	observed: made at 0x299FD7; +20h is hud_game_effect_emitter::emit

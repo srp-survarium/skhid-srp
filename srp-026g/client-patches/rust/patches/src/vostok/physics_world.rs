@@ -2,6 +2,7 @@
 //! themselves, the controllers of the players and the bots, and who wants to be told of contacts. Every game runs the
 //! tick in its simulation, so what is decided there is decided alike everywhere. Bullet's frame (z negated).
 
+use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::marker::PhantomData;
 
@@ -16,7 +17,7 @@ use super::world::{floats, read, write_floats};
 use crate::raw;
 
 super::shapes::handles! {
-    /// The world whose tick the match asks for.
+    /// The match's physics world.
     TickedWorld(BulletPhysicsWorld);
 }
 
@@ -36,12 +37,9 @@ pub struct Walker<'t> {
     _call: PhantomData<&'t Thread>,
 }
 
-/// As many as a match has places for.
-const WALKERS: usize = srp_validate::MAX_PLAYERS;
-
 /// The controllers a tick began with.
 pub struct Walkers<'t> {
-    held: [Option<Walker<'t>>; WALKERS],
+    held: Vec<Walker<'t>>,
 }
 
 /// What a contact's listener is given (0x77E50 makes it, on_contact 0x248980 reads it). The game's frame.
@@ -80,53 +78,26 @@ const RESTLESS: u32 = 4;
 const NO_NUMBER: u32 = u32::MAX;
 
 impl<'t> TickedWorld<'t> {
-    /// What the tick was asked with, which the world keeps (0x75572).
-    pub fn note(&mut self, value: u32) {
-        // SAFETY: the world the game asks the tick of, alive while it runs, and its Bullet world, made with it.
-        unsafe { self.bullet().asked_with().write(value) }
-    }
-
     /// Everything in it, for rays and boxes.
     pub fn everything(&self) -> QueriedWorld<'t> {
-        // SAFETY: as in `note`; it lives as long as the call.
-        unsafe { QueriedWorld::of(self.bullet()) }
-    }
-
-    fn bullet(&self) -> raw::BtCollisionWorld {
-        // SAFETY: as in `note`.
-        unsafe { self.raw().collision_world().expect("physics_world: a world with its Bullet world") }
+        // SAFETY: the world the game asks something of, alive while the call runs, and with it what is in it.
+        unsafe { QueriedWorld::of(self.raw().collision_world().expect("physics_world: a world with its contents")) }
     }
 
     /// How many bodies have a mass.
     pub fn moving_count(&self) -> usize {
-        // SAFETY: as in `note`.
-        unsafe { read(self.bullet().body_count()) as usize }
+        self.moving_bodies()
     }
 
     pub fn moving(&self, which: usize) -> Moving<'t> {
-        assert!(which < self.moving_count());
-        // SAFETY: as in `note`; `which` was held against the array's count, and the world's bodies are alive in it.
-        let native = unsafe { self.bullet().bodies().and_then(|first| first.at(which).body()) };
-        Moving { native: native.expect("physics_world: a body in its place"), _call: PhantomData }
+        Moving { native: self.moving_body(which), _call: PhantomData }
     }
 
     /// The controllers in it now, in the order they are stepped.
     pub fn walkers(&self) -> Walkers<'t> {
-        // SAFETY: as in `note`: the array's count and its pointers, each of a controller the world has now. Its only
-        // actions are the players' and the bots' controllers: the original's own tick takes each for one (0x755DC).
-        unsafe {
-            let world = self.bullet();
-            let count = read(world.action_count()) as usize;
-            assert!(count <= WALKERS, "physics_world: {count} controllers, more than a match has places");
-            Walkers {
-                held: core::array::from_fn(|at| {
-                    (at < count).then(|| {
-                        let native = world.actions().and_then(|first| first.at(at).controller());
-                        Walker::of(native.expect("physics_world: a controller in its place"))
-                    })
-                }),
-            }
-        }
+        // SAFETY: a controller that is in the world is alive.
+        let held = self.controllers().into_iter().map(|native| unsafe { Walker::of(native) }).collect();
+        Walkers { held }
     }
 
     /// Tells those who asked for a body's contacts of one: where on the body, and the way into what it met.
@@ -333,7 +304,7 @@ unsafe fn write_rows(at: *mut f32, rows: [[f32; 3]; 3]) {
 
 impl<'t> Walkers<'t> {
     pub fn iter(&self) -> impl Iterator<Item = &Walker<'t>> {
-        self.held.iter().flatten()
+        self.held.iter()
     }
 }
 
@@ -375,7 +346,7 @@ impl<'t> Walker<'t> {
     /// Its step of `dt` seconds (updateAction 0x7B730: patch 473).
     pub fn step(&self, world: &TickedWorld<'_>, dt: f32) {
         // SAFETY: as in `place`, and the world it is in, as updateActions 0x9B810 calls it.
-        unsafe { raw::engine_step_controller(Some(self.native), Some(world.bullet()), dt) }
+        unsafe { raw::engine_step_controller(Some(self.native), Some(world.everything().raw()), dt) }
     }
 
     /// Puts it back where it stood, still, and marks it as one who walked into an enemy.

@@ -853,6 +853,14 @@ vostok::physics::bt_collision_object	transform	0x10	obj<vostok::physics::bt_tran
 vostok::physics::bt_collision_object	broadphase	0xC8	ptr<vostok::physics::bt_broadphase_proxy>	m_broadphaseHandle: 0 when it is not in a physics world
 vostok::physics::bt_collision_object	shape	0xCC	ptr<vostok::physics::bt_collision_shape>	m_collisionShape (process 0xA3356)
 vostok::physics::bt_collision_object	user	0xF8	ptr<vostok::physics::hit_object>	m_userObjectPointer: the game's object (what a ray_result names, 0x75FFD)
+vostok::physics::bt_collision_object	kind	0xF4	u32	m_internalType: 2 a rigid body, 4 a ghost (0x9B4F4 tests bit 2)
+vostok::physics::bt_collision_object	body	0x0	obj<vostok::physics::bt_rigid_body>	itself, when its kind is 2
+vostok::physics::bt_collision_object	ghost	0x0	obj<vostok::physics::bt_ghost>	itself, when its kind is 4
+vostok::physics::bt_ghost	object	0x0	obj<vostok::physics::bt_collision_object>	itself as a btCollisionObject
+vostok::physics::bt_ghost	found_count	0x114	u32	m_overlappingObjects' size: how many things meet its box (collect_overlaps 0x3579FA)
+vostok::physics::bt_ghost	found_room	0x118	u32	m_overlappingObjects' capacity
+vostok::physics::bt_ghost	found	0x11C	ptr<u8>	m_overlappingObjects' data: found_count pointers to collision objects (0x357A17)
+vostok::physics::bt_ghost	found_owned	0x120	u8	m_ownsMemory: whether the array's memory is the ghost's to give back
 vostok::physics::bt_transform	basis	0x0	f32	its 16 f32: three basis rows of four, then the origin (btMatrix3x3 m_basis, btVector3 m_origin)
 vostok::physics::bt_transform	origin	0x30	f32	its origin, a float4 (w 0)
 vostok::physics::bt_transform	size	0x40	size	a btTransform: 40h bytes
@@ -895,28 +903,15 @@ vostok::physics::bullet_character_controller	tick	0x2C704	f32	the physics tick i
 survarium::assign_physics_transform_frame	ends_tick	0x10	u8	base_player::assign_physics_transform's third argument (a tick delegate's: ms, time, this byte; tick_delegates 0x2D1DF8): 1 when the step ends on a 50 ms boundary (atomic_tick's sete, 0x2D1E32); only the low byte is set
 vostok::physics::bt_broadphase_proxy	group	0x4	u16	m_collisionFilterGroup (needsCollision 0x75BD8; 40h a hit model)
 vostok::physics::bt_broadphase_proxy	mask	0x6	u16	m_collisionFilterMask: the groups that meet it (needsCollision 0x73D7E)
-vostok::physics::bt_broadphase_proxy	aabb_min	0x10	f32	m_aabbMin, a float4 (Bullet frame: z the game's -z), as btAxisSweep3::setAabb 0x94C18 writes it (updateSingleAabb 0x9FF40 gives it the shape's box and the contact threshold)
-vostok::physics::bt_broadphase_proxy	aabb_max	0x20	f32	m_aabbMax, a float4 (Bullet frame), btAxisSweep3::setAabb 0x94C33
-vostok::physics::bullet_physics_world	collision_world	0x3C	ptr<vostok::physics::bt_collision_world>	its Bullet world (btDiscreteDynamicsWorld, 0.10b's m_dynamicsWorld at +34h there): set_renderer 0x750C0, add 0x758B0 and update_single_aabb 0x750F0 call through it
 vostok::physics::bullet_physics_world	listeners	0xC	obj<vostok::physics::contact_listener>	the header of its map of contact listeners by object (a multimap, 0x78310): parent is the root, left the first
+vostok::physics::bullet_physics_world	collision_world	0x3C	ptr<vostok::physics::bt_collision_world>	what is in it: ours (vostok::contents, patch 476) in the place of the btDiscreteDynamicsWorld that initialize 0x74B20 made
+vostok::physics::bt_collision_world	methods	0x0	u32	its table of methods, which the game calls what joins and leaves by (0x758C7, 0x7F4BE, 0x308109)
+vostok::physics::bt_collision_world	size	0x4	size	ours: what the game reads of it
 vostok::physics::contact_listener	parent	0x4	ptr<vostok::physics::contact_listener>	a node of the map: above it (the root's: the header)
 vostok::physics::contact_listener	left	0x8	ptr<vostok::physics::contact_listener>	the lower objects
 vostok::physics::contact_listener	right	0xC	ptr<vostok::physics::contact_listener>	the higher objects
 vostok::physics::contact_listener	object	0x10	u32	the game's object whose contacts are asked for, by address (0x77FE0)
 vostok::physics::contact_listener	told	0x14	ptr<vostok::boost_function>	the function called with each contact (0x78022)
-vostok::physics::bt_collision_world	object_count	0x8	u32	m_collisionObjects' size (its btAlignedObjectArray at +4: size +8, capacity +0Ch, data +10h; updateAabbs 0xA01ED)
-vostok::physics::bt_collision_world	objects	0x10	ptr<vostok::physics::bt_collision_object_slot>	m_collisionObjects' data, object_count pointers (updateAabbs 0xA01F7)
-vostok::physics::bt_collision_world	asked_with	0xAC	u32	the last tick's second argument (bullet_physics_world::tick 0x75572)
-vostok::physics::bt_collision_world	body_count	0xD0	u32	of a btDiscreteDynamicsWorld: m_nonStaticRigidBodies' size (0x9C78F)
-vostok::physics::bt_collision_world	bodies	0xD8	ptr<vostok::physics::bt_rigid_body_slot>	m_nonStaticRigidBodies' data, body_count pointers (0x9C7B0)
-vostok::physics::bt_collision_world	action_count	0xFC	u32	of a btDiscreteDynamicsWorld: m_actions' size (0x75582)
-vostok::physics::bt_collision_world	actions	0x104	ptr<vostok::physics::bullet_character_controller_slot>	m_actions' data: the controllers, action_count pointers (0x755D3)
-vostok::physics::bt_rigid_body_slot	body	0x0	ptr<vostok::physics::bt_rigid_body>	one of the world's bodies with a mass
-vostok::physics::bt_rigid_body_slot	size	0x4	size	a pointer
-vostok::physics::bullet_character_controller_slot	controller	0x0	ptr<vostok::physics::bullet_character_controller>	one of the world's controllers
-vostok::physics::bullet_character_controller_slot	size	0x4	size	a pointer
-vostok::physics::bt_collision_object_slot	object	0x0	ptr<vostok::physics::bt_collision_object>	one of the world's m_collisionObjects
-vostok::physics::bt_collision_object_slot	size	0x4	size	a pointer
 vostok::physics::bt_collision_object	flags	0xD8	u32	m_collisionFlags: 1 static (updateSingleAabb 0xA0109 sets a static object's box at once), 2 kinematic, 10h a character controller's ghost
 vostok::physics::bt_collision_object	drawn	0x50	obj<vostok::physics::bt_transform>	m_interpolationWorldTransform: the place again after a step (setCenterOfMassTransform 0x8C890)
 vostok::physics::bt_collision_object	drawn_linear	0x90	f32	m_interpolationLinearVelocity, a float4
@@ -947,6 +942,12 @@ vostok::physics::triangle_callback_methods	rtti	-4	u32	native complete object lo
 vostok::physics::triangle_callback_methods	size	0x8	size	two methods: the destructor 0xC55B0, processTriangle 0xC5600 (+4; thiscall, ret 0Ch)
 vostok::physics::image	convex_triangle_callback_methods	0x9E4F90	obj<vostok::physics::triangle_callback_methods>	btConvexTriangleCallback's vtable including RTTI at -4 (RTTI .?AVbtConvexTriangleCallback@@)
 vostok::physics::image	cylinder_vtable	0x9E4B9C	u32	btCylinderShape's vtable (RTTI; the exe has no btCylinderShapeX or Z)
+vostok::physics::image	give_memory	0xA7AAE8	u32	Bullet's sAllocFunc, which its shapes and bodies still ask (through 0xA7AAF0): bullet_physics_world::initialize sets it (0x74B33)
+vostok::physics::image	take_memory	0xA7AAEC	u32	Bullet's sFreeFunc (0x74B50)
+vostok::physics::image	say	0x1F1D3A4	u32	where Bullet's warnings go (0x74F06)
+vostok::physics::image	bullet_alloc	0x74410	u32	the game's function for give_memory: its physics allocator
+vostok::physics::image	bullet_free	0x74440	u32	the game's function for take_memory
+vostok::physics::image	bullet_log	0x74A50	u32	the game's function for say
 vostok::physics::bt_collision_shape	shape_type	0x4	u32	m_shapeType (8 a sphere, 31 a compound; rayTestSingle 0xA02EB)
 vostok::physics::bt_collision_shape	mark	0x8	u32	m_userPointer: a hit target's element of its config (0x7101D); of the ball around a hit model's targets, its last child, the body's address and one, which no ray hits (0x715E9, 0x75C68)
 vostok::engine::message_frame	lparam	0x1C	u32	message_processor's lParam (0x181E0; by the site's ESP inside it, EBX ESI EDI pushed: mov ecx,[esp+1Ch] 0x183AC, mov esi,[esp+1Ch] 0x183F0); an HKL for WM_INPUTLANGCHANGEREQUEST and WM_INPUTLANGCHANGE
@@ -1156,8 +1157,10 @@ vostok::physics::hit_object	poser	0x10	u32	a hit model's: the boost function tha
 vostok::collision::game_object	vtable	0x0	u32	its vtable (0.10b: cast_to_hit_receiver +0, cast_to_collision_geometry +4, cast_to_base_player +8)
 survarium::collision_geometry	subscribers	0xC	u32	its subscribers' begin (+10h the end): collision_geometry_subscriber pointers (damage and effect zones, sensors, players_checker, usable objects), not all usable; query_objects_by_type 0x2DC39A walks them through the cast it is given
 survarium::collision_geometry	ghost	0x18	ptr<vostok::physics::bt_ghost_object>	its ghost (collision_sensor::insert 0x3080F9 adds the ghost's object to the world with the geometry's group +20h and mask +22h while a subscriber senses)
+survarium::collision_geometry	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the physics world it is in, 0 in none (collision_sensor::insert 0x3080E5, remove 0x3081E1)
 vostok::physics::bt_ghost_object	object	0x18	ptr<vostok::physics::bt_collision_object>	its Bullet object (collision_sensor::insert 0x308100: the world's addCollisionObject, vtable +1Ch); its transform and its compound shape (0.10b collision_geometry::load) kept while out of the world
 vostok::physics::sensor_question_frame	touched	0xC	u8	ghost_object_contact_test's callback's flag at 0x357C4E, which it returns (0x357CA1)
+vostok::physics::sensor_requery_frame	found	0x8	u32	requery_overlapping_objects' sum of what its ghosts' boxes meet (0x30824E, read at 0x3082A4)
 survarium::collision_geometry_slot	geometry	0x0	ptr<survarium::collision_geometry>	one of a collision sensor's geometries
 survarium::collision_geometry_slot	size	0x4	size	a pointer
 survarium::damage_zone	geometries	0x11C	ptr<survarium::collision_geometry_slot>	its collision sensor's (+108h, as generic_anomaly_core::activate_damage_zone 0x31B9B2 passes it) geometries (collision_sensor +14h: insert 0x3080D0)
@@ -2256,6 +2259,8 @@ survarium::zone_entry	size	0x4	size	a loose_ptr
 survarium::zone_holder	object	0x0	ptr<survarium::sensed_body>	the loose_ptr's physics object +4 (null once gone). on_objects_left compares it at 0x308A40
 survarium::sensed_body	owner	0x8	ptr<survarium::collision_owner>	physics user data at object -4 +0Ch. The trap's distance loop calls its player slot +8 at 0x305765
 survarium::collision_sensor	vtable	0x0	u32	query_overlapping_objects calls the sensor's +3Ch for new contacts (0x307E05)
+survarium::collision_sensor	geometries	0x14	ptr<survarium::collision_geometry_slot>	its geometries (query_overlapping_objects 0x3078F4)
+survarium::collision_sensor	geometry_count	0x18	u32	how many (0x3078E5)
 survarium::image	trap_sensor_vtable	0xA045AC	u32	booby_trap's collision_sensor subobject at +10h, slot +3Ch = booby_trap_core::on_enter 0x304BD0
 survarium::image	client_zone_sensor_vtable	0xA0B8A4	u32	a client damage_zone's collision sensor vtable (its +108h; RTTI survarium::damage_zone): on_objects_entered 0x3198D0, on_objects_left 0x319780 at +3Ch, +44h
 survarium::image	core_zone_sensor_vtable	0xA165CC	u32	a damage_zone_core's collision sensor vtable (its +108h): the same handlers
@@ -2937,6 +2942,8 @@ vostok::physics::bt_rigid_body	linear	0x140	f32	m_linearVelocity, a float4, m/s
 vostok::physics::bt_rigid_body	angular	0x150	f32	m_angularVelocity, a float4, rad/s
 vostok::physics::bt_rigid_body	inverse_mass	0x160	f32	m_inverseMass
 vostok::physics::bt_rigid_body	weight	0x180	f32	m_gravity, a float4: the force its weight is, newtons (setGravity 0x8C1B4; applyGravity 0x9B13A)
+vostok::physics::bt_rigid_body	gravity	0x190	f32	m_gravity_acceleration, a float4, m/s2 (setGravity 0x8BC35)
+vostok::physics::bt_rigid_body	rigid_flags	0x20C	u32	m_rigidbodyFlags: bit 0 BT_DISABLE_WORLD_GRAVITY (0x9B6D1)
 vostok::physics::bt_rigid_body	inverse_inertia	0x1A0	f32	m_invInertiaLocal, a float4 (0x8C2E9)
 vostok::physics::bt_rigid_body	slow_linear	0x1EC	f32	m_linearSleepingThreshold, m/s (0x9B8E5)
 vostok::physics::bt_rigid_body	slow_angular	0x1F0	f32	m_angularSleepingThreshold, rad/s (0x9B92E)
@@ -3265,8 +3272,4 @@ vostok::physics::bt_indexed_mesh	vertices	0x10	ptr<f32>	m_vertexBase: three f32 
 vostok::physics::bt_indexed_mesh	size	0x20	size	a btIndexedMesh
 vostok::physics::bt_vector3	parts	0x0	f32	a btVector3: x, y, z and an unused fourth, in Bullet's frame
 vostok::physics::bt_broadphase_proxy	object	0x0	ptr<vostok::physics::bt_collision_object>	m_clientObject (btSingleSweepCallback::process 0xA3686)
-vostok::physics::bt_collision_world	broadphase	0x4C	ptr<vostok::physics::bt_axis_sweep3>	m_broadphasePairCache, a btAxisSweep3 (its rayTest, vtable +14h, is called at 0xA38CF and 0xA33CA)
-vostok::physics::bt_axis_sweep3	trees	0x74	ptr<vostok::physics::bt_dbvt_broadphase>	m_raycastAccelerator, a btDbvtBroadphase made with it (0x944C3); rays go to it (0x94C73)
-vostok::physics::bt_dbvt_broadphase	lately_moved	0x4	obj<vostok::physics::bt_dbvt>	m_sets[0]: the objects moved in the last two rounds; walked first (0xB4FF2)
-vostok::physics::bt_dbvt_broadphase	settled	0x2C	obj<vostok::physics::bt_dbvt>	m_sets[1]: the others (0xB5020)
-vostok::physics::bt_dbvt_node	proxy	0x24	ptr<vostok::physics::bt_broadphase_proxy>	data of a leaf of the broadphase's trees: the object's proxy (0xB5F84)
+vostok::physics::bt_broadphase_proxy	size	0x8	size	ours: its object, its group and its mask are all the game reads (get_collision_group 0x357A99)

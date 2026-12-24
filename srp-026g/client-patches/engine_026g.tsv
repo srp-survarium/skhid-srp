@@ -656,3 +656,14 @@ engine_pose_hit_model	0x0205e0	EAX:function ESP+4:argument	unsigned int engine_p
 engine_object_in_world	vostok::physics::base_physics_object+0x4	ECX:object	struct bt_collision_object *engine_object_in_world(struct hit_object *object)	virtual	
 engine_reallocate	vostok::memory::base_allocator+0x14	ECX:allocator ESP+4:block ESP+8:size ESP+12:name ESP+16:function ESP+20:file ESP+24:line	void *engine_reallocate(struct pthreads3_allocator *allocator, void *block, unsigned int size, const char *name, const char *function, const char *file, unsigned int line)	virtual	
 engine_add_sweep_result	btCollisionWorld::ConvexResultCallback+0x8	ECX:callback ESP+4:result ESP+8:in_world_space	float engine_add_sweep_result(struct bt_convex_result_callback *callback, void *result, unsigned int in_world_space)	virtual	
+engine_make_physics	0x074b20	ECX:world	void engine_make_physics(struct bullet_physics_world *world)	thiscall	world: TickedWorld
+engine_unmake_physics	0x074f20	ECX:world	void engine_unmake_physics(struct bullet_physics_world *world)	thiscall	world: TickedWorld
+engine_update_box	0x0750f0	ECX:world ESP+4:object	void engine_update_box(struct bullet_physics_world *world, struct bt_collision_object *object)	thiscall	world: TickedWorld, object: QueriedObject
+engine_wake_around	0x075130	ECX:world ESP+4:object	void engine_wake_around(struct bullet_physics_world *world, struct bt_collision_object *object)	thiscall	world: TickedWorld, object: QueriedObject
+engine_count_triangles	0x0784f0	ECX:world	unsigned int engine_count_triangles(struct bullet_physics_world *world)	thiscall	world: TickedWorld -> u32
+engine_put_in	0x09fdd0	ECX:world ESP+4:object ESP+8:group ESP+12:mask	void engine_put_in(struct bt_collision_world *world, struct bt_collision_object *object, unsigned int group, unsigned int mask)	thiscall	world: QueriedWorld, object: QueriedObject, group: u32, mask: u32
+engine_take_out	0x0a0270	ECX:world ESP+4:object	void engine_take_out(struct bt_collision_world *world, struct bt_collision_object *object)	thiscall	world: QueriedWorld, object: QueriedObject
+engine_put_in_walker	0x09bc00	ECX:world ESP+4:walker	void engine_put_in_walker(struct bt_collision_world *world, struct bullet_character_controller *walker)	thiscall	world: QueriedWorld, walker: SteppedController
+engine_take_out_walker	0x09bcf0	ECX:world ESP+4:walker	void engine_take_out_walker(struct bt_collision_world *world, struct bullet_character_controller *walker)	thiscall	world: QueriedWorld, walker: SteppedController
+engine_shape_box	btCollisionShape+0x4	ECX:shape ESP+4:place ESP+8:lowest ESP+12:highest	void engine_shape_box(struct bt_collision_shape *shape, struct bt_transform *place, float *lowest, float *highest)	virtual	
+engine_shape_triangles	0x078450	ESP+4:shape ESP+8:count	void engine_shape_triangles(struct bt_collision_shape *shape, unsigned int *count)	cdecl	

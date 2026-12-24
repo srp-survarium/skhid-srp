@@ -336,8 +336,8 @@ struct SpotInfo {
     is_child: u32,
 }
 
-/// An object whose box a ray or a sweep of the world goes through (its btBroadphaseProxy): its callback says whether
-/// it is asked.
+/// An object whose box a ray or a sweep of the world goes through (its entry, `vostok::contents`): its callback says
+/// whether it is asked.
 pub struct Candidate<'t> {
     proxy: raw::BtBroadphaseProxy,
     _call: PhantomData<&'t Thread>,
@@ -373,22 +373,6 @@ impl<'t> QueriedWorld<'t> {
     /// `native` is a world alive while the call runs.
     pub(super) unsafe fn of(native: raw::BtCollisionWorld) -> QueriedWorld<'t> {
         QueriedWorld { native, _call: PhantomData }
-    }
-
-    /// Goes through the objects whose boxes meet what is asked for. The world's broadphase is a btAxisSweep3, which
-    /// hands rays to the two trees it keeps beside its axes (0x94C70, 0xB4FE0): the tree of what moved lately, then
-    /// that of what did not.
-    pub fn walk(&self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(&Candidate<'t>)) {
-        // SAFETY: the world the game handed the call, alive while it runs, with the broadphase and the trees it was made
-        // with; no query changes them.
-        unsafe {
-            let axes = self.native.broadphase().expect("shapes: a world with its broadphase");
-            let trees = axes.trees().expect("shapes: a broadphase with its trees");
-            for tree in [trees.lately_moved(), trees.settled()] {
-                let held = |leaf: raw::BtDbvtNode| leaf.proxy().expect("shapes: a leaf of an object");
-                walk_tree(tree, held, &meets, |proxy| visit(&Candidate { proxy, _call: PhantomData }));
-            }
-        }
     }
 }
 

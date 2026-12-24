@@ -529,6 +529,12 @@ va	name	location	role	basis
 0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	ECX	the animated body (not read)	observed
 0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	entry ESP+4	the triangle index of the hit (not read)	observed
 0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	entry ESP+8	byte: the index is a compound child's (not read)	observed
+0x00074170	btTriangleShape::getAabb	ECX	the shape	observed
+0x00074170	btTriangleShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x00074170	btTriangleShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x00074170	btTriangleShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x00074b20	vostok::physics::bullet_physics_world::initialize	ECX	the physics world	observed
+0x00074f20	vostok::physics::bullet_physics_world::destroy	ECX	the physics world	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	ECX	the physics world	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	entry ESP+4	the elapsed time, ms (u32; fild with the unsigned fix-up, times 0.001)	observed
 0x00075550	vostok::physics::bullet_physics_world::tick	entry ESP+8	a value stored at [dynamics world]+0ACh and 0x1F1D3A8 (meaning not read)	observed
@@ -552,6 +558,9 @@ va	name	location	role	basis
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+16	the results vectora of 28h records {begin, end, allocator*, capacity end}; grows through the allocator's vtable +10h and frees with +18h	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+20	filter group (u16)	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+24	filter mask (u16)	observed
+0x00078450	vostok::physics::count_triangles [descriptive]	entry ESP+4	the Bullet shape	observed
+0x00078450	vostok::physics::count_triangles [descriptive]	entry ESP+8	the count, a u32	observed
+0x000784f0	vostok::physics::bullet_physics_world::triangle_count [descriptive]	ECX	the physics world	observed
 0x0007a390	vostok::physics::create_primitive_shape	EDX	the primitive type (0 sphere, 1 box, 2 cylinder, 3 capsule; 0x7A1F0's table 0x7A374)	observed
 0x0007a390	vostok::physics::create_primitive_shape	ECX	the dimensions (float3*: sphere radius; box half extents; cylinder radius, half height; capsule radius, height between the centres)	observed
 0x0007a390	vostok::physics::create_primitive_shape	entry ESP+4	the local scale (float3*, given to setLocalScaling as is)	observed
@@ -569,6 +578,36 @@ va	name	location	role	basis
 0x0007ab30	vostok::network_core::mutable_buffer::resize	stack+4	requested_used_size	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	ESI	the mutable_buffer {allocator, begin, capacity, size}; a null allocator: the assert "mutable buffer overflow" (0x9E3398), then a read through the null allocator (0x7ABF1)	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	EDI	the new capacity (resize: the size asked, or the capacity doubled past it)	observed
+0x0008a900	btCompoundShape::getAabb	ECX	the shape	observed
+0x0008a900	btCompoundShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x0008a900	btCompoundShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x0008a900	btCompoundShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x0009bc00	btDiscreteDynamicsWorld::addAction	ECX	the Bullet world	observed
+0x0009bc00	btDiscreteDynamicsWorld::addAction	entry ESP+4	the walker: an action, a bullet_character_controller (0x7F4DE, vtable +38h)	observed
+0x0009bcf0	btDiscreteDynamicsWorld::removeAction	ECX	the Bullet world	observed
+0x0009bcf0	btDiscreteDynamicsWorld::removeAction	entry ESP+4	the walker, its action (0x7F52A, vtable +3Ch)	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	ECX	the Bullet world	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	entry ESP+4	the collision object	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	entry ESP+8	its group, a u16	observed
+0x0009fdd0	btCollisionWorld::addCollisionObject	entry ESP+12	its mask: the groups it meets, a u16	observed
+0x000a0270	btCollisionWorld::removeCollisionObject	ECX	the Bullet world	observed
+0x000a0270	btCollisionWorld::removeCollisionObject	entry ESP+4	the collision object	observed
+0x000a6b50	btSphereShape::getAabb	ECX	the shape	observed
+0x000a6b50	btSphereShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000a6b50	btSphereShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000a6b50	btSphereShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	ECX	the shape	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000a79c0	btBvhTriangleMeshShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x000a97b0	btBoxShape::getAabb	ECX	the shape	observed
+0x000a97b0	btBoxShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000a97b0	btBoxShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000a97b0	btBoxShape::getAabb	entry ESP+12	the highest corner, out	observed
+0x000b2910	btConvexHullShape::getAabb	ECX	the shape	observed
+0x000b2910	btConvexHullShape::getAabb	entry ESP+4	its place, a btTransform	observed
+0x000b2910	btConvexHullShape::getAabb	entry ESP+8	the lowest corner, out	observed
+0x000b2910	btConvexHullShape::getAabb	entry ESP+12	the highest corner, out	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	ECX	the broadphase	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+4	rayFrom (btVector3*)	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+8	rayTo (unused)	observed
@@ -8703,10 +8742,10 @@ va	name	location	role	basis
 0x00090330	btTriangleShape::btTriangleShape	EDX	the second corner (lea edx,[esi+10h], 0xB868D)	observed
 0x00090330	btTriangleShape::btTriangleShape	ECX	the third corner (lea ecx,[esi+20h], 0xB868A)	observed
 0x00090330	btTriangleShape::btTriangleShape	entry ESP+4	the shape's room (processTriangle's frame +0F0h)	observed
-0x000a5b10	btCapsuleShape::getAabb	ECX	the btCapsuleShape	observed
-0x000a5b10	btCapsuleShape::getAabb	entry ESP+4	const btTransform* the transform	observed
-0x000a5b10	btCapsuleShape::getAabb	entry ESP+8	btVector3* aabbMin out	observed
-0x000a5b10	btCapsuleShape::getAabb	entry ESP+12	btVector3* aabbMax out	observed
+0x000a5b10	btCapsuleShape::getAabb	ECX	the shape (a btCapsuleShape)	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+4	its place, const btTransform*	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+8	the lowest corner, btVector3* aabbMin out	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+12	the highest corner, btVector3* aabbMax out	observed
 0x00391e10	vostok::animation::animation_player::compact_event_channels [descriptive]	entry ESP+4	the event channels (animation player +750h); called by unsubscribe_event_channel outside a dispatch (+E114h 0) whenever the channel exists, a subscription disabled or not (0x3922E5), and at a dispatch's end when an unsubscribe in it cleared +E116h (0x391586, 0x39184F)	observed
 0x00391db0	vostok::animation::animation_player::destroy_event_channels [descriptive]	EAX	the first channel of a list (the buffer's +E108h, or compact_event_channels' copies on its stack); base_player::deserialize empties the player's at 0x2DB685	observed
 0x00102370	vostok::resources::resources_manager::dispatch_callbacks	ECX	the resources manager (0x1B3A2A0)	observed
@@ -8966,7 +9005,7 @@ va	name	location	role	basis
 0x00357c20	vostok::physics::ghost_object_contact_test	ESI	the sensor (bt_ghost_object: +14h its world, +18h its Bullet object)	observed
 0x00357c20	vostok::physics::ghost_object_contact_test	entry ESP+4	the other, a loose_ptr by value (let go of at its end): +0 the base_physics_object + 4	observed
 0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	ECX	the physics world (vtable 0x9E2EBC +58h; remove 0x75A81 calls it)	observed
-0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	entry ESP+4	the btCollisionObject	observed
+0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	entry ESP+4	the collision object (a btCollisionObject)	observed
 0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	ECX	the object, a hit model body	observed
 0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	ECX	the object, a sensor	observed
 0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	ECX	the object: the controller's base_physics_object (+4h)	observed
