@@ -1073,12 +1073,7 @@ mod tests {
         assert!((0.1..0.35).contains(&rest.x) && (9.0..13.0).contains(&rest.z), "{rest:?}");
         assert_eq!(tracker.throw_counts().launched, 1);
         // The view carries it until a moment past the blast.
-        let clock = Clock {
-            clock: 3_000,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        };
+        let clock = Clock::running(3_000, 600.0, 900.0);
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).grenades.len(), 1);
         tracker.launch_grenades(5_301, Some(&*world));
         assert!(tracker.live_grenades().is_empty());
@@ -1219,12 +1214,7 @@ mod tests {
         );
         let counts = tracker.smoke_columns();
         assert_eq!((counts.map(|c| c.thrown), counts.map(|c| c.clouds), counts.map(|c| c.dropped)), ([0, 1], [0, 1], [0, 0]));
-        let clock = Clock {
-            clock: 6_000,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        };
+        let clock = Clock::running(6_000, 600.0, 900.0);
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).smoke.all(), &clouds[..]);
         // Gone at its end.
         tracker.launch_grenades(cloud.ends().0, Some(&*world));

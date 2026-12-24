@@ -78,7 +78,7 @@ impl CommanderPass<'_> {
                         bots: &bots,
                         enemies: &self.known_enemies_at(),
                         home,
-                        time_left_s: view.time_left_s,
+                        time_left_s: view.time.left_s(),
                         numbers: plays::capture::plan_numbers(tuning),
                         humans_inside: &humans_inside,
                     }),

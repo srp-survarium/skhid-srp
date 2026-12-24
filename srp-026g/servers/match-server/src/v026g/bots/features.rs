@@ -126,6 +126,7 @@ features! {
 
 features! {
     /// A side's states, by feature.
+    #[derive(Debug)]
     pub(super) struct SideFeatures {
         /// The lanes its bots walk now or walked lately (`lane_draw`).
         lanes: lane_draw::TeamLanes,

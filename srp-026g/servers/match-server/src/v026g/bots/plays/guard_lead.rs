@@ -570,7 +570,7 @@ mod tests {
     use crate::v026g::bots::side::Scope;
     use crate::v026g::bots::team::{Asking, Commit, assign};
     use crate::v026g::bots::objective::{Mode, TeamMode};
-    use crate::v026g::bots::view::{BatteryState, still_eye};
+    use crate::v026g::bots::view::{BatteryState, MatchTime, still_eye};
 
     const OURS: Vec3 = Vec3::new(12.0, 0.0, 30.0);
 
@@ -1259,7 +1259,7 @@ mod tests {
         for (i, x) in [50.0, 52.0, 54.0, 72.0, 74.0, 76.0].into_iter().enumerate() {
             s_t1.bot(i * 2, 1, Vec3::new(x, 0.0, 10.0));
         }
-        s_t1.view.time_left_s = 90.0;
+        s_t1.view.time = MatchTime::before_the_end(90.0, 900.0);
         s_t1.view.standing.set_points([1, 4]);
         s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, Scope::SECOND, 1e6, |_| false);
         let mut t1_out = Vec::new();
