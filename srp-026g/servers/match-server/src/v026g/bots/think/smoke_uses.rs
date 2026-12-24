@@ -120,8 +120,9 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     }
     // Full hands throw nothing: the battery is in them, and the client ignores the quick keys then
     // (`process_quick_slots` 0x2D8BB0: the hands object's byte +0Eh, 0 for a battery, stops the quick pockets and the
-    // grenade key; observed, LIKELY for the battery, as for the heal habit).
-    if !bot.reflex.can_smoke() || me.carried.hands_full() {
+    // grenade key; observed, LIKELY for the battery, as for the heal habit). One who brings home what leaves his hands free throws none
+    // either: he would stand for the throw, and then for its cloud.
+    if !bot.reflex.can_smoke() || me.carried.hands_full() || view.objective().keeps_way(me) {
         return;
     }
     // The smoke's hold (`smoke_hold_ms`, `Reflex::smoke_throwing`): its launch after the press.

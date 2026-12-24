@@ -249,7 +249,7 @@ impl ObjectiveMap {
 
     /// Whether the body keeps its way whatever happens to it: hit from a known bearing or healing it seeks no cover (with free hands
     /// none from the enemy it fights either) and reloads where it stands, it does not rush or push, does not break sight of a weapon
-    /// that outranges it, waits for no man at a battery, and is never calm to stop for a trap.
+    /// that outranges it, waits for no man at a battery, is never calm to stop for a trap, and throws no smoke (`think::smoke_uses`).
     pub(super) fn keeps_way(self, body: &PlaceView) -> bool {
         self.carrier(body)
     }

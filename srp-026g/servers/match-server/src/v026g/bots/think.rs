@@ -1880,6 +1880,25 @@ mod phase_tests {
             crouch_eyes[0].y
         );
         // Open field with an outranging sniper seeing the bot directly: smoke_uses must NOT self-cancel.
+        assert_eq!(
+            smokes_at_a_sniper(TeamMode::Batteries, Carried::Nothing),
+            1,
+            "open-ground AntiSniper smoke should start instead of self-cancelling"
+        );
+    }
+
+    /// The artefact leaves its carrier's hands free, and he throws no smoke all the same. His mate with nothing throws his.
+    #[test]
+    fn the_artefacts_carrier_throws_no_smoke() {
+        assert_eq!(smokes_at_a_sniper(TeamMode::ArtefactHunt, Carried::Nothing), 1);
+        assert_eq!(smokes_at_a_sniper(TeamMode::ArtefactHunt, Carried::Artefact), 0);
+    }
+
+    /// The smokes a bot with one in its kit begins in a match of `mode` against a crouched sniper who outranges it and sees it on open ground,
+    /// with `carried` in hand by then.
+    fn smokes_at_a_sniper(mode: TeamMode, carried: Carried) -> u32 {
+        let me_feet = Vec3::new(15.0, 0.0, 30.0);
+        let sniper_at = Vec3::new(65.0, 0.0, 30.0);
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let (mut bot, mut tuning) = bot(Some(0), 2_000);
         tuning.skill.tactics = None;
@@ -1889,7 +1908,8 @@ mod phase_tests {
         let mut sniper = enemy(1, 0);
         sniper.feet = sniper_at;
         sniper.keys = key::CROUCH;
-        let view = view_at(2_000, vec![me.clone(), sniper]);
+        let mut view = view_at(2_000, vec![me.clone(), sniper]);
+        view.mode = Mode::Teams(mode);
         let weapons = [Some(reflex::WeaponKind::Smg), Some(reflex::WeaponKind::Sniper)];
         let sit = reflex::Situation {
             tactics: Some(&tactics),
@@ -1916,6 +1936,8 @@ mod phase_tests {
             bot.reflex.think_with(&me, &sit, &bot.memory, t, &tuning.aim, 0.5, &mut bot.rng);
         }
         assert_eq!(bot.reflex.outranged_by().map(|o| o.crouched), Some(true));
+        me.carried = carried;
+        view.places[0].carried = carried;
         let due = Due {
             now: 2_000,
             view: &view,
@@ -1926,11 +1948,7 @@ mod phase_tests {
         let mut knowledge = know::TeamKnowledge::default();
         let mut notes = Vec::new();
         smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
-        assert_eq!(
-            bot.reflex.sniper_smokes(),
-            1,
-            "open-ground AntiSniper smoke should start instead of self-cancelling"
-        );
+        bot.reflex.sniper_smokes()
     }
 
     #[test]
