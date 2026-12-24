@@ -488,7 +488,7 @@ const MISSION_EDITS: &str = include_str!("../../../../scripts/content-edit/missi
 
 /// [`MISSION_EDITS`]' map of the test data's own files: its config (the list's `copy`, `set`, `remove_item` and
 /// `replace_string`) and its `maps_dict` row. Its project is the copied one as it is: what the list puts elsewhere in it
-/// is nothing the server's tables hold.
+/// is nothing the server's tables hold. An edit of the config that is none of those stops the tests.
 fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeMap<String, Vec<u8>>) {
     use serde_json::Value;
 
@@ -513,6 +513,20 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     let edits: Value = serde_json::from_str(MISSION_EDITS).expect("the edit list reads");
     let list = |edit: &str| edits[edit].as_array().expect("the list's edits");
     let [project, config] = list("copy").as_slice() else { panic!("a project and a config") };
+    for (edit, items) in edits.as_object().expect("the edit list is a table") {
+        let file = match edit.as_str() {
+            "_about" | "copy" | "add_entry" => continue,
+            "set" | "remove_item" | "replace_string" => &config["to"],
+            _ => &project["to"],
+        };
+        for item in items.as_array().expect("the list's edits") {
+            let alone = match item.get("files").or_else(|| item.get("file")) {
+                Some(Value::Array(files)) => files.iter().all(|each| each == file),
+                one => one == Some(file),
+            };
+            assert!(alone, "the test data does not make this {edit} of the missions' edit list: {item}");
+        }
+    }
     let folder = |path: &Value| {
         let path = text(path).strip_prefix(PROJECTS).and_then(|path| path.strip_suffix(PROJECT_MARKER));
         path.expect("a project").to_owned()
@@ -521,7 +535,9 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
 
     let mut mode = ConfigValue::parse(&files[text(&config["from"])]).expect("the config parses");
     for set in list("set") {
-        *at(&mut mode, text(&set["path"])) = number(&set["to"]);
+        let held = at(&mut mode, text(&set["path"]));
+        assert_eq!(*held, number(&set["from"]), "a stale `from` in the missions' edit list");
+        *held = number(&set["to"]);
     }
     for gone in list("remove_item") {
         let ConfigValue::Indexed(items) = at(&mut mode, text(&gone["path"])) else { panic!("a list") };

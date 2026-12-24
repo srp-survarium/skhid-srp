@@ -1475,7 +1475,7 @@ pub struct Rules {
     pub gather: Option<Gather>,
     /// Mode 4: the 12 bytes before the kd stats.
     pub tdm: Option<Tdm>,
-    /// A mission's own state, before mode 4's.
+    /// A mission's rule, its mode's own.
     pub mission: Option<mission_rule::State>,
     /// Mode 5: the bytes before the kd stats, as many as its units make.
     pub research: Option<Research>,
