@@ -13,8 +13,13 @@ const LANE_END: Vec3 = Vec3::new(8.0, 0.0, 32.5);
 const LANE_MIDDLE: Vec3 = Vec3::new(45.0, 0.0, 32.5);
 /// The open half, 19 m to each side of him and 38 m before him.
 const OPEN_HALF: Vec3 = Vec3::new(2.0, 0.0, 20.0);
-/// Short of the wall's end: 10 m ahead of him one comes out from behind it.
-const BY_THE_WALL: Vec3 = Vec3::new(32.0, 0.0, 32.5);
+/// The open half with 18 m of it behind him.
+const OPEN_MIDDLE: Vec3 = Vec3::new(20.0, 0.0, 20.0);
+
+/// The lane, so far short of the wall's end that `m` metres ahead of him one comes out from behind it, 8 to 9 m aside.
+fn by_the_wall(m: f32) -> Vec3 {
+    Vec3::new(42.0 - m, 0.0, 32.5)
+}
 
 /// How the walker moves.
 #[derive(Clone, Copy)]
@@ -182,7 +187,10 @@ pub(super) fn ways() -> Vec<Way> {
     ways.extend(Gait::ALL.map(at_his_front));
     ways.extend([5.0, 10.0, 20.0].into_iter().flat_map(|m| Gait::ALL.map(|gait| across_his_view(gait, m))));
     ways.extend(Gait::ALL.map(out_from_the_wall));
+    ways.extend([10.0, 20.0].into_iter().flat_map(|m| [Gait::Sprint, Gait::Walk].map(|gait| out_and_back(gait, m))));
     ways.extend(Gait::ALL.map(at_his_back));
+    // Each is clear of the distances at which the three gaits begin to be heard.
+    ways.extend([2.0, 5.0, 12.0].into_iter().flat_map(|m| Gait::ALL.map(|gait| up_beside_him(gait, m))));
     ways.extend([10.0, 20.0, 40.0, 60.0].into_iter().flat_map(|m| Stance::ALL.map(|stance| ahead_of_him(stance, m, 8_000))));
     for deg in [30.0, 50.0] {
         ways.extend([10.0, 20.0].into_iter().flat_map(|m| Stance::ALL.map(|stance| aside_of_him(stance, m, deg))));
@@ -201,6 +209,18 @@ fn at_his_front(gait: Gait) -> Way {
     Way::line(format!("{gait} at his front from 60 m"), LANE_END, [Spot::ahead(60.0), Spot::ahead(1.0)], gait)
 }
 
+/// He looks out from behind the wall for a second.
+fn out_and_back(gait: Gait, m: f32) -> Way {
+    let [behind, out] = [-13.5, -7.5].map(|aside| Spot { ahead: m, aside });
+    let legs = vec![Leg::To { spot: out, gait }, Leg::Stay { stance: Stance::Standing, ms: 1_000 }, Leg::To { spot: behind, gait }];
+    Way::new(format!("{gait} out for a second and back, {m} m ahead"), by_the_wall(m), behind, legs)
+}
+
+/// From behind him until they are level: there he hears him and does not see him.
+fn up_beside_him(gait: Gait, m: f32) -> Way {
+    Way::line(format!("{gait} up beside him, {m} m off"), OPEN_MIDDLE, [-15.0, 0.0].map(|ahead| Spot { ahead, aside: m }), gait)
+}
+
 fn at_his_back(gait: Gait) -> Way {
     Way::line(format!("{gait} at his back from 30 m"), LANE_MIDDLE, [Spot::ahead(-30.0), Spot::ahead(-1.0)], gait)
 }
@@ -210,7 +230,7 @@ fn across_his_view(gait: Gait, m: f32) -> Way {
 }
 
 fn out_from_the_wall(gait: Gait) -> Way {
-    Way::line(format!("{gait} out from behind a wall, 10 m ahead"), BY_THE_WALL, [-22.0, 6.0].map(|aside| Spot { ahead: 10.0, aside }), gait)
+    Way::line(format!("{gait} out from behind a wall, 10 m ahead"), by_the_wall(10.0), [-22.0, 6.0].map(|aside| Spot { ahead: 10.0, aside }), gait)
 }
 
 fn ahead_of_him(stance: Stance, m: f32, ms: u32) -> Way {
