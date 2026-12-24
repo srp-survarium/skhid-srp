@@ -60,32 +60,53 @@ fn a_mission_that_breaks_a_rule_is_not_compiled() {
 
 #[test]
 fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
-    for (path, lines, told) in [
+    for (path, lines, use_of_it, told) in [
         (
             "things",
             "thing sack document at=\"bridge\"\ndoor way at=bridge",
+            None,
             vec!["thing", "door"],
         ),
         (
             "remarks",
             "remark well baker entered {\n    line \"Hm.\"\n}",
+            None,
             vec!["remark"],
         ),
         (
             "stages/night/chapter",
             "chapter night {\n}",
+            None,
             vec!["chapter"],
         ),
-        ("tracks/jars", "track jars {\n}", vec!["track"]),
-        ("scenes/talk", "scene talk {\n}", vec!["scene"]),
+        (
+            "tracks/jars",
+            "track jars {\n}",
+            Some("track jars on"),
+            vec!["track"],
+        ),
+        (
+            "scenes/talk",
+            "scene talk {\n}",
+            Some("play talk"),
+            vec!["scene"],
+        ),
         (
             "encounters/herd",
             "ambush brook group=villagers {\n    kill area=bridge_end\n    spring near=5\n    post at=bridge face=bridge\n    tell remark=well\n}",
+            Some("spring brook"),
             vec!["ambush"],
         ),
     ] {
         let mut texts = texts();
         texts.insert(format!("first/{path}.kdl"), format!("format 1\n{lines}\n"));
+        if let Some(step) = use_of_it {
+            let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+            *stage = stage.replace(
+                "set bell_rung 1",
+                &format!("set bell_rung 1\n        {step}"),
+            );
+        }
         if path == "encounters/herd" {
             let remark = "format 1\nremark well baker entered {\n    line \"Hm.\"\n}\n";
             texts.insert("first/remarks.kdl".to_owned(), remark.to_owned());

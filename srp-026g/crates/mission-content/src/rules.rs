@@ -2,18 +2,25 @@
 
 mod facts;
 mod rule;
+mod stages;
+mod tasks;
 #[cfg(test)]
 mod tests;
+mod together;
+mod unused;
 
 pub use facts::FactMisuse;
 pub use rule::RuleSlip;
+pub use stages::StageSlip;
+pub use tasks::TaskSlip;
+pub use together::Clash;
 
 use std::fmt;
 
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Sources};
 use crate::kdl::Value;
-use crate::lists::Kind;
+use crate::lists::{Kind, Thing};
 
 /// What breaks a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,12 +28,24 @@ pub enum Breach {
     Settled(Settled),
     Fact(FactMisuse),
     Rule(RuleSlip),
+    Stage(StageSlip),
+    Task(TaskSlip),
+    Clash(Clash),
+    /// Something that is only there to be named, and that nothing names.
+    Unused {
+        thing: Thing,
+        name: String,
+    },
 }
 
 /// Every breach in the mission's own files, in the order of the files and their lines.
 pub(crate) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
     faults.extend(rule::faults(sources));
+    faults.extend(stages::faults(sources));
+    faults.extend(tasks::faults(sources));
+    faults.extend(together::faults(sources));
+    faults.extend(unused::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
             let settled = Settled::of(text, &written, sources.seen_from(file), sources.head());
@@ -42,9 +61,7 @@ fn conditions(file: &File) -> impl Iterator<Item = (u32, &str, Written)> {
     let values = file.checked.values.iter();
     values.filter_map(|held| match (held.kind, &held.value) {
         (Kind::Condition, Value::Text(text)) => {
-            let written = Written::read(text);
-            let written = written.unwrap_or_else(|why| panic!("a checked condition: {why}"));
-            Some((held.line, text.as_str(), written))
+            Some((held.line, text.as_str(), Written::checked(text)))
         }
         _ => None,
     })
@@ -56,6 +73,13 @@ impl fmt::Display for Breach {
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
+            Breach::Stage(slip) => slip.fmt(f),
+            Breach::Task(slip) => slip.fmt(f),
+            Breach::Clash(clash) => clash.fmt(f),
+            Breach::Unused {
+                thing: Thing(thing),
+                name,
+            } => write!(f, "nothing uses the {thing} '{name}'"),
         }
     }
 }

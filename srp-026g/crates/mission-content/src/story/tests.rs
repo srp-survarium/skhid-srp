@@ -51,9 +51,11 @@ stage crossing {
     }
     on seen=villagers {
         say radio \"The bell rings at noon.\"
+        objective show wait
     }
     on timer=brew {
         hint \"Take it out.\"
+        objective done wait
     }
     on when=\"bell_rung == 1\" {
         hint \"Noon.\"
@@ -171,6 +173,14 @@ fn a_stage_has_a_goal_and_rules() {
         speaker: Speaker::Radio,
         line: text("The bell rings at noon."),
     };
+    let show_wait = Step::Objective {
+        objective: name("wait"),
+        verb: TaskVerb::Show,
+    };
+    let wait_done = Step::Objective {
+        objective: name("wait"),
+        verb: TaskVerb::Done,
+    };
     let found = Step::Objective {
         objective: name("find"),
         verb: TaskVerb::Done,
@@ -191,8 +201,11 @@ fn a_stage_has_a_goal_and_rules() {
             },
             rule(use_baker, vec![Step::Win]),
             rule(use_bridge, vec![Step::Goto(name("crossing"))]),
-            rule(Event::Seen(name("villagers")), vec![noon]),
-            rule(Event::Timer(name("brew")), hint("Take it out.")),
+            rule(Event::Seen(name("villagers")), vec![noon, show_wait]),
+            rule(
+                Event::Timer(name("brew")),
+                vec![Step::Hint(text("Take it out.")), wait_done],
+            ),
             rule(Event::When(bell_rung()), hint("Noon.")),
             rule(Event::Done(Played::Talk(name("buy"))), vec![found]),
             rule(

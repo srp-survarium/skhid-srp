@@ -20,6 +20,11 @@ pub struct Settled {
 }
 
 impl Settled {
+    /// Whether it can never hold; else it always does.
+    pub(crate) fn never(&self) -> bool {
+        !self.holds
+    }
+
     /// None for a condition that can go either way, as far as each of its values alone can tell.
     pub(crate) fn of(
         condition: &str,

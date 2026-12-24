@@ -10,8 +10,7 @@ mod stands;
 mod tests;
 
 pub use naming::Naming;
-use seen::Found;
-pub(crate) use seen::Seen;
+pub(crate) use seen::{Found, Seen};
 pub(crate) use stands::Stands;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -230,23 +229,33 @@ impl Names {
     }
 }
 
-fn ask(kind: &Kind, value: &Value, names: Seen, game: &dyn GameNames) -> Result<(), What> {
+fn ask(kind: &'static Kind, value: &Value, names: Seen, game: &dyn GameNames) -> Result<(), What> {
     match (kind, value) {
-        (Kind::Names(kind), Value::Text(text)) => text
-            .split_whitespace()
-            .try_for_each(|word| ask_word(kind, word, names, game).map_err(What::from)),
+        (Kind::Condition, Value::Text(text)) => condition(&Written::checked(text), names).map(drop),
+        (Kind::Counted, Value::Text(text)) => Ok(counted(&Asked::checked(text), names).map(drop)?),
+        _ => {
+            let mut words = words(kind, value).into_iter();
+            words.try_for_each(|(kind, word)| Ok(ask_word(kind, &word, names, game)?))
+        }
+    }
+}
+
+/// The words of a value that may be names, each with the kind it has to be of; of a condition, those that its
+/// readings are asked about.
+pub(crate) fn words(kind: &'static Kind, value: &Value) -> Vec<(&'static Kind, String)> {
+    match (kind, value) {
+        (Kind::Names(kind), Value::Text(text)) => {
+            let words = text.split_whitespace();
+            words.map(|word| (&**kind, word.to_owned())).collect()
+        }
         (Kind::Condition, Value::Text(text)) => {
-            let written = Written::read(text);
-            let written = written.unwrap_or_else(|why| panic!("a checked condition: {why}"));
-            condition(&written, names).map(drop)
+            let written = Written::checked(text);
+            let readings = written.readings().into_iter();
+            readings.flat_map(Asked::names).collect()
         }
-        (Kind::Counted, Value::Text(text)) => {
-            let asked = Asked::counted(text);
-            let asked = asked.unwrap_or_else(|why| panic!("a checked reading: {why}"));
-            Ok(counted(&asked, names).map(drop)?)
-        }
-        (_, Value::Word(word) | Value::Text(word)) => Ok(ask_word(kind, word, names, game)?),
-        _ => Ok(()),
+        (Kind::Counted, Value::Text(text)) => Asked::checked(text).names(),
+        (_, Value::Word(word) | Value::Text(word)) => vec![(kind, word.clone())],
+        _ => Vec::new(),
     }
 }
 

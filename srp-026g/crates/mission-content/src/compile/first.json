@@ -1031,6 +1031,12 @@
                   "speaker": "Radio",
                   "line": "The bell rings at noon."
                 }
+              },
+              {
+                "Objective": {
+                  "objective": "wait",
+                  "verb": "show"
+                }
               }
             ]
           },
@@ -1043,6 +1049,12 @@
             "steps": [
               {
                 "Hint": "Take it out."
+              },
+              {
+                "Objective": {
+                  "objective": "wait",
+                  "verb": "done"
+                }
               }
             ]
           },
