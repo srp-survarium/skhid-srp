@@ -1,4 +1,6 @@
 use super::super::super::meadow::{Bell, name};
+use mission::Spot;
+
 use super::*;
 
 fn found(bell: &Bell) -> Report {
@@ -27,15 +29,15 @@ fn a_mission_without_a_way_to_a_win_is_told() {
     let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }";
     let report = found(&Bell { head: "fact lamp 0 min=0 max=1", stages: &[("crossing", stage)], ..Bell::default() });
     assert_eq!(shut(&report), Some(&Shut::NoWin));
-    assert_eq!(report.unfired, BTreeSet::from([(name("crossing"), 2)]));
+    assert_eq!(report.unfired, BTreeSet::from([(name("crossing"), 3)]));
 }
 
-/// Who goes to the orchard first loses the way for good: the lamp can be put out, and nothing lights it again.
+/// Who puts the lamp out loses the way for good: nothing lights it again.
 #[test]
 fn a_place_from_which_no_win_can_be_reached_is_told_with_the_way_there() {
-    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }";
+    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on use=tree prompt=\"Blow it out\" {\n        set lamp 0\n    }";
     let report = found(&Bell { head: "fact lamp 1 min=0 max=1", stages: &[("crossing", stage)], ..Bell::default() });
-    let way = vec![Move::Comes(Happening::Enter(name("orchard")))];
+    let way = vec![Move::Comes(Happening::Use { spot: Spot::Point(name("tree")), hold: None })];
     assert_eq!(shut(&report), Some(&Shut::DeadEnd(way)));
 }
 
