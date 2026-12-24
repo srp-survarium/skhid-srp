@@ -24,6 +24,9 @@ const DEVICE_LIST: u8 = 6;
 /// What a placing's ray meets: the map's ground (get_visible_place_transform 0x3064B1).
 const GROUND_GROUP: u32 = 0x404;
 const GROUND_MASK: u32 = 0x202;
+/// The bit of a collision group that a sensor has, a trap's among them.
+const SENSOR_GROUP: u16 = 0x200;
+
 /// The ground is looked for from this far above a point to this far below it, in metres.
 const ABOVE: f32 = 0.5;
 const BELOW: f32 = 1.5;
@@ -101,8 +104,21 @@ impl<'t> Set<'t> {
     pub fn made(thread: &'t Thread, id: CookId) -> Option<Set<'t>> {
         let item = gun_cook::pocket_item(thread, id)?;
         // SAFETY: the made inventory's live item, which its ticket keeps.
-        let this = unsafe { technical::trap_set(item).filter(|set| technical::trap_objects(*set) == u16::from(TRAPS)) }?;
-        Some(Set { this, _thread: thread })
+        let this = unsafe { technical::trap_set(item) }?;
+        Self::whole(thread, this)
+    }
+
+    /// The set of a trap that is nobody's: the mission's, for no other set is nobody's.
+    pub fn of(thread: &'t Thread, step: &Step) -> Option<Set<'t>> {
+        // SAFETY: the live trap that is met, and its set.
+        Self::whole(thread, unsafe { step.trap.set() }?)
+    }
+
+    /// `this` if it has all the traps of a mission's set.
+    fn whole(thread: &'t Thread, this: raw::BoobyTrapSet) -> Option<Set<'t>> {
+        // SAFETY: a live set of traps.
+        let traps = unsafe { technical::trap_objects(this) };
+        (traps == u16::from(TRAPS)).then_some(Set { this, _thread: thread })
     }
 
     fn traps(&self) -> impl Iterator<Item = raw::BoobyTrapCore> {
@@ -157,7 +173,11 @@ impl<'t> Set<'t> {
         unsafe {
             raw::engine_ray_test(self.this.physics(), Some(ground), origin.as_ptr(), down.as_ptr(), ABOVE + BELOW,
                                  GROUND_GROUP, GROUND_MASK, core::ptr::null(), 0);
-            ground.object()?;
+            let hit = ground.object()?;
+            // A trap's sensor is in the ray's way too: the game refuses that place (0x306591..0x3065A0).
+            if raw::engine_collision_group(Some(hit)) & SENSOR_GROUP != 0 {
+                return None;
+            }
             let (point, normal): ([f32; 3], [f32; 3]) = (floats(ground.point()), floats(ground.normal()));
             raw::engine_trap_lie(point.as_ptr(), normal.as_ptr(), lie.as_mut_ptr(), facing.as_ptr());
         }
