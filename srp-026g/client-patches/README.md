@@ -11137,7 +11137,8 @@ Checked: `tools/check nobodys-trap` and `check_kill_feed_026g.py` (Unicorn), the
 ### A mission's own traps
 
 `rust/patches/src/mission_traps.rs` makes a set of 24 in no one's pocket when a mission's world starts, puts it into the
-world and lays and takes away what patch 600's rule says. Where a trap lies and which of the mission's sides it lets pass
+world and lays and takes away what patch 600's rule says. A game that cannot make the set leaves the match once its
+level is loaded, as by its player's own leave (patch 120), and the log says why. Where a trap lies and which of the mission's sides it lets pass
 stand in the match's options. No other match makes the set.
 
 A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
