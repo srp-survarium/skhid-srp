@@ -325,7 +325,8 @@ def which_match_is_a_mission(exe, original, plain):
     mark, points, characters = MISSION
     others = {"no entry": (), "a private room's": ((8, b"\x01"),), "another mark": ((14, b"\x00"), points, characters),
               "no tables": (mark,), "no points": (mark, characters), "no characters": (mark, points),
-              "a point cut short": (mark, (points[0], points[1][:-1]), characters), "no mark": (points, characters)}
+              "a point cut short": (mark, (points[0], points[1][:-1]), characters), "no mark": (points, characters),
+              "a kit that nobody has": (mark, points, (characters[0], bytes([KITS])))}
     for start in (Game.begin, Game.begin_replay):
         game = Game(exe)
         start(game, (4, b"\x2c\x01"), *MISSION)
