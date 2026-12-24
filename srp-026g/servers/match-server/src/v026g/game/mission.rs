@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use ::mission::Mission;
+use ::mission::Drawn;
 use ::mission::map::Position;
 use mapdata::{Vec3, World};
 use mission_rule::{Command, Life, Place, Value};
@@ -19,7 +19,7 @@ use crate::v026g::registry::Formed;
 
 /// The people of a mission, each told by his place in its list ([`::mission::cast::Cast::men`]).
 pub(super) struct People {
-    mission: Arc<Mission>,
+    mission: Arc<Drawn>,
     bodies: Bodies,
     /// They come in with the match's first round.
     at_once: Vec<Entry>,

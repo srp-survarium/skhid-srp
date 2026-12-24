@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, Kind, all};
 use crate::words::{Base, BodyPart, Gun, Rest};
 use crate::{Metres, Name, Seconds, Span};
 
@@ -95,4 +96,55 @@ pub struct Opening {
     pub gun: Option<Gun>,
     /// Taken where nothing names one.
     pub usual: bool,
+}
+
+impl Asks for Motions {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Motions {
+            poses,
+            gestures: _,
+            acts,
+            works: _,
+            pairs: _,
+            openings: _,
+        } = self;
+        poses.asks(each);
+        acts.asks(each);
+    }
+}
+
+impl Asks for Pose {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Pose {
+            clip: _,
+            base: _,
+            stands_for,
+            on: _,
+            gun: _,
+            height: _,
+            room: _,
+            into,
+            out,
+            alarm,
+        } = self;
+        all(Kind::Pose, stands_for, each);
+        all(Kind::Act, into, each);
+        all(Kind::Act, out, each);
+        all(Kind::Act, alarm, each);
+    }
+}
+
+impl Asks for Act {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Act {
+            clip: _,
+            length: _,
+            mark: _,
+            from,
+            to,
+            gun: _,
+        } = self;
+        all(Kind::Pose, from, each);
+        all(Kind::Pose, to, each);
+    }
 }

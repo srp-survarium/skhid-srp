@@ -3,7 +3,7 @@
 //! Each man has a body of his own from his entry to his death, and nobody else ever gets it. The men are told by their
 //! places in the mission's list ([`mission::cast::Cast::men`]).
 
-use mission::{Mission, Name};
+use mission::{Drawn, Name};
 
 use super::cast::{Begins, begins};
 use super::entries::{APART, Field, distance};
@@ -36,7 +36,7 @@ enum Body {
 
 impl Bodies {
     /// The bodies as the mission begins, and who comes in at once: no player is about yet.
-    pub fn begin(mission: &Mission) -> (Bodies, Vec<Entry>) {
+    pub fn begin(mission: &Drawn) -> (Bodies, Vec<Entry>) {
         let mut entries = Vec::new();
         let mut bodies = Vec::new();
         for (man, begins) in begins(mission).into_iter().enumerate() {
@@ -145,7 +145,7 @@ mod tests {
     /// villagers of a patrol that begins at the bridge and whose gap is 3 to 6 m (1 to 3), and the weaver (4), who stands
     /// on the bridge and whom the games show far from it.
     struct Play {
-        mission: Mission,
+        mission: Drawn,
         bodies: Bodies,
         men: Vec<Option<Position>>,
         /// The points that a player sees.
@@ -168,6 +168,7 @@ mod tests {
                     *count = 3;
                 }
             }
+            let mission = mission.draw(&mut |_| 0);
             let (bodies, at_once) = Bodies::begin(&mission);
             assert_eq!(told(at_once), [at(1, "bridge"), at(4, "bridge")]);
             let mut play = Play {

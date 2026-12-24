@@ -281,7 +281,18 @@ impl Sim {
     /// (its countdown 0 s in a match that plays at once, exe patch 310).
     fn take_start(&mut self, start: Start) {
         let map = maps::map_mode(self.map_id).expect("a map of the tests");
-        self.base.params = TimelimitParams::of(map, self.base.params.roster, start);
+        let TimelimitParams { roster, fraction, .. } = self.base.params;
+        self.base.params = TimelimitParams { fraction, ..TimelimitParams::of(map, roster, start) };
+    }
+
+    /// The share of its places that the match waits for: its map's, unless a test's map has another
+    /// than the game data's.
+    pub fn waits_for(&self) -> f32 {
+        self.base.params.fraction
+    }
+
+    pub fn wait_for(&mut self, share: f32) {
+        self.base.params.fraction = share;
     }
 
     /// The rule is as `rule` from now on, whatever came before (a test's

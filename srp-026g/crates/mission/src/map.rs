@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, Kind, all};
 use crate::words::{Gun, PostKind, Rest};
 use crate::{Degrees, Metres, Name, Span};
 
@@ -180,4 +181,150 @@ pub struct WhenWary {
     pub leave: Vec<Name>,
     pub pairs: bool,
     pub boss_inside: bool,
+}
+
+impl Asks for Map {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Map {
+            points: _,
+            respawn_groups,
+            crates,
+            cameras: _,
+            areas,
+            routes,
+            sites,
+        } = self;
+        all(Kind::Point, respawn_groups.values_mut().flatten(), each);
+        all(Kind::Point, crates.values_mut(), each);
+        areas.asks(each);
+        routes.asks(each);
+        sites.asks(each);
+    }
+}
+
+impl Asks for Area {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Area {
+            ground,
+            low: _,
+            high: _,
+        } = self;
+        match ground {
+            Ground::Circle { at, r: _ } => each(Kind::Point, at),
+            Ground::Polygon(_) => {}
+        }
+    }
+}
+
+impl Asks for Route {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Route {
+            round: _,
+            when_wary,
+            way,
+        } = self;
+        all(Kind::Route, when_wary, each);
+        way.asks(each);
+    }
+}
+
+impl Asks for Leg {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        match self {
+            Leg::Stop(stop) => stop.asks(each),
+            Leg::Fork(ways) => ways.asks(each),
+        }
+    }
+}
+
+impl Asks for Stop {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Stop {
+            at,
+            wait: _,
+            look,
+            pose,
+            gun: _,
+            act,
+            meet: _,
+        } = self;
+        each(Kind::Point, at);
+        all(Kind::Point, look, each);
+        all(Kind::Pose, pose, each);
+        all(Kind::Act, act, each);
+    }
+}
+
+impl Asks for Site {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Site {
+            center,
+            posts,
+            gatherings,
+            reliefs,
+            radio,
+            alarm,
+            entries,
+            when_wary,
+        } = self;
+        each(Kind::Point, center);
+        posts.asks(each);
+        gatherings.asks(each);
+        reliefs.asks(each);
+        all(Kind::Point, radio, each);
+        all(Kind::Point, alarm, each);
+        all(Kind::Point, entries, each);
+        when_wary.asks(each);
+    }
+}
+
+impl Asks for Post {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Post {
+            name: _,
+            kind: _,
+            priority: _,
+            place,
+            look,
+            face,
+            behind: _,
+        } = self;
+        match place {
+            PostPlace::Point(point) => each(Kind::Point, point),
+            PostPlace::Route(route) => each(Kind::Route, route),
+            PostPlace::Inside => {}
+        }
+        all(Kind::Point, look, each);
+        all(Kind::Point, face, each);
+    }
+}
+
+impl Asks for Gathering {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Gathering { posts, pastimes } = self;
+        all(Kind::Post, posts, each);
+        all(Kind::Pastime, pastimes, each);
+    }
+}
+
+impl Asks for Relief {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Relief { post, every: _ } = self;
+        each(Kind::Post, post);
+    }
+}
+
+impl Asks for WhenWary {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let WhenWary {
+            keep,
+            man,
+            leave,
+            pairs: _,
+            boss_inside: _,
+        } = self;
+        all(Kind::Post, keep, each);
+        all(Kind::Post, man, each);
+        all(Kind::Post, leave, each);
+    }
 }
