@@ -1,8 +1,8 @@
 {
-  "form": 5,
-  "hash": "fce55b5a11dc1a3a7f5b9937f236369f344c355faec91dc8f899fdcfe8b2b9cf",
+  "form": 6,
+  "hash": "138fc1ff9b8a28391e7b3a95e2abaddbc01c43c569d44667cbc95c44b18790fd",
   "mission": {
-    "sources": "03e9e1ec25f32673b0c617459db831a4e9296dca89fd3380e4d72395d6b31d87",
+    "sources": "201e0cc130a3c3acb7cd60d77cc79cb359a10941f611dada8f29eef1f4fc013d",
     "head": {
       "name": "first",
       "version": 1,
@@ -903,6 +903,7 @@
           {
             "line": 4,
             "on": "Entered",
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -956,6 +957,7 @@
                 "Enter": "bridge_end"
               }
             },
+            "prompt": null,
             "only_if": {
               "Numbers": {
                 "left": {
@@ -1041,6 +1043,7 @@
                 }
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1059,6 +1062,7 @@
                 }
               }
             },
+            "prompt": "Go in",
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1074,6 +1078,7 @@
                 "Seen": "villagers"
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1098,6 +1103,7 @@
             "on": {
               "Timer": "brew"
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1129,6 +1135,7 @@
                 }
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1148,6 +1155,7 @@
                 }
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1164,6 +1172,7 @@
             "on": {
               "NoProgress": 120.0
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1186,6 +1195,7 @@
                 }
               }
             },
+            "prompt": "Climb",
             "only_if": null,
             "fires": "OnceFromNow",
             "steps": [
