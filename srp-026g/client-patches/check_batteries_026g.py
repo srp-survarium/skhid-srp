@@ -504,7 +504,7 @@ CHECK = Check(
     told=1.0,
     # a list's end cut off where nothing is behind it, which a move of no bytes does as well; and a heap's loop over what is
     # past its middle: the sort heaps all it has left, so there is nothing
-    untold=frozenset((0x313BFC, 0x31425F, 0x315222, 0x315229, 0x314582, 0x31458E, 0x3145B0)),
+    untold=frozenset((0x313BFC, 0x31425F, 0x315222, 0x315229, 0x314582, 0x31458E, 0x3145B0, 0x31CF26)),
     extra=EXTRA,
     room=live.ROOM + MINE,
     setup=live.SETUP + empty_log(LOG_SIZE),

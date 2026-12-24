@@ -1,6 +1,5 @@
-//! Patch 515: a battery is Rust (docs/PLAN-RUST-ENGINE.md,
-                                  part 2n): where it lies, who takes it, what its carrier does with it
-//! and where it falls. To strike with one is patch 143's, whose clips and bullet are its own (battery_hit).
+//! Patch 515: a battery is Rust (docs/PLAN-RUST-ENGINE.md, part 2n): where it lies, who takes it, what its carrier does
+//! with it and where it falls. To strike with one is patch 143's, whose clips and bullet are its own (battery_hit).
 
 #![forbid(unsafe_code)]
 
