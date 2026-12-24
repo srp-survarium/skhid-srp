@@ -5,7 +5,7 @@ use mapdata::Vec3;
 use super::super::{Bot, SideState};
 use super::super::side::{Side, TEAMS};
 use super::super::know::Track;
-use super::super::plays::PlayKind;
+use super::super::plays::{PlayKind, memo::Memo, ways_home};
 use super::super::think::Due;
 use super::super::tuning::TrapTuning;
 use super::super::view::PlaceView;
@@ -14,7 +14,7 @@ use super::aim::{press_look, wanted_m};
 use super::camper_job::camper_point;
 use super::habit::{Facts, Refusal, gate, urgent};
 use super::keep_off::{fresh_shut, keep_off, keep_off_open, knows_a_new_trap, take_fields};
-use super::spot::{CarrierWays, KeepOut, Search, Wish, carrier_ways_of, choose_counted, lanes_of, may_lie_at_a_solo_point, nearest_lane, presence};
+use super::spot::{CarrierWays, KeepOut, Search, Wish, choose_counted, lanes_of, may_lie_at_a_solo_point, nearest_lane, presence};
 #[cfg(test)]
 use super::counts::{camper, defeated, gates, onpass, passes, placing, probe};
 #[cfg(test)]
@@ -27,7 +27,7 @@ const STANDING_MS: f32 = 0.5;
 
 /// A think: whether this bot starts to put a trap down. `others_standing`: the traps the other sides of its crew have standing
 /// (`SideStates::others_standing_traps`); with its own side's, what the crew's limit counts.
-pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_standing: usize, notes: &mut Vec<super::super::Note>) {
+pub(crate) fn think(bot: &mut Bot, due: &Due, memo: &Memo, state: &mut SideState, others_standing: usize, notes: &mut Vec<super::super::Note>) {
     let t = &due.tuning.traps;
     let me = due.me;
     // [A292] The notes of its ticks since the last think (presses, looks ended), at their own times.
@@ -220,22 +220,15 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_stan
         .map(|trap| trap.at)
         .collect();
     let containers = due.view.containers.iter().map(|c| c.at).chain(due.tactics.world.map.containers.iter().map(|c| c.position));
-    let spawners: Vec<Vec3> = due
-        .tactics
-        .world
-        .map
-        .battery_spawners
-        .iter()
-        .map(|sp| sp.item)
-        .collect();
+    let spawners = due.tactics.world.map.battery_spawners.iter().map(|sp| sp.item);
     let keep_outs: Vec<KeepOut> = containers
         .map(KeepOut::container)
-        .chain(spawners.iter().copied().map(KeepOut::spawner))
+        .chain(spawners.map(KeepOut::spawner))
         .chain(TEAMS.into_iter().filter_map(|team| due.view.put_by(team)).map(|put| KeepOut::base(put.base())))
         .chain(due.view.hunt_places().into_iter().map(KeepOut::artefact))
         .collect();
     let side = bot.map_side;
-    let make_ways = || carrier_ways_of(due.tactics, due.view, me.side, side, &spawners);
+    let make_ways = || ways_home::kept(memo, due.tactics, due.view, me.side, side);
     let carrier_ways = CarrierWays::later(&make_ways);
     // [A324] A sent bot's point is the one wished spot (the calm habit wishes none: a camper's place is the job's); [bot traps
     // T1] a passing bot's, the open points its walk passes.

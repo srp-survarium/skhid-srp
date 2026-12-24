@@ -26,7 +26,8 @@ use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::lane_draw::{TwoLanes, carrier_lanes};
-use crate::v026g::bots::view::{Place, PutRule, TakeRule};
+use crate::v026g::bots::objective::Home;
+use crate::v026g::bots::view::{MatchView, Place, PutRule, TakeRule};
 
 /// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -2130,6 +2131,16 @@ impl Memo {
     /// Where `put`'s team brings the artefact: the ground at its base ([`base_ground`]), made with the base's stands.
     pub(super) fn base_ground(&self, tactics: &Tactics, put: PutRule) -> Option<Vec3> {
         self.base_grounds.get(std::iter::empty(), put.team().index(), || base_ground(tactics, put, &self.press_stands(tactics, PressFor::Put(put))))
+    }
+
+    /// Where `side` brings the mode's item ([`ObjectiveMap::home`](crate::v026g::bots::objective::ObjectiveMap::home)), a floor its men walk to;
+    /// none where nothing is brought.
+    pub(super) fn home_of(&self, tactics: &Tactics, view: &MatchView, side: Side) -> Option<Vec3> {
+        let team = side.team()?;
+        match view.objective().home()? {
+            Home::Container => view.container_of(team).map(|container| container.at),
+            Home::Base => self.base_ground(tactics, view.put_by(team)?),
+        }
     }
 
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],

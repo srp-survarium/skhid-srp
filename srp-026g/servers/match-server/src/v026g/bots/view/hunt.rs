@@ -44,9 +44,9 @@ impl HuntMap {
         Self { params, bases: TEAMS.map(|team| PutRule::of(params, team)), carrier_term }
     }
 
-    /// The places where the artefact appears.
-    pub(crate) fn places(&self) -> Vec<Vec3> {
-        TakeRule::Hunt(self.params).places()
+    /// What takes the artefact where it lies.
+    pub(crate) fn take_rule(&self) -> TakeRule {
+        TakeRule::Hunt(self.params)
     }
 
     /// `team`'s base, which the maps show, and what puts the artefact into it.
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(HuntMap::of_map(of_teams), None);
         let row = MapMode { artefact_hunt: Some(HuntShown::rule_for_test()), artefact_carrier_movement: Some(-0.3), ..*of_teams };
         let map = HuntMap::of_map(&row).expect("the mode's numbers");
-        assert_eq!((map.places(), map.carrier_term()), (vec![Vec3::ZERO], -0.3));
+        assert_eq!((map.take_rule().places(), map.carrier_term()), (vec![Vec3::ZERO], -0.3));
         assert_eq!(TEAMS.map(|team| map.put_by(team).team()), TEAMS);
         assert_eq!(TEAMS.map(|team| map.put_by(team).base()), [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]);
     }

@@ -69,6 +69,7 @@ mod station;
 pub(super) mod strike;
 mod trade;
 mod trap_spot;
+pub(super) mod ways_home;
 pub(super) mod zone_take;
 
 use std::borrow::Cow;
@@ -80,7 +81,6 @@ use serde::{Deserialize, Serialize};
 use super::curve::{self, Explain, Input, Score};
 use super::fairness;
 use super::know::{Memory, Source, TeamKnowledge, Track};
-use super::objective::Home;
 use super::reflex::WeaponKind;
 use super::rng::Rng;
 use super::pools::Pools;
@@ -932,13 +932,9 @@ impl Ctx<'_> {
         self.view.container_of(self.me.side.team()?)
     }
 
-    /// Where `side` brings the mode's item ([`super::objective::ObjectiveMap::home`]), a floor its men walk to; none where nothing is brought.
+    /// Where `side` brings the mode's item ([`Memo::home_of`](memo::Memo::home_of)).
     pub(super) fn home_of(&self, side: Side) -> Option<Vec3> {
-        let team = side.team()?;
-        match self.view.objective().home()? {
-            Home::Container => self.view.container_of(team).map(|container| container.at),
-            Home::Base => self.memo.base_ground(self.tactics, self.view.put_by(team)?),
-        }
+        self.memo.home_of(self.tactics, self.view, side)
     }
 
     /// How fast one who brings the mode's item home walks, m/s: as everyone, less what Artifact Hunt's artefact slows him by.
