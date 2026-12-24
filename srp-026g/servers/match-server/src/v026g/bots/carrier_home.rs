@@ -195,18 +195,21 @@ pub(super) struct RoundKey {
     pub(super) hazards: u64,
 }
 
-/// The searches for a way round, each with the time it was asked for, kept [`ROUND_KEEP_MS`].
+/// The searches for a way round, each with the time it was asked for, kept [`ROUND_KEEP_MS`]. One question is kept for several times: bots
+/// nearer to a stand and farther from it come to the shut floor at different ones, and each is a search over the whole map.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Rounds(Vec<(RoundKey, bool, u32)>);
 
 impl Rounds {
-    /// The answer for `key` asked within [`ROUND_KEEP_MS`] of `t`, if any.
+    /// The answer for `key` asked for the time nearest to `t`, within [`ROUND_KEEP_MS`] of it, if any.
     pub(super) fn get(&self, key: RoundKey, t: u32) -> Option<bool> {
-        self.0.iter().find(|(k, _, at)| *k == key && t.abs_diff(*at) < ROUND_KEEP_MS).map(|&(_, round, _)| round)
+        let of_key = self.0.iter().filter(|(k, _, at)| *k == key && t.abs_diff(*at) < ROUND_KEEP_MS);
+        of_key.min_by_key(|(_, _, at)| t.abs_diff(*at)).map(|&(_, round, _)| round)
     }
 
     pub(super) fn put(&mut self, key: RoundKey, round: bool, t: u32) {
-        self.0.retain(|(k, _, _)| *k != key);
+        // Another zone board does not come back.
+        self.0.retain(|(k, _, _)| k.hazards == key.hazards);
         if self.0.len() >= KEPT {
             self.0.remove(0);
         }
@@ -409,7 +412,7 @@ mod tests {
         assert_eq!(at(10..12, 5_000, u32::MAX, true), Forecast::Open { home_at: 6_000, detour: true });
     }
 
-    /// A search for a way round is kept for its key, within [`ROUND_KEEP_MS`] of the time asked.
+    /// A search for a way round is kept for its key, within [`ROUND_KEEP_MS`] of the time asked, beside one for another time.
     #[test]
     fn a_way_round_is_kept_for_a_while() {
         let key = RoundKey { from: 1, home: 2, side: Some(0), hazards: 3 };
@@ -419,6 +422,13 @@ mod tests {
         assert_eq!(kept.get(key, 10_000 - ROUND_KEEP_MS + 1), Some(true));
         assert_eq!(kept.get(key, 10_000 + ROUND_KEEP_MS), None);
         assert_eq!(kept.get(RoundKey { hazards: 4, ..key }, 10_000), None);
+        kept.put(key, false, 10_000 + 2 * ROUND_KEEP_MS);
+        assert_eq!([10_000, 10_000 + 2 * ROUND_KEEP_MS].map(|t| kept.get(key, t)), [Some(true), Some(false)]);
+        // Between two that both hold the nearer one answers.
+        kept.put(key, false, 10_000 + ROUND_KEEP_MS);
+        assert_eq!([2, 3].map(|fifths| kept.get(key, 10_000 + fifths * ROUND_KEEP_MS / 5)), [Some(true), Some(false)]);
+        kept.put(RoundKey { hazards: 4, ..key }, true, 10_000);
+        assert_eq!(kept.get(key, 10_000), None, "the zones have changed");
     }
 
     /// A way is kept for its key alone; a new one replaces it; at most [`KEPT`].
