@@ -446,9 +446,13 @@ impl<'t> Sensor<'t> {
 }
 
 /// By the players' places in the match, which are the same in every player's game.
-fn in_order(mut things: Vec<Thing>) -> Vec<Thing> {
-    things.sort_by_key(Thing::place);
-    things
+fn in_order(things: Vec<Thing>) -> Vec<Thing> {
+    let mut sorted = Vec::with_capacity(things.len());
+    for thing in things {
+        let at = sorted.partition_point(|before: &Thing| before.place() <= thing.place());
+        sorted.insert(at, thing);
+    }
+    sorted
 }
 
 fn is_dead(thing: &Thing) -> bool {
