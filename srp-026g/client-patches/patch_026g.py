@@ -595,7 +595,7 @@ Patches:
 - what skills, worn items, artefacts and drugs change of a player is kept and
   summed in Rust (patch 479, the Rust patch modifiers over crates/game-core;
   docs/PLAN-RUST-ENGINE.md, part 2a): lohooks over apply_modifier 0x2D5AE0,
-  apply_modifiers 0x2D5BC0, has 0x2D5CD0, link 0x2D5A90 and unlink 0x2D5D00;
+  link 0x2D5A90 and unlink 0x2D5D00;
 - so is a player's stamina (patch 480, the Rust patch stamina): ten
   functions, 0x329290 to 0x329C60 and 0x2D6420, the same bytes saved;
 - so are a gun's spread, where in it each shot and pellet goes (patch 481,
@@ -618,8 +618,13 @@ Patches:
   0x33ACE1), told by its user's clips (0x30DB60, 0x30EBF0, 0x310CF0). A shot
   that comes with nothing left of its burst is no engine assert (before,
   patch 148);
+- and how a player stands and moves (patch 486, the Rust patch posture; part
+  2f): the machine of it in the hands that hold something (0x2FB980 to
+  0x2FBC14, 0x2FF57A, 0x2FF990), told by its clips (0x2FC000, 0x3384E0,
+  0x341780, 0x3422A0, 0x3434A0), with whether they may sprint and jump; how
+  fast (0x2DBB50, 0x2DC010), and what the last hits do to that (0x2DBCD0);
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 432 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 443 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a

@@ -32,6 +32,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, not played (patch 483), the original's bits over 20,000 guns in the hands of somebody who does everything |
 | 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484), the original's bits over 20,000 lives of a gun |
 | 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, not run (patch 485) |
+| 2f | The match: how a player stands, moves and jumps, and how fast | **written**, not proven (patch 486) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -443,6 +444,25 @@ In this order, because each uses the ones before:
   middle of that, and it goes on from there. Nine older checks had called into the middle of these functions, and have a
   whole gun do it now.
 
+**2f, how a player stands and moves: how** (2026-12-24).
+
+- Two rules in `crates/game-core`: `posture` (standing, running, sprinting, crouching, walking crouched, jumping, dead: what
+  comes after each and whether it may now, and the parts of a jump) and `pace` (how fast that goes, and how much the last hits
+  slow it). The original has a machine of seven state objects for every thing in somebody's hands, with a predicate bound for
+  each of about forty ways between them. Here it is one enum and one `match`.
+- A jump is a leap (on the spot, out of a run, out of a sprint, each its own way) in one part of three: it begins, falls,
+  lands. The body leaves the ground when its clip says so, so the clips still have the last word (item 2 of the list
+  above makes them a function of time).
+- The objects are the game's still: what draws the arms and legs reads them, and a world has their numbers.
+- 14 hooks are gone: the speeds' five (Adrenalin, Oxygen Rush, Fleet Foot, the trousers' and the boots' rolls), the artefact
+  hunt's, the two that kept slowing hits off whoever has an active Spring or Unflinching, and what 1h, 2a and 2c had where
+  only these functions called it: on ground, landed, may jump, has stamina for it, carries too much.
+- What hangs on the tick's length (rule 7): who sprints, jumps or crouches is asked once a tick, and each part of a jump lasts
+  whole ticks but for what its clip ends. The speeds are per second. A hit is felt for a time, whatever the tick.
+- Proof: `check_posture_026g.py`. A player with a gun or a battery runs, sprints, crouches, jumps out of every way to go, tires,
+  breaks legs, is hit, loses the ground and dies; the clips tell of steps and of a jump's parts, on time or not; a world has
+  them in the middle of that. Other rows ask how fast they go every way and what the last hits do.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -636,3 +656,5 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1f | The order in which bodies walk after one has left | The others keep theirs. The original put the last one in the gap | Same order for all who saw the same joins | patch 476 |
 | 1f | How many triangles the log says a map has | The number it has. The original adds a mesh's vertices, and for a box, a ball or a cylinder the number of its kind | Only the log shows it | patch 476 |
 | 2b | The sway of a gun whose shooter is wholly out of breath | Less than 10^-15 of a radian, where the original has another number below that | It is 1 less a sine that is 1 to its last bits: the x87 keeps 64 of them, our own function 53 | patch 482 |
+| 2f | A hit felt for longer than four and a half hours | Its age in ms is a number of 24 bits, so its end may part in the last bit | Nothing is felt for longer than a second | patch 486 |
+| 2f | A thing in the hands that is neither a gun nor a battery, a way to go that has no speed, a state, leap or part that is none | The game stops with a report. The original asserts, or reads whatever is there | A world is checked before it is loaded; nothing in the game makes one | patch 486 |

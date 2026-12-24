@@ -569,9 +569,8 @@ late join need nothing, and a world gains no byte.
   - A rule-owned node in the native list was rejected: it would have to be unlinked and linked again
     at every load and at the rule's end: the same number held twice.
 - **No sprint.** PROVEN: `base_player::can_sprint` 0x2DBF40 has no carried-item test (a battery
-  carrier is refused by his held item's slot +60h); every refusal jumps to 0x2DC008. A lohook
-  `artefact_hunt.can_sprint` at 0x2DBF45 (`8B 83 08 01 00 00`, 6 bytes, EBX the player) exits there
-  for the rule's carrier. LIKELY: a sprinting player who takes the artefact leaves the sprint at the
+  carrier is refused by his held item's slot +60h). Whether a player can sprint is Rust (`game-core`'s
+  `posture::can_sprint`, patch 486), and refuses the rule's carrier. LIKELY: a sprinting player who takes the artefact leaves the sprint at the
   re-selection above (the mechanism the battery relies on; the logic states' tick was not traced).
 - **He keeps his weapons:** nothing of his inventory is touched; the native `m_carried_item`
   (inventory +178h) stays 0.

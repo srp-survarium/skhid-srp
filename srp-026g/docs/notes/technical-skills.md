@@ -234,8 +234,8 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
   The boost lives in the tank's tail padding (+294h, no native access: the object is 298h bytes,
   its last native field +290h), saved after m_amount_ms (`technical.tank_save`, read back by
   `technical.tank_load`, checked against the stream's end), cleared by the ctor
-  (`technical.tank_construct`) and by both refills. The speed: x1.1 at `medical.movement` (order
-  2, after Adrenalin); movement is cached, so the start and the end set the player's
+  (`technical.tank_construct`) and by both refills. The speed: x1.1 of the clips' rate, after
+  Adrenalin (`vostok/pace.rs`, patch 486); movement is cached, so the start and the end set the player's
   refresh_selection (+33Eh); the end is checked each tick at `battery.carrier_tick` (order 6).
 - The HUD (the owner, 2026-11-23): while the local player's boost runs, the tank's quick-slot
   countdown is blue ("since both are for speed"; a light blue, 0x9CD8EE, in a glow of the hud's

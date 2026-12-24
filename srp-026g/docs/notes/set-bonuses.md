@@ -211,8 +211,8 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   Onyx 60 -> 48 s, Spring 40 -> 32 s, Lifebone 45 -> 36 s. The fallback, collection time -20 %
   (1133), would have been the one that stacks: with Quick Hands (-24 %) and the Artifact-master to
   under a third of the time.
-- **Duty's movement while aiming** (modifier 20): counted again since revision 77 (patch 228's
-  `movement.aimed`; `built-in-bonuses.md`, "Movement while aiming"). #2958 had held it off for one
+- **Duty's movement while aiming** (modifier 20): counted again since revision 77 (patch
+  228; `built-in-bonuses.md`, "Movement while aiming"). #2958 had held it off for one
   revision.
 
 ## What it shows

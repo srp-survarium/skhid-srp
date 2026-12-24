@@ -210,7 +210,7 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
   away. Unflinching (patch 94, `medical_skills.rs` `stopping_power`) multiplies after it.
 - **Movement while aiming.** base_player::movement_speed (0x2DBB50) took, aiming, the lower of
   v x (1 + S4) and v x (1 + S4 + S20): a bonus on 20 never counted (Battle stance's +4 % a rank did
-  nothing). Patch 228 keeps the second (`movement.aimed` 0x2DBC42): the boots' roll and Battle stance
+  nothing). Ours is the second (patch 228; `vostok/pace.rs` since patch 486): the boots' roll and Battle stance
   speed aiming up, a slow on 20 slows as before. #2958 temporarily disabled this after revision 76.
   Match 0x22ae4ed7 at 25.400 s reproduced a missed shared Spring refresh with the same skill
   and boot values on both clients. The player snapshot now carries the shared movement
@@ -218,15 +218,15 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
 - **Crouch-walk speed.** No modifier of the game's 68 is per state and none is free, so the
   trousers carry it on srp's own modifier `srp_crouch_speed_modifier` (exe patch 229,
   `srp-modifiers.md`): the kit's value is what its linked items carry, as the game's own lists are.
-  At `movement.ratios` (0x2DBB93, after both of 0x2F0980's picks) the six crouch states' desired and
+  In `game-core`'s `pace::Rolls` the six crouch states' desired and
   minimal ratios (`player/movement_speed/*/crouch_*`: a crouched posture, a direction that moves,
   not the sprint) are times 1 + that value; standing still, walking and the sprint keep theirs.
   (The first version packed it into modifier 37's fraction beside the Artifact-master's mark; both
   are srp modifiers now.)
 - **Backpedal speed.** The owner, 2026-11-29: a fourth kind, the trousers' second, "for retreating
   while shooting" (edit list `backpedal-speed-1.json`, icon cell 25; no item has it built in yet:
-  armor.tsv's `backpedal` column is empty). srp's modifier `srp_backpedal_speed_modifier`; at the
-  same `movement.ratios` the four backward states' ratios (`walk_back`, `walk_aim_back`,
+  armor.tsv's `backpedal` column is empty). srp's modifier `srp_backpedal_speed_modifier`; in the
+  same place the four backward states' ratios (`walk_back`, `walk_aim_back`,
   `crouch_back`, `crouch_aim_back`: 0x2F0980's back heading, directions 24, 25, 30, 31, 36, 37 of
   its table 0x2F0A34) are times 1 + that value, a crouch back times both factors. The sprint has one
   state, `sprint_fwd`, which 0x2F0980 takes for the mode 3 whatever the direction: no sprint goes

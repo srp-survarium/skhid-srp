@@ -84,12 +84,10 @@ another lvl3 antitoxin skill, which is 3 points +3/+4/+5 speed bonus"; then Shar
   (st_srp_medicine_movement_speed). Transport: modifier 45 bits 14-15 (16384.0 a rank).
 - Where the speed is taken (`sprint_state.md`, "Speed"): the clips' rate is `movement_speed` 0x2DBB50's
   value when the animations are selected, the step's length is capped every step by `max_speed` 0x2DC010
-  at desired x max(0, 1 + S4). Fleet Foot is in both: `medical.speed` (0x2DBC84, where movement_speed's
-  walked and aimed branches join, before the floor of the minimal ratio) adds ratio x bonus, and
-  `movement.cap` (0x2DC068, the site #3316's step-cap commit declares, with the same row) scales the
-  desired speed by (f + bonus) / f, f the kit's max(0, 1 + S4) read through the getter. A speed the kit
-  stopped (S4 at -1 or below) stays stopped. Adrenalin's and Oxygen Rush's factors still multiply the
-  result at the function's end.
+  at desired x max(0, 1 + S4). Both are Rust (`vostok/pace.rs` over `game-core`'s `pace`, patch 486), and
+  Fleet Foot is in both: its bonus counts as the kit's S4 does, before the floor of the minimal ratio. A
+  speed the kit stopped (S4 at -1 or below) stays stopped. Adrenalin's and Oxygen Rush's factors still
+  multiply the clips' rate at the end.
 - Its start and end: medkit::set_active runs `medical.duration_start` (0x33D41B) both ways after storing
   m_active; for an antitoxin of a Fleet Foot holder it now asks for a selection (+33Eh), as patch 94 does
   at a heal or a wound for Adrenalin, so a state held with the same keys (Shift held) takes the new speed

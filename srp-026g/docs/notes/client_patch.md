@@ -4875,7 +4875,7 @@ code is (`rust/patches/src/artefact_hunt.rs`, `artefact_hunt.toml`, `src/vostok/
   over the eye (player+44Ch) and one level ray (24h / 2) along it.
 - **The carrier**: the kit's modifiers (patch 479, `vostok::modifiers`) ask `shared_modifier`: the
   carrier's kit container gets the item's -0.2
-  on list 4 and +0.05 on list 2; `hunt.can_sprint` 0x2DBF45 exits to can_sprint's refusal 0x2DC008;
+  on list 4 and +0.05 on list 2; he cannot sprint (`vostok/posture.rs`, patch 486);
   `minimap.enemy_spotted` (order 2, after patch 135's) shows his dot to the other team (his marker
   over his head is the game's own, an enemy's never shown: the owner, 2026-11-26);
   `player_icons.enemy_ids` tells the icons movie `root.srp_show_carriers(hunting)` at every match
