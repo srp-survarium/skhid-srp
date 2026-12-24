@@ -23,7 +23,7 @@ mod units;
 use mapdata::Vec3;
 
 use super::side::Side;
-use super::view::{BatteryState, MatchView, Place, Standing};
+use super::view::{ArtefactOnMap, BatteryState, MatchView, Place};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
 pub(super) use marked::{Stay, Trail, one_floor};
@@ -692,6 +692,14 @@ pub(super) fn zone_flushed_in(zones: &[(Vec3, u32, u32); 4], at: Vec3, now: u32,
 }
 
 impl TeamKnowledge {
+    /// Everyone was put at a spawn point for a new round ([`super::side_states::SideState::round_began`]): all the team knew goes, but the
+    /// ways of the enemies' people, which are the players' own, and its traps, which stand in the world.
+    pub(super) fn round_began(&mut self) {
+        let Self { enemies: EnemyRecord { humans, .. }, trapping: TrapSites { traps, .. }, .. } = std::mem::take(self);
+        self.enemies.humans = humans;
+        self.trapping.traps = traps;
+    }
+
     /// A bot of the team sensed something: its teammates know it after
     /// `delay_ms`. Only first-hand senses are called out.
     pub(super) fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32) {
@@ -1259,9 +1267,16 @@ impl TeamKnowledge {
         });
     }
 
-    /// The world of `now`, after one that showed the match as `before`, to this side (`own`): the man on every map.
-    pub(super) fn mark(&mut self, own: Side, before: &Standing, view: &MatchView, now: u32) {
+    /// The world of `now`, after one that showed the prize as `before`, to this side (`own`): the man on every map.
+    pub(super) fn mark(&mut self, own: Side, before: Option<ArtefactOnMap>, view: &MatchView, now: u32) {
         self.marked = Marked::world(self.marked.take(), own, before, view, now);
+    }
+
+    /// What the man on every map has left of his way home at `now` ([`Marked::way_home`]).
+    pub(super) fn mark_way_home(&mut self, now: u32, left_m: impl FnOnce(Place, Vec3) -> Option<f32>) {
+        if let Some(marked) = &mut self.marked {
+            marked.way_home(now, left_m);
+        }
     }
 
     /// Whether every map shows `who` about `at`: a bot that sees him there expected him.
@@ -1272,6 +1287,12 @@ impl TeamKnowledge {
     /// The stay of the man on every map, if he stays.
     pub(super) fn marked_stay(&self) -> Option<Stay> {
         self.marked.as_ref()?.stay()
+    }
+
+    /// Where the side goes for `who`, the man on every map: where he stays, or where he is now if he does not bring the prize home
+    /// ([`Marked::gone_for`]).
+    pub(super) fn stay_of(&self, who: Place) -> Option<Stay> {
+        self.marked.as_ref().filter(|marked| marked.who == who)?.gone_for()
     }
 
     /// Where the enemy at `who` stays, as far as this side knows: a man on every map by his dot ([`Trail`]); a battery's carrier by the

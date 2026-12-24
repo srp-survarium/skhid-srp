@@ -112,9 +112,7 @@ package survarium.rooms
         // window shows first (the pool's header, `S1;M`): `botSizes`, `botSize`.
         private var _botSizes:Array = [];
         private var _botSize:int = 0;
-        // Those of them whose match takes a newcomer while it is played, a bot leaving (the header
-        // too; none from an older server), and the players in all of a free-for-all with bots.
-        internal var _joinSizes:Array = [];
+        // The players in all of a free-for-all with bots (the header too; not from an older server).
         internal var _ffaPlayers:int = 10;
         // The create window's start (RoomsCreate.formOf): the player's last
         // room made by hand, or the defaults (`S1;F`), fitted by the server
@@ -227,9 +225,6 @@ package survarium.rooms
             listView = new RoomsList(this);
             createView = new RoomsCreate(this);
             roomView = new RoomsRoom(this);
-            // Presses Scaleform gives the content itself, not the control
-            // under them, go to that control (RoomsLook.route).
-            content.addEventListener(MouseEvent.MOUSE_DOWN, look.onContentDown);
             // A right-click on a member: its equipment (`onContentClick`).
             content.addEventListener(MouseEvent.CLICK, onContentClick);
             addEventListener(MouseEvent.MOUSE_WHEEL, look.onWheel, false, 0, true);
@@ -968,7 +963,6 @@ package survarium.rooms
                         if (int(sizes[bs]) > 0)
                             _botSizes.push(int(sizes[bs]));
                     _botSize = int(head[5]);
-                    _joinSizes = head.length > 6 && head[6] != "" ? String(head[6]).split(".") : [];
                     if (head.length > 7 && head[7] != "")
                         _ffaPlayers = int(head[7]);
                 }
@@ -1258,7 +1252,7 @@ package survarium.rooms
                 look._content.removeChildAt(0);
             while (look._backdrop.numChildren > 0)
                 look._backdrop.removeChildAt(0);
-            look._routes = [];
+            look.presses.clear();
             listView._stateCells = {};
             listView._listHits = [];
             roomView._roomHits = [];
@@ -1311,7 +1305,7 @@ package survarium.rooms
             if (_room != null)
                 drawTabs();
             else
-                look.text(look._content, title, 0, 10, look._w, 15, 0xD5D8DA, "center");
+                look.rowText(look._content, title, 0, 1 + RoomsLook.HEAD_H / 2, look._w, 15, 0xD5D8DA, "center");
             look.closeButton(onHide);
             if (_view == "room" && _room != null)
                 roomView.render();
@@ -1357,30 +1351,16 @@ package survarium.rooms
                     tab.graphics.drawRect(0, RoomsLook.HEAD_H - 3, tabW, 3);
                     tab.graphics.endFill();
                 }
-                look.text(tab, say(tabs[i][1]), 0, 9, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
+                look.rowText(tab, say(tabs[i][1]), 0, RoomsLook.HEAD_H / 2, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
                 tab.name = tabs[i][0];
-                tab.buttonMode = true;
-                tab.mouseChildren = false;
-                tab.addEventListener(MouseEvent.CLICK, onTab, false, 0, true);
+                look.presses.add(tab, onTab);
                 look._content.addChild(tab);
-                look.route(tab, function(control:DisplayObject, e:MouseEvent):void
-                {
-                    pickTab(control.name);
-                });
             }
         }
 
-        private function onTab(e:MouseEvent):void
+        private function onTab(tab:Sprite):void
         {
-            var ex:MouseEventEx = e as MouseEventEx;
-            if (ex != null && ex.buttonIdx != MouseEventEx.LEFT_BUTTON)
-                return;
-            pickTab(DisplayObject(e.currentTarget).name);
-        }
-
-        private function pickTab(which:String):void
-        {
-            var view:String = which == "myRoom" ? "room" : "list";
+            var view:String = tab.name == "myRoom" ? "room" : "list";
             if (_room == null || view == _view)
                 return;
             RoomsLook.clickSound();
@@ -1458,7 +1438,7 @@ package survarium.rooms
         // "Switch and enter". The view under it takes no press meanwhile.
         private function drawOffer():void
         {
-            look._routes = [];
+            look.presses.clear();
             var cover:Sprite = new Sprite();
             cover.graphics.beginFill(0x000000, 0.6);
             cover.graphics.drawRect(0, 0, look._w, look._h);
@@ -1491,7 +1471,7 @@ package survarium.rooms
                 var choice:String = say("st_srp_rooms_level") + " " + Util.equipmentLevel(_offer.max) + "  ·  " + players + " " + _offer.players;
                 if (_offer.waitForSeat)
                     choice += "  ·  " + say("st_srp_rooms_queue");
-                RoomsLook.fitSize(look.text(look._content, choice, x + 20, y + 80, w - 40, 16, RoomsLook.GOLD, "center"), 12);
+                look.rowText(look._content, choice, x + 20, y + 92, w - 40, 16, RoomsLook.GOLD, "center", 12);
             }
             var bw:Number = _offer.target ? 250 : 200;
             var by:Number = y + h - 50;
@@ -1534,12 +1514,6 @@ package survarium.rooms
         {
             _offer = null;
             render();
-        }
-
-        internal function message(y:Number):void
-        {
-            if (refusal() != "")
-                look.text(look._content, refusal(), 14, y, look._w - 28, 15, RoomsLook.REFUSED);
         }
 
         // The sizes of a room with bots, none while they play no map (matches with bots off), and the
@@ -1644,7 +1618,7 @@ package survarium.rooms
                 {
                     var hit:Object = hits[i];
                     var control:DisplayObject = hit.control as DisplayObject;
-                    if (control.stage == null || !control.hitTestPoint(e.stageX, e.stageY, false))
+                    if (!look.presses.isAt(control, e))
                         continue;
                     var nick:String = hit.place != null ? roomView.wholeName(int(hit.place), String(hit.name)) : String(hit.name);
                     LobbyMenu.showPlayerInfoMenu(nick, uint(hit.player), uint(hit.how), this);

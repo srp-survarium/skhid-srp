@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Méret
 st_srp_reticle_size_action	Célkép méretének váltása
 st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})
 st_srp_reticle_title	Célkép módosítása:
-st_srp_rooms_about_bots	Botmeccs-jutalmak. Max. %1$s játékos, belépés a meccsek között.
-st_srp_rooms_about_bots_join	Botmeccs-jutalmak. Max. %1$s játékos, belépés meccs közben is.
-st_srp_rooms_about_people	Nincs jutalom. Legfeljebb 20 játékos, te osztod a csapatokat.
 st_srp_rooms_all	Összes
 st_srp_rooms_all_rooms	Összes szoba
 st_srp_rooms_any	Bármelyik

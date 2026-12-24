@@ -227,7 +227,7 @@ fn strike_commit_spot(cx: &Ctx, target_at: Vec3, anchor: Option<Vec3>, samples: 
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying.is_some() {
+    if !cx.view.objective().free_for_a_job(cx.me) {
         return;
     }
     // Coordinated TDM strike (`tdm.strike`): staging during Gather, lead striker during Commit.
@@ -335,7 +335,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         let stale_strike_point = cx.tuning.tdm.strike.is_some()
             && matches!(target, TargetRef::Point(pt) if !has_partner_death_near(cx, pt))
-            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == Some(crate::v026g::bots::objective::ScoreKind::Tickets));
+            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().has_strikes());
         if !stale_strike_point {
             out.extend(cx.candidate(PlayKind::Trade, target, None));
         }
@@ -822,6 +822,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{DangerSpot, Memory, ShotFrom, Source};
     use crate::v026g::bots::objective::{Mode, TeamMode};
     use crate::v026g::bots::view::Death;
@@ -864,7 +865,7 @@ mod tests {
         s.partner = Some(3);
         assert!(trades(&s).is_empty(), "not its partner");
         let mut s = widowed(1_000);
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(trades(&s).is_empty(), "a carrier");
         // The team's danger spot says it as well as the feed.
         let mut s = widowed(1_000);
@@ -1198,6 +1199,16 @@ mod tests {
             out.is_empty(),
             "unreachable gather_at must not be offered or leaked to Rank::Alarm: {out:#?}"
         );
+    }
+
+    /// Once the strike is over the walk to its point is no trade any more, and the bot is free for what comes next.
+    #[test]
+    fn a_strikes_point_is_left_when_the_strike_is_over() {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+        s.current = Some((PlayKind::Trade, TargetRef::Point(Vec3::new(35.0, 0.0, 30.0)), s.view.clock));
+        assert!(trades(&s).is_empty());
     }
 
     #[test]

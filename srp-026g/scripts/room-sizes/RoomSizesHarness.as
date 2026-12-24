@@ -13,7 +13,7 @@ package
 
    // A room's size in the lobby movie (srp's RoomSize): its own rooms window, told what the server
    // tells it.
-   // - a room's state without `Z`: "8 v 8" on an open room's info line, a private room's two teams;
+   // - a room's state without `Z`: "8 vs 8" on an open room's info line, a private room's two teams;
    //   with `Z;10` it says "10 players" and draws one list of 10 places;
    // - the rooms list: a room whose row ends with its match's players in all counts them
    //   ("3 (+7) / 10"), any other two sides of its size;
@@ -148,14 +148,15 @@ package
          Win.me = win;
          addChild(win);
          var players:String = String(HarnessText.DATA.english["st_srp_pvb_players"]).replace("%1$s","10");
+         var teams:String = String(HarnessText.DATA.english["st_srp_pvb_team_size"]).replace("%1$s","8").replace("%2$s","8");
          var team:String = say("st_srp_rooms_team_1").toUpperCase();
-         // An open room: "8 v 8", its free-for-all with bots "10 players".
+         // An open room: "8 vs 8", its free-for-all with bots "10 players".
          var open:String = room(win,Win,1001,false,["L;0"]);
          trace("SIZES open room: " + open);
-         expect("an open room says 8 v 8",open.indexOf("8 v 8") >= 0 && open.indexOf(players) < 0);
+         expect("an open room says " + teams,open.indexOf(teams) >= 0 && open.indexOf(players) < 0);
          var ownOpen:String = room(win,Win,1001,false,["L;0","Z;10"]);
          trace("SIZES open room, Z;10: " + ownOpen);
-         expect("an own-sides match says 10 players, no N v N",ownOpen.indexOf(players) >= 0 && ownOpen.indexOf(" v ") < 0);
+         expect("an own-sides match says 10 players, not " + teams,ownOpen.indexOf(players) >= 0 && ownOpen.indexOf(teams) < 0);
          expect("an own-sides match: 9 BOT places after its member",count(ownOpen,"BOT") - count(open,"BOT") == 9);
          // A private room with bots: its two teams; with Z one list.
          var bots:String = room(win,Win,1002,true,["A;0","B","L;0"]);

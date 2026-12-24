@@ -9,7 +9,7 @@ use crate::v026g::bots::objective::LoneMode;
 use crate::v026g::bots::protection::ShotsKnown;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
-use crate::v026g::bots::view::{ArtefactShown, LoneShown, Mode, Standing};
+use crate::v026g::bots::view::{ArtefactOnMap, LoneShown, Mode, Standing, TakeRule};
 
 const HE: Place = 1;
 /// The bot thinks so often, ms.
@@ -58,11 +58,10 @@ impl Hunt {
     fn world(&mut self, now: u32, taken: bool) {
         let s = &mut self.s;
         let at = s.view.places[HE].feet;
-        let lies = ArtefactShown::Lying { at, returns_at: 900_000, rule: LoneShown::rule_for_test() };
-        let has_it = ArtefactShown::Carried { by: HE };
-        let [before, after] = [if taken { lies } else { has_it }, has_it].map(|shown| Standing::Lone(LoneShown::catch_for_test(shown, &[])));
-        s.view.standing = after;
-        s.team.mark(Side::Lone(0), &before, &s.view, now);
+        let lies = ArtefactOnMap::Lying { at, until: 900_000, take: TakeRule::for_test() };
+        let has_it = ArtefactOnMap::Carried { by: HE };
+        s.view.standing = Standing::Lone(LoneShown::catch_for_test(Some(has_it), &[]));
+        s.team.mark(Side::Lone(0), Some(if taken { lies } else { has_it }), &s.view, now);
     }
 
     fn new_run(&mut self) {
@@ -70,7 +69,7 @@ impl Hunt {
     }
 
     fn at_stay(&self) -> &AtStay {
-        self.s.prowling.at_stay().expect("he stays, and it goes for him")
+        self.s.at_stay.as_deref().expect("he stays, and it goes for him")
     }
 
     /// A think and a step; the body then walks straight to where the step sends it, at 5 m/s.
@@ -87,9 +86,10 @@ impl Hunt {
         let dot = s.team.carrier_dot(&s.view, &me, &s.tactics, &percepts, |_| false, |_| 300);
         percepts.extend(dot);
         s.memory.update(&percepts, now, |_| 0, 5_000, 20_000);
+        s.at_stay = self.state.at_stay().cloned().map(Box::new).or(s.at_stay.take());
         let mut prowling = std::mem::take(&mut s.prowling);
         let run = Some(&self.state).filter(|state| !matches!(state, State::Choose { .. }));
-        let watch = Watch { now, view: &s.view, me: &me, tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots: &self.shots, run, prowls: run.is_some_and(State::means_to_walk), seen_at: (me.feet, now) };
+        let watch = Watch { now, view: &s.view, me: &me, tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots: &self.shots, prowls: run.is_some_and(State::means_to_walk), seen_at: (me.feet, now) };
         prowling.think(&watch, &mut self.rng);
         s.prowling = prowling;
         let Step::Continue(intent) = step(&mut self.state, TargetRef::None, &s.cx(0), &mut self.rng) else {
@@ -191,6 +191,7 @@ fn on_its_spot_it_does_not_walk_on_to_a_man_who_shows_himself() {
     }
     // The same place in a new life, whose spot it is not yet.
     hunt.s.prowling.new_life();
+    hunt.s.at_stay.as_mut().expect("it was at his stay").again();
     hunt.new_run();
     assert!(matches!(hunt.think().go, Go::To { .. }));
 }
@@ -220,13 +221,13 @@ fn what_it_did_at_his_stay_lasts_till_its_life_ends() {
     hunt.new_run();
     assert!(hunt.for_s(10).iter().take(8).all(|did| did.go != Go::Stay), "a run begun again goes in");
     let shut = Vec3::new(1.0, 0.0, 1.0);
-    hunt.s.prowling = Prowling::default();
+    (hunt.s.prowling, hunt.s.at_stay) = (Prowling::default(), None);
     hunt.new_run();
     hunt.till_it_watches();
     hunt.think();
     let mut record = hunt.at_stay().clone();
     record.shut.push(shut);
-    record.new_life();
+    record.again();
     assert_eq!((record.spot, record.watched.as_slice(), record.shut.as_slice(), record.who), (None, &[][..], &[shut][..], HE));
 }
 

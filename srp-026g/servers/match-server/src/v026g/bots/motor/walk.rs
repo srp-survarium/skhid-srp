@@ -528,19 +528,20 @@ impl Motor {
         pose: &Pose,
         keys: u32,
     ) -> u32 {
-        let (walk_off, effect) = super::super::walk_off::step(
-            self.drops.walk_off,
-            super::super::walk_off::Input {
-                on_leg,
-                standing: pose.footing == Footing::Ground,
-                feet: pose.feet,
-                footing: pose.footing,
-                speed: pose.speed,
-                velocity: pose.velocity,
-                clock: self.decision.clock,
-            },
-        );
+        let input = super::super::walk_off::Input {
+            on_leg,
+            standing: pose.footing == Footing::Ground,
+            feet: pose.feet,
+            footing: pose.footing,
+            speed: pose.speed,
+            velocity: pose.velocity,
+            clock: self.decision.clock,
+        };
+        let (walk_off, effect) = super::super::walk_off::step(self.drops.walk_off, input);
         self.drops.walk_off = walk_off;
+        let (caught, failed) = super::super::walk_off::Caught::step(self.drops.caught, effect.ended, &input);
+        self.drops.caught = caught;
+        self.drops.failed_drop = failed.or(self.drops.failed_drop);
         if let Some(ended) = effect.ended {
             self.drops.walk_off_line = Some(super::super::walk_off::line(ended));
         }
@@ -564,6 +565,11 @@ impl Motor {
     /// [A1b] The log line of the last walk-off at release that ended, once.
     pub(crate) fn take_walk_off_line(&mut self) -> Option<String> {
         self.drops.walk_off_line.take()
+    }
+
+    /// The drop it walked off and did not get down ([`super::super::walk_off::Caught`]), once.
+    pub(crate) fn take_failed_drop(&mut self) -> Option<super::super::path::WalkOffRelease> {
+        self.drops.failed_drop.take()
     }
 
     /// Whether the sprint was let go of this tick at the life's reserve (the bar), not at the map.

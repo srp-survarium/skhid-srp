@@ -324,7 +324,7 @@ pub(super) enum SprintRefusal {
 impl WorldGates {
     /// [Gap 5] The hands' sprint refusal this world proves, if any. The reload's is not here: #1946 holds it to the reload clip's end
     /// (`OwnGates::world_reload`, `world_tube_reload`). No gun with a user (a battery, a grenade, a swap's gap) and an unread gate
-    /// prove nothing here (a battery's own refusal, `can_sprint` 0x397C20, is the carrier's: `body::Hands`), nor the gun's config
+    /// prove nothing here (a battery's own refusal, `can_sprint` 0x397C20, is the carrier's: `body::Carried`), nor the gun's config
     /// flag (+5EAh) or the aim wish (0x2FC2A0), which the world does not carry.
     pub(super) fn refuses_sprint(&self) -> Option<SprintRefusal> {
         if self.sprinting {
@@ -382,7 +382,7 @@ impl WorldGates {
 impl WorldGates {
     /// [register #24] Whether this world shows the aim refused for keys `keys` (the world's own): AIM held with the gun not aimed.
     /// `Some(false)`: AIM up, the gun aimed, a reload (its own gate takes the sights down), the sprint state (which AIM ends on
-    /// its own, A318), or no gun with a user (the gun's hold is over; a battery carrier's class is `body::Hands`'s). `None`: an
+    /// its own, A318), or no gun with a user (the gun's hold is over; a battery carrier's class is `body::Carried`'s). `None`: an
     /// unread gate, which leaves a hold as it was.
     pub(super) fn refuses_aim(&self, keys: u32) -> Option<bool> {
         if keys & key::AIM == 0 || self.sprinting {

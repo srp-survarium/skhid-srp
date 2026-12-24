@@ -10,31 +10,19 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use survarium::v026g::{arms_race, catch_battery};
 
 use super::super::objective::LoneGoal;
-use super::Place;
+use super::{ArtefactOnMap, Place, TakeRule};
 
 /// What the HUD shows everyone of a lone rule, with the number that wins ([`LoneGoal`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum LoneShown {
     /// Free for all: nothing beyond each place's kills; the first to `to_win` wins.
     Kills { to_win: u32 },
-    /// Catch the Artifact: the artefact, and by place how long each has held it in all, ms, to the whole second (the Tab list's
-    /// m:ss); the first to `to_win_ms` wins.
-    Catch { to_win_ms: u32, artefact: ArtefactShown, held_ms: Vec<u32> },
+    /// Catch the Artifact: the artefact, none while it is not in the world (play has not begun, or no world said), and by place how long
+    /// each has held it in all, ms, to the whole second (the Tab list's m:ss); the first to `to_win_ms` wins.
+    Catch { to_win_ms: u32, artefact: Option<ArtefactOnMap>, held_ms: Vec<u32> },
     /// Arms Race: by place its ladder kills (the Tab list). A place with `to_battery` has the battery in its hands, and one
     /// kill with its strike wins.
     Race { to_battery: u8, ladder_kills: Vec<u8> },
-}
-
-/// Catch the Artifact's one artefact on everyone's minimap and Tab map (`docs/notes/catch-the-battery.md`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum ArtefactShown {
-    /// Not in the world yet: play has not begun, or no world said.
-    NotYet,
-    /// It lies at `at`. Left alone it appears at another place at `returns_at`, match ms: the countdown under the match clock.
-    /// `rule`: the map's numbers of the mode, which every player knows; they say what takes it ([`Params::takes`]).
-    Lying { at: Vec3, returns_at: u32, rule: &'static Params },
-    /// `by` has it: his dot is marked and shown to all, seen or not.
-    Carried { by: Place },
 }
 
 impl LoneShown {
@@ -42,9 +30,7 @@ impl LoneShown {
     pub(super) fn start(goal: LoneGoal, places: usize) -> Self {
         match goal {
             LoneGoal::Kills { to_win } => Self::Kills { to_win },
-            LoneGoal::Held { to_win_ms } => {
-                Self::Catch { to_win_ms, artefact: ArtefactShown::NotYet, held_ms: vec![0; places] }
-            }
+            LoneGoal::Held { to_win_ms } => Self::Catch { to_win_ms, artefact: None, held_ms: vec![0; places] },
             LoneGoal::Ladder { guns, kills_a_gun } => {
                 Self::Race { to_battery: guns * kills_a_gun, ladder_kills: vec![0; places] }
             }
@@ -62,13 +48,13 @@ impl LoneShown {
     /// artefacts than the one every map plays.
     pub(crate) fn of_catch(state: &catch_battery::Rule, rule: &'static Params) -> Option<Self> {
         let artefact = match *state.artefacts() {
-            [] => ArtefactShown::NotYet,
-            [Artefact::Lying { at, since }] => ArtefactShown::Lying {
+            [] => None,
+            [Artefact::Lying { at, since }] => Some(ArtefactOnMap::Lying {
                 at: Vec3::from_array(at.metres()),
-                returns_at: since.ms().wrapping_add(rule.return_after_ms()),
-                rule,
-            },
-            [Artefact::Carried { by }] => ArtefactShown::Carried { by: by.index() },
+                until: since.ms().wrapping_add(rule.return_after_ms()),
+                take: TakeRule::Catch(rule),
+            }),
+            [Artefact::Carried { by }] => Some(ArtefactOnMap::Carried { by: by.index() }),
             [_, _, ..] => return None,
         };
         let held_ms = state.held_all().iter().map(|held| held.seconds() * 1000).collect();
@@ -103,7 +89,7 @@ impl LoneShown {
     }
 
     /// Catch the Artifact to [`Self::rule_for_test`]'s goal with `artefact` and, by place, the seconds `held`; nobody else held it.
-    pub(crate) fn catch_for_test(artefact: ArtefactShown, held: &[(Place, u32)]) -> Self {
+    pub(crate) fn catch_for_test(artefact: Option<ArtefactOnMap>, held: &[(Place, u32)]) -> Self {
         let mut held_ms = vec![0; catch_battery_rule::PLACES];
         for &(place, seconds) in held {
             held_ms[place] = seconds * 1000;

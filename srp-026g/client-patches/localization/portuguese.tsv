@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Tamanho
 st_srp_reticle_size_action	Alterar tamanho do retículo
 st_srp_reticle_switch	Trocar mira enquanto mira ({SCOPE_NEXT})
 st_srp_reticle_title	Mudar retículo:
-st_srp_rooms_about_bots	Recompensas contra bots. Até %1$s jogadores, entrada entre partidas.
-st_srp_rooms_about_bots_join	Recompensas contra bots. Até %1$s jogadores, entrada até durante a partida.
-st_srp_rooms_about_people	Sem recompensas. Até 20 jogadores, você monta as equipes.
 st_srp_rooms_all	Todos
 st_srp_rooms_all_rooms	Todas as salas
 st_srp_rooms_any	Qualquer

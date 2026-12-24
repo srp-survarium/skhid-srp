@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Размер
 st_srp_reticle_size_action	Изменить размер метки
 st_srp_reticle_switch	Сменить прицел во время прицеливания ({SCOPE_NEXT})
 st_srp_reticle_title	Изменение метки:
-st_srp_rooms_about_bots	Награды матча с ботами. До %1$s игроков, вход между матчами.
-st_srp_rooms_about_bots_join	Награды матча с ботами. До %1$s игроков, вход и во время матча.
-st_srp_rooms_about_people	Без наград. До 20 игроков, команды расставляете вы.
 st_srp_rooms_all	Все
 st_srp_rooms_all_rooms	Все комнаты
 st_srp_rooms_any	Любой

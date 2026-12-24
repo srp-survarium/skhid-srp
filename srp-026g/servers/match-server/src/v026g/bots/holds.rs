@@ -1,5 +1,7 @@
 //! Catch the Artifact: every hold of the artefact, and what came to pass round its holder ([`Holds`]). For the log's match-end line and
-//! the bench's `lone sums`, which so count alike; no decision reads it.
+//! the bench's `lone sums`, which so count alike; no decision reads it. Of a match of Artifact Hunt, whose carries it counts the same way,
+//! only how long the artefact lay with nobody sent ([`Lying`]) is read, by the bench's `hunt story`: the rest is about one who holds it
+//! against all the others.
 //!
 //! Everything is read from the worlds (who has the artefact or where it lies, the bodies), the deaths' records (`death_log`), the
 //! grenades the bots let go of and what each bot was told when it was asked to go for the artefact (`plays::grab::Answer`). Nothing is
@@ -10,8 +12,9 @@
 //! - **On his floor** is within [`FLOOR_M`] of his height.
 //! - **Round him** ([`Round`]): the yardstick that matches between people were read by, whose worlds come every 3 to 5 s: one world in
 //!   [`LOOK_MS`], a death being a man alive in one of them and dead in the next.
-//! - **It lies** ([`Lying`]), and for how long of that a bot lived within [`NEAR_ARTEFACT_M`] while no bot was offered it: a line in the
-//!   log once a spell says which test refused each of them.
+//! - **It lies** ([`Lying`]), and for how long of that a bot lived within [`NEAR_ARTEFACT_M`] while no bot was offered it, in a match of two
+//!   teams no bot of its team: a line in the log once a spell says which test refused each of them. A bot that would come too late for it is
+//!   none that was left out.
 
 use std::collections::BTreeMap;
 
@@ -20,7 +23,8 @@ use mapdata::Vec3;
 use super::death_log::Death;
 use super::know::Trail;
 use super::plays::grab::{Answer, Refusal};
-use super::view::{ArtefactShown, LoneShown, MatchView, Place, Standing};
+use super::side::Team;
+use super::view::{ArtefactOnMap, LoneShown, MatchView, Place, Standing};
 use super::{Bots, Note};
 
 /// The start of the log's line on an artefact offered to nobody ([`Lying::world`]): the bench's decision digest leaves it out
@@ -59,6 +63,8 @@ struct Body {
     /// A person, not a bot; the bench's stand-in counts as one.
     person: bool,
     alive: bool,
+    /// His team; none where every player is alone.
+    team: Option<Team>,
     feet: Vec3,
 }
 
@@ -192,8 +198,13 @@ struct Lying {
     /// Who held it before, if anyone did, and who took it.
     left_by: Option<Place>,
     taken_by: Option<Place>,
-    /// How long a bot lived within [`NEAR_ARTEFACT_M`] while nobody was offered it.
+    /// How long a bot lived within [`NEAR_ARTEFACT_M`] while nobody of its team, or nobody at all, was offered it.
     unoffered_ms: u32,
+    /// How much of that zones kept each of those bots from it.
+    for_zones_ms: u32,
+    /// Whether a bot was ever offered it, and whether zones ever kept one from it.
+    offered: bool,
+    zones_kept_one: bool,
     /// What each living bot was last told, by place.
     told: BTreeMap<Place, Answer>,
     /// The log has its line.
@@ -202,7 +213,19 @@ struct Lying {
 
 impl Lying {
     fn new(at: Vec3, now: u32, left_by: Option<Place>) -> Self {
-        Self { at, from: now, until: now, left_by, taken_by: None, unoffered_ms: 0, told: BTreeMap::new(), said: false }
+        Self {
+            at,
+            from: now,
+            until: now,
+            left_by,
+            taken_by: None,
+            unoffered_ms: 0,
+            for_zones_ms: 0,
+            offered: false,
+            zones_kept_one: false,
+            told: BTreeMap::new(),
+            said: false,
+        }
     }
 
     /// The log's line, the first time nobody has been offered it for [`SAID_AFTER_MS`].
@@ -210,29 +233,28 @@ impl Lying {
         let since_ms = now - self.until;
         self.until = now;
         self.told.retain(|place, _| bodies.iter().any(|body| body.place == *place && body.alive));
-        if self.told.values().any(|answer| *answer == Answer::Offered) {
-            return None;
-        }
-        let refused: Vec<(Place, f32, Refusal)> = bodies
-            .iter()
-            .filter(|body| body.alive && !body.person)
-            .filter_map(|body| match self.told.get(&body.place) {
-                Some(Answer::Refused(why)) => Some((body.place, (body.feet - self.at).length(), *why)),
-                Some(Answer::Offered) | None => None,
-            })
-            .filter(|&(_, away_m, _)| away_m <= NEAR_ARTEFACT_M)
-            .collect();
-        if refused.is_empty() {
-            return None;
-        }
+        let sends = |team| bodies.iter().any(|body| body.team == team && self.told.get(&body.place) == Some(&Answer::Offered));
+        let refused = |body: &Body| match self.told.get(&body.place) {
+            Some(Answer::Offered | Answer::Refused(Refusal::TooFar { .. })) | None => None,
+            Some(Answer::Refused(why)) => {
+                let away_m = (body.feet - self.at).length();
+                (body.alive && !body.person && away_m <= NEAR_ARTEFACT_M).then_some((body.place, away_m, *why))
+            }
+        };
+        let left_out = bodies.iter().find(|body| refused(body).is_some() && !sends(body.team))?;
+        let of_team: Vec<(Place, f32, Refusal)> = bodies.iter().filter(|body| body.team == left_out.team).filter_map(refused).collect();
         self.unoffered_ms += since_ms;
+        if of_team.iter().all(|(.., why)| why.for_zones()) {
+            self.for_zones_ms += since_ms;
+        }
         if self.said || self.unoffered_ms < SAID_AFTER_MS {
             return None;
         }
         self.said = true;
-        let why: Vec<String> = refused.iter().map(|(place, away_m, why)| format!("bot {place}, {away_m:.0} m off: {why}")).collect();
+        let why: Vec<String> = of_team.iter().map(|(place, away_m, why)| format!("bot {place}, {away_m:.0} m off: {why}")).collect();
+        let nobody = left_out.team.map_or("nobody".to_owned(), |team| format!("nobody of team {}", team.index()));
         let Vec3 { x, y, z } = self.at;
-        Some(format!("{PREFIX}at ({x:.1}, {y:.1}, {z:.1}) it lies and is offered to nobody: {}", why.join("; ")))
+        Some(format!("{PREFIX}at ({x:.1}, {y:.1}, {z:.1}) it lies and is offered to {nobody}: {}", why.join("; ")))
     }
 }
 
@@ -269,7 +291,7 @@ struct Scene {
     others: Vec<(Place, Vec3)>,
 }
 
-/// The holds of a match of Catch the Artifact; empty in every other.
+/// The holds of a match with an artefact; empty in every other.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Holds {
     now: Now,
@@ -286,9 +308,10 @@ pub(super) struct Holds {
 }
 
 impl Holds {
-    /// The world of `now` shows `artefact` and `bodies`, after the deaths it shows ([`Self::death`]). A line for the log, if it has one.
+    /// The world of `now` shows `artefact` (none: on no map) and `bodies`, after the deaths it shows ([`Self::death`]). A line for the log,
+    /// if it has one.
     /// A world no later than the last says nothing new.
-    fn world(&mut self, now: u32, artefact: ArtefactShown, bodies: &[Body]) -> Option<String> {
+    fn world(&mut self, now: u32, artefact: Option<ArtefactOnMap>, bodies: &[Body]) -> Option<String> {
         if self.seen.is_some_and(|seen| now <= seen) {
             return None;
         }
@@ -296,9 +319,9 @@ impl Holds {
         self.people = bodies.iter().filter(|body| body.person).map(|body| body.place).collect();
         self.look(now, artefact, bodies);
         let goes_on = match (&self.now, artefact) {
-            (Now::Unknown, ArtefactShown::NotYet) => true,
-            (Now::Lies(lying), ArtefactShown::Lying { at, .. }) => lying.at == at,
-            (Now::Held(running), ArtefactShown::Carried { by }) => running.by == by,
+            (Now::Unknown, None) => true,
+            (Now::Lies(lying), Some(ArtefactOnMap::Lying { at, .. })) => lying.at == at,
+            (Now::Held(running), Some(ArtefactOnMap::Carried { by })) => running.by == by,
             (Now::Unknown | Now::Lies(_) | Now::Held(_), _) => false,
         };
         if !goes_on {
@@ -315,12 +338,12 @@ impl Holds {
     }
 
     /// What it did till now is over: the world of `now` shows it do something else.
-    fn turn(&mut self, now: u32, artefact: ArtefactShown, bodies: &[Body]) {
+    fn turn(&mut self, now: u32, artefact: Option<ArtefactOnMap>, bodies: &[Body]) {
         let left_by = if let Now::Held(running) = &self.now { Some(running.by) } else { None };
         let (next, taken_by) = match artefact {
-            ArtefactShown::NotYet => (Now::Unknown, None),
-            ArtefactShown::Lying { at, .. } => (Now::Lies(Lying::new(at, now, left_by)), None),
-            ArtefactShown::Carried { by } => (Now::Held(Running::new(by, now)), Some(by)),
+            None => (Now::Unknown, None),
+            Some(ArtefactOnMap::Lying { at, .. }) => (Now::Lies(Lying::new(at, now, left_by)), None),
+            Some(ArtefactOnMap::Carried { by }) => (Now::Held(Running::new(by, now)), Some(by)),
         };
         match std::mem::replace(&mut self.now, next) {
             Now::Unknown => {}
@@ -334,7 +357,7 @@ impl Holds {
     }
 
     /// The yardstick's look at the world of `now`, if it is time for one.
-    fn look(&mut self, now: u32, artefact: ArtefactShown, bodies: &[Body]) {
+    fn look(&mut self, now: u32, artefact: Option<ArtefactOnMap>, bodies: &[Body]) {
         let since_ms = self.looked.as_ref().map(|&(at, _)| now - at);
         if since_ms.is_some_and(|since_ms| since_ms < LOOK_MS) {
             return;
@@ -354,7 +377,7 @@ impl Holds {
                 }
             }
         }
-        let holder = if let ArtefactShown::Carried { by } = artefact { body(by) } else { None };
+        let holder = artefact.and_then(ArtefactOnMap::carrier).and_then(body);
         let scene = holder.map(|holder| Scene {
             by: holder.place,
             feet: holder.feet,
@@ -397,6 +420,10 @@ impl Holds {
         if let Now::Lies(lying) = &mut self.now
             && !self.people.contains(&place)
         {
+            match answer {
+                Answer::Offered => lying.offered = true,
+                Answer::Refused(why) => lying.zones_kept_one |= why.for_zones(),
+            }
             lying.told.insert(place, answer);
         }
     }
@@ -429,6 +456,9 @@ impl Holds {
             serde_json::json!({
                 "at": [m(lying.at.x), m(lying.at.y), m(lying.at.z)], "from_s": s(lying.from), "s": s(lying.until - lying.from),
                 "left_by": lying.left_by, "taken_by": lying.taken_by, "unoffered_s": s(lying.unoffered_ms),
+                "for_zones_s": s(lying.for_zones_ms),
+                // No bot could ever have had it, and zones were why for one at least.
+                "out_of_reach_for_zones": lying.zones_kept_one && !lying.offered,
             })
         });
         let round = self.rounds.iter().map(|(by, round)| {
@@ -447,9 +477,9 @@ impl Holds {
 impl Bots {
     /// The world of `time` as the bots have it now, to the match's holds; nothing in a match without the artefact.
     pub(super) fn artefact_shown(&mut self, view: &MatchView, time: u32, notes: &mut Vec<Note>) {
-        let Standing::Lone(LoneShown::Catch { artefact, .. }) = view.standing else {
+        if view.hunt.is_none() && !matches!(view.standing, Standing::Lone(LoneShown::Catch { .. })) {
             return;
-        };
+        }
         // The tracker takes the bench's stand-ins for bots.
         #[cfg(test)]
         let stand_in = self.bench_camper.as_ref().map(super::tests::BenchCamper::place).or(self.bench_human);
@@ -463,10 +493,11 @@ impl Bots {
                 place: body.place,
                 person: !body.bot || stand_in == Some(body.place),
                 alive: body.alive,
+                team: body.side.team(),
                 feet: body.fix_feet.unwrap_or(body.feet),
             })
             .collect();
-        notes.extend(self.features.holds.world(time, artefact, &bodies).map(|text| note(time, text)));
+        notes.extend(self.features.holds.world(time, view.artefact(), &bodies).map(|text| note(time, text)));
     }
 
     /// The match-end line `the artefact's holds: ...` ([`Holds::json`]), as `scripts/bot-bench/lone_read.py` reads it too; none in a match
@@ -482,13 +513,13 @@ mod tests {
 
     use super::*;
     use crate::v026g::bots::death_log::{Party, Senses};
-    use crate::v026g::bots::view::Killers;
+    use crate::v026g::bots::view::{Killers, TakeRule};
 
     const HIS: Vec3 = Vec3::new(50.0, 0.0, 50.0);
     const HE: Place = 0;
 
     fn body(place: Place, feet: Vec3) -> Body {
-        Body { place, person: place == HE, alive: true, feet }
+        Body { place, person: place == HE, alive: true, team: None, feet }
     }
 
     fn dead(place: Place) -> Body {
@@ -499,16 +530,16 @@ mod tests {
         HIS + Vec3::new(metres, 0.0, 0.0)
     }
 
-    fn carried(by: Place) -> ArtefactShown {
-        ArtefactShown::Carried { by }
+    fn carried(by: Place) -> Option<ArtefactOnMap> {
+        Some(ArtefactOnMap::Carried { by })
     }
 
-    fn lies(at: Vec3) -> ArtefactShown {
-        ArtefactShown::Lying { at, returns_at: 1_000_000, rule: LoneShown::rule_for_test() }
+    fn lies(at: Vec3) -> Option<ArtefactOnMap> {
+        Some(ArtefactOnMap::Lying { at, until: 1_000_000, take: TakeRule::for_test() })
     }
 
     /// A world a second from `from_s` to `to_s`, both in it, of `bodies` by the second.
-    fn worlds(holds: &mut Holds, (from_s, to_s): (u32, u32), artefact: ArtefactShown, bodies: impl Fn(u32) -> Vec<Body>) -> Vec<String> {
+    fn worlds(holds: &mut Holds, (from_s, to_s): (u32, u32), artefact: Option<ArtefactOnMap>, bodies: impl Fn(u32) -> Vec<Body>) -> Vec<String> {
         (from_s..=to_s).filter_map(|s| holds.world(s * 1_000, artefact, &bodies(s))).collect()
     }
 
@@ -636,10 +667,69 @@ mod tests {
         // Bot 2 dies: what it was told goes with it.
         worlds(&mut holds, (21, 22), lies(HIS), |_| vec![body(1, beside(12.0)), dead(2)]);
         assert_eq!(unoffered(&holds), Some(12.0));
+        // It goes before bot 1 could be there: nobody is left out.
+        holds.asked(1, Answer::Refused(Refusal::TooFar { walk_s: 5.0, left_s: 4.0 }));
+        worlds(&mut holds, (23, 26), lies(HIS), |_| vec![body(1, beside(12.0)), dead(2)]);
+        assert_eq!(unoffered(&holds), Some(12.0));
         // It lies elsewhere now, with nobody near: another spell.
-        let far = worlds(&mut holds, (23, 30), lies(beside(200.0)), near);
+        let far = worlds(&mut holds, (27, 34), lies(beside(200.0)), near);
         assert!(far.is_empty(), "{far:?}");
         assert_eq!(holds.json().expect("a match with the artefact")["lying"][1]["unoffered_s"], json!(0.0));
+    }
+
+    /// In a match of two teams each goes for it on its own: what one team is offered is nothing to the other.
+    #[test]
+    fn an_artefact_one_team_is_not_offered() {
+        let of = |place: Place, team: Team, feet: Vec3| Body { team: Some(team), ..body(place, feet) };
+        let teams = |_: u32| {
+            vec![of(1, Team::First, beside(12.0)), of(2, Team::First, beside(80.0)), of(3, Team::Second, beside(20.0)), of(4, Team::Second, beside(25.0))]
+        };
+        let mut holds = Holds::default();
+        worlds(&mut holds, (0, 0), lies(HIS), teams);
+        for (place, answer) in [(1, Answer::Offered), (2, Answer::Offered), (3, Answer::Refused(Refusal::SetAside)), (4, Answer::Refused(Refusal::NoStand))] {
+            holds.asked(place, answer);
+        }
+        let said = worlds(&mut holds, (1, 10), lies(HIS), teams);
+        let [line] = &said[..] else { panic!("{said:?}") };
+        assert!(line.contains("it lies and is offered to nobody of team 1: bot 3, 20 m off: "), "{line}");
+        assert!(line.contains("; bot 4, 25 m off: no floor takes it"), "{line}");
+        holds.asked(4, Answer::Offered);
+        worlds(&mut holds, (11, 20), lies(HIS), teams);
+        assert_eq!(holds.json().expect("a match with the artefact")["lying"][0]["unoffered_s"], json!(10.0));
+    }
+
+    /// What zones keep every bot near from is told apart: one that no zone keeps off and is not sent is no such time.
+    #[test]
+    fn zones_keep_the_bots_from_it() {
+        let near = |_: u32| vec![body(1, beside(12.0)), body(2, beside(20.0))];
+        let shut = Answer::Refused(Refusal::for_zones_for_test());
+        let mut holds = Holds::default();
+        worlds(&mut holds, (0, 0), lies(HIS), near);
+        holds.asked(1, shut);
+        holds.asked(2, shut);
+        worlds(&mut holds, (1, 10), lies(HIS), near);
+        holds.asked(2, Answer::Refused(Refusal::SetAside));
+        worlds(&mut holds, (11, 15), lies(HIS), near);
+        let json = holds.json().expect("a match with the artefact");
+        assert_eq!(values(&json["lying"][0], ["unoffered_s", "for_zones_s"]), json!([15.0, 10.0]));
+    }
+
+    /// Out of reach for zones is what no bot was ever offered, zones having kept one from it: one offer to one bot, and it was in reach.
+    #[test]
+    fn zones_put_it_out_of_reach() {
+        let out_of_reach = |answers: &[Answer]| {
+            let mut holds = Holds::default();
+            worlds(&mut holds, (0, 0), lies(HIS), |_| vec![body(1, beside(12.0))]);
+            for &answer in answers {
+                holds.asked(1, answer);
+            }
+            holds.json().expect("a match with the artefact")["lying"][0]["out_of_reach_for_zones"].clone()
+        };
+        let (zones, too_far) = (Answer::Refused(Refusal::for_zones_for_test()), Answer::Refused(Refusal::TooFar { walk_s: 5.0, left_s: 4.0 }));
+        assert_eq!(out_of_reach(&[zones, too_far]), json!(true));
+        assert_eq!(out_of_reach(&[zones, Answer::Offered, zones]), json!(false));
+        assert_eq!(out_of_reach(&[too_far]), json!(false));
+        assert_eq!(out_of_reach(&[]), json!(false));
     }
 
     /// A match without the artefact has no line.
@@ -647,7 +737,7 @@ mod tests {
     fn no_artefact_no_line() {
         let mut holds = Holds::default();
         assert_eq!(holds.json(), None);
-        holds.world(1_000, ArtefactShown::NotYet, &[body(1, HIS)]);
+        holds.world(1_000, None, &[body(1, HIS)]);
         assert_eq!(holds.json(), None);
     }
 }

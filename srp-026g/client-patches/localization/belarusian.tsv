@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Памер
 st_srp_reticle_size_action	Змяніць памер маркі
 st_srp_reticle_switch	Змяніць прыцэл падчас прыцэльвання ({SCOPE_NEXT})
 st_srp_reticle_title	Змена маркі:
-st_srp_rooms_about_bots	Узнагароды матча з ботамі. Да %1$s гульцоў, уваход паміж матчамі.
-st_srp_rooms_about_bots_join	Узнагароды матча з ботамі. Да %1$s гульцоў, уваход і падчас матча.
-st_srp_rooms_about_people	Без узнагарод. Да 20 гульцоў, каманды расстаўляеце вы.
 st_srp_rooms_all	Усе
 st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы

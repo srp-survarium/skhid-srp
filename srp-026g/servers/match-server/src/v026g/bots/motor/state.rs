@@ -128,6 +128,10 @@ pub(super) struct DropWatch {
     pub(super) walk_off: super::super::walk_off::WalkOff,
     /// [A1b] The log line of the last let-go that ended, for the driver ([`Motor::take_walk_off_line`]).
     pub(super) walk_off_line: Option<String>,
+    /// The body caught over the landing of a drop it walked off.
+    pub(super) caught: Option<super::super::walk_off::Caught>,
+    /// The drop it failed so, for the driver ([`Motor::take_failed_drop`]).
+    pub(super) failed_drop: Option<super::super::path::WalkOffRelease>,
 }
 
 /// What follows a landing: the press or take-off watched for it, and the landing let go on.

@@ -24,7 +24,7 @@ fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -
         bots.entered(place, true, 0);
         bots.fixed(place, body(place, 1_000, 100, true), Some(1.0));
     }
-    bots.poll(Clock { clock: 1_100, time_left_s: 890.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: 1_100, time_left_s: 890.0, total_s: 900.0, match_runs: true });
     bots
 }
 
@@ -32,7 +32,7 @@ fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -
 fn body(place: usize, time: u32, inserted: u32, alive: bool) -> Fix {
     let at = [(10.0, 30.0), (14.0, 30.0), (70.0, 30.0), (72.0, 34.0)][place];
     Fix {
-        fall: None, controller: None, gates: None, jump: None, carrying: None, time, alive, inserted,
+        fall: None, controller: None, gates: None, jump: None, carried: None, time, alive, inserted,
         feet: alive.then_some(Vec3::new(at.0, 0.0, at.1)), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0),
     }
 }
@@ -44,13 +44,13 @@ fn looked(bots: &mut Bots, looks: std::ops::RangeInclusive<u32>, points: [u32; 2
     for look in looks {
         // Two polls a tick apart: team 1's pass is put off a tick where both are due at once.
         for clock in [look * 30_000, look * 30_000 + TICK_MS] {
-            let clock = Clock { clock, time_left_s: 450.0, total_s: 900.0, playing: true };
+            let clock = Clock { clock, time_left_s: 450.0, total_s: 900.0, match_runs: true };
             let world = bots.tactics.as_ref().map(|t| t.world.clone());
             let mut view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
             if let Mode::Teams(_) = view.mode {
                 view.standing.set_points(points);
             }
-            bots.commanders(&clock, &view, |bots, slot| bots.commander(slot, &view, &mut notes));
+            bots.commanders(PlayNow::On, &view, |bots, slot| bots.commander(slot, &view, &mut notes));
         }
     }
     notes.into_iter().map(|note| note.text).filter(|text| text.contains("skill by the score")).collect()
@@ -78,6 +78,7 @@ fn the_side_behind_plays_better_and_the_side_ahead_aims_worse_from_the_next_life
         TeamMode::Batteries | TeamMode::TimedBatteries => [1, 8],
         TeamMode::TeamDeathmatch => [15, 45],
         TeamMode::Research => [5, 85],
+        TeamMode::ArtefactHunt => [0, 4],
     };
     for mode in TeamMode::ALL {
         for driven in [[true; 4], [false, true, false, true]] {

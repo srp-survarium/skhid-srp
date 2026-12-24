@@ -35,16 +35,21 @@ pub(crate) enum HumanPlay {
     /// [Research, design 5.6] A bot the plays take for a human that takes Capture whenever it is a candidate (every unit
     /// not ours: the team's plan is the bots'), as a human going for a unit of his own choice.
     Capture,
+    /// Artifact Hunt: the man who carries the artefact home. A bot the plays take for a human that goes for the artefact whenever that is a
+    /// candidate and then brings it, by the camper's human tuning at every level of the bots ([`human_tuning`]): what he comes to against
+    /// two levels is the bots' doing. `scripts/bot-bench/hunt_read.py` holds how he carries to how the people of the recorded matches did.
+    Carrier,
 }
 
 impl HumanPlay {
-    /// Unset: [`Self::Bot`]; `hunter`; `capture`; anything else is refused.
+    /// Unset: [`Self::Bot`]; `hunter`; `capture`; `carrier`; anything else is refused.
     pub(crate) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value {
             None | Some("bot") => Ok(Self::Bot),
             Some("hunter") => Ok(Self::Hunter),
             Some("capture") => Ok(Self::Capture),
-            Some(other) => Err(format!("SRP_BENCH_HUMAN_PLAY={other:?}: bot, hunter or capture")),
+            Some("carrier") => Ok(Self::Carrier),
+            Some(other) => Err(format!("SRP_BENCH_HUMAN_PLAY={other:?}: bot, hunter, capture or carrier")),
         }
     }
 
@@ -223,6 +228,7 @@ mod tests {
         assert_eq!(HumanPlay::parse(Some("bot")), Ok(HumanPlay::Bot));
         assert_eq!(HumanPlay::parse(Some("hunter")), Ok(HumanPlay::Hunter));
         assert_eq!(HumanPlay::parse(Some("capture")), Ok(HumanPlay::Capture));
+        assert_eq!(HumanPlay::parse(Some("carrier")), Ok(HumanPlay::Carrier));
         assert!(HumanPlay::parse(Some("owner")).is_err());
         assert_eq!(HunterAim::parse(None).unwrap().error_deg, HUNTER_AIM.error_deg);
         assert_eq!(HunterAim::parse(Some("0.5,0.4,0,1,0.1,0.5,100")).unwrap().reaction_ms, 100.0);

@@ -179,9 +179,7 @@ impl Topic for ZoneDeaths {
     fn parts(&mut self, run: &Run, game: &Game, _scale: &Scale, _shared: &Shared) -> Vec<(&'static str, Part)> {
         let mut sides = [Side::default(), Side::default()];
         let mut total = Side::default();
-        // Spells under way when the match ends are spells too.
-        let open = game.bodies.iter().enumerate().filter_map(|(place, b)| b.zone_spell.map(|spell| ZoneNote::of(place, &spell, b, None)));
-        for note in game.zone_notes.iter().copied().chain(open) {
+        for note in game.every_zone_spell() {
             sides[note.seat.crew.index()].add(&note);
             total.add(&note);
             eprintln!("  {} {} {}", note.line(), before(run, &note), self.planned(&note));

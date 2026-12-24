@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Veličina
 st_srp_reticle_size_action	Promijeni veličinu končanice
 st_srp_reticle_switch	Promijeni ciljnik tijekom ciljanja ({SCOPE_NEXT})
 st_srp_reticle_title	Promjena končanice:
-st_srp_rooms_about_bots	Nagrade za borbu s botovima. Do %1$s igrača, ulaz između borbi.
-st_srp_rooms_about_bots_join	Nagrade za borbu s botovima. Do %1$s igrača, ulaz i tijekom borbe.
-st_srp_rooms_about_people	Bez nagrada. Do 20 igrača, ekipe slažete vi.
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji

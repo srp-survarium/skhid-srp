@@ -3,7 +3,7 @@
 # (docs/notes/rooms.md) in Ruffle (CPU only: lavapipe on its own virtual X display, never the GPU).
 # RoomsHarness.as makes the lobby movie's own rooms window and tells it room states: Start and the
 # move buttons (» «) for a private room's owner only, never for a member, an open room or a room
-# playing its match; its two team columns, a member in the other after a move; no "N v N" and no
+# playing its match; its two team columns, a member in the other after a move; no size and no
 # max level for a private room (its info line, the facts beside the list); the list's three parts and
 # what a newcomer finds in each room; the create window: each choice of bots, PIN, modes and maps, what
 # is greyed, counted and still needed for it, the server's own rows of all this (server_rows.tsv, held to
@@ -13,7 +13,8 @@
 # squad soldier's greyed Join, New room and "IN SQUAD" Play. Then in
 # every language (the dictionaries' texts): the list (a room's queue ours too), a room in each phase
 # and hint (with squads too), the create window and the preset offer's buttons, no text or button
-# label cut by its field and no two on one line meeting (a "ROOMS OVERLAP" line each); and the top
+# label cut by its field, no two on one line meeting and none off its row by its letters (RowMeasure.as;
+# a "ROOMS OVERLAP" line each); and the top
 # bar's Play as the rooms' Leave (LEAVE ROOM, LEAVE QUEUE) and IN SQUAD, whole; the match settings'
 # "Player vs Bots" opening the create window with bots. A second run
 # checks the player menu (friend, Mute chat and its choices, message, squad) and the server-pushed

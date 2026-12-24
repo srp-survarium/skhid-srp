@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::trap_react::{
     Class, Look, React, TrapKey, Verdict, armed_of, chance, segment_closest,
 };
@@ -419,7 +420,7 @@ fn mate_at(place: usize, feet: Vec3, yaw: f32) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -611,7 +612,7 @@ pub(crate) fn a_trap_that_goes_off_under_a_body_is_given_to_the_ears() {
             clock: at,
             time_left_s: 0.0,
             total_s: 0.0,
-            playing: true,
+            match_runs: true,
         };
         let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, None);
         view.sounds
