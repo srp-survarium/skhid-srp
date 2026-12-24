@@ -22,6 +22,7 @@ use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
+use survarium::v026g::skills::RESPAWN_TIME;
 
 use super::driven::{walking_map_of, walled_map_of};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
@@ -164,6 +165,25 @@ fn a_mission_plays_at_once() {
     assert!(bench.until(120_000, world_in_play), "{:?}", bench.game().observed());
     assert_eq!([0, 1].map(|player| bench.game().uploads_refused(player)), [0, 0]);
     bench.assert_no_faults();
+}
+
+/// The games reckon it by the mode's seconds and the kit of the dead. The mission's men come back by its story alone.
+#[test]
+fn the_games_let_a_dead_player_back_in_after_the_time_of_the_level() {
+    let mission = the_mission();
+    let level = mission.head.difficulties.first().expect("a level");
+    let respawn = mission.shared.difficulties[level].respawn.0 as f32;
+    let mut bench = mission_bench(2);
+    bench.join(0);
+    bench.join(1);
+    let options = bench.clients[0].model.options.as_ref().expect("the static info");
+    let mode = options.map.respawn_time as f32;
+    let modifiers = |place: usize| options.players[place].kits.iter().map(|kit| kit.modifiers[RESPAWN_TIME]);
+    for place in [0, 1] {
+        let times: Vec<f32> = modifiers(place).map(|modifier| mode * (1.0 + modifier)).collect();
+        assert!(!times.is_empty() && times.iter().all(|time| (time - respawn).abs() < 0.001), "{times:?}, not {respawn} s");
+    }
+    assert!((2..options.players.len()).flat_map(modifiers).all(|modifier| modifier == 0.0));
 }
 
 /// The life of `body` in this player's game now.
