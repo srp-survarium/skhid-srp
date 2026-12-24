@@ -491,6 +491,8 @@ stays the game's. It lies over the finished bake of the same models and distance
   | all light; of the places under 0.15 in b1 | 1.00; 0.98 | 1.00; 1.03 |
   | of the probes' light, from nowhere | 0.40 | 0.69 |
 
+  The finished bake of Vector, read as the game does at the same places: 0.61, 0.80, 0.97, 1.20, 1.83, and 0.95 where no sky is seen. Its texels are
+  20 cm wide, so the brightest hundredth is less bright than at single points.
   Two faces after one another give 0.997 of the light three do, one gives 0.97, and four change nothing.
 - **One sky a map.** 0.26g's clouds are seen through dust that thins over `mie_fog_base_height`, so the sky is another for a
   place over that. `Shine::of` refuses a map with a face over it. None has: Vector's faces end at 38 m and its evening's sky changes over 75 m, and 0.11's clouds have no dust.
@@ -533,6 +535,8 @@ stays the game's. It lies over the finished bake of the same models and distance
   - *Tried on paper and worse: the traced light at the picture's own place* in place of a sum over places (P there, A the probe's light there, A - P from
     nowhere everywhere). The place is known (baked-light.md), but it says little of the probe's others. Places without sky under 0.8 of b1,
     though the places of the probe that they see do not explain it: Radar 34 %, Vector 22 %; with one sum 30 % and 23 %; with two 7 % and 6 %.
+  - *What is left:* between two rooms of one probe a lamp in one still takes from the other, up to the probe's T / M inside. The Radar's consoles (-23 8 -27) lose
+    9 % so, Vector's lockers (-12 18 -31) 6 %. Sums for each room by itself would end it.
   - *One factor for all colours* in the smaller of the two keeps the hue of a coloured lamp; the smaller colour by colour would pull it
     to the probe's (`a_coloured_lamp_keeps_its_hue_and_the_probe_its_own`). It also keeps the sum of the smaller ones under M in every colour, so step 3 closes to M
     exactly.
