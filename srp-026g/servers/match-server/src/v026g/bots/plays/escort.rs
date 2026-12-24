@@ -4,10 +4,10 @@
 //! (toward our container), looking down that way; one stays behind him,
 //! looking back.
 //!
-//! - Two slots per carrier: ahead and behind. The role is in the target:
-//!   the carrier's place for the one ahead, the battery he carries for the
-//!   one behind (both stand for where he is; a teammate's place is known,
-//!   the HUD shows it).
+//! - Two slots per carrier, each a post ([`Post`]): ahead and behind. The
+//!   target is the carrier's place for the one ahead, the battery he
+//!   carries for the one behind (both stand for where he is; a teammate's
+//!   place is known, the HUD shows it).
 //! - The one behind comes first (the owner's word after the first match
 //!   against the real game, 2026-10-16: the bot that should have guarded
 //!   his carry walked ahead to the base): any carrier of ours, human or
@@ -25,8 +25,8 @@
 //!   no longer carries, or after a time drawn per run.
 
 use super::{
-    Candidate, Ctx, Family, Input, Intent, Look, Num, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics,
-    TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Input, Intent, Look, Num, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step,
+    Tactics, TargetRef, Vec3, considerations,
 };
 
 /// An enemy the team knows this near the carrier is where the escort
@@ -91,6 +91,37 @@ pub(super) const PLAY: Play = Play {
     tuning,
     numbers: NUMBERS,
 };
+
+/// An escort's post at its carrier, by its slot. The two are for a man whose hands are full: he cannot shoot, so one guards his back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Post {
+    /// Ahead of him on his way home.
+    Ahead,
+    /// Behind him, looking back.
+    Behind,
+}
+
+impl Post {
+    /// The posts, so the slots, of one carrier.
+    const COUNT: u32 = 2;
+
+    /// The slot of this post at `carrier`.
+    fn key(self, carrier: Place) -> u32 {
+        carrier as u32 * Self::COUNT
+            + match self {
+                Self::Ahead => 0,
+                Self::Behind => 1,
+            }
+    }
+
+    /// The post `slot` stands for; ahead with none (no escort is offered without one).
+    fn of(slot: Option<SlotKey>) -> Self {
+        match slot.map(|slot| slot.key % Self::COUNT) {
+            Some(1) => Self::Behind,
+            _ => Self::Ahead,
+        }
+    }
+}
 
 impl Ctx<'_> {
     /// The teammates doing the scoring action now, as the HUD shows them: in the battery modes the carriers (none in
@@ -200,15 +231,14 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             let m = cx.num(least_m);
             !stuck_in_pocket && cx.escort_post(carrier.feet, dir, m).is_some()
         };
-        let key = carrier.place as u32 * 2;
         if post_ok(ahead, n::AHEAD_MIN_M) {
-            out.extend(cx.candidate(PlayKind::Escort, TargetRef::Place(carrier.place), Some(key)));
+            out.extend(cx.candidate(PlayKind::Escort, TargetRef::Place(carrier.place), Some(Post::Ahead.key(carrier.place))));
         }
         // Behind him, by the battery he carries: above the batteries to collect.
         if let Some(battery) = carrier.carried.battery()
             && post_ok((-ahead.0, -ahead.1), n::BEHIND_MIN_M)
             && let Some(mut behind) =
-                cx.candidate(PlayKind::Escort, TargetRef::Battery(battery), Some(key + 1))
+                cx.candidate(PlayKind::Escort, TargetRef::Battery(battery), Some(Post::Behind.key(carrier.place)))
         {
             behind.rank = Rank::Alarm;
             out.push(behind);
@@ -224,17 +254,23 @@ pub(crate) enum State {
     Behind { m: f32, until: u32 },
 }
 
-pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(
+    #[cfg_attr(not(test), expect(unused_variables, reason = "the bench asks where the carrier it stands for is"))] target: TargetRef,
+    slot: Option<SlotKey>,
+    cx: &Ctx,
+    rng: &mut Rng,
+) -> State {
     let num = |number| cx.num(number);
+    let post = Post::of(slot);
     #[cfg(test)]
-    count_post(cx, target);
+    count_post(cx, target, post);
     let until = cx.now + (rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S)) * 1000.0) as u32;
-    match target {
-        TargetRef::Battery(_) => State::Behind {
+    match post {
+        Post::Behind => State::Behind {
             m: rng.range(num(n::BEHIND_MIN_M), num(n::BEHIND_MAX_M)),
             until,
         },
-        _ => State::Ahead {
+        Post::Ahead => State::Ahead {
             m: rng.range(num(n::AHEAD_MIN_M), num(n::AHEAD_MAX_M)),
             until,
         },
@@ -244,7 +280,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 /// The post a play begun gets, for the bench's tally (`hazards::damage_zone_fixes`): on the line to the post, pulled to a dry
 /// floor that sees the carrier, or none.
 #[cfg(test)]
-fn count_post(cx: &Ctx, target: TargetRef) {
+fn count_post(cx: &Ctx, target: TargetRef, post: Post) {
     use crate::v026g::bots::hazards::damage_zone_fixes::{Ev, count};
     let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.home_of(cx.me.side)) else {
         return;
@@ -252,8 +288,11 @@ fn count_post(cx: &Ctx, target: TargetRef) {
     let him = carrier.feet;
     let left = him.distance_xz(home).max(1.0);
     let (dx, dz) = ((home.x - him.x) / left, (home.z - him.z) / left);
-    let dir = if matches!(target, TargetRef::Battery(_)) { (-dx, -dz) } else { (dx, dz) };
-    let m = cx.num(if matches!(target, TargetRef::Battery(_)) { n::BEHIND_MIN_M } else { n::AHEAD_MIN_M });
+    let (dir, least_m) = match post {
+        Post::Ahead => ((dx, dz), n::AHEAD_MIN_M),
+        Post::Behind => ((-dx, -dz), n::BEHIND_MIN_M),
+    };
+    let m = cx.num(least_m);
     crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.side.byte(), || match cx.escort_post(him, dir, m) {
         None => count(Ev::PostNone),
         Some(post) if cx.tactics.fine_goal(post, cx.now, cx.bot.map_side) && cx.tactics.fine_goal(him, cx.now, cx.bot.map_side) => {
@@ -332,7 +371,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Go, Place};
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::body::Carried;
@@ -354,6 +393,12 @@ mod tests {
         s
     }
 
+    /// The scene with the slot of `post` at the carrier, for `Scenario::run`.
+    fn at_post(mut s: Scenario, post: Post) -> Scenario {
+        s.slot = Some(SlotKey { kind: PlayKind::Escort, key: post.key(1) });
+        s
+    }
+
     fn escorts(s: &Scenario, place: Place) -> Vec<Candidate> {
         let mut out = Vec::new();
         candidates(&s.cx(place), &mut out);
@@ -366,6 +411,9 @@ mod tests {
         let found = escorts(&s, 0);
         let targets: Vec<TargetRef> = found.iter().map(|c| c.target).collect();
         assert_eq!(targets, [TargetRef::Place(1), TargetRef::Battery(0)]);
+        // The slot says the post the target does.
+        let posts: Vec<Post> = found.iter().map(|c| Post::of(c.slot)).collect();
+        assert_eq!(posts, [Post::Ahead, Post::Behind]);
         // Behind him first: above the batteries; ahead an extra.
         let ranks: Vec<Rank> = found.iter().map(|c| c.rank).collect();
         assert_eq!(ranks, [Rank::Objective, Rank::Alarm]);
@@ -428,7 +476,7 @@ mod tests {
     #[test]
     fn behind_looks_at_a_known_enemy_near_him() {
         let enemy = Vec3::new(52.0, 0.0, 20.0);
-        let mut s = scene();
+        let mut s = at_post(scene(), Post::Behind);
         s.enemy(5, 1, enemy, Some(crate::v026g::bots::know::Source::Seen));
         let steps = s.run(2, PlayKind::Escort, TargetRef::Battery(0), 1, 300, 3.5);
         let Step::Continue(Intent {
@@ -443,7 +491,7 @@ mod tests {
 
     #[test]
     fn ahead_goes_on_toward_home_and_behind_looks_back_and_both_end() {
-        let mut s = scene();
+        let mut s = at_post(scene(), Post::Ahead);
         let steps = s.run(0, PlayKind::Escort, TargetRef::Place(1), 30, 300, 3.5);
         let Step::Continue(Intent {
             go: Go::To { at: post, .. },
@@ -457,7 +505,7 @@ mod tests {
             post.x < CARRIER.x - 9.0 && look.x < post.x,
             "{post:?} {look:?}"
         );
-        let mut s = scene();
+        let mut s = at_post(scene(), Post::Behind);
         let steps = s.run(2, PlayKind::Escort, TargetRef::Battery(0), 30, 300, 3.5);
         let Step::Continue(Intent {
             go: Go::To { at: post, .. },
@@ -473,11 +521,11 @@ mod tests {
         );
         assert!(steps.iter().all(|s| matches!(s, Step::Continue(_))));
         // It ends when he is home, after its drawn time otherwise.
-        let mut s = scene();
+        let mut s = at_post(scene(), Post::Ahead);
         s.view.places[1].feet = Vec3::new(16.0, 0.0, 30.0);
         let steps = s.run(0, PlayKind::Escort, TargetRef::Place(1), 3, 300, 3.5);
         assert_eq!(steps.last(), Some(&Step::Done("he is home")));
-        let mut s = scene();
+        let mut s = at_post(scene(), Post::Behind);
         let start_clock = s.view.clock;
         let steps = s.run(2, PlayKind::Escort, TargetRef::Battery(0), 200, 1_000, 3.5);
         assert_eq!(steps.last(), Some(&Step::Done("escorted long enough")));

@@ -34,7 +34,7 @@
 //!   when he is lost, gets into his base, or after a time drawn per run.
 
 use super::{
-    Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step,
+    Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, SlotKey, Step,
     TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::know::Theft;
@@ -469,7 +469,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             .filter(|candidate| !candidate.score.is_zero())
     };
     for EnemyCarry { battery, carry, theft } in cx.enemy_carries() {
-        let key = battery as u32 * 2;
+        let keys = Post::keys(battery);
         // A camping carrier: no alarm, no commitment, a pair sent.
         let camp_cut = cx.num(n::CAMP_CUT);
         let camp_pair = cx.num(n::CAMP_PAIR) >= 0.5;
@@ -484,7 +484,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             && cx.intercept_committed(target, theft.is_some())
         {
             let reach = cx.intercept_reach(target);
-            for slot in [key, key + 1] {
+            for slot in keys {
                 if let Some(mut candidate) = scored(target, slot, reach) {
                     candidate.rank = Rank::Alarm;
                     out.push(candidate);
@@ -512,7 +512,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         }
         let reach = cx.intercept_reach(target) * cut;
         if !camping && theft.is_some() && reach >= cx.num(n::REACH_CLOSING) {
-            for slot in [key, key + 1] {
+            for slot in keys {
                 if let Some(mut candidate) = scored(target, slot, reach) {
                     candidate.rank = Rank::Alarm;
                     out.push(candidate);
@@ -520,12 +520,35 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             }
         } else if camping && camp_pair {
             // Two at once, not one after another into his ground.
-            for slot in [key, key + 1] {
+            for slot in keys {
                 out.extend(scored(target, slot, reach));
             }
         } else {
-            out.extend(scored(target, key, reach));
+            out.extend(scored(target, keys[0], reach));
         }
+    }
+}
+
+/// Where an interceptor gets ahead of him, by its slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Post {
+    /// The first point of his way home that the bot reaches before him.
+    First,
+}
+
+impl Post {
+    /// The posts against a man whose hands are full, by the carry's slots: the same for both.
+    const FULL_HANDS: [Self; 2] = [Self::First, Self::First];
+
+    /// The slot keys of a carry of `battery`, one a post.
+    fn keys(battery: usize) -> [u32; 2] {
+        let first = (battery * Self::FULL_HANDS.len()) as u32;
+        [first, first + 1]
+    }
+
+    /// The post `slot` stands for; the first with none (no intercept is offered without one).
+    fn of(slot: Option<SlotKey>) -> Self {
+        Self::FULL_HANDS[slot.map_or(0, |slot| slot.key as usize % Self::FULL_HANDS.len())]
     }
 }
 
@@ -534,6 +557,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 pub(crate) struct Run {
     until: u32,
     lead_s: f32,
+    post: Post,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -554,7 +578,7 @@ impl State {
     }
 }
 
-pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |number| cx.num(number);
     let give_up = rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S));
     State::Chase {
@@ -563,6 +587,7 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         run: Run {
             until: cx.now + (give_up * 1000.0) as u32,
             lead_s: rng.range(num(n::LEAD_MIN_S), num(n::LEAD_MAX_S)),
+            post: Post::of(slot),
         },
     }
 }
@@ -593,7 +618,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             State::Cut { meet, .. } | State::Wait { meet, .. } => Some(meet),
             State::Chase { .. } => None,
         };
-        let planned_meet = cx.intercept_meet(him, home, run.lead_s, age_ms);
+        let planned_meet = match run.post {
+            Post::First => cx.intercept_meet(him, home, run.lead_s, age_ms),
+        };
         if age_ms > STALE_AGE_MIN_MS {
             log::debug!(
                 "intercept: bot {} extrapolates stale carrier ({} ms) -> meet {:?}",
@@ -754,7 +781,7 @@ mod tests {
                 .fine_goal(Vec3::new(72.0, 0.0, 30.0), s.view.clock, Some(0))
         );
         let mut rng = Rng::new(1);
-        let mut state = start(TargetRef::Place(1), &cx, &mut rng);
+        let mut state = start(TargetRef::Place(1), None, &cx, &mut rng);
         assert_eq!(
             step(&mut state, TargetRef::Place(1), &cx, &mut rng),
             Step::Failed("he is in his base")
@@ -947,7 +974,7 @@ mod tests {
         assert_eq!(cx.intercept_battery(TargetRef::Point(spot)), Some(0));
         assert!(cx.intercept_carry(TargetRef::Point(spot)).is_some());
         let mut rng = Rng::new(1);
-        let mut state = start(TargetRef::Point(spot), &cx, &mut rng);
+        let mut state = start(TargetRef::Point(spot), None, &cx, &mut rng);
         assert!(
             !matches!(step(&mut state, TargetRef::Point(spot), &cx, &mut rng), Step::Done("he no longer carries it")),
             "the run ended at its first step"
@@ -1062,7 +1089,7 @@ mod tests {
             "{steps:?}"
         );
         let mut rng = Rng::new(1);
-        let mut state = start(TargetRef::Place(1), &s.cx(0), &mut rng);
+        let mut state = start(TargetRef::Place(1), None, &s.cx(0), &mut rng);
         s.view.batteries[0] = BatteryState::Free(THIEF);
         assert_eq!(
             step(&mut state, TargetRef::Place(1), &s.cx(0), &mut rng),
@@ -1130,7 +1157,7 @@ mod tests {
         // Running intercept::step still uses routed pathing (`routed: true`).
         let cx = s.cx(0);
         let mut rng = Rng::new(1);
-        let mut state = start(TargetRef::Place(1), &cx, &mut rng);
+        let mut state = start(TargetRef::Place(1), None, &cx, &mut rng);
         let _ = step(&mut state, TargetRef::Place(1), &cx, &mut rng);
         assert!(s.memo.tick_routes_len() > 0, "step must still use routed Memo::route");
     }
