@@ -105,6 +105,8 @@ pub mod melee;
 pub mod battery;
 pub mod battery_container;
 pub mod battery_hit;
+pub mod item;
+pub mod supplies;
 pub mod artefact_hunt;
 pub mod arms_race;
 pub mod catch_battery;

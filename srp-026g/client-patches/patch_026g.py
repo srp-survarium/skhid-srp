@@ -3015,7 +3015,6 @@ INSTALLS = {
     0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
                       "sets and epilogue at 0x149E08 (ret 4)", None, None),
     # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
-    0x2FE82E: (JUMP, "quick_slot_to_inventory_slot never counts the back slot: the worn oxygen tank has no quick key", None, None),
     0x23B7B3: (JUMP, "update_local_player_state after its quick cells: tank_cell_pass draws the worn tank's hud cell 6 "
                      "through the loop's body (0x23B7A0) or clears it, replays mov cl,[esi+2DEh], back at 0x23B7B9",
                None, None),

@@ -5205,7 +5205,7 @@ va	name	location	role	basis
 0x0023b740	survarium::game_world_ui::update_local_player_state	at 0x23B7A0	ESI ui, EBP local player, EBX inventory, EDI quick-slot index 0..5, EAX mapped inventory slot; LEA EBX+EAX*4+10Ch then update_quick_slot 0x23A200; 17h sentinel leaves loop before this site	observed
 0x0033d390	survarium::medkit::set_active	stack+4	the medkit: +29Ch configured duration ms, +2A0h skill weight, +2A8h activity remaining ms, +2ACh use delay remaining ms, +2B0h active byte; duration = floor(apply_modifier(profile+kit*704h+F4h,34,duration,weight)), delay uses modifier 33; kit player+115h, profile player+6B8h	observed
 0x0033cac0	survarium::medkit::medkit	primary vtable	0xA1C79C written at 0x33CAE6; medical consumables use the same medkit class	observed
-0x0033d700	survarium::medkit::action	stack decrement	0x33D765 stores the decremented count at item+260h after set_active; holder+184h is marked for weight recalculation at 0x33D776. The zero-count item is not unlinked from its inventory slot, allowing its native delayed effect to continue.	observed
+0x0033d700	survarium::medkit::action	at 0x33D765	0x33D765 stores the decremented count at item+260h after set_active; holder+184h is marked for weight recalculation at 0x33D776. The zero-count item is not unlinked from its inventory slot, allowing its native delayed effect to continue.	observed
 0x00239cc0	survarium::game_world_ui::create_slot_value	entry ESP+8	the zero-based quick-slot index (EDI at 0x239DAC), copied unchanged into GFx slot_id at 0x239F23..0x239F32; the activity presentation uses the same index at 0x23B7A0	observed
 0x0033d390	survarium::medkit::set_active	stack+4	the medkit, its activation delay: +2A4h configured delay ms; 0x33D45A..0x33D491 uses apply_modifier(profile+kit*704h+F4h,33,delay,1.0), truncates to u32 and stores +2ACh. Unlike effect duration, the delay does not use +2A0h skill weight.	observed
 0x002ffcc0	survarium::stackable_item::get_ui_description	medkit vtable+48h	medical items inherit this descriptor: writes item id at output+0 and stack count at +4; leaves cooldown byte +6 and timer word +2 zero. Medical activation needs its own native timing snapshot.	observed
@@ -7813,11 +7813,11 @@ va	name	location	role	basis
 0x002466e0	survarium::victory_item::remove [descriptive]	ECX	the battery	observed
 0x00301470	survarium::victory_item_core::serialize	ECX	the battery	observed
 0x00301470	survarium::victory_item_core::serialize	entry ESP+4	the writer	observed
-0x00301470	survarium::victory_item_core::serialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's serialize 0x313D91)	observed
+0x00301470	survarium::victory_item_core::serialize	entry ESP+8	effects: the writer of what goes with a world, given on to a carried one's state (none from the gather rule's serialize 0x313D91)	observed
 0x00301660	survarium::victory_item_core::deserialize	ECX	the battery	observed
 0x00301660	survarium::victory_item_core::deserialize	entry ESP+4	the reader (+4 its cursor)	observed
-0x00301660	survarium::victory_item_core::deserialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's deserialize 0x313E52)	observed
-0x00301660	survarium::victory_item_core::deserialize	entry ESP+12	the dword the rule's deserialize was given (0x313E46)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+8	effects: the reader of what goes with a world, given on to a carried one's state (none from the gather rule's deserialize 0x313E52)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+12	the context, a dword that the rule's deserialize was given (0x313E46)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+4	the state to construct (mov ebp,[esp+2Ch] after sub esp,20h and two pushes, 0x339909)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+8	the weapon (pushed to the base constructor 0x31EAB0 with id 4, 0x339911)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+12..ESP+20	the start, one_round and finish substates, in the fsm in that order	observed
@@ -9626,3 +9626,150 @@ va	name	location	role	basis
 0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+8	their kit	observed
 0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+0Ch	the event: 0 put into a container, 1 taken out, 2 picked up, 3 let fall, 4 seen	observed
 0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+10h	the battery	observed
+0x001af330	an empty member function (a folded `ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f0c0	survarium::armor::on_holder_assigned	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002453e0	survarium::weapon::on_player_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffc40	survarium::inventory_item::degrade_per_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309e10	survarium::grenade_set_core::on_holder_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e3390	survarium::weapon_core::on_player_death	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0015a4b0	an empty member function of two arguments (a folded `ret 8`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0015a4b0	an empty member function of two arguments (a folded `ret 8`)	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x0015a4b0	an empty member function of two arguments (a folded `ret 8`)	entry ESP+8	the time of it, ms	observed
+0x00247a90	survarium::booby_trap_set::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00247a90	survarium::booby_trap_set::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00247a90	survarium::booby_trap_set::action	entry ESP+8	the time of it, ms	observed
+0x00313300	survarium::artefact_base::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313300	survarium::artefact_base::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00313300	survarium::artefact_base::action	entry ESP+8	the time of it, ms	observed
+0x00309dc0	survarium::grenade_set_core::want_throw	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309dc0	survarium::grenade_set_core::want_throw	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00309dc0	survarium::grenade_set_core::want_throw	entry ESP+8	the time of it, ms	observed
+0x00306720	survarium::booby_trap_set_core::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00306720	survarium::booby_trap_set_core::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x00306720	survarium::booby_trap_set_core::action	entry ESP+8	the time of it, ms	observed
+0x0033d700	survarium::medkit::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033d700	survarium::medkit::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x0033d700	survarium::medkit::action	entry ESP+8	the time of it, ms	observed
+0x0033e3a0	survarium::oxygen_tank::action	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e3a0	survarium::oxygen_tank::action	entry ESP+4	pressed: whether the key went down (a byte)	observed
+0x0033e3a0	survarium::oxygen_tank::action	entry ESP+8	the time of it, ms	observed
+0x00313470	survarium::artefact_base::on_taken	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313490	survarium::artefact_base::on_removed	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f370	survarium::armor::add_modifiers_slot	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f960	survarium::booster::add_modifiers_slot	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00306820	survarium::booby_trap_set_core::inventory_item_clear	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309e70	survarium::grenade_set_core::inventory_item_clear	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffce0	survarium::inventory_item::restock	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffce0	survarium::inventory_item::restock	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x002ffce0	survarium::inventory_item::restock	entry ESP+8	what is owned of it: +8 the stock	observed
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	entry ESP+8	what is owned of it: +8 the stock	observed
+0x002ffd50	survarium::inventory_item::resupply_state	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+8	what is owned of it: +8 the stock	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+12	needs: a byte to write, whether there is less of it than is wanted	observed
+0x002ffd50	survarium::inventory_item::resupply_state	entry ESP+16	has: a byte to write, whether any more of it is owned	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+4	its slot of a kit: +2 how many of it are wanted	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+8	what is owned of it: +8 the stock	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+12	needs: a byte to write, whether there is less of it than is wanted	observed
+0x0033e5b0	survarium::oxygen_tank::resupply_state	entry ESP+16	has: a byte to write, whether any more of it is owned	observed
+0x00300040	a folded `xor eax,eax / ret`	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246380	an identity cast (a folded `mov eax,ecx / ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	entry ESP+4	the writer	observed
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	entry ESP+8	the effects' writer, or 0	observed
+0x002ffdf0	survarium::inventory_item::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002ffdf0	survarium::inventory_item::serialize	entry ESP+4	the writer	observed
+0x002ffdf0	survarium::inventory_item::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x003119a0	survarium::artefact_spring_core::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003119a0	survarium::artefact_spring_core::serialize	entry ESP+4	the writer	observed
+0x003119a0	survarium::artefact_spring_core::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	entry ESP+4	the writer	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	entry ESP+4	the writer	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00313670	survarium::artefact_base::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313670	survarium::artefact_base::serialize	entry ESP+4	the writer	observed
+0x00313670	survarium::artefact_base::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	entry ESP+4	the writer	observed
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	entry ESP+8	the effects' writer, or 0	observed
+0x0033dbd0	survarium::medkit::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033dbd0	survarium::medkit::serialize	entry ESP+4	the writer	observed
+0x0033dbd0	survarium::medkit::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x0033e790	survarium::oxygen_tank::serialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e790	survarium::oxygen_tank::serialize	entry ESP+4	the writer	observed
+0x0033e790	survarium::oxygen_tank::serialize	entry ESP+8	the effects' writer, or 0	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+4	the reader	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+8	the effects' reader, or 0	observed
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	entry ESP+12	the context, a word handed on	observed
+0x002fff10	survarium::inventory_item::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+4	the reader	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+12	the context, a word handed on	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	entry ESP+4	the reader	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	entry ESP+12	the context, a word handed on	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	entry ESP+4	the reader	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	entry ESP+12	the context, a word handed on	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	entry ESP+4	the reader	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	entry ESP+12	the context, a word handed on	observed
+0x00313760	survarium::artefact_base::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00313760	survarium::artefact_base::deserialize	entry ESP+4	the reader	observed
+0x00313760	survarium::artefact_base::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x00313760	survarium::artefact_base::deserialize	entry ESP+12	the context, a word handed on	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	entry ESP+4	the reader	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	entry ESP+8	the effects' reader, or 0	observed
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	entry ESP+12	the context, a word handed on	observed
+0x0033dca0	survarium::medkit::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033dca0	survarium::medkit::deserialize	entry ESP+4	the reader	observed
+0x0033dca0	survarium::medkit::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033dca0	survarium::medkit::deserialize	entry ESP+12	the context, a word handed on	observed
+0x0033f380	survarium::armor::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f380	survarium::armor::deserialize	entry ESP+4	the reader	observed
+0x0033f380	survarium::armor::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033f380	survarium::armor::deserialize	entry ESP+12	the context, a word handed on	observed
+0x0033f970	survarium::booster::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033f970	survarium::booster::deserialize	entry ESP+4	the reader	observed
+0x0033f970	survarium::booster::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033f970	survarium::booster::deserialize	entry ESP+12	the context, a word handed on	observed
+0x002e30f0	survarium::weapon_core::bind_to_game_core	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002e30f0	survarium::weapon_core::bind_to_game_core	entry ESP+4	the world	observed
+0x002479d0	survarium::booby_trap_set::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002479d0	survarium::booby_trap_set::register_in_game_world	entry ESP+4	the world	observed
+0x00309ec0	survarium::grenade_set_core::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00309ec0	survarium::grenade_set_core::register_in_game_world	entry ESP+4	the world	observed
+0x002fffd0	survarium::inventory_item::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x002fffd0	survarium::inventory_item::register_in_game_world	entry ESP+4	the world	observed
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	entry ESP+4	the world	observed
+0x0033d360	survarium::medkit::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033d360	survarium::medkit::register_in_game_world	entry ESP+4	the world	observed
+0x0033e3d0	survarium::oxygen_tank::register_in_game_world	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e3d0	survarium::oxygen_tank::register_in_game_world	entry ESP+4	the world	observed
+0x002fc5d0	survarium::inventory::set_holder	ECX	the inventory	observed
+0x002fc5d0	survarium::inventory::set_holder	EAX	the player whose it is, or 0	observed
+0x002fc7d0	survarium::inventory::register_in_game_world	EAX	the inventory	observed
+0x002fc7d0	survarium::inventory::register_in_game_world	entry ESP+4	the core world	observed
+0x002fe300	survarium::inventory::reset_items	EAX	the inventory	observed
+0x002fe360	survarium::inventory::serialize	entry ESP+4	the effects' writer, or 0, handed on to each item	observed
+0x002fe550	survarium::inventory::deserialize	entry ESP+4	the effects' reader, or 0, handed on to each item	observed
+0x002fe550	survarium::inventory::deserialize	entry ESP+8	the context, a word handed on to each item	observed
+0x002ffcc0	survarium::inventory_item::get_item_props	ECX	the item	observed
+0x002ffcc0	survarium::inventory_item::get_item_props	entry ESP+4	room for what it is: a u16 dictionary id, at +4 a u16 count	observed
+0x0033e590	survarium::oxygen_tank::refill	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+4	the reader	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+8	the effects' reader, or 0	observed
+0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+12	the context, a word handed on	observed

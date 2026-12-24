@@ -8,7 +8,8 @@ A case is two things that players use, which may share a shape: they come into a
 begin to use them and end it, and one of them is saved and loaded into the other. Or it is an ammo crate and a player at it,
 who may be of another team, lets the key go, looks at another thing or stays until they are filled up; the client's crate
 too. Compared are every answer, the things with their shapes and users, by which groups a shape is in the physics world, which
-each exe makes itself (live_physics_026g.py), and all that the inventory was told, whose answers are the case's."""
+each exe makes itself (live_physics_026g.py), and all that the one item of a player's kit was told, whose answers are the
+case's (what a crate asks of a whole kit is check_inventory_026g.py's)."""
 import struct
 
 import calls_026g as calls
@@ -27,12 +28,17 @@ KNOWN, KIND, IS_GHOST, GROUPS = 0xC8, 0xF4, 4, 4
 USABLE, USER, USER_SIZE, ACTIONS, PRESSES_USE = 0x40, 0x130, 0x2C, 0x330, 1 << 21
 #: a player's team is in their profile, whose kits begin there; a world's players, and which of its places play
 PROFILE, KITS, KIT_SIZE, TEAM, PLAYERS, PLAYS = 0x6B8, 0xF4, 0x704, 0x45EC, 0x18458, 0x18FD8
+#: before the numbers of a kit are its slots, of which those of the pockets and of what is worn have what a crate asks; the
+#: profile's list of what the player owns; and an inventory's slots, and whether it weighs otherwise
+KIT_SLOTS, SLOTS, USABLE_SLOTS, OWNED, RECORD, SLOT, DIRTY = 0x5C, 23, (*range(13, 19), 3, 0, 1, 2, 4, 5, 6), 0x1568, 0xB4, 0x10C, 0x184
+#: an item, and what it answers a crate, which nobody else reads: whether it lacks any, and whether they own more
+ITEM_SIZE, CRATE_SAYS, ANSWERS = 0x290, 0x108, (0x101, 1, 0)
 
 AT = calls.EXTRA + 0x100
-CRATE_TABLE, BEGINS, ENDS, LACKING = AT, AT + 0x50, AT + 0x60, AT + 0x70
+CRATE_TABLE, BEGINS, ENDS = AT, AT + 0x50, AT + 0x60
 #: the physics world of the case: its own methods
-SAYS, WORLD_TABLE, THERE = AT + 0x80, AT + 0x90, AT + 0xE0
-STANDS_IN = {0x2FDF50: "lacks", 0x2FDC10: "fills", 0x101330: "takes", 0x1015E0: "nothing", 0x421E7E: "take",
+SAYS, WORLD_TABLE, THERE, ITEM_TABLE = AT + 0x80, AT + 0x90, AT + 0xE0, AT + 0xF0
+STANDS_IN = {0x101330: "takes", 0x1015E0: "nothing", 0x421E7E: "take",
              0x420F17: "nothing", 0x405FE0: "takes_of", 0x405F60: "nothing"}
 
 
@@ -67,13 +73,12 @@ times {BEGINS - AT:#x} - ($ - own) db 0
     jmp begins
 align 16
     jmp ends
-align 16
-lacking: dd 0
-align 16
+times {SAYS - AT:#x} - ($ - own) db 0
     jmp says
 {table(WORLD_TABLE, {0x20: "updates"})}
 times {THERE - AT:#x} - ($ - own) db 0
     jmp there
+{table(ITEM_TABLE, {0x40: "filled", 0x44: "lacks"})}
 {logs(LOG_SIZE)}
 {PHYSICS_TELLS}
 begins:                                 ; who uses nothing
@@ -88,13 +93,18 @@ ends:                                   ; who uses this, or nothing
     cmp dword [eax + 4], 0
     je {END}
     ret 4
-lacks:                                  ; al, which kit; (what is carried, whose profile)
-    movzx eax, al
-    log 4, eax, [esp + 4], [esp + 8]
-    mov eax, [lacking]
+lacks:                                  ; (its slot of a kit, what is owned of it, and room for both answers)
+    mov edx, esp
+    log 4, ecx, [edx + 4], [edx + 8]
+    mov eax, [ecx + {CRATE_SAYS}]
+    mov ecx, [edx + 12]
+    mov [ecx], al
+    mov ecx, [edx + 16]
+    mov [ecx], ah
+    ret 16
+filled: mov edx, esp                    ; (its slot of a kit, what is owned of it)
+    log 5, ecx, [edx + 4], [edx + 8]
     ret 8
-fills: log 5, [esp + 4], [esp + 8], [esp + 12]
-    ret 12
 takes: mov ecx, [esp + 4]
     jmp bump
 says:                                   ; what is in the list ecx
@@ -219,11 +229,19 @@ def of_usables(rng):
 
 def of_a_crate(rng):
     program = Program("an ammo crate")
+    program.put(bytes(0x10 + KIT_SLOTS & ~0xF))                             # the slots of a kit are right before its numbers
     put, player, now = program.put, Player(rng, program), 50 * rng.randrange(1, 1 << 20)
     profile = struct.unpack_from("<I", program.things, player.at + PROFILE - calls.FRAME - calls.THINGS)[0]
     end = calls.FRAME + calls.THINGS + len(program.things)                  # their team is past all of their kits
     put(bytes(profile + TEAM + 4 - end))
     program.fill(profile + TEAM, struct.pack("<I", rng.randrange(2)))
+    # their kit has one thing in it, whose record is past the rest of them too
+    slot, record = rng.choice(USABLE_SLOTS), max(0, end - profile - OWNED) // RECORD + 1
+    kit = [0xFFFF] * SLOTS
+    kit[slot] = 5 << 16 | record
+    program.fill(player.kit - KIT_SLOTS, struct.pack(f"<{SLOTS}I", *kit))
+    item = put(thing(ITEM_SIZE, {0: ITEM_TABLE, 0xD0: 1000}))
+    program.fill(player.inventory + SLOT + 4 * slot, struct.pack("<I", item))
     user = player.at + USER
     program.fill(user, thing(USER_SIZE, {0: player.at, 8: now, 0x24: rng.uniform(0, 1)}))
     program.fill(player.at + ACTIONS, struct.pack("<I", rng.choice((PRESSES_USE, 0xFFFFFFFF, PRESSES_USE,
@@ -236,10 +254,10 @@ def of_a_crate(rng):
     for _ in range(rng.choice((5, 9, 14))):
         what = rng.random()
         if what < 0.3:
-            program.write(LACKING, rng.randrange(3))
+            program.write(item + CRATE_SAYS, rng.choice(ANSWERS))
             program.gives(program.call(CAN_USE, user, ecx=crate), "whether it can be used")
         elif what < 0.6:
-            program.write(LACKING, rng.randrange(3))
+            program.write(item + CRATE_SAYS, rng.choice(ANSWERS))
             program.gives(program.call(USE_INFO, user, ecx=crate), "what it says")
         elif what < 0.9:
             now += rng.choice((0, 50, 50, takes))
@@ -252,6 +270,7 @@ def of_a_crate(rng):
             program.call(CLIENT_FILLS, player.at + 0x108, ecx=clients)
     program.keep("user", "a player who uses something", user, USER_SIZE)
     program.keep("crate", "a crate", crate, 0x58)
+    program.keep("inventory", "whether what they carry weighs otherwise", player.inventory + DIRTY, 4)
     program.dump("told", "all that is told", LOG_SIZE, esi=LOG)
     return program
 

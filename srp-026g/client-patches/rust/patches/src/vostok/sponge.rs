@@ -33,6 +33,7 @@ use srp_validate::world::{ArtefactWear, WearRate};
 use super::{artefact_skills, carry_ground::GroundItem};
 
 use super::questions::Answers;
+use super::supplies::Supplies;
 use super::world::{PhysicsWorld, read};
 use super::zones::{Blame, Zone};
 use super::{Context, Handle, Reg, Thread};
@@ -953,7 +954,7 @@ impl Sponge<'_> {
         // SAFETY: the live inventory's slot, below its 23.
         unsafe {
             if slot < SLOTS && inventory.slots().at(slot as usize).item().map(|i| i.address()) == Some(self.id()) {
-                raw::engine_inventory_remove(Some(inventory), slot);
+                Supplies::of(Some(inventory), self.thread).remove(slot as u8);
             }
         }
     }

@@ -9,7 +9,7 @@ and before and after its bodies go. They run, crouch, jump and fall, turn, press
 what they hold, may not hold it, carry more, are hurt, land at every speed, kill themselves and die. Compared are all that is told on the way (the
 clips, the hands, the inventory, the physics world, who hears them), where they are to go and where they stand, and all of the
 player after it. What else goes on in a tick has checks of its own, and is a stand-in here: the clips themselves, what is held,
-the inventory, the physics world and the effects.
+the things in the inventory, the physics world and the effects.
 
 A step that ends no tick leaves how fast a player is said to be (patch 168, docs/notes/fall_damage.md "A part of a tick"): the
 original is told so first."""
@@ -20,8 +20,9 @@ import check_body_026g as body
 import check_player_hit_026g as hit
 import check_posture_026g as posture
 from calls_026g import COPY, Check, Program
-from check_gun_026g import DOES, HELD, NUMBERS, OF_A_GUN, WANTED, WEIGHT, WEIGHT_DIRTY, stands_in
-from check_gun_numbers_026g import ACTIONS, ALIVE, INVENTORY, MODEL, WEAPON, floats, patched, word
+from check_gun_026g import COUNT, DOES, ENTRY, HELD, NUMBERS, OF_A_GUN, WANTED, WEIGHT, WEIGHT_DIRTY, WOUNDED, stands_in
+from check_gun_numbers_026g import ACTIONS, ALIVE, INVENTORY, KEPT, MODEL, WEAPON, floats, patched, word
+from check_carried_026g import HOLDER_TABLE, thing
 from check_player_hit_026g import WORLD
 from check_player_numbers_026g import LIST, LISTS
 from check_posture_026g import NOW, OF_A_BATTERY, OF_A_CALL, PLAYING, STATES, Moving
@@ -40,9 +41,13 @@ INPUTS, INPUTS_SIZE, BEEN_AT = 0x2FCC, 0x480, 0x18FC4
 NODE_TURN, NODE_TIME, NODE_SIZE = 8, 0x20, 0x28
 # of what is held: whether it moves with the clips, whether one throws with it; its item, and that one's slot
 MOVES, LETS_THROW, ITEM, SLOT = 0xD, 0xE, 0x10, 0x264
-# an inventory's: its slots, which is chosen, who holds what is carried, and that
-SLOTS, CHOSEN, HOLDER, CARRIED = 0x10C, 0x170, 0x174, 0x178
-FIRST_GUN, SECOND_GUN, NO_SLOT = 7, 10, 0x17
+# an inventory's: its slots, where those of the artefacts begin and how many, which is chosen, and what is carried
+SLOTS, ARTEFACTS, CHOSEN, CARRIED = 0x10C, 0x168, 0x170, 0x178
+FIRST_GUN, SECOND_GUN = 7, 10
+#: the slots of what is at hand, but for the back's; what an item weighs and how it is used, a stack's and a gun's; and the
+#: methods of one of no class of its own
+AT_HAND, FIRST_POCKET, POCKETS, WEIGHS, USED_AS, IN_HAND, ITEM_SIZE, PLAIN_ITEM = (13, 14, 15, 16, 17, 18, 0, 1, 2, 4, 5, 6), 13, 6, \
+    0x218, 0x24C, 2, 0x270, 0xA1395C
 # a controller's: its walk and air control, its place, its capsule and which way that stands, what it is told and knows
 WALK, STANDS_AT, CAPSULE, UPRIGHT, CROUCHES, JUMPS = 0x20, 0x80, 0x1D0, 0x1F0, 0x200, NUMBERS + 0xC
 #: a hit of a ray, and in it whom it met; the groups a ray asks for to use something
@@ -54,10 +59,10 @@ LOG_SIZE = 0x3000
 
 #: what the stand-ins know of a case, behind what the check of the posture has at a place of its own: when a clip has an event,
 #: and up to when they went; whether each tick of them has them chosen again; what may be taken in hand, held and put away, a bit
-#: for each thing; what the rays meet; the slots at hand, and that of the grenades; who it is about
+#: for each thing; what the rays meet
 CELLS = posture.FOUND + 0x30
-EVENTS, WENT_TO, AGAIN, MAY, RAYS, AT_HAND, GRENADES, WHOSE = (CELLS + 4 * n for n in (0, 1, 2, 3, 6, 8, 14, 15))
-CELLS_SIZE = 0x40
+EVENTS, WENT_TO, AGAIN, MAY, RAYS = (CELLS + 4 * n for n in (0, 1, 2, 3, 6))
+CELLS_SIZE = 0x20
 TAKES, STAYS, GOES = range(3)
 
 #: where the original writes how fast they are, and what does it instead: only at the end of a tick
@@ -80,7 +85,7 @@ TABLES = {
     "whose it is": {4: "its_geometry", 8: "their_player", 0x10: "no_battery"},
     "who is spotted": {0: "is_spotted", 4: "can_be"},
     "what is used": {0x30: "can_be", 0x38: "is_used_on", 0x3C: "is_used", 0x40: "is_used_no_more"},
-    "who carries": {4: "puts_down"},
+    "what they have": {0x2C: "is_pressed", 0x50: "no_battery", 0x58: "its_geometry", 0x64: "their_player"},
 }
 WORDS = {name: (max(slots) + 4) // 4 for name, slots in TABLES.items()}
 OF = {}
@@ -93,7 +98,7 @@ HOLDS = {0: "may_be_taken", 4: "may_stay", 0xC: "looks_up", 0x10: "is_theirs", 0
 INSTEAD = {
     0x39F360: "tree_says", 0x39F690: "tree_is_told", 0x392300: "next_event", 0x3917D0: "clips_go_on", 0x391960: "clips_are_at",
     0x3919E0: "clips_forget", 0x2D9690: "clips_are_chosen", 0x2DA4B0: "has_a_head", 0x2DD8A0: "effects_go_on", 0x2DDA40: "effects_are",
-    0x2FC6E0: "weighs", 0x2FCAA0: "is_pressed", 0x2FE7F0: "at_hand", 0x2FE8B0: "grenades", 0x2DC390: "whose_geometry", 0xEB5B0: "frees",
+    0x2DC390: "whose_geometry", 0xEB5B0: "frees",
     0x2D1EA0: "rules", 0x2DA170: "killed", 0x32A7A0: "plays",
     0xE5B60: "nothing",                       # the glows of a patch ask for their effects at the first tick
 }
@@ -176,34 +181,11 @@ clips_are_chosen:                       ; esi: a player; (when)
     mov ecx, {HANDS}
     call ecx
     ret 4
-weighs:                                 ; esi: an inventory
-    mov al, [esi + {WEIGHT_DIRTY}]
-    mov byte [esi + {WEIGHT_DIRTY}], 0
-    ret
-is_pressed:                             ; edi: an inventory; (a slot, whether it goes down, when): a gun's is what they are to hold
+is_pressed:                             ; ecx: an item; (whether its key goes down, when)
     mov edx, esp
-    log 5, [edx + 4], [edx + 8], [edx + 12]
-    cmp dword [edx + 8], 0
-    je .up
-    mov eax, [edx + 4]
-    cmp eax, {FIRST_GUN}
-    je .gun
-    cmp eax, {SECOND_GUN}
-    jne .up
-.gun: mov eax, [edi + eax * 4 + {SLOTS}]
-    test eax, eax
-    jz .up
-    sub eax, {ITEM}
-    mov ecx, [{WHOSE}]
-    mov [ecx + {WANTED}], eax
-.up: ret 12
-at_hand:                                ; (an inventory, which)
-    mov eax, [esp + 8]
-    mov eax, [{AT_HAND} + eax * 4]
+    movzx eax, byte [edx + 4]
+    log 5, ecx, eax, [edx + 8]
     ret 8
-grenades:
-    mov eax, [{GRENADES}]
-    ret 4
 whose_geometry:                         ; esi: a list; (a geometry, a cast, an offset)
     mov eax, [esp + 4]
     push dword [eax + 4]
@@ -309,7 +291,7 @@ asked: mov eax, [{MAY} + eax * 4]
 """ + "".join((
     says("is_to_apply", 13, 0, "[eax]", "[eax + 4]", takes=8).replace("    log", "    mov eax, [edx + 8]\n    log"),
     says("counted", 14, *range(6), "eax", takes=28).replace("    log", "    movzx eax, byte [edx + 28]\n    log"), says("rules", 15, 0, takes=8), says("killed", 16, "esi", 0, 1, 3, 4, takes=20),
-    says("plays", 17, 0, 1, takes=8), says("is_spotted", 18, "ecx", 0, takes=4), says("puts_down", 19, "ecx", 0, takes=4),
+    says("plays", 17, 0, 1, takes=8), says("is_spotted", 18, "ecx", 0, takes=4),
     says("clips_forget", 20, "edx").replace("    mov edx, esp\n", ""), says("has_a_head", 21, "eax"),
     says("effects_go_on", 22, 0, 1, takes=8), says("effects_are", 23, "edi"),
     says("looks_up", 24, "ecx", 0, takes=4), says("is_theirs", 25, "ecx", 0, takes=4), says("is_made_ready", 26, "ecx"),
@@ -412,7 +394,6 @@ class Living(Moving):
         self.hit_body = put(bytes(16))
         self.world = put(word(OF["a world"]))
         self.spots, self.uses = self.things_to_spot(), self.things_to_use()
-        self.carried = put(word(OF["who carries"]) + bytes(12))
         self.sees = self.near(turned(rng))
         self.is_at(player, (0, word(OF["a player"])), (PLACE, bytes((self.place,))), (RECEIVER, word(OF["who is hit"])), (CORE, word(WORLD)),
                    (0x324, word(self.now)), (JUMP, word(rng.randrange(13))), (PHYSICS, word(self.world)), (WHERE, rows(self.near(turned(rng)))),
@@ -420,12 +401,31 @@ class Living(Moving):
                    (HIT_MODEL, word(put(bytes(0x12C) + word(self.hit_body)))))
         dims = rng.uniform(0.2, 0.5), rng.uniform(0.2, 0.6)
         self.is_at(self.controller, (STANDS_AT, rows(self.near(turned(rng)))), (CAPSULE, floats(dims[0], dims[1], dims[0])), (UPRIGHT, word(1)))
-        self.is_at(self.weapon, (ITEM, word(hit.GUN)), (SLOT, word(rng.choice((FIRST_GUN, SECOND_GUN)))))
-        guns = [rng.choice((gun, gun, gun, 0)) for gun in rng.sample((self.weapon + ITEM, self.second + ITEM), 2)]
-        for slot, gun in zip((FIRST_GUN, SECOND_GUN), guns):
-            self.is_at(self.inventory, (SLOTS + 4 * slot, word(gun)))
-        self.is_at(self.inventory, (CHOSEN, word(rng.choice((FIRST_GUN, SECOND_GUN, 5)))), (HOLDER, word(self.carried)))
+        self.is_at(self.weapon, (ITEM, word(hit.GUN)), (SLOT, word(rng.choice((FIRST_GUN, SECOND_GUN)))),
+                   (ITEM + WEIGHS, floats(rng.uniform(0, 9))), (ITEM + USED_AS, word(IN_HAND)), (ITEM + KEPT, word(1000)),
+                   (ITEM + ENTRY, word(self.entries + 4)))
+        for one in self.items:
+            self.is_at(one, (0, word(PLAIN_ITEM)), (WEIGHS, floats(rng.uniform(0, 0.5))))
+        # one or two: what is chosen is one of them, or there is nothing in the hands of who puts a battery down
+        guns = dict(zip(rng.sample((FIRST_GUN, SECOND_GUN), rng.choice((1, 2, 2))), rng.sample((self.weapon, self.second), 2)))
+        for slot, gun in guns.items():
+            self.is_at(self.inventory, (SLOTS + 4 * slot, word(gun + ITEM)))
+        self.is_at(player, (WOUNDED, word(HOLDER_TABLE)))
+        self.has_things(rng.choice(list(guns)))
         self.is_told()
+
+    def has_things(self, chosen):
+        """What is in the slots at hand, and those for artefacts, if any."""
+        rng = self.rng
+        artefacts = rng.choice((0, 0, 1, 2))
+        first = FIRST_POCKET + POCKETS - artefacts
+        for slot in rng.sample(AT_HAND, rng.choice((3, 6, 9))):
+            # a pocket has an artefact, or a stack of what one throws or uses; what is worn may have a key too
+            made = {0: OF["what they have"], KEPT: 1000, WEIGHS: rng.uniform(0, 3), USED_AS: rng.choice((0, 1, 1, 1)), ENTRY: self.entries,
+                    COUNT: struct.pack("<H", rng.choice((0, 1, 3))), 4: int(slot >= first), 8: int(slot >= FIRST_POCKET and rng.random() < 0.5)}
+            self.is_at(self.inventory, (SLOTS + 4 * slot, word(self.program.put(thing(ITEM_SIZE, made)))))
+        begins = self.inventory + SLOTS + 4 * first if artefacts else 0
+        self.is_at(self.inventory, (ARTEFACTS, word(begins) + word(artefacts)), (CHOSEN, word(chosen)))
 
     def near(self, place):
         """The same, about where they all are."""
@@ -437,11 +437,8 @@ class Living(Moving):
         """What the stand-ins say from now on."""
         rng, bits = self.rng, lambda: self.rng.getrandbits(32) | self.rng.getrandbits(32)
         times = sorted(self.now + rng.randrange(400) for _ in range(rng.choice((0, 1, 4))))
-        slots = [rng.choice((2, 3, 13, 14, 18, 12, 19)) for _ in range(6)]
-        if rng.random() < 0.5:
-            slots[rng.randrange(1, 6)] = NO_SLOT
         self.cell(EVENTS, self.program.put(struct.pack(f"<{len(times) + 1}I", *times, calls.UNTOUCHED | 0xF0000000)), 0, rng.getrandbits(32) & rng.getrandbits(32),
-                  bits(), bits(), bits(), self.met(self.uses), self.met(self.spots), *slots, rng.choice((13, 15, NO_SLOT)), self.player)
+                  bits(), bits(), bits(), self.met(self.uses), self.met(self.spots))
 
     def met(self, things):
         """What a ray meets of these, the nearest first, all within reach of the eye."""

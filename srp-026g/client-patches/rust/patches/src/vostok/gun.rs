@@ -313,6 +313,15 @@ pub(super) unsafe fn set_rounds(weapon: raw::Weapon, inside: Rounds) {
     }
 }
 
+/// The slot of the kind that it takes now, [`NO_SLOT`] if its user has none of that: none, for a gun that takes none.
+///
+/// # Safety
+/// `weapon` is live.
+pub(super) unsafe fn loaded_from(weapon: raw::Weapon) -> Option<u32> {
+    // SAFETY: the caller's; what it takes now is one of its kinds.
+    unsafe { Some(read(weapon.ammo_slots()?.at(read(weapon.ammo_selected()).into()).slot())) }
+}
+
 /// Where its user has a kind of the ammunition it takes: nowhere, for a gun that takes none.
 ///
 /// # Safety
@@ -362,9 +371,11 @@ pub(super) unsafe fn load(weapon: raw::Weapon, by: impl FnOnce(&mut Rounds, &Mak
     }
 }
 
+/// What is in a gun goes back to where it was loaded from.
+///
 /// # Safety
 /// As [`load`].
-unsafe fn empty_gun(weapon: raw::Weapon) {
+pub(super) unsafe fn empty_gun(weapon: raw::Weapon) {
     // SAFETY: the caller's.
     unsafe { load(weapon, |rounds, _, into| rounds.empty(into)) };
 }

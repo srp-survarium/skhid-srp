@@ -234,7 +234,7 @@ class Run(ffa.Run):
         sp = hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<2I", ffa.RETURN, time))
         quiet_player.quiet(self.emu, ffa.player(place), QUIET)
-        self.run(quiet_player.TICK, (QUIET + quiet_player.DIES_AT, quiet_player.TICK_GOES_ON, ffa.RETURN), sp,
+        self.run(quiet_player.TICK, (QUIET + quiet_player.DIES_AT, quiet_player.tick_goes_on(self.emu, ffa.player(place)), ffa.RETURN), sp,
                  {**hide.GAME, UC_X86_REG_ECX: ffa.player(place)})
         assert self.stopped is not None
         return self.stopped == ffa.RETURN

@@ -117,7 +117,7 @@ def kind_vtable(g, enable_active):
 def artefact(g, inv, slot, enable_active, state):
     vt = kind_vtable(g, enable_active)
     item = g.block(0x500)
-    for off, value in [(0, vt), (0x250, inv), (0x24C, 1), (0x280, state), (0x48C, 3000)]:
+    for off, value in [(0, vt), (0x250, inv), (0x24C, 1), (0x25C, g.of_an_item), (0x280, state), (0x48C, 3000)]:
         g.word(item + off, value)
     g.word(inv + 0x10C + slot * 4, item)
     return item
@@ -329,7 +329,7 @@ class Match:
         slot = next(s for s in range(13, 19) if g.read(inv + 0x10C + s * 4) == 0)
         vt = vtable or kind_vtable(g, enable_active)
         item = g.block(size)
-        for off, value in [(0, vt), (0x250, inv), (0x24C, 1), (0x280, state)]:
+        for off, value in [(0, vt), (0x250, inv), (0x24C, 1), (0x25C, g.of_an_item), (0x280, state)]:
             g.word(item + off, value)
         g.word(inv + 0x10C + slot * 4, item)
         self.register(item)
@@ -1210,9 +1210,20 @@ def check_share_matrix(data):
 
 
 SAVE, LOAD = 0x313670, 0x313760     # artefact_base::serialize and deserialize
-ITEM_SAVE, ITEM_LOAD = (0x2FFDF0, 8), (0x2FFF10, 12)    # the item's own part, which comes first
-WRITE_U8, WRITE_U32 = 0x1F3DE0, 0x1F48A0    # the game's writers (EAX the value's address; five arguments, ret 14h)
+WRITE_U8, WRITE_U32, WRITE_F32 = 0x1F3DE0, 0x1F48A0, 0x804E0    # the game's writers (EAX the value's address; five arguments, ret 14h)
 EFFECT = 0x313350, 8
+
+
+def whose(m, item):
+    """What a world has of `item` as of any that wears, after how good it is: the place and the kit of who has it, and its
+    slot, or that nobody has it. It has an entry of the dictionary from now on: nothing is there."""
+    g = m.g
+    if not g.read(item + 0x25C):
+        g.word(item + 0x25C, g.block(0x230))
+    inventory = g.read(item + 0x250)
+    if not inventory:
+        return b'\xff'
+    return bytes(g.emu.mem_read(g.read(inventory + 0x174) - 0x108 + 0x114, 2)) + bytes([g.read(item + 0x254)])
 
 
 def saved(m, item):
@@ -1224,17 +1235,19 @@ def saved(m, item):
 
         def write(emu, address, size, _):
             esp = emu.reg_read(UC_X86_REG_ESP)
-            if address == WRITE_U8:                 # the cooldown and the last activation are words
+            if address == WRITE_U8:                 # how good it is, the cooldown and the last activation are words
                 m.saved.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
             emu.reg_write(UC_X86_REG_EIP, g.read(esp))
             emu.reg_write(UC_X86_REG_ESP, esp + 4 + 20)
-        for at in (WRITE_U8, WRITE_U32):
+        for at in (WRITE_U8, WRITE_U32, WRITE_F32):
             g.emu.hook_add(UC_HOOK_CODE, write, begin=at, end=at)
     m.saved.clear()
-    with g.without(ITEM_SAVE):
-        g.call(SAVE, (g.block(0x20), 0), ecx=item)
-    head = 4 if m.saved[0] == 0xFF else 1
-    return bytes(m.saved[:head]), bytes(m.saved[head:])
+    of = whose(m, item)
+    g.call(SAVE, (g.block(0x20), 0), ecx=item)
+    assert m.saved.startswith(of), (m.saved.hex(), of.hex())
+    kept = bytes(m.saved[len(of):])
+    head = 4 if kept[0] == 0xFF else 1
+    return kept[:head], kept[head:]
 
 
 def save(m, item):
@@ -1245,14 +1258,15 @@ def load(m, item, stream, head=None):
     """`item` loaded from what the patches keep of one (and `head`, of its own state): how many bytes of it they read."""
     g = m.g
     head = head or saved(m, item)[0]
-    packed = head + bytes(4) + stream + bytes(4)
+    of = bytes(4) + whose(m, item) + head
+    packed = of + bytes(4) + stream + bytes(4)
     at, reader = g.block(len(packed)), g.block(12)
     g.emu.mem_write(at, packed)
     for off, value in ((0, at), (4, at), (8, len(packed))):
         g.word(reader + off, value)
-    with g.without(ITEM_LOAD, EFFECT):
+    with g.without(EFFECT):
         g.call(LOAD, (reader, 0, 0), ecx=item)
-    return g.read(reader + 4) - at - len(head) - 8
+    return g.read(reader + 4) - at - len(of) - 8
 
 
 def check_cascade_activation(data):

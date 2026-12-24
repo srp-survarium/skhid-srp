@@ -33,7 +33,6 @@
 //! moved item is held by one more reference across the move.
 
 use core::ffi::CStr;
-use core::sync::atomic::{AtomicU32, Ordering};
 
 use game_core::respawn::gun_seed;
 
@@ -44,6 +43,7 @@ use super::bullet_manager::{Bullets, SavedBullets};
 use super::config::{ConfigError, ConfigValue};
 
 use super::gun_cook::{self, CookId};
+use super::supplies::{Reference, Supplies};
 use super::world::{floats, read, ItemId, NetworkClient, Player, WorldKey};
 use super::{Context, Lock, Thread};
 use crate::raw;
@@ -530,41 +530,6 @@ impl Player<'_> {
     }
 }
 
-/// One reference more to `item` for as long as it lives (a move's bridge).
-struct Hold(raw::Item);
-
-impl Hold {
-    /// # Safety
-    /// `item` is live (an inventory slot holds it).
-    unsafe fn new(item: raw::Item) -> Hold {
-        unsafe { AtomicU32::from_ptr(item.references()).fetch_add(1, Ordering::AcqRel) };
-        Hold(item)
-    }
-}
-
-impl Drop for Hold {
-    fn drop(&mut self) {
-        // SAFETY: the reference `new` added, given back once; the native
-        // release at the last.
-        unsafe {
-            let count = self.0.references();
-            if AtomicU32::from_ptr(count).fetch_sub(1, Ordering::AcqRel) == 1 {
-                raw::engine_release_inventory_item(Some(self.0), count);
-            }
-        }
-    }
-}
-
-/// inventory::set_item: `item` into `slot` (its reference added, the old
-/// one's released, its owner set).
-///
-/// # Safety
-/// `inventory` is live, `item` live and held across the call.
-unsafe fn set(inventory: raw::Inventory, slot: u8, item: raw::Item) {
-    let mut reference = Some(item);
-    unsafe { raw::engine_inventory_set(Some(inventory), u32::from(slot), &mut reference) };
-}
-
 /// Why an install did not happen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -787,19 +752,20 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
         gun_item.set_world(Some(core));
         w.set_bullet_manager(ow.bullet_manager());
         *w.load_on_initialize() = 0;
+        let (own_slots, made) = (Supplies::of(Some(inventory), player.thread), Supplies::of(Some(cooked), player.thread));
         for (k, m) in moved.iter().enumerate() {
             let Some(m) = m else { continue };
             let Some(item) = cooked.slots().at(usize::from(m.from)).item() else { continue };
-            let _hold = Hold::new(item);
+            let _hold = Reference::new(item);
             match inventory.slots().at(usize::from(m.to)).item() {
                 Some(own) => {
-                    let _own = Hold::new(own);
-                    set(inventory, m.to, item);
-                    set(cooked, m.from, own);
+                    let _own = Reference::new(own);
+                    own_slots.set(m.to, item);
+                    made.set(m.from, own);
                 }
                 None => {
-                    raw::engine_inventory_remove(Some(cooked), u32::from(m.from));
-                    set(inventory, m.to, item);
+                    made.remove(m.from);
+                    own_slots.set(m.to, item);
                 }
             }
             item.set_world(Some(core));
@@ -810,9 +776,9 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
         *w.ammo_count() = placed as u8;
         *w.ammo_selected() = 0;
         {
-            let (_own, _gun) = (Hold::new(own_item), Hold::new(gun_item));
-            set(inventory, own.slot(), gun_item);
-            set(cooked, slot.slot(), own_item);
+            let (_own, _gun) = (Reference::new(own_item), Reference::new(gun_item));
+            own_slots.set(own.slot(), gun_item);
+            made.set(slot.slot(), own_item);
         }
         set_aside(p, ow, cooked, &moved);
         objects.at(usize::from(id.0)).set_item(Some(gun));
@@ -1111,23 +1077,24 @@ pub fn restore(player: &Player<'_>, installed: &Installed) -> Result<(), Refusal
         let w = gun.weapon();
         let indices = w.ammo_slots();
         // Nothing written before here.
+        let (own_slots, made) = (Supplies::of(Some(inventory), player.thread), Supplies::of(Some(cooked), player.thread));
         {
-            let (_own, _gun) = (Hold::new(own_item), Hold::new(gun_item));
-            set(inventory, installed.own.slot(), own_item);
-            set(cooked, installed.slot.slot(), gun_item);
+            let (_own, _gun) = (Reference::new(own_item), Reference::new(gun_item));
+            own_slots.set(installed.own.slot(), own_item);
+            made.set(installed.slot.slot(), gun_item);
         }
         for m in installed.moved.iter().flatten() {
             let Some(item) = inventory.slots().at(usize::from(m.to)).item() else { continue };
-            let _hold = Hold::new(item);
+            let _hold = Reference::new(item);
             match cooked.slots().at(usize::from(m.from)).item() {
                 Some(own) => {
-                    let _own = Hold::new(own);
-                    set(cooked, m.from, item);
-                    set(inventory, m.to, own);
+                    let _own = Reference::new(own);
+                    made.set(m.from, item);
+                    own_slots.set(m.to, own);
                 }
                 None => {
-                    raw::engine_inventory_remove(Some(inventory), u32::from(m.to));
-                    set(cooked, m.from, item);
+                    own_slots.remove(m.to);
+                    made.set(m.from, item);
                 }
             }
             item.set_world(world_of(m.world, core));

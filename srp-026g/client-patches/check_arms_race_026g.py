@@ -157,7 +157,7 @@ def main():
 BATTERIES = 20
 FIRST_BATTERY = 120
 OPTIONS_READ, OPTIONS_READ_PAST = 0x27B92D, 0x27B932
-PLAYER_TICK, PLAYER_TICK_PAST = quiet_player.TICK, quiet_player.TICK_GOES_ON    # what comes first in it
+PLAYER_TICK = quiet_player.TICK
 TICK_ACTIVE = 0x2D7650
 LET_GO, EVENT_NEW, EVENT_FILE = 0x300F40, 0x2D43B0, 0x2D0A60      # victory_item_core::deactivate; a world's new event, and that it has it
 MARK, MARK_PAST = 0x1F2D8B, 0x1F2D98
@@ -391,13 +391,14 @@ def battery_case(original, built, check):
 
     def tick(player):
         run.emu.mem_write(player + SELECT, b"\0")
-        eip, _ = run.span(PLAYER_TICK, PLAYER_TICK_PAST, {ctb.UC_X86_REG_ECX: player}, [0, run.read(player + 0x324)])
-        return eip
-    eip = tick(holder)
+        past = quiet_player.tick_goes_on(run.emu, player)      # what comes first in it
+        eip, _ = run.span(PLAYER_TICK, past, {ctb.UC_X86_REG_ECX: player}, [0, run.read(player + 0x324)])
+        return eip == past
+    went_on = tick(holder)
     tick(other)
     check("the tick's entry (base_player::tick 0x2DAA60): the battery rung's player has his place's battery "
           "pending and the switch looked at now (+33Eh); the last gun's player is left as he was",
-          eip == PLAYER_TICK_PAST and run.read(holder + PENDING) == batteries[3] and run.read(holder + SELECT, 1) == 1
+          went_on and run.read(holder + PENDING) == batteries[3] and run.read(holder + SELECT, 1) == 1
           and run.read(holder + HELD) == guns[3] and run.read(other + PENDING) == guns[4]
           and run.read(other + SELECT, 1) == 0)
 
@@ -786,7 +787,8 @@ class Guns(Hands):
             self.quiet.add(player)
             quiet_player.quiet(self.emu, player, self.allocate(quiet_player.SIZE))
         self.emu.mem_write(player + SELECT, b"\0")
-        self.lohook(PLAYER_TICK, PLAYER_TICK_PAST, {ctb.UC_X86_REG_ECX: player}, [0, self.read(player + 0x324)])
+        self.lohook(PLAYER_TICK, quiet_player.tick_goes_on(self.emu, player), {ctb.UC_X86_REG_ECX: player},
+                    [0, self.read(player + 0x324)])
 
     def active(self, player, ready):
         """The game's tick_active_object of `player` (run whole), the gun in hands ready to be put away

@@ -20,18 +20,6 @@ pub enum Offer {
     Full,
 }
 
-impl Offer {
-    /// What the game's inventory says of a player's things.
-    pub fn parse(word: u32) -> Option<Self> {
-        match word {
-            0 => Some(Offer::Supplies),
-            1 => Some(Offer::NothingLeft),
-            2 => Some(Offer::Full),
-            _ => None,
-        }
-    }
-}
-
 /// How far a player is with a crate.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Filling {

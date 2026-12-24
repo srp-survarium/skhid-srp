@@ -84,8 +84,9 @@ QUICK_USE = 0x39                                    # quick_use_1; _n is 39h + n
 DOWN, UP, HOLD = 0, 1, 2                            # an event's state (player_input_handler::action_state_enum)
 WORLD = 0x26000000                                  # the made-up game world and what it holds
 GW, GAMEOBJ, CLIENT, PLAYER = (WORLD + 0x100 * i for i in range(4))
-INVENTORY, CONTAINERS = WORLD + 0x400, WORLD + 0x600  # the containers their own allocation, past the inventory's 188h
+INVENTORY = WORLD + 0x400                           # its artefact containers are the pockets after the others
 ITEMS, VTABLE, RET0 = WORLD + 0x1000, WORLD + 0x800, WORLD + 0x900
+ARTEFACT_VTABLE, RET_SELF = WORLD + 0x880, WORLD + 0x910     # what is in a container is an artefact (+58h: itself)
 HELD = 0x2A8
 # (name, id, item's dict id) as item_hotkeys.rs has them
 OXYGEN, OXYGEN_VTABLE = "an oxygen pack", 0xA1C874       # any item of oxygen_tank's class (its ctor 0x33E029)
@@ -140,8 +141,8 @@ UNKNOWN = 0x208019                                  # its way for a name of no r
 # quick slots in the game's order: pockets 0Dh..12h, the gear's, then every
 # container (an empty one too); only the first six have a key.
 KITS = (
-    ("pockets bandages, medkit, painkiller, antitoxin; Onyx, an empty container, Spring, Onyx",
-     {13: 66, 14: 67, 15: 65, 16: 82}, [76, None, 74, 76]),
+    ("pockets bandages, medkit; gear painkiller, antitoxin; Onyx, an empty container, Spring, Onyx",
+     {13: 66, 14: 67, 0: 65, 1: 82}, [76, None, 74, 76]),
     ("pockets military, (empty), black market, science (18); Lifebone, Spring",
      {13: 390, 15: 1196, 18: 391}, [54, 74]),
     ("pockets RGD-5, RDG-M, a trap; an oxygen pack (scav_oxygen_1, the back); Spring, Onyx",
@@ -158,6 +159,11 @@ def quick_order(fixed, containers):
     return order + list(containers)
 
 
+def first_container(fixed, containers):
+    """The first of the pockets that are the containers: as many in a row as there are, with nothing else in them."""
+    return next(slot for slot in range(13, 20) if not any(slot + n in fixed for n in range(len(containers))))
+
+
 class Game(blackout.Run):
     def __init__(self, data):
         super().__init__(data)
@@ -170,9 +176,9 @@ class Game(blackout.Run):
         emu = self.emu
         emu.mem_write(WORLD, bytes(0x10000))
         emu.mem_write(RET0, b"\x31\xc0\xc3")
+        emu.mem_write(RET_SELF, b"\x89\xc8\xc3")
         self.word(VTABLE + 0x58, RET0)
-        for vtable in (ONYX_VT, SPRING_VT):
-            self.word(vtable + 0x58, RET0)
+        self.word(ARTEFACT_VTABLE + 0x58, RET_SELF)
         self.word(INVENTORY + 0x174, PLAYER + 0x108)   # its holder (base_player's interface, +108h)
         self.word(GW + 0x9C, GAMEOBJ)
         self.word(GAMEOBJ + 0x53AC, CLIENT)
@@ -180,13 +186,13 @@ class Game(blackout.Run):
         self.word(PLAYER + 0x10C, INVENTORY)
         n = 0
 
-        def item(dict_id):
+        def item(dict_id, vtable_of=VTABLE):
             """An item: a dict id (a made-up class, its +58h 0), (dict id, its game vtable), or
             (dict id, vtable or None, {offset: (format, value)}: negative an offset of its entry)."""
             nonlocal n
             spec = dict_id if isinstance(dict_id, tuple) else (dict_id,)
             dict_id, vtable, fields = spec[0], spec[1] if len(spec) > 1 else None, spec[2] if len(spec) > 2 else {}
-            vtable = vtable or VTABLE
+            vtable = vtable or vtable_of
             at, entry = ITEMS + 0x800 * n, ITEMS + 0x800 * n + 0x400
             n += 1
             self.word(at, vtable)
@@ -199,9 +205,10 @@ class Game(blackout.Run):
             return at
         for slot, dict_id in fixed.items():
             self.word(INVENTORY + 0x10C + 4 * slot, item(dict_id))
-        for i, dict_id in enumerate(containers):
-            self.word(CONTAINERS + 4 * i, item(dict_id) if dict_id is not None else 0)
-        self.word(INVENTORY + 0x168, CONTAINERS)
+        first = first_container(fixed, containers)
+        for slot, dict_id in enumerate(containers, first):
+            self.word(INVENTORY + 0x10C + 4 * slot, item(dict_id, ARTEFACT_VTABLE) if dict_id is not None else 0)
+        self.word(INVENTORY + 0x168, INVENTORY + 0x10C + 4 * first)
         emu.mem_write(INVENTORY + 0x16C, bytes([len(containers)]))
 
     def push(self, action, state):

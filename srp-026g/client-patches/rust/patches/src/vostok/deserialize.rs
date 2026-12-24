@@ -10,14 +10,6 @@ pub fn fsm_has_state(ctx: &Context<'_>) -> bool {
         .is_some_and(|fsm| read(fsm.selected()) != 0) }
 }
 
-pub fn artefact_has_index(ctx: &Context<'_>) -> bool {
-    // SAFETY: ECX is the inventory's live core at this site. Its registry
-    // cannot change during the synchronous load; EAX is the zero-extended id.
-    unsafe { raw::site::deserialize_artefact::core(ctx).is_some_and(|core|
-        contains(core.artefacts_begin().map_or(0, |v| v.address() as usize),
-                 core.artefacts_end().map_or(0, |v| v.address() as usize), ctx.reg(Reg::Eax))) }
-}
-
 /// At `deserialize.death_animation`: a dead state's `m_animation_index` past
 /// its set's death lists becomes 0, their first entry, before
 /// get_death_animations indexes both lists with it.
@@ -104,24 +96,9 @@ fn is_grenade_set(vtable: u32) -> bool {
     [raw::image::GRENADE_SET_VTABLE, raw::image::GRENADE_SET_CORE_VTABLE].contains(&vtable)
 }
 
-fn contains(begin: usize, end: usize, index: u32) -> bool {
-    begin != 0 && end.checked_sub(begin)
-        .is_some_and(|bytes| bytes.is_multiple_of(4) && (index as usize) < bytes / 4)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn only_complete_in_range_slots_can_be_read() {
-        assert!(contains(100, 112, 0));
-        assert!(contains(100, 112, 2));
-        for (begin, end, index) in [(100,112,3), (0,12,0), (100,100,0),
-            (100,99,0), (100,111,0), (100,112,u32::MAX)] {
-            assert!(!contains(begin, end, index));
-        }
-    }
-
     #[test]
     fn only_a_grenade_set_has_grenades() {
         assert!(is_grenade_set(0xA0B56C));

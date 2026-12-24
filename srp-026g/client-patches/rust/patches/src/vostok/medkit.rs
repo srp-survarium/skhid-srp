@@ -13,7 +13,7 @@ use super::hook::Thread;
 use super::modifiers::KitModifiers;
 use super::ticks::{self, TickList};
 use super::world::read;
-use super::{inventory, medical, protectors};
+use super::{item, medical, protectors};
 use crate::raw::{self, site};
 
 /// A medicine, wherever it is.
@@ -279,7 +279,7 @@ pub fn press(ctx: &mut Context<'_>) {
             return;
         }
         Medicine::of(kept.0, ctx.thread()).start(GameTime(read(told.time())));
-        inventory::set_count(item, stock.used());
+        item::set_count(item, stock.used());
     }
 }
 
@@ -322,7 +322,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let kept @ Kept(medkit) = Kept::of(at::medkit(ctx));
         let told = at::arguments(ctx).expect("medkit: serialize's arguments");
         let writer = told.writer();
-        raw::engine_item_save(Some(medkit.item()), writer, told.effects());
+        item::save(medkit.item(), writer, ctx.thread());
         let (file, function) = (c"medkit.rs".as_ptr().cast(), c"medkit::save".as_ptr().cast());
         raw::engine_write_bool(medkit.active().cast(), writer, file, 0, function, c"m_active".as_ptr().cast());
         if !kept.in_use() {
@@ -346,7 +346,7 @@ pub fn load(ctx: &mut Context<'_>) {
     unsafe {
         let kept @ Kept(medkit) = Kept::of(at::medkit(ctx));
         let told = at::arguments(ctx).expect("medkit: deserialize's arguments");
-        raw::engine_item_load(Some(medkit.item()), told.reader(), told.effects(), read(told.context()));
+        item::load(medkit.item(), told.reader(), ctx.thread());
         let reader = RuleReader::from_raw(ctx.thread(), told.reader());
         let saved = reader.parse(|from| match from.u8()? {
             0 => Some(None),

@@ -18,7 +18,7 @@ use super::modifiers::KitModifiers;
 use super::parse::Reader;
 use super::saving::Saving;
 use super::world::{floats, read};
-use super::{breath, flamethrower, loop_audio, mechanism, recoil, second_sight, spread, walker};
+use super::{breath, flamethrower, item, loop_audio, mechanism, recoil, second_sight, spread, walker};
 use crate::raw::{self, site};
 use crate::second_sights;
 
@@ -341,7 +341,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let weapon = at::weapon(ctx).expect("gun: which");
         let told = at::arguments(ctx).expect("gun: where it is saved");
         let (thread, writer, effects) = (ctx.thread(), told.writer(), told.effects());
-        raw::engine_item_save(Some(weapon.item()), writer, effects);
+        item::save(weapon.item(), writer, thread);
         let to = Saving::of(writer, c"survarium::weapon_core", thread);
         to.u32(c"m_random_generator", read(weapon.random_state()));
         to.u32(c"m_last_tick_time_in_ms", read(weapon.last_tick()));
@@ -452,7 +452,7 @@ pub fn load(ctx: &mut Context<'_>) {
         let told = at::arguments(ctx).expect("gun: where it is saved");
         let (thread, reader) = (ctx.thread(), told.reader());
         let from = RuleReader::from_raw(thread, reader);
-        raw::engine_item_load(Some(weapon.item()), reader, told.effects(), read(told.context()));
+        item::load(weapon.item(), reader, thread);
 
         let saved = from.parse(Saved::parse).expect(ENDS);
         weapon.random_state().write(saved.random);

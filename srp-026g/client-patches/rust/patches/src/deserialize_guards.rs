@@ -2,21 +2,13 @@
 //! Valid indices execute the original instructions; invalid ones take the
 //! loader's own absent-state/object path, or (a death animation) the first
 //! entry. A gun's own are read in vostok/gun_states.rs, an anomaly's state in
-//! vostok/anomalies.rs.
+//! vostok/anomalies.rs, the artefacts that a player has in vostok/supplies.rs.
 #![forbid(unsafe_code)]
-use crate::vostok::{Context, DeserializeGuardsOnFsmExit, Flow, NoExit, Reg, deserialize};
+use crate::vostok::{Context, DeserializeGuardsOnFsmExit, Flow, NoExit, deserialize};
 
 pub fn on_fsm(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnFsmExit> {
     if deserialize::fsm_has_state(ctx) { Flow::Continue }
     else { Flow::Exit(DeserializeGuardsOnFsmExit::Done) }
-}
-
-pub fn on_artefact(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if deserialize::artefact_has_index(ctx) { Flow::Continue }
-    else {
-        ctx.set_reg(Reg::Eax, 0);
-        Flow::Skip
-    }
 }
 
 /// A dead selector's `m_animation_index` comes from the world as any byte;

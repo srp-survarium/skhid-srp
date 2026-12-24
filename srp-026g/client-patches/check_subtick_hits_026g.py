@@ -337,7 +337,6 @@ def check_step_start(data):
     target = w.player(0, (0.0, 0.0, 0.0), radius=0.1)
     player = target["player"]
     w.emu.mem_write(player + 0x33F, bytes([1]))
-    w.u32(player + 0x128, HEAP + 0x92000)
     w.u32(player + 0x408, HEAP + 0x93000)
     w.emu.mem_write(0x2DA5B0, bytes.fromhex("0f0b"))           # ud2: posing would stop the run
     esp = STACK - 0x2000
@@ -348,8 +347,9 @@ def check_step_start(data):
         w.emu.reg_write(UC_X86_REG_ECX, player)
         w.emu.reg_write(UC_X86_REG_ESP, esp)
         quiet_player.quiet(w.emu, player, HEAP + 0x94000)
-        w.emu.emu_start(quiet_player.TICK, quiet_player.TICK_GOES_ON, count=200000)
-        assert w.emu.reg_read(UC_X86_REG_EIP) == quiet_player.TICK_GOES_ON
+        goes_on = quiet_player.tick_goes_on(w.emu, player)
+        w.emu.emu_start(quiet_player.TICK, goes_on, count=200000)
+        assert w.emu.reg_read(UC_X86_REG_EIP) == goes_on
         check(w.u32(player + 0x344) == expected,
               f"step to {end}: pose cache {w.u32(player + 0x344):#x}, expected {expected:#x}, nobody posed")
 

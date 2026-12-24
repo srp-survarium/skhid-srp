@@ -6,7 +6,7 @@ use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier
 use super::config::ConfigValue;
 use super::context::Context;
 use super::hook::Thread;
-use super::inventory;
+use super::item;
 use super::melee::{Dealer, DealingHit};
 use super::oxygen_tank::Tank;
 use super::sync::Lock;
@@ -606,7 +606,7 @@ pub(super) unsafe fn takes_trophy(thread: &Thread, disarmer: raw::Player, owner:
         let room = own.traps().and_then(|first| own.traps_end()?.index_from(first)).unwrap_or(0);
         let gets = usize::from(amount) < room;
         if gets {
-            inventory::set_count(own.item(), amount + 1);
+            item::set_count(own.item(), amount + 1);
         }
         gets
     }

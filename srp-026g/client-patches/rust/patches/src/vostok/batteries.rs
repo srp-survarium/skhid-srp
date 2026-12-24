@@ -171,7 +171,7 @@ impl Batteries {
         // SAFETY: the caller's; live batteries and containers of the rule.
         unsafe {
             for battery in self.all().take(count).filter(|battery| battery.user().is_none()) {
-                raw::engine_battery_serialize(Some(battery), native, 0);
+                raw::engine_battery_serialize(Some(battery), native, None);
             }
             for container in self.containers() {
                 Container::of(container).save(native, thread);
@@ -186,7 +186,7 @@ impl Batteries {
         // SAFETY: the caller's; live batteries and containers of the rule.
         unsafe {
             for (_, battery) in self.all().take(count).enumerate().filter(|&(index, _)| u32::from(lying) & bit(index) != 0) {
-                raw::engine_battery_deserialize(Some(battery), native, 0, context);
+                raw::engine_battery_deserialize(Some(battery), native, None, context);
             }
             for container in self.containers() {
                 Container::of(container).load(native, thread);

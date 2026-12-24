@@ -8,14 +8,15 @@ import struct
 TICK = 0x2DAA60
 #: base_player::set_input: ECX the player; (when, a turn and the keys held); ret 8. And one that asks for something
 INPUT, WALKS = 0x2D86E0, struct.pack("<2I", 0, 1)
-#: the first of the game's own functions that each calls, when none of our patches keeps it from the player
-TICK_GOES_ON, INPUT_GOES_ON = 0x2FC6E0, 0x2FE7F0
+#: the first of the game's own functions that an input calls, when none of our patches keeps it from the player: it asks what is
+#: at hand, here an item of no class of its own (inventory_item), whether that is an artefact
+INPUT_GOES_ON = 0x300040
 #: the game's own functions that every tick calls, and what they are here: the clips' next event is never, and nothing of
-#: them changed; which clips is chosen again (SELECTS); the clips have the body at no place, and put it at none; the inventory
-#: weighs what it did; the effects on the screen go on by themselves; a resource asked for (QUERY) never comes
+#: them changed; which clips is chosen again (SELECTS); the clips have the body at no place, and put it at none; the
+#: effects on the screen go on by themselves; a resource asked for (QUERY) never comes
 SELECTS, TREE_PLACE, TREE_SET_PLACE, QUERY = 0x2D9690, 0x39F360, 0x39F690, 0xE5B60
 ANSWERS = {0x392300: "83c8ffc3", 0x3917D0: "31c0c20400", SELECTS: "c20400", TREE_PLACE: "8b442408c20c00", TREE_SET_PLACE: "c20800",
-           0x2FC6E0: "31c0c3", 0x2DD8A0: "c20800", 0x2DDA40: "c3", QUERY: "c3"}
+           0x2DD8A0: "c20800", 0x2DDA40: "c3", QUERY: "c3"}
 #: the import GetEnvironmentVariableA, which says that no switch of our patches is set
 ENVIRONMENT, NOT_SET = 0x8701B4, "31c0c20c00"
 #: a player's own: the inventory, what is in the hands, the wounds and the body in the physics world, each there unless the
@@ -32,8 +33,21 @@ DIES, DIES_AT, DEATH = 0x4C, 0x18, "c20400"
 #: what is in empty hands: a battery of the match's own class (victory_item_core), which no player of a game has, with its
 #: methods replaced; and how much a table of methods and what they do take
 THING_SIZE, METHODS_SIZE, CODE_SIZE, NOBODYS = 0x300, 0x60, 0x80, 0xA13DBC
+#: what is at hand: the first pocket, its item, where that says how it is used, which entry of the dictionary it is, how many of
+#: it there are, and in the entry whether it is a stack: nothing of an item is there, so it is its own
+FIRST_POCKET, ITEM, KEPT, USED_AS, ENTRY, COUNT, STACKS, ITEM_SIZE = 0x140, 0xA1395C, 0xD0, 0x24C, 0x25C, 0x260, 0x22A, 0x270
 #: how much of the check's memory it takes
-SIZE = 0x20 + WOUNDS_SIZE + CONTROLLER_SIZE + INVENTORY_SIZE + THING_SIZE + METHODS_SIZE + CODE_SIZE
+SIZE = 0x20 + WOUNDS_SIZE + CONTROLLER_SIZE + INVENTORY_SIZE + THING_SIZE + METHODS_SIZE + CODE_SIZE + ITEM_SIZE
+#: where the tick of what is held is in its methods
+TICKS = 0x28
+
+
+def tick_goes_on(emu, player):
+    """The first of the game's own functions that a tick calls, when none of our patches keeps it from the player: the tick of what
+    is in their hands."""
+    held, = struct.unpack("<I", emu.mem_read(player + HANDS, 4))
+    methods, = struct.unpack("<I", emu.mem_read(held, 4))
+    return struct.unpack("<I", emu.mem_read(methods + TICKS, 4))[0]
 #: what is asked of what is held: whether they may take it and keep it (who), to look up or down (how far), its tick (when) and what it does then, whether
 #: it can be put away, whether they sprint with it, whether they crouch
 HELD = {0: "b001c20400", 4: "b001c20400", 0xC: "c20400", 0x28: "c20400", 0x2C: "c3", 0x30: "31c0c3", 0x50: "31c0c3", 0x54: "31c0c3"}
@@ -54,6 +68,10 @@ def quiet(emu, player, room):
     inventory = controller + CONTROLLER_SIZE
     thing = inventory + INVENTORY_SIZE
     methods = thing + THING_SIZE
+    item = methods + METHODS_SIZE + CODE_SIZE
+    for at, value in ((0, ITEM), (KEPT, 1000), (USED_AS, 1), (ENTRY, item), (COUNT, 1), (STACKS, 1)):
+        emu.mem_write(item + at, struct.pack("<I", value))
+    emu.mem_write(inventory + FIRST_POCKET, struct.pack("<I", item))
     emu.mem_write(thing, struct.pack("<I", NOBODYS))
     emu.mem_write(NOBODYS, bytes(METHODS_SIZE))
     held(emu, NOBODYS, methods + METHODS_SIZE)

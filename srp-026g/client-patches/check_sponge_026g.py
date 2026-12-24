@@ -128,9 +128,9 @@ class Thrower:
 
     @contextlib.contextmanager
     def of_a_world(self):
-        """The game's own of an item in a world is no part of a gun's here, for as long as it takes."""
+        """A gun of a world has more than one that only throws, for as long as it takes."""
         r, player = self.r, self.r.read(self.weapon + 8)
-        kept = [(at, r.bytes(at, 4)) for at in (gun_user.EMIT, 0x2FFDF0, 0x2FFF10)]
+        emit = r.bytes(gun_user.EMIT, 4)
         r.word(self.weapon + 8, self.stand_in)
         self.user.is_loaded()
         try:
@@ -138,8 +138,7 @@ class Thrower:
         finally:
             r.word(self.weapon + 8, player)
             r.word(self.weapon, gun_user.OF_A_GUN)          # the sponge knows a gun by it
-            for at, code in kept:
-                r.emu.mem_write(at, code)
+            r.emu.mem_write(gun_user.EMIT, emit)
 
 
 def pull_pin(r, sponge, time):
@@ -2212,16 +2211,16 @@ def main():
             r.word(array + 4 * i, obj)
         r.word(holder + 0x98, array)
         r.word(holder + 0x9C, len(objs))
-    # slot 11: inventory::action's call (ecx the item; [esp+18h] pressed, [esp+1Ch] the time pushed after it)
+    # slot 11: inventory::action (edi the inventory; the slot, pressed, the time)
     act, _, _ = make_sponge(2)
     r.word(game.inventory + 0x17C, 0x17)
-    eip1, moved1 = r.span(0x2FCB20, 0x2FCB33, {UC_X86_REG_ESI: act}, [0] * 6 + [1, 1100000])
+    there1, moved1 = r.call(0x2FCAA0, (2, 1, 1100000), {UC_X86_REG_EDI: game.inventory})
     pressed_slot = r.read(game.inventory + 0x17C)
     pull_pin(r, act, 1100010)
-    eip2, moved2 = r.span(0x2FCB20, 0x2FCB33, {UC_X86_REG_ESI: act}, [0] * 6 + [0, 1100020])
-    check("driven: slot 11, action(pressed, time), through inventory::action 0x2FCB20: the press takes the grenade "
+    there2, moved2 = r.call(0x2FCAA0, (2, 0, 1100020), {UC_X86_REG_EDI: game.inventory})
+    check("driven: slot 11, action(pressed, time), through inventory::action 0x2FCAA0: the press takes the grenade "
           "slot, release clears it without starting a timer",
-          eip1 == eip2 == 0x2FCB33 and moved1 == moved2 == 0 and pressed_slot == 2
+          there1 & 0xFF == there2 & 0xFF == 1 and moved1 == moved2 == 12 and pressed_slot == 2
           and r.read(game.inventory + 0x17C) == 0x17 and explode_of(r, act) == NEVER
           and r.read(act + STATE_AT) == ARMED, f"deadline {explode_of(r, act)}")
     # slot 29: generic_anomaly_core::tick's loop (edi the core, esi the index; push ebx (time), push ebp (dt))
@@ -2294,12 +2293,15 @@ def main():
     r.emu.mem_write(game.player + 0x33C, b"\x01")
     check("driven: slot 33, disable_passive, through artefact_base::tick 0x313200 (the holder dead): state 5, the "
           "node out of the pool", r.read(held + STATE_AT) == 5 and in_pool(held + S_NODE) == 0)
-    # slot 14: inventory::setup_from_profile's loop (esi the slot's cell) calls each item's +38h
-    cell = r.allocate(4)
-    r.word(cell, held)
-    eip, moved = r.span(0x2FD1A5, 0x2FD1BB, {UC_X86_REG_ESI: cell})
-    check("driven: slot 14, revived, through inventory::setup_from_profile's loop 0x2FD1A5: state 3 again, the "
-          "passive in", eip == 0x2FD1BB and moved == 0 and r.read(held + STATE_AT) == 3 and in_pool(held + S_NODE) == 1)
+    # slot 14: inventory::setup_from_profile (edi the inventory, al the kit; the profile) calls each item's +38h: of a
+    # profile that has nothing else in the kit, and slots with nothing but the sponge
+    reborn, nothing_owned = r.allocate(0x190), r.allocate(0x98 + 0x704)
+    r.word(reborn + 0x108, CORE)
+    r.word(reborn + 0x10C + 4 * 6, held)
+    r.emu.mem_write(nothing_owned + 0x98, b"\xff" * 4 * 23)
+    _, moved = r.call(0x2FCB70, (nothing_owned,), {UC_X86_REG_EDI: reborn, UC_X86_REG_EAX: 0})
+    check("driven: slot 14, revived, through inventory::setup_from_profile 0x2FCB70: state 3 again, the "
+          "passive in", moved == 4 and r.read(held + STATE_AT) == 3 and in_pool(held + S_NODE) == 1)
     # the drawable: the scene's loop of its drawables (ebx the drawable)
     seen_draw, _, _ = make_sponge(7)
     tap(seen_draw, 1300000)

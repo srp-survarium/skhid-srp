@@ -8,7 +8,7 @@ use super::artefact_hunt::RuleReader;
 use super::context::Context;
 use super::ticks::{self, TickList};
 use super::world::read;
-use super::{protectors, technical};
+use super::{item, protectors, technical};
 use crate::raw::{self, site};
 
 /// A tank, wherever it is.
@@ -218,7 +218,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let tank = at::tank(ctx).expect("oxygen_tank: which");
         let told = at::arguments(ctx).expect("oxygen_tank: serialize's arguments");
         let writer = told.writer();
-        raw::engine_item_save(Some(tank.item()), writer, told.effects());
+        item::save(tank.item(), writer, ctx.thread());
         let (file, function) = (c"oxygen_tank.rs".as_ptr().cast(), c"oxygen_tank::save".as_ptr().cast());
         raw::engine_write_bool(tank.active().cast(), writer, file, 0, function, c"m_active".as_ptr().cast());
         raw::engine_write_u32(tank.amount().cast(), writer, file, 0, function, c"m_amount_ms".as_ptr().cast());
@@ -234,7 +234,7 @@ pub fn load(ctx: &mut Context<'_>) {
     unsafe {
         let tank = at::tank(ctx).expect("oxygen_tank: which");
         let told = at::arguments(ctx).expect("oxygen_tank: deserialize's arguments");
-        raw::engine_item_load(Some(tank.item()), told.reader(), told.effects(), read(told.context()));
+        item::load(tank.item(), told.reader(), ctx.thread());
         let reader = RuleReader::from_raw(ctx.thread(), told.reader());
         let saved = reader.parse(|from| Some((from.u8()? != 0, from.u32()?)));
         let (on, left) = saved.expect("oxygen_tank: a world that ends in a tank");

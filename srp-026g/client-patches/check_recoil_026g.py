@@ -171,8 +171,8 @@ class Run(sights.Run):
         """What a world has of the gun, which was fired, and where in that its streak is: after the calculator's own."""
         self.user.is_loaded()
         world, own = self.user.saved(self.whole), self.read(CALC + 4, 8) + self.read(CALC + 0xC, 24) + self.read(CALC + 0x30, 24)
-        at = gun_user.AFTER_ROUNDS + len(own)
-        assert world[gun_user.AFTER_ROUNDS:at] == own, "the calculator's own"
+        at = self.user.item_saved() + gun_user.AFTER_ROUNDS + len(own)
+        assert world[at - len(own):at] == own, "the calculator's own"
         return world, at
 
     def saved(self):

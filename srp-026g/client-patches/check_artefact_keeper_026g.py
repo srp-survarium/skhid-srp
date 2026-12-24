@@ -27,7 +27,7 @@ first death, then the same; nothing without the Keeper bit, a draw of no kind, o
 the pool; a new load (the vector empty again) forgets the last map's pool. World loads (the
 game's own inventory::deserialize for the current kits, the load's end 0x2D2D5D with patch 109's
 hook; `Worlds`): after each, every kit's slots hold exactly the registered artefacts the world has
-in them, and a replayed spawn's on_taken (setup_from_profile's last loop) meets none in no
+in them, and a replayed spawn's on_taken (setup_from_profile's) meets none in no
 inventory: the countdown's world (the kit's count 0) after the start's gift, a world from before a
 respawn into another kit (a late joiner's and another place's gifts after it, a kept artefact), a
 world without the place, several loads in a row, an artefact the world has in a kit whose object
@@ -124,6 +124,17 @@ class Keeper(Game):
             esp = emu.reg_read(UC_X86_REG_ESP)
             emu.reg_write(UC_X86_REG_ESP, esp + 4)
             emu.reg_write(UC_X86_REG_EIP, self.read(esp))
+
+    def carries(self, inventory, weight, dirty, artefacts):
+        """inventory::deserialize of a world that has this weight, its flag and these artefacts (how many slots for them, the
+        first, each id), no battery and nothing chosen."""
+        world = struct.pack('<I2B', weight, dirty, 0xFF) + artefacts + bytes([23, 23])
+        stream, reader = self.block(len(world)), self.block(12)
+        self.emu.mem_write(stream, world)
+        for at, value in ((0, stream), (4, stream), (8, len(world))):
+            self.word(reader + at, value)
+        self.call(CARRIED, (0, 0), eax=inventory, esi=reader)
+        assert self.read(reader + 4) == stream + len(world)
 
     def ecx(self):
         from unicorn.x86_const import UC_X86_REG_ECX
@@ -348,15 +359,14 @@ def check(data):
     print('Keeper: a new load forgets the last map\'s pool; a map without one gives none: PASS')
 
 
-CONTAINERS_READ, CONTAINERS_READ_END = 0x2FE5DE, 0x2FE77B   # inventory::deserialize's containers
-SETUP_LAST, SETUP_LAST_END = 0x2FD19A, 0x2FD1C3   # setup_from_profile's last loop: each held slot's vfn +38h
+CARRIED = 0x2FE550            # inventory::deserialize (EAX the inventory, ESI the reader; two words that go with a world)
+SETUP = 0x2FCB70              # setup_from_profile (EDI the inventory, AL the kit; the profile): each held slot's vfn +38h
 LOADED, LOADED_END = 0x2D2D5D, 0x2D2D64           # game_world_core::deserialize's end (patch 109's hook), up to its pops
 
 
 def late_join(data):
     """A late joiner (or a resynced game) loads the map as the others did: the same pools in the
-    same order give the same ids; inventory::deserialize's own container read then names, by the
-    id a world carries, the joiner's own copy of the gift (its state, owner and cooldown come with
+    same order give the same ids; inventory::deserialize then names, by the id a world carries, the joiner's own copy of the gift (its state, owner and cooldown come with
     the hidden anomaly's save, native as any anomaly's: check_artefact_carry_026g.py runs
     artefact_base's save and load)."""
     worlds = []
@@ -377,19 +387,9 @@ def late_join(data):
     # The id the world carries (inventory::serialize writes +27Eh), read by the joiner's own code.
     inventory = joiner.block(0x400)
     joiner.word(inventory + 0x108, joiner.world)
-    stream = joiner.block(16)
-    joiner.emu.mem_write(stream, bytes([2, 0x40, gift_id, 0xFF]))
-    reader = joiner.block(12)
-    joiner.word(reader + 4, stream)
-    from unicorn.x86_const import UC_X86_REG_EDI
-    frame = 0x21006000
-    joiner.emu.reg_write(UC_X86_REG_ESP, frame)
-    joiner.emu.reg_write(UC_X86_REG_ESI, reader)
-    joiner.emu.reg_write(UC_X86_REG_EDI, inventory)
-    joiner.word(frame + 0x24, 0)
-    joiner.emu.emu_start(CONTAINERS_READ, CONTAINERS_READ_END, count=100_000)
+    joiner.carries(inventory, 0, 0, bytes([2, 16, gift_id, 0xFF]))
     containers = joiner.read(inventory + 0x168)
-    assert containers == inventory + 0x10C + 0x40 * 4 and joiner.read(inventory + 0x16C) & 0xFF == 2
+    assert containers == inventory + 0x10C + 16 * 4 and joiner.read(inventory + 0x16C) & 0xFF == 2
     assert joiner.read(containers) == copies[2] and joiner.read(containers + 4) == 0
     print('Keeper: a late joiner registers the same pool at the same ids and its inventory load names its '
           'own copy of the gift: PASS')
@@ -400,8 +400,7 @@ class Worlds(Keeper):
     registered artefact's own record (inventory_item's load 0x2FFF8D: the holder's inventory, or
     none, and its slot; artefact_base's load: its state and its mark, the activation time) and,
     for each place in it, its current kit and that kit's container range and containers (read by
-    the game's own inventory::deserialize, 0x2FE5DE..0x2FE77B: a saved count of 0 writes no
-    slot). The other kits' objects, and every slot outside the range read, keep what the game's
+    the game's own inventory::deserialize: a saved count of 0 writes no slot). The other kits' objects, and every slot outside the range read, keep what the game's
     own run left in them. The load ends at game_world_core::deserialize's end (0x2D2D5D)."""
 
     def __init__(self, data):
@@ -448,7 +447,7 @@ class Worlds(Keeper):
         return artefacts, places, active
 
     def load(self, world):
-        from unicorn.x86_const import UC_X86_REG_EDI, UC_X86_REG_EBP
+        from unicorn.x86_const import UC_X86_REG_EBP
         artefacts, places, active = world
         self.word(self.world + 0x18FD8, active)
         for a, (owner, slot, state, mark) in artefacts.items():
@@ -459,31 +458,19 @@ class Worlds(Keeper):
             self.word(a + 0x2A0, mark)
         for place, (kit, inventory, count, first, ids, weight, dirty) in places.items():
             self.current(place, kit)
-            self.word(inventory + 0x180, weight)            # inventory::deserialize 0x2FE56D, 0x2FE583
-            self.emu.mem_write(inventory + 0x184, bytes([dirty]))
-            stream = self.block(4 + len(ids))
-            self.emu.mem_write(stream, bytes([count] + ([first] + ids if count else [])))
-            reader = self.block(12)
-            self.word(reader + 4, stream)
-            frame = 0x21006000
-            self.emu.reg_write(UC_X86_REG_ESP, frame)
-            self.emu.reg_write(UC_X86_REG_ESI, reader)
-            self.emu.reg_write(UC_X86_REG_EDI, inventory)
-            self.word(frame + 0x24, 0)
-            self.emu.emu_start(CONTAINERS_READ, CONTAINERS_READ_END, count=100_000)
+            self.carries(inventory, weight, dirty, bytes([count] + ([first] + ids if count else [])))
         self.emu.reg_write(UC_X86_REG_ESP, 0x21007000)
         self.emu.reg_write(UC_X86_REG_EBP, self.world)
         self.emu.emu_start(LOADED, LOADED_END, count=2_000_000)
 
     def spawn(self, place, kit, inventory):
-        """The spawn into `kit`: it becomes current, setup_from_profile's last loop (each held
-        slot's vfn +38h: an artefact's on_taken) and its range."""
-        from unicorn.x86_const import UC_X86_REG_EDI
+        """The spawn into `kit`: it becomes current, setup_from_profile (each held slot's vfn +38h:
+        an artefact's on_taken; its profile has nothing else in the kit) and its range."""
         self.current(place, kit)
         self.taken.clear()
-        self.emu.reg_write(UC_X86_REG_ESP, 0x21007000)
-        self.emu.reg_write(UC_X86_REG_EDI, inventory)
-        self.emu.emu_start(SETUP_LAST, SETUP_LAST_END, count=200_000)
+        profile = self.read(self.read(self.places + place * 0x30 + 4 * kit) + 0x6B8)
+        self.emu.mem_write(profile + 0x98 + kit * 0x704, b'\xff' * 4 * 23)
+        self.call(SETUP, (profile,), eax=kit, edi=inventory)
         self.set_up(inventory)
         return list(self.taken)
 

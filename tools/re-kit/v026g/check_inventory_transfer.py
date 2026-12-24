@@ -24,12 +24,12 @@ class InventoryGame(Game):
         # thiscall(inventory, slot), exactly the item virtual +28h ABI.
         self.emu.mem_write(self.set_owner, bytes.fromhex(
             "8b442404 898150020000 8b442408 898154020000 c20800"))
-        self.taken, self.removed, self.not_grenade = [self.block(0x10) for _ in range(3)]
+        self.taken, self.removed, self.as_artefact = [self.block(0x10) for _ in range(3)]
         self.emu.mem_write(self.taken, b"\xc3")
         self.emu.mem_write(self.removed, b"\xc3")
-        self.emu.mem_write(self.not_grenade, bytes.fromhex("31c0 c3"))
+        self.emu.mem_write(self.as_artefact, bytes.fromhex("8bc1 c3"))     # each is one: itself
         for offset, callback in [(0x28, self.set_owner), (0x30, self.taken),
-                                 (0x34, self.removed), (0x58, self.not_grenade)]:
+                                 (0x34, self.removed), (0x58, self.as_artefact)]:
             self.word(self.vtable + offset, callback)
         self.emu.hook_add(UC_HOOK_CODE, self.record,
                           begin=self.taken, end=self.removed)
@@ -45,13 +45,13 @@ class InventoryGame(Game):
         # Anomaly ownership plus this fixture's retained reference.
         self.word(item + 0xD0, 2)
         self.word(item + 0x24C, 1)
+        self.word(item + 0x25C, self.of_an_item)
         return item
 
-    def slots(self, items, before=False):
-        external = self.block(max(4, len(items) * 4)) if before else None
+    def slots(self, items, first=13):
+        """An inventory whose slots for artefacts, from `first` of its 23, have these."""
         inventory = self.block(0x190)
-        external = external or self.block(max(4, len(items) * 4))
-        self.word(inventory + 0x168, external)
+        self.word(inventory + 0x168, inventory + 0x10C + 4 * first)
         self.emu.mem_write(inventory + 0x16C, bytes([len(items)]))
         for ordinal, item in enumerate(items):
             index = self.encoded_slot(inventory, ordinal)
@@ -63,9 +63,7 @@ class InventoryGame(Game):
         return inventory
 
     def encoded_slot(self, inventory, ordinal):
-        relative = (self.read(inventory + 0x168) - inventory - 0x10C) & 0xFFFFFFFF
-        signed = struct.unpack("<i", struct.pack("<I", relative))[0]
-        return ((signed >> 2) + ordinal) & 0xFFFFFFFF
+        return (self.read(inventory + 0x168) - inventory - 0x10C) // 4 + ordinal
 
     def contents(self, inventory, count):
         first = self.read(inventory + 0x168)
@@ -116,13 +114,12 @@ def run(data):
     assert g.read(item + 0xD0) == 3
     assert g.events == [("removed", item), ("taken", item)]
 
-    # A container allocation below the inventory creates a wrapped negative
-    # native slot. Quick lookup, remove and take must all reconstruct it.
+    # The last of the pockets: quick lookup, remove and take all find it.
     g = InventoryGame(data)
     item = g.item()
-    donor = g.slots([item], before=True)
+    donor = g.slots([item], first=18)
     slot = g.encoded_slot(donor, 0)
-    assert slot > 0xF0000000
+    assert slot == 18
     g.call(0x2FE7F0, (donor, 0))
     assert g.emu.reg_read(UC_X86_REG_EAX) == slot
     g.call(0x2FC680, esi=donor, eax=slot)

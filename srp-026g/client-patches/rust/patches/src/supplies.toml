@@ -1,0 +1,83 @@
+# Patch 517: what a player carries is Rust (docs/PLAN-RUST-ENGINE.md, part 2o).
+name = "supplies"
+patch = 517
+
+[[hook]]
+site = "supplies.give"
+handler = "on_give"
+replaces = true
+
+[[hook]]
+site = "supplies.join"
+handler = "on_join"
+replaces = true
+
+[[hook]]
+site = "supplies.set"
+handler = "on_set"
+replaces = true
+
+[[hook]]
+site = "supplies.remove"
+handler = "on_remove"
+replaces = true
+
+[[hook]]
+site = "supplies.take_artefact"
+handler = "on_take_artefact"
+replaces = true
+
+[[hook]]
+site = "supplies.weigh"
+handler = "on_weigh"
+replaces = true
+
+[[hook]]
+site = "supplies.press"
+handler = "on_press"
+replaces = true
+
+[[hook]]
+site = "supplies.at_hand"
+handler = "on_at_hand"
+replaces = true
+
+[[hook]]
+site = "supplies.to_throw"
+handler = "on_to_throw"
+replaces = true
+
+[[hook]]
+site = "supplies.put_down"
+handler = "on_put_down"
+replaces = true
+
+[[hook]]
+site = "supplies.holder_dies"
+handler = "on_holder_dies"
+replaces = true
+
+[[hook]]
+site = "supplies.reset"
+handler = "on_reset"
+replaces = true
+
+[[hook]]
+site = "supplies.fill_kit"
+handler = "on_fill_kit"
+replaces = true
+
+[[hook]]
+site = "supplies.empty_kit"
+handler = "on_empty_kit"
+replaces = true
+
+[[hook]]
+site = "supplies.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "supplies.load"
+handler = "on_load"
+replaces = true

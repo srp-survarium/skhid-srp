@@ -12,10 +12,10 @@ use game_core::walk;
 
 use super::context::Context;
 use super::controller::Kept;
-use super::inventory::KitSlots;
 use super::player_input::{place_of, slot_of};
 use super::posture::Mover;
 use super::stamina::Exertion;
+use super::supplies::Supplies;
 use super::types::GameTime;
 use super::world::{Player, read, write_floats};
 use super::{body, stamina, zones};
@@ -298,9 +298,7 @@ impl<'t> Ticked<'t> {
         let player = self.player.this;
         // SAFETY: as above; they have an inventory.
         unsafe {
-            let inventory = player.inventory();
-            if raw::engine_inventory_weigh(inventory) != 0 {
-                let weight = read(inventory.expect("tick: what they have").carried_weight());
+            if let Some(weight) = Supplies::of(player.inventory(), self.player.thread()).weigh() {
                 stamina::weigh_down(player.stamina(), self.player.thread(), weight);
                 player.need_to_select_animations().write(1);
             }
@@ -419,13 +417,12 @@ impl Player<'_> {
             if !self.alive() || may(held) {
                 return;
             }
-            let slots = KitSlots::of_player(player, self.thread()).expect("tick: what they have");
-            let inventory = slots.inventory();
-            match GUNS.map(slot_of).into_iter().find(|&slot| slots.item(slot).is_some_and(|gun| may(gun.active_object()))) {
+            let supplies = Supplies::of(player.inventory(), self.thread());
+            match GUNS.map(slot_of).into_iter().find(|&slot| supplies.item(slot).is_some_and(|gun| may(gun.active_object()))) {
                 Some(slot) => {
-                    raw::engine_inventory_action(Some(inventory), slot.into(), 1, now.0);
+                    supplies.press(slot, true, now);
                 }
-                None if inventory.carried().is_some() => raw::engine_inventory_put_down(Some(inventory)),
+                None if player.inventory().is_some_and(|inventory| inventory.carried().is_some()) => supplies.put_down(),
                 None => {}
             }
         }

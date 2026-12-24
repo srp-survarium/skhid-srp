@@ -21,7 +21,7 @@ use super::sensors::{Sensor, Thing, Watcher};
 use super::ticks::{self, TickList};
 use super::usables::Usable;
 use super::world::{floats, read, write_floats};
-use super::{artefact_skills, inventory, technical};
+use super::{artefact_skills, item, technical};
 use crate::frame::GameMatrix;
 use crate::raw::{self, image, site};
 
@@ -560,7 +560,7 @@ impl<'t> Set<'t> {
                 trap.turn(State::Gone);
             }
             trap.lay(self.owner(), &place);
-            inventory::set_count(self.raw.item(), stack.left().wrapping_sub(1));
+            item::set_count(self.raw.item(), stack.left().wrapping_sub(1));
         }
     }
 

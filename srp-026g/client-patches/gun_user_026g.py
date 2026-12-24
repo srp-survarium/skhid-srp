@@ -8,6 +8,7 @@ keeps, but for what is in their hands and how they stand.
 
 What a gun does goes as in the game: `goes_on` is an update of it with some keys down, and `tells` a clip's event.
 """
+import contextlib
 import struct
 
 from unicorn import UC_HOOK_CODE
@@ -44,9 +45,13 @@ STATE = whole.STATE
 FIRST_PART, PART, THROW_OF, HOLDS, WHICH, QUEUED = 0x148, 0x150, 0x138, 0x17C, 0x180, 0x13C
 #: the clips of a state here: their numbers begin with this
 OWN_CLIP = 0x4C495000
-#: how much of a world a gun has at most, and where in that its mechanism or its recoil is: it has no chamber, and takes one
-#: kind of ammunition
+#: how much of a world a gun has at most, and where in that its mechanism or its recoil is, after its item's own: it has no
+#: chamber, and takes one kind of ammunition
 WORLD_SIZE, AFTER_ROUNDS = 0x300, 12
+#: a gun's item: the world it is in, its inventory and its entry in the dictionary; and of a world, its places, twelve kits each
+IN_WORLD, INVENTORY, ENTRY, WORLDS_PLACES, OF_A_PLACE = 0x258, 0x260, 0x26C, 0x18458, 12
+#: in the room of a user: that world's place of theirs, and where it says so
+PLACE, PLACES = 0x3AC0, 0x3AF0
 YES = 0x10
 #: a gun's first state
 FIRST_STATE = 0x328
@@ -213,10 +218,9 @@ class User:
 
     def is_loaded(self, rounds=30, speed=100.0):
         """The gun has ammunition, and nothing comes of what goes on around it: its flash, its bullets (EMIT), its clips,
-        what they tell it, its item in a world."""
+        what they tell it."""
         self.listeners()
-        for at, gives_back in ((EMIT, 0x20), (0x2FFDF0, 8), (0x2FFF10, 0xC)):
-            self.emu.mem_write(at, struct.pack("<BH", 0xC2, gives_back))
+        self.emu.mem_write(EMIT, struct.pack("<BH", 0xC2, 0x20))
         for words in range(4):
             self.emu.mem_write(self.nothing(words), struct.pack("<BH", 0xC2, 4 * words))
         self.words(self.room + OF_CLIPS, *map(self.nothing, (1, 1, 1, 1, 0, 2, 3)))
@@ -269,13 +273,35 @@ class User:
         assert self.goes_on(call, *aim) == IDLE, "a gun that has shot"
         return bullets
 
+    @contextlib.contextmanager
+    def in_a_world(self):
+        """Its item is an entry of nothing if it is none yet, and the world it is in has its user."""
+        its = {at: self.word(self.weapon + at) for at in (IN_WORLD, ENTRY)}
+        place, _ = self.emu.mem_read(self.player + gun.KIT_BYTE - 1, 2)
+        self.words(self.room + PLACE, *[self.player] * OF_A_PLACE)
+        self.words(self.room + PLACES, self.room + PLACE - place * 4 * OF_A_PLACE)
+        for at, value in ((IN_WORLD, self.room + PLACES - WORLDS_PLACES), (ENTRY, self.room + WORLD)):
+            if not its[at]:
+                self.words(self.weapon + at, value)
+        try:
+            yield
+        finally:
+            for at, value in its.items():
+                self.words(self.weapon + at, value)
+
+    def item_saved(self):
+        """How much of a world is its item's own, which comes first: how good it is, and who has it in which slot, if it is in
+        an inventory."""
+        return 7 if self.word(self.weapon + INVENTORY) else 5
+
     def saved(self, call):
         """What a world has of the gun."""
         self.words(self.room + PACKET, 0, self.room + WORLD, WORLD_SIZE, 0)
         self.words(self.room + WRITER, 0, 0, 0, 0, 0, self.room + PACKET)
         self.words(self.room + BESIDE_PACKET, 0, self.room + BESIDE, 0x30, 0)
         self.words(self.room + BESIDE_WRITER, 0, 0, 0, 0, 0, self.room + BESIDE_PACKET)
-        call(SAVE, {UC_X86_REG_ECX: self.weapon}, self.room + WRITER, self.room + BESIDE_WRITER)
+        with self.in_a_world():
+            call(SAVE, {UC_X86_REG_ECX: self.weapon}, self.room + WRITER, self.room + BESIDE_WRITER)
         return bytes(self.emu.mem_read(self.room + WORLD, self.word(self.room + PACKET + 12)))
 
     def is_as(self, call, world):
@@ -286,6 +312,7 @@ class User:
         kit = self.word(self.player + gun.PROFILE) + gun.FIRST_KIT + self.emu.mem_read(self.player + gun.KIT_BYTE, 1)[0] * gun.KIT_STRIDE
         changes = bytes(self.emu.mem_read(kit, gun.KIT_STRIDE))
         self.words(self.room + BESIDE_READER, self.room + BESIDE, self.room + BESIDE, 0x30)
-        call(LOAD, {UC_X86_REG_ECX: self.weapon}, self.room + READER, self.room + BESIDE_READER, 0)
+        with self.in_a_world():
+            call(LOAD, {UC_X86_REG_ECX: self.weapon}, self.room + READER, self.room + BESIDE_READER, 0)
         self.emu.mem_write(kit, changes)
         assert self.word(self.room + READER + 4) == self.room + WORLD + len(world), "what a world has of a gun"

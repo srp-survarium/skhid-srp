@@ -689,24 +689,23 @@ def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtab
     assert g.save(donor)[13] == 0
     refs = g.read(g.item_ptr + 0xD0)
     # State 6 extends exactly the artefact's stream, between its cooldown and
-    # the time of its last activation; preserve it on replay.
-    # Inventory-item base serialization is a separately tested boundary.
-    g.emu.mem_write(0x2FFDF0,bytes.fromhex('c20800'))
-    g.emu.mem_write(0x2FFF10,bytes.fromhex('c20c00'))
+    # the time of its last activation; preserve it on replay. How good the item is comes first, and that nobody has it.
+    g.word(g.item_ptr+0x25C,g.block(0x230)); g.word(g.item_ptr+0x260,0x3F000000)
     def write32(emu, address, *_):
         sp=emu.reg_read(UC_X86_REG_ESP)
         g.saved.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX),4))
         emu.reg_write(UC_X86_REG_EIP,g.read(sp)); emu.reg_write(UC_X86_REG_ESP,sp+24)
-    g.emu.hook_add(UC_HOOK_CODE,write32,begin=0x1F48A0,end=0x1F48A0)
+    for write in (0x1F48A0,0x804E0): g.emu.hook_add(UC_HOOK_CODE,write32,begin=write,end=write)
     g.word(g.item_ptr+0x2A0,0x12345678); g.saved.clear()
     g.site(0x313670,[STOP],(g.snapshot,0),ecx=g.item_ptr)
     stream=bytes(g.saved)
-    release = stream[5:-4]; assert len(release) == 20
-    assert stream == b'\6'+struct.pack('<I',12345)+release+struct.pack('<I',0x12345678)
+    release = stream[10:-4]; assert len(release) == 20
+    assert stream == struct.pack('<fB',.5,0xFF)+b'\6'+struct.pack('<I',12345)+release+struct.pack('<I',0x12345678)
     g.emu.mem_write(g.snapshot,stream)
     for off,val in ((0,g.snapshot),(4,g.snapshot),(8,len(stream))): g.word(g.reader+off,val)
-    g.word(g.item_ptr+0x2A0,0)
+    g.word(g.item_ptr+0x2A0,0); g.word(g.item_ptr+0x260,0)
     g.site(0x313760,[STOP],(g.reader,0,0),ecx=g.item_ptr)
+    assert g.read(g.item_ptr+0x260) == 0x3F000000
     assert g.read(g.reader+4) == g.snapshot+len(stream) and g.read(g.item_ptr+0x2A0) == 0x12345678
     g.rendered.clear(); g.word(g.world+0x18FC0, 1800)
     g.site(g.draw_entry, [g.draw_past, STOP], ecx=g.callback)

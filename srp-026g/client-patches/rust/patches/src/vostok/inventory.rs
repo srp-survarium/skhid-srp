@@ -1,16 +1,15 @@
-//! Native artefact inventory ownership. No method exposes an unretained
+//! Artefact inventory ownership. No method exposes an unretained
 //! item pointer or a way to take into a full container. The transfer method
 //! coordinates native passive unlink/relink and resource references.
 
-use core::sync::atomic::{AtomicU32, Ordering};
-
 use artefact_carry::{Artefact, ArtefactId, ContainerIndex, Refused};
 use artefact_carry::carry::QuickSlot;
-
+pub(in crate::vostok) use game_core::supplies::SLOTS;
 
 use super::hook::Thread;
 use super::oxygen_tank::Tank;
-use super::world::{read};
+use super::supplies::{Reference, Supplies};
+use super::world::read;
 use crate::raw;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,23 +19,6 @@ pub enum ContainerSpace { Missing, Full, Available }
 /// lobby and the server name it by, scripts/content-edit/items.tsv).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DictId(pub u16);
-
-/// How many of it there are from now on: what its holder carries weighs otherwise.
-///
-/// # Safety
-/// `item` is a live item, on the thread that ticks its world.
-pub(super) unsafe fn set_count(item: raw::Item, count: u16) {
-    // SAFETY: the function's contract; an inventory lives as long as what it holds.
-    unsafe {
-        if read(item.count()) == count {
-            return;
-        }
-        item.count().write(count);
-        if let Some(inventory) = item.inventory() {
-            inventory.weight_dirty().write(1);
-        }
-    }
-}
 
 /// Whether a press of an item's quick key would use it now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +75,11 @@ impl<'t> Inventory<'t> {
             this,
             thread,
         })
+    }
+
+    fn supplies(&self) -> Supplies<'t> {
+        // SAFETY: a live inventory, on the simulation thread.
+        unsafe { Supplies::of(Some(self.this), self.thread) }
     }
 
     fn alive(&self) -> bool {
@@ -186,9 +173,7 @@ impl<'t> Inventory<'t> {
     /// wrapping arithmetic); it is parsed against the 23 slots and the
     /// containers' allocation before anything is read through it.
     fn quick_place(&self, quick: QuickSlot) -> Option<QuickPlace> {
-        // SAFETY: native lookup, verified ABI; it only reads this inventory.
-        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
-        self.place_of_slot(slot)
+        self.place_of_slot(self.walk_slot(quick)?)
     }
 
     /// Quick-use ordinal `quick` as a kit's quick keys name it (patch 256, `quick_order::Place`):
@@ -196,11 +181,7 @@ impl<'t> Inventory<'t> {
     /// none past the walk.
     pub fn walk_place(&self, quick: QuickSlot) -> Option<Option<quick_order::Place>> {
         use quick_order::{Index, Place};
-        // SAFETY: native lookup, verified ABI; it only reads this inventory.
-        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
-        if slot == u32::from(SLOTS) {
-            return None;
-        }
+        let slot = self.walk_slot(quick)?;
         Some(match self.place_of_slot(slot) {
             Some(QuickPlace::Container(index)) => Index::parse(index.get()).map(Place::Container),
             _ => match slot {
@@ -213,9 +194,7 @@ impl<'t> Inventory<'t> {
     /// The inventory slot the game's walk gives quick-use ordinal `quick` (what the hud's cell is
     /// drawn from: `inventory + 10Ch + 4 x slot`), for the hud's cell alone (`quick_keys::show`).
     pub(super) fn walk_slot(&self, quick: QuickSlot) -> Option<u32> {
-        // SAFETY: native lookup, verified ABI; it only reads this inventory.
-        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
-        (slot != u32::from(SLOTS)).then_some(slot)
+        self.supplies().at_hand(quick.get().into()).map(u32::from)
     }
 
     fn place_of_slot(&self, slot: u32) -> Option<QuickPlace> {
@@ -333,9 +312,7 @@ impl<'t> Inventory<'t> {
             let count = match read(item.default_count()) { 0xFFFF => 1, count => count };
             item.item().count().write_volatile(count);
             item.cooldown_left().write_volatile(0);
-            let held = RetainedItem::new(item, self.thread);
-            let mut incoming = Some(held.this);
-            raw::engine_inventory_take_artefact(Some(self.this), &mut incoming);
+            self.supplies().take_artefact(item);
             if item.item().inventory() != Some(self.this) {
                 return false;
             }
@@ -348,10 +325,10 @@ impl<'t> Inventory<'t> {
         let Some(item) = self.passive_item(expected) else { return false };
         let Some(ground) = super::carry_ground::GroundItem::of_item(item, self.thread) else { return false };
         let Some(slot) = self.native_slot(expected.slot) else { return false };
-        let _held = RetainedItem::new(item, self.thread);
-        // SAFETY: validated occupied slot; remove unlinks all passive effects
-        // and clears ownership. RetainedItem bridges that mutation.
-        unsafe { raw::engine_inventory_remove(Some(self.this), slot); }
+        // SAFETY: the slot has a live item, which stays so until it lies on the ground.
+        let _held = unsafe { Reference::new(item.item()) };
+        // Its passive effects go too.
+        self.supplies().remove(slot as u8);
         ground.release_from(drop);
         true
     }
@@ -359,11 +336,8 @@ impl<'t> Inventory<'t> {
     pub(super) fn take_ground(&mut self, ground: &super::carry_ground::GroundItem<'t>) -> Result<(), Refused> {
         if !self.alive() || !ground.detached() { return Err(Refused::OwnershipChanged); }
         if self.container_space() != ContainerSpace::Available { return Err(Refused::NoFreeContainer); }
-        let held = RetainedItem::new(ground.item, self.thread);
-        let mut incoming = Some(held.this);
-        // SAFETY: detached registered artefact, retained through take; a free
-        // recipient container prevents native eviction.
-        unsafe { raw::engine_inventory_take_artefact(Some(self.this), &mut incoming); }
+        // A registered artefact of the world, into a free container: no other is put out for it.
+        self.supplies().take_artefact(ground.item);
         Ok(())
     }
 
@@ -396,16 +370,11 @@ impl<'t> Inventory<'t> {
         let native_slot = self
             .native_slot(expected.slot)
             .ok_or(Refused::OwnershipChanged)?;
-        let held = RetainedItem::new(item, self.thread);
-        // SAFETY: donor slot is occupied by `held`; native remove disables
-        // its passive effects before changing its owner. `held` keeps the
-        // resource alive across the empty-slot interval. Recipient has an
-        // empty container, so native take cannot evict another artefact.
-        unsafe {
-            raw::engine_inventory_remove(Some(self.this), native_slot);
-            let mut incoming = Some(held.this);
-            raw::engine_inventory_take_artefact(Some(recipient.this), &mut incoming);
-        }
+        // SAFETY: a live item: it stays so between the two slots.
+        let _held = unsafe { Reference::new(item.item()) };
+        // Its passive effects go before its owner. The recipient has an empty container: no other artefact is put out.
+        self.supplies().remove(native_slot as u8);
+        recipient.supplies().take_artefact(item);
         Ok(())
     }
 
@@ -451,23 +420,21 @@ impl<'t> Inventory<'t> {
                 carried.left += 1;
                 continue;
             }
-            let retained = RetainedItem::new(item, self.thread);
-            // SAFETY: the donor's occupied slot (`entry`) and its item, retained by `retained`
-            // across the empty-slot interval; the recipient has an empty container.
+            // SAFETY: the donor's occupied slot (`entry`) and its item, kept by `_held` across the empty-slot interval; the recipient has an empty container.
             unsafe {
+                let _held = Reference::new(item.item());
                 match held {
-                    Held::Live => raw::engine_inventory_remove(Some(donor.this), u32::from(slot)),
+                    Held::Live => donor.supplies().remove(slot),
                     Held::Dead => {
                         item.item().set_inventory(None);
                         item.item().inventory_slot().write_volatile(u32::from(SLOTS));
                         item.state().write_volatile(0);
                         entry.set_item(None);
-                        drop(RetainedItem::adopt(item, self.thread));
+                        drop(Reference::adopt(item.item()));
                         donor.this.weight_dirty().write_volatile(1);
                     }
                 }
-                let mut incoming = Some(retained.this);
-                raw::engine_inventory_take_artefact(Some(self.this), &mut incoming);
+                self.supplies().take_artefact(item);
                 if item.item().inventory() == Some(self.this) {
                     carried.moved += 1;
                 }
@@ -503,9 +470,6 @@ impl Held {
         }
     }
 }
-
-/// The 23 slots of an inventory (+10Ch), by their native index (the item's +254h).
-pub(in crate::vostok) const SLOTS: u8 = 23;
 
 /// One kit's inventory at a world's load, its slots compared with the world's artefacts
 /// (`keeper::reconcile`). It writes a slot's pointer and its reference (as set_item 0x2FC620 and
@@ -549,7 +513,7 @@ impl<'t> KitSlots<'t> {
         unsafe {
             let Some(item) = entry.item() else { return };
             entry.set_item(None);
-            drop(RetainedItem::adopt(item.artefact(), self._thread));
+            drop(Reference::adopt(item));
         }
     }
 
@@ -563,7 +527,7 @@ impl<'t> KitSlots<'t> {
             if entry.item().is_some() {
                 return;
             }
-            AtomicU32::from_ptr(item.item().references()).fetch_add(1, Ordering::AcqRel);
+            core::mem::forget(Reference::new(item.item()));
             entry.set_item(Some(item.item()));
         }
     }
@@ -589,46 +553,6 @@ impl Containers {
     fn entry(&self, index: ContainerIndex) -> Option<raw::InventorySlot> {
         // SAFETY: the ordinal is below the validated allocation count.
         (index.get() < self.count).then(|| unsafe { self.first.at(usize::from(index.get())) })
-    }
-}
-
-/// Own the extra reference throughout both native callbacks, including any
-/// return path added later. Callers never manage the reference themselves.
-struct RetainedItem<'t> {
-    this: raw::Artefact,
-    _thread: &'t Thread,
-}
-
-impl<'t> RetainedItem<'t> {
-    fn new(this: raw::Artefact, thread: &'t Thread) -> Self {
-        // SAFETY: an owning inventory slot already retains this live item.
-        unsafe {
-            AtomicU32::from_ptr(this.item().references()).fetch_add(1, Ordering::AcqRel);
-        }
-        Self {
-            this,
-            _thread: thread,
-        }
-    }
-}
-
-impl<'t> RetainedItem<'t> {
-    /// Takes over a reference the caller held (a slot's, the slot emptied).
-    fn adopt(this: raw::Artefact, thread: &'t Thread) -> Self {
-        Self { this, _thread: thread }
-    }
-}
-
-impl Drop for RetainedItem<'_> {
-    fn drop(&mut self) {
-        // SAFETY: this guard owns exactly one reference; the native release
-        // helper is called only if that was the last live reference.
-        unsafe {
-            let count = self.this.item().references();
-            if AtomicU32::from_ptr(count).fetch_sub(1, Ordering::AcqRel) == 1 {
-                raw::engine_release_item(Some(self.this), count);
-            }
-        }
     }
 }
 

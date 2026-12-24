@@ -811,7 +811,7 @@ def exercise_drop(built):
     r.approved(0, build, gun)
 
     def player_tick():
-        r.goes_on(quiet_player.TICK, r.picker, r.read(r.picker + 0x324) + 50, stops=(quiet_player.TICK_GOES_ON,))
+        r.goes_on(quiet_player.TICK, r.picker, r.read(r.picker + 0x324) + 50, stops=(quiet_player.tick_goes_on,))
 
     player_tick()
     assert r.tick() == gun

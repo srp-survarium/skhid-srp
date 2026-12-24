@@ -92,6 +92,8 @@ PROVED_ALONE = {
     0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do",
     0x2FB980: "a tick of how a player stands and moves", 0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina",
     0x329B20: "what a player's burden costs them",
+    0x2FC680: "an item goes out of its slot", 0x2FC6E0: "what a player carries weighs", 0x2FC810: "a carried battery is let go",
+    0x2FC850: "an artefact is put on", 0x2FE8B0: "the first pocket of grenades",
 }
 
 #: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick

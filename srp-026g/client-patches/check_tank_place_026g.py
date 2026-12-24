@@ -4,7 +4,7 @@
     python check_tank_place_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. inventory::quick_slot_to_inventory_slot (0x2FE7F0) runs whole on a
-made-up inventory for every split of six places between pockets that hold an item and artefact
+made-up inventory for every split of the six pockets between those that hold an item and artefact
 containers, with the back slot empty, a backpack or an oxygen tank: the build's six keys are the
 pockets, then the containers, never the back (docs/notes/quick-slots.md); without a tank they are
 the original's. Then the tank's hud cell (hud_cell): update_local_player_state's loop, clear_player's
@@ -22,7 +22,6 @@ import patch_026g as base
 import check_item_hotkeys_026g as hotkeys
 import check_hide_ui_026g as hide
 
-SITES = {0x2FE82E: "tank_place_count_item"}
 TANK, ARMOR = 0xA1C874, 0xA1C944             # oxygen_tank's vtable (ctor 0x33E029), armor's (0x33EAC9)
 NONE = 23                                    # the walk's answer past its places
 
@@ -171,11 +170,7 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     late = open(base.late_join_bin(), "rb").read()
     built, _ = base.build(original, "section", code, None, late)
-    hooks = {h[0]: h[2] for h in base.RUST_HOOKS if h[2].startswith("tank_place_")}
-    if hooks != SITES:
-        sys.exit(f"the build hooks {[(hex(v), s) for v, s in hooks.items()]}, not the site")
     stock, patched = hotkeys.Game(original), hotkeys.Game(bytes(built))
-    first = (hotkeys.CONTAINERS - hotkeys.INVENTORY - 0x10C) // 4
     failed = cases = 0
     # a backpack is armour: no quick kind (+24Ch 0, armor::armor 0x33EAB5)
     backpack = (9, ARMOR, {0x24C: ("I", 0)})
@@ -186,7 +181,7 @@ def main():
                 fixed = {13 + i: 66 for i in range(pockets)}
                 if back:
                     fixed[3] = back
-                want = list(range(13, 13 + pockets)) + list(range(first, first + containers))
+                want = list(range(13, 13 + pockets + containers))
                 want += [NONE] * (6 - len(want))
                 built_keys = walk(patched, fixed, [None] * containers)
                 stock_keys = walk(stock, fixed, [None] * containers)

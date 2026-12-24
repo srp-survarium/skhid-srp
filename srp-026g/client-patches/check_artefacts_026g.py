@@ -147,6 +147,7 @@ class Game:
         self.word(DM, DM + 0x100)              # the owner: its pools at +108h
         self.word(PLAYER + 0x2E0, DM + 0x100)
         self.next = MEMORY + 0xA0000
+        self.of_an_item = self.block(0x230)    # the dictionary's entry of every item (+25Ch): no stack, of no weight
         self.pressed, self.quiet = [], set()
         emu.hook_add(UC_HOOK_CODE, self.on_code, begin=STUB, end=STUB + 0x100)
 
@@ -209,6 +210,7 @@ class Game:
         self.emu.mem_write(config, config_bytes({"data": tree}, config))
         data = self.read(config) + 0               # the root's first child: `data`
         self.word(obj + 0x250, self.inventory())
+        self.word(obj + 0x25C, self.of_an_item)
         self.call(SPRING_LOADER, (data,), esi=obj + 0x340)
         return obj
 

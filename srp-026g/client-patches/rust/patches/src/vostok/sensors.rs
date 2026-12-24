@@ -328,10 +328,6 @@ impl<'t> Sensor<'t> {
         Sensor { raw, thread }
     }
 
-    pub fn thread(self) -> &'t Thread {
-        self.thread
-    }
-
     fn areas(self) -> impl Iterator<Item = Area> + Clone {
         // SAFETY: `of`'s contract.
         unsafe { Area::all(self.raw.geometries(), read(self.raw.geometry_count())) }

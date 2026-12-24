@@ -1,6 +1,5 @@
 //! Ammo crates in the game's memory, for patch 514 (ammo_crate): one fills up what a player of its team carries from what
-//! their profile says that they own. What it lacks and what it fills is the game's inventory's still. A player with a gun
-//! that they picked up is served as with their own (weapon_pickup).
+//! their profile says that they own (`supplies`). A player with a gun that they picked up is served as with their own (weapon_pickup).
 
 use engine_math::GameTime;
 use game_core::ammo_crate::{Filling, Offer, filling, serves};
@@ -9,7 +8,7 @@ use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::input::ActionMask;
 use super::srp_modifiers;
-use super::technical;
+use super::{supplies, technical};
 use super::world::{Player, read};
 use crate::raw::{self, image, site};
 use crate::srp_modifiers::{SrpModifier, crate_refill_ms};
@@ -40,8 +39,7 @@ impl<'t> AmmoCrate<'t> {
                 AtCrate::Carries(view) => Some(view.inventory()),
                 AtCrate::CarriesOwn => asks.inventory(),
             };
-            let answer = raw::engine_inventory_lacks(read(asks.kit()).into(), carried, Some(profile));
-            Some(Offer::parse(answer).expect("ammo crate: what a player lacks"))
+            Some(supplies::offered(carried, asks, self.thread))
         }
     }
 
@@ -77,7 +75,7 @@ unsafe fn fill(player: raw::Player, thread: &Thread) {
     // SAFETY: the caller's.
     unsafe {
         let carried = refilled(&Player { this: player, thread }).map(|view| view.inventory()).or(player.inventory());
-        raw::engine_inventory_fill(carried, player.profile(), read(player.kit()).into());
+        supplies::resupply(carried, player, thread);
     }
 }
 

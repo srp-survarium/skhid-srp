@@ -15,7 +15,7 @@ callers of every slot (the translate's calls, the core's loops over its
 rules, the tick list's runner, rules_on_event). Intercepted: the allocator
 (0xE4F90), GetCurrentThreadId, a buffer's resize (0x7AB30), the statistics'
 listener (0x2F5D40, 0x4D370), and where a hooked function goes on into the game past
-the site (query_base_resources 0x1EC176, the first of the game's functions an input calls, 0x2FE7F0,
+the site (query_base_resources 0x1EC176, the first of the game's functions an input calls, 0x300040,
 can_sprint 0x2DBF4B, render_name's and update_minimap_players' spotted tests
 0x1F2B57 / 0x23950B, and the presentation's sites). The presentation's calls
 into the game are answered here and kept: the query (0xE5B60, its callback

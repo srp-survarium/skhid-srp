@@ -137,8 +137,6 @@ OWN_CHECKS = {
                    "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
                    "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "
                    "the log off and on); check_artefact_skills_026g.py checks removal of the old movement samples",
-    (0x31B0FF, 9): "anomaly state bounds own no serialized bytes; check_deserialize_guards_026g.py",
-    (0x2FE65E, 5): "artefact bounds own no serialized bytes; check_deserialize_guards_026g.py",
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
                    "check_particle_room_026g.py",
@@ -208,6 +206,29 @@ OWN_CHECKS = {
                    "patch 180's Oxygen Rush: the boost's u32 and the use's u16, always written (srp-validate's "
                    "OxygenTank reads them); check_technical_skills_026g.py saves and loads them",
     (0x33E7F0, 5): "oxygen_tank.load: as oxygen_tank.save, ours checked against the stream's end",
+    (0x2FBBB0, 6): "posture.save (patch 486): the original's fields in its order; check_posture_026g.py compares the bytes both "
+                   "exes write",
+    (0x2FF990, 5): "posture.load: as posture.save, every byte read and what it leaves in the game",
+    (0x2E53B0, 5): "body.save (patch 490): the original's fields in its order; check_body_026g.py compares the bytes both exes "
+                   "write",
+    (0x2E5480, 8): "body.load: as body.save, every byte read and what it leaves in the game",
+    (0x3193F0, 6): "zones.save (patch 511): the original's fields in its order; check_zones_026g.py compares the bytes both exes "
+                   "write",
+    (0x319470, 7): "zones.load: as zones.save, every byte read and what it leaves in the game",
+    (0x31AF20, 6): "anomalies.save (patch 512): as zones.save, each with its artefacts",
+    (0x31B0A0, 5): "anomalies.load: as anomalies.save, every byte read and what it leaves in the game",
+    (0x2F8460, 6): "usables.save (patch 513): the original's fields in its order; check_usables_026g.py compares the bytes both "
+                   "exes write",
+    (0x2F84C0, 7): "usables.load: as usables.save, every byte read and what it leaves in the game",
+    (0x301470, 6): "battery.save (patch 515): the original's fields in its order (modes 2 and 3, none in the recorded match); "
+                   "check_battery_026g.py compares the bytes both exes write",
+    (0x301660, 6): "battery.load: as battery.save, every byte read and what it leaves in the game",
+    (0x2FE360, 9): "supplies.save (patch 517): the original's fields in its order; check_inventory_026g.py compares the bytes "
+                   "both exes write",
+    (0x2FE550, 5): "supplies.load: as supplies.save, every byte read and what it leaves in the game; an artefact's number past "
+                   "the world's list is none, check_deserialize_guards_026g.py",
+    (0x2FFDF0, 6): "item.saves (patch 518): as supplies.save, what an item of any class begins with",
+    (0x2FFF10, 6): "item.loads: as item.saves, every byte read and what it leaves in the game",
 }
 # Functions of the codec that are Rust now, whole: (start, end) -> the check that calls them in both exes and compares what
 # they write and read.

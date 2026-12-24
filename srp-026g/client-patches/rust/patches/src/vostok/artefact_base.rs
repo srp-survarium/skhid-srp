@@ -13,8 +13,9 @@ use super::carry_runtime::read_bytes;
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::modifiers::KitModifiers;
+use super::supplies::Supplies;
 use super::world::read;
-use super::{artefact, artefact_skills, carry_ground, inventory, medical};
+use super::{artefact, artefact_skills, carry_ground, item, medical};
 use crate::raw::{self, site};
 
 /// The slots a press looks for more artefacts of its kind in.
@@ -123,10 +124,10 @@ impl<'t> Artefact<'t> {
         // SAFETY: `of`'s contract; one that works is in an inventory's slot.
         unsafe {
             if read(self.raw.default_count()) != u16::MAX {
-                inventory::set_count(self.item(), self.count().wrapping_sub(1));
+                item::set_count(self.item(), self.count().wrapping_sub(1));
             }
             if self.is_stack() && self.count() == 0 {
-                return raw::engine_inventory_remove(self.item().inventory(), read(self.item().inventory_slot()));
+                return Supplies::of(self.item().inventory(), self.thread).remove(read(self.item().inventory_slot()) as u8);
             }
             raw::engine_artefact_disable_active(Some(self.raw));
         }
@@ -142,7 +143,7 @@ impl<'t> Artefact<'t> {
                 u16::MAX => 1,
                 count => count,
             };
-            inventory::set_count(self.raw.item(), count);
+            item::set_count(self.raw.item(), count);
             self.raw.container_id().write(container);
             self.set_times(Times { to_grow: read(self.raw.spawn_time()), to_cool: 0 });
         }
@@ -412,7 +413,7 @@ impl Artefact<'_> {
             let byte = |value: *const u8, name: &core::ffi::CStr| {
                 raw::engine_write_u8(value.cast(), Some(writer), file, 0, function, name.as_ptr().cast());
             };
-            raw::engine_item_save(Some(raw.item()), Some(writer), told.effects());
+            item::save(raw.item(), Some(writer), self.thread);
             let state = self.state();
             let first = artefact_skills::save_wear(raw, state.word() as u8, writer);
             byte(&raw const first, c"m_state");
@@ -443,7 +444,7 @@ impl Artefact<'_> {
         unsafe {
             let raw = self.raw;
             let reader = Loading(told.reader().expect("artefact: deserialize's reader"));
-            raw::engine_item_load(Some(raw.item()), Some(reader.0), told.effects(), read(told.context()));
+            item::load(raw.item(), Some(reader.0), self.thread);
             raw.container_id().write(u8::MAX);
             let mut times = Times { to_grow: u32::MAX, to_cool: 0 };
             let state = State::parse(u32::from(artefact_skills::load_wear(raw, reader.0).expect(Loading::ENDS)));

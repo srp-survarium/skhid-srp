@@ -5,11 +5,11 @@
 
 The generated hooks run at four stack alignments. Valid reads must preserve all
 registers, flags, XMM state and stack results. Invalid ids never dereference past
-an anomaly/artefact vector or call a null FSM state.
+an anomaly vector or call a null FSM state.
 
 What a world says of a gun and of what it does is read in Rust (patches 484 and
-485): whole guns in somebody's hands are saved, loaded with ids they do not have,
-and go on. What a gun does with those it has is check_gun_life_026g.py's and
+485), and of the artefacts they have too (patch 517): whole guns in somebody's hands
+are saved, loaded with ids they do not have, and go on; a player's inventory is loaded. What a gun does with those it has is check_gun_life_026g.py's and
 check_gun_states_026g.py's.
 """
 import argparse
@@ -25,8 +25,10 @@ from check_world_check_026g import Run, WORLD, STACK, STUBS, FRAME
 REGS = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
         UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
         UC_X86_REG_EFLAGS, UC_X86_REG_XMM0, UC_X86_REG_XMM7)
-FSM, ANOMALY, ARTEFACT = 0x38CCF0, 0x31B0FF, 0x2FE65E
-FSM_END, ANOMALY_END, ARTEFACT_END = 0x38CD37, 0x31B108, 0x2FE663
+FSM, ANOMALY = 0x38CCF0, 0x31B0FF
+FSM_END, ANOMALY_END = 0x38CD37, 0x31B108
+# inventory::deserialize: EAX the inventory, ESI the reader; and what goes with a world, twice
+CARRIED = 0x2FE550
 # get_death_animations(set, out, index): both death lists indexed by index.
 DEATH, DEATH_RETURN = 0x338280, STUBS + 0x200
 # A slot past a list: a pointer to nothing, which the stock takes a reference
@@ -59,7 +61,7 @@ WEAPON, PLAYER = WORLD + 0x14000, WORLD + 0x8000
 class GuardRun(Run):
     def __init__(self, data):
         super().__init__(data)
-        for at in (FSM_END, ANOMALY_END, ARTEFACT_END, DEATH_RETURN, GUN_RETURN):
+        for at in (FSM_END, ANOMALY_END, DEATH_RETURN, GUN_RETURN):
             self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at)
         for at in STUBBED:
             self.emu.hook_add(UC_HOOK_CODE, self.stubbed, begin=at, end=at)
@@ -110,16 +112,35 @@ class GuardRun(Run):
             self.word(sp+4, 0x11)
             self.word(sp+8, 0x22)
             regs.update({UC_X86_REG_ESI: obj, UC_X86_REG_EDI: reader})
-        elif kind == ANOMALY:
+        else:
             self.word(obj+0x68, table)
             self.word(obj+0x6c, table+count*4)
             regs.update({UC_X86_REG_EDI: obj, UC_X86_REG_ECX: index})
-        else:
-            self.word(obj+0x18940, table)
-            self.word(obj+0x18944, table+count*4)
-            regs.update({UC_X86_REG_ECX: obj, UC_X86_REG_EAX: index, UC_X86_REG_EDX: table})
         self.start(kind, regs, sp)
         return self.stopped, tuple(self.emu.reg_read(r) for r in REGS), self.fsm_calls
+
+    def carried(self, index, align, count=3):
+        """The artefact in the first of a player's slots for them, as a world has it by this id of the `count` artefacts there
+        are, and how often each of those is held. Nothing is after the last: a read past it faults."""
+        self.regs, self.sp = self.fresh(align)
+        core, inventory, reader = WORLD, WORLD + 0x2000, WORLD + 0x1B000
+        artefacts, table = [WORLD + 0x3000 + 0x400*n for n in range(count)], EDGE + 0x1000 - 4*count
+        self.emu.mem_write(EDGE, bytes(0x1000))
+        for n, artefact in enumerate(artefacts):
+            self.word(table + 4*n, artefact)
+            self.word(artefact + 0xD0, REFS)
+        self.word(core + 0x18940, table)
+        self.word(core + 0x18944, table + 4*count)
+        self.word(inventory + 0x108, core)
+        # what weighs on them, that it is known, no battery, one artefact, from slot 19 on, its id; no slot is chosen
+        world = struct.pack("<f7B", 1.0, 0, 0xFF, 1, 19, index, NO_GRENADE_SLOT, NO_GRENADE_SLOT)
+        self.emu.mem_write(reader + 0x20, world)
+        self.word(reader, reader + 0x20)
+        self.word(reader + 4, reader + 0x20)
+        self.word(reader + 8, len(world))
+        self.whole(CARRIED, {UC_X86_REG_EAX: inventory, UC_X86_REG_ESI: reader}, 0, 0)
+        assert self.read(reader + 4) == reader + 0x20 + len(world)
+        return self.read(inventory + 0x10C + 4*19), [self.read(artefact + 0xD0) for artefact in artefacts]
 
     def death(self, index, align, count=2):
         """get_death_animations from a call with `index`, the set's two lists
@@ -189,15 +210,17 @@ class GuardRun(Run):
         self.word(weapon + 0x5A8, 0)                                    # it changes its ammunition at once
         self.word(weapon + 0x5AC, listed)
         self.emu.mem_write(weapon + 0x5B0, bytes([count, 0, 0]))
-        self.word(weapon + 0x260, INVENTORY)
+        for at, value in ((weapon + gun_user.INVENTORY, INVENTORY), (PLAYER + 0x10C, INVENTORY), (PLAYER + 0x108, gun_numbers.WOUNDS_OF),
+                          (INVENTORY + whole.HOLDER, PLAYER + 0x108)):
+            self.word(at, value)
         self.emu.mem_write(weapon + 0x5E4, bytes([capacity, 0, 0, queues]))
 
-        # what a world has of it: its numbers, whether it loads, its rounds, its queue, its ammunition, when it changes that
+        # what a world has of it after its item: its numbers, whether it loads, its rounds, its queue, its ammunition, when it changes that
         # and to which
         world = bytearray(user.saved(self.whole))
         for name, at in (("rounds", 9), ("queue", 10), ("kind", 11), ("next", 16)):
             if name in bytes_of:
-                world[at] = bytes_of[name]
+                world[user.item_saved() + at] = bytes_of[name]
         user.is_as(self.whole, bytes(world))
         rounds, queue = self.emu.mem_read(weapon + 0x5E5, 2)
         kind, following = self.emu.mem_read(weapon + 0x5B1, 2)
@@ -344,7 +367,7 @@ def main():
     stock, ours = GuardRun(original), GuardRun(bytes(built))
     checks = 0
     for align in (0,4,8,12):
-        for kind, end in ((FSM,FSM_END),(ANOMALY,ANOMALY_END),(ARTEFACT,ARTEFACT_END)):
+        for kind, end in ((FSM,FSM_END),(ANOMALY,ANOMALY_END)):
             for index in (0,1,2):
                 expected = stock.guard(kind,index,align)
                 actual = ours.guard(kind,index,align)
@@ -354,12 +377,18 @@ def main():
                 at, regs, calls = ours.guard(kind,index,align,count)
                 assert at == end, (hex(kind),index,hex(at))
                 if kind == FSM: assert not calls
-                elif kind == ANOMALY: assert regs[REGS.index(UC_X86_REG_EBP)] == 0
-                else: assert regs[REGS.index(UC_X86_REG_EAX)] == 0
+                else: assert regs[REGS.index(UC_X86_REG_EBP)] == 0
                 assert regs[REGS.index(UC_X86_REG_ESP)] == FRAME-0x100+align
                 assert regs[REGS.index(UC_X86_REG_XMM0)] == 0x123456789abcdef
                 assert regs[REGS.index(UC_X86_REG_XMM7)] == 0xfedcba987654321
                 checks += 1
+        for count, index in ((3, 0), (3, 1), (3, 2), (3, 3), (3, 254), (3, 255), (0, 0)):
+            slot, held = ours.carried(index, align, count)
+            if index < count:
+                assert slot and held[index] == REFS + 1 and (slot, held) == stock.carried(index, align, count), (index, slot, held)
+            else:
+                assert not slot and held == [REFS]*count, (index, count, slot, held)
+            checks += 1
         for count in (1, 2):
             for index in range(count):
                 expected = stock.death(index, align, count)

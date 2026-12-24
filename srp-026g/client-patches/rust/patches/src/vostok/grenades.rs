@@ -20,7 +20,7 @@ use super::technical_smoke;
 use super::ticks::{self, TickList};
 use super::types::Tick;
 use super::world::{floats, read, write_floats};
-use super::{inventory, parse::Reader};
+use super::{item, parse::Reader};
 use crate::frame::{GameMatrix, then, turned_about_x, turned_about_y};
 use crate::raw::{self, image, site};
 
@@ -309,7 +309,7 @@ impl<'t> Set<'t> {
         let stack = self.stack();
         // SAFETY: `of`'s contract. What arms it is its own class's. A blast has an id as a bullet does.
         unsafe {
-            inventory::set_count(self.raw.item(), stack.left().wrapping_sub(1));
+            item::set_count(self.raw.item(), stack.left().wrapping_sub(1));
             let world = self.world();
             let steps = Steps { first: read(world.tick_ms()), each: Tick::MS };
             let next_id = world.bullets().expect("grenade: a world's bullets").next_id();

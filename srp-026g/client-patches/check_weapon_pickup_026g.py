@@ -603,6 +603,7 @@ class Pick(Run):
         self.bare_ret = self.blk(16)
         emu.mem_write(self.bare_ret, b"\xC3")
         self.item_vtable = self.blk(0x40)
+        self.of_an_item = self.blk(0x230)               # the dictionary's entry of what has no other: of no weight
         self.word(self.item_vtable + 0x28, SET_OWNER)
         self.word(self.item_vtable + 0x34, self.bare_ret)
         # The game's dispatch_callbacks in a wait: completes the last query with `on_dispatch` (a
@@ -723,6 +724,7 @@ class Pick(Run):
         self.word(gun, WEAPON_VTABLE)
         self.word(gun + 0x10, self.item_vtable)
         self.word(gun + 0x10 + 0xD0, 1)
+        self.word(gun + 0x10 + 0x25C, self.of_an_item)
         slots = self.blk(16)
         self.word(slots, ammo_slot)
         self.word(gun + 0x5AC, slots)
@@ -736,6 +738,7 @@ class Pick(Run):
         item = self.blk(0x280)
         self.word(item, self.item_vtable)
         self.word(item + 0xD0, 1)
+        self.word(item + 0x25C, self.of_an_item)
         self.emu.mem_write(item + 0x260, struct.pack("<H", count))
         return item
 
@@ -875,7 +878,7 @@ class Pick(Run):
         return self.read(p + 0x330)
 
     def goes_on(self, function, p, *args, stops=()):
-        """A player's input or tick, whole, or to one of `stops`."""
+        """A player's input or tick, whole, or to one of `stops`: an address, or what gives one of a player who is ready."""
         if p not in self.quiet:
             self.quiet.add(p)
             quiet_player.quiet(self.emu, p, self.blk(quiet_player.SIZE))
@@ -888,7 +891,7 @@ class Pick(Run):
         sp = BIG_STACK + 0xF0000
         for n, word in enumerate((WENT_ON, *args)):
             self.word(sp + 4 * n, word)
-        self.lohook(function, WENT_ON, {UC_X86_REG_ECX: p}, stops=(*stops, WENT_ON), sp=sp)
+        self.lohook(function, WENT_ON, {UC_X86_REG_ECX: p}, stops=(*(at(self.emu, p) if callable(at) else at for at in stops), WENT_ON), sp=sp)
 
     def save(self, player):
         """The record written: its synced part (the parked own kit after it zeroed, kept in `parked`)."""
@@ -3014,7 +3017,9 @@ def check_pair_transfer(patched, tag):
     # The donor's and picker's guns have the same dictionary ID even
     # when only the donor has paired magazines.
     for gun in (r.new_gun, r.own_gun):
-        entry = r.read(gun + 0x10 + 0x25C) or r.entry(gun + 0x10)[0]
+        entry = r.read(gun + 0x10 + 0x25C)
+        if entry == r.of_an_item:
+            entry = r.entry(gun + 0x10)[0]
         r.word(entry, 2296)
     turned = bytearray(r.save(PLAYER))
     turned[0] = version

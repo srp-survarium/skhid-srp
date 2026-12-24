@@ -4193,3 +4193,25 @@ survarium::image	battery_broken_key	0xA13A00	u32	st_cannot_pickup_item_broken_ha
 survarium::image	battery_free_key	0xA13A24	u32	st_pickup_item, and to who can take it (0x3007CA)
 survarium::image	container_put_key	0xA16C70	u32	st_put_item, what a container says to its own team's carrier (0x31CBDA)
 survarium::image	container_steal_key	0xA16C7C	u32	st_thief_item, and to the other team (0x31CC35)
+survarium::inventory	world	0x108	ptr<survarium::core_world>	the world that all of it is in (register_in_game_world 0x2FC7D7)
+survarium::item	wear_of_use	0x238	f32	how much of its condition a use costs (degrade_per_use 0x2FFC8F)
+survarium::item	saved	0x258	u8	whether a world saves it (inventory::serialize 0x2FE51F): 1 of every item
+survarium::supplies_item_arguments	item	0x4	ptr<survarium::inventory_slot>	by ESP at set_item 0x2FC620 and take_artefact 0x2FC850: where the item is that comes
+survarium::supplies_press_arguments	slot	0x4	u32	by ESP at inventory::action 0x2FCAA0: whose key it is
+survarium::supplies_press_arguments	pressed	0x8	u8	whether it went down
+survarium::supplies_press_arguments	time	0xC	u32	and when, ms
+survarium::supplies_fill_arguments	profile	0x4	ptr<survarium::player_profile>	by ESP at setup_from_profile 0x2FCB70: what the player owns
+survarium::supplies_empty_arguments	inventory	0x4	ptr<survarium::inventory>	by ESP at unload_to_profile 0x2FD2D0: what they carry
+survarium::supplies_empty_arguments	profile	0x8	ptr<survarium::player_profile>	and what they own
+survarium::supplies_save_arguments	effects	0x4	ptr<vostok::buffer_writer>	by ESP at inventory::serialize 0x2FE360: where the effects of the items go, if anywhere
+survarium::supplies_load_arguments	effects	0x4	ptr<vostok::buffer_reader>	by ESP at inventory::deserialize 0x2FE550: what the effects of the items are read from, if anything
+survarium::supplies_load_arguments	context	0x8	u32	and a word that is handed on to each
+survarium::supplies_key_arguments	inventory	0x4	ptr<survarium::inventory>	by ESP at quick_slot_to_inventory_slot 0x2FE7F0 and 0x2FE8B0: whose slots
+survarium::supplies_key_arguments	key	0x8	u32	the first's: which of the keys at hand, from 0
+survarium::item_props_arguments	props	0x4	ptr<survarium::item_props>	by ESP at get_item_props 0x2FFCC0: room for them
+survarium::item_props	dict	0x0	u16	an item's dictionary id (0x2FFCCD)
+survarium::item_props	count	0x4	u16	and how many of it there are (0x2FFCD7)
+survarium::item_fill_arguments	kit	0x4	ptr<survarium::kit_slot>	by ESP at resupply_from_profile_slot 0x2FFCE0: its slot of a kit
+survarium::item_fill_arguments	owned	0x8	ptr<survarium::item_record>	and what its player owns of it
+survarium::carried_needs_arguments	kit	0x4	ptr<survarium::kit_slot>	its slot of a kit (0x2FFD70)
+survarium::carried_needs_arguments	owned	0x8	ptr<survarium::item_record>	and what its player owns of it (0x2FFD83)

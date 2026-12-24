@@ -1,12 +1,6 @@
 name = "tank_place"
 patch = 254
 
-[[hook]]
-site = "inventory.quick_item_count"
-source = "tank_place_026g.asm"
-symbol = "tank_place_count_item"
-limit = 32
-
 # the tank's hud cell (cell 6, after the six quick keys' cells; display only)
 [[hook]]
 site = "hud.quick_loop_end"

@@ -141,13 +141,14 @@ class HardRun(sights.Run):
         return user
 
     def serialize_mech(self, weapon):
-        world = self.of_nobody(weapon).saved(self.whole)
+        user = self.of_nobody(weapon)
+        world = user.saved(self.whole)
         self.word(weapon + 8, sights.PLAYER)
-        return world[gun_user.AFTER_ROUNDS:]
+        return world[user.item_saved() + gun_user.AFTER_ROUNDS:]
 
     def deserialize_mech(self, weapon, raw_bytes):
         user = self.of_nobody(weapon)
-        user.is_as(self.whole, user.saved(self.whole)[:gun_user.AFTER_ROUNDS] + raw_bytes)
+        user.is_as(self.whole, user.saved(self.whole)[:user.item_saved() + gun_user.AFTER_ROUNDS] + raw_bytes)
         self.word(weapon + 8, sights.PLAYER)
 
 

@@ -3,16 +3,17 @@
 
 use game_core::hands::{Gun, Press};
 use game_core::posture::Keys;
+use game_core::supplies::POCKETS;
 use game_core::walk;
 
 use super::body;
 use super::context::Context;
 use super::desync::InputCaller;
 use super::input::Rotation;
-use super::inventory::{KitSlots, SLOTS};
 use super::player_tick::hands_of;
 use super::posture::Mover;
 use super::questions::{Answers, RayHit};
+use super::supplies::Supplies;
 use super::types::GameTime;
 use super::use_scan;
 use super::world::{Player, floats, read};
@@ -28,8 +29,6 @@ pub(super) const fn slot_of(gun: Gun) -> u8 {
     }
 }
 
-/// The slots of grenades, which not everything in the hands lets one throw.
-const GRENADES: core::ops::RangeInclusive<u32> = 13..=18;
 /// How many keys there are for what is at hand.
 const AT_HAND: u32 = 6;
 
@@ -97,27 +96,22 @@ impl<'t> Applied<'t> {
         }
         self.take_a_gun(now);
         for key in 0..AT_HAND {
-            // SAFETY: as above.
-            let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.inventory()), key) };
-            if slot == u32::from(SLOTS) {
-                break;
-            }
-            if !GRENADES.contains(&slot) || self.hands_let_throw() {
+            let Some(slot) = self.supplies().at_hand(key) else { break };
+            // Not everything in the hands lets one throw what is in a pocket.
+            if !POCKETS.contains(&slot) || self.hands_let_throw() {
                 self.press(slot, Press::of(Keys::AT_HAND << key, before, now));
             }
         }
         if self.hands_let_throw() {
-            // SAFETY: as above.
-            let slot = unsafe { raw::engine_inventory_grenades(Some(self.inventory())) };
-            if slot != u32::from(SLOTS) {
+            if let Some(slot) = self.supplies().to_throw() {
                 self.press(slot, Press::of(Keys::GRENADE, before, now));
             }
         }
         let drops = now.hold(Keys::DROP) || Press::of(Keys::FIRE, before, now) == Some(Press::Down);
         // SAFETY: as above; what is carried is the inventory's.
         unsafe {
-            if self.inventory().carried().is_some() && drops {
-                raw::engine_inventory_put_down(Some(self.inventory()));
+            if drops && self.player.this.inventory().is_some_and(|inventory| inventory.carried().is_some()) {
+                self.supplies().put_down();
             }
         }
     }
@@ -133,18 +127,16 @@ impl<'t> Applied<'t> {
                 _ => Gun::Second,
             });
             let Some(slot) = Gun::asked(keys, in_hand).map(slot_of) else { return };
-            let slots = KitSlots::of_player(player.this, player.thread()).expect("input: what they have");
-            let Some(gun) = slots.item(slot).map(|item| item.active_object()) else { return };
+            let Some(gun) = self.supplies().item(slot).map(|item| item.active_object()) else { return };
             if held != Some(gun) && raw::engine_held_can_stay(Some(gun), Some(player.this)) != 0 {
-                self.press(slot.into(), Some(Press::Down));
+                self.press(slot, Some(Press::Down));
             }
         }
     }
 
-    fn press(&self, slot: u32, press: Option<Press>) {
+    fn press(&self, slot: u8, press: Option<Press>) {
         let Some(press) = press else { return };
-        // SAFETY: a live player's inventory, on the thread that ticks them, and one of its slots.
-        unsafe { raw::engine_inventory_action(Some(self.inventory()), slot, (press == Press::Down).into(), self.now.0) };
+        self.supplies().press(slot, press == Press::Down, self.now);
     }
 
     fn hands_let_throw(&self) -> bool {
@@ -152,9 +144,9 @@ impl<'t> Applied<'t> {
         unsafe { read(hands_of(&self.player).lets_throw()) != 0 }
     }
 
-    fn inventory(&self) -> raw::Inventory {
-        // SAFETY: a live player has one.
-        unsafe { self.player.this.inventory() }.expect("input: what they have")
+    fn supplies(&self) -> Supplies<'_> {
+        // SAFETY: a live player has an inventory, on the thread that ticks them.
+        unsafe { Supplies::of(self.player.this.inventory(), self.player.thread()) }
     }
 
     /// Who looks for others marks the first they see, at every press of the key (docs/notes/spotting.md).

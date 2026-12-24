@@ -24,7 +24,7 @@ from check_player_numbers_026g import APPLY
 GIVE, START, SHOW, PUT_AWAY, IS_AWAY, IS_USABLE, IS_SPRINTING, USER_DIES, AWAITS, SPRINT_OVER, SHOT, SAVE, LOAD = \
     0x2E2990, 0x2E2A30, 0x2E2CC0, 0x2E2DB0, 0x2E2F00, 0x2E3800, 0x2E30A0, 0x2E3390, 0x2E0D00, 0x2E25C0, 0x2E23A0, 0x2E3130, \
     0x2E3490
-BULLET, ITEM_SAVE, ITEM_LOAD = 0x322830, 0x2FFDF0, 0x2FFF10
+BULLET = 0x322830
 # a player's: how they shoot, their numbers, the time, the jump they are in, their eyes
 SHOOTER, CHARACTER, INFLUENCE, TIME, JUMP, EYES = 0x110, 0x1F8, 0x234, 0x324, 0x338, 0x44C
 # a gun's: its item, that one's entry, wear and condition; whether it is loaded when it is taken up, its bullets, its burden
@@ -41,6 +41,8 @@ OF_CLIPS, OF_A_SHOOTER = (calls.EXTRA + at for at in (0x600, 0x700))
 UNRUN = calls.EXTRA + 0x720
 #: a world of a gun
 WORLD = 0xC0
+#: of an item, the world it is in; of a world, its places, each with twelve kits
+IN_WORLD, PLACES, KITS = 0x248, 0x18458, 12
 
 
 def direction(rng):
@@ -80,7 +82,8 @@ class Life(Whole):
                    (INFLUENCE, floats(*(rng.choice((0.0, 1.0, rng.random())) for _ in range(13)))), (JUMP, word(rng.randrange(9))), (EYES, self.sees()))
         self.is_at(self.clips, (0, word(OF_CLIPS)), (0x48, word(kinds)))
         self.base = struct.unpack("<f", floats(rng.choice((0.0, rng.uniform(0.01, 3)))))[0]
-        self.is_at(weapon, (0, word(OF_A_GUN)), (ENTRY, word(self.entries + rng.choice((0, 4, 4, 4)))),
+        world = program.put(word(program.put(word(player) * KITS))) - PLACES
+        self.is_at(weapon, (0, word(OF_A_GUN)), (ITEM + IN_WORLD, word(world)), (ENTRY, word(self.entries + rng.choice((0, 4, 4, 4)))),
                    (WEAR, floats(rng.choice((0.0, 0.001, 0.3)), rng.choice((0.0, 0.1, 0.6)))), (CONDITION, floats(rng.choice((0.0, 0.2, 1.0, rng.random())))),
                    (BULLETS, word(0x1234)), (LOADS, bytes((rng.choice((0, 1)), rng.choice((0, 1))))), (DISPERSION, floats(self.base)),
                    (KICK, floats(*KICKS)), (BURDEN, struct.pack("<3If", 0, 0, rng.choice((4, 0x3E)), rng.choice((0.0, -0.1, 0.1)))))
@@ -349,7 +352,12 @@ times {extra} + 0x720 - ($ - $$) db 0
 unrun:                                  ; (gun, world): it is nothing in the built one's too
     mov ecx, [esp + 4]
     mov edx, [esp + 8]
-    add edx, 13 + 8 + 48
+    mov eax, [ecx + 0x26C]
+    add edx, 4 + 3 + 13 + 8 + 48        ; how good its item is, and whose
+    cmp byte [eax + 0x22A], 0
+    je .no_stack
+    sub edx, 2                          ; or how many of it there are
+.no_stack:
     cmp byte [ecx + 0x5F0], 0
     je .no_chamber
     inc edx
@@ -398,8 +406,6 @@ flash: logs 8, 1
 shows: logs 9, 1
 hides: logs 10, 1
 has_fired: logs 11, 1
-item_saves: logs 14, 2
-item_loads: logs 15, 3
 bullet: opens 18
     put edi
     mov eax, [esp + 8]
@@ -445,7 +451,7 @@ CHECK = Check(
         0x2E2079,                                                          # a shot straight along the map's third axis: by 1 or -1
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),
-    setup=SETUP + STANDS_STILL + stands_in(BULLET, "bullet") + stands_in(ITEM_SAVE, "item_saves") + stands_in(ITEM_LOAD, "item_loads") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
+    setup=SETUP + STANDS_STILL + stands_in(BULLET, "bullet") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
     + told_of(OF_A_GUN, (0x94, "lies"), (0xA4, "flash"), (0xA8, "shows"), (0xAC, "hides")),
     extra=TOLD,
 )

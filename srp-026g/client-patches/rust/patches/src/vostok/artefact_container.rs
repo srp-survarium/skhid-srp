@@ -17,6 +17,7 @@ use super::hook::Thread;
 use super::input::ActionMask;
 use super::modifiers::KitModifiers;
 use super::saving::Saving;
+use super::supplies::Supplies;
 use super::usables::Usable;
 use super::medical;
 use super::world::read;
@@ -161,7 +162,7 @@ impl<'t> Container<'t> {
             artefact_score::on_taken(ArtefactPickup::of(self.raw, player, self.thread));
             let artefact = self.raw.artefact().expect("container: an empty one is searched");
             artefact.container_id().write(NONE);
-            raw::engine_inventory_take_artefact(player.inventory(), &mut Some(artefact));
+            Supplies::of(player.inventory(), self.thread).take_artefact(artefact);
             self.hold(None);
             self.raw.next_spawn().write(time.after(read(self.raw.cooldown())).0);
             if let Some(anomaly) = self.raw.anomaly() {

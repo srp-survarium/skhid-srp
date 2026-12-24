@@ -69,6 +69,7 @@ pub mod scatter;
 pub mod spread;
 pub mod stamina;
 pub mod statistics;
+pub mod supplies;
 pub mod tickets;
 pub mod time_limit;
 pub mod trap;

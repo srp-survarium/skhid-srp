@@ -32,7 +32,7 @@ function goes on into the game past the site (query_base_resources 0x1EC176,
 the event manager's on_event 0x334AC0, update_minimap_players' compare
 0x23950B, on_deactivate 0x1F9525, update_player_icons 0x23AA16,
 the first of the game's functions an input
-calls, 0x2FE7F0). The gather cook's batteries are made-up objects
+calls, 0x300040). The gather cook's batteries are made-up objects
 whose vtable's insert (+9Ch), remove (+A0h), serialize (+58h) and
 deserialize (+5Ch) are answered here: the patch must never call them (its
 artefacts are its rule's own). What each case checks is printed.

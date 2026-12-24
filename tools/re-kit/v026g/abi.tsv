@@ -4015,3 +4015,26 @@ va	name	source	ret_cleanup	result
 0x00300d30	survarium::victory_item_core::taken_from_container	manual	0	none: +1A8h 0
 0x00300f20	survarium::victory_item_core::put_to_container	manual	4	none: a jump to its container's put_item (vtable +48h) with itself
 0x00300dc0	survarium::victory_item_core::start_dropped_physics	manual	0	none: its body out of the world and in again, with ten times the speed it left the hands with
+0x00309e10	survarium::grenade_set_core::on_holder_death	manual	0	whose it is dies (inventory::on_holder_death 0x2FCA8B)
+0x00247a90	survarium::booby_trap_set::action	manual	8	the key of its slot goes down or up (inventory::action 0x2FCB31)
+0x0033f370	survarium::armor::add_modifiers_slot	manual	0	its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x0033f960	survarium::booster::add_modifiers_slot	manual	0	its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00306820	survarium::booby_trap_set_core::inventory_item_clear	manual	0	a round begins again (inventory::reset_items 0x2FE33B)
+0x00309e70	survarium::grenade_set_core::inventory_item_clear	manual	0	a round begins again (inventory::reset_items 0x2FE33B)
+0x0033e5a0	survarium::oxygen_tank::resupply_from_profile_slot	manual	8	an ammo crate fills it (inventory::resupply_from_profile 0x2FDEE0)
+0x002ffd50	survarium::inventory_item::resupply_state	manual	16	what a crate has for it (inventory::check_resupply 0x2FE1FB)
+0x0033e5b0	survarium::oxygen_tank::resupply_state	manual	16	what a crate has for it (inventory::check_resupply 0x2FE1FB)
+0x00246370	survarium::weapon::serialize, by its item's table (sub ecx,10h / jmp 0x244A00)	manual	8	it is saved (inventory::serialize 0x2FE533)
+0x002e4cd0	survarium::weapon_core::serialize, by its item's table (sub ecx,10h / jmp 0x2E3130)	manual	8	it is saved (inventory::serialize 0x2FE533)
+0x00246350	survarium::weapon::deserialize, by its item's table (sub ecx,10h / jmp 0x244A40)	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x002e4cb0	survarium::weapon_core::deserialize, by its item's table (sub ecx,10h / jmp 0x2E3490)	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x0033f380	survarium::armor::deserialize	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x0033f970	survarium::booster::deserialize	manual	12	it is loaded (inventory::deserialize 0x2FE7D4)
+0x002479d0	survarium::booby_trap_set::register_in_game_world	manual	4	the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	manual	4	the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x0033e3d0	survarium::oxygen_tank::register_in_game_world	manual	4	the world that it is in (inventory::register_in_game_world 0x2FC7FD)
+0x002fc5d0	survarium::inventory::set_holder	manual	0	none; +174h the player's +108h (0 for none), then each of the 23 slots' items by its +1Ch
+0x002fc7d0	survarium::inventory::register_in_game_world	manual	4	none; +108h the world, then each of the 23 slots' items by its +70h
+0x002fe300	survarium::inventory::reset_items	manual	0	none; each of the 23 slots' items by its +3Ch
+0x002ffcc0	survarium::inventory_item::get_item_props	manual	4	none; writes a u16 dictionary id and at +4 the u16 count
+0x0033e590	survarium::oxygen_tank::refill	manual	0	its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)

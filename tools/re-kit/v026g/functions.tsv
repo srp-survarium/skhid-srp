@@ -3440,3 +3440,7 @@ va	status	ref_021d	name
 0x00246ae0	observed		survarium::victory_item::picked_up_by_player
 0x00246680	observed		survarium::victory_item::insert
 0x002466e0	observed		survarium::victory_item::remove
+0x002fc5d0	observed		survarium::inventory::set_holder
+0x002fc7d0	observed		survarium::inventory::register_in_game_world
+0x002ffcc0	observed		survarium::inventory_item::get_item_props
+0x002ffd50	observed		survarium::inventory_item::resupply_state

@@ -5638,7 +5638,8 @@ The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks
   tank (slot 3) is outside 13..18: with it, the container past six keys had no key and no hud cell.
 - **Now (2026-12-09; the owner: "it should not occupy item slot at all"):** at 0x2FE82E (where the
   walk counts a slot: `mov ecx,ebx / inc ebx / cmp ecx,[esp+18h]`, 7 bytes) the patch never counts
-  the back (EDI 3) and goes on at 0x2FE837, the loop's next slot. The tank has no quick key in any
+  the back (EDI 3) and goes on at 0x2FE837, the loop's next slot (since patch 517 the whole walk is
+  Rust, `Supplies::at_hand`, and this a line of it). The tank has no quick key in any
   kit; the six are the pockets that hold an item, then the containers. The container allocation is
   the original's. Its uses: patch 252's command (3.119). `check_tank_place_026g.py` (every split of
   pockets and containers with the back empty, a backpack or a tank; the original's walk without a

@@ -1,0 +1,43 @@
+# Patch 518: what every item does alike is Rust (docs/PLAN-RUST-ENGINE.md, part 2o).
+name = "item"
+patch = 518
+
+[[hook]]
+site = "item.joins"
+handler = "on_joins"
+replaces = true
+
+[[hook]]
+site = "item.wears_of_use"
+handler = "on_wears_of_use"
+replaces = true
+
+[[hook]]
+site = "item.wears_of_death"
+handler = "on_wears_of_death"
+replaces = true
+
+[[hook]]
+site = "item.fills"
+handler = "on_fill"
+replaces = true
+
+[[hook]]
+site = "item.lacks"
+handler = "on_lacks"
+replaces = true
+
+[[hook]]
+site = "item.describes"
+handler = "on_describe"
+replaces = true
+
+[[hook]]
+site = "item.saves"
+handler = "on_saves"
+replaces = true
+
+[[hook]]
+site = "item.loads"
+handler = "on_loads"
+replaces = true

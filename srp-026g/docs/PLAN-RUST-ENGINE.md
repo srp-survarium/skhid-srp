@@ -41,6 +41,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2l | The match: what a player throws and lays: grenades and booby traps | **written**, not run (patches 498, 499) |
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, not run (patches 510 to 514) |
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, not run (patches 515, 516) |
+| 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -603,6 +604,24 @@ In this order, because each uses the ones before:
 - Proof: `check_battery_026g.py` (a life of a battery in a physics world that each exe makes, and its containers),
   `check_battery_hit_026g.py` (the strikes) and `check_batteries_026g.py` (the rules).
 
+**2o, what a player has: how** (2026-12-24).
+
+- `Supplies` (`vostok/supplies.rs`) is the one owner of an inventory's 23 slots: only its `set` and `remove` change what one
+  holds, with the reference to it, whose it is and that the whole weighs otherwise. What wrote the slots, the weight or the item
+  in hand by itself before (batteries, crates, containers, pickups, the player's input and tick) asks it.
+- The rules are in `game-core` (`supplies`): which slots are whose (guns, rounds, pockets, what is worn), how much of what they
+  own comes into the match and goes back, what a crate still has for them, how many artefacts a kit takes and which goes when
+  another is put on, and what it all weighs.
+- An item of no class of its own is patch 518: how it wears, is filled up, saved and loaded. Those with a class (medicines,
+  tanks, artefacts, grenades, traps, guns) begin with that and go on with their own.
+- That the back has no key (patch 254) and that an artefact's number past the world's list loads as none (patch 115) are lines
+  of that code now, not hooks.
+- The world's format is the same.
+- What hangs on the tick's length (rule 7): nothing.
+- Still the game's: how an inventory and an item are made from their configs, and their end.
+- Proof: `check_inventory_026g.py`. 280 of the original's 307 changed branches are noticed; the others are named there with
+  their reason.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -825,3 +844,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2m | A world is loaded while a zone's effect plays for somebody | It plays on for who is in the zone and ends for who is not. The original compares two lists that it takes to be in order, and may end or start one too many. Only seen, never computed with | The lists are in no order | patch 511 |
 | 2m | How far into its effect a zone is, whose effect has several spans | The last bit. The original adds every other span apart | One plain sum. Only seen | patch 511 |
 | 2m | An anomaly none of whose states has what it wants, more than 20 who use one thing in a loaded world | The first state, without the original's line in the log; the game stops with a report, where the original writes past its list | A world is checked before it is loaded | patches 512, 513 |
+| 2o | The weight of a gun with rounds in it, whose player has no slot of such rounds | The gun's own. The original reads the weight from behind the last slot | No kit has a gun without its rounds | patch 517 |
+| 2o | A battery is put down by somebody who had nothing in hand before | Their hands stay empty. The original takes what is behind the last slot for an item | It is only so before their first choice | patch 517 |
+| 2o | A kit whose skills add up to less than no artefact | It takes none. The original gives them every pocket that is free | No skill takes a slot away | patch 517 |
