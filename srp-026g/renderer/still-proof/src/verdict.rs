@@ -9,7 +9,8 @@ use shaders::seen::{Seen, Side, UnknownWord};
 use shaders::view::Depth;
 
 use crate::caster::{Caster, Hit};
-use crate::footprint::{Holes, half};
+use crate::decals::{Decals, Expected, Pixel, Place};
+use crate::footprint::{Holes, Steps, half};
 use crate::triangles::Normals;
 use crate::vector::{Vector, angle};
 
@@ -33,6 +34,27 @@ pub struct Pictures<'here> {
     pub colours: &'here [u32],
 }
 
+/// What the picture is held to.
+pub struct Scene<'here> {
+    caster: &'here Caster<'here>,
+    normals: &'here Normals<'here>,
+    decals: &'here Decals<'here>,
+}
+
+impl<'here> Scene<'here> {
+    pub fn new(
+        caster: &'here Caster<'here>,
+        normals: &'here Normals<'here>,
+        decals: &'here Decals<'here>,
+    ) -> Self {
+        Self {
+            caster,
+            normals,
+            decals,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Tally {
     pixels: u64,
@@ -54,6 +76,13 @@ pub struct Tally {
     albedo: Judged,
     /// In degrees.
     normal: Judged,
+    /// The same two where a decal covers some of the surface.
+    painted_albedo: Judged,
+    painted_normal: Judged,
+    /// How many of those have a colour outside of the ranges of each of [`Expected::WRONG`].
+    told_apart: [u64; Expected::WRONG.len()],
+    /// And outside of what the surface has without a decal.
+    seen_painted: u64,
     wrong: u64,
     /// The first of them.
     examples: Vec<String>,
@@ -154,8 +183,7 @@ fn explain(seen: Seen, nearness: f64, hits: &[Hit]) -> Result<Explained<'_>, Fau
 
 /// The picture's rows from `first`, each `step`th.
 pub fn judge(
-    caster: &Caster<'_>,
-    normals: &Normals<'_>,
+    scene: &Scene<'_>,
     pictures: &Pictures<'_>,
     rows: std::iter::StepBy<std::ops::Range<u32>>,
 ) -> Tally {
@@ -163,9 +191,9 @@ pub fn judge(
     let mut hits = Vec::new();
     for y in rows {
         for x in 0..pictures.surface.size.width.get() {
-            caster.cast([x, y], &mut hits);
+            scene.caster.cast([x, y], &mut hits);
             tally.pixels += 1;
-            if let Err(fault) = tally.pixel(caster, normals, pictures, [x, y], &hits) {
+            if let Err(fault) = tally.pixel(scene, pictures, [x, y], &hits) {
                 tally.wrong += 1;
                 if tally.examples.len() < 3 {
                     tally.examples.push(format!("({x}, {y}): {fault}"));
@@ -181,10 +209,14 @@ fn bytes<const COUNT: usize>(read: &Read, [x, y]: [u32; 2]) -> [u8; COUNT] {
     std::array::from_fn(|i| read.bytes[at + i])
 }
 
-/// From the octahedron, unfolded.
+/// From the octahedron, unfolded. What decals have painted over a normal near an edge of the square lies past that edge,
+/// where the octahedron goes on turned by half about the middle of the edge.
 fn direction(halves: [u8; 4]) -> Vector {
     let [a, b, c, d] = halves;
     let [x, y] = [[a, b], [c, d]].map(|bytes| half(u16::from_le_bytes(bytes)));
+    let past = |x: f64| 2.0_f64.copysign(x) - x;
+    let [x, y] = if x.abs() > 1.0 { [past(x), -y] } else { [x, y] };
+    let [x, y] = if y.abs() > 1.0 { [-x, past(y)] } else { [x, y] };
     let z = 1.0 - x.abs() - y.abs();
     if z >= 0.0 {
         return [x, y, z];
@@ -196,11 +228,78 @@ fn direction(halves: [u8; 4]) -> Vector {
     ]
 }
 
+/// What a surface can look like at a pixel, before the decals.
+struct Look {
+    place: Place,
+    /// `None`: nothing says what lies between.
+    albedo: Option<[[f64; 2]; 3]>,
+    normal: Option<(Vector, f64)>,
+    /// Of its triangle.
+    front: Vector,
+}
+
+impl Look {
+    fn of(scene: &Scene<'_>, pictures: &Pictures<'_>, hit: &Hit, at: [u32; 2]) -> Option<Self> {
+        let (caster, triangle) = (scene.caster, scene.caster.triangle(hit));
+        let footprint = caster.footprint_of(hit, at);
+        let turned = hit.side == Side::Back;
+        let (map, surfaces) = (caster.map, caster.surfaces);
+        // Along the ray, which is no more than twice as long as the depth ahead.
+        let off = 2.0 * hit.bound / (hit.nearness * hit.nearness);
+        Some(Self {
+            place: Place::new(triangle, &footprint, off, steps(caster, pictures, hit, at))?,
+            albedo: surfaces.albedo(map, triangle, &footprint),
+            normal: surfaces.normal(map, scene.normals, triangle, &footprint, turned),
+            front: if turned {
+                triangle.front.map(|x| -x)
+            } else {
+                triangle.front
+            },
+        })
+    }
+
+    fn under(&self) -> Pixel {
+        Pixel {
+            albedo: self.albedo.unwrap_or([[0.0, 255.0]; 3]),
+            // A normal map turns no surface by more.
+            normal: self.normal.unwrap_or((self.front, 90.0)),
+        }
+    }
+}
+
+/// A decal's program takes the next pixel's place from its depth. Where that is off the surface by less than a quarter of
+/// what the depth changes in a pixel, the step is off by no more, and the mip by less than [`filtered`] allows.
+///
+/// [`filtered`]: crate::footprint::filtered
+fn steps(caster: &Caster<'_>, pictures: &Pictures<'_>, hit: &Hit, at: [u32; 2]) -> Steps {
+    let size = pictures.depth.size;
+    let last = [size.width.get(), size.height.get()].map(|side| f64::from(side) - 1.0);
+    let at = at.map(f64::from);
+    let here = caster.plane(hit, at);
+    let on_the_surface = [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]].map(|[right, down]| {
+        let beside = [at[0] + right, at[1] + down];
+        if beside[0] < 0.0 || beside[1] < 0.0 || beside[0] > last[0] || beside[1] > last[1] {
+            return true;
+        }
+        let there = caster.plane(hit, beside);
+        let drawn = Depth(f32::from_le_bytes(bytes(
+            &pictures.depth,
+            beside.map(|x| x as u32),
+        )));
+        let drawn = drawn.ahead().map_or(0.0, |ahead| 1.0 / ahead);
+        (drawn - there).abs() <= 0.25 * (there - here).abs() + hit.bound
+    });
+    if on_the_surface == [true; 4] {
+        Steps::AsFar
+    } else {
+        Steps::OfAnother
+    }
+}
+
 impl Tally {
     fn pixel(
         &mut self,
-        caster: &Caster<'_>,
-        normals: &Normals<'_>,
+        scene: &Scene<'_>,
         pictures: &Pictures<'_>,
         at: [u32; 2],
         hits: &[Hit],
@@ -247,31 +346,61 @@ impl Tally {
             // Beside an edge a card may take the numbers of a place that lies past it.
             return Ok(());
         }
-        let drawn = direction(bytes(&pictures.normal, at));
-        let (map, surfaces) = (caster.map, caster.surfaces);
-        let seen: Vec<_> = (explained.seen.iter())
-            .map(|&hit| (hit, caster.triangle(hit), caster.footprint_of(hit, at)))
+        let drawn = (albedo, direction(bytes(&pictures.normal, at)));
+        let looks: Option<Vec<_>> = (explained.seen.iter())
+            .map(|hit| Look::of(scene, pictures, hit, at))
             .collect();
-        self.albedo
-            .count(seen.iter().map(|(_, triangle, footprint)| {
-                let ranges = surfaces.albedo(map, triangle, footprint)?;
-                let mut all = (0.0_f64, f64::NEG_INFINITY);
-                for ([least, most], step) in ranges.into_iter().zip(albedo) {
-                    let step = f64::from(step);
-                    // A card's error in a texture's block (`texels`), and half a step for the target's rounding.
-                    let off = 1.5 + 0.03 * (most - least);
-                    let past = (least - off - step).max(step - most - off);
-                    all = (all.0.max(most - least), all.1.max(past));
-                }
-                Some(all)
-            }));
-        self.normal
-            .count(seen.iter().map(|(hit, triangle, footprint)| {
-                let turned = hit.side == Side::Back;
-                let (normal, bound) = surfaces.normal(map, normals, triangle, footprint, turned)?;
-                Some((bound, angle(normal, drawn) - bound))
-            }));
+        if let Some(looks) = looks {
+            self.look(scene, &looks, drawn);
+        }
         Ok(())
+    }
+
+    /// `looks` are of the surfaces that may be the one that is seen.
+    fn look(&mut self, scene: &Scene<'_>, looks: &[Look], (albedo, normal): ([u8; 4], Vector)) {
+        let past_colour = |ranges: [[f64; 2]; 3]| {
+            let mut all = (0.0_f64, f64::NEG_INFINITY);
+            for ([least, most], step) in ranges.into_iter().zip(albedo) {
+                let step = f64::from(step);
+                // A card's error in a texture's block (`texels`), and half a step for the target's rounding.
+                let off = 1.5 + 0.03 * (most - least);
+                let past = (least - off - step).max(step - most - off);
+                all = (all.0.max(most - least), all.1.max(past));
+            }
+            all
+        };
+        let past_normal = |(middle, bound): (Vector, f64)| (bound, angle(middle, normal) - bound);
+        let painted = |expected| -> Option<Vec<(Pixel, u32)>> {
+            let over = |look: &Look| scene.decals.over(&look.place, look.under(), expected);
+            looks.iter().map(over).collect()
+        };
+        let Some(right) = painted(Expected::AsTheMapSays) else {
+            return;
+        };
+        let covered = right.iter().all(|(_, covering)| *covering > 0);
+        let (of_albedo, of_normal) = if covered {
+            (&mut self.painted_albedo, &mut self.painted_normal)
+        } else {
+            (&mut self.albedo, &mut self.normal)
+        };
+        let pairs = || looks.iter().zip(&right);
+        let colours = |(look, (after, _)): (&Look, &(Pixel, u32))| {
+            look.albedo.map(|_| past_colour(after.albedo))
+        };
+        of_albedo.count(pairs().map(colours));
+        of_normal.count(
+            pairs().map(|(look, (after, _))| look.normal.map(|_| past_normal(after.normal))),
+        );
+        if !covered || looks.iter().any(|look| look.albedo.is_none()) {
+            return;
+        }
+        let is_past = |pixel: &Pixel| past_colour(pixel.albedo).1 > 0.0;
+        self.seen_painted += u64::from(looks.iter().all(|look| is_past(&look.under())));
+        for (count, wrong) in self.told_apart.iter_mut().zip(Expected::WRONG) {
+            let tells =
+                painted(wrong).is_some_and(|all| all.iter().all(|(after, _)| is_past(after)));
+            *count += u64::from(tells);
+        }
     }
 
     pub fn join(&mut self, other: Self) {
@@ -289,13 +418,25 @@ impl Tally {
         self.loose += other.loose;
         self.albedo.join(&other.albedo);
         self.normal.join(&other.normal);
+        self.painted_albedo.join(&other.painted_albedo);
+        self.painted_normal.join(&other.painted_normal);
+        for (count, more) in self.told_apart.iter_mut().zip(other.told_apart) {
+            *count += more;
+        }
+        self.seen_painted += other.seen_painted;
         self.wrong += other.wrong;
         self.examples.extend(other.examples);
     }
 
     /// Whether every pixel shows what is there.
     pub fn holds(&self) -> bool {
-        self.wrong == 0 && self.albedo.outside == 0 && self.normal.outside == 0
+        let judged = [
+            &self.albedo,
+            &self.normal,
+            &self.painted_albedo,
+            &self.painted_normal,
+        ];
+        self.wrong == 0 && judged.iter().all(|judged| judged.outside == 0)
     }
 }
 
@@ -324,7 +465,7 @@ impl Judged {
 
 impl fmt::Display for Judged {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mean = self.width / self.pixels as f64;
+        let mean = self.width / self.pixels.max(1) as f64;
         let Self {
             pixels, outside, ..
         } = self;
@@ -365,6 +506,17 @@ impl fmt::Display for Tally {
             self.loose
         )?;
         writeln!(f, "    albedo, in steps of 8 bits: {}", self.albedo)?;
-        write!(f, "    normals, in degrees: {}", self.normal)
+        writeln!(f, "    normals, in degrees: {}", self.normal)?;
+        writeln!(f, "    under decals, albedo: {}", self.painted_albedo)?;
+        writeln!(f, "    under decals, normals: {}", self.painted_normal)?;
+        write!(
+            f,
+            "    of those {} have another colour than the bare surface;",
+            self.seen_painted
+        )?;
+        for (count, wrong) in self.told_apart.iter().zip(Expected::WRONG) {
+            write!(f, " {count} than with decals {wrong:?}")?;
+        }
+        Ok(())
     }
 }

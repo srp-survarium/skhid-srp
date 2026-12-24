@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 mod caster;
+mod decals;
 mod footprint;
 mod outline;
 mod places;
@@ -40,10 +41,11 @@ use shaders::target::Target;
 use shaders::view::Seconds;
 
 use caster::Caster;
+use decals::Decals;
 use footprint::Surfaces;
 use tree::Tree;
 use triangles::Normals;
-use verdict::{Pictures, Tally};
+use verdict::{Pictures, Scene, Tally};
 
 const THREADS: u32 = 6;
 
@@ -121,12 +123,13 @@ fn main() -> Result<ExitCode> {
         let (triangles, tree) = world.get_or_insert_with(|| grow(map, &levels));
         let began = Instant::now();
         let caster = Caster::new(map, triangles, tree, &surfaces, &pose, size);
+        let decals = Decals::new(map, &surfaces);
         let tally = std::thread::scope(|scope| {
             let judges: Vec<_> = (0..THREADS)
                 .map(|first| {
                     let rows = (first..size.height.get()).step_by(THREADS as usize);
-                    let (caster, normals, pictures) = (&caster, &normals, &pictures);
-                    scope.spawn(move || verdict::judge(caster, normals, pictures, rows))
+                    let (scene, pictures) = (Scene::new(&caster, &normals, &decals), &pictures);
+                    scope.spawn(move || verdict::judge(&scene, pictures, rows))
                 })
                 .collect();
             let mut all = Tally::default();
