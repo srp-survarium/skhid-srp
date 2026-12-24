@@ -1,0 +1,82 @@
+package survarium.mission
+{
+   import flash.filters.DropShadowFilter;
+   import flash.filters.GlowFilter;
+   import flash.text.TextField;
+   import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
+
+   // The mission panel's texts: the match screen's bold condensed letters with a dark edge.
+   public class MissionLetters
+   {
+      public static const WHITE:uint = 0xFFFFFF;
+      // A speaker's name.
+      public static const GREY:uint = 0xA9B0AD;
+
+      // A line of a text of several is at least so wide when they are made alike (balance).
+      private static const NARROWEST:Number = 240;
+      private static const BALANCE_STEP:Number = 16;
+
+      private var _source:TextField;
+
+      // `source`: a label of the movie in these letters. Its whole format is taken: its font is
+      // embedded in one cut only, and a format that names the font without its bold finds none.
+      public function MissionLetters(source:TextField)
+      {
+         _source = source;
+      }
+
+      public function field(size:Number, colour:uint) : TextField
+      {
+         var format:TextFormat = _source.length > 0 ? _source.getTextFormat() : _source.defaultTextFormat;
+         var made:TextField = new TextField();
+         format.size = size;
+         format.color = colour;
+         format.align = "center";
+         format.leading = Math.round(-size / 20);
+         made.defaultTextFormat = format;
+         made.embedFonts = _source.embedFonts;
+         made.selectable = made.mouseEnabled = false;
+         made.multiline = true;
+         made.autoSize = TextFieldAutoSize.LEFT;
+         made.filters = [new GlowFilter(0,0.75,3,3,1.6,2),new DropShadowFilter(2,90,0,0.55,4,4,1)];
+         return made;
+      }
+
+      // `text` in one line, or in several where it is wider than `most`.
+      public static function fill(field:TextField, text:String, most:Number) : void
+      {
+         field.wordWrap = false;
+         field.text = text;
+         if(field.width > most)
+         {
+            field.wordWrap = true;
+            field.width = most;
+         }
+      }
+
+      // The lines of a text of several made about as long as each other: as narrow as they go without
+      // one line more.
+      public static function balance(field:TextField) : void
+      {
+         var lines:int = field.numLines;
+         if(lines < 2)
+         {
+            return;
+         }
+         while(field.width > NARROWEST && field.numLines == lines)
+         {
+            field.width -= BALANCE_STEP;
+         }
+         if(field.numLines > lines)
+         {
+            field.width += BALANCE_STEP;
+         }
+      }
+
+      public static function centre(field:TextField, x:Number) : void
+      {
+         field.x = Math.round(x - field.width / 2);
+      }
+   }
+}

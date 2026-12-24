@@ -1,0 +1,47 @@
+; The mission panel's test (MissionPanelHarness.as), a step a line:
+;   [name]                       a new match
+;   < <line>                     a line of the match server
+;   chat open | closed           the player types in the chat
+;   wait <ms>                    time that goes by
+;   shot <name>                  a picture for check.sh
+;   = <what> <value>             what must show now; without a value: nothing
+
+[a match that is no mission]
+= sent
+
+[the server speaks first and is told the language]
+< M|
+= sent L en
+
+[a speaker's words, the newer in place of the older]
+< M|
+< S 2 border n|Miller|Good morning. The water is high today.
+< S 2 border n|Miller|Take the path along the river, and mind the wet stones.
+= speaker Miller
+= words Take the path along the river, and mind the wet stones.
+= words-foot 962
+shot speaker
+wait 700
+= words
+
+[a speaker's words stand over the chat while the player types]
+< M|
+< S 20 border n|Miller|Good morning. The water is high today.
+chat open
+= words-foot 796
+chat closed
+= words-foot 962
+
+[a line that is not whole, or of an unknown kind, shows nothing]
+< M|
+< S 1000000 border n|Miller|No such time
+< S 3 border n|No words
+< S 3 border n|Miller|
+< Z 1|Something newer
+= words
+
+[the next match starts with an empty panel]
+< M|
+< S 20 border n|Miller|Good morning. The water is high today.
+[no mission after a mission]
+= words
