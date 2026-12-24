@@ -640,7 +640,7 @@ mod tests {
         let view_t0 = MatchView {
             world_time: 1_000,
             mode: Mode::Teams(TeamMode::Batteries),
-            time_left_s: 800.0,
+            time: crate::v026g::bots::view::MatchTime::before_the_end(800.0, 900.0),
             standing: crate::v026g::bots::view::Standing::Teams { points: [4, 2], can_respawn: [true, true] },
             ..MatchView::for_test(1_000, Vec::new())
         };

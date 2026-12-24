@@ -151,7 +151,7 @@ pub(super) fn lone_sums(m: &mut MatchBench, _: &mut Report) {
 fn side_state_bytes(bots: &mut Bots) -> Option<usize> {
     use super::super::side_states::SideStates;
     use super::super::tuning::CrewTunings;
-    let none = SideStates::new::<Side>(&[], CrewTunings::new(Arc::new(bots.sides.match_wide().clone())));
+    let none = SideStates::new(&[] as &[(Side, bool)], CrewTunings::new(Arc::new(bots.sides.match_wide().clone())));
     let before = heap_in_use()?;
     drop(std::mem::replace(&mut bots.sides, none));
     Some(before.saturating_sub(heap_in_use()?))

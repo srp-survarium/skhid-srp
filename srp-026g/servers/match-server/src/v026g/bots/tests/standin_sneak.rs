@@ -215,7 +215,7 @@ impl<'a> Sneak<'a> {
             self.bots.input(WALKER, tick, LATE_MS, &input);
         }
         self.tell_world();
-        let clock = Clock { clock: self.clock, time_left_s: 600.0, total_s: 900.0, match_runs: self.clock >= BEGIN_MS };
+        let clock = Clock { match_runs: self.clock >= BEGIN_MS, ..Clock::running(self.clock, 600.0, 900.0) };
         for made in self.bots.poll(clock).0 {
             queue(&mut self.game, made.place, made.time, &made.input);
         }
