@@ -636,3 +636,4 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1f | The order in which bodies walk after one has left | The others keep theirs. The original put the last one in the gap | Same order for all who saw the same joins | patch 476 |
 | 1f | How many triangles the log says a map has | The number it has. The original adds a mesh's vertices, and for a box, a ball or a cylinder the number of its kind | Only the log shows it | patch 476 |
 | 2b | The sway of a gun whose shooter is wholly out of breath | Less than 10^-15 of a radian, where the original has another number below that | It is 1 less a sine that is 1 to its last bits: the x87 keeps 64 of them, our own function 53 | patch 482 |
+| 2e | A grenade set that says more are left than it has grenades | There is none to throw. The original reads past the end of its list | The game keeps both alike. Only a broken world could have it, and those are refused | patch 485 |
