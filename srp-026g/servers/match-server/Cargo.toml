@@ -74,6 +74,8 @@ srp-modifier-kinds = { path = "../../crates/srp-modifier-kinds" }
 libc = { workspace = true }
 
 [dev-dependencies]
+# A mission's rule, as the client patch plays it, with its kept runs: the stand-in game's (`bots::tests::standin_mission`).
+mission-rule = { path = "../../crates/mission-rule", features = ["runs"] }
 # A free-for-all's choice of a respawn point, as the client patch makes it, with the tests' model of the game's clear test: the
 # bench's lone players spawn by it (`bots::tests::standin_ffa`).
 ffa-spawn = { path = "../../crates/ffa-spawn", features = ["model"] }
