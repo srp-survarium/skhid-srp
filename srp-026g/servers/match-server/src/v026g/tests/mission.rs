@@ -28,7 +28,7 @@ use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_v
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
-use crate::v026g::missions::{Missions, distance};
+use crate::v026g::missions::Missions;
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
 
@@ -44,7 +44,7 @@ fn name(word: &str) -> Name {
 /// A mission for so many players: first a man who has no body yet, then so many who stand at its `meeting`, which is the
 /// bridge or a tree, as it is drawn for the match. In its story nothing happens, and it can do without anybody.
 fn mission(humans: Humans, standing: usize) -> Mission {
-    let mut mission = mission_content::kept_mission();
+    let mut mission = ::mission::kept_mission();
     mission.head.humans = humans;
     mission.head.time_limit = Seconds(600.0);
     mission = with_rules(mission, Vec::new());
@@ -190,7 +190,7 @@ fn a_missions_people_begin_at_their_points() {
     let client = &bench.clients[0];
     let options = client.model.options.as_ref().expect("the static info");
     let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
-    let points = mission_content::kept_mission().map.points;
+    let points = ::mission::kept_mission().map.points;
     let meeting = ["bridge", "tree_1"].map(|point| points[&name(point)].position);
     let first = life(&bench, 0, 3).expect("a life");
     let (point, character) = tables.rows(first).expect("rows of the match's tables");
@@ -301,7 +301,7 @@ fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
 /// A mission with a patrol of so many that begins at the bridge. In a match of one player the baker, whom the story
 /// brings, is at place 1, then come its men.
 fn with_a_patrol(men: i64) -> Mission {
-    let kept = mission_content::kept_mission();
+    let kept = ::mission::kept_mission();
     let [_, People::Unnamed { person, .. }, _] = &kept.cast.groups[&name("villagers")].people[..] else {
         panic!("{:?}", kept.cast)
     };
@@ -344,7 +344,7 @@ fn let_the_first_go_on(bench: &mut Bench) {
 }
 
 fn bridge() -> [f32; 3] {
-    let at = mission_content::kept_mission().map.points[&name("bridge")].position;
+    let at = ::mission::kept_mission().map.points[&name("bridge")].position;
     [at.x, at.y, at.z].map(|metres| metres as f32)
 }
 
@@ -354,7 +354,7 @@ fn bridge() -> [f32; 3] {
 fn a_man_of_a_mission_keeps_to_his_place() {
     let mut bench = patrol_bench(with_a_patrol(1), open_floor());
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
-    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
+    let bridge = ::mission::kept_mission().map.points[&name("bridge")].position;
     let away = |metres: f64| Position { x: bridge.x - metres, ..bridge };
     assert!(!walks_when_shown_at(&mut bench, 2, away(0.0)));
     assert!(walks_when_shown_at(&mut bench, 2, away(8.0)));
@@ -410,7 +410,7 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
     let mut bench = patrol_bench(with_a_patrol(1), open_floor());
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
-    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
+    let bridge = ::mission::kept_mission().map.points[&name("bridge")].position;
     let stands = |x: f32, z: f32| Some([bridge.x as f32 + x, bridge.y as f32, bridge.z as f32 + z]);
     show(&mut bench, usize::from(man), stands(0.0, 0.0));
     bench.run(5_000);
@@ -477,7 +477,7 @@ fn lose_from(bench: &mut Bench, id: u8, place: u8, silence_ms: u64) {
 /// gone on, and the player is dead. The story needs both men or none. The mission lasts longer than a lost man looks for an entry.
 fn with_a_lost_man(is_needed: bool) -> (Bench, u8) {
     let mut mission = if is_needed {
-        let kept = mission_content::kept_mission();
+        let kept = ::mission::kept_mission();
         let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
         let needed = People::Character(Character { starts: None, ..baker.clone() });
         with_a_patrol_of(vec![needed; 2])
@@ -800,7 +800,7 @@ fn the_wave(from: &[Name]) -> Step {
 #[test]
 fn a_waves_men_have_places_and_come_once_the_story_sends_them() {
     let wave = the_wave(&[name("bridge"), name("tree_1")]);
-    let mission = with_rules(mission_content::kept_mission(), vec![at_the_bridge(vec![wave])]);
+    let mission = with_rules(::mission::kept_mission(), vec![at_the_bridge(vec![wave])]);
     let of_match = mission.clone().for_match(&name("normal"), 1).expect("the level");
     let men = of_match.cast.men().into_iter().zip(1..);
     let of_the_wave: Vec<u8> = men.filter(|(man, _)| man.wave.is_some()).map(|(_, place)| place).collect();
@@ -823,7 +823,7 @@ fn a_waves_men_have_places_and_come_once_the_story_sends_them() {
 #[test]
 fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     let comes = Rule { on: Event::Entered, ..at_the_bridge(vec![the_wave(&[name("bridge")])]) };
-    let mut mission = with_rules(mission_content::kept_mission(), vec![comes]);
+    let mut mission = with_rules(::mission::kept_mission(), vec![comes]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let entry = mission.map.points[&name("bridge")].position;
     let setup = roster(&mission.for_players(1).expect("its level"), 1);
@@ -834,7 +834,7 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     for place in 2..=5 {
         assert!(bench.until(5_000, |bench| bench.clients[0].entered().contains(&place)), "place {place}");
         let spot = bench.game().post_of(usize::from(place) - 1).expect("his post");
-        assert!(stand.iter().all(|&other| distance(spot, other) > 2.0), "{spot:?} of {stand:?}");
+        assert!(stand.iter().all(|&other| spot.distance(other) > 2.0), "{spot:?} of {stand:?}");
         show(&mut bench, place.into(), Some([spot.x, spot.y, spot.z].map(|metres| metres as f32)));
         stand.push(spot);
     }

@@ -4,7 +4,7 @@ use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::{Mission, Name};
-use mission_content::kept_mission;
+use mission::kept_mission;
 
 use super::super::bodies::Presence;
 use super::super::watch::{Eye, Press};

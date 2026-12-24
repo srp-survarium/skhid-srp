@@ -45,7 +45,7 @@ impl Game {
             log::warn!("Match {id:#x}: player {index} asked the weapon desk for a build outside a shooting range: refused");
             return;
         };
-        let place = u8::try_from(index).ok().and_then(Place::new);
+        let place = Place::of_index(index);
         let fresh = desk.heard.get(index).is_some_and(|heard| *heard != Some(request.number));
         if let (Some(place), true) = (place, fresh) {
             desk.heard[index] = Some(request.number);
