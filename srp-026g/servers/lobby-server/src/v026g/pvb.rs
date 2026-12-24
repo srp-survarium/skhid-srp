@@ -124,7 +124,7 @@ pub struct Config {
     /// the top players of its tier wear.
     pub rusher_kits: RusherKits,
     /// The maps rooms with bots may hold: those the match server has the files of ([`Self::with_built`]), before that the
-    /// environment's ([`bot_maps`]). Each kind of room its own of them ([`Self::bot_maps_ready`]); none with the mode off.
+    /// environment's ([`bot_maps`]). [`Self::bot_maps_ready`] says which of them a kind of room gets: none with the mode off.
     pub bot_maps: Vec<MapId>,
     /// [A197] Which maps have the bots' built files ([`MapFiles`]): only those are offered or played against bots.
     pub map_files: MapFiles,
