@@ -7,18 +7,17 @@ a battery's carrier hits with it (docs/notes/battery-hit.md).
 Requires Python `unicorn`. check_hide_ui_026g.py's harness (the exe's
 sections and the arena loaded as they are), the original beside the build.
 The game's own code runs: initialize_logic (0x301920), the cook callback's
-site after it (`battery.logic`, 0x2FA7E9), the take state's constructor
-(0x338940), fsm::append_transition, fsm::tick (0x38CA20) with the states'
-initialize, execute and finalize, the functors' invokers, the carry -> put
-predicate (0x301B30), the animation player's clip-end handler (0x344830),
-emit_bullet (0x322830) with the bullet's constructor (0x32BA60),
-player_stance (0x2E43A0), the melee damage functions (0x2E1CF0, 0x2E1C80),
-bullet_manager::tick (0x321D10), victory_item_core::deactivate (0x300F40, to past its state's
-finalize) and is_ready_to_be_deactivated (0x301270), fsm::serialize and
-deserialize (0x38CC90, 0x38CCF0) with the take's own. Stubbed: the
+site after it (`battery.logic`, 0x2FA7E9), the take and carry states'
+constructors (0x338940, 0x338BE0), emit_bullet (0x322830) with the bullet's constructor (0x32BA60),
+player_stance (0x2E43A0), the melee damage functions (0x2E1CF0, 0x2E1C80)
+and bullet_manager::tick (0x321D10). What a battery does with its machine is patch 515's, in the
+patched exe alone: victory_item_core::tick (0x301240), the clip's end as its state subscribed to it,
+deactivate (0x300F40, to where its clips stop), serialize and deserialize (0x301470, 0x301660)
+and is_ready_to_be_deactivated (0x301270). check_battery_026g.py compares all of that with the
+original's where nobody strikes. Stubbed: the
 allocator (0xE4F90, a bump of ours), the allocation name (0x420789), a
 clip's time scale (0x30D750: its time argument kept), the animation
-player's event channels (subscribe 0x391C40, unsubscribe 0x3921A0), the
+player's event channels (subscribe 0x391C40, unsubscribe 0x3921A0), the battery's clips (their stop, save and load), the
 battery's get_transform / set_transform (victory_item's vtable +24h,
 +0A4h), the bullet pool's room (0x323200) and live-list add (0x322A30),
 the physics world (its ray test, +48h and 0x75E20 called directly by the
@@ -30,18 +29,13 @@ writers (their bytes kept). Checked:
 - the cook's site: the original leaves the three states; the patched exe
   appends five: each strike's swing and recovery (the ram's, the shove's:
   0ECh bytes of the game's allocator, the take's allocation name; over
-  the cook's clips of config states 3 to 6; the strikes' times; kind 3;
-  their vtable the take's with exactly may-be-put-away +20h ours) and, before the shove's, a carry of its own (0E0h bytes, the
-  carry's name, constructor and vtable, over the carry's clips); a carry's transitions put then its swing (a
-  function-pointer functor whose function is ours, the battery its
-  buffer's second word), a swing's put then its recovery, a recovery's put
-  then the next strike's carry, the shove's the first carry (byte copies of
-  the native functors);
-- fsm::tick from the carry: the swing only for the melee key (bit 27) and
+  the cook's clips of config states 3 to 6; the strikes' times; kind 3) and, before the shove's, a carry of
+  its own (0E0h bytes, the carry's name, constructor and vtable, over the carry's clips);
+- a tick from the carry: the swing only for the melee key (bit 27) and
   a living carrier; a switch away: the put first; the original stays;
 - in a swing: nothing until its own clip's end event (another clip's
   changes nothing); then its recovery (or, switching, the put) and one strike
-  through fsm::tick: the game's emit_bullet and constructor make the
+  in that tick: the game's emit_bullet and constructor make the
   bullet (its source the slot-7 gun's item, else slot 10's; the melee
   data; damage 1.5; its stance the original's for a held gun in that
   posture), the deactivated gun's bytes never written;
@@ -62,9 +56,8 @@ writers (their bytes kept). Checked:
   hit's, a round's and a bulletless one keep theirs;
 - put away mid-swing (deactivate, as a drop, a death or a delivery calls
   it, and as a world load's base_player::remove(1) does through the held
-  item's +1Ch, 0x2DA7FD): its finalize runs and never strikes, its clip
-  ended or not; only fsm::tick leaving the swing strikes; a dead carrier's
-  swing may be put away, a living one's not;
+  item's +1Ch, 0x2DA7FD): it stops listening and never strikes, its clip
+  ended or not; a dead carrier's swing may be put away, a living one's not;
 - a world saved mid-swing (the ram's, the shove's) or in the shove's carry
   and loaded by another game: its own state of that index current, every
   field the saver's;
@@ -79,7 +72,8 @@ import struct
 import sys
 
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL, UcError
-from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI,
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EDX, UC_X86_REG_EIP,
+                               UC_X86_REG_ESI,
                                UC_X86_REG_ESP, UC_X86_REG_XMM0)
 
 import check_hide_ui_026g as hide
@@ -88,11 +82,11 @@ import patch_026g as base
 
 INITIALIZE_LOGIC = 0x301920      # EAX the battery; take clips, take time, carry clips, put clips, put time; ret 14h
 SITE, SITE_AFTER = 0x2FA7E9, 0x2FA7EF   # battery.logic: mov ecx,[esp+20h] / mov eax,[ecx] replayed
-TICK = 0x38CA20                  # fsm::tick, stdcall (the fsm)
+MACHINE_TICK, TICK = 0x38CA20, 0x301240   # the original's fsm::tick, stdcall (the fsm); victory_item_core::tick (ECX the battery)
 MALLOC, NAME, SCALE = 0xE4F90, 0x420789, 0x30D750
 SUBSCRIBE, UNSUBSCRIBE, EMIT = 0x391C40, 0x3921A0, 0x322830
 POOL = 0x323200                  # emit_bullet's room from its pool (ESI the pool; ret)
-TAKE_VTABLE, FUNCTION_PREDICATE, TAKE_NAME = 0xA1BF84, 0xA13CAC, 0xAE1E18
+TAKE_VTABLE, TAKE_NAME = 0xA1BF84, 0xAE1E18
 CARRY_VTABLE, CARRY_NAME = 0xA1BFB8, 0xAE1E50
 WEAPON_VTABLE = 0xA04174
 MELEE = 1 << 27
@@ -126,15 +120,17 @@ RIGHT, UP, FORWARD = (1.0, 0.0, 0.0), (0.0, 0.8, -0.6), (0.0, 0.6, 0.8)   # the 
 LIST = MANAGER + 0x500           # the bullets in the air
 DAMAGE, LEAST_DAMAGE = 0x2E1CF0, 0x2E1C80        # weapon::damage and min_damage (ECX the gun)
 MELEE_DAMAGE_READ = 0x2E1D00
-CLIP_END = 0x344830          # victory_item_core_animation_end_aware_state::on_animation_end (ECX the state; the event; ret 4)
-DEACTIVATE, DEACTIVATED = 0x300F40, 0x300FBE   # victory_item_core::deactivate (ECX, a bool; ret 4), past its state's finalize
+DEACTIVATE = 0x300F40        # victory_item_core::deactivate (ECX, a bool; ret 4)
 PUT_AWAY = 0x301270          # victory_item_core::is_ready_to_be_deactivated (ECX the battery)
-SERIALIZE, DESERIALIZE = 0x38CC90, 0x38CCF0    # fsm::serialize (ESI the fsm, EDI the writer; ret 4) / deserialize (EDI the reader; ret 8)
-WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x81A70: 12, 0x301DE0: 64, 0x1F48A0: 4}  # w<u8>, w<bool>, w<float3>, w<float4x4>, w<u32>                      # 0x2E1CF0's read of its gun's user's kit (the second crash)
+SERIALIZE, DESERIALIZE = 0x301470, 0x301660    # ECX the battery; the writer, the effects'; ret 8 / the reader, the effects', a word; ret 0Ch
+WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x81A70: 12, 0x301DE0: 64, 0x1F48A0: 4}  # w<u8>, w<bool>, w<float3>, w<float4x4>, w<u32>
 STUBS = DATA + 0xF0000           # get_transform / set_transform of the battery: ret 4
 SIZE = 0x100000
 ALLOCATOR, AI_ALLOCATOR = DATA + 0xE8000, DATA + 0xE9000   # the slots 0x1F1D9C4, 0x1F1DA44 (run-time in the game)
 FSM = BATTERY + 0x168
+CLIPS_STOP = STUBS + 0x100       # what the battery's clips are told when it leaves the hands
+# how a carrier stands: the last of eight, the lobby's, which nobody leaves (posture_core's: what the clips' selector does)
+POSTURE_SIZE, POSTURE_COUNT = 0x30, 8
 
 
 def f32(value):
@@ -164,14 +160,15 @@ class Run(hide.Run):
         self.ret(0x14)
 
     def clip_end(self, state, clip):
-        """The animation player's end event of `clip` (+4 of the event), through the state's own handler."""
+        """The animation player's end event of `clip` (+4 of the event), as the state subscribed to it."""
         event = DATA + 0xE1000
         self.emu.mem_write(event, bytes(0x40))
         self.word(event + 4, clip)
+        method, this = self.heard[state]
         sp = hide.STACK + 0x9000
         self.word(sp, hide.SENTINEL)
         self.word(sp + 4, event)
-        self.run(CLIP_END, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: state})
+        self.run(method, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: this})
         assert self.stopped == hide.SENTINEL
 
     def call(self, at, ecx, args=(), stop=hide.SENTINEL, regs=None):
@@ -211,10 +208,15 @@ class Run(hide.Run):
 
     def subscribe(self, emu, *_):
         self.channels.append(("subscribe", tuple(self.arg(i) for i in range(1, 6))))
+        functor, state = self.arg(2), self.arg(3)
+        words = struct.unpack("<5I",
+                              self.read(functor, 20))       # its manager, .., a method, how far into its object, the object
+        self.heard[state] = words[2], words[4] + words[3] if words[3] < 0x10000 else words[3]
         self.ret(0x14)
 
     def unsubscribe(self, emu, *_):
         self.channels.append(("unsubscribe", self.arg(2)))
+        self.heard.pop(self.arg(2), None)
         self.ret(8)
 
     def emit(self, emu, *_):
@@ -302,7 +304,7 @@ class Run(hide.Run):
         self.emu.mem_write(DATA, bytes(SIZE))
         self.next, self.allocated, self.times, self.channels, self.emitted = HEAP, [], [], [], []
         self.rays, self.hits, self.meets, self.reads = [], [], False, []
-        self.scene, self.aims, self.struck = None, [], False
+        self.scene, self.aims, self.struck, self.heard = None, [], False, {}
         # the physics world: its ray test (a hook of ours at STUBS+40h, then
         # ret 20h), the level's bounds (a box of 20 km); a body: its
         # collision object (a hit model's: the game's vtable, its material
@@ -310,7 +312,8 @@ class Run(hide.Run):
         # object (+0Ch; its +0 casts to the target), the target (its hit
         # +24h a hook of ours at STUBS+80h, then ret 28h; +8h: pierceable)
         stubs = {0x40: b"\xC2\x20\x00", 0x60: b"\x31\xC0\xC3", 0x80: b"\xC2\x28\x00", 0xA0: b"\x66\xB8\xFF\xFF\xC2\x08\x00",
-                 0xC0: b"\xB8" + struct.pack("<I", TARGET) + b"\xC3", 0xE0: b"\xB8\x01\x00\x00\x00\xC3"}
+                 0xC0: b"\xB8" + struct.pack("<I", TARGET) + b"\xC3", 0xE0: b"\xB8\x01\x00\x00\x00\xC3",
+                 0x100: b"\xC2\x04\x00", 0x110: b"\xC2\x08\x00", 0x120: b"\xC2\x0C\x00"}
         for at, code in stubs.items():
             self.emu.mem_write(STUBS + at, code)
         self.word(MANAGER + 0x98, PHYS)
@@ -360,7 +363,13 @@ class Run(hide.Run):
         # emit_bullet's pool with room (+30h below +34h), the manager's world
         # (+94h, the bullet's +48h from its +108h), the carrier's profile
         self.word(BATTERY + 0x1AC, BATTERY_ANIMS)
-        self.word(BATTERY_ANIMS + 0x20, POSTURE)
+        for slot, stub in ((0xC, 0x100), (0x14, 0x110), (0x18, 0x120)):    # its clips stop, are saved and loaded
+            self.word(BATTERY_ANIMS + 0x80 + slot, STUBS + stub)
+        first = POSTURE - (POSTURE_COUNT - 1) * POSTURE_SIZE
+        for at, value in ((0, BATTERY_ANIMS + 0x80), (0x18, first), (0x20, POSTURE), (0x4C, PLAYER)):
+            self.word(BATTERY_ANIMS + at, value)
+        for at in range(first, POSTURE, POSTURE_SIZE):
+            self.word(at + 4, at + POSTURE_SIZE)
         self.word(POSTURE + 0x20, 1)
         self.word(POSTURE + 0x24, 1)
         self.word(MANAGER + 0x80, MANAGER + 0x400)
@@ -399,13 +408,6 @@ class Run(hide.Run):
             at = self.read(at + 4)
         return out
 
-    def transitions(self, state):
-        out, at = [], self.read(state + 0x10)
-        while at:
-            out.append((self.read(at + 0x20), self.read(at, 0x20), at))
-            at = self.read(at + 0x24)
-        return out
-
     def site(self, states=CONFIG_STATES):
         """The cook callback's site: ESI the battery, ESP+28h the put's clips,
         [EBP+8] the queries_result (with the config's first `states` states: the
@@ -423,23 +425,10 @@ class Run(hide.Run):
         assert regs[UC_X86_REG_ECX] == dummy and regs[UC_X86_REG_EAX] == 0x7E57, "the replayed moves"
         assert regs[UC_X86_REG_ESI] == BATTERY
 
-    def tick(self):
-        """fsm::tick on the battery's machine: the state it is in after."""
-        sp = hide.STACK + 0x9000
-        self.word(sp, hide.SENTINEL)
-        self.word(sp + 4, FSM)
-        self.emitted, self.channels = [], []
-        _, after = self.run(TICK, (hide.SENTINEL,), sp, hide.GAME)
-        assert self.stopped == hide.SENTINEL and after == sp + 8, hex(self.stopped or 0)
+    def tick(self, at=TICK, *args):
+        """A tick of the battery's: the state it is in after."""
+        self.call(at, BATTERY, args)
         return self.read(BATTERY + 0x178)
-
-    def finalize(self, state):
-        """The state's finalize through its vtable (+0Ch), as a drop calls it."""
-        sp = hide.STACK + 0x9000
-        self.word(sp, hide.SENTINEL)
-        self.emitted, self.channels = [], []
-        self.run(self.read(self.read(state) + 0xC), (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: state})
-        assert self.stopped == hide.SENTINEL
 
     def actions(self, bits):
         self.word(PLAYER + 0x330, bits)
@@ -473,56 +462,31 @@ def main():
     made = [(size, name, allocator) for size, name, allocator, _ in new.allocated]
     at = [state for _, _, _, state in new.allocated[:5]]
     take_state, carry_state = (0xEC, TAKE_NAME, ALLOCATOR), (0xE0, CARRY_NAME, ALLOCATOR)
-    check(made[:5] == [take_state, take_state, carry_state, take_state, take_state]
-          and at == [states[i] for i in (3, 4, 5, 6, 7)] and len(made) == 5 + 11
-          and all(size == 0x28 and allocator == AI_ALLOCATOR for size, _, allocator in made[5:]),
+    check(made == [take_state, take_state, carry_state, take_state,
+                   take_state] and at == [states[i] for i in (3, 4, 5, 6, 7)],
           "of the game's allocator: each strike's swing and recovery (0ECh bytes, the take's allocation name) and, "
-          "before the shove's, a carry (0E0h, the carry's name); 11 transitions of the ai arena's")
+          "before the shove's, a carry (0E0h, the carry's name)")
     times = []
     for (name, swing_s, recover_s), (carry_at, swing_at, recover_at), first in zip(STRIKES, PLACES, (3, 5)):
         for state, index in ((states[swing_at], first), (states[recover_at], first + 1)):
             clips = [new.read(CLIPS + 0x18 * index + 4 * i) for i in range(6)]
             stored = [new.read(state + o) for o in (0xE0, 0xE4, 0xD0, 0xD8, 0xD4, 0xDC)]
             check(stored == clips and new.read(state + 0x20) == 3 and new.read(state + 0x1C) == BATTERY
-                  and new.read(state + 0x28, 1) == b"\0" and new.read(state) == new.read(swing),
+                  and new.read(state + 0x28, 1) == b"\0" and new.read(state) == TAKE_VTABLE,
                   f"the {name}'s config state {index}: a take state over the cook's six clips of it (results "
-                  f"{2 + 6 * index}..{7 + 6 * index}), of the carry's kind (3), its battery, not ended, the patch's vtable copy")
+                  f"{2 + 6 * index}..{7 + 6 * index}), of the carry's kind (3), its battery, not ended")
         times += [f32(swing_s), f32(recover_s)]
         if carry_at != 1:
             state = states[carry_at]
             clips = [new.read(CLIPS + 0x18 + 4 * i) for i in range(6)]
             stored = [new.read(state + o) for o in (0xD8, 0xDC, 0xC8, 0xD0, 0xCC, 0xD4)]
             check(new.read(state) == CARRY_VTABLE and stored == clips and new.read(state + 0x20) == 3
-                  and new.read(state + 0x1C) == BATTERY and stored == [new.read(new.carry + o) for o in (0xD8, 0xDC, 0xC8, 0xD0, 0xCC, 0xD4)],
+                  and new.read(state + 0x1C) == BATTERY and stored == [new.read(new.carry + o) for o in (0xD8, 0xDC, 0xC8,
+                                                                                                         0xD0, 0xCC, 0xD4)],
                   f"the {name}'s carry: a carry state of the game's (its constructor's vtable 0xA1BFB8, kind 3) over the "
                   "carry's six clips, as the machine's own")
     check(new.times == times and new.read(swing + 0xE8) == 0x40200000,
           "scaled to their times: 0.2 s to the strike and 0.35 s back, the ram's and the shove's")
-    vtable = new.read(swing)
-    ours = [new.read(vtable - 4 + 4 * i) for i in range(13)]
-    stock = [new.read(TAKE_VTABLE - 4 + 4 * i) for i in range(13)]
-    mine = [i for i in range(13) if ours[i] != stock[i]]
-    check(vtable != TAKE_VTABLE and mine == [9] and all(ours[i] >= 0xA42D000 for i in mine),
-          "its vtable: the take's RTTI and slots, may-be-put-away (+20h) ours in the arena")
-    carry = new.transitions(new.carry)
-    take = new.transitions(new.take)
-    check([d for d, _, _ in carry] == [new.put, swing] and [d for d, _, _ in take] == [new.carry],
-          "the carry's transitions: put, then the ram's swing")
-    wants = carry[1][1]
-    manager, _, function, battery = struct.unpack_from("<4I", wants)
-    check(manager == FUNCTION_PREDICATE | 1 and function >= 0xA42D000 and battery == BATTERY,
-          "carry -> swing: a function-pointer functor (0xA13CAC | 1), its function ours, the battery its buffer's")
-    for i, ((name, _, _), (carry_at, swing_at, recover_at)) in enumerate(zip(STRIKES, PLACES)):
-        following = states[PLACES[(i + 1) % len(PLACES)][0]]
-        out = new.transitions(states[carry_at])
-        check([d for d, _, _ in out] == [new.put, states[swing_at]] and out[0][1] == carry[0][1] and out[1][1] == wants,
-              f"the {name}'s carry: put (carry -> put's functor), then its swing (ours)")
-        out = new.transitions(states[swing_at])
-        check([d for d, _, _ in out] == [new.put, states[recover_at]] and out[0][1] == carry[0][1] and out[1][1] == take[0][1],
-              f"the {name}'s swing: put, then its recovery (take -> carry's functor)")
-        out = new.transitions(states[recover_at])
-        check([d for d, _, _ in out] == [new.put, following] and out[0][1] == carry[0][1] and out[1][1] == take[0][1],
-              f"the {name}'s recovery: put, then the next strike's carry" + (" (the first again)" if following == new.carry else ""))
     for count, what in ((3, "without the content's states"), (5, "with the ram's alone (an older content)")):
         probe = Run(bytes(built))
         probe.made()
@@ -534,10 +498,9 @@ def main():
         check(crashed is not None and crashed >= 0xA42D000 and len(probe.states()) == 3,
               f"results {what}: the patch's own crash, the machine untouched (a game without them would play otherwise)")
 
-    print("fsm::tick from the carry (0x38CA20)")
-    for r in (old, new):
-        r.actions(MELEE)
-    check(old.tick() == old.carry, "the original: the key down, the carry stays")
+    print("a tick from the carry (0x301240)")
+    old.actions(MELEE)
+    check(old.tick(MACHINE_TICK, FSM) == old.carry, "the original: the key down, the carry stays")
     for bits, alive, want in ((0, 1, "carry"), (1 << 26, 1, "carry"), (MELEE, 0, "carry"), (MELEE, 1, "swing"),
                               (MELEE | 0x41, 1, "swing")):
         new.made()
@@ -569,7 +532,7 @@ def main():
     new.word(PLAYER + 0x12C, GUN7 + 0x10)
     check(new.tick() == new.put, "a switch away (next item another), the key down: the put first")
 
-    print("fsm::tick in the swing")
+    print("a tick in the swing")
     eye = (1.0, 2.0, 3.0)
 
     def swinging(strike=0):
@@ -603,11 +566,11 @@ def main():
     clip = new.read(new.read(swing + 0xC8))
     new.clip_end(swing, clip + 0x100)
     check(new.read(swing + 0x28, 1) == b"\0" and new.tick() == swing,
-          "another clip's end (the event 0x344830): still the swing")
+          "another clip's end: still the swing")
     new.clip_end(swing, clip)
-    check(new.read(swing + 0x28, 1) == b"\x01", "its own clip's end (the event 0x344830): ended")
+    check(new.read(swing + 0x28, 1) == b"\x01", "its own clip's end: ended")
     recover = new.states()[4]
-    check(new.tick() == recover, "then fsm::tick: the recovery, the strike through fsm::tick")
+    check(new.tick() == recover, "then a tick: the recovery, and the strike")
     gun = (GUN7, MANAGER, PLAYER + 0x47C, eye, (0.0, f32(f32(0.6) * f32(1.7)), f32(f32(0.8) * f32(1.7))), GUN7 + 0x53C, 1000,
            PLAYER + 0x110, PLAYER + 0x118, 0)
     check(new.emitted == [gun], "one strike: the slot-7 gun's melee bullet from the eye along its forward, now")
@@ -620,7 +583,7 @@ def main():
           "the gun is never written: still no user, no posture")
     check(new.read(BULLET + 0x58) == stance,
           "its stance (bullet +58h) the one the game gives a held gun in the carrier's posture")
-    check(("unsubscribe", swing) in new.channels, "the swing's own finalize ran (its channel left), the game's")
+    check(("unsubscribe", swing) in new.channels, "the swing listens no more")
     new.emu.mem_write(recover + 0xCC, b"\x00")
     new.clip_end(recover, new.read(new.read(recover + 0xC8)))
     check(new.tick() == new.states()[5] and new.emitted == [],
@@ -631,7 +594,8 @@ def main():
     new.site()
     states = new.states()
     new.actions(MELEE)
-    for name, (carry_at, swing_at, recover_at), following in (("ram", PLACES[0], 5), ("shove", PLACES[1], 1), ("ram again", PLACES[0], 5)):
+    for name, (carry_at, swing_at, recover_at), following in (("ram", PLACES[0], 5), ("shove", PLACES[1], 1),
+                                                              ("ram again", PLACES[0], 5)):
         went = [new.read(BATTERY + 0x178) == states[carry_at], new.tick() == states[swing_at], new.emitted == []]
         went.append(new.tick() == states[swing_at] and new.emitted == [])
         new.emu.mem_write(states[swing_at] + 0xCC, b"\x00")
@@ -740,10 +704,6 @@ def main():
     new.emu.mem_write(swing + 0x28, b"\x01")
     check(new.tick() == new.put and new.emitted == [gun], "a switch away at its end: the put, the strike made")
 
-    print("the swing left early")
-    swing = swinging()
-    new.finalize(swing)
-    check(new.emitted == [] and ("unsubscribe", swing) in new.channels, "before its clip ended (a drop): no strike")
     swing = swinging()
     new.word(INVENTORY + 0x10C + 4 * 7, 0)
     new.word(INVENTORY + 0x10C + 4 * 10, 0)
@@ -765,24 +725,25 @@ def main():
         crashed = None
     except UcError:
         crashed = new.emu.reg_read(UC_X86_REG_EIP)
-    check(crashed is not None and crashed >= 0xA42D000, "the substitution's panic in the arena, not a fault in the game's code")
+    check(crashed is not None and crashed >= 0xA42D000,
+          "the substitution's panic in the arena, not a fault in the game's code")
 
-    print("put away mid-swing (victory_item_core::deactivate 0x300F40, to past its state's finalize)")
+    print("put away mid-swing (victory_item_core::deactivate 0x300F40, to where its clips stop)")
     for alive, ended in ((1, 0), (1, 1), (0, 1), (0, 0)):
         swing = swinging()
         new.emu.mem_write(swing + 0x28, bytes([ended]))
         new.emu.mem_write(PLAYER + 0x33C, bytes([alive]))
-        new.call(DEACTIVATE, BATTERY, (0,), DEACTIVATED)
+        new.call(DEACTIVATE, BATTERY, (0,), CLIPS_STOP)
         check(new.read(BATTERY + 0x178) == 0 and new.emitted == [] and ("unsubscribe", swing) in new.channels,
-              f"carrier {'alive' if alive else 'dead'}, clip {'ended' if ended else 'playing'}: its finalize runs, no strike")
+              f"carrier {'alive' if alive else 'dead'}, clip {'ended' if ended else 'playing'}: it listens no more, no strike")
     # a world load removing a carrier (game_world_core::deserialize 0x2D284A / 0x2D2A68 ->
     # base_player::remove(1) 0x2DA790 -> the held item's +1Ch with 1, 0x2DA7FD): in that game alone
     swing = swinging()
     new.emu.mem_write(swing + 0x28, b"\x01")
-    new.call(new.read(new.read(BATTERY) + 0x1C), BATTERY, (1,), DEACTIVATED)
+    new.call(new.read(new.read(BATTERY) + 0x1C), BATTERY, (1,), CLIPS_STOP)
     check(new.read(BATTERY + 0x178) == 0 and new.emitted == [] and ("unsubscribe", swing) in new.channels,
           "a world load's base_player::remove(1) (the held item's +1Ch, as 0x2DA7FD calls it), its carrier alive and "
-          "its clip ended: the swing finalized, no strike")
+          "its clip ended: the swing is over, no strike")
     swing = swinging()
     new.emu.mem_write(POSTURE + 0x2B, b"\x01")      # the clip set's own readiness (0x30128D)
     ready = lambda: new.call(PUT_AWAY, BATTERY)[UC_X86_REG_EAX] & 0xFF
@@ -792,8 +753,9 @@ def main():
           "is_ready_to_be_deactivated 0x301270 in the swing: no for a living carrier (he leaves through the put), "
           "yes for a dead one, as from the carry: a dead carrier's swing put away through victory_item_core::deactivate")
 
-    print("a world saved and loaded mid-strike (fsm::serialize 0x38CC90 / deserialize 0x38CCF0, the states' own)")
-    for what, index, strike in (("the ram's swing", 3, 0), ("the shove's swing", 6, 1), ("the carry before the shove", 5, None)):
+    print("a world saved and loaded mid-strike (victory_item_core::serialize 0x301470 / deserialize 0x301660)")
+    for what, index, strike in (("the ram's swing", 3, 0), ("the shove's swing", 6, 1),
+                                ("the carry before the shove", 5, None)):
         if strike is None:
             new.made()
             new.site()
@@ -807,15 +769,17 @@ def main():
         new.floats(state + 0xAC, [0.5, -1.5, 2.5])      # something of its own to carry over: its last speeds
         fields = layout(state)
         new.written = bytearray()
-        new.call(SERIALIZE, 0, (0,), regs={UC_X86_REG_ESI: FSM, UC_X86_REG_EDI: DATA + 0xE2000})
+        new.call(SERIALIZE, BATTERY, (DATA + 0xE2000, 0))
         stream = bytes(new.written)
-        check(stream[0] == index, f"{what}: the world holds the machine's index {index} (then its state's fields)")
+        check(stream[6] == index,
+              f"{what}: the world holds the machine's index {index} (behind who sees it, who carries it and "
+                                  "its container; then its state's fields)")
         new.made()
         new.site()
         reader = DATA + 0xE3000
         new.emu.mem_write(DATA + 0xE4000, stream)
         new.word(reader + 4, DATA + 0xE4000)
-        new.call(DESERIALIZE, 0, (0, 0), regs={UC_X86_REG_ESI: FSM, UC_X86_REG_EDI: reader})
+        new.call(DESERIALIZE, BATTERY, (reader, 0, 0))
         loaded = new.read(BATTERY + 0x178)
         check(loaded == new.states()[index] and new.read(reader + 4) == DATA + 0xE4000 + len(stream) and layout(loaded) == fields,
               "another game loading it: its own state of that index current, every field the saver's, the stream read "
