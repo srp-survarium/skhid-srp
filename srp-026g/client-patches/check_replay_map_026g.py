@@ -53,7 +53,8 @@ GFX_BOOL = 2
 DATA = 0x30000000
 LOCAL, PLAYER, LOCAL_TEAM, PLAYER_TEAM, THREAD, UI, HOLDER, MOVIE_UI, ICONS_MOVIE, WORLD, GAME_OBJ, CLIENT = (
     DATA + 0x10000 * i for i in range(12))
-DATA_SIZE = 0xC0000
+DATA_SIZE = CLIENT - DATA + 0x200000       # the network client the last, and as large as the game's
+LINK, LINK_SIZE = 0x31000000, 0x60000      # the match link of a live game's client
 STACK = 0x21000000
 GAME = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_EDX: 0x0D0D0D0D,
         UC_X86_REG_EBP: 0x0019FF00, UC_X86_REG_ESI: 0, UC_X86_REG_EDI: 0x0E0E0E0E}
@@ -70,6 +71,7 @@ class Game:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         windows.answer(emu)
         emu.mem_map(DATA, DATA_SIZE, UC_PROT_ALL)
+        emu.mem_map(LINK, LINK_SIZE, UC_PROT_ALL)
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
         emu.hook_add(UC_HOOK_CODE, self.stop)
         emu.hook_add(UC_HOOK_CODE, self.invoke, begin=INVOKE, end=INVOKE)
@@ -105,6 +107,7 @@ class Game:
         if client is not None:
             self.word(GAME_OBJ + 0x53AC, CLIENT)
             self.word(CLIENT, client)
+            self.word(CLIENT + 0x1F1C48, LINK if client == LIVE_CLIENT else 0)
         self.emu.mem_write(THREAD, bytes.fromhex("b801000000c3"))     # GetCurrentThreadId: mov eax,1 / ret
         self.word(THREAD_SLOT, THREAD)
         self.word(LOCAL + 0x6B8, LOCAL_TEAM)

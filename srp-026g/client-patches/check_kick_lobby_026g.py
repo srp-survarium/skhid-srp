@@ -46,10 +46,12 @@ GAME, GAME_WORLD, LOBBY_MENU = 0x14, 0x18, 0x5390
 LOG_FILTERED, JOURNAL_FLAG = 0x1F1D60C, 0xA8394C
 DISCARD, FINISH, STATISTIC = 0x2717E0, 0x1F96F0, 0x29AAF0
 FILTERS, LOG, CLEAR, OPTION = 0x111860, 0x111ED0, 0x11140, 0x145C0
-NET, SCRATCH, STACK = 0x42000000, 0x41000000, 0x41100000
-GAME_OBJECT, LINK_OBJECT, LINK_VTABLE, MENU = SCRATCH, SCRATCH + 0x8000, SCRATCH + 0x9000, SCRATCH + 0xA000
+NET, SCRATCH = 0x42000000, 0x41000000
+STACK, STACK_SIZE = 0x41100000, 0x100000      # the main thread's in the game: 1 MB
+LINK_OBJECT, LINK_SIZE = 0x43000000, 0x60000   # the patches at the close read what the match link holds, up to +577BCh
+GAME_OBJECT, LINK_VTABLE, MENU = SCRATCH, SCRATCH + 0x9000, SCRATCH + 0xA000
 LINK_CALLBACK = SCRATCH + 0xB000
-SP, RETURN = STACK + 0x8000, SCRATCH + 0xC000
+SP, RETURN = STACK + STACK_SIZE - 0x8000, SCRATCH + 0xC000
 NAMES = {0xA075F4: "disconnected_by_connection_lost", 0xA075A4: "disconnected_on_expired_multipacket_ordered_message",
          0xA075D8: "disconnected_by_initiator"}
 
@@ -64,7 +66,8 @@ class Client:
         windows.answer(emu)
         emu.mem_map(NET, 0x200000, UC_PROT_ALL)
         emu.mem_map(SCRATCH, 0x10000, UC_PROT_ALL)
-        emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
+        emu.mem_map(LINK_OBJECT, LINK_SIZE, UC_PROT_ALL)
+        emu.mem_map(STACK, STACK_SIZE, UC_PROT_ALL)
         self.stubs = {
             LINK_CALLBACK: (4, lambda arg: ("link +14h", self.read(arg(0)))),   # an empty functor: no callback
             DISCARD: (8, lambda arg: ("31 to the lobby", arg(0), arg(1))),
@@ -98,7 +101,7 @@ class Client:
         emu = self.emu
         emu.mem_write(NET, bytes(0x200000))
         emu.mem_write(SCRATCH, bytes(0x10000))
-        emu.mem_write(STACK, bytes(0x10000))
+        emu.mem_write(STACK, bytes(STACK_SIZE))
         self.word(NET, NETWORK_CLIENT_VTABLE)
         self.word(NET + GAME, GAME_OBJECT)
         self.word(GAME_OBJECT + LOBBY_MENU, MENU)

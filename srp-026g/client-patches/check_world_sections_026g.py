@@ -188,6 +188,7 @@ class Run:
 
 
 HANDLER, LOAD, EPILOGUE, CLOSE = 0x27BFF0, 0x2D0B70, 0x27C1E0, 0x27A790
+NETWORK_CLIENT_VTABLE = 0x9FFB14
 CODEC_VTABLE = 0x9FAFF4                  # the LZMA2 codec (network_client+4Ch)
 IMPORTS = (0x870048, 0x870108, 0x870040)  # CreateFileA, WriteFile, CloseHandle (patch 87's log)
 CLIENT, GAME, FAKE = 0x45000000, 0x45400000, 0x45500000
@@ -239,6 +240,7 @@ def unpack(run, packet):
             emu.hook_add(UC_HOOK_CODE, stop, begin=address, end=address)
         run.handler_ready = True
     emu.mem_write(CLIENT, bytes(0x200000))
+    run.word(CLIENT, NETWORK_CLIENT_VTABLE)
     run.word(CLIENT + 0x1F1C40, GAME)
     run.word(CLIENT + 0x4C, CODEC_VTABLE)
     run.word(CLIENT + 0x4C + 4, FAKE)
