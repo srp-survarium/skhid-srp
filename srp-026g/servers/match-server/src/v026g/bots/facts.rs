@@ -415,7 +415,7 @@ impl Bots {
             }
         }
         // The held time gained since the last world, for the dial of a mode that is won by it, and whether a person leads by it.
-        if after.objective().dial_reads() == DialReads::HeldTime {
+        if after.objective().dial_reads() == Some(DialReads::HeldTime) {
             let held_ms = |view: &MatchView, place| view.objective().progress(view, place).map_or(0, |progress| progress.done);
             let longest = |bot: bool| {
                 let here = after.places.iter().filter(|body| body.present && is_bot(body) == bot);

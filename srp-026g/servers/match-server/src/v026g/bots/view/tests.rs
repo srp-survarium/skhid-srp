@@ -1061,7 +1061,7 @@ fn an_enemys_track_from_the_world_on_answers_the_replay_as_the_whole_trail() {
     }
 }
 
-/// The standing a match starts with is its mode's: two teams level and both may respawn; every player alone, the rule's own
+/// The standing a match starts with is its mode's: two teams level and both may respawn; none in a mission; every player alone, the rule's own
 /// picture with nothing in it yet, a number a place.
 #[test]
 fn every_mode_starts_its_matchs_standing() {
@@ -1070,6 +1070,7 @@ fn every_mode_starts_its_matchs_standing() {
         let view = tracker.view(&Clock::running(0, 0.0, 0.0), &Kinematics::default(), None);
         let want = match mode {
             Mode::Teams(_) => Standing::Teams { points: [0, 0], can_respawn: [true, true] },
+            Mode::Mission => Standing::Mission,
             Mode::Lone(LoneMode::FreeForAll) => Standing::Lone(LoneShown::Kills { to_win: 30 }),
             Mode::Lone(LoneMode::CatchTheBattery) => {
                 Standing::Lone(LoneShown::Catch { to_win_ms: 180_000, artefact: None, held_ms: vec![0; 2] })

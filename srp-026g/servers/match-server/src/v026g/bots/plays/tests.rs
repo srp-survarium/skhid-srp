@@ -115,13 +115,14 @@ impl Scenario {
                     map.containers.push(mapdata::Container { position, team, id, use_shapes: vec![use_box(position)] });
                 }
             }
+            Mode::Mission => {}
             Mode::Lone(_) => solo_points(map),
         });
         let tactics = tactics_of(world, mode);
         let container = |id, team, x| ContainerView { id, team, at: Vec3::new(x, 0.0, 30.0), batteries: 0 };
         let (containers, map_side) = match mode {
             Mode::Teams(_) => (vec![container(0, Team::First, 12.0), container(1, Team::Second, 68.0)], Some(0)),
-            Mode::Lone(_) => (Vec::new(), None),
+            Mode::Mission | Mode::Lone(_) => (Vec::new(), None),
         };
         let view = MatchView {
             mode,
@@ -218,6 +219,7 @@ impl Scenario {
         let p = &mut self.view.places[place];
         p.side = match self.view.mode {
             Mode::Teams(_) => Side::of_byte(team),
+            Mode::Mission => Side::party(team),
             Mode::Lone(_) => Side::Lone(place),
         };
         p.bot = bot;
@@ -321,6 +323,7 @@ impl Scenario {
     pub(super) fn signals(&mut self) {
         let side = match self.view.mode {
             Mode::Teams(_) => Side::FIRST,
+            Mode::Mission => Side::party(0),
             Mode::Lone(_) => Side::Lone(0),
         };
         self.sig = MatchSignals::read(&self.view, Scope::whole(side), 1e6, |_| false);
