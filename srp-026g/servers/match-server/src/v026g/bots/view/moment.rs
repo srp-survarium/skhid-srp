@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, RoundClock, RoundShown, Sounds};
+use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, RoundClock, RoundShown};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -454,7 +454,7 @@ pub(crate) struct MatchView {
     pub(crate) marks: Vec<u32>,
     pub(crate) containers: Vec<ContainerView>,
     /// The sounds of the last few seconds.
-    pub(crate) sounds: Sounds,
+    pub(crate) sounds: Vec<Sound>,
     /// The deaths of the last half minute.
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.

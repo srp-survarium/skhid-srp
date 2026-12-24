@@ -828,8 +828,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let now = clock.clock;
     bots.load_poll(now, &mut notes);
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
-    let common = bots.sides.match_wide();
-    bots.tracker.held_sounds(now, common.sense.sprint_body_mps, &common.kin, world.as_deref());
+    bots.tracker.held_sounds(now, bots.match_wide_tuning().sense.sprint_body_mps);
     // What each bot's kit can throw (its frags, its smoke's key), as `Bots::poll` does.
     bots.tell_kit();
     bots.tracker.launch_grenades(now, world.as_deref());
