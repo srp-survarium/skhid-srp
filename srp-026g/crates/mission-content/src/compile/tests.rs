@@ -169,8 +169,14 @@ fn a_text_that_is_no_mission_of_this_form_is_refused() {
         assert!(saved.contains(old), "{old}");
         Mission::load(&saved.replacen(old, new, 1)).unwrap_err()
     };
+    // One digit more before the form's number, whatever it is: 3 becomes 13.
     let other = refused("\"form\": ", "\"form\": 1");
     assert!(matches!(other, Unloadable::OtherForm(_)), "{other:?}");
+    let told = other.to_string();
+    assert!(
+        told.starts_with("the mission was compiled in form 1"),
+        "{told}"
+    );
 
     let unread = |old: &str, new: &str| match refused(old, new) {
         Unloadable::Unread(why) => why,
@@ -193,6 +199,11 @@ fn a_text_that_is_no_mission_of_this_form_is_refused() {
     ] {
         assert_eq!(refused(old, new), Unloadable::Unlike, "{new}");
     }
+    let told = Unloadable::Unlike.to_string();
+    assert!(
+        told.starts_with("this is not as this build saves a mission"),
+        "{told}"
+    );
 }
 
 #[test]
