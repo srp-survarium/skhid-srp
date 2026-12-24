@@ -25,7 +25,7 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
-use super::super::side::Side;
+use super::super::side::{Scope, Side};
 use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
@@ -55,6 +55,11 @@ impl Bots {
 }
 
 impl Bot {
+    /// Whom it shares what it knows with.
+    pub(in super::super) fn scope(&self) -> Scope {
+        Scope::Side(self.side)
+    }
+
     /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in
     /// [`PlayNow`].
     pub(in super::super) fn may_act(&self, play: PlayNow) -> bool {

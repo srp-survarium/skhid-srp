@@ -49,6 +49,14 @@ impl Side {
     }
 }
 
+/// Whose knowledge it is: what one bot of a scope senses all its bots know, and one commander gives them their plays. Who is a foe is
+/// told by the [`Side`], never by the scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scope {
+    /// A whole side: a team, or a player alone.
+    Side(Side),
+}
+
 /// The notes say a side so, and the decision digest hashes them.
 impl fmt::Display for Side {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -157,6 +165,13 @@ thread_local! {
 impl Crew {
     pub(crate) const FIRST: Self = Self(0);
     pub(crate) const SECOND: Self = Self(1);
+}
+
+/// The scopes the tests name: the two teams'.
+#[cfg(test)]
+impl Scope {
+    pub(crate) const FIRST: Self = Self::Side(Side::FIRST);
+    pub(crate) const SECOND: Self = Self::Side(Side::SECOND);
 }
 
 /// The sides the tests name.

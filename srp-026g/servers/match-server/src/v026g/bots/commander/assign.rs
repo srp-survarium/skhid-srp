@@ -31,7 +31,7 @@ impl CommanderPass<'_> {
         // [gang-up] The trade partners of the team's bots (not counted as a second bot on one enemy).
         let partners: Vec<(Place, Place)> = asked
             .iter()
-            .filter_map(|&(place, _, _)| self.bots.get(place)?.as_ref()?.playing.partner.map(|partner| (place, partner)))
+            .filter_map(|&(place, _, _)| self.bots.get(place)?.playing.partner.map(|partner| (place, partner)))
             .collect();
         // Trailing focus targets for `gang_up`: active `HeldLine` (`kills >= 2`) shooters and marked top enemy.
         let mut focus: Vec<Place> = state
@@ -68,7 +68,7 @@ impl CommanderPass<'_> {
             let Some(me) = view.place(decision.place) else {
                 continue;
             };
-            let Some(Some(bot)) = self.bots.get_mut(decision.place) else {
+            let Some(bot) = self.bots.get_mut(decision.place) else {
                 continue;
             };
             // [PL2] The match-end line's counts.

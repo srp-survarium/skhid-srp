@@ -26,8 +26,6 @@ impl CommanderPass<'_> {
                     let mut all: Vec<(Place, group::Attacker)> = self
                         .bots
                         .iter()
-                        .flatten()
-                        .filter(|b| b.side == side)
                         .filter_map(|b| view.place(b.place).filter(|p| p.alive).map(|me| (b, me)))
                         .flat_map(|(b, me)| {
                             let window_ms = (rule.window_s.get() * 1000.0) as u32;
@@ -50,8 +48,7 @@ impl CommanderPass<'_> {
                 None => self
                     .bots
                     .iter()
-                    .flatten()
-                    .filter(|b| b.side == side && view.place(b.place).is_some_and(|p| p.alive))
+                    .filter(|b| view.place(b.place).is_some_and(|p| p.alive))
                     .filter_map(|b| b.reflex.target().map(|enemy| (b.place, enemy)))
                     .collect(),
             };
@@ -73,8 +70,7 @@ impl CommanderPass<'_> {
                 for b in self
                     .bots
                     .iter()
-                    .flatten()
-                    .filter(|b| b.side == side && !fighting.iter().any(|f| f.mate == b.place))
+                    .filter(|b| !fighting.iter().any(|f| f.mate == b.place))
                     .filter(|b| may_support(b))
                 {
                     let Some(p) = view.place(b.place).filter(|p| p.alive && view.objective().free_for_a_job(p)) else {

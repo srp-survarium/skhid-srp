@@ -25,7 +25,7 @@ impl CommanderPass<'_> {
                     Some((*place, view.place(*place).filter(|p| p.alive)?.feet, container_at(a.target)?))
                 })
                 .collect();
-            let enemies = self.known_enemies(side);
+            let enemies = self.known_enemies_at();
             // The kill feed's deaths: an enemy's is our kill, ours a loss.
             let (mut kills, mut losses) = (Vec::new(), Vec::new());
             for d in &view.deaths {

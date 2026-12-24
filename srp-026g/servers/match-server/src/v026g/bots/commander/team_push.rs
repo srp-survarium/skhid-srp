@@ -16,8 +16,7 @@ impl CommanderPass<'_> {
             let bots: Vec<super::super::push::Member> = self
                 .bots
                 .iter()
-                .flatten()
-                .filter(|b| b.side == side && b.life.entered.is_some())
+                .filter(|b| b.life.entered.is_some())
                 .filter_map(|b| {
                     let p = view.place(b.place).filter(|p| p.alive)?;
                     let in_fight = b.reflex.target().is_some()
@@ -68,7 +67,7 @@ impl CommanderPass<'_> {
                     })
                 })
                 .collect();
-            let known = self.known_enemies_by(side);
+            let known = self.known_enemies();
             let enemies: Vec<Vec3> = known.iter().map(|&(_, at)| at).collect();
             let targets: Vec<(super::super::push::Target, usize)> = view
                 .containers
@@ -108,7 +107,7 @@ impl CommanderPass<'_> {
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
             let wanted = self.sides.side(slot).knowledge.orders.push.second_wanted(&targets, &rule);
             let escape = wanted.zip(home).map(|(target, home)| {
-                let map_side = self.bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
+                let map_side = self.bots.map_side();
                 let held = &self.sides.side(slot).knowledge.orders.threat.held;
                 push_escape(tactics, self.memo, tuning, now, map_side, target.at(), home, &known, held)
             });
@@ -118,8 +117,7 @@ impl CommanderPass<'_> {
             let team_bots = self
                 .bots
                 .iter()
-                .flatten()
-                .filter(|b| b.side == side && b.life.entered.is_some())
+                .filter(|b| b.life.entered.is_some())
                 .count();
             let target_flushed = state
                 .knowledge
@@ -163,7 +161,7 @@ impl CommanderPass<'_> {
             state.knowledge.orders.push = next;
             if let Some((taker, target, escorts)) = committed_now {
                 let cx = FragCx { view, knowledge: &state.knowledge, combat: &tuning.aim.combat, now };
-                trigger_push_commit_frag(self.bots, cx, side, target, &escorts, Some(taker));
+                trigger_push_commit_frag(&mut self.bots, cx, side, target, &escorts, Some(taker));
             }
         }
     }

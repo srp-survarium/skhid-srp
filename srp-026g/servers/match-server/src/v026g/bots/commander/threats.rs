@@ -1,11 +1,10 @@
 //! Two stages of the commander pass (`commander.rs`): the threat spots kept up from what the side's bots sense, and, after the team's
 //! jobs and Breaches on them (`threat_jobs.rs`), their picture for the plays and the routes, and the suspended plays whose bot died.
 
-use super::super::{Arc, Bot, Note, Place, Vec3, know, plays, reflex, threat, tuning, view};
+use super::super::{Arc, Note, Place, Vec3, know, plays, reflex, threat, tuning, view};
 #[cfg(test)]
 use super::super::Tuning;
-use super::super::side::Side;
-use super::CommanderPass;
+use super::{CommanderPass, ScopeBots};
 
 impl CommanderPass<'_> {
     /// Where a shooter kills from (K1): the side's threat spots kept up from what its bots sense now, and the held ones handed to
@@ -44,7 +43,7 @@ pub(super) struct HeldNow {
 /// side has no spot, no job and no Breach, and its picture is empty.
 fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
     let CommanderPass { side, slot, now, view, tactics, tuning, .. } = *pass;
-    let (bots, notes) = (&mut *pass.bots, &mut *pass.notes);
+    let (bots, notes) = (&mut pass.bots, &mut *pass.notes);
     let state = pass.sides.side_mut(slot);
     let weapons = &pass.features.weapons;
     let rules = threat::SpotRules::of(&tuning.threat);
@@ -92,7 +91,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
     // [threat.concede.keep_after_death] A shooter sensed back in an area whose tries his death kept takes them up.
     let keep = tuning.threat.concede.map(|c| c.rules()).filter(|r| r.keep_ms.is_some());
     let mut enemies = Vec::new();
-    for bot in bots.iter().flatten().filter(|b| b.side == side) {
+    for bot in bots.iter() {
         for track in bot.memory.tracks() {
             if let Some((at, time)) = track.own
                 && now.saturating_sub(time) <= threat::NOW_MS
@@ -129,8 +128,6 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
         let exposed_m = tuning.number(plays::collect::n::EXPOSED_M);
         let newest = |who: Place| {
             bots.iter()
-                .flatten()
-                .filter(|b| b.side == side)
                 .flat_map(|b| b.memory.tracks().iter().filter(move |t| t.who == who).filter_map(|t| t.own))
                 .max_by_key(|&(_, time)| time)
         };
@@ -159,7 +156,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
     // [smoke] The held lanes, for a smoke across one.
     let lanes: Arc<[threat::HeldLane]> =
         threat.spots.lanes_kept(now, kept.smoke).into_iter().filter(|l| !sees_through.contains(&l.shooter)).collect::<Vec<_>>().into();
-    for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
+    for bot in bots.iter_mut() {
         bot.dangers.lanes = lanes.clone();
     }
     for event in threat.spots.take_events() {
@@ -195,7 +192,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
 /// regions their lines cover told to its bots when they changed.
 fn threat_picture(pass: &mut CommanderPass<'_>, found: HeldNow) {
     let CommanderPass { side, slot, now, view, tactics, tuning, .. } = *pass;
-    let (bots, notes) = (&mut *pass.bots, &mut *pass.notes);
+    let (bots, notes) = (&mut pass.bots, &mut *pass.notes);
     let state = pass.sides.side_mut(slot);
     let kept = Kept::of(&tuning.threat);
     let threat = &mut state.features.threat;
@@ -223,7 +220,7 @@ fn threat_picture(pass: &mut CommanderPass<'_>, found: HeldNow) {
         // The regions opened are counted by the bench only (crossings under a cloud).
         #[cfg(test)]
         if !opened.is_empty() {
-            under_cloud(bots, side, grid, map, &opened, tuning, now);
+            under_cloud(bots, grid, map, &opened, tuning, now);
         }
         #[cfg(not(test))]
         let _ = opened;
@@ -268,7 +265,7 @@ fn threat_picture(pass: &mut CommanderPass<'_>, found: HeldNow) {
         threat.covered_kills = kills_regions.and_then(build);
     }
     if same_as(&threat.covered, &regions) {
-        kept.tell(bots, side, threat);
+        kept.tell(bots, threat);
         return;
     }
     notes.push(Note::decision(
@@ -281,7 +278,7 @@ fn threat_picture(pass: &mut CommanderPass<'_>, found: HeldNow) {
         ),
     ));
     threat.covered = build(regions);
-    kept.tell(bots, side, threat);
+    kept.tell(bots, threat);
 }
 
 /// [threat.sniper_memory] Which held spots each consumer of the covered regions reads (`SniperMemory`'s switches; all of
@@ -303,7 +300,7 @@ impl Kept {
     }
 
     /// The team's bots told their covered regions, each consumer's.
-    fn tell(self, bots: &mut [Option<Bot>], side: Side, threat: &threat::TeamThreat) {
+    fn tell(self, bots: &mut ScopeBots<'_>, threat: &threat::TeamThreat) {
         let pick = |kept| {
             match kept {
                 threat::KeptOut::All => &threat.covered,
@@ -313,7 +310,7 @@ impl Kept {
             .unwrap_or_default()
         };
         let (routes, sprint, smoke) = (pick(self.routes), pick(self.sprint), pick(self.smoke));
-        for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
+        for bot in bots.iter_mut() {
             bot.dangers.threat = routes.clone();
             bot.dangers.sprint_threat = sprint.clone();
             bot.dangers.smoke_threat = smoke.clone();
@@ -325,15 +322,14 @@ impl Kept {
 /// opened: crossings under an existing cloud, counted once a bot 10 s apart.
 #[cfg(test)]
 fn under_cloud(
-    bots: &mut [Option<Bot>],
-    side: Side,
+    bots: &mut ScopeBots<'_>,
     grid: &mapdata::WalkGrid,
     map: &mapdata::regions::Regions,
     opened: &[u32],
     tuning: &Tuning,
     now: u32,
 ) {
-    for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
+    for bot in bots.iter_mut() {
         let Some((route, _)) = bot.routing.route.as_ref() else {
             continue;
         };

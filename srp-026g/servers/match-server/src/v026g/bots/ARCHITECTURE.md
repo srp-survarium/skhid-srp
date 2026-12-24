@@ -157,6 +157,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...), each with its start (`new`) and its reset at a new life (`new_life`).
 - `fixed/`: `Bots::fixed`, a trusted world's word on one body, as ordered stages (`fixed/mod.rs` holds the list), one file a stage.
 - `side_states.rs`: what a match's bots keep by side and by crew, in one owner (`SideStates`): a side's knowledge, orders, signals, cheat and commander clocks (`SideState`), a crew's tuning, difficulty dial, the score's part of its skill and memory of bad ground (`CrewState`), each found by a `SideSlot`. See [Each side's state](#each-sides-state).
+- `side_states/`: `side_states/scope_bots.rs`, the bots of one scope, all that a commander's pass reaches (`ScopeBots`).
 - `features.rs`: per-feature state, one line each in sorted lists (`BotFeatures`, `MatchFeatures`, `SideFeatures`).
 - `control.rs`: who has a bot's body (`Driver`): its play, the bench's stand-in, or a client test's script.
 - `signals.rs`: adjusting the bots during a match: match signals, team modifiers, the skill (the dial, and the skill a life takes from it).

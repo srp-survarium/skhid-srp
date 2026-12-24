@@ -13,7 +13,7 @@ impl CommanderPass<'_> {
         let answers = match (view.research.as_ref(), memo.unit_spots(), side.team()) {
             (Some(_), Some(spots), Some(team)) => {
                 let stations: Vec<Vec3> = spots.units().iter().map(|unit| unit.station).collect();
-                let team_bots = self.bots.iter().flatten().filter(|b| b.side == side && b.life.entered.is_some());
+                let team_bots = self.bots.iter().filter(|b| b.life.entered.is_some());
                 let mut free: Vec<(super::super::Place, Vec3)> = Vec::new();
                 let mut answering: Vec<(super::super::Place, u8)> = Vec::new();
                 for bot in team_bots {

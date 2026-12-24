@@ -16,7 +16,7 @@ impl CommanderPass<'_> {
         let state = self.sides.side_mut(slot);
         let standing = others + state.knowledge.trapping.traps.standing_count();
         traps::camper_tick(
-            self.bots,
+            &self.bots,
             (&mut state.knowledge, &mut state.features.traps.ways_in),
             view,
             tactics,

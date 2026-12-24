@@ -25,7 +25,7 @@ impl CommanderPass<'_> {
         }
         // [A292 S1] The trap habit's own lanes of every sensed enemy.
         if source == LaneSource::Enemies {
-            let tracks = self.bots.iter().flatten().filter(|b| b.side == side).flat_map(|b| b.memory.tracks());
+            let tracks = self.bots.iter().flat_map(|b| b.memory.tracks());
             traps::learn_enemy_lanes(&mut state.features.traps.lanes, side, view, tracks);
         }
     }

@@ -8,14 +8,12 @@ impl CommanderPass<'_> {
     /// Who runs what now, told to the team: searches, stations, Crossfires, position plays and raids; and the batteries
     /// announced.
     pub(super) fn stage_running_plays(&mut self) {
-        let Self { side, slot, view, .. } = *self;
+        let Self { slot, view, .. } = *self;
         // The bots checking spawners' spots now, and where (no more of
         // them than batteries missing, and apart, `plays::collect`).
         let searching = self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .filter_map(|b| match b.playing.assignment.as_ref()? {
                 a if a.kind == plays::PlayKind::Collect => match a.target {
                     plays::TargetRef::Spawner(index) => Some((b.place, index)),
@@ -29,8 +27,6 @@ impl CommanderPass<'_> {
         let stationed = self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .filter(|b| b.playing.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Station))
             .map(|b| b.place)
             .collect();
@@ -46,8 +42,6 @@ impl CommanderPass<'_> {
         let crossfiring = self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .filter_map(|b| b.playing.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Crossfire).map(|a| (b.place, a.target)))
             .collect();
         self.sides.side_mut(slot).knowledge.running.crossfiring = crossfiring;
@@ -55,16 +49,12 @@ impl CommanderPass<'_> {
         let posts = self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .filter_map(|b| b.playing.assignment.as_ref().filter(|a| a.kind.takes_post()).map(|a| (b.place, a.kind)))
             .collect();
         self.sides.side_mut(slot).knowledge.running.posts = posts;
         let raiders = self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .filter_map(|b| {
                 b.playing.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Raid)?;
                 let p = view.place(b.place).filter(|p| p.alive)?;
@@ -80,8 +70,6 @@ impl CommanderPass<'_> {
         let capture_stands = self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .filter_map(|b| {
                 let plays::TargetRef::Unit(unit) = b.playing.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Capture)?.target
                 else {

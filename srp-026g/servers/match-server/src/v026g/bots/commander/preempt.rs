@@ -7,7 +7,7 @@ impl CommanderPass<'_> {
     /// Whether the team's bot at `place` is busy with the objective (`ObjectiveMap::busy_with_objective`, its running play's
     /// answer with it): a push or a strike does not pre-empt it.
     fn busy_with_objective(&self, place: super::super::Place) -> bool {
-        let play = self.bots.iter().flatten().find(|b| b.place == place).and_then(|b| b.playing.running.as_ref());
+        let play = self.bots.get(place).and_then(|b| b.playing.running.as_ref());
         self.view.place(place).is_some_and(|me| self.view.objective().busy_with_objective(self.view, me, play).is_some())
     }
 
