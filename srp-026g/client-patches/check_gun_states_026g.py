@@ -12,12 +12,12 @@ listens to the clips, the sounds that stop, what is shot, thrown and written, an
 import calls_026g as calls
 from calls_026g import COPY_AT, Check, Program
 from check_gun_026g import AT_HAND, CHAMBER, CHAMBERS, CLIP_OVER, COUNT, DOES, FIRE, FREES, GRENADE_SLOT, HIDE, HOLDS_NOTHING, KEYS, \
-    LOADS_ITSELF, OWN, RELOAD, RESTS, ROUNDS, SHOOT, STOP_SOUNDS, STRIKE, STRIKE_OVER, THROW, UPDATE, WANTED, stands_in
+    LOADS_ITSELF, OWN, RELOAD, RESTS, ROUNDS, SHOOT, SPENT, STOP_SOUNDS, STRIKE, STRIKE_OVER, THROW, UPDATE, WANTED, stands_in
 from check_gun_life_026g import CHECK as OF_A_LIFE, GIVE, LOGGED, LOG, PUT_AWAY, SHOW, TOLD, Life
 from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, KEPT, MOTION, POSTURE, RECOIL
 
-#: a grenade's, once it is no more; a state's, up to the clips that a case puts behind it; a recoil
-SPENT, OF_A_STATE, RECOIL_SIZE = 0x154, 0x188, 0x48
+#: a state's, up to the clips that a case puts behind it; a recoil
+OF_A_STATE, RECOIL_SIZE = 0x188, 0x48
 #: what a user has a gun do, and how often
 WISHES = {RELOAD: 6, FIRE: 5, THROW: 5, STRIKE: 4, HIDE: 3, CHAMBERS: 3}
 
@@ -194,14 +194,15 @@ def of_what_it_does(rng):
 
 
 #: what the original's states were made of: how each begins and ends its sounds, and hears of clips; all but a throw's and loading's
-#: whole; what loads a gun; and those two
+#: whole; what loads a gun; those two; and whether a set has a grenade, a pin that is pulled, a grenade that is let go
 STATES = ((0x2507D0, 0x250920), (0x250B50, 0x250D00), (0x250F30, 0x251130), (0x251360, 0x251530), (0x251760, 0x2519A0), (0x251BD0, 0x251D20),
           (0x251FB0, 0x252080), (0x2522B0, 0x252400), (0x2529D0, 0x252BF0), (0x252F90, 0x253190), (0x2533C0, 0x253580), (0x2537B0, 0x253980),
           (0x253BB0, 0x253C80), (0x253EB0, 0x2540C0), (0x2542F0, 0x254530), (0x2547F0, 0x254A70), (0x2E17D0, 0x2E18D9), (0x2E1A00, 0x2E1B47),
           (0x30D940, 0x30D9C0), (0x30DA60, 0x30DD30), (0x30DEF0, 0x30DF10), (0x30DFB0, 0x30E000), (0x30E400, 0x30E480), (0x30E7E0, 0x30E800),
           (0x30E910, 0x30EE40), (0x30EF60, 0x30EFA0), (0x30F010, 0x30F0B0), (0x30F7F0, 0x30F830), (0x30F8D0, 0x30F910), (0x30FDB0, 0x30FDF0),
           (0x3100F0, 0x310230), (0x3103A0, 0x3107A0), (0x3108D0, 0x310B10), (0x310CF0, 0x310E30), (0x310E40, 0x310E90), (0x31EB70, 0x31EBD0),
-          (0x339C90, 0x339D70), (0x33A450, 0x33A6A0), (0x33A770, 0x33A880), (0x33A990, 0x33ACF0))
+          (0x339C90, 0x339D70), (0x33A450, 0x33A6A0), (0x33A770, 0x33A880), (0x33A990, 0x33ACF0),
+          (0x30A090, 0x30A11B), (0x30A120, 0x30A247), (0x30A250, 0x30A346))
 
 CHECK = Check(
     kinds=((of_what_it_does, 1.0),),
@@ -219,6 +220,7 @@ CHECK = Check(
         0x31013B,                                                          # a place inside a state, never nowhere
         0x33A612, 0x33A84A,                                                # who keeps a clip is counted, never nobody
         0x30FDC7, 0x30FDD0,                                                # a beginning that no gun of the game's has: each has its own
+        0x30A0BD,                                                          # whether grenades are a stack, which it knows
     )),
     setup=OF_A_LIFE.setup + stands_in(STOP_SOUNDS, "stops"),
     extra=TOLD + """

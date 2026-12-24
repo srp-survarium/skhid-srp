@@ -15,7 +15,7 @@ import struct
 import calls_026g as calls
 from calls_026g import BYTE, Check, Program
 from check_gun_numbers_026g import ALIVE, ACTIONS, AIMED, BREATH, BROKEN, CLIPS, EXTRA, INVENTORY, \
-    KEPT, NEVER, POSTURE, STAMINA, TIRED, WEAPON, Hands, floats, patched, stands, word
+    KEPT, NEVER, POSTURE, STAMINA, TIRED, WEAPON, WOUNDED, Hands, floats, patched, stands, word
 
 BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, EMPTY = \
     0x2DF780, 0x2E09E0, 0x2E0BA0, 0x2E3A10, 0x2E3A70, 0x2E3AA0, 0x2E1B50, 0x2E1BF0, 0x2E18E0
@@ -41,7 +41,13 @@ QUEUED = 0x13C
 CHOSEN_AT = 0x5A8
 CALLBACK = 0x338
 #: the methods of how one stands
-OF_A_POSTURE = calls.EXTRA + 0x60
+OF_A_POSTURE, OF_A_GRENADE = calls.EXTRA + 0x60, calls.EXTRA + 0x80
+#: a grenade's: how many keep it, when it goes off, that it is no more; past it all that it was told as it was armed and thrown
+GRENADE_KEPT, ENDS, SPENT, ARMED, THROWN, GRENADE = 0xF0, 0x14C, 0x154, 0x160, 0x170, 0x1C0
+#: a set's: its world, its grenades, how hard one is thrown, its fuse; a world's bullets, which count the blasts too, and its first step
+WORLD_OF, HAS_GRENADES, POWER, FUSE, BULLETS, FIRST_STEP = 0x248, 0x268, 0x2B8, 0x2BC, 0x18F58, 0x18FBC
+#: who has an inventory; a player as what is hit, with its table, and where they are
+HOLDER, IS_HIT, OF_WHO_IS_HIT, WHERE, BONE = 0x174, 0x118, 0xA10B24, 0x40C, 0x2DA540
 # what a gun does: how many have it, whose gun it is, its number, whether it is done, its clips and which of them it waits for,
 # whether a throw's part lets its gun do something else, and here, behind what the largest of them has, the clips themselves
 HAVE_IT, OF_GUN, ID, IS_AWAY, DONE, HAS_CLIPS, AWAITED, FREES, OWN_CLIPS, STATE = \
@@ -67,7 +73,7 @@ KEYS = {"jump": 0x10, "fire": 0x20, "reload": 0x40, "aim": 0x80, "crouch": 0x100
 #: the last two are only for the stand-in that tells them. Behind them all, how many there are
 HEARD, HEARERS, HEARER = calls.FRAME + calls.THINGS, 20, 0x20
 LISTENS, HEARD_SIZE = HEARERS * HEARER, HEARERS * HEARER + 0x10
-SUBSCRIBE, UNSUBSCRIBE, STOP_SOUNDS, HAND, LAUNCH, PULL_PIN = 0x391C40, 0x3921A0, 0x297BC0, 0x309F00, 0x30A250, 0x30A120
+SUBSCRIBE, UNSUBSCRIBE, STOP_SOUNDS = 0x391C40, 0x3921A0, 0x297BC0
 #: the events, by their first letters
 CLIP_OVER, STRIKE_OVER, SHOOT = 1, 3, int.from_bytes(b"shoo", "little")
 #: the case's own calls: a clip's event, of what the gun does now; and all its clips end till it does nothing
@@ -111,7 +117,10 @@ class Whole(Hands):
         #: in the air, on the ground
         self.controller = program.put(patched(bytes(0x210), (0x202, bytes((rng.choice((0, 1, 1, 1)),)))))
         self.pours(self.controller + NUMBERS, patched(bytes(NUMBERS_SIZE), (4, floats(0.05, 16.5)), (NORMAL, floats(0.0, 1.0, 0.0))))
-        self.inventory = program.put(patched(bytes(0x190), (GRENADE_SLOT, word(HOLDS_NOTHING)), (WEIGHT, floats(rng.uniform(0, 60)))))
+        self.inventory = program.put(patched(bytes(0x190), (GRENADE_SLOT, word(HOLDS_NOTHING)), (WEIGHT, floats(rng.uniform(0, 60))),
+                                             (HOLDER, word(self.player + WOUNDED))))
+        self.is_at(self.player, (IS_HIT, word(OF_WHO_IS_HIT)), (WHERE, floats(
+            0.6, 0.0, 0.8, 0, 0.0, 1.0, 0.0, 0, -0.8, 0.0, 0.6, 0, *(rng.uniform(-90, 90) for _ in range(3)), 1)))
         for at, value in ((INVENTORY, self.inventory), (HELD, self.weapon), (WANTED, self.weapon),
                           (CONTROLLER, program.put(word(self.controller)))):
             program.write(self.player + at, value)
@@ -144,9 +153,14 @@ class Whole(Hands):
         for n, item in enumerate(items):
             slots[2 + n] = item if have[n] else 0
         if rng.random() < 0.5:
-            self.grenade = grenade = program.put(patched(bytes(0x160), (0xF0, word(9)), (0x14C, word(rng.choice((NEVER, NEVER, 5)))), (0x154, bytes((rng.choice((0, 0, 1)),)))))
-            two = program.put(word(grenade) * 2)
-            slots[8] = self.grenades = self.item(OF_GRENADES, rng.choice((0, 1, 2)), rng.random() < 0.7, ((0x268, word(two) + word(two + 8)), (0x254, word(8))))
+            self.grenade = grenade = program.put(patched(
+                bytes(GRENADE), (0, word(OF_A_GRENADE)), (GRENADE_KEPT, word(9)), (ENDS, word(rng.choice((NEVER, NEVER, 5)))),
+                (SPENT, bytes((rng.choice((0, 0, 1)),)))))
+            two, self.blasts = program.put(word(grenade) * 2), program.put(word(0) + word(rng.randrange(1 << 31)))
+            world = program.put(patched(bytes(0x70), (0, word(self.blasts)), (FIRST_STEP - BULLETS, word(50)))) - BULLETS
+            slots[8] = self.grenades = self.item(OF_GRENADES, rng.choice((0, 1, 2)), rng.random() < 0.7, (
+                (HAS_GRENADES, word(two) + word(two + 8)), (0x254, word(8)), (WORLD_OF, word(world)),
+                (POWER, floats(rng.uniform(1, 20)) + struct.pack("<H", rng.choice((0, 50, 120, 3000))))))
             program.write(self.inventory + GRENADE_SLOT, 8)
         else:
             self.grenades = None
@@ -297,6 +311,8 @@ class Whole(Hands):
         self.listeners()
         if self.grenades:
             program.dump("grenades", "its user's grenades", 0x2B0, esi=self.grenades)
+            program.dump("grenade", "a grenade of its user's", GRENADE, esi=self.grenade)
+            program.dump("blasts", "how many blasts there were", 4, esi=self.blasts + 4)
         program.dump("user", "its user", 4, esi=self.player + ALIVE)
 
 
@@ -347,6 +363,7 @@ times 0x50 - ($ - $$ - {extra}) db 0
     jmp rests
 times {posture} - ($ - $$ - {extra}) db 0
     dd nothing, nothing, stands_on, nothing, nothing, nothing, yes, nothing
+    dd nothing, nothing, nothing, nothing, arms, nothing, throws, nothing
 yes: mov al, 1
     ret
 stands_on: inc dword [ecx + 0x1C]       ; how often their user's movement was asked
@@ -523,46 +540,43 @@ rests:                                  ; (gun, event)
     pop ebx
     pop ebp
     ret 8
-hand:                                   ; eax: an item, (to): a hand that is no part of the case, twice as large as life
+arms:                                   ; ecx: a grenade, (when it goes off, its blast's id, by whom, 0): it has all that
+    push edi
+    push esi
+    lea edi, [ecx + {armed:#x}]
+    lea esi, [esp + 12]
+    mov ecx, 4
+    rep movsd
+    pop esi
+    pop edi
+    ret 16
+throws:                                 ; (from what hand, how fast): and where it went
+    push edi
+    push esi
+    lea edi, [ecx + {thrown:#x}]
+    mov esi, [esp + 12]
+    mov ecx, 16
+    rep movsd
+    mov esi, [esp + 16]
+    mov ecx, 3
+    rep movsd
+    pop esi
+    pop edi
+    ret 8
+bone:                                   ; edi: a player, (to, which): one that is no part of the case, twice as large as life
     push edi
     push esi
     mov edi, [esp + 12]
+    mov eax, edi
     mov esi, .is
     mov ecx, 16
     rep movsd
     pop esi
     pop edi
-    ret 4
-.is: dd 0.0, 2.0, 0.0, 0.0, -1.2, 0.0, 1.6, 0.0, 1.6, 0.0, 1.2, 0.0, 3.0, 4.0, 5.0, 1.0
-pulls:                                  ; (grenades, now): which of them, as the game counts
-    mov ecx, [esp + 4]
-    mov edx, [ecx + 0x25C]
-    mov eax, 1
-    cmp byte [edx + 0x22A], 0
-    je .one
-    movzx eax, word [ecx + 0x260]
-    dec eax
-.one: mov edx, [esp + 8]
-    mov [ecx + 0x2B0 - 4], edx
     ret 8
-launches:                               ; al: which, (grenades, hand, eyes): they have where it went
-    push esi
-    push edi
-    mov edi, [esp + 12]
-    add edi, 0x270
-    movzx eax, al
-    inc eax
-    stosd
-    mov esi, [esp + 16]
-    mov ecx, 11
-    rep movsd
-    mov eax, [esp + 20]
-    stosd
-    pop edi
-    pop esi
-    ret 12
+.is: dd 0.0, 2.0, 0.0, 0.0, -1.2, 0.0, 1.6, 0.0, 1.6, 0.0, 1.2, 0.0, 3.0, 4.0, 5.0, 1.0
 """.format(extra=calls.EXTRA - calls.DATA, posture=OF_A_POSTURE - calls.EXTRA, count=HEARD + LISTENS, hearers=HEARERS, heard=HEARD, does=DOES,
-           function=0xA0B3B1, by_round=0xA1C0B8, throws=0xA1C1B0, awaited=AWAITED, clips=HAS_CLIPS, update=UPDATE)
+           function=0xA0B3B1, by_round=0xA1C0B8, throws=0xA1C1B0, awaited=AWAITED, clips=HAS_CLIPS, update=UPDATE, armed=ARMED, thrown=THROWN)
 
 
 #: where the game's builder asks what a gun is for the ways between its states: the rest of it there puts functions away
@@ -579,7 +593,7 @@ OWN = {"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset
        "heard": frozenset(at + n for at in range(0, LISTENS, HEARER) for n in (0x18, 0x1C))}
 SETUP = "".join(stands_in(at, label) for at, label in (
     (MALLOC, "malloc"), (TYPE_NAME, "yes"), (SUBSCRIBE, "subscribes"), (UNSUBSCRIBE, "unsubscribes"),
-    (HAND, "hand"), (PULL_PIN, "pulls"), (LAUNCH, "launches"))) + f"""\
+    (BONE, "bone"))) + f"""\
     mov byte [{STOP_SOUNDS:#x}], 0xC3
     mov byte [{COUNT_RESOURCE:#x}], 0xC3
     mov dword [{MAKE_RESOURCE:#x}], 0x0008C2
