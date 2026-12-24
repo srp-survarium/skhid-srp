@@ -21,6 +21,7 @@ package survarium.mission
 
       private var _goal:MissionGoal;
       private var _caption:MissionCaption;
+      private var _enemy:MissionEnemy;
       private var _clock:MissionClock;
       private var _time:MissionTime = new MissionTime();
       // The open talk, null while there is none.
@@ -49,6 +50,7 @@ package survarium.mission
          var look:MissionLetters = new MissionLetters(letters);
          _goal = new MissionGoal(look);
          _caption = new MissionCaption(look);
+         _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
          _tab = new MissionTab(look,list);
@@ -57,6 +59,7 @@ package survarium.mission
          _prompting = prompting;
          addChild(_goal);
          addChild(_caption);
+         addChild(_enemy);
          addChild(_clock);
          addChild(_sheet);
       }
@@ -103,6 +106,7 @@ package survarium.mission
       {
          _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
          _caption.clear();
+         _enemy.clear();
          follow();
          showTalk();
       }
@@ -234,6 +238,23 @@ package survarium.mission
          follow();
       }
 
+      // Not while a talk is open, as a caption.
+      public function enemy(kind:String, name:String, x:Number, z:Number) : void
+      {
+         if(_talk != null)
+         {
+            return;
+         }
+         _enemy.tell(kind,name,x,z,getTimer());
+         follow();
+      }
+
+      // The player's place on the minimap's plane and heading, as the game tells the maps.
+      public function face(x:Number, y:Number, heading:Number) : void
+      {
+         _enemy.face(x,y,heading);
+      }
+
       public function set chatOpen(value:Boolean) : void
       {
          _caption.overChat = value;
@@ -243,6 +264,7 @@ package survarium.mission
       {
          _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
+         _enemy.place(screenWidth);
          _clock.place(screenWidth);
          _sheet.place(screenWidth,screenHeight);
          _tab.place(screenWidth,screenHeight);
@@ -259,6 +281,7 @@ package survarium.mission
          _tab.goal = _line = "";
          _goal.clear();
          _caption.clear();
+         _enemy.clear();
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
@@ -299,6 +322,7 @@ package survarium.mission
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
          running = _caption.draw(now) || running;
+         running = _enemy.draw(now,_caption.top) || running;
          running = _clock.draw(now) || running;
          if(running)
          {
