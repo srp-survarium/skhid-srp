@@ -230,10 +230,9 @@ pub(in super::super) enum PressFor {
     Put(PutRule),
 }
 
-/// No floor farther from the middle of what USE is pressed for than this across is a stand, metres. A lying artefact the key reaches from no
-/// farther. A base it does, by the side of its box: but the drive turns the view to a use only within 2.5 m of the eye
-/// (`drive::USE_LOOK_M`), which stands 1 m over a base's middle, and a walk may end [`AT_STAND_M`] short. A base for which that is too near
-/// has no stand, and the map's build says so (`hunt_spots`).
+/// The floors within this of the middle of what USE is pressed for, along x and along z, are looked at for a stand, metres. The key reaches a
+/// lying artefact from none farther. A base it does, by the side of its box: those are left out, for a bot's view would not be on it there
+/// ([`super::USE_LOOK_M`]).
 const STANDS_WITHIN_M: f32 = TakeRule::REACH_M;
 
 impl PressFor {
@@ -359,12 +358,16 @@ fn best_of(mut all: Vec<Stand>, middle: Vec3) -> Vec<Stand> {
     apart
 }
 
-/// The stand at `feet`, standing or crouched, if `press` is done from there: by the first of its parts that does.
+/// The stand at `feet`, standing or crouched, if `press` is done from there: by the first of its parts that does. The drive presses only with
+/// the view on that part, which it turns there within [`super::USE_LOOK_M`] of the eye: the artefact is always so near, a base's box may not
+/// be.
 pub(in super::super) fn stand(tactics: &Tactics, press: PressFor, feet: Vec3, crouch: bool) -> Option<Stand> {
     let eye = still_eye(feet, crouch);
-    let done = |eye: Vec3, view: Vec3| press.done_by(&tactics.world.grid, eye, view);
-    let (part, view) = parts(eye, press).map(|part| (part, view_on(eye, part))).find(|&(_, view)| done(eye, view))?;
-    let sure = done(eye - view * AT_STAND_M, view);
+    let done = |eye: Vec3, part: Vec3, view: Vec3| {
+        (part - eye).length() <= super::USE_LOOK_M && press.done_by(&tactics.world.grid, eye, view)
+    };
+    let (part, view) = parts(eye, press).map(|part| (part, view_on(eye, part))).find(|&(part, view)| done(eye, part, view))?;
+    let sure = done(eye - view * AT_STAND_M, part, view);
     Some(Stand { feet, crouch, part, sure, through_zones: collect::needs_crossing_at(tactics, feet) })
 }
 

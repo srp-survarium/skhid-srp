@@ -43,6 +43,7 @@ mod zone_run;
 use std::ops::ControlFlow;
 
 use super::pitch::Pitch;
+use super::plays::USE_LOOK_M;
 use super::reflex::{Legs, LegsWhy};
 use super::hazards::ZoneSet;
 use super::unreachable::HoldWhy;
@@ -126,12 +127,6 @@ fn known_enemies(bot: &Bot, time: u32, ms: u32) -> Vec<Vec3> {
         .filter_map(|track| track.own.filter(|&(_, when)| time.wrapping_sub(when) <= ms).map(|(at, _)| at))
         .collect()
 }
-
-/// A play's use look (`Look::Use`) this near the eye wins over the
-/// reflex's aim (`decide`): the client's use reaches 2 m from the eye
-/// (`base_player::detect_usable_object`, PROVEN), and the half metre more
-/// turns the view while the bot walks in.
-const USE_LOOK_M: f32 = 2.5;
 
 /// One drive tick: the bot's stamina reckoning follows the keys of its last decision ([`stamina`]); with
 /// `think.stamina` the motor is told the bar and a jump the bar cannot pay is not pressed.

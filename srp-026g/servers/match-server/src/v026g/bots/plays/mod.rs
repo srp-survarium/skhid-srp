@@ -418,6 +418,12 @@ pub(super) enum Look {
     Around,
 }
 
+/// A play's use look ([`Look::Use`]) this near the eye wins over the
+/// reflex's aim (`drive::Gates::using`): the client's use reaches 2 m from the eye
+/// (`base_player::detect_usable_object`, PROVEN), and the half metre more
+/// turns the view while the bot walks in.
+pub(super) const USE_LOOK_M: f32 = 2.5;
+
 impl Look {
     /// At a container's use box, from its use point (`Container::use_point`,
     /// the box's middle less a metre): a put-in or a steal.
