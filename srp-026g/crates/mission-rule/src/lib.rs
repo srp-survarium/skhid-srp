@@ -9,10 +9,12 @@
 //! Pure Rust, no engine pointers and no allocation: the exe patch, srp-validate, the match server
 //! and the stand-in game share it, so a game, the world's check and the server's mirror step alike.
 
-#![cfg_attr(not(test), no_std)]
+#![cfg_attr(not(any(test, feature = "runs")), no_std)]
 #![forbid(unsafe_code)]
 
 mod command;
+#[cfg(any(test, feature = "runs"))]
+pub mod runs;
 mod state;
 mod value;
 mod wire;

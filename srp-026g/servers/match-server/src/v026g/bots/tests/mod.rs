@@ -27,6 +27,7 @@
 //!   map's kills wins; nobody has a mate;
 //! - Artifact Hunt ([`standin_hunt`]): the game's own rule; the dead of both teams come back in waves, everybody at a round's start, and
 //!   nobody in sudden death;
+//! - a mission ([`standin_mission`]): the game's own rule; a body enters and enters again by the server's commands alone;
 //! - Team Deathmatch: each death costs the team a ticket; a team out of
 //!   tickets no longer respawns, and loses when its last body dies;
 //! - a world of every body, the statistics and the batteries comes every
@@ -155,6 +156,7 @@ mod standin_hunt;
 mod standin_hunter;
 mod standin_jump;
 mod standin_level;
+mod standin_mission;
 mod standin_protection;
 mod standin_race;
 mod standin_research;
