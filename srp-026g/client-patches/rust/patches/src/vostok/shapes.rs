@@ -9,7 +9,7 @@ use core::marker::PhantomData;
 
 use physics::pair_detector::{Axis, Transform, Triangle, Vec3};
 use physics::ray::ConvexShape;
-use physics::trees::{Bounds, Grid, MeshNode, MeshNodeKind, Node, NodeKind, walk, walk_mesh};
+use physics::trees::{Bounds, Grid, MeshNode, MeshNodeKind, Node, NodeKind, walk, walk_mesh, walk_mesh_in};
 
 use physics::controller::WalkerBehaviour;
 
@@ -203,25 +203,37 @@ impl Mesh<'_> {
 
     /// Goes through the triangles on the way between two places, or on that of a box moved along it.
     pub fn walk(&self, way: (Vec3, Vec3), around: &Bounds, visit: impl FnMut(u32, u32)) {
-        // SAFETY: the mesh and its tree, made whole before the shape is used and never changed after (0x7A831); the
-        // tree has `count` nodes, and `walk_mesh` asks for those alone.
+        let (grid, count) = self.tree();
+        walk_mesh(&grid, way, around, count, |at| self.node(at), visit);
+    }
+
+    /// Goes through the triangles within a box in the mesh's frame.
+    pub fn within(&self, within: &Bounds, visit: impl FnMut(u32, u32)) {
+        let (grid, count) = self.tree();
+        walk_mesh_in(&grid, within, count, |at| self.node(at), visit);
+    }
+
+    /// How its tree writes a corner, and how many nodes it has.
+    fn tree(&self) -> (Grid, u32) {
+        // SAFETY: the mesh and its tree, made whole before the shape is used and never changed after (0x7A831).
         unsafe {
             let tree = self.native.tree().expect("shapes: a mesh with its tree");
-            let first = tree.nodes().expect("shapes: a tree with its nodes");
-            let (count, grid) = (read(tree.node_count()), Grid {
-                bounds: Bounds { min: floats(tree.lowest()), max: floats(tree.highest()) },
-                scale: floats(tree.scale()),
-            });
-            let node = |at: u32| {
-                assert!(at < count);
-                let node = first.at(at as usize);
-                MeshNode {
-                    min: node.lowest().cast::<[u16; 3]>().read(),
-                    max: node.highest().cast::<[u16; 3]>().read(),
-                    kind: MeshNodeKind::from_number(read(node.number())),
-                }
-            };
-            walk_mesh(&grid, way, around, count, node, visit);
+            let bounds = Bounds { min: floats(tree.lowest()), max: floats(tree.highest()) };
+            (Grid { bounds, scale: floats(tree.scale()) }, read(tree.node_count()))
+        }
+    }
+
+    fn node(&self, at: u32) -> MeshNode {
+        // SAFETY: as in `tree`; `at` is held against the count of its nodes.
+        unsafe {
+            let tree = self.native.tree().expect("shapes: a mesh with its tree");
+            assert!(at < read(tree.node_count()));
+            let node = tree.nodes().expect("shapes: a tree with its nodes").at(at as usize);
+            MeshNode {
+                min: node.lowest().cast::<[u16; 3]>().read(),
+                max: node.highest().cast::<[u16; 3]>().read(),
+                kind: MeshNodeKind::from_number(read(node.number())),
+            }
         }
     }
 
@@ -316,6 +328,12 @@ pub struct Candidate<'t> {
 }
 
 impl<'t> Candidate<'t> {
+    /// # Safety
+    /// `proxy` is one of the world's, alive while the call runs.
+    pub(super) unsafe fn of(proxy: raw::BtBroadphaseProxy) -> Candidate<'t> {
+        Candidate { proxy, _call: PhantomData }
+    }
+
     pub(super) fn raw(&self) -> raw::BtBroadphaseProxy {
         self.proxy
     }
@@ -335,6 +353,12 @@ impl<'t> Candidate<'t> {
 }
 
 impl<'t> QueriedWorld<'t> {
+    /// # Safety
+    /// `native` is a world alive while the call runs.
+    pub(super) unsafe fn of(native: raw::BtCollisionWorld) -> QueriedWorld<'t> {
+        QueriedWorld { native, _call: PhantomData }
+    }
+
     /// Goes through the objects whose boxes meet what is asked for. The world's broadphase is a btAxisSweep3, which
     /// hands rays to the two trees it keeps beside its axes (0x94C70, 0xB4FE0): the tree of what moved lately, then
     /// that of what did not.
@@ -353,6 +377,12 @@ impl<'t> QueriedWorld<'t> {
 }
 
 impl<'t> QueriedObject<'t> {
+    /// # Safety
+    /// `native` is an object in the world, alive while the call runs.
+    pub(super) unsafe fn of(native: raw::BtCollisionObject) -> QueriedObject<'t> {
+        QueriedObject { native, _call: PhantomData }
+    }
+
     /// What it is made of.
     pub fn shape(&self) -> Shape<'t> {
         // SAFETY: the object is in the world, alive while the call runs; so is the shape it was given.
@@ -412,7 +442,7 @@ impl<'t> Met<'t> {
 
     /// The number its object keeps the spot's face data under, and whether that is a child's: none for an object that is
     /// one primitive.
-    fn number(&self) -> Option<(u32, bool)> {
+    pub(super) fn number(&self) -> Option<(u32, bool)> {
         match self.spot {
             Spot { triangle: Some((_, number)), .. } => Some((number, false)),
             Spot { child: Some(child), .. } => Some((child.number, true)),

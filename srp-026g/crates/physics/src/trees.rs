@@ -9,7 +9,8 @@
 //!
 //! The trees stay where their owner keeps them: a walk is given a function that reads one node.
 
-use crate::pair_detector::Vec3;
+use crate::pair_detector::{Transform, Vec3};
+use crate::ray::inverse;
 use crate::sqrt;
 
 /// `BT_LARGE_FLOAT` (0xA2D990): one over a direction's zero.
@@ -33,6 +34,15 @@ impl Bounds {
     /// Whether two boxes meet; touching counts (`Intersect`, 0xA596A).
     pub fn meets(&self, other: &Bounds) -> bool {
         !AXES.iter().any(|&k| other.max[k] < self.min[k] || self.max[k] < other.min[k])
+    }
+
+    /// The box around this one in the frame of what stands at `place`.
+    pub fn seen_from(&self, place: &Transform) -> Bounds {
+        let inverse = inverse(place);
+        let half = AXES.map(|k| (self.max[k] - self.min[k]) * 0.5);
+        let middle = inverse.apply(AXES.map(|k| self.min[k] + half[k]));
+        let reach = inverse.basis.map(|row| AXES.map(|k| row[k].abs() * half[k]).iter().sum::<f32>());
+        Bounds { min: AXES.map(|k| middle[k] - reach[k]), max: AXES.map(|k| middle[k] + reach[k]) }
     }
 
     /// Where the origin of a box that moves can be when the two meet: `swept` is that box about its origin.
@@ -182,17 +192,42 @@ pub fn walk_mesh(
     swept: &Bounds,
     count: u32,
     node: impl Fn(u32) -> MeshNode,
-    mut leaf: impl FnMut(u32, u32),
+    leaf: impl FnMut(u32, u32),
 ) {
     let ray = Ray::between(from, to);
-    let lowest = grid.lowest(AXES.map(|k| (if from[k] > to[k] { to[k] } else { from[k] }) + swept.min[k]));
-    let highest = grid.highest(AXES.map(|k| (if to[k] > from[k] { to[k] } else { from[k] }) + swept.max[k]));
+    let around = Bounds {
+        min: AXES.map(|k| (if from[k] > to[k] { to[k] } else { from[k] }) + swept.min[k]),
+        max: AXES.map(|k| (if to[k] > from[k] { to[k] } else { from[k] }) + swept.max[k]),
+    };
+    let on_the_way =
+        |min, max| ray.meets(&Bounds { min: grid.corner(min), max: grid.corner(max) }.reached_by(swept));
+    walk_nodes(grid, &around, on_the_way, count, node, leaf);
+}
+
+/// Offers `leaf` the part and number of every triangle whose box meets a box, in the tree's order.
+pub fn walk_mesh_in(
+    grid: &Grid,
+    within: &Bounds,
+    count: u32,
+    node: impl Fn(u32) -> MeshNode,
+    leaf: impl FnMut(u32, u32),
+) {
+    walk_nodes(grid, within, |_, _| true, count, node, leaf);
+}
+
+fn walk_nodes(
+    grid: &Grid,
+    within: &Bounds,
+    wanted: impl Fn([u16; 3], [u16; 3]) -> bool,
+    count: u32,
+    node: impl Fn(u32) -> MeshNode,
+    mut leaf: impl FnMut(u32, u32),
+) {
+    let (lowest, highest) = (grid.lowest(within.min), grid.highest(within.max));
     let mut at = 0;
     while at < count {
         let MeshNode { min, max, kind } = node(at);
-        let met = AXES.iter().all(|&k| lowest[k] <= max[k] && min[k] <= highest[k]) && {
-            ray.meets(&Bounds { min: grid.corner(min), max: grid.corner(max) }.reached_by(swept))
-        };
+        let met = AXES.iter().all(|&k| lowest[k] <= max[k] && min[k] <= highest[k]) && wanted(min, max);
         at += match kind {
             MeshNodeKind::Leaf { part, triangle } => {
                 if met {
@@ -338,6 +373,30 @@ mod tests {
         let swept = Bounds { min: [-1.0; 3], max: [1.0; 3] };
         assert!(!ray.meets(&at(4.0, 1.0)), "beside it by half a metre");
         assert!(ray.meets(&at(4.0, 1.0).reached_by(&swept)), "but not beside a box two metres wide");
+    }
+
+    #[test]
+    fn a_box_is_seen_whole_from_a_turned_place() {
+        // a quarter turn about y, x to -z, and 10 m along x
+        let place = Transform { basis: [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]], origin: [10.0, 0.0, 0.0] };
+        let seen = Bounds { min: [10.0, 1.0, -3.0], max: [12.0, 2.0, -1.0] }.seen_from(&place);
+        assert_eq!(seen, Bounds { min: [1.0, 1.0, 0.0], max: [3.0, 2.0, 2.0] });
+    }
+
+    #[test]
+    fn a_box_is_offered_the_triangles_in_it() {
+        let grid = Grid { bounds: Bounds { min: [0.0; 3], max: [100.0; 3] }, scale: [100.0; 3] };
+        let leaf = |n: u32, at: f32| MeshNode {
+            min: grid.lowest([at; 3]),
+            max: grid.highest([at + 1.0; 3]),
+            kind: MeshNodeKind::Leaf { part: 0, triangle: n },
+        };
+        let whole = MeshNode { min: [0; 3], max: [u16::MAX; 3], kind: MeshNodeKind::Inner { nodes: 4 } };
+        let nodes = [whole, leaf(0, 5.0), leaf(1, 20.0), leaf(2, 20.5)];
+        let mut offered = vec![];
+        let within = Bounds { min: [20.2; 3], max: [20.4; 3] };
+        walk_mesh_in(&grid, &within, 4, |n| nodes[n as usize], |_, triangle| offered.push(triangle));
+        assert_eq!(offered, [1]);
     }
 
     #[test]

@@ -572,8 +572,8 @@ impl Sponge<'_> {
                     *shape.flags() |= 2;
                 }
                 if let Some(bullet) = body.bullet() {
-                    *bullet.linear_damping() = 0.01;
-                    *bullet.angular_damping() = 0.03;
+                    *bullet.object().ball() = 0.01;
+                    *bullet.object().far() = 0.03;
                 }
             }
             self.this.set_body(body);
