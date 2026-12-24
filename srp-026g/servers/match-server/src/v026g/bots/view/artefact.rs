@@ -61,7 +61,7 @@ impl TakeRule {
     pub(crate) fn put_by(self, team: Team) -> Option<PutRule> {
         match self {
             Self::Catch(_) => None,
-            Self::Hunt(rule) => Some(PutRule { rule, team }),
+            Self::Hunt(rule) => Some(PutRule::of(rule, team)),
         }
     }
 
@@ -87,9 +87,25 @@ impl TakeRule {
 pub(crate) struct PutRule {
     rule: &'static artefact_hunt_rule::Params,
     team: Team,
+    /// The middle of what the rule takes for the base ([`felt`]).
+    middle: Vec3,
+    /// Under it, where that begins.
+    foot: Vec3,
 }
 
 impl PutRule {
+    /// `team`'s, by the map's numbers of Artifact Hunt.
+    pub(super) fn of(rule: &'static artefact_hunt_rule::Params, team: Team) -> Self {
+        // The config's place is the container's: within 3 m of its box, over it and beside it (`scripts/artefact-hunt/make_pack.py`).
+        let place = Vec3::from_array(rule.base(rule_team(team)).metres());
+        let enters = |eye: Vec3, forward: Vec3| {
+            let view = artefact_hunt_rule::View { eye: eye.to_array(), forward: forward.to_array() };
+            rule.delivers(&view, rule_team(team), None)
+        };
+        let (middle, foot) = felt(enters, place).unwrap_or((place, place));
+        Self { rule, team, middle, foot }
+    }
+
     /// Whose base it is.
     pub(crate) fn team(self) -> Team {
         self.team
@@ -97,24 +113,68 @@ impl PutRule {
 
     /// Where the base stands: the foot of its box.
     pub(crate) fn base(self) -> Vec3 {
-        Vec3::from_array(self.rule.base(self.rule_team()).metres())
+        self.foot
+    }
+
+    /// The middle of its box.
+    pub(crate) fn middle(self) -> Vec3 {
+        self.middle
     }
 
     /// Whether USE pressed with the view from `eye` along `forward` (unit) puts it in. `level` as for a take ([`TakeRule::takes`]): the game
     /// casts the same ray for both.
     pub(crate) fn puts(self, eye: Vec3, forward: Vec3, level: Option<f32>) -> bool {
         let view = artefact_hunt_rule::View { eye: eye.to_array(), forward: forward.to_array() };
-        self.rule.delivers(&view, self.rule_team(), level)
-    }
-
-    /// Its team by the rule's own name.
-    fn rule_team(self) -> artefact_hunt_rule::Team {
-        match self.team {
-            Team::First => artefact_hunt_rule::Team::Zero,
-            Team::Second => artefact_hunt_rule::Team::One,
-        }
+        self.rule.delivers(&view, rule_team(self.team), level)
     }
 }
+
+/// `team` by the rule's own name.
+fn rule_team(team: Team) -> artefact_hunt_rule::Team {
+    match team {
+        Team::First => artefact_hunt_rule::Team::Zero,
+        Team::Second => artefact_hunt_rule::Team::One,
+    }
+}
+
+/// The middle and the foot of a base, felt for about `near`; none within [`FELT_M`] of it. The rule shows no shape: it says of a view whether
+/// it `enters` the base within the key's reach, and so, of one that goes nowhere, whether its eye is in it. To the centimetre.
+fn felt(enters: impl Fn(Vec3, Vec3) -> bool, near: Vec3) -> Option<(Vec3, Vec3)> {
+    let inside = |at: Vec3| enters(at, Vec3::ZERO);
+    let down = Vec3::new(0.0, -1.0, 0.0);
+    // Straight down by columns, the nearest first.
+    let most = (FELT_M / COLUMNS_M) as i32;
+    let mut columns: Vec<(i32, i32)> = (-most..=most).flat_map(|x| (-most..=most).map(move |z| (x, z))).collect();
+    columns.sort_by_key(|&(x, z)| x * x + z * z);
+    let eyes = columns.into_iter().flat_map(|(x, z)| {
+        let from = near + Vec3::new(x as f32 * COLUMNS_M, FELT_M, z as f32 * COLUMNS_M);
+        (0..(2.0 * FELT_M / TakeRule::REACH_M) as i32).map(move |k| from + down * (k as f32 * TakeRule::REACH_M))
+    });
+    let eye = eyes.into_iter().find(|&eye| enters(eye, down))?;
+    let mut middle = (0..=(TakeRule::REACH_M / 0.05) as i32).map(|k| eye + down * (k as f32 * 0.05)).find(|&at| inside(at))?;
+    // How far the base goes on from the middle along an axis; it has no hollow.
+    let goes_on = |from: Vec3, way: Vec3| {
+        let (mut in_it, mut out_of_it) = (0.0, 2.0 * FELT_M);
+        for _ in 0..14 {
+            let m = (in_it + out_of_it) / 2.0;
+            if inside(from + way * m) { in_it = m } else { out_of_it = m }
+        }
+        in_it
+    };
+    let axes = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0)];
+    // Across a box that is turned, the middle of one line is not the box's: each round comes nearer.
+    for axis in axes.into_iter().cycle().take(4 * axes.len()) {
+        middle = middle + axis * ((goes_on(middle, axis) - goes_on(middle, -axis)) / 2.0);
+    }
+    let foot = middle + down * goes_on(middle, down);
+    let rounded = |at: Vec3| Vec3::from_array(at.to_array().map(|m| (m * 100.0).round() / 100.0));
+    Some((rounded(middle), rounded(foot)))
+}
+
+/// A base is felt for as far as this from the place its config gives, metres: the most the content lets it be off.
+const FELT_M: f32 = 3.0;
+/// ... by columns this far apart, metres: a base's box is 1.2 m wide.
+const COLUMNS_M: f32 = 0.5;
 
 #[cfg(test)]
 impl TakeRule {
@@ -124,7 +184,8 @@ impl TakeRule {
     }
 
     /// Artifact Hunt's, the artefact a sphere of `usable_radius` metres that appears at `places`, and the teams' bases at `bases`: boxes as
-    /// the content has them, 1.2 m wide and 1.15 m high. The other numbers are any that parse.
+    /// the content has them, 1.2 m wide and 1.15 m high, each with its container's place over it and beside it. The other numbers are any that
+    /// parse.
     pub(crate) fn hunt_for_test(usable_radius: f32, places: &[Vec3], bases: [Vec3; 2]) -> Self {
         use artefact_hunt_rule::{BaseDef, Params, RawParams, RawShape, Spawner};
         let raw = RawParams {
@@ -144,7 +205,7 @@ impl TakeRule {
         };
         let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         let boxes = bases.map(|at| [RawShape { kind: 1, position: [at.x, at.y + 0.575, at.z], axes, half: [0.6, 0.575, 0.6] }]);
-        let [first, second] = [0, 1].map(|k| BaseDef { team: k as u32, position: bases[k].to_array(), shapes: &boxes[k] });
+        let [first, second] = [0, 1].map(|k| BaseDef { team: k as u32, position: (bases[k] + Vec3::new(-0.7, 2.5, 0.1)).to_array(), shapes: &boxes[k] });
         let places: Vec<Spawner> = places.iter().map(|at| Spawner { position: at.to_array() }).collect();
         Self::Hunt(Box::leak(Box::new(Params::parse(&raw, &places, &[first, second]).expect("a map's numbers"))))
     }
@@ -192,6 +253,26 @@ mod tests {
         assert!(!puts(first, 3.0, None), "too far");
         assert!(puts(first, 1.0, Some(0.9)) && !puts(first, 1.0, Some(0.7)), "its own collision, and a wall");
         assert_eq!(TakeRule::for_test().put_by(Team::First), None);
+    }
+
+    /// A base is felt where its box stands, whichever way it is turned and wherever within 3 m its container's place is; and none is felt
+    /// farther off.
+    #[test]
+    fn a_base_is_felt_where_its_box_stands() {
+        use artefact_hunt_rule::{Shape, ShapeKind, View};
+        let (box_middle, half) = (Vec3::new(-43.08, 4.95, -2.17), [0.61, 0.58, 0.62]);
+        for turned in [0.0f32, 0.4, 0.8, 2.0] {
+            let (sin, cos) = turned.sin_cos();
+            let axes = [[cos, 0.0, sin], [0.0, 1.0, 0.0], [-sin, 0.0, cos]];
+            let shape = Shape::new(ShapeKind::Box, box_middle.to_array(), axes, half).expect("a box");
+            let enters = |eye: Vec3, forward: Vec3| shape.reached(&View { eye: eye.to_array(), forward: forward.to_array() }, TakeRule::REACH_M);
+            for off in [Vec3::ZERO, Vec3::new(-0.7, 2.5, -0.1), Vec3::new(1.9, -0.5, 1.9)] {
+                let (middle, foot) = felt(enters, box_middle + off).expect("felt");
+                assert!((middle - box_middle).length() < 0.03, "turned {turned}, from {off:?}: {middle:?}");
+                assert!((foot - (box_middle - Vec3::new(0.0, half[1], 0.0))).length() < 0.03, "turned {turned}, from {off:?}: {foot:?}");
+            }
+            assert_eq!(felt(enters, box_middle + Vec3::new(5.0, 0.0, 0.0)), None);
+        }
     }
 
     /// Each mode's artefact appears at its map's places.

@@ -230,9 +230,6 @@ pub(in super::super) enum PressFor {
     Put(PutRule),
 }
 
-/// Half the height of a base's box, metres: 1.15 m, and 1.2 m wide (`scripts/artefact-hunt/make_pack.py`, `BOX_HEIGHT`). The rule tells where a
-/// base stands and not how large it is.
-const BASE_MIDDLE_M: f32 = 0.575;
 /// No floor farther from the middle of what USE is pressed for than this across is a stand, metres. A lying artefact the key reaches from no
 /// farther. A base it does, by the side of its box: but the drive turns the view to a use only within 2.5 m of the eye
 /// (`drive::USE_LOOK_M`), which stands 1 m over a base's middle, and a walk may end [`AT_STAND_M`] short. A base for which that is too near
@@ -251,7 +248,7 @@ impl PressFor {
     pub(in super::super) fn middle(self) -> Vec3 {
         match self {
             Self::Take { at, .. } => at,
-            Self::Put(rule) => rule.base() + Vec3::new(0.0, BASE_MIDDLE_M, 0.0),
+            Self::Put(rule) => rule.middle(),
         }
     }
 
