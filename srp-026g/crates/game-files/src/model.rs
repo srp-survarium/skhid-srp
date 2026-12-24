@@ -20,7 +20,8 @@ pub struct Model<'bytes> {
 }
 
 /// When a level takes over from the one before it (0x16EEC0): 1 past the first number, 2 past the second. Past the third
-/// the game counts a level 3, which has no surfaces.
+/// it is 3, whose surfaces the game counts in a byte that nothing writes (0x16F3E6..0x16F46A): by chance the model is
+/// drawn as its last level that has some, or not at all.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LevelRule {
     /// From the eye to the middle of the model's box.
@@ -135,8 +136,9 @@ impl<'bytes> Model<'bytes> {
         &self.levels
     }
 
-    /// The material of `surface` in `variant`. `None`: the variant is not there or does not name the surface, and the
-    /// game does not load the surface then (0x1239CA..0x123B57).
+    /// The material of `surface` in `variant`. `None`: the variant is not there or does not name the surface. The game
+    /// then leaves every surface of the model without a material and draws them all in one grey (0x123A74..0x123ACC,
+    /// 0x158870).
     pub fn material(&self, surface: &str, variant: Variant) -> Option<&MaterialName<'bytes>> {
         let (_, surfaces) = self.materials.iter().find(|(this, _)| *this == variant)?;
         (surfaces.iter()).find_map(|(name, material)| (name == surface).then_some(material))
@@ -158,7 +160,8 @@ fn material<'bytes>(
     within(value, |fields| {
         fields.unused(&["used_in_portals"]);
         let name = fields.text("material_name")?;
-        // The game's own name for none (0x124751..0x124766). No file has it.
+        // The game's own name for none (0x124751..0x124766). No file has it, and the game draws such a surface in one
+        // grey (0x14EA60).
         let name = if name.is_empty() {
             "nomaterial".into()
         } else {
@@ -191,8 +194,8 @@ pub struct ModelProperties<'bytes> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Extent {
     Measured(Corners<Own>),
-    /// 0.1 m to each side of its middle, whatever the file says: a model made from `pm_rigging.mb`, a pistol
-    /// (0x1582E4..0x158380).
+    /// From -0.1 to 0.1 m on each axis of the model's own space, so about its origin and not its middle, whatever the
+    /// file says: a model made from `pm_rigging.mb`, a pistol (0x1582E4..0x158380).
     TenthOfAMetre,
 }
 
