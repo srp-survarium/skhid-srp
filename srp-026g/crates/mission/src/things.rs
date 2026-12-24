@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, Name};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
+use crate::{Mission, Name};
 
 /// A body whose feet are this near a trap's point, over the ground, sets it off.
 pub const TRAP_REACH_M: f64 = 0.6;
