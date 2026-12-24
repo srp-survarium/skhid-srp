@@ -108,8 +108,8 @@ impl Bots {
     pub(crate) fn facts(&mut self, mut facts: WorldFacts) -> Vec<Note> {
         let mut notes = Vec::new();
         let time = facts.time;
-        let at = |clock| Clock::running(clock, 0.0, 0.0);
-        let before = self.tracker.view(&at(time), &self.sides.match_wide().kin, None);
+        let now = Clock::of_bodies(time);
+        let before = self.tracker.view(&now, &self.sides.match_wide().kin, None);
         // [fix-team logging] The kills by kind this world shows, against the last one's, for the death record.
         let kill_kinds = std::mem::take(&mut facts.kill_kinds);
         let view::News { deaths: new_deaths, kills } = self.tracker.facts(facts);
@@ -117,7 +117,7 @@ impl Bots {
         for text in self.tracker.take_notes() {
             notes.push(Note::decision(usize::MAX, time, text));
         }
-        let after = self.tracker.view(&at(time), &self.sides.match_wide().kin, None);
+        let after = self.tracker.view(&now, &self.sides.match_wide().kin, None);
         // A bot to the self-balancing: the tracker's word, but for the bench's stand-in human when it asks
         // (`bench_human_dial`).
         #[cfg(test)]

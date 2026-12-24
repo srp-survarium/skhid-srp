@@ -11073,7 +11073,7 @@ original and the build). See
 ## A mission's rule (patch 600, unreleased)
 
 A mission is a mode of its own (number 200) with none of the engine's mode rules:
-its options carry its tables of points and characters (`mission_rule::Tables`, from the
+its options carry its tables of points, characters and own traps (`mission_rule::Tables`, from the
 tag 14 on), by which the game knows it. The match server tells its story and commands the
 games: where and as whom a body's next life begins, how the mission ended. The
 games keep what they were told in the crate `mission-rule`'s state, which is part
