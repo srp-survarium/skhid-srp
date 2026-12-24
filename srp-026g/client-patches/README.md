@@ -5934,9 +5934,8 @@ kit modifier 40 (`artefact_power`, read by nothing of 0.26g), parsed once (`arte
 Resistance (502, 5 ranks): a hit of type 4..7 (toxic, radiation, fire, shock) on a part takes
 its summed armour + 0.05 a rank (+5 isolation points) in the hit (patch 491), before the
 piercing's subtraction and the clamp. Other types unchanged.
-Onyx II: `artefact.landing` (0x2D8220, the landing's start: all it does is the fall damage) exits at its
-`ret 4` (0x2D84AE) for a player with the skill and an Onyx of its containers in state 4, and for a
-teammate Cascade gives such a holder's active Onyx to. Larkspur II:
+Onyx II: a landing (Rust since patch 487) asks how much of its damage an Onyx keeps off: of a player with the skill and an
+Onyx of its containers in state 4, and of a teammate Cascade gives such a holder's active Onyx to. Larkspur II:
 at the actual activation (in the press, patch 502; after Medic's part) a Larkspur's holder
 with the skill gets its stamina's maximum (+6C0h, current +6Ch), and so does each teammate that
 activation's Cascade reached. Spring II: patch 54 gives each

@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{
-    ArtefactSkillsOnLandingExit, ArtefactSkillsOnTrapContactExit, Context, Flow, NoExit, artefact_skills, carry_runtime,
+    ArtefactSkillsOnTrapContactExit, Context, Flow, NoExit, artefact_skills, carry_runtime,
     side::{PlayerRecords, Slot},
 };
 
@@ -646,16 +646,6 @@ pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Onyx II at the landing's start: the whole landing is its fall damage, skipped when the player
-/// has the skill and an active Onyx.
-pub fn on_landing(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnLandingExit> {
-    if artefact_skills::lands_unhurt(ctx) {
-        Flow::Exit(ArtefactSkillsOnLandingExit::Done)
-    } else {
-        Flow::Continue
-    }
-}
-
 static TOLD: crate::vostok::GameCell<Told> = crate::vostok::GameCell::new(Told::Nothing);
 
 /// Every frame of a match: the viewed player whose artefacts a Coil disables is told once an
@@ -705,16 +695,6 @@ pub fn on_rattle_gains(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_wear_glow(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnWearGlowExit> {
     if artefact_skills::wear_glow(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnWearGlowExit::Selected) }
     else { Flow::Continue }
-}
-
-pub fn on_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::fall(ctx);
-    Flow::Continue
-}
-
-pub fn on_fatal_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::fatal_fall(ctx);
-    Flow::Continue
 }
 
 /// The Pilgrim container's restoration at each player's tick ([`Restoration`]).

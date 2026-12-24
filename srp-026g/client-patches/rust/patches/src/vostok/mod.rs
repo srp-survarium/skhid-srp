@@ -306,6 +306,7 @@ pub mod gun_states;
 mod hearing;
 pub mod pace;
 pub mod posture;
+pub mod landing;
 pub mod protection;
 pub mod duplet;
 mod artefact;

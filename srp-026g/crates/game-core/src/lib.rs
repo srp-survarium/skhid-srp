@@ -17,7 +17,7 @@
 //! - [`spread`]: how far from its sight a gun shoots, [`scatter`]: where in that each shot goes;
 //! - [`breath`]: how a gun at the eye sways, and holding one's breath;
 //! - [`gun`]: what a gun does, one thing after another, and what is in it, [`action`]: how each of these goes on;
-//! - [`posture`]: how a player stands, moves and jumps, [`pace`]: how fast;
+//! - [`posture`]: how a player stands, moves and jumps, [`pace`]: how fast, [`landing`]: what a fall does;
 //! - [`statistics`]: what each place of a match did, and its score;
 //! - [`kills`]: whose kill a death is;
 //! - [`respawn`]: when and where a player comes back;
@@ -44,6 +44,7 @@ pub mod deliveries;
 pub mod gun;
 pub mod hit;
 pub mod kills;
+pub mod landing;
 pub mod medicine;
 pub mod modifiers;
 pub mod order;

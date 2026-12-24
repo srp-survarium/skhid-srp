@@ -1,11 +1,6 @@
 name = "artefact_skills"
 patch = 109
 
-# Onyx II: no fall damage while one of the player's Onyx is active.
-[[hook]]
-site = "artefact.landing"
-handler = "on_landing"
-
 # The Coil's activation (docs/notes/coil.md): its time at the power it fires with, the places of
 # living players within reach of the holder or its Cascade teammates (every artefact of theirs gives nothing and fires
 # nothing to its active's end), their actives ended; after Medic's share and Larkspur II.
@@ -59,14 +54,6 @@ handler = "on_trap_contact"
 [[hook]]
 site = "artefact.rattle_gains"
 handler = "on_rattle_gains"
-
-[[hook]]
-site = "artefact.fall"
-handler = "on_fall"
-
-[[hook]]
-site = "artefact.fatal_fall"
-handler = "on_fatal_fall"
 
 # The Pilgrim container's restoration: each player's tick gives its worn resting copies the uses
 # whose instants of game time it reaches; after the site's other handlers (orders 1-8).

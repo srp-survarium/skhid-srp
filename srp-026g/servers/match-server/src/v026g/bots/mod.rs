@@ -343,8 +343,8 @@ fn gates_line(keys: u32, gates: sprint_gates::WorldGates) -> String {
 ///   `docs/notes/hand-kill.md`).
 ///
 /// No artefact lowers a bot's fall: Onyx's own protection acts only on its configured hit type (`artefact_onyx_core` protect
-/// 0x312BF0 compares the hit's +1Ch with +EE8h; ranged in the data), and Onyx II's (exe patch 54, `artefact.landing` at
-/// 0x2D8220) only for a player with skill 532 and his own Onyx active (`docs/notes/artefact-skills.md`): no bot tier has 532
+/// 0x312BF0 compares the hit's +1Ch with +EE8h; ranged in the data), and Onyx II's (exe patch 54, asked by patch 487's
+/// landing) only for a player with skill 532 and his own Onyx active (`docs/notes/artefact-skills.md`): no bot tier has 532
 /// (`bot_skills::BOT_SKILL_TIERS`).
 ///
 /// A drug course does not: `medkit::reduce_damage` 0x33DB30 lowers a hit only by the drug's protection for that part and

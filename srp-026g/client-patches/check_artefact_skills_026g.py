@@ -38,7 +38,7 @@ from unicorn.x86_const import *  # noqa: F403
 import hooks_026g
 import patch_026g as base
 from a_hit_026g import Victim
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
     PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
 from check_medical_skills_026g import BODY_TICK, MedicalGame, bits, close
@@ -76,7 +76,7 @@ def check_resistance(data, kit):
 
 
 LANDING = 0x2D8220      # base_player::on_physical_controller_landing (thiscall: the speed), ret 4
-LANDING_BODY = 0x2D8226 # its second instruction: reached only when the landing goes on
+PENDING_DEATH = 0x33D   # who is dead already is hit no more: what a hit asks after whether they live
 ONYX_ACTIVE = 0x3128C0  # Onyx's enable_active (vtable +80h)
 LIFEBONE_ACTIVE = 0x312250
 ACTION = 0x313300       # artefact_base::action, patch 54's detoured entry (thiscall: pressed, time)
@@ -123,13 +123,14 @@ def artefact(g, inv, slot, enable_active, state):
 
 
 def lands(g):
-    """The player's landing (0x2D8220): whether the game's landing, its fall damage, goes on."""
-    # Harmless and fatal speeds the landing compares with: 100 m/s, a landing at 1 m/s
-    # does nothing in the game either, so only the hook decides whether it goes on.
-    g.word(PLAYER + 0x30C, bits(100.0))
-    g.word(PLAYER + 0x310, bits(100.0))
+    """The player's landing (0x2D8220), faster than the fatal speed: whether it hits them. They are about to die, so a hit
+    does no more than ask for that."""
+    g.word(PLAYER + 0x30C, bits(0.5))
+    g.word(PLAYER + 0x310, bits(0.25))
+    g.word(PLAYER + 0x314, bits(1.0))
+    g.emu.mem_write(PLAYER + 0x33C, b"\xFF\xFF")
     reached = []
-    hook = g.emu.hook_add(UC_HOOK_CODE, lambda *a: reached.append(1), begin=LANDING_BODY, end=LANDING_BODY)
+    hook = g.emu.hook_add(UC_HOOK_MEM_READ, lambda *a: reached.append(1), begin=PLAYER + PENDING_DEATH, end=PLAYER + PENDING_DEATH)
     esp = STACK - 0x300
     g.word(esp, STOP)
     g.word(esp + 4, bits(1.0))

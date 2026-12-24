@@ -1,6 +1,7 @@
 //! A hit on a player's body in the game's memory, for patch 491 (player_hit). Every game deals every hit of a match, a bullet's
 //! perhaps on a thread of the bullets' own.
 
+use core::ffi::CStr;
 use core::iter::successors;
 
 use engine_math::GameTime;
@@ -555,6 +556,30 @@ pub fn on_part(ctx: &mut Context<'_>) {
         };
         let mut record = raw::HitInfoStorage::zeroed();
         victim.hit(Hit::new(record.handle(), &told));
+    }
+}
+
+/// A fall's hit on a leg.
+///
+/// # Safety
+/// `player` is live, on the thread that ticks them.
+pub(in crate::vostok) unsafe fn fall(player: raw::Player, thread: &Thread, leg: &CStr, damage: f32) {
+    // SAFETY: the caller's.
+    unsafe {
+        let told = Told {
+            time: read(player.time()),
+            attacker: read(player.place()),
+            name: leg.as_ptr().cast(),
+            kind: HitKind::Blunt as u32,
+            damage,
+            piercing: 0.0,
+            initiator: None,
+            position: [0.0; 3],
+            direction: 0,
+            item: None,
+        };
+        let mut record = raw::HitInfoStorage::zeroed();
+        Victim { raw: player, thread }.hit(Hit::new(record.handle(), &told));
     }
 }
 

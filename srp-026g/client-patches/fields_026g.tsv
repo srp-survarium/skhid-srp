@@ -3947,3 +3947,7 @@ survarium::rule_event_arguments	moved	0x8	ptr<survarium::battery_moved_event>	ev
 survarium::rule_load_arguments	context	0x8	u32	a word the rule hands on to each battery's deserialize (0x313E46)
 survarium::rule_count_arguments	count	0x4	u32	by ESP at a rule's select_spawners: how many to choose
 survarium::rule_animations_arguments	registry	0x4	ptr<u8>	by ESP at a rule's slot +28h: who is told of the animations
+survarium::landing_arguments	speed	0x4	f32	by ESP at on_physical_controller_landing's start 0x2D8220: how fast they came down, m/s
+survarium::player	fatal_fall	0x30C	f32	its config's: over this speed a landing does all it can, m/s (0x2D822F)
+survarium::player	harmless_fall	0x310	f32	and up to this one nothing (0x2D8366)
+survarium::player	fall_damage	0x314	f32	what it does to each leg at most (0x2D82BF)

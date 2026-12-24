@@ -304,24 +304,21 @@ fn active_onyx(player: raw::Player) -> bool {
     carried(player).any(|copy| copy.kind == SharedKind::Both(Kind::Onyx) && copy.state == State::Active)
 }
 
-/// Onyx II: the landing of a player does no damage while an Onyx of a holder with the skill is
-/// active for it: one of its own, or one a teammate's Cascade gives it (the carrier's skill goes
-/// with the copy, as Spring II's reload nodes do).
-fn landing_power(thread: &Thread, player: raw::Player) -> f32 {
+/// Onyx II: how much of a landing's damage an active Onyx of a holder with the skill keeps off a player, 1 being all: one of
+/// their own, or one a teammate's Cascade gives them (the carrier's skill goes with the copy, as Spring II's reload nodes do).
+///
+/// # Safety
+/// `player` is live, on the thread that ticks them.
+pub(super) unsafe fn kept_of_a_fall(thread: &Thread, player: raw::Player) -> f32 {
     let own = if skills(player).onyx() {
         carried(player).find(|copy| copy.kind == SharedKind::Both(Kind::Onyx) && copy.state == State::Active)
     } else { None };
     if let Some(own) = own { return power(thread, own.at, Phase::Active); }
-    // SAFETY: the landing player's live world.
+    // SAFETY: the caller's.
     let roster = Roster::of(thread, unsafe { player.world_core() });
     let (_, actives) = shared(roster, Player::new(thread, player), SharedKind::Both(Kind::Onyx));
     actives.iter().find(|&onyx| holder(onyx).is_some_and(|carrier| skills(carrier).onyx()))
         .map_or(0.0, |onyx| power(thread, onyx, Phase::Active))
-}
-
-pub fn lands_unhurt(ctx: &Context<'_>) -> bool {
-    // SAFETY: the landing's ECX is its live player.
-    unsafe { raw::site::artefact_landing::player(ctx) }.is_some_and(|player| landing_power(ctx.thread(), player) >= 1.0)
 }
 
 /// Larkspur II: a Larkspur's actual activation (never a restore) fills its holder's stamina, and
@@ -1131,18 +1128,4 @@ pub fn wear_glow(ctx: &mut Context<'_>) -> bool {
         return true;
     }
     false
-}
-
-pub fn fall(ctx: &mut Context<'_>) {
-    // SAFETY: the native landing owns its player in EDI.
-    if let Some(player) = unsafe { raw::site::artefact_fall::player(ctx) } {
-        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * (1.0 - landing_power(ctx.thread(), player)).max(0.0));
-    }
-}
-
-pub fn fatal_fall(ctx: &mut Context<'_>) {
-    // SAFETY: the native landing owns its player in EDI.
-    if let Some(player) = unsafe { raw::site::artefact_fatal_fall::player(ctx) } {
-        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * (1.0 - landing_power(ctx.thread(), player)).max(0.0));
-    }
 }

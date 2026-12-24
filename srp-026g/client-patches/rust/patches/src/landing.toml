@@ -1,0 +1,9 @@
+# Patch 487: what a fall does to who lands is Rust (vostok/landing.rs over crates/game-core). Part 2k of
+# docs/PLAN-RUST-ENGINE.md.
+name = "landing"
+patch = 487
+
+[[hook]]
+site = "landing.lands"
+handler = "on_landing"
+replaces = true
