@@ -50,7 +50,7 @@ fn looked(bots: &mut Bots, looks: std::ops::RangeInclusive<u32>, points: [u32; 2
             if let Mode::Teams(_) = view.mode {
                 view.standing.set_points(points);
             }
-            bots.commanders(&clock, &view, |bots, slot| bots.commander(slot, &view, &mut notes));
+            bots.commanders(PlayNow::On, &view, |bots, slot| bots.commander(slot, &view, &mut notes));
         }
     }
     notes.into_iter().map(|note| note.text).filter(|text| text.contains("skill by the score")).collect()

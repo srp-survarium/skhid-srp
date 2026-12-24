@@ -32,6 +32,7 @@ mod kill_feed;
 mod lone;
 mod moment;
 pub(super) mod research;
+mod rounds;
 mod throws;
 
 use std::collections::VecDeque;
@@ -62,6 +63,7 @@ pub(crate) use moment::{
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
+pub(crate) use rounds::{PlayNow, play_now};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;

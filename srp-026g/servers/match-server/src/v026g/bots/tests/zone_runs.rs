@@ -191,7 +191,7 @@ fn drive(run: Run) -> Seen {
             }
         }
         let mut made = Vec::new();
-        bots.ticks(0, &now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (

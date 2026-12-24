@@ -114,15 +114,15 @@ fn a_drawn_kit_is_a_choice_the_games_are_told() {
     let mut bots = in_a_match_of(Armed::Pistols(Pair::deal(pistols::Band::Low, &mut rolls(3))), &[Side::Lone(0)]);
     bots.entered(0, true, 0);
     let mut notes = Vec::new();
-    let mut lives = |bots: &mut Bots, playing| {
+    let mut lives = |bots: &mut Bots, play| {
         for _ in 0..50 {
-            bots.next_kit(0, &Clock { clock: 1_000, time_left_s: 600.0, total_s: 900.0, match_runs: playing }, &mut notes);
+            bots.next_kit(0, play, 1_000, &mut notes);
             bots.bots[0].as_mut().unwrap().new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
         }
         bots.take_kit_choices()
     };
-    assert!(lives(&mut bots, false).is_empty(), "before play begins");
-    let picked = lives(&mut bots, true);
+    assert!(lives(&mut bots, PlayNow::Off).is_empty(), "before play begins");
+    let picked = lives(&mut bots, PlayNow::On);
     assert_eq!(picked.first(), Some(&(0, 1)), "from the first kit to the second");
     assert!(picked.windows(2).all(|two| two[0].1 != two[1].1), "{picked:?}");
     assert_eq!(notes.len(), picked.len());

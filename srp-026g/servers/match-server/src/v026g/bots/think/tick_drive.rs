@@ -7,7 +7,7 @@ use super::tick::{Reckoned, TickCtx};
 impl TickCtx<'_> {
     /// What the bot does this tick; the motor rests when nothing drives it.
     pub(super) fn drive(&mut self, bot: &mut Bot, time: u32, reckoned: &Reckoned) -> Decision {
-        let Self { tuning, clock, view, .. } = *self;
+        let Self { tuning, play, view, .. } = *self;
         let Reckoned { estimate, me, .. } = *reckoned;
         let searching = &mut *self.searching;
         let press = &mut *self.press;
@@ -26,7 +26,7 @@ impl TickCtx<'_> {
                 bot.motor.rest();
                 scripted
             }
-            (None, Some(at), Some(me), Some(tactics)) if clock.match_runs => {
+            (None, Some(at), Some(me), Some(tactics)) if bot.may_act(play) => {
                 // The base pitch: `drive_tick` adds the kick.
                 let me = PlaceView {
                     feet: at.feet,

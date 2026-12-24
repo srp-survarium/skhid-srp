@@ -1,6 +1,6 @@
 use super::{
-    Arc, BatteryState, Bot, BotFacts, Bots, Clock, Ctx, Go, Intent, Made, MatchView, Memory, NO_WAY_KEEP_MS, Note,
-    Percept, Place, PlaceView, PlayKind, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, Tracker,
+    Arc, BatteryState, Bot, BotFacts, Bots, Ctx, Go, Intent, Made, MatchView, Memory, NO_WAY_KEEP_MS, Note,
+    Percept, Place, PlaceView, PlayKind, PlayNow, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, Tracker,
     Tuning, Vec3, aimpoint, cheats, goal_shut, key, know, nav_log, plays, reflex, sense, signals, stuck, threat,
     trap_react, traps, unreachable, view, walks_crossing,
 };
@@ -191,7 +191,7 @@ impl Bots {
     pub(super) fn ticks(
         &mut self,
         index: usize,
-        clock: &Clock,
+        play: PlayNow,
         view: &MatchView,
         made: &mut Vec<Made>,
     ) {
@@ -211,11 +211,11 @@ impl Bots {
         let searching = &mut self.features.searching;
         // [press forecast] One forecast of a press a poll for the match's bots, and its learned links (`body::PressMatch`).
         let press = &mut self.features.press;
-        press.token.begin(clock.clock);
+        press.token.begin(view.clock);
         let mut ctx = TickCtx {
             state: self.sides.of_mut(side),
             tuning: &tuning,
-            clock,
+            play,
             view,
             tracker: &mut self.tracker,
             tactics: &self.tactics,
@@ -226,8 +226,8 @@ impl Bots {
             jump_test: &mut self.jump_test,
             made,
         };
-        for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
-            bench!(bot.bench.driven_at(clock.clock));
+        for time in bot.encoder.ticks(view.clock, entered + START_AFTER_MS) {
+            bench!(bot.bench.driven_at(view.clock));
             let reckoned = ctx.reckon(bot, time);
             let decision = ctx.drive(bot, time, &reckoned);
             // [A318] The route points each decided tick, folded per side: the stand-in camper's and the bots' (a bench line).

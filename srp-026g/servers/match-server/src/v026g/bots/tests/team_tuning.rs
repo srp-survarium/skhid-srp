@@ -172,7 +172,7 @@ fn the_teams_commanders_run_as_recorded() {
             let clock = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
             let world = bots.tactics.as_ref().map(|t| t.world.clone());
             let view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
-            bots.commanders(&clock, &view, |bots, slot| {
+            bots.commanders(PlayNow::On, &view, |bots, slot| {
                 passes.push((clock.clock, bots.sides.side(slot).side));
                 bots.commander(slot, &view, &mut notes);
             });
