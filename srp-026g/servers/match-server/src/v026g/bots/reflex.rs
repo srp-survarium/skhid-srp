@@ -1100,18 +1100,8 @@ impl Reflex {
         let off = off_by(me, point, error);
         // Play 19: spot him once he is in the crosshair, the cooldown kept.
         let mut keys = reload;
-        if !self.spotting.keeps_quiet
-            && self.spotting.spot_pending == Some(track.who())
-            && off <= c.spot_within_deg.to_radians()
-            && self
-                .spotting.last_spot
-                .is_none_or(|last| now >= last + c.spot_cooldown_ms)
-        {
+        if off <= c.spot_within_deg.to_radians() && self.spotting.calls_out(track.who(), now, c.spot_cooldown_ms) {
             keys |= key::SPOT;
-            self.spotting.last_spot = Some(now);
-            self.spotting.spotted.retain(|(who, _)| *who != track.who());
-            self.spotting.spotted.push((track.who(), now));
-            self.spotting.spot_pending = None;
         }
         // Fire when the view is near the aim, a reaction after noticing,
         // with a round in the weapon: an automatic weapon in bursts, any

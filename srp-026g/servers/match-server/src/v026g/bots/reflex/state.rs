@@ -323,6 +323,21 @@ pub(super) struct ReflexSpotting {
     pub(super) spotted: Vec<(Place, u32)>,
 }
 
+impl ReflexSpotting {
+    /// Whether it presses the key at `who`, who is in its crosshair: it has him to call out, and its last press is `cooldown_ms` past.
+    pub(super) fn calls_out(&mut self, who: Place, now: u32, cooldown_ms: u32) -> bool {
+        let may = !self.keeps_quiet && self.last_spot.is_none_or(|last| now >= last + cooldown_ms);
+        if !may || self.spot_pending != Some(who) {
+            return false;
+        }
+        self.last_spot = Some(now);
+        self.spotted.retain(|&(spotted, _)| spotted != who);
+        self.spotted.push((who, now));
+        self.spot_pending = None;
+        true
+    }
+}
+
 /// The fragmentation grenades: the throw under way, the rolls, the orders and the claims. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexGrenade {
