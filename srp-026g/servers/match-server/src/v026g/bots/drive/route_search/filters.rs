@@ -23,11 +23,11 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
     // soft/dead walk steps with the dead links' landings, while keeping `GiveUp`-shut walk steps closed during their TTL.
     let walks = bot.stuck.shut_walks(time);
-    // A carrier who falls short of the long jumps goes round them; where nothing else leads on, the last resort tries them.
-    let long_jumps = me.carried.jumps_short().then(|| press.long_jumps.get_or_init(|| path::long_jumps(grid).into()).clone());
+    // A slowed carrier goes round what is too much for him; where nothing else leads on, the last resort tries it.
+    let strenuous_links = me.carried.slows_much().then(|| press.strenuous_links.get_or_init(|| path::strenuous_links(grid).into()).clone());
     let hard = hard_of(landings)
         .shutting_walks(walks)
-        .shutting_long_jumps(long_jumps)
+        .shutting_strenuous_links(strenuous_links)
         .biasing_failing(bot.stuck.failing_landings());
     let unshut = unshut_route_filter(bot, time, &hard, unshut_landings, hard_of);
     let filter = traps::soften(

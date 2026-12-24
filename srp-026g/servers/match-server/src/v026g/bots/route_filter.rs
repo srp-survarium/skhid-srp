@@ -75,9 +75,9 @@ pub struct RouteFilter {
     trap_links: Option<Arc<super::trap_clear::TrapLinks>>,
     /// [shut links] The body's feet and the goal's floor for `trap_links` (none: not known, as outside every disc).
     trap_ends: (Option<Vec3>, Option<Vec3>),
-    /// The jumps that fall short for the body (hard, one way; `path::long_jumps`). None: it makes them all.
-    long_jumps: Option<Arc<mapdata::regions::ShutWalks>>,
-    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links`, `trap_ends` or `long_jumps`.
+    /// The links that are too much for the body (hard, one way; `path::strenuous_links`). None: it is slowed by nothing.
+    strenuous_links: Option<Arc<mapdata::regions::ShutWalks>>,
+    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links`, `trap_ends` or `strenuous_links`.
     walks_made: std::sync::OnceLock<Option<Arc<mapdata::regions::ShutWalks>>>,
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
@@ -166,7 +166,7 @@ impl std::fmt::Debug for RouteFilter {
             .field("landings", &self.landings.len())
             .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("trap_links", &self.trap_links.as_ref().and_then(|l| l.all()).map_or(0, |w| w.shut_walk_pairs().len()))
-            .field("long_jumps", &self.long_jumps.as_ref().map_or(0, |jumps| jumps.shut_walk_pairs().len()))
+            .field("strenuous_links", &self.strenuous_links.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("spots", &self.spots.len())
             .field("room", &self.room.is_some())
             .field("floors", &self.floors.is_some())
@@ -211,26 +211,26 @@ impl RouteFilter {
         self
     }
 
-    /// Keeps the search off `jumps`, which fall short for the body (none: it makes them all), apart from [`Self::shutting_walks`]' steps.
-    pub(super) fn shutting_long_jumps(mut self, jumps: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
-        self.long_jumps = jumps.filter(|jumps| !jumps.shut_walks_none());
+    /// Keeps the search off `links`, which are too much for the body (none: it is slowed by nothing), apart from [`Self::shutting_walks`]' steps.
+    pub(super) fn shutting_strenuous_links(mut self, links: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
+        self.strenuous_links = links.filter(|links| !links.shut_walks_none());
         self.walks_made = Default::default();
         self
     }
 
-    /// Whether it keeps the search off jumps that fall short for the body.
-    pub(super) fn shuts_long_jumps(&self) -> bool {
-        self.long_jumps.is_some()
+    /// Whether it keeps the search off links that are too much for the body.
+    pub(super) fn shuts_strenuous_links(&self) -> bool {
+        self.strenuous_links.is_some()
     }
 
     /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]), [shut links] the trap links the route check would refuse
-    /// for the filter's ends ([`super::trap_clear::TrapLinks::for_ends`]) and the jumps that fall short for the body
-    /// ([`Self::shutting_long_jumps`]), one way, for the search and its pull. None: none.
+    /// for the filter's ends ([`super::trap_clear::TrapLinks::for_ends`]) and the links that are too much for the body
+    /// ([`Self::shutting_strenuous_links`]), one way, for the search and its pull. None: none.
     pub(super) fn walks(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
         self.walks_made
             .get_or_init(|| {
                 let trap_links = self.trap_links.as_ref().and_then(|links| links.for_ends(self.trap_ends.0, self.trap_ends.1));
-                let shut: Vec<_> = [self.walks.clone(), trap_links, self.long_jumps.clone()].into_iter().flatten().collect();
+                let shut: Vec<_> = [self.walks.clone(), trap_links, self.strenuous_links.clone()].into_iter().flatten().collect();
                 match &shut[..] {
                     [] => None,
                     [one] => Some(one.clone()),
@@ -491,7 +491,7 @@ impl RouteFilter {
             (a, b) => a.or(b),
         };
         self.trap_ends = (self.trap_ends.0.or(other.trap_ends.0), self.trap_ends.1.or(other.trap_ends.1));
-        self.long_jumps = self.long_jumps.take().or(other.long_jumps.clone());
+        self.strenuous_links = self.strenuous_links.take().or(other.strenuous_links.clone());
         self.walks_made = Default::default();
         self.spots.extend(other.spots.iter().copied());
         self.room = Room::intersect(self.room.take(), other.room.clone());

@@ -265,7 +265,7 @@ pub(super) fn drive_hard_filter(
     route_trap_ends(traps::filter(bot, landings, here), feet, goal, grid)
 }
 
-/// Builds the fallback filter for `unshut`: opens drops/dead links (when `unshut_landings` is `Some`), the jumps that fall short for
+/// Builds the fallback filter for `unshut`: opens drops/dead links (when `unshut_landings` is `Some`), the links that are too much for
 /// the body, and soft `HeldFast` / `dead_walks` shuts while keeping `GiveUp`-shut walk legs closed for their TTL.
 pub(super) fn unshut_route_filter(
     bot: &Bot,
@@ -277,8 +277,8 @@ pub(super) fn unshut_route_filter(
     let give_up_walks = bot.stuck.give_up_shut_walks(time);
     match unshut_landings {
         Some(lifted) => Some(hard_of(lifted).shutting_walks(give_up_walks)),
-        None => (bot.stuck.has_reopenable_walks(time) || hard.shuts_long_jumps())
-            .then(|| hard.clone().shutting_walks(give_up_walks).shutting_long_jumps(None)),
+        None => (bot.stuck.has_reopenable_walks(time) || hard.shuts_strenuous_links())
+            .then(|| hard.clone().shutting_walks(give_up_walks).shutting_strenuous_links(None)),
     }
 }
 

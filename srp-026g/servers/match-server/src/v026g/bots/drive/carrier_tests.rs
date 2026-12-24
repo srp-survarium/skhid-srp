@@ -366,12 +366,12 @@ fn gap(bridge: bool) -> Tactics {
     Tactics::new(mapdata::World::assemble(mapdata::MapData::default(), grid.into(), sight.into()).into(), 1.0)
 }
 
-/// What the last resort searches with opens the jumps that fall short for the body, which the first search keeps off.
+/// What the last resort searches with opens the links that are too much for the body, which the first search keeps off.
 #[test]
-fn the_last_resort_opens_the_long_jumps() {
+fn the_last_resort_opens_the_strenuous_links() {
     let bot = Bot::new(1, 0, Side::FIRST, None, &Tuning::default());
-    let jumps = mapdata::regions::ShutWalks::shut_walks_of(vec![(1, 2)]);
-    let hard = RouteFilter::open().shutting_long_jumps(Some(jumps.into()));
+    let links = mapdata::regions::ShutWalks::shut_walks_of(vec![(1, 2)]);
+    let hard = RouteFilter::open().shutting_strenuous_links(Some(links.into()));
     assert!(hard.walks().is_some_and(|steps| steps.shut_walk_is(1, 2)));
     let unshut = unshut_route_filter(&bot, 10_000, &hard, None, RouteFilter::shutting_landings).expect("a last resort");
     assert!(unshut.walks().is_none());

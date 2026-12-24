@@ -255,23 +255,23 @@ pub(crate) fn each_built_map(mut look: impl FnMut(&'static MapMode, TakeRule, Re
     assert!(looked > 0, "no map of the mode");
 }
 
-/// How many of the map's jumps the carrier's routes keep off (`path::long_jumps`), and what a poll spends on them: once a match on the list,
-/// and for a search with shut steps of its own on joining the two.
-fn long_jumps_line(tactics: &Tactics) -> String {
-    use crate::v026g::bots::{RouteFilter, path::long_jumps};
+/// How many of the map's jumps and cracks the carrier's routes keep off (`path::strenuous_links`), and what a poll spends on them: once a match
+/// on the list, and for a search with shut steps of its own on joining the two.
+fn strenuous_links_line(tactics: &Tactics) -> String {
+    use crate::v026g::bots::{RouteFilter, path::strenuous_links};
     use mapdata::regions::ShutWalks;
     let ms = |since: std::time::Instant| since.elapsed().as_secs_f32() * 1000.0;
     let grid = &tactics.world.grid;
     let began = std::time::Instant::now();
-    let jumps = long_jumps(grid);
-    let (listed_ms, count) = (ms(began), jumps.shut_walk_pairs().len());
+    let links = strenuous_links(grid);
+    let (listed_ms, count) = (ms(began), links.shut_walk_pairs().len());
     let own = ShutWalks::shut_walks_of(vec![(0, 1)]);
-    let filter = RouteFilter::open().shutting_walks(Some(own.into())).shutting_long_jumps(Some(jumps.into()));
+    let filter = RouteFilter::open().shutting_walks(Some(own.into())).shutting_strenuous_links(Some(links.into()));
     let began = std::time::Instant::now();
     let joined = filter.walks().expect("its own step at least").shut_walk_pairs().len();
     let joined_ms = ms(began);
     assert_eq!(joined, count + 1);
-    format!("{count} of {} jumps too long for the carrier, listed in {listed_ms:.2} ms, joined in {joined_ms:.2} ms", grid.off_links().len())
+    format!("{count} of {} links too much for the carrier, listed in {listed_ms:.2} ms, joined in {joined_ms:.2} ms", grid.off_links().len())
 }
 
 /// The check over the built maps ([`each_built_map`]): prints each map's report, and fails for a map that is no map for the bots.
@@ -287,7 +287,7 @@ fn real_hunt_maps() {
     each_built_map(|map, rule, tactics| {
         let began = std::time::Instant::now();
         let pace = HuntMap::of_map(map).expect("the mode's numbers").carrier_pace();
-        let answer = tactics.and_then(|tactics| Ok((super::check(&tactics, rule, pace)?, long_jumps_line(&tactics))));
+        let answer = tactics.and_then(|tactics| Ok((super::check(&tactics, rule, pace)?, strenuous_links_line(&tactics))));
         println!("{} (map {}), in {:.1} s:", map.project, map.id, began.elapsed().as_secs_f32());
         match answer {
             Ok((report, jumps)) => report.iter().chain([&jumps]).for_each(|line| println!("  {line}")),

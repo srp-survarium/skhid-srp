@@ -35,9 +35,9 @@ impl Carried {
         }
     }
 
-    /// Whether it slows the body so much that a long jump falls short, which the grid flew at everyone's walk (`path::long_jumps`): the artefact
-    /// takes a fifth of the walk, a battery a twentieth.
-    pub(crate) fn jumps_short(self) -> bool {
+    /// Whether it slows the body so much that some links are too much for it, which the grid tried at everyone's walk
+    /// (`path::strenuous_links`): the artefact takes a fifth of the walk, a battery a twentieth.
+    pub(crate) fn slows_much(self) -> bool {
         match self {
             Self::Nothing | Self::Battery(_) => false,
             Self::Artefact => true,
@@ -65,8 +65,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_battery_fills_the_hands_both_take_the_sprint_and_the_artefact_the_long_jumps() {
-        let answers = |carried: Carried| (carried.battery(), carried.hands_full(), carried.sprints(), carried.jumps_short());
+    fn a_battery_fills_the_hands_both_take_the_sprint_and_the_artefact_slows_much() {
+        let answers = |carried: Carried| (carried.battery(), carried.hands_full(), carried.sprints(), carried.slows_much());
         assert_eq!(answers(Carried::Nothing), (None, false, true, false));
         assert_eq!(answers(Carried::Battery(3)), (Some(3), true, false, false));
         assert_eq!(answers(Carried::Artefact), (None, false, false, true));
