@@ -173,7 +173,7 @@ fn a_gathering_is_of_those_who_hold_its_posts_now() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     let mut posts = seats();
     let camp = posts.get_mut(&name("camp")).expect("the camp");
-    camp.take(&[(7, Stand::At(name("east")))]);
-    camp.leave(3);
+    assert_eq!(camp.take(&[(7, Stand::At(name("east")))]), [7]);
+    assert_eq!(camp.leave(3), [3, 7]);
     assert_eq!(look_at(&mut calm, &posts, 0, &[3, 5, 7], &[], &[]), [begins("talk", &[7, 5])]);
 }

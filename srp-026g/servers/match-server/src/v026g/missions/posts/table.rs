@@ -1,4 +1,7 @@
 //! Who has which post of a site, over all the groups that live there. Nothing else says who holds a post.
+//!
+//! A change of one man's place can change another's: who stood beside him holds the post. So every change of places gives
+//! the men whose place is another one after it, and each of them needs another duty.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,16 +61,33 @@ impl PostTable {
 
     /// His place. A man who is on his way to another post still has his own. None: he has none.
     pub fn post_of(&self, man: usize) -> Option<Stand> {
-        self.0.iter().find_map(|(post, held)| {
-            let at = held.men.iter().position(|&other| other == man)?;
-            Some(if at == 0 { Stand::At(post.clone()) } else { Stand::Beside(post.clone()) })
-        })
+        self.places().remove(&man)
+    }
+
+    /// The place of each man who has one.
+    fn places(&self) -> BTreeMap<usize, Stand> {
+        let of_post = |(post, held): (&Name, &Held)| {
+            let post = post.clone();
+            held.men.iter().enumerate().map(move |(at, &man)| (man, if at == 0 { Stand::At(post.clone()) } else { Stand::Beside(post.clone()) }))
+        };
+        self.0.iter().flat_map(of_post).collect()
+    }
+
+    /// Makes the change, and gives the men whose place is another one after it.
+    fn changing(&mut self, change: impl FnOnce(&mut Self)) -> Vec<usize> {
+        let before = self.places();
+        change(self);
+        self.sweep();
+        let after = self.places();
+        let men: BTreeSet<usize> = before.keys().chain(after.keys()).copied().collect();
+        men.into_iter().filter(|man| before.get(man) != after.get(man)).collect()
     }
 
     /// New places for these men, all at once, so that two can change places. Nobody else moves: a post whose holder is
     /// not among them stays his, and whoever is sent to it stands beside him. Whoever is sent to a post that is not open
     /// stays where he is.
-    pub fn take(&mut self, places: &[(usize, Stand)]) {
+    #[must_use = "each of these men needs another duty"]
+    pub fn take(&mut self, places: &[(usize, Stand)]) -> Vec<usize> {
         let (places, lost): (Vec<_>, Vec<_>) = places.iter().partition(|(_, stand)| self.0.contains_key(stand.post()));
         for (man, stand) in lost {
             log::error!("The mission's man {man} is sent to the post '{}', which is not open", stand.post());
@@ -75,18 +95,19 @@ impl PostTable {
         let is_moved = |man: usize| places.iter().any(|&&(moved, _)| moved == man);
         let kept = self.0.iter().filter(|(_, held)| held.men.first().is_some_and(|&holder| !is_moved(holder)));
         let mut has_holder: BTreeSet<Name> = kept.map(|(post, _)| post.clone()).collect();
-        for &&(man, _) in &places {
-            self.lift(man);
-        }
-        for (man, stand) in places {
-            // No post has gone since they were looked up: lifting a man removes none.
-            let Some(held) = self.0.get_mut(stand.post()) else { continue };
-            match stand {
-                Stand::At(post) if has_holder.insert(post.clone()) => held.men.insert(0, *man),
-                Stand::At(_) | Stand::Beside(_) => held.men.push(*man),
+        self.changing(|table| {
+            for &&(man, _) in &places {
+                table.lift(man);
             }
-        }
-        self.sweep();
+            for (man, stand) in places {
+                // No post has gone since they were looked up: lifting a man removes none.
+                let Some(held) = table.0.get_mut(stand.post()) else { continue };
+                match stand {
+                    Stand::At(post) if has_holder.insert(post.clone()) => held.men.insert(0, *man),
+                    Stand::At(_) | Stand::Beside(_) => held.men.push(*man),
+                }
+            }
+        })
     }
 
     /// No calm man moves to the post or claims it any more. Whoever is there stays until he is moved or goes, and
@@ -105,20 +126,21 @@ impl PostTable {
     }
 
     /// The man is gone from his place: the first beside him holds his post from now on.
-    pub fn leave(&mut self, man: usize) {
-        self.lift(man);
-        self.sweep();
+    #[must_use = "each of these men needs another duty"]
+    pub fn leave(&mut self, man: usize) -> Vec<usize> {
+        self.changing(|table| table.lift(man))
     }
 
-    /// The man leaves his place for this post. False: it is not free for him.
-    pub fn move_up(&mut self, man: usize, post: &Name) -> bool {
+    /// The man leaves his place for this post. Nobody's place changes if it is not free for him.
+    #[must_use = "each of these men needs another duty"]
+    pub fn move_up(&mut self, man: usize, post: &Name) -> Vec<usize> {
         if !self.0.get(post).is_some_and(|held| held.given == Given::ToAnybody && held.men.is_empty()) {
-            return false;
+            return Vec::new();
         }
-        self.lift(man);
-        self.stand_first(post, man);
-        self.sweep();
-        true
+        self.changing(|table| {
+            table.lift(man);
+            table.stand_first(post, man);
+        })
     }
 
     /// The man sets out to take this post over from its holder. False: nobody holds it, another is on his way already,
@@ -153,23 +175,24 @@ impl PostTable {
     }
 
     /// The claimant has arrived and holds the post. Its old holder takes the post that he left, or stands beside him if
-    /// there is none for him. False: nobody was on his way.
-    pub fn hand_over(&mut self, post: &Name) -> bool {
+    /// there is none for him. Nobody's place changes if nobody was on his way.
+    #[must_use = "each of these men needs another duty"]
+    pub fn hand_over(&mut self, post: &Name) -> Vec<usize> {
         let Some((comes, goes)) = self.claimant(post).zip(self.holder(post)) else {
-            return false;
+            return Vec::new();
         };
         let left = self.post_of(comes);
-        self.lift(comes);
-        self.lift(goes);
-        self.stand_first(post, comes);
-        match left {
-            Some(Stand::At(own)) if self.0.get(&own).is_some_and(|held| held.given == Given::ToAnybody) => {
-                self.stand_first(&own, goes);
+        self.changing(|table| {
+            table.lift(comes);
+            table.lift(goes);
+            table.stand_first(post, comes);
+            match left {
+                Some(Stand::At(own)) if table.0.get(&own).is_some_and(|held| held.given == Given::ToAnybody) => {
+                    table.stand_first(&own, goes);
+                }
+                _ => table.0.get_mut(post).into_iter().for_each(|held| held.men.push(goes)),
             }
-            _ => self.0.get_mut(post).into_iter().for_each(|held| held.men.push(goes)),
-        }
-        self.sweep();
-        true
+        })
     }
 
     fn stand_first(&mut self, post: &Name, man: usize) {
@@ -223,7 +246,7 @@ mod tests {
     #[test]
     fn a_man_has_the_post_that_he_holds_or_stands_beside_its_holder() {
         let mut mill = mill();
-        mill.take(&[(3, beside("door"))]);
+        assert_eq!(mill.take(&[(3, beside("door"))]), [3]);
         assert_eq!([1, 3, 4].map(|man| mill.post_of(man)), [Some(at("door")), Some(beside("door")), None]);
         assert_eq!([mill.holder(&name("door")), mill.holder(&name("loft"))], [Some(1), None]);
     }
@@ -231,17 +254,17 @@ mod tests {
     #[test]
     fn who_was_beside_a_man_holds_his_post_when_he_goes() {
         let mut mill = mill();
-        mill.take(&[(3, beside("door")), (4, beside("door"))]);
-        mill.leave(1);
+        assert_eq!(mill.take(&[(3, beside("door")), (4, beside("door"))]), [3, 4]);
+        assert_eq!(mill.leave(1), [1, 3], "4 is where he was");
         assert_eq!(told(&mill), ["door [3, 4]", "loft []", "weir [2]"]);
     }
 
     #[test]
     fn men_change_places_at_once_and_a_post_stays_with_a_holder_who_is_not_moved() {
         let mut mill = mill();
-        mill.take(&[(1, at("weir")), (2, at("door"))]);
+        assert_eq!(mill.take(&[(1, at("weir")), (2, at("door"))]), [1, 2]);
         assert_eq!(told(&mill), ["door [2]", "loft []", "weir [1]"]);
-        mill.take(&[(3, at("door")), (4, beside("loft")), (5, at("loft"))]);
+        assert_eq!(mill.take(&[(3, at("door")), (4, beside("loft")), (5, at("loft"))]), [3, 4, 5]);
         assert_eq!(told(&mill), ["door [2, 3]", "loft [5, 4]", "weir [1]"]);
     }
 
@@ -249,15 +272,23 @@ mod tests {
     #[test]
     fn a_post_whose_holder_is_moved_goes_to_whom_it_is_named_for() {
         let mut mill = mill();
-        mill.take(&[(3, beside("door"))]);
-        mill.take(&[(1, at("loft")), (4, at("door"))]);
+        assert_eq!(mill.take(&[(3, beside("door"))]), [3]);
+        assert_eq!(mill.take(&[(1, at("loft")), (4, at("door"))]), [1, 4]);
         assert_eq!(told(&mill), ["door [4, 3]", "loft [1]", "weir [2]"]);
+    }
+
+    #[test]
+    fn who_is_left_behind_at_a_post_holds_it_and_is_named_with_those_who_were_moved() {
+        let mut mill = mill();
+        assert_eq!(mill.take(&[(3, beside("door"))]), [3]);
+        assert_eq!(mill.take(&[(1, at("loft"))]), [1, 3]);
+        assert_eq!(mill.post_of(3), Some(at("door")));
     }
 
     #[test]
     fn who_is_sent_to_a_post_that_is_not_open_stays_where_he_is() {
         let mut mill = mill();
-        mill.take(&[(1, at("roof")), (2, at("loft"))]);
+        assert_eq!(mill.take(&[(1, at("roof")), (2, at("loft"))]), [2]);
         assert_eq!(told(&mill), ["door [1]", "loft [2]", "weir []"]);
     }
 
@@ -268,7 +299,7 @@ mod tests {
         mill.close(&name("door"));
         assert_eq!(told(&mill), ["door [1]", "weir [2]"]);
         assert!(!mill.claim(&name("door"), 2));
-        mill.leave(1);
+        assert_eq!(mill.leave(1), [1]);
         assert_eq!(told(&mill), ["weir [2]"]);
     }
 
@@ -276,8 +307,8 @@ mod tests {
     fn a_post_that_is_opened_on_guard_is_no_calm_mans_to_move_to_or_to_claim() {
         let mut mill = mill();
         mill.open(&name("roof"));
-        assert!(!mill.move_up(1, &name("roof")));
-        mill.take(&[(3, at("roof"))]);
+        assert!(mill.move_up(1, &name("roof")).is_empty());
+        assert_eq!(mill.take(&[(3, at("roof"))]), [3]);
         assert!(!mill.claim(&name("roof"), 1));
         assert_eq!(mill.holder(&name("roof")), Some(3));
     }
@@ -285,8 +316,8 @@ mod tests {
     #[test]
     fn a_man_moves_up_only_to_a_free_post() {
         let mut mill = mill();
-        assert!(!mill.move_up(2, &name("door")));
-        assert!(mill.move_up(2, &name("loft")));
+        assert!(mill.move_up(2, &name("door")).is_empty());
+        assert_eq!(mill.move_up(2, &name("loft")), [2]);
         assert_eq!(told(&mill), ["door [1]", "loft [2]", "weir []"]);
     }
 
@@ -297,16 +328,16 @@ mod tests {
         assert!(mill.claim(&name("door"), 2));
         assert!(!mill.claim(&name("door"), 3), "another is on his way");
         assert_eq!((mill.claimant(&name("door")), mill.post_of(2)), (Some(2), Some(at("weir"))));
-        assert!(mill.hand_over(&name("door")));
+        assert_eq!(mill.hand_over(&name("door")), [1, 2]);
         assert_eq!(told(&mill), ["door [2]", "loft []", "weir [1]"]);
-        assert!(!mill.hand_over(&name("door")), "nobody is on his way");
+        assert!(mill.hand_over(&name("door")).is_empty(), "nobody is on his way");
     }
 
     #[test]
     fn who_is_relieved_by_a_man_without_a_post_stays_beside_him() {
         let mut mill = mill();
         assert!(mill.claim(&name("door"), 3));
-        assert!(mill.hand_over(&name("door")));
+        assert_eq!(mill.hand_over(&name("door")), [1, 3]);
         assert_eq!(told(&mill), ["door [3, 1]", "loft []", "weir [2]"]);
     }
 
@@ -316,7 +347,7 @@ mod tests {
         for gone in [1, 3] {
             let mut mill = mill();
             assert!(mill.claim(&door, 3));
-            mill.leave(gone);
+            let _ = mill.leave(gone);
             assert_eq!(mill.claimant(&door), None, "{gone} is gone");
         }
         let mut mill = mill();
