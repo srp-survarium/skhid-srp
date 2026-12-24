@@ -23,7 +23,8 @@
 //!   (exe patch 53); a free-for-all has none, but exe patch 142's
 //!   [`SpawnHistory`] (40 bytes) in its place; a shooting range's tdm rule
 //!   has the weapon desk's state before it ([`Range`]: `range_desk::State`,
-//!   926 bytes, `shooting-range-desk.md`).
+//!   926 bytes, `shooting-range-desk.md`), a mission's its own rule's
+//!   ([`Mission`]: `mission_rule::State`, 162 bytes).
 //! - [`KillsDeaths`] for each place (`kd_stats_rule` 0x323870): u16
 //!   kills, u16 deaths, bool online.
 //! - The blackboard's `team_1_respawn`, `team_2_respawn` (0x323D60).
@@ -64,7 +65,7 @@
 //! The server's own decoder of this section, for the match's phase and
 //! standing, is `snapshot::Rules` (crates/survarium).
 
-use super::{Context, Section, battery_records};
+use super::{Context, Kind, Section, battery_records};
 use crate::reader::{Reader, Short};
 use crate::{
     Finite, MAX_PLAYERS, Part, Place, Places, Reason, Refusal, Team, mode, timelimit, wire_bool,
@@ -960,6 +961,17 @@ pub enum ModeRule {
     /// A shooting range (mode 4 with the desk, `shooting-range-desk.md`): the desk's state after
     /// the respawn rule, then the tdm rule.
     Range(Range),
+    /// A mission: its own rule's state after the respawn rule, then the tdm rule.
+    Mission(Mission),
+}
+
+/// The tdm rule that ends `middle` and the `N` bytes of srp's own state before it, with where that
+/// state starts; `missing` when there is no room for it.
+fn state_before_tdm<const N: usize>(middle: &[u8], missing: Reason) -> Result<(usize, &[u8; N], Tdm), Reason> {
+    let tdm_at = middle.len().checked_sub(TDM).ok_or(Reason::NoTdmRule)?;
+    let tdm = middle.get(tdm_at..).and_then(Tdm::read).ok_or(Reason::NoTdmRule)?;
+    let state = middle.get(..tdm_at).and_then(<[u8]>::last_chunk::<N>).ok_or(missing)?;
+    Ok((tdm_at.saturating_sub(N), state, tdm))
 }
 
 /// A shooting range's rules after the respawn rule: the weapon desk's state
@@ -982,15 +994,35 @@ impl Range {
 
     /// The desk and the tdm rule from the end of `middle`: where the desk starts, or why not.
     fn read_back(middle: &[u8]) -> Result<(usize, Self), Reason> {
-        let tdm_at = middle.len().checked_sub(TDM).ok_or(Reason::NoTdmRule)?;
-        let tdm = middle.get(tdm_at..).and_then(Tdm::read).ok_or(Reason::NoTdmRule)?;
-        let at = tdm_at.checked_sub(range_desk::State::BYTES).ok_or(Reason::NoRangeDesk)?;
-        let desk = middle
-            .get(at..tdm_at)
-            .and_then(|bytes| bytes.try_into().ok())
-            .and_then(range_desk::State::decode)
-            .ok_or(Reason::NoRangeDesk)?;
+        let (at, desk, tdm) = state_before_tdm(middle, Reason::NoRangeDesk)?;
+        let desk = range_desk::State::decode(desk).ok_or(Reason::NoRangeDesk)?;
         Ok((at, Self { desk, tdm }))
+    }
+}
+
+/// A mission's rules after the respawn rule: its own rule's state (`mission_rule::State`, the one
+/// definition of its bytes) and the tdm rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mission {
+    rule: mission_rule::State,
+    tdm: Tdm,
+}
+
+impl Mission {
+    pub fn rule(&self) -> &mission_rule::State {
+        &self.rule
+    }
+
+    pub fn tdm(&self) -> &Tdm {
+        &self.tdm
+    }
+
+    /// The mission's rule and the tdm rule from the end of `middle`: where the first starts, or
+    /// why not.
+    fn read_back(middle: &[u8]) -> Result<(usize, Self), Reason> {
+        let (at, rule, tdm) = state_before_tdm(middle, Reason::NoMissionRule)?;
+        let rule = mission_rule::State::decode(rule).ok_or(Reason::NoMissionRule)?;
+        Ok((at, Self { rule, tdm }))
     }
 }
 
@@ -1142,16 +1174,22 @@ impl<'a> Rules<'a> {
                     None,
                 ),
             },
-            mode::TEAM_DEATHMATCH if context.kind == super::Kind::Range => match Range::read_back(middle) {
-                Ok((at, range)) => (respawn_to(at), Some(ModeRule::Range(range))),
-                Err(reason) => return Err(refuse(reason)),
-            },
-            mode::TEAM_DEATHMATCH => match middle.len().checked_sub(TDM) {
-                Some(at) => (
-                    respawn_to(at),
-                    middle.get(at..).and_then(Tdm::read).map(ModeRule::Tdm),
-                ),
-                None => (None, None),
+            mode::TEAM_DEATHMATCH => match context.kind {
+                Kind::Plain => match middle.len().checked_sub(TDM) {
+                    Some(at) => (
+                        respawn_to(at),
+                        middle.get(at..).and_then(Tdm::read).map(ModeRule::Tdm),
+                    ),
+                    None => (None, None),
+                },
+                Kind::Range => match Range::read_back(middle) {
+                    Ok((at, range)) => (respawn_to(at), Some(ModeRule::Range(range))),
+                    Err(reason) => return Err(refuse(reason)),
+                },
+                Kind::Mission => match Mission::read_back(middle) {
+                    Ok((at, mission)) => (respawn_to(at), Some(ModeRule::Mission(mission))),
+                    Err(reason) => return Err(refuse(reason)),
+                },
             },
             mode::RESEARCH => match Research::read_back(middle) {
                 Some((at, research)) => (respawn_to(at), Some(ModeRule::Research(research))),
@@ -1344,6 +1382,7 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
             }
             None => Ok(()),
         },
+        ModeRule::Mission(mission) => tdm_fault(mission.tdm(), places).map_or(Ok(()), refuse),
         ModeRule::Research(research) => match research.places().past(places) {
             Some(_) => refuse(Reason::ResearchMaskPast { places }),
             None => Ok(()),
@@ -1838,6 +1877,56 @@ mod tests {
         let plain = bytes(&tdm);
         assert_eq!(reason(rules(&Section { at: 0, bytes: &plain }, &range)), Some(Reason::NoRangeDesk));
         assert!(rules(&section, &context(mode::TEAM_DEATHMATCH, Some(3))).is_err(), "the desk in another match");
+    }
+
+    /// A mission's rule as the exe writes it after the respawn rule (`State::encode`), in the middle
+    /// of a command and with a body held dead, reads back whole before the tdm rule and is written
+    /// again as it was; a mission's world without it or with another version of it is refused, and so
+    /// are its bytes in any other match.
+    #[test]
+    fn a_mission_world_has_its_rule_before_the_tdm_rule() {
+        let place = |n| mission_rule::Place::new(n).unwrap();
+        let spawn = |at| mission_rule::Command::Spawn {
+            place: place(at),
+            arrival: mission_rule::Arrival {
+                point: mission_rule::Point::new(300).unwrap(),
+                character: mission_rule::Character::new(9).unwrap(),
+            },
+        };
+        let mut rule = mission_rule::State::EMPTY;
+        for value in spawn(7).values().chain(spawn(8).values().take(2)) {
+            rule.step(place(0), value);
+        }
+        rule.died(place(7));
+        let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
+        let whole = bytes(&[&rule.encode()[..], &tdm].concat());
+        let section = Section { at: 0, bytes: &whole };
+        let of = |kind| Context { kind, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
+        let read = Rules::read(&section, &of(Kind::Mission)).unwrap();
+        let ModeRule::Mission(mission) = read.mode_rule() else { panic!("no mission rule") };
+        assert_eq!(mission.rule(), &rule);
+        assert_eq!(bytes(&[&mission.rule().encode()[..], &tdm].concat()), whole);
+        assert_eq!(mission.tdm().team_tickets(), [97, 100]);
+        assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
+        assert_eq!(rules(&section, &of(Kind::Mission)), Ok(()));
+        // The world of these rules, with nobody in it, is asked for no range's desk.
+        let length = u16::try_from(whole.len()).unwrap().to_le_bytes();
+        let world = [&[0; 10][..], &length, &whole, &[0; 4]].concat();
+        let frame = crate::world::frame(&world, 2).unwrap();
+        assert_eq!(crate::world::desk(&frame, &of(Kind::Mission)), Ok(()));
+
+        let past = bytes(&[&rule.encode()[..], &[97, 0, 100, 0, 4, 0, 0, 0, 3, 0, 0, 0]].concat());
+        let past = Section { at: 0, bytes: &past };
+        assert_eq!(reason(rules(&past, &of(Kind::Mission))), Some(Reason::TdmMaskPast { places: 2 }));
+        let mut newer = rule.encode();
+        newer[0] += 1;
+        for not_ours in [&bytes(&tdm), &bytes(&[&newer[..], &tdm].concat())] {
+            let section = Section { at: 0, bytes: not_ours };
+            assert_eq!(reason(rules(&section, &of(Kind::Mission))), Some(Reason::NoMissionRule));
+        }
+        for other in [Kind::Plain, Kind::Range] {
+            assert!(rules(&section, &of(other)).is_err(), "a mission's rule in a match of {other:?}");
+        }
     }
 
     #[test]

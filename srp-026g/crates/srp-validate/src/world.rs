@@ -53,7 +53,7 @@ mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
-    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
+    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, Mission, ModeRule, Phase,
     CatchTheBattery, PlaceList, Range, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
     Timelimit,
     rules,
@@ -162,6 +162,18 @@ pub enum Kind {
     /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
     /// ([`range_desk::State`]) after the respawn rule, and a player's record may name a desk build.
     Range,
+    /// A mission: its rules carry the mission's own ([`mission_rule::State`]) after the respawn rule.
+    Mission,
+}
+
+impl Kind {
+    /// Whether the match has the range's weapon desk.
+    pub fn has_desk(self) -> bool {
+        match self {
+            Kind::Range => true,
+            Kind::Plain | Kind::Mission => false,
+        }
+    }
 }
 
 /// What a world's player block is checked against.
@@ -286,7 +298,7 @@ fn clips(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
 /// one its rules list (the game's reader installs that build's gun before it
 /// reads the state). The rules are read again; nothing in other matches.
 pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
-    if context.kind == Kind::Plain {
+    if !context.kind.has_desk() {
         return Ok(());
     }
     let read = Rules::read(&frame.rules(), context)?;
