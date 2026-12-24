@@ -37,6 +37,8 @@ pub struct Rule {
     /// Where it begins in the file of its stage.
     pub line: u32,
     pub on: Event,
+    /// What players read where a use calls the rule. None: the word that the panel has for a man, a thing or a crate.
+    pub prompt: Option<Text>,
     pub only_if: Option<Condition>,
     pub fires: Fires,
     pub steps: Vec<Step>,
@@ -183,11 +185,13 @@ impl Asks for Rule {
         let Rule {
             line: _,
             on,
+            prompt,
             only_if,
             fires: _,
             steps,
         } = self;
         on.asks(each);
+        prompt.asks(each);
         only_if.asks(each);
         steps.asks(each);
     }

@@ -19,6 +19,8 @@ pub enum Clash {
     WrittenTwice { first: String },
     /// This rule and the one at this place come on one event, and both leave the stage.
     BothLeave { other: String },
+    /// This rule and the one at this place are on one use, and each has other words for the players.
+    OtherWords { other: String },
     /// The rule comes once, and one at this place starts its clock again and again.
     ClockStartsAgain { clock: Name, start: String },
     /// The rule opens the talk once, and a talk can be left.
@@ -89,13 +91,38 @@ impl Rule<'_> {
                 first: other.place(),
             });
         }
-        let both_leave = self.is_live_with(other)
-            && self.comes_with(other, draws)
-            && self.leaves()
-            && other.leaves()
-            && !self.shuts_out(other, sources);
-        both_leave.then(|| Clash::BothLeave {
-            other: other.place(),
+        let clash = if self.comes_with(other, draws) && self.leaves() && other.leaves() {
+            Clash::BothLeave {
+                other: other.place(),
+            }
+        } else if self.offers_with(other, draws) && self.offer() != other.offer() {
+            Clash::OtherWords {
+                other: other.place(),
+            }
+        } else {
+            return None;
+        };
+        let meet = self.is_live_with(other) && !self.shuts_out(other, sources);
+        meet.then_some(clash)
+    }
+
+    /// Whether players use one thing for both, however long they have to hold the key for the one and the other.
+    fn offers_with(&self, other: &Rule, draws: Draws) -> bool {
+        let spot = |rule: &Rule| {
+            let event = rule.line.event();
+            let is_use = EventKind::of(event.word()) == Some(EventKind::Use);
+            is_use.then(|| event.one::<Name>("use"))
+        };
+        let spots = spot(self).zip(spot(other));
+        spots.is_some_and(|(own, others)| draws.can_be_same(&[own.as_str()], &[others.as_str()]))
+    }
+
+    /// What players read where they use it.
+    fn offer(&self) -> [Option<&Value>; 2] {
+        ["prompt", "needs"].map(|key| {
+            let mut named = self.line.node.named.iter();
+            let said = named.find(|(own, _)| own == key);
+            said.map(|(_, value)| value)
         })
     }
 
@@ -125,10 +152,12 @@ impl Rule<'_> {
             && draws.can_be_same(&words(&own), &words(&others))
     }
 
-    /// The event with everything that is said of it.
+    /// The event with everything that parts it from another one: not what players read there, nor what they have
+    /// to find before.
     fn event(&self) -> (&'static str, Vec<&(String, Value)>) {
         let named = self.line.node.named.iter();
-        let mut named: Vec<_> = named.filter(|(key, _)| !self.line.is_own(key)).collect();
+        let parts = |key: &str| !self.line.is_own(key) && !matches!(key, "prompt" | "needs");
+        let mut named: Vec<_> = named.filter(|(key, _)| parts(key)).collect();
         named.sort_by_key(|(key, _)| key);
         (self.line.event().word(), named)
     }
@@ -222,6 +251,10 @@ impl fmt::Display for Clash {
             Clash::BothLeave { other } => write!(
                 f,
                 "this rule and the one at {other} come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'"
+            ),
+            Clash::OtherWords { other } => write!(
+                f,
+                "this rule and the one at {other} are on one use and have other words for it, and players read one line there: say the same in both, or part the two with if="
             ),
             Clash::ClockStartsAgain { clock, start } => write!(
                 f,
