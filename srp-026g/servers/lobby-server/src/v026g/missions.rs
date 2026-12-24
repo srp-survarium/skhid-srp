@@ -1,4 +1,4 @@
-//! The people of the missions that rooms play: each with the team he is on, the name he goes by and the
+//! The people of the missions that rooms play: each with the side he is on, the name he goes by and the
 //! outfit he comes in. They stand in the order of their match's bodies ([`mission::Cast::men`]), so the
 //! match server finds each man in his place.
 //!
@@ -11,6 +11,7 @@ use mission::cast::Man;
 use mission::shared::Look;
 use mission::words::{Armour, Role};
 use mission::{Humans, Mission, Name};
+use mission_rule::Side;
 use survarium::v026g::clothes::{Clothes, OwnPiece, Vest};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
@@ -18,15 +19,11 @@ use survarium::v026g::lobby::rooms::RoomCode;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::outfit::Outfit;
 
-/// The players' own side.
-const PLAYERS: u8 = 0;
-const OTHERS: u8 = 1;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Person {
     /// Over his head and in the kill list.
     name: String,
-    team: u8,
+    side: Side,
     outfit: Outfit,
 }
 
@@ -67,17 +64,18 @@ impl Roster {
         }
     }
 
-    /// How many of its people are on each team.
-    pub(super) fn on_teams(&self) -> [usize; 2] {
-        let teams = self.people.iter().map(|person| person.team);
-        [PLAYERS, OTHERS].map(|team| teams.clone().filter(|&on| on == team).count())
+    /// How many of its people are with the players, and how many are of all the other sides together.
+    pub(super) fn beside_and_against(&self) -> [usize; 2] {
+        let people = self.people.iter();
+        let beside = people.filter(|person| person.side == Side::PLAYERS).count();
+        [beside, self.people.len() - beside]
     }
 
     /// Each of its people's profile in a match of this tier.
     pub(super) fn profiles(&self, tier: BotTier, rushers: RusherKits) -> Vec<MatchProfile> {
         let people = self.people.iter();
-        let profiles =
-            people.map(|Person { name, team, outfit }| outfit.profile(name, *team, tier, rushers));
+        let profiles = people
+            .map(|Person { name, side, outfit }| outfit.profile(name, side.team(), tier, rushers));
         profiles.collect()
     }
 }
@@ -95,7 +93,7 @@ impl Person {
         Ok(Person {
             // Nothing is counted yet when he gets his name, and no name has a number.
             name: shown.forms(|_| String::new()).concat(),
-            team: if man.with_players { PLAYERS } else { OTHERS },
+            side: Side::new(man.side).expect("a mission has no more sides than its rule"),
             outfit,
         })
     }
@@ -186,7 +184,8 @@ pub(super) mod tests {
         Name::new(word).expect("a name")
     }
 
-    /// For one to three players: a friend of theirs, two guards and their lookout, in place of the kept mission's people.
+    /// For one to three players: a friend of theirs, a camp of two guards and their lookout, and a guard
+    /// of each of two more sides, in place of the kept mission's people.
     pub(crate) fn a_mission() -> Mission {
         let mut mission = mission_content::kept_mission();
         mission.head.humans = Humans { least: 1, most: 3 };
@@ -252,15 +251,18 @@ pub(super) mod tests {
             people,
             life: None,
         };
-        let guards = People::Unnamed {
-            count: 2,
+        let guards = |count| People::Unnamed {
+            count,
             person: person("guard"),
         };
+        mission.cast.sides = ["locals", "millers", "herders", "weavers"].map(name).into();
         mission.cast.groups = [
             (
                 name("camp"),
-                group("millers", vec![guards, character("lookout")]),
+                group("millers", vec![guards(2), character("lookout")]),
             ),
+            (name("herd"), group("herders", vec![guards(1)])),
+            (name("looms"), group("weavers", vec![guards(1)])),
             (name("scout"), group("locals", vec![character("wren")])),
         ]
         .into();

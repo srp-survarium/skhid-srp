@@ -13,6 +13,7 @@ use std::net::IpAddr;
 use srp_validate::Team;
 use mission::cast::Man;
 use mission::{Drawn, Humans, Mission};
+use mission_rule::Side;
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -263,7 +264,9 @@ impl Place {
 
 /// Whether places `a` and `b` of a roster are enemies in a match of `sides`: of different teams,
 /// or, where every player is alone, any two. A place the roster has not, or whose team byte is
-/// neither team's in a match of two, is nobody's enemy. The bots ask their own `Side`.
+/// neither team's in a match of two, is nobody's enemy. The bots ask their own `Side`. A mission's
+/// sides after the second are nobody's enemies here: which of its sides fight is its author's word
+/// (`mission::Cast`), and its result pays nothing.
 pub(crate) fn enemies(sides: Sides, places: &[Place], a: usize, b: usize) -> bool {
     let (Some(of_a), Some(of_b)) = (places.get(a), places.get(b)) else {
         return false;
@@ -474,7 +477,7 @@ fn mission_roster(players: &[MatchPlayer], mission: &Mission) -> Result<(), Crea
     let there = players.iter().take_while(|player| !player.driven).count();
     let (there, bodies) = players.split_at(there);
     let is_for = |players: usize| i64::try_from(players).is_ok_and(|count| (humans.least..=humans.most).contains(&count));
-    let is_his = |(body, man): (&MatchPlayer, &Man)| body.driven && (body.profile.team == 0) == man.with_players;
+    let is_his = |(body, man): (&MatchPlayer, &Man)| body.driven && Side::new(man.side).is_some_and(|side| body.profile.team == side.team());
     let complete = is_for(there.len())
         && there.iter().all(|player| !player.bot && player.profile.team == 0)
         && bodies.len() == men.len()
