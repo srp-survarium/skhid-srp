@@ -531,10 +531,10 @@ pub(crate) struct Draws(u64);
 impl Draws {
     /// The stream of its own that what these words name has in the match with this id.
     pub(crate) fn named(match_id: u32, words: &[&str]) -> Draws {
-        // FNV-1a over the words, each ended by a byte that no word has.
-        let bytes = words.iter().flat_map(|word| word.bytes().chain([0]));
-        let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3));
-        Draws((hash ^ u64::from(match_id)) | 1)
+        // FNV-1a over the id and the words, each word ended by a byte that no word has.
+        let words = words.iter().flat_map(|word| word.bytes().chain([0]));
+        let bytes = match_id.to_le_bytes().into_iter().chain(words);
+        Draws(bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)))
     }
 
     /// A number below `n`; 0 for none.

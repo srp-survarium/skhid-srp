@@ -4,6 +4,7 @@
 //! The draws are the match's: each gathering has a stream of its own from the match's id and its name, so that a new
 //! line in a map's file changes nothing that the others draw. The whole is a value, which a checkpoint can keep.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use mission::cast::Routine;
@@ -28,6 +29,8 @@ struct Gathering {
     name: Name,
     /// The men who hold its posts, by their numbers in the mission's list, in the order of its posts.
     seats: Vec<usize>,
+    /// Those of them who sat there at the last look at which each lived.
+    sat: BTreeSet<usize>,
     /// The pastimes that it draws from, each by its name.
     pastimes: Vec<(Name, Pastime)>,
     draws: Draws,
@@ -41,8 +44,9 @@ enum State {
     Troubled { last: Option<usize> },
     /// No pastime: too few men stand at its posts for any of its own, or it waits after trouble.
     Idle { not_before: Duration, last: Option<usize> },
-    /// The pastime of this number, until then. `next_line`: when the next of them says a line; `said`: how many have.
-    Doing { pastime: usize, until: Duration, next_line: Option<Duration>, said: usize },
+    /// The pastime of this number, until then. `men`: who took it up; whoever comes later waits for the next.
+    /// `next_line`: when the next of them says a line; `said`: how many have.
+    Doing { pastime: usize, men: Vec<usize>, until: Duration, next_line: Option<Duration>, said: usize },
 }
 
 /// The match as the gatherings see it at a look. A man is named by his number in the mission's list.
@@ -50,6 +54,8 @@ pub struct Look<'a> {
     pub at: Duration,
     /// Whether he knows of no trouble: he is calm, and his group does not stand on guard. What others know is nothing to him.
     pub is_at_ease: &'a dyn Fn(usize) -> bool,
+    /// Whether the story has ordered him elsewhere: neither he nor what he knows is at his post then.
+    pub is_sent_away: &'a dyn Fn(usize) -> bool,
     /// Whether, as far as his group knows, he stands at the post that he holds: also one who was killed unseen.
     pub is_at_his_post: &'a dyn Fn(usize) -> bool,
     pub is_alive: &'a dyn Fn(usize) -> bool,
@@ -80,6 +86,7 @@ impl Calm {
                 Gathering {
                     name: name.clone(),
                     seats: gathering.posts.iter().filter_map(holder).collect(),
+                    sat: BTreeSet::new(),
                     pastimes: pastimes.collect(),
                     draws: Draws::named(match_id, &[site.as_str(), name.as_str()]),
                     state: State::Idle { not_before: Duration::ZERO, last: None },
@@ -101,9 +108,13 @@ impl Calm {
 impl Gathering {
     fn look(&mut self, look: &Look, happens: &mut Vec<Happens>) {
         let at = look.at;
-        let men: Vec<usize> = self.seats.iter().copied().filter(|&man| (look.is_at_his_post)(man)).collect();
+        let here: Vec<usize> = self.seats.iter().copied().filter(|&man| !(look.is_sent_away)(man)).collect();
+        // One who was killed is counted only where he was seen to sit: whoever fell on his way leaves an empty seat.
+        self.sat.retain(|&man| !(look.is_alive)(man));
+        self.sat.extend(here.iter().copied().filter(|&man| (look.is_alive)(man) && (look.is_at_his_post)(man)));
+        let men: Vec<usize> = here.iter().copied().filter(|man| (look.is_at_his_post)(*man) && self.sat.contains(man)).collect();
         // The trouble of its own men alone ends it: what a guard far off has heard and told nobody, they do not know.
-        if !self.seats.iter().all(|&man| (look.is_at_ease)(man)) {
+        if !here.iter().all(|&man| (look.is_at_ease)(man)) {
             let last = match self.state {
                 State::Doing { pastime, .. } => {
                     happens.push(self.ends(pastime));
@@ -114,28 +125,32 @@ impl Gathering {
             self.state = State::Troubled { last };
             return;
         }
-        match self.state {
-            State::Troubled { last } => {
+        match &mut self.state {
+            &mut State::Troubled { last } => {
                 let not_before = at + within(&mut self.draws, PAUSE_S);
                 self.state = State::Idle { not_before, last };
             }
-            State::Idle { not_before, last } if at >= not_before => self.begins(at, &men, last, happens),
-            State::Idle { .. } => {}
-            State::Doing { pastime, until, next_line, said } => {
+            &mut State::Idle { not_before, last } => {
+                if at >= not_before {
+                    self.begins(at, &men, last, happens);
+                }
+            }
+            State::Doing { pastime, men: taking_part, until, next_line, said } => {
+                let pastime = *pastime;
+                taking_part.retain(|man| men.contains(man));
                 let kind = &self.pastimes[pastime].1;
-                if at >= until || (men.len() as f64) < kind.men.low {
+                if at >= *until || (taking_part.len() as f64) < kind.men.low {
                     happens.push(self.ends(pastime));
                     self.state = State::Idle { not_before: at, last: Some(pastime) };
                 } else if let Some(due) = next_line.filter(|&due| at >= due) {
-                    let among = men.len().min(kind.men.high as usize);
                     let (Some(line), Some(talk)) = (kind.line, kind.talk.as_ref()) else { return };
                     // The turn of one who is dead and not yet missed passes without a word.
-                    let man = men[said % among];
-                    if (look.is_alive)(man) {
+                    let speaker = taking_part.get(*said % taking_part.len().max(1));
+                    if let Some(&man) = speaker.filter(|&&man| (look.is_alive)(man)) {
                         happens.push(Happens::Says { man, line });
                     }
-                    let next_line = Some(due.max(at) + within(&mut self.draws, talk.every));
-                    self.state = State::Doing { pastime, until, next_line, said: said + 1 };
+                    *next_line = Some(due.max(at) + within(&mut self.draws, talk.every));
+                    *said += 1;
                 }
             }
         }
@@ -156,9 +171,9 @@ impl Gathering {
         let until = at + within(&mut self.draws, kind.lasts);
         let talk = kind.line.and(kind.talk.as_ref());
         let next_line = talk.map(|talk| at + within(&mut self.draws, talk.every));
-        let men = men.iter().take(kind.men.high as usize).copied().collect();
-        happens.push(Happens::Begins { gathering: self.name.clone(), pastime: name.clone(), men });
-        self.state = State::Doing { pastime, until, next_line, said: 0 };
+        let men: Vec<usize> = men.iter().take(kind.men.high as usize).copied().collect();
+        happens.push(Happens::Begins { gathering: self.name.clone(), pastime: name.clone(), men: men.clone() });
+        self.state = State::Doing { pastime, men, until, next_line, said: 0 };
     }
 
     fn ends(&self, pastime: usize) -> Happens {

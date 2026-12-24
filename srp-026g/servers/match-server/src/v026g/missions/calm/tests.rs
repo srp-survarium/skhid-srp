@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use mission::shared::Chat;
 
 use super::*;
@@ -29,6 +31,7 @@ fn fire(pastimes: Vec<(Name, Pastime)>) -> Calm {
         gatherings: vec![Gathering {
             name: name("fire"),
             seats: vec![3, 5, 8],
+            sat: BTreeSet::new(),
             pastimes,
             draws: Draws::named(7, &["camp", "fire"]),
             state: State::Idle { not_before: Duration::ZERO, last: None },
@@ -38,13 +41,21 @@ fn fire(pastimes: Vec<(Name, Pastime)>) -> Calm {
 
 /// What comes of a look at `s` seconds, with these men at their posts.
 fn look(calm: &mut Calm, s: u64, men: &[usize], at_ease: bool) -> Vec<Happens> {
-    let is_at_his_post = |man: usize| men.contains(&man);
-    let is_at_ease = |_: usize| at_ease;
-    let is_alive = |man: usize| man != DEAD;
-    calm.look(&Look { at: Duration::from_secs(s), is_at_ease: &is_at_ease, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
+    let troubled: &[usize] = if at_ease { &[] } else { &[3, 5, 8] };
+    look_with(calm, s, men, troubled, &[])
 }
 
-/// A man of this number is dead, and nobody knows it.
+/// `troubled`: who knows of some trouble. `sent`: whom the story has ordered away.
+fn look_with(calm: &mut Calm, s: u64, men: &[usize], troubled: &[usize], sent: &[usize]) -> Vec<Happens> {
+    let is_at_his_post = |man: usize| men.contains(&man);
+    let is_at_ease = |man: usize| !troubled.contains(&man);
+    let is_sent_away = |man: usize| sent.contains(&man);
+    let is_alive = |man: usize| man != DEAD || s == 0;
+    let at = Duration::from_secs(s);
+    calm.look(&Look { at, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
+}
+
+/// The man of this number is killed after the first second, and nobody knows it.
 const DEAD: usize = 8;
 
 fn begins(word: &str, men: &[usize]) -> Happens {
@@ -112,4 +123,34 @@ fn the_last_pastime_is_not_taken_up_again_while_another_fits() {
     assert!(taken.len() > 10, "{taken:?}");
     assert!(taken.windows(2).all(|pair| pair[0] != pair[1]), "{taken:?}");
     assert!(!taken.contains(&name("cards")), "it needs three");
+}
+
+#[test]
+fn one_who_was_killed_on_his_way_leaves_his_seat_empty() {
+    let mut calm = fire(vec![pastime("talk", 2.0)]);
+    assert_eq!(look(&mut calm, 0, &[3], true), []);
+    assert_eq!(look(&mut calm, 1, &[3, DEAD], true), []);
+}
+
+#[test]
+fn who_comes_to_the_fire_later_waits_for_the_next_pastime() {
+    let mut calm = fire(vec![pastime("talk", 1.0)]);
+    assert_eq!(look(&mut calm, 0, &[3], true), [begins("talk", &[3])]);
+    assert_eq!(look(&mut calm, 4, &[3, 5], true), [says(3)]);
+    assert_eq!(look(&mut calm, 8, &[3, 5], true), [says(3)]);
+}
+
+#[test]
+fn what_a_man_knows_whom_the_story_sent_away_ends_nothing() {
+    let mut calm = fire(vec![pastime("talk", 2.0)]);
+    look(&mut calm, 0, &[3, 5], true);
+    assert_eq!(look_with(&mut calm, 1, &[3, 5], &[8], &[8]), []);
+    assert_eq!(look_with(&mut calm, 2, &[3, 5], &[8], &[]), [ends("talk")], "he has only gone to look");
+}
+
+/// Two matches whose ids differ in the last bit alone.
+#[test]
+fn matches_next_to_each_other_draw_their_own_calm_life() {
+    let first = |match_id| Draws::named(match_id, &["camp", "fire"]).below(1 << 20);
+    assert_ne!(first(6), first(7));
 }

@@ -240,7 +240,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
-        (!shared.pastimes.is_empty(), "the pastimes' poses, gestures and lines"),
+        (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);

@@ -17,14 +17,15 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use commands::{Commanded, named, settled};
 
 use super::{Game, Settings, TICK_MS, TooLate};
-/// So near to the spot of his post a man stands at it.
-const AT_POST_M: f32 = 1.5;
 use crate::v026g::bots::{Bots, Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::{APART, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
+
+/// So near to the spot of his post a man stands at it.
+const AT_POST_M: f32 = 1.5;
 
 /// The people of a mission, each told by his place in its list ([`::mission::cast::Cast::men`]).
 pub(super) struct People {
@@ -131,7 +132,7 @@ impl People {
         let is_at_ease = |man: usize| places.get(man).and_then(|&place| bots.is_at_ease(place, now)).unwrap_or(true);
         let is_at_his_post = |man: usize| {
             let Some(&place) = places.get(man) else { return false };
-            if orders[man].is_some() || guards.of(mission, man).is_some() || !bots.is_counted_on(place) {
+            if guards.of(mission, man).is_some() || !bots.is_counted_on(place) {
                 return false;
             }
             match bodies.presence(man) {
@@ -144,7 +145,8 @@ impl People {
                 Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
             }
         };
-        calm.look(&CalmLook { at, is_at_ease: &is_at_ease, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
+        let is_sent_away = |man: usize| orders[man].is_some();
+        calm.look(&CalmLook { at, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
