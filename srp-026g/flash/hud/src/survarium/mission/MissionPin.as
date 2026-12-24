@@ -7,35 +7,21 @@ package survarium.mission
    {
       public static const NONE:MissionPin = new MissionPin();
 
-      // A goal's line says "-", "<x>,<y>,<z>" in centimetres of the map, or "@<place>" with the
-      // person's place in the match; null for anything else.
-      public static function parse(field:String) : MissionPin
+      // At a point of the map, in metres.
+      public static function at(x:Number, z:Number) : MissionPin
       {
-         if(field == "-")
-         {
-            return NONE;
-         }
-         if(field.charAt(0) == "@")
-         {
-            var place:Number = MissionLines.whole(field.substr(1));
-            return isNaN(place) ? null : new PersonPin(place);
-         }
-         var point:Array = field.split(",").map(centimetres);
-         return point.length != 3 || point.some(isNotNumber) ? null : new PointPin(point[0],point[2]);
+         return new PointPin(x,z);
       }
 
-      private static function centimetres(value:String, index:int, all:Array) : Number
+      // On the person with that place in the match.
+      public static function on(place:int) : MissionPin
       {
-         return value.charAt(0) == "-" ? -MissionLines.whole(value.substr(1)) : MissionLines.whole(value);
-      }
-
-      private static function isNotNumber(value:Number, index:int, all:Array) : Boolean
-      {
-         return isNaN(value);
+         return new PersonPin(place);
       }
 
       // In the minimap's coordinates (metres: x, -z), from the players' last update
-      // (HUD.update_players; null before the first); null while it stands nowhere.
+      // (HUD.update_players; null before the first); null while it stands nowhere, or on a person whom
+      // the game does not list there.
       public function onMap(players:Object) : Point
       {
          return null;
@@ -52,7 +38,7 @@ class PointPin extends MissionPin
 
    public function PointPin(x:Number, z:Number)
    {
-      _at = new Point(x / 100,-z / 100);
+      _at = new Point(x,-z);
    }
 
    override public function onMap(players:Object) : Point

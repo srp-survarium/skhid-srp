@@ -24,7 +24,8 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem, how his words reach this player, his name, his words, for so long. A caption shows the name and the words |
 
 A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the
-person with that place in the match and goes with him. The maps need x and z.
+person with that place in the match and goes with him, as long as the game lists him on this player's
+minimap: his own side always, an enemy only while he is spotted. The maps need x and z.
 
 A number has at most six digits. A line of an unknown kind, or with a field out of its domain, is taken and
 shows nothing, so a newer server can send more than this movie knows.
@@ -32,7 +33,7 @@ shows nothing, so a newer server can send more than this movie knows.
 ## What shows
 
 - **The goal** stands at the top in the middle for 8 s, then again while Tab is held. The same goal told
-  again (the server repeats what a player should see when his game comes back) does not show anew.
+  again (for a new pin or a new time) does not show anew.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.

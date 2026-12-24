@@ -31,6 +31,9 @@ package survarium.mission
       private var _hint:TextField;
       private var _goalSpan:MissionSpan = MissionSpan.OVER;
       private var _hintSpan:MissionSpan = MissionSpan.OVER;
+      // How strongly each shows now: written again only when that changes.
+      private var _goalStrength:Number = 0;
+      private var _hintStrength:Number = 0;
       private var _recalled:Boolean = false;
       private var _screen:Number = 0;
 
@@ -82,7 +85,18 @@ package survarium.mission
       {
          var goal:Number = _goal.text.length == 0 ? 0 : _recalled ? 1 : _goalSpan.strength(now);
          var hint:Number = _hintSpan.strength(now);
+         if(goal != _goalStrength || hint != _hintStrength)
+         {
+            show(goal,hint);
+         }
+         return _goalSpan.strength(now) > 0 || hint > 0;
+      }
+
+      private function show(goal:Number, hint:Number) : void
+      {
          var laid:Boolean = _goal.visible == goal > 0 && _hint.visible == hint > 0;
+         _goalStrength = goal;
+         _hintStrength = hint;
          _goal.visible = goal > 0;
          _hint.visible = hint > 0;
          _goal.alpha = goal;
@@ -93,7 +107,6 @@ package survarium.mission
          {
             lay();
          }
-         return _goalSpan.strength(now) > 0 || hint > 0;
       }
 
       private function lay() : void

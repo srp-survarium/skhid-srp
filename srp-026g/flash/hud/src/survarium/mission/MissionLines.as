@@ -39,12 +39,12 @@ package survarium.mission
          var task:Number = whole(fields[1]);
          var timed:Boolean = fields[2] != "-";
          var seconds:Number = timed ? whole(fields[2]) : 0;
-         var pin:MissionPin = fields.length == 4 ? MissionPin.parse(fields[3]) : null;
-         if(isNaN(task) || isNaN(seconds) || pin == null)
+         var goalPin:MissionPin = fields.length == 4 ? pin(fields[3]) : null;
+         if(isNaN(task) || isNaN(seconds) || goalPin == null)
          {
             return;
          }
-         panel.setGoal(task,text,pin);
+         panel.setGoal(task,text,goalPin);
          if(timed)
          {
             panel.runClock(seconds);
@@ -77,8 +77,35 @@ package survarium.mission
          }
       }
 
+      // "-", "<x>,<y>,<z>" in centimetres of the map, or "@<place>" with a person's place in the match;
+      // null for any other field.
+      private static function pin(field:String) : MissionPin
+      {
+         if(field == "-")
+         {
+            return MissionPin.NONE;
+         }
+         if(field.charAt(0) == "@")
+         {
+            var place:Number = whole(field.substr(1));
+            return isNaN(place) ? null : MissionPin.on(place);
+         }
+         var point:Array = field.split(",").map(centimetres);
+         return point.length != 3 || point.some(isNotNumber) ? null : MissionPin.at(point[0] / 100,point[2] / 100);
+      }
+
+      private static function centimetres(value:String, index:int, all:Array) : Number
+      {
+         return value.charAt(0) == "-" ? -whole(value.substr(1)) : whole(value);
+      }
+
+      private static function isNotNumber(value:Number, index:int, all:Array) : Boolean
+      {
+         return isNaN(value);
+      }
+
       // The whole number a field writes with at most DIGITS digits and nothing else, NaN for any other field.
-      public static function whole(field:String) : Number
+      private static function whole(field:String) : Number
       {
          if(field == null || field.length == 0 || field.length > DIGITS)
          {
