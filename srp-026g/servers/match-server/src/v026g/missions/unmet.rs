@@ -227,7 +227,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes"),
-        (!shared.barks.is_empty(), "the short lines"),
+        (!shared.barks.is_empty(), "the words and voices of the short lines"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()

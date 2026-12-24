@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mission::map::Position;
 use mission::story::Happening;
 use mission::{Language, Name, Played, Seconds, Spot, Text};
 
@@ -16,6 +17,10 @@ impl Around for Nobody {
     }
 
     fn distance(&self, _: usize, _: &Name) -> Option<f64> {
+        None
+    }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
         None
     }
 }
@@ -36,6 +41,10 @@ impl Around for Baker {
         } else {
             self.metres * 10.0
         })
+    }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
+        None
     }
 }
 

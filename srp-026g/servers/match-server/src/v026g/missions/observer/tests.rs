@@ -3,12 +3,15 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
+use mission::words::Bark;
 use mission::{Mission, Name};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
+use super::super::tell::Does;
 use super::super::watch::{Eye, Press};
 use super::{Observer, Reckoned};
+use crate::v026g::bots::Did;
 
 /// Where the mission's people are in the match: behind the two players.
 const PLACES: [usize; 4] = [2, 3, 4, 5];
@@ -36,6 +39,7 @@ struct Match {
     observer: Observer,
     places: [Reckoned; 6],
     presence: [Presence; 4],
+    done: Vec<Did>,
 }
 
 impl Match {
@@ -49,6 +53,7 @@ impl Match {
             observer: Observer::new(PLACES.to_vec()),
             places,
             presence: [Presence::Alive; 4],
+            done: Vec::new(),
         }
     }
 
@@ -57,7 +62,7 @@ impl Match {
         let at = Duration::from_millis(millis);
         let look = self
             .observer
-            .look(&self.mission, at, &self.places, |man| presence[man]);
+            .look(&self.mission, at, &self.places, |man| presence[man], &self.done);
         asks(&look)
     }
 
@@ -98,6 +103,29 @@ fn players_who_live_are_seen_and_the_characters_who_have_a_body() {
         assert_eq!(scene.around.place_of(&name("weaver")), None);
         assert_eq!(scene.around.distance(0, &name("baker")), Some(24.0));
         assert_eq!(scene.around.distance(1, &name("baker")), None, "he is dead");
+    });
+}
+
+/// The baker is dead by the time of the look.
+#[test]
+fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
+    let mut a_match = Match::new();
+    let by = |by| Did {
+        by,
+        what: Bark::Reloading,
+        caused_by: Some(0),
+    };
+    a_match.done = vec![by(2), by(4)];
+    a_match.places[2] = Reckoned::Dead;
+    a_match.look(0, |look| {
+        let scene = look.scene(&|_, _| true);
+        let does = Does {
+            man: 2,
+            what: Bark::Reloading,
+            at: at(30.0),
+            caused_by: Some(0),
+        };
+        assert_eq!(scene.done, [does]);
     });
 }
 

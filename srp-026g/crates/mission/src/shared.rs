@@ -188,7 +188,7 @@ pub struct BarkRule {
     pub by: SaidBy,
     pub said: Said,
     pub caption: Caption,
-    /// How long until this rule may speak again.
+    /// How long until the same man may say it again, or anybody of the same group where one says it for all.
     pub cooldown: Seconds,
     /// One of his group says it, not each of them.
     pub one_of_group: bool,

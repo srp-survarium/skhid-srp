@@ -1,5 +1,5 @@
 //! What a mission shows its players on the panel of their HUD: the present goal with its pin, the time that is left, what they
-//! can use, hints, and what people say.
+//! can use, hints, what people say, and what an enemy does.
 //!
 //! Each player reads in his own language what somebody has translated, and the rest in English.
 //!
@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+mod enemy;
 mod line;
 #[cfg(test)]
 mod tests;
@@ -19,10 +20,14 @@ mod words;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mission::cast::Person;
+use mission::map::Position;
 use mission::story::Deed;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::run::{Run, Use, World};
+pub use enemy::Does;
+use enemy::News;
 use line::{Heard, Line, Pin, Prompt, Voice};
 use words::{filled_in, reading_time};
 
@@ -36,6 +41,9 @@ pub trait Around {
 
     /// How far the player at this place is from the character, in metres; None while one of them has no body.
     fn distance(&self, player: usize, character: &Name) -> Option<f64>;
+
+    /// How far the player at this place is from there, in metres; None while he has no body.
+    fn away(&self, player: usize, from: Position) -> Option<f64>;
 }
 
 /// The story, and the match around it, at this moment.
@@ -61,6 +69,7 @@ pub struct Teller {
     panels: BTreeMap<usize, Panel>,
     hint: Option<Hint>,
     caption: Option<Caption>,
+    pauses: enemy::Pauses,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -131,6 +140,22 @@ impl Teller {
             }
         }
         told
+    }
+
+    /// What the panels are told of these enemies.
+    pub fn enemies(&mut self, done: &[Does], moment: Moment) -> Vec<Told> {
+        let now = moment.run.state().time;
+        let mut all = Vec::new();
+        for does in done {
+            let Some(news) = News::of(does, moment) else {
+                continue;
+            };
+            let reads = |to| does.concerns(to, moment) && self.pauses.is_over(to, &news, now);
+            let told = self.to_each(|to, language| reads(to).then(|| news.line(language, moment)));
+            told.iter().for_each(|told| self.pauses.begin(told.to, &news, now));
+            all.extend(told);
+        }
+        all
     }
 
     fn changed_state(&mut self, moment: Moment) -> Vec<Told> {
@@ -269,12 +294,12 @@ fn voice(speaker: &Speaker, to: usize, language: Option<Language>, moment: Momen
         return Voice::NoBody;
     };
     let mission = moment.run.mission();
-    let shown = &mission.cast.character(name).person.shown_name;
-    let shown = &mission.shared.shown_names[shown];
+    let person = &mission.cast.character(name).person;
+    let shown = &mission.shared.shown_names[&person.shown_name];
     let emblem = mission.shared.factions[&shown.faction].emblem.clone();
     let distance = moment.around.distance(to, name);
     Voice::Of {
-        name: filled_in(&shown.shown, language, moment),
+        name: shown_name(person, language, moment),
         emblem,
         heard: if distance.is_some_and(|metres| metres <= HEARD_WITHIN) {
             Heard::Himself
@@ -282,6 +307,11 @@ fn voice(speaker: &Speaker, to: usize, language: Option<Language>, moment: Momen
             Heard::ByRadio
         },
     }
+}
+
+fn shown_name(person: &Person, language: Option<Language>, moment: Moment) -> String {
+    let names = &moment.run.mission().shared.shown_names;
+    filled_in(&names[&person.shown_name].shown, language, moment)
 }
 
 /// Rounded up: a panel takes no parts of a second.
