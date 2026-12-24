@@ -126,6 +126,10 @@ fn full_texts() -> Texts {
         weaver,
         &format!("        needed if-dead=crossing\n{weaver}"),
     );
+    // The brief has a row about the pay.
+    let offered = "    difficulties normal\n";
+    let pays = format!("{offered}    pay bonus=500\n");
+    let head = texts["first/mission.kdl"].replace(offered, &pays);
     let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
@@ -144,6 +148,7 @@ fn full_texts() -> Texts {
         ("maps/meadow/areas.kdl", map::tests::AREAS),
         ("maps/meadow/routes.kdl", map::tests::ROUTES),
         ("maps/meadow/sites.kdl", &sites),
+        ("first/mission.kdl", &head),
         ("first/cast.kdl", &cast),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
         ("first/stages/crossing.kdl", story::tests::STAGE),

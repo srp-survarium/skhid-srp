@@ -332,7 +332,7 @@ node | built | talk | greet | | | steps | What the speaker says when the talk op
 node | built | talk | topic | id:def(topic) ask:text[..60] | repeat:bool if:cond closed:text[..40] | steps | A question (white). Its reply, then back to the list. Asked once it turns grey; with "repeat" it can be asked again. If "if" does not hold it is shown dark with the reason
 node | built | talk | job | id:def(topic) ask:text[..60] | if:cond closed:text[..40] | job | The answer that takes the job on (yellow). It starts nothing yet: the brief comes, then "start" and "back"
 node | built | job | brief | | | brief | The brief: lines, up to four rows of things to know, and the map's lens over a place
-node | built | brief | row | t:text[..60] | | - | One short row of things to know. Numbers in it are filled from the cast for this match
+node | built | brief | row | w:@brief-word t:text[..60]? | | - | One short row of things to know, behind its grey word, which stands once in a brief. Numbers in it are filled from the cast for this match. "where" and "who" need the text. "time" and "pay" without one show the mission's own: its time limit, and what it pays
 node | built | brief | lens | | at:point! | - | The minimap's lens shows this place
 node | built | job | start | label:text[..40] | | steps | "Start the mission". With more than one player it is voted on
 node | built | job | back | label:text[..40] | | - | "Back to the questions": the list again, at once, without a vote
@@ -520,6 +520,7 @@ enum | built | paused         | stands back zero                    | What a clo
 enum | built | objective-verb | show done failed                    | What happens to a task
 enum | built | at-win         | done                                | What "win" does to an optional task that is still open: it is ticked
 enum | built | wave-timing    | paced now                           | "paced": the director picks the moment; "now": at once
+enum | built | brief-word     | where who time pay                  | The grey word before a row of a brief. The panel has it in every language
 enum | built | pace           | calm run                            | How he walks there
 enum | built | audience       | near all                            | Who reads a line: players within 20 m of the speaker, or everybody
 enum | built | on-fight       | pause stop ignore                   | What a fight does to a talk or scene

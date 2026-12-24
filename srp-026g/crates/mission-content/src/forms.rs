@@ -105,6 +105,11 @@ forms! {
         New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
     }
 
+    /// The grey word before a row of a brief.
+    BriefWord in Words("brief-word") {
+        Where = "where", Who = "who", Time = "time", Pay = "pay",
+    }
+
     /// What an area looks like from above.
     Shape in Words("shape") {
         Circle = "circle", Polygon = "polygon",
