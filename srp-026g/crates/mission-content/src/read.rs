@@ -3,9 +3,11 @@
 //! A file can do nothing wrong here any more. To ask for a line or a value that the lists do not have is a
 //! fault of this crate, and panics.
 
+#[cfg(test)]
+mod tests;
 mod value;
 
-pub(crate) use value::Read;
+pub(crate) use value::{Mention, Read};
 
 use mission::Name;
 
@@ -69,6 +71,11 @@ impl Checked {
 }
 
 impl<'a> Lines<'a> {
+    #[cfg(test)]
+    pub fn of(nodes: &'a [Node], block: &'static str) -> Lines<'a> {
+        Lines { nodes, block }
+    }
+
     pub fn once(self, word: &str) -> Given<'a> {
         let line = self.standing(word, &[Times::Once]).next();
         line.unwrap_or_else(|| panic!("a checked block '{}' has no '{word}'", self.block))
@@ -82,15 +89,49 @@ impl<'a> Lines<'a> {
         self.standing(word, &[Times::Any, Times::AtLeastOnce])
     }
 
+    /// All lines, as the file orders them.
+    pub fn every(self) -> impl Iterator<Item = Given<'a>> {
+        let forms = lists().block(self.block);
+        self.nodes.iter().map(move |node| {
+            let form = forms.iter().find(|form| form.word == node.word);
+            let form = form.unwrap_or_else(|| panic!("a checked block has '{}'", node.word));
+            #[cfg(test)]
+            asked::note(form, None);
+            Given { node, form }
+        })
+    }
+
     /// The lines of all these `words`, as the file orders them.
     pub fn in_order(self, words: &[&str]) -> impl Iterator<Item = Given<'a>> {
-        let mut lines: Vec<Given> = words.iter().flat_map(|word| self.all(word)).collect();
+        let mut lines: Vec<Given> = words.iter().flat_map(|word| self.any(word)).collect();
         lines.sort_by_key(|line| line.node.line);
         lines.into_iter()
     }
 
+    /// Leaves out the lines of all these `words`, and gives those that are there.
+    pub fn pass(self, words: &[&str]) -> impl Iterator<Item = Given<'a>> {
+        #[cfg(test)]
+        for form in lists().block(self.block) {
+            if words.contains(&form.word) {
+                asked::pass(form);
+            }
+        }
+        self.in_order(words)
+    }
+
+    /// The lines of this `word`, however often they may stand.
+    pub fn any(self, word: &str) -> impl Iterator<Item = Given<'a>> {
+        let times = [
+            Times::Once,
+            Times::AtMostOnce,
+            Times::AtLeastOnce,
+            Times::Any,
+        ];
+        self.standing(word, &times)
+    }
+
     /// The lines of this `word`, which by the lists stand one of these `times` in the block.
-    fn standing(self, word: &str, times: &[Times]) -> impl Iterator<Item = Given<'a>> {
+    fn standing(self, word: &str, times: &[Times]) -> impl Iterator<Item = Given<'a>> + use<'a> {
         let fits = |form: &&Line| form.word == word && times.contains(&form.times);
         let form = lists().block(self.block).iter().find(fits);
         let form = form.unwrap_or_else(|| {
@@ -135,6 +176,38 @@ impl<'a> Given<'a> {
         let name = |node: &Node| Name::new(&node.word);
         let names: Option<Vec<Name>> = nodes.iter().map(name).collect();
         names.unwrap_or_else(|| panic!("a checked list of '{}' holds no names", self.form.word))
+    }
+
+    /// The event a rule names, as if it were a line of its own.
+    pub fn event(self) -> Given<'a> {
+        assert!(self.form.on_event, "'{}' names no event", self.form.word);
+        let words = self.node.values.iter().filter_map(|value| match value {
+            Value::Word(word) => Some(word),
+            _ => None,
+        });
+        let keys = self.node.named.iter().map(|(key, _)| key);
+        let event = words.chain(keys).find_map(|word| lists().event(word));
+        let event = event.unwrap_or_else(|| panic!("a checked '{}' has an event", self.form.word));
+        #[cfg(test)]
+        asked::note(&event.line, None);
+        Given {
+            node: self.node,
+            form: &event.line,
+        }
+    }
+
+    /// Leaves out what else there is in the line: it is told as a whole.
+    pub fn pass(self) {
+        #[cfg(test)]
+        asked::pass(self.form);
+    }
+
+    /// Whether this named value is given.
+    pub fn has(self, slot: &str) -> bool {
+        #[cfg(test)]
+        asked::note(self.form, Some(slot));
+        self.kind(slot);
+        self.node.named.iter().any(|(key, _)| key == slot)
     }
 
     /// The kind the lists give the `slot`.
@@ -217,31 +290,61 @@ pub(crate) mod asked {
         (std::ptr::from_ref(form).addr(), slot.map(str::to_owned))
     }
 
+    /// In place of a slot: nobody will ask for the values of this line.
+    const PASSED: &str = "";
+
+    pub fn pass(form: &'static Line) {
+        note(form, None);
+        note(form, Some(PASSED));
+    }
+
     pub fn note(form: &'static Line, slot: Option<&str>) {
         ASKED.with_borrow_mut(|asked| asked.insert(key(form, slot)));
     }
 
-    /// The lines and values of `block`, and of the blocks inside it, that nobody has asked for.
+    /// The lines and values of `block`, of the blocks inside it and of the events, that nobody has asked for
+    /// and nobody has passed. What stands inside such a line, or inside one that was passed, is not told.
     pub fn missed(block: &'static str) -> Vec<String> {
-        let asked = |form, slot| ASKED.with_borrow(|asked| asked.contains(&key(form, slot)));
         let mut missed = Vec::new();
-        for form in lists().block(block) {
-            if !asked(form, None) {
-                missed.push(format!("{block}: {}", form.word));
-                continue;
+        let mut blocks = vec![block];
+        let mut events = false;
+        let mut place = 0;
+        while let Some(block) = blocks.get(place).copied() {
+            place += 1;
+            for form in lists().block(block) {
+                if missed_of(block, form, &mut missed) {
+                    events |= form.on_event;
+                    if let Block::May(inner) | Block::Must(inner) = form.block
+                        && !blocks.contains(&inner)
+                    {
+                        blocks.push(inner);
+                    }
+                }
             }
-            for slot in form
-                .values
-                .iter()
-                .chain(&form.named)
-                .filter(|slot| !asked(form, Some(slot.name)))
-            {
-                missed.push(format!("{block}: {} {}", form.word, slot.name));
-            }
-            if let Block::May(inner) | Block::Must(inner) = form.block {
-                missed.extend(self::missed(inner));
+        }
+        if events {
+            for event in lists().events() {
+                missed_of("event", &event.line, &mut missed);
             }
         }
         missed
+    }
+
+    /// Whether somebody reads the line `form`. If nobody does, or for a value of it that nobody has asked for,
+    /// a word in `missed`.
+    fn missed_of(home: &str, form: &'static Line, missed: &mut Vec<String>) -> bool {
+        let asked = |slot| ASKED.with_borrow(|asked| asked.contains(&key(form, slot)));
+        if !asked(None) {
+            missed.push(format!("{home}: {}", form.word));
+            return false;
+        }
+        if asked(Some(PASSED)) {
+            return false;
+        }
+        let slots = form.values.iter().chain(&form.named);
+        for slot in slots.filter(|slot| !asked(Some(slot.name))) {
+            missed.push(format!("{home}: {} {}", form.word, slot.name));
+        }
+        true
     }
 }

@@ -5,12 +5,14 @@
 
 mod naming;
 mod seen;
+mod stands;
 #[cfg(test)]
 mod tests;
 
 pub use naming::Naming;
 use seen::Found;
-pub(crate) use seen::{Seen, Stands};
+pub(crate) use seen::Seen;
+pub(crate) use stands::Stands;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;

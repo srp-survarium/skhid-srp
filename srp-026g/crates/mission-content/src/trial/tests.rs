@@ -1,0 +1,133 @@
+use mission::trial::{Act, Expect, Hint, Pick, Trial};
+use mission::words::TestResult;
+use mission::{Name, Place, Seconds, Spot};
+
+use crate::files::tests::{compiled, files};
+use crate::files::{Layer, Part, Texts};
+use crate::names::Seen;
+use crate::read::asked;
+use crate::reader::Reader;
+use crate::sample;
+
+const TRIALS: &str = "format 1
+test run humans=2 from=crossing {
+    do {
+        kill baker
+    }
+    at crossing {
+        walk to=bridge avoid=villagers
+        walk to=tree_1
+        use at=bridge
+        clear villagers
+        answer who
+        answer stay
+        start
+        back
+    }
+    expect result=won within=600
+    expect
+}
+test idle humans=1 {
+}
+";
+
+fn texts(trials: &str) -> Texts {
+    let mut texts = files();
+    texts.insert("first/tests/run.kdl".to_owned(), trials.to_owned());
+    let talk = "format 1\ntalk buy with=baker {\n    topic who \"What?\" {\n    }\n}\n";
+    texts.insert("first/talks/buy.kdl".to_owned(), talk.to_owned());
+    texts
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+#[test]
+fn a_trial_says_what_players_do_and_what_must_come_out() {
+    let walk = |to, avoid| Hint::Walk {
+        to: name(to),
+        avoid,
+    };
+    let hints = vec![
+        walk("bridge", Some(name("villagers"))),
+        walk("tree_1", None),
+        Hint::Use(Place::At(Spot::Point(name("bridge")))),
+        Hint::Clear(name("villagers")),
+        Hint::Answer(Pick::Topic(name("who"))),
+        Hint::Answer(Pick::Answer(name("stay"))),
+        Hint::Start,
+        Hint::Back,
+    ];
+    let run = Trial {
+        humans: 2,
+        from: Some(name("crossing")),
+        acts: vec![Act::Kill(name("baker"))],
+        stages: vec![(name("crossing"), hints)],
+        expect: vec![
+            Expect {
+                result: Some(TestResult::Won),
+                within: Some(Seconds(600.0)),
+            },
+            Expect {
+                result: None,
+                within: None,
+            },
+        ],
+    };
+    let idle = Trial {
+        humans: 1,
+        from: None,
+        acts: vec![],
+        stages: vec![],
+        expect: vec![],
+    };
+    assert_eq!(
+        compiled(&texts(TRIALS), super::read),
+        Ok([(name("run"), run), (name("idle"), idle)].into())
+    );
+    let missed = asked::missed("test-file");
+    // Hints and acts have a test of their own.
+    let by_kind =
+        |missed: &&String| missed.starts_with("hints:") || missed.starts_with("test-acts:");
+    let missed: Vec<_> = missed.iter().filter(|missed| !by_kind(missed)).collect();
+    assert_eq!(missed, ["test-file: format"]);
+}
+
+#[test]
+fn every_hint_and_act_is_compiled_or_told() {
+    let names = sample::names();
+    let asker = Layer::Mission(Part::Other);
+    let mut reader = Reader::new(Seen::new(&names, &asker));
+    for line in sample::lines(&sample::every("hints"), "hints").every() {
+        super::hint(&mut reader, line);
+    }
+    for line in sample::lines(&sample::every("test-acts"), "test-acts").every() {
+        super::act(&mut reader, line);
+    }
+    assert_eq!(asked::missed("hints"), [""; 0]);
+    assert_eq!(asked::missed("test-acts"), [""; 0]);
+}
+
+#[test]
+fn what_a_trial_cannot_do_yet_is_told_with_its_line() {
+    for (old, new, line, form) in [
+        ("humans=1", "humans=1 seed=5", 19, "test seed="),
+        ("        back\n", "        idle 5\n", 14, "idle"),
+        ("kill baker", "kill-humans", 4, "kill-humans"),
+        (
+            "within=600",
+            "within=600 stage=crossing",
+            16,
+            "expect stage=",
+        ),
+        ("    do {", "    draw way left\n    do {", 3, "draw"),
+    ] {
+        assert_eq!(TRIALS.matches(old).count(), 1, "{old}");
+        let told = format!(
+            "first/tests/run.kdl:{line}: '{form}' cannot be compiled yet: nothing plays it"
+        );
+        let trials = compiled(&texts(&TRIALS.replace(old, new)), super::read);
+        assert_eq!(trials, Err(vec![told]), "{new}");
+    }
+}

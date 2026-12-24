@@ -41,6 +41,12 @@ pub enum Unfit {
     Mark,
     /// A post of this kind without the place it needs, or with another.
     PostPlace(PostKind),
+    /// A form of the language that a compiled mission has no place for yet, as the file writes it.
+    NotYet(String),
+    /// An order of so many lines, in place of one.
+    Orders(usize),
+    /// A daily life that is neither one site nor one patrol.
+    Life,
     /// `min-distance=` at a point where nobody appears.
     DistanceOfNoEntry,
 }
@@ -113,6 +119,11 @@ impl fmt::Display for Unfit {
                 f.write_str("a man walks a 'walk' post: it has route= and no at=")
             }
             Unfit::PostPlace(_) => f.write_str("a man stays at this post: it has at= and no route="),
+            Unfit::NotYet(form) => {
+                write!(f, "'{form}' cannot be compiled yet: nothing plays it")
+            }
+            Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
+            Unfit::Life => f.write_str("people live at one site or walk one patrol"),
             Unfit::DistanceOfNoEntry => {
                 f.write_str("min-distance= is for a point where a body may appear: entry=#true")
             }

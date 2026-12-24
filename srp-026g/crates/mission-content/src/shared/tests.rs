@@ -6,10 +6,10 @@ use mission::shared::{
 use mission::words::{
     Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
 };
-use mission::{Metres, Mission, Name, Seconds, Shared, Span};
+use mission::{Metres, Name, Seconds, Shared, Span};
 
-use crate::files::tests::{Game, files, said};
-use crate::files::{Texts, read};
+use crate::files::Texts;
+use crate::files::tests::{compiled, files};
 use crate::read::asked;
 
 const FACTIONS: &str = "format 1
@@ -94,8 +94,7 @@ fn texts() -> Texts {
 }
 
 fn shared() -> Shared {
-    let mission: Mission = read(&texts(), "first", &Game).unwrap();
-    mission.shared
+    compiled(&texts(), super::read).unwrap()
 }
 
 fn name(word: &str) -> Name {
@@ -267,7 +266,7 @@ fn a_profile_is_not_its_own_base_and_starts_no_fight() {
         let profiles = texts.get_mut("shared/profiles.kdl").unwrap();
         assert_eq!(profiles.matches(old).count(), 1);
         *profiles = profiles.replace(old, new);
-        said(&texts)
+        compiled(&texts, super::read).unwrap_err()
     };
     let own_base =
         |line, name| format!("shared/profiles.kdl:{line}: the profile '{name}' is its own base");

@@ -10,9 +10,12 @@
 //! 4. The head of the mission as typed values, with what the lists cannot say of it.
 //! 5. `names`: every name is given once and means one thing; then every name that is asked for is given, and
 //!    the two sides of every comparison in a [`condition`] are of one kind.
-//! 6. Everything else as typed values: a [`mission::Mission`].
+//!
+//! That is a mission's check. [`compile`] makes a [`mission::Mission`] of its files.
 
+mod cast;
 mod check;
+mod compile;
 pub mod condition;
 mod definitions;
 mod fault;
@@ -25,10 +28,17 @@ pub mod lists;
 mod map;
 mod names;
 mod read;
+mod reader;
+#[cfg(test)]
+mod sample;
 mod shared;
+mod story;
+mod talk;
+mod trial;
 mod unfit;
 
 pub use check::{Misuse, Not, Unlike};
+pub use compile::compile;
 pub use fault::{Fault, What};
 pub use files::{FileFault, Filing};
 pub use format::NoFormat;

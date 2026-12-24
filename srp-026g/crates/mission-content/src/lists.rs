@@ -171,18 +171,18 @@ impl Need {
 /// What a rule can wait for.
 #[derive(Debug, PartialEq)]
 pub struct Event {
-    pub state: State,
-    /// None for an event that is written as its bare word.
-    pub value: Option<Kind>,
-    pub named: Vec<Slot>,
+    /// The event as if it were a line of its own: `on enter=meadow who=baker` has the named values of `on` and
+    /// those of this line, the event's own value among them, named like the event.
+    pub line: Line,
     /// It leaves something that lasts, which a rule finds when it becomes live.
     pub lasting: bool,
 }
 
 impl Event {
-    fn kinds(&self) -> impl Iterator<Item = &Kind> {
-        let named = self.named.iter().map(|slot| &slot.kind);
-        self.value.iter().chain(named)
+    /// Whether it is written as its bare word.
+    pub fn is_bare(&self) -> bool {
+        let mut named = self.line.named.iter();
+        named.all(|slot| slot.name != self.line.word)
     }
 }
 
@@ -223,19 +223,16 @@ impl Lists {
         &self.blocks[name]
     }
 
-    /// An event with its name.
-    pub fn event(&self, name: &str) -> Option<(&'static str, &Event)> {
-        self.events
-            .get_key_value(name)
-            .map(|(name, event)| (*name, event))
+    pub fn event(&self, name: &str) -> Option<&Event> {
+        self.events.get(name)
     }
 
     pub fn reading(&self, name: &str) -> Option<&Reading> {
         self.readings.get(name)
     }
 
-    pub fn events(&self) -> impl Iterator<Item = (&'static str, &Event)> {
-        self.events.iter().map(|(name, event)| (*name, event))
+    pub fn events(&self) -> impl Iterator<Item = &Event> {
+        self.events.values()
     }
 
     pub fn readings(&self) -> impl Iterator<Item = (&'static str, &Reading)> {
@@ -257,7 +254,7 @@ impl Lists {
     /// The kind of every value that a line, an event, a reading or a table takes.
     pub fn kinds(&self) -> impl Iterator<Item = &Kind> {
         let lines = self.blocks.values().flatten().flat_map(Line::kinds);
-        let events = self.events.values().flat_map(Event::kinds);
+        let events = self.events().flat_map(|event| event.line.kinds());
         let readings = self.readings.values().flat_map(|reading| &reading.of);
         let columns = self.tables.values().flatten().map(|column| &column.kind);
         lines.chain(events).chain(readings).chain(columns)

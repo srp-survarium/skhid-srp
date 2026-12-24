@@ -1,6 +1,6 @@
 use mission::condition::{Comparison, Condition, Level, Quantity};
 use mission::words::{Alarm, Alert, Relation};
-use mission::{Company, Name, Place, Who};
+use mission::{Company, Name, Place, Spot, Who};
 
 use super::{Asked, Written, condition, counted};
 use crate::files::{Layer, Part};
@@ -303,13 +303,13 @@ fn a_reading_is_asked_about_a_man_a_group_a_side_or_a_place() {
     );
     assert_eq!(
         left("near(thing:sack, nearest-human)"),
-        Quantity::Near(Place::Thing(name("sack")), Place::NearestHuman)
+        Quantity::Near(Place::At(Spot::Thing(name("sack"))), Place::NearestHuman)
     );
     assert_eq!(
         left("near(bridge, baker)"),
         Quantity::Near(
-            Place::Point(name("bridge")),
-            Place::Character(name("baker"))
+            Place::At(Spot::Point(name("bridge"))),
+            Place::At(Spot::Character(name("baker")))
         )
     );
 }

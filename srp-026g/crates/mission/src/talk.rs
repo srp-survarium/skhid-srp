@@ -1,0 +1,83 @@
+//! A talk: the players ask in any order, and every reply comes back to the list of questions.
+
+use crate::condition::Condition;
+use crate::story::Step;
+use crate::words::{OnDead, OnFight};
+use crate::{Metres, Name, Seconds, Speaker};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Talk {
+    pub with: Name,
+    /// What the speaker does when the talk opens.
+    pub greet: Vec<Step>,
+    /// As the players see them.
+    pub questions: Vec<Question>,
+    /// The answer that closes the talk; it can be opened again.
+    pub leave: Option<Answer>,
+    pub on_fight: Option<Fight>,
+    pub on_away: Option<Away>,
+    pub on_dead: Option<OnDead>,
+    /// What a talk that is cut leaves in order.
+    pub cleanup: Vec<Step>,
+}
+
+/// What a player picks, and what comes of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    pub label: String,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Question {
+    Topic(Topic),
+    Job(Job),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Topic {
+    pub name: Name,
+    pub ask: Answer,
+    /// While this does not hold the question is shown dark.
+    pub only_if: Option<Condition>,
+    /// Why it is dark.
+    pub closed: Option<String>,
+}
+
+/// The answer that takes the job on. It starts nothing yet: the brief comes first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Job {
+    pub name: Name,
+    pub ask: String,
+    pub brief: Vec<BriefLine>,
+    pub start: Answer,
+    /// The answer that goes back to the questions.
+    pub back: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BriefLine {
+    Say {
+        speaker: Speaker,
+        line: String,
+    },
+    /// A thing to know. It may hold numbers in braces, which the cast fills.
+    Row(String),
+}
+
+/// A fight begins near the speaker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fight {
+    pub does: OnFight,
+    /// What he says when the talk goes on.
+    pub resume: Option<String>,
+}
+
+/// The players walk away.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Away {
+    pub distance: Metres,
+    pub stop_after: Seconds,
+    /// What he calls after them.
+    pub call: Option<String>,
+}

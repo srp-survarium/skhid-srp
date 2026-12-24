@@ -1,0 +1,95 @@
+//! `cast.kdl`: the sides, the groups and the people of a mission.
+
+#[cfg(test)]
+mod tests;
+
+use mission::Cast;
+use mission::cast::{Character, Group, Life, Patrol, People, Person, Side, Standing, Start};
+
+use crate::definitions::Definitions;
+use crate::read::Given;
+use crate::reader::Reader;
+use crate::{Fault, Unfit};
+
+pub(crate) fn read(definitions: &mut Definitions) -> Cast {
+    let relations = definitions.files("cast", |reader, lines| {
+        reader.not_yet_lines(lines, &["roll-call"]);
+        let relations = lines.all("relation").map(|line| standing(reader, line));
+        relations.collect::<Vec<_>>()
+    });
+    Cast {
+        sides: definitions.all("cast", "side", |line| Side {
+            with_players: line.flag("with-players"),
+        }),
+        relations: relations.concat(),
+        groups: definitions.told("cast", "group", group),
+    }
+}
+
+fn standing(reader: &mut Reader, line: Given) -> Standing {
+    reader.not_yet_values(line, &["goodwill"]);
+    Standing {
+        sides: [line.one("a"), line.one("b")],
+        relation: line.one("kind"),
+    }
+}
+
+fn group(reader: &mut Reader, line: Given) -> Group {
+    let block = line.block();
+    reader.not_yet_values(line, &["template"]);
+    reader.not_yet_lines(block, &["mix", "missing"]);
+    let people = block.in_order(&["character", "characters"]);
+    Group {
+        side: line.one("side"),
+        people: people.map(|line| people_of(reader, line)).collect(),
+        life: block
+            .at_most_once("life")
+            .and_then(|line| life(reader, line)),
+    }
+}
+
+fn people_of(reader: &mut Reader, line: Given) -> People {
+    let person = Person {
+        shown_name: line.one("name"),
+        look: line.one("look"),
+        profile: line.one("profile"),
+    };
+    if line.word() == "characters" {
+        reader.not_yet_values(line, &["per-player"]);
+        return People::Unnamed {
+            count: line.one("n"),
+            person,
+        };
+    }
+    let block = line.block();
+    let starts = block.at_most_once("starts");
+    let needed = block.at_most_once("needed");
+    starts.inspect(|line| reader.not_yet_values(*line, &["pose", "gun"]));
+    needed.inspect(|line| reader.not_yet_values(*line, &["through"]));
+    People::Character(Character {
+        name: line.one("id"),
+        person,
+        prefers: line.at_most_one("prefers"),
+        starts: starts.map(|line| Start {
+            at: line.one("at"),
+            has_body: line.at_most_one("body").unwrap_or(true),
+        }),
+        needed: needed.map(|line| reader.one(line, "if-dead")),
+    })
+}
+
+fn life(reader: &mut Reader, line: Given) -> Option<Life> {
+    let block = line.block();
+    match (block.at_most_once("site"), block.at_most_once("patrol")) {
+        (Some(site), None) => Some(Life::Site(site.one("id"))),
+        (None, Some(patrol)) => Some(Life::Patrol(Patrol {
+            route: patrol.one("route"),
+            formation: patrol.at_most_one("formation"),
+            gap: patrol.at_most_one("gap"),
+        })),
+        (Some(_), Some(_)) | (None, None) => {
+            reader.fault(Fault::new(line.node.line, Unfit::Life));
+            None
+        }
+    }
+}

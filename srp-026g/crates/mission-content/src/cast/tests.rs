@@ -1,0 +1,205 @@
+use mission::cast::{Character, Group, Life, Patrol, People, Person, Side, Standing, Start};
+use mission::words::{Formation, Relation};
+use mission::{Cast, DeadEnd, Name, Span};
+
+use crate::files::Texts;
+use crate::files::tests::{compiled, files};
+use crate::read::asked;
+
+const CAST: &str = "format 1
+side locals with-players=#true
+side millers
+relation millers locals hostile
+group villagers side=locals {
+    character baker name=villager look=villager profile=guide prefers=door {
+        starts at=bridge body=#false
+        needed if-dead=restart
+    }
+    characters 2 look=villager profile=man name=villager
+    character weaver name=villager look=villager profile=guide {
+        starts at=bridge
+    }
+    life {
+        patrol route=brook formation=pair-lead gap=\"3 6\"
+    }
+}
+group herd side=millers {
+    life {
+        site meadow_herd
+    }
+}
+group idle side=millers {
+}
+";
+
+fn texts() -> Texts {
+    let mut texts = files();
+    for (path, text) in [
+        ("first/cast.kdl", CAST),
+        (
+            "maps/meadow/routes.kdl",
+            "format 1\nmap \"meadow\"\nroute brook {\n    stop at=bridge\n}\n",
+        ),
+        (
+            "maps/meadow/sites.kdl",
+            "format 1\nmap \"meadow\"\nsite meadow_herd center=bridge {\n    post door guard prio=1 at=bridge\n}\n",
+        ),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    texts
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+#[test]
+fn a_cast_is_sides_and_groups_of_people() {
+    let person = |profile| Person {
+        shown_name: name("villager"),
+        look: name("villager"),
+        profile: name(profile),
+    };
+    let character = |word, prefers, has_body, needed| {
+        People::Character(Character {
+            name: name(word),
+            person: person("guide"),
+            prefers,
+            starts: Some(Start {
+                at: name("bridge"),
+                has_body,
+            }),
+            needed,
+        })
+    };
+    let group = |side, people, life| Group {
+        side: name(side),
+        people,
+        life,
+    };
+    let patrol = Patrol {
+        route: name("brook"),
+        formation: Some(Formation::PairLead),
+        gap: Some(Span {
+            low: 3.0,
+            high: 6.0,
+        }),
+    };
+    let villagers = vec![
+        character("baker", Some(name("door")), false, Some(DeadEnd::Restart)),
+        People::Unnamed {
+            count: 2,
+            person: person("man"),
+        },
+        character("weaver", None, true, None),
+    ];
+    let site = Life::Site(name("meadow_herd"));
+    let expected = Cast {
+        sides: [
+            (name("locals"), Side { with_players: true }),
+            (
+                name("millers"),
+                Side {
+                    with_players: false,
+                },
+            ),
+        ]
+        .into(),
+        relations: vec![Standing {
+            sides: [name("millers"), name("locals")],
+            relation: Relation::Hostile,
+        }],
+        groups: [
+            (
+                name("villagers"),
+                group("locals", villagers, Some(Life::Patrol(patrol))),
+            ),
+            (name("herd"), group("millers", vec![], Some(site))),
+            (name("idle"), group("millers", vec![], None)),
+        ]
+        .into(),
+    };
+    assert_eq!(compiled(&texts(), super::read), Ok(expected));
+    assert_eq!(asked::missed("cast"), ["cast: format"]);
+}
+
+#[test]
+fn a_death_can_end_a_mission_or_lead_to_a_stage() {
+    for (word, needed) in [
+        ("fail", DeadEnd::Fail),
+        ("crossing", DeadEnd::Stage(name("crossing"))),
+    ] {
+        let mut texts = texts();
+        let cast = CAST.replace("if-dead=restart", &format!("if-dead={word}"));
+        texts.insert("first/cast.kdl".to_owned(), cast);
+        let cast = compiled(&texts, super::read).unwrap();
+        let People::Character(baker) = &cast.groups[&name("villagers")].people[0] else {
+            panic!("the first of the villagers is Baker");
+        };
+        assert_eq!(baker.needed, Some(needed));
+    }
+}
+
+#[test]
+fn what_a_cast_cannot_be_yet_is_told_with_its_line() {
+    let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
+    let life = || "people live at one site or walk one patrol".to_owned();
+    for (old, new, line, message) in [
+        (
+            "side=locals {",
+            "side=locals template=#true {",
+            5,
+            not_yet("group template="),
+        ),
+        (
+            "millers locals hostile",
+            "millers locals neutral goodwill=3",
+            4,
+            not_yet("relation goodwill="),
+        ),
+        (
+            "body=#false",
+            "body=#false gun=up",
+            7,
+            not_yet("starts gun="),
+        ),
+        (
+            "if-dead=restart",
+            "if-dead=restart through=crossing",
+            8,
+            not_yet("needed through="),
+        ),
+        (
+            "characters 2",
+            "characters 2 per-player=1",
+            10,
+            not_yet("characters per-player="),
+        ),
+        (
+            "group idle side=millers {\n",
+            "group idle side=millers {\n    missing after=\"3 6\"\n",
+            24,
+            not_yet("missing"),
+        ),
+        (
+            "side millers\n",
+            "side millers\nroll-call caller=villagers at=bridge asks=\"herd\" every=\"3 6\"\n",
+            4,
+            not_yet("roll-call"),
+        ),
+        ("        site meadow_herd\n", "", 19, life()),
+        (
+            "        site meadow_herd\n",
+            "        site meadow_herd\n        patrol route=brook\n",
+            19,
+            life(),
+        ),
+    ] {
+        assert_eq!(CAST.matches(old).count(), 1, "{old}");
+        let mut texts = texts();
+        texts.insert("first/cast.kdl".to_owned(), CAST.replace(old, new));
+        let told = vec![format!("first/cast.kdl:{line}: {message}")];
+        assert_eq!(compiled(&texts, super::read), Err(told), "{new}");
+    }
+}

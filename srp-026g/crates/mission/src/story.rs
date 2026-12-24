@@ -1,0 +1,103 @@
+//! What happens in a mission: its stages, their rules, and the steps that a rule or a talk takes.
+
+use crate::condition::Condition;
+use crate::words::TaskVerb;
+use crate::{Arrival, Name, Place, Played, Seconds, Speaker, Spot, Who};
+
+/// Something that is asked of the players.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Objective {
+    /// Its place in the list of all, the lowest first.
+    pub order: i64,
+    /// The line at the top of the screen while it is the present one.
+    pub goal: String,
+}
+
+/// A part of the story. Its rules are live while it is the present stage.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stage {
+    pub goal: Option<Goal>,
+    /// From top to bottom, as they are asked.
+    pub rules: Vec<Rule>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Goal {
+    pub objective: Name,
+    /// Where its pin stands.
+    pub marker: Option<Place>,
+}
+
+/// On this event, if this holds, these steps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rule {
+    pub on: Event,
+    pub only_if: Option<Condition>,
+    /// None: it fires once. Else it fires each time, but not sooner than so long after the last.
+    pub again: Option<Seconds>,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// The stage has begun.
+    Entered,
+    /// A player comes into this area.
+    Enter(Name),
+    /// A player holds the use key at it; None: as long as every use takes.
+    Use { spot: Spot, hold: Option<Seconds> },
+    /// A member of this group has seen a player and told it.
+    Seen(Name),
+    /// This clock has run out.
+    Timer(Name),
+    /// It has become true.
+    When(Condition),
+    /// It has ended.
+    Done(Played),
+    /// So long since the story last moved on.
+    NoProgress(Seconds),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Goto(Name),
+    Win,
+    Set {
+        fact: Name,
+        value: i64,
+    },
+    /// Starts this clock, anew if it runs.
+    Timer {
+        clock: Name,
+        runs: Seconds,
+    },
+    Objective {
+        objective: Name,
+        verb: TaskVerb,
+    },
+    /// A line under the goal.
+    Hint(String),
+    Say {
+        speaker: Speaker,
+        line: String,
+    },
+    Talk(Name),
+    /// They get bodies now; None: at an entry that nobody sees.
+    Bring {
+        who: Who,
+        at: Option<Arrival>,
+    },
+    /// Instead of their daily life, until the next order or a release.
+    Order {
+        who: Who,
+        order: Order,
+    },
+    Release(Who),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Go to this point and stay.
+    Stay(Name),
+    Follow(Who),
+}

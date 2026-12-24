@@ -10,7 +10,7 @@ use crate::{Fault, Unfit};
 
 /// The kinds of person. One with a base has the base's lines, save those it writes itself.
 pub(super) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Profile> {
-    let blocks = definitions.blocks("profiles", "profile");
+    let blocks = definitions.all("profiles", "profile", Given::block);
     let bases = definitions.all("profiles", "profile", |line| line.at_most_one("base"));
     definitions.sound("profiles", "profile", |line| {
         let own = line.one::<Name>("id");

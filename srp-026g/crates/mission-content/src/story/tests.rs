@@ -1,0 +1,317 @@
+use mission::condition::{Comparison, Condition, Quantity};
+use mission::story::{Event, Goal, Objective, Order, Rule, Stage, Step};
+use mission::words::TaskVerb;
+use mission::{Arrival, Company, Name, Place, Played, Seconds, Speaker, Spot, Who};
+
+use crate::files::tests::{compiled, files};
+use crate::files::{Layer, Part, Texts};
+use crate::lists::{Line, lists};
+use crate::names::Seen;
+use crate::read::asked;
+use crate::reader::Reader;
+use crate::sample;
+
+const ASKER: Layer = Layer::Mission(Part::Other);
+
+const OBJECTIVES: &str = "format 1
+objective find order=2 {
+    goal \"Find the oven.\"
+}
+objective wait order=1 {
+    goal \"Let it rise.\"
+}
+";
+const STAGE: &str = "format 1
+stage crossing {
+    goal find marker=bridge
+    on entered {
+        objective show find
+        timer brew 25.5
+        hint \"More flour.\"
+        bring villagers at=bridge
+        bring baker
+    }
+    on enter=bridge_end if=\"bell_rung == 1\" again=0 {
+        talk buy
+        set bell_rung 1
+        say baker \"Hot!\"
+        say radio \"The bell rings at noon.\"
+        order villagers {
+            follow humans
+        }
+        order baker {
+            stay at=meeting
+        }
+        release locals
+    }
+    on use=baker hold=2 {
+        win
+    }
+    on use=bridge {
+        goto crossing
+    }
+    on seen=villagers {
+    }
+    on timer=brew {
+    }
+    on when=\"bell_rung == 1\" {
+    }
+    on done=buy {
+    }
+    on no-progress=120 {
+    }
+}
+";
+const TALK: &str = "format 1
+talk buy with=baker {
+}
+";
+
+fn texts() -> Texts {
+    let mut texts = files();
+    for (path, text) in [
+        ("first/objectives.kdl", OBJECTIVES),
+        ("first/stages/crossing.kdl", STAGE),
+        ("first/talks/buy.kdl", TALK),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    texts
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+fn bell_rung() -> Condition {
+    Condition::Numbers {
+        left: Quantity::Fact(name("bell_rung")),
+        is: Comparison::Equal,
+        right: Quantity::Number(1.0),
+    }
+}
+
+#[test]
+fn an_objective_has_a_place_and_a_line() {
+    let objective = |order, goal: &str| Objective {
+        order,
+        goal: goal.to_owned(),
+    };
+    let expected = [
+        (name("find"), objective(2, "Find the oven.")),
+        (name("wait"), objective(1, "Let it rise.")),
+    ];
+    assert_eq!(compiled(&texts(), super::objectives), Ok(expected.into()));
+}
+
+#[test]
+fn a_stage_has_a_goal_and_rules() {
+    let rule = |on, steps| Rule {
+        on,
+        only_if: None,
+        again: None,
+        steps,
+    };
+    let text = |text: &str| text.to_owned();
+    let baker = || Who::Character(name("baker"));
+    let villagers = || Who::Company(Company::Group(name("villagers")));
+    let entered = vec![
+        Step::Objective {
+            objective: name("find"),
+            verb: TaskVerb::Show,
+        },
+        Step::Timer {
+            clock: name("brew"),
+            runs: Seconds(25.5),
+        },
+        Step::Hint(text("More flour.")),
+        Step::Bring {
+            who: villagers(),
+            at: Some(Arrival::Point(name("bridge"))),
+        },
+        Step::Bring {
+            who: baker(),
+            at: None,
+        },
+    ];
+    let enter = vec![
+        Step::Talk(name("buy")),
+        Step::Set {
+            fact: name("bell_rung"),
+            value: 1,
+        },
+        Step::Say {
+            speaker: Speaker::Character(name("baker")),
+            line: text("Hot!"),
+        },
+        Step::Say {
+            speaker: Speaker::Radio,
+            line: text("The bell rings at noon."),
+        },
+        Step::Order {
+            who: villagers(),
+            order: Order::Follow(Who::Humans),
+        },
+        Step::Order {
+            who: baker(),
+            order: Order::Stay(name("meeting")),
+        },
+        Step::Release(Who::Company(Company::Side(name("locals")))),
+    ];
+    let use_baker = Event::Use {
+        spot: Spot::Character(name("baker")),
+        hold: Some(Seconds(2.0)),
+    };
+    let use_gate = Event::Use {
+        spot: Spot::Point(name("bridge")),
+        hold: None,
+    };
+    let crossing = Stage {
+        goal: Some(Goal {
+            objective: name("find"),
+            marker: Some(Place::At(Spot::Point(name("bridge")))),
+        }),
+        rules: vec![
+            rule(Event::Entered, entered),
+            Rule {
+                on: Event::Enter(name("bridge_end")),
+                only_if: Some(bell_rung()),
+                again: Some(Seconds(0.0)),
+                steps: enter,
+            },
+            rule(use_baker, vec![Step::Win]),
+            rule(use_gate, vec![Step::Goto(name("crossing"))]),
+            rule(Event::Seen(name("villagers")), vec![]),
+            rule(Event::Timer(name("brew")), vec![]),
+            rule(Event::When(bell_rung()), vec![]),
+            rule(Event::Done(Played::Talk(name("buy"))), vec![]),
+            rule(Event::NoProgress(Seconds(120.0)), vec![]),
+        ],
+    };
+    assert_eq!(
+        compiled(&texts(), super::stages),
+        Ok([(name("crossing"), crossing)].into())
+    );
+}
+
+/// The form of the line `word` in a block of the lists.
+fn form(block: &str, word: &str) -> &'static Line {
+    let mut forms = lists().block(block).iter();
+    forms.find(|form| form.word == word).unwrap()
+}
+
+/// Whether a form is compiled yet or not, the reader knows it with everything it can hold.
+#[test]
+fn every_step_event_and_order_is_compiled_or_told() {
+    let names = sample::names();
+    let mut reader = Reader::new(Seen::new(&names, &ASKER));
+    let on = form("stage", "on");
+    for event in lists().events() {
+        let mut line = sample::full(on, sample::every("steps"));
+        let event = sample::full(&event.line, vec![]);
+        line.named.extend(event.named);
+        if line.named.len() == on.named.len() {
+            line.values.push(crate::kdl::Value::Word(event.word));
+        }
+        super::rule(
+            &mut reader,
+            sample::lines(&[line], "stage").any("on").next().unwrap(),
+        );
+    }
+    let order = form("steps", "order");
+    for one in sample::every("order") {
+        let line = sample::full(order, vec![one]);
+        super::steps(&mut reader, sample::lines(&[line], "steps"));
+    }
+    assert_eq!(asked::missed("steps"), [""; 0]);
+    let stage = asked::missed("stage");
+    assert_eq!(stage, ["stage: goal", "stage: leash", "stage: corpses"]);
+}
+
+#[test]
+fn everything_in_an_objective_and_a_stage_is_compiled_or_told() {
+    compiled(&texts(), super::objectives).unwrap();
+    assert_eq!(asked::missed("objectives"), ["objectives: format"]);
+    compiled(&texts(), super::stages).unwrap();
+    let missed = asked::missed("stage-file");
+    let of_the_stage = |missed: &&String| missed.starts_with("stage");
+    let missed: Vec<_> = missed.iter().filter(of_the_stage).collect();
+    assert_eq!(missed, ["stage-file: format"]);
+}
+
+#[test]
+fn what_is_not_compiled_yet_is_told_with_its_line() {
+    let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
+    for (old, new, told) in [
+        (
+            "        win\n",
+            "        add bell_rung 1\n",
+            vec![(25, "add")],
+        ),
+        (
+            "    on seen=villagers {",
+            "    on killed=villagers {",
+            vec![(30, "killed")],
+        ),
+        (
+            "follow humans",
+            "attack target=humans",
+            vec![(17, "attack")],
+        ),
+        (
+            "hold=2",
+            "calm=#true hold=2 motion=mend",
+            vec![(24, "on calm="), (24, "use motion=")],
+        ),
+        (
+            "follow humans",
+            "follow humans listens=#true",
+            vec![(17, "follow listens=")],
+        ),
+        (
+            "brew 25.5",
+            "brew 25.5 paused=back",
+            vec![(6, "timer paused=")],
+        ),
+        (
+            "marker=bridge",
+            "marker=bridge timer=brew",
+            vec![(3, "goal timer=")],
+        ),
+        (
+            "    goal find",
+            "    corpses fade=5\n    goal find",
+            vec![(3, "corpses")],
+        ),
+    ] {
+        let mut texts = texts();
+        let motions = "format 1\npose sit\nwork mend clip=\"sit_idle\" round=1 apart=1\n";
+        texts.insert("shared/motions.kdl".to_owned(), motions.to_owned());
+        let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+        assert_eq!(stage.matches(old).count(), 1, "{old}");
+        *stage = stage.replace(old, new);
+        let expected: Vec<String> = told
+            .iter()
+            .map(|(line, form)| format!("first/stages/crossing.kdl:{line}: {}", not_yet(form)))
+            .collect();
+        assert_eq!(compiled(&texts, super::stages), Err(expected), "{new}");
+    }
+}
+
+#[test]
+fn an_order_is_one_line() {
+    for (order, count) in [
+        ("", 0),
+        (
+            "                follow humans\n                stay at=bridge\n",
+            2,
+        ),
+    ] {
+        let mut texts = texts();
+        let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+        *stage = stage.replace("            follow humans\n", order);
+        let message =
+            format!("first/stages/crossing.kdl:16: an order is one line, this one has {count}");
+        assert_eq!(compiled(&texts, super::stages), Err(vec![message]));
+    }
+}

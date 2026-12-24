@@ -183,10 +183,15 @@ impl Build {
     fn event(&mut self, row: &Row) -> Done {
         let [state, name, value, named, _meaning, lasting] = row.fields()?;
         let state = self.state(state, &format!("event {name}"))?;
-        let value = if value == "-" {
+        let own = if value == "-" {
             None
         } else {
-            Some(self.kind(row, value)?)
+            Some(Slot {
+                name,
+                state,
+                kind: self.kind(row, value)?,
+                need: Need::One,
+            })
         };
         let named = self.named(row, named, state, &format!("eprop {name}"))?;
         let lasting = match lasting {
@@ -194,16 +199,17 @@ impl Build {
             "moment" => false,
             other => return Err(format!("an event is lasting or a moment, not '{other}'")),
         };
+        let line = Line {
+            word: name,
+            state,
+            times: Times::Any,
+            values: Vec::new(),
+            named: own.into_iter().chain(named).collect(),
+            on_event: false,
+            block: Block::None,
+        };
         once(
-            self.lists.events.insert(
-                name,
-                Event {
-                    state,
-                    value,
-                    named,
-                    lasting,
-                },
-            ),
+            self.lists.events.insert(name, Event { line, lasting }),
             name,
         )
     }
