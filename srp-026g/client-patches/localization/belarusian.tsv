@@ -4464,6 +4464,7 @@ st_srp_hud_friend_not_sent	Заяўка ў сябры не адпраўлена
 st_srp_hud_friend_sent	Заяўка ў сябры адпраўлена
 st_srp_hud_language	be
 st_srp_hud_mate_down	не можа ўстаць!
+st_srp_hud_mates_down	%1$s і %2$s не могуць устаць!
 st_srp_hud_metres	м
 st_srp_hud_mute_hide	Схаваць чат
 st_srp_hud_mute_mask	Паказваць чат як <muted>

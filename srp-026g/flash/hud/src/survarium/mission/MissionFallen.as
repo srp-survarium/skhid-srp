@@ -10,6 +10,8 @@ package survarium.mission
       public static const COLOUR:uint = 0xFF9A3C;
 
       private var _places:uint = 0;
+      // The same while the places are, so that the list and the maps draw only on a change.
+      private var _marked:MarkedPlaces = MarkedPlaces.NONE;
 
       // The player at `place` lies with `ms` left, below 0 no longer; whether he has just fallen.
       public function tell(place:int, ms:int) : Boolean
@@ -20,19 +22,28 @@ package survarium.mission
          }
          var bit:uint = 1 << place;
          var lay:Boolean = (_places & bit) != 0;
-         _places = ms < 0 ? _places & ~bit : _places | bit;
+         mark(ms < 0 ? _places & ~bit : _places | bit);
          return !lay && ms >= 0;
       }
 
       // The places to show in the colour.
       public function get marked() : MarkedPlaces
       {
-         return _places == 0 ? MarkedPlaces.NONE : new MarkedPlaces(_places,COLOUR);
+         return _marked;
       }
 
       public function clear() : void
       {
-         _places = 0;
+         mark(0);
+      }
+
+      private function mark(places:uint) : void
+      {
+         if(places != _places)
+         {
+            _places = places;
+            _marked = places == 0 ? MarkedPlaces.NONE : new MarkedPlaces(places,COLOUR);
+         }
       }
    }
 }

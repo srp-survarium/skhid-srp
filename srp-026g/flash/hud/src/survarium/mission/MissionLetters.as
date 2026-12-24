@@ -83,6 +83,18 @@ package survarium.mission
          }
       }
 
+      // `line` with `name` in its %1$s; while it is wider than `most`, the name loses its last letter and
+      // ends in three dots.
+      public static function named(field:TextField, line:String, name:String, most:Number) : void
+      {
+         field.wordWrap = false;
+         field.text = line.replace("%1$s",name);
+         for(var kept:int = name.length - 1; field.width > most && kept > 0; kept--)
+         {
+            field.text = line.replace("%1$s",name.substr(0,kept) + "\u2026");
+         }
+      }
+
       public static function centre(field:TextField, x:Number) : void
       {
          field.x = Math.round(x - field.width / 2);

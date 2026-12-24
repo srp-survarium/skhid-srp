@@ -4464,6 +4464,7 @@ st_srp_hud_friend_not_sent	Freundschaftsanfrage nicht gesendet
 st_srp_hud_friend_sent	Freundschaftsanfrage gesendet
 st_srp_hud_language	de
 st_srp_hud_mate_down	kann nicht aufstehen!
+st_srp_hud_mates_down	%1$s und %2$s können nicht aufstehen!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Chat ausblenden
 st_srp_hud_mute_mask	Chat als <muted> zeigen
