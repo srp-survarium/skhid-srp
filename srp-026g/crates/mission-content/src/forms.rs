@@ -134,7 +134,7 @@ mod tests {
                 .collect(),
             Group::Events => lists()
                 .events()
-                .map(|(name, event)| (name, event.state))
+                .map(|event| (event.line.word, event.line.state))
                 .collect(),
             Group::Readings => lists()
                 .readings()

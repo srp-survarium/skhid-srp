@@ -95,17 +95,20 @@ fn a_row_reads_into_its_form() {
 
     assert_eq!((herd[2].state, herd[2].values[0].need), (later, Need::Many));
     assert!(lists.block("rules")[0].on_event);
-    let (name, enter) = lists.event("enter").unwrap();
+    let enter = lists.event("enter").unwrap();
+    let slots: Vec<_> = enter
+        .line
+        .named
+        .iter()
+        .map(|slot| (slot.name, slot.kind.clone(), slot.need))
+        .collect();
     assert_eq!(
-        (name, &enter.value, enter.lasting),
-        ("enter", &Some(point()), true)
+        slots,
+        [("enter", point(), Need::One), ("who", Kind::Who, Need::One)]
     );
-    assert_eq!(
-        lists
-            .event("left")
-            .map(|(_, left)| (&left.value, left.lasting)),
-        Some((&None, false))
-    );
+    assert_eq!((enter.is_bare(), enter.lasting), (false, true));
+    let left = lists.event("left").unwrap();
+    assert_eq!((left.is_bare(), left.lasting), (true, false));
     let near = lists.reading("near").unwrap();
     assert_eq!(
         (near.of.len(), near.gives.to_string().as_str()),

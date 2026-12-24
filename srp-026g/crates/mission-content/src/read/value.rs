@@ -1,11 +1,12 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PostKind, PropKind, Rest, Role,
-    SkillFrom, Word,
+    Alarm, Armour, Bark, Base, BodyPart, Bracket, Formation, Gun, OnDead, OnFight, OpensFire,
+    PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span};
 
+use crate::condition::Written;
 use crate::forms::Shape;
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
@@ -35,6 +36,29 @@ impl Read for String {
 
     fn read(value: &Value) -> Option<String> {
         text(value).map(str::to_owned)
+    }
+}
+
+/// The word where a thing of one of several kinds is named, or a word of the language stands in its place.
+pub(crate) struct Mention(pub String);
+
+impl Read for Mention {
+    fn reads(kind: &Kind) -> bool {
+        !kind.things().is_empty() && !matches!(kind, Kind::Names(_))
+    }
+
+    fn read(value: &Value) -> Option<Mention> {
+        word(value).map(|word| Mention(word.to_owned()))
+    }
+}
+
+impl Read for Written {
+    fn reads(kind: &Kind) -> bool {
+        *kind == Kind::Condition
+    }
+
+    fn read(value: &Value) -> Option<Written> {
+        text(value).and_then(|text| Written::read(text).ok())
     }
 }
 
@@ -167,5 +191,6 @@ macro_rules! read_words {
 }
 
 read_words! {
-    Alarm Armour Bark Base BodyPart Bracket Gun OpensFire PostKind PropKind Rest Role SkillFrom
+    Alarm Armour Bark Base BodyPart Bracket Formation Gun OnDead OnFight OpensFire
+    PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult
 }

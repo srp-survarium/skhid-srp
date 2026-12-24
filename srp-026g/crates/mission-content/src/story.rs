@@ -1,0 +1,258 @@
+//! The objectives and the stages of a mission, and the steps that rules and talks take.
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+
+use mission::story::{Event, Goal, Objective, Order, Rule, Stage, Step};
+use mission::{Name, Speaker};
+
+use crate::condition::Written;
+use crate::definitions::Definitions;
+use crate::forms::{EventKind, OrderKind, StepKind};
+use crate::read::{Given, Lines};
+use crate::reader::Reader;
+use crate::{Fault, Unfit};
+
+pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
+    definitions.told("objectives", "objective", |reader, line| {
+        let not_yet = ["optional", "count", "counts", "per-player", "at-win"];
+        reader.not_yet_values(line, &not_yet);
+        reader.not_yet_lines(line.block(), &["short", "text"]);
+        Objective {
+            order: line.one("order"),
+            goal: line.block().once("goal").one("t"),
+        }
+    })
+}
+
+pub(crate) fn stages(definitions: &mut Definitions) -> BTreeMap<Name, Stage> {
+    definitions.told("stage-file", "stage", |reader, line| {
+        let block = line.block();
+        reader.not_yet_lines(block, &["leash", "corpses"]);
+        let goal = block.at_most_once("goal").map(|line| goal(reader, line));
+        let rules = block.all("on").filter_map(|line| rule(reader, line));
+        Stage {
+            goal,
+            rules: rules.collect(),
+        }
+    })
+}
+
+fn goal(reader: &mut Reader, line: Given) -> Goal {
+    reader.not_yet_values(line, &["timer"]);
+    Goal {
+        objective: line.one("id"),
+        marker: reader.at_most_one(line, "marker"),
+    }
+}
+
+/// None for a rule on an event that is not compiled yet.
+fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
+    reader.not_yet_values(line, &["calm", "from-now"]);
+    let on = event(reader, line.event());
+    let only_if: Option<Written> = line.at_most_one("if");
+    let steps = steps(reader, line.block());
+    Some(Rule {
+        on: on?,
+        only_if: only_if.map(|written| reader.condition(&written)),
+        again: line.at_most_one("again"),
+        steps,
+    })
+}
+
+fn event(reader: &mut Reader, line: Given) -> Option<Event> {
+    // One that is only proposed has no kind; the same for steps and orders below.
+    let Some(kind) = EventKind::of(line.word()) else {
+        reader.not_yet(line);
+        return None;
+    };
+    Some(match kind {
+        EventKind::Entered => Event::Entered,
+        EventKind::Enter => {
+            reader.not_yet_values(line, &["who", "by"]);
+            Event::Enter(line.one("enter"))
+        }
+        EventKind::Use => {
+            reader.not_yet_values(line, &["motion"]);
+            Event::Use {
+                spot: reader.one(line, "use"),
+                hold: line.at_most_one("hold"),
+            }
+        }
+        EventKind::Seen => Event::Seen(line.one("seen")),
+        EventKind::Timer => Event::Timer(line.one("timer")),
+        EventKind::When => Event::When(reader.condition(&line.one("when"))),
+        EventKind::Done => Event::Done(reader.one(line, "done")),
+        EventKind::NoProgress => Event::NoProgress(line.one("no-progress")),
+        EventKind::Leave
+        | EventKind::Stay
+        | EventKind::Shot
+        | EventKind::Grenade
+        | EventKind::Look
+        | EventKind::Killed
+        | EventKind::Missing
+        | EventKind::BodyFound
+        | EventKind::Arrived
+        | EventKind::Taken
+        | EventKind::Dropped
+        | EventKind::Delivered
+        | EventKind::Found
+        | EventKind::Tripped
+        | EventKind::Disarmed
+        | EventKind::Opened
+        | EventKind::Sprung
+        | EventKind::Left
+        | EventKind::Human
+        | EventKind::Spent
+        | EventKind::Damaged
+        | EventKind::Destroyed
+        | EventKind::Mended
+        | EventKind::Thrown => {
+            reader.not_yet(line);
+            return None;
+        }
+    })
+}
+
+/// The steps in a block, without those that are not compiled yet.
+pub(crate) fn steps(reader: &mut Reader, lines: Lines) -> Vec<Step> {
+    let steps = lines.every();
+    steps.filter_map(|line| step(reader, line)).collect()
+}
+
+fn step(reader: &mut Reader, line: Given) -> Option<Step> {
+    let Some(kind) = StepKind::of(line.word()) else {
+        reader.not_yet(line);
+        return None;
+    };
+    Some(match kind {
+        StepKind::Goto => Step::Goto(line.one("to")),
+        StepKind::Win => Step::Win,
+        StepKind::Set => Step::Set {
+            fact: line.one("f"),
+            value: line.one("value"),
+        },
+        StepKind::Timer => {
+            reader.not_yet_values(line, &["while", "paused"]);
+            Step::Timer {
+                clock: line.one("id"),
+                runs: line.one("s"),
+            }
+        }
+        StepKind::Objective => {
+            reader.not_yet_values(line, &["why"]);
+            Step::Objective {
+                objective: line.one("id"),
+                verb: line.one("verb"),
+            }
+        }
+        StepKind::Hint => Step::Hint(line.one("t")),
+        StepKind::Say => {
+            let (speaker, line) = say(reader, line);
+            Step::Say { speaker, line }
+        }
+        StepKind::Talk => Step::Talk(line.one("t")),
+        StepKind::Bring => Step::Bring {
+            who: reader.one(line, "w"),
+            at: reader.at_most_one(line, "at"),
+        },
+        StepKind::Order => Step::Order {
+            who: reader.one(line, "w"),
+            order: order(reader, line)?,
+        },
+        StepKind::Release => Step::Release(reader.one(line, "w")),
+        StepKind::Add
+        | StepKind::Cancel
+        | StepKind::Checkpoint
+        | StepKind::Fail
+        | StepKind::EndFight
+        | StepKind::Track
+        | StepKind::Do
+        | StepKind::If
+        | StepKind::Else
+        | StepKind::Marker
+        | StepKind::Unmark
+        | StepKind::Reveal
+        | StepKind::Sound
+        | StepKind::Blast
+        | StepKind::Switch
+        | StepKind::Wave
+        | StepKind::Dismiss
+        | StepKind::Kill
+        | StepKind::Spring
+        | StepKind::CutRadio
+        | StepKind::Pastime
+        | StepKind::PastimeFree
+        | StepKind::Encounter
+        | StepKind::Relation
+        | StepKind::Play
+        | StepKind::Show
+        | StepKind::Pose
+        | StepKind::Gesture
+        | StepKind::Act
+        | StepKind::Pair
+        | StepKind::Open
+        | StepKind::Shut
+        | StepKind::Lock
+        | StepKind::Unlock
+        | StepKind::Music
+        | StepKind::MusicOff
+        | StepKind::Face
+        | StepKind::Wait
+        | StepKind::Until
+        | StepKind::Go
+        | StepKind::Ask
+        | StepKind::Together
+        | StepKind::OnTimeout
+        | StepKind::Pressure => {
+            reader.not_yet(line);
+            return None;
+        }
+    })
+}
+
+/// Who says it, and the line.
+pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, String) {
+    reader.not_yet_values(line, &["to", "gesture", "at"]);
+    reader.not_yet_lines(line.block(), &["at-share"]);
+    (reader.one(line, "a"), line.one("t"))
+}
+
+/// The one order in the block of a line.
+fn order(reader: &mut Reader, line: Given) -> Option<Order> {
+    let orders: Vec<Given> = line.block().every().collect();
+    let [order] = orders.as_slice() else {
+        let orders = Unfit::Orders(orders.len());
+        reader.fault(Fault::new(line.node.line, orders));
+        return None;
+    };
+    let Some(kind) = OrderKind::of(order.word()) else {
+        reader.not_yet(*order);
+        return None;
+    };
+    Some(match kind {
+        OrderKind::Stay => {
+            reader.not_yet_values(*order, &["pose"]);
+            Order::Stay(order.one("at"))
+        }
+        OrderKind::Follow => {
+            reader.not_yet_values(*order, &["place", "enemies", "listens"]);
+            Order::Follow(reader.one(*order, "w"))
+        }
+        OrderKind::Hold
+        | OrderKind::Attack
+        | OrderKind::Hunt
+        | OrderKind::Walk
+        | OrderKind::Ambush
+        | OrderKind::Carry
+        | OrderKind::Man
+        | OrderKind::CallHelp
+        | OrderKind::LookForMissing
+        | OrderKind::Wreck => {
+            reader.not_yet(*order);
+            return None;
+        }
+    })
+}

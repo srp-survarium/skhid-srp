@@ -615,11 +615,11 @@ count | track-file | once | track
 count | talk-file | once | talk
 count | scene-file | at-most-once | scene cutscene
 count | stage | at-most-once | goal leash corpses
-count | talk | at-most-once | greet job leave
+count | talk | once | leave
+count | talk | at-most-once | greet job
 count | talk,scene | at-most-once | cleanup on-away on-fight
 count | talk,scene,cutscene | at-most-once | on-dead
-count | job | once | start
-count | job | at-most-once | brief back
+count | job | once | brief start back
 count | brief | at-most-once | lens
 count | scene,cutscene | at-most-once | actors
 count | cutscene | at-most-once | captions-only mark needs protect
@@ -638,4 +638,5 @@ count | site | at-most-once | alarm radio when-wary
 count | remark | at-least-once | line
 count | answers | at-least-once | answer
 count | wave | at-most-once | order
+count | test | at-least-once | expect
 count | test | at-most-once | do

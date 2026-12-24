@@ -4,27 +4,39 @@
 //!
 //! A thing is named by its [`Name`], and whatever names it finds it in the table of its kind.
 
+pub mod cast;
 pub mod condition;
 mod head;
 pub mod map;
 pub mod motions;
 mod name;
 pub mod shared;
+pub mod story;
 mod subject;
+pub mod talk;
+pub mod trial;
 mod units;
 pub mod words;
 
+pub use cast::Cast;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
 pub use shared::Shared;
-pub use subject::{Company, Place, Who};
+pub use subject::{Arrival, Company, DeadEnd, Place, Played, Speaker, Spot, Who};
 pub use units::{Degrees, Metres, Seconds, Span};
+
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mission {
     pub head: Head,
     pub shared: Shared,
     pub map: Map,
+    pub cast: Cast,
+    pub objectives: BTreeMap<Name, story::Objective>,
+    pub stages: BTreeMap<Name, story::Stage>,
+    pub talks: BTreeMap<Name, talk::Talk>,
+    pub trials: BTreeMap<Name, trial::Trial>,
 }

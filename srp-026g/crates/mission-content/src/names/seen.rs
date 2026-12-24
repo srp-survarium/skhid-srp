@@ -1,8 +1,8 @@
 //! What a word stands for where a name is asked for.
 
-use mission::{Company, Name, Place, Who};
+use mission::Name;
 
-use super::{Alias, Names, Naming, Origin, TIMER};
+use super::{Alias, Names, Naming, Origin, Stands, TIMER};
 use crate::files::{Layer, Part};
 use crate::lists::{Kind, THING, Thing};
 
@@ -20,14 +20,6 @@ pub(crate) enum Found {
     Word(&'static str),
     /// The name may be an alias of such a thing.
     Named(Thing, Name),
-}
-
-/// A type that a word is read as where a name is asked for.
-pub(crate) trait Stands: Sized {
-    /// Whether it can be everything that this kind takes.
-    fn reads(kind: &Kind) -> bool;
-    /// None for something that this type is not.
-    fn of(found: Found) -> Option<Self>;
 }
 
 impl<'a> Seen<'a> {
@@ -110,63 +102,5 @@ impl<'a> Seen<'a> {
             start: starts[0].to_string(),
             clock: name,
         })
-    }
-}
-
-impl Stands for Name {
-    fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::NameOf(things) if things.len() == 1)
-    }
-
-    fn of(found: Found) -> Option<Name> {
-        match found {
-            Found::Named(_, name) => Some(name),
-            Found::Word(_) => None,
-        }
-    }
-}
-
-impl Stands for Company {
-    fn reads(kind: &Kind) -> bool {
-        *kind == Kind::NameOf(vec![Thing("group"), Thing("side")])
-    }
-
-    fn of(found: Found) -> Option<Company> {
-        match found {
-            Found::Named(Thing("group"), name) => Some(Company::Group(name)),
-            Found::Named(Thing("side"), name) => Some(Company::Side(name)),
-            _ => None,
-        }
-    }
-}
-
-impl Stands for Who {
-    fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Who
-    }
-
-    fn of(found: Found) -> Option<Who> {
-        match found {
-            Found::Word("humans") => Some(Who::Humans),
-            Found::Named(Thing("character"), name) => Some(Who::Character(name)),
-            found => Company::of(found).map(Who::Company),
-        }
-    }
-}
-
-impl Stands for Place {
-    fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Place
-    }
-
-    fn of(found: Found) -> Option<Place> {
-        match found {
-            Found::Word("nearest-human") => Some(Place::NearestHuman),
-            Found::Named(Thing("point"), name) => Some(Place::Point(name)),
-            Found::Named(Thing("character"), name) => Some(Place::Character(name)),
-            Found::Named(Thing("crate"), name) => Some(Place::Crate(name)),
-            Found::Named(Thing("thing"), name) => Some(Place::Thing(name)),
-            _ => None,
-        }
     }
 }

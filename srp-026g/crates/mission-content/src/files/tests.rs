@@ -1,5 +1,6 @@
-use super::{Layer, Part, Texts, read};
+use super::{Layer, Part, Sources, Texts, read};
 use crate::GameNames;
+use crate::definitions::Definitions;
 use crate::lists::{Holds, lists};
 
 /// The game's data of these tests.
@@ -145,6 +146,22 @@ pub(crate) fn said(texts: &Texts) -> Vec<String> {
     faults.iter().map(ToString::to_string).collect()
 }
 
+/// What `part` reads out of the small mission in these files, or what is said of them.
+pub(crate) fn compiled<T>(
+    texts: &Texts,
+    part: impl Fn(&mut Definitions) -> T,
+) -> Result<T, Vec<String>> {
+    let sources = read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let mut definitions = sources.definitions();
+    let part = part(&mut definitions);
+    let faults = definitions.finish().err().unwrap_or_default();
+    if faults.is_empty() {
+        Ok(part)
+    } else {
+        Err(faults.iter().map(ToString::to_string).collect())
+    }
+}
+
 pub(crate) fn files() -> Texts {
     with("first/mission.kdl", "format 1", "format 1")
 }
@@ -152,11 +169,9 @@ pub(crate) fn files() -> Texts {
 #[test]
 fn a_mission_is_read_with_its_map_and_the_shared_files() {
     assert_eq!(said(&files()), [""; 0]);
-    let mission = read(&files(), "first", &Game).unwrap();
-    assert_eq!(
-        (mission.head.name.as_str(), mission.head.map.as_str()),
-        ("first", "meadow")
-    );
+    let mission = read(&files(), "first", &Game);
+    let head = mission.as_ref().map(Sources::head).unwrap();
+    assert_eq!((head.name.as_str(), head.map.as_str()), ("first", "meadow"));
 }
 
 #[test]

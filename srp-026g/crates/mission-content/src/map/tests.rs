@@ -5,8 +5,8 @@ use mission::map::{
 use mission::words::{Gun, PostKind, Rest};
 use mission::{Degrees, Metres, Name, Span};
 
-use crate::files::tests::{Game, files, said};
-use crate::files::{Texts, read};
+use crate::files::Texts;
+use crate::files::tests::{compiled, files};
 use crate::read::asked;
 
 const POINTS: &str = "format 1
@@ -104,7 +104,7 @@ fn texts() -> Texts {
 }
 
 fn map() -> Map {
-    read(&texts(), "first", &Game).unwrap().map
+    compiled(&texts(), super::read).unwrap()
 }
 
 fn name(word: &str) -> Name {
@@ -421,6 +421,10 @@ fn what_the_lists_cannot_see_in_a_maps_files_is_told_with_its_line() {
         let text = texts.get_mut(&path).unwrap();
         assert_eq!(text.matches(old).count(), 1, "{old}");
         *text = text.replace(old, new);
-        assert_eq!(said(&texts), [format!("{path}:{message}")], "{new}");
+        assert_eq!(
+            compiled(&texts, super::read).unwrap_err(),
+            [format!("{path}:{message}")],
+            "{new}"
+        );
     }
 }

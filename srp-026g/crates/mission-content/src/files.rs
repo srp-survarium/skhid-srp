@@ -10,7 +10,7 @@ pub(crate) use layer::{Layer, Part};
 
 use std::collections::BTreeMap;
 
-use mission::{Mission, Name};
+use mission::{Head, Name};
 
 use crate::check::check;
 use crate::definitions::Definitions;
@@ -20,7 +20,7 @@ use crate::kdl::{self, Node};
 use crate::lists::{Holds, lists};
 use crate::names::{GameNames, Names};
 use crate::read::Checked;
-use crate::{Fault, format, head, map, shared};
+use crate::{Fault, format, head};
 
 /// The texts of files by their paths from the missions' folder: `first/mission.kdl`.
 pub type Texts = BTreeMap<String, String>;
@@ -30,6 +30,23 @@ pub(crate) struct File {
     pub layer: Layer,
     pub path: String,
     pub checked: Checked,
+}
+
+/// The files of a mission, with everything in them as the language allows and every name given.
+pub struct Sources {
+    files: Vec<File>,
+    names: Names,
+    head: Head,
+}
+
+impl Sources {
+    pub fn head(&self) -> &Head {
+        &self.head
+    }
+
+    pub(crate) fn definitions(&self) -> Definitions<'_> {
+        Definitions::new(&self.files, &self.names)
+    }
 }
 
 /// A file whose lines are read and not held against the lists yet.
@@ -44,7 +61,7 @@ struct Lines {
 
 /// Reads the mission in the folder `name`. All files go through a stop before any goes through the next one;
 /// the map's files come after the head of the mission, which names the map.
-pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, Vec<FileFault>> {
+pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Sources, Vec<FileFault>> {
     let path = format!("{name}/mission.kdl");
     let mut lines = read_lines(texts, "shared")?;
     lines.extend(read_lines(texts, name)?);
@@ -72,15 +89,12 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, 
     // What is wrong between two files is told in the mission's own.
     files.sort_by_key(|file| matches!(file.layer, Layer::Mission(_)));
 
-    let faults = Names::of(&files)?.faults(&files, game);
+    let names = Names::of(&files)?;
+    let faults = names.faults(&files, game);
     if !faults.is_empty() {
         return Err(faults);
     }
-    let mut definitions = Definitions::new(&files);
-    let shared = shared::read(&mut definitions);
-    let map = map::read(&mut definitions);
-    definitions.finish()?;
-    Ok(Mission { head, shared, map })
+    Ok(Sources { files, names, head })
 }
 
 /// The files of the `map` that the `head` of a mission names.

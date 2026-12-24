@@ -1,0 +1,43 @@
+//! From a mission's files to the mission as it is played.
+
+#[cfg(test)]
+mod tests;
+
+use mission::Mission;
+
+use crate::files::{FileFault, Sources};
+use crate::{cast, map, shared, story, talk, trial};
+
+/// The kinds of file whose lines are not compiled yet.
+const NOT_YET: [&str; 6] = [
+    "things",
+    "remarks",
+    "chapter-file",
+    "track-file",
+    "scene-file",
+    "encounters",
+];
+
+/// What the language has and nothing plays yet is told, each form where it stands.
+pub fn compile(sources: &Sources) -> Result<Mission, Vec<FileFault>> {
+    let mut definitions = sources.definitions();
+    let mission = Mission {
+        head: sources.head().clone(),
+        shared: shared::read(&mut definitions),
+        map: map::read(&mut definitions),
+        cast: cast::read(&mut definitions),
+        objectives: story::objectives(&mut definitions),
+        stages: story::stages(&mut definitions),
+        talks: talk::read(&mut definitions),
+        trials: trial::read(&mut definitions),
+    };
+    for block in NOT_YET {
+        definitions.files(block, |reader, lines| {
+            for line in lines.every().filter(|line| line.word() != "format") {
+                reader.not_yet(line);
+            }
+        });
+    }
+    definitions.finish()?;
+    Ok(mission)
+}

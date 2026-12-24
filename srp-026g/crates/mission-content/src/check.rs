@@ -129,20 +129,17 @@ impl Check {
     }
 
     /// The one event a rule names: a word alone, or a named value.
-    fn event(
-        &self,
-        node: &Node,
-        form: &'static Line,
-    ) -> Result<(&'static str, &'static Event), Misuse> {
+    fn event(&self, node: &Node, form: &'static Line) -> Result<&'static Line, Misuse> {
         let words = node.values.iter().filter_map(bare_event);
         let named = node.named.iter().filter_map(|(key, _)| lists().event(key));
         let events: Vec<_> = words.chain(named).collect();
         match events.as_slice() {
-            [(name, event)] => {
-                self.allowed(event.state, || format!("the event '{name}'"))?;
-                Ok((name, event))
+            [event] => {
+                let line = &event.line;
+                self.allowed(line.state, || format!("the event '{}'", line.word))?;
+                Ok(line)
             }
-            [(first, _), (second, _)] if [first, second].contains(&&"when") => {
+            [first, second] if [first.line.word, second.line.word].contains(&"when") => {
                 Err(Misuse::WhenForIf)
             }
             _ => Err(unlike(form, Unlike::Events(events.len()))),
@@ -153,7 +150,7 @@ impl Check {
         &mut self,
         node: &Node,
         form: &'static Line,
-        event: Option<(&str, &Event)>,
+        event: Option<&'static Line>,
     ) -> Result<(), Misuse> {
         let is_event = |value: &&Value| event.is_some() && bare_event(value).is_some();
         let mut values = node.values.iter().filter(|value| !is_event(value));
@@ -182,21 +179,10 @@ impl Check {
         &mut self,
         node: &Node,
         form: &'static Line,
-        event: Option<(&'static str, &'static Event)>,
+        event: Option<&'static Line>,
     ) -> Result<(), Misuse> {
-        let of_event = event.map_or(&[][..], |(_, event)| &event.named);
+        let of_event = event.map_or(&[][..], |event| &event.named);
         for (key, value) in &node.named {
-            if let Some((
-                name,
-                Event {
-                    value: Some(kind), ..
-                },
-            )) = event
-                && name == key
-            {
-                self.value(node.line, form.word, Some(name), kind, value)?;
-                continue;
-            }
             let slot = form
                 .named
                 .iter()
@@ -258,13 +244,11 @@ impl Check {
 }
 
 /// The event that `value` names, if it is one that is written as a word alone.
-fn bare_event(value: &Value) -> Option<(&'static str, &'static Event)> {
+fn bare_event(value: &Value) -> Option<&'static Event> {
     let Value::Word(word) = value else {
         return None;
     };
-    lists()
-        .event(word)
-        .filter(|(_, event)| event.value.is_none())
+    lists().event(word).filter(|event| event.is_bare())
 }
 
 fn unlike(form: &'static Line, unlike: Unlike) -> Misuse {

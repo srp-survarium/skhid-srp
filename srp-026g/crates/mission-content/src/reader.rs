@@ -1,0 +1,74 @@
+use mission::condition::Condition;
+
+use crate::condition::{Written, condition};
+use crate::names::{Seen, Stands};
+use crate::read::{Given, Lines, Mention};
+use crate::{Fault, Unfit};
+
+/// Reads the lines of one file when every name in them is known to be given, and gathers what is wrong.
+///
+/// What the language has and a compiled mission has no place for yet is asked for as `not_yet`: it is never
+/// left out in silence.
+pub(crate) struct Reader<'a> {
+    names: Seen<'a>,
+    faults: Vec<Fault>,
+}
+
+impl<'a> Reader<'a> {
+    pub fn new(names: Seen<'a>) -> Reader<'a> {
+        Reader {
+            names,
+            faults: Vec::new(),
+        }
+    }
+
+    /// What the word in a slot that is never left out stands for.
+    pub fn one<T: Stands>(&self, line: Given, slot: &str) -> T {
+        self.stands(line, slot, line.one(slot))
+    }
+
+    pub fn at_most_one<T: Stands>(&self, line: Given, slot: &str) -> Option<T> {
+        let mention = line.at_most_one(slot);
+        mention.map(|mention| self.stands(line, slot, mention))
+    }
+
+    fn stands<T: Stands>(&self, line: Given, slot: &str, Mention(word): Mention) -> T {
+        let stands = self.names.read(line.kind(slot), &word);
+        stands.unwrap_or_else(|why| panic!("a name that was looked up: {why}"))
+    }
+
+    pub fn condition(&self, written: &Written) -> Condition {
+        let condition = condition(written, self.names);
+        condition.unwrap_or_else(|why| panic!("a condition that was looked at: {why}"))
+    }
+
+    pub fn fault(&mut self, fault: Fault) {
+        self.faults.push(fault);
+    }
+
+    /// A line of a kind that is not compiled yet.
+    pub fn not_yet(&mut self, line: Given) {
+        line.pass();
+        let form = Unfit::NotYet(line.word().to_owned());
+        self.fault(Fault::new(line.node.line, form));
+    }
+
+    /// Kinds of line that are not compiled yet, if they stand here.
+    pub fn not_yet_lines(&mut self, lines: Lines, words: &[&str]) {
+        for line in lines.pass(words) {
+            self.not_yet(line);
+        }
+    }
+
+    /// Named values that are not compiled yet, if the line has them.
+    pub fn not_yet_values(&mut self, line: Given, slots: &[&str]) {
+        for slot in slots.iter().filter(|slot| line.has(slot)) {
+            let form = Unfit::NotYet(format!("{} {slot}=", line.word()));
+            self.fault(Fault::new(line.node.line, form));
+        }
+    }
+
+    pub fn finish(self) -> Vec<Fault> {
+        self.faults
+    }
+}
