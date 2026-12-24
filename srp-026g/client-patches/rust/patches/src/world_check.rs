@@ -175,7 +175,7 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
 fn kind_of_match(thread: &Thread) -> world::Kind {
     if crate::range_desk::running(thread) {
         world::Kind::Range
-    } else if crate::mission_rule::running(thread) {
+    } else if crate::mission_rule::tables(thread).is_some() {
         world::Kind::Mission
     } else {
         world::Kind::Plain

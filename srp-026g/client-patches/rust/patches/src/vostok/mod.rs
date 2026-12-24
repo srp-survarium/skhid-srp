@@ -221,7 +221,7 @@ mod generated {
     include!("../../../../hooks_026g.rs");
 }
 
-pub use cell::GameCell;
+pub use cell::{GameCell, GameTable};
 pub use sync::{Lock, ThreadBound, ThreadId, YieldingLock};
 pub use context::{Context, Exit, Flag, Flow, NoExit, Reg, Ret};
 pub use generated::*;

@@ -1,38 +1,49 @@
 //! Patch 600: a mission's rule in the game (docs/notes/client_patch.md).
 //!
-//! A mission is a Team Deathmatch whose options carry the rule's entry (`mission_rule::TAG`). The
-//! rule's state is part of its world: saved after the respawn rule's bytes, loaded with them, and
-//! changed by nothing but the match server's commands, which every game plays at their tick. What a
-//! command does is the crate's (`mission_rule::State::step`). In any other match this patch does
-//! nothing.
+//! A mission is a Team Deathmatch whose options carry the match's tables (`mission_rule::Tables`),
+//! which stay as they are for the whole match. The rule's state is part of its world: saved after the
+//! respawn rule's bytes, loaded with them, and changed by nothing but the match server's commands,
+//! which every game plays at their tick. What a command does is the crate's
+//! (`mission_rule::State::step`). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Fault, Place, State, Stepped};
+use mission_rule::{Fault, Place, State, Stepped, Tables};
 
 use crate::vostok::log::{self, Piece::{Dec, Text}};
-use crate::vostok::{Context, Flow, GameCell, NoExit, OptionsRead, Thread, mission_rule as native, respawn};
+use crate::vostok::{Context, Flow, GameCell, GameTable, NoExit, OptionsRead, Thread, mission_rule as native, respawn};
 
 /// The rule of the match whose options were read last; none if that is no mission.
 static RULE: GameCell<Option<State>> = GameCell::new(None);
 
-/// Whether the match is a mission.
-pub fn running(thread: &Thread) -> bool {
-    RULE.get(thread).is_some()
+/// The tables of that match: there are some exactly while there is a rule.
+static TABLES: GameTable<Option<Tables>> = GameTable::new(None);
+
+/// The points and characters of the match, if it is a mission.
+pub fn tables(thread: &Thread) -> Option<&Tables> {
+    TABLES.get(thread).as_ref()
 }
 
 /// process_static_match_info after its deserialize.
 pub fn on_static_info(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    options_read(ctx, OptionsRead::at_static_info(ctx))
+    let tables = tables_of(OptionsRead::at_static_info(ctx));
+    begin(ctx, tables)
 }
 
 /// A replay's options after their deserialize.
 pub fn on_replay_options(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    options_read(ctx, OptionsRead::at_replay(ctx))
+    let tables = tables_of(OptionsRead::at_replay(ctx));
+    begin(ctx, tables)
 }
 
-fn options_read(ctx: &Context<'_>, read: Option<OptionsRead<'_>>) -> Flow<NoExit> {
-    let mission = read.is_some_and(|read| read.srp_entry(mission_rule::TAG) == Some(&[1]));
-    RULE.set(ctx.thread(), mission.then_some(State::EMPTY));
+/// The tables that the options carry. None: the match is no mission.
+fn tables_of(read: Option<OptionsRead<'_>>) -> Option<Tables> {
+    let (tables, _) = Tables::read(read?.srp_entries_from(mission_rule::TAG)?)?;
+    Some(tables)
+}
+
+fn begin(ctx: &mut Context<'_>, tables: Option<Tables>) -> Flow<NoExit> {
+    RULE.set(ctx.thread(), tables.is_some().then_some(State::EMPTY));
+    TABLES.set(ctx.thread_mut(), tables);
     Flow::Continue
 }
 
@@ -49,7 +60,7 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// stops.
 pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if running(thread) {
+    if RULE.get(thread).is_some() {
         let loaded = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(&bytes));
         let Some(rule) = loaded else { panic!("mission rule: a mission's world loaded without its rule") };
         RULE.set(thread, Some(rule));

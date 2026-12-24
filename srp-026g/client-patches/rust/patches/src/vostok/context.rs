@@ -71,6 +71,11 @@ impl<'t> Context<'t> {
         &self.thread
     }
 
+    /// The hook's thread, whole: for what is written only while nobody reads it ([`GameTable`](super::cell::GameTable)).
+    pub fn thread_mut(&mut self) -> &mut Thread {
+        &mut self.thread
+    }
+
     fn regs(&self) -> &Regs {
         // SAFETY: new's contract: `regs` is the entry's saved-register block.
         unsafe { &*self.frame.regs }

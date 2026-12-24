@@ -7122,9 +7122,11 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   `crates/mission-rule/src/wire.rs` alone, and this patch carries them whole, whatever they come to hold. The crate's
   step is played here and by the stand-in game of the bots' tests; the match server sends the values, and the world
   check reads the state.
-- **Which match.** A mission's options carry the entry `{14, 1, 1}` in srp's block (`mission_rule::TAG`), read at the
-  match's start and at a replay's (`OptionsRead::srp_entry`). Each read begins a rule of its own; without the entry
-  there is none, and every hook goes on as if it were not there.
+- **Which match.** A mission's options carry the match's points and characters in srp's block, a run of entries from tag
+  14 on (`mission_rule::Tables`), read at the match's start and at a replay's (`OptionsRead::srp_entries_from`). Each
+  read begins a rule of its own; without such a run, or with one that does not read whole, there is none, and every
+  hook goes on as if it were not there. The game keeps the tables (up to 7 KB) for as long as the match
+  (`mission_rule::tables`).
 - **In the world.** After the respawn rule's own bytes and before the mode's, where a shooting range has its desk, a
   free-for-all its spawns and Freeze Tag its round: no match has two of them. Patch 87 tells the world check which one
   to ask for. A world without it is refused there, so a load that finds none is a fault of ours and stops the game.

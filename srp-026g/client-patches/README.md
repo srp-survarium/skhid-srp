@@ -11072,8 +11072,8 @@ original and the build). See
 
 ## A mission's rule (patch 600, unreleased)
 
-A mission is a Team Deathmatch whose options carry an entry of their own
-(`mission_rule::TAG`, 14). The match server tells its story and commands the
+A mission is a Team Deathmatch whose options carry its match's points and
+characters (`mission_rule::Tables`, tags 14 to 16). The match server tells its story and commands the
 games: where and as whom a body's next life begins, how the mission ended. The
 games keep what they were told in the crate `mission-rule`'s state, which is part
 of the mission's world, so a rollback, a resync and a late joiner have it.
