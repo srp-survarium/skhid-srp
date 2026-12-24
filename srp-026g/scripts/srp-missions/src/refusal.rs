@@ -5,6 +5,7 @@ use mission_content::FileFault;
 
 use crate::folder::Unusable;
 use crate::game::NoLists;
+use crate::walked::NoGrid;
 
 /// Why a command does not do what it was told.
 #[derive(Debug)]
@@ -14,6 +15,7 @@ pub enum Refusal {
     Unusable(Unusable),
     NoLists(NoLists),
     Faults(Vec<FileFault>),
+    NoGrid(NoGrid),
 }
 
 impl From<Unusable> for Refusal {
@@ -34,6 +36,12 @@ impl From<Vec<FileFault>> for Refusal {
     }
 }
 
+impl From<NoGrid> for Refusal {
+    fn from(no_grid: NoGrid) -> Refusal {
+        Refusal::NoGrid(no_grid)
+    }
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -48,6 +56,7 @@ impl fmt::Display for Refusal {
                 let faults: Vec<String> = faults.iter().map(ToString::to_string).collect();
                 f.write_str(&faults.join("\n"))
             }
+            Refusal::NoGrid(no_grid) => no_grid.fmt(f),
         }
     }
 }
