@@ -14,7 +14,6 @@ use super::draws::Draws;
 use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Lines, Mention};
-use crate::shared;
 
 /// Up to this distance the one of a pair misses the other.
 const PAIR_APART_M: f64 = 10.0;
@@ -22,8 +21,6 @@ const PAIR_APART_M: f64 = 10.0;
 /// Calm men who would stand about, or not do what they are there for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CalmSlip {
-    /// Somebody of this kind, whom calm men do not notice, is no friend of the players.
-    Unnoticed { profile: Name },
     /// The one of a pair would never miss the other, so far behind can he be.
     PairApart { metres: f64 },
     /// A route that goes there and back ends here, and there is nothing to wait for.
@@ -45,28 +42,11 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             file.fault(stop.node.line, slip)
         }));
     }
-    for file in sources
-        .own_files()
-        .filter(|file| file.checked.block() == "cast")
-    {
-        let cast = file.checked.lines();
-        let friends = cast.all("side").filter(|side| side.flag("with-players"));
-        let friends: BTreeSet<Name> = friends.map(|side| side.one("id")).collect();
-        let unnoticed = unnoticed(sources);
-        let ordered = ordered(sources);
-        for group in cast.all("group") {
-            let mut slips = Vec::new();
-            if !friends.contains(&group.one::<Name>("side")) {
-                slips.extend(noticed_by_nobody(group, &unnoticed));
-            }
-            slips.extend(pair_apart(group));
-            slips.extend(nowhere(group, &ordered));
-            faults.extend(
-                slips
-                    .into_iter()
-                    .map(|(line, slip)| file.fault(line.node.line, Breach::Calm(slip))),
-            );
-        }
+    let ordered = ordered(sources);
+    for (file, group) in sources.groups() {
+        let slips = [pair_apart(group), nowhere(group, &ordered)];
+        let slips = slips.into_iter().flatten();
+        faults.extend(slips.map(|(line, slip)| file.fault(line.node.line, Breach::Calm(slip))));
     }
     faults
 }
@@ -107,28 +87,6 @@ fn turns<'l, 'a: 'l>(
         }
     }
     turns
-}
-
-/// The kinds of person whom calm men do not notice.
-fn unnoticed(sources: &Sources) -> BTreeSet<Name> {
-    let profiles = shared::profiles(&mut sources.definitions()).into_iter();
-    let unnoticed = profiles.filter(|(_, profile)| profile.fight.unnoticed);
-    unnoticed.map(|(name, _)| name).collect()
-}
-
-fn noticed_by_nobody<'a>(
-    group: Given<'a>,
-    unnoticed: &BTreeSet<Name>,
-) -> Vec<(Given<'a>, CalmSlip)> {
-    let people = group.block().in_order(&["character", "characters"]);
-    let people = people.filter_map(|line| {
-        let profile: Name = line.one("profile");
-        let slip = CalmSlip::Unnoticed {
-            profile: unnoticed.get(&profile)?.clone(),
-        };
-        Some((line, slip))
-    });
-    people.collect()
 }
 
 fn pair_apart(group: Given) -> Option<(Given, CalmSlip)> {
@@ -172,10 +130,6 @@ fn ordered(sources: &Sources) -> BTreeSet<String> {
 impl fmt::Display for CalmSlip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CalmSlip::Unnoticed { profile } => write!(
-                f,
-                "calm enemies do not notice a '{profile}': only a friend of the players may be one"
-            ),
             CalmSlip::PairApart { metres } => write!(
                 f,
                 "the two of a pair can be {metres} m apart: beyond {PAIR_APART_M} m the one never misses the other"
