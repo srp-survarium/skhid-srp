@@ -18,7 +18,7 @@
 //!   vi_spawn, and the patches' Catch the Battery and Arms Race, which are
 //!   gather rules) each battery (0x313FD0, `victory_item_core::
 //!   register_animations` 0x3018E0: its `user_animations` set, then its
-//!   states); a mission the calm men's set (exe patch 605, right after its
+//!   states); a mission the calm men's set (exe patch 607, right after its
 //!   rules); the other rules nothing (0x75AF0);
 //! - then each place in roster order, each kit it has a player for: the guns of
 //!   its slots 7 and 10 (`base_player::register_animations` 0x2D8100 ->
@@ -59,7 +59,7 @@ use super::match_msgs::static_info::{KIT_USABLE, MatchProfile};
 /// The config every battery is (`bot_skills::VICTORY_ITEM`).
 const VICTORY_ITEM: &str = super::bot_skills::VICTORY_ITEM;
 
-/// The `user_animations` set of a mission's calm men (exe patch 605, `calm_walk.md`).
+/// The `user_animations` set of a mission's calm men (exe patch 607, `calm_walk.md`).
 const CALM_MEN: &str = "gameplay/srp/calm_walk.user_animations";
 
 /// The kit slots whose guns a kit player registers (inventory +128h, +134h,
