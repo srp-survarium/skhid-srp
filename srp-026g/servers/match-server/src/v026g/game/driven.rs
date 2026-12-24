@@ -975,7 +975,7 @@ pub(super) enum PlaceDriver {
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
     /// A body of a mission, which stands where this life of it begins: no script plays it (the stage 0 script fires).
-    /// None: it stays out, for the mission has nobody for it when it begins, or its games could not begin his life.
+    /// None: it stays out ([`super::mission::first_life`]).
     Body(Option<Life>),
 }
 
@@ -985,13 +985,13 @@ impl Game {
     pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
         let driven = formed.places.iter().map(|place| place.driven);
         let mission = formed.mission.iter();
-        let mut points = mission.flat_map(|mission| missions::first_points(mission));
+        let mut people = mission.flat_map(|mission| missions::begins(mission));
         let mut driver = |index| match formed.kind.server_places() {
             ServerPlaces::Bots => PlaceDriver::Script(Drive::new(drive::stage_0())),
             ServerPlaces::Targets => PlaceDriver::Target,
             ServerPlaces::Bodies => {
-                let point = points.next().flatten();
-                PlaceDriver::Body(point.and_then(|point| super::mission::life_of(formed, index, point)))
+                let life = people.next().and_then(|man| super::mission::first_life(formed, index, man));
+                PlaceDriver::Body(life)
             }
         };
         let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
@@ -1012,6 +1012,11 @@ impl Game {
         }
     }
 
+
+    /// Whether the place is a mission's body: one of its people comes in there, now, later or never.
+    pub(super) fn is_body(&self, index: usize) -> bool {
+        matches!(self.drives[index], Some(PlaceDriver::Body(_)))
+    }
 
     /// Whether the place's last roster change was its leave (a stand-in's,
     /// `start`, is none of the place's own).

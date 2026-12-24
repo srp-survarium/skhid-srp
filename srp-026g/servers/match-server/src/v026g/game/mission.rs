@@ -6,12 +6,23 @@ use ::mission::Name;
 use mission_rule::{Command, Life, Place, Value};
 
 use super::Game;
-use crate::v026g::missions::life_at;
+use crate::v026g::missions::{Begins, life_at};
 use crate::v026g::registry::Formed;
+
+/// The first life of the body at `index`, which is for a man who begins so. None: it is out, and the log says why.
+pub(super) fn first_life(formed: &Formed, index: usize, man: Begins) -> Option<Life> {
+    match man {
+        Begins::At(point) => life_of(formed, index, point),
+        Begins::Out(why) => {
+            log::info!("Match {:#x}: player {index}, a body of the mission, is not in yet: {why}", formed.match_id);
+            None
+        }
+    }
+}
 
 /// The life with which the body at `index` comes in at this point of its mission's map. None: its games could not begin
 /// it, and a body that is in a match without a life ends every game of it, so this one stays out.
-pub(super) fn life_of(formed: &Formed, index: usize, at: &Name) -> Option<Life> {
+fn life_of(formed: &Formed, index: usize, at: &Name) -> Option<Life> {
     let mission = formed.mission.as_ref()?;
     let life = life_at(&mission.map, at, &formed.profiles[index]);
     let life = life.inspect_err(|why| {

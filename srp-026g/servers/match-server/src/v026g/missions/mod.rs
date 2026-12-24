@@ -10,6 +10,6 @@ mod folder;
 mod posts;
 mod tables;
 
-pub use cast::first_points;
+pub use cast::{Begins, begins};
 pub use folder::{Missions, OnMap, Refused};
 pub use tables::life_at;
