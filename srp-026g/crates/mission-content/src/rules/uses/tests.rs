@@ -1,0 +1,99 @@
+use crate::rules::tests::broken_with;
+
+/// What is told of the event `on` line 3 of the stage, in a mission with these `things`.
+fn told(event: &str, things: &str) -> Vec<String> {
+    let rule = format!("on {event} {{\nhint \"The oven is hot.\"\n}}");
+    let things = format!("format 1\n{things}\n");
+    broken_with("", &rule, &[("first/things.kdl", &things)])
+}
+
+#[test]
+fn a_use_of_a_point_says_what_it_does() {
+    let slip = "first/stages/crossing.kdl:3: a use of the point 'bridge' needs prompt=, what players read there: prompt=\"Switch off the power\"";
+    assert_eq!(told("use=bridge", ""), [slip]);
+    assert_eq!(told("use=bridge prompt=\"Ring the bell\"", ""), [""; 0]);
+    // The panel has a word of its own for these.
+    assert_eq!(told("use=porter", ""), [""; 0]);
+    let sack = "thing sack stash at=\"bridge\"";
+    assert_eq!(told("use=sack", sack), [""; 0]);
+}
+
+#[test]
+fn a_remark_offers_no_use_of_its_own() {
+    let remark = |values: &str| {
+        format!("format 1\nremark hot porter use=bridge {values} {{\n    line \"Hot!\"\n}}\n")
+    };
+    let told = |values| {
+        let things = "format 1\nthing rope key at=\"tree_1\" title=\"A rope\"\n";
+        let files = [
+            ("first/remarks.kdl", &*remark(values)),
+            ("first/things.kdl", things),
+        ];
+        let rule = "on use=bridge prompt=\"Ring the bell\" needs=rope {\nhint \"Noon.\"\n}";
+        broken_with("", rule, &files)
+    };
+    assert_eq!(told(""), [""; 0]);
+    let slip = |key| {
+        format!(
+            "first/remarks.kdl:2: {key}= at a remark: it only listens, and the rule that offers the use says it"
+        )
+    };
+    assert_eq!(told("prompt=\"Ring the bell\""), [slip("prompt")]);
+    assert_eq!(told("needs=rope"), [slip("needs")]);
+}
+
+#[test]
+fn one_use_has_one_line_for_the_players() {
+    let told = |one: &str, other: &str| {
+        let rules = [(one, "Noon."), (other, "The oven is hot.")];
+        let rules = rules.map(|(event, hint)| format!("on {event} {{\nhint \"{hint}\"\n}}"));
+        let things = "format 1\nthing rope key at=\"tree_1\" title=\"A rope\"\n";
+        broken_with("", &rules.join("\n"), &[("first/things.kdl", things)])
+    };
+    let slip = "first/stages/crossing.kdl:6: this rule and the one at first/stages/crossing.kdl:3 are on one use and have other words for it, and players read one line there: say the same in both, or part the two with if=";
+    let ring = "use=bridge prompt=\"Ring the bell\"";
+    for (other, is_told) in [
+        ("use=bridge prompt=\"Ring the bell\" hold=2 again=0", false),
+        ("use=bridge prompt=\"Ring again\"", true),
+        ("use=bridge prompt=\"Ring again\" hold=2", true),
+        ("use=bridge prompt=\"Ring the bell\" needs=rope", true),
+        ("use=porter prompt=\"Wake him\"", false),
+        ("enter=bridge_end", false),
+    ] {
+        let expected = is_told.then_some(slip);
+        assert_eq!(told(ring, other), Vec::from_iter(expected), "{other}");
+    }
+    let alive = |condition| format!("{ring} if=\"alive(watch) {condition}\"");
+    let again = "use=bridge prompt=\"Ring again\" if=\"alive(watch) <= 1\"";
+    assert_eq!(told(&alive("> 1"), again), [""; 0]);
+    assert_eq!(told(&alive(">= 1"), again), [slip]);
+}
+
+#[test]
+fn a_use_needs_something_that_is_found_and_has_a_title() {
+    let at_bridge = "use=bridge prompt=\"Ring the bell\" needs=rope";
+    let start = "first/stages/crossing.kdl:3: needs=: 'rope'";
+    let not_found = format!(
+        "{start} is neither a key nor a document, so nobody finds it and has it from then on"
+    );
+    let no_title =
+        format!("{start} has no title=, and players without it read \"Needs: \" and its title");
+    for (rope, slip) in [
+        ("rope key at=\"tree_1\" title=\"A rope\"", None),
+        ("rope document at=\"tree_1\" title=\"A rope\"", None),
+        ("rope key at=\"tree_1\"", Some(&no_title)),
+        ("rope document at=\"tree_1\"", Some(&no_title)),
+        ("rope stash at=\"tree_1\"", Some(&not_found)),
+        (
+            "rope levers at=\"tree_1\" title=\"A rope\"",
+            Some(&not_found),
+        ),
+        (
+            "rope carried at=\"tree_1\" title=\"A rope\"",
+            Some(&not_found),
+        ),
+    ] {
+        let told = told(at_bridge, &format!("thing {rope}"));
+        assert_eq!(told, Vec::from_iter(slip.cloned()), "{rope}");
+    }
+}
