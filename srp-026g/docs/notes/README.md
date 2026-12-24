@@ -63,6 +63,7 @@ given), LIKELY or GUESS.
 | [matchmaking.md](matchmaking.md) | The player's level as the client computes it, the search screen, srp's queue rules (sides of 8, level range, match level, least-played map) |
 | [modes_maps.md](modes_maps.md) | Maps, game modes, map ids, rule classes, match settings now in data |
 | [mission_maps.md](mission_maps.md) | The missions' maps: Rudnya's own project (map 800), what differs from Batteries', its config, how it is made and built |
+| [test_room.md](test_room.md) | The test room (`SRP_TEST_ROOM`, cargo feature `client-test`): a local server's room that makes, fills and starts itself, so games play match after match with nobody at the keyboard |
 | [data.md](data.md) | `resources.db`: items, skills, drops, quests, item configs |
 | [client_patch.md](client_patch.md) | Porting the srp client patch, the function map |
 | [memory-report.md](memory-report.md) | Memory reports (exe patch 126): what each game tells the match server of its arenas, address space and video budget, when (the first world, the match's end), the generic client-report channel, `release/moderate memory`, the edge cases |

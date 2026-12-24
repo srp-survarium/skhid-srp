@@ -15,7 +15,7 @@ const PIN: u16 = 1234;
 const WITH_BOTS: PrivateKind = PrivateKind::WithBots { size: 6, version: None };
 
 /// A lobby with this mission on its map, and that map and one of the bots' maps.
-fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::MapId) {
+pub(super) fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::MapId) {
     let mut world = with_maps();
     let settings = &mut world.core.settings;
     let (map, other) = (maps::missions().next().expect("the test data has one").id, settings.pvb.bot_maps[0]);

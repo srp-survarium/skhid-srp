@@ -18,7 +18,8 @@ arena with them; the patch's three sites run from the game's own code:
   cause icon not 3) and no melee hit: 4 when the bullet has
   a reflection (0.69d0's ricochet_icon), else 1 when it has segments (its
   penetration_icon); 2 when the pain pool is empty and body and head are
-  not; edx (the world), eax, ebx, esi, edi, ebp and esp
+  not; 8 when the kill's source ([esp+50h]) is a trap whose set's inventory has no holder
+  (patch 605); edx (the world), eax, ebx, esi, edi, ebp and esp
   as the original's; the victim, its pools and the bullet unchanged. Cases:
   a bullet death, a pain death, both pools empty, the head empty, pain all
   but empty, a bullet through a wall, a ricochet, pierces and a reflection,
@@ -34,7 +35,7 @@ arena with them; the patch's three sites run from the game's own code:
   its Invoke of root.add_log_message (0x2381A5), with that fifth argument, a
   made-up description object (its interface's SetMember a stub that records
   the member, the GFx value's type and data) and the hud: the original sets
-  mastery_icon; the build penetration_icon, ricochet_icon and pain_icon
+  mastery_icon; the build penetration_icon, ricochet_icon, pain_icon and nobodys_trap
   (ints, 0 or 1, the flags) and then mastery_icon, and arrives with the registers, the frame and
   the value as the original's.
 """
@@ -53,11 +54,13 @@ ROW_FROM, ROW_INVOKE = 0x23814F, 0x2381A5             # on_player_killed after e
 OBJECTS, STACK, TEXT, STUB = 0x20000000, 0x21000000, 0x22000000, 0x23000000
 VICTIM, MODEL, BULLET, NODE, WORLD = OBJECTS, OBJECTS + 0x1000, OBJECTS + 0x2000, OBJECTS + 0x3000, OBJECTS + 0x4000
 PARTS = OBJECTS + 0x5000                               # the pools' list nodes, 0x100 apart
+SOURCE, INVENTORY, HOLDER_OF = (OBJECTS + 0x6000 + 0x400 * i for i in range(3))    # the item a kill came from
+TRAP_SET = 0xA044D4                                    # the client's trap set's vtable
 HUD, HOLDER, UI, MOVIE, DESCRIPTION = (OBJECTS + 0x8000 + 0x100 * i for i in range(5))
 REGS = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP)
 NAMES = ("infection", "body", "head", "pain", "left_leg")
-WALL, PAIN, RICOCHET = 1, 2, 4
+WALL, PAIN, RICOCHET, NOBODYS_TRAP = 1, 2, 4, 8
 
 
 def bits(value):
@@ -110,8 +113,10 @@ class Run:
         self.emu.emu_start(start, until, count=100000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 
-    def event(self, health, segments, reflections, cause, bullet=True, model=True, order=NAMES, melee=0):
-        """generate_killed_event from 0x2DA3AD to 0x2DA3DA. health: {pool: value}."""
+    def event(self, health, segments, reflections, cause, bullet=True, model=True, order=NAMES, melee=0,
+              trap_of=None):
+        """generate_killed_event from 0x2DA3AD to 0x2DA3DA. health: {pool: value}. trap_of: the holder of the
+        inventory whose trap killed, 0 for nobody; None for a kill by no trap."""
         emu = self.emu
         emu.mem_write(OBJECTS, bytes(0x8000))
         emu.mem_write(VICTIM + 0x114, bytes([7]))
@@ -133,6 +138,11 @@ class Run:
         for at, value in ((0x44, 12345), (0x48, 3), (0x4C, 17)):   # the time, the killer, the weapon's icon
             self.word(sp + at, value)
         emu.mem_write(sp + 0x14, bytes([melee]))                   # the melee flag (0x2DA2D7)
+        if trap_of is not None:
+            self.word(SOURCE, TRAP_SET)
+            self.word(SOURCE + 0x250, INVENTORY)
+            self.word(INVENTORY + 0x174, trap_of)
+            self.word(sp + 0x50, SOURCE)
         regs = {UC_X86_REG_EAX: NODE, UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_EDX: 0x0D0D0D0D,
                 UC_X86_REG_EBX: 0x0B0B0B00 | cause, UC_X86_REG_ESI: VICTIM, UC_X86_REG_EDI: 0x0E0E0E0E,
                 UC_X86_REG_EBP: BULLET if bullet else 0}
@@ -219,6 +229,10 @@ def main():
         ("no damage model", {"pain": empty}, 1, 0, 0, {"model": False}, WALL),
         ("pain first in the list", {"pain": empty}, 0, 0, 0, {"order": ("pain", "head", "body")}, PAIN),
         ("no head pool", {"pain": empty}, 0, 0, 0, {"order": ("pain", "body")}, 0),
+        ("a trap of nobody's (patch 605)", {"body": empty}, 0, 0, 3, {"bullet": False, "trap_of": 0}, NOBODYS_TRAP),
+        ("a trap of nobody's, by pain", {"pain": empty}, 0, 0, 3, {"bullet": False, "trap_of": 0}, NOBODYS_TRAP | PAIN),
+        ("a player's trap", {"body": empty}, 0, 0, 0, {"bullet": False, "trap_of": HOLDER_OF}, 0),
+        ("a player's own trap killed him", {"body": empty}, 0, 0, 3, {"bullet": False, "trap_of": HOLDER_OF}, 0),
     )
     print("the event (generate_killed_event from 0x2DA3AD to its queueing at 0x2DA3DA)")
     nodes = []
@@ -249,7 +263,8 @@ def main():
         mastery = (DESCRIPTION, 0x0DA7A, "mastery_icon", 3, 0, 1)
         want = [(DESCRIPTION, 0x0DA7A, "penetration_icon", 3, flags & WALL and 1, 1),
                 (DESCRIPTION, 0x0DA7A, "ricochet_icon", 3, flags & RICOCHET and 1, 1),
-                (DESCRIPTION, 0x0DA7A, "pain_icon", 3, flags & PAIN and 1, 1), mastery]
+                (DESCRIPTION, 0x0DA7A, "pain_icon", 3, flags & PAIN and 1, 1),
+                (DESCRIPTION, 0x0DA7A, "nobodys_trap", 3, flags & NOBODYS_TRAP and 1, 1), mastery]
         ok = a[2] == [mastery] and b[2] == want and a[0] == b[0] and a[1] == b[1] \
             and a[3][:0x104] == b[3][:0x104]
         report(ok, f"{what}: " + ", ".join(f"{name} {value}" for _, _, name, _, value, _ in b[2]))

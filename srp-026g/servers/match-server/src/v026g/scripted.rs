@@ -559,8 +559,9 @@ impl Sim {
             .map_or(0, |(_, bytes)| bytes);
         let mut objects = vec![0; stray];
         let map = maps::map_mode(self.map_id).map_or(&maps::NO_WORLD_OBJECTS, |map| map.world_objects);
+        let own_traps = std::iter::repeat_n(Held::Trap, self.kind.world().own_traps());
         objects.extend(maps::untouched_objects(
-            self.held.iter().rev().flatten().copied(),
+            self.held.iter().rev().flatten().copied().chain(own_traps),
             map,
         ));
         let mut states = self.player_states.clone();

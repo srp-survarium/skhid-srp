@@ -272,6 +272,9 @@ pub(super) struct Core<'a> {
     pub ranges: super::range::Ranges,
     /// The shooting range's tokens, shared with the web page (`range`); none offline.
     pub range_desk: Option<&'a RangeDesk>,
+    /// TEST ONLY: the room that plays by itself (`rooms::test_room`).
+    #[cfg(feature = "client-test")]
+    pub test_room: Option<super::rooms::test_room::TestRoom>,
 }
 
 impl<'a> Core<'a> {
@@ -295,6 +298,8 @@ impl<'a> Core<'a> {
             host,
             inbox,
             next_tick: now + settings.tick,
+            #[cfg(feature = "client-test")]
+            test_room: settings.test_room.map(super::rooms::test_room::TestRoom::new),
             settings,
             packet_log: None,
             links: HashMap::new(),
@@ -988,6 +993,8 @@ impl<'a> Core<'a> {
         self.collect_away(now);
         self.clan_matches(now);
         self.room_tick(now);
+        #[cfg(feature = "client-test")]
+        self.test_room_tick(now);
         self.room_chat_tick();
         self.range_tick(now);
         let online = self.online_counts();
