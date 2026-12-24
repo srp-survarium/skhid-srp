@@ -12,7 +12,7 @@ use mapdata::Vec3;
 use mission::words::Alert;
 
 use super::super::alert::{
-    Awareness, Bearing, Call, Errand, Event, Eyes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
+    Awareness, Bearing, Call, Errand, Event, Eyes, Gap, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};

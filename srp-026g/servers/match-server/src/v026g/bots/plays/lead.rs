@@ -306,6 +306,9 @@ impl State {
         if !squad.is_within(lead.near_enough_m(cx)) && !self.have_passed(squad, cx) {
             return;
         }
+        if self.ahead.0.is_empty() {
+            return;
+        }
         let is_clear = |next: &&Stop| cx.bot.hunters.iter().all(|&at| flat_to_segment_hypot(at, cx.me.feet, next.at) > cx.num(n::CLEAR_M));
         let next: Vec<Stop> = self.ahead.next().into_iter().filter(is_clear).cloned().collect();
         let next = if lead.how == How::Quiet && !self.have_passed(squad, cx) {
@@ -693,6 +696,12 @@ mod tests {
         assert_eq!(said(&squad.thinks(10)), []);
         squad.player_is_at(-1.0);
         assert_eq!(said(&squad.thinks(1)), [Bark::GuideNow]);
+    }
+
+    #[test]
+    fn at_the_end_of_his_way_the_quiet_guide_has_nobody_wait() {
+        let mut squad = Squad::of(Lead { way: vec![Leg::Stop(stop(COVERS[0]))], ..leads(How::Quiet) });
+        assert_eq!(said(&squad.thinks(60)), []);
     }
 
     /// He was called away. He does not go back to a stop that he has left.
