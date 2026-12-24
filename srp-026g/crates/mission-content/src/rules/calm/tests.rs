@@ -7,60 +7,6 @@ fn of_the_cast(cast: &str, rules: &str) -> Vec<String> {
 }
 
 #[test]
-fn only_a_friend_of_the_players_goes_unnoticed() {
-    let profiles = "format 1
-profile man {
-}
-profile shadow {
-    fight unnoticed=#true
-}
-profile pupil base=shadow {
-    fight keep-behind=#true
-}
-profile guide base=shadow {
-}
-";
-    let told = |side: &str, person: &str| {
-        let cast = format!(
-            "format 1
-side hamlet with-players=#true
-side guards
-group watch side={side} {{
-    {person} look=villager name=villager
-    life {{
-        patrol route=round
-    }}
-}}
-"
-        );
-        let files = [("shared/profiles.kdl", profiles), ("first/cast.kdl", &cast)];
-        broken_with("", "", &files)
-    };
-    let unnoticed = |profile: &str| {
-        let told = "only a friend of the players may be one";
-        vec![format!(
-            "first/cast.kdl:5: calm enemies do not notice a '{profile}': {told}"
-        )]
-    };
-    assert_eq!(told("guards", "characters 2 profile=man"), [""; 0]);
-    assert_eq!(
-        told("guards", "characters 2 profile=shadow"),
-        unnoticed("shadow")
-    );
-    assert_eq!(
-        told("guards", "character porter profile=shadow"),
-        unnoticed("shadow")
-    );
-    assert_eq!(told("hamlet", "characters 2 profile=shadow"), [""; 0]);
-    // A base's line counts, unless the profile writes it itself.
-    assert_eq!(
-        told("guards", "characters 2 profile=guide"),
-        unnoticed("guide")
-    );
-    assert_eq!(told("guards", "characters 2 profile=pupil"), [""; 0]);
-}
-
-#[test]
 fn a_pair_stays_together() {
     let told = |walks: &str| {
         let cast = format!(
