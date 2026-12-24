@@ -5,7 +5,7 @@
 //! | 1 | the version of this layout | 2 |
 //! | 1 | the verdict | 0 none, 1 won, 2 lost |
 //! | 20 x 3 | each place: what it is (1), its life (2, little-endian) | 0 no body and a zero life, 1 a body, 2 a body held dead; the point in the life's lowest 10 bits, the character above |
-//! | 24 x 2 | each of the mission's traps (little-endian) | 0 not laid, else the point in the lowest 10 bits and above it whom it spares: 1 nobody, 2 side 0, 3 side 1 |
+//! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 20 x 5 | each lane: the commands done (1), the command coming (1), its data so far (3) | the values as they came on the wire, zero for those that have not; no data without a code |
 //!
 //! Every state has one writing: [`State::decode`] takes no bytes that [`State::encode`] does not
@@ -13,15 +13,14 @@
 
 use weapon_pickup::PLACES;
 
-use crate::command::{Life, Verdict};
+use crate::command::{Life, TRAPS, Verdict};
 use crate::state::{Body, Coming, Lane, State};
-use crate::traps::{Laid, TRAPS};
 use crate::value::{MOST_DATA, Value};
 
 const VERSION: u8 = 2;
 const HEAD: usize = 2;
 const BODY: usize = 3;
-const TRAP: usize = 2;
+const LAID: usize = TRAPS as usize / 8;
 const LANE: usize = 2 + MOST_DATA;
 
 const NO_BODY: u8 = 0;
@@ -29,19 +28,19 @@ const FREE: u8 = 1;
 const HELD: u8 = 2;
 
 impl State {
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + TRAPS as usize * TRAP;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
         let (head, rest) = out.split_at_mut(HEAD);
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
-        let (traps, lanes) = rest.split_at_mut(TRAPS as usize * TRAP);
+        let (laid, lanes) = rest.split_at_mut(LAID);
         head.copy_from_slice(&[VERSION, self.verdict.map_or(0, Verdict::number)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
         }
-        for (out, trap) in traps.chunks_exact_mut(TRAP).zip(&self.traps) {
-            out.copy_from_slice(&trap.map_or(0, Laid::bits).to_le_bytes());
+        for (trap, _) in self.laid.iter().enumerate().filter(|&(_, &laid)| laid) {
+            laid[trap / 8] |= 1 << (trap % 8);
         }
         for (out, lane) in lanes.chunks_exact_mut(LANE).zip(&self.lanes) {
             out.copy_from_slice(&encode_lane(lane));
@@ -53,7 +52,7 @@ impl State {
     pub fn decode(bytes: &[u8; Self::BYTES]) -> Option<State> {
         let (head, rest) = bytes.split_at(HEAD);
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
-        let (traps, lanes) = rest.split_at(TRAPS as usize * TRAP);
+        let (laid, lanes) = rest.split_at(LAID);
         let mut state = State::EMPTY;
         state.verdict = match *head {
             [VERSION, 0] => None,
@@ -73,11 +72,8 @@ impl State {
                 _ => return None,
             };
         }
-        for (trap, bytes) in state.traps.iter_mut().zip(traps.chunks_exact(TRAP)) {
-            *trap = match u16::from_le_bytes([bytes[0], bytes[1]]) {
-                0 => None,
-                bits => Some(Laid::of(bits)?),
-            };
+        for (trap, is_laid) in state.laid.iter_mut().enumerate() {
+            *is_laid = laid[trap / 8] >> (trap % 8) & 1 == 1;
         }
         for (lane, bytes) in state.lanes.iter_mut().zip(lanes.chunks_exact(LANE)) {
             *lane = decode_lane(bytes)?;

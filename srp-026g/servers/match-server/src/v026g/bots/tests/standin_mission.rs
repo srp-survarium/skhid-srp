@@ -209,8 +209,8 @@ mod tests {
     const KITS: [u8; 3] = [0, 2, 1];
 
     fn tables() -> Tables {
-        let characters = KITS.map(|kit| Character { kit: Kit::new(kit).expect("a kit") });
-        Tables::of(&points(), &characters).expect("rows that a life can name")
+        let characters = KITS.map(|kit| Character { kit: Kit::new(kit).expect("a kit"), ..Default::default() });
+        Tables::of(&points(), &characters, &[]).expect("rows that a life can name")
     }
 
     fn spawn(place: Place, point: u16, character: u8) -> Command {
