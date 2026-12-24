@@ -112,9 +112,10 @@ impl Cheapest {
 /// when no such floor leads there.
 ///
 /// One search, bounded by the box: the sources are all those dry floors next to a marked one at price 0, so the first way
-/// that reaches `goal` is the cheapest of every entry, whatever side of the zone it is on. Before, a battery's crossing was the route from
-/// the team's spawn, entered where that route first met the zone (Chemical Plant's battery 0: 12.1 m inside for one
-/// team against a 4.7 m entry both teams reach; Vector Laboratory's battery 2: 21.6 m against 4.8 m).
+/// that reaches `goal` is the cheapest of every entry, whatever side of the zone it is on. It never walks back out onto the
+/// ground those floors are the rim of ([`dry`]). Before, a battery's crossing was the route from the team's spawn, entered
+/// where that route first met the zone (Chemical Plant's battery 0: 12.1 m inside for one team against a 4.7 m entry both
+/// teams reach; Vector Laboratory's battery 2: 21.6 m against 4.8 m).
 ///
 /// [CPU] A goal floor the search never walks onto is answered at once: the search reaches `goal` only as a source (a dry
 /// floor not of another side's spawn area) or by a step onto it, and a step goes only onto a floor [`entry_walkable`] lets
@@ -155,6 +156,8 @@ pub(super) struct EntrySteps {
     goal: NodeId,
     side: Option<i32>,
     within_m: f32,
+    /// Whether the goal is dry ground itself, which only a walk over dry floors comes to: asked at the first step.
+    goal_is_dry: Option<bool>,
     sources: Option<Vec<NodeId>>,
     /// Each expanded floor's steps: their start in `steps` and how many.
     of: Option<ByFloor<(u32, u32)>>,
@@ -172,7 +175,13 @@ struct Step {
 impl EntrySteps {
     /// None made yet, for the search from spawn floor `spawn` to `goal` for side `side` within `within_m` across of it.
     pub(super) fn new(spawn: NodeId, goal: NodeId, side: Option<i32>, within_m: f32) -> Self {
-        Self { spawn, goal, side, within_m, sources: None, of: None, steps: Vec::new() }
+        Self { spawn, goal, side, within_m, goal_is_dry: None, sources: None, of: None, steps: Vec::new() }
+    }
+
+    /// The same with the steps over dry ground among them, which [`Self::steps_from`] leaves out: the reference that shows no way is lost by it.
+    #[cfg(test)]
+    pub(super) fn over_dry_ground_too(self) -> Self {
+        Self { goal_is_dry: Some(true), ..self }
     }
 
     /// Whether these are the steps of that search.
@@ -195,11 +204,7 @@ impl EntrySteps {
             grid.floors_in(area)
                 .filter(|&node| {
                     // Only a dry floor by a marked one can be an entry: the others' dry neighbours are sources at the same price.
-                    hazards.hazard_free(node)
-                        && grid.links(node).any(|(b, _)| !hazards.hazard_free(b))
-                        && tactics.past_fixed_zones(node)
-                        && tactics.spawn_ok(node, side, false)
-                        && grid.may_reach(spawn, node)
+                    hazards.hazard_free(node) && grid.links(node).any(|(b, _)| !hazards.hazard_free(b)) && dry(tactics, spawn, node, side)
                 })
                 .collect()
         })
@@ -214,10 +219,17 @@ impl EntrySteps {
         }
         let start = self.steps.len();
         let from = grid.position(a);
+        let goal_is_dry = *self.goal_is_dry.get_or_insert_with(|| dry(tactics, self.spawn, self.goal, self.side));
         for (b, kind) in grid.links(a) {
             let to = grid.position(b);
             let at = grid.position(self.goal);
             if !((to.x - at.x).abs() <= self.within_m && (to.z - at.z).abs() <= self.within_m) || !entry_walkable(tactics, b, self.side) {
+                continue;
+            }
+            // No way in goes over dry ground: from the last dry floor of such a way, a source itself, the rest of it alone is cheaper, for
+            // from a dry floor every step that has a price leads to a marked one or to another dry one. Walked on, it was the whole box, 150
+            // thousand floors for a way of 20 m on level_01.
+            if !goal_is_dry && dry(tactics, self.spawn, b, self.side) {
                 continue;
             }
             let walk = grid.link_cost(a, b, kind);
@@ -231,6 +243,15 @@ impl EntrySteps {
         self.of.as_mut().expect("made above").set(a, (start as u32, (end - start) as u32));
         start..end
     }
+}
+
+/// Whether `node` is dry ground that `side` comes to from the floor `spawn`: no zone marks it, a way leads there past the zones on all match,
+/// and it is not in another side's spawn area. Not an island in a zone.
+fn dry(tactics: &Tactics, spawn: NodeId, node: NodeId, side: Option<i32>) -> bool {
+    tactics.hazards.hazard_free(node)
+        && tactics.past_fixed_zones(node)
+        && tactics.spawn_ok(node, side, false)
+        && tactics.world.grid.may_reach(spawn, node)
 }
 
 /// The floors [`cheapest_entry`]'s search steps onto: a dry one or one only zones on all match mark, not of another side's
@@ -599,6 +620,13 @@ mod tests {
             found += usize::from(by_floor.is_some());
         }
         assert!(found > 10, "{found} ways found");
+        // It looks at the zone's floors and its rim, each a few times as their prices fall, and not at the ground round it.
+        let goal = grid.locate(Vec3::new(30.0, 0.0, 30.0), 1.0).unwrap();
+        let mut steps = EntrySteps::new(spawn, goal, Some(0), 20.0);
+        let in_zone = (0..grid.len() as NodeId).filter(|&node| !tactics.hazards.hazard_free(node)).count();
+        let mut budget = PopBudget::Left(4 * (in_zone + steps.sources(&tactics).len()) as u64);
+        let ended = EntrySearch::begin(&tactics, &mut steps).run(&tactics, &mut steps, price, &mut budget);
+        assert!(matches!(ended, EntryStep::Done(Some(_))), "{in_zone} floors in the zone, and more looked at than four times them and the rim");
     }
 
     /// [entry steps] Searches for three prices over one kept set of steps (the first search makes them, the others walk them)
