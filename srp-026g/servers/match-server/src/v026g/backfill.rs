@@ -48,6 +48,8 @@ pub enum Dropped {
     VsBots,
     /// Not a match against the server's bots (`recorded_play`).
     NotVsBots,
+    /// A mission: no match of the mode its header names.
+    Mission,
     /// Its map is not in the game data any more.
     UnknownMap {
         map_id: u16,
@@ -68,6 +70,7 @@ impl Dropped {
             Self::NoResult => "no result note",
             Self::VsBots => "against the server's bots",
             Self::NotVsBots => "not against the server's bots",
+            Self::Mission => "a mission",
             Self::UnknownMap { .. } => "map not in the game data",
             Self::TrustedWorldUnreadable => "trusted world unreadable",
             Self::Disagrees { .. } => "trusted world disagrees with the scoreboard",
@@ -299,6 +302,7 @@ struct Notes {
     names: BTreeMap<u8, String>,
 }
 
+/// A recording's notes, of a match of its header's mode: a mission is none.
 fn notes(path: &Path) -> Result<Notes, Dropped> {
     let mut header = serde_json::Value::Null;
     let mut result = None;
@@ -338,6 +342,9 @@ fn notes(path: &Path) -> Result<Notes, Dropped> {
         return Err(Dropped::Unreadable {
             error: "no header".to_owned(),
         });
+    }
+    if header["mission"].as_bool() == Some(true) {
+        return Err(Dropped::Mission);
     }
     let result: ResultNote = result.ok_or(Dropped::NoResult).and_then(|note| {
         serde_json::from_value(note).map_err(|error| Dropped::Unreadable {

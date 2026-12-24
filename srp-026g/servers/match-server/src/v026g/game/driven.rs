@@ -37,13 +37,16 @@
 //! - without it, the stage 0 script (`super::super::drive`);
 //! - in a shooting range (`MatchKind::ShootingRange`), whatever the settings: its targets
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
-//!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot.
+//!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
+//! - in a mission (`MatchKind::Mission`), whatever the settings: nothing, its bodies stand
+//!   ([`PlaceDriver::Body`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
+use session::v026g::match_kind::MatchKind;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
@@ -251,9 +254,11 @@ impl Walkers {
     /// run on the tuning taken now (`SRP_BOT_TUNING` read again, with the
     /// admin page's changes: [`crate::v026g::bots::tuning::LiveTuning::for_match`]).
     pub(super) fn new(formed: &Formed, settings: &Settings) -> Option<Self> {
-        // A shooting range's places are its targets: no fighting bot, no map load, no map hold.
-        if formed.kind == session::v026g::match_kind::MatchKind::ShootingRange {
-            return None;
+        // A shooting range's places are its targets and a mission's its people's bodies: no fighting bot, no map load,
+        // no map hold.
+        match formed.kind {
+            MatchKind::ShootingRange | MatchKind::Mission => return None,
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => {}
         }
         let maps = settings.maps.clone()?;
         let driven: Vec<bool> = formed.places.iter().map(|place| place.driven).collect();
@@ -969,23 +974,25 @@ pub(super) enum PlaceDriver {
     Script(Drive),
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
+    /// A body of a mission, which stands where it entered: no script plays it (the stage 0 script fires).
+    Body,
 }
 
 impl Game {
     /// What drives each of the server's places, by place, and a shooting range's targets: by the match's kind, a
-    /// range's places are targets (never a script, which fires), any other match's run the stage 0 script.
+    /// range's places are targets and a mission's its bodies (never a script, which fires), any other match's run the
+    /// stage 0 script.
     pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
         let driven = formed.places.iter().map(|place| place.driven);
-        match formed.range {
-            Some(stations) => (
-                driven.clone().map(|driven| driven.then_some(PlaceDriver::Target)).collect(),
-                Some(RangeTargets::new(formed.match_id, stations, driven)),
-            ),
-            None => (
-                driven.map(|driven| driven.then(|| PlaceDriver::Script(Drive::new(drive::stage_0())))).collect(),
-                None,
-            ),
-        }
+        let driver = || match formed.kind {
+            MatchKind::ShootingRange => PlaceDriver::Target,
+            MatchKind::Mission => PlaceDriver::Body,
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => {
+                PlaceDriver::Script(Drive::new(drive::stage_0()))
+            }
+        };
+        let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
+        (driven.map(|driven| driven.then(driver)).collect(), targets)
     }
 
     /// A place a late joiner takes: never one of the server's bots.
@@ -1641,7 +1648,7 @@ impl Game {
                             range.entered(index);
                         }
                     }
-                    None => {}
+                    Some(PlaceDriver::Body) | None => {}
                 }
                 log::info!(
                     "Match {:#x}: player {index} (the server's bot) entered at {at} ms",

@@ -24,6 +24,11 @@ pub enum MatchKind {
     /// on team 1 that never fire. It plays at once, takes nobody else, pays
     /// nothing and leaves no result to settle ([`Self::paid_as`] is `None`).
     ShootingRange,
+    /// A mission: one to three players on team 0, every other place a body
+    /// the server lends to the mission's people. A match against the
+    /// server's bots for how it runs ([`Self::vs_bots`]), but it settles
+    /// nothing ([`Self::paid_as`] is `None`).
+    Mission,
 }
 
 /// Where a match against the server's bots was made.
@@ -56,20 +61,25 @@ pub enum PaidAs {
 
 impl MatchKind {
     /// How its result is paid; `None` for a kind whose end settles nothing
-    /// (the shooting range): no result of it reaches the rewards.
+    /// (the shooting range, a mission): no result of it reaches the rewards.
     pub fn paid_as(self) -> Option<PaidAs> {
         match self {
             Self::Normal => Some(PaidAs::Normal),
             Self::PrivateRoom => Some(PaidAs::PrivateRoom),
             Self::WithBots(_) => Some(PaidAs::WithBots),
-            Self::ShootingRange => None,
+            Self::ShootingRange | Self::Mission => None,
         }
     }
 
     /// Whether it is against the server's bots (the range's targets are
-    /// not those bots).
+    /// not those bots, a mission's people are): such a match is recorded
+    /// with one player in it, ends when it stalls and holds the place of a
+    /// player whose game comes back.
     pub fn vs_bots(self) -> bool {
-        self.paid_as() == Some(PaidAs::WithBots)
+        match self {
+            Self::WithBots(_) | Self::Mission => true,
+            Self::Normal | Self::PrivateRoom | Self::ShootingRange => false,
+        }
     }
 
     /// Whether it is a room's with a PIN, with bots or without: its players'
@@ -80,7 +90,8 @@ impl MatchKind {
             Self::PrivateRoom | Self::WithBots(BotsFrom::Room(Entry::Pin)) => true,
             Self::Normal
             | Self::WithBots(BotsFrom::Play | BotsFrom::Room(Entry::Open) | BotsFrom::Standing)
-            | Self::ShootingRange => false,
+            | Self::ShootingRange
+            | Self::Mission => false,
         }
     }
 }
@@ -114,5 +125,13 @@ mod tests {
         // The others' answers are what they were.
         assert!(MatchKind::WithBots(BotsFrom::Play).vs_bots());
         assert!(!MatchKind::Normal.vs_bots() && !MatchKind::PrivateRoom.vs_bots());
+    }
+
+    /// A mission runs as a match against the server's bots and settles nothing.
+    #[test]
+    fn a_mission_is_against_the_servers_bots_and_pays_nothing() {
+        assert!(MatchKind::Mission.vs_bots());
+        assert_eq!(MatchKind::Mission.paid_as(), None);
+        assert!(!MatchKind::Mission.pin_room());
     }
 }
