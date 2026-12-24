@@ -1,9 +1,10 @@
 //! One man's awareness ([`Awareness`]) and what moves it ([`Event`]), in one function ([`Awareness::step`]).
 //!
-//! Up is fast. Down goes by the clock, each level at its own time.
+//! Up is fast. Down goes by the clock, each level at its own time, or by a mate's word or an order.
 
 use mission::words::Alert;
 
+use super::super::view::Place;
 use super::{Call, Guard, News, Numbers, Sign, Strength, Time, Trouble, Until, Where};
 
 /// What a man himself thinks is going on: one level, with what that level needs and nothing else.
@@ -56,10 +57,29 @@ pub(crate) enum Event {
     Sign(Sign),
     /// He is sure of an enemy, who is there; or he was hit, from that way.
     Enemy(Where),
+    /// A mate's call that reached him.
+    Heard { by: Place, call: Call },
+    /// The bell of the site, and the place it is rung for.
+    Bell(Where),
+    /// His group is now at least so watchful.
+    Group(Guard),
+    /// His group knows now that this mate is dead.
+    Dead(Place),
     /// His group sends him to look into this.
     Sent(Sign),
     /// He is at the place he went to look at.
     Arrived,
+    Order(Order),
+}
+
+/// An order of the story that says how alert a man starts on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Order {
+    /// Attack, hunt, spring the ambush, come in as a wave.
+    Against(Where),
+    /// Hold or guard a place after an alarm.
+    Hold,
+    LieInWait,
 }
 
 impl Ease {
@@ -110,11 +130,15 @@ impl Awareness {
         let mut step = Step { now, numbers, calls: Vec::new() };
         let man = step.time_passes(self);
         let man = match event {
-            Event::Quiet => man,
+            Event::Quiet | Event::Dead(_) => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
+            Event::Heard { call, .. } => step.hears(man, call),
+            Event::Bell(at) => step.alarmed(man, at),
+            Event::Group(guard) => man.at_least(guard),
             Event::Sent(sign) => step.sent(man, sign),
             Event::Arrived => step.arrives(man),
+            Event::Order(order) => step.ordered(man, order),
         };
         (man, step.calls)
     }
@@ -316,6 +340,29 @@ impl Step<'_> {
         }
     }
 
+    fn hears(&mut self, man: Awareness, call: Call) -> Awareness {
+        match call {
+            Call::Look(_) => self.lets_a_mate_go(man),
+            Call::Nothing(_) | Call::BreaksOff => man,
+            Call::Trouble(trouble) => match (trouble.news, man) {
+                (News::Missed(_), man @ (Awareness::Searching { .. } | Awareness::Fighting { .. })) => man,
+                (_, man) => self.alarmed(man, trouble.at),
+            },
+        }
+    }
+
+    /// Whoever is not on his own way to something stays at his post for it.
+    fn lets_a_mate_go(&self, man: Awareness) -> Awareness {
+        match man {
+            Awareness::Suspicious { since, ease, .. } => Awareness::AtPost { ease: Ease { stirred: Some(since), ..ease } },
+            Awareness::Looking { phase: LookPhase::Facing, ease, .. } => Awareness::AtPost { ease },
+            Awareness::AtPost { .. }
+            | Awareness::Looking { phase: LookPhase::Going | LookPhase::There { .. }, .. }
+            | Awareness::Searching { .. }
+            | Awareness::Fighting { .. } => man,
+        }
+    }
+
     /// He sets out and says so. Who is on his way already only turns to the new place: his way has one end, however often it moves.
     fn sent(&mut self, man: Awareness, sign: Sign) -> Awareness {
         match man {
@@ -352,6 +399,19 @@ impl Step<'_> {
             | Awareness::Looking { phase: LookPhase::Facing | LookPhase::There { .. }, .. }
             | Awareness::Searching { .. }
             | Awareness::Fighting { .. } => man,
+        }
+    }
+
+    /// No order takes a man out of a fight.
+    fn ordered(&mut self, man: Awareness, order: Order) -> Awareness {
+        if matches!(man, Awareness::Fighting { .. }) {
+            return man;
+        }
+        self.breaks_off(&man);
+        match order {
+            Order::Against(at) => Awareness::Searching { round: at, since: self.now, tell: Tell::Told },
+            Order::Hold => Awareness::at_post(Guard::WARY_FOR_GOOD),
+            Order::LieInWait => Awareness::at_post(Guard::Calm),
         }
     }
 }

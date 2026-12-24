@@ -9,6 +9,7 @@
 
 mod awareness;
 mod calls;
+mod man;
 mod signs;
 #[cfg(test)]
 mod tests;
@@ -17,8 +18,9 @@ mod times;
 use mapdata::Vec3;
 
 use super::tuning::Metres;
-pub(crate) use awareness::{Awareness, Event, LookPhase, Tell};
+pub(crate) use awareness::{Awareness, Event, LookPhase, Order, Tell};
 pub(crate) use calls::{Call, Trouble};
+pub(crate) use man::Man;
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
 pub(crate) use times::{Guard, Numbers, Time, Until};
 
