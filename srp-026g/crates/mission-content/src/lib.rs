@@ -1,6 +1,9 @@
 //! The files of the missions against bots: read from text into typed values, for the tool that checks and
 //! compiles them. The server loads what the tool has compiled and has no reader of text.
 //!
+//! The tool needs [`files`] and [`compile`]. All the rest is the crate's own, so that the compiler tells what
+//! nothing uses.
+//!
 //! A file goes through the stops one after another, and a stop that has found a fault is the last one: a
 //! later stop would only repeat what that fault causes.
 //!
@@ -23,16 +26,16 @@
 mod cast;
 mod check;
 mod compile;
-pub mod condition;
+mod condition;
 mod definitions;
 mod fault;
 pub mod files;
 mod format;
-pub mod forms;
+mod forms;
 mod game;
 mod head;
-pub mod kdl;
-pub mod lists;
+mod kdl;
+mod lists;
 mod map;
 mod names;
 mod read;
@@ -47,16 +50,9 @@ mod talk;
 mod trial;
 mod unfit;
 
-pub use check::{Misuse, Not, Unlike};
 pub use compile::compile;
-pub use fault::{Fault, What};
-pub use files::{FileFault, Filing};
-pub use format::NoFormat;
+pub use files::FileFault;
 pub use game::GameData;
-pub use names::Naming;
-pub use rules::{
-    AnswerSlip, Breach, CalmSlip, CastSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip,
-    TabSlip, TaskSlip,
-};
-pub use shown_text::Garbled;
-pub use unfit::Unfit;
+
+pub(crate) use fault::Fault;
+pub(crate) use unfit::Unfit;
