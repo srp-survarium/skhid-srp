@@ -108,6 +108,13 @@ package survarium.mission
       {
          _player = new Point(x,y);
          _heading = heading;
+         turn();
+      }
+
+      // The dart to where he was, as the player stands now.
+      private function turn() : void
+      {
+         _dart.rotation = (Math.atan2(_at.x - _player.x,_player.y - _at.y) + _heading) * 180 / Math.PI;
       }
 
       public function clear() : void
@@ -134,7 +141,7 @@ package survarium.mission
          _name.y = _words.y = top;
          _dart.x = left + DART_AT;
          _dart.y = top + _name.height / 2 + 1;
-         _dart.rotation = (Math.atan2(_at.x - _player.x,_player.y - _at.y) + _heading) * 180 / Math.PI;
+         turn();
          _ground.cover(left - GROUND_SIDE,top - GROUND_ABOVE,wide + 2 * GROUND_SIDE,
             _name.height + GROUND_ABOVE + GROUND_BELOW);
          return true;
