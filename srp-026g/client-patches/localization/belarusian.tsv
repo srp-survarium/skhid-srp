@@ -4425,6 +4425,12 @@ st_srp_hud_black_market_faction	Чорны Рынак
 st_srp_hud_blackout_intro	Блэкаўт: нясіце батарэі да прылады сваёй каманды. Інтэрфейс і маркеры траплянняў схаваныя для паглыблення ў гульню. Утрымлівайце Tab: боезапас, здароўе, чат; пасля смерці — выбар камплекта.
 st_srp_hud_blackout_start	Блэкаўт\nНясіце батарэі да прылады сваёй каманды.\nІнтэрфейс і маркеры траплянняў схаваныя. Утрымлівайце Tab, каб убачыць боезапас і здароўе.
 st_srp_hud_border_faction	Пасяленне "Край"
+st_srp_hud_brief_pay	Плата
+st_srp_hud_brief_pay_value	%1$s срэбра ў канцы
+st_srp_hud_brief_time	Час
+st_srp_hud_brief_time_value	да %1$s хв
+st_srp_hud_brief_where	Дзе
+st_srp_hud_brief_who	Хто
 st_srp_hud_catch_artifact_start	FFA: Злаві артэфакт\nЗнайдзіце артэфакт і ўтрымайце яго: перамагае той, хто першым пратрымае яго 3 хвіліны ў суме!
 st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Войны груповак\nНясіце батарэі да прылады сваёй каманды.\nПазнавайце сваіх па форме. Пазнак саюзнікаў няма.
@@ -4470,6 +4476,11 @@ st_srp_hud_perf_ms	%1$s мс
 st_srp_hud_perf_worst	Горшае за %3$s с: %1$s FPS, кадр %2$s мс
 st_srp_hud_renaissance_faction	Армія Адраджэння
 st_srp_hud_scavengers_faction	Бадзягі
+st_srp_hud_talk_choose	выбраць
+st_srp_hud_talk_move	радок
+st_srp_hud_talk_next	далей
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	кола
 st_srp_hud_unmute	Уключыць чат
 st_srp_hud_unmuted	Чат уключаны
 st_srp_hud_voice_mute	Заглушыць голас

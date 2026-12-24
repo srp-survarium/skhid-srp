@@ -1816,6 +1816,23 @@ package
          this.crosshair.alpha = this.playerInfo.alpha = this.quick_slots.alpha = talking ? 0 : 1;
       }
 
+      // The player's keys while a talk is open: the mark up or down the answers, one answer by its
+      // number, the marked answer.
+      public function mission_talk_turn(steps:int) : void
+      {
+         this.mission.turnMark(steps);
+      }
+
+      public function mission_talk_pick(number:uint) : void
+      {
+         this.mission.pickAnswer(number);
+      }
+
+      public function mission_talk_take() : void
+      {
+         this.mission.takeAnswer();
+      }
+
       public function show_crosshair(bool:Boolean) : void
       {
          if(this.crosshair)

@@ -10,17 +10,28 @@ package survarium.mission
    import flash.text.TextField;
    import flash.text.TextFormatAlign;
    import survarium.constants.Faction;
+   import survarium.data.LocalizationData;
    import survarium.modes.WarFaction;
 
    // A talk as it stands low in the middle of the screen, on the Tab list's own ground, as high as its
-   // words: who speaks, what he says, the answers with one marked. It is built from the foot up, anew at
-   // each change.
+   // words: who speaks, what he says, the brief's rows, the answers with one marked, the keys. It is built
+   // from the foot up, anew at each change.
    public class MissionTalkSheet extends Sprite
    {
       private static const WIDE:Number = 960;
-      private static const FOOT:Number = 78;
+      private static const FOOT:Number = 70;
 
+      private static const SMALL:Number = 20;
       private static const SMALL_COLOUR:uint = 0xB6BDBA;
+      private static const KEY_GROUND:uint = 0x0A0E0E;
+      private static const KEY_ALPHA:Number = 0.82;
+      private static const KEY_HIGH:Number = 27;
+      private static const KEY_SIDE:Number = 5;
+      // Before a word, between a key and what stands after it, and between one pair and the next.
+      private static const WORD_GAP:Number = 7;
+      private static const KEY_GAP:Number = 14;
+      private static const PAIR_GAP:Number = 20;
+
       private static const ROW:Number = 46;
       private static const LABEL_SIZE:Number = 28;
       private static const LABEL_LEFT:Number = 40;
@@ -31,6 +42,15 @@ package survarium.mission
       // The mark begins with the ground's even part.
       private static const MARK_LEFT:Number = -34;
       private static const MARK_ABOVE:Number = 9;
+
+      private static const BRIEF_SIZE:Number = 26;
+      private static const BRIEF_WORD_SIZE:Number = 22;
+      // The grey word stands so much lower, on the line of the larger letters beside it.
+      private static const BRIEF_WORD_LOWER:Number = 5;
+      private static const BRIEF_GAP:Number = 34;
+      private static const BRIEF_ROW:Number = 38;
+      private static const BRIEF_ABOVE:Number = 28;
+      private static const BRIEF_BELOW:Number = 47;
 
       private static const WORDS_SIZE:Number = 32;
       private static const QUESTION_SIZE:Number = 23;
@@ -76,10 +96,51 @@ package survarium.mission
          {
             return;
          }
-         var top:Number = addAnswers(talk.answers,talk.mark,_screenHeight - FOOT);
+         var top:Number = _screenHeight - FOOT;
+         addKeys(talk,top);
+         top = addAnswers(talk.answers,talk.mark,top - 8);
+         top = addBrief(talk.briefRows,top);
          top = addWords(talk.words,top) - HEAD;
          addHead(talk,top);
          addGround(top - GROUND_ABOVE);
+      }
+
+      // From the right: each key on its dark ground before the word for what it does.
+      private function addKeys(talk:MissionTalk, top:Number) : void
+      {
+         var right:Number = _left + WIDE;
+         var count:int = talk.answers.length;
+         if(talk.words.isLast && count == 0)
+         {
+            return;
+         }
+         if(count > 1)
+         {
+            right = addWord("st_srp_hud_talk_move",right,top);
+            right = addKey(LocalizationData.getName("st_srp_hud_talk_wheel"),right,top);
+            right = addKey("1-" + count,right,top) - PAIR_GAP;
+         }
+         right = addWord(talk.words.isLast ? "st_srp_hud_talk_choose" : "st_srp_hud_talk_next",right,top);
+         addKey(LocalizationData.getName("st_srp_hud_talk_use"),right,top);
+      }
+
+      // Both give back where the next one, left of it, ends.
+      private function addWord(key:String, right:Number, top:Number) : Number
+      {
+         var word:TextField = add(LocalizationData.getName(key),SMALL,SMALL_COLOUR,0,top + 1);
+         word.x = Math.round(right - word.width);
+         return right - word.width - WORD_GAP;
+      }
+
+      private function addKey(name:String, right:Number, top:Number) : Number
+      {
+         var key:TextField = _letters.field(SMALL,MissionLetters.WHITE);
+         key.text = name;
+         key.x = Math.round(right - key.width - WORD_GAP);
+         key.y = Math.round(top + 1);
+         bar(key.x - KEY_SIDE,top + 2,key.width + 2 * KEY_SIDE,KEY_HIGH,KEY_GROUND,KEY_ALPHA);
+         addChild(key);
+         return right - key.width - WORD_GAP - KEY_GAP;
       }
 
       private function addAnswers(answers:Array, mark:int, foot:Number) : Number
@@ -119,6 +180,26 @@ package survarium.mission
          mark.y = top - MARK_ABOVE;
          mark.transform.colorTransform = new ColorTransform(0,0,0,1,colour >> 16,colour >> 8 & 0xFF,colour & 0xFF,0);
          addChild(mark);
+      }
+
+      private function addBrief(rows:Array, foot:Number) : Number
+      {
+         if(rows.length == 0)
+         {
+            return foot;
+         }
+         var top:Number = foot - BRIEF_BELOW - rows.length * BRIEF_ROW;
+         var widest:Number = 0;
+         for(var i:int = 0; i < rows.length; i++)
+         {
+            var word:TextField = add(rows[i].word,BRIEF_WORD_SIZE,MissionLetters.GREY,_left,top + i * BRIEF_ROW + BRIEF_WORD_LOWER);
+            widest = Math.max(widest,word.width);
+         }
+         for(i = 0; i < rows.length; i++)
+         {
+            add(rows[i].text,BRIEF_SIZE,MissionLetters.WHITE,_left + widest + BRIEF_GAP,top + i * BRIEF_ROW);
+         }
+         return top - BRIEF_ABOVE;
       }
 
       private function addWords(words:MissionWords, foot:Number) : Number
@@ -194,6 +275,15 @@ package survarium.mission
          field.y = Math.round(y);
          addChild(field);
          return field;
+      }
+
+      private function bar(x:Number, y:Number, wide:Number, high:Number, colour:uint, alpha:Number) : void
+      {
+         var shape:Shape = new Shape();
+         shape.graphics.beginFill(colour,alpha);
+         shape.graphics.drawRect(Math.round(x),Math.round(y),Math.round(wide),high);
+         shape.graphics.endFill();
+         addChild(shape);
       }
    }
 }

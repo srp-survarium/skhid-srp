@@ -4425,6 +4425,12 @@ st_srp_hud_black_market_faction	Musta pörssi
 st_srp_hud_blackout_intro	Blackout: tuo akkuja joukkueesi laitteelle. Käyttöliittymä ja osumamerkit on piilotettu eläytymisen vuoksi. Pidä Tab pohjassa: ammukset, terveys, chat; kuolleena varustesarjan valinta.
 st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöliittymä ja osumamerkit on piilotettu. Pidä Tab pohjassa nähdäksesi ammukset ja terveyden.
 st_srp_hud_border_faction	Raja-asukkaat
+st_srp_hud_brief_pay	Palkkio
+st_srp_hud_brief_pay_value	%1$s hopeaa lopuksi
+st_srp_hud_brief_time	Aika
+st_srp_hud_brief_time_value	enintään %1$s min
+st_srp_hud_brief_where	Missä
+st_srp_hud_brief_who	Kuka
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
 st_srp_hud_faction_wars_attack	Hyökkäys
 st_srp_hud_faction_wars_start	Ryhmittymien sodat\nTuo akkuja joukkueesi laitteelle.\nTunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
@@ -4470,6 +4476,11 @@ st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Huonoin %3$s s aikana: %1$s FPS, kuva %2$s ms
 st_srp_hud_renaissance_faction	Uudestisyntymän armeija
 st_srp_hud_scavengers_faction	Haaskaajat
+st_srp_hud_talk_choose	valitse
+st_srp_hud_talk_move	rivi
+st_srp_hud_talk_next	jatka
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	rulla
 st_srp_hud_unmute	Poista mykistys
 st_srp_hud_unmuted	Mykistys poistettu
 st_srp_hud_voice_mute	Mykistä ääni

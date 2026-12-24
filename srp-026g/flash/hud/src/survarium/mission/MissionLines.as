@@ -43,6 +43,7 @@ package survarium.mission
                break;
             case "Q":
             case "A":
+            case "B":
                tellInTalk(fields,text,panel.talk);
          }
       }
@@ -93,13 +94,14 @@ package survarium.mission
       // T <talk> <emblem>|<the speaker's name>, or T -| at its end
       private static function tellTalk(fields:Array, text:String, panel:MissionPanel) : void
       {
+         var number:Number = whole(fields[1]);
          if(fields[1] == "-")
          {
             panel.endTalk();
          }
-         else if(!isNaN(whole(fields[1])) && fields.length == 3)
+         else if(!isNaN(number) && fields.length == 3)
          {
-            panel.beginTalk(fields[2],text);
+            panel.beginTalk(number,fields[2],text);
          }
       }
 
@@ -120,6 +122,9 @@ package survarium.mission
                break;
             case "A":
                tellAnswer(fields,text,talk);
+               break;
+            case "B":
+               tellBrief(fields,text,talk);
          }
       }
 
@@ -149,6 +154,21 @@ package survarium.mission
          var closed:Boolean = kind == MissionAnswer.CLOSED && text.indexOf("|") >= 0;
          var label:String = closed ? text.substring(0,text.indexOf("|")) : text;
          talk.answer(row,rows,new MissionAnswer(kind,label,closed ? afterBar(text) : "",fields[4] == "*"));
+      }
+
+      // B <row> <rows> <word>|<the row>; of a time and a pay the server may tell the number alone (minutes,
+      // silver)
+      private static function tellBrief(fields:Array, text:String, talk:MissionTalk) : void
+      {
+         var number:Number = whole(fields[1]);
+         var rows:Number = whole(fields[2]);
+         var word:String = fields[3];
+         if(isNaN(number) || isNaN(rows) || !MissionBriefRow.isWord(word))
+         {
+            return;
+         }
+         var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
+         talk.brief(number,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
       }
 
       // What stands behind the first bar of a text, "" where there is none.

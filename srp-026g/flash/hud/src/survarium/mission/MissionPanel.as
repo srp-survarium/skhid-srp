@@ -69,9 +69,9 @@ package survarium.mission
          return _talk;
       }
 
-      public function beginTalk(emblem:String, name:String) : void
+      public function beginTalk(number:int, emblem:String, name:String) : void
       {
-         _talk = new MissionTalk(emblem,name,this.showTalk);
+         _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
          _caption.clear();
          follow();
          showTalk();
@@ -83,6 +83,36 @@ package survarium.mission
          {
             _talk = null;
             showTalk();
+         }
+      }
+
+      private function tellPick(talk:int, row:int) : void
+      {
+         tell("P " + talk + " " + row);
+      }
+
+      // The player's keys in a talk: the wheel, 1 to 6, the use key.
+      public function turnMark(steps:int) : void
+      {
+         if(_talk != null)
+         {
+            _talk.turn(steps);
+         }
+      }
+
+      public function pickAnswer(number:int) : void
+      {
+         if(_talk != null)
+         {
+            _talk.pick(number);
+         }
+      }
+
+      public function takeAnswer() : void
+      {
+         if(_talk != null)
+         {
+            _talk.take();
          }
       }
 
