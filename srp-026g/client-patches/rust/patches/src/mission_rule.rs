@@ -4,8 +4,8 @@
 //! own without a rule of the engine's. The rule's state is part of its world as its mode's rule:
 //! saved after the respawn rule's bytes, loaded with them, and
 //! changed by nothing but the match server's commands, which every game plays at their tick. What a
-//! command does is the crate's (`mission_rule::State::step`), the same for the world check and the
-//! match server. In any other match this patch does nothing.
+//! command does is the crate's (`mission_rule::State::step`). In any other match this patch does
+//! nothing.
 #![forbid(unsafe_code)]
 
 use mission_rule::{Fault, Place, State, Stepped};

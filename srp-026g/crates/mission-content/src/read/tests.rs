@@ -1,3 +1,5 @@
+use mission::Text;
+
 use super::asked;
 use crate::forms::StepKind;
 use crate::sample;
@@ -17,7 +19,7 @@ fn a_line_or_a_value_that_nobody_asks_for_is_told() {
         missed(),
         ["objective: short", "objective: goal t", "objective: text"]
     );
-    let _: String = goal.one("t");
+    let _: Text = goal.one("t");
     block.pass(&["text"]).for_each(drop);
     assert_eq!(missed(), ["objective: short"]);
 }

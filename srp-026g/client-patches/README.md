@@ -11086,7 +11086,7 @@ inputs, in the list of any place, in the match or out of it. What a command does
 is the crate's step. The game's check of a world (patch 87) asks for the state in
 a mission's world and refuses it in any other.
 
-So far the state is only kept: no spawn, no death and no end of a match reads it.
+The state is only kept: no spawn, no death and no end of a match reads it.
 No other match is touched, and `simulation_changes.tsv` has no row. Checked:
 `tools/check mission-rule` (Unicorn: the options' read, the respawn rule's whole
 tick, save and load and both loads of a world, in the original and the build). See

@@ -4450,6 +4450,7 @@ st_srp_hud_freeze_thawing	Csapattárs kiolvasztása…
 st_srp_hud_freeze_win	Győzelem
 st_srp_hud_friend_not_sent	A barátkérelem nincs elküldve
 st_srp_hud_friend_sent	Barátkérelem elküldve
+st_srp_hud_language	hu
 st_srp_hud_mute_hide	Chat elrejtése
 st_srp_hud_mute_mask	Chat mutatása <muted> formában
 st_srp_hud_mute_not_sent	Nincs elküldve
