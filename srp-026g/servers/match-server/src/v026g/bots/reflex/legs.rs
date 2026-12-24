@@ -164,7 +164,7 @@ impl Reflex {
             let Some(enemy) = view.place(sound.from) else {
                 continue;
             };
-            if enemy.side == me.side || !enemy.alive {
+            if !view.is_foe(me.side, enemy) || !enemy.alive {
                 continue;
             }
             let Some(track) = memory.tracks().iter().find(|t| t.who == sound.from) else {
@@ -217,7 +217,7 @@ impl Reflex {
             && self.maneuver.push.is_none_or(|p| now >= p.until)
             && let Some(team) = sit.team
             && let Some(cue) = team.nearest_vulnerable(me.feet, now, VULN_SEEN_MAX_M)
-            && view.place(cue.who).is_some_and(|e| e.side != me.side && e.alive)
+            && view.place(cue.who).is_some_and(|e| view.is_foe(me.side, e) && e.alive)
             && let Some(track) = memory.tracks().iter().find(|t| {
                 t.who == cue.who
                     && t.source.own()
@@ -289,7 +289,7 @@ impl Reflex {
         let (Some(team), Some((victim, fired))) = (sit.team, self.shots.last_fired) else {
             return;
         };
-        let Some(enemy) = sit.view.place(victim).filter(|p| p.alive && p.side != me.side) else {
+        let Some(enemy) = sit.view.place(victim).filter(|p| p.alive && sit.view.is_foe(me.side, p)) else {
             return;
         };
         let Some(last_hit) = team.enemies.wounds.last_hit(victim, enemy.spawned, now, me.place, w.told_ms) else {

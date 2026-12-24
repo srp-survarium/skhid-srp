@@ -176,7 +176,6 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
-    let elapsed = cx.view.total_s - cx.view.time_left_s;
     let Some(theirs) = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side)) else {
         return;
     };
@@ -186,7 +185,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let target = TargetRef::Container(theirs.id);
     let push_taker = is_push_taker(cx, target);
     // An active Push taker bypasses `after_s` so early deficits can mount a container push.
-    if !push_taker && elapsed < cx.num(n::AFTER_S) {
+    if !push_taker && cx.view.time.played_s < cx.num(n::AFTER_S) {
         return;
     }
     out.extend(raid_candidate(cx, target, u32::from(theirs.id)));
@@ -1266,7 +1265,7 @@ mod tests {
         s.container_count(1, 0);
         assert!(raids(&s).is_empty());
         let mut s = raid(1);
-        s.view.time_left_s = s.view.total_s - 60.0;
+        s.view.time = view::MatchTime::before_the_end(840.0, 900.0);
         assert!(raids(&s).is_empty());
         let mut s = raid(1);
         s.view.places[0].carried = Carried::Battery(0);
@@ -1512,7 +1511,7 @@ mod tests {
         let mut s = raid(0);
         s.tuning.mods.push = Some(crate::v026g::bots::tuning::PushRule::default());
         // Early in the match (< after_s = 120 s) with 3 defenders at their container and escorts still far away.
-        s.time_left(s.view.total_s - 60.0).points(0, 2);
+        s.time_left(840.0).points(0, 2);
         s.bot(2, 0, Vec3::new(5.0, 0.0, 30.0));
         s.bot(4, 0, Vec3::new(8.0, 0.0, 32.0));
         for (p, x) in [(5, 66.0), (7, 70.0), (9, 68.0)] {

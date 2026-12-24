@@ -63,7 +63,7 @@ fn poll_shown(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool, shown
         facts.hunt = shown(facts.time);
         bots.facts(facts);
     }
-    let (made, notes) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: playing });
+    let (made, notes) = bots.poll(Clock { match_runs: playing, ..Clock::running(clock, 600.0, 900.0) });
     (made, notes.into_iter().map(|n| n.text).collect())
 }
 
@@ -173,7 +173,7 @@ fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
     for clock in (0..=3_000).step_by(25) {
         poll_shown(&mut bots, &mut game, clock, false, over_a_restart);
     }
-    let passes = |bots: &Bots| [Side::FIRST, Side::SECOND].map(|side| bots.sides.of(Scope::Side(side)).clock.last);
+    let passes = |bots: &Bots| [Side::FIRST, Side::SECOND].map(|side| bots.sides.of(Scope::whole(side)).clock.last);
     let (mut held, mut moved) = (Vec::new(), [false; 2]);
     let (mut taken_at, mut drawn_at) = (Vec::new(), Vec::new());
     for clock in (3_025..=17_000).step_by(25) {

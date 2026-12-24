@@ -15,10 +15,10 @@ pub(super) fn poll(m: &mut MatchBench) {
 
 /// The poll itself, timed.
 fn polled(m: &mut MatchBench) -> (Vec<Made>, Vec<Note>) {
-    let [time_left_s, total_s] = m.clock_s();
+    let time = m.match_time();
     let MatchBench { ref mut bots, clock, ref mut times, ref mut raids, ref mut lone, .. } = *m;
     // The game's time rule runs through a round's fade and countdown too.
-    let clock_now = Clock { clock, time_left_s, total_s, match_runs: true };
+    let clock_now = Clock { clock, time, match_runs: true };
     let (made, notes) = timed_poll(bots, clock_now, times);
     raids.polled(bots, &notes, &made);
     if let Some(lone) = lone {

@@ -1,0 +1,165 @@
+use mission::map::Position;
+
+use super::{Floors, distance, need, players_start, unreached};
+use crate::files::tests::{Game, files, with};
+use crate::files::{Sources, Texts, read};
+use crate::lists::{Thing, lists};
+
+/// A map of the floors at these places; the first few are those that a way leads to.
+struct Map {
+    floors: &'static [[f64; 3]],
+    with_a_way: usize,
+}
+
+/// Under the two points of the small mission.
+const MEADOW: Map = Map {
+    floors: &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]],
+    with_a_way: 2,
+};
+
+const POINTS: &str = "maps/meadow/points.kdl";
+
+impl Floors for Map {
+    fn nearest(&self, place: Position) -> Position {
+        nearest(self.floors, place)
+    }
+
+    fn nearest_with_a_way(&self, place: Position) -> Position {
+        nearest(&self.floors[..self.with_a_way], place)
+    }
+}
+
+fn nearest(floors: &[[f64; 3]], place: Position) -> Position {
+    let floors = floors.iter().map(|&[x, y, z]| Position { x, y, z });
+    let nearer = |one: &Position, other: &Position| {
+        distance(*one, place).total_cmp(&distance(*other, place))
+    };
+    floors.min_by(nearer).unwrap()
+}
+
+fn sources(texts: &Texts) -> Sources {
+    read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"))
+}
+
+fn told(texts: &Texts, map: &Map) -> Vec<String> {
+    let faults = unreached(&sources(texts), map);
+    faults.iter().map(ToString::to_string).collect()
+}
+
+/// The small mission with a point `hill` 20 m from any floor, and this line in the file at `path` in place of `old`.
+fn with_a_hill(path: &str, old: &str, new: &str) -> Texts {
+    let mut texts = with(path, old, new);
+    let points = texts.get_mut(POINTS).unwrap();
+    points.push_str("point hill x=25 y=0 z=0\n");
+    texts
+}
+
+const NO_FLOOR_ON_THE_HILL: &str = "maps/meadow/points.kdl:9: there is no floor at 'hill': the nearest is 20.0 m away, x=5.0 y=0.0 z=0.0";
+
+#[test]
+fn nothing_is_told_of_a_map_with_a_way_to_every_point() {
+    assert_eq!(told(&files(), &MEADOW), [""; 0]);
+}
+
+#[test]
+fn a_point_over_the_floor_is_told_where_it_is_given() {
+    let texts = with(POINTS, "bridge x=5 y=0", "bridge x=5 y=2");
+    let no_floor = "maps/meadow/points.kdl:4: there is no floor at 'bridge': the nearest is 2.0 m away, x=5.0 y=0.0 z=0.0";
+    assert_eq!(told(&texts, &MEADOW), [no_floor]);
+}
+
+#[test]
+fn a_floor_that_no_way_leads_to_is_told_with_the_nearest_one_that_has_a_way() {
+    let map = Map {
+        with_a_way: 1,
+        ..MEADOW
+    };
+    let no_way = "maps/meadow/points.kdl:4: no way leads from the players' start to 'bridge': the nearest floor with one is 5.0 m away, x=0.0 y=0.0 z=0.0";
+    assert_eq!(told(&files(), &map), [no_way]);
+}
+
+#[test]
+fn only_a_point_that_people_go_to_is_asked_about() {
+    let stage = "first/stages/crossing.kdl";
+    let heard = with_a_hill(stage, "sound \"crow\" at=bridge", "sound \"crow\" at=hill");
+    assert_eq!(told(&heard, &MEADOW), [""; 0]);
+    let stood_at = with_a_hill(stage, "attack target=humans", "stay at=hill");
+    assert_eq!(told(&stood_at, &MEADOW), [NO_FLOOR_ON_THE_HILL]);
+}
+
+#[test]
+fn an_alias_asks_about_the_point_of_every_option() {
+    let head = "first/mission.kdl";
+    let texts = with_a_hill(head, "let meeting tree_1", "let meeting hill");
+    assert_eq!(told(&texts, &MEADOW), [NO_FLOOR_ON_THE_HILL]);
+}
+
+#[test]
+fn a_seat_that_nobody_takes_yet_is_asked_about_too() {
+    let mut texts = files();
+    let seats = "format 1\nmap \"meadow\"\nseat log x=0 y=0 z=9 facing=180 height=0.4 kind=seat\n";
+    texts.insert("maps/meadow/seats.kdl".to_owned(), seats.to_owned());
+    let no_floor = "maps/meadow/seats.kdl:3: there is no floor at 'log': the nearest is 9.0 m away, x=0.0 y=0.0 z=0.0";
+    assert_eq!(told(&texts, &MEADOW), [no_floor]);
+}
+
+#[test]
+fn what_is_used_may_stand_where_nobody_can() {
+    let mut texts = files();
+    let points = texts.get_mut(POINTS).unwrap();
+    points.push_str("point corner x=6.5 y=0 z=0\ncrate supplies at=corner\n");
+    assert_eq!(told(&texts, &MEADOW), [""; 0]);
+    let stage = "first/stages/crossing.kdl";
+    let texts = with_text(texts, stage, "attack target=humans", "stay at=corner");
+    let no_floor = "maps/meadow/points.kdl:9: there is no floor at 'corner': the nearest is 1.5 m away, x=5.0 y=0.0 z=0.0";
+    assert_eq!(told(&texts, &MEADOW), [no_floor]);
+}
+
+#[test]
+fn the_players_begin_at_the_first_point_of_their_group() {
+    let group = "respawn-group meadow_start {\n    tree_1\n";
+    let start = |points: &str| {
+        let start = players_start(&sources(&with(POINTS, group, points)));
+        start.map_err(|faults| faults[0].to_string())
+    };
+    let first = start("respawn-group meadow_start {\n    bridge\n    tree_1\n");
+    assert_eq!(first.map(|at| [at.x, at.y, at.z]), Ok([5.0, 0.0, 0.0]));
+    let no_point =
+        "maps/meadow/points.kdl:5: the players begin at 'meadow_start', and it has no point";
+    assert_eq!(
+        start("respawn-group meadow_start {\n"),
+        Err(no_point.to_owned())
+    );
+}
+
+/// A new line that names a point stops here until somebody has said what people do there.
+#[test]
+fn every_line_that_names_a_point_says_whether_people_go_there() {
+    let names_a_point = |things: &[Thing]| things.contains(&super::POINT);
+    let mut asked = 0;
+    let lines = lists().lines().map(|line| (line.word, line));
+    let on_events = lists().lines().filter(|line| line.on_event);
+    let events = on_events.flat_map(|line| {
+        let events = lists().events();
+        events.map(|event| (line.word, &event.line))
+    });
+    for (word, line) in lines.chain(events) {
+        let positional = line.values.iter().map(|slot| (None, &slot.kind));
+        let named = line.named.iter().map(|slot| (Some(slot.name), &slot.kind));
+        for (key, _) in positional
+            .chain(named)
+            .filter(|(_, kind)| names_a_point(kind.things()))
+        {
+            need(word, key);
+            asked += 1;
+        }
+    }
+    assert!(asked > 40, "{asked}");
+}
+
+fn with_text(mut texts: Texts, path: &str, old: &str, new: &str) -> Texts {
+    let text = texts.get_mut(path).unwrap();
+    assert_eq!(text.matches(old).count(), 1, "{path}: {old}");
+    *text = text.replace(old, new);
+    texts
+}

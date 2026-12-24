@@ -50,12 +50,41 @@ fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
             for character in (0..64).filter_map(CharacterRow::new) {
                 let life = Life { point, character };
                 let command = Command::Spawn { place: at, life };
-                assert_eq!(command.values().count(), 4);
+                assert_eq!(command.values().count() as u32, Command::SPAWN_TICKS);
                 let mut state = State::EMPTY;
                 assert_eq!(send(&mut state, 0, command), Stepped::Done(command));
                 assert_eq!(state.life(at), Some(life));
             }
         }
+    }
+}
+
+/// By it the server finds out what got lost on the way to the games.
+#[test]
+fn a_state_has_a_command_once_its_last_value_is_played() {
+    for command in [spawn(7, 37, 5), calm(7, true), Command::End(Verdict::Won)] {
+        let mut state = State::EMPTY;
+        send(&mut state, 3, spawn(7, 1, 1));
+        for value in command.values() {
+            assert!(!state.has(command));
+            state.step(place(3), value);
+        }
+        assert!(state.has(command));
+        state.died(place(7));
+        assert!(through_the_world(&state).has(command));
+    }
+}
+
+#[test]
+fn a_command_replaces_an_earlier_one_of_its_kind_for_the_same_place() {
+    let kinds = |at| [spawn(at, 37, 5), calm(at, true), Command::End(Verdict::Won)];
+    let earlier = [spawn(7, 1, 1), calm(7, false), Command::End(Verdict::Lost)];
+    for (number, command) in kinds(7).into_iter().enumerate() {
+        let replaced = earlier.map(|earlier| command.replaces(earlier));
+        assert_eq!(replaced, std::array::from_fn(|of| of == number), "{command:?}");
+    }
+    for command in [spawn(7, 37, 5), calm(7, true)] {
+        assert!(kinds(8).into_iter().all(|earlier| !command.replaces(earlier)));
     }
 }
 

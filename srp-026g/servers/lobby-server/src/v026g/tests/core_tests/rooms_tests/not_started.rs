@@ -25,7 +25,7 @@ fn room_of(world: &mut World, name: &str) -> (usize, u32) {
 }
 
 /// The state's code, and its row of numbers.
-fn told(state: &[String]) -> (String, Option<&str>) {
+pub(super) fn told(state: &[String]) -> (String, Option<&str>) {
     let head = header(state);
     let code = if head[1] == "R" { &head[CODE] } else { &head[2] };
     (code.clone(), state.iter().find_map(|row| row.strip_prefix("X;")))

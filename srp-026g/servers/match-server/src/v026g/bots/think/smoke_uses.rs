@@ -414,7 +414,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
                 .filter_map(|t| {
                     let (at, sensed) = t.own?;
                     if now.saturating_sub(sensed) > TRACK_MAX_AGE_MS
-                        || !view.place(t.who).is_some_and(|p| p.alive && p.side != bot.side)
+                        || !view.place(t.who).is_some_and(|p| p.alive && view.is_foe(bot.side, p))
                         || smoke::died_since(&view.deaths, t.who, sensed, TRACK_MAX_AGE_MS)
                     {
                         return None;

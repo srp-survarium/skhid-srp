@@ -51,7 +51,9 @@ given), LIKELY or GUESS.
 | [kosovo-decals.md](kosovo-decals.md) | The Flag of Kosovo and the Coat of arms of Kosovo decals (1894, 1895): from the official files, in 0.69d's styles; the pack |
 | [snufkin-decals.md](snufkin-decals.md) | The Snufkin and Snufkin sitting decals (1896, 1897): cut out of the 1990 anime, printed on cloth, not sold; the pack |
 | [number-decals.md](number-decals.md) | The number decals, Number 1 to Number 1000 (5001-6000): the owner's stencil digits, each given to the account of that id (the one-off grant script, srp at a later sign-up); the pack, its size and the client's limits |
+| [mission_panel.md](mission_panel.md) | What a mission tells a player on the match screen and in the world: the match server's lines, what the hud shows for each, Tab's page, the prompt at the crosshair, the goal's pin |
 | [match.md](match.md) | Match protocol: lockstep, handshake, message ids, snapshot and hash, time sync, input rules |
+| [mission_panel_link.md](mission_panel_link.md) | How a mission's lines reach the panel of a player's game and how its answers come back: 0xF6 and report kind 10, order, opening, a game that comes back |
 | [world_frame_check.md](world_frame_check.md) | A world no game could load (its frame against the game's fixed buffers): refused by the match server and by the game itself (exe patch 87), one shared crate (`world-frame`) |
 | [transport.md](transport.md) | The UDP transport that matches **and now the lobby** use: header, acks, per-id lengths, multipart |
 | [netcode_069.md](netcode_069.md) | Retail 0.69d0's netcode against 0.26g: still lockstep with rollback, per-tick client and server updates, input confirmations, clock steering, ping inputs and lag-compensated hits; hit markers predicted, kills shown once sealed; what to port (sealed kill crosses first) |

@@ -506,7 +506,7 @@ package
       private static const FIT_MARGIN:Number = 0.05;
 
       // Why the server makes no room or no match, by its code, with the numbers it tells (the largest).
-      private static const REASONS:Array = [[8, null], [9, null], [18, "X;99;99"], [19, null], [20, "X;3599;0"], [21, null], [22, "X;19;20"]];
+      private static const REASONS:Array = [[8, null], [9, null], [18, "X;99;99"], [19, null], [20, "X;3599;0"], [21, null], [22, "X;19;20"], [23, "X;20;19"]];
 
       // Every language (the dictionaries' texts, as the exe gives them): the list, a room in each
       // of its phases and hints, and the create window, each text on its line where it is drawn,
@@ -572,9 +572,9 @@ package
             if(createText(say.st_srp_rooms_in_queue + ": 1 · Bob") == null)
                failures.push(language + ": the list does not say our place in a room's queue");
             tell(["S1;N;0;0;0"]);
-            // Whatever the server refuses is said over the table (RoomCode, 2 to 22), in place of the queue
+            // Whatever the server refuses is said over the table (RoomCode, 2 to 23), in place of the queue
             // and for a time after: last of the list, and forgotten at the offers' Play.
-            for(var code:int = 2; code <= 22; code++)
+            for(var code:int = 2; code <= 23; code++)
             {
                var numbers:Array = REASONS.filter(function(reason:Array, ... rest):Boolean { return reason[0] == code && reason[1] != null; });
                tell(["S1;N;" + code + ";0;0"].concat(numbers.length != 0 ? [numbers[0][1]] : []));
@@ -2078,7 +2078,8 @@ package
          "19": "Bots cannot play this map now. Pick another.",
          "20": "Inactive in a bot match. New room with bots in 4:05.",
          "21": "The match could not be made. Try again.",
-         "22": "Can play now: 1, needed: 2."
+         "22": "Can play now: 1, needed: 2.",
+         "23": "Can play now: 4, most in this mission: 3."
       };
 
       // The rows the server writes itself (server_rows.tsv: a test of survarium holds the file to them), read by
@@ -2121,7 +2122,7 @@ package
          // Nothing missing: a reason is said beside Create.
          opened("form.bots");
          var said:Array = [];
-         for(var code:int = 18; code <= 22; code++)
+         for(var code:int = 18; code <= 23; code++)
          {
             Win.take(rows["out." + code]);
             var out:Boolean = createText(SERVER_REASONS[code]) != null;

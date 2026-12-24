@@ -295,7 +295,8 @@ fn rule_registers_batteries(mode: RuleMode) -> bool {
         | RuleMode::Research
         | RuleMode::FreeForAll
         | RuleMode::FreezeTag
-        | RuleMode::ArtefactHunt => false,
+        | RuleMode::ArtefactHunt
+        | RuleMode::Mission => false,
     }
 }
 
