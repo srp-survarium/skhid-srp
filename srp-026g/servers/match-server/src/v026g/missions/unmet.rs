@@ -134,11 +134,9 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } => None,
+        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) => None,
         Happening::Seen(_) => Some("seen"),
         Happening::Done(_) => Some("done"),
-        // Nothing tells the story of it yet.
-        Happening::Human(_) => Some("human"),
     }
 }
 

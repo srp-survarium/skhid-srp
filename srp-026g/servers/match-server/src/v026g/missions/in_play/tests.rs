@@ -82,6 +82,8 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         sight: Sight {
             at,
             players: BTreeMap::from([(PLAYER, player)]),
+            down: Default::default(),
+            dead: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             is_clear: &|_, _| true,
