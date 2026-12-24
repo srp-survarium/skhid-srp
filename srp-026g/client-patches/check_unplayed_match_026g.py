@@ -22,9 +22,14 @@ the log, the lobby's 0x26F8C0. The steps, each from the game's code:
 What the game holds of a match: the time rule's state (+1F1C60h, 0 never
 played), the match core (+1F1C40h, set by on_match_ready), the world's
 loading flag (+4E20h), the lobby client's status (+1E5790h, 0 the lobby).
+
+Patch 300 lets the lobby's kept looks go at the same connect, and asks Windows for the thread and the
+time: both are answered here. Any other call of Windows stops the check with its name. The other patches
+at the close read the match link, which is therefore as large here as the game's.
 """
 import struct
 import sys
+from pathlib import Path
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX,
@@ -43,11 +48,21 @@ GAME, GAME_WORLD, LOBBY_MENU, LOADING = 0x14, 0x18, 0x5390, 0x4E20
 LOG_FILTERED, JOURNAL_FLAG = 0x1F1D60C, 0xA8394C
 DISCARD, FINISH, STATISTIC, LOBBY_RESET = 0x2717E0, 0x1F96F0, 0x29AAF0, 0x26F8C0
 FILTERS, LOG, CLEAR, OPTION = 0x111860, 0x111ED0, 0x11140, 0x145C0
-NET, SCRATCH, STACK = 0x42000000, 0x41000000, 0x41100000
-GAME_OBJECT, LINK_OBJECT, LINK_VTABLE, MENU = SCRATCH, SCRATCH + 0x8000, SCRATCH + 0x9000, SCRATCH + 0xA000
+NET, SCRATCH = 0x42000000, 0x41000000
+STACK, STACK_SIZE = 0x41100000, 0x100000                 # the main thread's in the game: 1 MB
+LINK_OBJECT, LINK_SIZE = 0x43000000, 0x60000              # the patches read what the match link holds, up to +577BCh
+GAME_OBJECT, LINK_VTABLE, MENU = SCRATCH, SCRATCH + 0x9000, SCRATCH + 0xA000
 LINK_CALLBACK, LINK_PACKET, LINK_SEND, LINK_FLUSH = (SCRATCH + 0xB000 + 0x10 * i for i in range(4))
-SP, RETURN, CORE_OBJECT = STACK + 0x8000, SCRATCH + 0xC000, SCRATCH + 0xD000
+SP, RETURN, CORE_OBJECT = STACK + STACK_SIZE - 0x8000, SCRATCH + 0xC000, SCRATCH + 0xD000
 REGS = {UC_X86_REG_EBX: 0x1111, UC_X86_REG_ESI: 0x2222, UC_X86_REG_EDI: 0x3333, UC_X86_REG_EBP: 0x4444}
+
+# What the patches ask of Windows: the one thread, a clock that stands. Every other call has the stub that stops.
+WINDOWS = SCRATCH + 0xE000
+ANSWERS = {"engine_get_current_thread_id": "b801000000c3",             # mov eax,1 / ret
+           "engine_get_tick_count": "b8e8030000c3",                    # mov eax,1000 / ret
+           "engine_query_performance_counter": "8b442404c70001000000c7400400000000b801000000c20400",
+           "engine_query_performance_frequency": "8b442404c70001000000c7400400000000b801000000c20400"}
+STUB_SIZE = 0x20
 
 LOBBY, WORLD = NET + LOBBY_CLIENT, GAME_OBJECT + GAME_WORLD
 TOLD = ("31 to the lobby", LOBBY, 1)
@@ -68,7 +83,8 @@ class Game:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         emu.mem_map(NET, 0x200000, UC_PROT_ALL)
         emu.mem_map(SCRATCH, 0x10000, UC_PROT_ALL)
-        emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
+        emu.mem_map(LINK_OBJECT, LINK_SIZE, UC_PROT_ALL)
+        emu.mem_map(STACK, STACK_SIZE, UC_PROT_ALL)
         self.stubs = {
             LINK_CALLBACK: (4, None),
             LINK_PACKET: (4, lambda arg: ("0xE0", arg(0))),
@@ -85,6 +101,7 @@ class Game:
             0x1B810: (0, None),                   # timer::get_elapsed_msec (reason 2's)
         }
         self.stops = set()
+        self.answer_windows()
         emu.hook_add(UC_HOOK_CODE, self.stub)
         self.word(NET, NETWORK_CLIENT_VTABLE)
         self.word(NET + GAME, GAME_OBJECT)
@@ -96,6 +113,16 @@ class Game:
         self.word(JOURNAL_FLAG, 0)
         self.word(LOG_FILTERED, 1)                # the log filtered out
         self.match(state=0, core=False, loading=False, status=2)
+
+    def answer_windows(self):
+        rows = (line.rstrip("\n").split("\t") for line in Path("engine_026g.tsv").read_text(encoding="utf-8").splitlines())
+        self.windows = {}
+        for cells in (cells for cells in rows if len(cells) > 4 and cells[4] == "import"):
+            at = WINDOWS + STUB_SIZE * len(self.windows)
+            self.windows[at] = cells[0]
+            self.word(int(cells[1], 16), at)
+            self.emu.mem_write(at, bytes.fromhex(ANSWERS.get(cells[0], "")))
+        assert self.windows and WINDOWS + STUB_SIZE * len(self.windows) <= SCRATCH + 0x10000
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value))
@@ -119,6 +146,10 @@ class Game:
             self.stopped = address
             emu.emu_stop()
             return
+        if address in self.windows and self.windows[address] not in ANSWERS:
+            self.unanswered = self.windows[address]
+            emu.emu_stop()
+            return
         if address not in self.stubs:
             return
         pops, record = self.stubs[address]
@@ -130,13 +161,14 @@ class Game:
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + (pops or 0))
 
     def run(self, at, stack, regs, stops):
-        self.emu.mem_write(STACK, bytes(0x10000))
+        self.emu.mem_write(STACK, bytes(STACK_SIZE))
         self.emu.mem_write(SP, struct.pack(f"<{len(stack)}I", *stack))
         for reg, value in {**REGS, **regs}.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, SP)
-        self.calls, self.stops, self.stopped = [], set(stops), None
+        self.calls, self.stops, self.stopped, self.unanswered = [], set(stops), None, None
         self.emu.emu_start(at, RETURN, count=3000000)
+        assert self.unanswered is None, f"no answer for a call of {self.unanswered}"
         eip = self.emu.reg_read(UC_X86_REG_EIP)
         assert self.stopped is not None or eip == RETURN, hex(eip)
         return self.stopped or eip
