@@ -175,7 +175,7 @@ fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
     }
     let passes = |bots: &Bots| [Side::FIRST, Side::SECOND].map(|side| bots.sides.of(side).clock.last);
     let (mut held, mut moved) = (Vec::new(), [false; 2]);
-    let (mut opened_at, mut lives_at) = (Vec::new(), Vec::new());
+    let (mut taken_at, mut drawn_at) = (Vec::new(), Vec::new());
     for clock in (3_025..=17_000).step_by(25) {
         if clock == 10_000 {
             let knowledge = &mut bots.sides.of_mut(Side::FIRST).knowledge;
@@ -196,13 +196,15 @@ fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
         if (9_000..15_000).contains(&clock) {
             held.extend((0..2).filter(|&team| passes(&bots)[team] != before[team]).map(|team| (clock, team)));
         }
-        opened_at.extend(notes.iter().filter(|note| note.contains("(opening pass in the countdown)")).map(|_| clock));
-        lives_at.extend(notes.iter().filter(|note| note.contains("a new round:")).map(|_| clock));
+        let times = |what: &'static str| notes.iter().filter(move |note| note.contains(what)).map(move |_| clock);
+        taken_at.extend(times("takes ").filter(|at| (9_000..15_000).contains(at)));
+        drawn_at.extend(times("(opening pass in the countdown)"));
     }
     assert_eq!(moved, [true; 2], "the bots play in the restart's first seconds and once the countdown is over");
     // The first world of the countdown is the one of 10.7 s, which comes at 11 s.
     assert_eq!(held, [(11_000, 0), (11_000, 1)], "one pass a side, from the spawn points");
-    assert!(opened_at.len() >= 3 && opened_at.iter().all(|&at| at == 11_000), "the leaders draw their routes there: {opened_at:?}");
+    assert_eq!(taken_at, [11_000; 7], "every bot is given its play anew there");
+    assert!(!drawn_at.is_empty() && drawn_at.iter().all(|&at| at == 11_000), "the leaders draw their routes there: {drawn_at:?}");
     let knowledge = &bots.sides.of(Side::FIRST).knowledge;
     assert!(knowledge.combat.danger.iter().all(|spot| spot.time > 11_000), "the last round's danger is gone");
     assert_eq!(knowledge.trapping.traps.all().len(), 1, "the trap stands");
