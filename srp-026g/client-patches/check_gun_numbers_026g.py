@@ -7,7 +7,7 @@ original exe and of the built one, on this machine's CPU (calls_026g.py):
 A case is a gun and its shooter, both with numbers of their own, and a kit that changes them; and of these the gun's spread
 as they stand, crouch, run, jump, aim, tire and break arms; or its sway at the eye, as they hold their breath, let it go and
 run out of it, with the sound it makes and the stamina it takes; or something that goes from one value to another, as a zoom
-does; or a recoil put back. Compared are every answer and what is kept. A gun's shots, and what a world has of these numbers,
+does. Compared are every answer and what is kept. A gun's shots, and what a world has of these numbers,
 are check_gun_life_026g.py's."""
 import math
 import struct
