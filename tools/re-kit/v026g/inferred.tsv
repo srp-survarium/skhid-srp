@@ -4210,3 +4210,4 @@ va	status	ref_021d	name
 0x001c9c00	inferred-high		vostok::render::light::update_for_view [descriptive]
 0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
 0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]
+0x0033d360	inferred-high		survarium::medkit::register_in_game_world

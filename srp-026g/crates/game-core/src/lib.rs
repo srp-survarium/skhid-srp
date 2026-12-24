@@ -2,11 +2,15 @@
 //! and the world. Every game of a match computes the same, to the bit. Nothing here knows the game's memory: the client's
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
+//! - [`medicine`]: medkits, bandages, painkillers and antitoxins in use;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
+//! - [`protection`]: what a thing in use keeps off a part of the body;
 //! - [`stamina`]: the bar that sprinting and jumping empty.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod medicine;
 pub mod modifiers;
+pub mod protection;
 pub mod stamina;

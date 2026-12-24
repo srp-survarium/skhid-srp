@@ -739,7 +739,7 @@ survarium::medkit	item	0x0	obj<survarium::item>	Medical hook typed object bounda
 survarium::medkit	protection	0x294	ptr<survarium::medical_protection>	configured protection records
 survarium::medkit	protection_count	0x298	u8	number of protection records
 survarium::medkit	heals	0x280	ptr<survarium::medical_influence>	data/influences' records, the pools it heals, `influences` of them (medkit::tick 0x33D8F5, 14h apart: 0x33DA1B)
-survarium::medkit	drug_activity	0x2B4	obj<survarium::drug_activity_node>	its node in the kit's modifier list while its active time runs (+8 the modifier 3, +0Ch its value, the constructor 0x33CB6A..0x33CB87): the first active tick links it (0x33D892, 0x2D5A90), deserialize links it for a course past its start (0x33DDC1), set_active(0) unlinks it then (0x33D583)
+survarium::medkit	drug_activity	0x2B4	obj<survarium::modifier_node>	its node in the kit's modifier list while its active time runs (+8 the modifier 3, +0Ch its value, the constructor 0x33CB6A..0x33CB87): the first active tick links it (0x33D892, 0x2D5A90), deserialize links it for a course past its start (0x33DDC1), set_active(0) unlinks it then (0x33D583)
 survarium::medical_influence	name	0x0	u8	the pool it heals, its name inline (16 bytes; medkit::tick looks it up, 0x2E58B9 comparing the record's own bytes)
 survarium::medical_influence	amount	0x10	f32	what it heals over the active time (0x33D92C; 0 for a pool the drug does not heal: the antitoxin keeps the medkit template's seven at 0)
 survarium::medical_influence	size	0x14	size	one data/influences record (medkit::tick's stride, 0x33DA1B; its amount at +10h, 0x33D92C)
@@ -762,7 +762,6 @@ survarium::medical_pool	delay	0xAC	u32	regeneration delay milliseconds
 survarium::medical_pool	previous_health	0xB4	f32	health at last hit
 survarium::medical_protect_frame	hit	0x4	ptr<survarium::medical_hit>	hit_info argument at entry
 survarium::medical_protect_frame	damage	0x8	ptr<f32>	damage output argument at entry
-survarium::medical_heal_frame	elapsed	0x1C	f32	medkit::tick's active seconds of this tick (its ms x 0.001, fstp [esp+1Ch] at 0x33D8E3), which each influence's amount multiplies (0x33D937), by the site's ESP at medical.medicine_heal
 survarium::medical_damage_frame	amount	0x8	f32	local invulnerability adjusted damage at 0x2E50C7
 survarium::regeneration_frame	rate	0x10	f32	body_part::regenerate's rate after kit modifier 2 and the pool's own regeneration modifiers (the site's ESP+10h at 0x32A53F)
 survarium::regeneration_frame	limit	0x18	f32	its limit, the fraction of the maximum regeneration stops at (ESP+18h, read at 0x32A573)
@@ -3353,3 +3352,32 @@ survarium::player_stamina	tired	0x78	u8	m_is_low_stamina (0x32985E)
 survarium::player_stamina	boosted	0x7C	u32	m_last_boost_time_in_ms (0x329827)
 survarium::player_stamina	boosted_before	0x80	u32	m_previous_boost_time_in_ms (0x329847)
 boost::function0	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x19780)
+survarium::medkit	tick_node	0x268	obj<survarium::tick_delegate>	its place in the world's list 6 while it is in use (the constructor gives it tick 0x33D790, 0x33CAF9)
+survarium::medkit	healed	0x284	ptr<f32>	m_applied_influence: what each of its influences healed so far (0x33D9EC)
+survarium::medkit	affects	0x28C	ptr<survarium::medkit_affect>	the affects it ends as its activity begins, `affect_count` of them (0x33DA6E)
+survarium::medkit	affect_count	0x290	u8	how many (0x33DA9E)
+survarium::medkit_affect	name	0x0	u8	the part of the body, its name inline (16 bytes; 0x33DA8F)
+survarium::medkit_affect	affect	0x10	u32	the affect remove_affect takes off it (0x33DA7B)
+survarium::medkit_affect	size	0x14	size	one (0x33DAA6)
+survarium::medical_protection	protector	0x0	obj<survarium::damage_protector>	what the part of the body keeps of it
+survarium::damage_protector	next	0x68	ptr<survarium::damage_protector>	the part's next (hit_by_type 0x32A051)
+survarium::medical_pool	protectors	0xBC	obj<survarium::protector_list>	who is asked about each hit on it (hit_by_type 0x32A020)
+survarium::protector_list	count	0x0	u32	how many
+survarium::protector_list	first	0x8	ptr<survarium::damage_protector>	the first (hit_by_type 0x32A026)
+survarium::protector_list	last	0xC	ptr<survarium::damage_protector>	the last
+survarium::medical_damage	drug_listeners	0x51C	ptr<survarium::drug_listener>	who hears of a drug's start and end (0x2E5957)
+survarium::drug_listener	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x2E5960)
+survarium::drug_listener	next	0x20	ptr<survarium::drug_listener>	the next (0x2E5962)
+survarium::tick_delegate	list	0x14	u8	which of the world's lists it is in, 0FFh none (erase 0x2D2DB0)
+survarium::tick_list	size	0x10	size	a list (erase 0x2D2DB9: shl eax,4)
+survarium::core_world	ticks	0x18840	obj<survarium::tick_list>	the first of its tick lists
+survarium::carried_world_arguments	world	0x4	ptr<survarium::core_world>	register_in_game_world's
+survarium::carried_action_arguments	pressed	0x4	u8	an item's action: whether the key went down
+survarium::carried_action_arguments	time	0x8	u32	and when
+survarium::carried_tick_arguments	elapsed	0x4	u32	a tick delegate's: its milliseconds
+survarium::carried_tick_arguments	time	0x8	u32	and the time at its end
+survarium::carried_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	an item's serialize
+survarium::carried_save_arguments	context	0x8	u32	its effects' context, passed on
+survarium::carried_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	an item's deserialize
+survarium::carried_load_arguments	context	0x8	u32	its effects' context, passed on
+survarium::carried_load_arguments	third	0xC	u32	passed on too

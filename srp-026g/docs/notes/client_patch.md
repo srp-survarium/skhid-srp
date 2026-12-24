@@ -3975,11 +3975,10 @@ file is in) in use (+2B0h, set
 from the press through the use time and the active time) whose
 data/influences count (+288h) is not 0, the antitoxin apart (of its records,
 +280h, those with an amount above 0 name `infection` alone: left in use, the
-owner, 2026-11-20), gets `medkit::set_active(0, drug,
-[hit+3Ch])` (0x33D390: AL, then medkit and time on the stack, `ret 8`; the
-library's `engine_medkit_set_active`). That is the game's own end of a drug
-(medkit::tick 0x33D7C1 for a dead holder, 0x33DA3C when the activity is
-spent): it clears +2B0h; unlinks the drug_activity node +2B4h from the kit's
+owner, 2026-11-20), is stopped at the hit's time (`Medicine::stop` of patch
+500, `vostok::medkit`; the original's `medkit::set_active(0)` 0x33D390). That
+is the game's own end of a drug (its tick's for a dead holder and when the
+activity is spent): it clears +2B0h; unlinks the drug_activity node +2B4h from the kit's
 modifiers only when +2ACh is 0 and +2A8h is below the duration (the active
 time began, 0x33D52B..0x33D583); tells the holder's listeners (0x2E5950)
 and the match statistics handler ([world+18FA8h] vtable+20h, as at the press); zeroes the healed-so-far floats
@@ -3999,14 +3998,15 @@ the stops take a `vostok::Lock`, since every drug shares the world's list 6,
 and each reads +2B0h again under it (a second set_active(0) would unlink the
 nodes again: the kit's drug_activity list emptied, list 6 with byte 0FFh).
 `check_drug_interrupt_026g.py` runs the installed hook to the je on made-up
-objects (set_active stubbed: each healing drug in use stopped in slot order,
+objects (each healing drug in use stopped in slot order,
 in its use time and its active time; not a drug out of use, the painkiller,
 another item, any other or unnamed hit type, no inventory; the replay's EDI
-and ZF, every other register, the stack and the objects unchanged), and the
+and ZF, every other register and the stack unchanged, the objects where no
+drug stops), and the
 game's own set_active(0) in the original exe in the use time, the active time
 and between them; and two bullet tasks on one holder, the second stopped by
-the first between its look and the lock (patched exe, the game's set_active):
-set_active once, both lists as the first stop left them.
+the first between its look and the lock (patched exe): stopped once, both
+lists as the first stop left them.
 
 The hit player's quick slot of the stopped drug shows red for a second of game
 time (display only): patch 77's `consumable_activity` tells a stopped drug

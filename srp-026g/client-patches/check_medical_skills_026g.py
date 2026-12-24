@@ -129,7 +129,33 @@ class MedicalGame(Game):
             self.emu.mem_write(records+0x14*i,name.encode()+b'\0')
             self.word(records+0x14*i+0x10,bits(.5 if name in pools else 0))
         self.word(item+0x280,records);self.emu.mem_write(item+0x288,bytes([len(names)]))
+        self.word(item+0x284,self.block(4*len(names)))
         return item
+    def press(self,item,duration,delay):
+        """The player presses it (medkit::action 0x33D700): the active time and the use time it gets."""
+        entry=self.block(0x300)
+        for at,value in ((0x248,self.core),(0x25c,entry),(0x29c,duration),(0x2a0,bits(1)),(0x2a4,delay)):self.word(item+at,value)
+        self.call(0x33d700,(1,5000),ecx=item)
+        assert self.emu.mem_read(item+0x2b0,1)==b'\1'
+        return self.read(item+0x2a8),self.read(item+0x2ac)
+    def works(self):
+        """How many drugs work: the nodes of the kit's list 3."""
+        kit=self.emu.mem_read(PLAYER+0x115,1)[0]
+        return self.read(KITS+0xf4+kit*0x704+0x110+3*0x14+0xc)
+    def tick_drug(self,item,ms=50):
+        self.call(0x33d790,(ms,5000,1),ecx=item)
+    def stop(self,item):
+        """Its use ends, as when its user dies."""
+        self.emu.mem_write(PLAYER+0x33c,b'\0');self.tick_drug(item);self.emu.mem_write(PLAYER+0x33c,b'\1')
+        assert self.emu.mem_read(item+0x2b0,1)==b'\0' and self.works()==0
+    def load(self,item,left):
+        """A world has it in use, `left` ms of its active time left (medkit::deserialize 0x33DCA0)."""
+        self.word(PLAYER+0x10c,self.read(item+0x250))
+        kit=self.emu.mem_read(PLAYER+0x115,1)[0]
+        saved=struct.pack('<f3BBII',1,0,kit,5,1,left,0);text=self.block(0x20);self.emu.mem_write(text,saved)
+        reader=self.block(12);self.emu.mem_write(reader,struct.pack('<3I',text,text,len(saved)))
+        self.call(0x33dca0,(reader,0,0),ecx=item)
+        assert self.read(reader+4)==text+len(saved)
     def crouch(self,effective):
         # player+494h -> bt_character_controller -> its Bullet controller +201h
         wrapper=self.read(PLAYER+0x494)
@@ -139,7 +165,7 @@ class MedicalGame(Game):
     def medkit(self,pain=True,heal=False):
         item=self.block(0x400);inventory=self.block(0x200)
         self.word(inventory+0x174,PLAYER+0x108);self.word(item+0x250,inventory)
-        self.emu.mem_write(item+0x288,bytes([int(heal)]))
+        self.emu.mem_write(item+0x288,bytes([int(heal)]));self.emu.mem_write(item+0x27c,b'\xff');self.word(item+0x2bc,3)
         if pain:
             protection=self.block(0x90);self.word(item+0x294,protection)
             self.emu.mem_write(item+0x298,b'\1');self.emu.mem_write(protection+0x70,b'pain\0')
@@ -229,18 +255,24 @@ def run(data,padding=0,kit=0):
         painkiller=rank if rank<=3 else 0
         g.ranks(rank|(2<<3))
         bandaging=2 if rank<=3 else 0
-        for site,regs in [(0x33d41b,dict(ebp=item,ebx=PLAYER)),(0x33d852,dict(edi=item,ebp=PLAYER)),(0x33dd65,dict(edi=item,ebx=PLAYER))]:
-            close(g.step(site,6,xmm=10000,**regs),10000+(0,5000,6000,7000)[painkiller])
-        close(g.step(0x33d41b,6,xmm=1000,ebp=healing,ebx=PLAYER),1000)
-        close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*bandaging))
-        close(g.step(0x33d486,6,xmm=1000,ebp=other,ebx=PLAYER),1000)
+        whole=10000+(0,5000,6000,7000)[painkiller]
+        assert g.press(item,10000,0)==(whole,0) and g.works()==0
+        g.tick_drug(item);assert g.works()==1              # a tick knows the active time as whole, and it begins
+        g.stop(item)                                       # the end finds it begun
+        for left,works in ((whole,0),(whole-1,1)):         # a load too
+            g.load(item,left);assert g.works()==works,(rank,left)
+            g.stop(item)
+        assert g.press(healing,1000,1000)==(1000,1000-50*bandaging)
+        assert g.press(other,1000,1000)==(1000,1000)
+        g.stop(healing);g.stop(other)
         hit=g.block(0x50);damage=g.block(4);pierce=g.block(4);name=g.block(16)
         g.emu.mem_write(name,b'pain\0');g.word(hit,name);g.word(damage,bits(.5));g.word(pierce,bits(.3))
         g.call(0x33db30,(hit,damage,pierce),ecx=item)
         close(g.float(damage),.5*.9);close(g.float(pierce),.3)
     for rank in range(8):
         g.ranks(3|(rank<<3))
-        close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*rank) if rank<=2 else 1000)
+        assert g.press(healing,1000,1000)==(1000,1000-50*rank if rank<=2 else 1000)
+        g.stop(healing)
     # Metabolism 3 ranks of 0.5 s (4 refused: no skill at all).
     g.ranks((4<<6)|(5<<17)|(3<<12))
     g.step(0x2d706f,7,ebp=PLAYER)
@@ -389,14 +421,16 @@ def check_combo(data,kit=0):
                     g=MedicalGame(data)
                     g.emu.mem_write(PLAYER+0x115,bytes([kit]))
                     g.combo(combo)
-                    g.carried(False,True,3)          # an active bandage is no painkiller
+                    bandage=g.healing(('body',),True,3)          # it is no painkiller
                     pain=g.carried(True,active)
                     g.crouch(crouched)
                     g.emu.mem_write(PLAYER+0x330,struct.pack('<I',0x100 if not crouched else 0))  # the key alone is no crouch
                     r=lambda x:x if valid else 0
                     sprint=g.sprint(10)
                     close(sprint,10*(1-.2*r(numb)) if active else 10)
-                    healed=g.step(0x33d948,6,xmm=.5,edi=pain,ebp=PLAYER)
+                    for at,value in ((0x29c,5000),(0x2a0,bits(1)),(0x2a8,2000)):g.word(bandage+at,value)
+                    body=g.pools[PLAYER]['body'];g.word(body+0xa0,bits(.25));g.tick_drug(bandage,1000)
+                    healed=g.float(body+0xa0)-.25
                     close(healed,.5*(1+.1*r(cover)) if crouched else .5)
                     s=g.spring(SPRING);g.call(PASSIVE_LINK,eax=s)
                     if spring:g.call(ACTIVE_LINK,eax=s)
@@ -513,9 +547,7 @@ def check_aim(data,kit=0):
     print('Sharp Eye: modifier 49 -12/-15/-18% added to the kit\'s (0, -12%, -90%, -150%) as the sight comes up and goes down, an antitoxin on/off (a painkiller none), never below 0: PASS')
     return outcome
 
-# Second Wind: medkit::tick's first tick of the active time, after remove_affects.
-DRUG_BEGIN = 0x33D872
-
+# Second Wind: medkit::tick's first tick of the active time.
 def check_second_wind(data,kit=0):
     # Ranks 0..3 in two bits at 10; the drug beginning an antitoxin, a science
     # medkit, a painkiller or a bandage; the stamina (player+6C0h: +0 its most,
@@ -532,7 +564,9 @@ def check_second_wind(data,kit=0):
                       'painkiller':lambda:g.carried(True,True),
                       'bandage':lambda:g.healing(('body',),True)}[kind]()
                 g.word(PLAYER+0x6c0,bits(100));g.word(PLAYER+0x6c0+0x6c,bits(current))
-                g.step(DRUG_BEGIN,7,edi=item,ebp=PLAYER)
+                for at in (0x29c,0x2a8):g.word(item+at,15000)
+                g.word(item+0x2a0,bits(1));g.tick_drug(item)
+                assert g.works()==1
                 energy=[0,20,30,40][rank] if kind=='antitoxin' else 0
                 close(g.float(PLAYER+0x6c0+0x6c),min(100,current+energy))
                 close(g.float(PLAYER+0x6c0),100)
@@ -544,7 +578,7 @@ def check_second_wind(data,kit=0):
 # medical.movement site (0x2DBC91), its walked and aimed branches through the
 # medical.speed site (0x2DBC84), and base_player::max_speed whole (its
 # movement.cap site 0x2DC068), the real getter of modifier 4 in both.
-MOVEMENT_SPEED, MOVEMENT_END, MAX_SPEED, SET_ACTIVE_DURATION = 0x2DBB50, 0x2DBC91, 0x2DC010, 0x33D41B
+MOVEMENT_SPEED, MOVEMENT_END, MAX_SPEED = 0x2DBB50, 0x2DBC91, 0x2DC010
 SPEED_BONUS = [0, .03, .04, .05]
 DESIRED = [0.5 + 0.05 * i for i in range(13)]       # the player's +15Ch: walk 0-5, crouch 6-11, sprint 12
 MINIMAL = [ratio / 4 for ratio in DESIRED]          # +190h
@@ -592,7 +626,7 @@ def check_fleet_foot(data,kit=0):
                 close(cap,max(WALK[1],WALK[0]*(factor+bonus)))
                 assert g.emu.reg_read(UC_X86_REG_ESP)==STACK-0x100
                 outcome.append((rank,antitoxin,s4,cap))
-    # medkit::set_active, on and off (m_active stored before the site): a
+    # A drug's start and end: a
     # holder with Fleet Foot asks for a selection of its movement's clips
     # (+33Eh) for an antitoxin, not for a painkiller or a science medkit, and
     # one without it for none; the duration as before.
@@ -602,11 +636,13 @@ def check_fleet_foot(data,kit=0):
                 g=MedicalGame(data)
                 g.emu.mem_write(PLAYER+0x115,bytes([kit]))
                 g.combo(rank<<14)
-                item={'antitoxin':lambda:g.healing(('infection',),active),
-                      'science':lambda:g.healing(('infection','body'),active),
-                      'painkiller':lambda:g.carried(True,active)}[kind]()
+                item={'antitoxin':lambda:g.healing(('infection',),False),
+                      'science':lambda:g.healing(('infection','body'),False),
+                      'painkiller':lambda:g.carried(True,False)}[kind]()
                 g.emu.mem_write(PLAYER+0x33e,b'\0')
-                close(g.step(SET_ACTIVE_DURATION,6,xmm=15000,ebp=item,ebx=PLAYER),15000)
+                assert g.press(item,15000,1000)==(15000,1000)
+                if not active:
+                    g.emu.mem_write(PLAYER+0x33e,b'\0');g.stop(item)
                 assert g.emu.mem_read(PLAYER+0x33e,1)==bytes([int(rank>0 and kind=='antitoxin')]),(rank,kind,active)
                 outcome.append((rank,kind,active))
     print('Fleet Foot: movement +3/+4/+5% added to the kit\'s modifier 4 (0, +15%, -10%, -150%) in movement_speed (walk, aimed, sideways, back, crouch, sprint) and in max_speed\'s cap, the minimal floors kept, an antitoxin on/off (a painkiller, a science medkit none); an antitoxin turned on or off asks for a selection: PASS')

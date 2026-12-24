@@ -35,6 +35,11 @@ impl<'t> KitModifiers<'t> {
         self.list(kind_of(node)).append(node);
     }
 
+    /// It leaves that list.
+    pub fn unlink(&self, node: raw::ModifierNode) {
+        self.list(kind_of(node)).remove(node);
+    }
+
     /// A linked node's number changes.
     pub fn set(&self, node: raw::ModifierNode, value: f32) {
         // SAFETY: a linked node's neighbours are live.

@@ -40,7 +40,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 import patch_026g as base
 
 SITE, AFTER = 0x2D9CB1, 0x2D9CB7
-SET_ACTIVE, APPLY_MODIFIER, MALLOC = 0x33D390, 0x2D5AE0, 0xE4F90
+APPLY_MODIFIER, MALLOC = 0x2D5AE0, 0xE4F90
 INITIALIZE_LOGIC, CALC_TICK = 0x31D450, 0x31D6E0     # EDI the calculator; ret / (dispersion, ms) ret 8
 # fsm::tick has patch 143's lohook (0x38CAA0), for its own states only; the tick's sway stores (0x31D95B) patch
 # 180's lohook, which scales the stored sway while an oxygen tank is on and leaves the machine alone
@@ -53,7 +53,7 @@ AIM_HOLD = 0x80 | 0x100000
 DATA = 0x30000000
 PLAYER, HIT, GUN, HEAP, INVENTORY, DRUG = (DATA + 0x2000 * i for i in range(6))
 CALC = GUN + 0x288
-STUBS = DATA + 0x30000
+BODY, WORLD, PROFILE, STUBS = DATA + 0xC000, DATA + 0x10000, DATA + 0x3F000, DATA + 0x30000
 THREAD, RETURN = STUBS + 0x20, STUBS + 0x40
 STACK = 0x21000000
 GAME = {UC_X86_REG_EAX: 0x0A0A0A0A, UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_EDX: 0x0D0D0D0D,
@@ -77,9 +77,9 @@ class Run:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         emu.mem_map(DATA, 0x40000, UC_PROT_ALL)
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
-        self.stops, self.calls = (), []
+        self.stops = ()
         emu.hook_add(UC_HOOK_CODE, self.stop)
-        for stub in (SET_ACTIVE, APPLY_MODIFIER, MALLOC):
+        for stub in (APPLY_MODIFIER, MALLOC):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=stub, end=stub)
 
     def word(self, at, value):
@@ -104,10 +104,7 @@ class Run:
     def stub(self, emu, address, size, _):
         sp = emu.reg_read(UC_X86_REG_ESP)
         pops = 0
-        if address == SET_ACTIVE:
-            self.calls.append(("set_active", emu.reg_read(UC_X86_REG_EAX) & 0xFF, self.read(sp + 4)))
-            pops = 8
-        elif address == APPLY_MODIFIER:          # value, weight; ret 8: no modifier set
+        if address == APPLY_MODIFIER:          # value, weight; ret 8: no modifier set
             emu.reg_write(UC_X86_REG_XMM0, self.read(sp + 4))
             pops = 8
         else:                                    # malloc: EAX the size; the name; ret 4
@@ -128,7 +125,7 @@ class Run:
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls = stops, None, False, []
+        self.stops, self.stopped, self.started = stops, None, False
         self.emu.emu_start(start, 0, count=500000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 
@@ -153,7 +150,7 @@ class Run:
         for at in (0x26C, 0x270, 0x278, 0x27C, 0x288, 0x6D4):    # params' times, the stamina's maximum
             self.float(PLAYER + at, 1.0)
         self.float(PLAYER + 0x72C, STAMINA)
-        self.word(PLAYER + 0x6B8, DATA + 0x3F000)
+        self.word(PLAYER + 0x6B8, PROFILE)
         self.emu.mem_write(GUN + 0x5E8, b"\x01")
         for at in (0x27C, 0x280, 0x284, 0x288 + 0x40):
             self.float(GUN + at, 1.0)
@@ -238,14 +235,20 @@ def main():
     r.machine()
     r.word(PLAYER + 0x10C, INVENTORY)
     r.word(INVENTORY + 0x10C, DRUG)
+    r.word(INVENTORY + 0x174, PLAYER + 0x108)
+    r.word(PLAYER + 0x2E0, BODY)
     r.word(DRUG, MEDKIT_VTABLE)
+    r.word(DRUG + 0x248, WORLD)
+    r.word(DRUG + 0x250, INVENTORY)
+    r.word(DRUG + 0x284, DRUG + 0x420)
     r.emu.mem_write(DRUG + 0x2B0, b"\x01")
     r.emu.mem_write(DRUG + 0x288, b"\x01")
     r.word(DRUG + 0x280, DRUG + 0x400)
     r.emu.mem_write(DRUG + 0x400, b"body\0")
     r.float(DRUG + 0x410, 0.25)
-    r.hit(writes=[reserve])
-    assert r.calls == [("set_active", 0, DRUG)], r.calls
+    # it is out of use and of the ticks, and the kit's list of what lengthens a drug (34) was asked, so it is in order
+    r.hit(writes=[reserve, *(at - DATA for at in (DRUG + 0x2B0, DRUG + 0x27C, PROFILE + 0xF4 + 0x110 + 34 * 0x14 + 0x10))])
+    assert r.read(DRUG + 0x2B0, 1) == b"\0"
     print("  ok patch 84 at the same hit: the drug stopped, then the breath")
 
     print("the game's machine after it (patched exe, the original's code)")

@@ -2,22 +2,6 @@ name = "medical_skills"
 patch = 94
 
 [[hook]]
-site = "medical.duration_start"
-handler = "on_duration_start"
-
-[[hook]]
-site = "medical.duration_tick"
-handler = "on_duration_tick"
-
-[[hook]]
-site = "medical.duration_restore"
-handler = "on_duration_restore"
-
-[[hook]]
-site = "medical.use_time"
-handler = "on_use_time"
-
-[[hook]]
 site = "medical.initialize"
 handler = "on_initialize"
 
@@ -60,10 +44,6 @@ handler = "on_artefact"
 order = 1
 
 [[hook]]
-site = "medical.protection"
-handler = "on_protection"
-
-[[hook]]
 site = "medical.pocket_count"
 handler = "on_pocket_count"
 # After Tank Pocket or Tank Depth (patch 180, order 1) adds to it: the clamp to the six pockets of five.
@@ -80,10 +60,6 @@ order = 1
 site = "medical.effect_clock"
 handler = "on_effect_clock"
 order = 1
-
-[[hook]]
-site = "medical.medicine_heal"
-handler = "on_medicine_heal"
 
 # Patch 54's stagger (artefacts_026g.asm) calls this generated entry after
 # Spring's factor, at its one hook on 0x2DBD89.
@@ -116,11 +92,6 @@ handler = "on_aim_start"
 [[hook]]
 site = "medical.aim_end"
 handler = "on_aim_end"
-
-# Second Wind: an antitoxin's active time begins.
-[[hook]]
-site = "medical.drug_begin"
-handler = "on_drug_begin"
 
 [[hook]]
 site = "medical.regenerate"

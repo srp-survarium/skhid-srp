@@ -3204,11 +3204,6 @@ va	name	location	role	basis
 0x002fe550	survarium::inventory::deserialize	ESI	reader	inferred
 0x002ffb80	survarium::inventory_item::inventory_item	EAX	item_storage	inferred
 0x002ffb80	survarium::inventory_item::inventory_item	entry ESP+4	kept at +24Ch (an item object's +25Ch with the subobject at +10h): an upgrade's items_dict entry as weapon::draw reads it (0x24505F); NOT a pointer for a held weapon (2 for the VSS, crash 2026-10-21)	observed
-0x002ffdf0		ECX		auto
-0x002ffdf0		entry ESP+4		auto
-0x002fff10		ECX		auto
-0x002fff10		EFLAGS&0x400		auto
-0x002fff10		entry ESP+4		auto
 0x00300710		entry ESP+4		auto
 0x003009b0	survarium::victory_item_core::set_transform	ECX	the battery	observed
 0x003009b0	survarium::victory_item_core::set_transform	entry ESP+4	the matrix	observed
@@ -4605,7 +4600,9 @@ va	name	location	role	basis
 0x003fdcf0		EAX		auto
 0x003fe000		EAX		auto
 0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	EAX	the delegate (a protector record +8h)	observed
-0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+4..+0Ch	the hit, &damage, &piercing (hit_by_type 0x32A042..0x32A04C)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+4	the first argument: the hit (hit_by_type 0x32A042..0x32A04C); a drug listener's, the time (0x2E597C)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+8	the second argument: &damage; a drug listener's, the medkit (0x2E597B)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+12	the last argument: &piercing; a drug listener's, 1 at the start and 0 at the end (0x2E5978)	observed
 0x00400940		entry ESP+4		auto
 0x00400940		entry ESP+12		auto
 0x00400940		entry ESP+8		auto
@@ -9049,3 +9046,14 @@ va	name	location	role	basis
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	ESI	the modifier	observed
 0x002d5d00	vostok::intrusive_list::unlink	EAX	the node: {prev, next, kind, value}	observed
 0x002d5d00	vostok::intrusive_list::unlink	ESI	the list: {count, first, last}	observed
+0x002ffdf0	survarium::inventory_item::serialize	ECX	the item	observed
+0x002ffdf0	survarium::inventory_item::serialize	stack+4	the writer	observed
+0x002ffdf0	survarium::inventory_item::serialize	stack+8	the effects' context (an optional_effect_serialization_context), passed on by each item's own serialize (0x33DBE0)	observed
+0x002fff10	survarium::inventory_item::deserialize	ECX	the item	observed
+0x002fff10	survarium::inventory_item::deserialize	stack+4	the reader	observed
+0x002fff10	survarium::inventory_item::deserialize	stack+8	the effects' context (an optional_effect_deserialization_context), passed on by each item's own deserialize (0x33DCB3)	observed
+0x002fff10	survarium::inventory_item::deserialize	stack+12	the third argument of each item's own deserialize, passed on (0x33DCB2)	observed
+0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	EAX	the damage model +518h: the listeners' list, its first at +4 (0x2E5957)	observed
+0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	EDI	the event: the time, the medkit, a byte 1 at the start of its use and 0 at the end (0x33D4E0..0x33D4F6)	observed
+0x0033d360	survarium::medkit::register_in_game_world	ECX	the medkit	observed
+0x0033d360	survarium::medkit::register_in_game_world	stack+4	the core world: kept at +248h, its counter's next number (+18FB0h) the tick node's order (+278h)	observed

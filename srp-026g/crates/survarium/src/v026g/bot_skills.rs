@@ -174,8 +174,8 @@ pub const AMMO_POUCH: SkillIntent = SkillIntent { want: &[102, 104, 108, 109], o
 /// patch's caps keeps them so). On the tree of 2026-11-19 (revision 57 on: row 1 holds only 302 and 342, row 2 needs 3
 /// points; 311 at three ranks since the regeneration pace update) it resolves to 302:2, 342:1, 312:3, 311:3, its 9 points;
 /// on revision 56's tree to 302:2, 301:1, 312:3, 311:3 (311 has five ranks there):
-/// - 302 Fast Bandaging: a healing medicine's activation delay shorter (`Skills::use_time` at `medical.use_time` 0x33D486,
-///   XMM0 the activation delay, `sites_026g.tsv`);
+/// - 302 Fast Bandaging: a healing medicine's activation delay shorter (`Skills::use_time`, asked by
+///   `Medicine::delay` of `vostok/medkit.rs`);
 /// - 312 Medical Training (its row needs 3 points above): `drug_amount_modifier` (modifier 57), the drug's amounts up;
 /// - 311 Metabolism (row 2 too): natural regeneration starts sooner (`Skills::regeneration_delay_ms`);
 /// - 342 Brothers in Arms (row 1 since 2026-11-19, one rank) opens the second row, with the one point that takes: the damage
