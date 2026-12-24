@@ -52,7 +52,7 @@ given), LIKELY or GUESS.
 | [snufkin-decals.md](snufkin-decals.md) | The Snufkin and Snufkin sitting decals (1896, 1897): cut out of the 1990 anime, printed on cloth, not sold; the pack |
 | [number-decals.md](number-decals.md) | The number decals, Number 1 to Number 1000 (5001-6000): the owner's stencil digits, each given to the account of that id (the one-off grant script, srp at a later sign-up); the pack, its size and the client's limits |
 | [calm_walk.md](calm_walk.md) | The calm walk as a state of the man: its six clips, the clip list that holds them, their steps and pace, what is not known |
-| [mission_panel.md](mission_panel.md) | What a mission tells a player on the match screen and in the world: the match server's lines, what the hud shows for each, Tab's page, the prompt at the crosshair, the goal's pin |
+| [mission_panel.md](mission_panel.md) | What a mission tells a player on the match screen and in the world: the match server's lines, what the hud shows for each, Tab's page, the prompt at the crosshair, the goal's pin (exe patch 602) |
 | [match.md](match.md) | Match protocol: lockstep, handshake, message ids, snapshot and hash, time sync, input rules |
 | [mission_panel_link.md](mission_panel_link.md) | How a mission's lines reach the panel of a player's game and how its answers come back: 0xF6 and report kind 10, order, opening, a game that comes back |
 | [world_frame_check.md](world_frame_check.md) | A world no game could load (its frame against the game's fixed buffers): refused by the match server and by the game itself (exe patch 87), one shared crate (`world-frame`) |

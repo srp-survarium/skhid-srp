@@ -572,6 +572,13 @@ impl<'t> Player<'t> {
         unsafe { self.this.eye() as usize as u32 }
     }
 
+    /// Where the camera on it is; `None` while the camera is on another player.
+    pub fn camera_eye(&self) -> Option<[f32; 3]> {
+        // SAFETY: as inserted; its input handler's view, 16 f32.
+        let view: [f32; 16] = unsafe { floats(self.this.camera_handler()?.view()) };
+        Some([view[12], view[13], view[14]])
+    }
+
     /// The physics world (the level's ray).
     pub fn physics_world(&self) -> Option<PhysicsWorld<'t>> {
         // SAFETY: as inserted.

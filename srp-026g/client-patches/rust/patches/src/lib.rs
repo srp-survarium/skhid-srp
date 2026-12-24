@@ -404,3 +404,5 @@ pub mod metro_flamethrower;
 pub mod metro_projectiles;
 // patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup
 pub mod metro_loop_audio;
+// patch 602: a mission's goal has its pin in the world, with its metres
+pub mod mission_pin;

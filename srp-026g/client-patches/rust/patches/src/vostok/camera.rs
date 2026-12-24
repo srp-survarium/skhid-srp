@@ -9,7 +9,7 @@ use core::cell::UnsafeCell;
 use ragdoll::math::{Quat, Vec3};
 
 use super::context::{Context, Reg};
-use super::world::{Player, floats, write_floats};
+use super::world::{Player, floats, read, write_floats};
 use crate::raw;
 
 /// The camera's player, and whether the view is given its own eye (the
@@ -134,6 +134,22 @@ impl<'t> Director<'t> {
 /// 0x2422CE): 0 the first person, 4 a spectator. Every other mode (3 the
 /// warmup before the start) orbits a pivot.
 const EYES_MODES: [u32; 2] = [0, 4];
+
+impl Player<'_> {
+    /// It is seen aiming: it lives, the camera on it looks through its eyes and the weapon it holds is aimed. The
+    /// same rule as Research's `aiming` (research_arena/src/lib.rs).
+    pub fn aims_through_the_eyes(&self) -> bool {
+        // SAFETY: the player is alive for the hook; its input handler's mode, and the held item read as a client
+        // weapon only after its vtable says so.
+        unsafe {
+            self.alive()
+                && self.this.camera_handler().is_some_and(|handler| EYES_MODES.contains(&read(handler.mode())))
+                && self.this.held_item().is_some_and(|held| {
+                    read(held.vtable()) == raw::image::WEAPON_VTABLE && read(held.weapon().aimed()) != 0
+                })
+        }
+    }
+}
 
 /// The orbit camera at `camera.viewed`: update_inverted_view has turned the
 /// view about the pivot (the player's place raised 1.4 m along its up) and

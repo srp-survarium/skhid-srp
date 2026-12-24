@@ -4458,6 +4458,7 @@ st_srp_hud_freeze_win	Vitória
 st_srp_hud_friend_not_sent	Pedido de amizade não enviado
 st_srp_hud_friend_sent	Pedido de amizade enviado
 st_srp_hud_language	pt
+st_srp_hud_metres	m
 st_srp_hud_mute_hide	Ocultar chat
 st_srp_hud_mute_mask	Mostrar chat como <muted>
 st_srp_hud_mute_not_sent	Não enviado
