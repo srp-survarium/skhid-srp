@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use mission::Name;
 
-use super::{End, Task};
+use super::{End, Loss, Task};
 
 /// A line of the timeline.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +24,7 @@ pub enum Noted {
     Fired {
         stage: Name,
         line: u32,
+        cause: Cause,
     },
     Fact {
         fact: Name,
@@ -34,6 +35,14 @@ pub enum Noted {
         task: Task,
     },
     End(End),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// What the rule waits for came.
+    Came,
+    /// It was already so as the stage began.
+    AlreadySo,
 }
 
 impl fmt::Display for Entry {
@@ -52,7 +61,13 @@ impl fmt::Display for Noted {
                     "stage {stage} does not begin: too many changes in one round"
                 )
             }
-            Noted::Fired { stage, line } => write!(f, "  rule {stage}:{line}"),
+            Noted::Fired { stage, line, cause } => {
+                let why = match cause {
+                    Cause::Came => "",
+                    Cause::AlreadySo => ", already so",
+                };
+                write!(f, "  rule {stage}:{line}{why}")
+            }
             Noted::Fact { fact, value } => write!(f, "    {fact} = {value}"),
             Noted::Task { objective, task } => {
                 let task = match task {
@@ -64,7 +79,8 @@ impl fmt::Display for Noted {
                 write!(f, "    {objective} {task}")
             }
             Noted::End(End::Won) => f.write_str("won"),
-            Noted::End(End::Lost(why)) => write!(f, "lost: {}", why.written()),
+            Noted::End(End::Lost(Loss::TimeLimit)) => f.write_str("lost: the time limit"),
+            Noted::End(End::Lost(Loss::Told(why))) => write!(f, "lost: {}", why.written()),
         }
     }
 }

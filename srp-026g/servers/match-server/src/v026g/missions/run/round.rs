@@ -8,7 +8,7 @@ use mission::words::TaskVerb;
 use mission::{Drawn, Name, Seconds};
 
 use super::conditions::{Asked, World};
-use super::{End, Entry, Noted, State};
+use super::{Cause, End, Entry, Loss, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
 const MOST_CHANGES: usize = 8;
@@ -78,6 +78,8 @@ impl<'a> Playing<'a> {
 
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.take_what_came(now, happened);
+        self.look_round(now);
+        self.keep_the_time_limit(now);
         self.state.time = now;
         self.round
     }
@@ -96,7 +98,7 @@ impl<'a> Playing<'a> {
                 Came::RanOut(_) => continue,
                 Came::Happening(happening) => Event::Happening(happening),
             };
-            let turn = self.fire(self.rules_on(&event), at);
+            let turn = self.fire(self.rules_on(&event), Cause::Came, at);
             self.settle(turn, at);
         }
     }
@@ -111,9 +113,54 @@ impl<'a> Playing<'a> {
         came
     }
 
+    /// The rules that nothing calls: they are looked at in every round.
+    fn look_round(&mut self, now: Duration) {
+        if self.state.end.is_some() {
+            return;
+        }
+        for (place, rule) in self.rules().iter().enumerate() {
+            let came = match &rule.on {
+                Event::When(condition) => self.becomes_true(place, condition).then_some(now),
+                Event::NoProgress(apart) => self.stands_still(*apart, now),
+                Event::Entered | Event::Timer(_) | Event::Happening(_) => None,
+            };
+            let turn = came.and_then(|at| self.fire(vec![place], Cause::Came, at));
+            if turn.is_some() {
+                // The next stage has looked at its own rules as it began.
+                return self.settle(turn, now);
+            }
+        }
+    }
+
+    /// Whether the condition that the rule at this place waits for holds and did not hold before.
+    fn becomes_true(&mut self, place: usize, condition: &Condition) -> bool {
+        if self.holds(condition) {
+            self.state.held.insert(place)
+        } else {
+            self.state.held.remove(&place);
+            false
+        }
+    }
+
+    /// The moment since the last round at which the story had not moved for so long, or for twice, three times so long.
+    fn stands_still(&self, apart: Seconds, now: Duration) -> Option<Duration> {
+        let apart = duration(apart);
+        let stood = self.state.time.saturating_sub(self.state.moved);
+        let times = stood.as_nanos().checked_div(apart.as_nanos())? + 1;
+        let stands = apart.saturating_mul(u32::try_from(times).ok()?);
+        let at = self.state.moved.saturating_add(stands);
+        (at <= now).then_some(at)
+    }
+
+    fn keep_the_time_limit(&mut self, now: Duration) {
+        if self.state.end.is_none() && now >= duration(self.mission.head.time_limit) {
+            self.end(End::Lost(Loss::TimeLimit), now);
+        }
+    }
+
     /// One event for the rules at these places: each that may fire does its steps. Of two that lead somewhere the last one
     /// counts.
-    fn fire(&mut self, places: Vec<usize>, at: Duration) -> Option<Turn<'a>> {
+    fn fire(&mut self, places: Vec<usize>, cause: Cause, at: Duration) -> Option<Turn<'a>> {
         let mut turn = None;
         for place in places {
             let rule = &self.rules()[place];
@@ -124,6 +171,7 @@ impl<'a> Playing<'a> {
             let fired = Noted::Fired {
                 stage: self.state.stage.clone(),
                 line: rule.line,
+                cause,
             };
             self.note(at, fired);
             for step in &rule.steps {
@@ -148,7 +196,7 @@ impl<'a> Playing<'a> {
         match step {
             Step::Goto(stage) => return Some(Turn::Goto(stage)),
             Step::Win => return Some(Turn::End(End::Won)),
-            Step::Fail(why) => return Some(Turn::End(End::Lost(why.clone()))),
+            Step::Fail(why) => return Some(Turn::End(End::Lost(Loss::Told(why.clone())))),
             Step::Set { fact, value } => self.set(fact, *value, at),
             Step::Add { fact, by } => {
                 self.set(fact, self.state.facts[fact].saturating_add(*by), at)
@@ -183,6 +231,9 @@ impl<'a> Playing<'a> {
         if self.state.tasks.insert(objective.clone(), task) != Some(task) {
             let objective = objective.clone();
             self.note(at, Noted::Task { objective, task });
+            if task == Task::Done {
+                self.state.moved = at;
+            }
         }
     }
 
@@ -209,13 +260,51 @@ impl<'a> Playing<'a> {
 
     fn enter(&mut self, stage: &Name, at: Duration) -> Option<Turn<'a>> {
         self.state.stage = stage.clone();
+        self.state.moved = at;
         self.state.clocks.clear();
         self.state.fired.clear();
+        self.state.held.clear();
         self.note(at, Noted::Stage(stage.clone()));
         if let Some(goal) = &self.stage().goal {
             self.tick(&goal.objective, TaskVerb::Show, at);
         }
-        self.fire(self.rules_on(&Event::Entered), at)
+        let turn = self.fire(self.rules_on(&Event::Entered), Cause::Came, at);
+        turn.or_else(|| self.look_back(at))
+    }
+
+    /// The rules of a new stage that wait for what is already so. One that fires again and again counts each time from now
+    /// on, but for a condition.
+    fn look_back(&mut self, at: Duration) -> Option<Turn<'a>> {
+        let mut looked_at = Vec::new();
+        for (place, rule) in self.rules().iter().enumerate() {
+            let places = match &rule.on {
+                Event::When(condition) => {
+                    let holds = self.becomes_true(place, condition);
+                    if holds && rule.fires != Fires::OnceFromNow {
+                        vec![place]
+                    } else {
+                        continue;
+                    }
+                }
+                Event::Happening(happening) if !looked_at.contains(&happening) => {
+                    looked_at.push(happening);
+                    if !(rule.on.lasts() && self.world.is_so(happening)) {
+                        continue;
+                    }
+                    let mut places = self.rules_on(&rule.on);
+                    places.retain(|place| self.rules()[*place].fires == Fires::Once);
+                    places
+                }
+                Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => {
+                    continue;
+                }
+            };
+            let turn = self.fire(places, Cause::AlreadySo, at);
+            if turn.is_some() {
+                return turn;
+            }
+        }
+        None
     }
 
     fn end(&mut self, end: End, at: Duration) {

@@ -1,6 +1,7 @@
 //! Whether a condition holds, asked of what the story remembers and of the match around it.
 
 use mission::condition::{Condition, Level, Quantity, Reading};
+use mission::story::Happening;
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
@@ -24,6 +25,9 @@ pub trait World {
 
     /// What was answered to the question; None while nothing was.
     fn answer(&self, question: &Name) -> Option<Name>;
+
+    /// Whether what this happening leaves is so. Asked only of one that lasts ([`mission::story::Event::lasts`]).
+    fn is_so(&self, happening: &Happening) -> bool;
 }
 
 /// Everything that a condition can ask.

@@ -1,6 +1,6 @@
 //! What a story remembers.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::words::TaskVerb;
@@ -18,8 +18,12 @@ pub struct State {
     pub end: Option<End>,
     /// The clocks that run, and when each runs out.
     pub(super) clocks: BTreeMap<Name, Duration>,
+    /// When it last went to another stage or ticked a task.
+    pub(super) moved: Duration,
     /// When each rule of the stage last fired. A rule is known by its place in the stage.
     pub(super) fired: BTreeMap<usize, Duration>,
+    /// The rules of the stage whose awaited condition held when it was last looked at.
+    pub(super) held: BTreeSet<usize>,
 }
 
 /// How far the players are with an objective.
@@ -47,6 +51,13 @@ impl Task {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum End {
     Won,
-    /// The story says why, in these words.
-    Lost(Text),
+    Lost(Loss),
+}
+
+/// Why a mission is lost.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Loss {
+    TimeLimit,
+    /// The story says it, in these words.
+    Told(Text),
 }

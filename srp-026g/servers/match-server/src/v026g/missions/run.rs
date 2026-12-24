@@ -4,12 +4,17 @@
 //! the match it asks the [`World`], and what others are to do for it goes back to them as [`Deed`]s. Nothing in it is left
 //! to chance: the same happenings in the same world give the same story.
 //!
-//! **A round**, ten times a second, takes what came since the last one in the order of its time: the clocks that ran out
-//! and the happenings. For each of them every rule of the stage that waits for it does its steps, from top to bottom, if
-//! its condition holds as its turn comes. So a rule sees the facts as the rules above it have left them.
+//! **A round**, ten times a second:
 //!
-//! **The next stage** begins in the same round, when all rules of the event that led to it are done, with its rules on
-//! `entered`. What is left of the round goes to the rules of the new stage; what the old one has seen does not come again.
+//! 1. What came since the last round, in the order of its time: the clocks that ran out and the happenings. For each of
+//!    them every rule of the stage that waits for it does its steps, from top to bottom, if its condition holds as its turn
+//!    comes. So a rule sees the facts as the rules above it have left them.
+//! 2. The rules that wait for a condition or for a standstill, each by itself.
+//! 3. The time limit of the mission.
+//!
+//! **The next stage** begins in the same round, when all rules of the event that led to it are done. First come its rules on
+//! `entered`; then those that wait for what is already so, as if it had just come. What is left of the round goes to the
+//! rules of the new stage; what the old one has seen does not come again.
 
 #![forbid(unsafe_code)]
 
@@ -23,11 +28,11 @@ mod unplayable;
 
 pub use conditions::World;
 pub use round::{Happened, Round};
-pub use state::{End, State, Task};
-pub use timeline::{Entry, Noted};
+pub use state::{End, Loss, State, Task};
+pub use timeline::{Cause, Entry, Noted};
 pub use unplayable::Unplayable;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -62,7 +67,9 @@ impl Run {
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
             end: None,
             clocks: BTreeMap::new(),
+            moved: Duration::ZERO,
             fired: BTreeMap::new(),
+            held: BTreeSet::new(),
         };
         let mut run = Run {
             mission,

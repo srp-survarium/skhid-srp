@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use mission::story::{Deed, Happening};
-use mission::{Speaker, Spot, Text};
+use mission::{Played, Seconds, Speaker, Spot, Text};
 
-use super::super::meadow::{Bell, Play, name};
-use super::{End, Happened, Task};
+use super::super::meadow::{self, Bell, Play, name};
+use super::{End, Happened, Loss, Task};
 
 /// The lines of a head for these facts, each from 0 to 9.
 fn facts(names: &[&str]) -> String {
@@ -386,7 +386,7 @@ fn a_task_that_was_done_is_not_lost_with_the_mission() {
     let why = Text::read("The bell fell.").unwrap();
     assert_eq!(play.run.state().end, None);
     play.enter(2, "orchard");
-    assert_eq!(play.run.state().end, Some(End::Lost(why)));
+    assert_eq!(play.run.state().end, Some(End::Lost(Loss::Told(why))));
     assert_eq!(play.run.state().tasks[&name("ring_it")], Task::Done);
 }
 
@@ -406,4 +406,256 @@ fn what_others_are_to_do_comes_in_the_order_of_the_steps() {
     };
     let hint = Deed::Hint(text("It hangs at the bridge."));
     assert_eq!(play.round.deeds, [say, hint]);
+}
+
+#[test]
+fn only_a_rule_that_fires_once_looks_back_and_not_with_from_now() {
+    let ring = "
+    on enter=bank {
+        goto rest
+    }";
+    let rest = "
+    on enter=bank if=\"looks_back == 1\" {
+        add the_next_time 1
+    }
+    on enter=bank {
+        add looks_back 1
+    }
+    on enter=bank from-now=#true {
+        add from_now 1
+    }
+    on enter=bank again=0 {
+        add again 1
+    }
+    on when=\"the_next_time == 1 and from_now == 1 and again == 2\" {
+        win
+    }";
+    let names = ["looks_back", "the_next_time", "from_now", "again"];
+    let mut play = play(&facts(&names), &[("ring", ring), ("rest", rest)]);
+    play.enter(1, "bank");
+    assert_eq!(names.map(|fact| play.fact(fact)), [1, 0, 0, 0]);
+    play.enter(2, "bank");
+    assert_eq!(names.map(|fact| play.fact(fact)), [1, 1, 1, 1]);
+}
+
+#[test]
+fn a_condition_that_held_in_a_stage_counts_anew_in_the_next() {
+    let ring = "
+    on when=\"visits == 1 and rung == 1\" {
+        goto rest
+    }
+    on when=\"visits == 2 and rung == 2\" {
+        win
+    }
+    on entered {
+        add visits 1
+    }
+    on enter=bank {
+        add rung 1
+    }";
+    let rest = "
+    on when=\"rung == 1\" {
+        goto ring
+    }";
+    let names = ["visits", "rung"];
+    let mut play = play(&facts(&names), &[("ring", ring), ("rest", rest)]);
+    play.enter(1, "bank");
+    play.wait_until(2);
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_condition_fires_its_rule_as_it_becomes_true_and_not_while_it_stays_so() {
+    let ring = "
+    on enter=bank again=0 {
+        add lamps 1
+    }
+    on enter=orchard again=0 {
+        add lamps -1
+    }
+    on when=\"lamps >= 1\" again=0 {
+        add lit 1
+    }
+    on when=\"lamps == 0\" from-now=#true {
+        add dark 1
+    }
+    on when=\"lit == 9 and dark == 1\" {
+        win
+    }";
+    let mut play = play(&facts(&["lamps", "lit", "dark"]), &[("ring", ring)]);
+    for (second, area, lit, dark) in [
+        (1, "bank", 1, 0),
+        (2, "bank", 1, 0),
+        (3, "orchard", 1, 0),
+        (4, "orchard", 1, 1),
+        (5, "bank", 2, 1),
+    ] {
+        play.enter(second, area);
+        let so_far = ["lit", "dark"].map(|fact| play.fact(fact));
+        assert_eq!(so_far, [lit, dark], "at {second}");
+    }
+}
+
+#[test]
+fn a_story_that_stands_still_is_told_each_time_until_it_moves() {
+    let walk = "
+    on enter=bank {
+        goto ring
+    }";
+    let ring = "
+    goal ring_it
+    on no-progress=120 again=120 {
+        hint \"The bell hangs at the bridge.\"
+    }
+    on enter=orchard {
+        objective done ring_it
+    }
+    on enter=bank from-now=#true {
+        win
+    }";
+    let mut play = Play::of(&Bell {
+        tasks: TASK,
+        stages: &[("walk", walk), ("ring", ring)],
+        ..Bell::default()
+    });
+    play.enter(10, "bank");
+    play.wait_until(129);
+    play.round(Duration::from_millis(130_090), Vec::new());
+    play.wait_until(259);
+    play.enter(260, "orchard");
+    play.wait_until(381);
+    let told = "    0.0 stage walk
+   10.0   rule walk:3
+   10.0 stage ring
+   10.0     ring_it open
+  130.0   rule ring:4
+  250.0   rule ring:4
+  260.0   rule ring:7
+  260.0     ring_it done
+  380.0   rule ring:4
+";
+    assert_eq!(play.timeline(), told);
+    let hint = Deed::Hint(text("The bell hangs at the bridge."));
+    assert_eq!(play.round.deeds, vec![hint; 3]);
+}
+
+#[test]
+fn a_mission_is_lost_at_its_time_limit() {
+    let ring = "
+    goal ring_it
+    on enter=bank {
+        win
+    }";
+    let mut play = Play::of(&Bell {
+        tasks: TASK,
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    play.wait_until(599);
+    assert_eq!(play.run.state().end, None);
+    play.wait_until(600);
+    assert_eq!(play.run.state().end, Some(End::Lost(Loss::TimeLimit)));
+    assert_eq!(play.run.state().tasks[&name("ring_it")], Task::Failed);
+}
+
+#[test]
+fn a_win_in_the_last_round_counts() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let mut by_a_player = play("", &[("ring", ring)]);
+    by_a_player.enter(600, "bank");
+    assert_eq!(by_a_player.run.state().end, Some(End::Won));
+
+    let ring = "
+    on no-progress=600 {
+        win
+    }";
+    let mut by_itself = play("", &[("ring", ring)]);
+    by_itself.wait_until(600);
+    assert_eq!(by_itself.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_stage_that_its_first_rules_leave_does_not_look_back() {
+    let ring = "
+    on enter=bank {
+        add rung 1
+        goto passed
+    }";
+    let passed = "
+    on entered {
+        goto rest
+    }
+    on when=\"rung == 1\" {
+        add rung 1
+    }";
+    let rest = "
+    on when=\"rung == 2\" {
+        win
+    }";
+    let stages = [("ring", ring), ("passed", passed), ("rest", rest)];
+    let mut play = play(&facts(&["rung"]), &stages);
+    play.enter(1, "bank");
+    assert_eq!(play.run.state().stage, name("rest"));
+    assert_eq!(play.fact("rung"), 1);
+}
+
+#[test]
+fn nothing_comes_by_itself_after_the_end() {
+    let ring = "
+    on enter=bank {
+        add rung 1
+        win
+    }
+    on when=\"rung == 1\" {
+        hint \"It rang.\"
+    }
+    on no-progress=30 {
+        hint \"It hangs at the bridge.\"
+    }";
+    let mut play = play(&facts(&["rung"]), &[("ring", ring)]);
+    play.enter(1, "bank");
+    play.wait_until(700);
+    assert!(play.round.deeds.is_empty());
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
+
+#[test]
+fn a_whole_mission_is_played_to_its_end() {
+    let mut play = meadow::whole();
+    play.wait_until(29);
+    play.enter(30, "bank");
+    let chat = Played::Talk(name("chat"));
+    play.world.ended.push(chat.clone());
+    play.happens(Duration::from_secs(41), Happening::Done(chat));
+    let use_of_the_bell = Happening::Use {
+        spot: Spot::Point(name("bridge")),
+        hold: Some(Seconds(2.0)),
+    };
+    play.happens(Duration::from_secs(50), use_of_the_bell);
+    let told = "    0.0 stage walk
+    0.0     find_baker open
+    0.0   rule walk:4
+   25.0   rule walk:7
+   30.0   rule walk:10
+   30.0 stage ask
+   30.0   rule ask:3
+   30.0     find_baker done
+   41.0   rule ask:10
+   41.0 stage ring
+   41.0     ring_it open
+   41.0   rule ring:4, already so
+   50.0   rule ring:7
+   50.0     ring_it done
+   50.0 won
+";
+    assert_eq!(play.timeline(), told);
+    let say = Deed::Say {
+        speaker: Speaker::Character(name("baker")),
+        line: text("Mind the rope."),
+    };
+    let hint = Deed::Hint(text("He waits at the bridge."));
+    assert_eq!(play.round.deeds, [hint, Deed::Talk(name("chat")), say]);
 }

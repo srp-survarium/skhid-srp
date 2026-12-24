@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
+use mission::story::Happening;
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
@@ -44,6 +45,10 @@ impl World for Match {
     fn answer(&self, question: &Name) -> Option<Name> {
         (*question == name("which_way")).then(|| name("left"))
     }
+
+    fn is_so(&self, _: &Happening) -> bool {
+        false
+    }
 }
 
 /// With three rings of the bell and one of two tasks done.
@@ -56,7 +61,9 @@ fn state() -> State {
         tasks: BTreeMap::from(tasks.map(|(task, is)| (name(task), is))),
         end: None,
         clocks: BTreeMap::new(),
+        moved: Duration::ZERO,
         fired: BTreeMap::new(),
+        held: BTreeSet::new(),
     }
 }
 

@@ -7,7 +7,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Relation};
-use mission::{Drawn, Mission, Name};
+use mission::{Drawn, Mission, Name, Played};
 use mission_content::{FileFault, GameData, compile, files};
 
 use super::run::{Happened, Round, Run, World};
@@ -76,13 +76,14 @@ impl GameData for Game {
     }
 }
 
-/// What a mission here has of its own. A stage is a name and the lines of its block.
+/// What a mission here has of its own. A stage and a talk are a name and the lines of its block.
 #[derive(Default)]
 pub struct Bell<'a> {
     /// Lines of the mission's head.
     pub head: &'a str,
     pub tasks: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
+    pub talk: Option<(&'a str, &'a str)>,
 }
 
 impl Bell<'_> {
@@ -99,6 +100,10 @@ impl Bell<'_> {
         for (name, lines) in self.stages {
             let stage = format!("stage {name} {{{lines}\n}}");
             write(&format!("bell/stages/{name}.kdl"), &stage);
+        }
+        if let Some((name, lines)) = self.talk {
+            let talk = format!("talk {name} with=baker {{{lines}\n}}");
+            write(&format!("bell/talks/{name}.kdl"), &talk);
         }
         let sources = files::read(&texts, "bell", &Game).unwrap_or_else(|faults| refuse(&faults));
         compile(&sources, &Game).unwrap_or_else(|faults| refuse(&faults))
@@ -130,12 +135,20 @@ fn refuse(faults: &[FileFault]) -> ! {
     panic!("{}", lines.join("\n"))
 }
 
-/// The match as these stories see it: nothing in it is so.
-pub struct Meadow;
+/// The match as these stories see it.
+#[derive(Default)]
+pub struct Meadow {
+    /// The areas where a player is.
+    pub inside: Vec<Name>,
+    pub ended: Vec<Played>,
+}
 
 impl World for Meadow {
-    fn number(&self, _: &Reading) -> f64 {
-        0.0
+    fn number(&self, reading: &Reading) -> f64 {
+        match reading {
+            Reading::HumansIn(area) => f64::from(u8::from(self.inside.contains(area))),
+            other => panic!("no story here asks for {other:?}"),
+        }
     }
 
     fn alert(&self, _: &Name) -> Alert {
@@ -153,19 +166,29 @@ impl World for Meadow {
     fn answer(&self, _: &Name) -> Option<Name> {
         None
     }
+
+    fn is_so(&self, happening: &Happening) -> bool {
+        match happening {
+            Happening::Enter(area) => self.inside.contains(area),
+            Happening::Done(played) => self.ended.contains(played),
+            Happening::Use { .. } | Happening::Seen(_) => panic!("{happening:?} does not last"),
+        }
+    }
 }
 
 /// A mission under way in its meadow, and all that came of it so far.
 pub struct Play {
     pub run: Run,
+    pub world: Meadow,
     pub round: Round,
 }
 
 impl Play {
     pub fn of(bell: &Bell) -> Play {
-        let begun = Run::begin(drawn(bell.compiled()), name("normal"), &Meadow);
+        let world = Meadow::default();
+        let begun = Run::begin(drawn(bell.compiled()), name("normal"), &world);
         let (run, round) = begun.unwrap_or_else(|why| panic!("{why}"));
-        Play { run, round }
+        Play { run, world, round }
     }
 
     /// The story goes on to this second in rounds of a tenth, and nothing happens.
@@ -177,9 +200,10 @@ impl Play {
         }
     }
 
-    /// At this second a player comes into the area.
+    /// At this second a player comes into the area and stays there.
     pub fn enter(&mut self, second: u32, area: &str) {
         let at = Duration::from_secs(second.into());
+        self.world.inside.push(name(area));
         self.happens(at, Happening::Enter(name(area)));
     }
 
@@ -188,7 +212,7 @@ impl Play {
     }
 
     pub fn round(&mut self, now: Duration, happened: Vec<Happened>) {
-        let came = self.run.round(now, happened, &Meadow);
+        let came = self.run.round(now, happened, &self.world);
         self.round.deeds.extend(came.deeds);
         self.round.noted.extend(came.noted);
     }
@@ -201,6 +225,54 @@ impl Play {
         let lines = self.round.noted.iter().map(|entry| format!("{entry}\n"));
         lines.collect()
     }
+}
+
+/// A mission from its beginning to its end: find the baker, ask him, ring the bell.
+pub fn whole() -> Play {
+    let walk = "
+    goal find_baker marker=bridge
+    on entered {
+        timer waits 25
+    }
+    on timer=waits {
+        hint \"He waits at the bridge.\"
+    }
+    on enter=bank {
+        goto ask
+    }";
+    let ask = "
+    on entered {
+        objective done find_baker
+        talk chat
+    }
+    on use=baker again=0 {
+        talk chat
+    }
+    on done=chat {
+        goto ring
+    }";
+    let ring = "
+    goal ring_it
+    on done=chat {
+        say baker \"Mind the rope.\"
+    }
+    on use=bridge hold=2 prompt=\"Ring\" {
+        win
+    }";
+    Play::of(&Bell {
+        tasks: "objective find_baker order=1 {
+    goal \"Find the baker.\"
+}
+objective ring_it order=2 {
+    goal \"Ring the bell.\"
+}",
+        stages: &[("walk", walk), ("ask", ask), ("ring", ring)],
+        talk: Some((
+            "chat",
+            "\n    greet {\n        say baker \"Ring it for me.\"\n    }\n    leave \"Yes.\"",
+        )),
+        ..Bell::default()
+    })
 }
 
 /// The mission as a match plays it: of each variant the first option is drawn.
