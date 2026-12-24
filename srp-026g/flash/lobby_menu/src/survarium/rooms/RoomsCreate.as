@@ -352,7 +352,7 @@ package survarium.rooms
 
         private function botsName(size:int):String
         {
-            return size == NO_BOTS ? win.say("st_srp_rooms_bots_none") : LocalizationData.format("st_srp_pvb_team_size", size, size);
+            return size == NO_BOTS ? win.say("st_srp_rooms_bots_none") : RoomsText.teamSize(size);
         }
 
         // One of several, one always chosen: the chosen one in the gold of the header's tabs and

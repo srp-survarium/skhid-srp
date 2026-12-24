@@ -31,7 +31,8 @@ package
    // - the owner of an open room: no Start, no move (its countdown starts it, its sides drawn);
    // - the owner of a private room playing its match: no Start, no move;
    // - a move told (the next state's `A;<sides>`): the member in the other column;
-   // - a private room's info line has no "N v N" and no max level, an open room's has both;
+   // - a private room's info line has no size ("8 vs 8") and no max level, an open room's has both, the
+   //   size in the list's words in every language;
    // - the list (`S1;L`): each room under its part's head (open rooms, with bots, with a PIN); what
    //   its match is and who may join it (newcomers in the match, or the next one); a private
    //   room's facts beside the list have no max level, an open room's do;
@@ -551,6 +552,11 @@ package
                tellRoom(1003, false, false, 3, null, 0, reason[1] != null ? [reason[1]] : [], null, 5, reason[0]);
                misses = misses.concat(overlaps(language + ", open, not started " + reason[0]));
             }
+            // An open room of 10 a side (tellRoom) says so as the list and the create window do.
+            var shown:Array = [];
+            walk(win,[],shown,0,0,[]);
+            if(!shown.some(function(t:Object, ... rest):Boolean { return t.text.indexOf(teamSize(language, 10)) >= 0; }))
+               failures.push(language + ": the room does not say \"" + teamSize(language, 10) + "\"");
             // Out of the room: the list (a room in its match, any max level; one voting; a private one;
             // two mixed rooms, the longest players and free places a row shows: "11 (+5) / 16", 13 open).
             tell(["S1;N;0;0;0"]);
@@ -2538,6 +2544,12 @@ package
          return null;
       }
 
+      // Two teams of `size` each, in a language's words ("8 vs 8").
+      private static function teamSize(language:String, size:int) : String
+      {
+         return HarnessText.DATA[language].st_srp_pvb_team_size.replace("%1$s", size).replace("%2$s", size);
+      }
+
       // The create window's text `text`, if it shows it.
       private function createText(text:String) : Object
       {
@@ -2684,9 +2696,9 @@ package
          {
             failures.push(what + ": no info line");
          }
-         if((info.indexOf(" v ") >= 0) != sizes)
+         if((info.indexOf(teamSize("english", size)) >= 0) != sizes)
          {
-            failures.push(what + ": N v N " + (sizes ? "missing" : "shown"));
+            failures.push(what + ": its size " + (sizes ? "missing" : "shown"));
          }
          // Its marks: BOT with a `B` row, PIN with the head's `pin`.
          var bots:Boolean = extra != null && extra.indexOf("B") >= 0;

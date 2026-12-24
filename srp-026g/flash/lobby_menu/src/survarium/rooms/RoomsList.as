@@ -242,7 +242,7 @@ package survarium.rooms
                 return LocalizationData.format("st_srp_pvb_players", room.ownPlayers);
             if (RoomKind.hasPin(room.kind) && !RoomKind.hasBots(room.kind))
                 return LocalizationData.format("st_srp_rooms_up_to", RoomsWire.MEMBERS_MAX);
-            return LocalizationData.format("st_srp_pvb_team_size", room.size, room.size);
+            return RoomsText.teamSize(room.size);
         }
 
         private function fillKey(room:Object):String

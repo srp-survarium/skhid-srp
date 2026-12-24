@@ -99,7 +99,7 @@ package survarium.rooms
             // state's `Z` row) says its players in all instead of two sides.
             var own:int = int(room.ownPlayers);
             var count:String = own > 0 ? LocalizationData.format("st_srp_pvb_players", own)
-                : RoomKind.isPrivate(room.kind) ? "" : room.size + " v " + room.size;
+                : RoomKind.isPrivate(room.kind) ? "" : RoomsText.teamSize(room.size);
             var info:String = win.say("st_srp_rooms_level") + " " + String(Util.equipmentLevel(room.level))
                 + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max))
                 + (count != "" ? "  ·  " + count : "")
