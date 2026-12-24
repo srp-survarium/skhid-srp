@@ -13,7 +13,7 @@ impl CommanderPass<'_> {
         // [fix-team PvB traps] Whose lanes: a line at the side's first pass, and when an enemy human comes or the last one goes.
         let enemy_human = view.places.iter().any(|p| p.present && p.side != side && !p.bot);
         let source = LaneSource::of(side, enemy_human);
-        let state = self.sides.side_mut(slot);
+        let state = self.sides.state_mut(slot);
         if first_pass || state.trap_lanes != source {
             let why = match side {
                 Side::Team(_) if enemy_human => "an enemy human in the match",
@@ -25,7 +25,7 @@ impl CommanderPass<'_> {
         }
         // [A292 S1] The trap habit's own lanes of every sensed enemy.
         if source == LaneSource::Enemies {
-            let tracks = self.bots.iter().flatten().filter(|b| b.side == side).flat_map(|b| b.memory.tracks());
+            let tracks = self.bots.iter().flat_map(|b| b.memory.tracks());
             traps::learn_enemy_lanes(&mut state.features.traps.lanes, side, view, tracks);
         }
     }

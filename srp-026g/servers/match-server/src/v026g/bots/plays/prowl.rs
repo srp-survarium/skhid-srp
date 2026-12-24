@@ -25,14 +25,13 @@ use super::ground::{Eyes, LookSpots, Seen, walks_from};
 use super::memo::STOREY_GAP_M;
 use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, through_spawns, walk_at, walk_to};
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::kin;
 use crate::v026g::bots::know::{Memory, Source, Track};
 use crate::v026g::bots::nav_log;
 use crate::v026g::bots::protection::ShotsKnown;
 use crate::v026g::bots::reflex::WeaponKind;
-use crate::v026g::bots::side::Side;
 use crate::v026g::bots::stuck::ByWorlds;
 use crate::v026g::bots::tactics::{Tactics, ZoneRule};
 use crate::v026g::bots::view::{MatchView, Place, PlaceView};
@@ -123,15 +122,14 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    match cx.me.side {
-        Side::Lone(_) => out.extend(cx.candidate(PlayKind::Prowl, TargetRef::None, None)),
-        Side::Team(_) => {}
+    if !cx.me.side.has_mates() {
+        out.extend(cx.candidate(PlayKind::Prowl, TargetRef::None, None));
     }
 }
 
@@ -837,6 +835,7 @@ mod tests {
     use crate::v026g::bots::geom::yaw_to;
     use crate::v026g::bots::know::Percept;
     use crate::v026g::bots::objective::{LoneMode, TeamMode};
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::view::{LoneShown, Mode, Standing};
 
     /// The bot of place 0 at `feet`, a player alone, on the field.
@@ -1543,7 +1542,6 @@ mod tests {
     fn the_same_winchester_in_both_hands_is_an_even_fight() {
         use survarium::v026g::cowboy::Variation;
         use survarium::v026g::twist::Armed;
-        use crate::v026g::bots::side::Side;
         let mut bots = crate::v026g::bots::tests::in_a_match_of(Armed::Cowboy(Variation::WinchesterAndColt), &[Side::Lone(0), Side::Lone(1)]);
         // The world shows his gun, as it is read of a live match and in the bench.
         let his = bots.bots[1].as_ref().expect("a bot").reflex.held_gun();

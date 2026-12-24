@@ -1,5 +1,5 @@
 //! A mission as the stand-in plays it: the rule's own crate, `mission_rule`, stepped as the match server steps its copy. Nothing of the
-//! rule is written here; here are the commands on their way, who is in the match, and the match's tables that a command names rows of.
+//! rule is written here; here are the commands on their way, and who is in the match.
 //!
 //! Every place that is no player's is a body, out of the match until the server lets it enter. A body enters where its last spawn command
 //! says and as whom it says, stays dead after a death, and enters again. A player spawns by the game's own rule.
@@ -16,34 +16,11 @@
 use std::collections::VecDeque;
 
 use mapdata::Vec3;
-use mission_rule::{Command, Fault, Life, PLACES, Place as RulePlace, State, Stepped, Value};
+use mission_rule::{Command, Fault, Life, PLACES, Place as RulePlace, State, Stepped, Tables, Value};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::Place;
-use super::seats::Seat;
 use super::standin::Game;
-
-/// A row of the match's table of points: where a life begins, and which way it looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct EntryPoint {
-    pub(crate) at: Vec3,
-    pub(crate) yaw: f32,
-}
-
-/// A row of the match's table of characters, as far as the stand-in knows one: whom he plays for, and which of the place's three kits he
-/// wears.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Role {
-    pub(crate) seat: Seat,
-    pub(crate) kit: usize,
-}
-
-/// The tables a match's options hold for the whole of it.
-#[derive(Clone, Debug)]
-pub(crate) struct Tables {
-    pub(crate) points: Vec<EntryPoint>,
-    pub(crate) characters: Vec<Role>,
-}
 
 /// What a place is to the match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,22 +184,21 @@ impl Game {
         }
     }
 
-    /// A body's life begins at the point its command named, as the character it named.
+    /// A body's life begins at the point its command named, as the character it named. Whose side it is on is the place's own.
     fn arrive(&mut self, place: Place, life: Life) {
         let tables = &self.mission.as_ref().expect("a mission").tables;
-        let EntryPoint { at, yaw } = tables.points[usize::from(life.point.get())];
-        let Role { seat, kit } = tables.characters[usize::from(life.character.get())];
-        let body = &mut self.bodies[place];
-        (body.side, body.crew) = (seat.side, seat.crew);
-        body.heal.kit_next = kit;
+        let (point, character) = tables.rows(life).expect("the server commands lives that have their rows");
+        self.bodies[place].heal.kit_next = usize::from(character.kit.get());
+        let at = Vec3::from_array(point.position());
         let floor = self.floor_of_spawn(at, at);
-        self.revive(place, floor, yaw);
+        self.revive(place, floor, point.yaw());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use mission_rule::runs::{self, Event, Tick};
+    use mission_rule::tables::{Character, Kit, Point};
     use mission_rule::{CharacterRow, PointRow, Verdict};
 
     use super::super::super::tactics::tests::field_with_solids;
@@ -230,21 +206,20 @@ mod tests {
     use super::*;
 
     /// The field's points: two in the open, one behind the wall.
-    const POINTS: [EntryPoint; 3] = [
-        EntryPoint { at: Vec3::new(20.0, 0.0, 30.0), yaw: 0.5 },
-        EntryPoint { at: Vec3::new(60.0, 0.0, 10.0), yaw: -2.0 },
-        EntryPoint { at: Vec3::new(30.0, 0.0, 12.0), yaw: 3.0 },
-    ];
+    fn points() -> [Point; 3] {
+        [([20.0, 0.0, 30.0], 0.5), ([60.0, 0.0, 10.0], -2.0), ([30.0, 0.0, 12.0], 3.0)]
+            .map(|(at, yaw)| Point::at(at, yaw).expect("a point of the field"))
+    }
 
-    /// The characters: a bandit in his first kit and in his third, and a friend of the players in his second.
-    const BANDIT: u8 = 0;
+    /// The characters' rows, and the kit of each.
+    const REGULAR: u8 = 0;
     const HEAVY: u8 = 1;
-    const FRIEND: u8 = 2;
+    const SCOUT: u8 = 2;
+    const KITS: [u8; 3] = [0, 2, 1];
 
     fn tables() -> Tables {
-        let [players, bandits] = Seat::of_teams(&[0, 1])[..] else { unreachable!("a seat for each team") };
-        let characters = [(bandits, 0), (bandits, 2), (players, 1)].map(|(seat, kit)| Role { seat, kit });
-        Tables { points: POINTS.to_vec(), characters: characters.to_vec() }
+        let characters = KITS.map(|kit| Character { kit: Kit::new(kit).expect("a kit") });
+        Tables::of(&points(), &characters).expect("rows that a life can name")
     }
 
     fn spawn(place: Place, point: u16, character: u8) -> Command {
@@ -271,19 +246,13 @@ mod tests {
         }
     }
 
-    /// Where `place` stands, looks and belongs, and the kit it wears.
-    fn stands(game: &Game, place: Place) -> (Vec3, f32, Seat, usize) {
-        let body = &game.bodies[place];
-        assert!(body.alive, "nobody lives at place {place}");
-        (body.feet, body.yaw, body.seat(), body.heal.kit())
-    }
-
     /// Asserts that `place` lives where and as whom the rows `point` and `character` say.
     fn assert_arrived(game: &Game, place: Place, point: usize, character: u8) {
-        let (feet, yaw, seat, kit) = stands(game, place);
-        let (wanted, role) = (POINTS[point], tables().characters[usize::from(character)]);
-        assert!((feet - wanted.at).length() < 0.3, "place {place} stands at {feet:?}, its point is {:?}", wanted.at);
-        assert_eq!((yaw, seat, kit), (wanted.yaw, role.seat, role.kit));
+        let (body, point) = (&game.bodies[place], points()[point]);
+        assert!(body.alive, "nobody lives at place {place}");
+        let at = Vec3::from_array(point.position());
+        assert!((body.feet - at).length() < 0.3, "place {place} stands at {:?}, its point is {at:?}", body.feet);
+        assert_eq!((body.yaw, body.heal.kit()), (point.yaw(), KITS[usize::from(character)].into()));
     }
 
     #[test]
@@ -318,7 +287,7 @@ mod tests {
     #[test]
     fn a_dead_body_stays_dead_until_it_enters_again_and_a_player_comes_back() {
         let mut game = mission(1);
-        rule(&mut game).send(0, 50, spawn(1, 0, BANDIT));
+        rule(&mut game).send(0, 50, spawn(1, 0, REGULAR));
         rule(&mut game).enter(1, 300);
         step_to(&mut game, 1_000);
         for place in [0, 1] {
@@ -326,13 +295,13 @@ mod tests {
         }
         step_to(&mut game, 1_050);
         assert!(rule(&mut game).state().held(rule_place(1)) && !rule(&mut game).state().held(rule_place(0)));
-        // His next life is commanded while he lies there, on the other side and from another point.
-        rule(&mut game).send(0, 2_000, spawn(1, 2, FRIEND));
+        // His next life is commanded while he lies there, as somebody else and from another point.
+        rule(&mut game).send(0, 2_000, spawn(1, 2, SCOUT));
         step_to(&mut game, 60_000);
         assert!(game.bodies[0].alive && !game.bodies[1].alive);
         rule(&mut game).enter(1, 60_050);
         step_to(&mut game, 60_050);
-        assert_arrived(&game, 1, 2, FRIEND);
+        assert_arrived(&game, 1, 2, SCOUT);
         assert!(!rule(&mut game).state().held(rule_place(1)));
     }
 
@@ -340,7 +309,7 @@ mod tests {
     #[test]
     fn a_world_names_a_return_for_a_dead_player_alone() {
         let mut game = mission(2);
-        rule(&mut game).send(0, 50, spawn(1, 0, BANDIT));
+        rule(&mut game).send(0, 50, spawn(1, 0, REGULAR));
         rule(&mut game).enter(1, 300);
         step_to(&mut game, 1_000);
         for place in [0, 1] {
@@ -393,6 +362,6 @@ mod tests {
         let mut game = play(&runs::lives());
         assert_eq!(rule(&mut game).faults(), []);
         assert_arrived(&game, 1, 0, HEAVY);
-        assert_arrived(&game, 2, 2, FRIEND);
+        assert_arrived(&game, 2, 2, SCOUT);
     }
 }
