@@ -566,7 +566,7 @@ mode 4
 < M|
 list Ann ally, Rook ally, Marta ally
 < W waits 3 2 call|Hawk
-= row Hawk waits. Told by Marta*
+= row Hawk waits. Told by Marta* Hold B to call him
 = row-at 76 56
 map 0
 = row-at 76 248
@@ -593,3 +593,46 @@ refused W waits 3 2 ring|Hawk
 < M|
 < W comes 3 you -|Maximilian_Konstanti
 = row Maximilian_Konstanti is coming. Called by you
+
+[the call key held for the hold time calls a friend who can be called; let go early, or again with none to call, it says nothing]
+< M|
+list Ann ally, Rook ally, Marta ally
+= sent L en
+< W waits 3 2 call|Hawk
+= row Hawk waits. Told by Marta* Hold B to call him
+calling 400
+wait 150
+calling 0
+wait 600
+= sent L en
+calling 400
+wait 700
+= sent L en, C 3
+< W comes 3 you -|Hawk
+= row Hawk is coming. Called by you
+calling 400
+wait 700
+= sent L en, C 3
+
+[no line and no call while the player lies; no line while Tab is held, the key calls all the same]
+< M|
+list Ann ally, Rook ally, Marta ally
+< W waits 3 2 call|Hawk
+down 30000
+= row Hawk waits. Told by Marta*
+calling 400
+wait 700
+= sent L en
+down -1
+tab held
+= row Hawk waits. Told by Marta*
+calling 400
+wait 700
+= sent L en, C 3
+tab let go
+
+[a call key that is not set says so]
+< M|
+unbound
+< W waits 3 7 call|Hawk
+= row Hawk waits. Call him: unbound

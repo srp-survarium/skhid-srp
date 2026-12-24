@@ -40,7 +40,9 @@ package
          st_srp_hud_use_help:"Help %1$s (E)",st_srp_hud_use_help_own:"Help %1$s (E), your medkit",
          st_srp_hud_use_nokit:"No medkit",st_srp_hud_use_open:"Open (E)",
          st_srp_hud_friend_waits:"%1$s waits.",st_srp_hud_friend_coming:"%1$s is coming.",
-         st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you"};
+         st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you",
+         st_srp_hud_call_hold:"Hold %1$s to call him",st_srp_hud_call_unbound:"Call him: unbound",
+         st_srp_hud_call_key:"B",st_srp_hud_key_unbound:"unbound"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -188,6 +190,15 @@ package
                break;
             case "mode":
                begin(_case,int(rest));
+               break;
+            case "calling":
+               _hud.mission_call(int(rest));
+               break;
+            case "unbound":
+               var texts:Object = {};
+               for(var key:String in TEXTS) texts[key] = TEXTS[key];
+               texts.st_srp_hud_call_key = TEXTS.st_srp_hud_key_unbound;
+               _hud.set_localization_data(texts);
                break;
             case "map":
                _hud.set_minimap_position(int(rest));

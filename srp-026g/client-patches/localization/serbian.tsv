@@ -4435,7 +4435,9 @@ st_srp_hud_brief_time_value	do %1$s min
 st_srp_hud_brief_where	Gde
 st_srp_hud_brief_who	Ko
 st_srp_hud_by_radio	radio-vezom
+st_srp_hud_call_hold	Drži %1$s da ga pozoveš
 st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Pozovi ga: taster nije dodeljen
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
 st_srp_hud_down	Na zemlji si: %1$s s
 st_srp_hud_down_give_up	Za predaju drži %1$s

@@ -29,8 +29,13 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
-      // The friend who waits, or comes, by a player's word.
+      // The friend who waits, or comes, by a player's word, as the last W line told him: null: none.
       private var _waits:MissionWaits;
+      private var _friend:MissionFriend = null;
+      private var _tabHeld:Boolean = false;
+      // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
+      private var _callSince:Number = NaN;
+      private var _callMs:int = 0;
       // The squad's fallen, as the game tells them (not the server's lines): the player himself, his mates, and
       // the help he could give or gives.
       private var _down:MissionDown;
@@ -114,7 +119,9 @@ package survarium.mission
             if(_down.lies)
             {
                endTalk();
+               stopCall();
             }
+            showFriend();
             showTalk();
          }
          follow();
@@ -317,15 +324,68 @@ package survarium.mission
          return _prompt;
       }
 
-      // The friend `name` waits, or `comes`, by the word of the player at place `by` (-1: the player himself).
-      public function friend(comes:Boolean, name:String, by:int) : void
+      // The friend `name` at `place` waits, or `comes`, by the word of the player at place `by` (-1: the player
+      // himself); `canCall`: this player can call him.
+      public function friend(comes:Boolean, name:String, by:int, place:int, canCall:Boolean) : void
       {
-         _waits.tell(comes,name,by < 0 ? null : _minimap.nameOf(by));
+         if(_friend == null || _friend.place != place || !canCall)
+         {
+            stopCall();
+         }
+         _friend = new MissionFriend(comes,name,by,place,canCall);
+         showFriend();
       }
 
       public function noFriend() : void
       {
+         stopCall();
+         _friend = null;
          _waits.clear();
+      }
+
+      // The call key, pressed with the player's hold time (ms) or let go (0): held so long, it calls a friend
+      // who can be called.
+      public function holdCall(ms:int) : void
+      {
+         if(ms > 0 && _friend != null && _friend.canCall && !_down.lies)
+         {
+            _callSince = getTimer();
+            _callMs = ms;
+         }
+         else
+         {
+            stopCall();
+         }
+         follow();
+      }
+
+      private function stopCall() : void
+      {
+         _callSince = NaN;
+         _waits.held = 0;
+      }
+
+      // The row, with the call's line while the player can call him, stands, and Tab does not cover the screen.
+      private function showFriend() : void
+      {
+         if(_friend == null)
+         {
+            return;
+         }
+         _waits.tell(_friend.comes,_friend.name,_friend.by < 0 ? null : _minimap.nameOf(_friend.by),
+            _friend.canCall && !_down.lies && !_tabHeld);
+         if(!isNaN(_callSince))
+         {
+            _waits.held = (getTimer() - _callSince) / _callMs;
+         }
+      }
+
+      // Tab's list, over which the row has no room for the call's line.
+      public function set tabHeld(value:Boolean) : void
+      {
+         _tabHeld = value;
+         _tab.held = value;
+         showFriend();
       }
 
       // Whether the minimap stands at the top, over the friend's row.
@@ -453,7 +513,7 @@ package survarium.mission
          _goal.clear();
          _caption.clear();
          _enemy.clear();
-         _waits.clear();
+         noFriend();
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
@@ -514,6 +574,20 @@ package survarium.mission
             showTalk();
          }
          running = _clock.draw(now) || running;
+         if(!isNaN(_callSince))
+         {
+            var part:Number = (now - _callSince) / _callMs;
+            if(part >= 1)
+            {
+               tell("C " + _friend.place);
+               stopCall();
+            }
+            else
+            {
+               _waits.held = part;
+               running = true;
+            }
+         }
          if(running)
          {
             addEventListener(Event.ENTER_FRAME,this.follow);

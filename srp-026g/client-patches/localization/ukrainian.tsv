@@ -4435,7 +4435,9 @@ st_srp_hud_brief_time_value	до %1$s хв
 st_srp_hud_brief_where	Де
 st_srp_hud_brief_who	Хто
 st_srp_hud_by_radio	по рації
+st_srp_hud_call_hold	Покликати його: утримуйте %1$s
 st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Покликати його: клавішу не призначено
 st_srp_hud_catch_artifact_start	FFA: Злови артефакт\nЗнайдіть артефакт і втримайте його: перемагає той, хто першим протримає його 3 хвилини загалом!
 st_srp_hud_down	Ви при смерті: %1$s с
 st_srp_hud_down_give_up	Здатися: утримуйте %1$s

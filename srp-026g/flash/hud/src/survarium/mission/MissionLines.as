@@ -112,7 +112,6 @@ package survarium.mission
       }
 
       // W <waits | comes> <friend's place> <who told him: a place, or you> <call | ->|<his name>; W - - - -| for none.
-      // Whether the player can call him, the call's key does not yet take.
       private static function tellFriend(fields:Array, name:String, panel:MissionPanel) : Boolean
       {
          if(fields[1] == "-")
@@ -127,7 +126,7 @@ package survarium.mission
          {
             return false;
          }
-         panel.friend(comes,name,by);
+         panel.friend(comes,name,by,whole(fields[2]),fields[4] == "call");
          return true;
       }
 

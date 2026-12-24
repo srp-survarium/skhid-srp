@@ -4435,7 +4435,9 @@ st_srp_hud_brief_time_value	até %1$s minutos
 st_srp_hud_brief_where	Onde
 st_srp_hud_brief_who	Quem
 st_srp_hud_by_radio	por rádio
+st_srp_hud_call_hold	Mantém %1$s para o chamar
 st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Chamar: tecla não atribuída
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
 st_srp_hud_down	Você está caído: %1$s s
 st_srp_hud_down_give_up	Segure %1$s para desistir

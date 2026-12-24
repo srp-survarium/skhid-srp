@@ -1735,7 +1735,7 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
-         this.mission.tab.held = bool;
+         this.mission.tabHeld = bool;
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }
@@ -1889,6 +1889,12 @@ package
       public function mission_mate(place:int, ms:int) : void
       {
          this.mission.mate(place,ms);
+      }
+
+      // The call key, as the game tells it: pressed with the player's hold time (ms), or let go (0).
+      public function mission_call(ms:int) : void
+      {
+         this.mission.holdCall(ms);
       }
 
       // The use key in a mission, pressed or let go: it takes a talk's marked answer, or works at what the
