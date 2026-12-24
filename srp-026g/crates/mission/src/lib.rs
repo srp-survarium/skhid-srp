@@ -29,7 +29,7 @@ pub use name::Name;
 pub use saved::Unloadable;
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Place, Played, Speaker, Spot, Who};
-pub use units::{Degrees, Metres, Seconds, Span};
+pub use units::{Degrees, MOST_DIGITS, Metres, Seconds, Span};
 
 use std::collections::BTreeMap;
 

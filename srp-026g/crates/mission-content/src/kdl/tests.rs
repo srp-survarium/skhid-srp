@@ -69,6 +69,17 @@ fn a_line_reads_to_its_word_its_values_and_its_named_values() {
 }
 
 #[test]
+fn a_number_may_have_as_many_digits_as_a_mission_keeps() {
+    for (written, number) in [
+        ("123456789012345", Number::Whole(123_456_789_012_345)),
+        ("-12.3456789012345", Number::Decimal(-12.345_678_901_234_5)),
+    ] {
+        let nodes = read(&format!("wait {written}\n")).unwrap();
+        assert_eq!(nodes[0].values, [Value::Number(number)], "{written}");
+    }
+}
+
+#[test]
 fn a_slash_dash_switches_its_node_off_with_its_block() {
     let nodes =
         read("/- map \"old\"\n/-variant a {\n    option b {\n    }\n}\nmap \"new\"\n").unwrap();
@@ -201,8 +212,12 @@ fn every_slip_has_a_message_of_its_own() {
             "'007': a number is written plainly: 25, -3, 0.5",
         ),
         (
-            "restarts 99999999999999999999",
-            "'99999999999999999999': no number of a mission is so large",
+            "restarts 1234567890123456",
+            "'1234567890123456': a number has 15 digits at the most, those behind the point among them",
+        ),
+        (
+            "wait -22.40778171503476",
+            "'-22.40778171503476': a number has 15 digits at the most, those behind the point among them",
         ),
         (
             "side with-players=true",
