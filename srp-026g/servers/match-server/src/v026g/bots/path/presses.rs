@@ -2,6 +2,19 @@
 
 use mapdata::Vec3;
 
+/// A pressed jump farther across than this falls short for a body the artefact slows (`Carried::jumps_short`), metres. Its carriers on levels 1
+/// to 5 made 2 such jumps and gave up 7; of the shorter ones, most of them onto a rail, they made 11 and gave up 3.
+const LONG_JUMP_M: f32 = 1.25;
+
+/// The jumps of `grid` that fall short for such a body ([`LONG_JUMP_M`]), as steps for a search to keep off. A drop it walks off is none.
+/// Only its own route search asks: the way the others reckon it to walk (`Tactics::carrier_static_way`: its escorts, the enemies' posts, the
+/// map check) still takes these jumps.
+pub(crate) fn long_jumps(grid: &mapdata::WalkGrid) -> mapdata::regions::ShutWalks {
+    let across = |link: &mapdata::OffLink| grid.position(link.from).distance_xz(grid.position(link.to));
+    let long = grid.off_links().iter().filter(|link| Leap::of_link(link).is_some() && across(link) > LONG_JUMP_M);
+    mapdata::regions::ShutWalks::shut_walks_of(long.map(|link| (link.from, link.to)).collect())
+}
+
 /// How a route's jump is pressed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Leap {

@@ -39,8 +39,8 @@ const SEARCH_STAGES: &[SearchStage] = &[
 /// or a search granted this poll ([`SEARCH_STAGES`]), and the route it gives.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx {
-        ref mut bot, ref me, view, tactics, tuning, time, ref mut searching, crew, ref mut lanes, here, intent, zone_out, ref mut plan,
-        ..
+        ref mut bot, ref me, view, tactics, tuning, time, ref mut searching, crew, ref press, ref mut lanes, here, intent, zone_out,
+        ref mut plan, ..
     } = *ctx;
     let Some(plan) = plan else {
         return ControlFlow::Continue(());
@@ -120,7 +120,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         // budget): the floors it may spend, booked when it drops.
         bench!(bot.bench.granted(crew));
         let tick = DriveTick { me, tactics, tuning, time };
-        let mut search = ctx::SearchCtx::open(bot, tick, view, lanes, here, intent, zone_out, *plan, route_from, grant);
+        let mut search = ctx::SearchCtx::open(bot, tick, view, lanes, press, here, intent, zone_out, *plan, route_from, grant);
         for stage in SEARCH_STAGES {
             if stage(&mut search).is_break() {
                 break;

@@ -48,7 +48,7 @@ pub(super) use planning::{
 #[cfg(test)]
 pub(super) use presses::DropLine;
 pub(super) use presses::{
-    AfterLanding, GapPress, Leap, LetGo, PressAim, RiserPress, RiserUp, SprintPress, WalkOffRelease, WalkPress,
+    AfterLanding, GapPress, Leap, LetGo, PressAim, RiserPress, RiserUp, SprintPress, WalkOffRelease, WalkPress, long_jumps,
 };
 #[cfg(test)]
 pub(super) use pull::{lane_step_route, top_depth};

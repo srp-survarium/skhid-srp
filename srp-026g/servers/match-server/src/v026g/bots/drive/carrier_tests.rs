@@ -348,6 +348,67 @@ fn pace_escape_skips_trap_press_and_crouch_and_keeps_pinned_throw_aim() {
     assert_eq!(over3.keys & key::AIM, 0);
 }
 
+/// The far floor of [`gap`] lies this much higher, metres: too much for a body that walks over a gap of that width without a jump.
+const HIGHER_M: f32 = 0.6;
+
+/// Two floors with a gap of 1.5 m between them, 20 m long, the far one [`HIGHER_M`] over the near one, and with `bridge` a ramp across it from
+/// z 0 to 2.
+fn gap(bridge: bool) -> Tactics {
+    use crate::v026g::bots::body::tests::floor;
+    let mut triangles = [floor(0.0, 0.0, 10.0, 20.0, 0.0), floor(11.5, 0.0, 22.0, 20.0, HIGHER_M)].concat();
+    if bridge {
+        let up = |corner: Vec3| if corner.x > 10.0 { Vec3::new(corner.x, HIGHER_M, corner.z) } else { corner };
+        let ramp = floor(10.0, 0.0, 11.5, 2.0, 0.0).map(|half| mapdata::Triangle { v: half.v.map(up), ..half });
+        triangles.extend(ramp);
+    }
+    let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 22.0, 20.0], 0.25, mapdata::Body::default());
+    let sight = mapdata::RayTree::build(&triangles);
+    Tactics::new(mapdata::World::assemble(mapdata::MapData::default(), grid.into(), sight.into()).into(), 1.0)
+}
+
+/// What the last resort searches with opens the jumps that fall short for the body, which the first search keeps off.
+#[test]
+fn the_last_resort_opens_the_long_jumps() {
+    let bot = Bot::new(1, 0, Side::FIRST, None, &Tuning::default());
+    let jumps = mapdata::regions::ShutWalks::shut_walks_of(vec![(1, 2)]);
+    let hard = RouteFilter::open().shutting_long_jumps(Some(jumps.into()));
+    assert!(hard.walks().is_some_and(|steps| steps.shut_walk_is(1, 2)));
+    let unshut = unshut_route_filter(&bot, 10_000, &hard, None, RouteFilter::shutting_landings).expect("a last resort");
+    assert!(unshut.walks().is_none());
+}
+
+/// A jump everyone makes falls short for the artefact's carrier, who walks slower than the others: he goes round by the bridge. Without a
+/// bridge nothing else leads on, and he tries the jump as they do.
+#[test]
+fn the_artefacts_carrier_goes_round_a_long_jump_unless_nothing_else_leads_on() {
+    let tuning = Tuning::default();
+    let (from, to) = (Vec3::new(7.0, 0.0, 17.0), Vec3::new(14.5, HIGHER_M, 17.0));
+    // Whether his route jumps, and whether it goes by the bridge.
+    let goes = |tactics: &Tactics, carried: Carried| {
+        let me = PlaceView { feet: from, velocity: [0.0, 0.0], carried, ..tests::on_the_slab(from.x, 0.0, 0.0) };
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        bot.playing.intent = Intent::to(to, Pace::Walk);
+        let view = MatchView::for_test(1_000, vec![me.clone()]);
+        let mut searching = Searching::default();
+        searching.new_poll(10_000, &[1, 0]);
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let mut shared = DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes };
+        let tick = DriveTick { me: &me, tactics, tuning: &tuning, time: 1_000 };
+        drive_tick_inner(&mut bot, tick, &view, &mut shared, &threat::Picture::default(), &mut RouteProgressCache::default());
+        let (route, _) = bot.routing.route.expect("a way over");
+        let any = |is: fn(&path::Waypoint) -> bool| route.points().iter().any(is);
+        println!("{carried:?}: {:?}", route.points());
+        (any(|point| point.jump.is_some()), any(|point| point.at.z < 3.0))
+    };
+    let (bridged, open) = (gap(true), gap(false));
+    let (jumps, by_the_bridge) = ((true, false), (false, true));
+    for (carried, way) in [(Carried::Nothing, jumps), (Carried::Battery(0), jumps), (Carried::Artefact, by_the_bridge)] {
+        assert_eq!(goes(&bridged, carried), way, "{carried:?}, with a bridge");
+        assert_eq!(goes(&open, carried), jumps, "{carried:?}, with none");
+    }
+}
+
 #[test]
 fn off_spin_backs_off_only_after_repeated_immediate_offs_at_same_spot() {
     let mut spin = OffSpin::default();

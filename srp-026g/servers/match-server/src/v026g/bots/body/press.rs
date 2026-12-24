@@ -134,6 +134,8 @@ impl PressLearned {
 pub(crate) struct PressMatch {
     pub(crate) token: PressToken,
     pub(crate) learned: PressLearned,
+    /// The map's jumps that fall short for a slowed carrier (`path::long_jumps`), listed at his first search.
+    pub(crate) long_jumps: std::sync::OnceLock<std::sync::Arc<mapdata::regions::ShutWalks>>,
 }
 
 /// [press forecast] The steps a flight that ended in the air is followed down by its controller at most ([`press_forecast`]): 1 s,
