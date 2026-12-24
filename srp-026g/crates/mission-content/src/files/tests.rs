@@ -1,12 +1,12 @@
 use super::{Layer, Part, Sources, Texts, read};
-use crate::GameNames;
+use crate::GameData;
 use crate::definitions::Definitions;
 use crate::lists::{Holds, lists};
 
 /// The game's data of these tests.
 pub(crate) struct Game;
 
-impl GameNames for Game {
+impl GameData for Game {
     fn has(&self, kind: &str, name: &str) -> bool {
         let known = [
             ("emblem", "loner"),
@@ -19,6 +19,14 @@ impl GameNames for Game {
             ("clip", "sit_down"),
         ];
         known.contains(&(kind, name))
+    }
+
+    /// Every letter is half as wide as it is high, but for the broad ones.
+    fn width(&self, letter: char) -> Option<u32> {
+        match letter {
+            ' '..='~' => Some(if "MW".contains(letter) { 2048 } else { 1024 }),
+            _ => None,
+        }
     }
 }
 

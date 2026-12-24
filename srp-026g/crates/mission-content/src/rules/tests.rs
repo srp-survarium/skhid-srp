@@ -77,7 +77,10 @@ pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Ve
         texts.insert((*path).to_owned(), (*text).to_owned());
     }
     let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
-    faults(&sources).iter().map(ToString::to_string).collect()
+    faults(&sources, &Game)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// What is told of a `condition`; None: it can go either way.
@@ -266,6 +269,16 @@ fn a_fact_is_set_in_its_range_and_asked() {
     ] {
         assert_eq!(broken(fact, &rules), told, "{rules}");
     }
+}
+
+#[test]
+fn a_letter_that_the_font_lacks_is_told() {
+    let rules = "on entered {\nhint \"One jar \u{2192} the barn.|{n:watch} j\u{e4}rs.\"\n}";
+    let told = "first/stages/crossing.kdl:4: the match screen's font has no '\u{e4}', '\u{2192}'";
+    assert_eq!(broken("", rules), [told]);
+    let looks = "format 1\nname villager \"Villag\u{e9}r\" faction=loners\nlook villager faction=loners role=camper wears=\"Pack-01\"\n";
+    let told = "shared/looks.kdl:2: the match screen's font has no '\u{e9}'";
+    assert_eq!(broken_with("", "", &[("shared/looks.kdl", looks)]), [told]);
 }
 
 #[test]

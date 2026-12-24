@@ -16,7 +16,8 @@
 //!
 //! 6. `rules`: what the lines say together makes sense. No condition is decided before the match, every fact is
 //!    set and asked, every step of a rule can come, every stage has a way out, every task that is shown ends,
-//!    nothing has a name that nothing uses, and calm men have a place and something to do.
+//!    nothing has a name that nothing uses, calm men have a place and something to do, and what stands together
+//!    on a screen has room there.
 //! 7. The [`mission::Mission`] that the match server plays.
 
 mod cast;
@@ -28,6 +29,7 @@ mod fault;
 pub mod files;
 mod format;
 pub mod forms;
+mod game;
 mod head;
 pub mod kdl;
 pub mod lists;
@@ -50,7 +52,11 @@ pub use compile::compile;
 pub use fault::{Fault, What};
 pub use files::{FileFault, Filing};
 pub use format::NoFormat;
-pub use names::{GameNames, Naming};
-pub use rules::{Breach, CalmSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip, TaskSlip};
+pub use game::GameData;
+pub use names::Naming;
+pub use rules::{
+    AnswerSlip, Breach, CalmSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip, TabSlip,
+    TaskSlip,
+};
 pub use shown_text::Garbled;
 pub use unfit::Unfit;

@@ -2,7 +2,7 @@
 
 use mission::words::{
     Alarm, Armour, Bark, Base, BodyPart, Bracket, Formation, Gun, OnDead, OnFight, OpensFire,
-    PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult, Word,
+    PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult, ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span};
 
@@ -10,6 +10,7 @@ use crate::condition::Written;
 use crate::forms::Shape;
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
+use crate::shown_text::ShownText;
 
 /// A type that a value is read as.
 pub(crate) trait Read: Sized {
@@ -36,6 +37,16 @@ impl Read for String {
 
     fn read(value: &Value) -> Option<String> {
         text(value).map(str::to_owned)
+    }
+}
+
+impl Read for ShownText {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Text { .. })
+    }
+
+    fn read(value: &Value) -> Option<ShownText> {
+        text(value).and_then(|text| ShownText::read(text).ok())
     }
 }
 
@@ -192,5 +203,5 @@ macro_rules! read_words {
 
 read_words! {
     Alarm Armour Bark Base BodyPart Bracket Formation Gun OnDead OnFight OpensFire
-    PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult
+    PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult ThingKind
 }

@@ -1,10 +1,8 @@
-//! What the tool reads from the disk.
+//! The files of the missions on the disk.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
 
-use mission_content::GameNames;
 use mission_content::files::Texts;
 
 /// A file or folder that cannot be read or written.
@@ -51,21 +49,6 @@ fn read_folder(folder: &Path, path: &str, texts: &mut Texts) -> Result<(), Unusa
     Ok(())
 }
 
-fn read(file: &Path) -> Result<String, Unusable> {
+pub fn read(file: &Path) -> Result<String, Unusable> {
     fs::read_to_string(file).map_err(Unusable::new(file))
-}
-
-/// The names of the game's own data, each a line of its kind, a tab and the name.
-pub struct Listed(BTreeSet<String>);
-
-impl Listed {
-    pub fn read(file: &Path) -> Result<Listed, Unusable> {
-        Ok(Listed(read(file)?.lines().map(str::to_owned).collect()))
-    }
-}
-
-impl GameNames for Listed {
-    fn has(&self, kind: &str, name: &str) -> bool {
-        self.0.contains(&format!("{kind}\t{name}"))
-    }
 }
