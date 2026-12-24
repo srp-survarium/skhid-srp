@@ -23,8 +23,6 @@ use binary_config_parser::tree::ConfigValue;
 
 use super::dictionary::Dictionary;
 use super::game_data::{self, GameData, GameDataError, GameFiles};
-use super::match_msgs::static_info::MatchItem;
-use super::weapon_kit;
 
 /// The gain a voice must be above to play (0x5CA87): 0.01, −40 dB.
 pub const CUT: f32 = 0.01;
@@ -235,50 +233,6 @@ impl Sound {
     }
 }
 
-/// What is on a gun's muzzle when it fires.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Muzzle {
-    /// Nothing, or its factory silencer.
-    Own,
-    /// A device in its muzzle slot: a factory silencer makes way for it.
-    Device,
-}
-
-impl Muzzle {
-    /// What a gun of a match has there, by the records its games are sent. Records that a game refuses hold no device.
-    pub fn of(gun: &MatchItem) -> Self {
-        let records: Vec<_> = gun.upgrades.iter().map(|upgrade| upgrade.record()).collect();
-        let kit = weapon_kit::unpack(&records).unwrap_or_default();
-        if kit.iter().any(|held| held.param == weapon_kit::MUZZLE_SLOT) { Self::Device } else { Self::Own }
-    }
-}
-
-/// The composite sounds of the shot the others hear of the weapon whose config is `options`: those of its fire state's
-/// third view (`states.fire.sounds.third_view`, `[257, name]` each; its other events are not the shot). A device on the
-/// muzzle of a gun with a factory silencer (its config's `data/srp_muzzle_shot`) puts that table's `third_view` in the
-/// first event's place, as the item cook does (`vostok::config::apply_muzzle_shot`; `docs/notes/attachments.md`,
-/// "Factory muzzle sounds").
-pub fn shot_composites(options: &ConfigValue, muzzle: Muzzle) -> Result<Vec<&str>, GameDataError> {
-    let events = third_view(options);
-    let mut names: Vec<&str> = events.iter().copied().filter_map(composite).collect();
-    if let (Muzzle::Device, Some(shot)) = (muzzle, device_shot(options)) {
-        let replaced = shot
-            .get("third_view")
-            .and_then(ConfigValue::as_str)
-            .ok_or_else(|| GameDataError("data.srp_muzzle_shot without its third_view".into()))?;
-        if events.first().copied().and_then(composite).is_none() {
-            return Err(GameDataError("data.srp_muzzle_shot, and the first third-view event is not a composite".into()));
-        }
-        names[0] = replaced;
-    }
-    Ok(names)
-}
-
-/// The shot of a gun with a factory silencer once a muzzle device replaces it.
-fn device_shot(options: &ConfigValue) -> Option<&ConfigValue> {
-    options.get("data")?.get("srp_muzzle_shot")
-}
-
 /// The events of a weapon's fire state the others hear (`states.fire.sounds.third_view`).
 fn third_view(options: &ConfigValue) -> Vec<&ConfigValue> {
     options
@@ -395,18 +349,34 @@ impl<'a, F: GameFiles> Reader<'a, F> {
         Ok(Sound { layers })
     }
 
-    /// The shot the others hear of the weapon whose config is `options`, with nothing in its muzzle slot
-    /// ([`shot_composites`]).
+    /// The shot the others hear of the weapon whose config is `options`: its fire state's
+    /// third-view composites (`states.fire.sounds.third_view`, `[257, name]` each; the others are
+    /// not the shot).
     pub fn shot(&mut self, options: &ConfigValue) -> Result<Sound, GameDataError> {
-        self.composites(&shot_composites(options, Muzzle::Own)?)
+        let names: Vec<&str> = third_view(options).into_iter().filter_map(composite).collect();
+        self.composites(&names)
     }
 
-    /// Its shot with a device in its muzzle slot; `None` for a gun whose shot no device changes.
+    /// The shot of a gun whose factory silencer a muzzle device replaces (its config's
+    /// `data/srp_muzzle_shot`) with a device fitted: the item cook names that table's `third_view`
+    /// in the first third-view event, a composite (`vostok::config::apply_muzzle_shot`;
+    /// `docs/notes/attachments.md`, "Factory muzzle sounds"); `None` for a gun whose shot no device
+    /// changes.
     pub fn muzzle_shot(&mut self, options: &ConfigValue) -> Result<Option<Sound>, GameDataError> {
-        if device_shot(options).is_none() {
+        let Some(muzzle) = options.get("data").and_then(|d| d.get("srp_muzzle_shot")) else {
             return Ok(None);
+        };
+        let replaced = muzzle
+            .get("third_view")
+            .and_then(ConfigValue::as_str)
+            .ok_or_else(|| GameDataError("data.srp_muzzle_shot without its third_view".into()))?;
+        let events = third_view(options);
+        if events.first().copied().and_then(composite).is_none() {
+            return Err(GameDataError("data.srp_muzzle_shot, and the first third-view event is not a composite".into()));
         }
-        self.composites(&shot_composites(options, Muzzle::Device)?).map(Some)
+        let names: Vec<&str> =
+            std::iter::once(replaced).chain(events[1..].iter().copied().filter_map(composite)).collect();
+        self.composites(&names).map(Some)
     }
 
     /// The sound of the composites `names` played together.
