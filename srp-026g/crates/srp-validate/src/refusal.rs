@@ -549,6 +549,8 @@ pub enum Reason {
     UploadRequestForm {
         first: u8,
     },
+    /// A 0xF6 to the mission panel with a line that is none (`panel::Line`), or too long.
+    PanelLine,
     /// A 0xE8's bytes after the world that do not start with
     /// `carried::MAGIC`.
     CarriedMagic,
@@ -1024,6 +1026,7 @@ impl fmt::Display for Reason {
             Reason::UploadRequestForm { first } => {
                 write!(f, "an upload request of form {first:#04x}, not 1")
             }
+            Reason::PanelLine => f.write_str("no line of the mission panel"),
             Reason::CarriedMagic => f.write_str("bytes after the world that are no carried replay"),
             Reason::CarriedMessage { id } => {
                 write!(f, "a carried message {id:#04x}, none a replay is made of")
