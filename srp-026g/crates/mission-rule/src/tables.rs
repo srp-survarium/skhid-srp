@@ -21,6 +21,8 @@ use crate::command::{CharacterRow, Life, PointRow};
 pub const TAG: u8 = 14;
 const MARK: [u8; 3] = [TAG, 1, 1];
 const POINTS: u8 = 15;
+/// The bytes of one character have no number of their own form: a character of other bytes gets another
+/// tag, or a recording of a match with these would be read wrongly.
 const CHARACTERS: u8 = 16;
 
 const POINT_BYTES: usize = 7;
