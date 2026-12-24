@@ -44,6 +44,7 @@ impl Unread {
                 // Names that are the data's own.
                 if name.starts_with("material_settings")
                     || name.ends_with("hit_curve")
+                    || of_a_lamp(name)
                     || kind == Kind::Skeleton && text_at(file, entry + 8) != "mask"
                 {
                     "*".to_owned()
@@ -95,6 +96,13 @@ impl Unread {
         let read = self.0.values().filter(|tally| tally.read > 0).count();
         writeln!(out, "keys that are read: {read}")
     }
+}
+
+/// Whether `srp_lamps` has names of its own in the table `name`: the lamps, and the things of one lamp.
+fn of_a_lamp(name: &str) -> bool {
+    name.strip_prefix("srp_lamps.lamps").is_some_and(|inside| {
+        inside.is_empty() || (inside.strip_prefix(".*.")).is_some_and(|one| !one.contains('.'))
+    })
 }
 
 /// What a table is one of, where one of its values says so.

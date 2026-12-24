@@ -6,6 +6,7 @@
 use crate::Path;
 use crate::config::{Fields, Text, Value, parse, within};
 use crate::fault::{Fault, ParseError, Parsed, Wrong};
+use crate::lamps::{Lamps, Placed};
 use crate::names::{Asked, SkinnedName, StillName};
 use crate::space::{Angles, Corners, Map, Milliseconds, Own, Placement, Point, Seconds};
 
@@ -18,7 +19,10 @@ pub struct Project<'bytes> {
     pub mode_stills: Vec<ModeStill<'bytes>>,
     pub solids: Vec<Solid>,
     pub mode_solids: Vec<ModeSolid<'bytes>>,
+    /// By [`ObjectId`].
     pub objects: Vec<Object<'bytes>>,
+    /// What can be broken, and what is seen of it before and after. A map without the table has none.
+    pub lamps: Lamps<'bytes>,
     /// The corners the drawn map (the picture in the interface) covers; some maps have none.
     pub drawn_map: Option<Corners<Map>>,
     pub rules: Rules<'bytes>,
@@ -27,6 +31,10 @@ pub struct Project<'bytes> {
 /// A place in [`Project::stills`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StillId(pub u32);
+
+/// A place in [`Project::objects`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ObjectId(pub u32);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Still<'bytes> {
@@ -339,9 +347,15 @@ impl<'bytes> Project<'bytes> {
         parse(path, bytes, |fields| {
             fields.unused(UNUSED);
             fields.unused(OURS);
+            let stills = fields.tables("render_visuals", Still::parse)?;
+            let objects = fields.tables("client_objects", Object::parse)?;
+            let mut placed = Placed::new(stills.len(), &objects);
+            let lamps = fields
+                .table_if_there("srp_lamps", |fields| Lamps::parse(fields, &mut placed))?
+                .unwrap_or_default();
             Ok(Self {
                 name: fields.text("project_name")?,
-                stills: fields.tables("render_visuals", Still::parse)?,
+                stills,
                 mode_stills: fields.tables("temporary_render_visuals", |fields| {
                     Ok(ModeStill {
                         name: fields.text("render_name")?,
@@ -363,7 +377,8 @@ impl<'bytes> Project<'bytes> {
                         solid: Solid::parse(fields)?,
                     })
                 })?,
-                objects: fields.tables("client_objects", Object::parse)?,
+                objects,
+                lamps,
                 drawn_map: match (
                     fields.three_if_there("levelmap_min")?,
                     fields.three_if_there("levelmap_max")?,
@@ -401,10 +416,9 @@ pub const UNUSED: &[&str] = &[
     "victory_item_spawn_points",
 ];
 
-/// Top keys of a project that our own patches read.
+/// Top keys of a project that our own patches read and this crate has no field for.
 pub const OURS: &[&str] = &[
     "srp_composition_v044a",
-    "srp_lamps",
     "srp_lobby",
     "srp_range_desk",
     "srp_renderer_v011w",
@@ -798,12 +812,12 @@ fn of_the_rules(fields: &mut Fields<'_>) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::Project;
     use crate::Fault;
     use crate::build::{ConfigValue, I, bytes, list, path, t, table, with};
 
-    fn placed(entries: &[(&str, ConfigValue)]) -> ConfigValue {
+    pub(crate) fn placed(entries: &[(&str, ConfigValue)]) -> ConfigValue {
         let three = |x: f32| ConfigValue::Float3([x, 2.0, 3.0]);
         let place = [
             ("position", three(-1.0)),
@@ -813,7 +827,7 @@ mod tests {
         table(&[entries, &place].concat())
     }
 
-    fn project(stills: &[ConfigValue], objects: &[ConfigValue]) -> ConfigValue {
+    pub(crate) fn project(stills: &[ConfigValue], objects: &[ConfigValue]) -> ConfigValue {
         table(&[
             ("project_name", t("a map")),
             ("render_visuals", list(stills)),
