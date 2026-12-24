@@ -15,7 +15,14 @@ const ASKS_EVERY_MS: u32 = 500;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Guides {
     pub(super) ground: Ground,
-    asked: BTreeMap<Place, u32>,
+    asked: BTreeMap<Place, Asked>,
+}
+
+/// The last ask of a guide: when it was, and for whom.
+#[derive(Clone, Debug)]
+struct Asked {
+    at: u32,
+    goers: Vec<Place>,
 }
 
 /// What was found out about the map for an ask, and holds for the next one.
@@ -26,12 +33,12 @@ pub(super) struct Ground {
 }
 
 impl Guides {
-    /// Whether the guide at this place may ask at `now`, and then he has.
-    pub(super) fn asks(&mut self, guide: Place, now: u32) -> bool {
-        let may = self.asked.get(&guide).is_none_or(|asked| now >= asked + ASKS_EVERY_MS);
-        if may {
-            self.asked.insert(guide, now);
+    /// Whether the guide at this place asks at `now`, and then he has: it is time again, or others go than he asked for.
+    pub(super) fn asks(&mut self, guide: Place, goers: &[Place], now: u32) -> bool {
+        let asks = self.asked.get(&guide).is_none_or(|last| last.goers != goers || now >= last.at + ASKS_EVERY_MS);
+        if asks {
+            self.asked.insert(guide, Asked { at: now, goers: goers.to_vec() });
         }
-        may
+        asks
     }
 }

@@ -77,6 +77,16 @@ pub(in super::super) enum Will {
 }
 
 impl Watcher<'_> {
+    /// Whether he leaves his place in the steps that are known of him.
+    fn walks(&self) -> bool {
+        /// So far he may sway where he stands, metres.
+        const SWAYS_M: f32 = 0.1;
+        match &self.will {
+            Will::Stand(stands) => stands.iter().any(|stand| stand.feet.distance_xz(self.man.feet) > SWAYS_M),
+            Will::LookAnywhere => false,
+        }
+    }
+
     /// Where he may stand and look when he sees somebody at `him`, so many steps from now.
     fn stands(&self, step: usize, him: Vec3) -> Vec<Stand> {
         let slack = (SLACK_MS / STEP_MS) as usize;
@@ -102,7 +112,24 @@ pub(in super::super) fn steps_for<'a>(goers: impl Iterator<Item = &'a Goer<'a>>)
 /// Which places lie open to each other, as it was asked before. The walls of a match do not move, so what is settled for a man's place and
 /// a player's stays so: a man on his round comes to few places that he was not at before, whenever the players go.
 #[derive(Clone, Debug, Default)]
-pub(in super::super) struct Lines(HashMap<[[i32; 3]; 2], bool>);
+pub(in super::super) struct Lines(HashMap<(HisPlace, [i32; 3]), bool>);
+
+/// The place of a man's eyes. One who stands may do so for as long as the match lasts, at a corner perhaps: what is so a step beside him
+/// is not said of him.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum HisPlace {
+    Stands([i32; 3]),
+    Walks([i32; 3]),
+}
+
+impl HisPlace {
+    fn of(eye: Vec3, walks: bool) -> Self {
+        /// Places in one cube, so many metres wide, are one.
+        const STANDS_M: f32 = 0.25;
+        const WALKS_M: f32 = 1.0;
+        if walks { Self::Walks(cube(eye, WALKS_M)) } else { Self::Stands(cube(eye, STANDS_M)) }
+    }
+}
 
 /// The players of one stretch and the men who may see them on it.
 pub(in super::super) struct Passage<'a> {
@@ -150,7 +177,7 @@ impl Passage<'_> {
                 for time in (0..goer.takes_ms()).step_by(EVERY_MS as usize) {
                     let him = goer.at(time);
                     let away = him.feet.distance_xz(hunter.feet);
-                    if away <= NEAR_IT_M || away <= sees_m && lines.are_open(hunter, &him, self.sight, rays)? {
+                    if away <= NEAR_IT_M || away <= sees_m && lines.are_open(HisPlace::of(hunter.eye(), false), hunter, &him, self.sight, rays)? {
                         return Ok(true);
                     }
                 }
@@ -161,6 +188,7 @@ impl Passage<'_> {
 
     fn notices(&self, watcher: &Watcher, goer: &Goer, lines: &mut Lines, rays: &mut u32) -> Result<bool, NotKnownYet> {
         let sense = &self.tuning.sense;
+        let walks = watcher.walks();
         let mut gauge = Noticing::default();
         for step in 0..(goer.takes_ms() / STEP_MS + 1) {
             let time = step * STEP_MS;
@@ -170,7 +198,7 @@ impl Passage<'_> {
             if men.iter().any(|man| watcher.senses.hears_him_walk(man, &him, sense)) {
                 return Ok(true);
             }
-            let Some((far, man)) = self.sees_best(watcher, &men, &him, lines, rays)? else {
+            let Some((far, man)) = self.sees_best(watcher, walks, &men, &him, lines, rays)? else {
                 continue;
             };
             let near = (him.eye() - man.eye()).length() <= NEAR_M;
@@ -195,6 +223,7 @@ impl Passage<'_> {
     fn sees_best<'a>(
         &self,
         watcher: &Watcher,
+        walks: bool,
         men: &'a [PlaceView],
         him: &PlaceView,
         lines: &mut Lines,
@@ -203,7 +232,7 @@ impl Passage<'_> {
         let mut reach: Vec<(f32, &PlaceView)> = men.iter().filter_map(|man| Some((watcher.senses.far(man, him)?, man))).collect();
         reach.sort_by(|(one, _), (other, _)| one.total_cmp(other));
         for (far, man) in reach {
-            if lines.are_open(man, him, self.sight, rays)? {
+            if lines.are_open(HisPlace::of(man.eye(), walks), man, him, self.sight, rays)? {
                 return Ok(Some((far, man)));
             }
         }
@@ -213,11 +242,10 @@ impl Passage<'_> {
 
 impl Lines {
     /// Whether some part of `him` that a calm man goes by lies open to the eyes of `man`.
-    fn are_open(&mut self, man: &PlaceView, him: &PlaceView, sight: &RayTree, rays: &mut u32) -> Result<bool, NotKnownYet> {
-        /// Places in one cube, so many metres wide, are one: a man's, who goes about, and a player's, whose cover may be narrow.
-        const HIS_PLACE_M: f32 = 1.0;
+    fn are_open(&mut self, his_place: HisPlace, man: &PlaceView, him: &PlaceView, sight: &RayTree, rays: &mut u32) -> Result<bool, NotKnownYet> {
+        /// A player's places in one cube, so many metres wide, are one: his cover may be narrow.
         const A_PLAYERS_M: f32 = 0.5;
-        let between = [cube(man.eye(), HIS_PLACE_M), cube(him.feet, A_PLAYERS_M)];
+        let between = (his_place, cube(him.feet, A_PLAYERS_M));
         if let Some(&open) = self.0.get(&between) {
             return Ok(open);
         }
