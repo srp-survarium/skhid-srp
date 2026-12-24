@@ -35,18 +35,6 @@ pub fn on_kit_parameter(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Steady Breath (403): the aimed sway while the oxygen tank is on.
-pub fn on_breath_vibration(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::breath_vibration(ctx);
-    Flow::Continue
-}
-
-/// Deep Breaths (431): the stamina's regeneration while the oxygen tank is on.
-pub fn on_dispersion(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::dispersion(ctx);
-    Flow::Continue
-}
-
 /// Oxygen Rush (442): the tank spent its air for this tick.
 pub fn on_tank_spent(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::tank_spent(ctx);

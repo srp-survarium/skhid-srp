@@ -30,9 +30,9 @@ TABLE = HERE / "gone_026g.tsv"
 FIELDS = ("from", "to", "functions", "what")
 IMAGE_BASE = 0x10000
 
-#: where this looks: the game's physics layer and Bullet 2.79, and the destructors of Bullet's own static objects, which
-#: Bullet's functions register at their first call
-REGIONS = ((0x70000, 0xDDD60), (0x868610, 0x86861B), (0x868E10, 0x868E1B), (0x868E20, 0x868E2A))
+#: where this looks: the game's physics layer and Bullet 2.79, the match (game_core), and the destructors of Bullet's own
+#: static objects, which Bullet's functions register at their first call
+REGIONS = ((0x70000, 0xDDD60), (0x2C4000, 0x347000), (0x868610, 0x86861B), (0x868E10, 0x868E1B), (0x868E20, 0x868E2A))
 
 #: the method tables of what Bullet made: the game's code still names some as it makes a ball or a body, and calls none of
 #: their methods but the CALLED ones and those a hook replaces
@@ -186,6 +186,12 @@ class Reach:
             grew = bool(found)
         return self.live
 
+    def idle(self):
+        """The replaced functions nobody gets to: their hooks can go too."""
+        asked = {*CALLED, *ours()}
+        return [low for low, _ in self.replaced
+                if in_regions(low) and self.owner(low) == low and low not in asked and not self._is_reached(low)]
+
     def gone(self):
         """[(from, to, how many functions, their known names)]: the runs of code nobody gets to."""
         pieces = [(f, self.end(f), f) for f in self.functions if f not in self.live]
@@ -256,9 +262,12 @@ def main():
     now, before = {(low, high) for low, high, *_ in gone}, set(listed())
     for low, high in sorted(now ^ before):
         print(f"  {low:#x} to {high:#x}: {'gone and not listed' if (low, high) in now else 'listed and not gone'}")
+    idle = reach.idle()
+    for va in idle:
+        print(f"  {va:#x}: nothing gets to this hook any more ({reach.names.get(va, 'no name')})")
     size = sum(high - low for low, high in now)
     print(f"{size} bytes of the game's {reach.image.text_size} bytes of code are gone ({size / reach.image.text_size:.1%})")
-    sys.exit(now != before)
+    sys.exit(now != before or bool(idle))
 
 
 if __name__ == "__main__":

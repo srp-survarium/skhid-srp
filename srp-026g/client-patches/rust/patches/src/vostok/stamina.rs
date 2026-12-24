@@ -10,6 +10,7 @@ use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::modifiers::KitModifiers;
 use super::parse::Reader;
+use super::saving::Saving;
 use super::world::{floats, read};
 use super::{medical, technical};
 use crate::raw::{self, site};
@@ -165,14 +166,13 @@ pub fn spend(ctx: &mut Context<'_>) {
     }
 }
 
-/// Holding a breath too long takes some.
-pub fn take(ctx: &mut Context<'_>) {
-    use site::stamina_take as at;
-    // SAFETY: at decrease's start ECX is a player's stamina and the amount on the stack.
-    unsafe {
-        let amount = read(at::arguments(ctx).expect("stamina: decrease's argument").amount());
-        Kept::of(at::stamina(ctx), ctx.thread()).change(|bar, settings, _| bar.take(settings, amount));
-    }
+/// A player who held their breath to its end has none left.
+///
+/// # Safety
+/// `stamina` is a live player's, on the thread that ticks it.
+pub(super) unsafe fn empty(stamina: raw::PlayerStamina, thread: &Thread) {
+    // SAFETY: the caller's.
+    unsafe { Kept::of(Some(stamina), thread) }.change(|bar, settings, _| bar.spend(settings, bar.value));
 }
 
 /// A jump is paid for.
@@ -214,29 +214,21 @@ pub fn overburdened(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, u32::from(answer));
 }
 
-/// Saves it, by the game's writers, which name each value for the dump of a world that is not the others'.
+/// Saves it.
 pub fn save(ctx: &mut Context<'_>) {
     use site::stamina_save as at;
-    // SAFETY: at serialize's start EDI is a player's stamina and ESI the writer. A writer copies its value, a local, before
-    // it returns; the names are terminated statics.
+    // SAFETY: at serialize's start EDI is a player's stamina and ESI the writer of the world.
     unsafe {
-        let (kept, writer) = (Kept::of(at::stamina(ctx), ctx.thread()), at::writer(ctx));
-        let state = kept.state();
-        let (file, function) = (c"stamina.rs".as_ptr().cast(), c"stamina::save".as_ptr().cast());
-        let number = |name: &core::ffi::CStr, value: f32| {
-            raw::engine_write_f32((&raw const value).cast(), writer, file, 0, function, name.as_ptr().cast());
-        };
-        let time = |name: &core::ffi::CStr, value: GameTime| {
-            raw::engine_write_u32((&raw const value.0).cast(), writer, file, 0, function, name.as_ptr().cast());
-        };
-        number(c"m_value", state.value);
-        time(c"m_current_time_in_ms", state.ticked);
-        time(c"m_last_spending_time_in_ms", state.spent);
-        time(c"m_last_boost_time_in_ms", state.boosted);
-        time(c"m_previous_boost_time_in_ms", state.boosted_before);
-        raw::engine_write_bool((&raw const state.tired).cast(), writer, file, 0, function, c"m_is_low_stamina".as_ptr().cast());
-        number(c"m_spending_speed_modifier.modifier_value()", read(kept.raw.spending().value()));
-        number(c"m_movement_speed_modifier.modifier_value()", read(kept.raw.movement().value()));
+        let kept = Kept::of(at::stamina(ctx), ctx.thread());
+        let (to, state) = (Saving::of(at::writer(ctx), c"stamina", ctx.thread()), kept.state());
+        to.f32(c"m_value", state.value);
+        to.time(c"m_current_time_in_ms", state.ticked);
+        to.time(c"m_last_spending_time_in_ms", state.spent);
+        to.time(c"m_last_boost_time_in_ms", state.boosted);
+        to.time(c"m_previous_boost_time_in_ms", state.boosted_before);
+        to.bool(c"m_is_low_stamina", state.tired);
+        to.f32(c"m_spending_speed_modifier.modifier_value()", read(kept.raw.spending().value()));
+        to.f32(c"m_movement_speed_modifier.modifier_value()", read(kept.raw.movement().value()));
     }
 }
 

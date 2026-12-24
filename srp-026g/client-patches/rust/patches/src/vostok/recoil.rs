@@ -6,15 +6,19 @@
 
 use ::recoil::{Aim, Draws, Fired, Gains, Game, GameTime, Keys, Kick, Posture, Range, Shot, Streak};
 
+use game_core::modifiers::{Modifier, Modifiers};
+
+use super::artefact_hunt::RuleReader;
 use super::config::ConfigValue;
 use super::context::Context;
-use super::medical::kit_modifiers;
+use super::hook::Thread;
+use super::modifiers::KitModifiers;
+use super::parse::Reader;
+use super::saving::Saving;
 use super::second_sight::WeaponId;
 use super::world::{floats, read, write_floats};
 use crate::raw;
 
-/// The kit's recoil modifier (apply_modifier's index at 0x331D95).
-const RECOIL: u32 = 18;
 /// A posture's kind (+20h) of a crouch (weapon_core::player_stance 0x2E43B9).
 const CROUCH: u32 = 1;
 
@@ -80,11 +84,6 @@ impl Calculator {
         }
     }
 
-    fn has_fired(&self) -> bool {
-        // SAFETY: the live calculator's own field.
-        unsafe { read(self.this.last_shot()) != u32::MAX }
-    }
-
     /// Its recoil since its reset, the run at `streak` (the patch's own).
     fn fired(&self, streak: Streak) -> Option<Fired> {
         // SAFETY: the live calculator's own fields.
@@ -112,19 +111,29 @@ impl Calculator {
             write_floats(self.this.integral(), fired.integral);
         }
     }
+
+    /// A weapon that has not fired.
+    fn forget(&self) {
+        self.set(Fired { shot: GameTime::NEVER, at: [0.0; 3], speed: [0.0; 3], error: [0.0; 3], integral: [0.0; 3], streak: Streak::FIRST });
+    }
 }
 
 /// A shot at `recoil.shot`, the calculator's shot's start.
-pub struct Shooting {
+pub struct Shooting<'t> {
     calculator: Calculator,
+    kit: KitModifiers<'t>,
     at: GameTime,
 }
 
-impl Shooting {
-    pub fn at(ctx: &Context<'_>) -> Option<Shooting> {
+impl<'t> Shooting<'t> {
+    pub fn at(ctx: &'t Context<'_>) -> Option<Shooting<'t>> {
         use raw::site::recoil_shot as site;
-        // SAFETY: the site's EDI is the firing weapon's calculator, EAX the shot's time.
-        unsafe { Some(Shooting { calculator: Calculator::of(site::calculator(ctx)?)?, at: GameTime(site::time(ctx)) }) }
+        // SAFETY: the site's EDI is the firing weapon's calculator, EAX the shot's time; a weapon that fires has a user.
+        unsafe {
+            let calculator = Calculator::of(site::calculator(ctx)?)?;
+            let kit = KitModifiers::of_player(calculator.weapon.user()?, ctx.thread());
+            Some(Shooting { calculator, kit, at: GameTime(site::time(ctx)) })
+        }
     }
 
     pub fn weapon(&self) -> WeaponId {
@@ -168,20 +177,14 @@ impl Shooting {
     }
 }
 
-impl Game for Shooting {
+impl Game for Shooting<'_> {
     fn pow(&self, base: f32, exponent: f32) -> f32 {
         // SAFETY: the game's own power function, two floats in, one out.
         unsafe { raw::engine_pow(base, exponent) }
     }
 
     fn modified(&self, kick: f32) -> f32 {
-        // SAFETY: the firing weapon's user and that player's current kit's modifiers.
-        let modifiers = unsafe { self.calculator.weapon.user() }.and_then(kit_modifiers);
-        match modifiers {
-            // SAFETY: the live kit's modifiers; index 18 with weight 1, as the game's shot asks.
-            Some(modifiers) => unsafe { raw::engine_apply_modifier(Some(modifiers), RECOIL, kick, 1.0) },
-            None => kick,
-        }
+        self.kit.applied(Modifier::Recoil, kick)
     }
 }
 
@@ -221,62 +224,54 @@ impl Ticking {
     }
 }
 
-/// A weapon's recoil being saved, at `recoil.saved`: its calculator's own
-/// fields written.
-pub struct Saving {
-    calculator: Calculator,
-    writer: raw::BufferWriter,
-}
-
-impl Saving {
-    pub fn at(ctx: &Context<'_>) -> Option<Saving> {
-        use raw::site::recoil_saved as site;
-        // SAFETY: the site's EDI is the saved weapon's calculator, ESI serialize's writer.
-        unsafe { Some(Saving { calculator: Calculator::of(site::calculator(ctx)?)?, writer: site::writer(ctx)? }) }
-    }
-
-    pub fn weapon(&self) -> WeaponId {
-        self.calculator.weapon()
-    }
-
-    /// `streak` after the shot's fields; nothing for a weapon not fired
-    /// since its reset (the game wrote no shot).
-    pub fn finish(self, streak: Streak) {
-        if !self.calculator.has_fired() {
-            return;
-        }
-        let byte = streak.byte();
-        // SAFETY: serialize's live writer, the game's own byte writer, as the fields before it.
-        unsafe {
-            raw::engine_write_u8((&raw const byte).cast(), Some(self.writer), c"recoil".as_ptr().cast(), 274,
-                c"serialize".as_ptr().cast(), c"streak".as_ptr().cast());
+/// Saves a weapon's recoil, its run where `streak` says it is.
+pub fn save(ctx: &Context<'_>, streak: impl FnOnce(&Thread, WeaponId) -> Streak) {
+    use raw::site::recoil_save as site;
+    // SAFETY: serialize's EDI is a live weapon's calculator, ESI the writer of the world.
+    unsafe {
+        let calculator = site::calculator(ctx).and_then(|this| Calculator::of(this)).expect("recoil: whose");
+        let to = Saving::of(site::writer(ctx), c"recoil", ctx.thread());
+        to.u32(c"m_random.seed()", read(calculator.this.random()));
+        let fired = calculator.fired(streak(ctx.thread(), calculator.weapon()));
+        to.time(c"m_time_of_last_shot_in_ms", fired.map_or(GameTime::NEVER, |fired| fired.shot));
+        if let Some(fired) = fired {
+            to.floats(c"m_recoil", fired.at);
+            to.floats(c"m_recoil_speed", fired.speed);
+            to.floats(c"m_error", fired.error);
+            to.floats(c"m_integral", fired.integral);
+            to.u8(c"streak", fired.streak.byte());
         }
     }
 }
 
-/// A weapon's recoil being loaded, at `recoil.world_loaded`: a shot's fields
-/// read, the streak next.
-pub struct Loading {
-    calculator: Calculator,
-    reader: raw::BufferReader,
+fn parse(from: &mut Reader<'_>) -> Option<(u32, Option<Fired>)> {
+    let (random, shot) = (from.u32()?, GameTime(from.u32()?));
+    if shot == GameTime::NEVER {
+        return Some((random, None));
+    }
+    let mut axes = || Some([from.f32()?, from.f32()?, from.f32()?]);
+    let (at, speed, error, integral) = (axes()?, axes()?, axes()?, axes()?);
+    Some((random, Some(Fired { shot, at, speed, error, integral, streak: Streak::saved(from.u8()?) })))
 }
 
-impl Loading {
-    pub fn at(ctx: &Context<'_>) -> Option<Loading> {
-        use raw::site::recoil_world_loaded as site;
-        // SAFETY: the site's EAX is the loaded weapon's calculator, ECX deserialize's reader.
-        unsafe { Some(Loading { calculator: Calculator::of(site::calculator(ctx)?)?, reader: site::reader(ctx)? }) }
+/// Loads a weapon's recoil: whose it is and where in its run it is, if it has fired.
+pub fn load(ctx: &Context<'_>) -> Option<(WeaponId, Streak)> {
+    use raw::site::recoil_load as site;
+    // SAFETY: deserialize's EAX is a live weapon's calculator, ECX the reader of its world.
+    unsafe {
+        let calculator = site::calculator(ctx).and_then(|this| Calculator::of(this)).expect("recoil: whose");
+        let (random, fired) = RuleReader::from_raw(ctx.thread(), site::reader(ctx)).parse(parse).expect("recoil: a world that ends in a recoil");
+        calculator.this.random().write(random);
+        match fired {
+            Some(fired) => calculator.set(fired),
+            None => calculator.forget(),
+        }
+        fired.map(|fired| (calculator.weapon(), fired.streak))
     }
+}
 
-    pub fn weapon(&self) -> WeaponId {
-        self.calculator.weapon()
-    }
-
-    /// The streak after the shot's fields: every current game writes it with each shot, and the
-    /// match server's upload check reads every weapon to its end (world_validation.rs, the kits).
-    /// The game's own check (patch 87) does not read the inventory.
-    pub fn streak(self) -> Streak {
-        let [byte] = super::carry_runtime::read_bytes::<1>(self.reader).expect("the server's upload check read the streak");
-        Streak::saved(byte)
-    }
+/// The weapon has not fired.
+pub fn reset(ctx: &Context<'_>) {
+    // SAFETY: reset's EAX is a live weapon's calculator.
+    unsafe { raw::site::recoil_reset::calculator(ctx).and_then(|this| Calculator::of(this)) }.expect("recoil: whose").forget();
 }

@@ -29,20 +29,16 @@ site's span (or the branch after it):
   state's end, base_player::serialize's epilogue (0x2DB47E, the game's byte
   writer 0x1F3DE0 recorded: patch 78's 32 bytes, then the record) and its
   load (0x2DBAB5, a reader over a made-up state's end);
-- the shot's reads of the aim: get_dispersed_bullet_direction's aim
-  progress (0x2E1D68, XMM1 before the compare with 1.0), dispersion_
-  calculator::tick's m_aimed test (0x331375, to the branch it takes:
-  0x33137E aimed, 0x331388 the hip's), get_skill_influence's and
-  get_target_koef's loads of it (0x33149D: CL; 0x331572: DL, after the push
-  of EDI).
+- what reads the aim, called whole: a shot (0x2E1D50: where it goes) and the
+  spread's tick (0x331330: the calculator after it).
 
 Checked: a press of a weapon with a second sight switches it (once: a
 press while switching, a bit held from the input before, a weapon of one
 sight and a weapon in no weapon slot switch nothing); its tick ends it 500
 ms after the press, not before; putting it away undoes it; while it lowers
-the aim the shot's aim is the effective one and every m_aimed read takes
-the hip's, before its first tick after the press and when it is settled the
-original's bit for bit (every register, the flags' branch, ESP); the record
+the aim a shot goes where the original's does at the effective aim and the
+spread is the original's of a gun that is not aimed, before its first tick
+after the press and when it is settled the original's bit for bit; the record
 saved is the states, a load gives them back and the next save writes what
 was loaded; a state without a record leaves the player unkept (no record
 written, no press taken) until its next life; another gun in the slot is on
@@ -71,10 +67,7 @@ TICK, TICK_AFTER = 0x2E0A45, 0x2E0A4B
 DEACTIVATE, DEACTIVATE_AFTER = 0x2E2DB0, 0x2E2DB6
 SAVE, SAVE_AFTER = 0x2DB47E, 0x2DB483
 LOAD, LOAD_AFTER = 0x2DBAB5, 0x2DBABC
-BULLET, BULLET_AFTER = 0x2E1D68, 0x2E1D6D
-DISPERSION, AIMED, HIP = 0x331375, 0x33137E, 0x331388
-SKILL, SKILL_AFTER = 0x33149D, 0x3314A3
-TARGET, TARGET_AFTER = 0x331572, 0x331579
+SHOT, SPREAD_TICK = 0x2E1D50, 0x331330
 WRITE_U8 = 0x1F3DE0                     # the byte writer: EAX the value, [esp+4] the writer; ret 14h
 CHILD, HAS = 0x0F6B10, 0x0F6C00         # a config table's child (EAX, EDI the name) and has (EAX, ESI)
 SCOPE_NEXT, BIT = 0x5A, 1 << 30
@@ -85,6 +78,8 @@ PLAYER = DATA + 0x20000                 # 10000h
 INVENTORY = DATA + 0x40000
 WEAPONS = DATA + 0x50000                # 2000h each
 CONFIGS = DATA + 0x80000
+PROFILE = PLAYER + 0x2000               # its kits change nothing
+NUMBERS = DATA + 0x98000                # a gun's and its shooter's, and what a call answers
 WRITER, READER, STATE = DATA + 0x90000, DATA + 0x90100, DATA + 0x91000
 PLACE, KIT, SPAWNED = 3, 1, 90_000
 SIGHTED, SECOND, PLAIN, LOOSE = (WEAPONS + 0x2000 * n for n in range(4))   # slot 7's, slot 10's, ...
@@ -120,7 +115,24 @@ class Run(hide.Run):
             self.word(weapon + 8, PLAYER)
             self.word(weapon + 0x10 + 0x25C, weapon + 0x1000)      # its item's dictionary entry
             emu.mem_write(weapon + 0x1000, struct.pack("<H", gun))
+            self.floats(weapon + 0x3D8, 0.4, 0.5, 1, 6, 5, 4, 1.5, 0.8)
+            for at, value in ((0, weapon), (4, NUMBERS), (8, NUMBERS + 0x40)):
+                self.word(weapon + 0x3F8 + at, value)
+        self.word(PLAYER + 0x6B8, PROFILE)
+        self.floats(NUMBERS, *(1 + n / 4 for n in range(15)))
+        self.floats(NUMBERS + 0x40, *(0.9 - n / 16 for n in range(13)))
+        self.floats(NUMBERS + 0x80, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)      # who looks along z
         self.slots(SIGHTED, SECOND)
+
+    def floats(self, at, *values):
+        self.emu.mem_write(at, struct.pack(f"<{len(values)}f", *values))
+
+    def whole(self, start, regs, *arguments):
+        """A function called, back at its caller with its arguments popped."""
+        frame = struct.pack(f"<{1 + len(arguments)}I", hide.SENTINEL, *arguments)
+        _, out, esp, _ = self.site(start, (hide.SENTINEL,), regs, {0: frame})
+        assert esp == hide.STACK + 0x9000 + len(frame), hex(esp)
+        return out
 
     def slots(self, first, second):
         self.word(INVENTORY + 0x10C + 4 * 7, first + 0x10 if first else 0)
@@ -215,23 +227,21 @@ class Run(hide.Run):
         return self.read(READER + 4) - (STATE + 0x40)
 
     def aim(self, read, now, aimed=1, progress=1.0, weapon=SIGHTED):
-        """A read of the weapon's aim at `now`: (where it stopped, the value read, ESP)."""
+        """What reads the weapon's aim at `now`, and what it makes of it."""
         self.word(weapon + 0x5A4, now)
         self.emu.mem_write(weapon + 0x5E8, bytes([aimed]))
-        self.emu.mem_write(weapon + 0x5FC, struct.pack("<f", progress))
-        if read == "bullet":
-            self.emu.reg_write(UC_X86_REG_XMM1, f32(progress))
-            stopped, out, esp, _ = self.site(BULLET, (BULLET_AFTER,), {UC_X86_REG_EBX: weapon},
-                                             {0x70: struct.pack("<I", 0x5151)})
-            return stopped, self.emu.reg_read(UC_X86_REG_XMM1) & 0xFFFFFFFF, esp, out
-        if read == "dispersion":
-            stopped, out, esp, _ = self.site(DISPERSION, (AIMED, HIP), {UC_X86_REG_EAX: weapon})
-            return stopped, None, esp, out
-        if read == "skill":
-            stopped, out, esp, _ = self.site(SKILL, (SKILL_AFTER,), {UC_X86_REG_ECX: weapon})
-            return stopped, out[UC_X86_REG_ECX] & 0xFF, esp, out
-        stopped, out, esp, _ = self.site(TARGET, (TARGET_AFTER,), {UC_X86_REG_EAX: weapon})
-        return stopped, out[UC_X86_REG_EDX] & 0xFF, esp, out
+        self.floats(weapon + 0x5FC, progress)
+        self.floats(weapon + 0x404, 1.5, 1, 2, 0.5)
+        self.word(weapon + 0x414, now - 100)
+        self.floats(weapon + 0x418, 0.7)
+        self.word(weapon + 0x5BC, 4711)
+        self.floats(weapon + 0x5C0, 0, 6.2831855)
+        if read == "a shot":
+            out = self.whole(SHOT, {}, weapon, NUMBERS + 0xC0, NUMBERS + 0x80)
+            assert out[UC_X86_REG_EAX] == NUMBERS + 0xC0
+            return struct.unpack("<3f", self.emu.mem_read(NUMBERS + 0xC0, 12)), self.read(weapon + 0x5BC)
+        self.whole(SPREAD_TICK, {UC_X86_REG_EDI: weapon + 0x3F8, UC_X86_REG_EAX: 0}, 0, 0, 0, 0, now)
+        return bytes(self.emu.mem_read(weapon + 0x404, 0x2C))
 
 
 class PairedReload(reload.Machine):
@@ -490,23 +500,19 @@ def main():
            f"the press at {T} ms of the weapon with a second sight in slot 7: switching to it since then "
            f"{run.save()[CARRY:].hex()}; registers, ESP, flags the original's")
 
-    print("the shot's reads of the aim while the switch lowers it, and else (the original's)")
+    print("a shot and the spread's tick while the switch lowers the aim, and else")
     for now, switching in ((T, False), (104_550, False), (104_600, True), (104_800, True), (105_000, True)):
-        for read in ("bullet", "dispersion", "skill", "target"):
-            a, b = stock.aim(read, now), run.aim(read, now)
-            if not switching:
-                ok, what = a == b, "the original's"
-            elif read == "bullet":
-                s = (now - 104_550) / 500
-                want = f32(max(0.0, min(1.0, 1.0 - min(s, 1 - s))))
-                ok, what = a[0] == b[0] and a[1] == f32(1.0) and b[1] == want and a[2] == b[2], \
-                    f"the effective aim {struct.unpack('<f', struct.pack('<I', b[1]))[0]:.3f}"
-            elif read == "dispersion":
-                ok, what = a[0] == AIMED and b[0] == HIP and a[2] == b[2], "the hip's branch"
-            else:
-                ok, what = a[1] == 1 and b[1] == 0 and a[0] == b[0] and a[2] == b[2], "m_aimed read as 0"
-            report(ok, f"{read} at {now} ms: {what}")
-    for read in ("bullet", "dispersion", "skill", "target"):
+        s = (now - 104_550) / 500
+        want = max(0.0, min(1.0, 1.0 - min(s, 1 - s))) if switching else 1.0
+        a, b = stock.aim("a shot", now, progress=want), run.aim("a shot", now)
+        report(a == b, f"a shot at {now} ms goes where the original's does at an aim of {want:.3f}: {b[0]}")
+        a, b = stock.aim("the spread", now, aimed=int(not switching)), run.aim("the spread", now)
+        report(a == b, f"the spread at {now} ms: the original's of a gun {'at the hip' if switching else 'at the eye'}")
+    settled, lowered = run.aim("a shot", T), run.aim("a shot", 104_800)
+    report(settled != lowered, "which are not the same shot")
+    settled, lowered = run.aim("the spread", T), run.aim("the spread", 104_800)
+    report(settled != lowered, "nor the same spread")
+    for read in ("a shot", "the spread"):
         for aimed, progress in ((0, 0.0), (1, 0.4)):
             a, b = stock.aim(read, 104_800, aimed, progress, SECOND), run.aim(read, 104_800, aimed, progress, SECOND)
             report(a == b, f"{read} of the slot 10 weapon (not switching), m_aimed {aimed}, aim {progress}: the "

@@ -180,17 +180,17 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
   only by its ctor 0x33E029) and whose m_active (+268h) is set. m_active and m_amount_ms (+26Ch) are
   saved with the inventory, so every game reads the same.
 - Steady Breath (403): the aimed sway is `breath_vibration_calculator` (weapon +288h); its tick
-  0x31D6E0 runs only while aimed and stores the horizontal and vertical offsets at +44h/+48h
-  (0x31D95B, site `technical.breath_vibration`). With the tank on, both are scaled by
-  `Skills::tank_sway` (0.9/0.8). The tick recomputes them from phase and amplitude and never
+  (Rust since patch 482, `vostok::breath`) runs only while aimed and stores the horizontal and
+  vertical offsets at +44h/+48h. With the tank on, both are scaled by `Skills::tank_sway`
+  (0.9/0.8; `technical::steady`). The tick recomputes them from phase and amplitude and never
   reads them back, so nothing compounds. (Modifier 61 would scale only the dispersion-driven part:
   much less than the rank's visible share.)
 - Steady Breath also scales a shot's dispersion by the same factor (the owner, 2026-11-21: "steady
   breath should also give dispersion", over the 11-08 rule that a skill never changes a shot):
-  `weapon_core::get_dispersed_bullet_direction` 0x2E1D50 sums the static dispersion (weapon +3D8h x
-  the ammo's) and the dynamic one (kept at 0 for a fully aimed shot) into XMM1, stored at
-  0x2E1DBE (`technical.dispersion`; EBX the weapon, [EBX+8] the shooter); its only caller is
-  instant_fire, every player's shot in every game. Stock modifier 0 scales only the dynamic part,
+  `weapon_core::get_dispersed_bullet_direction` 0x2E1D50 (Rust since patch 481, `vostok::spread::shot`)
+  sums the static dispersion (weapon +3D8h x the ammo's) and the dynamic one (kept at 0 for a fully
+  aimed shot), and this scales the sum; its only caller is instant_fire, every player's shot in
+  every game. Stock modifier 0 scales only the dynamic part,
   so it does nothing to an aimed shot; this scales the whole. Shotgun pellets (0x2E2120) and the
   hud's hip crosshair (weapon::draw 0x244E10) keep their own sums.
 - Deep Breaths (431; the owner, 2026-11-21: "energy consumption (same numbers)", in place of the

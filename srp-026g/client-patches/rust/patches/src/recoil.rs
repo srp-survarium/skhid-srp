@@ -19,7 +19,7 @@
 use ::recoil::{Streak, Tuning, Weapon};
 
 use crate::vostok::log::{self, Piece};
-use crate::vostok::recoil::{self as game, Loading, Saving, Shooting, Ticking};
+use crate::vostok::recoil::{self as game, Shooting, Ticking};
 use crate::vostok::second_sight::{self, WeaponId};
 use crate::vostok::{Context, Flow, Lock, NoExit, RecoilOnShotExit, RecoilOnTickExit, Thread};
 
@@ -141,24 +141,22 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<RecoilOnTickExit> {
     Flow::Exit(RecoilOnTickExit::Returned)
 }
 
-/// recoil_calculator::serialize's end: the streak after a shot's fields.
-pub fn on_saved(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(saving) = Saving::at(ctx) {
-        let (_, streak) = TUNED.with(ctx.thread(), |table| table.of(saving.weapon()));
-        saving.finish(streak);
-    }
-    Flow::Continue
+/// recoil_calculator::serialize: the streak after a shot's fields.
+pub fn on_save(ctx: &mut Context<'_>) {
+    game::save(ctx, |thread, weapon| TUNED.with(thread, |table| table.of(weapon).1));
 }
 
-/// recoil_calculator::deserialize after a shot's fields: the streak the
-/// saving game had (a late join, a resync, a rollback).
-pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(loading) = Loading::at(ctx) {
-        let weapon = loading.weapon();
-        let streak = loading.streak();
+/// recoil_calculator::deserialize (a late join, a resync, a rollback): the
+/// streak is the one the saving game had.
+pub fn on_load(ctx: &mut Context<'_>) {
+    if let Some((weapon, streak)) = game::load(ctx) {
         TUNED.with(ctx.thread(), |table| table.set_streak(weapon, streak));
     }
-    Flow::Continue
+}
+
+/// The weapon is taken in hand, or loaded: it has not fired.
+pub fn on_reset(ctx: &mut Context<'_>) {
+    game::reset(ctx);
 }
 
 #[cfg(test)]

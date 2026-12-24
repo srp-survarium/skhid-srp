@@ -1,7 +1,7 @@
 //! What patch 206 (`second_sights`) reads and writes of the game: the
 //! second sight's press in an applied input, a weapon's tick, its
-//! deactivation, its making and its end, the reads of its aim by the shot's
-//! dispersion, and the player's state's save and load (the rules:
+//! deactivation, its making and its end, and the player's state's save and
+//! load (the rules:
 //! docs/notes/second-sights.md, "The simulation (0.26g)").
 //!
 //! A weapon's sights are its player's, by the weapon slot (7 or 10) that
@@ -13,7 +13,7 @@ use srp_validate::world::DictId;
 
 use super::carry_runtime::{self, Key};
 use super::config::ConfigValue;
-use super::context::{Context, Flag, Reg};
+use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::world::{Player, read};
 use super::ActionMask;
@@ -193,57 +193,6 @@ pub fn made(ctx: &Context<'_>) -> Option<(WeaponId, Sights, bool)> {
 pub fn destroyed(ctx: &Context<'_>) -> Option<WeaponId> {
     // SAFETY: ~weapon_core's entry frame: the weapon's address, compared.
     unsafe { Some(WeaponId(read(raw::site::sights_destroyed::frame(ctx)?.weapon()))) }
-}
-
-/// A read of a weapon's aim by the shot's dispersion.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AimRead {
-    /// get_dispersed_bullet_direction's aim progress (`sights.bullet_aim`).
-    Bullet,
-    /// dispersion_calculator::tick's m_aimed (`sights.dispersion_aimed`).
-    Dispersion,
-    /// get_skill_influence's m_aimed (`sights.skill_aimed`).
-    Skill,
-    /// get_target_koef's m_aimed (`sights.target_aimed`).
-    Target,
-}
-
-/// The weapon whose aim `read` reads, and its time.
-pub fn aiming(ctx: &Context<'_>, read: AimRead) -> Option<(Holder, GameTime)> {
-    // SAFETY: each site's typed register is the weapon the dispersion
-    // calculator (+3F8h, its [+0] the weapon) or the shot reads.
-    unsafe {
-        let weapon = match read {
-            AimRead::Bullet => raw::site::sights_bullet_aim::weapon(ctx),
-            AimRead::Dispersion => raw::site::sights_dispersion_aimed::weapon(ctx),
-            AimRead::Skill => raw::site::sights_skill_aimed::weapon(ctx),
-            AimRead::Target => raw::site::sights_target_aimed::weapon(ctx),
-        }?;
-        holder(ctx.thread(), weapon)
-    }
-}
-
-/// The aim progress the shot read (`sights.bullet_aim`'s XMM1).
-pub fn bullet_aim(ctx: &Context<'_>) -> f32 {
-    ctx.xmm_f32(1)
-}
-
-/// The shot takes `aim` for the aim progress it compares with 1.0.
-pub fn set_bullet_aim(ctx: &mut Context<'_>, aim: f32) {
-    ctx.set_xmm_f32(1, aim);
-}
-
-/// The m_aimed `read` reads is taken as not aimed, for a `Flow::Skip` of
-/// the read: the test's flags or the loaded byte as a 0 makes them.
-pub fn take_as_unaimed(ctx: &mut Context<'_>, read: AimRead) {
-    match read {
-        AimRead::Bullet => {}
-        // cmp byte [eax+5E8h],0 of a 0: the je takes the hip's multiplier
-        AimRead::Dispersion => ctx.set_flag(Flag::Zf, true),
-        // mov cl,[ecx+5E8h] / mov dl,[eax+5E8h] of a 0
-        AimRead::Skill => ctx.set_reg8(Reg::Ecx, 0),
-        AimRead::Target => ctx.set_reg8(Reg::Edx, 0),
-    }
 }
 
 /// A player's state being saved at its end (`carry.save`, after patch 78's

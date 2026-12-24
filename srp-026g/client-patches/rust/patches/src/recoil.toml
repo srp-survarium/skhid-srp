@@ -24,12 +24,19 @@ handler = "on_shot"
 site = "recoil.tick"
 handler = "on_tick"
 
-# recoil_calculator's serialize (0x331FF0) at its end and deserialize (0x3320B0)
-# after a shot's fields: the run's streak, a byte after them in a world
+# recoil_calculator's serialize (0x331FF0), deserialize (0x3320B0) and reset
+# (0x332140), whole: the run's streak is a byte after a shot's fields in a world
 [[hook]]
-site = "recoil.saved"
-handler = "on_saved"
+site = "recoil.save"
+handler = "on_save"
+replaces = true
 
 [[hook]]
-site = "recoil.world_loaded"
-handler = "on_world_loaded"
+site = "recoil.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "recoil.reset"
+handler = "on_reset"
+replaces = true

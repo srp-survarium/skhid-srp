@@ -218,10 +218,13 @@ OWN_CHECKS = {
                    "tank's m_amount_ms, always written (the players section; srp-validate's OxygenTank reads them); "
                    "technical_skills::OxygenRush's and TankUse's tests and srp-validate's parse",
     (0x33E82F, 7): "technical.tank_load: as technical.tank_save, checked against the stream's end",
-    (0x3320AB, 5): "recoil.saved (patch 274): the run's streak, a byte after a weapon's recoil shot fields "
-                   "(none without a shot), the patch's own for a weapon with recoil keys and 0 for another "
-                   "(srp-validate's Shot reads it); check_recoil_026g.py saves and loads it and fires on from it",
-    (0x332135, 5): "recoil.world_loaded: as recoil.saved, checked against the stream's end",
+}
+# Functions of the codec that are Rust now, whole: (start, end) -> the check that calls them in both exes and compares what
+# they write and read.
+PORTED = {
+    "check_player_numbers_026g.py": ((0x329310, 0x3293FE), (0x329400, 0x329598)),
+    "check_gun_numbers_026g.py": ((0x32FEE0, 0x32FF62), (0x32FF70, 0x32FFEB), (0x3312F0, 0x33132E), (0x31DA30, 0x31DAFC),
+                                  (0x31DB00, 0x31DBF6), (0x331FF0, 0x3320B0), (0x3320B0, 0x33213A)),
 }
 CODEC = re.compile(r"::(de)?serialize")
 CODEC_ALSO = {0x32BBC0: "survarium::bullet::bullet (the bullet loader)",
@@ -650,7 +653,7 @@ def codec_sites(original, patched):
 
 def coverage(original, patched):
     """Failures: a changed byte of the codec in no site of RUN or OWN_CHECKS."""
-    known = {**RUN, **OWN_CHECKS}
+    known = [*RUN, *OWN_CHECKS, *((start, end - start) for ported in PORTED.values() for start, end in ported)]
     failures = []
     for va, size, function in codec_sites(original, patched):
         if not any(at <= va and va + size <= at + span for at, span in known):

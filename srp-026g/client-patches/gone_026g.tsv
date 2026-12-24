@@ -69,23 +69,44 @@ from	to	functions	what
 0xc0690	0xc26c0	20	btOptimizedBvh::build; btQuantizedBvh::btQuantizedBvh; btQuantizedBvh::setQuantizationValues; 3 more named
 0xc2b20	0xc37e0	4	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 0xc39b0	0xddd60	140	btConvexTriangleCallback::processTriangle; btPerturbedContactResult::addContactPoint; btConvexConvexAlgorithm::processCollision; 35 more named
-0x2d5a90	0x2d5ad9	0	-
+0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
 0x2d5ae0	0x2d5b6d	0	-
-0x2d5bc0	0x2d5cc5	0	-
+0x2d5b70	0x2d5cc5	2	survarium::player_params_modifiers_container::apply_modifier_u32
 0x2d5cd0	0x2d5cf4	0	-
 0x2d5d00	0x2d5d4c	0	-
+0x2d5d50	0x2d61f0	10	-
 0x2d6420	0x2d6467	0	-
+0x2e1d50	0x2e1fac	0	-
+0x2e1fb0	0x2e2393	1	-
+0x2e4850	0x2e48f0	1	boost::random::normal_distribution<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
+0x2e49f0	0x2e4a70	1	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
 0x30824c	0x3082a4	0	-
+0x31d6e0	0x31d965	0	-
+0x31d970	0x31da2e	0	-
+0x31da30	0x31daf9	0	-
+0x31db00	0x31dbf3	0	-
+0x31dc00	0x31e6b0	3	vostok::network_core::buffer_writer::w<class vostok::math::float2>
 0x329290	0x32930d	0	-
 0x329310	0x3293fd	0	-
 0x329400	0x329597	0	-
 0x3295a0	0x3296bf	0	-
-0x3296c0	0x329704	0	-
-0x329710	0x32978c	0	-
+0x3296c0	0x32978c	2	survarium::player_stamina::subtract_clamped
 0x329790	0x3298bc	0	-
-0x329a20	0x329a64	0	-
-0x329b20	0x329c52	0	-
+0x3298c0	0x329a64	2	survarium::player_stamina::regenerate; survarium::player_stamina::boost
+0x329a70	0x329c52	1	survarium::player_stamina::sprint
 0x329c60	0x329cbe	0	-
+0x32fe40	0x32fed5	0	-
+0x32fee0	0x32ff61	0	-
+0x32ff70	0x32ffea	0	-
+0x331050	0x33114a	0	-
+0x331150	0x331212	0	-
+0x331220	0x3312eb	0	-
+0x3312f0	0x33132b	0	-
+0x331330	0x33147d	0	-
+0x331480	0x331840	7	survarium::dispersion_calculator::get_character_skill_influence; survarium::character_dispersion_calculator::get_target_koef; survarium::dispersion_calculator::get_injury_penalty
+0x331ff0	0x3320af	0	-
+0x3320b0	0x332139	0	-
+0x332140	0x3321d8	0	-
 0x357159	0x357176	0	-
 0x357c4e	0x357c72	0	-
 0x868610	0x86861b	1	-

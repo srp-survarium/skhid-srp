@@ -128,10 +128,8 @@ fn wave(x: f32, wave: Wave) -> Option<f32> {
     settled(wave_double(x, wave, NEAR_ZERO)?)
 }
 
-/// The wave of `x` (|x| <= 64) as a double within 2^-50 of the true value,
-/// unless a reduced result is under `near_zero` (where the x87's 66-bit pi
-/// leaves it less sure than that, relatively).
-fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
+/// The quarters of a turn taken off `x`, and its wave.
+fn turned(x: f32, wave: Wave) -> (i32, f64) {
     let xd = f64::from(x);
     let kd = (xd * FRAC_2_PI + ROUND) - ROUND;
     let r = (xd - kd * PIO2_1) - kd * PIO2_1T;
@@ -146,7 +144,15 @@ fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
         2 => -kernel_sin(r),
         _ => -kernel_cos(r),
     };
-    if k != 0 && y.abs() < near_zero {
+    (k, y)
+}
+
+/// The wave of `x` (|x| <= 64) as a double within 2^-50 of the true value,
+/// unless a reduced result is under `near_zero` (where the x87's 66-bit pi
+/// leaves it less sure than that, relatively).
+fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
+    let (quarters, y) = turned(x, wave);
+    if quarters != 0 && y.abs() < near_zero {
         return None;
     }
     Some(y)
@@ -233,6 +239,39 @@ pub fn atan2(y: f32, x: f32) -> Option<f32> {
     settled(angle)
 }
 
+/// The sine of any angle up to a million, for a rule of ours: an answer always, which the caller rounds once. As
+/// [`angle`]'s it is the executable's own float but for about one input in a million.
+pub fn sine(x: f32) -> f64 {
+    turned(x, Wave::Sine).1
+}
+
+/// The cosine, as [`sine`].
+pub fn cosine(x: f32) -> f64 {
+    turned(x, Wave::Cosine).1
+}
+
+/// The natural logarithm of a normal number above 0, within a unit of a double's last place (fdlibm's `e_log`).
+pub fn ln(x: f64) -> f64 {
+    const LN2_HI: f64 = 6.931_471_803_691_238_2e-1;
+    const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
+    const LG: [f64; 7] = [
+        6.666_666_666_666_735e-1, 3.999_999_999_940_942e-1, 2.857_142_874_366_239e-1, 2.222_219_843_214_978_4e-1,
+        1.818_357_216_161_805e-1, 1.531_383_769_920_937_3e-1, 1.479_819_860_511_658_6e-1,
+    ];
+    // x = 2^k * m, m from the root of a half to the root of two
+    let high = (x.to_bits() >> 32) as u32 + (0x3FF0_0000 - 0x3FE6_A09E);
+    let k = f64::from((high >> 20) as i32 - 0x3FF);
+    let high = (high & 0x000F_FFFF) + 0x3FE6_A09E;
+    let f = f64::from_bits(u64::from(high) << 32 | x.to_bits() & 0xFFFF_FFFF) - 1.0;
+    let half = 0.5 * f * f;
+    let s = f / (2.0 + f);
+    let z = s * s;
+    let w = z * z;
+    let odd = w * (LG[1] + w * (LG[3] + w * LG[5]));
+    let even = z * (LG[0] + w * (LG[2] + w * (LG[4] + w * LG[6])));
+    s * (half + (odd + even)) + k * LN2_LO - half + f + k * LN2_HI
+}
+
 /// The functions of small angles, as doubles within a few units of their last place, for every input they name: the
 /// caller rounds once. The executable's own (`fsin`, `fcos`, its C library's `acos`) round to the same float unless
 /// the true value is within 2^-20 of a float's step of a midpoint, about one input in a million.
@@ -258,6 +297,18 @@ pub mod angle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_rule_asks_is_within_a_few_last_places() {
+        let near = |ours: f64, theirs: f64| (ours - theirs).abs() <= theirs.abs().max(1.0) * 1.0e-15;
+        for i in 1..200_000 {
+            let x = i as f32 * 0.013;
+            assert!(near(sine(x), f64::from(x).sin()) && near(cosine(-x), f64::from(x).cos()), "{x}");
+            let x = f64::from(i) * 5.0e-6;
+            assert!(near(ln(x), x.ln()) && near(ln(x * 700.0), (x * 700.0).ln()), "{x}");
+        }
+        assert_eq!(ln(1.0), 0.0);
+    }
     use core::arch::asm;
     use std::vec::Vec;
 

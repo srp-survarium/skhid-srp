@@ -218,6 +218,8 @@ class Check:
     whole: bool = True
     #: bytes among words, by (what the dump is of, where in it)
     bytes: tuple = ()
+    #: floats among them of which less than NOTHING is nothing: what the last bits of a sine leave of 1 less it
+    faint: tuple = ()
     #: what the program does first, and what stands at EXTRA
     setup: str = ""
     extra: str = ""
@@ -233,6 +235,8 @@ class Check:
                 if k % step not in own:
                     byte = of == BYTE or (of, k) in self.bytes
                     out[n, what, k], = struct.unpack_from("<B" if byte else "<I", frame, at + k)
+                    if (of, k) in self.faint and abs(struct.unpack_from("<f", frame, at + k)[0]) < NOTHING:
+                        out[n, what, k] = 0
         return out
 
     def difference(self, program, one, other):
@@ -305,7 +309,7 @@ class Check:
         return out
 
 
-GROUP, TURN_SECONDS = 500, 20
+GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
 #: addss and subss, mulss and minss, divss and mulss
 SSE = {0x58: 0x5C, 0x5C: 0x58, 0x59: 0x5D, 0x5E: 0x59}
 #: the same of the x87: which of add, mul, com, comp, sub, subr, div, divr instead

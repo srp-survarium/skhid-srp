@@ -50,22 +50,6 @@ site = "sights.destroyed"
 handler = "on_destroyed"
 order = 0
 
-[[hook]]
-site = "sights.bullet_aim"
-handler = "on_bullet_aim"
-
-[[hook]]
-site = "sights.dispersion_aimed"
-handler = "on_dispersion_aimed"
-
-[[hook]]
-site = "sights.skill_aimed"
-handler = "on_skill_aimed"
-
-[[hook]]
-site = "sights.target_aimed"
-handler = "on_target_aimed"
-
 # The player's state's end: after patch 78's carry snapshot (artefact_carry.toml, order 0).
 [[hook]]
 site = "carry.save"
