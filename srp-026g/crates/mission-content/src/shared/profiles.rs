@@ -13,17 +13,17 @@ pub(super) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Profile> {
     let blocks = definitions.blocks("profiles", "profile");
     let bases = definitions.all("profiles", "profile", |line| line.at_most_one("base"));
     definitions.sound("profiles", "profile", |line| {
-        let mut name = line.one::<Name>("id");
-        let mut own_first = vec![name.clone()];
-        while let Some(base) = &bases[&name] {
+        let own = line.one::<Name>("id");
+        let mut own_first = vec![own.clone()];
+        while let Some(base) = &bases[&own_first[own_first.len() - 1]] {
+            if *base == own {
+                return Err(Fault::new(line.node.line, Unfit::BaseOfItself(own)));
+            }
             if own_first.contains(base) {
-                return Err(Fault::new(
-                    line.node.line,
-                    Unfit::BaseOfItself(base.clone()),
-                ));
+                // The profiles whose bases go round are told, each in its own line; this one only leads there.
+                break;
             }
             own_first.push(base.clone());
-            name.clone_from(base);
         }
         let own_first: Vec<Lines> = own_first.iter().map(|name| blocks[name]).collect();
         profile(&own_first)

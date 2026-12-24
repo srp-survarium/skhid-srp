@@ -1,19 +1,19 @@
-use mission::Metres;
-use mission::Motions;
 use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
 use mission::words::{Base, BodyPart};
+use mission::{Metres, Motions, Seconds};
 
 use crate::definitions::Definitions;
 use crate::read::Given;
+use crate::{Fault, Unfit};
 
 pub(super) fn read(definitions: &mut Definitions) -> Motions {
     Motions {
         poses: definitions.all("motions", "pose", pose),
         gestures: definitions.all("motions", "gesture", gesture),
-        acts: definitions.all("motions", "act", act),
+        acts: definitions.sound("motions", "act", act),
         works: definitions.all("motions", "work", work),
-        pairs: definitions.all("motions", "pair", pair),
-        openings: definitions.all("motions", "opening", opening),
+        pairs: definitions.sound("motions", "pair", pair),
+        openings: definitions.sound("motions", "opening", opening),
     }
 }
 
@@ -45,15 +45,25 @@ fn gesture(line: Given) -> Gesture {
     }
 }
 
-fn act(line: Given) -> Act {
-    Act {
+/// The `mark` of the motion in this `line`, which lies inside its `length`.
+fn mark(line: Given, length: Option<Seconds>, mark: Seconds) -> Result<Seconds, Fault> {
+    match length {
+        Some(length) if mark <= length => Ok(mark),
+        Some(_) | None => Err(Fault::new(line.node.line, Unfit::Mark)),
+    }
+}
+
+fn act(line: Given) -> Result<Act, Fault> {
+    let length = line.at_most_one("length");
+    let marked = line.at_most_one("mark");
+    Ok(Act {
         clip: line.at_most_one("clip"),
-        length: line.at_most_one("length"),
-        mark: line.at_most_one("mark"),
+        length,
+        mark: marked.map(|at| mark(line, length, at)).transpose()?,
         from: line.at_most_one("from"),
         to: line.at_most_one("to"),
         gun: line.at_most_one("gun"),
-    }
+    })
 }
 
 fn work(line: Given) -> Work {
@@ -66,23 +76,25 @@ fn work(line: Given) -> Work {
     }
 }
 
-fn pair(line: Given) -> Pair {
-    Pair {
+fn pair(line: Given) -> Result<Pair, Fault> {
+    let length = line.one("length");
+    Ok(Pair {
         clips: [line.one("clip"), line.one("second")],
-        length: line.one("length"),
-        mark: line.one("mark"),
+        length,
+        mark: mark(line, Some(length), line.one("mark"))?,
         apart: line.one("apart"),
         aside: line.at_most_one("aside").unwrap_or(Metres(0.0)),
         usual: line.flag("usual"),
-    }
+    })
 }
 
-fn opening(line: Given) -> Opening {
-    Opening {
+fn opening(line: Given) -> Result<Opening, Fault> {
+    let length = line.one("length");
+    Ok(Opening {
         clip: line.one("clip"),
-        length: line.one("length"),
-        mark: line.one("mark"),
+        length,
+        mark: mark(line, Some(length), line.one("mark"))?,
         gun: line.at_most_one("gun"),
         usual: line.flag("usual"),
-    }
+    })
 }

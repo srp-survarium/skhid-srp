@@ -283,6 +283,14 @@ fn a_profile_is_not_its_own_base_and_starts_no_fight() {
         with("profile nobody {", "profile nobody base=nobody {"),
         [own_base(17, "nobody")]
     );
+    // One whose base is its own base is not told for it.
+    assert_eq!(
+        with(
+            "profile nobody {",
+            "profile nobody base=nobody {\n}\nprofile heir base=nobody {"
+        ),
+        [own_base(17, "nobody")]
+    );
     assert_eq!(
         with("starts=calm", "starts=fighting"),
         ["shared/profiles.kdl:15: a group starts calm or wary, never fighting"]
@@ -333,6 +341,27 @@ fn a_pastime_says_what_calm_men_do() {
         shared().pastimes,
         [(name("talk"), talk), (name("rest"), rest)].into()
     );
+}
+
+#[test]
+fn a_mark_lies_inside_its_motion() {
+    for (line, old, new) in [
+        (7, "length=3.5 mark=2", "length=3.5 mark=3.6"),
+        (7, "length=3.5 mark=2", "mark=2"),
+        (10, "length=4.5 mark=2.5", "length=4.5 mark=5"),
+        (12, "mark=0.9 gun=down", "mark=2 gun=down"),
+    ] {
+        let mut texts = texts();
+        let motions = texts.get_mut("shared/motions.kdl").unwrap();
+        assert_eq!(motions.matches(old).count(), 1, "{old}");
+        *motions = motions.replace(old, new);
+        let told = "the mark lies inside the motion: it needs length=, and is not after it";
+        assert_eq!(said(&texts), [format!("shared/motions.kdl:{line}: {told}")]);
+    }
+    let mut texts = texts();
+    let motions = texts.get_mut("shared/motions.kdl").unwrap();
+    *motions = motions.replace("length=3.5 mark=2", "length=3.5 mark=3.5");
+    assert_eq!(said(&texts), [""; 0]);
 }
 
 #[test]

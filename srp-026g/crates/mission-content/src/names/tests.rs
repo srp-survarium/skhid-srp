@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::files::tests::{said, with};
+use crate::files::tests::{files, said, with};
 use crate::lists::{Block, Holds, Kind, Thing, lists};
 
 const HEAD: &str = "first/mission.kdl";
@@ -97,6 +97,16 @@ fn a_name_that_nothing_gives_is_told_where_it_is_asked_for() {
             "first/mission.kdl:14: 'gates' is no point, no area, no route, no site, no group, no scene, no camera",
         ),
     ]);
+}
+
+#[test]
+fn a_seat_is_a_point_and_shares_no_name_with_one() {
+    let mut texts = files();
+    let seat =
+        "format 1\nmap \"meadow\"\nseat bridge x=4 y=0 z=1 facing=180 height=0.42 kind=seat\n";
+    texts.insert("maps/meadow/seats.kdl".to_owned(), seat.to_owned());
+    let told = "maps/meadow/seats.kdl:3: the point 'bridge' is named twice (first at maps/meadow/points.kdl:4)";
+    assert_eq!(said(&texts), [told]);
 }
 
 #[test]

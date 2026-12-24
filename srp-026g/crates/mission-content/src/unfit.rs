@@ -4,7 +4,7 @@ use mission::words::PostKind;
 use mission::{Fact, Humans, Name};
 
 /// What the lists allow and a mission cannot be.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Unfit {
     Humans(Humans),
     FactBounds(Fact),
@@ -25,6 +25,20 @@ pub enum Unfit {
     StartsRaised,
     /// Something else than a circle round a point or a polygon of three corners or more.
     Ground,
+    /// An area that no height is inside of.
+    Heights {
+        low: f64,
+        high: f64,
+    },
+    /// `either-way=` on a route that goes there and back.
+    EitherWayBack,
+    Fork {
+        ways: usize,
+    },
+    /// A route that leads nowhere else than to its first stop.
+    FewStops,
+    /// A mark behind the end of its motion, or in one that does not say how long it is.
+    Mark,
     /// A post of this kind without the place it needs, or with another.
     PostPlace(PostKind),
     /// `min-distance=` at a point where nobody appears.
@@ -75,6 +89,22 @@ impl fmt::Display for Unfit {
             Unfit::StartsRaised => f.write_str("a group starts calm or wary, never fighting"),
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
+            ),
+            Unfit::Heights { low, high } => write!(
+                f,
+                "nobody is ever inside: low={low} is not under high={high}"
+            ),
+            Unfit::EitherWayBack => f.write_str(
+                "a there-and-back route (loop=#false) goes one way: either-way= is for one that goes round",
+            ),
+            Unfit::Fork { ways } => {
+                write!(f, "a fork has two or three ways, this one has {ways}")
+            }
+            Unfit::FewStops => {
+                f.write_str("a route has two stops or more, whichever ways its forks take")
+            }
+            Unfit::Mark => f.write_str(
+                "the mark lies inside the motion: it needs length=, and is not after it",
             ),
             Unfit::PostPlace(PostKind::Inside) => {
                 f.write_str("the holder of an 'inside' post has no body: it has no at= and no route=")

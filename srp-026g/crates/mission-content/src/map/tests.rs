@@ -55,9 +55,11 @@ route loop loop=#true either-way=#true {
 }
 route brook loop=#false when-wary=loop {
     stop at=bridge
+    stop at=log
 }
 route ring {
     stop at=bridge
+    stop at=room
 }
 ";
 const SITES: &str = "format 1
@@ -231,14 +233,14 @@ fn a_route_goes_from_stop_to_stop_as_the_file_orders_them() {
         Leg::Fork(fork.into()),
         Leg::Stop(stop("room")),
     ];
-    let bridge = || vec![Leg::Stop(stop("bridge"))];
+    let to = |end| vec![Leg::Stop(stop("bridge")), Leg::Stop(stop(end))];
     let expected = [
         (name("loop"), route(Round::EitherWay, None, way)),
         (
             name("brook"),
-            route(Round::ThereAndBack, Some(name("loop")), bridge()),
+            route(Round::ThereAndBack, Some(name("loop")), to("log")),
         ),
-        (name("ring"), route(Round::OneWay, None, bridge())),
+        (name("ring"), route(Round::OneWay, None, to("room"))),
     ];
     assert_eq!(map().routes, expected.into());
 }
@@ -321,6 +323,7 @@ fn what_the_lists_cannot_see_in_a_maps_files_is_told_with_its_line() {
     let ground = "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=";
     let stays = "a man stays at this post: it has at= and no route=";
     let walks = "a man walks a 'walk' post: it has route= and no at=";
+    let stops = "a route has two stops or more, whichever ways its forks take";
     let inside = "the holder of an 'inside' post has no body: it has no at= and no route=";
     for (file, old, new, message) in [
         (
@@ -354,6 +357,32 @@ fn what_the_lists_cannot_see_in_a_maps_files_is_told_with_its_line() {
             "polygon low=21",
             "polygon at=bridge low=21",
             &format!("4: {ground}"),
+        ),
+        (
+            "areas",
+            "low=21 high=24.5",
+            "low=24.5 high=24.5",
+            "4: nobody is ever inside: low=24.5 is not under high=24.5",
+        ),
+        (
+            "routes",
+            "loop=#false",
+            "loop=#false either-way=#true",
+            "16: a there-and-back route (loop=#false) goes one way: either-way= is for one that goes round",
+        ),
+        (
+            "routes",
+            "        leg near {\n            stop at=tree_1\n        }\n",
+            "",
+            "5: a fork has two or three ways, this one has 1",
+        ),
+        ("routes", "    stop at=log\n}", "}", &format!("16: {stops}")),
+        // The way over "short" comes back to the same stop.
+        (
+            "routes",
+            "route ring {\n    stop at=bridge\n    stop at=room\n",
+            "route ring {\n    stop at=bridge\n    fork {\n        leg short {\n        }\n        leg long {\n            stop at=room\n        }\n    }\n",
+            &format!("20: {stops}"),
         ),
         ("sites", "at=bridge look=", "look=", &format!("4: {stays}")),
         (

@@ -148,7 +148,7 @@ node | built | corners | v | x:number z:number | | - | One corner of a polygon
 # ---------------------------------------------------------------------------------------------------------
 # maps/<map>/routes.kdl
 # ---------------------------------------------------------------------------------------------------------
-node | built | routes | route | id:def(route) | loop:bool either-way:bool when-wary:route | route | A path. "loop=#false" is there and back: its first and last stop must have something to do. "either-way": each round is drawn clockwise or the other way. "when-wary": the route a wary group walks instead
+node | built | routes | route | id:def(route) | loop:bool either-way:bool when-wary:route | route | A path. "loop=#false" is there and back: its first and last stop must have something to do; left out: it goes round. "either-way": each round is drawn clockwise or the other way. "when-wary": the route a wary group walks instead
 node | built | route,leg | stop | | at:point! wait:span look:names(point) pose:pose gun:@gun do:act meet:bool | - | A stop. With "wait" he stays that long, looks at the named points, takes the pose, holds the gun so and does the small thing. "meet": if other men of his side stand or pass within 15 m, they come together and say a few words
 node | built | route | fork | | | fork | Two or three ways to the next stop. One is drawn at each pass, never the same twice in a row
 node | built | fork | leg | id:def(leg) | | leg | One of the ways of a fork

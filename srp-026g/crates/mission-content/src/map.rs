@@ -3,6 +3,9 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
+
+use mission::Name;
 use mission::map::{
     Area, Camera, Entry, Gathering, Ground, Leg, Map, Point, Position, Post, PostPlace, Relief,
     Round, Route, Seat, Site, Stop, WhenWary,
@@ -23,7 +26,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Map {
         crates: definitions.all("points", "crate", |line| line.one("at")),
         cameras: definitions.all("cameras", "camera", camera),
         areas: definitions.sound("areas", "area", area),
-        routes: definitions.all("routes", "route", route),
+        routes: definitions.sound("routes", "route", route),
         sites: definitions.sound("sites", "site", site),
     }
 }
@@ -80,32 +83,55 @@ fn area(line: Given) -> Result<Area, Fault> {
         (Shape::Polygon, (None, None), 3..) => Ground::Polygon(corners),
         _ => return Err(Fault::new(line.node.line, Unfit::Ground)),
     };
-    Ok(Area {
-        ground,
-        low: line.at_most_one("low"),
-        high: line.at_most_one("high"),
-    })
+    let (low, high) = (line.at_most_one("low"), line.at_most_one("high"));
+    if let (Some(low), Some(high)) = (low, high)
+        && low >= high
+    {
+        return Err(Fault::new(line.node.line, Unfit::Heights { low, high }));
+    }
+    Ok(Area { ground, low, high })
 }
 
-fn route(line: Given) -> Route {
+fn route(line: Given) -> Result<Route, Fault> {
     let round = match (line.at_most_one("loop"), line.flag("either-way")) {
-        (Some(false), _) => Round::ThereAndBack,
+        (Some(false), false) => Round::ThereAndBack,
+        (Some(false), true) => return Err(Fault::new(line.node.line, Unfit::EitherWayBack)),
         (Some(true) | None, true) => Round::EitherWay,
         (Some(true) | None, false) => Round::OneWay,
     };
     let leg = |line: Given| match line.word() {
-        "stop" => Leg::Stop(stop(line)),
-        _ => {
-            let ways = line.block().all("leg");
-            let stops = |way: Given| way.block().all("stop").map(stop).collect();
-            Leg::Fork(ways.map(|way| (way.one("id"), stops(way))).collect())
-        }
+        "stop" => Ok(Leg::Stop(stop(line))),
+        _ => fork(line).map(Leg::Fork),
     };
-    Route {
+    let way = line.block().in_order(&["stop", "fork"]).map(leg);
+    let way = way.collect::<Result<Vec<_>, _>>()?;
+    if fewest_stops(&way) < 2 {
+        return Err(Fault::new(line.node.line, Unfit::FewStops));
+    }
+    Ok(Route {
         round,
         when_wary: line.at_most_one("when-wary"),
-        way: line.block().in_order(&["stop", "fork"]).map(leg).collect(),
+        way,
+    })
+}
+
+fn fork(line: Given) -> Result<BTreeMap<Name, Vec<Stop>>, Fault> {
+    let ways = line.block().all("leg");
+    let stops = |way: Given| way.block().all("stop").map(stop).collect();
+    let ways: BTreeMap<_, _> = ways.map(|way| (way.one("id"), stops(way))).collect();
+    match ways.len() {
+        2..=3 => Ok(ways),
+        ways => Err(Fault::new(line.node.line, Unfit::Fork { ways })),
     }
+}
+
+/// How many stops a walker makes at the least, whichever ways its forks draw.
+fn fewest_stops(way: &[Leg]) -> usize {
+    let stops = way.iter().map(|leg| match leg {
+        Leg::Stop(_) => 1,
+        Leg::Fork(ways) => ways.values().map(Vec::len).min().unwrap_or(0),
+    });
+    stops.sum()
 }
 
 fn stop(line: Given) -> Stop {
