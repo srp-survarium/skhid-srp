@@ -29,6 +29,8 @@ package survarium.rooms
         private static const MEMBERS_W:Number = SIDE_W - 32;
         private static const ROW_H:int = 42;
         private static const PART_H:int = 28;
+        // Where what stands beside the rooms' count begins.
+        private static const BESIDE_COUNT:Number = 220;
         // The middles of the row over the table, of the columns' heads and, in a room's row, of its
         // two lines from its own: the two together stand in the row's middle.
         private static const TOP_ROW:Number = 64;
@@ -87,8 +89,10 @@ package survarium.rooms
         {
             var tableW:Number = look._w - SIDE_W - 42;
             var count:TextField = look.rowText(look._content, win.say("st_srp_rooms_servers") + ": " + win._total, 14, TOP_ROW, 200, 16, RoomsLook.LIGHT);
+            // Beside it, up to the table's end: why the last request was refused.
             if (win.refusal() != "")
-                look.textBeside(count, win.refusal(), 220, look._w - 28, 15, RoomsLook.REFUSED);
+                RoomsLook.fitLines(look.text(look._content, "", BESIDE_COUNT, 0, 14 + tableW - 12 - BESIDE_COUNT, 15, RoomsLook.REFUSED),
+                    win.refusal(), 13, TOP_ROW);
             else if (win._queueKey != 0)
             {
                 // Waiting in a full room's queue: our place and its name.
@@ -96,7 +100,7 @@ package survarium.rooms
                 for (var qi:int = 0; qi < win._rooms.length; qi++)
                     if (win._rooms[qi].key == win._queueKey)
                         queued = " · " + win._rooms[qi].name;
-                look.textBeside(count, win.say("st_srp_rooms_in_queue") + ": " + win._queuePlace + queued, 220, 360, 16, RoomsLook.GOLD);
+                look.textBeside(count, win.say("st_srp_rooms_in_queue") + ": " + win._queuePlace + queued, BESIDE_COUNT, 360, 16, RoomsLook.GOLD);
             }
             var heads:Array = ["st_srp_rooms_name", "st_srp_rooms_map_mode", "st_srp_rooms_size", "st_srp_rooms_players",
                 "st_srp_rooms_level", "st_srp_rooms_state"];
