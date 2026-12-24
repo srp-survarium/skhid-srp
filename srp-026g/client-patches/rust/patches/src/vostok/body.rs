@@ -82,6 +82,28 @@ impl<'t> Body<'t> {
         }
     }
 
+    fn forget_regeneration(self) {
+        for part in self.parts() {
+            // SAFETY: `of`'s contract; whatever healed it has let go of its node.
+            unsafe {
+                part.raw.regeneration().set_head(None);
+                part.raw.regeneration().set_tail(None);
+            }
+        }
+    }
+
+    fn forget_hurt_listeners(self) {
+        // SAFETY: `of`'s contract; whoever heard of its hits has let go of their node.
+        unsafe {
+            let listeners = self.raw.hurt_listeners();
+            raw::engine_lock_mutex(Some(listeners.lock()));
+            listeners.set_first(None);
+            listeners.set_last(None);
+            listeners.count().write(0);
+            (raw::engine_leave_critical_section)(Some(listeners.lock()));
+        }
+    }
+
     /// One more hears of the hits on it, after the others.
     ///
     /// # Safety
@@ -527,22 +549,26 @@ pub fn start(ctx: &mut Context<'_>) {
     // SAFETY: at reset's start EDI is a live player's damage model and the time on the stack; whoever listened or protected in
     // the life before has let go.
     unsafe {
-        let body = Body::of(at::body(ctx), ctx.thread());
+        let time = read(at::arguments(ctx).expect("body: reset's argument").time());
+        live_anew(at::body(ctx), ctx.thread(), GameTime(time));
+    }
+}
+
+/// A new life begins.
+///
+/// # Safety
+/// `model` is a live player's, on the thread that ticks them; whoever listened or protected in the life before has let go.
+pub(super) unsafe fn live_anew(model: Option<raw::MedicalDamage>, thread: &Thread, now: GameTime) {
+    // SAFETY: the caller's.
+    unsafe {
+        let body = Body::of(model, thread);
         body.forget_protectors();
-        for part in body.parts() {
-            part.raw.regeneration().set_head(None);
-            part.raw.regeneration().set_tail(None);
-        }
-        let listeners = body.raw.hurt_listeners();
-        raw::engine_lock_mutex(Some(listeners.lock()));
-        listeners.set_first(None);
-        listeners.set_last(None);
-        listeners.count().write(0);
-        (raw::engine_leave_critical_section)(Some(listeners.lock()));
+        body.forget_regeneration();
+        body.forget_hurt_listeners();
         body.watch_parts();
         body.raw.protector().second_chance().write(0);
         body.raw.protector().last_hit().write(0);
-        body.raw.ticked().write(read(at::arguments(ctx).expect("body: reset's argument").time()));
+        body.raw.ticked().write(now.0);
         body.raw.invulnerable_until().write(GameTime::NEVER.0);
         body.raw.invulnerability_fades().write(0);
         for part in body.parts() {
@@ -556,6 +582,70 @@ pub fn start(ctx: &mut Context<'_>) {
 pub fn forget_protectors(ctx: &mut Context<'_>) {
     // SAFETY: at its start EAX is a live player's damage model.
     unsafe { Body::of(site::body_forget_protectors::body(ctx), ctx.thread()) }.forget_protectors();
+}
+
+/// Nobody hears or protects it, and no artefact heals it: a load follows, and whoever does links again.
+///
+/// # Safety
+/// `model` is a live player's, on the thread that ticks them.
+pub(super) unsafe fn forget_everybody(model: Option<raw::MedicalDamage>, thread: &Thread) {
+    // SAFETY: the caller's.
+    let body = unsafe { Body::of(model, thread) };
+    body.forget_protectors();
+    body.forget_regeneration();
+    body.forget_hurt_listeners();
+}
+
+/// Who listens hears of each affect of a body from now on, after the others.
+///
+/// # Safety
+/// `model` is a live player's, on the thread that ticks them; `listeners` are the nine of one, a listener for each affect, in
+/// no list yet, which live until [`hear_no_more`].
+pub(super) unsafe fn hear(model: Option<raw::MedicalDamage>, listeners: raw::AffectListener) {
+    let model = model.expect("body: whose");
+    for affect in Affect::ALL {
+        // SAFETY: the caller's; the list's links lead to live nodes.
+        unsafe {
+            let (list, listener) = (model.affect_listeners().at(affect as usize), listeners.at(affect as usize));
+            listener.set_next(None);
+            raw::engine_lock_mutex(Some(list.lock()));
+            list.count().write(read(list.count()) + 1);
+            match list.last().filter(|_| list.first().is_some()) {
+                Some(last) => last.set_next(Some(listener)),
+                None => list.set_first(Some(listener)),
+            }
+            list.set_last(Some(listener));
+            (raw::engine_leave_critical_section)(Some(list.lock()));
+        }
+    }
+}
+
+/// They hear no more of it.
+///
+/// # Safety
+/// As [`hear`], but that they are in the lists.
+pub(super) unsafe fn hear_no_more(model: Option<raw::MedicalDamage>, listeners: raw::AffectListener) {
+    let model = model.expect("body: whose");
+    for affect in Affect::ALL {
+        // SAFETY: as in `hear`.
+        unsafe {
+            let (list, listener) = (model.affect_listeners().at(affect as usize), listeners.at(affect as usize));
+            raw::engine_lock_mutex(Some(list.lock()));
+            let nodes = || successors(list.first(), |node| node.next());
+            let before = nodes().take_while(|&node| node != listener).last();
+            if nodes().any(|node| node == listener) {
+                list.count().write(read(list.count()) - 1);
+                match before {
+                    Some(before) => before.set_next(listener.next()),
+                    None => list.set_first(listener.next()),
+                }
+                if listener.next().is_none() {
+                    list.set_last(before);
+                }
+            }
+            (raw::engine_leave_critical_section)(Some(list.lock()));
+        }
+    }
 }
 
 /// One of the body's own listeners: a limb is broken, or is no more.
@@ -598,8 +688,20 @@ pub fn save(ctx: &mut Context<'_>) {
     use site::body_save as at;
     // SAFETY: at serialize's start EAX is a live player's damage model, ESI the writer, and the effects' on the stack.
     unsafe {
-        let body = Body::of(at::body(ctx), ctx.thread());
-        let (to, effects) = (Writer(at::writer(ctx)), at::arguments(ctx).expect("body: serialize's argument").effects());
+        let effects = at::arguments(ctx).expect("body: serialize's argument").effects();
+        write(at::body(ctx), ctx.thread(), at::writer(ctx), effects);
+    }
+}
+
+/// What a world has of it.
+///
+/// # Safety
+/// `model` is a live player's, on the thread that ticks them; the writers are the world's, and its effects' if it saves them.
+pub(super) unsafe fn write(model: Option<raw::MedicalDamage>, thread: &Thread, writer: Option<raw::BufferWriter>,
+                           effects: Option<raw::BufferWriter>) {
+    // SAFETY: the caller's.
+    unsafe {
+        let (body, to) = (Body::of(model, thread), Writer(writer));
         to.bool(c"m_have_second_chance", read(body.raw.protector().second_chance()) != 0);
         to.u32(c"m_last_hit_time_ms", read(body.raw.protector().last_hit()));
         to.u32(c"m_last_tick_time_in_ms", read(body.raw.ticked()));
@@ -618,8 +720,21 @@ pub fn load(ctx: &mut Context<'_>) {
     // the stack.
     unsafe {
         let told = at::arguments(ctx).expect("body: deserialize's arguments");
-        let body = Body::of(told.model(), ctx.thread());
-        let from = RuleReader::from_raw(ctx.thread(), at::reader(ctx));
+        take(told.model(), ctx.thread(), at::reader(ctx), told.effects());
+    }
+}
+
+/// It is as a world has it.
+///
+/// # Safety
+/// `model` is a live player's, on the thread that ticks them, whose watchers a [`forget_everybody`] has taken away; the readers
+/// are the world's, and its effects' if it has them.
+pub(super) unsafe fn take(model: Option<raw::MedicalDamage>, thread: &Thread, reader: Option<raw::BufferReader>,
+                          effects: Option<raw::BufferReader>) {
+    // SAFETY: the caller's.
+    unsafe {
+        let body = Body::of(model, thread);
+        let from = RuleReader::from_raw(thread, reader);
         body.watch_parts();
         from.parse(|from| {
             body.raw.protector().second_chance().write(u8::from(from.u8()? != 0));
@@ -632,7 +747,7 @@ pub fn load(ctx: &mut Context<'_>) {
         .expect("body: a world that ends in a body");
         let mut broken = Broken::default();
         for part in body.parts() {
-            part.load(&from, told.effects());
+            part.load(&from, effects);
             broken.count(part.affects().iter().map(|affect| affect.kind));
         }
         body.set_broken(broken);

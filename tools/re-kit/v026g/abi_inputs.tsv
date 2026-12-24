@@ -464,7 +464,7 @@ va	name	location	role	basis
 0x0004fbd0	vostok::vfs::physical_path_mounter::mount_root	entry ESP+4	physical_path_mounter	observed
 0x000573c0	vostok::math::float4x4::create_translation	EAX	out matrix	observed
 0x000573c0	vostok::math::float4x4::create_translation	ECX	pointer to the float3	observed
-0x0005afe0	vostok::sound::sound_instance_proxy_internal::stop	ECX	sound_instance_proxy_internal receiver	inferred
+0x0005afe0	vostok::sound::sound_instance_proxy_internal::stop	ECX	the proxy, a sound_instance_proxy_internal	inferred
 0x000621b0	vostok::render::animated_model_instance_cook::delete_resource	entry ESP+4	resource value; immediately dereferenced	observed
 0x00067089		entry ESP+4		auto
 0x0006771c		entry ESP+4		auto
@@ -9773,3 +9773,19 @@ va	name	location	role	basis
 0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+4	the reader	observed
 0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+8	the effects' reader, or 0	observed
 0x0033e7f0	survarium::oxygen_tank::deserialize	entry ESP+12	the context, a word handed on	observed
+0x00297310	survarium::first_person_game_effects_presenter::clear	ECX	the presenter	observed
+0x00297610	survarium::third_person_game_effects_presenter::clear	ECX	the presenter	observed
+0x001f2990	survarium::player::set_respawn_disabled	ECX	the player	observed
+0x001f2990	survarium::player::set_respawn_disabled	entry ESP+4	disabled: whether they are kept from coming back (a byte)	observed
+0x002d9810	survarium::base_player::set_respawn_disabled	ECX	the player	observed
+0x002d9810	survarium::base_player::set_respawn_disabled	entry ESP+4	disabled: whether they are kept from coming back (a byte)	observed
+0x00070ee0	vostok::physics::bt_animated_rigid_body::set_transform	ECX	the body	observed
+0x00070ee0	vostok::physics::bt_animated_rigid_body::set_transform	entry ESP+4	its new matrix, the game's frame	observed
+0x002dbed0	survarium::base_player::reset_kit	ECX	the player	observed
+0x002da480	survarium::base_player::on_affect	ECX	the player	observed
+0x002da480	survarium::base_player::on_affect	entry ESP+4	affect_type_enum	observed
+0x002da480	survarium::base_player::on_affect	entry ESP+8	affect_event_type_enum: 0 it begins, 1 it ends, 2 it is cured	observed
+0x002da480	survarium::base_player::on_affect	entry ESP+0Ch	the time, ms; not read	observed
+0x002d7610	survarium::base_player::on_broken_limb_affect	ECX	the player	observed
+0x002d7610	survarium::base_player::on_broken_limb_affect	entry ESP+0Ch	handed to the statistics' slot +1Ch, which does nothing	observed
+0x002dbca0	survarium::base_player::on_pain_regenerated	ECX	the player	observed

@@ -56,6 +56,8 @@ NOT_CALLED = {
     0xA142A8: "booby_trap_core's hit_inflictor", 0xA142C8: "booby_trap_core_cook", 0xA14414: "booby_trap_set_core",
     # a battery and a team's container of them without looks: as well (the core's cook is only the start of its own, 0x1ED3F3)
     0xA13DBC: "victory_item_core", 0xA16D2C: "victory_items_container_core", 0xA134DC: "victory_item_core_cook",
+    # a player without looks: every one the game makes is the client's, whose constructor (0x1F1AA8) puts its own table there
+    0xA10AAC: "base_player",
 }
 #: and the tables of what a gun does, of which Rust does all but the clips and how one is destroyed (gun_states.rs)
 SOUNDING = range(0xA04CF4, 0xA05439, 0x7C)
@@ -94,6 +96,9 @@ PROVED_ALONE = {
     0x329B20: "what a player's burden costs them",
     0x2FC680: "an item goes out of its slot", 0x2FC6E0: "what a player carries weighs", 0x2FC810: "a carried battery is let go",
     0x2FC850: "an artefact is put on", 0x2FE8B0: "the first pocket of grenades",
+    0x2FCAA0: "the key of a slot", 0x2FCB70: "what a kit has goes to its player", 0x2FD2D0: "and what is left goes back",
+    0x2FCA50: "what a dead player carries", 0x2E18E0: "the rounds in a gun go back",
+    0x7F310: "a controller of a new life", 0x3295A0: "the stamina of a new life", 0x2E5290: "the body of a new life",
 }
 
 #: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick

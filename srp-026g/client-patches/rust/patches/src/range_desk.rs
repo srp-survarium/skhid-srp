@@ -240,16 +240,14 @@ pub fn on_player_tick(player: &Player<'_>) {
     }
 }
 
-/// base_player::initialize at a spawn (`arms_race.spawn_gun`): a place with a chosen build respawns
+/// A player comes into the world (patch 519): a place with a chosen build respawns
 /// holding it.
-pub fn on_spawn_gun(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Desk::Range { state, .. } = DESK.get(thread) else { return Flow::Continue };
-    let Some(player) = crate::vostok::arms_race::spawning(ctx) else { return Flow::Continue };
+pub fn on_spawn_gun(player: &Player<'_>) {
+    let thread = player.thread();
+    let Desk::Range { state, .. } = DESK.get(thread) else { return };
     if let Some((index, _)) = range_desk::Place::new(player.place()).and_then(|place| state.chosen(place)) {
-        crate::weapon_pickup::desk_spawn(&player, thread, index);
+        crate::weapon_pickup::desk_spawn(player, thread, index);
     }
-    Flow::Continue
 }
 
 /// A world about to be loaded (0xE8, patch 87's sites, before `weapon_pickup::before_world_load`):

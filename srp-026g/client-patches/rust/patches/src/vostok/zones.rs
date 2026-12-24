@@ -377,6 +377,11 @@ impl Hearers {
         }
     }
 
+    fn empty(self) {
+        // SAFETY: a live player's.
+        unsafe { self.0.set_end(self.0.begin()) }
+    }
+
     /// Whether it was there.
     fn remove(self, zone: raw::DamageZone) -> bool {
         let count = self.count();
@@ -396,6 +401,18 @@ pub(super) fn tell(player: raw::Player, thread: &Thread, deed: Deed, amount: f32
     let zones = unsafe { Hearers(player.hearers()) }.zones();
     // SAFETY: as above.
     zones.for_each(|zone| unsafe { Zone::of(zone, thread) }.feels(deed, amount));
+}
+
+/// A player is in no zone: a new life or a load begins.
+///
+/// # Safety
+/// `player` is live, on the match's own thread.
+pub(super) unsafe fn forget(player: raw::Player) {
+    // SAFETY: the caller's.
+    unsafe {
+        Hearers(player.hearers()).empty();
+        player.damage_zones().write(0);
+    }
 }
 
 /// The effect that `shown` still knows of.

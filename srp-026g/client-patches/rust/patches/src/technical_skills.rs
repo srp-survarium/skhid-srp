@@ -6,15 +6,12 @@
 use crate::vostok::{
     Context, Flow, NoExit,
     technical::{self, KitParameter},
+    world::Player,
 };
 
 /// A full removal can rewind a predicted spawn into another kit.
-pub fn on_kit_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    use crate::vostok::pickup::{self, Site};
-    if pickup::removing(ctx) && let Some(player) = pickup::player(ctx, Site::Remove) {
-        technical::stop_kit_tank(&player);
-    }
-    Flow::Continue
+pub fn on_kit_remove(player: &Player<'_>) {
+    technical::stop_kit_tank(player);
 }
 
 /// Tank Pocket (413) or Tank Depth (414) at the lobby's kit parameter: a kit with an oxygen tank

@@ -10,7 +10,7 @@
 //! ([`SetLines`], [`with_set`]).
 #![forbid(unsafe_code)]
 
-use crate::vostok::{Context, Flow, NoExit, srp_modifiers as hooks};
+use crate::vostok::{Context, Flow, NoExit, srp_modifiers as hooks, world::Player};
 
 /// srp's modifiers and a whole set's lines of them: one definition with srp's servers, which pack a
 /// kit's whole armour set into its block ([`SetLines`], `docs/notes/set-bonuses.md`).
@@ -292,18 +292,13 @@ pub fn on_booster_linked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_spawn_emptied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::spawn_emptied(ctx);
-    Flow::Continue
+/// The lists of a player's kit are made empty (patch 519).
+pub fn on_kit_emptied(player: &Player<'_>) {
+    hooks::kit_emptied(player);
 }
 
 pub fn on_load_emptied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::load_emptied(ctx);
-    Flow::Continue
-}
-
-pub fn on_reset_emptied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::reset_emptied(ctx);
     Flow::Continue
 }
 

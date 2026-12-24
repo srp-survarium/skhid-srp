@@ -1,0 +1,59 @@
+# Patch 519: a player comes into the world, goes out of it and dies in Rust (player_life.rs for its order, vostok/player_life.rs
+# over crates/game-core). Part 2p of docs/PLAN-RUST-ENGINE.md.
+name = "player_life"
+patch = 519
+
+[[hook]]
+site = "player_life.birth"
+handler = "on_birth"
+replaces = true
+
+[[hook]]
+site = "player_life.insert"
+handler = "on_insert"
+replaces = true
+
+[[hook]]
+site = "player_life.remove"
+handler = "on_remove"
+replaces = true
+
+[[hook]]
+site = "player_life.death"
+handler = "on_death"
+replaces = true
+
+[[hook]]
+site = "player_life.reset"
+handler = "on_reset"
+replaces = true
+
+[[hook]]
+site = "player_life.place"
+handler = "on_place"
+replaces = true
+
+[[hook]]
+site = "player_life.affect"
+handler = "on_affect"
+replaces = true
+
+[[hook]]
+site = "player_life.limb"
+handler = "on_limb"
+replaces = true
+
+[[hook]]
+site = "player_life.relief"
+handler = "on_relief"
+replaces = true
+
+[[hook]]
+site = "player_life.spotted"
+handler = "on_spotted"
+replaces = true
+
+[[hook]]
+site = "player_life.spottable"
+handler = "on_spottable"
+replaces = true

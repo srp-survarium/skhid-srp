@@ -26,7 +26,7 @@ use crate::raw::{self, site};
 const GUNS: [Gun; 2] = Gun::BOTH;
 
 /// What the hands are told when they are changed: that it is for something else, not for good.
-const FOR_ANOTHER: u32 = 1;
+pub(super) const FOR_ANOTHER: u32 = 1;
 
 /// Slower than this, in m/s, nobody hears.
 const HEARD_FROM: f32 = 0.001;
@@ -429,7 +429,7 @@ impl Player<'_> {
     }
 
     /// Whether the match has been at that time of theirs before: it plays it again.
-    fn has_been_at(&self, time: u32) -> bool {
+    pub(super) fn has_been_at(&self, time: u32) -> bool {
         // SAFETY: a live player's match.
         unsafe { self.this.world_core().is_some_and(|core| time <= read(core.maximum_time())) }
     }

@@ -4038,3 +4038,12 @@ va	name	source	ret_cleanup	result
 0x002fe300	survarium::inventory::reset_items	manual	0	none; each of the 23 slots' items by its +3Ch
 0x002ffcc0	survarium::inventory_item::get_item_props	manual	4	none; writes a u16 dictionary id and at +4 the u16 count
 0x0033e590	survarium::oxygen_tank::refill	manual	0	its holder comes into the world (inventory::setup_from_profile 0x2FD1B9)
+0x00297310	survarium::first_person_game_effects_presenter::clear	manual	0	none
+0x00297610	survarium::third_person_game_effects_presenter::clear	manual	0	none
+0x001f2990	survarium::player::set_respawn_disabled	manual	4	none
+0x002d9810	survarium::base_player::set_respawn_disabled	manual	4	none
+0x00070ee0	vostok::physics::bt_animated_rigid_body::set_transform	manual	4	none
+0x002dbed0	survarium::base_player::reset_kit	manual	0	none; jumps to inventory::reset_items 0x2FE300 with the inventory in EAX
+0x002da480	survarium::base_player::on_affect	manual	12	none
+0x002d7610	survarium::base_player::on_broken_limb_affect	manual	16	none
+0x002dbca0	survarium::base_player::on_pain_regenerated	manual	0	none

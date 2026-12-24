@@ -11,8 +11,10 @@ pub(super) enum TickList {
     Players = 0,
     /// The rules of a match's time and score.
     Rules = 1,
-    /// The grenades that touched something and go off by it.
-    Touched = 4,
+    /// The players, each up to the end of the step, before the bodies of the world go it.
+    BeforeBodies = 2,
+    /// The players, each to where their body went, and the grenades that touched something and go off by it.
+    AfterBodies = 4,
     /// The medicines and oxygen tanks in use, and the grenades whose pin is out.
     ItemsInUse = 6,
 }

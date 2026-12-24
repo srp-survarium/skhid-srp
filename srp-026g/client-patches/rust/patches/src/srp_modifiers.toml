@@ -25,17 +25,8 @@ site = "srp.booster_linked"
 handler = "on_booster_linked"
 
 [[hook]]
-site = "srp.spawn_emptied"
-handler = "on_spawn_emptied"
-order = 0
-
-[[hook]]
 site = "srp.load_emptied"
 handler = "on_load_emptied"
-
-[[hook]]
-site = "srp.reset_emptied"
-handler = "on_reset_emptied"
 
 [[hook]]
 site = "srp.kit_made"

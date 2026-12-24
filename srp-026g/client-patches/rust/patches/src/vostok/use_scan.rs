@@ -140,6 +140,17 @@ impl<'t> Player<'t> {
         }
     }
 
+    /// They let go of what they are at, if anything.
+    pub fn stop_using(&self) {
+        let user = self.use_user();
+        // SAFETY: as above.
+        unsafe {
+            if let Some(used) = user.used() {
+                raw::engine_use_ends(Some(used), Some(user));
+            }
+        }
+    }
+
     /// The user data a usable object's can_use gets (+130h).
     fn use_user(&self) -> raw::UsableUser {
         // SAFETY: an object inside the live player.

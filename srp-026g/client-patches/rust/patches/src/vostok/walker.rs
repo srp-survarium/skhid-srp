@@ -4,6 +4,7 @@
 
 use engine_math::Vec3;
 use physics::controller::{Controller, Saved};
+use physics::pair_detector::Transform;
 use physics::primitive::Primitive;
 
 use super::artefact_hunt::RuleReader;
@@ -11,6 +12,7 @@ use super::bodies;
 use super::closest_points::transform;
 use super::context::{Context, Reg};
 use super::controller::{Kept, SETTINGS};
+use super::hook::Thread;
 use super::making;
 use super::parse::Reader;
 use super::physics_world::write_rows;
@@ -73,12 +75,22 @@ pub fn start(ctx: &mut Context<'_>) {
     use site::walker_start as at;
     // SAFETY: at initialize's start EAX is the controller and the place, a transform, on the stack.
     unsafe {
-        let c = at::controller(ctx).expect("walker: whose start");
         let place = transform(at::arguments(ctx).and_then(|told| told.place()).expect("walker: where it starts"));
+        start_at(at::controller(ctx).expect("walker: whose start"), &place);
+    }
+}
+
+/// It stands at a place, still.
+///
+/// # Safety
+/// `c` is a live player's, on the thread that ticks them.
+pub(super) unsafe fn start_at(c: raw::BulletCharacterController, place: &Transform) {
+    // SAFETY: the caller's.
+    unsafe {
         let kept = Kept::of(c);
         let Controller { standing, crouching, gravity, .. } = kept.body();
         kept.become_body(&Controller::made(standing, crouching, gravity, Vec3::from_array(place.origin)));
-        kept.put_at(&place);
+        kept.put_at(place);
         c.sprints().write(0);
         write_floats(c.last_position(), floats::<4>(c.position()));
     }
@@ -89,7 +101,17 @@ pub fn join(ctx: &mut Context<'_>) {
     // SAFETY: at insert's start both are on the stack: a controller that is in no world, and a world.
     unsafe {
         let told = site::walker_join::arguments(ctx).expect("walker: the arguments of a join");
-        let (c, world) = (told.controller().expect("walker: who joins"), told.world().expect("walker: a world"));
+        enter(told.controller().expect("walker: who joins"), told.world().expect("walker: a world"));
+    }
+}
+
+/// It comes into a world.
+///
+/// # Safety
+/// `c` is a live player's that is in no world, on the thread that changes this one.
+pub(super) unsafe fn enter(c: raw::BulletCharacterController, world: raw::BtCollisionWorld) {
+    // SAFETY: the caller's.
+    unsafe {
         c.set_world(Some(world));
         let mut world = QueriedWorld::of(world);
         world.put_in(&QueriedObject::of(c.object()), GROUP, MEETS);
@@ -100,8 +122,16 @@ pub fn join(ctx: &mut Context<'_>) {
 /// It leaves its world.
 pub fn leave(ctx: &mut Context<'_>) {
     // SAFETY: at remove's start ESI is a controller that is in a world.
+    unsafe { go(site::walker_leave::controller(ctx).expect("walker: who leaves")) }
+}
+
+/// It goes out of the world that it is in.
+///
+/// # Safety
+/// `c` is a live player's that is in one, on the thread that changes it.
+pub(super) unsafe fn go(c: raw::BulletCharacterController) {
+    // SAFETY: the caller's.
     unsafe {
-        let c = site::walker_leave::controller(ctx).expect("walker: who leaves");
         let mut world = QueriedWorld::of(c.world().expect("walker: the world it leaves"));
         world.take_out_walker(&Kept::of(c));
         world.take_out(&QueriedObject::of(c.object()));
@@ -162,10 +192,17 @@ fn mirrored(v: Vec3) -> Vec3 {
 /// Saves it: 67 bytes, by the game's writers, which name each for the dump of a world that is not the others'.
 pub fn save(ctx: &mut Context<'_>) {
     use site::walker_save as at;
-    // SAFETY: at serialize's start ESI is the controller and EDI the writer. A writer copies its value, a local, before it
-    // returns; the names are terminated statics.
+    // SAFETY: at serialize's start ESI is the controller and EDI the writer.
+    unsafe { write(at::controller(ctx).expect("walker: who is saved"), at::writer(ctx)) }
+}
+
+/// What a world has of it.
+///
+/// # Safety
+/// `c` is a live player's, on the thread that ticks them, and the writer the world's.
+pub(super) unsafe fn write(c: raw::BulletCharacterController, writer: Option<raw::BufferWriter>) {
+    // SAFETY: the caller's. A writer copies its value, a local, before it returns; the names are terminated statics.
     unsafe {
-        let (c, writer) = (at::controller(ctx).expect("walker: who is saved"), at::writer(ctx));
         let body = Kept::of(c).body();
         let (file, function) = (c"walker.rs".as_ptr().cast(), c"walker::save".as_ptr().cast());
         let number = |name: &core::ffi::CStr, value: f32| {
@@ -232,11 +269,19 @@ impl Block {
 pub fn load(ctx: &mut Context<'_>) {
     use site::walker_load as at;
     // SAFETY: at deserialize's start EAX is the controller and ECX the world's reader.
+    unsafe { take(at::controller(ctx).expect("walker: who is loaded"), ctx.thread(), at::reader(ctx)) }
+}
+
+/// It is as a world has it, but for where it stands.
+///
+/// # Safety
+/// `c` is a live player's, on the thread that ticks them, and the reader the world's.
+pub(super) unsafe fn take(c: raw::BulletCharacterController, thread: &Thread, reader: Option<raw::BufferReader>) {
+    // SAFETY: the caller's.
     unsafe {
-        let c = at::controller(ctx).expect("walker: who is loaded");
         let kept = Kept::of(c);
         let mut body = kept.body();
-        let block = RuleReader::from_raw(ctx.thread(), at::reader(ctx)).parse(|rest| Block::read(rest, body.feet()));
+        let block = RuleReader::from_raw(thread, reader).parse(|rest| Block::read(rest, body.feet()));
         let block = block.expect("walker: a world that ends in a walker");
         body.restore(&block.saved);
         kept.become_body(&body);

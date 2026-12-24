@@ -49,6 +49,11 @@ impl<'t> KitModifiers<'t> {
         self.list(kind_of(node)).remove(node);
     }
 
+    /// Nothing changes the kit any more: whoever has a node in a list has let go of it.
+    pub fn forget_nodes(&self) {
+        Modifier::ALL.into_iter().for_each(|kind| self.list(kind).empty());
+    }
+
     /// A linked node's number changes.
     pub fn set(&self, node: raw::ModifierNode, value: f32) {
         // SAFETY: a linked node's neighbours are live.
@@ -118,6 +123,16 @@ impl List {
                 None => self.0.set_last(Some(node)),
             }
             self.0.count().write(read(self.0.count()) + 1);
+        }
+    }
+
+    fn empty(self) {
+        // SAFETY: a live kit's list, whose nodes nobody follows any more.
+        unsafe {
+            self.0.set_first(None);
+            self.0.set_last(None);
+            self.0.count().write(0);
+            self.0.sorted().write(1);
         }
     }
 

@@ -421,19 +421,17 @@ pub fn on_player_tick(player: &Player<'_>) {
     arm(player, Look::Tick);
 }
 
-/// base_player::initialize at a spawn (`arms_race.spawn_gun`, its kit set up, nothing in hand
-/// yet): a place on a ladder gun's rung has it installed in slot 7, which the spawn then takes in
+/// A player comes into the world (patch 519), their kit set up, nothing in hand
+/// yet: a place on a ladder gun's rung has it installed in slot 7, which the spawn then takes in
 /// hand as the kit's own gun ("at respawn he holds his current rung's gun").
-pub fn on_spawn_gun(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Some((_, race)) = playing(thread) else { return Flow::Continue };
-    let Some(player) = native::spawning(ctx) else { return Flow::Continue };
-    let Some(place) = Place::new(player.place()) else { return Flow::Continue };
+pub fn on_spawn_gun(player: &Player<'_>) {
+    let thread = player.thread();
+    let Some((_, race)) = playing(thread) else { return };
+    let Some(place) = Place::new(player.place()) else { return };
     if let Rung::Gun { gun, .. } = race.state.rung(place)
         && let Some(gun) = LadderGun::new(gun.get()) {
-        crate::weapon_pickup::ladder_spawn(&player, thread, gun);
+        crate::weapon_pickup::ladder_spawn(player, thread, gun);
     }
-    Flow::Continue
 }
 
 /// Once a frame after the simulation's move, outside any tick: the ladder's copies cooked ahead

@@ -303,7 +303,7 @@ impl<'t> Supplies<'t> {
     }
 
     /// Whose it is dies: nothing is in their hands, and each thing wears.
-    fn holder_dies(self) {
+    pub(super) fn holder_dies(self) {
         // SAFETY: `of`'s contract; the items are live.
         unsafe {
             if self.raw.carried().is_some() {
@@ -646,6 +646,24 @@ pub fn press(ctx: &mut Context<'_>) {
 unsafe fn kit(profile: Option<raw::PlayerProfile>, index: u32) -> Kit {
     // The callers put a kit's number in a register's lowest byte.
     Kit { profile: profile.expect("supplies: whose kit"), index: index as u8 }
+}
+
+/// A player comes into the world with what their kit has,
+///
+/// # Safety
+/// `player` is live, on the thread that ticks them.
+pub(super) unsafe fn come(player: raw::Player, thread: &Thread) {
+    // SAFETY: the caller's.
+    unsafe { Supplies::of(player.inventory(), thread).fill_kit(kit(player.profile(), read(player.kit()).into())) }
+}
+
+/// and leaves it with what is left.
+///
+/// # Safety
+/// As [`come`].
+pub(super) unsafe fn go(player: raw::Player, thread: &Thread) {
+    // SAFETY: the caller's.
+    unsafe { Supplies::of(player.inventory(), thread).empty_kit(kit(player.profile(), read(player.kit()).into())) }
 }
 
 /// Its player comes into the world.

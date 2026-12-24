@@ -125,24 +125,16 @@ fn consume_use(player: &Player<'_>) {
 
 /// The client player's death (the only one a client's players have: 0x1F28E0
 /// inlines the base's): patch 85 cooks the gun it held, then the carry's.
-pub fn on_client_death(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Death) {
-        crate::weapon_pickup::died(&player, ctx.thread());
+/// A player dies (patch 519).
+pub fn on_death(player: &Player<'_>) {
+    let carry = machine(player);
+    if let Some(key) = player.carry_key() {
+        // Decided once a life, before Gone stows the hand: a match that is played again has them die again.
+        let hands = if carry.presentation(player.carry_time()).hide_weapon { Hands::Artefact } else { Hands::Gun };
+        OWNERS.with(player.thread(), |owners| { owners.get_mut(key).death.get_or_insert(hands); });
     }
-    on_death(ctx)
-}
-pub fn on_death(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Death) {
-        let carry = machine(&player);
-        // The first of the two death hooks decides, before Gone stows the hand.
-        if let Some(key) = player.carry_key() {
-            let hands = if carry.presentation(player.carry_time()).hide_weapon { Hands::Artefact } else { Hands::Gun };
-            OWNERS.with(ctx.thread(), |owners| { owners.get_mut(key).death.get_or_insert(hands); });
-        }
-        if let Some(artefact) = carry.artefact() { player.drop_carried(artefact); }
-        event(&player, Event::Gone);
-    }
-    Flow::Continue
+    if let Some(artefact) = carry.artefact() { player.drop_carried(artefact); }
+    event(player, Event::Gone);
 }
 
 fn death_hands(player: &Player<'_>, thread: &Thread) -> Option<Hands> {
@@ -179,11 +171,11 @@ pub fn on_tick(player: &Player<'_>) {
 
 /// Initialization cleared native input. Even an identical (object, kit,
 /// spawn time) starts here again when the spawn is replayed.
-pub fn on_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(key) = native::player(ctx, native::PlayerSite::Spawn).and_then(|player| player.carry_key()) {
-        OWNERS.with(ctx.thread(), |owners| owners.0[key.index] = None);
+/// A player comes into the world (patch 519).
+pub fn on_spawn(player: &Player<'_>) {
+    if let Some(key) = player.carry_key() {
+        OWNERS.with(player.thread(), |owners| owners.0[key.index] = None);
     }
-    Flow::Continue
 }
 
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {

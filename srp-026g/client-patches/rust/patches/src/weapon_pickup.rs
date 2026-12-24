@@ -975,9 +975,8 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) -> bool {
     true
 }
 
-/// `pickup.remove` (base_player::remove's entry): the removal of the
-/// place's player from the world (flag 1, through player::remove 0x1F2870:
-/// the respawn tick's 0x3169A0, a departure's 0x316BE0, a snapshot's kit
+/// The removal of the place's player from the world for good (patch 519: the
+/// respawn tick's 0x3169A0, a departure's 0x316BE0, a snapshot's kit
 /// change 0x2D2A68 before the new kit's state is read) ends its life's
 /// pickup state. Each weapon slot gets its own gun back first (so its unload
 /// charges the own profile; a picked gun held stays held, and remove
@@ -985,35 +984,30 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) -> bool {
 /// where it lay (the owner, 2026-11-02: until that player dies again; its
 /// last pose kept for the prompt); a departed player's is refused, its place
 /// out of the world (`peer`, the same in every game).
-pub fn on_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if !native::removing(ctx) {
-        return Flow::Continue;
-    }
-    let Some(player) = native::player(ctx, Site::Remove) else { return Flow::Continue };
-    let thread = ctx.thread();
-    cancel(&player, thread, Cancel::Removal);
+pub fn on_remove(player: &Player<'_>) {
+    let thread = player.thread();
+    cancel(player, thread, Cancel::Removal);
     let installs = SLOTS.map(|slot| held(thread, player.id(), slot).map(|h| h.2));
-    let wears = located(&player).map(|(world, place)| {
+    let wears = located(player).map(|(world, place)| {
         let record = record_at(thread, world, place);
         SLOTS.map(|slot| record.held(slot).map(|h| h.own))
     }).unwrap_or([None; 2]);
     for slot in SLOTS {
-        unpick(&player, thread, slot, Unpick::Removed, "its removal (a respawn or a departure)");
+        unpick(player, thread, slot, Unpick::Removed, "its removal (a respawn or a departure)");
     }
     // The own kit set aside comes back as the kit gives it, in every game alike.
     for (installed, wear) in installs.iter().zip(wears) {
         if let Some(installed) = installed {
-            native::give_back_the_kit(&player, installed, wear);
+            native::give_back_the_kit(player, installed, wear);
         }
     }
-    let Some((world, place)) = located(&player) else { return Flow::Continue };
+    let Some((world, place)) = located(player) else { return };
     update_record(thread, world, place, |r| *r = r.respawned());
     if let Some(gun) = record_at(thread, world, place).drop.gun()
         && first_line(&REMOVALS_SAID, thread, usize::from(place.get()), player.spawned()) {
         log_recipe("its body left the world: the drop stays, alone,", gun.recipe,
                    &[Text(" of place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0), Text(" ms")]);
     }
-    Flow::Continue
 }
 
 // ---- the death and the pickup -----------------------------------------------------------------

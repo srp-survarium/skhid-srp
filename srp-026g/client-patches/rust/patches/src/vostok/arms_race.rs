@@ -146,13 +146,6 @@ impl Hands<'_> {
     }
 }
 
-/// The player base_player::initialize spawns (`arms_race.spawn_gun`: its
-/// inventory set up from the profile, nothing taken in hand yet).
-pub fn spawning<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
-    // SAFETY: the site's typed register, the live player being initialized.
-    Player::of(ctx, unsafe { raw::site::arms_race_spawn_gun::player(ctx) })
-}
-
 /// A player's place and whether it is alive in the world, when its pending object is that place's battery of `rule`.
 pub fn asked_own_battery(player: &Player<'_>, rule: RuleAddress) -> Option<(u8, bool)> {
     let place = player.place();

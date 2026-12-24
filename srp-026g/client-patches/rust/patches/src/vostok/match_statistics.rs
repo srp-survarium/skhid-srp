@@ -46,6 +46,13 @@ impl Kept {
         unsafe { self.shared.players().at(place.index()) }
     }
 
+    /// Nobody did a place any damage.
+    fn forget_damage_to(self, place: u8) {
+        let place = Place::new(place).expect("statistics: whose damage");
+        // SAFETY: `of`'s contract.
+        unsafe { self.record(place).received().cast::<[[f32; Kit::COUNT]; Place::COUNT]>().write(Recent::NOTHING.received) }
+    }
+
     /// What a place counts of an event in a kit.
     pub(super) fn counted(self, cell: Cell, event: Event) -> u16 {
         // SAFETY: `of`'s contract.
@@ -391,8 +398,20 @@ pub fn forget_damage(ctx: &mut Context<'_>) {
     // SAFETY: at the function's start ECX is the handler, and the place is on the stack.
     unsafe {
         let place = read(at::arguments(ctx).expect("statistics: whose damage").place());
-        let place = Place::new(place).expect("statistics: whose damage");
-        Kept::told(at::handler(ctx)).record(place).received().cast::<[[f32; Kit::COUNT]; Place::COUNT]>().write(Recent::NOTHING.received);
+        Kept::told(at::handler(ctx)).forget_damage_to(place);
+    }
+}
+
+/// A player of a match is whole again: nobody has a share in their death.
+///
+/// # Safety
+/// `core` is a live match's, on its own thread.
+pub(super) unsafe fn forget_damage_to(core: raw::CoreWorld, place: u8) {
+    // SAFETY: the caller's; before a match and after it nothing is counted.
+    unsafe {
+        if let Some(handler) = core.statistics() {
+            Kept::told(Some(handler)).forget_damage_to(place);
+        }
     }
 }
 

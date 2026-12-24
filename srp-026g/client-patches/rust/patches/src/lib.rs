@@ -185,6 +185,7 @@ pub mod posture;
 pub mod landing;
 pub mod player_input;
 pub mod player_tick;
+pub mod player_life;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

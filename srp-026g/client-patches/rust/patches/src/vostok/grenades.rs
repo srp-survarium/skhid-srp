@@ -123,7 +123,7 @@ impl<'t> Grenade<'t> {
             match touched(left, read(self.raw.touch_within())) {
                 Touch::Duds => self.raw.may_go_off_early().write(0),
                 Touch::SetsOff if read(self.raw.touch_node().list()) == u8::MAX => {
-                    ticks::join(self.world(), self.raw.touch_node(), TickList::Touched);
+                    ticks::join(self.world(), self.raw.touch_node(), TickList::AfterBodies);
                 }
                 Touch::SetsOff => {}
             }

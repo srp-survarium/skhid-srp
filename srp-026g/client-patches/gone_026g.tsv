@@ -75,6 +75,7 @@ from	to	functions	what
 0xc2b20	0xc37e0	4	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 0xc39b0	0xc7520	25	btConvexTriangleCallback::processTriangle; btPerturbedContactResult::addContactPoint
 0xc7540	0xddd60	114	btConvexConvexAlgorithm::processCollision; btMinkowskiPenetrationDepthSolver::calcPenDepth; btVoronoiSimplexSolver::removeVertex; 33 more named
+0x1f28e0	0x1f2982	0	-
 0x2507d0	0x250920	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::serialize
 0x250b50	0x250d00	2	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize
 0x250f30	0x251130	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize
@@ -112,21 +113,32 @@ from	to	functions	what
 0x2d5b70	0x2d5d4c	4	survarium::player_params_modifiers_container::apply_modifier_u32; survarium::player_params_modifiers_container::apply_modifiers; survarium::player_params_modifiers_container::has_modifier
 0x2d5d50	0x2d61f0	10	-
 0x2d6420	0x2d6470	1	survarium::player_stamina::can_afford_jump
+0x2d7610	0x2d7644	0	-
 0x2d7650	0x2d77b9	0	-
+0x2d77c0	0x2d7800	1	survarium::base_player::on_player_death
 0x2d7920	0x2d7b90	3	survarium::base_player::jump; survarium::base_player::get_air_control_vector
+0x2d81d0	0x2d8210	1	-
 0x2d8220	0x2d84ae	0	-
 0x2d86a0	0x2d8a0c	1	survarium::base_player::update_use
 0x2d8ad0	0x2d956a	5	survarium::base_player::apply_rotation; survarium::base_player::process_quick_slots; survarium::base_player::tick_animations; 1 more named
 0x2d9570	0x2d9690	3	survarium::base_player::set_pending_call; survarium::base_player::notify_actions_subscribers
-0x2d9a60	0x2d9ad1	0	-
+0x2d9810	0x2d9ad1	4	survarium::base_player::on_player_respawn_end; survarium::base_player::activate_physics; survarium::base_player::deactivate_physics; 1 more named
 0x2d9ae0	0x2d9b88	0	-
 0x2d9b90	0x2d9f40	1	survarium::base_player::hit_impl
+0x2da480	0x2da4a1	0	-
+0x2da790	0x2da84a	0	-
+0x2da850	0x2da997	0	-
 0x2da9a0	0x2daa51	0	-
 0x2daa60	0x2dab69	0	-
+0x2dab70	0x2dabf9	0	-
+0x2dac00	0x2daf4f	0	-
 0x2dbb50	0x2dbc9a	0	-
+0x2dbca0	0x2dbcc1	0	-
 0x2dbcd0	0x2dbe42	0	-
-0x2dbe50	0x2dbed0	2	survarium::base_player::subscribe_to_actions; survarium::base_player::unsubscribe_from_actions
+0x2dbe50	0x2dbf31	2	survarium::base_player::subscribe_to_actions; survarium::base_player::unsubscribe_from_actions
 0x2dbf40	0x2dc0ae	1	survarium::base_player::can_sprint
+0x2dc0b0	0x2dc0ba	0	-
+0x2dc0c0	0x2dc0e3	0	-
 0x2dc4b0	0x2dc5e0	2	survarium::base_player::next_input_after
 0x2df780	0x2e09d1	0	-
 0x2e09e0	0x2e0b91	0	-
@@ -204,9 +216,32 @@ from	to	functions	what
 0x2fc350	0x2fc3b0	1	-
 0x2fc3e0	0x2fc410	1	-
 0x2fc460	0x2fc4b0	1	-
+0x2fc5d0	0x2fc610	0	-
+0x2fc620	0x2fc67b	0	-
+0x2fc680	0x2fc6d7	0	-
+0x2fc6e0	0x2fc7ca	0	-
+0x2fc7d0	0x2fc80a	0	-
+0x2fc810	0x2fc843	0	-
+0x2fc850	0x2fca48	0	-
+0x2fca50	0x2fca97	0	-
+0x2fcaa0	0x2fcb20	1	survarium::inventory::action
+0x2fcb70	0x2fcbd0	1	survarium::inventory::setup_from_profile
+0x2fd2d0	0x2fdc05	0	-
+0x2fdf50	0x2fe35a	2	survarium::inventory::resupply_check
+0x2fe360	0x2fe541	0	-
+0x2fe550	0x2fe7e4	0	-
+0x2fe7f0	0x2fe8a4	0	-
+0x2fe8b0	0x2fe919	0	-
 0x2ff57a	0x2ff5af	0	-
 0x2ff990	0x2ff9c3	0	-
-0x2ffda0	0x2ffdf0	2	survarium::inventory_item::set_count; survarium::inventory_item::count
+0x2ffc40	0x2ffc73	0	-
+0x2ffc80	0x2ffcb3	0	-
+0x2ffcc0	0x2ffcdb	0	-
+0x2ffce0	0x2ffd44	0	-
+0x2ffd50	0x2ffd99	0	-
+0x2ffda0	0x2fff02	2	survarium::inventory_item::set_count; survarium::inventory_item::count
+0x2fff10	0x2fffc9	0	-
+0x2fffd0	0x2fffda	0	-
 0x300690	0x300702	0	-
 0x300710	0x30075f	0	-
 0x300770	0x3007d0	0	-

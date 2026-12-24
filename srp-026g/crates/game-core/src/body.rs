@@ -36,6 +36,11 @@ impl Affect {
     pub fn at(number: u32) -> Option<Affect> {
         Self::ALL.get(number as usize).copied()
     }
+
+    /// Whether whoever it is of dies of what becomes of it: of a death at once, of a critical poisoning when its time is over.
+    pub fn is_fatal(self, change: Change) -> bool {
+        matches!((self, change), (Affect::Death, Change::Begins) | (Affect::CriticalPoisoning, Change::Ends))
+    }
 }
 
 /// What those who listen are told of an affect, `affect_event_type_enum`.
@@ -47,6 +52,14 @@ pub enum Change {
     Ends,
     /// A medicine or an artefact takes it away.
     Cured,
+}
+
+impl Change {
+    pub const ALL: [Change; 3] = [Change::Begins, Change::Ends, Change::Cured];
+
+    pub fn at(number: u32) -> Option<Change> {
+        Self::ALL.get(number as usize).copied()
+    }
 }
 
 /// The health of a part.
@@ -150,6 +163,13 @@ mod tests {
     use super::*;
 
     const HURT: Health = Health { now: 30.0, most: 100.0 };
+
+    #[test]
+    fn a_death_and_a_critical_poisoning_that_nobody_cured_kill() {
+        let fatal: Vec<_> =
+            Affect::ALL.into_iter().flat_map(|affect| Change::ALL.map(|change| (affect, change))).filter(|&(a, c)| a.is_fatal(c)).collect();
+        assert_eq!(fatal, [(Affect::Death, Change::Begins), (Affect::CriticalPoisoning, Change::Ends)]);
+    }
 
     #[test]
     fn a_part_heals_to_its_limit_once_the_delay_is_over() {

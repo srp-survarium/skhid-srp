@@ -142,24 +142,15 @@ pub fn booster_linked(ctx: &Context<'_>) {
     linked(ctx.thread(), item, player);
 }
 
-/// `srp.spawn_emptied`: base_player::initialize empties the current kit's lists.
-pub fn spawn_emptied(ctx: &Context<'_>) {
-    // SAFETY: ESI the player.
-    let player = unsafe { raw::site::srp_spawn_emptied::player(ctx) };
-    emptied(ctx.thread(), player.and_then(KitKey::current));
+/// The lists of the kit that a player has are made empty: a birth, a round that begins again (patch 519).
+pub fn kit_emptied(player: &super::Player<'_>) {
+    emptied(player.thread(), KitKey::current(player.this));
 }
 
 /// `srp.load_emptied`: base_player::deserialize empties the current kit's lists.
 pub fn load_emptied(ctx: &Context<'_>) {
     // SAFETY: EBX the player.
     let player = unsafe { raw::site::srp_load_emptied::player(ctx) };
-    emptied(ctx.thread(), player.and_then(KitKey::current));
-}
-
-/// `srp.reset_emptied`: base_player::reset_kit empties the current kit's lists.
-pub fn reset_emptied(ctx: &Context<'_>) {
-    // SAFETY: ESI the player.
-    let player = unsafe { raw::site::srp_reset_emptied::player(ctx) };
     emptied(ctx.thread(), player.and_then(KitKey::current));
 }
 

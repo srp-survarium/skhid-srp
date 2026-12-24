@@ -205,6 +205,21 @@ impl Voice {
     }
 }
 
+/// What plays there stops, and is let go of.
+///
+/// # Safety
+/// `slot` is a live thing's of the game, on the thread that changes it.
+pub(in crate::vostok) unsafe fn end(slot: raw::ProxySlot) {
+    // SAFETY: the caller's; what a slot has is live by the slot's reference.
+    unsafe {
+        if let Some(plays) = slot.proxy() {
+            raw::engine_stop_voice(Some(plays));
+            slot.set_proxy(None);
+            drop(Voice::from_raw(plays));
+        }
+    }
+}
+
 // SAFETY: its count is not atomic (single_threading_policy): a Voice is
 // kept in a patch's lock that only the game's thread takes, made and let go
 // there, as the game's own proxies are.

@@ -293,7 +293,6 @@ pub enum Mode<'a> {
 pub enum Site {
     Save,
     Load,
-    Remove,
     Destroy,
 }
 
@@ -303,7 +302,6 @@ pub fn player<'t>(ctx: &'t Context<'_>, site: Site) -> Option<Player<'t>> {
         match site {
             Site::Save => raw::site::pickup_save::player(ctx),
             Site::Load => raw::site::pickup_load::player(ctx),
-            Site::Remove => raw::site::pickup_remove::player(ctx),
             Site::Destroy => raw::site::player_destroy::player(ctx),
         }
     };
@@ -329,15 +327,6 @@ pub fn load_offset(ctx: &Context<'_>) -> Option<u32> {
 pub fn read_record(ctx: &Context<'_>) -> Option<[u8; weapon_pickup::Record::BYTES]> {
     // SAFETY: base_player::deserialize's live reader (the site's ESI).
     super::carry_runtime::read_bytes(unsafe { raw::site::pickup_load::reader(ctx) }?)
-}
-
-/// Whether `pickup.remove`'s call is the full removal (flag 1): held
-/// deactivated, the inventory unloaded into the profile. Every world
-/// player's comes through player::remove 0x1F2870 (vtable 0x9FB35C +24h):
-/// the respawn tick's, a departure's and a snapshot's kit change's alike.
-pub fn removing(ctx: &Context<'_>) -> bool {
-    // SAFETY: base_player::remove's entry frame, its first argument's low byte.
-    unsafe { raw::site::pickup_remove::frame(ctx).is_some_and(|frame| read(frame.unload()) != 0) }
 }
 
 /// `place`'s player of `kit` in `core`'s place table (core+18458h), whether

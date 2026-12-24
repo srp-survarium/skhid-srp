@@ -413,6 +413,9 @@ const HALF_EXPONENT: u16 = 0x7C00;
 const HALF_EXPONENT_1024: u16 = 25 << 10;
 
 impl Rotation {
+    /// No turn.
+    pub const NONE: Rotation = Rotation(0);
+
     pub fn from_bits(bits: u32) -> Rotation {
         Rotation(bits)
     }

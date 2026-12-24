@@ -40,10 +40,5 @@ site = "pickup.animation_restored"
 handler = "on_animation_restored"
 
 # the death/respawn removal: the own gun back before remove unloads
-[[hook]]
-site = "pickup.remove"
-handler = "on_remove"
-order = 0
-
 # The crate (ammo_crate) asks at_crate and refilled: it sees the own loadout, and
 # refills the borrowed reserve for free.

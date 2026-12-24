@@ -818,3 +818,8 @@ engine_item_as_grenades	survarium::inventory_item+0x64	ECX:carried	struct item *
 engine_item_saves	survarium::inventory_item+0x68	ECX:carried ESP+4:writer ESP+8:effects	void engine_item_saves(struct item *carried, struct buffer_writer *writer, struct buffer_writer *effects)	virtual	
 engine_item_loads	survarium::inventory_item+0x6c	ECX:carried ESP+4:reader ESP+8:effects ESP+12:context	void engine_item_loads(struct item *carried, struct buffer_reader *reader, struct buffer_reader *effects, unsigned int context)	virtual	
 engine_item_joins	survarium::inventory_item+0x70	ECX:carried ESP+4:world	void engine_item_joins(struct item *carried, struct core_world *world)	virtual	
+engine_animation_forget	0x391be0	EAX:animation	void engine_animation_forget(struct event_channels *animation)	thunk	
+engine_stop_voice	0x05afe0	ECX:proxy	void engine_stop_voice(struct sound_instance_proxy *proxy)	thiscall	
+engine_hit_body_place	0x070ee0	ECX:body ESP+4:matrix	void engine_hit_body_place(struct bt_animated_rigid_body *body, const float *matrix)	thiscall	
+engine_player_respawn_disabled	survarium::base_player+0x50	ECX:player ESP+4:disabled	void engine_player_respawn_disabled(struct player *player, unsigned int disabled)	virtual	
+engine_presenter_clear	survarium::view_game_effects_presenter+0x4	ECX:presenter	void engine_presenter_clear(struct third_person_game_effects_presenter *presenter)	virtual	

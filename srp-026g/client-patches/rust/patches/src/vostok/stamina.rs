@@ -139,9 +139,18 @@ pub fn make(ctx: &mut Context<'_>) {
 pub fn start(ctx: &mut Context<'_>) {
     use site::stamina_start as at;
     // SAFETY: at reset's start EAX is a player's stamina and ECX the time. The kit's lists were made empty before.
+    unsafe { live_anew(at::stamina(ctx), ctx.thread(), GameTime(at::time(ctx))) }
+}
+
+/// A new life begins.
+///
+/// # Safety
+/// `stamina` is a live player's, on the thread that ticks them, and the lists of their kit were made empty.
+pub(super) unsafe fn live_anew(stamina: Option<raw::PlayerStamina>, thread: &Thread, now: GameTime) {
+    // SAFETY: the caller's.
     unsafe {
-        let kept = Kept::of(at::stamina(ctx), ctx.thread());
-        kept.become_state(&Stamina::fresh(&kept.settings, GameTime(at::time(ctx))));
+        let kept = Kept::of(stamina, thread);
+        kept.become_state(&Stamina::fresh(&kept.settings, now));
         for node in [kept.raw.spending(), kept.raw.movement()] {
             kept.kit.link(node);
             kept.kit.set(node, 0.0);
@@ -266,9 +275,18 @@ pub(super) unsafe fn is_overburdened(stamina: raw::PlayerStamina, weight: f32, t
 pub fn save(ctx: &mut Context<'_>) {
     use site::stamina_save as at;
     // SAFETY: at serialize's start EDI is a player's stamina and ESI the writer of the world.
+    unsafe { write(at::stamina(ctx), ctx.thread(), at::writer(ctx)) }
+}
+
+/// What a world has of it.
+///
+/// # Safety
+/// `stamina` is a live player's, on the thread that ticks them, and the writer the world's.
+pub(super) unsafe fn write(stamina: Option<raw::PlayerStamina>, thread: &Thread, writer: Option<raw::BufferWriter>) {
+    // SAFETY: the caller's.
     unsafe {
-        let kept = Kept::of(at::stamina(ctx), ctx.thread());
-        let (to, state) = (Saving::of(at::writer(ctx), c"stamina", ctx.thread()), kept.state());
+        let kept = Kept::of(stamina, thread);
+        let (to, state) = (Saving::of(writer, c"stamina", thread), kept.state());
         to.f32(c"m_value", state.value);
         to.time(c"m_current_time_in_ms", state.ticked);
         to.time(c"m_last_spending_time_in_ms", state.spent);
@@ -300,9 +318,18 @@ impl Saved {
 pub fn load(ctx: &mut Context<'_>) {
     use site::stamina_load as at;
     // SAFETY: at deserialize's start ECX is a player's stamina and EAX the reader of its world.
+    unsafe { take(at::stamina(ctx), ctx.thread(), at::reader(ctx)) }
+}
+
+/// It is as a world has it.
+///
+/// # Safety
+/// As [`live_anew`], and the reader is the world's.
+pub(super) unsafe fn take(stamina: Option<raw::PlayerStamina>, thread: &Thread, reader: Option<raw::BufferReader>) {
+    // SAFETY: the caller's.
     unsafe {
-        let kept = Kept::of(at::stamina(ctx), ctx.thread());
-        let saved = RuleReader::from_raw(ctx.thread(), at::reader(ctx)).parse(Saved::read);
+        let kept = Kept::of(stamina, thread);
+        let saved = RuleReader::from_raw(thread, reader).parse(Saved::read);
         let saved = saved.expect("stamina: a world that ends in a stamina");
         kept.become_state(&saved.state);
         for (node, value) in [(kept.raw.spending(), saved.spending), (kept.raw.movement(), saved.movement)] {

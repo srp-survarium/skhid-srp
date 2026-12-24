@@ -9,11 +9,6 @@ order = 0
 
 # Rollback can initialize the same kit object at the very same spawn time.
 [[hook]]
-site = "srp.spawn_emptied"
-handler = "on_spawn"
-order = 1
-
-[[hook]]
 site = "carry.construct"
 handler = "on_construct"
 order = 0
@@ -78,14 +73,6 @@ handler = "on_flower_ready"
 [[hook]]
 site = "carry.flower_destroy"
 handler = "on_flower_destroy"
-
-[[hook]]
-site = "carry.death"
-handler = "on_death"
-
-[[hook]]
-site = "carry.client_death"
-handler = "on_client_death"
 
 [[hook]]
 site = "carry.key"

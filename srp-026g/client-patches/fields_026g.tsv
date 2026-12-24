@@ -204,7 +204,7 @@ survarium::simple_game_project	count	0x108	u32	its reference count (the resource
 survarium::simple_game_project	track	0x1E4	ptr<survarium::pure_game_effect_emitter>	its track's emitter (on_render_scenes_ready makes the lobby's effect of it, 0x220E80)
 survarium::game_project_resource	project	-0x38	obj<survarium::simple_game_project>	the project it is the resource part of (0x220DC7)
 survarium::static_collision	size	0x50	size	one of a project's static collisions (new_array_helper<static_collision>, vtable 0xA029A8)
-survarium::game_effect_player	state	0x0	u32	cleared (0) after a stop and before a play (0x21D0D1, 0x220E74)
+survarium::game_effect_player	time	0x0	u32	when it is, in the time its effects go by, ms: a player's birth's (0x2DAD2C), 0 after a stop and before a play in the lobby (0x21D0D1, 0x220E74)
 survarium::game_effect_player	effects	0x8	obj<survarium::game_effect_list>	what it plays (game_effect_player::stop's EDI, 0x220E5D)
 survarium::game_effect	emitter	0xC	ptr<survarium::pure_game_effect_emitter>	the emitter that made it (its vtable+1Ch destroys it, 0x220EB8)
 survarium::game_effect	count	0x1C	u32	its reference count (not atomic: add [eax+1Ch],-1 at 0x220EAE)
@@ -715,7 +715,6 @@ survarium::ammo_slot	size	0x4	size	one index (initialize's +5ACh reads step 4)
 survarium::inventory	weight_dirty	0x184	u8	m_need_to_recalculate_weight (set_item 0x2FC673; resupply_from_profile writes it)
 survarium::inventory	selected_slot	0x170	u32	the slot last selected (inventory::action 0x2FCB18 after the player's set_target, its vtable 0xA10B04 +4 0x2D8210 writing +12Ch; 0x2FCAE5 skips a selection of the slot already selected; 17h none, the constructor 0x2FC533)
 survarium::inventory	size	0x188	size	what resupply_from_profile and check_resupply read of it (slots +10Ch..+167h, +184h written): patch 85's crate view
-survarium::remove_frame	unload	0x4	u8	base_player::remove's flag (low byte): 1 the death/respawn removal (deactivate, unload_to_profile), 0 a snapshot's same-kit removal
 survarium::item_entry	config	0x114	ptr<survarium::item_config>	its config holder (fill_items_dictionary_impl 0x286486: [entry+114h]+108h the root it asks ui_desc of, 0x2864B0)
 survarium::item_config	root	0x108	ptr<vostok::engine_cfg>	the item config's root table (0x286492; ui_desc/text_descriptions/name the name key 0x2865C9..0x2865E9, translated 0x2865F9)
 survarium::item_entry	dict_id	0x0	u16	its dictionary id (item_by_id 0x1F00D4 compares it; the lobby's relocate 0x289DD4 looks a profile item's +4h up by it)
@@ -4215,3 +4214,34 @@ survarium::item_fill_arguments	kit	0x4	ptr<survarium::kit_slot>	by ESP at resupp
 survarium::item_fill_arguments	owned	0x8	ptr<survarium::item_record>	and what its player owns of it
 survarium::carried_needs_arguments	kit	0x4	ptr<survarium::kit_slot>	its slot of a kit (0x2FFD70)
 survarium::carried_needs_arguments	owned	0x8	ptr<survarium::item_record>	and what its player owns of it (0x2FFD83)
+survarium::birth_arguments	time	0x4	u32	by ESP at base_player::initialize's start 0x2DAC00: when, ms
+survarium::birth_arguments	feet	0x8	ptr<f32>	where, three floats (0x2DAC14)
+survarium::birth_arguments	yaw	0xC	f32	how they look, rad (0x2DAC21)
+survarium::birth_arguments	pitch	0x10	f32	and how far up (0x2DAC09)
+survarium::insert_arguments	flag	0x4	u8	by ESP at base_player::insert's start 0x2DA850: not 0 when they left the world's ticks too (0x2DA8E9)
+survarium::remove_arguments	flag	0x4	u8	by ESP at base_player::remove's start 0x2DA790: not 0 for good (a respawn, a departure, another kit), 0 for a snapshot's state of the same kit
+survarium::death_arguments	time	0x4	u32	by ESP at player::on_player_death's start 0x1F28E0: when, ms
+survarium::place_arguments	player	0x4	ptr<survarium::player>	by ESP at base_player::set_transform's start 0x2DAB70: who
+survarium::place_arguments	yaw	0x8	f32	how they look, rad (0x2DABB5)
+survarium::place_arguments	pitch	0xC	f32	and how far up (0x2DABE0)
+survarium::affect_arguments	affect	0x4	u32	by ESP at base_player::on_affect's start 0x2DA480: affect_type_enum
+survarium::affect_arguments	change	0x8	u32	and what becomes of it: 0 it begins, 1 it ends, 2 it is cured
+survarium::spottable_arguments	player	0x4	ptr<survarium::player>	by ESP at base_player::can_be_spotted_by's start 0x2DC0C0: who asks
+survarium::spottable	player	-0x11C	obj<survarium::player>	the player it is: only of a player's (0x2DC0B0)
+survarium::player	steps	0x688	obj<survarium::tick_delegate>	its step's node in the world's ticks before the bodies' (0x2D6DDE, list 2)
+survarium::player	stands	0x6A0	obj<survarium::tick_delegate>	its node in the ticks after them: where its body went (0x2D6E17, list 4)
+survarium::player	spots_for	0x34C	u32	for how long what it looks at is still to be spotted, ms (0x2D87C1)
+survarium::player	affect_nodes	0x4D8	obj<survarium::affect_listener>	what it hears its body by, a listener for each affect (0x2DA881)
+survarium::player	shown_by	0x3A0	ptr<survarium::effect_presenter_holder>	the holder of what shows its effects (0x2DA809)
+survarium::player	damage_sounds	0xF300	obj<survarium::damage_sound_effect>	the client's: how its pain sounds (0x1F2913)
+survarium::player	looped_sound	0xF2B0	obj<vostok::sound::proxy_slot>	the client's: a sound of its own that ends with its life (0x1F292C)
+survarium::damage_sound_effect	sounds	0x28	obj<vostok::sound::proxy_slot>	the three it has (0x23F455, 0x23F486, 0x23F4B7)
+survarium::damage_sound_effect	heard	0x158	u8	cleared as they end (0x23F4E8)
+vostok::sound::proxy_slot	size	0x4	size	a pointer
+survarium::affect_listener	size	0x28	size	one (0x2DA8DB)
+survarium::affect_listeners	count	0x0	u32	how many listen (0x2DA8B3)
+survarium::affect_listeners	last	0x28	ptr<survarium::affect_listener>	the last of them (0x2DA8C7)
+survarium::player_controller	physics	0x4	ptr<vostok::physics::bullet_physics_world>	the world it goes about in (0x2D9969)
+survarium::player_input_handler	keys_down	0x2A8	ptr<u32>	the keys that are down, a vector (0x1F2975)
+survarium::player_input_handler	keys_down_end	0x2AC	ptr<u32>	behind the last
+vostok::physics::bt_animated_rigid_body	added	0x0	obj<vostok::physics::bt_dynamic_rigid_body>	itself as the physics world takes it in and lets it go (0x2D9958, 0x2D99A9)
