@@ -8,7 +8,10 @@ pub(crate) enum Carried {
     #[default]
     Nothing,
     /// A battery in its hands, by its number: in a team mode its place in `MatchView::batteries`; in Arms Race the place's own
-    /// number, for every place has a battery there and no list holds them.
+    /// number, for every place has a battery there and no list holds them. A world says it as the carried id, an entry of the
+    /// 255-entry active-objects table, which the battery rule fills first and in its own order, so the id is the rule's battery
+    /// number (the exe read of `inventory::serialize` 0x2FE360, the rule's push 0x313F80..0x313F9D, attached before any player
+    /// 0x2D3B40; checked on every world, `Tracker::carriers_named`).
     Battery(usize),
 }
 

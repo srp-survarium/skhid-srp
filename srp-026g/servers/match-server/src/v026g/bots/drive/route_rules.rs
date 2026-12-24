@@ -3,8 +3,9 @@
 //! log's line of a goal with no way ([`no_way_line`]).
 
 use super::REPLAN_MOVED_M;
+use super::ctx::DriveTick;
 use super::super::{
-    Bot, NodeId, PlaceView, Route, RouteFilter, Tactics, Tuning, Vec3, path, plays, stuck, threat, traps,
+    Bot, MatchView, NodeId, PlaceView, Route, RouteFilter, Tactics, Tuning, Vec3, path, plays, stuck, threat, traps,
 };
 use super::super::unreachable::HoldWhy;
 
@@ -93,16 +94,17 @@ pub(super) fn log_falls_closed(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u3
 
 /// Applies the result of [`traps::own_trap_route_checked`] to the bot's held goal (`NoWayMemory::held`; and per-bot
 /// `bot.no_ways.unreachable` on non-objective plays when fallback contact clearance fails), returning
-/// `(route, own_trap_refused)`.
+/// `(route, own_trap_refused)`. `objective`: the walk's own word that it is the objective's; the body's part in the mode
+/// ([`super::super::objective::ObjectiveMap::walk_is_objective`]) and its play say it too.
 pub(super) fn apply_own_trap_checked(
     bot: &mut Bot,
-    me: &PlaceView,
-    tactics: &Tactics,
+    tick: DriveTick<'_>,
+    view: &MatchView,
     goal: Vec3,
     objective: bool,
     checked: traps::OwnTrapRoute,
-    time: u32,
 ) -> (Option<path::Route>, bool) {
+    let DriveTick { me, tactics, time, .. } = tick;
     match checked {
         traps::OwnTrapRoute::Keep(route) => {
             bot.routing.no_ways.release_hold();
@@ -116,6 +118,7 @@ pub(super) fn apply_own_trap_checked(
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
             bot.routing.no_ways.hold(goal, time, retry_ms, HoldWhy::OwnTrap);
             let is_objective = objective
+                || view.objective().walk_is_objective(me)
                 || bot.playing.assignment.as_ref().is_some_and(|a| {
                     matches!(
                         a.kind,

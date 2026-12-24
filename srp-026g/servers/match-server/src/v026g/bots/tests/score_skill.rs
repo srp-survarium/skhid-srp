@@ -32,7 +32,7 @@ fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -
 fn body(place: usize, time: u32, inserted: u32, alive: bool) -> Fix {
     let at = [(10.0, 30.0), (14.0, 30.0), (70.0, 30.0), (72.0, 34.0)][place];
     Fix {
-        fall: None, controller: None, gates: None, jump: None, carrying: None, time, alive, inserted,
+        fall: None, controller: None, gates: None, jump: None, carried: None, time, alive, inserted,
         feet: alive.then_some(Vec3::new(at.0, 0.0, at.1)), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0),
     }
 }

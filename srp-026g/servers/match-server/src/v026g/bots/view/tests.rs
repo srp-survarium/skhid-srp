@@ -3,7 +3,7 @@ use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::objective::{LoneMode, TeamMode};
 
 fn fix(time: u32, feet: Vec3) -> Fix {
-    Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         time,
         alive: true,
         inserted: 10,
@@ -272,7 +272,7 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
     for place in 0..3 {
         tracker.entered(place, true);
     }
-    let dead = |time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let dead = |time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         alive: false,
         feet: None,
         ..fix(time, Vec3::ZERO)
@@ -322,7 +322,7 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
     assert!(new.is_empty());
     // A life a world showed, then its death: its own spot.
     let there = Vec3::new(30.0, 0.0, 2.0);
-    let respawned = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    let respawned = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         inserted: 3_500,
         ..fix(4_000, there)
     };
@@ -439,7 +439,7 @@ impl AtTheContainer {
     }
 
     fn stand(&mut self, place: Place, time: u32, feet: Vec3, yaw: f32, pitch: f32) {
-        let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             yaw,
             pitch,
             ..fix(time, feet)
@@ -464,7 +464,7 @@ impl AtTheContainer {
     }
 
     /// [Gap 2] A world that also names, by place, who carries a battery.
-    fn world_holding(&mut self, time: u32, batteries: Vec<BatteryState>, holders: Vec<Holding>) {
+    fn world_holding(&mut self, time: u32, batteries: Vec<BatteryState>, holders: Vec<Option<Carried>>) {
         self.tracker.facts(WorldFacts { time, batteries, holders, ..WorldFacts::default() });
     }
 }
@@ -479,7 +479,7 @@ fn the_world_names_the_carrier_a_belief_follows_it() {
     at.world(2_000, vec![BatteryState::Carried(None)]);
     assert_eq!(at.tracker.carrier(0), Some(1), "the use that met it, the world silent on its carrier");
     at.tracker.take_notes();
-    at.world_holding(3_000, vec![BatteryState::Carried(None)], vec![Holding::Battery(0), Holding::Nothing]);
+    at.world_holding(3_000, vec![BatteryState::Carried(None)], vec![Some(Carried::Battery(0)), Some(Carried::Nothing)]);
     assert_eq!(at.tracker.carrier(0), Some(0));
     let notes = at.tracker.take_notes();
     assert!(
@@ -491,11 +491,11 @@ fn the_world_names_the_carrier_a_belief_follows_it() {
     let mut at = AtTheContainer::new();
     at.press(1, 1_100, key::CROUCH);
     at.press(0, 1_600, 0);
-    at.world_holding(2_000, vec![BatteryState::Carried(None)], vec![Holding::Battery(0), Holding::Nothing]);
+    at.world_holding(2_000, vec![BatteryState::Carried(None)], vec![Some(Carried::Battery(0)), Some(Carried::Nothing)]);
     assert_eq!(at.tracker.carrier(0), Some(0));
     // A carried id that names no carried battery fails the world's check: the belief stands, with a note.
     at.tracker.take_notes();
-    at.world_holding(3_000, vec![BatteryState::Carried(None)], vec![Holding::Battery(5), Holding::Nothing]);
+    at.world_holding(3_000, vec![BatteryState::Carried(None)], vec![Some(Carried::Battery(5)), Some(Carried::Nothing)]);
     assert_eq!(at.tracker.carrier(0), Some(0));
     let notes = at.tracker.take_notes();
     assert!(notes.iter().any(|n| n.starts_with("the world's carried ids do not name")), "{notes:?}");
@@ -525,7 +525,7 @@ fn each_carrier_holds_the_battery_its_carried_id_names() {
     at.world_holding(
         2_000,
         vec![BatteryState::Carried(None), BatteryState::Carried(None)],
-        vec![Holding::Battery(1), Holding::Battery(0)],
+        vec![Some(Carried::Battery(1)), Some(Carried::Battery(0))],
     );
     assert_eq!((at.tracker.carrier(0), at.tracker.carrier(1)), (Some(1), Some(0)));
 }
@@ -1002,7 +1002,7 @@ fn fix_carrying_updates_hands_and_strips_sprint_before_facts_and_entered_preserv
     // The world's place block names the battery BEFORE facts() has updated self.carries.
     let mut carrying_fix = fix(1_000, Vec3::new(5.0, 0.0, 5.0));
     carrying_fix.keys = key::FORWARD | key::SPRINT;
-    carrying_fix.carrying = Some(Carried::Battery(0));
+    carrying_fix.carried = Some(Carried::Battery(0));
     tracker.fixed(0, carrying_fix, Some(1.0), &kin, None);
 
     let body = tracker.body(0).expect("place 0 body");
@@ -1016,7 +1016,7 @@ fn fix_carrying_updates_hands_and_strips_sprint_before_facts_and_entered_preserv
     tracker.entered(0, false);
     tracker.entered(0, true);
     let mut carrying_again = fix(2_000, Vec3::new(5.0, 0.0, 5.0));
-    carrying_again.carrying = Some(Carried::Battery(0));
+    carrying_again.carried = Some(Carried::Battery(0));
     tracker.fixed(0, carrying_again, Some(1.0), &kin, None);
     if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
         let expected = (0.986 + term).max(0.0);

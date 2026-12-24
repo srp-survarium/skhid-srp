@@ -44,7 +44,7 @@ use srp_validate::world::PlaceDeaths;
 use survarium::v026g::maps::SpawnProtection;
 
 use super::arc::Grenade;
-use super::body::{self, BodyTrack, Fix};
+use super::body::{self, BodyTrack, Carried, Fix};
 use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
@@ -131,37 +131,11 @@ pub(crate) struct WorldFacts {
     /// (`think.kill_time` off).
     pub(crate) kill_times: Vec<u32>,
     /// [Gap 2] By place, what the world says it carries (its inventory's `m_carried_item`, srp-validate's
-    /// `InventoryHeader::carried`); empty: the world did not say.
-    pub(crate) holders: Vec<Holding>,
+    /// `InventoryHeader::carried`), none where its state was not read; empty: the world did not say.
+    pub(crate) holders: Vec<Option<Carried>>,
     /// [fix-team logging] By place, its statistics' kills of the kinds the death record reads (`death_log::KillCounts`:
     /// headshot, melee, grenade, silent); empty: the world had no statistics.
     pub(crate) kill_kinds: Vec<super::death_log::KillCounts>,
-}
-
-/// [Gap 2] What a world says a place carries ([`WorldFacts::holders`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Holding {
-    /// Its state was not read.
-    #[default]
-    Unread,
-    /// No battery.
-    Nothing,
-    /// The battery whose carried id this is: an entry of the 255-entry active-objects table, which the battery rule fills
-    /// first and in its own order, so the id is the rule's battery number (the exe read of `inventory::serialize`
-    /// 0x2FE360, the rule's push 0x313F80..0x313F9D, attached before any player 0x2D3B40; checked on every world,
-    /// [`ViewTracker::carriers_seen`]).
-    Battery(u8),
-}
-
-impl Holding {
-    /// Whether it carries a battery; `None`: not read.
-    fn carries(self) -> Option<bool> {
-        match self {
-            Self::Unread => None,
-            Self::Nothing => Some(false),
-            Self::Battery(_) => Some(true),
-        }
-    }
 }
 
 /// Sounds are kept this long, ms.
@@ -1194,7 +1168,7 @@ impl Tracker {
         };
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
-        let carried = fix.carrying.unwrap_or_else(|| self.believed_carry(place).into());
+        let carried = fix.carried.unwrap_or_else(|| self.believed_carry(place).into());
         if !carried.sprints() {
             fix.keys &= !key::SPRINT;
         }

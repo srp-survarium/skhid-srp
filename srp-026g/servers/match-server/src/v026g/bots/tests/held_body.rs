@@ -41,7 +41,7 @@ fn held(ms: u32, comes: impl Fn(u32) -> bool) -> Seen {
         let mut notes = Vec::new();
         if clock % WORLD_MS == 0 && comes(clock) {
             let time = (clock - BEHIND_MS) / TICK_MS * TICK_MS;
-            let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, time, alive: true, inserted: 100, feet: Some(HELD), yaw, pitch, keys, speed: Some(0.0) };
+            let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time, alive: true, inserted: 100, feet: Some(HELD), yaw, pitch, keys, speed: Some(0.0) };
             notes.extend(bots.fixed(0, fix, Some(1.0)));
         }
         let (made, polled) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });

@@ -3609,7 +3609,7 @@ impl Game {
                     });
                 Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None,
                 // Arms Race's battery has its place's own number.
-                carrying: body.rung_battery.map(|has| has.then_some(place).into()),
+                carried: body.rung_battery.map(|has| has.then_some(place).into()),
                 time: self.tick,
                 alive: body.alive,
                 inserted: body.spawned,
@@ -3636,12 +3636,7 @@ impl Game {
         let facts = WorldFacts {
             // [Gap 2] Who carries a battery, as each place's inventory says it (`m_carried_item`).
             holders: (0..self.bodies.len())
-                .map(|place| {
-                    self.batteries.iter().position(|b| *b == Lying::Carried(place)).map_or(
-                        crate::v026g::bots::view::Holding::Nothing,
-                        |battery| crate::v026g::bots::view::Holding::Battery(battery as u8),
-                    )
-                })
+                .map(|place| Some(self.batteries.iter().position(|b| *b == Lying::Carried(place)).into()))
                 .collect(),
             respawns: Some(respawns),
             kill_times: self.last_kills.clone(),

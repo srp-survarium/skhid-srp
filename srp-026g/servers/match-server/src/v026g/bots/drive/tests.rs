@@ -7,6 +7,7 @@ use super::walk_end::TIGHT_ARRIVE_MIN_M;
 use super::*;
 use super::super::World;
 use crate::v026g::bots::body::Carried;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::side_states::SideState;
 use crate::v026g::bots::signals::LifeSkill;
@@ -1685,14 +1686,15 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
         reason: "test",
     });
     let me = PlaceView { feet, ..on_the_slab(feet.x, 0.0, 0.0) };
+    let tick = DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: now };
+    let view = MatchView { mode: Mode::Teams(TeamMode::Batteries), ..MatchView::for_test(now, vec![me.clone()]) };
     let (route, refused) = apply_own_trap_checked(
         &mut bot,
-        &me,
-        &tactics,
+        tick,
+        &view,
         goal,
         false,
         traps::OwnTrapRoute::Refused { keeps_contact: false },
-        now,
     );
     assert!(route.is_none());
     assert!(refused);
@@ -1705,44 +1707,47 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     let mut contact_bot = Bot::new(1, 9, Side::FIRST, None, &tuning);
     let (route, refused) = apply_own_trap_checked(
         &mut contact_bot,
-        &me,
-        &tactics,
+        tick,
+        &view,
         goal,
         false,
         traps::OwnTrapRoute::Refused { keeps_contact: true },
-        now,
     );
     assert!(route.is_none());
     assert!(refused);
     assert_eq!(contact_bot.routing.no_ways.held(), Some((goal, now + traps::REFUSED_HOLD_MS)));
     assert!(contact_bot.routing.no_ways.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
 
-    // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
-    // but never records unreachable or team-wide no_way_to.
-    let mut carrier_bot = Bot::new(1, 10, Side::FIRST, None, &tuning);
-    carrier_bot.playing.assignment = Some(super::team::Assignment {
-        kind: plays::PlayKind::Collect,
-        target: plays::TargetRef::Battery(1),
-        slot: None,
-        score: 1.0,
-        since: 1_000,
-        reason: "test",
-    });
-    let carrier_me = PlaceView { carried: Carried::Battery(1), ..me };
-    let (route, refused) = apply_own_trap_checked(
-        &mut carrier_bot,
-        &carrier_me,
-        &tactics,
-        goal,
-        true,
-        traps::OwnTrapRoute::Refused { keeps_contact: false },
-        now,
-    );
-    assert!(route.is_none());
-    assert!(refused);
-    assert_eq!(carrier_bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
-    assert!(carrier_bot.routing.no_ways.proven_no_ways().is_empty());
-    assert!(carrier_bot.routing.no_ways.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
+    // A walk that is the objective's own, by the walk's word, by its play (Collect) or by what the body carries: backs off
+    // OWN_TRAP_NO_WAY_MS to stop replan spin, but never records unreachable or team-wide no_way_to.
+    let carrier = PlaceView { carried: Carried::Battery(1), ..me.clone() };
+    for (body, kind, objective) in [
+        (&me, plays::PlayKind::Crossfire, true),
+        (&me, plays::PlayKind::Collect, false),
+        (&carrier, plays::PlayKind::Crossfire, false),
+    ] {
+        let mut bot = Bot::new(1, 10, Side::FIRST, None, &tuning);
+        bot.playing.assignment = Some(super::team::Assignment {
+            kind,
+            target: plays::TargetRef::None,
+            slot: None,
+            score: 1.0,
+            since: 1_000,
+            reason: "test",
+        });
+        let (route, refused) = apply_own_trap_checked(
+            &mut bot,
+            DriveTick { me: body, ..tick },
+            &view,
+            goal,
+            objective,
+            traps::OwnTrapRoute::Refused { keeps_contact: false },
+        );
+        assert!(route.is_none() && refused);
+        assert_eq!(bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+        assert!(bot.routing.no_ways.proven_no_ways().is_empty());
+        assert!(bot.routing.no_ways.unreachable.is_empty(), "{kind:?}, {:?}, {objective}: no goal of the objective's is unreachable", body.carried);
+    }
 }
 
 #[test]

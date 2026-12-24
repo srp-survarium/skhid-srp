@@ -187,7 +187,7 @@ plays! {
     /// Play 1.
     Ambush(ambush),
     /// Play 2, and the answer to a theft (§4).
-    Intercept(intercept, slot),
+    Intercept(intercept),
     /// Play 3.
     Escort(escort, slot),
     /// Play 4.

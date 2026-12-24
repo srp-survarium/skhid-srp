@@ -598,6 +598,7 @@ impl Bots {
 #[cfg(test)]
 mod tests {
     use super::super::signals::Balance;
+    use super::super::body::Carried;
     use super::super::tests::kill_feed::table_of;
     use super::super::{Arc, Fix, Trace, Tuning};
     use super::*;
@@ -626,7 +627,7 @@ mod tests {
             controller: None,
             gates: None,
             jump: None,
-            carrying: None,
+            carried: None,
             time,
             alive,
             inserted: 100,
@@ -686,15 +687,14 @@ mod tests {
     #[test]
     fn a_thief_who_came_back_between_two_worlds_dropped_nothing_alive() {
         use super::super::side::Team;
-        use view::Holding;
         let looks = |died: bool| {
             let mut bots = two_bots();
             bots.tracker.set_containers(vec![(Team::First, Vec3::ZERO)]);
             let mut world = |time: u32, inserted: u32, deaths: u32, battery: BatteryState| {
                 bots.fixed(0, body(time, 5.0, 0.0, true), Some(1.0));
                 bots.fixed(1, Fix { inserted, ..body(time, 2.0, 0.0, true) }, Some(1.0));
-                let holds = if matches!(battery, BatteryState::Carried(_)) { Holding::Battery(0) } else { Holding::Nothing };
-                bots.facts(WorldFacts { batteries: vec![battery], holders: vec![Holding::Nothing, holds], ..stats(time, vec![(0, 0, 0), (0, deaths, 0)]) })
+                let holds = if matches!(battery, BatteryState::Carried(_)) { Carried::Battery(0) } else { Carried::Nothing };
+                bots.facts(WorldFacts { batteries: vec![battery], holders: vec![Some(Carried::Nothing), Some(holds)], ..stats(time, vec![(0, 0, 0), (0, deaths, 0)]) })
             };
             world(1_000, 100, 0, BatteryState::Home(0));
             world(2_000, 100, 0, BatteryState::Carried(None));
