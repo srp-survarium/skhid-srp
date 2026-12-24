@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use super::curve::Input;
 use super::objective::{DialReads, GapFull};
-use super::side::Side;
+use super::side::Scope;
 use super::tuning::{BotTier, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, Place, PlaceView};
 
@@ -46,19 +46,17 @@ pub(super) struct MatchSignals {
 impl MatchSignals {
     /// `back`: a dead place counted as alive ([Gap 13] its respawn time has come, `think.respawn_times`).
     #[cfg(test)]
-    pub(super) fn read(view: &MatchView, side: Side, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
-        Self::read_full_at(view, side, since_theft_s, back, GapFull::default())
+    pub(super) fn read(view: &MatchView, scope: Scope, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
+        Self::read_full_at(view, scope, since_theft_s, back, GapFull::default())
     }
 
     /// [`Self::read`] with the gap fully behind where `full` says (`ObjectiveMap::score_gap_full_at`).
-    pub(super) fn read_full_at(view: &MatchView, side: Side, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full: GapFull) -> Self {
-        let count = |ours: bool, alive: bool| {
-            view.places
-                .iter()
-                .filter(|p| p.present && (p.side == side) == ours && (!alive || p.alive || back(p)))
-                .count()
-        };
-        let theirs_all = count(false, false).max(1);
+    pub(super) fn read_full_at(view: &MatchView, scope: Scope, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full: GapFull) -> Self {
+        let side = scope.side();
+        let alive = |p: &&PlaceView| p.alive || back(p);
+        let ours = view.places.iter().filter(|p| p.present && p.scope() == scope);
+        let theirs = || view.places.iter().filter(|p| p.present && p.side != side);
+        let alive_theirs = theirs().filter(alive).count();
         Self {
             mode: Some(view.mode),
             score_gap: view.objective().score_gap_full_at(view, side, full),
@@ -68,9 +66,9 @@ impl MatchSignals {
             } else {
                 0.0
             },
-            alive_ours: count(true, true),
-            alive_theirs: count(false, true),
-            enemies_dead: 1.0 - count(false, true) as f32 / theirs_all as f32,
+            alive_ours: ours.filter(alive).count(),
+            alive_theirs,
+            enemies_dead: 1.0 - alive_theirs as f32 / theirs().count().max(1) as f32,
             since_theft_s,
             humans: view.places.iter().filter(|p| p.present && !p.bot).count(),
         }
@@ -638,8 +636,8 @@ mod tests {
         };
         let mut view_t1 = view_t0.clone();
         view_t1.standing.set_points([2, 4]);
-        let sig_t0 = MatchSignals::read(&view_t0, Side::FIRST, 1e6, |_| false);
-        let sig_t1 = MatchSignals::read(&view_t1, Side::SECOND, 1e6, |_| false);
+        let sig_t0 = MatchSignals::read(&view_t0, Scope::FIRST, 1e6, |_| false);
+        let sig_t1 = MatchSignals::read(&view_t1, Scope::SECOND, 1e6, |_| false);
         assert_eq!(sig_t0.score_gap, Some(2.0));
         assert_eq!(sig_t1.score_gap, Some(2.0));
         let (mut m0, mut m1) = (Mods::default(), Mods::default());

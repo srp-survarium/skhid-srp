@@ -279,7 +279,7 @@ impl Reflex {
         let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
         let mate_near = sit
             .view
-            .team(me.side)
+            .mates_of(me.scope())
             .any(|p| p.place != me.place && p.feet.distance_xz(me.feet) <= PAIRED_FINISH_MATE_M);
         if !(can_respawn && urgent && mate_near) {
             return;

@@ -48,7 +48,7 @@ stage crossing {
     on use=baker hold=2 {
         win
     }
-    on use=bridge {
+    on use=bridge prompt=\"Go in\" {
         goto crossing
     }
     on seen=villagers {
@@ -68,7 +68,7 @@ stage crossing {
     on no-progress=120 {
         hint \"The oven is behind the mill.\"
     }
-    on use=tree_1 from-now=#true {
+    on use=tree_1 prompt=\"Climb\" from-now=#true {
         add bell_rung -1
         cancel brew
         fail \"Burnt.\"
@@ -124,6 +124,7 @@ fn a_stage_has_a_goal_and_rules() {
     let rule = |line, on, steps| Rule {
         line,
         on,
+        prompt: None,
         only_if: None,
         fires: Fires::Once,
         steps,
@@ -217,12 +218,16 @@ fn a_stage_has_a_goal_and_rules() {
             Rule {
                 line: 11,
                 on: Event::Happening(Happening::Enter(name("bridge_end"))),
+                prompt: None,
                 only_if: Some(bell_rung()),
                 fires: Fires::Again(Seconds(0.0)),
                 steps: enter,
             },
             rule(23, on(use_baker), vec![Step::Win]),
-            rule(26, on(use_bridge), vec![Step::Goto(name("crossing"))]),
+            Rule {
+                prompt: Some(text("Go in")),
+                ..rule(26, on(use_bridge), vec![Step::Goto(name("crossing"))])
+            },
             rule(
                 29,
                 on(Happening::Seen(name("villagers"))),
@@ -245,6 +250,7 @@ fn a_stage_has_a_goal_and_rules() {
                 hint("The oven is behind the mill."),
             ),
             Rule {
+                prompt: Some(text("Climb")),
                 fires: Fires::OnceFromNow,
                 ..rule(46, on(use_tree), burnt)
             },

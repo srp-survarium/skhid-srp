@@ -17,7 +17,7 @@
 use super::goals::Headway;
 use super::ground::walks_from;
 use super::{
-    Candidate, Ctx, DETOUR, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, goals,
+    Candidate, Ctx, DETOUR, Family, Has, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, goals,
 };
 use crate::v026g::bots::leaves::CHEST_M;
 use crate::v026g::bots::geom::yaw_to;
@@ -93,7 +93,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };

@@ -856,7 +856,7 @@ pub(super) fn step(state: Reaction, tick: Tick, armed: bool, t: &ReactTuning) ->
 /// what a player sees and hears.
 pub(super) fn mate_firing(
     sounds: &[Sound],
-    mates: &[&PlaceView],
+    bodies: &[&PlaceView],
     me: Place,
     trap: Vec3,
     me_at: Vec3,
@@ -867,7 +867,7 @@ pub(super) fn mate_firing(
         sound.kind == SoundKind::Shot
             && sound.from != me
             && now.saturating_sub(sound.time) <= t.claim_ms
-            && mates.iter().any(|mate| {
+            && bodies.iter().any(|mate| {
                 mate.place == sound.from
                     && (mate.feet.distance_xz(me_at) <= t.claim_m
                         || mate.feet.distance_xz(trap) <= t.claim_m)
@@ -879,8 +879,8 @@ pub(super) fn mate_firing(
 /// Whether a mate stands beside the trap looking at it: a hand defuse in
 /// hand, as a player sees it. Within [`BESIDE_M`] of the trap, slower than
 /// [`BESIDE_SPEED`], the view within `claim_yaw_deg` of the trap.
-pub(super) fn mate_beside(mates: &[&PlaceView], trap: Vec3, t: &ReactTuning) -> bool {
-    mates.iter().any(|mate| {
+pub(super) fn mate_beside(bodies: &[&PlaceView], trap: Vec3, t: &ReactTuning) -> bool {
+    bodies.iter().any(|mate| {
         mate.feet.distance_xz(trap) <= BESIDE_M
             && mate.speed() <= BESIDE_SPEED
             && in_view(mate.eye(), mate.yaw, trap, t.claim_yaw_deg)
@@ -1023,13 +1023,13 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
     if bot.rng.unit() >= t.defuse_p {
         return;
     }
-    let mates: Vec<&PlaceView> = due
+    let bodies: Vec<&PlaceView> = due
         .view
-        .team(me.side)
+        .bodies_of(me.side)
         .filter(|p| p.place != me.place)
         .collect();
-    if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
-        || mate_beside(&mates, at, t)
+    if mate_firing(&due.view.sounds, &bodies, me.place, at, me.feet, due.now, t)
+        || mate_beside(&bodies, at, t)
     {
         return;
     }
@@ -1237,12 +1237,12 @@ fn start_shot(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) 
         return;
     };
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
-    let mates: Vec<&PlaceView> = due
+    let bodies: Vec<&PlaceView> = due
         .view
-        .team(me.side)
+        .bodies_of(me.side)
         .filter(|p| p.place != me.place)
         .collect();
-    if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
+    if mate_firing(&due.view.sounds, &bodies, me.place, at, me.feet, due.now, t)
         || due.view.smoke.covers(due.view.clock, &due.tuning.smoke, me.eye(), centre)
         || !sight_line(&due.tactics.world.sight, me.eye(), centre)
     {
@@ -1296,7 +1296,7 @@ pub(super) fn drive(
     let (key, at) = bot.features.traps.react.reaction.target()?;
     let by_hand = bot.features.traps.react.reaction.by_hand();
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
-    let mates: Vec<&PlaceView> = view.team(me.side).filter(|p| p.place != me.place).collect();
+    let bodies: Vec<&PlaceView> = view.bodies_of(me.side).filter(|p| p.place != me.place).collect();
     // A hit since the hand defuse began calls the bot away; the shot is not
     // so ended (its own rule above).
     let hit = by_hand
@@ -1316,8 +1316,8 @@ pub(super) fn drive(
         err_rad: view_error(me.eye(), me.yaw, me.pitch, centre),
         calm: calm && !view.objective().keeps_way(me) && !hit,
         ready: weapon_ready(bot, now),
-        mate_firing: mate_firing(&view.sounds, &mates, me.place, at, me.feet, now, t)
-            || (by_hand && mate_beside(&mates, at, t)),
+        mate_firing: mate_firing(&view.sounds, &bodies, me.place, at, me.feet, now, t)
+            || (by_hand && mate_beside(&bodies, at, t)),
         to_spot_m: spot,
         eye_m: (centre - me.eye()).length(),
     };

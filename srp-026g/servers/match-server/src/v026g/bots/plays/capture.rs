@@ -40,7 +40,7 @@ use super::cover_spot::{self, Post};
 use super::memo::{Memo, RoutedRule};
 use super::objective_way::{Via, objective_way};
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -114,7 +114,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };
@@ -411,7 +411,7 @@ pub(super) fn watch_point(cx: &Ctx, station: Vec3, from: Vec3) -> Vec3 {
     if let Some(track) = cx.threats().first() {
         return track.at;
     }
-    let mates: Vec<Vec3> = cx.view.team(cx.me.side).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
+    let mates: Vec<Vec3> = cx.view.mates_of(cx.me.scope()).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
     let ours = if mates.is_empty() { from } else { mates.iter().fold(Vec3::ZERO, |sum, &at| sum + at) * (1.0 / mates.len() as f32) };
     let away = Vec3::new(station.x - ours.x, 0.0, station.z - ours.z);
     let length = away.length();

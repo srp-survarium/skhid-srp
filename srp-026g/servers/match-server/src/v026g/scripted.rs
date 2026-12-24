@@ -12,9 +12,9 @@ use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
 use mission_rule::{Command, Verdict};
-use srp_validate::world::{Death, Held, Item, Kind, death_block, own_gun_id};
+use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
-use survarium::v026g::match_msgs::static_info::{MatchProfile, Start};
+use survarium::v026g::match_msgs::static_info::{Kind, MatchProfile, Start};
 use survarium::v026g::maps::{self, RuleMode};
 use survarium::v026g::match_msgs::client_model::{ClientModel, Skip, Taken};
 use survarium::v026g::match_msgs::late_join::{CONNECT_CAPABILITY, Prepare, Prepared, Status};
@@ -484,7 +484,7 @@ impl Sim {
             }),
             gather,
             tdm,
-            mission: (self.kind == Kind::Mission).then(|| {
+            mission: matches!(self.kind, Kind::Mission(_)).then(|| {
                 mission_state(self.verdict_from.filter(|(from, _)| since(*from)).map(|(_, verdict)| verdict))
             }),
             research,
@@ -1403,7 +1403,7 @@ impl Client {
         };
         if let Some(options) = &self.model.options {
             self.sim.take_start(options.start);
-            self.sim.kind = options.kind;
+            self.sim.kind = options.kind.clone();
             self.sim.profile_items = options
                 .players
                 .iter()
