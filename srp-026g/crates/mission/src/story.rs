@@ -33,50 +33,85 @@ pub struct Goal {
 /// On this event, if this holds, these steps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rule {
+    /// Where it begins in the file of its stage.
+    pub line: u32,
     pub on: Event,
     pub only_if: Option<Condition>,
-    /// None: it fires once. Else it fires each time, but not sooner than so long after the last.
-    pub again: Option<Seconds>,
+    pub fires: Fires,
     pub steps: Vec<Step>,
 }
 
+/// How often a rule fires, and whether what was before its stage counts for it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Fires {
+    /// What is already so as the stage begins counts, too.
+    Once,
+    /// Only what happens from the stage's beginning on counts.
+    OnceFromNow,
+    /// Each time from the stage's beginning on, but not sooner than so long after the last.
+    Again(Seconds),
+}
+
+/// Everything but a [`Happening`] is made by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     /// The stage has begun.
     Entered,
+    /// This clock has run out.
+    Timer(Name),
+    /// It has become true.
+    When(Condition),
+    /// So long since the story last moved on.
+    NoProgress(Seconds),
+    Happening(Happening),
+}
+
+/// Something that happens in the match around the story.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Happening {
     /// A player comes into this area.
     Enter(Name),
     /// A player holds the use key at it; None: as long as every use takes.
     Use { spot: Spot, hold: Option<Seconds> },
     /// A member of this group has seen a player and told it.
     Seen(Name),
-    /// This clock has run out.
-    Timer(Name),
-    /// It has become true.
-    When(Condition),
     /// It has ended.
     Done(Played),
-    /// So long since the story last moved on.
-    NoProgress(Seconds),
 }
 
+/// Everything but a [`Deed`] is done by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
     Goto(Name),
     Win,
+    /// The mission is lost, and why.
+    Fail(String),
     Set {
         fact: Name,
         value: i64,
+    },
+    /// The fact goes up or down.
+    Add {
+        fact: Name,
+        by: i64,
     },
     /// Starts this clock, anew if it runs.
     Timer {
         clock: Name,
         runs: Seconds,
     },
+    /// Stops this clock, if it runs.
+    Cancel(Name),
     Objective {
         objective: Name,
         verb: TaskVerb,
     },
+    Deed(Deed),
+}
+
+/// What the story has others do.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Deed {
     /// A line under the goal.
     Hint(String),
     Say {

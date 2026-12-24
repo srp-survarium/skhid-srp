@@ -19,6 +19,7 @@ respawn-group meadow_start {
     bridge
 }
 crate box at=bridge
+project \"valley/day\"
 ";
 pub(crate) const CAMERAS: &str = "format 1
 map \"meadow\"

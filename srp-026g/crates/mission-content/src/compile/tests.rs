@@ -187,11 +187,11 @@ fn a_text_that_is_no_mission_of_this_form_is_refused() {
         loaded.map_err(|why| why.to_string()).unwrap_err()
     };
     assert_eq!(
-        said("\"form\": 2", "\"form\": 1"),
-        "the mission was compiled in form 1, and this build loads form 2: compile it again"
+        said("\"form\": 4", "\"form\": 3"),
+        "the mission was compiled in form 3, and this build loads form 4: compile it again"
     );
     for (old, new, why) in [
-        ("\"form\": 2", "\"from\": 2", "missing field `form`"),
+        ("\"form\": 4", "\"from\": 4", "missing field `form`"),
         ("\"camper\"", "\"farmer\"", "'farmer' is none of role"),
         ("\"meadow_start\"", "\"Meadow\"", "'Meadow' is no name"),
         (
