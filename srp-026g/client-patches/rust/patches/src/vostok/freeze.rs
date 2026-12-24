@@ -15,7 +15,10 @@ use srp_validate::{Place, Team};
 pub struct OutsideCamera(GameCell<Camera>);
 
 impl OutsideCamera {
-    pub const NEW: OutsideCamera = OutsideCamera(GameCell::new(Camera::Native));
+    /// Nobody is shown so yet.
+    pub const fn unused() -> OutsideCamera {
+        OutsideCamera(GameCell::new(Camera::Native))
+    }
 
     /// A match's options are read: whatever was taken is over with the match before. The game world is the same object
     /// in every match, so nothing else would say that this one's opening view is not the rule's.
@@ -399,11 +402,11 @@ pub(super) fn team(core: raw::CoreWorld, place: Place) -> Option<Team> {
     unsafe { u8::try_from(read(player.profile()?.team())).ok().and_then(Team::of) }
 }
 
-/// Whether the static world leaves a clear line between two bodies' chests,
-/// within the thaw radius; the HUD asks the same as the rule.
 /// [`World::clear`] says no of two who are farther apart than this.
 pub const REACH_OF_CLEAR_M: f32 = RADIUS;
 
+/// Whether the static world leaves a clear line between two bodies' chests,
+/// within the thaw radius; the HUD asks the same as the rule.
 pub(super) fn clear(core: raw::CoreWorld, from: Place, to: Place) -> bool {
     let (Some(a), Some(b)) = (player_at(core, from), player_at(core, to)) else {
         return false;
