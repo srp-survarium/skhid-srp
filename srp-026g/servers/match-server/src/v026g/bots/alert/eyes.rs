@@ -141,7 +141,8 @@ impl Eyes {
             Act::KeepsStill => tuning.keeps_still.get(),
         };
         let in_the_open = tuning.sure_near_s.get() + tuning.sure_far_s.get() * far.clamp(0.0, 1.0);
-        Duration::from_secs_f32(in_the_open * stance * act * self.slowness)
+        // Factors of a mission's author can make it longer than any time.
+        Duration::try_from_secs_f32(in_the_open * stance * act * self.slowness).unwrap_or(Duration::MAX)
     }
 }
 
@@ -201,6 +202,13 @@ mod tests {
             let eyes = eyes(level, &kind, Positive::of(notice));
             assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");
         }
+    }
+
+    #[test]
+    fn a_factor_beyond_all_times_makes_a_man_who_is_never_sure() {
+        let blind = Kind { notice: Positive::of(1e30), ..Kind::ANY_MAN };
+        let walks = figure(Stance::Upright, Act::Walks);
+        assert_eq!(eyes(Alert::Calm, &blind, NORMAL).sure_after(1.0, walks, &EyesTuning::default()), Duration::MAX);
     }
 
     #[test]
