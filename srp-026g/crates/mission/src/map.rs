@@ -186,6 +186,8 @@ pub struct WhenWary {
 impl Asks for Map {
     fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
         let Map {
+            // The game's own.
+            project: _,
             points: _,
             respawn_groups,
             crates,
