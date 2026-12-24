@@ -15,7 +15,7 @@ binds its callback with, and how a rule, a player and a pair of clips are regist
    match keeps the list until another world is made, and lets it go then.
 3. Any other match asks and registers as the original does, to the last register.
 4. What is registered is what was asked for, though another match's options came in between.
-5. A game that has not got the list says so and stops before anything is registered with it.
+5. A game that has not got the list names the file and stops before anything is registered with it.
 """
 import struct
 import sys
@@ -220,7 +220,8 @@ def without_the_list(exe, own):
     except UcError:
         pass
     assert game.stopped is None and len(game.registered) == len(RULES)
-    assert len(game.said) == 2 and "calm clips: " in game.said[0] and "a patch panicked at " in game.said[1], game.said
+    assert len(game.said) == 2 and f"calm clips: this game's files have not {LIST_PATH.decode()}, " in game.said[0], game.said
+    assert "a patch panicked at " in game.said[1], game.said[1]
     print(f"ok: a game without the list stops: {game.said[0]}")
 
 

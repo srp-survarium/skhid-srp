@@ -7187,5 +7187,5 @@ PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a
 - **Whose list it is.** The callback looks at the class of its last request, not at the match that is on now: the options
   of another match may have come since the world was asked for.
 - **A game without the list** would number every other clip as a match without it does and take one for another, and the
-  server could not tell, for it only knows how many there are. So the game says so in its log and stops.
+  server could not tell, for it only knows how many there are. So the game names the file in its log and stops.
 - **Kept** by a reference of the patch's own until the next world is made.

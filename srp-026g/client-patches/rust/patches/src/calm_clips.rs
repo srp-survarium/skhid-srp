@@ -43,7 +43,8 @@ pub fn on_rules_registered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let list = native::arrived(ctx).map(|came| match came {
         Ok(list) => list,
         Err(Missing) => {
-            line(&[Text("calm clips: a mission's list of clips, or one of them, is not in this game's files")]);
+            let path = PATH.to_str().unwrap_or_default();
+            line(&[Text("calm clips: this game's files have not "), Text(path), Text(", or not a clip that it names")]);
             panic!("a mission without its clips")
         }
     });
