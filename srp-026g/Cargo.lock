@@ -186,6 +186,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "calm-walk"
+version = "0.1.0"
+
+[[package]]
 name = "catch-battery-rule"
 version = "0.1.0"
 
@@ -530,6 +534,7 @@ version = "0.1.0"
 dependencies = [
  "artefact-hunt-rule",
  "binary-config-parser",
+ "calm-walk",
  "catch-battery-rule",
  "client-body",
  "crc32fast",

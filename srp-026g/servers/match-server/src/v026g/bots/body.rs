@@ -28,6 +28,7 @@
 //! world's. A human's kick is not known: 0.
 
 mod advance;
+mod calm;
 mod carried;
 mod counters;
 mod kept;
@@ -45,6 +46,7 @@ use mapdata::controller::tick::Saved;
 use super::kin::{Blend, TICK_S, wrap};
 use super::pitch::Pitch;
 use crate::v026g::drive::key;
+pub(super) use calm::Calm;
 use kept::Jump;
 
 #[cfg(test)]
@@ -183,6 +185,8 @@ pub(super) struct Estimate {
     /// [body physics S3] A forward press the client's body takes after its next step (the keys of the input that pressed it): its
     /// input stream runs one input behind the estimate's ticks, as a world shows the body ([`client_steps`]).
     pub(super) client_due: Option<ClientPress>,
+    /// Whether he goes calmly, and his walk while he does.
+    pub(super) calm: Calm,
 }
 
 /// [body physics S4] A forward press the client's body takes after its next step ([`Estimate::client_due`]): the pressing input's
@@ -229,6 +233,7 @@ impl Estimate {
             landing_walk,
             client,
             client_due,
+            calm,
         } = self;
         let f = |a: f32, b: f32| a.to_bits() == b.to_bits();
         let GridExtra { way_m, net, up_m } = grid_extra;
@@ -267,6 +272,7 @@ impl Estimate {
             }
             && *creep == other.creep
             && *step_creep == other.step_creep
+            && *calm == other.calm
             && match (landing_walk, other.landing_walk) {
                 (None, None) => true,
                 (Some(a), Some(b)) => f(*a, b),
@@ -409,6 +415,14 @@ impl MeasuredError {
 const MOVE_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
 
 impl Estimate {
+    /// Whether a man who goes calmly has to let the forward key go now, for a point so many metres
+    /// straight ahead: he comes to stand up to a step beside it, if it is as far as he needs to stop
+    /// ([`calm_walk::Gait::lets_go`]). None for one who does not go calmly.
+    #[cfg_attr(not(test), expect(dead_code, reason = "no way of a bot is a calm one yet"))]
+    pub(super) fn lets_go(&self, ahead: f32) -> Option<bool> {
+        self.calm.lets_go(ahead)
+    }
+
     /// The body as the view has it now (`me`), on the floor `node`, its velocity already blended in: what
     /// [`stays_up`] plays forward from.
     pub(super) fn of_view(me: &super::view::PlaceView, node: Option<NodeId>) -> Self {
@@ -440,6 +454,7 @@ impl Estimate {
             landing_walk: None,
             client: None,
             client_due: None,
+            calm: Calm::default(),
         }
     }
 
@@ -468,6 +483,7 @@ impl Estimate {
             landing_walk: None,
             client: None,
             client_due: None,
+            calm: Calm::default(),
         }
     }
 }

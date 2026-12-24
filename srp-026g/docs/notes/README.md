@@ -51,6 +51,7 @@ given), LIKELY or GUESS.
 | [kosovo-decals.md](kosovo-decals.md) | The Flag of Kosovo and the Coat of arms of Kosovo decals (1894, 1895): from the official files, in 0.69d's styles; the pack |
 | [snufkin-decals.md](snufkin-decals.md) | The Snufkin and Snufkin sitting decals (1896, 1897): cut out of the 1990 anime, printed on cloth, not sold; the pack |
 | [number-decals.md](number-decals.md) | The number decals, Number 1 to Number 1000 (5001-6000): the owner's stencil digits, each given to the account of that id (the one-off grant script, srp at a later sign-up); the pack, its size and the client's limits |
+| [calm_walk.md](calm_walk.md) | The calm walk as a state of the man: its six clips, the clip list that holds them, their steps and pace, what is not known |
 | [match.md](match.md) | Match protocol: lockstep, handshake, message ids, snapshot and hash, time sync, input rules |
 | [mission_panel_link.md](mission_panel_link.md) | How a mission's lines reach the panel of a player's game and how its answers come back: 0xF6 and report kind 10, order, opening, a game that comes back |
 | [world_frame_check.md](world_frame_check.md) | A world no game could load (its frame against the game's fixed buffers): refused by the match server and by the game itself (exe patch 87), one shared crate (`world-frame`) |

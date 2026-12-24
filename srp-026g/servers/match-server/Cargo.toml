@@ -58,6 +58,7 @@ research-rule = { workspace = true }
 recoil = { path = "../../crates/recoil" }
 # Client patch 85's pickup command, checked as the clients check it.
 weapon-pickup = { path = "../../crates/weapon-pickup" }
+calm-walk = { path = "../../crates/calm-walk" }
 # The shooting range desk's commits and its mirror (`shooting-range-desk.md`).
 range-desk = { path = "../../crates/range-desk" }
 # The compiled missions that a server has (`v026g::missions`), and the levels of alertness that their rules ask about (`v026g::bots::alert`).
