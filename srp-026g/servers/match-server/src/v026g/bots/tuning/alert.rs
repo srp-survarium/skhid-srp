@@ -27,7 +27,8 @@ pub(crate) struct HearingTuning {
     pub(crate) silenced_shot_m: Metres,
     /// A silenced bullet that strikes something, from where it strikes.
     pub(crate) bullet_strike_m: Metres,
-    /// Such a bullet was meant for the man if it passes him within this.
+    /// Such a bullet was meant for the man if it passes him within this. A choice, not measured: no wider of him than he is tall, for
+    /// who misses by more has fired at something else.
     pub(crate) near_miss_m: Metres,
     /// The game plays a dying man's cry a tenth as loud here.
     pub(crate) cry_m: Metres,
