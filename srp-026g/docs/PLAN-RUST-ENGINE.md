@@ -30,6 +30,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2a | The match: a player's modifiers and stamina | **built**, not played (patches 479, 480), the original's bits over 20,000 lives |
 | 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, not played (patches 481, 482, more of 274), the original's bits over random lives |
 | 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, not played (patch 483), the original's bits over 20,000 guns in the hands of somebody who does everything |
+| 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484), the original's bits over 20,000 lives of a gun |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -403,6 +404,24 @@ In this order, because each uses the ones before:
   jumps, tires, breaks arms, runs out of ammunition, dies and takes something else in hand; the game's own movement brings it
   to the eye and down. All 244 changed sums, products and branches of the original are noticed. `check_gun_numbers_026g.py`
   goes through the gun's tick now.
+
+**2d, a gun's life: how** (2026-12-24).
+
+- The rest of what a gun does by itself, thirteen functions: it is given to somebody, taken up, shown and put away; it shoots;
+  it waits for a sprint's clip and hears its end; its user dies; three questions about it; and a world has it. A shot is one
+  function now: where it goes, its pellets, what the mechanism adds, the rounds, the recoil, the spread, the wear.
+- A world's bytes are parsed whole before any of them is used (`Saved`, `SavedInHand`): which ammunition, how many rounds and
+  which way of firing are bounded there, where four hooks of patch 115 corrected them one by one.
+- 23 hooks are gone, most of them into plain calls: the mechanism's four, the flamethrower's shot, the second sight's end,
+  those four guards, and all that 2b had at the spread, the breath and the recoil that only a shot or a world called. Patch 482
+  has no hook left: the breath is called by the gun.
+- Still the game's: a gun's constructor and its config, how a bullet begins, the flash, the clips, and the object of what it
+  does, which saves and loads itself.
+- What hangs on the tick's length (rule 7): nothing here. A shot has its own time.
+- Proof: `check_gun_life_026g.py`. A gun is given to somebody and taken up; they do this and that, shoot, sprint and die; it is
+  saved and loaded; it is put away. What the game's own parts are told is written down and compared too, in its order. Of 240
+  changed sums, products and branches of the original 217 are noticed; the other 23 change nothing, each with its reason there.
+  The older checks that called into the middle of these functions call a whole shot, save or load now (`gun_user_026g.py`).
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of

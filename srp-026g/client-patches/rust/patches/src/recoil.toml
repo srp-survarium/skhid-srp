@@ -15,23 +15,7 @@ site = "sights.destroyed"
 handler = "on_destroyed"
 order = 1
 
-# recoil_calculator's shot (0x331C50) and tick (0x331A50): their whole bodies
-[[hook]]
-site = "recoil.shot"
-handler = "on_shot"
-
-# recoil_calculator's serialize (0x331FF0), deserialize (0x3320B0) and reset
-# (0x332140), whole: the run's streak is a byte after a shot's fields in a world
-[[hook]]
-site = "recoil.save"
-handler = "on_save"
-replaces = true
-
-[[hook]]
-site = "recoil.load"
-handler = "on_load"
-replaces = true
-
+# recoil_calculator's reset (0x332140), whole
 [[hook]]
 site = "recoil.reset"
 handler = "on_reset"

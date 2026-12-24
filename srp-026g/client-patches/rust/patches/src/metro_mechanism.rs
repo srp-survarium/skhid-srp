@@ -34,33 +34,8 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_weapon_deactivate(ctx);
-    Flow::Continue
-}
-
-pub fn on_serialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_serialize(ctx);
-    Flow::Continue
-}
-
-pub fn on_deserialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_deserialize(ctx);
-    Flow::Continue
-}
-
 pub fn on_fire_loop_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     mechanism::on_fire_loop_end(ctx);
-    Flow::Continue
-}
-
-pub fn on_muzzle_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_muzzle_speed(ctx);
-    Flow::Continue
-}
-
-pub fn on_shot_cost(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_shot_cost(ctx);
     Flow::Continue
 }
 

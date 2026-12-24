@@ -1,0 +1,69 @@
+# Patch 484: a gun's life, from being given to somebody to what a world has of it, is Rust (gun_life.rs over
+# crates/game-core). Part 2d of docs/PLAN-RUST-ENGINE.md.
+name = "gun_life"
+patch = 484
+
+[[hook]]
+site = "gun.give"
+handler = "on_give"
+replaces = true
+
+[[hook]]
+site = "gun.start"
+handler = "on_start"
+replaces = true
+
+[[hook]]
+site = "gun.show"
+handler = "on_show"
+replaces = true
+
+[[hook]]
+site = "gun.put_away"
+handler = "on_put_away"
+replaces = true
+
+[[hook]]
+site = "gun.is_away"
+handler = "on_is_away"
+replaces = true
+
+[[hook]]
+site = "gun.is_usable"
+handler = "on_is_usable"
+replaces = true
+
+[[hook]]
+site = "gun.is_sprinting"
+handler = "on_is_sprinting"
+replaces = true
+
+[[hook]]
+site = "gun.user_dies"
+handler = "on_user_dies"
+replaces = true
+
+[[hook]]
+site = "gun.awaits"
+handler = "on_await_sprint"
+replaces = true
+
+[[hook]]
+site = "gun.sprint_over"
+handler = "on_sprint_over"
+replaces = true
+
+[[hook]]
+site = "gun.shot"
+handler = "on_shoot"
+replaces = true
+
+[[hook]]
+site = "gun.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "gun.load"
+handler = "on_load"
+replaces = true

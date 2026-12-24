@@ -378,11 +378,11 @@ pub mod walk_step;
 pub mod walker;
 pub mod modifiers;
 pub mod stamina;
-// patches 481 and 482: a gun's spread and its sway (docs/PLAN-RUST-ENGINE.md, part 2b)
+// patch 481: a gun's spread (docs/PLAN-RUST-ENGINE.md, part 2b)
 pub mod spread;
-pub mod breath;
-// patch 483: the gun (part 2c)
+// patches 483 and 484: the gun (parts 2c and 2d)
 pub mod gun;
+pub mod gun_life;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

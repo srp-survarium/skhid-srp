@@ -3264,8 +3264,6 @@ survarium::tracer_update_frame	dir	0x10	ptr<f32>	update_tracer's third argument 
 survarium::tracer_update_frame	length	0x14	f32	update_tracer's fourth argument [ebp+14h]
 survarium::bullet_tick_frame	now	0x8	u32	bullet_manager::tick's time argument [ebp+8] (0x322740)
 survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool pointer [esp+4] (0x30EA8E)
-survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
-survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
 vostok::physics::bt_gjk_pair_detector	separating_axis	0x10	f32	m_cachedSeparatingAxis, a float4 (getClosestPointsNonVirtual 0xD6CD0)
 vostok::physics::bt_gjk_pair_detector	penetration_solver	0x20	ptr<vostok::physics::bt_penetration_solver>	m_penetrationDepthSolver (0xD7621; 0: none)
@@ -3376,26 +3374,11 @@ survarium::breath_vibration_calculator	weapon	0x38	ptr<survarium::weapon>	its gu
 survarium::breath_vibration_calculator	numbers	0x40	f32	eight floats: m_phase_time, m_vibration's two, m_amplitude, m_breath_holding_reserve, m_speed_factor, m_penalty_factor, m_not_holding_breath_delay (serialize 0x31DA30)
 survarium::breath_state	next	0x4	ptr<survarium::breath_state>	the next of the three (initialize_logic 0x31D54A)
 survarium::breath_state	sound	0x28	obj<vostok::boost_function>	the holding state's alone: told that a breath is held, or no more (0x31D144, 0x31D1D4)
-survarium::spread_start_arguments	calculator	0x4	ptr<survarium::dispersion_calculator>	by ESP at initialize's start 0x331050 (0x33105F)
-survarium::spread_start_arguments	stance	0x8	u32	0 stands, 1 crouches, 2 is dead (0x331054)
-survarium::spread_start_arguments	movement	0xC	u32	0 idle, 1 crouch walk, 2 walk, 3 sprint, 4 jump (0x331069)
-survarium::spread_start_arguments	low_stamina	0x10	f32	how much of the stamina is gone, 0 for one who is not tired (0x331050)
-survarium::spread_start_arguments	time	0x14	u32	now (0x331059)
 survarium::spread_tick_arguments	stance	0x4	u32	by ESP at calculate_character_dispersion's start 0x331330, as spread_start_arguments' (0x331337)
 survarium::spread_tick_arguments	broken_arms	0x8	u8	how many (0x33135D)
 survarium::spread_tick_arguments	double_handed	0xC	u8	whether the gun takes both hands (0x331361)
 survarium::spread_tick_arguments	low_stamina	0x10	f32	as spread_start_arguments' (0x331330)
 survarium::spread_tick_arguments	time	0x14	u32	now (0x33145D)
-survarium::spread_time_arguments	time	0x4	u32	by ESP at fire's start 0x331150: now (0x3311FB)
-survarium::spread_save_arguments	calculator	0x4	ptr<survarium::dispersion_calculator>	by ESP at serialize's start 0x3312F0
-survarium::spread_shot_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at get_dispersed_bullet_direction's start 0x2E1D50
-survarium::spread_shot_arguments	out	0x8	ptr<survarium::direction>	room for where the shot goes (0x2E1F31)
-survarium::spread_shot_arguments	eyes	0xC	ptr<survarium::eyes_transform>	its user's eyes' matrix (0x2E1D69)
-survarium::spread_pellet_arguments	out	0x4	ptr<survarium::direction>	by ESP at get_dispersed_buckshot_direction's start 0x2E2120: room for where the pellet goes (0x2E212C)
-survarium::spread_pellet_arguments	shot	0x8	ptr<survarium::direction>	where its shot goes (0x2E2127)
-survarium::direction	value	0x0	f32	three floats
-survarium::eyes_transform	right	0x0	f32	three floats, the matrix's first row
-survarium::eyes_transform	forward	0x20	f32	three floats, its third
 survarium::breath_tick_arguments	spread	0x4	f32	by ESP at breath_vibration_calculator::tick's start 0x31D6E0: the gun's spread now, less its own (0x31D71C)
 survarium::breath_tick_arguments	elapsed	0x8	u32	ms since the last tick (0x31D72A)
 survarium::weapon	previous_state	0x2E8	u32	the id of what it did before its last update (0x2E0BDB)
@@ -3430,3 +3413,36 @@ survarium::gun_build_arguments	chamber	0x1c	ptr<survarium::weapon_state_handle>	
 survarium::gun_build_arguments	throw	0x20	ptr<survarium::weapon_state_handle>	its user throws a grenade
 survarium::gun_build_arguments	strike	0x24	ptr<survarium::weapon_state_handle>	its user strikes with it
 survarium::item	grenade_set_core	0x0	obj<survarium::grenade_set_core>	the item as a grenade set, once its vtable says it is one
+survarium::weapon	hands	0x590	u32	what its clips give their hands' solver, by its address (activate 0x2E2D6E; 0x295977)
+survarium::weapon	initiator	0x594	ptr<survarium::bullet_owner>	who its shots are of: its user +110h (set_user 0x2E29A7)
+survarium::weapon	receiver	0x598	ptr<survarium::hit_receiver>	its user +118h, which its bullets keep (set_user 0x2E29BB)
+survarium::weapon	burden	0x610	obj<survarium::modifier_node>	what it adds to its user's kit, how much slower one walks with it (initialize 0x2E2C8F)
+survarium::item	wear_of_shot	0x230	f32	a shot takes so much of a gun's condition (instant_fire 0x2E258F)
+survarium::item	wear_of_death	0x234	f32	and its user's death so much (on_player_death 0x2E33A3)
+survarium::weapon_state	is_away	0x12C	u8	the gun is hidden: another can be taken up (0x2E2F06; set when a hide state's clip ends, 0x30DFE7)
+survarium::user_animations	clips	0x48	ptr<survarium::user_animations>	the clips of what one does (sprint_clip_pair's set, 0x2E25D3)
+survarium::user_animations	sprints	0x468	u32	of its clips those of a sprint, by where it goes: the first person's (0x2DF006)
+survarium::breath_state	user	0x1C	ptr<survarium::player>	who breathes (set_user 0x2E2A09)
+survarium::player	jump	0x338	u32	the jump they are in, 0 none (jump 0x2D792B; ended at a landing 0x3373AF and a death 0x2E346B)
+survarium::ammo_data	pellets	0x44	u8	the ammo config's data.buck_shot: how many bullets a shot is (instant_fire 0x2E2467)
+vostok::animation::animation_callback_params	clip	0x4	u32	the clip it is of: an address, compared only (0x2E25EA)
+vostok::animation::animation_callback_params	stop	0x24	u8	set by who hears it and leaves the channel (0x2E2617)
+survarium::image	sprint_ended_functor	0xA11088	u32	the functor manager of a gun's bound on_sprint_animation_ended (0x2E4760)
+survarium::image	sprint_ended	0x2E25C0	u32	weapon_core::on_sprint_animation_ended, which a gun's user's events call
+survarium::image	shell_functor	0xA0B3B0	u32	the functor manager of a plain function an event calls (activate 0x2E2CC9)
+survarium::image	no_shell	0x300040	u32	the function that hears of a gun's shells and does nothing (activate 0x2E2CF0)
+survarium::gun_shot_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at instant_fire's start 0x2E23A0: the gun
+survarium::gun_shot_arguments	event	0x8	ptr<vostok::animation::animation_callback_params>	what shot it
+survarium::gun_user_arguments	user	0x4	ptr<survarium::player>	by ESP at set_user's start 0x2E2990, and could_be_used's 0x2E3800: who has it, or would
+survarium::gun_flag_arguments	flag	0x4	u32	by ESP at activate's start 0x2E2CC0, and deactivate's 0x2E2DB0: at a switch 1: it was not in hand; or it leaves its user
+survarium::gun_sprint_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at set_sprint_animation_to_wait_for's start 0x2E0D00: the gun
+survarium::gun_sprint_arguments	clip	0x8	u32	which of the sprint's clips: 0 forward, 2 right, 4 left
+survarium::gun_event_arguments	event	0x4	ptr<vostok::animation::animation_callback_params>	by ESP at on_sprint_animation_ended's start 0x2E25C0: which clip ended
+survarium::gun_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at serialize's start 0x2E3130: the world that is written
+survarium::gun_save_arguments	context	0x8	u32	what its states and clips are given with it
+survarium::gun_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at deserialize's start 0x2E3490: the world that is read
+survarium::gun_load_arguments	second	0x8	u32	what its states and clips read of beside it
+survarium::gun_load_arguments	context	0xc	u32	and are given with it
+survarium::player	character_dispersion	0x1F8	obj<survarium::character_dispersion_params>	its config's spread by how it stands and moves (a gun keeps its address, set_user 0x2E29C5)
+survarium::player	dispersion_influence	0x234	obj<survarium::character_dispersion_skill_influence>	how much of its skill counts in each (set_user 0x2E29D1)
+survarium::user_animations	vtable	0x0	u32	a portable_interactive_object_core's methods (a gun's deactivate calls +0Ch, 0x2E2EF1)

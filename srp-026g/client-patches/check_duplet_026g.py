@@ -3,7 +3,7 @@
 clip end in the linked client, with and without the duplet detour.
 
 instant_fire runs the pellet loop, ammo, recoil and wear. Stand in for
-aim, bullet creation and the listeners outside the gun. Inspect each
+bullet creation and the listeners outside the gun. Inspect each
 emission, including the shot time and pellet index, and compare the
 calculator with check_recoil's model for two kicks at the same time.
 Inspect the clip's sound selection and the particle and skeleton commands
@@ -52,12 +52,9 @@ class Run(recoil.Run):
         self.word(OWNER, TABLE)
         self.word(STATE + 0x120, GUN)
         self.word(PARAMS + 0x10, NOW)
-        # get_dispersed_bullet_direction, get_buck_shot_direction (returns
-        # its output buffer), emit_bullet, on_fire, dispersion, statistics.
-        for at, pop in ((0x2E1D50, 12), (0x2E2120, 8), (EMIT, 32), (NOTIFY, 4), (0x331150, 4), (STATS, 4),
-                        (PARTICLE, 28), (MOVE, 20), (SKIN, 16)):
-            result = b"\x8b\x44\x24\x04" if at == 0x2E2120 else b""
-            self.emu.mem_write(at, result + struct.pack("<BH", 0xC2, pop))
+        # emit_bullet, on_fire, statistics.
+        for at, pop in ((EMIT, 32), (NOTIFY, 4), (STATS, 4), (PARTICLE, 28), (MOVE, 20), (SKIN, 16)):
+            self.emu.mem_write(at, struct.pack("<BH", 0xC2, pop))
             self.emu.hook_add(UC_HOOK_CODE, self.observe, begin=at, end=at)
 
     def observe(self, emu, address, size, _):
@@ -213,7 +210,7 @@ class Run(recoil.Run):
             # A second callback for a spent queue must remain a no-op (patch 148).
             assert self.native(EVENT, (PARAMS,)) == 0
         assert self.pellets == [(NOW, i) for i in range(count)] * shots, self.pellets
-        assert self.visits == ([0x2E1D50] + [0x2E2120, EMIT] * count + [NOTIFY, 0x331150, STATS]) * shots
+        assert self.visits == ([EMIT] * count + [NOTIFY, STATS]) * shots
         assert self.read(GUN + 0x5E5, 2) == bytes([loaded - shots, alternate])
         assert self.read(GUN + 0x270) == sights.f32(1.0 - shots * 0.125)
         assert self.read(STATE + 0x13C, 2) == bytes([left, not held and not left])

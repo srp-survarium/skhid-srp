@@ -17,10 +17,10 @@ use crate::raw::{self, site};
 use crate::second_sights;
 
 /// A gun and who has it.
-struct InHand<'t> {
-    weapon: raw::Weapon,
-    user: raw::Player,
-    thread: &'t Thread,
+pub(super) struct InHand<'t> {
+    pub(super) weapon: raw::Weapon,
+    pub(super) user: raw::Player,
+    pub(super) thread: &'t Thread,
 }
 
 impl Body for InHand<'_> {
@@ -43,23 +43,23 @@ impl Body for InHand<'_> {
 impl<'t> InHand<'t> {
     /// # Safety
     /// `weapon` is a live gun in the hands of a live player, on the thread that ticks them.
-    unsafe fn of(weapon: Option<raw::Weapon>, thread: &'t Thread) -> Self {
+    pub(super) unsafe fn of(weapon: Option<raw::Weapon>, thread: &'t Thread) -> Self {
         let weapon = weapon.expect("gun: which");
         // SAFETY: the caller's.
         InHand { weapon, user: unsafe { weapon.user() }.expect("gun: whose"), thread }
     }
 
-    fn moves(&self) -> raw::WeaponUserAnimationsSelector {
+    pub(super) fn moves(&self) -> raw::WeaponUserAnimationsSelector {
         // SAFETY: `of`'s contract: a gun has the clips of who holds it.
         unsafe { self.weapon.user_animations().expect("gun: its user's clips").selector() }
     }
 
-    fn state(&self) -> raw::WeaponState {
+    pub(super) fn state(&self) -> raw::WeaponState {
         // SAFETY: `of`'s contract: a gun does something from its first moment.
         unsafe { self.weapon.state() }.expect("gun: what it does")
     }
 
-    fn doing(&self) -> Doing {
+    pub(super) fn doing(&self) -> Doing {
         // SAFETY: a gun's states live as long as it.
         doing(unsafe { read(self.state().id()) })
     }
@@ -69,7 +69,7 @@ impl<'t> InHand<'t> {
         ActionMask::from_bits(unsafe { read(self.user.actions()) })
     }
 
-    fn user(&self) -> User {
+    pub(super) fn user(&self) -> User {
         // SAFETY: `of`'s contract.
         unsafe {
             let posture = self.weapon.user_animations().and_then(|clips| clips.posture()).expect("gun: how its user stands");
@@ -134,24 +134,10 @@ impl<'t> InHand<'t> {
         }
     }
 
-    /// Where its user has a kind of the ammunition it takes.
-    fn place_of(&self, kind: u8) -> raw::InventorySlot {
-        // SAFETY: `of`'s contract: `kind` is one of the gun's, and each has its slot in the inventory it is from.
-        unsafe {
-            let slot = read(self.weapon.ammo_slots().expect("gun: its ammunition's slots").at(kind.into()).slot());
-            self.weapon.item().inventory().expect("gun: the inventory it is from").slots().at(slot as usize)
-        }
-    }
-
+    /// What its user has of a kind of the ammunition it takes.
     fn ammunition(&self, kind: u8) -> Option<Stack> {
-        // SAFETY: a slot has a live item or none.
-        unsafe { self.place_of(kind).item().map(|item| stack(item)) }
-    }
-
-    /// It is loaded from another stack.
-    fn take(&self, kind: u8) {
-        // SAFETY: `of`'s contract: the gun keeps the item it is loaded from, as the slot does.
-        unsafe { raw::engine_item_assign(Some(self.weapon.ammunition()), Some(self.place_of(kind))) };
+        // SAFETY: `of`'s contract; a slot has a live item or none.
+        unsafe { place_of(self.weapon, kind)?.item().map(|item| stack(item)) }
     }
 
     /// The keys that change how it fires and what.
@@ -185,7 +171,7 @@ impl<'t> InHand<'t> {
                     + self.weapon.retained_ammo().map_or(0, |item| u32::from(stack(item).left()));
                 if choice.swap(next, left) == Swap::ToNext {
                     empty_gun(self.weapon);
-                    self.take(choice.next);
+                    take(self.weapon, choice.next);
                     if next.left() != 0 {
                         self.weapon.auto_reload().write(1);
                         self.user.refresh_selection().write(1);
@@ -201,7 +187,8 @@ impl<'t> InHand<'t> {
         let mut choice = self.choice();
         if self.gun().wants_ammunition() && choice.first_of(|kind| self.ammunition(kind)) {
             self.choose(choice);
-            self.take(choice.now);
+            // SAFETY: `of`'s contract.
+            unsafe { take(self.weapon, choice.now) };
         }
     }
 
@@ -245,10 +232,13 @@ impl<'t> InHand<'t> {
     }
 }
 
-/// What a gun waits for of its user's arms, of the clips of a sprint: none.
-const NO_SPRINT: u32 = 6;
+/// A kind of ammunition with no place in an inventory.
+const NO_SLOT: u32 = 23;
 
-fn doing(id: u32) -> Doing {
+/// What a gun waits for of its user's arms, of the clips of a sprint: none.
+pub(super) const NO_SPRINT: u32 = 6;
+
+pub(super) fn doing(id: u32) -> Doing {
     Doing::ALL.into_iter().find(|&doing| doing as u32 == id).expect("gun: one of what it can do")
 }
 
@@ -256,21 +246,21 @@ fn doing(id: u32) -> Doing {
 ///
 /// # Safety
 /// `player` is live.
-unsafe fn broken_arms(player: raw::Player) -> u8 {
+pub(super) unsafe fn broken_arms(player: raw::Player) -> u8 {
     // SAFETY: the caller's.
     unsafe { read(player.damage_model().expect("gun: its user's wounds").broken_arms()) }
 }
 
 /// # Safety
 /// `weapon` is live.
-unsafe fn states(weapon: raw::Weapon) -> impl Iterator<Item = raw::WeaponState> {
+pub(super) unsafe fn states(weapon: raw::Weapon) -> impl Iterator<Item = raw::WeaponState> {
     // SAFETY: the caller's: a gun's states are linked when it is put together, and live as long as it.
     unsafe { successors(weapon.first_state(), |state| state.next()) }
 }
 
 /// # Safety
 /// `weapon` is live.
-unsafe fn make(weapon: raw::Weapon) -> Make {
+pub(super) unsafe fn make(weapon: raw::Weapon) -> Make {
     // SAFETY: the caller's.
     unsafe {
         let does = |what| states(weapon).any(|state| doing(read(state.id())) == what);
@@ -289,14 +279,36 @@ unsafe fn make(weapon: raw::Weapon) -> Make {
 
 /// # Safety
 /// `weapon` is live.
-unsafe fn rounds(weapon: raw::Weapon) -> Rounds {
+pub(super) unsafe fn rounds(weapon: raw::Weapon) -> Rounds {
     // SAFETY: the caller's.
     unsafe { Rounds { loaded: read(weapon.loaded()), chambered: read(weapon.chamber()) != 0 } }
 }
 
+/// Where its user has a kind of the ammunition it takes: nowhere, for a gun that takes none.
+///
+/// # Safety
+/// `weapon` is live and in somebody's inventory, `kind` one of its own.
+unsafe fn place_of(weapon: raw::Weapon, kind: u8) -> Option<raw::InventorySlot> {
+    // SAFETY: the caller's.
+    unsafe {
+        let slot = read(weapon.ammo_slots()?.at(kind.into()).slot());
+        (slot != NO_SLOT).then(|| weapon.item().inventory().expect("gun: the inventory it is from").slots().at(slot as usize))
+    }
+}
+
+/// It is loaded from this stack now, which it keeps as the slot does.
+///
+/// # Safety
+/// As [`place_of`].
+pub(super) unsafe fn take(weapon: raw::Weapon, kind: u8) {
+    let mut none = raw::InventorySlotStorage::zeroed();
+    // SAFETY: the caller's; a slot without an item is only read.
+    unsafe { raw::engine_item_assign(Some(weapon.ammunition()), Some(place_of(weapon, kind).unwrap_or(none.handle()))) };
+}
+
 /// # Safety
 /// `item` is live.
-unsafe fn stack(item: raw::Item) -> Stack {
+pub(super) unsafe fn stack(item: raw::Item) -> Stack {
     // SAFETY: the caller's: an item has its entry of the dictionary.
     unsafe { Stack { stacks: read(item.entry().expect("gun: an item").stack()) != 0, count: read(item.count()) } }
 }
@@ -305,7 +317,7 @@ unsafe fn stack(item: raw::Item) -> Stack {
 ///
 /// # Safety
 /// `weapon` is live, on the thread that ticks it.
-unsafe fn load(weapon: raw::Weapon, by: impl FnOnce(&mut Rounds, &Make, &mut Stack)) {
+pub(super) unsafe fn load(weapon: raw::Weapon, by: impl FnOnce(&mut Rounds, &Make, &mut Stack)) {
     // SAFETY: the caller's; a gun keeps the item it is loaded from.
     unsafe {
         let Some(item) = weapon.retained_ammo() else { return };
@@ -436,12 +448,6 @@ pub fn push(ctx: &mut Context<'_>) {
         recoil::forget(weapon);
         weapon.auto_reload().write(0);
     }
-}
-
-/// It is full when it is taken up for the first time.
-pub fn ready(ctx: &mut Context<'_>) {
-    // SAFETY: at load_ammo's start EAX is a live gun.
-    unsafe { load(site::gun_ready::weapon(ctx).expect("gun: which"), |rounds, make, from| rounds.ready(make, from)) };
 }
 
 /// What is in it goes back.

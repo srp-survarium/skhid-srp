@@ -13,29 +13,8 @@ handler = "on_destroyed"
 order = 4
 
 [[hook]]
-site = "sights.deactivate"
-handler = "on_deactivate"
-order = 1
-
-[[hook]]
-site = "mech.serialize"
-handler = "on_serialize"
-
-[[hook]]
-site = "mech.deserialize"
-handler = "on_deserialize"
-
-[[hook]]
 site = "mech.fire_loop_end"
 handler = "on_fire_loop_end"
-
-[[hook]]
-site = "mech.muzzle_speed"
-handler = "on_muzzle_speed"
-
-[[hook]]
-site = "mech.shot_cost"
-handler = "on_shot_cost"
 
 [[hook]]
 site = "mech.bullet_init"

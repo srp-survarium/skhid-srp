@@ -48,7 +48,3 @@ pub fn on_push(ctx: &mut Context<'_>) {
 pub fn on_empty(ctx: &mut Context<'_>) {
     gun::empty(ctx);
 }
-
-pub fn on_ready(ctx: &mut Context<'_>) {
-    gun::ready(ctx);
-}

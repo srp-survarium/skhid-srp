@@ -9,21 +9,19 @@ Requires Python `unicorn`. In the patched exe, on made-up weapons:
 - weapon_core's constructor after the recoil's loader (0x2DF2AF, to
   0x2DF2B6): the weapon's `recoil` table read (the config's child and has
   stubbed: a table of ours), every register and ESP kept;
-- the calculator's shot (0x331C50) and a gun's own tick (0x2E09E0, gun_user_026g.py), each called whole
-  and left by its own `ret` and `ret 4` with every register kept: after
-  each, the calculator's fields (the generator's seed, the last shot, the
+- a gun's shot (0x2E23A0) and its tick (0x2E09E0), each called whole
+  (gun_user_026g.py): after each, the calculator's fields (the generator's seed, the last shot, the
   recoil, its speeds, the controller's error and integral) against the rule
   written out here, the game's own pow (0x3A9B0) run as it is;
-- the calculator's serialize (0x331FF0) and deserialize (0x3320B0), whole: the
-  run's streak after a shot's fields, the game's byte writer stubbed, a reader
-  of ours (what they write and read before it: check_gun_numbers_026g.py).
+- what a world has of a gun (0x2E3130, 0x2E3490, whole): the run's streak
+  after a shot's fields (all the rest of it: check_gun_life_026g.py).
 
 Checked: a stock weapon's held trigger at 650 a minute (shots inside the
 ticks) and its way back; a weapon whose config has every new key, from the
 hip and aimed and crouched, a first shot and the ones after it (each axis's
 growth: the top's and the right's up, the left's down, to their limits); a
 tick of a weapon not fired changes nothing; the streak saved (a byte after a
-shot's fields, 0 for a weapon without keys, nothing for one not fired) and
+shot's fields, 0 for a weapon without keys) and
 loaded (the next shot's kicks go on from it); a weapon destroyed is stock
 again at its address.
 """
@@ -35,7 +33,7 @@ import sys
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # a span hook's bytes (patch_026g.RUST_HOOKS)
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI
+from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_ESI
 
 import patch_026g as base
 import check_hide_ui_026g as hide
@@ -43,8 +41,6 @@ import check_second_sights_026g as sights
 import gun_user_026g as gun_user
 
 LOADED, LOADED_AFTER = 0x2DF2AF, 0x2DF2B6
-SHOT = 0x331C50
-SAVE, LOAD = 0x331FF0, 0x3320B0
 GUN = sights.WEAPONS + 0x2000 * 6
 CALC, PARAMETERS = GUN + 0x468, GUN + 0x430
 TOP, SIDE, STEP = 63.735, 21.48, 50
@@ -155,6 +151,8 @@ class Run(sights.Run):
         user.breathes()
         user.rested()
         user.stands(int(crouched))
+        user.gun_does(gun_user.IDLE)
+        self.user = user
         for at, value in ((0, GUN), (4, sights.NUMBERS), (8, sights.NUMBERS + 0x40)):
             self.word(GUN + 0x3F8 + at, value)
 
@@ -169,39 +167,23 @@ class Run(sights.Run):
         assert {r: v for r, v in out.items() if hide.GAME.get(r) != 0x0D0D0D0D} == \
             {r: v for r, v in expected.items() if r in out and hide.GAME.get(r) != 0x0D0D0D0D}, out
 
-    def call(self, start, regs, arguments=()):
-        """A function called whole: back at the caller with its arguments popped, every register kept."""
-        frame = {0: struct.pack("<I", hide.SENTINEL), 4: b"".join(struct.pack("<I", a) for a in arguments)}
-        _, out, esp, _ = self.site(start, (hide.SENTINEL,), regs, frame)
-        assert esp == hide.STACK + 0x9000 + 4 + 4 * len(arguments), hex(esp)
-        assert out == {**hide.GAME, **regs}, {hex(r): hex(v) for r, v in out.items()}
+    def world(self):
+        """What a world has of the gun, which was fired, and where in that its streak is: after the calculator's own."""
+        self.user.is_loaded()
+        world, own = self.user.saved(self.whole), self.read(CALC + 4, 8) + self.read(CALC + 0xC, 24) + self.read(CALC + 0x30, 24)
+        at = gun_user.AFTER_ROUNDS + len(own)
+        assert world[gun_user.AFTER_ROUNDS:at] == own, "the calculator's own"
+        return world, at
 
     def saved(self):
-        """serialize: the byte the patch writes after the calculator's own words."""
-        self.written.clear()
-        room, packet = self.block(0x40), self.block(16)
-        for at, value in ((packet + 4, room), (packet + 8, 0x40), (sights.WRITER + 0x14, packet)):
-            self.word(at, value)
-        self.call(SAVE, {UC_X86_REG_EDI: CALC, UC_X86_REG_ESI: sights.WRITER})
-        assert self.read(room, self.read(packet + 12)) == self.fields(), "the calculator's own"
-        return bytes(self.written)
+        world, at = self.world()
+        return world[at]
 
-    def fields(self):
-        """What a world keeps of the calculator."""
-        fired = self.read(CALC + 8) != 0xFFFFFFFF
-        return self.read(CALC + 4, 8) + (self.read(CALC + 0xC, 24) + self.read(CALC + 0x30, 24) if fired else b"")
-
-    def world_loaded(self, end):
-        """deserialize of the calculator as it is, its shot's fields followed by `end`: how much of
-        that it read."""
-        fields = self.fields()
-        at, reader = self.block(len(fields) + len(end) + 4), self.block(12)
-        self.emu.mem_write(at, fields + end)
-        for offset, value in ((0, at), (4, at), (8, len(fields) + len(end))):
-            self.word(reader + offset, value)
-        self.call(LOAD, {UC_X86_REG_EAX: CALC, UC_X86_REG_ECX: reader})
-        assert self.fields() == fields, "the calculator is as it was"
-        return self.read(reader + 4) - at - len(fields)
+    def world_has(self, streak):
+        """It is as a world has it whose streak is another."""
+        world, at = self.world()
+        self.user.is_as(self.whole, world[:at] + bytes([streak]) + world[at + 1:])
+        assert self.world()[0][:at] == world[:at], "the calculator is as it was"
 
     def state(self):
         seed, shot = struct.unpack("<II", self.read(CALC + 4, 8))
@@ -228,7 +210,8 @@ class Run(sights.Run):
             self.same(model, f"the tick at {now}")
             while fired < shots and start + int(fired * interval) <= now:
                 at = start + int(fired * interval)
-                self.call(SHOT, {UC_X86_REG_EDI: CALC, UC_X86_REG_EAX: at})
+                self.user.is_loaded()
+                self.user.shoots(self.whole, at)
                 model.shot(at, now, aimed, crouched)
                 self.same(model, f"shot {fired + 1} at {at}")
                 fired += 1
@@ -280,23 +263,21 @@ def main():
 
     r.weapon(600, seed=7)
     r.loaded(keys)
-    assert r.saved() == b"", "a weapon not fired saves no streak"
     model = Model(600, tuned, 7)
     r.fire(model, 600, shots=3, until=200)
-    assert r.saved() == bytes([2]), "the third shot of a run"
-    assert r.world_loaded(bytes([9, 0xAA])) == 1
+    assert r.saved() == 2, "the third shot of a run"
+    r.world_has(9)
     model.fired["streak"] = 9
     r.fire(model, 600, shots=1, until=0, start=10_250)
-    assert model.fired["streak"] == 10 and r.saved() == bytes([10]), "the loaded run goes on"
+    assert model.fired["streak"] == 10 and r.saved() == 10, "the loaded run goes on"
     r.weapon(600, seed=7)
     r.loaded({})
     model = Model(600, STOCK, 7)
     r.fire(model, 600, shots=3, until=200)
-    assert r.saved() == bytes([0]), "a weapon without keys keeps no streak"
-    assert r.world_loaded(bytes([4])) == 1
+    assert r.saved() == 0, "a weapon without keys keeps no streak"
+    r.world_has(4)
     r.fire(model, 600, shots=1, until=0, start=10_250)
-    print("ok the streak saved after a shot's fields and loaded: the run goes on from it; 0 without keys, "
-          "nothing for a weapon not fired")
+    print("ok the streak saved after a shot's fields and loaded: the run goes on from it; 0 without keys")
 
     r.destroyed(GUN)
     r.weapon(600, seed=7)

@@ -22,7 +22,7 @@ import patch_026g as patch
 
 #: the program that makes the calls, what a check adds to it, a row of calls, and the memory their exe takes
 DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50002000, 0x50010000, 0x80000
-OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 128, 0x58, 0x2C00, 0x5000, 0x7C00, 0x2000
+OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 160, 0x58, 0x3700, 0x7000, 0xA700, 0x2800
 FRAME_SIZE = LEFT + LEFT_SIZE
 ARGS, RESULT, RESULT_FLOAT = 9, 0x48, 0x4C
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a
@@ -290,8 +290,16 @@ class Check:
         return out
 
     def tells(self, seed, original, some):
-        """Which of `some` turns are told."""
-        programs, job = self.make(seed, "turns")
+        """Which of `some` turns are told: those that one group of rows does not tell go on to the next."""
+        out = []
+        for group in TURN_GROUPS:
+            some = [one for one in some if one[0] not in out]
+            if some:
+                out += self.told_by(self.make(seed, group), original, some)
+        return out
+
+    def told_by(self, made, original, some):
+        programs, job = made
         expected, out = native.Runner().run(original, job), []
         runner = native.Runner(TURN_SECONDS)
         for va, was, now in some:
@@ -300,7 +308,7 @@ class Check:
             other[at:at + len(was)] = now
             try:
                 got = runner.run(bytes(other), job)
-            except (RuntimeError, subprocess.TimeoutExpired):              # it ends in a fault, or never
+            except RuntimeError:                                           # it ends in a fault, or never
                 out.append(va)
                 continue
             if any(self.difference(program, a, b) or not native.keeps(left, 0)
@@ -310,6 +318,7 @@ class Check:
 
 
 GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
+TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns")
 #: addss and subss, mulss and minss, divss and mulss
 SSE = {0x58: 0x5C, 0x5C: 0x58, 0x59: 0x5D, 0x5E: 0x59}
 #: the same of the x87: which of add, mul, com, comp, sub, subr, div, divr instead

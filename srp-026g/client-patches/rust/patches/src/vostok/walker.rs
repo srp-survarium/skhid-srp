@@ -143,7 +143,16 @@ pub fn on_ground(ctx: &mut Context<'_>) {
 /// Its jump's clip is over.
 pub fn end_jump(ctx: &mut Context<'_>) {
     // SAFETY: at end_jump's start EAX is the controller.
-    let c = unsafe { Kept::of(site::walker_end_jump::controller(ctx).expect("walker: who jumped")) };
+    unsafe { land(site::walker_end_jump::controller(ctx).expect("walker: who jumped")) };
+}
+
+/// Who jumped has landed, or is dead.
+///
+/// # Safety
+/// `controller` is a live player's, on the thread that ticks them.
+pub(super) unsafe fn land(controller: raw::BulletCharacterController) {
+    // SAFETY: the caller's.
+    let c = unsafe { Kept::of(controller) };
     let mut body = c.body();
     body.end_jump();
     c.become_body(&body);

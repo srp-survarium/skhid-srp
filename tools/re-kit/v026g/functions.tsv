@@ -3374,3 +3374,8 @@ va	status	ref_021d	name
 0x002e39d0	observed		survarium::weapon_core::maximum_rounds [descriptive]
 0x002e4050	observed		survarium::weapon_core::reload_to_chamber_pred_of_a_gun_that_chambers_itself [descriptive]
 0x002ffda0	observed		survarium::inventory_item::set_count [descriptive]
+0x00075af0	observed		an empty member function of one argument (a folded `ret 4`)
+0x002fef00	observed		survarium::portable_interactive_object_core::subscribe_on_client_animation_events
+0x002957a0	observed		survarium::portable_interactive_object::activate
+0x00295b30	observed		survarium::portable_interactive_object::serialize
+0x00298870	observed		survarium::portable_interactive_object_with_finger_correction::serialize

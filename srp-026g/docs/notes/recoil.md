@@ -73,9 +73,8 @@ simulator); the check `client-patches/check_recoil_026g.py`.
   none of them, said once in the log.
 - **The world:** the recoil's own fields as before (the generator's seed, the last shot, the
   three kicks, their speeds, the controller's error and integral) and, after a shot's fields
-  only, a byte: where in its run the last shot was (`recoil::Streak`, stopping at 255). The patch
-  writes and reads all of it in place of the calculator's serialize and deserialize (`recoil.save`
-  0x331FF0, `recoil.load` 0x3320B0), so a late joiner, a
+  only, a byte: where in its run the last shot was (`recoil::Streak`, stopping at 255). A gun's own
+  save and load (Rust since patch 484) write and read all of it, so a late joiner, a
   resync and a rollback go on with the saving game's run. It keeps it for a weapon with keys
   (beside them, by the weapon's address); a weapon without keys writes 0, which changes none of
   its kicks. `srp-validate`'s `Shot::streak` reads it, every byte one. A world of a build before

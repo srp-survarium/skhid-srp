@@ -6,17 +6,9 @@
 use crate::vostok::flamethrower;
 use crate::vostok::resources::{QueryResults, QueryTag};
 use crate::vostok::{
-    Context, Flow, MetroFlamethrowerOnEffectClockExit, MetroFlamethrowerOnInstantFireExit,
+    Context, Flow, MetroFlamethrowerOnEffectClockExit,
     NoExit, metro_flamethrower_on_loaded_entry,
 };
-
-pub fn on_instant_fire(ctx: &mut Context<'_>) -> Flow<MetroFlamethrowerOnInstantFireExit> {
-    if flamethrower::on_instant_fire(ctx) {
-        Flow::Exit(MetroFlamethrowerOnInstantFireExit::SkipEmit)
-    } else {
-        Flow::Continue
-    }
-}
 
 pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     flamethrower::on_player_tick(ctx);

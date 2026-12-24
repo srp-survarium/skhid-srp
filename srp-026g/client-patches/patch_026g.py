@@ -599,16 +599,20 @@ Patches:
 - so is a player's stamina (patch 480, the Rust patch stamina): ten
   functions, 0x329290 to 0x329C60 and 0x2D6420, the same bytes saved;
 - so are a gun's spread, where in it each shot and pellet goes (patch 481,
-  the Rust patch spread; part 2b: eight functions, 0x32FEE0 to 0x3312F0,
-  0x2E1D50 and 0x2E2120) and its sway with the shooter's breath (patch 482,
-  the Rust patch breath: 0x31DA30 and 0x31DB00), the same bytes saved;
+  the Rust patch spread; part 2b) and its sway with the shooter's breath
+  (patch 482, no hook of its own: the gun's tick, save and load call it);
 - so is a gun itself (patch 483, the Rust patch gun over crates/game-core;
   part 2c): how it is put together (0x2DF780), its tick (0x2E09E0) and what
   it goes on to (0x2E0BA0), what its user may do meanwhile (0x2E3A10,
   0x2E3A70, 0x2E3AA0), to the eye and down (0x2E1B50, 0x2E1BF0), and how it
-  is loaded (0x2E17D0, 0x2E18E0, 0x2E1A00, 0x2E27C0);
+  is loaded (0x2E17D0, 0x2E18E0, 0x2E1A00);
+- and its life (patch 484, the Rust patch gun_life; part 2d): given to
+  somebody (0x2E2990), taken up (0x2E2A30), shown (0x2E2CC0), shot
+  (0x2E23A0), its sprint's clip awaited and ended (0x2E0D00, 0x2E25C0), its
+  user's death (0x2E3390), saved and loaded (0x2E3130, 0x2E3490, the same
+  bytes), put away (0x2E2DB0);
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 413 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 418 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
