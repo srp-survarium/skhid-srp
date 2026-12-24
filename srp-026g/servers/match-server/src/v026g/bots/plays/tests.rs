@@ -20,7 +20,7 @@ use mapdata::Vec3;
 use super::*;
 use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
-use crate::v026g::bots::side::{Scope, Team};
+use crate::v026g::bots::side::{MatchShape, Scope, Team};
 use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods, TacticsSkill};
 use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
@@ -31,7 +31,9 @@ use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchTime
 /// The tactics of a match of `mode` on `world`, as `root/map_load.rs` makes a match's.
 fn tactics_of(world: Arc<mapdata::World>, mode: Mode) -> Tactics {
     let tactics = Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), mode.shape());
-    assert!(!tactics.spawns.points().is_empty(), "nobody can spawn in {mode:?} on this map");
+    // A party's bodies come in where the match has them.
+    let needs_points = mode.shape() != MatchShape::Parties;
+    assert!(!needs_points || !tactics.spawns.points().is_empty(), "nobody can spawn in {mode:?} on this map");
     tactics
 }
 

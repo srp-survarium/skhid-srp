@@ -1204,8 +1204,8 @@ fn a_side_reads_the_standing_as_its_own() {
 }
 
 #[test]
-#[should_panic(expected = "place 2 came to the standing of a match of the other shape")]
-fn a_side_of_the_other_shape_stops_the_match() {
+#[should_panic(expected = "place 2 came to the standing of a match of another shape")]
+fn a_side_of_another_shape_stops_the_match() {
     Standing::start(&Mode::Teams(TeamMode::Batteries).into(), 4).points(Side::Lone(2));
 }
 
