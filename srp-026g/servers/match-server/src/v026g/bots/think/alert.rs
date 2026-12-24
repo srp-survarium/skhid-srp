@@ -66,6 +66,11 @@ impl BotState {
         self.man.as_ref().map(Man::level)
     }
 
+    /// Whether his mates know what he knows. In a side of today every bot's do.
+    pub(crate) fn has_told(&self) -> bool {
+        self.gun() == Gun::Free
+    }
+
     /// `post`, if he keeps it now: he leaves it to search and to fight, once the others know.
     pub(crate) fn keeps<'a>(&self, post: Option<&'a Post>) -> Option<&'a Post> {
         post.filter(|_| self.man.is_none() || self.gun() != Gun::Free)

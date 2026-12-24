@@ -155,7 +155,7 @@ impl CommanderPass<'_> {
     fn known_enemies(&self) -> Vec<(Place, Vec3)> {
         let mut known: Vec<(Place, Vec3, u32)> = Vec::new();
         for bot in self.bots.iter() {
-            for t in bot.memory.tracks() {
+            for t in bot.told() {
                 if let Some((at, time)) = t.own {
                     match known.iter_mut().find(|k| k.0 == t.who) {
                         Some(k) if k.2 < time => *k = (t.who, at, time),
@@ -733,7 +733,7 @@ fn update_suspended(
 fn sensed_defenders_near(bots: &ScopeBots<'_>, target_at: Vec3, now: u32) -> Vec<Vec3> {
     let mut defenders: Vec<(Place, Vec3, u32)> = Vec::new();
     for bot in bots.iter() {
-        for t in bot.memory.tracks() {
+        for t in bot.told() {
             let Some((at, sensed)) = t.own else {
                 continue;
             };

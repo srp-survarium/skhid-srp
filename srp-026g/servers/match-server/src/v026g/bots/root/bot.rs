@@ -16,7 +16,7 @@ use super::super::control::Driver;
 use super::super::encode::Encoder;
 use super::super::features::BotFeatures;
 use super::super::features::Life;
-use super::super::know::Memory;
+use super::super::know::{Memory, Track};
 use super::super::motor::Motor;
 #[cfg(test)]
 use super::super::plays::Go;
@@ -64,6 +64,11 @@ impl Bot {
     /// Whom it shares what it knows with.
     pub(in super::super) fn scope(&self) -> Scope {
         Scope::of(self.side, self.part)
+    }
+
+    /// The enemies it knows of, as its mates know of them too. A man of a mission's group keeps them to himself until he has told.
+    pub(in super::super) fn told(&self) -> &[Track] {
+        if self.features.alert.has_told() { self.memory.tracks() } else { &[] }
     }
 
     /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in

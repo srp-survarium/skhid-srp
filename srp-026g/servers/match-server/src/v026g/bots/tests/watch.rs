@@ -17,13 +17,21 @@ const GUARD: Place = 1;
 const MATE: Place = 2;
 /// He looks away from all of them, on the other side of the wall.
 const FAR: Place = 3;
-/// Where each of them stands, and what he looks at, by place.
-const STANDS: [[f32; 2]; 4] = [[8.0, 10.0], [28.0, 10.0], [36.0, 14.0], [75.0, 10.0]];
-const LOOKS: [[f32; 2]; 4] = [[8.0, 10.0], [8.0, 10.0], [39.0, 14.0], [79.0, 10.0]];
+/// Where the player stands: in the guard's sight, or where nobody sees or hears him.
+const IN_SIGHT: [f32; 2] = [8.0, 10.0];
+const HIDDEN: [f32; 2] = [60.0, 30.0];
+/// Where each man stands, and what he looks at, by place.
+const STANDS: [[f32; 2]; 4] = [IN_SIGHT, [28.0, 10.0], [36.0, 14.0], [75.0, 10.0]];
+const LOOKS: [[f32; 2]; 4] = [IN_SIGHT, IN_SIGHT, [39.0, 14.0], [79.0, 10.0]];
 const STARTLE_MS: u32 = 2_000;
 
 fn at([x, z]: [f32; 2]) -> Vec3 {
     Vec3::new(x, 0.0, z)
+}
+
+/// The scope of the three men.
+fn group() -> Scope {
+    Scope::of_group(Party::numbered(1), 1)
 }
 
 /// One match of the three men and a player who only stands there.
@@ -35,9 +43,8 @@ struct Match {
 }
 
 impl Match {
-    fn new() -> Self {
-        let group = Scope::of_group(Party::numbered(1), 1);
-        let scopes = [Scope::whole(Side::party(0)), group, group, group];
+    fn with_player_at(player: [f32; 2]) -> Self {
+        let scopes = [Scope::whole(Side::party(0)), group(), group(), group()];
         let tunings = CrewTunings::new(Arc::new(Tuning::bench()));
         let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
         let world = field_with(|map| map.spawns = party_points(&[(0, 8.0, 10.0), (1, 34.0, 5.0)]));
@@ -49,7 +56,7 @@ impl Match {
         bots.map_ready(world.clone());
         let mut game = Game::seated(world.clone(), &seats, 5, None, None, None);
         for place in 0..4 {
-            let feet = at(STANDS[place]);
+            let feet = at(if place == PLAYER { player } else { STANDS[place] });
             (game.bodies[place].feet, game.bodies[place].node) = (feet, world.grid.locate(feet, 1.0));
             bots.entered(place, true, 0);
             bots.give_post(place, Some(Post { at: feet, looks: vec![at(LOOKS[place])] }));
@@ -89,7 +96,7 @@ impl Match {
 #[test]
 fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
     const LEGS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
-    let mut game = Match::new();
+    let mut game = Match::with_player_at(IN_SIGHT);
     let mut hands = 0;
     while game.level(GUARD) != Alert::Fighting {
         hands |= game.step(GUARD);
@@ -109,4 +116,27 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
         game.step(GUARD);
     }
     assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Searching, Alert::Wary]);
+}
+
+/// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then, to the last field, is what it
+/// knows on a day without him.
+#[test]
+fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    let sure = game.clock;
+    while game.clock < sure + STARTLE_MS - 50 {
+        game.step(GUARD);
+    }
+    let mut without_him = Match::with_player_at(HIDDEN);
+    while without_him.clock < game.clock {
+        without_him.step(GUARD);
+    }
+    assert_eq!(without_him.level(GUARD), Alert::Calm);
+    let [knows, as_ever] = [&game, &without_him].map(|game| format!("{:#?}", game.bots.sides.of(group())));
+    let differs = knows.lines().zip(as_ever.lines()).enumerate().find(|(_, (one, other))| one != other);
+    assert!(knows == as_ever, "the group's state differs from line {differs:?} on");
 }

@@ -33,7 +33,7 @@ impl CommanderPass<'_> {
                                 me,
                                 b.reflex.target(),
                                 b.reflex.last_hit(),
-                                b.memory.tracks(),
+                                b.told(),
                                 view,
                                 group::Senses { now, window_ms, view_deg: tuning.sense.view_deg, aim_deg: tuning.aim.combat.hit_match_deg },
                             )
