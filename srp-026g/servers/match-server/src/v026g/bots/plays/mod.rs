@@ -539,6 +539,8 @@ pub(super) struct Intent {
     /// [Research] The unit the reflex keeps the bot inside ([`Leash`]); none for every play but a Capture with its ring
     /// running.
     pub(super) leash: Option<Leash>,
+    /// What it says as it begins to do this.
+    pub(super) says: Option<mission::words::Bark>,
 }
 
 impl Intent {
@@ -562,6 +564,7 @@ impl Intent {
             exact_arrive_m: None,
             use_on_meet: None,
             leash: None,
+            says: None,
         }
     }
 
@@ -655,6 +658,10 @@ impl Intent {
         }
     }
 
+    pub(super) fn saying(self, says: Option<mission::words::Bark>) -> Self {
+        Self { says, ..self }
+    }
+
     /// Along a way that is drawn already ([`Intent::way_drawn`]).
     pub(super) fn way_drawn(self) -> Self {
         Self {
@@ -705,6 +712,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) errand: Option<super::alert::Errand>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
+    /// The stops to which nobody would notice the players go now, of those that it wants to lead them to.
+    pub(super) free: &'a [Vec3],
     /// Its partner (play 21), if it has one.
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (a pair, play 25); a
@@ -2052,6 +2061,14 @@ impl Running {
         match self {
             Self::Capture(state) => capture::stand_of(state),
             _ => None,
+        }
+    }
+
+    /// The stops to which a guide who has this duty would lead the players if nobody noticed them on the way.
+    pub(super) fn wants_a_gap_to(&self, duty: Option<&duty::Duty>) -> Vec<Vec3> {
+        match (self, duty.and_then(duty::Duty::lead)) {
+            (Self::Lead(state), Some(lead)) => state.wants_a_gap_to(lead),
+            _ => Vec::new(),
         }
     }
 

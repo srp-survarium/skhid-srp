@@ -135,7 +135,7 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led) -> bo
         how: match led.how {
             None => bots::How::Plain,
             Some(How::Cover) => bots::How::Cover,
-            Some(How::Quiet) => unreachable!("a mission with a quiet guide is refused as the server starts"),
+            Some(How::Quiet) => bots::How::Quiet,
         },
         // Whom he would wait for he is not to leave behind either.
         keeps: bots::Keeps { ahead_m: metres(his.ahead, usual.ahead_m).min(wait_beyond_m), wait_beyond_m },

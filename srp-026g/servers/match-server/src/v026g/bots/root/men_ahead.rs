@@ -19,7 +19,6 @@ const MOST_FLOORS: usize = 40_000;
 impl Bots {
     /// Where the men of this group who are on their duty will stand, and which way each will look: now, and so many times after it
     /// (`foresight::men::STEP_MS`). Who does anything else is not among them.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no guide asks it yet"))]
     pub(in super::super) fn on_duty_ahead(&self, view: &MatchView, group: Scope, steps: usize) -> Vec<(Place, Vec<Stand>)> {
         let Some(tactics) = self.tactics.as_ref() else {
             return Vec::new();
@@ -78,7 +77,7 @@ impl Bots {
 }
 
 /// The way that a calm man's own search finds, from where he stands (`drive/route_search/plain.rs`): nothing that he keeps off is asked.
-fn finds_way(tactics: &Tactics, access: Access, from: Vec3, to: Vec3) -> Option<Route> {
+pub(super) fn finds_way(tactics: &Tactics, access: Access, from: Vec3, to: Vec3) -> Option<Route> {
     let grid = &tactics.world.grid;
     let (from, to) = (path::goal_floor(grid, from)?, path::goal_floor(grid, to)?);
     let route = tactics.start_route(from, to, access, &RouteFilter::open(), &mut { MOST_FLOORS }).ok()??;

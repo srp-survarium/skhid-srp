@@ -9,7 +9,8 @@ use super::evade::shelter;
 use super::search_area::search_spots;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::drive::STANDS_MPS;
-use crate::v026g::bots::view::Place;
+use crate::v026g::bots::side::Side;
+use crate::v026g::bots::view::{MatchView, Place};
 
 /// How far behind them a man keeps with whom he goes, metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,7 +118,11 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
 
 /// The players who stand and whom his side does not fight.
 pub(super) fn who_stand<'a>(cx: &Ctx<'a>) -> impl Iterator<Item = &'a PlaceView> {
-    let (view, side) = (cx.view, cx.me.side);
+    players_who_stand(cx.view, cx.me.side)
+}
+
+/// The same for a man of this side.
+pub(in super::super) fn players_who_stand(view: &MatchView, side: Side) -> impl Iterator<Item = &PlaceView> {
     view.places.iter().filter(move |place| !place.bot && place.present && place.alive && !view.is_foe(side, place))
 }
 

@@ -77,6 +77,8 @@ struct Company {
     gun: Gun,
     /// Where their enemies are who search or fight.
     hunters: Vec<Vec3>,
+    /// The stops of his way to which none of the others would notice them go now.
+    free: Vec<Vec3>,
 }
 
 /// A word to a man to go and look, and when his group no longer waits for him to set out.
@@ -164,7 +166,7 @@ impl BotState {
 
     /// He is a friend of the players from now on, who do not fight.
     pub(crate) fn goes_with_the_players(&mut self) {
-        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new() });
+        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), free: Vec::new() });
     }
 
     pub(crate) fn is_with_the_players(&self) -> bool {
@@ -196,6 +198,25 @@ impl BotState {
             GoesBy::Players(company) => &company.hunters,
             GoesBy::Himself | GoesBy::Alarm(_) => &[],
         }
+    }
+
+    /// Nobody would notice the players now on the way to these stops, of those that he wants to lead them to.
+    pub(crate) fn is_free_to(&mut self, stops: Vec<Vec3>) {
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.free = stops;
+        }
+    }
+
+    pub(crate) fn free(&self) -> &[Vec3] {
+        match &self.goes_by {
+            GoesBy::Players(company) => &company.free,
+            GoesBy::Himself | GoesBy::Alarm(_) => &[],
+        }
+    }
+
+    /// A man who goes with the players says this to them.
+    pub(crate) fn says(&mut self, by: Place, what: mission::words::Bark) {
+        self.record.does(by, what);
     }
 
     /// None for a bot that goes by no alarm.
@@ -403,7 +424,7 @@ impl Watch {
 }
 
 /// How the bot sees while it neither searches nor fights; none if it does, or is no man of a group: then it senses as every bot does.
-pub(super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
+pub(in super::super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
     let (man, watch) = bot.features.alert.man().zip(state.features.alert.as_ref())?;
     Eyes::of(man.level(), &bot.features.alert.kind, watch.numbers.notice, &tuning.eyes)
 }

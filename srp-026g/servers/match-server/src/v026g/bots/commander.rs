@@ -300,6 +300,7 @@ pub(super) fn bot_facts<'a>(
         duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
         errand: bot.features.alert.errand(),
         hunters: bot.features.alert.hunters(),
+        free: bot.features.alert.free(),
         partner: bot.playing.partner,
         paired: bot.playing.paired,
         pantry: &bot.features.stock.pantry,

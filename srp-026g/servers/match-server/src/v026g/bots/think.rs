@@ -1203,6 +1203,7 @@ fn decide(
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
             errand: bot.features.alert.errand(),
             hunters: bot.features.alert.hunters(),
+            free: bot.features.alert.free(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
             pantry: &bot.features.stock.pantry,
@@ -1345,6 +1346,9 @@ fn decide(
                 bot.gear.resupplies += 1;
                 let rounds = bot.top_up();
                 bot.note(notes, now, format!("resupplied at zone {zone}: +{rounds} rounds"));
+            }
+            if let Some(what) = intent.says.take() {
+                bot.features.alert.says(bot.place, what);
             }
             if let Some(failed) = intent.failed_stand.take() {
                 bot.features.memory.failed_stands.retain(|f| f.until > now);

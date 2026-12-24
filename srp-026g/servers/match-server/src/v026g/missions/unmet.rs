@@ -13,7 +13,6 @@ use mission::cast::Routine;
 use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
-use mission::words::How;
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::posts_held;
@@ -212,8 +211,7 @@ fn in_order(order: &Order) -> Option<&'static str> {
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
         Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
-        Order::Walk { led: Some(Led { who: Who::Humans, how: Some(How::Quiet), .. }), .. } => Some("how=quiet"),
-        Order::Walk { led: Some(Led { who: Who::Humans, how: Some(How::Cover) | None, .. }), .. } => None,
+        Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
     }
 }
 
@@ -272,7 +270,7 @@ impl fmt::Display for Unmet {
 #[cfg(test)]
 mod tests {
     use mission::shared::Skill;
-    use mission::words::{Bracket, OpensFire, SkillFrom};
+    use mission::words::{Bracket, How, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::People;
     use mission::kept_mission;
@@ -371,7 +369,7 @@ mod tests {
         for (led, word) in [
             (led(Who::Humans, None), None),
             (led(Who::Humans, Some(How::Cover)), None),
-            (led(Who::Humans, Some(How::Quiet)), Some("how=quiet")),
+            (led(Who::Humans, Some(How::Quiet)), None),
             (led(baker, None), Some("walk with=<who is no player>")),
             (None, Some("walk <with nobody>")),
         ] {
