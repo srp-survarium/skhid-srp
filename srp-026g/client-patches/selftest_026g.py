@@ -1649,8 +1649,8 @@ def test_weapon_flight(original, image, before):
 def test_artefacts(original, image, before):
     """Check 54: the artefacts (patch 54, ARTEFACTS_*): the block's ways out,
     its data, the hud's text of its hint. check_artefacts_026g.py runs
-    Spring's loader and links, Lifebone's active and the action with the
-    game's own code on made-up artefacts."""
+    Spring's loader and links, Lifebone's active and the action on made-up
+    artefacts."""
     linked = P.arena()
     artefacts_va = linked.blocks["artefacts.code"].va
     code = P.linker.block_bytes(linked, "artefacts.code")
@@ -1661,14 +1661,9 @@ def test_artefacts(original, image, before):
     check(P.artefacts_backs(linked) == list(P.ARTEFACTS_BACKS) and not unknown,
           "its entries go on where they came from (" + ", ".join(hex(a) for a in P.ARTEFACTS_BACKS)
           + "); its calls are known targets" + "".join(f"; {t:#x}" for t in unknown))
-    heals = artefacts_va + names + 87
-    check(code[names:] == b"aim_time_mod\0stopping_power_mod\0pain\0body\0head\0left_hand\0right_hand\0left_leg\0"
-          b"right_leg\0" + struct.pack("<7I", *(artefacts_va + names + at for at in (32, 37, 42, 47, 57, 68, 77)))
-          and f"mov ebp,{artefacts_va + names + 13:#x}" in texts
-          and f"mov ebp,{artefacts_va + names:#x}" in texts and f"mov ebx,{heals:#x}" in texts
-          and f"cmp ebx,{heals + 28:#x}" in texts,
-          "its data: the keys aim_time_mod and stopping_power_mod, and the pools Lifebone's active fills (pain, "
-          "body, head, both hands, both legs)")
+    check(code[names:] == b"aim_time_mod\0stopping_power_mod\0" and f"mov ebp,{artefacts_va + names + 13:#x}" in texts
+          and f"mov ebp,{artefacts_va + names:#x}" in texts,
+          "its data: the keys aim_time_mod and stopping_power_mod")
     hud_source = open(os.path.join(HERE, "..", "flash", "hud", "src", "HUD.as"), encoding="utf-8").read()
     from localization_026g import CATALOG, LANGUAGES, read_translations
     hints = [read_translations(CATALOG / f'{language}.tsv')['st_onyx_activation_hint']

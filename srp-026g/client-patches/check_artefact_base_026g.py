@@ -68,7 +68,23 @@ align 16
 """ + "".join(told(*one) for one in TOLD.items())
 
 
+def lay(program, at, made):
+    """A thing's bytes, in room that was put before."""
+    start = at - calls.FRAME - calls.THINGS
+    program.things = program.things[:start] + made + program.things[start + len(made):]
+
+
 class Artefact:
+    #: the parts of it that anybody reads: (first, size)
+    SPANS = ((0, SIZE),)
+
+    def room(self):
+        return self.program.put(b"", sum(self.SPANS[-1]))
+
+    def own(self, rng):
+        """What its kind has in it, by where it is."""
+        return {HEARD: self.heard, OVER: rng.choice((0, 1))}
+
     def __init__(self, rng, player, state, held, slot, resource=None, stack=None, kind=KIND, item=1):
         self.player, self.program = player, player.program
         program = self.program
@@ -76,19 +92,18 @@ class Artefact:
         count = struct.pack("<H", rng.choice((0, 1, 1, 2, 5))) if self.stack else struct.pack("<f", rng.choice((1.0, 0.3)))
         cooldown = rng.choice((60_000, 45_000, 100, 400_000, rng.randrange(1, 1 << 20)))
         self.heard = program.put(bytes(8))
-        self.at = program.put(b"", SIZE)
+        self.at = self.room()
         effect, self.cell = an_effect(program, resource) if resource else (0, 0)
         entry = thing(0x230, {0: struct.pack("<H", rng.randrange(1 << 16)), 0x22A: bytes([self.stack])})
-        made = thing(SIZE, {
+        given = {
             0: kind, 0xD0: 5, 0x248: player.world, 0x24C: item, 0x250: player.inventory if held else 0,
             0x254: slot if held else 23, 0x25C: program.put(entry), 0x260: count, 0x270: self.at, 0x274: cooldown,
             0x278: rng.choice((0, 50, 30_000)), 0x27C: struct.pack("<HB", rng.choice((0xFFFF, 0xFFFF, 1, 2)), 0xFF),
             0x280: state, 0x284: b"\xFF", 0x288: rng.choice((0, 1, 50, 60, 130, 5000)),
             0x28C: rng.choice((0, 0, 0, 1, 50, 60, 130, rng.randrange(cooldown + 1))), 0x290: resource or 0, 0x294: self.cell,
-            0x298: resource or 0, 0x29C: rng.choice((0, 2, 0xFFFFFFFF)), 0x2A0: rng.randrange(1 << 32), HEARD: self.heard,
-            OVER: rng.choice((0, 1))})
-        start = self.at - calls.FRAME - calls.THINGS
-        program.things = program.things[:start] + made + program.things[start + SIZE:]
+            0x298: resource or 0, 0x29C: rng.choice((0, 2, 0xFFFFFFFF)), 0x2A0: rng.randrange(1 << 32), **self.own(rng)}
+        for first, size in self.SPANS:
+            lay(program, self.at + first, thing(size, {at: is_ for at, is_ in given.items() if first <= at < first + size}, first))
         if held:
             program.write(player.inventory + SLOT + 4 * slot, self.at)
 
@@ -103,8 +118,7 @@ def an_effect(program, resource):
     """An effect that plays, and the cell by which others refer to it."""
     effect = program.put(bytes(0x20))
     cell = program.put(struct.pack("<2I", effect + 4, 5))
-    start = effect - calls.FRAME - calls.THINGS
-    program.things = program.things[:start] + thing(0x20, {4: cell, 0x10: resource}) + program.things[start + 0x20:]
+    lay(program, effect, thing(0x20, {4: cell, 0x10: resource}))
     return effect, cell
 
 
@@ -113,10 +127,11 @@ def a_resource(program):
     return program.put(thing(0x120, {0x118: 0xFFFFFFFF}))
 
 
-def a_player(rng, program):
-    player = Player(rng, program, {COOLS: rng.choice((0.0, 0.0, -0.25, 0.1))})
+def a_player(rng, program, asked=COOLS, of=Player, numbers=None):
+    """One whose kit has some numbers of the kind that is asked for."""
+    player = of(rng, program, {asked: rng.choice((0.0, 0.0, -0.25, 0.1)), **(numbers or {})})
     for _ in range(rng.choice((0, 0, 1, 2))):
-        program.call(LINK, ecx=program.put(struct.pack("<2IIf", 0, 0, COOLS, rng.uniform(-0.3, 0.2))), edx=player.kit)
+        program.call(LINK, ecx=program.put(struct.pack("<2IIf", 0, 0, asked, rng.uniform(-0.3, 0.2))), edx=player.kit)
     return player
 
 

@@ -191,6 +191,13 @@ OWN_CHECKS = {
                    "check_artefact_skills_026g.py `check_cascade_activation` (saved, loaded by a late joiner, saved "
                    "the same)",
     (0x313760, 5): "artefact_base.load: as artefact_base.save",
+    (0x3119A0, 5): "spring.save (patch 503): the artefact's part (artefact_base.save), then how long its active works "
+                   "on, as the original; check_artefact_kinds_026g.py compares the bytes both exes write",
+    (0x3119E0, 5): "spring.load: as spring.save, every byte read and what it leaves in the game",
+    (0x312470, 5): "lifebone.save (patch 503): as spring.save",
+    (0x3124B0, 5): "lifebone.load: as spring.load",
+    (0x312A80, 6): "onyx.save (patch 503): as spring.save, with how much of a hit it takes",
+    (0x312AF0, 5): "onyx.load: as spring.load",
     (0x321C3B, 5): "bullet_history.saved: patch 75's lamp words after the bullets' history (the bullets section, "
                    "no decoder); check_lamps_026g.py (a rollback's and a late joiner's load: the lamps the words say)",
     (0x321D01, 7): "bullet_history.loaded: as bullet_history.saved",

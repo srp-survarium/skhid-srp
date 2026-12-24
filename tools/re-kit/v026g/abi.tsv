@@ -1425,11 +1425,13 @@ va	name	source	ret_cleanup	result
 0x00312250	survarium::artefact_lifebone_core::enable_active_effects	manual	4	
 0x00312470	survarium::artefact_lifebone_core::serialize	manual	8	
 0x003124b0	survarium::artefact_lifebone_core::deserialize	manual	12	
+0x00312520	survarium::artefact_lifebone_core::fill_ui_info	manual	4	artefact_base's, then out +2 = ceil(+494h / 1000), the active's seconds
 0x003127e0	survarium::artefact_onyx_core::tick_impl	manual	8	
 0x003128c0	survarium::artefact_onyx_core::enable_active_effects	manual	4	
 0x00312a50	survarium::artefact_onyx_core::active_effect_ended	manual	0	AL: 1 when the active is over (time left +F14h 0, or nothing left to absorb +F18h 0)
 0x00312a80	survarium::artefact_onyx_core::serialize	manual	8	
 0x00312af0	survarium::artefact_onyx_core::deserialize	manual	12	
+0x00312b80	survarium::artefact_onyx_core::fill_ui_info	manual	4	artefact_base's, then out +2 = ceil(+F14h / 1000), the active's seconds
 0x00312bf0	survarium::artefact_onyx_core::protect	manual	12	
 0x00313300	survarium::artefact_base::action	thiscall	8
 0x00313670	survarium::artefact_base::serialize	manual	8	

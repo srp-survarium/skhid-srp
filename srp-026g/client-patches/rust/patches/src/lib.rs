@@ -381,6 +381,7 @@ pub mod stamina;
 pub mod medkit;
 pub mod oxygen_tank;
 pub mod artefact_base;
+pub mod artefact_kinds;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

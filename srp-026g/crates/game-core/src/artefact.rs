@@ -1,6 +1,9 @@
 //! What every artefact does alike (0.26g `artefact_base`, 0x312FD0 to 0x313900): it grows in an anomaly's container, gives
 //! its passive to the player who has it and its active for a time after a press, and cools down.
 
+pub mod lifebone;
+pub mod onyx;
+
 use engine_math::floor;
 
 use crate::modifiers::{Modifier, Modifiers};
@@ -109,6 +112,18 @@ pub fn cooldown(kit: &impl Modifiers, config: u32) -> u32 {
     floor(kit.applied(Modifier::ArtefactCooldown, config as f32))
 }
 
+/// How long its active works after a press, ms, of the time its config says.
+pub fn works_for(kit: &impl Modifiers, config: u32) -> u32 {
+    floor(kit.applied(Modifier::ArtefactDuration, config as f32))
+}
+
+/// The seconds its active has left, as its cell of the screen says them: one that has begun counts.
+pub fn seconds_left(left: u32) -> u16 {
+    let seconds = left as f32 * 0.001;
+    let whole = seconds as u32;
+    (if whole as f32 == seconds { whole } else { whole + 1 }) as u16
+}
+
 /// How much longer each of `fired` Onyx works that one press fires, ms.
 pub fn longer_together(fired: u32) -> u32 {
     1000 * (fired - 1)
@@ -154,6 +169,13 @@ mod tests {
         assert_eq!(State::Active.turn(times, Holder::Dead), Turn::Orphaned);
         assert_eq!(State::Passive.turn(times, Holder::Dead), Turn::Orphaned);
         assert_eq!(State::Orphaned.turn(times, Holder::Dead), Turn::Nothing);
+    }
+
+    #[test]
+    fn a_begun_second_counts() {
+        assert_eq!((seconds_left(0), seconds_left(1), seconds_left(2000), seconds_left(2001)), (0, 1, 2, 3));
+        // 0.001 is a little more in an f32: three whole seconds count as begun ones
+        assert_eq!(seconds_left(3000), 4);
     }
 
     #[test]

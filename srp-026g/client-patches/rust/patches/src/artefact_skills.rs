@@ -5,9 +5,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{
-    ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit,
-    ArtefactSkillsOnOwnOnyxExit, ArtefactSkillsOnTrapContactExit,
-    Context, Flow, NoExit, artefact_skills, carry_runtime,
+    ArtefactSkillsOnLandingExit, ArtefactSkillsOnTrapContactExit, Context, Flow, NoExit, artefact_skills, carry_runtime,
     side::{PlayerRecords, Slot},
 };
 
@@ -521,90 +519,6 @@ pub fn effective_power(remaining: f32, bonus: f32) -> f32 {
     remaining * (1.0 + bonus)
 }
 
-/// What an Onyx does to a hit it protects against (its protect 0x312BF0), read once from a
-/// carried Onyx: its passive's or its active's numbers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OnyxProtection {
-    pub damage_add: f32,
-    pub damage_mul: f32,
-    pub piercing_add: f32,
-    pub piercing_mul: f32,
-    /// The active's most off a hit (absorb_total); none for the passive.
-    pub absorb: Option<f32>,
-}
-
-impl OnyxProtection {
-    pub fn at_power(self, power: f32, damage: f32, piercing: f32) -> (f32, f32) {
-        let (d, p) = self.protect(damage, piercing);
-        if power == 1.0 { (d, p) } else { (damage + (d - damage) * power, piercing + (p - piercing) * power) }
-    }
-
-    /// A hit's (damage, piercing) after it: the passive (D + a) x m; the active
-    /// D - min(absorb, D - (D + a) x m); the piercing (P + a) x m either way.
-    pub fn protect(self, damage: f32, piercing: f32) -> (f32, f32) {
-        let reduced = (damage + self.damage_add) * self.damage_mul;
-        let damage = match self.absorb {
-            None => reduced,
-            Some(absorb) => {
-                let taken = damage - reduced;
-                damage - if absorb > taken { taken } else { absorb }
-            }
-        };
-        (damage, (piercing + self.piercing_add) * self.piercing_mul)
-    }
-}
-
-/// One part's regeneration tick: its rate a second, the delay after a hit (ms) and the limit
-/// (a fraction of the maximum), as body_part::regenerate has them after its own modifiers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Regeneration {
-    pub rate: f32,
-    pub delay_ms: u32,
-    pub limit: f32,
-}
-
-/// What a Lifebone's passive does to one part's regeneration tick (its callback 0x312590),
-/// read once from a carried Lifebone's record for that part.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LifeboneRegeneration {
-    pub rate_add: f32,
-    pub rate_mul: f32,
-    /// Seconds.
-    pub delay_add: f32,
-    pub delay_mul: f32,
-    pub limit_add: f32,
-    pub limit_mul: f32,
-}
-
-impl LifeboneRegeneration {
-    /// A used Sponge heals more slowly. Its recovery ceiling and delay stay the same.
-    pub fn at_charge(self, charge: f32) -> Self {
-        Self { rate_add: self.rate_add * charge, ..self }
-    }
-
-    pub fn at_power(self, tick: Regeneration, power: f32) -> Regeneration {
-        if power == 0.0 { return tick; }
-        let full = self.apply(tick);
-        if power == 1.0 { return full; }
-        Regeneration {
-            rate: tick.rate + (full.rate - tick.rate) * power,
-            limit: tick.limit + (full.limit - tick.limit) * power,
-            delay_ms: (tick.delay_ms as f32 + (full.delay_ms as f32 - tick.delay_ms as f32) * power) as u32,
-        }
-    }
-
-    pub fn apply(self, tick: Regeneration) -> Regeneration {
-        // As the callback: the delay as an unsigned float, each step a float, truncated to 64
-        // bits (fistp, rounding toward 0) of which the low 32 are kept (a negative wraps).
-        let delay = (tick.delay_ms as f32 + self.delay_add * 1000.0) * self.delay_mul;
-        Regeneration {
-            rate: (tick.rate + self.rate_add) * self.rate_mul,
-            delay_ms: delay as i64 as u32,
-            limit: (tick.limit + self.limit_add) * self.limit_mul,
-        }
-    }
-}
-
 /// Worn power coming back (the Pilgrim container, `SrpModifier::ArtefactRestore`; the owner,
 /// 2026-12-06: "1% per 20 seconds?", then "every 15s"; 2026-12-07: 0.08 %/s): a resting copy's
 /// power, kept^uses of full (the quick slot's percent), climbs back at the kit's share of full power
@@ -802,18 +716,6 @@ pub fn on_shared_regeneration(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The own cap at an Onyx's protect (0x312BF0): a passive Onyx past the 4 that count for its
-/// holder leaves the hit as it is.
-pub fn on_own_onyx(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnOnyxExit> {
-    if artefact_skills::onyx_uncounted(ctx) { Flow::Exit(ArtefactSkillsOnOwnOnyxExit::Done) } else { Flow::Continue }
-}
-
-/// The own cap at a Lifebone's regeneration modifier (0x312590): a Lifebone past the 4 that count
-/// for its holder leaves the part's tick as it is.
-pub fn on_own_lifebone(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnLifeboneExit> {
-    if artefact_skills::lifebone_uncounted(ctx) { Flow::Exit(ArtefactSkillsOnOwnLifeboneExit::Done) } else { Flow::Continue }
-}
-
 /// Resistance at body_part_parameters::hit_by_type (0x32A083): XMM0 the part's armour.
 pub fn on_isolation(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::isolation(ctx);
@@ -855,27 +757,8 @@ pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Spring II, patch 54's entry at a Spring's passive link: its reload nodes' values.
-pub fn on_spring_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::spring_reload(ctx);
-    Flow::Continue
-}
-
 pub fn on_wear_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::wear_init(ctx);
-    Flow::Continue
-}
-
-pub fn on_onyx_passive(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnOnyxPassiveExit> {
-    if artefact_skills::onyx_passive(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnOnyxPassiveExit::Done) } else { Flow::Continue }
-}
-
-pub fn on_onyx_active(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnOnyxActiveExit> {
-    if artefact_skills::onyx_active(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnOnyxActiveExit::Done) } else { Flow::Continue }
-}
-
-pub fn on_heal_amount(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::heal_amount(ctx);
     Flow::Continue
 }
 
@@ -919,6 +802,7 @@ pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_core::artefact::{lifebone::{LifeboneRegeneration, Regeneration}, onyx::OnyxProtection};
 
     #[test]
     fn sponge_charge_only_scales_the_added_healing() {
@@ -1285,23 +1169,5 @@ mod tests {
                 assert_eq!(kind.gives(Active, state), state == State::Active);
             }
         }
-    }
-
-    #[test]
-    fn onyx_and_lifebone_shares_do_what_their_native_code_does() {
-        // The release's Onyx: passive x0.95, active x0.25 taking at most 5.
-        let passive = OnyxProtection { damage_add: 0.0, damage_mul: 0.95, piercing_add: 0.0, piercing_mul: 0.95, absorb: None };
-        let active = OnyxProtection { damage_mul: 0.25, piercing_mul: 0.25, absorb: Some(5.0), ..passive };
-        assert_eq!(passive.protect(100.0, 0.4), (95.0, 0.4 * 0.95));
-        assert_eq!(active.protect(4.0, 0.4), (1.0, 0.1));
-        assert_eq!(active.protect(100.0, 0.4), (95.0, 0.1));
-        let lifebone = LifeboneRegeneration { rate_add: 0.1, rate_mul: 1.0, delay_add: 0.0, delay_mul: 1.0, limit_add: 1.0, limit_mul: 1.0 };
-        let tick = Regeneration { rate: 0.03, delay_ms: 8000, limit: 0.5 };
-        let once = lifebone.apply(tick);
-        assert_eq!((once.rate, once.delay_ms, once.limit), (0.03 + 0.1, 8000, 1.5));
-        let sooner = LifeboneRegeneration { delay_add: -2.0, delay_mul: 0.5, ..lifebone };
-        assert_eq!(sooner.apply(tick).delay_ms, 3000);
-        // Below 0 wraps, as the native's (the delay then never ends).
-        assert_eq!(LifeboneRegeneration { delay_add: -9.0, ..sooner }.apply(tick).delay_ms, u32::MAX - 499);
     }
 }

@@ -143,7 +143,7 @@ the little-endian 16-bit count and the native state. Legacy snapshots decode at 
 - An Onyx in its passive (on its cooldown) beside an active one still gives its -5 %.
 - "Activation time" read as the active's duration: 0.26g has no delay before an Onyx works (the
   press sets it active on the same tick). Owner to confirm.
-- The +1 s is patch 54's (`ONYX_EXTRA_MS`), not a config key; the 3 s is `active/duration`.
+- The +1 s is patch 54's (`longer_together` of `game_core::artefact`), not a config key; the 3 s is `active/duration`.
 - The local activation hint gives the actual duration, such as 4 s for two ready Onyx. It appears
   once per press and stays on screen for that duration. Each quick slot shows its copy’s remaining power. The text's `%s` is the pop-up's time on screen in seconds, which patch
   54 makes the active's time left; the hud writes it in. (%s, not `{s}`: the game's localizer (0x1FEF90, every text set_parameterized_message shows) makes `{NAME}` the key of the action NAME (`{USE}`) and any other name nothing, and drops a `}` after a character; the

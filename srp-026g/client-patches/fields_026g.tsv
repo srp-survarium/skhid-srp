@@ -1253,7 +1253,6 @@ survarium::player_params_modifiers_container	artefact_ranks	0xA0	f32	modifier 40
 survarium::player	stamina	0x6C0	obj<survarium::player_stamina>	the embedded stamina (ctor 0x2D6E5C, tick 0x2D8FBC lea eax,[edi+6C0h])
 survarium::player_stamina	maximum	0x0	f32	the most stamina: player_stamina::regenerate clamps current to it (0x329925 movss xmm1,[edi])
 survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenerate writes it at 0x329938 / 0x32994F)
-survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
 survarium::rattle_gains_frame	player	0x4	ptr<survarium::player>	artefact.rattle_gains first argument, the player making the sound (ESP+0 holds the return address)
 survarium::rattle_gains_frame	gains	0x8	ptr<skhid::rattle_gains>	second argument, storage owned by rattle_026g.c for this call
 skhid::rattle_gains	steps	0x0	f32	step volume multiplier
@@ -3402,3 +3401,20 @@ survarium::artefact_container_core	id	0x64	u8	its number among its world's conta
 survarium::artefact_grow_arguments	container	0x4	ptr<survarium::artefact_container_core>	on_spawned's: the container it grows in
 survarium::artefact_effect_clock	artefact	0x8	ptr<survarium::artefact>	an artefact's active_effect_time_calculator (+268h): whose effect's time it gives (0x312FF4)
 survarium::quick_cell	cooled	0x6	u8	how cool it is, in hundredths; nothing is written of one that does not cool (0x3138F4)
+survarium::spring_unlink_arguments	spring	0x4	ptr<survarium::artefact>	remove_passive_modifiers' and remove_active_modifiers': whose nodes (0x311D11, 0x311DA1)
+survarium::enable_active_arguments	time	0x4	u32	an artefact's enable_active_effects': when (0x312287)
+survarium::skill_spring	active_time	0x390	u32	its config's `active/duration`, ms (the loader 0x33ACF0; enable_active 0x311904)
+survarium::skill_lifebone	active_time	0x48C	u32	its config's `active/duration`, ms (enable_active 0x3122D9)
+survarium::skill_lifebone	nodes	0x490	ptr<survarium::regeneration_node>	what its parts ask, one for each record of its config (enable_passive_effects 0x3121F9)
+survarium::skill_lifebone	affects	0x360	ptr<survarium::lifebone_affect>	the affects its active ends (enable_active 0x312269)
+survarium::skill_lifebone	affects_end	0x364	ptr<survarium::lifebone_affect>	their end
+survarium::lifebone_affect	name	0x0	ptr<u8>	the part of the body (0x312285)
+survarium::lifebone_affect	affect	0x1C	u32	the affect remove_affect takes off it (0x312282)
+survarium::lifebone_affect	size	0x20	size	one (0x3122A2)
+survarium::regeneration_node	size	0x28	size	one (Lifebone's enable_passive_effects 0x31222F)
+survarium::skill_onyx	active_time	0xF10	u32	its config's `active/duration`, ms (enable_active 0x3128F4)
+survarium::skill_onyx	absorb_total	0xF0C	f32	its config's `active/absorb_total`: the most its active takes off a hit (enable_active 0x31292B)
+survarium::skill_onyx	protectors	0x340	ptr<survarium::damage_protector>	what its parts ask, one for each part of its config (enable_passive_effects 0x31286F)
+survarium::skill_onyx	protectors_end	0x344	ptr<survarium::damage_protector>	their end (0x312829)
+survarium::damage_protector	size	0x70	size	one alone, as an Onyx keeps them (0x3128A8); in a medkit each is in its protection
+survarium::onyx_hit_args	hit	0x4	ptr<survarium::medical_hit>	protect's argument 1: the hit (0x312BF6)

@@ -2122,6 +2122,7 @@ va	status	ref_021d	name
 0x00312950	inferred-medium		survarium::artefact_onyx_core::disable_passive_effects
 0x00312a30	inferred-medium		survarium::artefact_onyx_core::disable_active_effects
 0x00312a50	inferred-medium	0x001f4951	survarium::artefact_onyx_core::active_effect_ended
+0x00312b80	inferred-medium		survarium::artefact_onyx_core::fill_ui_info
 0x00312bf0	inferred-medium		survarium::artefact_onyx_core::protect
 0x00312cc0	inferred-medium	0x001f4b55	vostok::buffer_vector<survarium::damage_protector>::resize
 0x00312fd0	inferred-medium	0x001f4d54	survarium::artefact_base::artefact_base
@@ -3583,6 +3584,7 @@ va	status	ref_021d	name
 0x0032ab90	inferred-medium		survarium::body_part_threshold::apply_affects
 0x0032ac90	inferred-medium		survarium::body_part::reset
 0x00312450	inferred-medium		survarium::artefact_lifebone_core::disable_active_effects
+0x00312520	inferred-medium		survarium::artefact_lifebone_core::fill_ui_info
 0x002e4100	inferred-high		survarium::weapon_core::melee_pred [descriptive]
 0x002e4100	inferred-high		survarium::weapon_core::melee_pred
 0x002e4140	inferred-medium		survarium::weapon_core::jump_blocks_reload

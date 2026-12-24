@@ -13,10 +13,11 @@ use super::carry_runtime::{self, Key};
 use srp_validate::world::SharedSpringMovement;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
 use artefact_carry::keeper;
+use game_core::artefact::{lifebone::{LifeboneRegeneration, Regeneration}, onyx::OnyxProtection};
 use crate::{
     artefact_skills::{
-        Copies, Disabling, HitKind, Interference, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Reach,
-        RattleGains, Regeneration, Restoration, Room, SPRING_LISTS, SharedKind, Skills, State, Told, Weakens, disabling_ms, wears,
+        Copies, Disabling, HitKind, Interference, Kind, MOVEMENT_LIST, Phase, RattleGains, Reach, Restoration, Room, SPRING_LISTS,
+        SharedKind, Skills, State, Told, Weakens, disabling_ms, wears,
     },
     medical_skills::Stance,
     raw,
@@ -309,41 +310,6 @@ pub(super) fn cut_active(thread: &Thread, artefact: raw::Artefact, disabling: u3
     }
 }
 
-/// Onyx's protect (0x312BF0, ECX the Onyx): whether it is in its passive and past the 4 Onyx that
-/// count for its holder, leaving the hit as it is.
-pub fn onyx_uncounted(ctx: &Context<'_>) -> bool {
-    // SAFETY: the protect's ECX is its live Onyx.
-    let Some(onyx) = (unsafe { raw::site::artefact_own_onyx::onyx(ctx) }) else {
-        return false;
-    };
-    // SAFETY: the Onyx's own state.
-    State::parse(unsafe { *onyx.state() }) == State::Passive && uncounted(ctx.thread(), onyx)
-}
-
-/// A Lifebone's regeneration modifier (0x312590, ECX the Lifebone): whether it is past the 4
-/// Lifebones that count for its holder, leaving the part's tick as it is.
-pub fn lifebone_uncounted(ctx: &Context<'_>) -> bool {
-    // SAFETY: the subscriber's invoker calls it on its live Lifebone.
-    unsafe {
-        use raw::site::artefact_own_lifebone as site;
-        let Some(item) = site::lifebone(ctx) else { return false };
-        if uncounted(ctx.thread(), item) { return true; }
-        let sponge = artefact_kind(item) == Some(keeper::Kind::Sponge);
-        let charge = if sponge { wear(item).power(WearRate::Sponge) } else { 1.0 };
-        let power = power(ctx.thread(), item, Phase::Passive);
-        if power == 1.0 && charge == 1.0 { return false; }
-        let Some(args) = site::frame(ctx) else { return false };
-        let (Some(tick), Some(record)) = (args.tick(), args.record()) else { return false };
-        let scaled = regeneration_values(record).at_charge(charge).at_power(Regeneration {
-            rate: *tick.rate(), delay_ms: *tick.delay(), limit: *tick.limit()
-        }, power);
-        *tick.rate() = scaled.rate;
-        *tick.delay() = scaled.delay_ms;
-        *tick.limit() = scaled.limit;
-        true
-    }
-}
-
 /// Whether one of `player`'s artefact containers holds an active Onyx.
 fn active_onyx(player: raw::Player) -> bool {
     carried(player).any(|copy| copy.kind == SharedKind::Both(Kind::Onyx) && copy.state == State::Active)
@@ -397,20 +363,11 @@ pub(super) fn larkspur(thread: &Thread, artefact: raw::Artefact) {
     }
 }
 
-/// Spring II at a Spring's passive link (patch 54's entry): its two reload nodes' values from
-/// its holder's skills, before the passive's goes in.
-pub fn spring_reload(ctx: &Context<'_>) {
-    use raw::site::artefact_spring_reload as site;
-    // SAFETY: the linking Spring, its inventory and holder are live for the link; the two
-    // nodes are its own (patch 54 grew the object to 3F8h).
+/// Spring II before a Spring's passive is linked: its two reload nodes' values from its holder's skills.
+pub(super) fn spring_reload(spring: raw::SkillSpring, holder: raw::Player) {
+    let (passive, active) = skills(holder).spring_reload();
+    // SAFETY: a live Spring's own nodes.
     unsafe {
-        let Some(spring) = site::frame(ctx).and_then(|frame| frame.spring()) else {
-            return;
-        };
-        let Some(holder) = spring.item().inventory().and_then(|inventory| inventory.holder()) else {
-            return;
-        };
-        let (passive, active) = skills(holder.player()).spring_reload();
         *spring.passive_reload() = passive;
         *spring.active_reload() = active;
     }
@@ -724,7 +681,7 @@ pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> (ArtefactWear
 /// ([`disabled`]). What every effect a copy gives is scaled by: a copy worn to 90 % near one Coil
 /// works at 81 %.
 pub(super) fn power(thread: &Thread, item: raw::Artefact, phase: Phase) -> f32 {
-    // The Sponge's own charge scales its rate addition in lifebone_uncounted. Kit bonuses
+    // The Sponge's own charge scales its rate addition in regeneration_of. Kit bonuses
     // and interference still apply to the whole modifier, as on a fresh Sponge.
     let wear = if artefact_kind(item) == Some(keeper::Kind::Sponge) { ArtefactWear::FRESH } else { phase_wear(item, phase) };
     let Some(player) = holder(item) else {
@@ -898,7 +855,7 @@ fn onyx_protection(onyx: raw::Artefact, phase: Phase, kind: u32, part: *const u8
     }
 }
 
-fn onyx_values(onyx: raw::SkillOnyx, phase: Phase) -> OnyxProtection {
+pub(super) fn onyx_values(onyx: raw::SkillOnyx, phase: Phase) -> OnyxProtection {
     // SAFETY: both callers hold a checked Onyx object at its protect callback.
     unsafe {
         match phase {
@@ -972,6 +929,12 @@ fn lifebone_regeneration(lifebone: raw::Artefact, part: *const u8) -> Option<Lif
         let record = (0..end.index_from(first).unwrap_or(0)).map(|at| first.at(at)).find(|record| name_equal(record.name(), part))?;
         Some(regeneration_values(record))
     }
+}
+
+/// What `item` makes of a part's regeneration by `record`: a Sponge's charge scales what it adds.
+pub(super) fn regeneration_of(item: raw::Artefact, record: raw::LifeboneRegeneration) -> LifeboneRegeneration {
+    let sponge = artefact_kind(item) == Some(keeper::Kind::Sponge);
+    regeneration_values(record).at_charge(if sponge { wear(item).power(WearRate::Sponge) } else { 1.0 })
 }
 
 fn regeneration_values(record: raw::LifeboneRegeneration) -> LifeboneRegeneration {
@@ -1201,38 +1164,6 @@ pub fn rattle_gains(ctx: &Context<'_>) {
     unsafe {
         *out.steps() = gains.steps;
         *out.shots() = gains.shots;
-    }
-}
-
-pub fn onyx_passive(ctx: &Context<'_>) -> bool {
-    use raw::site::artefact_onyx_passive as site;
-    // SAFETY: protect owns the item and hit arguments at this site.
-    unsafe { apply_onyx(ctx.thread(), site::item(ctx), site::frame(ctx), Phase::Passive) }
-}
-
-pub fn onyx_active(ctx: &Context<'_>) -> bool {
-    use raw::site::artefact_onyx_active as site;
-    // SAFETY: protect owns the item and hit arguments at this site.
-    unsafe { apply_onyx(ctx.thread(), site::item(ctx), site::frame(ctx), Phase::Active) }
-}
-
-fn apply_onyx(thread: &Thread, item: Option<raw::Artefact>, frame: Option<raw::OnyxHitArgs>, phase: Phase) -> bool {
-    let (Some(item), Some(frame)) = (item, frame) else { return false };
-    let power = power(thread, item, phase);
-    if power == 1.0 { return false; }
-    // SAFETY: the caller holds the live Onyx and the two floats of its protect callback.
-    unsafe {
-        let (Some(d), Some(p)) = (frame.damage(), frame.piercing()) else { return false };
-        let values = onyx_values(item.onyx(), phase);
-        (*d.value(), *p.value()) = values.at_power(power, *d.value(), *p.value());
-    }
-    true
-}
-
-pub fn heal_amount(ctx: &mut Context<'_>) {
-    // SAFETY: patch 54 keeps its Lifebone in EDI throughout the heal loop.
-    if let Some(item) = unsafe { raw::site::artefact_heal_amount::item(ctx) } {
-        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * power(ctx.thread(), item, Phase::Active));
     }
 }
 

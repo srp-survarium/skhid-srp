@@ -723,7 +723,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   match's start or at a respawn in the same or another kit, left the gift in its container while
   the world has it dormant (state 0, no inventory, mark u32::MAX); the replayed spawn's
   setup_from_profile then called on_taken (0x313470), whose passive link reads [[item+250h]+174h]
-  with no null check: Larkspur 0x3121AD, Spring patch 54's `lists` (0x311AD0's hook). rev52's
+  with no null check: Larkspur 0x3121AD, Spring 0x311AD0 (Rust since patch 503: ours stops with a message there). rev52's
   fix (emptying the spawned kit's containers before that loop) saw no container at a kit's first
   spawn (its range not yet set) and missed the start's.
 - The fix (patch 109, `keeper.world_loaded`, a lohook at game_world_core::deserialize's end
@@ -982,11 +982,11 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
     sum of a list: for a list of a Spring's lists, the kit being a match player's current one with
     a Spring past the 4, the sum without that Spring's passive nodes (+340h, +350h, +3D8h), in the
     list's order (value + sum): 5 Springs give exactly 4's.
-  - Onyx: `artefact.own_onyx` (protect's start 0x312BF0): an Onyx in its passive past the 4
-    of its holder (its inventory's) returns at its `ret 0Ch`, the hit as it was.
-  - Larkspur (Lifebone): `artefact.own_lifebone` (regeneration_modifier's start 0x312590, ECX
-    the Lifebone its subscriber's invoker 0x312640 calls it on): one past the 4 returns at its
-    `ret 8`, the part's tick as it was.
+  - Onyx: its protect (0x312BF0, Rust since patch 503, `vostok/onyx.rs`): an Onyx in its passive
+    past the 4 of its holder (its inventory's) leaves the hit as it was.
+  - Larkspur (Lifebone): its regeneration_modifier (0x312590, Rust since patch 503,
+    `vostok/lifebone.rs`; ECX the Lifebone its subscriber's invoker 0x312640 calls it on, or a
+    Sponge): one past the 4 leaves the part's tick as it was.
   - The press (`Artefact::is_ready` of `vostok/artefact_base.rs`, for the pressed copy and each of
     its kind in the slots) leaves out a copy past the 4 that count; Onyx's extra time counts only the copies fired.
   - The carriers: `shared` offers each carrier's copies that count (`own`).

@@ -12,7 +12,7 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 from check_artefacts_026g import Game, MEMORY, STACK, PLAYER, KITS, STOP, REGISTER, HOLDER_VT, DM, config_bytes, \
-    SPRING, PASSIVE_LINK, ACTIVE_LINK, STAGGER, MOVEMENT
+    SPRING, PASSIVE_LINK, STAGGER, MOVEMENT
 
 MEDKIT_VTABLE=0xA1C79C
 
@@ -451,7 +451,7 @@ def check_combo(data,kit=0):
                     healed=g.float(body+0xa0)-.25
                     close(healed,.5*(1+.1*r(cover)) if crouched else .5)
                     s=g.spring(SPRING);g.call(PASSIVE_LINK,eax=s)
-                    if spring:g.call(ACTIVE_LINK,eax=s)
+                    if spring:g.link_active(s)
                     recent=g.block(24)
                     g.emu.mem_write(recent,struct.pack('<IfIf',9900,.15,9800,.3))
                     g.word(PLAYER+0x2e8,recent);g.word(PLAYER+0x2ec,recent+16)

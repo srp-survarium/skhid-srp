@@ -6,7 +6,7 @@ game's own clamp and multiply) for every hit type, Resistance 0..5 and refused p
 two kits. Onyx II: the landing (0x2D8220) with and without the skill, an Onyx active, passive,
 none, or another artefact active. Larkspur II: the real detoured action entry (0x313300) of a
 Larkspur, a press, a repeated press and a key-up, and another kind's activation. Spring II: the
-game's Spring loader and its passive and active links and unlinks (0x311AD0, 0x311BC0, 0x311DA0,
+game's Spring loader and its passive and active links and unlinks (0x311AD0, 0x3118D0, 0x311DA0,
 0x311D10) through patch 54, the reload modifier (13) by the game's getter, one and two Springs,
 the skill taken away between two links. Resonance and Cascade, one aura over a constructed match
 (its world core and roster; the engine world's game, its game world and match for the getters):
@@ -40,7 +40,7 @@ import hooks_026g
 import patch_026g as base
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
-    PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_LINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
+    PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
 from check_medical_skills_026g import MedicalGame, bits, close
 
 ARMOUR_AT = 0x32A083   # after `movss xmm0,[eax+8]` (the part's armour for the type), the hook
@@ -233,10 +233,10 @@ def check_spring(data):
         close(g.modifier(RELOAD, 1.0), 1.0)
         g.call(PASSIVE_LINK, eax=a)
         close(g.modifier(RELOAD, 1.0), 1 + 0.05 * k)
-        g.call(ACTIVE_LINK, eax=a)
+        g.link_active(a)
         close(g.modifier(RELOAD, 1.0), 1 + 0.15 * k)
         g.call(PASSIVE_LINK, eax=b)
-        g.call(ACTIVE_LINK, eax=b)
+        g.link_active(b)
         close(g.modifier(RELOAD, 1.0), 1 + 0.30 * k)
         g.call(ACTIVE_UNLINK, (b,))
         close(g.modifier(RELOAD, 1.0), 1 + 0.20 * k)
@@ -249,7 +249,7 @@ def check_spring(data):
         # Linked again (a world load, a transfer) after the skill is gone: the values follow.
         g.word(KITS + 0xF4 + RANKS * 4, bits(0))
         g.call(PASSIVE_LINK, eax=a)
-        g.call(ACTIVE_LINK, eax=a)
+        g.link_active(a)
         close(g.modifier(RELOAD, 1.0), 1.0)
         g.call(ACTIVE_UNLINK, (a,))
         g.call(PASSIVE_UNLINK, (a,))
@@ -364,7 +364,7 @@ class Match:
         if link:
             g.call(PASSIVE_LINK, eax=item)
             if state == 4:
-                g.call(ACTIVE_LINK, eax=item)
+                g.link_active(item)
         if state == 4 and activate:
             self.activate(item)
         return item
@@ -684,7 +684,7 @@ def onyx(m, player, state, parts=('body', 'head')):
 
 
 def native_protect(m, stone, state, kind, damage, piercing):
-    """The game's own protect (0x312BF0, patch 54's detour first) of an Onyx like `stone` in
+    """The game's own protect (0x312BF0) of an Onyx like `stone` in
     `state`, alone (no inventory): what that Onyx does to a hit for its holder."""
     g = m.g
     ref = g.block(0x1000)
@@ -784,6 +784,14 @@ def lifebone(m, player, state, record):
     return item
 
 
+def nobodys_lifebone(g):
+    """A Lifebone that no player has: a part that asks it gets what its record says, no skill or copy counted."""
+    item = g.block(0x500)
+    g.word(item, kind_vtable(g, LIFEBONE_ACTIVE_))
+    g.word(item + 0x280, 3)
+    return item
+
+
 def check_resonance_lifebone(data):
     outcomes = []
     near = (3.0, 0.0, 0.0)
@@ -824,8 +832,9 @@ def check_resonance_lifebone(data):
             entry = g.block(0x34)
             if part in record:
                 g.emu.mem_write(entry + 0x1C, struct.pack('<6f', *record[part]))
+            alone = nobodys_lifebone(g)
             for _ in range(shared):
-                g.call(LIFEBONE_CALLBACK, (frame, entry), ecx=0)
+                g.call(LIFEBONE_CALLBACK, (frame, entry), ecx=alone)
             want = (g.float(frame), g.read(frame + 4), g.float(frame + 8))
             close(have[0], want[0])
             assert have[1] == want[1], (what, have, want)
@@ -961,8 +970,9 @@ def check_own_cap(data):
         g.word(native + 8, bits(limit))
         entry = g.block(0x34)
         g.emu.mem_write(entry + 0x1C, struct.pack('<6f', *record['body']))
+        alone = nobodys_lifebone(g)
         for _ in range(counted):
-            g.call(LIFEBONE_CALLBACK, (native, entry), ecx=0)
+            g.call(LIFEBONE_CALLBACK, (native, entry), ecx=alone)
         want = (g.float(native), g.read(native + 4), g.float(native + 8))
         close(have[0], want[0])
         assert have[1] == want[1], (what, have, want)

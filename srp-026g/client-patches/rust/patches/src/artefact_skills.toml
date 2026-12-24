@@ -11,12 +11,6 @@ handler = "on_isolation"
 site = "artefact.landing"
 handler = "on_landing"
 
-# Larkspur II: a Larkspur's activation restores all energy (after Medic's share).
-# Spring II: patch 54's passive link (0x311AD0) asks the reload nodes' values.
-[[hook]]
-site = "artefact.spring_reload"
-handler = "on_spring_reload"
-
 # Resonance and Cascade (one aura, read where each effect is used; nothing kept): the shared
 # Springs' nodes in a kit's modifiers (patch 479), the shared Onyx before a part's protectors, the
 # shared Lifebones at a part's regeneration tick (before patch 94's booster).
@@ -52,18 +46,6 @@ handler = "on_shared_regeneration"
 gate = "Pools"
 order = 1
 
-# At most 4 copies of a kind count for a player, own copies included (the owner, 2026-11-07): its
-# own copies past 4 give no passive where the game applies it: a Spring's passive nodes in the two
-# getters' list sums, an Onyx's protect, a Lifebone's regeneration modifier; and no active: patch
-# 54's press fires none of them (they stay ready).
-[[hook]]
-site = "artefact.own_onyx"
-handler = "on_own_onyx"
-
-[[hook]]
-site = "artefact.own_lifebone"
-handler = "on_own_lifebone"
-
 # The shared Springs' movement: a recipient's animations selected again when it changes (each
 # player's tick before tick_animations; after the battery carrier's).
 [[hook]]
@@ -90,18 +72,6 @@ order = 1
 [[hook]]
 site = "artefact.wear_init"
 handler = "on_wear_init"
-
-[[hook]]
-site = "artefact.onyx_passive"
-handler = "on_onyx_passive"
-
-[[hook]]
-site = "artefact.onyx_active"
-handler = "on_onyx_active"
-
-[[hook]]
-site = "artefact.heal_amount"
-handler = "on_heal_amount"
 
 [[hook]]
 site = "artefact.wear_glow"

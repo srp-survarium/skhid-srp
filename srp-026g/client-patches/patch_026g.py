@@ -2539,7 +2539,7 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 # The artefacts (patch 54, README; client_patch.md section 3.51; the rules:
 # ../docs/notes/artefacts.md): artefacts_026g.asm in the arena's block
 # artefacts.code (ARENA below). Its numbers are the artefacts'
-# configs' (release/content.tsv, artefacts.tsv). It begins with ten
+# configs' (release/content.tsv, artefacts.tsv). It begins with three
 # `jmp near`, one for each site, each a global symbol the hook jumps to:
 # - Spring's loader 0x33ACF0, `mov dword [esi+48h],13h` at 0x33AE13 (its
 #   active's third node): loader. The passive's second node (+350h,
@@ -2547,32 +2547,26 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 #   `passive/aim_time_mod`; two more nodes are the active's: +3B8h aim_time
 #   with `active/aim_time_mod`, +3C8h list 42 with
 #   `active/stopping_power_mod`;
-# - the link of Spring's active nodes, 0x311BC0 (`push ebx / push esi /
-#   mov esi,eax / mov eax,[esi+250h]`, the entry): link the two too;
-# - their unlink, 0x311DA0 (`push ebx / mov ebx,[esp+8]`, the entry): unlink;
-# - Lifebone's enable_active after its remove_affects, `mov ecx,[edi+250h]`
-#   at 0x3122AA: every body part's pool (pain, body, head, both hands, both
-#   legs) filled to its maximum (increase_health, as a medkit);
+# - a Spring's links (rust/patches/src/vostok/spring.rs) take the two in and
+#   out with the active's own;
+# - a Lifebone's active (lifebone.rs there) fills every body part's pool (pain,
+#   body, head, both hands, both legs) after its remove_affects;
 # - a press (rust/patches/src/vostok/artefact_base.rs) activates every ready
 #   artefact of the pressed one's class in the artefact slots;
 # - the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` at 0x2DBD89 (the
 #   recent hits' stopping power summed): the sum times max(0, 1 + list 42),
 #   list 42 (artefact_synergy) being read by no code of 0.26g and set by no
 #   config, so an active Spring's -1 takes the slow away;
-# - Onyx's hit callback 0x312BF0, `cmp dword [ecx+280h],3` at 0x312C03 (after
-#   its hit type test): an active Onyx that is not the first active one of
-#   the slots leaves the hit as it is (`ret 0Ch`), so n active Onyx reduce a
-#   hit once; the passive as before. With the press: each Onyx
-#   fired with others adds 1 s to the active time (+F14h) of all of them;
+# - an active Onyx that is not the first active one of the slots leaves a hit
+#   as it is (onyx.rs there), so n active Onyx reduce a hit once; the passive
+#   as before. With the press: each Onyx fired with others adds 1 s to the
+#   active time (+F14h) of all of them;
 # - Onyx's client update 0x25F640, `mov ecx,[ebx-0C30h] / push 0BB8h` at
 #   0x25F9DD (its activation hint's set_parameterized_message): the time on
 #   screen is the active's time left (the hud writes it for the hint's %s),
 #   and only the first Onyx of the slots fired by the same press shows it;
-# - Spring's passive link 0x311AD0 (`push ebx / push esi / mov esi,eax /
-#   mov eax,[esi+250h]`, the entry) and unlink 0x311D10 (`push ebx / mov
-#   ebx,[esp+8]`): Spring II's passive reload node in and out (patch 109's
-#   entry artefact_skills_on_spring_reload gives both reload nodes their values
-#   at the link); the active's reload node goes with the active's.
+# - Spring II's reload nodes: the passive's goes in and out with the passive's
+#   own, the active's with the active's (spring.rs there).
 # The four nodes are after a Spring's own fields: the two sizes of a Spring,
 # artefact<artefact_spring_core> (0x3B8, 0x25E7A8) and the bare core (0x398,
 # 0x2EEA74), become ARTEFACTS_SPRING_SIZE. No base relocation is under a
@@ -2580,17 +2574,10 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 # of its two names (the exe is never rebased).
 ARTEFACTS_HOOKS = (
     (0x33AE13, bytes.fromhex("c7464813000000"), "artefacts_loader", 0xE9),        # Spring's loader: its active's third node
-    (0x311BC0, bytes.fromhex("53568bf08b8650020000"), "artefacts_link", 0xE9),    # Spring's active link
-    (0x311DA0, bytes.fromhex("538b5c2408"), "artefacts_unlink", 0xE9),            # Spring's active unlink
-    (0x3122AA, bytes.fromhex("8b8f50020000"), "artefacts_lifebone", 0xE9),        # Lifebone's enable_active
     (0x2DBD89, bytes.fromhex("f30f10961c030000"), "artefacts_stagger", 0xE9),     # the player's stagger: its sum
-    (0x312C03, bytes.fromhex("83b98002000003"), "artefacts_onyx", 0xE9),          # Onyx's hit callback: its state test
     (0x25F9DD, bytes.fromhex("8b8bd0f3ffff68b80b0000"), "artefacts_popup", 0xE9), # Onyx's client update: its pop-up
-    (0x311AD0, bytes.fromhex("53568bf08b8650020000"), "artefacts_link_passive", 0xE9),   # Spring's passive link
-    (0x311D10, bytes.fromhex("538b5c2408"), "artefacts_unlink_passive", 0xE9),           # Spring's passive unlink
 )
-ARTEFACTS_BACKS = (0x33AE1A, 0x311BCA, 0x311DA5, 0x3122B0, 0x2DBD91, 0x312C0A,
-                   0x25F9E8, 0x311ADA, 0x311D15)  # where each goes on (the pop-up's skip: 0x25F9F8)
+ARTEFACTS_BACKS = (0x33AE1A, 0x2DBD91, 0x25F9E8)  # where each goes on (the pop-up's skip: 0x25F9F8)
 ARTEFACTS_EXITS = (0x25F9F8,)                   # the Onyx pop-up's skip past set_parameterized_message (POPUP_SKIP)
 ARTEFACTS_SPRING_SIZE = 0x3F8                  # the active's two nodes at +3B8h and +3C8h, Spring II's at +3D8h, +3E8h
 ARTEFACTS_SIZES = (
@@ -3288,24 +3275,11 @@ INSTALLS = {
     # the artefacts, patch 54 (in `.srpx`)
     0x33AE13: (JUMP, "Spring's loader 0x33ACF0, `mov dword [esi+48h],13h` (esi = the config, ebx = `data`): "
                      "loader", None, None),
-    0x311BC0: (ENTRY, "add_active_modifiers, the link of Spring's active nodes (eax = the Spring): link_active, "
-                      "then the function", None, None),
-    0x311DA0: (ENTRY, "remove_active_modifiers, their unlink (stdcall, the Spring): unlink_active, then the "
-                      "function", None, None),
-    0x311AD0: (ENTRY, "add_passive_modifiers, the link of Spring's passive nodes (eax = the Spring): "
-                      "link_passive (Spring II's reload node), then the function", None, None),
-    0x311D10: (ENTRY, "remove_passive_modifiers, their unlink (stdcall, the Spring): unlink_passive, then the "
-                      "function", None, None),
-    0x3122AA: (JUMP, "Lifebone's enable_active after its remove_affects, `mov ecx,[edi+250h]`: "
-                     "lifebone_active", None, None),
     0x2DBD89: (JUMP, "the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` after the hits' sum: stagger",
                None, None),
     0x25F9DD: (JUMP, "Onyx's client update 0x25F640 (ebx = the Onyx +F20h, esi the game), `mov ecx,[ebx-0C30h] / "
                      "push 0BB8h` before set_parameterized_message: onyx_popup, back at 0x25F9E8 with the hint in "
                      "ecx and the time pushed, or at 0x25F9F8 (not shown)", None, None),
-    0x312C03: (JUMP, "Onyx's hit callback 0x312BF0 (thiscall: the hit, &damage, &armour piercing; `ret 0Ch`), "
-                     "`cmp dword [ecx+280h],3` after its hit type test: onyx_hit, back at 0x312C0A with the "
-                     "flags of that test, or `ret 0Ch`", None, None),
     # the kit keys and the match chat option, patch 58 (in `.srpx`)
     0x25CD41: (JUMP, "the game world's on_keyboard_action 0x25CD00, `cmp dword [ebp+10h],1 / jnz near 0x25CF0D` "
                      "(edi = its input handler): keyboard", None, None),
