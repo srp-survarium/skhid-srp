@@ -131,6 +131,9 @@ class Run(hide.Run):
             self.ret(0)
         elif address == QUERY:                      # EAX requests, ECX count; callback, allocator, users, parent, flag
             count, requests, users = reg(UC_X86_REG_ECX), reg(UC_X86_REG_EAX), arg(3)
+            if not users:                           # the mechanisms' sounds (patch 420), asked at a match's first step
+                self.ret(0)
+                return
             batch = [(self.read(requests + 8 * n), self.read(requests + 8 * n + 4), self.read(users + 4 * n))
                      for n in range(count)]
             variant = self.read(batch[0][2], 0x30) if count == 1 and batch[0][2] else None

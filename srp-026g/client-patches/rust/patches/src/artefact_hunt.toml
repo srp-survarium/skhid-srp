@@ -81,16 +81,6 @@ proof = "driven: slot 18, completed through the world's loop 0x2D2730"
 site = "hunt_rule.tick"
 handler = "on_tick"
 
-# the respawn rule: a death's delay (the waves); the places due at its tick
-[[hook]]
-site = "respawn.death_delay"
-handler = "on_death_delay"
-
-[[hook]]
-site = "respawn.tick"
-handler = "on_respawn_tick"
-order = 1
-
 # the carrier: no sprint; his dot on the minimaps for both teams (the marker
 # over his head is the game's: an enemy's only while spotted, and the icons
 # movie shows none)

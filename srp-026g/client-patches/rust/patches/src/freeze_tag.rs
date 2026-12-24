@@ -75,31 +75,19 @@ pub fn on_replay_options(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// moves (the owner, 2026-11-22: "only frozen people do"), and the round's respawns and the
 /// countdown's kit switches start as they are (a kit switch spawns inside the rule's tick, before
 /// its step is kept: the state is still the countdown's).
-pub fn on_spawned(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Match::Freeze(state) = MATCH.get(ctx.thread())
-        && state.phase() == Phase::Playing
-    {
-        vostok::freeze::freeze_spawn_in_play(ctx);
-    }
-    Flow::Continue
+pub fn holds_spawned(thread: &vostok::Thread) -> bool {
+    matches!(MATCH.get(thread), Match::Freeze(state) if state.phase() == Phase::Playing)
 }
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Match::Freeze(mut state) = MATCH.get(ctx.thread()) else {
-        return Flow::Continue;
-    };
-    let Some(mut world) = vostok::freeze::World::at_tick(ctx) else {
-        return Flow::Continue;
-    };
-    let Some(tick) = vostok::artefact_hunt::RespawnTick::at(ctx) else {
-        return Flow::Continue;
-    };
+pub fn respawn_tick(tick: &vostok::artefact_hunt::RespawnTick<'_>) {
+    let Match::Freeze(mut state) = MATCH.get(tick.thread()) else { return };
+    let Some(mut world) = vostok::freeze::World::of_tick(tick) else { return };
     let now = Time::from_ms(world.time());
     // The round's restart as Artifact Hunt's, before the rule's step; a frozen or lethal body's
     // native respawn is void (a freeze replaced the death). An entering place's spawn always runs
     // (freeze-tag.md, "No place out of the world"): a frozen place that comes back appears at his
     // team's points, frozen there (the rule keeps it, the hold keeps it lethal).
     let void = state.voided(&world.bodies()).bits();
-    crate::round_countdown::respawn_tick(&tick, state.round_countdown(), state.spawning(now), void, |place| {
+    crate::round_countdown::respawn_tick(tick, state.round_countdown(), state.spawning(now), void, |place| {
         if let Some(place) = Place::new(place) {
             state.kit_switched(place);
         }
@@ -132,8 +120,7 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     world.set_round_countdown(state.round_countdown());
     world.publish(state.points(), state.leader());
-    MATCH.set(ctx.thread(), Match::Freeze(state));
-    Flow::Continue
+    MATCH.set(tick.thread(), Match::Freeze(state));
 }
 /// update_minimap_players' spotted test of an enemy: a team's last one fighting, his teammates
 /// frozen, two at least, his dot on the minimap and the Tab map, as a spotted enemy's (the owner,
@@ -396,32 +383,30 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<FreezeTagOnInputExit> {
     }
     Flow::Continue
 }
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Match::Freeze(state) = MATCH.get(ctx.thread()) {
-        vostok::respawn::save(ctx, &state.bytes());
+pub fn save(thread: &vostok::Thread, world: &vostok::respawn::Saving<'_>) {
+    if let Match::Freeze(state) = MATCH.get(thread) {
+        world.bytes(&state.bytes());
     }
-    Flow::Continue
 }
 /// The rule's bytes after the respawn rule's, version 4 or 3 (its first byte says its length; the
 /// world check, srp-validate's `FreezeTag::read_back`, reads both alike).
-fn load_rule(ctx: &Context<'_>) -> Option<FreezeTag> {
-    let [version] = vostok::respawn::load::<1>(ctx)?;
+fn load_rule(world: &vostok::respawn::Loading<'_>) -> Option<FreezeTag> {
+    let [version] = world.bytes::<1>()?;
     let len = FreezeTag::len_of(version)?;
     let mut bytes = [version; FreezeTag::LEN];
     if len == FreezeTag::LEN {
-        bytes.get_mut(1..)?.copy_from_slice(&vostok::respawn::load::<{ FreezeTag::LEN - 1 }>(ctx)?);
+        bytes.get_mut(1..)?.copy_from_slice(&world.bytes::<{ FreezeTag::LEN - 1 }>()?);
     } else {
-        bytes.get_mut(1..len)?.copy_from_slice(&vostok::respawn::load::<{ FreezeTag::LEN_V3 - 1 }>(ctx)?);
+        bytes.get_mut(1..len)?.copy_from_slice(&world.bytes::<{ FreezeTag::LEN_V3 - 1 }>()?);
     }
     FreezeTag::read(bytes.get(..len)?)
 }
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Match::Freeze(_) = MATCH.get(ctx.thread()) {
+pub fn load(thread: &vostok::Thread, world: &vostok::respawn::Loading<'_>) {
+    if let Match::Freeze(_) = MATCH.get(thread) {
         // The world check (patch 87) refused any world whose rule does not read.
-        let state = load_rule(ctx).expect("a checked Freeze Tag world's rule");
-        MATCH.set(ctx.thread(), Match::Freeze(state));
+        let state = load_rule(world).expect("a checked Freeze Tag world's rule");
+        MATCH.set(thread, Match::Freeze(state));
     }
-    Flow::Continue
 }
 
 /// Every match's start, whatever its mode: the score bars' native source (the hud state's team

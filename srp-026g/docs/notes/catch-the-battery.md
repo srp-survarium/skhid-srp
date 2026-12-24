@@ -395,9 +395,9 @@ inside one step") reads the world and acts; nothing else of the patch changes th
 
 Its state is a free-for-all's only with SRPX tag 3, the kill target (`kills_to_win_in`), and its
 selection runs only in that state (`on_select`): a team of 4 + place with the native selection
-would index past the point groups (0x3171DC). So the mode needs patch 142 for any match of own
+would index past the point groups (0x3171D0). So the mode needs patch 142 for any match of own
 sides: a new SRPX entry `{10, 1, 1}` (this mode; free on main at writing) puts it in a free-for-all
-state without a goal. The spawns, the spawn history (`respawn.save`/`load`), the voice for all
+state without a goal. The spawns, the spawn history, the voice for all
 (patch 66, `free_for_all::running`) follow the state; the kill freeze (`kd_stats.event`), the
 progress and Free for all's messages only the goal. srp-validate's options check: tag 10 is a mode
 entry of own sides, as 3 is.

@@ -1511,9 +1511,9 @@ in any game after a rollback over a respawn into another kit.
 slot +0x5C; every spawn of a match, the first too, and every replay of its
 tick goes through it) makes the new kit current, initialises its player
 (the inventory set up from the profile) and then puts it into the world.
-Between the two, the five bytes at 0x316EA0 (`mov edx,[esi]` /
-`mov eax,[edx+20h]`) become a call into `weapon_random_hook`
-(`late_join_026g.asm`, 118 bytes at offset 3712): each weapon of the
+Between the two (the spawn is Rust since patch 506, `gun_seed` of
+`crates/game-core`; it was `weapon_random_hook` of `late_join_026g.asm`)
+each weapon of the
 player's inventory (an item whose vtable+0x70 is weapon_core's bind
 0x2E30F0, which only the vtables of weapon_core and the client's weapon
 hold) gets the state
@@ -1522,8 +1522,8 @@ hold) gets the state
     state = (h ^ h >> 15) mod (2^31 - 2) + 1                                     (1 .. 2^31-2)
 
 from the player's place and kit, the slot and the spawn's time (the
-place's respawn time, which is in the world), the same in every game; then
-the two instructions. Nothing else is written. Only in the builds with the
+place's respawn time, which is in the world), the same in every
+game. Nothing else is written. Only in the builds with the
 late join (revision 10).
 
 **Revisions.** What a match computes changes at a match's first spawn: a
@@ -1612,14 +1612,14 @@ before a game's world parted that game from the others. (The removal of the
 player before a spawn already puts each magazine and chambered round back
 into the ammunition stack, 0x2E18E0.)
 
-**The patch.** At 0x316E57 in the respawn rule's spawn, the load of the
-initialize's call (`8B 16 8B 52 1C`) becomes a call into `kit_state_hook`
-(`late_join_026g.asm`, offset 3168, 129 bytes). Before the initialize, each
+**The patch.** In the respawn rule's spawn (Rust since patch 506, `as_new` of
+`vostok/respawn.rs`; it was `kit_state_hook` of `late_join_026g.asm`), before
+the initialize, each
 weapon of the new kit gets -1 as the time of its last tick (the
 constructor's) at every spawn, and at a spawn into another kit than the one
 before also the constructor's fire mode and ammunition kind, and as a safety
 (LIKELY no-ops) the magazine, chamber, aim, recoil and the activation's
-other fields (`KIT_STATE_FIELDS` in `patch_026g.py`). The initialize then activates the weapon it puts in hand
+other fields. The initialize then activates the weapon it puts in hand
 as a new one. A respawn into the same kit keeps the fire mode and the
 ammunition kind: that kit's player is in every world.
 
@@ -4511,9 +4511,8 @@ A free-for-all (mode 8) gives each player a team of his own (srp: 4 + his place;
 `docs/notes/ffa.md`), which the game's two-team respawn and hud code cannot carry. The Rust
 `free_for_all` hooks (`docs/notes/client_patch.md`, "Free for all (patch 142)"):
 
-- **Respawn.** The tick's batching (0x3168CE) puts a player of team 2 or more into the first of its
-  two due vectors (it wrote past them on the stack). The tick's selection (0x3171DC, exit to its
-  epilogue 0x317354) gives every such due player a point of the map's team-2 group (content edit
+- **Respawn.** The tick (0x316820) puts a player of team 2 or more into the first of its
+  two due vectors (it wrote past them on the stack). The tick's selection (0x3171D0) gives every such due player a point of the map's team-2 group (content edit
   ffa-1: 0.31's free-for-all points): each point is ranked by the squared distance to the nearest
   living player, a point given to another player at the same tick counting as a player; of the
   points that pass the game's own clear test (0x2F4800, with his own team) and have no given point
@@ -4527,7 +4526,7 @@ A free-for-all (mode 8) gives each player a team of his own (srp: 4 + his place;
   With none safe, he chooses among the five best-separated points (or all on a smaller map). Nobody waits; clients and replays agree.
 - **Never the last two** (the owner, 2026-11-15). Neither the pool nor the fallback offers a player
   the two points he last spawned at, unless the map has no other. Each place's last two point
-  indices are saved after the respawn rule's bytes (0x316FB8) and loaded with them (0x317038), 40
+  indices are saved after the respawn rule's bytes and loaded with them, 40
   bytes in a free-for-all's world only, which srp-validate reads (the server, patch 87); a place's
   entry (0x316BC0) empties its own.
 - **No ammo crates** (the owner, 2026-11-12/13): not the exe's. Content edit `no-ammo-crates-1`
@@ -6027,11 +6026,9 @@ death under flushed denormals and a replacement) and the patch's `gift` tests; n
 ## Courier: a dead kit's artefacts come along to the next kit (patch 109, unreleased)
 
 The artefact tree's 534 (`../docs/notes/artefact-skills.md` "Courier"), modifier 40 bit 14. The
-respawn rule's spawn (0x316DA0, every spawn of a match and every replay of its tick) gets two
-hooks: `courier.spawn_kits` (0x316DDA, before `mov [eax+0Ch],dl` makes the chosen kit current)
-reads the place's entry's +0Ch (the kit it was in) and +0Dh (the kit it spawns in) and keeps a
-change of kit for the end of the same call; `courier.spawned` (0x316EAB, the spawn's last pops,
-after the new kit's initialise and insert) moves, when the new kit has the bit, each artefact the
+respawn rule's spawn (0x316DA0, every spawn of a match and every replay of its tick) is Rust
+since patch 506 and knows the kit the place was in and the one it spawns in; at its end,
+after the new kit's initialise and insert, `artefact_courier::spawned` moves, when the new kit has the bit, each artefact the
 death left in the old kit's containers (state 5: the death unlinked its passive) into the new
 kit's empty containers, in container order, as many as fit. The old kit's container range is gone
 by then (the respawn rule's tick removes the dead player before the spawn, 0x31699B, and its
@@ -7472,7 +7469,7 @@ frozen places and progress. See [the rules and native lifecycle](../docs/notes/f
 `tools/check freeze-native` exercises the installed hooks, HUD calls and
 rollback. Frozen players reuse the native pre-match orbit and wheel zoom;
 thaw restores their previous camera. Two sites are shared with Artifact Hunt and patch 78, chained by order:
-`respawn.tick` (0x316826: a frozen or lethal body's death respawn is void,
+the respawn rule's tick (0x316820, Rust since patch 506: a frozen or lethal body's death respawn is void,
 then Artifact Hunt's path: the countdown's kit switches, what falls due in the
 3 s and the fade held, the fade's end making every place due at once) and `carry.input` (0x2D86E0: a held body's input leaves
 through the function's `ret 8` before patch 78 sees it). An actual local match
@@ -10852,22 +10849,20 @@ hold a standing body off (no spawn onto one in 124,959 spawns of the recordings)
 above or below a point is outside the radius's sphere and inside the new body's height, and Artifact Hunt's
 level_05 and level_08 have two points at one place in team 1's group, both given at one select.
 
-Patch 414's two lohooks (`spawn_clearance.rs`, `vostok::respawn`), in the game's own loop:
+Patch 414's two questions (`spawn_clearance.rs`), in the choice of points (0x3171D0, Rust since patch 506):
 
-- `respawn.point_test` (0x317250, after the zone checkers, before the clear test's pushes): a point with a
+- after the zone checkers, before the clear test: a point with a
   body of the living vector (either team, the dead in the world too: what the clear test measures, from the
-  feet, player+43Ch) less than 1 m away on the ground and 2 m in height goes to the loop's next point
-  (0x317270), where the checkers' and the clear test's refusals go;
-- `respawn.point_take` (0x31733D, the k-th shuffled candidate in EAX, before its push_back 0x3174C0): one
-  that near a point already on the chosen vector is not pushed (0x317349, the loop's increment).
+  feet, player+43Ch) less than 1 m away on the ground and 2 m in height is refused as by them;
+- as the k-th shuffled candidate is given: one that near a point already given is not.
 
 A due player left with no point waits for the next tick (+50 ms) as with no free point, and is then measured
 against the bodies that came. The candidates are the game's less the refused ones, so the shuffle, the sort
 and the rule's generator (saved in every world) run as the game's on them; nothing new is saved. The distance
 is single precision (subss, mulss, addss, andps, comiss; no square root), so every game of a match computes
 the same; every game of a match needs the patch, and a replay recorded before it plays out otherwise
-(`simulation_changes.tsv`). A free-for-all's selection (patch 142, team 2 and up) never reaches the two
-sites. Not covered: team 1's select at the tick team 0 spawned (one living vector for both; only the STALKER
+(`simulation_changes.tsv`). A free-for-all's selection (patch 142, team 2 and up) never reaches the
+two. Not covered: team 1's select at the tick team 0 spawned (one living vector for both; only the STALKER
 training camp's shared points meet it, enemies) and a body walking into a fresh one, which the recordings
 show in 0.56 % of spawns, mostly bots. Checked: `cargo test -p patches spawn_clearance` and
 `check_spawn_clearance_026g.py` (the whole select in both exes: the live data's London, School, Artifact Hunt

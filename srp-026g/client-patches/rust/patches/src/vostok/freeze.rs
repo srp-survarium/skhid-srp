@@ -215,15 +215,14 @@ impl<'t> Player<'t> {
     }
 }
 
-/// At `courier.spawned` (the spawn's end, its kit installed and its health
-/// reset), in a round the rule plays: the new body lethal, so the tick and
-/// input hooks hold it from its first frame and the rule's next step freezes
-/// it. Not before play (the match start's countdown, whose spawns and kit
-/// switches the rule, not stepped yet, cannot tell apart).
-pub fn freeze_spawn_in_play(ctx: &Context<'_>) {
-    // SAFETY: the site's ESI is the live, newly inserted player.
-    let Some(player) = (unsafe { raw::site::courier_spawned::player(ctx) }) else { return };
-    // SAFETY: the player's world lives for the spawn callback.
+/// At a spawn's end, its kit installed and its health reset, in a round the rule plays: the new body lethal, so the tick and
+/// input hooks hold it from its first frame and the rule's next step freezes it. Not before play (the match start's
+/// countdown, whose spawns and kit switches the rule, not stepped yet, cannot tell apart).
+///
+/// # Safety
+/// `player` is live, on the match's thread, and just spawned.
+pub(super) unsafe fn freeze_spawn_in_play(player: raw::Player) {
+    // SAFETY: the caller's; the player's world lives for the spawn.
     if unsafe { player.world_core().is_some_and(|core| Play::of(core) == Play::InProcess) } {
         // SAFETY: the simulation thread has finished initializing this player.
         unsafe { player.pending_death().write(1) };
@@ -263,22 +262,14 @@ pub struct World<'t> {
 }
 impl<'t> World<'t> {
     /// None before play (the match start's countdown).
-    pub fn at_tick(ctx: &'t Context<'_>) -> Option<Self> {
-        // SAFETY: respawn tick's entry: its live rule and frame arguments.
-        unsafe {
-            let frame = raw::site::respawn_tick::frame(ctx).expect("the respawn tick's frame");
-            let rule = raw::site::respawn_tick::rule(ctx).expect("the respawn tick's rule");
-            let core = rule.core().expect("a respawn rule's world");
-            if !Play::of(core).in_play() {
-                return None;
-            }
-            Some(Self {
-                core,
-                time: read(frame.time()),
-                elapsed: u16::try_from(read(frame.elapsed())).expect("a simulation step's milliseconds"),
-                _thread: ctx.thread(),
-            })
-        }
+    pub fn of_tick(tick: &super::artefact_hunt::RespawnTick<'t>) -> Option<Self> {
+        // SAFETY: the tick's world is live.
+        unsafe { Play::of(tick.core()) }.in_play().then(|| Self {
+            core: tick.core(),
+            time: tick.time(),
+            elapsed: u16::try_from(tick.elapsed()).expect("a simulation step's milliseconds"),
+            _thread: tick.thread(),
+        })
     }
     pub fn bodies(&self) -> [Body; PLAYERS] {
         let mut bodies = [Body::Absent; PLAYERS];

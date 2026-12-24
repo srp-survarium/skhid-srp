@@ -4,7 +4,7 @@
 //!   sure; and [`trig::angle`], for code of our own that needs an answer every time;
 //! - [`Vec3`]: a point or a direction;
 //! - [`GameTime`]: the match's clock;
-//! - [`floor`]: the game's own, for what it rounds down.
+//! - [`floor`] and [`ceil`]: the game's own, for what it rounds.
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
@@ -18,6 +18,6 @@ mod time;
 pub mod trig;
 mod vec3;
 
-pub use floor::floor;
+pub use floor::{ceil, floor};
 pub use time::GameTime;
 pub use vec3::Vec3;

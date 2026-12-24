@@ -8,9 +8,6 @@ Requires Python `unicorn`. Runs the installed Rust hooks in the patched exe on
 made-up objects, with the game's own code around them (check_blackout_026g.py's
 harness: Scaleform's Invoke 0x511600 a stub that records each call):
 
-- the respawn tick's batching (0x3168CE, to the lea esi after the replayed
-  lea edx / mov eax,[ebp-10h]): teams 0 and 1 go into their own vector as
-  before; a team of 2 or more into the first (EDX 0), not past the two;
 - the whole select_respawn_points (0x3171D0, ret 18h) for a vector of
   free-for-all players, with the game's own clear test (0x2F4800, its sqrt,
   the players' transforms through their vtables) and push_back (0x3174C0):
@@ -30,8 +27,7 @@ harness: Scaleform's Invoke 0x511600 a stub that records each call):
   model with each place's history;
 - the history is the world's: the whole player_respawn_rule_core::serialize
   (0x316F10) writes the game's own bytes (as the original's) and then the
-  40 of the history (respawn.save, 0x316FB8); its deserialize (0x316FC0)
-  reads them back (respawn.load, 0x317038) in a game that joins late and in
+  40 of the history; its deserialize (0x316FC0) reads them back in a game that joins late and in
   one that loads an earlier world, which save the same bytes and choose as
   the game that saved it; on_player_entered_match (0x316BC0) empties the
   place's; in another mode neither writes nor reads a byte of its own;
@@ -68,7 +64,6 @@ import patch_026g as base
 import check_hide_ui_026g as hide
 import check_blackout_026g as blackout
 
-DUE, DUE_AFTER = 0x3168CE, 0x3168D4            # lea edx,[eax+eax*2] (3) / mov eax,[ebp-10h] (3)
 SELECT = 0x3171D0                              # thiscall (team, due, living, a, time, chosen); ret 18h
 ZONE_TESTS = (0x2F8086, 0x2F80C6)              # can_use, use_hint: mov edx,[eax+6B8h] (6), the original's
 PICKUP_SITES = (0x2F809C, 0x2F80E4)            # their allowed paths: patch 85's pickup sites
@@ -99,9 +94,8 @@ TIME_RULE, KD_RULE, RULE_LIST, EVENT = DATA + 0xB000, DATA + 0xA000, DATA + 0xB8
 CLIENT, CLIENT_TABLE, STALE_OPTIONS = 0x33000000, DATA + 0x9000, 0x35000000
 PLACES = blackout.PLACE_COUNT                  # empty_options' places
 POINTS = DATA + 0x50000                        # the team-2 group: room for 128 points, 38h each
-# The spawn history (patch 142): the respawn rule's serialize and deserialize (thiscall, ret 4 and ret 8), their
-# ends the sites respawn.save (0x316FB8) and respawn.load (0x317038); the rule's on_player_entered_match (thiscall
-# (place, time), ret 8), its entry respawn.entered.
+# The spawn history (patch 142): the respawn rule's serialize and deserialize (thiscall, ret 4 and ret 8); the rule's
+# on_player_entered_match (thiscall (place, time), ret 8).
 SERIALIZE, DESERIALIZE, ENTERED = 0x316F10, 0x316FC0, 0x316BC0
 WRITERS = {0x1F3DE0: 1, 0x1F48A0: 4}           # w<u8>, w<u32>: EAX the value; the writer + 4 names; ret 14h
 WRITER, READER, STREAM, CHECKERS = DATA + 0x54000, DATA + 0x54100, DATA + 0x55000, DATA + 0x56000
@@ -178,15 +172,6 @@ class Run(blackout.Run):
         assert emu.reg_read(UC_X86_REG_ECX) == UI_GAME + 0x52A8, hex(emu.reg_read(UC_X86_REG_ECX))
         emu.mem_write(self.read(sp + 8), TEXTS.get(key, key) + b"\0")
         self.leave(emu, 8)
-
-    def due(self, team):
-        sp = hide.STACK + 0x9000
-        frame = sp + 0x100
-        self.word(frame - 0x10, 0x7EC70000)
-        regs = {**hide.GAME, UC_X86_REG_EAX: team, UC_X86_REG_EBP: frame}
-        after, sp_after = self.run(DUE, (DUE_AFTER,), sp, regs)
-        assert self.stopped == DUE_AFTER and sp_after == sp, hex(self.stopped or 0)
-        return after[UC_X86_REG_EDX], after[UC_X86_REG_EAX]
 
     def make_player(self, i, team, place, position):
         """Player i: its place, its profile's team, its simulated transform
@@ -470,12 +455,6 @@ def main():
                             open(base.late_join_bin(), 'rb').read())
     check_protection(patched)
     stock, r = Run(original), Run(bytes(patched))
-
-    assert r.due(0) == (0, 0x7EC70000) and r.due(1) == (3, 0x7EC70000)
-    print('ok teams 0 and 1 go into their own vectors as before')
-    for team in (2, 4, 13, 23, 0xFFFFFFFF):
-        assert r.due(team) == (0, 0x7EC70000), team
-    print('ok a team of 2 or more goes into the first vector, never past the two')
 
     for i in range(10):
         r.make_player(i, 4 + i, i, (1000.0 + 100 * i, 0, 0))

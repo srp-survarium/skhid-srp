@@ -17,18 +17,6 @@ site = "replay.options_read"
 handler = "on_replay_options"
 order = 12
 
-# the desk's state, the world's: after the respawn rule's own bytes (a range match is never a
-# free-for-all nor Freeze Tag, whose blocks go there)
-[[hook]]
-site = "respawn.save"
-handler = "on_save"
-order = 2
-
-[[hook]]
-site = "respawn.load"
-handler = "on_load"
-order = 2
-
 # every game's place tick: the server's desk value of this tick played
 [[hook]]
 site = "technical.place_tick"

@@ -346,10 +346,8 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   entry is true (0x316AFA) the delay is `D = floor(apply_modifier(kit, 60, respawn_time ms, 1.0) x
   [rule+118h] + 0.5)` (0x316B4B..0x316B66; parameter 60 is multiplicative: `respawn_time x max(0, 1
   + S)`), then `time + D` is put on the simulation's grid (`[core+18FBCh] + 50 k`, at or after it,
-  0x316B6B..0x316B9D) and stored at rule+138h + 4 x victim (0x316BA3). The patch: a lohook
-  `respawn.death_delay` at 0x316B6B (`8B 8F 34 01 00 00`, `mov ecx,[edi+134h]`, 6 bytes, the
-  return address of the floor call; EAX = D, EDI the rule, EBX the victim's player, `[ESP+20h]` the
-  time). In this mode, with `Rule::respawn_at(params, time)` = `Some(at)`, it sets `EAX = at -
+  0x316B6B..0x316B9D) and stored at rule+138h + 4 x victim (0x316BA3). The patch:
+  the handler, which is Rust (patch 506), asks `artefact_hunt::death_delay`. In this mode, with `Rule::respawn_at(params, time)` = `Some(at)`, the delay is `at -
   time` in place of D (the modifier dropped); the native grid and store follow. The time: the first
   wave after the death's step (a moment the clock shows a multiple of `respawn_time`, 20 s; the
   wave the hud shows at that step). `None` (before the start, after the end) leaves the native delay.
@@ -376,9 +374,9 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   `remove_alive` 0x2D99C0 for a living one, which clears `m_is_alive` and counts nothing) and
   spawned (slot +5Ch) (0x31697F..0x3169BE); a place left without a point waits 50 ms more (0x3169D8:
   `add [times + 4 x place], 32h`). A time of -1 is "none": the death handler never writes it, the
-  hud shows none (0x316C35), the world does not save it (snapshot_rules.md 2.3). The patch: a lohook
-  at the tick's 0x316826 (`53 56 8B D9 57`, 5 bytes, after patch 31's `jmp kit_change` at 0x316820
-  and its prologue; ECX the rule, `[EBP+0Ch]` the step's time) asks `Rule::spawning(time)`:
+  hud shows none (0x316C35), the world does not save it (snapshot_rules.md 2.3). The patch: the
+  tick, which is Rust (patch 506), asks `Rule::spawning(time)` after patch 31's switches and before it
+  compares the places' times:
   - `Held` (the 3 s and the fade): every place whose time is the step's gets -1; a death in them is
     given its wave by the delay above and is held the same when it falls due. Not an entering
     place (its current player out of the world: a late arrival, a player who came back): it spawns
@@ -388,9 +386,8 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
     step's time, so this very tick takes out and spawns them all, alive or dead, at their team's
     points; one without a free point the next step (the native +50 ms), inside the countdown;
   - `Native` otherwise.
-  The site is `respawn.tick` (`survarium::respawn_tick_frame`), one row shared with Freeze Tag:
-  its handler is order 0, this one order 1, both before the native compare of the places' times,
-  and both the one path `round_countdown::respawn_tick` (the kit switches, then `Spawning`).
+  Freeze Tag is asked first, then this mode,
+  and both take the one path `round_countdown::respawn_tick` (the kit switches, then `Spawning`).
 - **What a round start resets** is what a respawn after a death resets, for everyone, and nothing
   else (PROVEN, `base_player::initialize` 0x2DAC00, the spawn's): alive, no pending death, the
   input zero (+32Ch, +330h, 0x2DAC8D..0x2DAC99), the damage model (`damage_model::reset` 0x2E5290:

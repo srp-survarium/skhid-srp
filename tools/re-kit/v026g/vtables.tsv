@@ -545,3 +545,10 @@ vtable	slot	va	class	base	basis
 0x00a1f258	0x04	0x00356f70	vostok::physics::bt_static_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
 0x00a1f2f0	0x04	0x00356f70	vostok::physics::bt_dynamic_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
 0x00a1f3b8	0x04	0x00357cb0	vostok::physics::bt_ghost_object	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
+0x00a16084	0x60	0x00075af0	survarium::player_respawn_rule_core	survarium::player_respawn_rule_base	observed: on_kit_changed, called by spawn_player 0x316E16 when the kit is another; the core's does nothing
+0x00a06d1c	0x60	0x002678e0	survarium::client_player_respawn_rule	survarium::player_respawn_rule_base	observed: on_kit_changed, called by spawn_player 0x316E16 when the kit is another
+0x00a0755c	0x2c	0x002ded60	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: called by spawn_player 0x316E39 with (time, place, the kit before, the new one); it does nothing
+0x009fb35c	0x1c	0x001f2540	survarium::player	survarium::base_player	observed: initialize, called by spawn_player 0x316E70
+0x009fb35c	0x20	0x001f2720	survarium::player	survarium::base_player	observed: insert, called by spawn_player 0x316EA9 with 1
+0x009fb35c	0x24	0x001f2870	survarium::player	survarium::base_player	observed: remove, called by the respawn tick 0x3169A0 and on_player_left_match 0x316C12 with 1
+0x00a12d24	0x30	0x002f43a0	survarium::players_checker	survarium::collision_sensor	observed: update, called by select_respawn_points 0x317230 and 0x31723C

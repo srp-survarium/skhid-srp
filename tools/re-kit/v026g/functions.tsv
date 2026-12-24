@@ -3375,3 +3375,7 @@ va	status	ref_021d	name
 0x0026db40	observed		survarium::base_game_statistics_handler::serialize
 0x002f5a90	observed		survarium::shared_statistics::on_victory_item_counted [descriptive]
 0x003358b0	observed		survarium::player_shared_statistics::deserialize
+0x002ded60	observed		survarium::base_game_statistics_handler::on_kit_changed [descriptive]
+0x00316a30	observed		survarium::player_respawn_rule_base::set_game_world_core
+0x00316aa0	observed		survarium::player_respawn_rule_base::on_event
+0x00316be0	observed		survarium::player_respawn_rule_base::on_player_left_match

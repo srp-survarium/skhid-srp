@@ -901,7 +901,7 @@ WORLD_UNPACK = (
 # the last match's until play began. Neither is saved in the world or
 # hashed: 7, 8 and 9 play together.
 # 10: every spawn gives each weapon of the new kit a random state every game
-# works out alike (WEAPON_RANDOM below). In 9 and before a game that loaded
+# works out alike (gun_seed of crates/game-core). In 9 and before a game that loaded
 # a world during a match kept the other kits' weapons at the constructor's
 # 1, and a respawn into such a kit put it out of step at once. What a match
 # computes changes from a match's first spawn: a game of 10 and an older one
@@ -1347,10 +1347,9 @@ STALE_DLL = (STALE_DLL_VA, bytes.fromhex("894708" "88570c"),
 # A kit chosen before the match starts is played at once (patch 31, README;
 # client_patch.md section 3.29; the rules: docs/notes/kit-change-before-start.md):
 # kit_change_026g.asm at KIT_CHANGE_OFFSET of `.srp`, after the shell_32.dll
-# check and before the late join, four entries, and nops at one site.
-# - The respawn rule's tick (0x316820, slot +50h of every respawn rule's
-#   vtable; `push ebp` / `mov ebp,esp` / `sub esp,34h`) jumps first to
-#   kit_change: while the time rule's state (core+18FE4h) is 1 or 2, a place
+# check and before the late join, three entries, and nops at one site.
+# - The respawn rule's tick (0x316820, slot +50h of the respawn rule's
+#   vtable; patch 506, vostok/respawn.rs) begins with the switch: while the time rule's state (core+18FE4h) is 1 or 2, a place
 #   whose next kit (place+0Dh, the relayed kit choice as the place's tick
 #   0x321790 took it) is another than the kit in use (place+0Ch), whose
 #   player is alive and in the world, and whose statistics record is all
@@ -1389,10 +1388,8 @@ STALE_DLL = (STALE_DLL_VA, bytes.fromhex("894708" "88570c"),
 # No site holds an address: no base relocation under them.
 KIT_CHANGE_OFFSET = 0xEC0
 KIT_CHANGE_VA = SECTION_VA + KIT_CHANGE_OFFSET
-KIT_CHANGE_TICK_VA = 0x316820                 # player_respawn_rule's tick
 KIT_CHANGE_SHOWN_STATE = 0x1F1C60             # network client: the state the camera is set for
 KIT_CHANGE_HOOKS = (
-    (KIT_CHANGE_TICK_VA, bytes.fromhex("558bec83ec34"), 0, 0xE9),   # the respawn rule's tick: kit_change
     (0x26794D, bytes.fromhex("6a01e8ac08f9ff"), 0xE1, 0xE8),        # the view of a kit change: kit_view
     (0x23B7DA, bytes.fromhex("e8c1e9ffff6a00"), 0xF9, 0xE9),        # the local player alive: ui_alive
     (0x23B7FC, bytes.fromhex("8d85d0000000"), 0x108, 0xE8),         # every update: ui_start
@@ -1968,74 +1965,6 @@ LATE_JOIN_STATE_NAME = b".srpd\0\0\0"
 LATE_JOIN_STATE_SIZE = 0x1000
 LATE_JOIN_STATE_CHARACTERISTICS = 0xC0000080   # uninitialized data, read, write
 
-# A weapon's random state (weapon_core+5BCh: boost's minstd_rand, x * 48271
-# mod 2^31-1, drawn from by its shots' spread alone, 0x2E1D50 and 0x2E2120)
-# is 1 from the constructor (0x2DF429), comes out of a world in deserialize
-# (0x2E34C1), and is set by nothing else: not at a respawn, which keeps the
-# kit's weapon objects. A place has a player object for each of its three
-# kits, and a world holds only the current one's (0x3218E0). So a game that
-# loaded a world during a match (a newcomer, a resynced game) had every other
-# kit's weapons at 1 where the games that played them had drawn from them,
-# and a respawn into such a kit put that game out of step at once (seen live:
-# match 0x1ce45cbe, six desyncs of its newcomers on the kit timeline); so
-# did a rollback over a respawn into another kit, which loads the current
-# kit's player alone. The respawn rule's spawn (0x316DA0, slot +5Ch of every
-# respawn rule; its tick 0x316820 spawns every player, a match's first spawn
-# too, in every game and in every replay of a tick) makes the new kit
-# current (0x316DE3), initialises its player (vtable+1Ch: the inventory from
-# the profile, a weapon in hand) and puts it into the world (vtable+20h).
-# Between the two, at 0x316EA0 (`mov edx,[esi]` / `mov eax,[edx+20h]`, the
-# load of that call; esi = the player, ebp = the spawn's time), a call into
-# weapon_random_hook (late_join_026g.asm) gives each weapon of the player's
-# inventory a state from its place, kit, slot and the spawn's time, in
-# 1..2^31-2, then does the two instructions. A weapon is an item whose
-# vtable+70h is weapon_core's bind 0x2E30F0, which only the vtables of
-# weapon_core and the client's weapon hold.
-WEAPON_RANDOM_VA, WEAPON_RANDOM_OFFSET = 0x316EA0, 3712
-WEAPON_RANDOM_HOOK = (WEAPON_RANDOM_VA, bytes.fromhex("8b168b4220"), WEAPON_RANDOM_OFFSET, 0xE8)
-WEAPON_SPAWN_VA = 0x316DA0                    # the respawn rule's spawn
-WEAPON_BIND_VA = 0x2E30F0                     # weapon_core's bind, vtable+70h of its item
-WEAPON_RANDOM_FIELD = 0x5BC                   # weapon_core's random state
-WEAPON_RANDOM_MODULUS = 0x7FFFFFFF
-
-
-def weapon_random_state(place, kit, slot, time):
-    """The state weapon_random_hook gives a weapon at a spawn."""
-    h = ((((place & 0xFF) << 16 | (kit & 0xFF) << 8 | slot) * 0x85EBCA6B)
-         ^ (time * 0x9E3779B1)) & 0xFFFFFFFF
-    return (h ^ h >> 15) % (WEAPON_RANDOM_MODULUS - 1) + 1
-
-
-# The same spawn, before the initialize: at 0x316E57 (`mov edx,[esi]` /
-# `mov edx,[edx+1Ch]`, the load of the initialize's call; esi = the new
-# kit's player, [esp+10h] the kit before, [esp+18h] the new kit, as
-# 0x316E02/0x316E06 put them) a call into kit_state_hook
-# (late_join_026g.asm). Each weapon of the inventory gets -1 (the
-# constructor's) as m_last_tick_time_in_ms (+5A4h): only the weapon in hand
-# is ticked, and the activation (0x2E2A30) the initialize runs for the
-# weapon it puts in hand sets the field to the spawn's time before any tick.
-# At a spawn into another kit than the one before, the fields a weapon keeps
-# through deaths and that the initialize and the activation do not set
-# again, or set only for the weapon in hand, get the constructor's values
-# (0x2DF0D0): KIT_STATE_FIELDS. A respawn into the same kit keeps them: that
-# kit's player is in every world.
-KIT_STATE_VA, KIT_STATE_OFFSET = 0x316E57, 3168
-KIT_STATE_HOOK = (KIT_STATE_VA, bytes.fromhex("8b168b521c"), KIT_STATE_OFFSET, 0xE8)
-KIT_STATE_TICK_FIELD = 0x5A4                  # m_last_tick_time_in_ms, -1 at every spawn
-# (weapon offset, size, the constructor's value) set at a spawn into another kit
-KIT_STATE_FIELDS = (
-    (0x5A8, 4, 0xFFFFFFFF),                   # m_ammo_switch_time_in_ms
-    (0x5B1, 1, 0), (0x5B2, 1, 0),             # m_current_ammo_id, m_next_ammo_id
-    (0x5E5, 1, 0), (0x5E6, 1, 0),             # m_ammo_in_magazine, m_fire_queue_type
-    (0x5E8, 1, 0),                            # m_aimed
-    (0x5EC, 4, 6),
-    (0x5F1, 1, 0),                            # m_is_round_chambered
-    (0x5F5, 1, 0),                            # m_need_to_auto_reload
-    (0x5FC, 4, 0), (0x600, 4, 0), (0x604, 4, 0), (0x608, 4, 0),   # 0.0
-    (0x60C, 4, 0xFFFFFFFF),
-)
-
-
 # A game's first world of a match (game_world_core::deserialize 0x2D0B70,
 # the block 0x2D0FE3..0x2D105C while the world is still frozen: every game's
 # at a match's start, a newcomer's, a game's that comes back) gives each
@@ -2121,8 +2050,6 @@ LATE_JOIN_HOOKS = (
     (0x219E60, bytes.fromhex("558bec83e4f8"), 2432, 0xE9),       # network_client's destructor: client_destroyed_hook
     (0x23572B, bytes.fromhex("8b8c2498000000"), 3456, 0xE9),     # the hud's lists of players, made again: lists_hook
     (0x39E52, bytes.fromhex("f30f7e00660fd64704"), 3520, 0xE9),  # a box that is no box, in the tree: box_hook
-    WEAPON_RANDOM_HOOK,                                          # a spawn's weapons' random state: weapon_random_hook
-    KIT_STATE_HOOK,                                              # a spawn's weapons' kept state: kit_state_hook
     FIRST_LOAD_INPUT_HOOK,                                       # a first world's inputs, in time order: first_load_input
     FIRST_LOAD_KIT_HOOK,                                         # a first world's kit choices: first_load_kit
     FOV_PROJECTION_HOOK,                                         # the camera's angle: fov_projection
@@ -3187,8 +3114,6 @@ INSTALLS = {
     0x219E60: (ENTRY, "network_client's destructor: client_destroyed_hook", None, None),
     0x23572B: (JUMP, "the hud's lists made again: lists_hook", None, None),
     0x39E52: (JUMP, "a box that is no box: box_hook", None, None),
-    0x316EA0: (INLINE, "a spawn's weapons' random state: weapon_random_hook", None, None),
-    0x316E57: (INLINE, "a spawn's weapons' kept state: kit_state_hook", None, None),
     0x2D1050: (CALLEE, "a first world's inputs: first_load_input", None, None),
     0x2D1055: (CALLEE, "a first world's kit choices: first_load_kit", None, None),
     0x242900: (ENTRY, "the camera's projection: fov_projection", None, None),
@@ -4829,12 +4754,10 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         if STALE_DLL_OFFSET + len(stale_dll) > KIT_CHANGE_OFFSET \
                 or KIT_CHANGE_OFFSET + len(kit_change) > LATE_JOIN_OFFSET:
             sys.exit("the shell_32.dll check and the kit change do not fit before the late join")
-        # The first instruction of each entry: `pushad`, `cmp dword
-        # [esi+1F1C60h],3`, `call 0x23A1A0`, `cmp byte [ebp+33Ch],0`.
-        view, alive, update = (offset for _, _, offset, _ in KIT_CHANGE_HOOKS[1:])
+        # The first instruction of each entry: `cmp dword [esi+1F1C60h],3`, `call 0x23A1A0`, `cmp byte [ebp+33Ch],0`.
+        view, alive, update = (offset for _, _, offset, _ in KIT_CHANGE_HOOKS)
         to_ui = b"\xE8" + struct.pack("<i", 0x23A1A0 - (KIT_CHANGE_VA + alive) - 5)
-        if kit_change[0] != 0x60 \
-                or kit_change[view:view + 7] != bytes.fromhex("83be601c1f0003") \
+        if kit_change[view:view + 7] != bytes.fromhex("83be601c1f0003") \
                 or kit_change[alive:alive + 5] != to_ui \
                 or kit_change[update:update + 7] != bytes.fromhex("80bd3c03000000"):
             sys.exit(f"kit_change_026g.section.bin: its entries are not where patch_026g.py jumps to them "

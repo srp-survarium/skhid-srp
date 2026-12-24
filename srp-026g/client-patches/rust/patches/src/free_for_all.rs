@@ -57,9 +57,8 @@ use srp_validate::world::SpawnHistory;
 
 use crate::vostok::parse::Reader;
 use crate::vostok::types::Place;
-use crate::vostok::world::Places;
 use crate::vostok::{
-    respawn, Context, Due, Flow, FreeForAllOnKillEventExit, FreeForAllOnSelectExit, GameCell, GameWorldUi,
+    respawn, Context, Due, Flow, FreeForAllOnKillEventExit, GameCell, GameWorldUi,
     MatchClock, NoExit, OptionsRead, Point, RespawnSelect, Side, Thread,
 };
 use crate::mode_welcome::{MESSAGE_MS, Welcome};
@@ -67,21 +66,10 @@ use crate::mode_welcome::{MESSAGE_MS, Welcome};
 /// The living players a selection measures from.
 const MAX_LIVING: usize = Place::COUNT;
 
-/// The tick puts a due player into his team's vector: one of his own side
-/// into the first.
-pub fn on_due_team(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Side::Own(_) = respawn::due_side(ctx) {
-        respawn::into_first_vector(ctx);
-    }
-    Flow::Continue
-}
-
-/// The tick's selection for a vector: one of players of their own sides (a
-/// free-for-all's) is ours, any other the game's.
-pub fn on_select(ctx: &mut Context<'_>) -> Flow<FreeForAllOnSelectExit> {
-    let thread = ctx.thread();
-    let Match::FreeForAll(mut game) = MATCH.get(thread) else { return Flow::Continue };
-    let Some(mut select) = RespawnSelect::at(ctx) else { return Flow::Continue };
+/// The respawn rule's selection for those who come back at a tick, and whether it is made: ours for players of their own
+/// sides (a free-for-all's), the rule's for any other.
+pub fn select(thread: &Thread, select: &mut RespawnSelect<'_>) -> bool {
+    let Match::FreeForAll(mut game) = MATCH.get(thread) else { return false };
     let mut due = [Due { place: 0, side: Side::Own(0) }; MAX_DUE];
     let mut due_count = 0;
     for (slot, player) in due.iter_mut().zip(select.due()) {
@@ -89,7 +77,7 @@ pub fn on_select(ctx: &mut Context<'_>) -> Flow<FreeForAllOnSelectExit> {
         due_count += 1;
     }
     if !matches!(due[..due_count].first(), Some(Due { side: Side::Own(_), .. })) {
-        return Flow::Continue;
+        return false;
     }
     let mut points = [Point { position: [0.0; 3], enemy_radius: 0.0 }; MAX_POINTS];
     let mut point_count = 0;
@@ -109,8 +97,7 @@ pub fn on_select(ctx: &mut Context<'_>) -> Flow<FreeForAllOnSelectExit> {
         &due[..due_count],
         &points[..point_count],
         &living[..living_count],
-        // The match's players; the tick's own without a core (none in a match).
-        select.places_in_match().map_or(due_count + living_count, Places::count),
+        select.places_in_match().count(),
         select.time(),
         |j, side| select.point(j).is_some_and(|(at, _)| select.is_clear(at, side)),
         &mut game.spawns,
@@ -123,41 +110,36 @@ pub fn on_select(ctx: &mut Context<'_>) -> Flow<FreeForAllOnSelectExit> {
         }
     }
     MATCH.set(thread, Match::FreeForAll(game));
-    Flow::Exit(FreeForAllOnSelectExit::Done)
+    true
 }
 
 /// The respawn rule's bytes saved: the spawn history after them, in a
 /// free-for-all (srp-validate's `SpawnHistory`, which the server and
 /// patch 87 read there).
-pub fn on_spawns_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Match::FreeForAll(game) = MATCH.get(ctx.thread()) {
-        respawn::save(ctx, &game.spawns.bytes());
+pub fn save(thread: &Thread, world: &respawn::Saving<'_>) {
+    if let Match::FreeForAll(game) = MATCH.get(thread) {
+        world.bytes(&game.spawns.bytes());
     }
-    Flow::Continue
 }
 
 /// The respawn rule's bytes loaded (a late join, a resync, a rollback, a
 /// replay's seek): the spawn history after them is the world's. A world
 /// without one is refused before its load (patch 87, the server).
-pub fn on_spawns_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Match::FreeForAll(game) = MATCH.get(thread) else { return Flow::Continue };
-    let spawns = respawn::load::<{ SpawnHistory::LEN }>(ctx)
+pub fn load(thread: &Thread, world: &respawn::Loading<'_>) {
+    let Match::FreeForAll(game) = MATCH.get(thread) else { return };
+    let spawns = world.bytes::<{ SpawnHistory::LEN }>()
         .and_then(|bytes| SpawnHistory::read(&bytes))
         .unwrap_or(SpawnHistory::EMPTY);
     MATCH.set(thread, Match::FreeForAll(FreeForAll { spawns, ..game }));
-    Flow::Continue
 }
 
 /// A place entered the match (at a tick, in every game alike): whoever it
 /// is starts with no last spawns.
-pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    if let (Match::FreeForAll(mut game), Some(place)) = (MATCH.get(thread), respawn::entered(ctx)) {
+pub fn entered(thread: &Thread, place: srp_validate::Place) {
+    if let Match::FreeForAll(mut game) = MATCH.get(thread) {
         game.spawns.entered(place);
         MATCH.set(thread, Match::FreeForAll(game));
     }
-    Flow::Continue
 }
 
 /// srp's block after the options: its magic, then `{u8 tag, u8 len, bytes}`

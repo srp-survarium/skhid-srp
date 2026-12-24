@@ -7,12 +7,11 @@ Requires Python `unicorn`. The game's own code runs on made-up objects (check_ar
 places, kits and artefacts): artefacts go into a kit by the game's take_artefact (0x2FC850:
 set_item, on_taken), a death is the game's on_holder_death (0x2FCA50) and artefact_base::tick
 (0x313200, its holder dead: the passive unlinked, state 5), and a respawn is the respawn rule's
-spawn (0x316DA0) at its two sites with patch 109's hooks: from 0x316DDA through the write that
-makes the chosen kit current (0x316DE3), and from 0x316EAB (its end) to its `ret`. Before them, as
-the respawn rule's tick does (0x31699B, base_player::remove with 1), the dead kit leaves the world:
-the game's own unload_to_profile (0x2FD2D0), which clears its container range (0x2FDBE8); between
-the two sites the new kit is set up as setup_from_profile leaves it (its container range, as
-0x2FD29F sets it; on_taken for what it holds) and alive. Every artefact taken is in the world's
+spawn (0x316DA0, patch 506). Before it, as the rule's tick does (base_player::remove with 1), the
+dead kit leaves the world: the game's own unload_to_profile (0x2FD2D0), which clears its container
+range (0x2FDBE8); where the spawn calls the new kit's initialize, the kit is set up as
+setup_from_profile leaves it (its container range, as 0x2FD29F sets it; on_taken for what it holds)
+and alive. Every artefact taken is in the world's
 registered artefacts (+18940h), as every map artefact is. Stubs: each kind's passive link and
 unlink (vfn +7Ch, +84h), counted.
 
@@ -32,14 +31,14 @@ world carries).
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_ESP
+from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_ESP
 
 import patch_026g as base
+from check_artefacts_026g import STOP
 from check_artefact_keeper_026g import ARTEFACT_TICK, ON_HOLDER_DEATH, ON_TAKEN, PASSIVE_LINK, PASSIVE_UNLINK, TAKE, Keeper
 
 COURIER = 1 << 14             # modifier 40 bit 14
-KITS, KITS_END = 0x316DDA, 0x316DE6     # the spawn's kit read, through mov [eax+0Ch],dl
-END, END_RET = 0x316EAB, 0x316EB0       # the spawn's end: its pops, up to ret 0Ch
+SPAWN = 0x316DA0
 FRAME = 0x21006000
 UNLOAD = 0x2FD2D0             # inventory::unload_to_profile (al the kit; the inventory, the profile)
 
@@ -53,10 +52,22 @@ class Courier(Keeper):
         for address in PASSIVE_UNLINK:
             self.emu.hook_add(UC_HOOK_CODE, lambda emu, a, s, _: self.unlinks.append(self.ecx()), begin=address, end=address)
         self.kits = {}
+        # The respawn rule, a point at 0, 0, 0 without a protection, and a player's methods: initialize
+        # (ret 10h) and into the world (ret 4).
+        self.rule, self.point, self.methods = self.block(0x200), self.block(0x38), self.block(0x70)
+        self.word(self.rule + 0x134, self.world)
+        self.emu.mem_write(self.methods + 0x40, b'\xC2\x10\0')
+        self.emu.mem_write(self.methods + 0x50, b'\xC2\x04\0')
+        self.word(self.methods + 0x1C, self.methods + 0x40)
+        self.word(self.methods + 0x20, self.methods + 0x50)
+        # the rule's own, told of a kit that was changed
+        self.word(self.rule, self.methods)
+        self.word(self.methods + 0x60, self.methods + 0x50)
 
     def kit(self, place, kit, containers, ranks=COURIER):
         player, inventory, slots = self.player(place, ranks, containers, kit)
         self.holder(player, inventory)
+        self.word(player, self.methods)
         # The profile's kit slot words (+98h + kit x 704h): no lobby item in any slot.
         profile = self.read(player + 0x6B8)
         self.emu.mem_write(profile + 0x98 + kit * 0x704, b'\xff' * 4 * 23)
@@ -100,17 +111,20 @@ class Courier(Keeper):
         assert self.read(inventory + 0x168) == 0 and self.read(inventory + 0x16C) & 0xFF == 0
 
     def respawn(self, place, into):
-        """The dead kit out of the world, then the spawn's two sites around the new kit's setup
+        """The dead kit out of the world, then the spawn, with the new kit's setup in its initialize
         (setup_from_profile: its container range, on_taken for what it holds; the kit alive)."""
         entry = self.entry(place)
         current = self.read(entry + 0xC) & 0xFF
         self.leave(place, current)
         self.emu.mem_write(entry + 0xD, bytes([into]))
-        old = self.read(entry + 4 * current)
+        for n, value in enumerate((STOP, place, self.point, 0)):
+            self.word(FRAME + 4 * n, value)
         self.emu.reg_write(UC_X86_REG_ESP, FRAME)
-        for reg, value in ((UC_X86_REG_EAX, entry), (UC_X86_REG_EBX, place), (UC_X86_REG_ECX, old), (UC_X86_REG_EDX, current)):
-            self.emu.reg_write(reg, value)
-        self.emu.emu_start(KITS, KITS_END, count=200_000)
+        self.emu.reg_write(UC_X86_REG_ECX, self.rule)
+        # Unicorn runs through an end it has translated before
+        self.emu.ctl_flush_tb()
+        self.emu.emu_start(SPAWN, self.methods + 0x40, count=2_000_000)
+        spawning = self.emu.context_save()
         assert self.read(entry + 0xC) & 0xFF == into, 'the spawn made the chosen kit current'
         player, inventory, slots, containers = self.kits[(place, into)]
         self.word(inventory + 0x168, slots)
@@ -120,10 +134,8 @@ class Courier(Keeper):
                 if item:
                     self.call(ON_TAKEN, ecx=item)
         self.emu.mem_write(player + 0x33C, b'\x01')
-        self.emu.reg_write(UC_X86_REG_ESP, FRAME)
-        self.emu.reg_write(UC_X86_REG_EBX, place)
-        self.emu.reg_write(UC_X86_REG_ESI, player)
-        self.emu.emu_start(END, END_RET, count=2_000_000)
+        self.emu.context_restore(spawning)
+        self.emu.emu_start(self.methods + 0x40, STOP, count=2_000_000)
 
 
 def owners_runs(data):

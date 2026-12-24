@@ -8598,7 +8598,7 @@ va	name	location	role	basis
 0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+1Ch	byte, parameters +54h the layer: 1 added over the movement, 0 mixed with it by weight (the melee state: 1 for kick, 0 for kick_sprint; 0x310C58)	observed
 0x00310b10	survarium::weapon_core_melee_state::weapon_and_hands_expression	stack+16	the posture's motion: 3 (a sprint) takes the clip pair at +14Ch (kick_sprint) on layer 0, any other the pair at +144h (kick) on layer 1 (0x310B21, 0x310C06..0x310C7C)	observed
 0x00298eb0	survarium::damage_zone::play_deactivated	ESI	the client damage_zone (+42Ch deactivated sounds, +44Ch deactivated particles)	observed
-0x00308170	survarium::collision_sensor::remove	stack+4	the sensor (a damage zone's +108h)	observed
+0x00308170	survarium::collision_sensor::remove	entry ESP+4	the sensor (a damage zone's +108h)	observed
 0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+4	the particle system instance, an intrusive pointer by value (released at the end, 0x11540)	observed
 0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+8	the time, float seconds	observed
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	EAX	pointer to the first resource_ptr: register_animation's stack+8 as given (0x2EF251), not its key's	observed
@@ -8776,7 +8776,7 @@ va	name	location	role	basis
 0x000ea900	vostok::math::max<u64> [descriptive]	entry ESP+4	the first u64	observed
 0x000ea900	vostok::math::max<u64> [descriptive]	entry ESP+0Ch	the second u64	observed
 0x002f43a0	survarium::players_checker::update	ECX	the checker: a respawn point's +28h (its allies', team set by on_inserted 0x2F4760) or +2Ch (its enemies'); vtable 0xA12D24 slot +30h	observed
-0x002f43a0	survarium::players_checker::update	entry ESP+4	passed on to 0x3078D0 (select_respawn_points' entry ESP+10h, the respawn tick's first argument)	observed
+0x002f43a0	survarium::players_checker::update	entry ESP+4	the elapsed ms, passed on to 0x3078D0 (select_respawn_points' entry ESP+10h, the respawn tick's first argument)	observed
 0x002f43a0	survarium::players_checker::update	entry ESP+8	the time (select_respawn_points' entry ESP+14h)	observed
 0x002f4400	survarium::respawn_point_core::respawn_point_core [descriptive]	at 0x2F4444	ally_check_radius (+30h) and enemy_check_radius (+34h) 0.0 (xorps xmm0): a point whose config lacks the keys (load 0x2F45B8, 0x2F45E7 read them only when present) refuses no body in 0x2F4800 (radius > distance never holds); the v0.11 ports' points have none and rely on their zones	observed
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x317216..0x317278	each point of the team's group in map order: its two checkers updated (+28h, +2Ch, vfn +30h with entry ESP+10h and the time), a count (+20h) not 0 refuses it (0x317245, 0x31724E), then 0x2F4800(point, team, living) at 0x317258 (AL 0 refuses it); a kept point pushed onto the candidates (0x317540; at ESP: [EBP-18h] begin, [EBP-14h] end); refusals go to 0x317270	observed
@@ -9053,3 +9053,17 @@ va	name	location	role	basis
 0x0004d370	boost::function2::operator() [descriptive]	entry ESP+4	the place	observed
 0x0004d370	boost::function2::operator() [descriptive]	entry ESP+8	its points	observed
 0x003348a0	survarium::victory_item_event_manager::clear [descriptive]	entry ESP+4	the manager (shared statistics+2760h)	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	ECX	the handler	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+4	the time (spawn_player 0x316E38)	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+8	the place	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+0Ch	the kit before	observed
+0x002ded60	survarium::base_game_statistics_handler::on_kit_changed [descriptive]	entry ESP+10h	the kit after	observed
+0x002678e0	survarium::client_player_respawn_rule::on_kit_changed	ECX	the rule	observed
+0x002678e0	survarium::client_player_respawn_rule::on_kit_changed	entry ESP+4	the place	observed
+0x001f2540	survarium::player::initialize	ECX	the player	observed
+0x001f2540	survarium::player::initialize	entry ESP+4	the time of the spawn	observed
+0x001f2540	survarium::player::initialize	entry ESP+8	the position, three floats	observed
+0x001f2540	survarium::player::initialize	entry ESP+0Ch	the yaw, a float	observed
+0x001f2540	survarium::player::initialize	entry ESP+10h	the pitch, a float (0.0 from the respawn rule)	observed
+0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	ECX	the rule	observed
+0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	entry ESP+4	the place	observed

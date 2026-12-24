@@ -315,8 +315,8 @@ impl LastSpawns {
 
 /// Exe patch 142's spawn history: each place's [`LastSpawns`], two bytes a
 /// place for the 20, written in a free-for-all after the respawn rule's own
-/// bytes (at `player_respawn_rule_core::serialize`'s end, 0x316FB8; read
-/// at its deserialize's, 0x317038). It is the world's, so a late joiner,
+/// bytes (at the end of `player_respawn_rule_core::serialize`, read at its
+/// deserialize's). It is the world's, so a late joiner,
 /// a resync, a rollback and a replay's seek have it as every game does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpawnHistory([LastSpawns; MAX_PLAYERS]);
@@ -1798,7 +1798,7 @@ mod tests {
     }
 
     /// The proof of the range desk's bytes (`shooting-range-desk.md`): a desk with a build listed
-    /// and chosen, as the exe's `respawn.save` writes it (`State::encode`), reads back whole
+    /// and chosen, as the exe writes it (`State::encode`), reads back whole
     /// before the tdm rule in a range match; a range world without it, and the same bytes in
     /// another match (they are no respawn points of its map), are refused.
     #[test]

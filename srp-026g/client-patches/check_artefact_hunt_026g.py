@@ -522,8 +522,7 @@ def main():
         sp = emu.reg_read(UC_X86_REG_ESP)
         if address == ZONE_OFF:
             # the step's time and place 0's respawn time then
-            zone_calls.append(("off", run.read(sp + 4), run.read(sp + 8), run.read(STACK + 0x7000 + 0xC),
-                               run.read(respawn + 0x138)))
+            zone_calls.append(("off", run.read(sp + 4), run.read(sp + 8), now, run.read(respawn + 0x138)))
             emu.mem_write(run.read(sp + 4) + ZONE_ACTIVE, b"\x00")
             run.ret(0, 8)
         elif address == ZONE_TICK:
@@ -535,30 +534,27 @@ def main():
         run.emu.hook_add(UC_HOOK_CODE, zone_call, begin=address, end=address)
 
     def respawn_tick(time):
-        frame = STACK + 0x7000
-        run.word(frame + 8, 50)
-        run.word(frame + 0xC, time)
-        return run.span(0x316826, 0x31682B, {UC_X86_REG_ECX: respawn, UC_X86_REG_EBP: frame})
+        run.thiscall(0x316820, respawn, 50, time, 0)
 
     def times():
         return [run.read(respawn + 0x138 + 4 * p) for p in range(20)]
     run.word(respawn + 0x138 + 4 * 2, now + 1000)
-    eip, _ = respawn_tick(now + 1000)
+    respawn_tick(now + 1000)
     check("in a round's 3 s the respawn rule's tick: a place due now is due no more (-1)",
-          eip == 0x31682B and times()[2] == 0xFFFFFFFF)
+          times()[2] == 0xFFFFFFFF)
     fade_end = None
     while fade_end is None and now < START + 200000:
         now += 50
         run.word(CORE + TIME, now)
         respawn_tick(now)
-        if times()[0] == now:
+        if times()[0] == now + 50:             # due now, and no point here to come back at: another step
             fade_end = now
         run.call(0x2D1D20, args=(CORE + research.TICK_LIST, 50, now, 1))
     t = times()
     got = decoded(state(run, rule))
     check("at the fade's end (3 s + 1 s) every place of the match is due at that step, alive or dead; the "
           "countdown begins", fade_end is not None and got.get("round") == 8
-          and all(t[p] == fade_end for p in TEAM0 + TEAM1) and t[5] == 0xFFFFFFFF,
+          and all(t[p] == fade_end + 50 for p in TEAM0 + TEAM1) and t[5] == 0xFFFFFFFF,
           f"{got}, fade end {fade_end}")
     expected_off = [("off", z, 0, fade_end, 0xFFFFFFFF) for z in [zone] + clouds]
     check("Sponge II clears every earlier cloud exactly once without taking the recovered item or changing charge",
@@ -606,14 +602,18 @@ def main():
 
     # 12. A death's delay: the first wave from the match's start after the death's step (its time
     # the step before's), however near.
+    blackboard, killed = run.allocate(0x60), run.allocate(4)
+    run.word(blackboard + 8, 1)                        # both teams may come back
+    run.word(blackboard + 0x38, 1)
+    run.word(respawn + 0x110, blackboard)
+    run.emu.mem_write(respawn + 0x118, struct.pack("<f", 1.0))
+    run.word(CORE + 0x18FBC, 50)
+    run.emu.mem_write(killed, bytes([0, 1]))
+
     def delay(at_time, native):
-        sp = STACK + 0x6000
-        run.word(sp + 0x20, at_time)
-        run.emu.reg_write(UC_X86_REG_ESP, sp)
-        for reg, value in ((UC_X86_REG_EAX, native), (UC_X86_REG_EDI, respawn), (UC_X86_REG_EBX, players[1])):
-            run.emu.reg_write(reg, value)
-        run.emu.emu_start(0x316B6B, 0x316B71, count=5_000_000)
-        return run.emu.reg_read(UC_X86_REG_EAX)
+        run.word(respawn + 0x114, native)
+        run.thiscall(0x316AA0, respawn, 1, killed, at_time)
+        return times()[1] - at_time
     death = now
     wave = START + ((death + 51 - START + 14999) // 15000) * 15000
     got_delay = delay(death, 15000)

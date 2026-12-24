@@ -440,7 +440,7 @@ section) and the place's pickup record (the player state's head, read before the
   (`Mode::Spawn`: no weapon call of ours; a fresh life's fields, unworn, `+5F4h` so its own
   initialize loads the magazine, its stack the kit's bags), and the game's own spawn takes it in
   hand as the kit's gun (inventory::action, set_user, initialize, activate) and seeds it (the
-  spawn's weapon_random_hook). So he respawns holding his rung's gun, with no holster. On the
+  spawn's `gun_seed`). So he respawns holding his rung's gun, with no holster. On the
   first gun's rung and on the battery's the kit's own gun, as before.
 - **A world's load** (rollback, late join, resync, replay key frame): patch 85's loaded-record path
   as for any pick (`reconcile`): a pick the record names is installed with no weapon call

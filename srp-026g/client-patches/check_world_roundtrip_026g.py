@@ -179,6 +179,9 @@ OWN_CHECKS = {
            "against the original's), check_weapon_stats_026g.py (a load gives the two tables back, the next world is "
            "the one loaded; a world without them is written back without them)"
        for at in ((0x26DB40, 0x11), (0x26DB60, 0x1A), (0x2F5AC0, 0x116), (0x2F5BE0, 0xAC), (0x335750, 0x157), (0x3358B0, 0xD1))},
+    **{at: "respawn.save and respawn.load, and the base rule's (patch 506): the rule's section whole; "
+           "check_respawn_rule_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x316C90, 182), (0x316D50, 69), (0x316F10, 173), (0x316FC0, 124))},
     (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
     (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",
     (0x313735, 6): "carry.ground_save: a dropped artefact's 20 bytes in the objects section (no decoder locates "
@@ -200,11 +203,6 @@ OWN_CHECKS = {
     (0x334F66, 10): "battery.save: patch 92's life after each battery's record (the statistics, modes 2 and 3; "
                     "none in the recorded match); check_battery_progress_026g.py (a load gives every life back)",
     (0x3350D0, 6): "battery.load: as battery.save",
-    (0x316FB8, 5): "respawn.save: patch 142's spawn history, 40 bytes after the respawn rule's (the rules section, a "
-                   "free-for-all's only: the corpus is Team Deathmatch's, where it writes nothing); "
-                   "check_free_for_all_026g.py (saved after the game's own bytes, loaded by a late joiner and in a "
-                   "rollback, saved the same, the same choices after; another mode's bytes the game's alone)",
-    (0x317038, 7): "respawn.load: as respawn.save",
     (0x303DF8, 5): "smoke.save_state (patch 180, Toxic Smoke): grenade_core::serialize's current_state bit 3 when "
                    "the grenade keeps a toxic cloud (the objects section, no decoder); check_technical_smoke_026g.py "
                    "(serialize, then the load: the same cloud, the reader at its end)",

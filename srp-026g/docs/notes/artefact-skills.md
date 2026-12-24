@@ -792,17 +792,15 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   chosen for the parked Hidden Stash, which would take another).
 - Where (exe patch 109, `artefact_courier.rs`, `vostok/courier.rs`): the respawn rule's spawn
   (0x316DA0), every spawn of a match, the first too, in every game and every replay of its tick.
-  - `courier.spawn_kits` (0x316DDA, before `mov [eax+0Ch],dl` makes the chosen kit current): the
-    place's entry's +0Ch (the kit it was in) and +0Dh (the kit it spawns in); a change of kit is
-    kept for the end of this same call (nothing kept past it).
-  - `courier.spawned` (0x316EAB, the spawn's last pops): the new kit initialised (vtable+1Ch:
+  - The spawn is Rust (patch 506) and knows the kit the place was in and the one it spawns in.
+  - At its end (`artefact_courier::spawned`): the new kit initialised (vtable+1Ch:
     initialize clears its modifier lists, setup_from_profile sets its container range and links
     its own artefacts) and in the world (vtable+20h). With the bit in the new kit, the old kit's
     container artefacts go, in container order, into the new kit's empty containers.
   - The old kit's container range is gone by the spawn (PROVEN): the respawn rule's tick takes a
     player still in the world out of it before its spawn, dead or alive (0x316999..0x3169A0:
     vtable+24h with 1, player::remove 0x1F2870 -> base_player::remove 0x2DA790), as patch 31's
-    switch does (`RespawnTick::switch_kit`, `kit_change_026g.asm`); for a living one remove_alive
+    switch does (`switch_kits`, `RespawnTick::switch_kit`); for a living one remove_alive
     0x2D99C0 writes alive (+33Ch) 0 and touches no artefact. Its unload_to_profile 0x2FD2D0 calls
     none of an artefact's functions and ends with +168h 0 and +16Ch 0 (0x2FDBE8..0x2FDBF2); its
     slots keep their items, and the next

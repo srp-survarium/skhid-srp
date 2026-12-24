@@ -1,7 +1,6 @@
 //! The statistics of a match in the game's memory, for patch 505 (match_statistics): the handler the game tells of every
 //! event, its shared statistics, which a world saves, and each place's record in them. All on the match's own thread.
 
-use core::ffi::CStr;
 use core::num::NonZeroU32;
 
 use engine_math::GameTime;
@@ -11,6 +10,7 @@ use super::artefact_hunt::RuleReader;
 use super::context::{Context, Reg};
 use super::freeze;
 use super::parse::Reader;
+use super::save::Writer;
 use super::weapon_stats::{Killed, Loading, Saving, Statistics, of_grenades};
 use super::world::read;
 use crate::raw::{self, site};
@@ -33,7 +33,7 @@ impl Kept {
 
     /// # Safety
     /// As `of`.
-    unsafe fn told(handler: Option<raw::BaseGameStatisticsHandler>) -> Kept {
+    pub(super) unsafe fn told(handler: Option<raw::BaseGameStatisticsHandler>) -> Kept {
         let handler = handler.expect("statistics: whose");
         // SAFETY: the caller's.
         Kept { handler, shared: unsafe { handler.shared() } }
@@ -449,43 +449,19 @@ pub fn battery_counted(ctx: &mut Context<'_>) {
     }
 }
 
-/// The world's section, by the game's writers, which name each value for the dump of a world that is not the others'.
-struct Writer {
-    raw: Option<raw::BufferWriter>,
-}
-
-impl Writer {
-    const FILE: *const u8 = c"match_statistics.rs".as_ptr().cast();
-    const FUNCTION: *const u8 = c"match_statistics::save".as_ptr().cast();
-
-    fn u8(&self, name: &CStr, value: u8) {
-        // SAFETY: a live writer; it copies its value, a local, before it returns, and the names are terminated statics.
-        unsafe { raw::engine_write_u8((&raw const value).cast(), self.raw, Self::FILE, 0, Self::FUNCTION, name.as_ptr().cast()) }
-    }
-
-    fn u16(&self, name: &CStr, value: u16) {
-        let writer = self.raw.map_or(core::ptr::null_mut(), |writer| writer.address() as usize as *mut core::ffi::c_void);
-        // SAFETY: as `u8`.
-        unsafe { raw::engine_write_u16((&raw const value).cast(), writer, Self::FILE, 0, Self::FUNCTION, name.as_ptr().cast()) }
-    }
-
-    fn u32(&self, name: &CStr, value: u32) {
-        // SAFETY: as `u8`.
-        unsafe { raw::engine_write_u32((&raw const value).cast(), self.raw, Self::FILE, 0, Self::FUNCTION, name.as_ptr().cast()) }
-    }
-
-    fn f32(&self, name: &CStr, value: f32) {
-        // SAFETY: as `u8`.
-        unsafe { raw::engine_write_f32((&raw const value).cast(), self.raw, Self::FILE, 0, Self::FUNCTION, name.as_ptr().cast()) }
-    }
-}
-
 /// The bits of the places something is so of.
 fn mask(so: impl Fn(Place) -> bool) -> u32 {
     Place::all().filter(|&place| so(place)).fold(0, |mask, place| mask | 1 << place.get())
 }
 
 impl Kept {
+    /// Whether the place has done nothing yet, and nobody has hurt it.
+    pub(super) fn is_untouched(self, place: Place) -> bool {
+        let received = self.recent_of(place).received;
+        Kit::all().all(|kit| Event::ALL.into_iter().all(|event| self.counted(Cell { place, kit }, event) == 0))
+            && received.as_flattened().iter().all(|damage| damage.to_bits() == 0)
+    }
+
     fn save_record(self, place: Place, out: &Writer) {
         // A kit's events have the bits of the kits before it too.
         let mut events = 0;
@@ -563,7 +539,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let kept = Kept::told(at::handler(ctx));
         let shared = kept.shared;
         let writer = at::arguments(ctx).and_then(|told| told.writer());
-        let out = Writer { raw: writer };
+        let out = Writer::of(writer, c"match_statistics::save");
         Place::all().for_each(|place| kept.save_record(place, &out));
         raw::engine_save_batteries(Some(shared.victory_items()), writer);
         out.u16(c"m_team_points[0]", read(shared.team_points()));

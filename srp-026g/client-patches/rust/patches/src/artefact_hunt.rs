@@ -31,7 +31,7 @@ use artefact_hunt_rule::{
 };
 
 use crate::vostok::artefact_hunt::{
-    self as native, Cook, DeathDelay, HudState, HuntCook, HuntRule, HuntWorld, ModifiersKey, RespawnTick, RuleCore,
+    self as native, Cook, HudState, HuntCook, HuntRule, HuntWorld, ModifiersKey, RespawnTick, RuleCore,
     RuleEvent, RuleKey, RuleQuery, RuleReader, RuleWriter, TickRule,
 };
 use crate::vostok::artefact_hunt::{ArtefactScene, CarrierBody, CarrierId};
@@ -560,46 +560,38 @@ pub fn on_completed(_: &OrigTdmRuleCompleted, rule: &mut HuntRule<'_>, time: u32
 
 /// A death's delay: the wave's time (`Rule::respawn_at`, the native delay
 /// and its respawn modifier dropped), the native grid and store after it.
-pub fn on_death_delay(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(mut delay) = DeathDelay::at(ctx) else { return Flow::Continue };
-    let Some(world) = delay.world().map(|world| world.key()) else { return Flow::Continue };
-    let Some(hunt) = hunt_in(delay.thread(), world) else { return Flow::Continue };
-    let death = Time::from_ms(delay.time());
-    if let Some(at) = hunt.state.respawn_at(&hunt.params, death) {
-        delay.set_delay(at.ms().wrapping_sub(death.ms()));
-    }
-    Flow::Continue
+pub fn death_delay(world: &HuntWorld<'_>, died: u32) -> Option<u32> {
+    let hunt = hunt_in(world.thread(), world.key())?;
+    let death = Time::from_ms(died);
+    Some(hunt.state.respawn_at(&hunt.params, death)?.ms().wrapping_sub(death.ms()))
 }
 
 /// The respawn rule's tick: a round's restart holds the places due, its end
 /// spawns everyone.
-pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let started = timer_start(ctx.thread());
-    let flow = respawn_tick(ctx);
-    timer_end(ctx.thread(), started, "the respawn tick");
-    flow
+pub fn respawn_tick(tick: &RespawnTick<'_>) {
+    let started = timer_start(tick.thread());
+    respawn_step(tick);
+    timer_end(tick.thread(), started, "the respawn tick");
 }
 
-fn respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(tick) = RespawnTick::at(ctx) else { return Flow::Continue };
-    let Some(world) = tick.world() else { return Flow::Continue };
-    let Some(hunt) = hunt_in(ctx.thread(), world.key()) else { return Flow::Continue };
+fn respawn_step(tick: &RespawnTick<'_>) {
+    let world = tick.world();
+    let Some(hunt) = hunt_in(tick.thread(), world.key()) else { return };
     let spawning = hunt.state.spawning(Time::from_ms(tick.time()));
     // Patch 31's state test leaves a round's countdown to this tick.
-    crate::round_countdown::respawn_tick(&tick, hunt.state.round_countdown(), spawning, 0, |place| {
+    crate::round_countdown::respawn_tick(tick, hunt.state.round_countdown(), spawning, 0, |place| {
         let Some(place) = Place::new(place) else { return };
-        HUNT.with(ctx.thread(), |hunt| {
+        HUNT.with(tick.thread(), |hunt| {
             if let Some(hunt) = hunt.as_mut() {
                 step(&world, hunt, Event::KitSwitched { place });
             }
         });
-        if hunt_log(ctx.thread()) {
+        if hunt_log(tick.thread()) {
             log::line(&[Piece::Text("artefact_hunt: tick "), Piece::Dec(tick.time()), Piece::Text(" game "),
                         Piece::Dec(crate::vostok::gun_cook::process_id()), Piece::Text(": place "),
                         Piece::Dec(u32::from(place.get())), Piece::Text(" switches kit in the round countdown")]);
         }
     });
-    Flow::Continue
 }
 
 // ---- the input -------------------------------------------------------------

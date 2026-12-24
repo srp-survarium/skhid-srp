@@ -1273,75 +1273,6 @@ def test_fov_lod(original, image, before):
           "(the scoreboard's the last)")
 
 
-def test_weapon_random(original, image, before):
-    """Check 19: a spawn gives the new kit's weapons a random state of the
-    match's own: its hook keeps every register, does the two instructions
-    it replaced and writes the state alone."""
-    entry = P.LATE_JOIN_VA + P.WEAPON_RANDOM_HOOK[2]
-    rows = lambda blob, at, size: ndisasm(blob.read(at, size), at)
-    hook = rows(image, entry, 0x80)
-    hook = hook[:next(i for i, (_, _, text) in enumerate(hook) if text == "ret") + 1]
-    hook_texts = [text for _, _, text in hook]
-    pc = next(i for i, (_, _, text) in enumerate(hook) if text.startswith("call"))
-    add = re.match(r"add ebx,0x([0-9a-f]+)$", hook_texts[pc + 2])
-    stores = [text for text in hook_texts if re.match(r"mov \[", text)]
-    inside = all(entry <= branch_target(text) < hook[-1][0] + 1 for text in hook_texts
-                 if branch_target(text) is not None)
-    check(hook_texts[0] == "pusha" and hook_texts[-4:] == ["popa", "mov edx,[esi]", "mov eax,[edx+0x20]", "ret"]
-          and hook_texts[pc + 1] == "pop ebx" and branch_target(hook_texts[pc]) == hook[pc + 1][0]
-          and add is not None and (hook[pc + 1][0] + int(add.group(1), 16)) & 0xFFFFFFFF == P.WEAPON_BIND_VA
-          and stores == [f"mov [eax+0x{P.WEAPON_RANDOM_FIELD - 0x10:x}],edx"] and inside,
-          f"weapon_random_hook ({entry:#x}): pushad; for the 23 slots of the player's inventory, an item whose "
-          f"vtable+70h is {P.WEAPON_BIND_VA:#x} (taken relative to the code) gets a state at item+5ACh (weapon+5BCh) "
-          "and nothing else is written; popad, the two instructions, ret; no branch leaves it")
-
-def test_kit_state(original, image, before):
-    """Check 21: a spawn gives the new kit's weapons the state a weapon
-    every game has alike: its hook keeps every register, does the two
-    instructions it replaced and writes KIT_STATE_FIELDS alone."""
-    entry = P.LATE_JOIN_VA + P.KIT_STATE_HOOK[2]
-    rows = lambda blob, at, size: ndisasm(blob.read(at, size), at)
-    hook = rows(image, entry, 0xA0)
-    hook = hook[:next(i for i, (_, _, text) in enumerate(hook) if text == "ret") + 1]
-    hook_texts = [text for _, _, text in hook]
-    pc = next(i for i, (_, _, text) in enumerate(hook) if text.startswith("call"))
-    add = re.match(r"add ebx,0x([0-9a-f]+)$", hook_texts[pc + 2])
-    base = 0x594 + 0x10
-    stores = {}
-    for text in hook_texts:
-        match = re.match(r"(or|mov) (byte |dword )?\[edx(?:\+0x([0-9a-f]+))?\],(.*)$", text)
-        if not match:
-            continue
-        field = base + int(match.group(3) or "0", 16)
-        operand = match.group(4)
-        if operand == "byte -0x1":
-            stores[field] = (4, 0xFFFFFFFF)
-        elif operand == "bp":
-            stores[field], stores[field + 1] = (1, 0), (1, 0)
-        elif operand == "ebp":
-            stores[field] = (4, 0)
-        elif match.group(2) == "byte " and operand == "0x0":
-            stores[field] = (1, 0)
-        elif match.group(2) == "dword ":
-            stores[field] = (4, int(operand, 16))
-        else:
-            stores[field] = None
-    wanted = {offset: (size, value) for offset, size, value in P.KIT_STATE_FIELDS}
-    wanted[P.KIT_STATE_TICK_FIELD] = (4, 0xFFFFFFFF)
-    inside = all(entry <= branch_target(text) < hook[-1][0] + 1 for text in hook_texts
-                 if branch_target(text) is not None)
-    other_writes = [text for text in hook_texts if re.match(r"(mov|or|and|add|sub|xor|inc|dec) [a-z ]*\[", text)
-                    and "[edx" not in text]
-    check(hook_texts[0] == "pusha" and hook_texts[-4:] == ["popa", "mov edx,[esi]", "mov edx,[edx+0x1c]", "ret"]
-          and hook_texts[pc + 1] == "pop ebx" and branch_target(hook_texts[pc]) == hook[pc + 1][0]
-          and add is not None and (hook[pc + 1][0] + int(add.group(1), 16)) & 0xFFFFFFFF == P.WEAPON_BIND_VA
-          and stores == wanted and not other_writes and inside,
-          f"kit_state_hook ({entry:#x}): pushad; for the 23 slots of the player's inventory, an item whose "
-          f"vtable+70h is {P.WEAPON_BIND_VA:#x} gets -1 at weapon+5A4h and, when the kit before (the spawn's "
-          "[esp+10h]) is not the new one ([esp+18h]), KIT_STATE_FIELDS; nothing else is written; popad, the two "
-          "instructions, ret; no branch leaves it")
-
-
 def test_first_load(original, image, before):
     """Check 20: a first world's inputs and kit choices, in time order:
     first_load_input and first_load_kit call the game's allocator and the
@@ -1501,7 +1432,7 @@ def test_kit_change(original, image, before):
     stores = sorted({text for _, _, text in rows if re.match(r"^mov \[", text)})
     unknown = unknown_targets(original, image.data, rows)
     check(not unknown and stores == [],
-          "kit_change's calls and ways out are known targets; it stores nothing but on its stack"
+          "the kit change's calls and ways out are known targets; it stores nothing but on its stack"
           + "".join(f"; {t:#x}" for t in unknown) + "".join(f"; {text}" for text in stores))
 
 
@@ -3218,8 +3149,6 @@ def test_late_join(original, without, server, source):
     test_fov(original, image, before)
     test_fov_lod(original, image, before)
     test_weapon_camo(original, image, before)
-    test_weapon_random(original, image, before)
-    test_kit_state(original, image, before)
     test_first_load(original, image, before)
     test_seek_clear(original, image, before)
     test_stale_dll(original, image, before)
