@@ -1,7 +1,7 @@
 //! The match around a mission at one moment, as the server reckons it between the games' worlds: what the story's
 //! conditions ask, what the players do and where its characters are, as one [`Scene`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::condition::Reading;
@@ -46,6 +46,8 @@ pub enum Reckoned {
 pub struct Observer {
     /// The presses of each place's use key that no look has seen the end of.
     presses: BTreeMap<usize, Vec<Press>>,
+    /// The players' places that have been empty and have not shown a life since: whoever is there now has just come.
+    empty: BTreeSet<usize>,
 }
 
 impl Observer {
@@ -82,11 +84,20 @@ impl Observer {
             .collect();
         let (mut players, mut living, mut lying) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
         for place in places.players() {
-            let now = there(place);
-            if matches!(now, Reckoned::Empty) {
-                self.presses.remove(&place);
-                continue;
-            }
+            let now = match there(place) {
+                Reckoned::Empty => {
+                    self.presses.remove(&place);
+                    self.empty.insert(place);
+                    continue;
+                }
+                // One who has come back is dead to the tracker until a world shows his new life: he is not yet seen.
+                Reckoned::Dead if self.empty.contains(&place) => Reckoned::Unseen,
+                shown @ (Reckoned::Alive { .. } | Reckoned::Fallen { .. }) => {
+                    self.empty.remove(&place);
+                    shown
+                }
+                other => other,
+            };
             // A fallen player uses nothing and is in no area, but he is in the match and hears.
             if let Reckoned::Fallen { feet } = now {
                 self.presses.remove(&place);

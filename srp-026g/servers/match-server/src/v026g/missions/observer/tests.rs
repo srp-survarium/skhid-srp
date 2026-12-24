@@ -169,6 +169,22 @@ fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
     assert_eq!(a_match.number(dead()), 0.0);
 }
 
+/// The tracker has him dead until a world shows his new life: a mate who comes back must not lose the squad its mission.
+#[test]
+fn a_player_who_comes_back_counts_as_standing_until_his_life_shows() {
+    let mut a_match = Match::new();
+    let standing = |a_match: &mut Match| a_match.number(Reading::HumansStanding);
+    let alive = a_match.places[1];
+    a_match.places[1] = Reckoned::Empty;
+    assert_eq!(standing(&mut a_match), 1.0);
+    a_match.places[1] = Reckoned::Dead;
+    assert_eq!(standing(&mut a_match), 2.0, "he has come back and has no life yet");
+    a_match.places[1] = alive;
+    assert_eq!(standing(&mut a_match), 2.0);
+    a_match.places[1] = Reckoned::Dead;
+    assert_eq!(standing(&mut a_match), 1.0, "he died in the match");
+}
+
 #[test]
 fn a_characters_health_is_his_bodys_and_nothing_hurts_one_without() {
     let mut a_match = Match::new();
