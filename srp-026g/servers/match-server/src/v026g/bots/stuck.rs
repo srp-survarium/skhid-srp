@@ -1182,6 +1182,8 @@ pub(super) struct Facts {
     pub(super) carrying: bool,
     /// Its team's tickets in Team Deathmatch (a suicide costs one).
     pub(super) tickets: Option<u32>,
+    /// Whether its side's dead come back now (`ObjectiveMap::may_respawn`): else a self-kill is its last act of the round or the match.
+    pub(super) comes_back: bool,
     /// Since its last self-kill (any life), ms.
     pub(super) since_last_ms: Option<u32>,
     /// Self-kills its team made in the last minute.
@@ -1212,6 +1214,8 @@ pub(super) enum SelfKillRefusal {
     LifeYoung,
     MatchYoung,
     Tickets,
+    /// Its side's dead do not come back.
+    NoReturn,
     /// Its own last self-kill within `suicide_bot_gap_ms`.
     BotGap,
     /// Its team's self-kills of the last minute at `suicide_team_per_min`.
@@ -1260,6 +1264,8 @@ impl Facts {
             Some(SelfKillRefusal::MatchYoung)
         } else if self.tickets.is_some_and(|t| t <= rule.suicide_min_tickets) {
             Some(SelfKillRefusal::Tickets)
+        } else if !self.comes_back {
+            Some(SelfKillRefusal::NoReturn)
         } else if again {
             None
         } else if self.since_last_ms.is_some_and(|s| s < rule.suicide_bot_gap_ms) {

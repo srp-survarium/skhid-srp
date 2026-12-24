@@ -1,6 +1,7 @@
-//! The Team Deathmatch endgame: the enemy's tickets are out, they can no
-//! longer respawn, and the match ends when the last of them dies
-//! (`rules::tdm_finished`). The bots go after the survivors.
+//! The last stand (`ObjectiveMap::last_stand`): the enemies who fall now stay
+//! down for good, and the match ends when the last of them dies: Team
+//! Deathmatch once their tickets are out (`rules::tdm_finished`), Artifact Hunt
+//! in sudden death. The bots go after the survivors.
 //!
 //! Each step heads for the nearest enemy the bot knows of, however it
 //! knows (seen, heard, told, the radar cheat). Inside the area that place
@@ -16,7 +17,8 @@
 //! until something is known: the radar speaks only to one bot of the team
 //! (`think.rs`), so the others knew nothing and stood 51 and 57 s in the
 //! same match. The reflex shoots once one is seen and noticed. Rank Alarm:
-//! it ends the match.
+//! it ends the match. Where bringing the mode's item home ends it too, those
+//! who go about the item go first, and the others hunt.
 //!
 //! The other side of it, a team that can no longer respawn, plays it safe
 //! while the enemy's dead still come back: its aggression is held low by
@@ -65,7 +67,13 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !endgame(cx) || cx.view.enemies_of(cx.me.side).next().is_none() {
         return;
     }
-    out.extend(cx.candidate(PlayKind::Hunt, TargetRef::None, None));
+    let Some(mut candidate) = cx.candidate(PlayKind::Hunt, TargetRef::None, None) else {
+        return;
+    };
+    if cx.view.objective().home().is_some() {
+        candidate.rank = candidate.rank.min(Rank::Fight);
+    }
+    out.push(candidate);
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -269,6 +277,31 @@ mod tests {
         b.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
         b.view.standing.set_can_respawn([true, false]);
         assert!(b.candidates(0).iter().all(|c| c.kind != PlayKind::Hunt));
+    }
+
+    /// Sudden death is the last stand of both sides: each hunts the other's men, but below whoever goes about the artefact, which wins as well.
+    /// In Team Deathmatch nothing goes before it.
+    #[test]
+    fn in_sudden_death_both_sides_hunt_below_the_work_on_the_artefact() {
+        use crate::v026g::bots::view::{HuntArtefact, RoundClock, RoundShown};
+        let ranks = |s: &Scenario| {
+            [0, 1].map(|place| s.candidates(place).into_iter().find(|c| c.kind == PlayKind::Hunt).map(|c| c.rank))
+        };
+        let field = |mode| {
+            let mut s = Scenario::field(Mode::Teams(mode));
+            s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
+            s.bot(1, 1, Vec3::new(60.0, 0.0, 30.0));
+            s
+        };
+        let mut s = field(TeamMode::ArtefactHunt);
+        assert_eq!(ranks(&s), [None; 2], "in a round whose dead come back");
+        let clock = RoundClock::SuddenDeath { until: 400_000, alive: [1, 1] };
+        s.view.hunt.as_mut().expect("the hunt's field has its picture").round = RoundShown::Play { clock, of: HuntArtefact::Awaited };
+        assert_eq!(ranks(&s), [Some(Rank::Fight); 2]);
+
+        let mut s = field(TeamMode::TeamDeathmatch);
+        s.view.standing.set_can_respawn([true, false]);
+        assert_eq!(ranks(&s), [Some(Rank::Alarm), None]);
     }
 
     /// The bot's feet after each step of [`Scenario::run`] (it moves the bot straight to each goal at `speed` m/s).

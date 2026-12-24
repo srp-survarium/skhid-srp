@@ -1022,6 +1022,7 @@ fn self_kill(due: &Due, bot: &mut Bot, body: Option<stuck::BodySeen>, memo: &pla
         match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
         carrying: view.objective().carries(me),
         tickets: view.objective().tickets(view, bot.side),
+        comes_back: view.objective().may_respawn(view, bot.side),
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: ground.self_kills.len() as u32,
     };
