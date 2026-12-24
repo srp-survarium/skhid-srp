@@ -165,6 +165,10 @@ class Life(Whole):
         if rng.random() < 0.5:
             self.hears(CLIP_OVER, 0, weapon)
 
+    def left(self):
+        """A burst of so many shots finds as many rounds."""
+        return self.capacity,
+
     def is_ready_to_shoot(self):
         """Alive, with the gun in hand and something in it."""
         program, weapon = self.program, self.weapon
@@ -271,6 +275,7 @@ def of_a_life(rng):
     program.call(GIVE, life.player, ecx=weapon)
     life.is_taken_up()
     program.call(SHOW, rng.choice((0, 1, 0xAB00)), ecx=weapon)
+    life.listeners()
     for _ in range(4):
         life.changes()
         life.tick(rng.choice((50, 50, 300, 1000)))
@@ -440,6 +445,7 @@ CHECK = Check(
         0x2E2B45,                                                          # who keeps the ammunition is counted, never nobody
         0x2E48E0, 0x2E49FD, 0x2E4A4B,                                      # about 0, from 0
         0x2E4A41,                                                          # a whole number over 2^31
+        0x2E33F5,                                                          # whoever dies has it idle: that begins nothing
         0x2E2079,                                                          # a shot straight along the map's third axis: by 1 or -1
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),

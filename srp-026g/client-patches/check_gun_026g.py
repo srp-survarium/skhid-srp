@@ -242,8 +242,12 @@ class Whole(Hands):
         elif what < 0.96:
             program.write(self.player + rng.choice((SPEED, STUNNED)), rng.choice((0, 0, 0x3F800000)))
         else:
-            rounds = rng.choice((0, 0, self.capacity, self.capacity - 1, self.capacity - 1)) if self.has_ammunition else 0
+            rounds = rng.choice(self.left()) if self.has_ammunition else 0
             program.write(self.weapon + ROUNDS, self.capacity | rounds << 8 | rng.randrange(self.queues) << 16 | self.queues << 24)
+
+    def left(self):
+        """How many rounds it may have of a sudden."""
+        return (0, 0, self.capacity, self.capacity - 1, self.capacity - 1)
 
     def runs_out(self):
         """Nothing is left of any ammunition, and another kind is asked for."""
@@ -263,6 +267,9 @@ class Whole(Hands):
                           (self.player + ACTIONS, KEYS["fire"]), (self.weapon + ROUNDS, rounds)):
             self.program.write(at, value)
         if step == 1:
+            for item in self.items:
+                self.program.write(item + COUNT, 40)
+            self.program.write(self.weapon + CHAMBER + 4, 0)                # it does not load itself
             self.hears(CLIP_OVER, 0, self.weapon)
 
     def is_kept(self):
