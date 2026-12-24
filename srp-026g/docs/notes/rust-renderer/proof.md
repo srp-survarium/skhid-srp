@@ -10,7 +10,7 @@ How we show that the picture is right, and the tools for it. This is the rendere
 3. **Stability and "nothing depends on the camera" are absolute tests of our own renderer.** The original fails some of
    them, so it is not the answer there, only the bar that must be beaten.
 
-State: a design. Nothing here is built. The numbers of section 3.2 were computed on 2026-12-23 from pictures that already existed;
+State: a design, but for 1.6, which is built and holds our raster to rays. Nothing has been compared with the game's picture yet. The numbers of section 3.2 were computed on 2026-12-23 from pictures that already existed;
 the other measurements are quoted with their source. Limits are proposals, set before any result of the new renderer
 exists. Addresses are of the 0.26g executable, "RN" is [renderer-026g.md](../renderer-026g.md).
 
@@ -113,6 +113,44 @@ The stages show that nothing else changed. They do not show that the sum is good
 picture, the released game with a player's default settings against ours with every feature on, still and moving, at the owner's fault
 places. Rows are measured both ways: alone against "all off", and taken out of "all on".
 
+### 1.6 Our own raster, held to rays
+
+Built: `renderer/still-proof`, run by hand (it needs a game folder and lavapipe, and refuses any other driver). Before our depth is compared with the game's, and before light is built on it, it must be the depth of the map itself.
+A plain caster on the processor, in 64-bit numbers, goes over the same `scene` and shares with the renderer only that and each model's level: axes, projection, the front of a triangle and holes are worked out once more. For each pixel it
+lists every surface that the ray meets or passes by less than a pixel, with its distance to the nearest edge. A pixel is right if what the thin pass wrote there is the nearest of them.
+
+| Held | Limit | Four maps, 16 cameras, 1280x720, 14.7 M pixels |
+|---|---|---|
+| Still model and side | the same, but where an edge passes within half a pixel | 0 wrong. The farthest edge that had to be moved: 0.013 of a pixel; 13 pixels over a card's own step of 1/256 |
+| Depth | what a card's steps can change, counted (below) | 0 wrong. 27 pixels off by over 0.1 % of their depth, the most 3.1 % |
+| The view `still`; the materials pass | the colour of the still model that the thin pass has; there where that is | 0 wrong |
+| Albedo | between the least and the most of the texels under the pixel, at the mips that its size allows | 0 of 13.1 M outside. The ranges are 40 to 115 steps of 255 wide |
+| Normal, where one normal map or none makes it | the same, as an angle | 0 of 7.4 M outside. The ranges are 9 to 44 degrees wide |
+| Every texture through its real binding | the first and last 256 x 256 texels of each mip, to 1.5/255 and 0.03 of the block's ends (Direct3D's own rule for BC1 to BC3 is 1/255 and 0.03) | 2,164 textures, 32,003 squares, 0 wrong |
+
+- **The bound of a depth** is the sum of: the surface's slope times 1/256 of a pixel; 2^-21 of the largest coordinate, for the additions on the way to view space; and what 24 bits leave of a long thin triangle's plane. The last one was missing at first,
+  and 23 pixels on London and Rudnya were over by up to 1.9 times. The cause is lavapipe's: it cuts a triangle at the picture's border and works out each piece's plane in 32 bits, so of a piece 600 pixels long and a fifth of one wide 12 bits
+  are left. The term is worked out for each pixel from the pieces that can lie there, not fitted. With it the bound is over 0.1 % at 223 to 4,296 of a picture's 921,600 pixels, and at 29,519 at one place on Vector.
+- **What was changed after the first run:** that term; the slope's term, which had been cut off too early on a surface seen edge-on (one pixel); the texel's bound, from Direct3D's rule to the one step and a half that lavapipe's decoder rounds away by its source; and the normal's range, whose farthest direction is not always at a corner. The
+  half pixel stands as it was set.
+- **What it does not say.** A hole that the card's filter decides (0.3 to 37 % of the pixels, leaves mostly) counts for neither side: there the picture's surface must be one that the ray meets, but it may be the wrong one of two. The wide ranges of albedo
+  and normal find a wrong texture and a wrong axis, not a wrong last bit; the formulas themselves are held by `shader-proof`, and the mips by the squares of texels.
+
+**Broken on purpose,** on Vector, four cameras:
+
+| Break | Caught at |
+|---|---|
+| Counter-clockwise fronts | 83 % of the pixels |
+| The view's turn transposed | 91 % |
+| `first_vertex` + 1; the first index + 1; the instance - 1 | 74 %; 68 %; 42 % |
+| The projection moved by a quarter of a pixel | 55 % |
+| The nearest surface loses | 82 % |
+| Every level of a model drawn at once | 2 %, where the levels differ |
+| The bytes of a direction read as x, y, z | 50 % of the normals; no pixel of the thin pass, as it should be |
+| Textures uploaded from their second mip on | 5,947 of the 7,469 squares of texels, and no pixel: the ranges of albedo and normal do not see it |
+| Fronts of mirrored models turned | **not caught:** none of the maps has one (scene.md, open 8) |
+| A target left out of what a pass reads | naga refuses the program and names the target (test in `frame`); a read that nobody writes is a `PlanError` |
+
 ## 2. The reference
 
 ### 2.1 What we have
@@ -187,7 +225,8 @@ recorder's version                              second recording: yes, with its 
 - Each place is recorded twice, in two runs of the game. The second is the noise (3.2).
 - It lies outside the repository (size, and it is the game's art). The repository holds the pose and path files, the manifests with hashes, the
   limits and the numbers of each accepted comparison.
-- Our renderer writes the same folder. The tool knows nothing of who wrote which.
+- Our renderer writes the same folder. The tool knows nothing of who wrote which. Built of it: `viewer --stages <folder>` writes depth, surface, light, albedo, normal and parameters as the card has them, and `frame.tsv` with their formats, the view
+  and the projection. The manifest comes with the tool.
 
 ## 3. The compare tool
 

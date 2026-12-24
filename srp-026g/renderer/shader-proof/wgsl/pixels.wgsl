@@ -42,7 +42,7 @@ fn prove(@builtin(global_invocation_id) id: vec3u) {
     let targets = materials_targets(look, crossing.still, front);
     results[id.x] = Result(
         above_the_cut(look.first),
-        bitcast<f32>(targets.surface),
+        bitcast<f32>(targets.sample_surface),
         targets.normal,
         vec4f(look.normal_world, 0.0),
         targets.albedo,

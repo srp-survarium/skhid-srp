@@ -27,7 +27,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
-| 6 | Renderer on wgpu | in work: rules and design written, no code ([plan](notes/rust-renderer/README.md)). Shaders recovered on `feat/shader-sources` |
+| 6 | Renderer on wgpu | in work: a map viewer draws still maps with their materials, without decals, glass, sky and light ([plan](notes/rust-renderer/README.md)). Nothing in the game yet. Shaders recovered on `feat/shader-sources` |
 | 7 | The rest: resources, sound engine, window, input, start-up. **The old executable goes: only Rust source** | open |
 | 8 | Browser build | open |
 
@@ -350,6 +350,10 @@ until its simulation passes the same replays.
 | 2026-12-23 | Patch 401 (hand-written capsule support) deleted: all its callers are behind 1a | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 | 2026-12-24 | Part 6: what a match changes of the still map is a bit a thing of the map, and what flies off a lamp has a fixed row. Only what comes and goes gets an id with a generation | mine, from scene.md |
+| 2026-12-24 | Part 6: a texture of its own for each file and one bind group for each material, not arrays by class. The draw list is sorted by material, so a frame binds at most as many as the map has, 188 to 262 | mine, from frame.md 10.1 |
+| 2026-12-24 | Part 6: a limit over WebGPU's default, or a feature, is asked for by the first pass that needs it. So far that is BC textures alone; `primitive-index` and 1,024 layers wait | mine, narrows the row of 2026-12-23 |
+| 2026-12-24 | Part 6: the raster is held to a plain ray caster on the processor over the same scene, pixel by pixel, before light is built on it (`renderer/still-proof`). It bounds each number by counting a card's steps | mine, from proof.md 1.6 |
+| 2026-12-24 | Part 6: tools and proofs draw on the processor's Vulkan driver and refuse any other. A graphics card is named by whoever wants it and never taken in its place | mine |
 
 ## Open decisions
 
@@ -414,3 +418,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 6 | The place on a tiled mask | At most 48/1024 of a texel of a mask 1,024 wide. Ours is off from the author's by 1.0/1024 in the mean, the game's by 1.8/1024 | Fewer roundings, and fewer steps in the shader | step 2b, in no build yet |
 | 6 | The stored normal of what faces straight away from the eye | 2.3 degrees in the proof, 8.4 with other inputs, within 13.6 degrees of straight away, where nothing is seen | The game's encoding breaks down there; ours has no such place | step 2a, in no build yet |
 | 6 | The colour of a bright layer under a dark one that covers it all but for a thousandth | 1.6e-6 where a step of the target is 3.9e-3, in 2 of 5.8 million numbers | Roundings of the same formula, in another order | step 2b, in no build yet |
+| 6 | What is farther than the game's far plane | The game cuts it off, at 1,500 m in a capture. Here nothing is cut. Of the four maps that is the plane under London, 4.4 by 4.1 km, and the farthest corners of the Radar Station's mountains, 1,600 m from the map's middle | A reversed 32-bit depth needs no far plane, and nothing ends in the distance | step 1, in no build yet |
+| 6 | Models past their last distance | Never out: drawn as their last level with surfaces. Only with "Distance detail" at Normal or High; at Normal, of the models placed on `day_4`, those that at least one respawn place is too far from are 157 of Vector's 2,206, 126 of London's 2,104, 42 of `level_01`'s 753, 36 of `level_06`'s 873 and none on the Radar Station. Most are chairs, lamps and bushes | In the game a byte nobody writes decides (scene.md 3.2), so players of one match see different worlds. The authors' last level is there to be seen | step 1, in no build yet |
+| 6 | Surfaces without a material, models whose settings do not fit | The map is refused, with the names of the model and the surface, instead of a flat grey: 12 models in 107 projects of the players' files, six of them where a player sees it (scene.md 1.1) | The grey is the engine's sign for a fault of the data. `map-table all` finds it before a release, so no player has to | step 1, in no build yet |

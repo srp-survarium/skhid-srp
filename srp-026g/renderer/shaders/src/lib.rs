@@ -11,17 +11,26 @@
 #![forbid(unsafe_code)]
 
 pub mod bind;
+pub mod present;
 pub mod seen;
 pub mod shared;
+pub mod show;
 pub mod surface;
+pub mod target;
+pub mod texels;
 pub mod view;
 
-/// What every module begins with.
-const LIBRARY: &str = concat!(
-    include_str!("../wgsl/lib/number.wgsl"),
-    "\n",
-    include_str!("../wgsl/lib/space.wgsl"),
-    "\n",
-    include_str!("../wgsl/lib/seen.wgsl"),
-    "\n",
-);
+/// What every module begins with, but for the types that it shares.
+fn library() -> String {
+    let mut text = String::new();
+    seen::declare(&mut text);
+    view::Depth::declare(&mut text);
+    text + concat!(
+        include_str!("../wgsl/lib/number.wgsl"),
+        "\n",
+        include_str!("../wgsl/lib/space.wgsl"),
+        "\n",
+        include_str!("../wgsl/lib/seen.wgsl"),
+        "\n",
+    )
+}

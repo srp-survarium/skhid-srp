@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Where a picture is taken from, and when.
 
+use std::fmt::Write;
+
 use crate::shared;
 use crate::shared::{Rows3, Rows4, Shared};
 
@@ -75,5 +77,38 @@ impl Shared for Projection {
 
     fn put(&self, words: &mut [u32]) {
         self.0.put(words);
+    }
+}
+
+/// A number of the target `Depth`: nearest is 1, nothing is 0. Every surface of the world has less than any of the
+/// first person.
+///
+/// Reversed, a float keeps the same share of the distance everywhere, so nothing far away flickers against what is
+/// behind it, and there is no distance at which the map ends.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+#[repr(transparent)]
+pub struct Depth(pub f32);
+
+impl Depth {
+    pub const NOTHING: Self = Self(0.0);
+    /// What is nearer to the eye than this is cut off, in metres (0x9CC878).
+    pub const NEAR: f32 = 0.05;
+    /// The world's part of the numbers, from 0. A viewport halves what [`Self::projection`] gives: that loses nothing.
+    pub const WORLD: f32 = 0.5;
+
+    /// Of the world, before the viewport: 1 at [`Self::NEAR`], 0 at infinity.
+    pub fn projection(scale: [f32; 2], shift: [f32; 2]) -> Projection {
+        Projection::new(scale, shift, 0.0, Self::NEAR)
+    }
+
+    /// How far ahead of the eye the world is that has this depth, in metres. `None` where nothing is.
+    pub fn ahead(self) -> Option<f64> {
+        let near = f64::from(Self::NEAR) * f64::from(Self::WORLD);
+        (self != Self::NOTHING).then(|| near / f64::from(self.0))
+    }
+
+    pub(crate) fn declare(into: &mut String) {
+        _ = writeln!(into, "const DEPTH_NEAR: f32 = {:?};", Self::NEAR);
+        _ = writeln!(into, "const DEPTH_WORLD: f32 = {:?};\n", Self::WORLD);
     }
 }

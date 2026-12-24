@@ -48,10 +48,14 @@ shared! {
 /// Our pixel programs, each made for the forms that surfaces have.
 pub struct Ours(BTreeMap<Form, wgpu::ComputePipeline>);
 
+pub fn source(changes: &[Change]) -> Result<String> {
+    let main = include_str!("../wgsl/pixels.wgsl");
+    harness::compute(changes, GivenPixel::STRUCT, main)
+}
+
 impl Ours {
     pub fn new(card: &Card, changes: &[Change]) -> Result<Self> {
-        let main = include_str!("../wgsl/pixels.wgsl");
-        let source = harness::compute(changes, GivenPixel::STRUCT, main)?;
+        let source = source(changes)?;
         let of = |form| {
             let program = Program::of(Pass::Materials, form);
             (form, card.program(&source, &program.overrides))

@@ -10,10 +10,12 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 game-files = { path = "../../crates/game-files" }
-pollster = "0.4"
+host = { path = "../host" }
+pollster.workspace = true
 programs = { path = "../programs" }
-resources-db = { path = "../../crates/resources-db" }
 scene = { path = "../scene" }
 shaders = { path = "../shaders" }
-# Vulkan alone: the driver that computes on the processor is one of its.
-wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }
+wgpu.workspace = true
+
+[dev-dependencies]
+naga.workspace = true

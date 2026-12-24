@@ -9,7 +9,6 @@
 //!
 //! Ends with 1 where a plain way finds something else, or a project is no map.
 
-mod files;
 mod states;
 mod table;
 mod walk;
@@ -19,8 +18,7 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use game_files::{Files, Path, Project};
-
-use files::GameFiles;
+use host::GameFiles;
 
 fn main() -> anyhow::Result<ExitCode> {
     let mut arguments = std::env::args().skip(1);

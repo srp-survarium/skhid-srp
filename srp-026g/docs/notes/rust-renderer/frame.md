@@ -1,6 +1,6 @@
 # The frame of the new renderer
 
-First round, 2026-12-23: reading, counting and design, no code. Topic of `renderer/AGENTS.md` layer `frame`.
+First round, 2026-12-23: reading, counting and design. 2026-12-24: steps 1 and 2 of section 10 are built, 10.1 says how. Topic of `renderer/AGENTS.md` layer `frame`.
 
 How to read it:
 
@@ -601,6 +601,41 @@ After each step the viewer shows more, and each is held to a stage of proof.md 1
 - Steps 1 to 10 are a viewer for still maps and need no pose, no particle, no history. After step 7 it is already useful for map work.
 - Speed is looked at after step 11, and only when the machine is quiet (rule 22).
 - scene.md 7 has the readers in nearly this order. Two differences: the end of the picture (4) comes before light, so that every later step is seen as a player sees it; culling comes when there is something to compare it with.
+
+### 10.1 Steps 1 and 2 as built
+
+`frame` (no GPU), `gpu` (the only caller of wgpu), `viewer`. Four passes:
+
+| Pass | Reads | Writes |
+|---|---|---|
+| `Thin` | the still models in view | `Depth`, `Surface`, `Motion`, `WasDepth` |
+| `Materials` | the same triangles, where their depth is that of `Depth` | `Light`, `Albedo`, `Normal`, `ParamsA`, `ParamsB` |
+| `Show` | `Own` of `Depth`, `Surface` and the five above | `Picture` |
+| `Lacking` | the triangles of materials that no program draws whole, by the same depth | stripes over `Picture` |
+
+- **A pass is data** (`frame::passes`). `Plan::of(passes, wanted)` gives the order, leaves out what nobody needs, and says from when to when each target lives. A read without a writer, two writers of
+  one target without an "over", a circle: each is a `PlanError` with its names. The bindings in WGSL are written from the pass's `reads`, so a program that uses a target its pass does not name is refused by naga, by that name.
+- `Motion` and `WasDepth` have no reader yet, so the plan leaves them out. A sample is a pixel, so `Materials` uses the thin pass's depth and there is no `SampleSurface`. `Extent`, `Condition` and
+  `Kept` of 4.1 come with the first pass that needs them, as does sharing a texture between targets.
+- **What is in view:** the frustum over the boxes of `scene`, a level for each model by the game's own rule (`level.rs`, 0x16EEC0), then the map's draw list filtered into one vertex buffer of still numbers. `Frame::next` allocates nothing.
+- **At one depth, the later surface of the draw list wins,** in every pass alike. The order is the map's and never the eye's, so two walls in one plane do not flicker.
+- **No far plane.** Depth is 0.5 x 0.05 / z metres, 0 is nothing.
+- **On the card:** four buffers of geometry (white stands for the colours an author gave none), the still models' places, one uniform buffer with a row for each material, a texture for each file with all its mips, a bind group for each material. All
+  pipelines are made in `Renderer::prepare`; the counts are in the table. What a picture tells the card goes through three mapped buffers in turn, each with room for the whole map. `resize` makes the targets and their bind groups again and nothing else.
+- **Limits:** the device is asked for WebGPU's defaults and BC textures, whatever the card has. A map over one is refused by name in `prepare`. Neither `primitive-index` nor 1,024 layers are asked for yet.
+- **What is not there is loud.** Nothing drawn is magenta. Magenta stripes lie over each surface whose material has a part that no program draws, but for `Wind`: such a surface is whole and stands still. What has no place in the picture (glass, decals,
+  lamps, particles) is counted by name at the start.
+
+| 2560x1440, MiB | Vector | London 0.32 | Radar St. | Rudnya 0.69 |
+|---|---:|---:|---:|---:|
+| Pipelines | 36 | 39 | 29 | 36 |
+| Textures | 670 | 992 | 577 | 714 |
+| Geometry | 67 | 100 | 51 | 36 |
+| Targets | 113 | 113 | 113 | 113 |
+
+The textures are all mips of all files. scene.md 5.4 says what fits the old game's 256 MiB; nothing is left out yet, and nothing decides what would be.
+
+The window (a free camera, one key a view) compiles and has not been opened, and no graphics card has drawn this: the card was not free. Nothing here has been timed.
 
 ## 11. For the plan
 

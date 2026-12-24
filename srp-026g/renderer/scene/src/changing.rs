@@ -91,7 +91,7 @@ impl Changing {
         Self {
             broken: Bits::none(&map.lamps().lamps),
             there,
-            pieces: (map.lamps().pieces).map(|piece| Placed::at_first(map, piece.still)),
+            pieces: (map.lamps().pieces).map(|_, piece| Placed::at_first(map, piece.still)),
         }
     }
 

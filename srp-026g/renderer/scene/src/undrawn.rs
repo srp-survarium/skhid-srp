@@ -3,10 +3,13 @@ use std::collections::BTreeMap;
 
 use game_files::Path;
 
+use crate::ids::{Column, MaterialId};
+
 /// What one sees of the project in the game and [`Map`](crate::Map) does not have. Nothing else is left out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Undrawn {
     counts: BTreeMap<Unseen, u32>,
+    pub(crate) parts: Column<MaterialId, Box<[Part]>>,
     no_file: Vec<NoFile>,
 }
 
@@ -103,6 +106,11 @@ impl Undrawn {
     /// Each kind that is there, and how many.
     pub fn counts(&self) -> impl Iterator<Item = (Unseen, u32)> {
         self.counts.iter().map(|(unseen, count)| (*unseen, *count))
+    }
+
+    /// What each material of the map asks for and is drawn without.
+    pub fn parts(&self) -> &Column<MaterialId, Box<[Part]>> {
+        &self.parts
     }
 
     pub fn no_file(&self) -> &[NoFile] {

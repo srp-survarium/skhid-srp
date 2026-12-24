@@ -30,3 +30,20 @@ fn octahedral(direction: vec3f) -> vec2f {
 fn encoded_from_linear(colour_linear: vec3f) -> vec3f {
     return pow(max(colour_linear, vec3f(TINY)), vec3f(1.0 / 2.4)) * 1.055 - 0.055;
 }
+
+// The other way round.
+fn direction_from_octahedral(unfolded: vec2f) -> vec3f {
+    let z = 1.0 - abs(unfolded.x) - abs(unfolded.y);
+    let below = max(-z, 0.0);
+    return unit(vec3f(unfolded - select(vec2f(-below), vec2f(below), unfolded >= vec2f(0.0)), z));
+}
+
+// How far ahead of the eye the world is that has this depth, in metres.
+fn ahead_from_depth(depth: f32) -> f32 {
+    return DEPTH_NEAR * DEPTH_WORLD / depth;
+}
+
+// One triangle over all of the picture.
+fn whole_picture(corner: u32) -> vec4f {
+    return vec4f(select(-1.0, 3.0, corner == 1u), select(-1.0, 3.0, corner == 2u), 0.0, 1.0);
+}

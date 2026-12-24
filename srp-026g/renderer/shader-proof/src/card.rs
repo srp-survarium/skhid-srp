@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Runs WGSL on the processor, by Mesa's driver lavapipe. No graphics card is ever opened: the driver's file has to be
-//! the only one that Vulkan is told of, which is checked before Vulkan is loaded, and then the adapter is asked too.
+//! Runs WGSL on the processor, by Mesa's driver lavapipe. No graphics card is ever opened: the driver has to be the only
+//! one that Vulkan is told of, which is checked before Vulkan is loaded, and then the adapter is asked too.
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
+use host::processor;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
 pub struct Card {
@@ -10,29 +11,9 @@ pub struct Card {
     queue: wgpu::Queue,
 }
 
-/// The loader reads these, each a list of files, and opens every driver they name. Without them it opens all there are.
-const ONLY: &str = "VK_DRIVER_FILES";
-const ALSO: [&str; 2] = ["VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES"];
-
 impl Card {
     pub fn open() -> Result<Self> {
-        let drivers = std::env::var_os(ONLY)
-            .with_context(|| format!("{ONLY} has to name lavapipe's file, lvp_icd.*.json"))?;
-        for driver in std::env::split_paths(&drivers) {
-            let name = driver.file_name().and_then(|name| name.to_str());
-            ensure!(
-                name.is_some_and(|name| name.starts_with("lvp_icd.")) && driver.is_file(),
-                "{ONLY} names {}, which is not lavapipe's",
-                driver.display()
-            );
-        }
-        for also in ALSO {
-            ensure!(
-                std::env::var_os(also).is_none(),
-                "{also} names other drivers"
-            );
-        }
-
+        processor::is_the_only_card()?;
         let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
         wanted.backends = wgpu::Backends::VULKAN;
         let instance = wgpu::Instance::new(wanted);

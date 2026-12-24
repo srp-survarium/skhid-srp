@@ -17,6 +17,7 @@ pub struct GameFiles {
 }
 
 impl GameFiles {
+    /// `over`: a folder whose files take the place of the archives'.
     pub fn open(game: &OsPath, over: Option<&OsPath>) -> anyhow::Result<Self> {
         let (base, patches) = server::archives_in(game)?;
         let (mut archives, mut names) = (Vec::new(), Vec::new());
@@ -37,14 +38,19 @@ impl GameFiles {
 
     /// The path of every map's project.
     pub fn projects(&self) -> Vec<String> {
-        let archived = self.archives.files_under("projects/");
-        let paths = archived.map(|(path, ..)| path.to_owned());
-        let mut projects: Vec<_> = (paths.chain(self.loose.keys().cloned()))
-            .filter(|path| path.starts_with("projects/") && path.ends_with("/client_project"))
+        self.paths("projects/", "/client_project")
+    }
+
+    /// The paths of all files that begin and end so, sorted.
+    pub fn paths(&self, begin: &str, end: &str) -> Vec<String> {
+        let archived = self.archives.files_under(begin);
+        let archived = archived.map(|(path, ..)| path.to_owned());
+        let mut paths: Vec<_> = (archived.chain(self.loose.keys().cloned()))
+            .filter(|path| path.starts_with(begin) && path.ends_with(end))
             .collect();
-        projects.sort();
-        projects.dedup();
-        projects
+        paths.sort();
+        paths.dedup();
+        paths
     }
 }
 

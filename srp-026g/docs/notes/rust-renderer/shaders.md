@@ -1,6 +1,6 @@
 # From 14,745 compiled programs to a few WGSL sources
 
-2026-12-23, read and counted. 2026-12-24: the sources of steps 1, 2a and 2b are written (`renderer/shaders`) and held to the shipped programs (6.4); nothing is drawn yet. What is not settled is in section 9.
+2026-12-23, read and counted. 2026-12-24: the sources of steps 1, 2a and 2b are written (`renderer/shaders`) and held to the shipped programs (6.4), and a viewer draws still maps with them (frame.md 10.1). What is not settled is in section 9.
 
 How to read it:
 
@@ -385,7 +385,7 @@ struct SurfaceRow {                   // 112 bytes
 - **The alpha of the base colour is not in it:** the G-buffer's program starts from `float4(solid_color_specular.rgb, 1)`, and the compile function writes 0 there (0x1DFA80). A file's alpha reaches `fill_vertex_color.ps` alone.
 - `smoothness_multiplier` is not in it. The game sets it to the weather's wetness at shading quality 0 and to 1 at all others (0x177575..0x1775B7).
 - Textures: base, normal, roughness, Fresnel, specular, detail normal, translucency, emission, second base and normal, mask: 11 now. Step 2c adds the detail colour, the tint's mask, OLTA and parallax: **15 of 16.**
-- Whether the textures are bound by material or as arrays by class (scene.md 2) is for the `gpu` note. With arrays the row gets a layer for each slot and the bindings drop to 5.
+- The textures are bound by material, one bind group each (frame.md 10.1). As arrays by class (scene.md 2) the row would get a layer for each slot and the bindings drop to 5.
 
 **For step 2c, read in the compile function (0x1DDD50) and not yet held to a program:**
 

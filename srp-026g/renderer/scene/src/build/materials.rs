@@ -68,9 +68,11 @@ impl Materials {
                 also_for: _,
             }) => {
                 let absent = no_heights(files, path, surface);
-                let parts = material::undrawn(surface)
-                    .filter(|part| *part != Part::Relief || absent.is_none());
-                unseen.extend(parts.map(Unseen::Part));
+                let parts: Box<[_]> = material::undrawn(surface)
+                    .filter(|part| *part != Part::Relief || absent.is_none())
+                    .collect();
+                unseen.extend(parts.iter().copied().map(Unseen::Part));
+                undrawn.parts.push(parts)?;
                 if let Some(absent) = absent {
                     undrawn.lacks(absent);
                 }
