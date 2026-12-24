@@ -7,6 +7,7 @@ mod cast;
 mod clocks;
 mod draws;
 mod facts;
+mod men;
 mod needed;
 mod props;
 mod rule;
@@ -53,6 +54,7 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
 use crate::shown_text::{checked, forms};
+pub(crate) use men::Men;
 
 /// What breaks a rule.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,9 +109,12 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(no_letters(sources, game));
     faults.extend(translations::faults(sources, game));
     faults.extend(unused::faults(sources));
+    let men = Men::of(sources);
+    faults.extend(calm::crowded_sites(sources, &men));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
-            let settled = Settled::of(text, &written, sources.seen_from(file), sources.head());
+            let seen = sources.seen_from(file);
+            let settled = Settled::of(text, &written, seen, sources.head(), &men);
             faults.extend(settled.map(|settled| file.fault(line, Breach::Settled(settled))));
         }
     }

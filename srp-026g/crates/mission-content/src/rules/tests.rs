@@ -139,7 +139,10 @@ fn a_condition_that_is_decided_before_the_match_is_told() {
         ),
         ("restarts-used() == 1", NEVER, ": restarts-used() is 0"),
         ("killed(porter) == 2", NEVER, ": killed(porter) is 0 to 1"),
-        ("alive(watch) < 0", NEVER, ": alive(watch) is 0 or more"),
+        // The porter and two more: there is nobody else to be killed.
+        ("killed(watch) >= 4", NEVER, ": killed(watch) is 0 to 3"),
+        ("left(guards) > 3", NEVER, ": left(guards) is 0 to 3"),
+        ("alive(watch) < 0", NEVER, ": alive(watch) is 0 to 3"),
         (
             "health(porter) <= 100",
             ALWAYS,
@@ -170,7 +173,7 @@ fn a_condition_that_is_decided_before_the_match_is_told() {
         (
             "alive(watch) > 1 and alive(watch) <= 1",
             NEVER,
-            ": alive(watch) is 0 or more",
+            ": alive(watch) is 0 to 3",
         ),
         (
             "near(bridge, porter) > 5 and near(bridge, porter) <= 5",
@@ -180,7 +183,7 @@ fn a_condition_that_is_decided_before_the_match_is_told() {
         (
             "alive(watch) > 0 and alive(watch) < killed(watch) and killed(watch) < 2",
             NEVER,
-            ": alive(watch) is 0 or more; killed(watch) is 0 or more",
+            ": alive(watch) is 0 to 3; killed(watch) is 0 to 3",
         ),
     ] {
         let expected = format!("{comes_out}{values}");

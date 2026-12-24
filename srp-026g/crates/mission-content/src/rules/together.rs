@@ -4,9 +4,9 @@ use std::fmt;
 
 use mission::Name;
 
-use super::Breach;
 use super::draws::Draws;
 use super::rule::is_said_at_once;
+use super::{Breach, Men};
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::{EventKind, StepKind};
@@ -236,7 +236,8 @@ fn same(one: &Node, other: &Node) -> bool {
 }
 
 fn never(written: Written, sources: &Sources, file: &File) -> bool {
-    let settled = Settled::of("", &written, sources.seen_from(file), sources.head());
+    let (seen, head) = (sources.seen_from(file), sources.head());
+    let settled = Settled::of("", &written, seen, head, &Men::default());
     settled.is_some_and(|settled| settled.never())
 }
 

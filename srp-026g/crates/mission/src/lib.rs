@@ -29,7 +29,7 @@ pub mod words;
 
 pub use cast::Cast;
 pub use drawn::{Drawn, NotDrawn};
-pub use for_match::{ForMatch, NotOffered};
+pub use for_match::{ForMatch, NotOffered, men_of_line};
 pub use hash::TextHash;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 pub use language::Language;

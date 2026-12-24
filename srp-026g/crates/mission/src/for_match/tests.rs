@@ -1,6 +1,7 @@
 use super::*;
 use crate::Seconds;
 use crate::story::{Deed, Step};
+use crate::words::Relation;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
