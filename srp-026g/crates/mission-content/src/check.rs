@@ -286,15 +286,7 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
         (Value::Text(text), Kind::Text { most }) => shown_text(text, *most),
         (Value::Text(_), Kind::Quoted | Kind::Game(_)) => Ok(()),
         (Value::Text(_), _) => Err(Not::Bare(written())),
-        (
-            _,
-            Kind::Text { .. }
-            | Kind::Quoted
-            | Kind::Condition
-            | Kind::Game(_)
-            | Kind::Span
-            | Kind::Names(_),
-        ) => Err(Not::Quoted(written())),
+        (_, kind) if kind.is_quoted() => Err(Not::Quoted(written())),
         (_, Kind::Word(list))
             if lists()
                 .words(list)
@@ -309,6 +301,8 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
         }),
         (Value::Bool(_), Kind::Bool) => Ok(()),
         (_, Kind::Bool) => Err(Not::ABool(written())),
+        (Value::Word(word), Kind::Flag) if word == "x" => Ok(()),
+        (_, Kind::Flag) => Err(Not::AFlag(written())),
         (Value::Number(Number::Decimal(_)), Kind::Number(Unit::Whole, _)) => {
             Err(Not::AWholeNumber(written()))
         }

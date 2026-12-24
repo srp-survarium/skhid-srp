@@ -114,16 +114,21 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
 #[test]
 fn a_table_is_told_like_every_form_that_nothing_plays_yet() {
     let mut texts = texts();
-    for path in [
-        "first/text/uk.tsv",
-        "shared/barks.tsv",
-        "first_steps/text/uk.tsv",
+    let lines = "english\tstate\ttext\tnote\nHm.\tnew\nGo on.\tnew\n";
+    let barks = "event\twho\tvoice\tline\tcaption\tcooldown\tgroup\n";
+    for (path, text) in [
+        ("first/text/uk.tsv", lines),
+        ("shared/barks.tsv", barks),
+        (
+            "first_steps/text/uk.tsv",
+            "of another mission; it is not read",
+        ),
     ] {
-        texts.insert(path.to_owned(), "any row\n".to_owned());
+        texts.insert(path.to_owned(), text.to_owned());
     }
     let told = [
-        "first/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
         "shared/barks.tsv:1: 'table barks' cannot be compiled yet: nothing plays it",
+        "first/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
     ];
     assert_eq!(compiled(&texts), Err(told.map(str::to_owned).to_vec()));
 }

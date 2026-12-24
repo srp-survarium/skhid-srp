@@ -18,6 +18,9 @@ const NOT_YET: [&str; 6] = [
     "encounters",
 ];
 
+/// The tables whose rows are not compiled yet. Each is told once.
+const TABLES_NOT_YET: [&str; 2] = ["barks", "text"];
+
 /// A mission that breaks a rule is not compiled. In one that keeps them all, what the language has and nothing
 /// plays yet is told, each form where it stands.
 pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<FileFault>> {
@@ -44,11 +47,9 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
             }
         });
     }
-    for table in sources.tables() {
-        let form = Unfit::NotYet(format!("table {}", table.name));
-        definitions.fault(FileFault {
-            file: table.path.clone(),
-            fault: Fault::new(1, form),
+    for table in TABLES_NOT_YET {
+        definitions.files(table, |reader, _| {
+            reader.fault(Fault::new(1, Unfit::NotYet(format!("table {table}"))));
         });
     }
     definitions.finish()?;
