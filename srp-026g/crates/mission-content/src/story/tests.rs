@@ -343,6 +343,11 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             vec![(24, "wave times="), (24, "wave every=")],
         ),
         (
+            "        win\n",
+            "        wave villagers count=2 from=\"bridge\" timing=now wait-at-most=60\n",
+            vec![(24, "wave wait-at-most=")],
+        ),
+        (
             "hold=2",
             "calm=#true hold=2 motion=mend",
             vec![(23, "on calm="), (23, "use motion=")],
@@ -400,7 +405,7 @@ fn a_use_of_a_crate_waits_for_whoever_sees_the_ammunition() {
 fn a_wave_has_its_entries_its_times_and_its_order() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
-    let wave = "wave villagers count=3 per-player=0.5 from=\"bridge tree_1\" timing=now after=4 wait-at-most=60 entry-wait=10 {\n            order {\n                stay at=bridge\n            }\n        }\n        wave villagers count=1 from=\"bridge\" timing=now";
+    let wave = "wave villagers count=3 per-player=0.5 from=\"bridge tree_1\" timing=now after=4 entry-wait=10 {\n            order {\n                stay at=bridge\n            }\n        }\n        wave villagers count=1 from=\"bridge\" timing=now";
     assert_eq!(stage.matches("        win\n").count(), 1);
     *stage = stage.replace("        win\n", &format!("        {wave}\n"));
     let stages = compiled(&texts, super::stages).unwrap();

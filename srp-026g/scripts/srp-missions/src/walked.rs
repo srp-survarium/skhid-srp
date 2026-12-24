@@ -54,6 +54,12 @@ impl Floors for Walked {
     fn nearest_with_a_way(&self, place: Position) -> Position {
         self.place(nearest(&self.grid, place, |floor| self.ways.reaches(floor)))
     }
+
+    fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool {
+        let floors = 0..self.grid.len() as NodeId;
+        let mut with_a_way = floors.filter(|floor| self.ways.reaches(*floor));
+        with_a_way.any(|floor| holds(self.place(Some(floor))))
+    }
 }
 
 /// Whom the server builds its grids for (`GridTuning::body` of the match server, as it stands without a tuning

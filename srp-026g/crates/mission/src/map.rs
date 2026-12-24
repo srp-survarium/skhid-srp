@@ -197,12 +197,19 @@ impl Position {
 impl Map {
     /// Whether somebody whose feet are here is inside the area.
     pub fn is_inside(&self, area: &Name, feet: Position) -> bool {
-        let Area { ground, low, high } = &self.areas[area];
+        self.areas[area].holds(feet, |point| self.points[point].position)
+    }
+}
+
+impl Area {
+    /// The same for an area by itself; `point` says where a point of its map is.
+    pub fn holds(&self, feet: Position, point: impl Fn(&Name) -> Position) -> bool {
+        let Area { ground, low, high } = self;
         let is_low_enough = high.is_none_or(|high| feet.y <= high);
         let is_high_enough = low.is_none_or(|low| feet.y >= low);
         let is_on_ground = match ground {
             Ground::Circle { at, r } => {
-                let center = self.points[at].position;
+                let center = point(at);
                 (feet.x - center.x).hypot(feet.z - center.z) <= r.0
             }
             Ground::Polygon(corners) => is_among(corners, feet),
