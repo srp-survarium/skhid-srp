@@ -1475,7 +1475,7 @@ pub struct Rules {
     pub gather: Option<Gather>,
     /// Mode 4: the 12 bytes before the kd stats.
     pub tdm: Option<Tdm>,
-    /// A mission's own state, before mode 4's.
+    /// A mission's rule, its mode's own.
     pub mission: Option<mission_rule::State>,
     /// Mode 5: the bytes before the kd stats, as many as its units make.
     pub research: Option<Research>,
@@ -1514,7 +1514,7 @@ impl Rules {
     /// The respawn rule has two bytes for each respawn point of the map,
     /// and nothing says how many: in mode 4 the rest is srp's own state of
     /// the match's kind ([`Kind::state_bytes`]) and the tdm rule's 12
-    /// bytes; in mode 5 Research's 21 + 96 a unit (309 with its three
+    /// bytes, in a mission its own rule's state alone; in mode 5 Research's 21 + 96 a unit (309 with its three
     /// units); in mode 8 the spawn history's 40; in modes 2 and 3 it is the number with which the gather
     /// rule after it reads to the kd stats exactly, the smallest if
     /// several do.
@@ -1567,8 +1567,9 @@ impl Rules {
                     active_players_mask: reader.u32()?,
                 })
             });
-        // Where srp's own state starts, before the tdm rule.
-        let state_at = middle.len().checked_sub(Tdm::LEN + kind.state_bytes());
+        // Where srp's own state starts: before the tdm rule, where the mode has it.
+        let tdm_bytes = if game_mode == RuleMode::TeamDeathmatch { Tdm::LEN } else { 0 };
+        let state_at = middle.len().checked_sub(tdm_bytes + kind.state_bytes());
         let mission = matches!(kind, Kind::Mission(_))
             .then(|| middle.get(state_at?..)?.first_chunk())
             .flatten()
@@ -1619,7 +1620,7 @@ impl Rules {
             let points = |bytes: &[u8]| -> Vec<[u8; 2]> { bytes.as_chunks::<2>().0.to_vec() };
             // Where a mode rule of a size known from the end starts.
             let fixed_at = match game_mode {
-                RuleMode::TeamDeathmatch => Some(state_at),
+                RuleMode::TeamDeathmatch | RuleMode::Mission => Some(state_at),
                 RuleMode::FreezeTag => Some(freeze_tag_at),
                 RuleMode::Research => Some(research_at),
                 // No mode rule: the respawn rule ends where the spawn
@@ -1795,6 +1796,10 @@ impl Decoded<'_> {
     /// Research's shown points when its rule was read (the rule copies
     /// them into the statistics in play only), else the statistics'.
     pub fn standing(&self, game_mode: RuleMode, teams: &[u8]) -> Option<Standing> {
+        // A mission has no score: its rule's verdict says who won.
+        if game_mode == RuleMode::Mission {
+            return None;
+        }
         // A mode of each for himself has no teams' standing: its players rank by the kd rule's
         // kills (a free-for-all) or the held times (Catch the Battery).
         if game_mode == RuleMode::FreezeTag {
@@ -2928,29 +2933,26 @@ mod tests {
         );
     }
 
-    /// srp's own state stands between the points and the tdm rule: a mission's is read, a range's desk
-    /// passed over. Read as a plain match's, its bytes would be points.
+    /// srp's own state stands after the points: a mission's, its mode's rule, is read, a range's desk
+    /// before the tdm rule passed over.
     #[test]
     fn the_state_of_a_mission_or_a_range_is_no_respawn_points() {
-        let points = |kind, bytes: &[u8]| {
-            let rules = Rules::decode(bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, kind).unwrap();
-            assert_eq!(rules.tdm.as_ref().unwrap().tickets, [97, 100]);
-            (rules.respawn.as_ref().map(|respawn| respawn.points.len()), rules)
-        };
+        let points = |rules: &Rules| rules.respawn.as_ref().map(|respawn| respawn.points.len());
         let mission = mission_rule::State::EMPTY;
         let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]).unwrap();
-        let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &TDM, &KD_AND_FLAGS].concat();
-        let (read, rules) = points(Kind::Mission(&tables), &bytes);
-        assert_eq!((read, rules.mission), (Some(3), Some(mission)));
+        let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &KD_AND_FLAGS].concat();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Mission, 0, Kind::Mission(&tables)).unwrap();
+        assert_eq!((points(&rules), rules.mission, rules.tdm), (Some(3), Some(mission), None));
         assert_eq!(rules.to_bytes(), bytes);
-        let (read, rules) = points(Kind::Plain, &bytes);
-        assert_eq!((read, rules.mission), (Some(3 + mission_rule::State::BYTES / 2), None));
+        // Without the state no respawn rule is read.
+        let bare = [&TIMELIMIT[..], &RESPAWN, &KD_AND_FLAGS].concat();
+        let bare = Rules::decode(&bare, TIME, 2, RuleMode::Mission, 0, Kind::Mission(&tables)).unwrap();
+        assert_eq!((points(&bare), bare.mission), (None, None));
 
         let desk = [0; range_desk::State::BYTES];
         let bytes = [&TIMELIMIT[..], &RESPAWN, &desk, &TDM, &KD_AND_FLAGS].concat();
-        assert_eq!(points(Kind::Range, &bytes).0, Some(3));
-        // A match of that kind without the state: no respawn rule is read.
-        assert_eq!(points(Kind::Mission(&tables), &tdm_rules()).0, None);
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, Kind::Range).unwrap();
+        assert_eq!((points(&rules), rules.tdm.unwrap().tickets), (Some(3), [97, 100]));
     }
 
     #[test]
@@ -3426,6 +3428,19 @@ mod tests {
         // its points without statistics.
         let decoded = decode(TIME, &body, 2, RuleMode::Batteries, 10).unwrap();
         assert_eq!(decoded.standing(RuleMode::Batteries, &[0, 1]), None);
+    }
+
+    /// Whatever its statistics say: a mission's rule has its verdict, no score.
+    #[test]
+    fn a_mission_has_no_standing() {
+        let statistics = [&EMPTY_PLAYER[..], &EMPTY_PLAYER, &TAIL].concat();
+        let rules = [&TIMELIMIT[..], &RESPAWN, &mission_rule::State::EMPTY.encode(), &KD_AND_FLAGS].concat();
+        let body = body(&statistics, &rules);
+        let layout = BatteryRecords::Patch92;
+        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]).unwrap();
+        let decoded = decode_as(TIME, &body, 2, RuleMode::Mission, 0, Kind::Mission(&tables), layout).unwrap();
+        assert_eq!(decoded.statistics.as_ref().unwrap().tail.team_points, [4, 7]);
+        assert_eq!(decoded.standing(RuleMode::Mission, &[0, 1]), None);
     }
 
     #[test]

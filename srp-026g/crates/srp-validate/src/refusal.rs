@@ -754,7 +754,7 @@ impl fmt::Display for Reason {
             Reason::NoResearchRule => f.write_str("no research rule"),
             Reason::NoSpawnHistory => f.write_str("no free-for-all spawn history"),
             Reason::NoRangeDesk => f.write_str("no shooting range desk state after the respawn rule"),
-            Reason::NoMissionRule => f.write_str("no mission rule state after the respawn rule"),
+            Reason::NoMissionRule => f.write_str("no mission rule after the respawn rule"),
             Reason::MissionLife { place } => {
                 write!(f, "a mission's body at place {place} whose life has no row in the match's tables")
             }

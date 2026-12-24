@@ -27,6 +27,7 @@ from check_arms_race_026g import OPTIONS_READ, OPTIONS_READ_PAST, ladder
 from check_blackout_026g import srpx
 import patch_026g as base
 
+MISSION_MODE = 200                      # srp_validate::mode::MISSION
 RAW_SITE, UNPACKED_SITE = 0x27C0FF, 0x27C0D0
 LOAD, LOADED, EPILOGUE, CLOSE = 0x2D0B70, 0x27C11B, 0x27C1E0, 0x27A790
 DESERIALIZED = 0x27C116  # both native load calls return here, before world_load.loaded
@@ -168,7 +169,8 @@ class Run:
         self.word(CORE+0x18828, table+8)
         self.word(table, rule)
         self.word(table+4, respawn)
-        self.word(rule, {2:0xA06AB4,3:0xA06C04,4:0xA06CBC,5:0xA06A54,20:0}[mode])
+        # A mission has no rule object of its mode: its options name it.
+        self.word(rule, {2:0xA06AB4,3:0xA06C04,4:0xA06CBC,5:0xA06A54,20:0,MISSION_MODE:0}[mode])
         self.word(rule+0x10c, {5:5,20:7}.get(mode, 0))
         self.word(rule+0x110, table+0x100)
         self.word(rule+0x114, table+0x100+batteries*4)
