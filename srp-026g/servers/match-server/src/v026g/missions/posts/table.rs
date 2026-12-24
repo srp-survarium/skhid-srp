@@ -1,7 +1,8 @@
 //! Who has which post of a site, over all the groups that live there. Nothing else says who holds a post.
 //!
-//! A change of one man's place can change another's: who stood beside him holds the post. So every change of places gives
-//! the men whose place is another one after it, and each of them needs another duty.
+//! A change of one man's place can change another's: who stood beside him holds the post, and whoever stays beside goes
+//! with another man from then on. So every change of places gives the men whose place is another one after it, or is
+//! beside another man, and each of them needs another duty.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,19 +62,23 @@ impl PostTable {
 
     /// His place. A man who is on his way to another post still has his own. None: he has none.
     pub fn post_of(&self, man: usize) -> Option<Stand> {
-        self.places().remove(&man)
+        self.places().remove(&man).map(|(stand, _)| stand)
     }
 
-    /// The place of each man who has one.
-    fn places(&self) -> BTreeMap<usize, Stand> {
+    /// The place of each man who has one, and who holds its post.
+    fn places(&self) -> BTreeMap<usize, (Stand, usize)> {
         let of_post = |(post, held): (&Name, &Held)| {
-            let post = post.clone();
-            held.men.iter().enumerate().map(move |(at, &man)| (man, if at == 0 { Stand::At(post.clone()) } else { Stand::Beside(post.clone()) }))
+            let (post, holder) = (post.clone(), held.men.first().copied());
+            held.men.iter().filter_map(move |&man| {
+                let holder = holder?;
+                let stand = if man == holder { Stand::At(post.clone()) } else { Stand::Beside(post.clone()) };
+                Some((man, (stand, holder)))
+            })
         };
         self.0.iter().flat_map(of_post).collect()
     }
 
-    /// Makes the change, and gives the men whose place is another one after it.
+    /// Makes the change, and gives the men whose place is another one after it, or is beside another man.
     fn changing(&mut self, change: impl FnOnce(&mut Self)) -> Vec<usize> {
         let before = self.places();
         change(self);
@@ -255,7 +260,7 @@ mod tests {
     fn who_was_beside_a_man_holds_his_post_when_he_goes() {
         let mut mill = mill();
         assert_eq!(mill.take(&[(3, beside("door")), (4, beside("door"))]), [3, 4]);
-        assert_eq!(mill.leave(1), [1, 3], "4 is where he was");
+        assert_eq!(mill.leave(1), [1, 3, 4], "4 goes with 3 from now on");
         assert_eq!(told(&mill), ["door [3, 4]", "loft []", "weir [2]"]);
     }
 
@@ -273,7 +278,7 @@ mod tests {
     fn a_post_whose_holder_is_moved_goes_to_whom_it_is_named_for() {
         let mut mill = mill();
         assert_eq!(mill.take(&[(3, beside("door"))]), [3]);
-        assert_eq!(mill.take(&[(1, at("loft")), (4, at("door"))]), [1, 4]);
+        assert_eq!(mill.take(&[(1, at("loft")), (4, at("door"))]), [1, 3, 4]);
         assert_eq!(told(&mill), ["door [4, 3]", "loft [1]", "weir [2]"]);
     }
 
