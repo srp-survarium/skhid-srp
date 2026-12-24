@@ -997,6 +997,18 @@ impl Range {
     }
 }
 
+/// A mission's rule from the end of `middle`, in a match of `tables`: where it starts, or why not.
+fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(usize, mission_rule::State), Reason> {
+    let rule = middle.last_chunk().and_then(mission_rule::State::decode).ok_or(Reason::NoMissionRule)?;
+    let places = (0..mission_rule::PLACES).filter_map(mission_rule::Place::new);
+    for place in places {
+        if rule.life(place).is_some_and(|life| tables.rows(life).is_none()) {
+            return Err(Reason::MissionLife { place: usize::from(place.get()) });
+        }
+    }
+    Ok((middle.len().saturating_sub(mission_rule::State::BYTES), rule))
+}
+
 /// Arms Race's rule as a world has it: each place's rung and the outcome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArmsRace {
@@ -1157,15 +1169,15 @@ impl<'a> Rules<'a> {
                     Ok((at, range)) => (respawn_to(at), Some(ModeRule::Range(range))),
                     Err(reason) => return Err(refuse(reason)),
                 },
-                Kind::Mission => return Err(refuse(Reason::NoTdmRule)),
+                Kind::Mission(_) => return Err(refuse(Reason::NoTdmRule)),
             },
             // The match's options say too that it is a mission.
-            mode::MISSION => match (context.kind, middle.last_chunk()) {
-                (Kind::Mission, Some(state)) => (
-                    respawn_to(middle.len().saturating_sub(mission_rule::State::BYTES)),
-                    mission_rule::State::decode(state).map(ModeRule::Mission),
-                ),
-                _ => return Err(refuse(Reason::NoMissionRule)),
+            mode::MISSION => match context.kind {
+                Kind::Mission(tables) => match mission_rule_back(middle, tables) {
+                    Ok((at, rule)) => (respawn_to(at), Some(ModeRule::Mission(rule))),
+                    Err(reason) => return Err(refuse(reason)),
+                },
+                Kind::Plain | Kind::Range => return Err(refuse(Reason::NoMissionRule)),
             },
             mode::RESEARCH => match Research::read_back(middle) {
                 Some((at, research)) => (respawn_to(at), Some(ModeRule::Research(research))),
@@ -1859,8 +1871,9 @@ mod tests {
 
     /// A mission's rule as the exe writes it after the respawn rule (`State::encode`), in the middle
     /// of a command and with a body held dead, reads back whole as the mode's rule and is written
-    /// again as it was; a mission's world without it, with another version of it or with Team
-    /// Deathmatch's rule after it is refused, and so are its bytes in any other match.
+    /// again as it was; a mission's world without it, with another version of it, with Team
+    /// Deathmatch's rule after it or with a life that is in no table is refused, and so are its bytes in
+    /// any other match.
     #[test]
     fn a_mission_world_has_its_rule_as_the_modes() {
         let place = |n| mission_rule::Place::new(n).unwrap();
@@ -1871,6 +1884,11 @@ mod tests {
                 character: mission_rule::CharacterRow::new(9).unwrap(),
             },
         };
+        let tables = |points: usize, characters: usize| {
+            let (all_points, all_characters) = ([Default::default(); 301], [Default::default(); 10]);
+            mission_rule::Tables::of(&all_points[..points], &all_characters[..characters]).unwrap()
+        };
+        let (whole_tables, short_tables) = (tables(301, 10), [tables(300, 10), tables(301, 9)]);
         let mut rule = mission_rule::State::EMPTY;
         for value in spawn(7).values().chain(spawn(8).values().take(2)) {
             rule.step(place(0), value);
@@ -1879,11 +1897,15 @@ mod tests {
         let whole = bytes(&rule.encode());
         let section = Section { at: 0, bytes: &whole };
         let of = |game_mode, kind| Context { kind, ..context(game_mode, Some(3)) };
-        let mission = of(mode::MISSION, Kind::Mission);
+        let mission = of(mode::MISSION, Kind::Mission(&whole_tables));
         let read = Rules::read(&section, &mission).unwrap();
         assert_eq!(read.mode_rule(), &ModeRule::Mission(rule));
         assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
         assert_eq!(rules(&section, &mission), Ok(()));
+        for short in &short_tables {
+            let refused = reason(rules(&section, &of(mode::MISSION, Kind::Mission(short))));
+            assert_eq!(refused, Some(Reason::MissionLife { place: 7 }));
+        }
         // The world of these rules, with nobody in it, is asked for no range's desk.
         let length = u16::try_from(whole.len()).unwrap().to_le_bytes();
         let world = [&[0; 10][..], &length, &whole, &[0; 4]].concat();
@@ -1901,7 +1923,7 @@ mod tests {
         for (game_mode, kind) in [
             (mode::MISSION, Kind::Plain),
             (mode::MISSION, Kind::Range),
-            (mode::TEAM_DEATHMATCH, Kind::Mission),
+            (mode::TEAM_DEATHMATCH, Kind::Mission(&whole_tables)),
             (mode::TEAM_DEATHMATCH, Kind::Plain),
         ] {
             assert!(rules(&section, &of(game_mode, kind)).is_err(), "a mission's rule in mode {game_mode}, {kind:?}");

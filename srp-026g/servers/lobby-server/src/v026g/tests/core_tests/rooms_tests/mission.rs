@@ -1,4 +1,6 @@
-//! A mission played from a player's own room, while `SRP_MISSIONS` is on.
+//! A mission played from a player's own room, on a map that the match server has one for.
+
+use std::sync::Arc;
 
 use session::MAX_PLAYERS_PER_MATCH;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
@@ -16,7 +18,7 @@ fn with_a_mission() -> (World, maps::MapId, maps::MapId) {
     let mut world = with_maps();
     let settings = &mut world.core.settings;
     let (mission, other) = (maps::missions().next().expect("the test data has one").id, settings.pvb.bot_maps[0]);
-    settings.rooms.missions = vec![mission];
+    settings.rooms.missions = [(mission, Arc::new(mission_content::kept_mission()))].into();
     (world, mission, other)
 }
 
@@ -57,9 +59,9 @@ fn no_other_room_plays_a_mission() {
     }
 }
 
-/// With the switch off, as it is unless it is set, no list has a mission's map.
+/// A server without missions, as one is unless it is given a folder of them, lists no map of theirs.
 #[test]
-fn no_room_can_be_made_on_a_missions_map_while_missions_are_off() {
+fn no_room_can_be_made_on_a_missions_map_without_its_mission() {
     let (mut world, mission, _) = with_a_mission();
     assert!(crate::v026g::rooms::Config::default().missions.is_empty());
     world.core.settings.rooms.missions.clear();

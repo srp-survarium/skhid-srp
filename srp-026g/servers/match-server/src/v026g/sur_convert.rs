@@ -308,7 +308,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         ladder: equipment.ladder(),
         factions: equipment.factions(),
         start: static_info::Start::Countdown,
-        kind: map.map().world_kind(),
+        kind: map.map().beyond_mode(),
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
@@ -434,7 +434,7 @@ impl<'a> Judge<'a> {
                 profiles: &options.players,
                 initial_players: initial_players.unwrap_or(usize::from(first)),
                 ladder: options.ladder,
-                kind: options.kind,
+                kind: options.kind.world(),
                 desk: &[],
             },
             places,
@@ -467,7 +467,7 @@ impl<'a> Judge<'a> {
                 let map = options.map.map();
                 let batteries = map.victory_items_count as usize;
                 let layout = BatteryRecords::Patch92;
-                let handed_out = snapshot::decode_as(time, body, places, map.mode.rules(), batteries, options.kind, layout)?
+                let handed_out = snapshot::decode_as(time, body, places, map.mode.rules(), batteries, options.kind.world(), layout)?
                     .with_nothing_found()?;
                 taken.contains(&AcceptedWorld::of(time, &handed_out)).then_some(Cow::Owned(handed_out))
             }
