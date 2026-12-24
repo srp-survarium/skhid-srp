@@ -4,7 +4,7 @@ use super::super::side::Scope;
 use super::super::{Bot, Place};
 
 /// `scope`'s bots among the match's, in place order.
-fn scope_bots(bots: &[Option<Bot>], scope: Scope) -> impl Iterator<Item = &Bot> {
+pub(in super::super) fn scope_bots(bots: &[Option<Bot>], scope: Scope) -> impl Iterator<Item = &Bot> {
     bots.iter().flatten().filter(move |bot| bot.scope() == scope)
 }
 

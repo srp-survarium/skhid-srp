@@ -25,7 +25,7 @@ use super::{
     Assignment, Bot, BotFacts, Bots, MatchView, Mode, ModeRules, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
     breach, objective, plays, reflex, tactics, team, threat, view, walks_crossing,
 };
-use super::side::{Scope, Side};
+use super::side::Side;
 use super::side_states::{ScopeBots, SideSlot, SideStates};
 use super::signals::TacticsSkill;
 
@@ -162,7 +162,7 @@ impl Bots {
     /// [PL2] The match-end line `the bots' plays: ...`: how the commanders gave, replaced and kept their bots' plays, summed by
     /// crew (`team::PlayCounts`).
     pub(crate) fn play_report(&self) -> String {
-        let counts = self.sides.iter().map(|state| (state.side, state.features.threat.play_counts));
+        let counts = self.sides.iter().map(|state| (state.side(), state.features.threat.play_counts));
         self.sides.crew_lines(&self.sides.by_crew(counts, |sum: &mut team::PlayCounts, one| *sum += one), team::PlayCounts::to_string)
     }
 
@@ -190,7 +190,8 @@ impl Bots {
             }
             None => view,
         };
-        let side = self.sides.state(slot).side;
+        let scope = self.sides.state(slot).scope;
+        let side = scope.side();
         let tuning = self.sides.tuning(slot).clone();
         let now = view.clock;
         let enemy_human_lanes = self.bench_enemy_human_lanes(side);
@@ -216,7 +217,7 @@ impl Bots {
             tracker: &self.tracker,
             memo: &self.memo,
             sides: &mut self.sides,
-            bots: ScopeBots::of(Scope::Side(side), &mut self.bots),
+            bots: ScopeBots::of(scope, &mut self.bots),
             features: &mut self.features,
             trace: &mut self.trace,
             notes,
@@ -1117,6 +1118,7 @@ mod tests {
     use crate::v026g::bots::curve::{Explain, Score};
     use crate::v026g::bots::plays::{Candidate, PlayKind, Rank, TargetRef};
     use crate::v026g::bots::push::{Role, Target};
+    use crate::v026g::bots::side::Scope;
     use crate::v026g::bots::signals::LifeSkill;
 
     fn cand(kind: PlayKind, target: TargetRef, rank: Rank, score: f32) -> Candidate {

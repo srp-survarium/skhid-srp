@@ -37,10 +37,10 @@ impl Bots {
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
-        let Some(side) = self.bots[index].as_ref().map(|bot| bot.side) else {
+        let Some(scope) = self.bots[index].as_ref().map(Bot::scope) else {
             return;
         };
-        let tuning = self.tuning_for(index, side);
+        let tuning = self.tuning_for(index, scope);
         let now = view.clock;
         let Some(bot) = self.bots[index].as_mut() else {
             return;
@@ -73,7 +73,7 @@ impl Bots {
             return;
         };
         bench!(bot.bench.life_thought(now, bot.playing.assignment.is_some()));
-        let slot = self.sides.slot_of(bot.side);
+        let slot = self.sides.slot_of(bot.scope());
         let due = Due {
             now,
             view,
@@ -196,10 +196,10 @@ impl Bots {
         view: &MatchView,
         made: &mut Vec<Made>,
     ) {
-        let Some(side) = self.bots[index].as_ref().map(|bot| bot.side) else {
+        let Some(scope) = self.bots[index].as_ref().map(Bot::scope) else {
             return;
         };
-        let tuning = self.tuning_for(index, side);
+        let tuning = self.tuning_for(index, scope);
         let Some(bot) = self.bots[index].as_mut() else {
             return;
         };
@@ -214,7 +214,7 @@ impl Bots {
         let press = &mut self.features.press;
         press.token.begin(view.clock);
         let mut ctx = TickCtx {
-            state: self.sides.of_mut(side),
+            state: self.sides.of_mut(scope),
             tuning: &tuning,
             play,
             view,

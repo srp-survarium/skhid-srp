@@ -50,7 +50,7 @@ use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
 use super::side::{Crew, column};
-use super::side::{Side, Team};
+use super::side::{Scope, Side, Team};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -1044,8 +1044,8 @@ impl Tracker {
     }
 
     /// The alive human player nearest `at` within `within` metres on the same floor (`|dy| < NEAR_FLOOR_M`),
-    /// returning `(place, side)`: used to attribute a newly appeared armed bear trap to its human placer's side.
-    pub(super) fn nearest_human(&self, at: Vec3, within: f32) -> Option<(Place, Side)> {
+    /// returning `(place, scope)`: used to attribute a newly appeared armed bear trap to its human placer's scope.
+    pub(super) fn nearest_human(&self, at: Vec3, within: f32) -> Option<(Place, Scope)> {
         self.places
             .iter()
             .enumerate()
@@ -1053,10 +1053,10 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let feet = state.body.estimate()?.feet;
                 let d = feet.distance_xz(at);
-                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, state.side, d))
+                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, Scope::Side(state.side), d))
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
-            .map(|(place, side, _)| (place, side))
+            .map(|(place, scope, _)| (place, scope))
     }
 
     /// The sounds of keys held: fire held is a shot every 150 ms, a sprint

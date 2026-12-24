@@ -8,7 +8,7 @@ use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundC
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
-use super::super::side::{Side, Team};
+use super::super::side::{Scope, Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -202,6 +202,11 @@ pub(crate) fn close_fix_contact(
 }
 
 impl PlaceView {
+    /// Whom the one here shares what it knows with.
+    pub(crate) fn scope(&self) -> Scope {
+        Scope::Side(self.side)
+    }
+
     pub(crate) fn crouched(&self) -> bool {
         self.keys & key::CROUCH != 0
     }

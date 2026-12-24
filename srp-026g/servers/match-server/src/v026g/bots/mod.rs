@@ -261,6 +261,7 @@ use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 use sense::RayBudget;
 use side::Crew;
+use side::Scope;
 use side::Side;
 #[cfg(test)]
 use side::column;
@@ -845,7 +846,7 @@ impl Bots {
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
         let play = view.play_now(clock.match_runs);
         self.commanders(play, &view, |bots, slot| {
-            bench!(bench_work::set(bench_work::Who::Side(bots.sides.state(slot).side)));
+            bench!(bench_work::set(bench_work::Who::Side(bots.sides.state(slot).side())));
             bots.commander(slot, &view, &mut notes);
             bench!(bench_work::set(bench_work::Who::Shared));
         });
@@ -914,18 +915,18 @@ impl Bots {
         self.go_on_searching();
         #[cfg(test)]
         queue_span.end(bench_cpu::Part::Queue);
-        let crew_of = |bots: &Bots, side: Side| bots.sides.of(side).crew;
+        let crew_of = |bots: &Bots, scope: Scope| bots.sides.of(scope).crew;
         let mut to_go = [0usize; Crew::MOST];
         for bot in self.bots.iter().flatten() {
-            to_go[crew_of(self, bot.side).index()] += 1;
+            to_go[crew_of(self, bot.scope()).index()] += 1;
         }
         for index in self.features.searching.order(&self.bots, &self.sides) {
-            let Some(side) = self.bots[index].as_ref().map(|b| b.side) else {
+            let Some(scope) = self.bots[index].as_ref().map(Bot::scope) else {
                 continue;
             };
-            bench!(bench_work::set(bench_work::Who::Side(side)));
+            bench!(bench_work::set(bench_work::Who::Side(scope.side())));
             each(self, index);
-            let crew = crew_of(self, side);
+            let crew = crew_of(self, scope);
             let left = &mut to_go[crew.index()];
             *left = left.saturating_sub(1);
             if *left == 0 {
@@ -949,7 +950,7 @@ impl Bots {
         let Some(bot) = self.bots[index].as_ref() else {
             return;
         };
-        let knowledge = &mut self.sides.of_mut(bot.side).knowledge;
+        let knowledge = &mut self.sides.of_mut(bot.scope()).knowledge;
         match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.map_side) {
             (Some((route, drawn)), Some(map_side)) => knowledge.claim_route(bot.place, map_side, route, drawn, now),
             _ => knowledge.release_route(bot.place),
@@ -978,21 +979,21 @@ impl Bots {
         self.tracker.place_override = Some((place, kin, world));
     }
 
-    /// The tuning `side` plays by: its crew's (the bench's one-sided
+    /// The tuning `scope`'s bots play by: their crew's (the bench's one-sided
     /// runs give team 1 another).
-    fn tuning_of(&self, side: Side) -> Arc<Tuning> {
-        self.sides.tuning_of(side).clone()
+    fn tuning_of(&self, scope: Scope) -> Arc<Tuning> {
+        self.sides.tuning_of(scope).clone()
     }
 
-    /// The tuning the bot at `place` of `side` plays by: its side's, except the bench's stand-in camper, who plays by a fixed one
+    /// The tuning the bot at `place` of `scope` plays by: its scope's, except the bench's stand-in camper, who plays by a fixed one
     /// (`BenchCamper::tuning`) so that the two runs of a head-to-head bench face the same opponent.
     #[cfg_attr(not(test), allow(unused_variables))]
-    fn tuning_for(&self, place: Place, side: Side) -> Arc<Tuning> {
+    fn tuning_for(&self, place: Place, scope: Scope) -> Arc<Tuning> {
         #[cfg(test)]
         if let Some(camper) = self.bench_camper.as_ref().filter(|camper| camper.place() == place) {
             return camper.tuning().clone();
         }
-        self.tuning_of(side)
+        self.tuning_of(scope)
     }
 
     /// The tuning of what exists once for the match (see [`SideStates::match_wide`]): for the server's map

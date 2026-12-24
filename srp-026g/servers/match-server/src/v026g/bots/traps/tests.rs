@@ -1314,7 +1314,7 @@ fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
         bot.features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
         bot.set_intent(if stays { Intent::stay() } else { Intent::to(Vec3::new(36.0, 0.0, 30.0), Pace::Run) });
         let mut sides = SideStates::new(&[(me.side, true)], CrewTunings::new(Arc::new(tuning.clone())));
-        let state = sides.of_mut(me.side);
+        let state = sides.of_mut(me.scope());
         let lanes = lanes_at(Vec3::new(33.0, 0.0, 10.0), 6, 100_000);
         state.knowledge.enemies.humans = lanes.clone();
         state.features.traps.lanes = lanes;

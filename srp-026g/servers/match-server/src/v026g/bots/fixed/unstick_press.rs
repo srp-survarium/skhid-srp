@@ -83,7 +83,7 @@ impl Bots {
         let Escape { dropped, .. } = escape;
         let Press { keys, hop_turn } = press;
         let bot = self.bots.get_mut(place)?.as_mut()?;
-        let slot = self.sides.slot_of(bot.side);
+        let slot = self.sides.slot_of(bot.scope());
         let ticks = |rng: &mut Rng, s: (f32, f32)| (rng.range(s.0, s.1) / kin::TICK_S) as u32;
         let kind = if dropped.is_some() {
             UnstickKind::LedgeDrop

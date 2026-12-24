@@ -26,6 +26,7 @@ use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
 use super::super::side::{Scope, Side};
+use super::super::side_states::scope_bots;
 use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
@@ -41,6 +42,11 @@ fn fall_scale(modifiers: &[f32; MODIFIERS]) -> f32 {
 }
 
 impl Bots {
+    /// `scope`'s bots, in place order.
+    pub(in super::super) fn bots_of(&self, scope: Scope) -> impl Iterator<Item = &Bot> {
+        scope_bots(&self.bots, scope)
+    }
+
     /// The kit bot `index` picks for its next life, if it picks one now ([`Bot::pick_kit`]): noted, and kept for the games
     /// ([`Bots::take_kit_choices`]). A step of every poll. While play is off none: before the go the games would respawn the bot in
     /// it at once, where it stands (their patch 31), not at its next life.

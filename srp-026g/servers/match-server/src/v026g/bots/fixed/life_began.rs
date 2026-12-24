@@ -11,7 +11,7 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return ControlFlow::Break(());
         };
-        let slot = self.sides.slot_of(bot.side);
+        let slot = self.sides.slot_of(bot.scope());
         if new_life && let Some(feet) = feet {
             bot.jump_followed(time, None, "a new life");
             bot.effort.stamina.spawn(time);

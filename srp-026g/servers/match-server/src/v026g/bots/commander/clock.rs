@@ -6,8 +6,8 @@
 
 use survarium::v026g::maps::Sides;
 
-use super::super::side::{Side, TEAMS, Team};
-use super::super::side_states::{SideSlot, SideStates};
+use super::super::side::{Scope, Side, TEAMS, Team};
+use super::super::side_states::{SideSlot, SideStates, scope_bots};
 use super::super::{Bot, Bots, MatchView, PlayNow};
 use super::CommanderPass;
 
@@ -75,8 +75,8 @@ impl CommanderPass<'_> {
     fn team_ran(&mut self) {
         let Self { side, slot, now, tuning, .. } = *self;
         let tick_ms = survarium::v026g::match_msgs::TICK_MS;
-        let same_cadence = self.sides.tuning_of(Side::Team(Team::First)).think.commander_ms == tuning.think.commander_ms;
-        let team0_next = self.sides.of(Side::Team(Team::First)).clock.next;
+        let same_cadence = self.sides.tuning_of(Scope::of_team(Team::First)).think.commander_ms == tuning.think.commander_ms;
+        let team0_next = self.sides.of(Scope::of_team(Team::First)).clock.next;
         let clock = &mut self.sides.state_mut(slot).clock;
         let was_deferred = clock.deferred > 0;
         clock.last = Some(now);
@@ -107,7 +107,7 @@ impl Bots {
     /// match's go, and to each round's, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) while the
     /// bots rest.
     pub(in super::super) fn team_due(&mut self, slot: SideSlot, play: PlayNow, view: &MatchView) -> bool {
-        let side = self.sides.state(slot).side;
+        let scope = self.sides.state(slot).scope;
         let now = view.clock;
         if now < self.sides.state(slot).clock.next {
             return false;
@@ -117,8 +117,8 @@ impl Bots {
             // Avoid running both teams' commanders on the exact same poll after a simultaneous
             // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
             // keeping the match-start opening pass symmetric (team 1 has not run yet).
-            let [team0, team1] = TEAMS.map(|team| self.sides.slot_of(Side::Team(team)));
-            if side == Side::Team(Team::Second)
+            let [team0, team1] = TEAMS.map(|team| self.sides.slot_of(Scope::of_team(team)));
+            if scope == Scope::of_team(Team::Second)
                 && self.sides.state(team0).clock.last == Some(now)
                 && self.sides.state(team1).clock.last.is_some()
                 && self.sides.state(team1).clock.deferred < 2
@@ -142,7 +142,7 @@ impl Bots {
             return true;
         }
         // Once, when the team's bots are in the match (alive in the view), not before.
-        let opening = !self.sides.state(slot).clock.opened && in_match(&self.bots, side, view);
+        let opening = !self.sides.state(slot).clock.opened && in_match(&self.bots, scope, view);
         self.sides.state_mut(slot).clock.opened |= opening;
         opening
     }
@@ -152,13 +152,13 @@ impl Bots {
     pub(in super::super) fn lone_due(&mut self, play: PlayNow, view: &MatchView) -> Vec<SideSlot> {
         self.opening_pass = play.opens();
         let bots = &self.bots;
-        lone_served(&mut self.sides, view.clock, play, |side| in_match(bots, side, view))
+        lone_served(&mut self.sides, view.clock, play, |scope| in_match(bots, scope, view))
     }
 }
 
-/// Whether a bot of `side` is in the match: entered, and alive in the view. A side's opening pass waits for it.
-fn in_match(bots: &[Option<Bot>], side: Side, view: &MatchView) -> bool {
-    bots.iter().flatten().any(|b| b.side == side && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive))
+/// Whether a bot of `scope` is in the match: entered, and alive in the view. Its commander's opening pass waits for it.
+fn in_match(bots: &[Option<Bot>], scope: Scope, view: &MatchView) -> bool {
+    scope_bots(bots, scope).any(|b| b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive))
 }
 
 /// Every player alone: the sides whose passes run in this poll, at most [`LONE_PASSES_A_POLL`], in the order they run. A side is due
@@ -174,13 +174,13 @@ fn in_match(bots: &[Option<Bot>], side: Side, view: &MatchView) -> bool {
 /// is newer than X's for good. So each other side goes ahead of X at most once, two a poll: X runs by the `ceil(n / 2)`-th poll at
 /// which it is due (n sides, polls at rising clocks). With no wake-up each side's passes are a period apart while the polls come at
 /// least `n / 2` times a period (the match loop's come every few ms: `server.rs`, `BOT_WORKER_TICK`).
-fn lone_served(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl Fn(Side) -> bool) -> Vec<SideSlot> {
+fn lone_served(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl Fn(Scope) -> bool) -> Vec<SideSlot> {
     let floor = sides.iter().filter_map(|state| state.clock.last).max();
     let mut due: Vec<(u32, Option<u32>, SideSlot)> = Vec::new();
     for slot in sides.slots() {
         let state = sides.state(slot);
         let CommanderClock { next, last, opened, .. } = state.clock;
-        if now >= next && (!play.opens() || (!opened && in_match(state.side))) {
+        if now >= next && (!play.opens() || (!opened && in_match(state.scope))) {
             due.push((floor.map_or(next, |floor| next.max(floor)), last, slot));
         }
     }
@@ -211,7 +211,7 @@ mod tests {
 
     /// The bot of `slot`, as [`lone_sides`] seats them.
     fn bot(sides: &SideStates, slot: SideSlot) -> usize {
-        match sides.state(slot).side {
+        match sides.state(slot).side() {
             Side::Lone(place) => place - 1,
             Side::Team(team) => panic!("{} in a lone match", Side::Team(team)),
         }
@@ -219,7 +219,7 @@ mod tests {
 
     /// One poll of the commanders, as `Bots::commanders` runs them where every player is alone: the passes [`lone_served`] gives,
     /// each noted by its pass's clock stage (`CommanderPass::stage_clock`), at its crew's period.
-    fn poll(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl Fn(Side) -> bool) -> Vec<SideSlot> {
+    fn poll(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl Fn(Scope) -> bool) -> Vec<SideSlot> {
         let served = lone_served(sides, now, play, in_match);
         for &slot in &served {
             let period = sides.tuning(slot).think.commander_ms;
@@ -245,7 +245,7 @@ mod tests {
                 let mut now = 0;
                 let start = 1_000;
                 while now < start {
-                    let entered = |side: Side| match side {
+                    let entered = |scope: Scope| match scope.side() {
                         Side::Lone(place) => enters[place - 1] <= now,
                         Side::Team(_) => false,
                     };

@@ -57,6 +57,19 @@ pub(crate) enum Scope {
     Side(Side),
 }
 
+impl Scope {
+    /// `team`'s: its players share all they know.
+    pub(crate) fn of_team(team: Team) -> Self {
+        Self::Side(Side::Team(team))
+    }
+
+    /// The side its bots play for.
+    pub(crate) fn side(self) -> Side {
+        let Self::Side(side) = self;
+        side
+    }
+}
+
 /// The notes say a side so, and the decision digest hashes them.
 impl fmt::Display for Side {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

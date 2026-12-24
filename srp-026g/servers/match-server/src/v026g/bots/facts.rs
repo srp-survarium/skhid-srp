@@ -1,8 +1,9 @@
 use super::{
-    BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Side, Source, Vec3, WorldFacts,
+    BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Source, Vec3, WorldFacts,
     death_log, know, plays, threat, view,
 };
 use super::objective::DialReads;
+use super::side::Scope;
 use super::signals::Gain;
 use super::view::ArtefactOnMap;
 
@@ -136,7 +137,7 @@ impl Bots {
             let side = a.side;
             // The dead's side's state: none for a lone human, who keeps nothing. What the death tells his enemies goes to each
             // enemy side's state (`SideStates::enemies`): two teams, the other team's.
-            let team = self.sides.slot(side);
+            let team = self.sides.slot(a.scope());
             // Whose hands he died at (the kill feed): the record names a teammate's too; what follows reads his enemies' alone.
             let hands = view::killers_of(&kills, a.place);
             let killers: Vec<Place> = hands.places().iter().copied().filter(|&k| after.place(k).is_some_and(|p| p.side != side)).collect();
@@ -197,7 +198,7 @@ impl Bots {
                 }
                 // [threat.concede] His death opens his areas in the enemies' memory of their tries (design-p1c §3).
                 if let Some(concede) = self.sides.tuning(other).threat.concede {
-                    let enemy = self.sides.state(other).side;
+                    let enemy = self.sides.state(other).side();
                     super::concede::shooter_died(&mut self.sides.state_mut(other).features.threat, enemy, a.place, time, &concede.rules());
                 }
             }
@@ -211,7 +212,7 @@ impl Bots {
                 });
                 if let Some(killer) = killer
                     && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
-                    && let Some((_, sensed, at)) = self.last_sensed(killer, side, &[])
+                    && let Some((_, sensed, at)) = self.last_sensed(killer, a.scope(), &[])
                     && sensed + threat::SENSED_MS >= time
                 {
                     // [smoke: shot through] A mate the kill feed gives to one enemy, whom the team's own smoke hid from the
@@ -246,8 +247,8 @@ impl Bots {
             // sensed him itself (never the thief cheat's place).
             for other in self.sides.enemies(side) {
                 if !self.sides.tuning(other).cheats.batteries {
-                    let enemy = self.sides.state(other).side;
-                    self.lost_carrier(a.place, enemy, &killers, (&before, &after), time, &mut notes);
+                    let enemies = self.sides.state(other).scope;
+                    self.lost_carrier(a.place, enemies, &killers, (&before, &after), time, &mut notes);
                 }
             }
             // Self-balancing counts duels between bots and humans.
@@ -274,7 +275,7 @@ impl Bots {
                 let booked = killed_by(true);
                 let mut crews = Vec::new();
                 for other in self.sides.enemies(side) {
-                    let (enemy, crew) = (self.sides.state(other).side, self.sides.state(other).crew);
+                    let (enemy, crew) = (self.sides.state(other).side(), self.sides.state(other).crew);
                     let theirs = booked && killers.iter().any(|&(k, _)| after.place(k).is_some_and(|p| p.side == enemy));
                     if theirs && !crews.contains(&crew) {
                         crews.push(crew);
@@ -301,21 +302,21 @@ impl Bots {
                 state.knowledge.forget_callouts(a.place);
                 // [#1913] Nor his weapon: his next life may bring another kit.
                 if let Some(kind) = state.knowledge.enemies.weapons.forget(a.place) {
-                    log::debug!("{}: player {} died at {time} ms: his weapon ({kind:?}) forgotten", state.side, a.place);
+                    log::debug!("{}: player {} died at {time} ms: his weapon ({kind:?}) forgotten", state.side(), a.place);
                 }
             }
         }
         // Research: what each team's HUD shows of the units.
         if let Some(shown) = &after.research {
             for state in self.sides.iter_mut() {
-                if let Some(team) = state.side.team() {
+                if let Some(team) = state.side().team() {
                     state.knowledge.units.read(team, shown, time);
                 }
             }
         }
         // The man on every map with the mode's artefact, to each side, its bot alive or dead.
         for state in self.sides.iter_mut() {
-            state.knowledge.mark(state.side, before.artefact(), &after, time);
+            state.knowledge.mark(state.side(), before.artefact(), &after, time);
             if let Some(tactics) = &self.tactics {
                 state.knowledge.mark_way_home(time, |who, at| self.memo.way_home_m(tactics, &after, who, at));
             }
@@ -324,7 +325,7 @@ impl Bots {
         // not at its own tick. A player alone has no such jobs, and his turn comes as ever.
         if ArtefactOnMap::news(before.artefact(), after.artefact()) {
             for slot in self.sides.slots() {
-                if after.objective().jobs(&after, self.sides.state(slot).side, &self.sides.tuning(slot).hunt.jobs).is_some() {
+                if after.objective().jobs(&after, self.sides.state(slot).side(), &self.sides.tuning(slot).hunt.jobs).is_some() {
                     self.sides.state_mut(slot).decide_by(time);
                 }
             }
@@ -332,7 +333,7 @@ impl Bots {
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
         for slot in self.sides.slots() {
-            let side = self.sides.state(slot).side;
+            let side = self.sides.state(slot).side();
             if self.sides.tuning(slot).cheats.batteries {
                 continue;
             }
@@ -362,9 +363,9 @@ impl Bots {
             if let (BatteryState::Carried(thief), BatteryState::Home(id)) = (now, then)
                 && let Some(container) = after.containers.iter().find(|c| c.id == *id)
             {
-                let side = Side::Team(container.team);
-                self.sides.of_mut(side).knowledge.record_theft(battery, container.at, time, *thief);
-                notes.push(Note::decision(usize::MAX, time, format!("{side}'s battery {battery} is stolen")));
+                let owner = Scope::of_team(container.team);
+                self.sides.of_mut(owner).knowledge.record_theft(battery, container.at, time, *thief);
+                notes.push(Note::decision(usize::MAX, time, format!("{}'s battery {battery} is stolen", owner.side())));
             }
         }
         // A battery of ours stolen and dropped by its thief alive, or (in
@@ -379,10 +380,10 @@ impl Bots {
                     if after.place(thief).is_some_and(|p| p.alive && before.place(thief).is_some_and(|was| was.deaths == p.deaths)) =>
                 {
                     // Stolen from the other team's container: a lone thief steals from no one's.
-                    let Some(side) = after.place(thief).and_then(|p| p.side.team()).map(|team| Side::Team(team.other())) else {
+                    let Some(owner) = after.place(thief).and_then(|p| p.side.team()).map(|team| Scope::of_team(team.other())) else {
                         continue;
                     };
-                    let Some(theft) = self.sides.of(side)
+                    let Some(theft) = self.sides.of(owner)
                         .knowledge
                         .stolen.thefts
                         .iter()
@@ -393,7 +394,7 @@ impl Bots {
                         continue;
                     };
                     self.theft_drop(
-                        side,
+                        owner,
                         battery,
                         theft.at,
                         theft.time,
@@ -408,9 +409,9 @@ impl Bots {
                     };
                     // [own battery] Taken from home and dropped between two worlds is a theft too, its thief unseen: the
                     // team knows the battery for its own (`TeamKnowledge::thefts`), as when a world showed it carried.
-                    let side = Side::Team(container.team);
-                    self.sides.of_mut(side).knowledge.record_theft(battery, container.at, time, None);
-                    self.theft_drop(side, battery, container.at, time, None, time, &mut notes);
+                    let owner = Scope::of_team(container.team);
+                    self.sides.of_mut(owner).knowledge.record_theft(battery, container.at, time, None);
+                    self.theft_drop(owner, battery, container.at, time, None, time, &mut notes);
                 }
                 _ => {}
             }
@@ -462,7 +463,7 @@ impl Bots {
         notes.push(Note::decision(usize::MAX, now, "a new round: the sides forget the one before".to_owned()));
     }
 
-    /// The enemy at `who` died (at the hands of `killers`), and `side` (his enemies) knew he
+    /// The enemy at `who` died (at the hands of `killers`), and `scope` (his enemies) knew he
     /// carried a battery: it stole from us (the HUD's theft), or a bot of
     /// the team saw him carrying it. The battery fell where he died, shown
     /// on his team's HUD only (`TeamKnowledge::hud_update`), and a nook may
@@ -473,13 +474,14 @@ impl Bots {
     fn lost_carrier(
         &mut self,
         who: Place,
-        side: Side,
+        scope: Scope,
         killers: &[Place],
         (before, after): (&MatchView, &MatchView),
         time: u32,
         notes: &mut Vec<Note>,
     ) {
-        let team = self.sides.slot_of(side);
+        let side = scope.side();
+        let team = self.sides.slot_of(scope);
         let knowledge = &self.sides.state(team).knowledge;
         // His battery: carried by him, or (a world showed him dead first,
         // and the carrier went with it) one carried by nobody known that
@@ -501,7 +503,7 @@ impl Bots {
             return;
         }
         let ours: Vec<Place> = killers.iter().copied().filter(|&k| after.place(k).is_some_and(|p| p.side == side)).collect();
-        let Some((killer, sensed, at)) = self.last_sensed(who, side, &ours) else {
+        let Some((killer, sensed, at)) = self.last_sensed(who, scope, &ours) else {
             return;
         };
         if sensed + LOOK_SENSED_MS < time {
@@ -525,12 +527,12 @@ impl Bots {
         ));
     }
 
-    /// Where `side` last sensed the enemy at `who` itself: the sight
+    /// Where `scope`'s bots last sensed the enemy at `who` themselves: the sight
     /// of one of `killers` first, else the newest sight, hearing or
     /// callout of him (never the thief cheat's place). (Whether a killer's
     /// sight, when, where.)
-    fn last_sensed(&self, who: Place, side: Side, killers: &[Place]) -> Option<(bool, u32, Vec3)> {
-        let knowledge = &self.sides.of(side).knowledge;
+    fn last_sensed(&self, who: Place, scope: Scope, killers: &[Place]) -> Option<(bool, u32, Vec3)> {
+        let knowledge = &self.sides.of(scope).knowledge;
         // (the killer's sight, when, where)
         let mut best: Option<(bool, u32, Vec3)> = None;
         let mut take = |killer: bool, sensed: u32, at: Vec3| {
@@ -538,12 +540,7 @@ impl Bots {
                 best = Some((killer, sensed, at));
             }
         };
-        for bot in self
-            .bots
-            .iter()
-            .flatten()
-            .filter(|b| b.side == side)
-        {
+        for bot in self.bots_of(scope) {
             if let Some(track) = bot.memory.tracks().iter().find(|t| t.who == who)
                 && let Some((at, sensed)) = track.own
             {
@@ -558,7 +555,7 @@ impl Bots {
     }
 
     /// F2 of the analysis of the owner's matches 0x652d/0x1a09 of
-    /// 2026-10-16: a battery of `side`'s stolen at `theft_time` from its
+    /// 2026-10-16: a battery of `owner`'s stolen at `theft_time` from its
     /// container at `container` lies now, and its thief (`thief`, if the
     /// team can tell) lives: he dropped it (the owner took batteries out
     /// and dropped them 2-5 m off; they lay unknown 23-40 s). The HUD gave
@@ -571,7 +568,7 @@ impl Bots {
     #[allow(clippy::too_many_arguments, reason = "one theft as the HUD tells it")]
     fn theft_drop(
         &mut self,
-        side: Side,
+        owner: Scope,
         battery: usize,
         container: Vec3,
         theft_time: u32,
@@ -579,7 +576,8 @@ impl Bots {
         time: u32,
         notes: &mut Vec<Note>,
     ) {
-        let team = self.sides.slot_of(side);
+        let side = owner.side();
+        let team = self.sides.slot_of(owner);
         if self.sides.tuning(team).cheats.batteries || self.sides.state(team).knowledge.battery(battery).is_some() {
             return;
         }
@@ -592,7 +590,7 @@ impl Bots {
             }));
         }
         let sensed = thief
-            .and_then(|who| self.last_sensed(who, side, &[]))
+            .and_then(|who| self.last_sensed(who, owner, &[]))
             .filter(|&(_, sensed, _)| sensed + LOOK_SENSED_MS >= time)
             .map(|(_, sensed, at)| (sensed, at));
         let far = THEFT_RING_M + self.sides.tuning(team).sense.battery_near_m;
@@ -634,6 +632,7 @@ impl Bots {
 mod tests {
     use super::super::signals::Balance;
     use super::super::body::Carried;
+    use super::super::side::Side;
     use super::super::tests::kill_feed::table_of;
     use super::super::{Arc, Fix, Trace, Tuning};
     use super::*;
@@ -816,7 +815,7 @@ mod tests {
     }
 
     fn duels(bots: &Bots, side: Side) -> usize {
-        bots.sides.crew_of(bots.sides.slot_of(side)).dial.duels_kept()
+        bots.sides.crew_of(bots.sides.slot_of(Scope::Side(side))).dial.duels_kept()
     }
 
     const LONE: [Side; 4] = [Side::Lone(0), Side::Lone(1), Side::Lone(2), Side::Lone(3)];
@@ -829,7 +828,7 @@ mod tests {
         let (bots, _) = after_deaths(&LONE, &[(0, Some(1))], true);
         assert_eq!(bots.sides.crews().count(), 1);
         assert_eq!(duels(&bots, Side::Lone(1)), 1);
-        assert_eq!(bots.sides.slot(Side::Lone(0)), None, "a human's side has no state");
+        assert_eq!(bots.sides.slot(Scope::Side(Side::Lone(0))), None, "a human's side has no state");
     }
 
     /// Every player alone: the human kills a bot while a bot kills another, in one world. The table gives each death its own killer, so
@@ -838,7 +837,7 @@ mod tests {
     fn two_kills_in_one_world_of_single_players_are_told_apart() {
         let (bots, _) = after_deaths(&LONE, &[(1, Some(0)), (2, Some(3))], true);
         assert_eq!(duels(&bots, Side::Lone(1)), 1, "the human's kill; the bot's of a bot is none");
-        let killer = |side: Side| bots.sides.of(side).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>();
+        let killer = |side: Side| bots.sides.of(Scope::Side(side)).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>();
         assert_eq!((killer(Side::Lone(1)), killer(Side::Lone(2)), killer(Side::Lone(3))), (vec![Some(0)], vec![Some(3)], vec![]));
     }
 
@@ -846,7 +845,7 @@ mod tests {
     #[test]
     fn two_kills_in_one_world_of_two_teams_are_told_apart() {
         let (bots, _) = after_deaths(&TEAMS, &[(2, Some(0)), (3, Some(1))], true);
-        let threat = |side: Side| &bots.sides.of(side).features.threat;
+        let threat = |side: Side| &bots.sides.of(Scope::Side(side)).features.threat;
         assert_eq!(threat(Side::SECOND).deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
         assert_eq!(threat(Side::FIRST).kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
         assert_eq!(duels(&bots, Side::SECOND), 1);
@@ -869,7 +868,7 @@ mod tests {
             let lone = Some(LoneShown::catch_for_test(artefact, &[]));
             bots.facts(WorldFacts { time: s * 1_000, lone, ..WorldFacts::default() });
         }
-        let told = LONE.map(|side| bots.sides.of(side).knowledge.stays(1, 13_000, 0, 0.0));
+        let told = LONE.map(|side| bots.sides.of(Scope::Side(side)).knowledge.stays(1, 13_000, 0, 0.0));
         assert_eq!(told, [Some(taken), None, Some(taken), Some(taken)]);
     }
 
@@ -878,8 +877,8 @@ mod tests {
     fn a_teammates_kill_is_no_enemys() {
         let (bots, notes) = after_deaths(&TEAMS, &[(1, Some(0))], true);
         assert_eq!((duels(&bots, Side::FIRST), duels(&bots, Side::SECOND)), (0, 0));
-        assert_eq!(bots.sides.of(Side::FIRST).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
-        assert_eq!(bots.sides.of(Side::SECOND).features.threat.kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [None]);
+        assert_eq!(bots.sides.of(Scope::FIRST).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
+        assert_eq!(bots.sides.of(Scope::SECOND).features.threat.kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [None]);
         let line = death_line(&notes, 1);
         assert!(line.starts_with("death: bot 1 killed by human 0 at 10.0 m, teammate kill"), "{line}");
     }
@@ -889,7 +888,7 @@ mod tests {
     fn a_death_by_the_world_says_so() {
         for sides in [&LONE, &TEAMS] {
             let (bots, notes) = after_deaths(sides, &[(2, None)], true);
-            assert_eq!(bots.sides.of(sides[2]).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
+            assert_eq!(bots.sides.of(Scope::Side(sides[2])).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
             assert_eq!(duels(&bots, sides[2]), 0);
             let line = death_line(&notes, 2);
             assert!(line.starts_with("death: bot 2 killed by the world or its own hand; victim "), "{line}");
@@ -914,7 +913,7 @@ mod tests {
                 bots.facts(WorldFacts { kills, lone: Some(lone), ..stats(time, vec![(0, u32::from(time >= 60_000), 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]) });
             }
             let tuning = Tuning::default().skill;
-            let look = bots.sides.crew_of_mut(bots.sides.slot_of(LONE[1])).dial.balance(120_000, &tuning);
+            let look = bots.sides.crew_of_mut(bots.sides.slot_of(Scope::Side(LONE[1]))).dial.balance(120_000, &tuning);
             (look, duels(&bots, LONE[1]))
         };
         let (look, duels) = dial_after(survarium::v026g::maps::RuleMode::CatchTheBattery);
@@ -938,7 +937,7 @@ mod tests {
             }
             let held: Vec<_> = held.into_iter().enumerate().collect();
             bots.facts(WorldFacts { lone: Some(LoneShown::catch_for_test(None, &held)), ..stats(time, vec![(0, 0, 0); 4]) });
-            bots.sides.crew_of_mut(bots.sides.slot_of(LONE[2])).dial.person_leads
+            bots.sides.crew_of_mut(bots.sides.slot_of(Scope::Side(LONE[2]))).dial.person_leads
         };
         assert!(!leads(&mut bots, 1_000, [0, 0, 0, 0]), "nobody held it");
         assert!(leads(&mut bots, 60_000, [5, 40, 39, 0]));
@@ -954,7 +953,7 @@ mod tests {
     fn a_world_without_the_table_names_no_killer() {
         for sides in [&LONE, &TEAMS] {
             let (bots, notes) = after_deaths(sides, &[(2, Some(0))], false);
-            let state = bots.sides.of(sides[2]);
+            let state = bots.sides.of(Scope::Side(sides[2]));
             assert_eq!(state.knowledge.combat.danger.len(), 1);
             assert_eq!(state.features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
             assert_eq!(duels(&bots, sides[2]), 0);
