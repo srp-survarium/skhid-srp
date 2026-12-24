@@ -1050,6 +1050,8 @@ va	status	ref_021d	name
 0x002617c0	reviewed	0x00196d8d	survarium::options_item_bool::initialize
 0x00261820	reviewed	0x00196dbc	survarium::options_item_bool::apply
 0x00261880	reviewed	0x00196e05	survarium::options_item_bool::revert
+0x002669a0	reviewed		survarium::match_time_vi_spawn_rule::on_match_ready [descriptive]
+0x002670d0	reviewed		survarium::match_time_vi_spawn_rule::on_match_finished [descriptive]
 0x00267a40	observed		survarium::timelimit_rule::timelimit_rule
 0x0026b1b0	reviewed	0x0019b33b	survarium::messaging_client::read_important_message
 0x0026cff0	reviewed	0x001a55c0	survarium::lobby_menu::on_mouse_key_action
@@ -1083,6 +1085,8 @@ va	status	ref_021d	name
 0x0027c1f0	reviewed	0x001a2eee	survarium::network_client::register_message_in_stats
 0x0027c5f0	reviewed	0x001a2fbb	survarium::network_client::process_player_entered_match
 0x0027c690	reviewed	0x001a301e	survarium::network_client::process_player_left_match
+0x00285620	reviewed		survarium::simple_game_project::insert_temporary [descriptive]
+0x002856a0	reviewed		survarium::simple_game_project::remove_temporary [descriptive]
 0x0028de20	reviewed	0x00177cdd	survarium::lobby_menu::add_quest
 0x0028e690	reviewed	0x0017713c	survarium::lobby_menu::create_quest_ui_message
 0x0028f350	reviewed	0x001a65a7	survarium::object_environment_probe::`scalar deleting destructor'

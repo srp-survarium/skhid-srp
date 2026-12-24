@@ -26,6 +26,8 @@ vtable	slot	va	class	base	basis
 0x009ffe74	0x4	0x0021d4a0	survarium::lobby_menu	survarium::base_game_scene	observed: the active scene's on_deactivate (game::switch_to_lobby 0x1ED23B, game::clear_resources 0x1ED0B0: [scene]+4)
 0x009ffe74	0x28	0x0021d080	survarium::lobby_menu	survarium::lobby_menu	observed: lobby_menu::clear_resources
 0x00a0a064	0xc	0x002f8720	survarium::simple_game_project	survarium::simple_game_project	observed: on_render_scenes_ready's project vtable+0Ch (0x220E52); 0xA133F0 and 0xA163B8 hold it too
+0x00a0a064	0x10	0x00285620	survarium::simple_game_project	survarium::simple_game_project	observed: reads the project's temporary visuals (+1F0h) and the objects marked is_temporary (+10Ch)
+0x00a0a064	0x18	0x002856a0	survarium::simple_game_project	survarium::simple_game_project	observed: the same lists as slot 10h, taken away
 0x00a029a8	0x0	0x002f8850	survarium::static_collision	survarium::static_collision	observed: made by new_array_helper<static_collision> (0x22F9A6); insert, on_render_scenes_ready 0x22196D
 0x00a029a8	0x4	0x002f8970	survarium::static_collision	survarium::static_collision	observed: remove, lobby_menu::clear_resources 0x21D0BE
 0x009fac8c	0x10	0x001ed030	survarium::game	survarium::game	observed: game::clear_resources (the game closing; it deactivates the active scene and clears the lobby menu)
@@ -163,6 +165,8 @@ vtable	slot	va	class	base	basis
 0x00a16084	0x3c	0x00316f10	survarium::player_respawn_rule_core	survarium::game_match_rule_base	observed: the rules' serialize slot (game_world_core::serialize's loop 0x2D2671..0x2D2686; its asserts name it, 0xA15EB4)
 0x00a16084	0x40	0x00316fc0	survarium::player_respawn_rule_core	survarium::game_match_rule_base	observed: the rules' deserialize slot (game_world_core::deserialize's loop 0x2D2B20..0x2D2B5D); reads what +3Ch writes
 0x00a06e8c	0x44	0x00267b10	survarium::timelimit_rule	survarium::game_match_rule_base	observed: called for each rule by game_world_core::fill_match_hud_state (0x2D36D4); the core's vtable 0xA06E2C holds a `ret 8` (0x15A4B0) there
+0x00a06c04	0x34	0x002669a0	survarium::match_time_vi_spawn_rule	survarium::match_time_vi_spawn_rule	observed: slot 13, the core's 0x315450 in the core's vtable 0xA15CAC, which it calls first
+0x00a06c04	0x38	0x002670d0	survarium::match_time_vi_spawn_rule	survarium::match_time_vi_spawn_rule	observed: slot 14, the core's 0x315A10 in the core's vtable 0xA15CAC, which it calls first
 0x00a06c04	0x54	0x002677f0	survarium::match_time_vi_spawn_rule	survarium::match_time_vi_spawn_rule	observed: RTTI 0xA4CA34 at 0xA06C00 (.?AVmatch_time_vi_spawn_rule); slot 21, called by the rule's tick at 0x31498F after a battery's insert (vtable +9Ch)
 0x00a177d4	0x44	0x00323980	survarium::kd_stats_rule	survarium::game_match_rule_base	observed: the same slot (0xA17818); the vtable set by the constructor 0x3237A4
 0x00a19160	0x0	0x00246380	survarium::bullet		observed: RTTI; slot 0 returns this
