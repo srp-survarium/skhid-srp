@@ -8859,3 +8859,10 @@ va	name	location	role	basis
 0x003046f0	survarium::booby_trap_core::load	the config at 0x304849..0x3049AB	is_explosive (+220h); only when it is true: splash_radius +208h, splash_max_damage +210h, splash_min_damage +20Ch, splash_pierce +214h, splash_damage_type +204h, splash_affected_bodies +1E4h, delay_explosion +270h (ms: added to the step's time at 0x304D7E)	observed
 0x003056d0	survarium::booby_trap_core::explode	ECX	the trap: out of the world, state 0, action time -1, then bullet_manager::explode 0x339630 at its +1D0h with 0x3055F0's parameters	observed
 0x003056d0	survarium::booby_trap_core::explode	entry ESP+4	the time, passed on to 0x339630	observed
+0x00074b20	vostok::physics::bullet_physics_world::initialize	ECX	the world, made by its constructor 0x74950, its allocator at +24h	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	EAX	the controller	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	entry ESP+4	the feet's float4x4 in Bullet's frame	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+4	the controller	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+8	the Bullet world ([bullet_physics_world+3Ch])	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	EAX	the controller	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	ECX	the reader: its place in the data at +4	observed

@@ -191,6 +191,7 @@ va	status	ref_021d	name
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
 0x000b4fe0	reviewed		btDbvtBroadphase::rayTest
 0x000b5370	reviewed		btDbvtBroadphase::calculateOverlappingPairs
+0x000b50e0	reviewed		btDbvtBroadphase::setAabb
 0x000b53a0	reviewed		btDbvtBroadphase::performDeferredRemoval
 0x000b55d0	reviewed		btDbvtBroadphase::collide
 0x000b5ca0	reviewed		btDbvt::rayTestInternal
@@ -2043,6 +2044,9 @@ va	status	ref_021d	name
 0x003527e0	verified		vostok::network_core::received_message_stats::select
 0x00352830	verified		vostok::network_core::sending_message_stats::select
 0x00356d00	reviewed	0x0021bc68	vostok::physics::bt_static_rigid_body::get_walker_behaviour
+0x00356d60	reviewed	0x0021bce1	vostok::physics::create_static_rigid_body
+0x002f8850	reviewed		survarium::static_collision::insert
+0x002f8970	reviewed		survarium::static_collision::remove
 0x00279fe0	observed		survarium::match_client::new_packet
 0x0027a2a0	observed		survarium::match_client::enqueue
 0x0027e9f0	observed		survarium::send_changed_player_inputs
@@ -2302,6 +2306,10 @@ va	status	ref_021d	name
 0x0007f6d0	reviewed	0x0021ff5d	vostok::physics::bullet_character_controller::set_transform
 0x0007f7b0	reviewed		vostok::physics::bullet_character_controller::can_stand_up
 0x0007f7f0	observed		vostok::physics::bullet_character_controller::serialize
+0x0007fb10	reviewed	0x0022010e	vostok::physics::bullet_character_controller::deserialize
+0x0007f310	reviewed	0x0021fd8e	vostok::physics::bullet_character_controller::initialize
+0x0007f4a0	reviewed	0x0021fe60	vostok::physics::bullet_character_controller::insert
+0x0007f520	reviewed	0x0021fed8	vostok::physics::bullet_character_controller::remove
 0x0007bda0	reviewed	0x0021d4a9	vostok::physics::bullet_character_controller::player_step
 0x0007c7e0	reviewed	0x0021db35	vostok::physics::bullet_character_controller::can_skeep_player_step
 0x0007c900	reviewed	0x0021dbe5	vostok::physics::bullet_character_controller::step_up
@@ -2605,8 +2613,10 @@ va	status	ref_021d	name
 0x0009ff40	reviewed		btCollisionWorld::updateSingleAabb
 0x000a01e0	reviewed		btCollisionWorld::updateAabbs
 0x00094c00	reviewed		btAxisSweep3Internal<unsigned short>::setAabb
+0x000947b0	reviewed		btAxisSweep3Internal<unsigned short>::calculateOverlappingPairs
 0x00094c70	reviewed		btAxisSweep3Internal<unsigned short>::rayTest
 0x0009b260	reviewed		btDiscreteDynamicsWorld::stepSimulation
+0x0009b390	reviewed		btDiscreteDynamicsWorld::internalSingleStep
 0x0009b810	reviewed		btDiscreteDynamicsWorld::updateActions
 0x0009fc20	reviewed		btCollisionWorld::LocalConvexResult::LocalConvexResult
 0x000205e0	reviewed		boost::function1<void,bool>::operator() (the renderer's on_draw_scene, 0x13D9BC and 0x13DC78)

@@ -3801,3 +3801,7 @@ va	name	source	ret_cleanup	result
 0x00248130	survarium::booby_trap::insert	manual	12	void
 0x003046f0	survarium::booby_trap_core::load	manual	4	
 0x003056d0	survarium::booby_trap_core::explode	manual	4	void
+0x00074b20	vostok::physics::bullet_physics_world::initialize	manual	0	none; makes the collision configuration (+28h), the dispatcher (+2Ch), the broadphase (+30h: a btAxisSweep3 with a dbvt broadphase for its rays at +74h), the solver (+34h) and the Bullet world (+3Ch) from the allocator at +24h and [0x1F1D384]
+0x0007f310	vostok::physics::bullet_character_controller::initialize	manual	4	none; the flags, the velocity, the normals and the slide as at a spawn, the standing capsule, then set_transform; the sweeps' kept answers stay
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	manual	8	none; into the Bullet world (group +2C700h, mask +2C702h) as an object and an action; the world into each of its nine sweep testers
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	manual	0	none; m_last_pos, the six flags, the velocity, the normals, the slide, the capsule: not the position (set_transform follows, 0x2DB934) and not the sweeps' kept answers
