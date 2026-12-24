@@ -4,7 +4,7 @@ mod misuse;
 #[cfg(test)]
 mod tests;
 
-pub use misuse::{Misuse, Not, Unlike};
+pub(crate) use misuse::{Misuse, Not, Unlike};
 
 use std::mem;
 

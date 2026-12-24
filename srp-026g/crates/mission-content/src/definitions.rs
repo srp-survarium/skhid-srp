@@ -83,6 +83,11 @@ impl<'a> Definitions<'a> {
             .collect()
     }
 
+    /// A fault that belongs to no definition.
+    pub fn fault(&mut self, fault: FileFault) {
+        self.faults.push(fault);
+    }
+
     /// Everything that was wrong.
     pub fn finish(self) -> Result<(), Vec<FileFault>> {
         if self.faults.is_empty() {

@@ -5,7 +5,7 @@ use mission::{Fact, Humans, Name};
 
 /// What the lists allow and a mission cannot be.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Unfit {
+pub(crate) enum Unfit {
     Humans(Humans),
     FactBounds(Fact),
     FactStart(Fact),
