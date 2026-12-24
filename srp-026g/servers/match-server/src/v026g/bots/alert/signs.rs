@@ -56,7 +56,8 @@ pub(crate) enum News {
     Enemy,
 }
 
-/// A sound that ends within some metres. A loud gun is none of them ([`SignKind::of_bang`]).
+/// A sound that carries some metres and no farther. How far is the senses' to know (`HearingTuning`); a loud gun is heard by
+/// everybody ([`SignKind::of_bang`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sound {
     CrouchedStep,
@@ -68,10 +69,8 @@ pub(crate) enum Sound {
     /// A sprint or a jump.
     Run,
     TrapSnap,
-    /// Heard where the gun is, not where its bullet goes; so are the two air guns.
-    SilencedShot,
-    HelsingShot,
-    TikharShot,
+    /// Of a gun with a silencer, or an air gun: heard where the gun is, not where its bullet goes.
+    QuietShot,
     BulletStrike,
     /// This mate dies: his cry and his fall.
     Cry(Place),
@@ -88,9 +87,7 @@ impl SignKind {
                 | Sound::StockBlow
                 | Sound::Run
                 | Sound::TrapSnap
-                | Sound::SilencedShot
-                | Sound::HelsingShot
-                | Sound::TikharShot
+                | Sound::QuietShot
                 | Sound::BulletStrike,
             ) => Strength::Strong,
             Self::Heard(Sound::Cry(mate)) | Self::MateFell(mate) => Strength::Grave(News::ManDown(mate)),
@@ -115,30 +112,6 @@ impl SignKind {
     }
 }
 
-impl Sound {
-    fn carries(self, hears: &HearingTuning) -> Metres {
-        match self {
-            Self::CrouchedStep => hears.crouched_step_m,
-            Self::Use => hears.use_m,
-            Self::Step => hears.step_m,
-            Self::Handling => hears.handling_m,
-            Self::StockBlow => hears.stock_blow_m,
-            Self::Run => hears.run_m,
-            Self::TrapSnap => hears.trap_snap_m,
-            Self::SilencedShot => hears.silenced_shot_m,
-            Self::HelsingShot => hears.helsing_shot_m,
-            Self::TikharShot => hears.tikhar_shot_m,
-            Self::BulletStrike => hears.bullet_strike_m,
-            Self::Cry(_) => hears.cry_m,
-        }
-    }
-
-    /// The sign it is to a man who stands `away` from where it was made; none if he does not hear it.
-    pub(crate) fn heard(self, away: Metres, hears: &HearingTuning) -> Option<SignKind> {
-        (away <= self.carries(hears)).then_some(SignKind::Heard(self))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,36 +120,23 @@ mod tests {
     const MATE: Place = 3;
 
     #[test]
-    fn a_sound_is_heard_to_its_distance_and_can_do_no_more_than_its_strength() {
-        let hears = HearingTuning::default();
-        for (sound, metres, strength) in [
-            (Sound::CrouchedStep, 3.0, Strength::Weak),
-            (Sound::Use, 5.0, Strength::Weak),
-            (Sound::Step, 9.0, Strength::Strong),
-            (Sound::Handling, 9.0, Strength::Strong),
-            (Sound::StockBlow, 4.0, Strength::Strong),
-            (Sound::Run, 17.0, Strength::Strong),
-            (Sound::TrapSnap, 10.0, Strength::Strong),
-            (Sound::SilencedShot, 20.0, Strength::Strong),
-            (Sound::HelsingShot, 12.0, Strength::Strong),
-            (Sound::TikharShot, 18.0, Strength::Strong),
-            (Sound::BulletStrike, 10.0, Strength::Strong),
-            (Sound::Cry(MATE), 8.0, Strength::Grave(News::ManDown(MATE))),
-        ] {
-            let heard = sound.heard(Metres::of(metres), &hears);
-            assert_eq!(heard.map(SignKind::strength), Some(strength), "{sound:?}");
-            assert_eq!(sound.heard(Metres::of(metres + 0.1), &hears), None, "{sound:?}");
-        }
-    }
-
-    #[test]
-    fn a_man_tells_what_his_mates_may_not_know() {
+    fn each_sign_can_do_what_its_strength_says() {
         for (kind, strength) in [
             (SignKind::Glimpse, Strength::Weak),
+            (SignKind::Heard(Sound::CrouchedStep), Strength::Weak),
+            (SignKind::Heard(Sound::Use), Strength::Weak),
+            (SignKind::Heard(Sound::Step), Strength::Strong),
+            (SignKind::Heard(Sound::Handling), Strength::Strong),
+            (SignKind::Heard(Sound::StockBlow), Strength::Strong),
+            (SignKind::Heard(Sound::Run), Strength::Strong),
+            (SignKind::Heard(Sound::TrapSnap), Strength::Strong),
+            (SignKind::Heard(Sound::QuietShot), Strength::Strong),
+            (SignKind::Heard(Sound::BulletStrike), Strength::Strong),
             (SignKind::MateMissed(MATE), Strength::Grave(News::Missed(MATE))),
             (SignKind::Body(MATE), Strength::Grave(News::Body(MATE))),
             (SignKind::ShotAt, Strength::Grave(News::ShotAt)),
             (SignKind::MateFell(MATE), Strength::Grave(News::ManDown(MATE))),
+            (SignKind::Heard(Sound::Cry(MATE)), Strength::Grave(News::ManDown(MATE))),
             (SignKind::NearBang, Strength::Alarm),
             (SignKind::FarBang, Strength::Far),
         ] {

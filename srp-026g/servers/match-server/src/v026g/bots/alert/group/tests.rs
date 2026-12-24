@@ -117,7 +117,7 @@ impl Camp {
     /// Everybody hears a silenced shot at second `s`; whoever the group sends walks there for 5 s. How many went, and the group's
     /// guard once they have looked.
     fn is_lured(&mut self, s: f32) -> (usize, Guard) {
-        let shot = sign(SignKind::Heard(Sound::SilencedShot), s);
+        let shot = sign(SignKind::Heard(Sound::QuietShot), s);
         for man in 0..self.men.len() {
             self.gets(man, s, Event::Sign(shot));
         }
