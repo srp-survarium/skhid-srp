@@ -1,6 +1,7 @@
 //! What every artefact does alike (0.26g `artefact_base`, 0x312FD0 to 0x313900): it grows in an anomaly's container, gives
 //! its passive to the player who has it and its active for a time after a press, and cools down.
 
+pub mod container;
 pub mod lifebone;
 pub mod onyx;
 

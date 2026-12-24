@@ -198,6 +198,9 @@ OWN_CHECKS = {
     (0x3124B0, 5): "lifebone.load: as spring.load",
     (0x312A80, 6): "onyx.save (patch 503): as spring.save, with how much of a hit it takes",
     (0x312AF0, 5): "onyx.load: as spring.load",
+    (0x31C530, 6): "container.save (patch 504): the original's fields in its order; check_artefact_container_026g.py "
+                   "compares the bytes both exes write",
+    (0x31C5B0, 6): "container.load: as container.save, every byte read and what it leaves in the game",
     (0x321C3B, 5): "bullet_history.saved: patch 75's lamp words after the bullets' history (the bullets section, "
                    "no decoder); check_lamps_026g.py (a rollback's and a late joiner's load: the lamps the words say)",
     (0x321D01, 7): "bullet_history.loaded: as bullet_history.saved",

@@ -3830,6 +3830,7 @@ va	name	source	ret_cleanup	result
 0x000a2be0	LocalInfoAdder::addSingleResult	manual	8	ST0 the answer of the callback at +0Ch, which it asks with its own shape info {-1, the child's index +10h, 1} where there is none; then its +4 is that callback's
 0x00073520	btCollisionWorld::RayResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Eh) and its mask (+6) one of the callback's group (+0Ch)
 0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Ah) and its mask (+6) one of the callback's group (+8)
+0x00075af0	a folded `ret 4`	manual	4	none: one body for virtuals that do nothing (artefact_container_core's +48h)
 0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	manual	4	AL: 0 for the own object (+60h), else as the base class's 0x73D70, then what the dispatcher (+6Ch, its vtable +18h) says of the pair
 0x000a2bd0	LocalInfoAdder::needsCollision	manual	4	AL the user callback's needsCollision, a tail jump
 0x000a33a0	btCollisionWorld::rayTest	manual	12	none; every object of the broadphase whose box the ray goes through is handed to rayTestSingle 0xA02D0 while the callback's closest fraction is not 0 and its needsCollision (vtable +4) says so
@@ -3851,6 +3852,7 @@ va	name	source	ret_cleanup	result
 0x0008a300	btCompoundShape::`scalar deleting destructor'	manual	4	EAX: the compound; frees its tree +40h and its array of children +18h
 0x0008b2a0	btRigidBody::`scalar deleting destructor'	manual	4	EAX: the body; frees its array of constraints +204h
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	manual	4	EAX: the ghost; frees its cache of pairs +130h and its list +11Ch
+0x00295250	survarium::artefact_container::on_searched	manual	4	none; the player whose view it is reads the hint of the artefact it holds ([+4Ch]+2A4h) for 3 s; the client container's vtable +48h
 0x00019770	boost::function0::operator() [descriptive]	manual	0	calls the functor (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	manual	8	EAX: apply_modifier 0x2D5AE0 of a whole number, its answer cut to one (0x1E800)
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	manual	0	EAX = 1 when apply_modifier 0x2D5AE0 makes more than 0 of a base value of 0

@@ -49,7 +49,7 @@ told_{place:x}h:
 
 TOLD = {0x78: 8, 0x7C: 0, 0x80: 4, 0x84: 0, 0x88: 0, 0x8C: 0}
 TABLE = "\n".join(f"    dd {at}" for at in (
-    *(0,) * 10, 0x243590, 0, 0, REMOVED, *(0,) * 16, *(f"told_{place:x}h" for place in TOLD)))
+    *(0,) * 10, 0x243590, 0, TAKEN, REMOVED, *(0,) * 16, *(f"told_{place:x}h" for place in TOLD)))
 EXTRA = f"""
 %macro keep 1
     imul eax, eax, 1000193h

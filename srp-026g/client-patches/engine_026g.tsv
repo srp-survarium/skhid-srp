@@ -682,3 +682,8 @@ engine_effect_save	0x2e5c90	EAX:writer ECX:game_effect_ptr_wrapper	void engine_e
 engine_effect_load	0x2e5cf0	ESI:reader ESP+4:game_effect_ptr_wrapper	void engine_effect_load(unsigned int reader, struct game_effect_ptr_wrapper *effect)	thunk	
 engine_effect_link	0x2dda80	ESP+4:game_effect_player ESP+8:game_effect_ptr_wrapper	void engine_effect_link(struct game_effect_player *player, struct game_effect_ptr_wrapper *effect)	thunk	
 engine_effect_forget	0x2de6b0	ESP+4:game_effect_ptr_wrapper EDI:none	void engine_effect_forget(struct game_effect_ptr_wrapper *effect, unsigned int other)	thunk	
+engine_usable_save	0x2f8460	EAX:usable_receiver EDI:writer	void engine_usable_save(struct usable_object *usable, struct buffer_writer *writer)	thunk	
+engine_usable_load	0x2f84c0	EAX:usable_receiver EDI:reader	void engine_usable_load(struct usable_object *usable, struct buffer_reader *reader)	thunk	
+engine_container_searched	survarium::artefact_container_core+0x48	ECX:container ESP+4:player	void engine_container_searched(struct artefact_container_core *container, struct player *player)	virtual	
+engine_anomaly_container_used	survarium::generic_anomaly_core+0x28	ECX:generic_anomaly_core ESP+4:artefact_container_core ESP+8:current_time_ms	void engine_anomaly_container_used(struct generic_anomaly_core *anomaly, struct artefact_container_core *container, unsigned int time)	virtual	
+engine_statistics_artefact_taken	survarium::base_game_statistics_handler+0x10	ECX:handler ESP+4:place ESP+8:kit	void engine_statistics_artefact_taken(struct base_game_statistics_handler *statistics, unsigned int place, unsigned int kit)	virtual	

@@ -4,7 +4,7 @@
 //!   sure; and [`trig::angle`], for code of our own that needs an answer every time;
 //! - [`Vec3`]: a point or a direction;
 //! - [`GameTime`]: the match's clock;
-//! - [`floor`]: the whole number below a value, as the engine takes it.
+//! - [`floor`] and [`ceil`]: the whole number below a value and above it, as the engine takes them.
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
@@ -20,4 +20,4 @@ mod whole;
 
 pub use time::GameTime;
 pub use vec3::Vec3;
-pub use whole::floor;
+pub use whole::{ceil, floor};

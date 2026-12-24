@@ -121,6 +121,7 @@ pub mod stamina;
 pub mod medkit;
 pub mod oxygen_tank;
 pub mod artefact_base;
+pub mod artefact_container;
 pub mod lifebone;
 pub mod onyx;
 pub mod spring;

@@ -13,7 +13,6 @@ use core::marker::PhantomData;
 
 use artefact_carry::keeper::Kind;
 
-use super::context::Context;
 use super::hook::Thread;
 use super::statistics::{Score, ScoreEvent};
 use super::world::read;
@@ -37,9 +36,8 @@ impl Slots {
     }
 }
 
-/// A user about to be given a container's artefact, at
-/// `artefact_container.transfer`: its slots then, and its cells of the
-/// match's statistics.
+/// A user about to be given a container's artefact: its slots then, and its
+/// cells of the match's statistics.
 pub struct ArtefactPickup<'t> {
     slots: Slots,
     score: Score,
@@ -47,16 +45,15 @@ pub struct ArtefactPickup<'t> {
 }
 
 impl<'t> ArtefactPickup<'t> {
-    /// The pickup the site is about to transfer; None when the match has no
-    /// statistics handler (use_execute then counts nothing either) or the
-    /// user's place or kit is none of the records'.
-    pub fn at_transfer(ctx: &'t Context<'_>) -> Option<ArtefactPickup<'t>> {
-        use raw::site::artefact_container_transfer as site;
-        // SAFETY: the context is this site's: the user and the container
-        // use_execute holds, their inventory, world core and statistics
-        // alive on the game's thread; take_artefact reads the same slots.
+    /// None when the match has no statistics handler (the game then counts
+    /// nothing either) or the user's place or kit is none of the records'.
+    ///
+    /// # Safety
+    /// Both are live, with an inventory and a world, on the thread that ticks
+    /// it.
+    pub(super) unsafe fn of(container: raw::ArtefactContainerCore, user: raw::Player, _: &'t Thread) -> Option<ArtefactPickup<'t>> {
+        // SAFETY: the caller's; take_artefact reads the same slots.
         unsafe {
-            let (user, container) = (site::user(ctx)?, site::container(ctx)?);
             let score = Score::of(container.world_core()?.statistics()?.shared(), user)?;
             let inventory = user.inventory()?;
             // take_artefact's: the first slot and how many (0x2FC858, 0x2FC86E).

@@ -5579,7 +5579,9 @@ va	name	location	role	basis
 0x00285750	survarium::simple_game_project::insert	entry ESP+4	physics world; forwarded to static collision insertion and NPC +1A8h, not scene +98h (camera director)	observed
 0x00285750	survarium::simple_game_project::insert	entry ESP+8	game_world_core; ESI after prologue, owns inserted objects and scheduler	observed
 0x0023daa0	survarium::base_game_scene::base_game_scene	at 0x23DB58	scene +98h receives the camera_director allocated (8Ch bytes) and constructed at 0x2431E0; never a physics world	observed
-0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	ECX, entry ESP+4, entry ESP+8	the handler (vtable slot +10h; artefact_container_core::use_execute calls it at 0x31C85A), the place, the kit; passes AL place, EDX handler+8 (the shared statistics) and the kit on the stack to 0x2F55F0	observed
+0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	ECX	the handler (vtable slot +10h; artefact_container_core::use_execute calls it at 0x31C85A); passes handler+8 (the shared statistics) on	observed
+0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	stack+4	the place	observed
+0x0026dac0	survarium::base_game_statistics_handler::on_artefact_taken	stack+8	the kit	observed
 0x002f55f0	survarium::shared_statistics::on_artefact_taken	AL, EDX, entry ESP+4	place, the shared statistics, kit: inc word [EDX + place x 1F8h + 1Eh + kit x 2] (event 5, no bound), then notify_listener 0x2F5D40 (place, 5, 1) when the listener at +31A0h is set; ret 4	observed
 0x0031c780	survarium::artefact_container_core::use_execute	at 0x31C810: EBX, EDI	EBX the user (a player), EDI the container; [EDI+54h] the world core, [core+18FA8h] the statistics handler (0 none: nothing counted); after the transfer (0x31C817) event 5 is counted for place [EBX+114h], kit [EBX+115h] (0x31C845). Patch 80's site artefact_container.transfer	observed
 0x002f4cf0	survarium::shared_statistics::finish_match	EAX, entry ESP+4	what it stores at +31C0h, the shared statistics: per place below +31E0h counts event 11 (+42h), 12 (+48h, the winner's team) and 27 (+A2h, protection 0) and tells the listener; event 16 is counted nowhere in 0.26g (no inc of a +60h..+64h cell in .text)	observed
@@ -9007,6 +9009,8 @@ va	name	location	role	basis
 0x00357c20	vostok::physics::ghost_object_contact_test	entry ESP+4	the other, a loose_ptr by value (let go of at its end): +0 the base_physics_object + 4	observed
 0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	ECX	the physics world (vtable 0x9E2EBC +58h; remove 0x75A81 calls it)	observed
 0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	entry ESP+4	the collision object (a btCollisionObject)	observed
+0x00075af0	a folded `ret 4`	ECX	this, unread: a container	observed
+0x00075af0	a folded `ret 4`	stack+4	unread: the player	observed
 0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	ECX	the object, a hit model body	observed
 0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	ECX	the object, a sensor	observed
 0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	ECX	the object: the controller's base_physics_object (+4h)	observed
@@ -9041,6 +9045,8 @@ va	name	location	role	basis
 0x0008b2a0	btRigidBody::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	ECX	the sensor (a ghost)	observed
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x00295250	survarium::artefact_container::on_searched	ECX	the container, which still holds the artefact	observed
+0x00295250	survarium::artefact_container::on_searched	stack+4	the player who searched it out	observed
 0x00019770	boost::function0::operator() [descriptive]	EAX	the event: a boost::function<void ()>	observed
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	EAX	the base value, a u32	observed
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	ESI	the modifier	observed

@@ -3672,10 +3672,10 @@ separate view FOV does not change the explicitly labelled base aim-zoom paramete
 
 ### Artefact score (patch 80)
 
-`artefact_score` (Rust, `vostok::ArtefactPickup`) is a lohook at 0x31C810 in
-`artefact_container_core::use_execute`, after the collection time and before
-`transfer_artefact` (`lea eax,[ebx+108h]`, 6 bytes; EBX the user, EDI the
-container). It reads the user's artefact slots as `inventory::take_artefact`
+`artefact_score` (Rust, `vostok::ArtefactPickup`) is called by the end of a
+search (`vostok/artefact_container.rs`, patch 504, which is
+`artefact_container_core::use_execute` 0x31C780 whole), after the collection
+time and before the transfer. It reads the user's artefact slots as `inventory::take_artefact`
 0x2FC850 is about to search them ([inventory+168h] the first slot, byte
 [+16Ch] how many; an empty slot holds 0): an empty one, Free; none, Full (the
 game then replaces the first slot's artefact, 0x2FC897, as before). Free
@@ -3685,16 +3685,16 @@ record 1F8h, events[28][3] u16): the cell + 1 with no bound, then
 `notify_listener` 0x2F5D40 (place, 16, 1) when the listener (+31A0h) is set,
 exactly as `on_artefact_taken` 0x2F55F0 counts event 5 after the transfer.
 No statistics handler (0 before start_match and after finish_match), or a
-place or kit that is no record's: nothing, as the game counts nothing then.
+place that is no record's: nothing, as the game counts nothing then.
 0.26g counts event 16 nowhere else (its finish_match 0x2F4CF0 counts 11, 12
 and 27; no `inc` of a +60h..+64h cell in .text), so srp reuses it.
 
 Simulation: the count is in the world's statistics, so every client of a match
 must run it (a release's revision; the session refuses older replays). No
-state is kept between hooks: a rollback re-runs the same pickup on the same
-slots. `check_artefact_score_026g.py` runs the installed hook to the push after
-the site on made-up objects (Free, Full, no slots, no listener, no handler,
-places and kits out of range, the wrap), the game's own event 5 count on the
+state is kept between pickups: a rollback re-runs the same one on the same
+slots. `check_artefact_score_026g.py` runs a use that ends in the transfer
+on made-up objects (Free, Full, no slots, no listener, no handler,
+places out of range, the wrap), the game's own event 5 count on the
 same statistics (the same indexing), and take_artefact's own search to its
 two branches on the same layouts.
 

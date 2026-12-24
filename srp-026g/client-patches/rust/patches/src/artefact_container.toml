@@ -1,0 +1,34 @@
+# Patch 504: a container of an anomaly is Rust (artefact_container.rs over crates/game-core). Part 2 of
+# docs/PLAN-RUST-ENGINE.md.
+name = "artefact_container"
+patch = 504
+
+[[hook]]
+site = "container.can_use"
+handler = "on_can_use"
+replaces = true
+
+[[hook]]
+site = "container.use_info"
+handler = "on_use_info"
+replaces = true
+
+[[hook]]
+site = "container.use"
+handler = "on_update_use"
+replaces = true
+
+[[hook]]
+site = "container.set_artefact"
+handler = "on_set_artefact"
+replaces = true
+
+[[hook]]
+site = "container.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "container.load"
+handler = "on_load"
+replaces = true
