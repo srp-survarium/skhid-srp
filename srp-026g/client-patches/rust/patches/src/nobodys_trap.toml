@@ -1,7 +1,7 @@
-# Patch 602: a bear trap that belongs to nobody (docs/notes/bear_traps.md, "Nobody's traps"): what
+# Patch 605: a bear trap that belongs to nobody (docs/notes/bear_traps.md, "Nobody's traps"): what
 # the game asks a trap's owner, answered for a trap that has none. The logic is nobodys_trap.rs.
 name = "nobodys_trap"
-patch = 602
+patch = 605
 
 [[hook]]
 site = "trap.stepped_on"

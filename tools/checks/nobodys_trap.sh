@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 602: what the game hears of a trap that belongs to nobody, at the six places where it asks for the owner.
+# Patch 605: what the game hears of a trap that belongs to nobody, at the six places where it asks for the owner.
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

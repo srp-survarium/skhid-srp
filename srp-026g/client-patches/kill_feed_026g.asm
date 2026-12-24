@@ -59,7 +59,7 @@ section .text
 %define WALL 1
 %define PAIN 2
 %define RICOCHET 4
-%define NOBODYS_TRAP 8             ; a trap that belongs to nobody killed (patch 602, vostok/nobodys_trap.rs)
+%define NOBODYS_TRAP 8             ; a trap that belongs to nobody killed (patch 605, vostok/nobodys_trap.rs)
 %define GFX_INT 3                  ; a GFx value's type: int (extra_icon's)
 %define SET_MEMBER 0x14            ; a GFx object interface's SetMember (thiscall: data, name, &value, is a
                                    ; display object; ret 10h)
@@ -116,7 +116,7 @@ kill_feed_event:
     mov edx, ebx
     pop ebx
     pop eax
-    or [eax+FLAGS], dl             ; beside patch 602's mark, written just before
+    or [eax+FLAGS], dl             ; beside patch 605's mark, written just before
     mov edx, [esi+WORLD]
     ret
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run what patch 602 (rust/patches/src/nobodys_trap.rs; ../docs/notes/bear_traps.md, "Nobody's traps") answers for a trap
+"""Run what patch 605 (rust/patches/src/nobodys_trap.rs; ../docs/notes/bear_traps.md, "Nobody's traps") answers for a trap
 without an owner, in the default build beside the original exe.
 
     python check_nobodys_trap_026g.py <original survarium.exe>

@@ -146,7 +146,7 @@ package
          }
       }
 
-      // A death by a trap that belongs to nobody (exe patch 602), which the game tells as a suicide: the
+      // A death by a trap that belongs to nobody (exe patch 605), which the game tells as a suicide: the
       // trap's picture and the victim's name, no other name and no skull.
       private function nobodysTrap() : void
       {

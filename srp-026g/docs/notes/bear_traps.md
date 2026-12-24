@@ -38,9 +38,9 @@ traps of 402 live matches of 12+ humans. The full record with scripts is outside
 64-byte transform, a u32, the placing time in ms); `survarium::v026g::match_msgs::traps::find` reads them. The server simulates none
 of this; the clients do.
 
-## Nobody's traps (exe patch 602)
+## Nobody's traps (exe patch 605)
 
-A trap is a pocket's in the game, and its owner the pocket's holder. A mission lays traps that nobody brought. Patch 602
+A trap is a pocket's in the game, and its owner the pocket's holder. A mission lays traps that nobody brought. Patch 605
 makes the game ready for them; it lays none.
 
 "Nobody's" is one question: has the set's inventory a holder ([set+250h], +174h)? What the game asks the holder without a
