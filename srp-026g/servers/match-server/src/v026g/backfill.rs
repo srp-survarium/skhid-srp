@@ -29,6 +29,7 @@ use survarium::v026g::maps::{MapId, MatchMap, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{
     self, BatteryRecords, EVENTS, KITS, PlayerStatistics,
 };
+use survarium::v026g::match_msgs::static_info::Kind;
 
 use super::record::{self, ACCEPTED_WORLD, NOTE};
 use super::world_check;
@@ -394,6 +395,7 @@ fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
                     recording.places(),
                     mode,
                     batteries,
+                    options.map_or(Kind::Plain, |options| options.kind),
                     records,
                 );
                 let Some(read) = decoded.and_then(|decoded| decoded.statistics) else {

@@ -467,6 +467,7 @@ impl Sim {
             }),
             gather,
             tdm,
+            mission: None,
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
