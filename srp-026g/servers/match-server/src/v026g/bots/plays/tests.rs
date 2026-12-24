@@ -30,7 +30,7 @@ use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchView
 
 /// The tactics of a match of `mode` on `world`, as `root/map_load.rs` makes a match's.
 fn tactics_of(world: Arc<mapdata::World>, mode: Mode) -> Tactics {
-    let tactics = Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), mode.sides());
+    let tactics = Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), mode.shape());
     assert!(!tactics.spawns.points().is_empty(), "nobody can spawn in {mode:?} on this map");
     tactics
 }

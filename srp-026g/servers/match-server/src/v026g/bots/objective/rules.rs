@@ -4,8 +4,9 @@
 use std::fmt;
 
 use srp_validate::arms_race_rule;
-use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
+use survarium::v026g::maps::{GameMode, MapMode, RuleMode};
 
+use super::super::side::MatchShape;
 #[cfg(test)]
 use super::super::side::Side;
 use super::{Home, ObjectiveMap};
@@ -156,11 +157,11 @@ impl Mode {
         ObjectiveMap { mode: self }
     }
 
-    /// Whether its places play in two teams or each alone.
-    pub(crate) fn sides(self) -> Sides {
+    /// Into what sides its places are split.
+    pub(crate) fn shape(self) -> MatchShape {
         match self {
-            Self::Teams(_) => Sides::Teams,
-            Self::Lone(_) => Sides::Own,
+            Self::Teams(_) => MatchShape::Teams,
+            Self::Lone(_) => MatchShape::Alone,
         }
     }
 }

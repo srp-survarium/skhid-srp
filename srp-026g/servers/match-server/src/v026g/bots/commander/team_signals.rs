@@ -29,7 +29,11 @@ impl CommanderPass<'_> {
         if !objective.may_respawn(view, side) && !objective.last_stand(view, side) {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
-        let (reading, event) = match crew.dial.reads {
+        // A dial that goes by nothing stands, and nothing is said of it.
+        let Some(reads) = crew.dial.reads else {
+            return;
+        };
+        let (reading, event) = match reads {
             DialReads::Duels(_) => ("K/D against humans", "duel"),
             DialReads::HeldTime => ("the best bot's held time over the best human's", "gain"),
         };

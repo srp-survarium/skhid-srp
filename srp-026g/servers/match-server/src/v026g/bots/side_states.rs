@@ -7,15 +7,13 @@ mod scope_bots;
 
 use std::sync::Arc;
 
-use survarium::v026g::maps::Sides;
-
 use super::cheats::CheatClock;
 use super::commander::{CommanderClock, Wake};
 use super::features::SideFeatures;
 use super::know::TeamKnowledge;
 use super::objective::DialReads;
 use super::score_skill::ScoreSkill;
-use super::side::{Crew, Scope, Side, TEAMS};
+use super::side::{Crew, MatchShape, Scope, Side, TEAMS};
 use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
@@ -129,10 +127,9 @@ pub(super) struct CrewState {
 }
 
 impl CrewState {
-    /// A crew of a match of `shape`, playing by `tuning`, its dial the lowest tier's and by its duels till the match gives it its own
-    /// ([`SideStates::set_dials`]).
-    fn new(tuning: Arc<Tuning>, shape: Sides) -> Self {
-        let dial = Skill::new(&tuning.skill, BotTier::default(), DialReads::Duels(shape));
+    /// A crew playing by `tuning`, its dial the lowest tier's and still till the match gives it its own ([`SideStates::set_dials`]).
+    fn new(tuning: Arc<Tuning>) -> Self {
+        let dial = Skill::new(&tuning.skill, BotTier::default(), None);
         Self { dial, by_score: ScoreSkill::default(), tuning, ground: CrewGround::default() }
     }
 
@@ -144,9 +141,9 @@ impl CrewState {
 
 /// Every side's state and every crew's, of one match.
 pub(super) struct SideStates {
-    /// The match's shape: two teams, or every player alone. The slots are made by it, and the commanders' clock asks it
-    /// (`commander/clock.rs`): the two shapes time their passes by rules of their own.
-    shape: Sides,
+    /// The match's shape. The slots are made by it, and the commanders' clock asks it (`commander/clock.rs`): two teams time their passes
+    /// by a rule of their own.
+    shape: MatchShape,
     /// A side's state a slot, in slot order.
     sides: Vec<SideState>,
     /// A crew's state by [`Crew::index`].
@@ -160,15 +157,15 @@ impl SideStates {
     /// crews by `tunings`. Two teams: a slot a team, by the team's index, both made also for a team with no bot. Every player
     /// alone (a lone side in the roster): a slot a bot, in place order, and none for a human (his side has nobody to share with).
     pub(super) fn new(places: &[(Side, bool)], tunings: CrewTunings) -> Self {
-        let shape = if places.iter().any(|(side, _)| side.team().is_none()) { Sides::Own } else { Sides::Teams };
+        let shape = places.first().map_or(MatchShape::Teams, |(side, _)| side.shape());
         let scopes: Vec<Scope> = match shape {
-            Sides::Teams => TEAMS.map(Scope::of_team).to_vec(),
-            Sides::Own => places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| Scope::Side(side)).collect(),
+            MatchShape::Teams => TEAMS.map(Scope::of_team).to_vec(),
+            MatchShape::Alone => places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| Scope::Side(side)).collect(),
         };
         let sides: Vec<SideState> = scopes.into_iter().map(|scope| SideState::new(scope, tunings.crew_of(scope.side()))).collect();
         // The crews up to the last one a side is of, whichever of them the first slot's is.
         let count = sides.iter().map(|state| state.crew.index() + 1).max().unwrap_or(0);
-        let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone(), shape)).collect();
+        let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone())).collect();
         bench!(super::side::tell_columns(sides.iter().map(|state| (state.side(), state.crew)).collect()));
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
     }
@@ -176,12 +173,12 @@ impl SideStates {
     /// Every crew's dial made anew: of bots of `tier`, by what the match's mode has it read (`ObjectiveMap::dial_reads`).
     pub(super) fn set_dials(&mut self, tier: BotTier, reads: DialReads) {
         for crew in &mut self.crews {
-            crew.dial = Skill::new(&crew.tuning.skill, tier, reads);
+            crew.dial = Skill::new(&crew.tuning.skill, tier, Some(reads));
         }
     }
 
-    /// The match's shape: two teams, or every player alone.
-    pub(super) fn shape(&self) -> Sides {
+    /// The match's shape.
+    pub(super) fn shape(&self) -> MatchShape {
         self.shape
     }
 
@@ -281,8 +278,8 @@ impl SideStates {
     /// What the log says a list of bare numbers, one a crew, goes by.
     pub(super) fn crew_kind(&self) -> &'static str {
         match self.shape {
-            Sides::Teams => "team",
-            Sides::Own => "crew",
+            MatchShape::Teams => "team",
+            MatchShape::Alone => "crew",
         }
     }
 
@@ -348,7 +345,7 @@ mod tests {
             let states = SideStates::new(places, tunings());
             let sides: Vec<Side> = states.iter().map(|state| state.side()).collect();
             assert_eq!(sides, [Side::FIRST, Side::SECOND], "{places:?}");
-            assert_eq!(states.shape(), Sides::Teams);
+            assert_eq!(states.shape(), MatchShape::Teams);
             assert_eq!(states.slots().map(|slot| states.state(slot).side()).collect::<Vec<_>>(), sides);
             assert_eq!([Side::FIRST, Side::SECOND].map(|side| states.slot(Scope::Side(side))), [Some(SideSlot(0)), Some(SideSlot(1))]);
             assert_eq!(states.iter().map(|state| state.crew.index()).collect::<Vec<_>>(), [0, 1], "a team is a crew");
@@ -363,7 +360,7 @@ mod tests {
         let states = SideStates::new(&places, tunings());
         let sides: Vec<Side> = states.iter().map(|state| state.side()).collect();
         assert_eq!(sides, [Side::Lone(1), Side::Lone(2), Side::Lone(4)]);
-        assert_eq!(states.shape(), Sides::Own);
+        assert_eq!(states.shape(), MatchShape::Alone);
         assert_eq!(states.slot(Scope::Side(Side::Lone(0))), None, "a human has no state");
         assert_eq!(states.slot_of(Scope::Side(Side::Lone(4))), SideSlot(2));
         assert_eq!(states.crews().count(), 1);

@@ -1,11 +1,9 @@
 //! What the bots did over the match, for its log: the report lines and the counts behind them. The counters' lines are
 //! [`Bots::drift_report`]'s (`counters.rs`).
 
-use survarium::v026g::maps::Sides;
-
 #[cfg(test)]
 use super::super::{trap_react, traps};
-use super::super::side::Crew;
+use super::super::side::{Crew, MatchShape};
 #[cfg(any(test, feature = "client-test"))]
 use super::super::trap_know;
 use super::super::{Bot, Bots, guns, reflex, smoke, stock, threat};
@@ -47,7 +45,7 @@ impl Bots {
     /// [A391] The match-end line `the bots' Breaches: ...`, a part a team; none where every player is alone, since a Breach takes
     /// mates.
     pub(crate) fn breach_report(&self) -> Option<String> {
-        if self.sides.shape() == Sides::Own {
+        if self.sides.shape() == MatchShape::Alone {
             return None;
         }
         let line = |c: &threat::BreachCounts| {

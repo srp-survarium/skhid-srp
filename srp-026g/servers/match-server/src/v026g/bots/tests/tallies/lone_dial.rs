@@ -22,7 +22,7 @@ impl DialTally {
     /// The dial of `crew`, bots of `tier`, after a poll.
     pub(super) fn polled(&mut self, crew: &CrewState, tier: BotTier) {
         let (tuning, dial) = (&crew.tuning.skill, &crew.dial);
-        self.band = tuning.dial_band(dial.reads);
+        self.band = tuning.dial_band(dial.reads.expect("a lone mode's dial goes by something"));
         let bracket = tuning.of_tier(tier);
         self.outside_bracket_polls += u32::from(!(bracket.min..=bracket.max).contains(&dial.skill));
         let (at, read) = dial.last_look(tuning);
@@ -58,6 +58,8 @@ mod tests {
         // The top tier's floor over the skill this dial comes to.
         tuning.skill.tiers.get_mut(&SkillBracket::High).unwrap().min = 0.6;
         let mut sides = SideStates::new(&[(Side::Lone(0), true), (Side::Lone(1), true)], CrewTunings::new(Arc::new(tuning.clone())));
+        let reads = DialReads::Duels(Sides::Own);
+        sides.set_dials(BotTier::default(), reads);
         let slot = sides.slot_of(Scope::Side(Side::Lone(0)));
         let mut tally = DialTally::default();
         // The bots win every duel up to the first look, then lose until two of three are the human's.
@@ -70,7 +72,7 @@ mod tests {
             }
             tally.polled(sides.crew_of(slot), BotTier::default());
         }
-        let (low, high) = tuning.skill.dial_band(DialReads::Duels(Sides::Own));
+        let (low, high) = tuning.skill.dial_band(reads);
         assert!(low < 4.0 / 6.0 && 4.0 / 6.0 < high, "{low} to {high}");
         assert_eq!(tally, DialTally { band: (low, high), looked: 120_000, in_band_at: Some(120_000), outside_bracket_polls: 0 });
         // A dial made for another tier than the match's bots are of.

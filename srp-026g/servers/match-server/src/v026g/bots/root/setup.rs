@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
-use survarium::v026g::maps::{MapMode, Sides, SpawnProtection};
+use survarium::v026g::maps::{MapMode, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::twist::Armed;
 
@@ -21,7 +21,7 @@ use super::super::layers::MapLayers;
 use super::super::objective::Mode;
 use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
-use super::super::side::{Scope, Side};
+use super::super::side::{BadSide, Scope, Side};
 use super::super::side_states::SideStates;
 use super::super::trace::Trace;
 #[cfg(test)]
@@ -278,10 +278,10 @@ impl Bots {
         self.features.weapons = weapons.into_iter().map(|weapon| self.to_the_others(weapon)).collect();
     }
 
-    /// `weapon` as the others read it: by its sights where every player is alone, as a bot there reads its own
-    /// ([`Bot::weapon`]); by its class alone in a match of two teams.
+    /// `weapon` as the others read it: by its class alone in a match of two teams, else by its sights, as a bot there reads its own
+    /// ([`Bot::weapon`]).
     fn to_the_others(&self, weapon: Option<reflex::WeaponKind>) -> Option<reflex::WeaponKind> {
-        weapon.map(|kind| kind.read(self.sides.shape() == Sides::Own))
+        weapon.map(|kind| kind.read(self.sides.shape().by_newer_rules()))
     }
 
     /// [Gap 6] The kind of the weapon a world shows in one place's hands, to the others.
@@ -352,10 +352,12 @@ impl Bots {
         self.layers.leaves = leaves;
     }
 
-    /// A place added to the match (a late joiner: never a bot).
-    pub(crate) fn push_place(&mut self, side: Side) {
+    /// A place added to the match, whose roster has the team byte `team` (a late joiner: never a bot).
+    pub(crate) fn push_place(&mut self, team: u8) -> Result<(), BadSide> {
+        let side = Side::of(self.sides.shape(), self.bots.len(), team)?;
         self.bots.push(None);
         self.tracker.push_place(side);
+        Ok(())
     }
 
     /// [Gap 8] The map's spawn protection (its respawn points' time).

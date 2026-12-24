@@ -419,7 +419,7 @@ impl Tracker {
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
-            spawn_protection: SpawnProtection::none(mode.sides()),
+            spawn_protection: SpawnProtection::none(mode.rules().sides()),
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
             kill_feed: KillFeed::default(),

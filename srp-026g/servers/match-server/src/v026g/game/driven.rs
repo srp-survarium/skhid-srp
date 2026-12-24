@@ -271,9 +271,9 @@ impl Walkers {
                 return None;
             }
         };
-        let map_sides = rules.mode().sides();
+        let shape = rules.mode().shape();
         let sides: Result<Vec<Side>, _> =
-            formed.places.iter().enumerate().map(|(index, place)| Side::of(map_sides, index, place.team)).collect();
+            formed.places.iter().enumerate().map(|(index, place)| Side::of(shape, index, place.team)).collect();
         let sides = match sides {
             Ok(sides) => sides,
             Err(error) => {
@@ -996,11 +996,9 @@ impl Game {
     /// would count its places apart. No real match gets there: the seating refuses a team over 1 (`session::matchmaking`,
     /// `seat_solo` and `late_seats`).
     pub(super) fn push_driven_place(&mut self, team: u8) {
-        let place = self.drives.len();
         self.drives.push(None);
         if let Some(walkers) = self.walkers.as_mut() {
-            let side = Side::of(self.formed.played.map().mode.sides(), place, team);
-            walkers.bots.push_place(side.unwrap_or_else(|error| panic!("a late joiner's {error}")));
+            walkers.bots.push_place(team).unwrap_or_else(|error| panic!("a late joiner's {error}"));
         }
     }
 

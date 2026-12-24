@@ -381,7 +381,7 @@ impl Bot {
         by_data: bool,
     ) -> Option<reflex::WeaponKind> {
         let held = if by_data {
-            let by_sights = self.side.team().is_none() || tuning.aim.combat.band_by_sights;
+            let by_sights = self.side.shape().by_newer_rules() || tuning.aim.combat.band_by_sights;
             self.reflex.arms().map(|_| reflex::WeaponKind::of_gun(self.reflex.held_gun()).read(by_sights))
         } else {
             None

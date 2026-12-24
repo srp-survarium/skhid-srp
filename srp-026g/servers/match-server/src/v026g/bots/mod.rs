@@ -195,7 +195,6 @@ use mapdata::NodeId;
 use mapdata::Vec3;
 use mapdata::World;
 use survarium::v026g::loadouts::BotRole;
-use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
@@ -261,6 +260,7 @@ use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 use sense::RayBudget;
 use side::Crew;
+use side::MatchShape;
 use side::Scope;
 use side::Side;
 #[cfg(test)]
@@ -884,16 +884,16 @@ impl Bots {
         }
         match self.sides.shape() {
             // In slot order, each asked right before its own pass: team 1's turn reads team 0's pass of this poll.
-            Sides::Teams => {
+            MatchShape::Teams => {
                 for slot in self.sides.slots() {
                     if self.team_due(slot, play, view) {
                         each(self, slot);
                     }
                 }
             }
-            // Chosen before the first runs: a lone pass writes no other side's clock.
-            Sides::Own => {
-                for slot in self.lone_due(play, view) {
+            // Chosen before the first runs: such a pass writes no other side's clock.
+            MatchShape::Alone => {
+                for slot in self.sides_due(play, view) {
                     each(self, slot);
                 }
             }

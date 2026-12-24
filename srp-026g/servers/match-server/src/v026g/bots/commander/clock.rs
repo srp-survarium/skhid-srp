@@ -2,17 +2,15 @@
 //! pass (`commander.rs`) that notes the pass and times the next one. Two rules, not one, by the match's shape
 //! (`SideStates::shape`), each a `match` arm where the poll picks the passes (`Bots::commanders`) and in [`CommanderPass::stage_clock`].
 //! Two teams: the rule they always had ([`Bots::team_due`], `team_ran`: team 1 put off a tick, or pulled half a period early, off team
-//! 0's pass). Every player alone: at most [`LONE_PASSES_A_POLL`] passes a poll, the side due longest first ([`lone_served`]).
+//! 0's pass). Every player alone: at most [`PASSES_A_POLL`] passes a poll, the side due longest first ([`served`]).
 
-use survarium::v026g::maps::Sides;
-
-use super::super::side::{Scope, Side, TEAMS, Team};
+use super::super::side::{MatchShape, Scope, Side, TEAMS, Team};
 use super::super::side_states::{SideSlot, SideStates, scope_bots};
 use super::super::{Bot, Bots, MatchView, PlayNow};
 use super::CommanderPass;
 
-/// Every player alone: the most commander passes a poll, the number a match of two teams runs in its worst poll.
-const LONE_PASSES_A_POLL: usize = 2;
+/// The most commander passes a poll in a match without teams: the number a match of two teams runs in its worst poll.
+const PASSES_A_POLL: usize = 2;
 
 /// When a side's commander ran and runs next: a field of its state (`SideState::clock`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -21,7 +19,7 @@ pub(in super::super) struct CommanderClock {
     pub(in super::super) next: u32,
     /// The match clock ms of its last pass (`None` before its opening pass).
     pub(in super::super) last: Option<u32>,
-    /// Consecutive polls team 1 deferred to avoid colliding with team 0 on the same tick. Two teams only: a lone side's stays 0.
+    /// Consecutive polls team 1 deferred to avoid colliding with team 0 on the same tick. Two teams only: any other side's stays 0.
     pub(in super::super) deferred: u8,
     /// Whether its opening pass of the countdown was made (`roam.fresh_claims`): the match's, or since then a round's
     /// ([`Self::open_again`]).
@@ -52,8 +50,8 @@ impl CommanderClock {
         self.wake(Wake::By(now));
     }
 
-    /// Every player alone: its pass ran at `now`, and the next is due a period on. No stagger: [`lone_served`] spreads the sides.
-    fn ran_alone(&mut self, now: u32, period_ms: u32) {
+    /// A match without teams: its pass ran at `now`, and the next is due a period on. No stagger: [`served`] spreads the sides.
+    fn ran(&mut self, now: u32, period_ms: u32) {
         self.last = Some(now);
         self.next = now.saturating_add(period_ms);
     }
@@ -63,10 +61,10 @@ impl CommanderPass<'_> {
     /// The side's clock: this pass noted, the next one timed, by the match's shape.
     pub(super) fn stage_clock(&mut self) {
         match self.sides.shape() {
-            Sides::Teams => self.team_ran(),
-            Sides::Own => {
+            MatchShape::Teams => self.team_ran(),
+            MatchShape::Alone => {
                 let Self { slot, now, tuning, .. } = *self;
-                self.sides.state_mut(slot).clock.ran_alone(now, tuning.think.commander_ms);
+                self.sides.state_mut(slot).clock.ran(now, tuning.think.commander_ms);
             }
         }
     }
@@ -147,12 +145,12 @@ impl Bots {
         opening
     }
 
-    /// Every player alone: the sides whose commander passes run in this poll, in the order they run ([`lone_served`]). The passes'
+    /// A match without teams: the sides whose commander passes run in this poll, in the order they run ([`served`]). The passes'
     /// notes say whether they are a countdown's.
-    pub(in super::super) fn lone_due(&mut self, play: PlayNow, view: &MatchView) -> Vec<SideSlot> {
+    pub(in super::super) fn sides_due(&mut self, play: PlayNow, view: &MatchView) -> Vec<SideSlot> {
         self.opening_pass = play.opens();
         let bots = &self.bots;
-        lone_served(&mut self.sides, view.clock, play, |scope| in_match(bots, scope, view))
+        served(&mut self.sides, view.clock, play, |scope| in_match(bots, scope, view))
     }
 }
 
@@ -161,8 +159,8 @@ fn in_match(bots: &[Option<Bot>], scope: Scope, view: &MatchView) -> bool {
     scope_bots(bots, scope).any(|b| b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive))
 }
 
-/// Every player alone: the sides whose passes run in this poll, at most [`LONE_PASSES_A_POLL`], in the order they run. A side is due
-/// when its time has come (`next`) and play is on; while it is off, once, when `in_match` says its bot is in the match (its opening
+/// A match without teams: the sides whose passes run in this poll, at most [`PASSES_A_POLL`], in the order they run. A side is due
+/// when its time has come (`next`) and play is on; while it is off, once, when `in_match` says a bot of it is in the match (its opening
 /// pass, noted here). The due sides go by the time each has been due, counted from no earlier than the match's latest pass (the
 /// newest `last` of every side), then the one whose last pass is older (never: first), then the lower slot. The others are written
 /// nothing, so they are asked first at the next poll.
@@ -174,7 +172,7 @@ fn in_match(bots: &[Option<Bot>], scope: Scope, view: &MatchView) -> bool {
 /// is newer than X's for good. So each other side goes ahead of X at most once, two a poll: X runs by the `ceil(n / 2)`-th poll at
 /// which it is due (n sides, polls at rising clocks). With no wake-up each side's passes are a period apart while the polls come at
 /// least `n / 2` times a period (the match loop's come every few ms: `server.rs`, `BOT_WORKER_TICK`).
-fn lone_served(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl Fn(Scope) -> bool) -> Vec<SideSlot> {
+fn served(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl Fn(Scope) -> bool) -> Vec<SideSlot> {
     let floor = sides.iter().filter_map(|state| state.clock.last).max();
     let mut due: Vec<(u32, Option<u32>, SideSlot)> = Vec::new();
     for slot in sides.slots() {
@@ -185,7 +183,7 @@ fn lone_served(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl F
         }
     }
     due.sort_unstable();
-    due.truncate(LONE_PASSES_A_POLL);
+    due.truncate(PASSES_A_POLL);
     for &(.., slot) in &due {
         sides.state_mut(slot).clock.opened |= play.opens();
     }
@@ -213,17 +211,17 @@ mod tests {
     fn bot(sides: &SideStates, slot: SideSlot) -> usize {
         match sides.state(slot).side() {
             Side::Lone(place) => place - 1,
-            Side::Team(team) => panic!("{} in a lone match", Side::Team(team)),
+            side => panic!("{side} in a lone match"),
         }
     }
 
-    /// One poll of the commanders, as `Bots::commanders` runs them where every player is alone: the passes [`lone_served`] gives,
+    /// One poll of the commanders, as `Bots::commanders` runs them in a match without teams: the passes [`served`] gives,
     /// each noted by its pass's clock stage (`CommanderPass::stage_clock`), at its crew's period.
     fn poll(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl Fn(Scope) -> bool) -> Vec<SideSlot> {
-        let served = lone_served(sides, now, play, in_match);
+        let served = served(sides, now, play, in_match);
         for &slot in &served {
             let period = sides.tuning(slot).think.commander_ms;
-            sides.state_mut(slot).clock.ran_alone(now, period);
+            sides.state_mut(slot).clock.ran(now, period);
         }
         served
     }

@@ -11,6 +11,7 @@ use std::sync::Arc;
 use mapdata::{MapData, Spawn, Vec3, World};
 use survarium::v026g::maps::{SOLO_TEAM, Sides};
 
+use super::side::MatchShape;
 use super::tactics::SPAWN_AREA_M;
 
 /// How near a solo point counts as at it, metres across: bots keep their traps and their goals off it. Not a team's
@@ -37,11 +38,11 @@ pub(super) fn numbered(map: &MapData, sides: Sides) -> impl Iterator<Item = (usi
 }
 
 impl MatchSpawns {
-    pub(super) fn of(world: &Arc<World>, sides: Sides) -> Self {
-        match sides {
-            Sides::Teams => Self::Teams(world.clone()),
-            Sides::Own => {
-                let points = numbered(&world.map, sides).map(|(_, spawn)| spawn.clone()).collect();
+    pub(super) fn of(world: &Arc<World>, shape: MatchShape) -> Self {
+        match shape {
+            MatchShape::Teams => Self::Teams(world.clone()),
+            MatchShape::Alone => {
+                let points = numbered(&world.map, Sides::Own).map(|(_, spawn)| spawn.clone()).collect();
                 Self::Lone { points, clear_m: LONE_CLEAR_M }
             }
         }
@@ -145,14 +146,14 @@ mod tests {
     }
 
     /// The points of `map` for a match of `sides`. Its ground is one metre of floor: no rule here reads it.
-    fn of_map(map: MapData, sides: Sides) -> MatchSpawns {
+    fn of_map(map: MapData, shape: impl Into<MatchShape>) -> MatchSpawns {
         let faces = crate::v026g::bots::body::tests::floor(0.0, 0.0, 1.0, 1.0, 0.0);
         let grid = WalkGrid::build(&faces, [0.0, 0.0, 1.0, 1.0], 0.25, mapdata::Body::default());
-        MatchSpawns::of(&Arc::new(World::assemble(map, grid.into(), RayTree::build(&[]).into())), sides)
+        MatchSpawns::of(&Arc::new(World::assemble(map, grid.into(), RayTree::build(&[]).into())), shape.into())
     }
 
-    fn of_points(spawns: Vec<Spawn>, sides: Sides) -> MatchSpawns {
-        of_map(MapData { spawns, ..MapData::default() }, sides)
+    fn of_points(spawns: Vec<Spawn>, shape: impl Into<MatchShape>) -> MatchSpawns {
+        of_map(MapData { spawns, ..MapData::default() }, shape)
     }
 
     fn xs<'a>(points: impl IntoIterator<Item = &'a Spawn>) -> Vec<f32> {

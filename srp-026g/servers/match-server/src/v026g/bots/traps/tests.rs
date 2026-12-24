@@ -1295,7 +1295,7 @@ fn spawns_at(at: Vec3, team: i32, sides: survarium::v026g::maps::Sides) -> Match
         map.spawns.truncate(1);
         (map.spawns[0].position, map.spawns[0].team) = (at, team);
     });
-    MatchSpawns::of(&world, sides)
+    MatchSpawns::of(&world, sides.into())
 }
 
 /// Whether a bot with a trap plans one on the enemies' lane beside it, by its mode and whether its play has it stay there: a team's

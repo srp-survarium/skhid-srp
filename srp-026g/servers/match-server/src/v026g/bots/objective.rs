@@ -367,7 +367,7 @@ impl ObjectiveMap {
     /// won by the time a thing is held, that time.
     pub(super) fn dial_reads(self) -> DialReads {
         match self.mode {
-            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => DialReads::Duels(self.mode.sides()),
+            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => DialReads::Duels(self.mode.rules().sides()),
             Mode::Lone(LoneMode::CatchTheBattery) => DialReads::HeldTime,
         }
     }
