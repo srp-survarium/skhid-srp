@@ -24,6 +24,7 @@ use crate::files::{File, FileFault, Layer, Part};
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing, lists};
 use crate::read::Held;
+use crate::shown_text::{self, Number, ShownText};
 
 /// Where a name is given.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -241,7 +242,7 @@ fn ask(kind: &'static Kind, value: &Value, names: Seen, game: &dyn GameNames) ->
 }
 
 /// The words of a value that may be names, each with the kind it has to be of; of a condition, those that its
-/// readings are asked about.
+/// readings are asked about, and of a line that players read, those in its braces.
 pub(crate) fn words(kind: &'static Kind, value: &Value) -> Vec<(&'static Kind, String)> {
     match (kind, value) {
         (Kind::Names(kind), Value::Text(text)) => {
@@ -254,6 +255,11 @@ pub(crate) fn words(kind: &'static Kind, value: &Value) -> Vec<(&'static Kind, S
             readings.flat_map(Asked::names).collect()
         }
         (Kind::Counted, Value::Text(text)) => Asked::checked(text).names(),
+        (Kind::Text { .. }, Value::Text(text)) => {
+            let text = ShownText::checked(text);
+            let asked = text.numbers().map(Number::asks);
+            asked.map(|(kind, name)| (kind, name.to_string())).collect()
+        }
         (_, Value::Word(word) | Value::Text(word)) => vec![(kind, word.clone())],
         _ => Vec::new(),
     }
@@ -275,7 +281,8 @@ fn ask_word(kind: &Kind, word: &str, names: Seen, game: &dyn GameNames) -> Resul
 fn mistakable() -> &'static BTreeMap<Thing, BTreeSet<Thing>> {
     static MISTAKABLE: LazyLock<BTreeMap<Thing, BTreeSet<Thing>>> = LazyLock::new(|| {
         let mut mistakable: BTreeMap<Thing, BTreeSet<Thing>> = BTreeMap::new();
-        for things in lists().kinds().map(Kind::things) {
+        let kinds = lists().kinds().chain(shown_text::asked());
+        for things in kinds.map(Kind::things) {
             for thing in things {
                 let others = things.iter().filter(|other| *other != thing);
                 mistakable.entry(*thing).or_default().extend(others);

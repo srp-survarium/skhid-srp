@@ -2,6 +2,7 @@ use std::fmt;
 
 use crate::condition::Unread;
 use crate::lists::lists;
+use crate::shown_text::Garbled;
 
 /// A line that the closed lists do not allow as it stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +70,13 @@ pub enum Not {
     Empty,
     /// Neither a condition nor, where one may be counted, a reading.
     ACondition(Unread),
+    /// No line that a player can read.
+    AShownText(Garbled),
+    /// More letters than its place on the screen has.
+    TooLong {
+        letters: usize,
+        most: usize,
+    },
     Under {
         value: String,
         least: f64,
@@ -140,6 +148,10 @@ impl fmt::Display for Not {
                 "{value} stands in quotes: a name or a number is never quoted, only a text is"
             ),
             Not::ACondition(why) => why.fmt(f),
+            Not::AShownText(why) => why.fmt(f),
+            Not::TooLong { letters, most } => {
+                write!(f, "{letters} letters, and the screen holds {most}")
+            }
             Not::Empty => f.write_str("there is no name between the quotes"),
             Not::Under { value, least } => {
                 write!(f, "{value} is under {least}, the least this may be")

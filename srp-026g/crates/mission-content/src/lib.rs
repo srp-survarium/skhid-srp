@@ -6,7 +6,8 @@
 //!
 //! 1. [`kdl::read`]: every line is of the kind the language allows, and every block closes.
 //! 2. `format`: the file begins with a format this reader knows.
-//! 3. [`check`]: every line, value and number is one of the closed lists ([`lists`]).
+//! 3. [`check`]: every line, value and number is one of the closed lists ([`lists`]), and every line that
+//!    players read (`shown_text`) has room on the screen.
 //! 4. The head of the mission as typed values, with what the lists cannot say of it.
 //! 5. `names`: every name is given once and means one thing; then every name that is asked for is given, and
 //!    the two sides of every comparison in a [`condition`] are of one kind.
@@ -38,6 +39,7 @@ mod rules;
 #[cfg(test)]
 mod sample;
 mod shared;
+mod shown_text;
 mod story;
 mod talk;
 mod trial;
@@ -50,4 +52,5 @@ pub use files::{FileFault, Filing};
 pub use format::NoFormat;
 pub use names::{GameNames, Naming};
 pub use rules::{Breach, CalmSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip, TaskSlip};
+pub use shown_text::Garbled;
 pub use unfit::Unfit;

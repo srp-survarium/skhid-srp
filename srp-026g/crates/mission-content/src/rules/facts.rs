@@ -5,11 +5,12 @@ use std::fmt;
 
 use mission::{Fact, Name};
 
-use super::{Breach, conditions};
+use super::{Breach, conditions, shown_texts};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::StepKind;
 use crate::kdl::Value;
 use crate::lists::Kind;
+use crate::shown_text::Number;
 
 /// A fact that the story has no use for as it stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,8 +93,8 @@ fn changes(sources: &Sources) -> Vec<Change<'_>> {
     changes
 }
 
-/// The words that conditions and counts ask for, with the first place of each; a fact is one of them if
-/// anything asks for it.
+/// The words that conditions, counts and lines for players ask for, with the first place of each; a fact is
+/// one of them if anything asks for it.
 fn asked(sources: &Sources) -> BTreeMap<String, String> {
     let mut asked = BTreeMap::new();
     for file in sources.own_files() {
@@ -103,6 +104,13 @@ fn asked(sources: &Sources) -> BTreeMap<String, String> {
         };
         for (line, _, written) in conditions(file) {
             written.words().into_iter().for_each(|word| ask(word, line));
+        }
+        for (line, text) in shown_texts(file) {
+            for number in text.numbers() {
+                if let Number::Now(name) = number {
+                    ask(name.as_str(), line);
+                }
+            }
         }
         for held in &file.checked.values {
             if let (Kind::Counted, Value::Word(fact)) = (held.kind, &held.value) {

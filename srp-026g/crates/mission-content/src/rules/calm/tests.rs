@@ -122,6 +122,38 @@ route round{settings} {{
 }
 
 #[test]
+fn a_man_turns_round_at_the_end_of_every_way_of_a_fork() {
+    let looks = " wait=\"5 12\" look=\"tree_1\"";
+    let told = |ways: &str| {
+        let routes = format!("format 1\nmap \"meadow\"\nroute round loop=#false {{\n{ways}}}\n");
+        let told = broken_with("", "", &[("maps/meadow/routes.kdl", &routes)]);
+        let lines = told.iter().map(|told| {
+            let place = told.split(": ").next().unwrap();
+            let line = place.strip_prefix("maps/meadow/routes.kdl:").unwrap();
+            line.parse().unwrap()
+        });
+        lines.collect::<Vec<u32>>()
+    };
+    let stop = "stop at=bridge\n";
+    let busy = format!("stop at=bridge{looks}\n");
+    let fork = |one: &str, other: &str| {
+        format!("fork {{\nleg one {{\n{one}}}\nleg other {{\n{other}}}\n}}\n")
+    };
+    // The first line of a way is the 4th of the file.
+    let ends = |last: &str| told(&format!("{busy}{stop}{last}"));
+    assert_eq!(ends(&fork(&busy, &busy)), [0; 0]);
+    assert_eq!(ends(&fork(&format!("{busy}{stop}"), &busy)), [9]);
+    assert_eq!(ends(&fork(&busy, stop)), [11]);
+    // He who goes a way without a stop turns at the one before the fork.
+    assert_eq!(ends(&fork(&busy, "")), [5]);
+    let begins = |first: &str| told(&format!("{first}{stop}{busy}"));
+    assert_eq!(begins(&fork(&format!("{stop}{busy}"), &busy)), [6]);
+    assert_eq!(begins(&fork(&busy, "")), [11]);
+    // One that is both the first and the last is told once.
+    assert_eq!(told(&format!("{stop}{}", fork(&busy, ""))), [4]);
+}
+
+#[test]
 fn everybody_is_somewhere() {
     let men = "    characters 2 look=villager profile=man name=villager\n";
     let porter = "    character porter look=villager profile=man name=villager {\n        starts at=bridge\n    }\n";

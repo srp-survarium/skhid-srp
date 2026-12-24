@@ -1,16 +1,17 @@
 //! The tasks of a mission: what is shown ends, and what ends was shown.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::Name;
 use mission::words::TaskVerb;
 
-use super::Breach;
 use super::stages::StageFile;
+use super::{Breach, shown_texts};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::Given;
+use crate::shown_text::Number;
 
 /// A task that the players would see wrongly.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +21,8 @@ pub enum TaskSlip {
         task: Name,
         other: Name,
     },
+    /// A line says how much of it is left, and it does not count.
+    NothingLeft(Name),
     NeverEnds(Name),
     NeverShown(Name),
 }
@@ -101,6 +104,31 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             faults.extend(slip.map(|(file, line, slip)| file.fault(line, Breach::Task(slip))));
         }
     }
+    faults.extend(nothing_left(sources));
+    faults
+}
+
+/// The lines that say what is left of a task which does not count.
+fn nothing_left(sources: &Sources) -> Vec<FileFault> {
+    let of_tasks = sources
+        .own_files()
+        .filter(|file| file.checked.block() == "objectives");
+    let tasks = of_tasks.flat_map(|file| file.checked.lines().all("objective"));
+    let counting = tasks.filter(|task| task.has("counts"));
+    let counting: BTreeSet<Name> = counting.map(|task| task.one("id")).collect();
+    let mut faults = Vec::new();
+    for file in sources.own_files() {
+        for (line, text) in shown_texts(file) {
+            for number in text.numbers() {
+                if let Number::Left(task) = number
+                    && !counting.contains(task)
+                {
+                    let slip = TaskSlip::NothingLeft(task.clone());
+                    faults.push(file.fault(line, Breach::Task(slip)));
+                }
+            }
+        }
+    }
     faults
 }
 
@@ -110,6 +138,10 @@ impl fmt::Display for TaskSlip {
             TaskSlip::SamePlace { task, other } => write!(
                 f,
                 "the tasks '{other}' and '{task}' have the same order=, and Tab lists them by it"
+            ),
+            TaskSlip::NothingLeft(task) => write!(
+                f,
+                "{{left:{task}}}: the task '{task}' does not count, so nothing of it is ever left"
             ),
             TaskSlip::NeverEnds(task) => write!(
                 f,

@@ -55,7 +55,7 @@ fn value(kind: &Kind) -> Value {
         Kind::Span => text("1 2"),
         Kind::Bool => Value::Bool(true),
         Kind::Condition => text("1 == 1"),
-        Kind::Game(_) | Kind::Text | Kind::Quoted => text("text"),
+        Kind::Game(_) | Kind::Text { .. } | Kind::Quoted => text("text"),
         Kind::Flag => panic!("a flag stands in a table"),
         kind => Value::Word(sample_name(kind.things()[0].0)),
     }

@@ -13,8 +13,10 @@ pub enum Kind {
     Word(&'static str),
     /// A name of the game's own data, of this kind.
     Game(&'static str),
-    /// A line a player reads.
-    Text,
+    /// A line a player reads, in every language with so many letters at the most.
+    Text {
+        most: Option<usize>,
+    },
     /// In quotes, and never shown to a player.
     Quoted,
     Number(Unit, Range),
@@ -79,7 +81,7 @@ impl Kind {
             Kind::New(_)
             | Kind::Word(_)
             | Kind::Game(_)
-            | Kind::Text
+            | Kind::Text { .. }
             | Kind::Quoted
             | Kind::Number(..)
             | Kind::Span
@@ -102,7 +104,7 @@ impl Kind {
             | Kind::NameOf(_)
             | Kind::Word(_)
             | Kind::Game(_)
-            | Kind::Text
+            | Kind::Text { .. }
             | Kind::Quoted
             | Kind::Number(..)
             | Kind::Span
@@ -136,6 +138,10 @@ impl Kind {
         if let Some(list) = written.strip_prefix('@') {
             return Some(Kind::Word(list));
         }
+        if let Some(most) = written.strip_prefix("text[..") {
+            let most = most.strip_suffix(']')?.parse().ok()?;
+            return Some(Kind::Text { most: Some(most) });
+        }
         let (word, range) = match written
             .strip_suffix(']')
             .and_then(|written| written.split_once('['))
@@ -150,7 +156,7 @@ impl Kind {
             return None;
         }
         Some(match word {
-            "text" => Kind::Text,
+            "text" => Kind::Text { most: None },
             "string" => Kind::Quoted,
             "span" => Kind::Span,
             "bool" => Kind::Bool,
@@ -239,7 +245,8 @@ impl fmt::Display for Kind {
             Kind::Names(kind) => write!(f, "\"{kind} ...\""),
             Kind::Word(list) => write!(f, "<{list}>"),
             Kind::Game(data) => write!(f, "\"<{data} of the game>\""),
-            Kind::Text => f.write_str("\"text\""),
+            Kind::Text { most: None } => f.write_str("\"text\""),
+            Kind::Text { most: Some(most) } => write!(f, "\"text, at most {most} letters\""),
             Kind::Quoted => f.write_str("\"string\""),
             Kind::Number(unit, range) => {
                 f.write_str(match unit {

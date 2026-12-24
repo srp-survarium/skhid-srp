@@ -269,6 +269,26 @@ fn a_fact_is_set_in_its_range_and_asked() {
 }
 
 #[test]
+fn a_fact_that_players_read_is_asked() {
+    let facts = "    fact lamps 0 min=0 max=3\n";
+    let rules = "    on entered {\n        add lamps 1\n        hint \"One lamp.|{now:lamps} lamps.\"\n    }";
+    assert_eq!(broken(facts, rules), [""; 0]);
+}
+
+#[test]
+fn a_line_says_what_is_left_of_a_task_that_counts() {
+    let rules = "goal light\non entered {\nhint \"One lamp.|{left:light} lamps.\"\n}";
+    let told = |settings: &str| {
+        let tasks =
+            format!("format 1\nobjective light order=1{settings} {{\n    goal \"Light it\"\n}}\n");
+        broken_with("", rules, &[("first/objectives.kdl", &tasks)])
+    };
+    assert_eq!(told(" count=2 counts=\"killed(watch)\""), [""; 0]);
+    let nothing_left = "first/stages/crossing.kdl:5: {left:light}: the task 'light' does not count, so nothing of it is ever left";
+    assert_eq!(told(""), [nothing_left]);
+}
+
+#[test]
 fn a_fact_that_a_task_counts_is_asked() {
     let facts = "    fact lamps 0 min=0 max=3\n";
     let rules = "    on entered {\n        add lamps 1\n    }";
