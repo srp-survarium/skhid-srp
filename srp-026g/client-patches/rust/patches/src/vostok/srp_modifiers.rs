@@ -143,7 +143,7 @@ pub fn booster_linked(ctx: &Context<'_>) {
 }
 
 /// The lists of the kit that a player has are made empty: a birth, a round that begins again (patch 519).
-pub fn kit_emptied(player: &super::Player<'_>) {
+pub fn kit_emptied(player: &super::world::Player<'_>) {
     emptied(player.thread(), KitKey::current(player.this));
 }
 

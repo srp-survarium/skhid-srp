@@ -1,5 +1,5 @@
 //! Read the live loader's bounds once, before the native indexed access.
-use super::{Context, Reg, Thread};
+use super::{Context, Thread};
 use super::world::read;
 use crate::raw;
 

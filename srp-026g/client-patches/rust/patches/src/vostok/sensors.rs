@@ -5,6 +5,7 @@
 
 use alloc::vec::Vec;
 use core::ffi::c_void;
+use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use engine_math::{GameTime, Vec3};
@@ -318,14 +319,14 @@ pub(super) trait Watcher {
 #[derive(Clone, Copy)]
 pub(super) struct Sensor<'t> {
     raw: raw::CollisionSensor,
-    thread: &'t Thread,
+    ticked_on: PhantomData<&'t Thread>,
 }
 
 impl<'t> Sensor<'t> {
     /// # Safety
     /// `raw` is a live thing's, on the thread that ticks its world.
-    pub unsafe fn of(raw: raw::CollisionSensor, thread: &'t Thread) -> Self {
-        Sensor { raw, thread }
+    pub unsafe fn of(raw: raw::CollisionSensor, _: &'t Thread) -> Self {
+        Sensor { raw, ticked_on: PhantomData }
     }
 
     fn areas(self) -> impl Iterator<Item = Area> + Clone {

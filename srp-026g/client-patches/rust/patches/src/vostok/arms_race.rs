@@ -4,6 +4,7 @@
 //! the pending object, tick_active_object's asks answered for it, a dropped one taken out of the
 //! world). Nothing here keeps state.
 
+use super::context::{Context, Reg};
 use super::player_events;
 use super::world::{Player, read};
 use crate::raw;
@@ -149,7 +150,7 @@ pub fn asked_own_battery(player: &Player<'_>, rule: RuleAddress) -> Option<(u8, 
 /// The icon record's carry test (`player_icons.carrier_mark`) answered "not a carrier": CL 0 (the
 /// setnz's), EAX the place x 3 (the lea the exit skips).
 pub fn unmark_carrier(ctx: &mut Context<'_>) {
-    let place = ctx.reg(super::context::Reg::Eax);
-    ctx.set_reg(super::context::Reg::Eax, place.wrapping_mul(3));
-    ctx.set_reg8(super::context::Reg::Ecx, 0);
+    let place = ctx.reg(Reg::Eax);
+    ctx.set_reg(Reg::Eax, place.wrapping_mul(3));
+    ctx.set_reg8(Reg::Ecx, 0);
 }

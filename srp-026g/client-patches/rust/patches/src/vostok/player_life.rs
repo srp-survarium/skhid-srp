@@ -98,7 +98,7 @@ impl<'t> Born<'t> {
             let supplies = Supplies::of(player.inventory(), thread);
             match Gun::BOTH.map(slot_of).into_iter().find(|&slot| supplies.item(slot).is_some()) {
                 Some(slot) => {
-                    supplies.press(slot, true, Time(self.now.0));
+                    supplies.press(slot, true, self.now);
                 }
                 None => player.set_pending_item(None),
             }
