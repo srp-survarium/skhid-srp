@@ -4,7 +4,8 @@ name = "mission_keys"
 patch = 603
 uses = ["item_hotkeys", "hold_keys"]
 
-# a talk's key is taken before patch 258's hold machine sees it (order 1)
+# a talk's key is taken before patch 258's hold machine sees it (order 1); a key that machine handles is left to
+# it, and what it makes is judged as it is queued (hold_keys.rs's push)
 [[hook]]
 site = "hold_keys.key"
 handler = "on_key"
