@@ -60,6 +60,8 @@ recoil = { path = "../../crates/recoil" }
 weapon-pickup = { path = "../../crates/weapon-pickup" }
 # The shooting range desk's commits and its mirror (`shooting-range-desk.md`).
 range-desk = { path = "../../crates/range-desk" }
+# A mission's own state, which the scripted client's worlds carry (`v026g::scripted`).
+mission-rule = { path = "../../crates/mission-rule" }
 # [body physics S3] The one model of the client's body: the bots' reckoning moves by it (`bots::body`), as the bench's stand-in does.
 client-body = { path = "../../crates/client-body" }
 # Client patch 180's throw-back command (Return to Sender), checked against the kits' skills.
