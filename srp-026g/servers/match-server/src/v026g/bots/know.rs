@@ -1272,6 +1272,13 @@ impl TeamKnowledge {
         self.marked = Marked::world(self.marked.take(), own, before, view, now);
     }
 
+    /// What the man on every map has left of his way home at `now` ([`Marked::way_home`]).
+    pub(super) fn mark_way_home(&mut self, now: u32, left_m: impl FnOnce(Place, Vec3) -> Option<f32>) {
+        if let Some(marked) = &mut self.marked {
+            marked.way_home(now, left_m);
+        }
+    }
+
     /// Whether every map shows `who` about `at`: a bot that sees him there expected him.
     pub(super) fn shown_at(&self, who: Place, at: Vec3) -> bool {
         self.marked.as_ref().is_some_and(|marked| marked.who == who && marked.is_near(at, noticing::KNOWN_M))
@@ -1280,6 +1287,12 @@ impl TeamKnowledge {
     /// The stay of the man on every map, if he stays.
     pub(super) fn marked_stay(&self) -> Option<Stay> {
         self.marked.as_ref()?.stay()
+    }
+
+    /// Where the side goes for `who`, the man on every map: where he stays, or where he is now if he does not bring the prize home
+    /// ([`Marked::gone_for`]).
+    pub(super) fn stay_of(&self, who: Place) -> Option<Stay> {
+        self.marked.as_ref().filter(|marked| marked.who == who)?.gone_for()
     }
 
     /// Where the enemy at `who` stays, as far as this side knows: a man on every map by his dot ([`Trail`]); a battery's carrier by the

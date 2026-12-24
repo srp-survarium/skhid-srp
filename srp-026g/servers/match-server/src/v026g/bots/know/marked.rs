@@ -1,6 +1,7 @@
-//! The man whose dot every player's map shows with the prize (Catch the Artifact's carrier: `HUD-LEDGER.md`, `ArtefactOnMap`), as one
-//! side knows him ([`Marked`]), and the one rule of when a man stays where he is ([`Trail`]). A side reads him at every world, whether
-//! its bot lives or not: a dead player still has the map before him.
+//! The man whose dot every player's map shows with the prize (Catch the Artifact's carrier, Artifact Hunt's: `HUD-LEDGER.md`,
+//! `ArtefactOnMap`), as one side knows him ([`Marked`]), the one rule of when a man stays where he is ([`Trail`]), and that of when one who
+//! is to bring the prize home does not come ([`Homeward`]). A side reads him at every world, whether its bot lives or not: a dead player
+//! still has the map before him.
 
 use std::collections::VecDeque;
 
@@ -61,6 +62,34 @@ impl Trail {
     }
 }
 
+/// A man who brings the prize home has this much less of his way left than ever before, metres ...
+const NEARER_M: f32 = 5.0;
+/// ... within this time, in which he walks as far as forty: one who has not is late, whether he stays somewhere or walks to and fro
+/// (GUESS).
+const COMES_MS: u32 = 15_000;
+
+/// How a man who has the prize gets on with it to his home: by the way he has left, for one who goes round a building comes no nearer across.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Homeward {
+    /// He had `nearest_m` left `at`, and no less since.
+    Comes { nearest_m: f32, at: u32 },
+    /// He is late, `since` then.
+    Late { nearest_m: f32, since: u32 },
+}
+
+impl Homeward {
+    /// At `now` he has `left_m` left. `stays_since`: since when he stays where he is, if he does; his lateness is taken for the rest of that
+    /// stay.
+    fn walked(self, left_m: f32, now: u32, stays_since: Option<u32>) -> Self {
+        let (Self::Comes { nearest_m, .. } | Self::Late { nearest_m, .. }) = self;
+        match self {
+            _ if left_m <= nearest_m - NEARER_M => Self::Comes { nearest_m: left_m, at: now },
+            Self::Comes { at, .. } if at + COMES_MS <= now => Self::Late { nearest_m, since: stays_since.unwrap_or(now) },
+            Self::Comes { .. } | Self::Late { .. } => self,
+        }
+    }
+}
+
 /// Two heights this near each other at one place on the map are one floor, metres.
 const ONE_FLOOR_M: f32 = 1.5;
 /// A floor seen empty is looked at again after so long, ms: a man behind a crate on it is missed by one look (GUESS).
@@ -75,6 +104,8 @@ pub(in super::super) fn one_floor(a: f32, b: f32) -> bool {
 pub(super) struct Marked {
     pub(super) who: Place,
     trail: Trail,
+    /// How he gets on with it to his home; none where the prize is brought to none.
+    homeward: Option<Homeward>,
     /// The height the side has him at: where he took the prize, if the world before showed it lying; since then where its bot sensed
     /// him, and its guesses ([`Self::floor`]).
     height: Option<f32>,
@@ -92,6 +123,7 @@ impl Marked {
         let mut marked = last.filter(|last| last.who == man.place).unwrap_or_else(|| Self {
             who: man.place,
             trail: Trail::default(),
+            homeward: None,
             height: match before {
                 Some(ArtefactOnMap::Lying { at, .. }) => Some(at.y),
                 Some(ArtefactOnMap::Carried { .. }) | None => None,
@@ -102,6 +134,16 @@ impl Marked {
         let feet = man.fix_feet.unwrap_or(man.feet);
         marked.trail.world(now, [feet.x, feet.z]);
         Some(marked)
+    }
+
+    /// What he has left of his way home at `now`, metres, as `left_m` tells it of a man and where he is; nothing where the prize is brought
+    /// nowhere, and while no way is known.
+    pub(super) fn way_home(&mut self, now: u32, left_m: impl FnOnce(Place, Vec3) -> Option<f32>) {
+        let Some(left_m) = self.found(now).and_then(|found| left_m(found.who, found.at)) else {
+            return;
+        };
+        let till_now = self.homeward.unwrap_or(Homeward::Comes { nearest_m: left_m, at: now });
+        self.homeward = Some(till_now.walked(left_m, now, self.trail.home.map(|(_, since)| since)));
     }
 
     /// The side's bot saw or heard him at `height`: he is there, whatever it took for empty.
@@ -141,12 +183,25 @@ impl Marked {
 
     /// None while he does not stay, or the side has no height for him.
     pub(super) fn stay(&self) -> Option<Stay> {
-        let ((_, since), &(_, [x, z])) = (self.trail.home?, self.trail.dots.back()?);
+        self.trail.home.and_then(|(_, since)| self.found(since))
+    }
+
+    /// Where he is gone for: he is late with the prize, or stays ([`Self::stay`]).
+    pub(super) fn gone_for(&self) -> Option<Stay> {
+        match self.homeward {
+            Some(Homeward::Late { since, .. }) => self.found(since),
+            Some(Homeward::Comes { .. }) | None => self.stay(),
+        }
+    }
+
+    /// His dot now, as a place he is found at `since` then; none while the side has no height for him.
+    fn found(&self, since: u32) -> Option<Stay> {
+        let &(_, [x, z]) = self.trail.dots.back()?;
         self.height.map(|y| Stay { who: self.who, at: Vec3::new(x, y, z), since })
     }
 }
 
-/// The marked man stays.
+/// The marked man stays, or is late with the prize and gone for wherever he walks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in super::super) struct Stay {
     pub(in super::super) who: Place,

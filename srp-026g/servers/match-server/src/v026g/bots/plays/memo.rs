@@ -1293,6 +1293,15 @@ impl Memo {
         self.lanes_home.get(zones_stamp(&tactics.hazards), key, || carrier_lanes(tactics, [from, to], side).map(std::sync::Arc::new))
     }
 
+    /// How much `who`, a man at `at` who has the mode's item, has left of his way home with it, metres: of the shorter one of his lanes. None:
+    /// it is brought nowhere, or no way is known.
+    pub(in super::super) fn way_home_m(&self, tactics: &Tactics, view: &MatchView, who: Place, at: Vec3) -> Option<f32> {
+        let side = view.place(who)?.side;
+        let home = self.home_of(tactics, view, side)?;
+        let lanes = self.lanes_home(tactics, at, home, side.team().map(PutRule::side_of))?;
+        lanes.first.ahead(at, home).last().map(|(metres, _)| metres)
+    }
+
     /// [PL1] The spot `bot` covers `mate`'s fight with `enemy` from (`trade::cover_spot`): the search made for the three within
     /// [`COVER_KEEP_MS`] before `now`, else `ask`'s (run with nothing locked), kept. The spot search (48 samples with a sight
     /// ray each) runs once per bot, mate and enemy and keep, not at every commander pass that offers the cover.

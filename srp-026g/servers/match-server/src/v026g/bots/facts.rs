@@ -316,6 +316,9 @@ impl Bots {
         // The man on every map with the mode's artefact, to each side, its bot alive or dead.
         for state in self.sides.iter_mut() {
             state.knowledge.mark(state.side, before.artefact(), &after, time);
+            if let Some(tactics) = &self.tactics {
+                state.knowledge.mark_way_home(time, |who, at| self.memo.way_home_m(tactics, &after, who, at));
+            }
         }
         // What becomes of the artefact changes the jobs of a side that goes for it together: its commander gives them at its next poll,
         // not at its own tick. A player alone has no such jobs, and his turn comes as ever.

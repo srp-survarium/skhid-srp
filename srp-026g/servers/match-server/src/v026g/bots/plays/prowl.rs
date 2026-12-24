@@ -23,7 +23,7 @@ use super::at_stay::{self, AtStay};
 use super::goals;
 use super::ground::{Eyes, LookSpots, Seen, walks_from};
 use super::memo::STOREY_GAP_M;
-use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, walk_to};
+use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, through_spawns, walk_at, walk_to};
 use super::{
     Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
 };
@@ -136,13 +136,12 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 /// What a player alone keeps for its Prowl over the runs of the play and over its lives (`plays::memory::BotState`): the ground it has
-/// seen, the shooters it has heard, the way it came in this life, and what it did at the last man's stay.
+/// seen, the shooters it has heard, and the way it came in this life.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Prowling {
     seen: Seen,
     heard: Vec<Heard>,
     trail: Trail,
-    at_stay: Option<Box<AtStay>>,
 }
 
 /// Where the bot got to, by its thinks. Kept here and not by what it goes for or by the run of the play: a player alone changes its goal
@@ -217,8 +216,6 @@ pub(crate) struct Watch<'a> {
     pub(crate) tuning: &'a super::Tuning,
     pub(crate) memory: &'a Memory,
     pub(crate) shots: &'a ShotsKnown,
-    /// The run of this play under way, if any.
-    pub(crate) run: Option<&'a State>,
     /// Whether it has meant to get on in one since its last think ([`State::means_to_walk`]): in another play it may stand by its will,
     /// and between two it has none (the pause after the stuck watch ended one).
     pub(crate) prowls: bool,
@@ -230,14 +227,11 @@ impl Prowling {
     /// A think of a player alone, after its memory took what it sensed: the ground it sees now, and the shooters it hears. One it has
     /// not heard for [`n::CROWD_S`] is heard anew, and taken into the choice after a delay the bot draws.
     pub(crate) fn think(&mut self, watch: &Watch<'_>, rng: &mut Rng) {
-        let Watch { now, view, me, tactics, memo, tuning, memory, shots, run, prowls, seen_at } = *watch;
+        let Watch { now, view, me, tactics, memo, tuning, memory, shots, prowls, seen_at } = *watch;
         let eyes = Eyes { me, view_deg: tuning.sense.view_deg, tactics, smoke: view.smoke.veil(view.clock, &tuning.smoke), leaves_s: tuning.sense.leaves_s };
         self.seen.look(memo.look_spots(tactics), &eyes, now);
         let in_sight = memory.tracks().iter().any(|t| t.sight_since.is_some());
         self.trail.think(seen_at, prowls && !in_sight, now, tuning.number(n::HEADWAY_M));
-        if let Some(run) = run {
-            self.at_stay.clone_from(&run.past().at_stay);
-        }
         let fresh_ms = ms(tuning.number(n::CROWD_S));
         self.heard.retain(|h| now <= h.last.saturating_add(fresh_ms));
         for who in memory.tracks().iter().map(|t| t.who) {
@@ -270,15 +264,6 @@ impl Prowling {
     /// A new life begins elsewhere: no way it came.
     pub(crate) fn new_life(&mut self) {
         self.trail = Trail::default();
-        if let Some(at_stay) = &mut self.at_stay {
-            at_stay.new_life();
-        }
-    }
-
-    /// What it did at the last man's stay.
-    #[cfg(test)]
-    pub(super) fn at_stay(&self) -> Option<&AtStay> {
-        self.at_stay.as_deref()
     }
 
     /// Whether `track` is in the bot's choice at `now`: a man it only heard, once the delay it drew for him is over.
@@ -331,7 +316,7 @@ pub(crate) struct Past {
     aside: Vec<Aside>,
     /// The look spots it could not get to since it last got to one: not taken again next.
     left: Vec<usize>,
-    /// What it did at the last man's stay, in this run and before ([`Prowling`]).
+    /// What it did at the last man's stay, in this run and before (`memory::BotState::at_stay`).
     at_stay: Option<Box<AtStay>>,
 }
 
@@ -369,7 +354,7 @@ pub(crate) enum State {
 }
 
 pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
-    State::Choose { past: Past { at_stay: cx.bot.prowling.at_stay.clone(), ..Past::default() } }
+    State::Choose { past: Past { at_stay: cx.bot.at_stay.cloned().map(Box::new), ..Past::default() } }
 }
 
 /// What a known enemy is worth going for: `there` (the chance that he is still about his place when the bot comes, `[0, 1]`) times
@@ -486,6 +471,11 @@ impl State {
             Self::Search { search, .. } => Some(search.sensed.0),
             Self::Choose { .. } | Self::Sweep { .. } | Self::About { .. } => None,
         }
+    }
+
+    /// What it did at the last man's stay.
+    pub(super) fn at_stay(&self) -> Option<&AtStay> {
+        self.past().at_stay.as_deref()
     }
 
     /// Whether it means to get on: it does not while it watches a man's place.
@@ -636,14 +626,10 @@ fn walks(cx: &Ctx) -> Option<Vec<f32>> {
 
 /// A step after `track`'s man. `Err`: done with him for now (kept in the past handed back).
 fn go_for(state: &mut State, mut past: Past, track: &Track, cx: &Ctx) -> Result<Step, Past> {
-    let stay = cx.team.marked_stay().filter(|stay| stay.who == track.who);
+    let stay = cx.team.stay_of(track.who);
     let in_sight = cx.memory.seen(track.who, cx.now, cx.view.clock).is_some();
     let step = match stay {
-        // From where it watches his place it fights him too: the floor under him may be the foot of a drop.
-        Some(_) if in_sight => {
-            let stands = past.at_stay.as_ref().is_some_and(|at_stay| at_stay.stands_for(track.who, cx.me.feet));
-            stands.then(|| Step::Continue(Intent::stay().looking(Look::At(track.at))))
-        }
+        Some(_) if in_sight => past.at_stay.as_ref().and_then(|at_stay| at_stay.fight(track, cx.me.feet)),
         Some(stay) => past.at_stay.get_or_insert_with(|| Box::new(AtStay::of(stay))).step(stay, cx),
         None => None,
     };
@@ -734,14 +720,16 @@ fn next_open_spot(cx: &Ctx, search: &mut Search) -> Option<Vec3> {
 /// An enemy in sight and noticed: nearer, to the distance fights are at as far as the gun in hand likes it, and no nearer. The reflex
 /// fights, and takes the legs when it wants them. None: farther than that and no way leads to him; it goes on with something else and
 /// shoots as it goes. A body that wins by the strike has no gun to fight with: it goes up to him, or on.
-fn close_in(cx: &Ctx, track: &Track) -> Option<Step> {
+pub(super) fn close_in(cx: &Ctx, track: &Track) -> Option<Step> {
     let (low, high) = cx.bot.weapon.map_or((0.0, f32::MAX), |kind| cx.tuning.aim.combat.band(kind));
     let near = cx.me.feet.distance_xz(track.at) <= cx.num(n::FIGHT_M).clamp(low, high);
     if near && !cx.view.objective().wins_by_strike(cx.me) {
         return Some(Step::Continue(Intent::stay().looking(Look::At(track.at))));
     }
-    let at = spot_floor(cx, track.at).filter(|&at| !cx.search_refuses(at, true))?;
-    Some(walk_to(cx, at, cx.num(n::NEAR_M)))
+    let through = through_spawns(cx);
+    let open = |at: Vec3| (through || cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)) && !cx.search_refuses(at, through);
+    let at = spot_floor(cx, track.at).filter(|&at| open(at))?;
+    Some(walk_at(cx, at, cx.num(n::NEAR_M)))
 }
 
 /// A step of the sweep: on to the look spot it goes to, or to the next one.
@@ -897,7 +885,7 @@ mod tests {
     fn watch(s: &mut Scenario, shots: &ShotsKnown, rng: &mut Rng, run: Option<&State>) {
         let prowls = run.is_some_and(State::means_to_walk);
         let mut prowling = std::mem::take(&mut s.prowling);
-        let watch = Watch { now: s.view.clock, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots, run, prowls, seen_at: (s.view.places[0].feet, s.view.clock) };
+        let watch = Watch { now: s.view.clock, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots, prowls, seen_at: (s.view.places[0].feet, s.view.clock) };
         prowling.think(&watch, rng);
         s.prowling = prowling;
     }
@@ -1000,7 +988,7 @@ mod tests {
             let mut prowling = Prowling::default();
             let shots = ShotsKnown::default();
             let (view, tactics, memo, tuning, memory) = (&s.view, &s.tactics, &s.memo, &s.tuning, &s.memory);
-            prowling.think(&Watch { now: view.clock, view, me: &view.places[0], tactics, memo, tuning, memory, shots: &shots, run: None, prowls: false, seen_at: (view.places[0].feet, view.clock) }, &mut Rng::new(1));
+            prowling.think(&Watch { now: view.clock, view, me: &view.places[0], tactics, memo, tuning, memory, shots: &shots, prowls: false, seen_at: (view.places[0].feet, view.clock) }, &mut Rng::new(1));
             prowling.seen.last(k).is_some()
         };
         assert!(looked(false), "in the open");

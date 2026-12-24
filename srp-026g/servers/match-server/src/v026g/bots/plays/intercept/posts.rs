@@ -8,6 +8,8 @@
 //! ahead of him still when he has beaten the first. The third stands on the other way he may turn to ([`Post::OtherWay`]), where the map has
 //! one. The fourth follows him ([`Post::Behind`]): most of what people drop is taken by the other side, within seconds.
 //!
+//! At one who does not come home no post is ahead of him: all who are sent have the one behind him.
+//!
 //! Every bot works its post out from the same dot and the same ways (`Memo::lanes_home`), so none has to know where a mate goes, and those
 //! who come back in one wave and run together part.
 

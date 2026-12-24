@@ -1,5 +1,6 @@
 //! What the plays of a bot remember between runs (a bot's feature state, `bots::features`).
 
+use super::at_stay::AtStay;
 use super::collect::FailedStand;
 use super::goals::Apart;
 use super::prowl::Prowling;
@@ -21,12 +22,17 @@ pub(crate) struct BotState {
     pub(crate) clearing: Option<super::clear_first::Clearing>,
     /// A player alone: the ground it has seen, the shooters it has heard and the way it came (`prowl`).
     pub(crate) prowling: Prowling,
+    /// What it did at the stay of the last man it went for where he stayed, by the run under way at its last think (`Running::at_stay`).
+    pub(crate) at_stay: Option<Box<AtStay>>,
 }
 
 impl Feature for BotState {
     /// It remembers over its lives: each entry runs out by its own time, or the plays end it.
     fn new_life(&mut self, _life: &Life) {
-        let Self { set_aside: _, apart: _, failed_stands: _, clearing: _, prowling } = self;
+        let Self { set_aside: _, apart: _, failed_stands: _, clearing: _, prowling, at_stay } = self;
         prowling.new_life();
+        if let Some(at_stay) = at_stay {
+            at_stay.again();
+        }
     }
 }

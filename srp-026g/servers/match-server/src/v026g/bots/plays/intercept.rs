@@ -34,15 +34,18 @@
 //!   when he is lost, gets into his base, or after a time drawn per run.
 //! - **A man who can shoot** (Artifact Hunt's: his gun is in his hands) is not run at. As many go for him as the side's jobs say, each to a
 //!   post of its own by its slot ([`armed`]): ahead of him it holds a point of his way that it reaches before him and fights from there,
-//!   and one follows behind. Everyone's maps show him, so he is never lost, and his delivery is an alarm for every one of them.
+//!   and one follows behind. One who stays where he is, or does not come, is attacked there ([`stays`]). Everyone's maps show him, so he
+//!   is never lost, and his delivery is an alarm for every one of them.
 
 mod armed;
 mod posts;
+mod stays;
 
 use super::{
     Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef, Vec3,
     considerations,
 };
+use super::at_stay::AtStay;
 use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::Theft;
 use crate::v026g::bots::path::RouteHeight;
@@ -573,6 +576,16 @@ pub(crate) enum State {
     FullHands(FullHands, Run),
     /// He can.
     Armed(armed::State, Run),
+}
+
+impl State {
+    /// What it did at the stay of the man it goes for, if it is at one.
+    pub(super) fn at_stay(&self) -> Option<&AtStay> {
+        match self {
+            Self::FullHands(..) => None,
+            Self::Armed(doing, _) => doing.at_stay(),
+        }
+    }
 }
 
 /// What the bot does about a man who cannot shoot.

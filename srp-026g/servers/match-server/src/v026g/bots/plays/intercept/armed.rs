@@ -1,23 +1,28 @@
 //! Intercept against a carrier who can shoot (his gun is in his hands: Artifact Hunt's). Each bot that goes has a post by its slot
 //! ([`super::posts`]). Ahead of him it holds a point of his way that it reaches before him and fights from there, and it never runs at him;
-//! one that is there before him on no point of its post is not sent there and fights where it is. Behind him it follows.
+//! one that is there before him on no point of its post is not sent there and fights where it is. Behind him it follows. A man who stays, or
+//! who does not bring it home, is gone for where he is ([`super::stays`]).
 
 use std::sync::Arc;
 
+use super::super::at_stay::AtStay;
 use super::super::{Candidate, Ctx, Place, PlayKind, Rank, SlotKey, Step, TargetRef, Vec3};
 use super::posts::{Post, along, posts_at};
-use super::{Carry, Run, cut_to, n, wait_at};
+use super::{Carry, Run, cut_to, n, stays, wait_at};
+use crate::v026g::bots::know::Stay;
 use crate::v026g::bots::lane_draw::TwoLanes;
 use crate::v026g::bots::objective::BASE_KEEP_M;
 use crate::v026g::bots::reflex::WeaponKind;
 
 /// The carrier as the bot knows him now.
-struct Hunted {
-    who: Place,
-    at: Vec3,
+pub(super) struct Hunted {
+    pub(super) who: Place,
+    pub(super) at: Vec3,
     home: Vec3,
     /// The ways he may take home from where he is; none: no way is known.
     lanes: Option<Arc<TwoLanes>>,
+    /// Where he stays or is late, if he does or is (`TeamKnowledge::stay_of`).
+    pub(super) stay: Option<Stay>,
 }
 
 impl Hunted {
@@ -36,8 +41,19 @@ pub(crate) enum State {
     Sent,
     /// Ahead of him, at the point `held` of `post` or on the way there.
     Hold { held: Held, post: Post },
+    /// He stays where he is, or is late: it goes to him.
+    AtHim { at_stay: Box<AtStay> },
     /// Behind him.
     Follow,
+}
+
+impl State {
+    pub(super) fn at_stay(&self) -> Option<&AtStay> {
+        match self {
+            Self::AtHim { at_stay } => Some(at_stay),
+            Self::Sent | Self::Hold { .. } | Self::Follow => None,
+        }
+    }
 }
 
 /// A point ahead of him that the bot goes to and holds.
@@ -54,14 +70,19 @@ impl Ctx<'_> {
         let who = carry.carrier?;
         let (at, home) = (self.known_place(who)?, self.intercept_home(carry)?);
         let his_side = self.bot.map_side.and_then(|side| self.enemy_side(side));
-        Some(Hunted { who, at, home, lanes: self.memo.lanes_home(self.tactics, at, home, his_side) })
+        let stay = self.team.stay_of(who);
+        Some(Hunted { who, at, home, lanes: self.memo.lanes_home(self.tactics, at, home, his_side), stay })
     }
 
-    /// The posts at him that the side's bots take now, each with its slot's key.
+    /// The posts at him that the side's bots take now, each with its slot's key. At one who stays or is late the slots are all the same: who has
+    /// one goes for him, and where nobody can come at him it is behind him.
     fn intercept_posts(&self, carry: &Carry, him: &Hunted) -> Vec<(u32, Post)> {
         let jobs = self.view.objective().jobs(self.view, self.me.side, &self.tuning.hunt.jobs);
-        let there_is = |post| post == Post::Behind || !self.intercept_points(post, him).is_empty();
-        posts_at(carry.item, jobs.map_or(0, |jobs| jobs.for_carrier.into()), there_is)
+        let sent = jobs.map_or(0, |jobs| jobs.for_carrier);
+        if him.stay.is_some() {
+            return (0..sent.into()).map(|key| (key, Post::Behind)).collect();
+        }
+        posts_at(carry.item, sent.into(), |post| post == Post::Behind || !self.intercept_points(post, him).is_empty())
     }
 
     /// The points of `post` ahead of him, each with his metres to it: none by his home while he is far from it.
@@ -100,8 +121,10 @@ pub(super) fn candidates(cx: &Ctx, carry: &Carry, alarm: bool, out: &mut Vec<Can
     };
     for (key, post) in cx.intercept_posts(carry, &him) {
         // Once sent, it goes on for as long as it is there before him at all.
-        let lead_s = if cx.intercepts_in(key) { 0.0 } else { cx.num(n::LEAD_MIN_S) };
+        let sent = cx.intercepts_in(key);
+        let lead_s = if sent { 0.0 } else { cx.num(n::LEAD_MIN_S) };
         let reach = match post {
+            _ if him.stay.is_some() => Some(cx.num(n::REACH_CUT)),
             Post::Behind => Some(cx.intercept_reach_behind(him.at, him.home, cx.carrier_mps())),
             Post::Ahead | Post::Near | Post::Deep | Post::OtherWay => {
                 cx.intercept_point(post, &him, lead_s).map(|_| cx.num(n::REACH_CUT))
@@ -116,17 +139,22 @@ pub(super) fn candidates(cx: &Ctx, carry: &Carry, alarm: bool, out: &mut Vec<Can
     }
 }
 
-/// To its post. That is its slot's of now: when a mate ahead falls, the commander gives his to the next.
+/// To its post, or to him if he stays or is late. Its post is its slot's of now: when a mate ahead falls, the commander gives his to
+/// the next.
 pub(super) fn step(state: &mut State, run: Run, carry: &Carry, cx: &Ctx) -> Step {
     let Some(him) = cx.hunted(carry) else {
         return Step::Failed("lost him");
     };
-    let Some((_, post)) = cx.intercept_posts(carry, &him).into_iter().find(|&(key, _)| cx.intercepts_in(key)) else {
+    let Some((key, post)) = cx.intercept_posts(carry, &him).into_iter().find(|&(key, _)| cx.intercepts_in(key)) else {
         return Step::Done("nobody is sent there any more");
     };
+    if let Some(step) = stays::step(state, &him, cx) {
+        return step;
+    }
     if post == Post::Behind {
         *state = State::Follow;
-        return follow(&him, cx);
+        // One is behind a man on his way home, and several behind one who does not come.
+        return follow(&him, if him.stay.is_some() { key } else { 0 }, cx);
     }
     hold(state, run, post, &him, cx)
 }
@@ -151,10 +179,21 @@ fn hold(state: &mut State, run: Run, post: Post, him: &Hunted, cx: &Ctx) -> Step
     if cx.me.feet.distance_xz(held.at) <= cx.num(n::MEET_REACH_M) { wait_at(held.at, him.at, cx) } else { cut_to(held.at, cx) }
 }
 
-/// Behind him, away from his home, at the near end of its gun's band: where he falls it is there first.
-fn follow(him: &Hunted, cx: &Ctx) -> Step {
+/// The `nth` of those behind him stands so far round him from straight behind, radians: by turns to one side and the other.
+fn round_him(nth: u32) -> f32 {
+    /// Eight have a side of him each.
+    const APART: f32 = std::f32::consts::TAU / 8.0;
+    let steps = nth.div_ceil(2) as f32;
+    if nth.is_multiple_of(2) { steps * APART } else { -steps * APART }
+}
+
+/// Behind him, away from his home, at the near end of its gun's band: where he falls it is there first. The `nth` of several has a side of its
+/// own ([`round_him`]).
+fn follow(him: &Hunted, nth: u32, cx: &Ctx) -> Step {
     let from_home = him.home.distance_xz(him.at).max(1.0);
-    let away = ((him.at.x - him.home.x) / from_home, (him.at.z - him.home.z) / from_home);
+    let (x, z) = ((him.at.x - him.home.x) / from_home, (him.at.z - him.home.z) / from_home);
+    let (sin, cos) = round_him(nth).sin_cos();
+    let away = (x * cos - z * sin, x * sin + z * cos);
     let near_m = cx.tuning.aim.combat.band(cx.bot.weapon.unwrap_or(WeaponKind::Rifle)).0;
     let Some(post) = cx.escort_post(him.at, away, near_m.max(cx.num(n::MEET_REACH_M))) else {
         return Step::Failed("no dry floor behind him");
@@ -177,6 +216,14 @@ mod tests {
     const HIM: Vec3 = Vec3::new(20.0, 0.0, 34.0);
     const HIS_BASE: Vec3 = Vec3::new(74.0, 0.0, 30.0);
     const AT_HIM: TargetRef = TargetRef::Place(1);
+
+    #[test]
+    fn those_behind_one_man_have_a_side_of_him_each() {
+        assert_eq!(round_him(0), 0.0, "one alone is straight behind him");
+        let mut sides: Vec<f32> = (0..8).map(|nth| round_him(nth).rem_euclid(std::f32::consts::TAU).to_degrees()).collect();
+        sides.sort_by(f32::total_cmp);
+        assert!(sides.windows(2).all(|two| two[1] - two[0] > 44.0), "{sides:?}");
+    }
 
     /// An enemy at [`HIM`] carries the artefact home; bot 0 stands at `me`, of a side with `living` bots.
     fn scene(me: Vec3, living: usize) -> Scenario {

@@ -155,12 +155,13 @@ artefact lies it takes with its height (a player who knows the map's places read
   `MatchView::artefact` (`view/artefact.rs`, `ArtefactOnMap`: none while it is not in the world), which does not say of which mode it
   is. A world tells it, so a take or a drop is known to the bots up to a world's gap (about 2 s) after the players' own HUDs show it.
 - `MatchView::artefact_carrier` → `know::Marked` (`know/marked.rs`), a side's own record of him, read at every world whether its bot
-  lives or not: his dots, whether he stays where he is, and his height as the side knows it. That is where the artefact lay when he
-  took it, then where the side's bot saw or heard him, and from there the nearest floor at his dot; not one the bot has had in sight
-  without him for as long as it takes to notice a man. Asked by `TeamKnowledge::stays`; `TeamKnowledge::marked_stay` → a place the
-  grenade roll weighs (`reflex/grenade.rs`) and the place Prowl comes at (`plays/at_stay.rs`: a floor that sees it, and the view held
-  on it over the last of the walk). A look at a place where a man is expected, never the gun's aim. `TeamKnowledge::shown_at` → `think.rs`:
-  a man seen about where the map shows him is noticed as soon as one who moves (`know/noticing.rs`).
+  lives or not: his dots, whether he stays where he is or comes no nearer to his base, which the maps show too (`Memo::way_home_m`: by the
+  way from his dot), and his height as the side knows it. That is where the artefact lay when he took it, then where the side's bot saw or heard him, and from there
+  the nearest floor at his dot; not one the bot has had in sight without him for as long as it takes to notice a man. Asked by
+  `TeamKnowledge::stays`; `TeamKnowledge::marked_stay` → a place the grenade roll weighs (`reflex/grenade.rs`), and
+  `TeamKnowledge::stay_of` → the place Prowl and Intercept come at (`plays/at_stay.rs`: a floor that sees it, and the view held on it over
+  the last of the walk). A look at a place where a man is expected, never the gun's aim. `TeamKnowledge::shown_at` → `think.rs`: a man seen
+  about where the map shows him is noticed as soon as one who moves (`know/noticing.rs`).
 - Artifact Hunt: `MatchView::artefact_carrier` → `plays::intercept` (who carries it home; where he is, from the dot below), and
   `HuntMap::carrier_term` (how much slower the artefact makes him, the same for all) → `plays::Ctx::carrier_mps`, the forecast of when he
   gets where, and of the bot's own way home.

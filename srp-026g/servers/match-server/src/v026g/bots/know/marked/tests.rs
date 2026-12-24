@@ -44,6 +44,35 @@ fn a_stay_ends_ten_metres_from_where_it_began() {
     assert_eq!(moved.iter().rposition(|&stays| !stays), Some(30));
 }
 
+/// Since when he is late, after a walk: by second how much he has left of his way home, metres.
+fn late_after(walk: impl IntoIterator<Item = (u32, f32)>, stays_since: Option<u32>) -> Option<u32> {
+    let mut walk = walk.into_iter();
+    let (_, nearest_m) = walk.next().expect("he took it somewhere");
+    let end = walk.fold(Homeward::Comes { nearest_m, at: 0 }, |till, (s, left_m)| till.walked(left_m, s * 1_000, stays_since));
+    match end {
+        Homeward::Late { since, .. } => Some(since),
+        Homeward::Comes { .. } => None,
+    }
+}
+
+/// He is late once he has come no nearer to his home for fifteen seconds, wherever he walks in between, until he is five metres nearer than
+/// ever. Who comes slowly but steadily never is.
+#[test]
+fn a_man_who_comes_no_nearer_to_his_home_is_late() {
+    assert_eq!(late_after((0..=60).map(|s| (s, 90.0 - s as f32)), None), None, "at a metre a second");
+    let to_and_fro = |s: u32| if (s / 10).is_multiple_of(2) { 55.0 + (s % 10) as f32 * 3.0 } else { 85.0 - (s % 10) as f32 * 3.0 };
+    assert_eq!(late_after((0..=14).map(|s| (s, to_and_fro(s))), None), None);
+    assert_eq!(late_after((0..=60).map(|s| (s, to_and_fro(s))), None), Some(15_000), "and he stays late");
+    let then = |last_m: f32| late_after((0..=20).map(|s| (s, 55.0)).chain([(21, last_m)]), None);
+    assert_eq!([then(50.1), then(50.0)], [Some(15_000), None]);
+}
+
+/// A man who stays before he is late is late since his stay began: it is one time that he is gone for.
+#[test]
+fn who_stays_is_late_since_he_stays() {
+    assert_eq!(late_after((0..=20).map(|s| (s, 55.0)), Some(10_000)), Some(10_000));
+}
+
 /// A hold of a recorded match (`tests/data/catch_holds.tsv`).
 struct Recorded {
     a_match: usize,
