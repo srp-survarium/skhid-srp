@@ -272,7 +272,7 @@ impl<'a> Sneak<'a> {
 }
 
 /// `input` to its body in the game.
-fn queue(game: &mut Game, place: Place, tick: u32, input: &PlayerInput) {
+pub(super) fn queue(game: &mut Game, place: Place, tick: u32, input: &PlayerInput) {
     let r = input.rotation;
     let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
     game.inputs[place].push_back((tick, input.actions, turn, None, Arms::fallback().primary.0));

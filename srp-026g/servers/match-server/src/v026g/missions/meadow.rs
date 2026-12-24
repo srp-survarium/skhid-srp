@@ -53,6 +53,15 @@ area orchard circle at=tree r=5
 ",
     ),
     (
+        "maps/meadow/sites.kdl",
+        "map \"meadow\"
+site mill center=bridge {
+    post door guard prio=40 at=bridge
+    radio at=tree
+}
+",
+    ),
+    (
         "bell/cast.kdl",
         "side locals with-players=#true
 group villagers side=locals {
@@ -177,6 +186,7 @@ impl World for Meadow {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
+            Happening::Arrived { .. } => false,
             Happening::Use { .. } | Happening::Seen(_) => panic!("{happening:?} does not last"),
         }
     }

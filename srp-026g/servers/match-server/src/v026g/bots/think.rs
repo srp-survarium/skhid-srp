@@ -1202,6 +1202,8 @@ fn decide(
             last_ran: &bot.playing.last_ran,
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
             errand: bot.features.alert.errand(),
+            hunters: bot.features.alert.hunters(),
+            gaps: bot.features.alert.gaps(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
             pantry: &bot.features.stock.pantry,
@@ -1344,6 +1346,11 @@ fn decide(
                 bot.gear.resupplies += 1;
                 let rounds = bot.top_up();
                 bot.note(notes, now, format!("resupplied at zone {zone}: +{rounds} rounds"));
+            }
+            if let Some(what) = intent.says.take() {
+                // It is reckoned for those whom he tells it alone (`foresight::passage`).
+                let within_m = (what == mission::words::Bark::GuideNow).then(|| tuning.number(plays::lead::n::TOLD_M));
+                bot.features.alert.says(bot.place, what, within_m);
             }
             if let Some(failed) = intent.failed_stand.take() {
                 bot.features.memory.failed_stands.retain(|f| f.until > now);

@@ -1,7 +1,7 @@
 //! What a man calls out to his mates. Until he does, what he knows is his own.
 
 use super::super::view::Place;
-use super::{News, Sign, Where};
+use super::{News, Sign, Time, Where};
 
 /// One thing that a man has to tell, and the place he means.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,6 +29,8 @@ impl News {
 pub(crate) enum Call {
     /// He goes to look into this.
     Look(Sign),
+    /// He sets out after a silent group, and is back by then or says what keeps him.
+    Goes { to: Where, until: Time },
     /// He has looked into this, and there was nothing.
     Nothing(Sign),
     /// He looks no farther: something else calls him.

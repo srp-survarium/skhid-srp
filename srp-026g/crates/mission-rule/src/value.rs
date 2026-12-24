@@ -41,6 +41,14 @@ pub enum Code {
     TakeTrap,
     /// [`Command::Calm`](crate::Command::Calm).
     Calm,
+    /// [`Command::FightEnded`](crate::Command::FightEnded).
+    FightEnded,
+    /// [`Command::Sign`](crate::Command::Sign).
+    Sign,
+    /// [`Command::BeginSound`](crate::Command::BeginSound).
+    BeginSound,
+    /// [`Command::EndSound`](crate::Command::EndSound).
+    EndSound,
 }
 
 const SPAWN: u8 = 0x08;
@@ -49,6 +57,10 @@ const END: u8 = 0x10;
 const LAY_TRAP: u8 = 0x11;
 const TAKE_TRAP: u8 = 0x12;
 const CALM: u8 = 0x13;
+const FIGHT_ENDED: u8 = 0x14;
+const SIGN: u8 = 0x15;
+const BEGIN_SOUND: u8 = 0x16;
+const END_SOUND: u8 = 0x17;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -59,6 +71,9 @@ pub(crate) const SPAWN_DATA: u8 = 3;
 const END_DATA: u8 = 1;
 const TRAP_DATA: u8 = 1;
 const CALM_DATA: u8 = 1;
+const FIGHT_ENDED_DATA: u8 = 1;
+const SIGN_DATA: u8 = 1;
+const SOUND_DATA: u8 = 1;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
@@ -72,6 +87,9 @@ impl Code {
             Code::End => END_DATA,
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
             Code::Calm => CALM_DATA,
+            Code::FightEnded => FIGHT_ENDED_DATA,
+            Code::Sign => SIGN_DATA,
+            Code::BeginSound | Code::EndSound => SOUND_DATA,
         }
     }
 }
@@ -87,6 +105,10 @@ impl Value {
             LAY_TRAP => Some(Value::Code(Code::LayTrap)),
             TAKE_TRAP => Some(Value::Code(Code::TakeTrap)),
             CALM => Some(Value::Code(Code::Calm)),
+            FIGHT_ENDED => Some(Value::Code(Code::FightEnded)),
+            SIGN => Some(Value::Code(Code::Sign)),
+            BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
+            END_SOUND => Some(Value::Code(Code::EndSound)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -99,6 +121,10 @@ impl Value {
             Value::Code(Code::LayTrap) => LAY_TRAP,
             Value::Code(Code::TakeTrap) => TAKE_TRAP,
             Value::Code(Code::Calm) => CALM,
+            Value::Code(Code::FightEnded) => FIGHT_ENDED,
+            Value::Code(Code::Sign) => SIGN,
+            Value::Code(Code::BeginSound) => BEGIN_SOUND,
+            Value::Code(Code::EndSound) => END_SOUND,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

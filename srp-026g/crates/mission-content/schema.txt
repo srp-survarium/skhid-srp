@@ -499,7 +499,7 @@ enum | built | base           | stand crouch                        | The stance
 enum | built | rest           | ground seat table counter           | Where a pose is held: on the ground; on a seat; on a seat at a table; standing at a table or a ledge
 enum | built | bare-part      | helmet back gloves                  | Where a look can leave a man without a piece of clothing
 enum | built | body-part      | arms whole                          | What a gesture moves
-enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here | Kinds of short line
+enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here bell | Kinds of short line
 enum | built | caption-kind   | alarm grenade noticed searching calmed none | The five lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
 enum | built | shape          | circle polygon                      | An area's shape
 enum | built | post-kind      | guard lookout sit stand squat walk inside work | Kinds of post

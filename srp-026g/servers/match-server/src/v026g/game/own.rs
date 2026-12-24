@@ -99,6 +99,14 @@ impl Own {
         }
     }
 
+    /// The people to work with, and the story to ask meanwhile.
+    pub(super) fn people_and_story(&mut self) -> (Option<&mut People>, Option<&Story>) {
+        match self {
+            Own::Mission(mission) => (mission.people.as_mut(), mission.story.as_ref()),
+            Own::Plain | Own::Range(_) => (None, None),
+        }
+    }
+
     pub(super) fn take_people(&mut self) -> Option<People> {
         match self {
             Own::Mission(mission) => mission.people.take(),

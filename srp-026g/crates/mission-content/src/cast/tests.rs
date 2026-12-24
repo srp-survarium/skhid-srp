@@ -1,4 +1,4 @@
-use mission::cast::{Character, Group, Mix, Patrol, People, Person, Routine, Standing, Start};
+use mission::cast::{Character, Group, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
 use mission::words::{Formation, Relation};
 use mission::{Cast, DeadEnd, Name, Span, Text};
 
@@ -34,6 +34,7 @@ group raiders side=millers template=#true {
     mix look=villager profile=man name=villager share=2
     mix look=villager profile=guide name=villager share=1
 }
+roll-call caller=herd at=bridge asks=\"villagers idle\" every=\"60 90\"
 ";
 
 fn texts() -> Texts {
@@ -137,6 +138,15 @@ fn a_cast_is_sides_and_groups_of_people() {
             ),
         ]
         .into(),
+        roll_calls: vec![RollCall {
+            caller: name("herd"),
+            at: name("bridge"),
+            asks: vec![name("villagers"), name("idle")],
+            every: Span {
+                low: 60.0,
+                high: 90.0,
+            },
+        }],
     };
     assert_eq!(compiled(&texts(), super::read), Ok(expected));
     assert_eq!(asked::missed("cast"), ["cast: format"]);
@@ -193,10 +203,10 @@ fn what_a_cast_cannot_be_is_told_with_its_line() {
             not_yet("missing"),
         ),
         (
-            "side millers\n",
-            "side millers\nroll-call caller=villagers at=bridge asks=\"herd\" every=\"3 6\"\n",
-            4,
-            not_yet("roll-call"),
+            "asks=\"villagers idle\"",
+            "asks=\"villagers herd\"",
+            29,
+            "a roll call asks other groups than the caller's own: he sees his own men".to_owned(),
         ),
         ("        site meadow_herd\n", "", 19, life()),
         (

@@ -170,12 +170,9 @@ impl Bots {
             let team_told = team.filter(|&team| self.sides.state(team).knowledge.reach(know::Word::Death, a.feet) == know::Reach::Scope);
             // Whose hands he died at (the kill feed): the record names a teammate's too; what follows reads his enemies' alone.
             let hands = view::killers_of(&kills, a.place);
-            // A mission's group does not have it from the feed: his mates have to hear or see it.
-            if let Some(team) = team
-                && let Some(watch) = self.sides.state_mut(team).features.alert.as_mut()
-                && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
-            {
-                watch.learns_of(death, hands.places(), &after);
+            // A mission's groups do not have it from the feed.
+            if let Some(death) = new_deaths.iter().find(|d| d.place == a.place) {
+                self.lies_dead(death, a.scope(), hands.places(), &after);
             }
             let foe = |killer: &Place| after.place(*killer).is_some_and(|p| after.is_foe(side, p));
             let killers: Vec<Place> = hands.places().iter().copied().filter(foe).collect();

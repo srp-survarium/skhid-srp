@@ -1596,9 +1596,9 @@ impl Rules {
         let own = match kind {
             WorldBeyond::Plain => None,
             WorldBeyond::Range => own_bytes.and_then(|bytes| bytes.first_chunk()).map(|desk| SrpState::Desk(*desk)),
-            WorldBeyond::Mission(_) => {
-                let state = own_bytes.and_then(|bytes| bytes.first_chunk()).and_then(mission_rule::State::decode);
-                state.map(SrpState::Mission)
+            WorldBeyond::Mission(tables) => {
+                let state = own_bytes.and_then(|bytes| bytes.get(..kind.state_bytes()));
+                state.and_then(|state| mission_rule::State::decode(tables.layout(), state)).map(SrpState::Mission)
             }
         }
         .unwrap_or_default();

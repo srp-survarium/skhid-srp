@@ -7,13 +7,14 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Character, Group, People, Routine, Start};
+use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Point, Position};
-use ::mission::story::{Deed, Event, Fires, Happening, Order, Rule, Stage, Step};
+use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
-use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Spot, Text, Who};
+use ::mission::words::How;
+use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
-use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
+use mission_rule::{Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -358,7 +359,7 @@ fn patrol_bench(mission: Mission, maps: Arc<Maps>) -> Bench {
     patrol_bench_of(mission, setup, maps)
 }
 
-/// [`patrol_bench`] with this roster.
+/// [`patrol_bench`] with this roster; its first player is in.
 fn patrol_bench_of(mission: Mission, setup: MatchSetup, maps: Arc<Maps>) -> Bench {
     let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
     bench.join(0);
@@ -508,10 +509,62 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     bench.assert_no_faults();
 }
 
-/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, which is left on guard; then he walks the
-/// lodge's round. They see the player for a while, and then he is dead.
+/// The one of the patrol goes between the bridge and the log, which are too near each other to walk. On guard he goes round by the room.
 #[test]
-fn after_an_alarm_a_sites_men_have_other_posts() {
+fn a_patrol_on_guard_walks_its_other_route() {
+    for starts_wary in [false, true] {
+        let mut mission = with_a_patrol(1);
+        mission.cast.groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
+        for profile in mission.shared.profiles.values_mut() {
+            profile.starts_wary = starts_wary;
+        }
+        mission.map.points.get_mut(&name("room")).expect("a room").position = Position { x: -7.0, y: 0.0, z: 0.0 };
+        let mut bench = patrol_bench(mission, open_floor());
+        show(&mut bench, 0, None);
+        assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+        show(&mut bench, 2, Some(bridge()));
+        bench.run(5_000);
+        let before = bench.clients[0].relays_of(2).len();
+        assert_eq!(bench.until(25_000, |bench| walks_since(bench, 2, before)), starts_wary);
+        bench.assert_no_faults();
+    }
+}
+
+/// The herdsman at the bridge asks the man of the patrol, who is 30 m away, every 10 s. When that one is dead he hears no answer.
+#[test]
+fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
+    let mut mission = with_calm_men(with_a_patrol(1));
+    let groups = &mut mission.cast.groups;
+    let walker = groups[&name("villagers")].people.iter().find(|people| matches!(people, People::Unnamed { .. })).cloned();
+    groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
+    let herd = groups.get_mut(&name("herd")).expect("a herd");
+    (herd.people, herd.life) = (vec![walker.expect("a man without a name")], Some(Routine::Site(name("lodge"))));
+    let every = Span { low: 10.0, high: 10.0 };
+    mission.cast.roll_calls = vec![RollCall { caller: name("herd"), at: name("bridge"), asks: vec![name("villagers")], every }];
+    let men = mission.cast.men();
+    let place_of = |group: &str| {
+        let man = men.iter().position(|man| man.group.as_str() == group && man.character.is_none()).expect("a man");
+        u8::try_from(man + 1).expect("a place")
+    };
+    let [herdsman, other] = ["herd", "villagers"].map(place_of);
+
+    let mut bench = patrol_bench(mission, open_floor());
+    show(&mut bench, 0, None);
+    let are_in = |bench: &Bench| [herdsman, other].iter().all(|place| bench.clients[0].entered().contains(place));
+    assert!(bench.until(3_000, |bench| are_in(bench) && plays(bench)));
+    let [x, y, z] = bridge();
+    show(&mut bench, usize::from(herdsman), Some([x, y, z]));
+    show(&mut bench, usize::from(other), Some([x - 30.0, y, z]));
+    bench.run(25_000);
+    assert!(calm_and_commands(&bench, herdsman).0, "he has asked twice and was answered");
+    show(&mut bench, usize::from(other), None);
+    assert!(bench.until(20_000, |bench| !calm_and_commands(bench, herdsman).0));
+    bench.assert_no_faults();
+}
+
+/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire. The number of the first among the mission's
+/// people.
+fn with_two_at_the_lodge() -> (Mission, usize) {
     let mut mission = with_calm_men(with_a_patrol(1));
     let villagers = &mission.cast.groups[&name("villagers")].people;
     let two = villagers.iter().find_map(|people| match people {
@@ -522,6 +575,23 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
     herd.people = vec![two.expect("a man without a name")];
     herd.life = Some(Routine::Site(name("lodge")));
     let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
+    (mission, first)
+}
+
+/// The player stands on every side of the man at the bridge by turns, 4 m from him.
+fn is_seen_from_the_bridge(bench: &mut Bench, man: usize) {
+    let [x, y, z] = bridge();
+    show(bench, man, Some([x, y, z]));
+    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
+        show(bench, 0, Some([x + east, y, z + north]));
+        bench.run(5_000);
+    }
+}
+
+/// The fire is left on guard: who sat there walks the lodge's round. They see the player for a while, and then he is dead.
+#[test]
+fn after_an_alarm_a_sites_men_have_other_posts() {
+    let (mission, first) = with_two_at_the_lodge();
     let mut bench = patrol_bench(mission, open_floor());
     let place = u8::try_from(first + 1).expect("a place");
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
@@ -529,16 +599,29 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
     bench.run(3_000);
     assert!(bench.game().post_of(first + 1).is_some(), "he sits at the fire");
 
-    let [x, y, z] = bridge();
-    show(&mut bench, usize::from(place), Some([x, y, z]));
-    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
-        show(&mut bench, 0, Some([x + east, y, z + north]));
-        bench.run(5_000);
-    }
+    is_seen_from_the_bridge(&mut bench, usize::from(place));
     assert!(bench.game().post_of(first + 1).is_some(), "nobody takes another post in the fight");
     show(&mut bench, 0, None);
     assert!(bench.until(90_000, |bench| bench.game().post_of(first + 1).is_none()), "he goes no round");
     assert!(bench.game().post_of(first).is_some(), "the door is guarded as ever");
+    bench.assert_no_faults();
+}
+
+/// The lodge's bell hangs at the bridge, where the man stands who sees the player. Once that one is dead he looks for him, and rings.
+#[test]
+fn the_games_hear_the_bell_that_a_man_rings() {
+    let (mission, first) = with_two_at_the_lodge();
+    let mut bench = patrol_bench(mission, open_floor());
+    let place = u8::try_from(first + 1).expect("a place");
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
+    let bell = SoundRow::new(0).expect("a row");
+    let rings = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).sound(bell).is_some();
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    assert!(!rings(&bench));
+    is_seen_from_the_bridge(&mut bench, usize::from(place));
+    show(&mut bench, 0, None);
+    assert!(bench.until(30_000, rings));
     bench.assert_no_faults();
 }
 
@@ -819,6 +902,43 @@ fn a_mission_is_over_as_soon_as_its_players_have_left() {
     assert_eq!(bench.results.try_recv().expect("over").end, MatchEnd::Deserted);
 }
 
+/// A player whose game is lost has his place kept, and the mission goes on without him: the story brings a man meanwhile.
+/// The game he comes back with has that man and every life as the other's has, and hears how the mission ends.
+#[test]
+fn a_player_comes_back_to_the_mission_as_it_is_by_then() {
+    let brings = Deed::Bring { who: Who::Character(name("baker")), at: Some(Arrival::Point(name("log"))) };
+    let mut mission = with_rules(the_mission(), vec![at_the_bridge(vec![Step::Deed(brings)])]);
+    mission.head.time_limit = Seconds(60.0);
+    let setup = roster(&mission, 2);
+    let mut bench = patrol_bench_of(mission, setup, walled_map_of(missions_map()));
+    bench.join(1);
+    assert!(bench.until(3_000, two_play));
+    let baker = 2;
+    assert_eq!(life(&bench, 0, baker), None);
+    bench.clients[1].drop_link();
+    bench.run(1_000);
+
+    show(&mut bench, 0, Some(bridge()));
+    bench.run(5_000);
+    // Where he sees nobody come.
+    show(&mut bench, 0, Some([-21.0, 0.0, -20.0]));
+    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&baker)));
+    bench.restart(1);
+    bench.join(1);
+    assert!(bench.until(10_000, |bench| bench.clients[1].model.is_synced()), "{}", bench.stages());
+    run_with_lives(&mut bench, baker, 2_000);
+    for place in 0..3 + STANDING as u8 {
+        assert_eq!(life(&bench, 1, place), life(&bench, 0, place), "place {place}");
+        assert_eq!(life(&bench, 1, place).is_some(), place >= baker, "place {place}");
+    }
+
+    let lost = |bench: &Bench| {
+        [0, 1].map(|player: usize| bench.clients[player].sim.mission_at(bench.clock()).verdict()) == [Some(Verdict::Lost); 2]
+    };
+    assert!(bench.until(60_000, lost));
+    bench.assert_no_faults();
+}
+
 /// A mission is its squad's: nobody joins it, though its roster could grow and has free seats once a player left.
 #[test]
 fn nobody_joins_a_mission() {
@@ -1055,7 +1175,7 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
 #[test]
 fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     let who = || Who::Character(name("weaver"));
-    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow(Who::Humans) });
+    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
     let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
     let goes_back = once(uses, vec![Step::Deed(Deed::Release(who()))]);
     let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them]), goes_back]);
@@ -1084,6 +1204,85 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     bench.assert_no_faults();
 }
 
+/// From the bridge to the room, once the player comes to the bridge.
+#[test]
+fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() {
+    let who = || Who::Character(name("weaver"));
+    let led = Some(Led { who: Who::Humans, wait_beyond: None, how: Some(How::Cover), listens: true });
+    let leads = Step::Deed(Deed::Order { who: who(), order: Order::Walk { route: name("ring"), led } });
+    let arrives = Happening::Arrived { who: name("weaver"), at: name("room") };
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![leads]), once(arrives, vec![Step::Win])]);
+    mission.head.variants[0].options.truncate(1);
+    let bridge_at = mission.map.points[&name("bridge")].position;
+    let room = Position { z: bridge_at.z + 20.0, ..bridge_at };
+    mission.map.points.get_mut(&name("room")).expect("a room").position = room;
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let weaver = 2;
+    show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+    assert!(!walks_when_shown_at(&mut bench, weaver, bridge_at));
+
+    let [x, y, z] = bridge();
+    show(&mut bench, 0, Some([x, y, z - 2.0]));
+    assert!(walks_when_shown_at(&mut bench, weaver, bridge_at));
+    assert_eq!(verdict(&bench), None);
+    show(&mut bench, weaver.into(), Some([room.x, room.y, room.z].map(|metres| metres as f32)));
+    assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    bench.assert_no_faults();
+}
+
+/// The player tells him to wait, goes away, comes back and tells him to come along. Then he has him wait again, and calls him from afar.
+#[test]
+fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
+    let who = || Who::Character(name("weaver"));
+    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them])]);
+    mission.head.variants[0].options.truncate(1);
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
+    let [x, y, z] = bridge();
+    let at_the_bridge = Position { x: x.into(), y: y.into(), z: z.into() };
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+    show(&mut bench, weaver.into(), Some([x, y, z]));
+    bench.clients[0].say_on_panel(0, "L en");
+    bench.run(5_000);
+    let tells = |bench: &mut Bench, prompt: &str| {
+        show(bench, weaver.into(), Some([x, y, z]));
+        show(bench, 0, Some([x, y, z - 1.4]));
+        bench.run(3_000);
+        let lines = bench.clients[0].panel_lines();
+        assert_eq!(lines.iter().rfind(|line| line.starts_with("U ")).map(String::as_str), Some(prompt), "{lines:?}");
+        uses_what_he_looks_at(&mut bench.clients[0]);
+        bench.run(500);
+        let time = WireTime::tick(bench.clients[0].clock());
+        bench.clients[0].send_input(PlayerInput { time, rotation: [0; 4], actions: 0 });
+        bench.run(1_000);
+        show(bench, 0, Some(far));
+    };
+    tells(&mut bench, "U wait -|");
+    assert!(!walks_when_shown_at(&mut bench, weaver, at_the_bridge));
+    tells(&mut bench, "U follow -|");
+    assert!(walks_when_shown_at(&mut bench, weaver, at_the_bridge));
+
+    tells(&mut bench, "U wait -|");
+    bench.run(2_000);
+    let row = |bench: &mut Bench| {
+        let lines = bench.clients[0].panel_lines();
+        lines.into_iter().rfind(|line| line.starts_with("W "))
+    };
+    let waits = row(&mut bench).unwrap_or_default();
+    assert!(waits.starts_with(&format!("W waits {weaver} you call|")), "{waits}");
+    bench.clients[0].say_on_panel(1, &format!("C {weaver}"));
+    bench.run(1_000);
+    let comes = row(&mut bench).unwrap_or_default();
+    assert!(comes.starts_with(&format!("W comes {weaver} you -|")), "{comes}");
+    assert!(walks_when_shown_at(&mut bench, weaver, at_the_bridge), "he was called from afar");
+    bench.assert_no_faults();
+}
+
 /// The first man of a patrol leaves his mate at the bridge and goes with the player. Until then the mate waits for him to go on. The
 /// patrol's other stop, the log, lies far enough from the bridge to be walked to.
 #[test]
@@ -1094,8 +1293,9 @@ fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
     };
     let first = Character { starts: None, needed: None, ..weaver.clone() };
     let mate = People::Unnamed { count: 1, per_player: None, person: person.clone() };
-    let goes = Deed::Order { who: Who::Character(first.name.clone()), order: Order::Follow(Who::Humans) };
-    let mut mission = with_rules(with_a_patrol_of(vec![People::Character(first), mate]), vec![at_the_bridge(vec![Step::Deed(goes)])]);
+    let goes = Deed::Order { who: Who::Character(first.name.clone()), order: Order::Follow { who: Who::Humans, listens: true } };
+    let patrol = with_calm_men(with_a_patrol_of(vec![People::Character(first), mate]));
+    let mut mission = with_rules(patrol, vec![at_the_bridge(vec![Step::Deed(goes)])]);
     mission.map.points.get_mut(&name("log")).expect("a log").position = Position { x: 5.0, y: 0.0, z: 15.0 };
     let mut bench = patrol_bench(mission, open_floor());
     let (first, mate, far) = (2, 3, [-20.0, 0.0, 20.0]);

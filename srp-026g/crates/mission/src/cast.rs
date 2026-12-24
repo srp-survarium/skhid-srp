@@ -17,6 +17,20 @@ pub struct Cast {
     /// How two sides stand to each other at the start, as far as the author says it: [`Cast::relation`].
     pub relations: Vec<Standing>,
     pub groups: BTreeMap<Name, Group>,
+    pub roll_calls: Vec<RollCall>,
+}
+
+/// A man at a radio asks groups that are elsewhere now and then whether all is well. A group that does not answer is missed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RollCall {
+    /// The group of the man who asks.
+    pub caller: Name,
+    /// Where he stands for it.
+    pub at: Name,
+    /// The groups that he asks, none of them his own.
+    pub asks: Vec<Name>,
+    /// From one call to the next, seconds.
+    pub every: Span,
 }
 
 /// Somebody of a mission's people. His body is his own for the whole of the match.
@@ -223,10 +237,26 @@ impl Asks for Cast {
             players,
             relations,
             groups,
+            roll_calls,
         } = self;
         each(NameKind::Side, players);
         relations.asks(each);
         groups.asks(each);
+        roll_calls.asks(each);
+    }
+}
+
+impl Asks for RollCall {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let RollCall {
+            caller,
+            at,
+            asks,
+            every: _,
+        } = self;
+        each(NameKind::Group, caller);
+        each(NameKind::Point, at);
+        all(NameKind::Group, asks, each);
     }
 }
 
@@ -377,6 +407,7 @@ mod tests {
                 (name("weavers"), group("guests", vec![character("weaver")])),
             ]
             .into(),
+            roll_calls: Vec::new(),
         }
     }
 

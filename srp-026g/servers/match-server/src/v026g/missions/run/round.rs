@@ -214,6 +214,11 @@ impl<'a> Playing<'a> {
                 self.state.clocks.remove(clock);
             }
             Step::Objective { objective, verb } => self.tick(objective, *verb, at),
+            Step::CutRadio(site) => {
+                if self.state.cut_radios.insert(site.clone()) {
+                    self.note(at, Noted::RadioCut(site.clone()));
+                }
+            }
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
         }
         None

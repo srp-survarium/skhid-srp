@@ -2,7 +2,7 @@ mod apart_step;
 mod arrival;
 #[cfg(test)]
 mod bench_hooks;
-mod calm;
+pub(super) mod calm;
 mod carrier_keep;
 mod ctx;
 mod fight_legs;

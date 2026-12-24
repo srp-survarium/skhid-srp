@@ -6,10 +6,11 @@ use mission::map::Position;
 use mission::words::Bark;
 use mission::{Drawn, Mission, Name};
 
-use super::super::meadow::{Bell, Meadow, drawn, with_a_foe};
+use super::super::meadow::{Bell, Meadow, drawn, name, with_a_foe};
 use super::super::run::End;
 use super::super::tell::{Around, Does};
-use super::super::watch::{Eye, Player, Press, Sight};
+use super::super::watch::{Eye, Player, Press, Sight, ToldAFriend};
+use super::super::word::{Friend, FriendWord};
 use super::{Due, InPlay, Scene};
 
 /// The only player, at place 3 of the match. The bridge is at (5, 0, 0).
@@ -82,12 +83,48 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             at,
             players: BTreeMap::from([(PLAYER, player)]),
             characters: BTreeMap::new(),
+            friends: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
         around: &Nobody,
         done,
     })
+}
+
+/// The baker stands at place 7, out of everybody's sight.
+struct Baker;
+
+impl Around for Baker {
+    fn place_of(&self, _: &Name) -> Option<usize> {
+        Some(7)
+    }
+
+    fn distance(&self, _: usize, _: &Name) -> Option<f64> {
+        Some(300.0)
+    }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
+        None
+    }
+}
+
+#[test]
+fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
+    let called = |from: usize, line: &str, offers: Option<FriendWord>| {
+        with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
+            let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
+            let sight = Sight { friends, players: scene.sight.players.clone(), characters: BTreeMap::new(), ..scene.sight };
+            begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
+        })
+    };
+    let comes = Some(FriendWord::Lead);
+    let told = ToldAFriend { by: PLAYER, friend: name("baker"), word: FriendWord::Lead };
+    assert_eq!(called(PLAYER, "C 7", comes), [told]);
+    assert_eq!(called(PLAYER, "C 7", Some(FriendWord::Wait)), [], "somebody else has called him");
+    assert_eq!(called(PLAYER, "C 7", None), []);
+    assert_eq!(called(PLAYER, "C 6", comes), [], "nobody goes with them there");
+    assert_eq!(called(5, "C 7", comes), [], "that player is dead");
 }
 
 fn begun() -> InPlay {
@@ -128,6 +165,7 @@ fn plays(play: &mut InPlay, (second, east, held_since, raises): Moment) -> Due {
         what: Bark::SawYou,
         at: Position { x: 5.0, y: 0.0, z: -1.25 },
         caused_by: Some(PLAYER),
+        within: None,
     });
     let at = Duration::from_secs(second);
     with_done(at, east, held.as_slice(), raises.as_slice(), |scene| play.round(scene))

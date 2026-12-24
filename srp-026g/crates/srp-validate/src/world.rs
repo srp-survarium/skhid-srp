@@ -191,7 +191,7 @@ impl WorldBeyond<'_> {
         match self {
             WorldBeyond::Plain => 0,
             WorldBeyond::Range => range_desk::State::BYTES,
-            WorldBeyond::Mission(_) => mission_rule::State::BYTES,
+            WorldBeyond::Mission(tables) => tables.layout().bytes(),
         }
     }
 }
