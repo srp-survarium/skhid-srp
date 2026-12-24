@@ -7117,8 +7117,8 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`); not run in a game.
 
 - **What it is.** The match server decides what happens in a mission and commands the games. What a game needs of it to
-  compute the same world as the others is the state of the crate `mission-rule`: 162 bytes, whose one definition is
-  `crates/mission-rule/src/wire.rs`. The crate's step is played here, by `srp-validate`'s reader and by the server.
+  compute the same world as the others is the state of the crate `mission-rule`; its bytes are defined in
+  `crates/mission-rule/src/wire.rs` alone, and this patch carries them whole, whatever they come to hold. The crate's step is played here, by `srp-validate`'s reader and by the server.
 - **Which match.** A mission's options carry the entry `{14, 1, 1}` in srp's block (`mission_rule::TAG`), read at the
   match's start and at a replay's (`OptionsRead::srp_entry`). Each read begins a rule of its own; without the entry
   there is none, and every hook goes on as if it were not there.

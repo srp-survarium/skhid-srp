@@ -11079,7 +11079,7 @@ games keep what they were told in the crate `mission-rule`'s state, which is par
 of the mission's world, so a rollback, a resync and a late joiner have it.
 
 `rust/patches/src/mission_rule.toml` binds the options' read, the respawn rule's
-save and load (the state's 162 bytes follow the rule's own) and its tick
+save and load (the state's bytes follow the rule's own) and its tick
 (`respawn.tick`, 0x316826), where the commands are read: they travel as profile
 inputs, in the list of any place, in the match or out of it. What a command does
 is the crate's step. The game's check of a world (patch 87) asks for the state in

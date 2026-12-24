@@ -34,8 +34,6 @@ from check_blackout_026g import empty_options, srpx
 
 KEPT_RUN = Path(__file__).resolve().parent.parent / "crates/mission-rule/runs/commands.txt"
 MISSION = (14, b"\x01")                  # mission_rule::TAG and its byte
-RULE_BYTES = 162
-EMPTY = b"\x01" + bytes(RULE_BYTES - 1)  # the rule a match begins with: its version, and nothing yet
 TICK_MS, PLACES = 50, 20
 
 TICK = 0x316820                          # thiscall (ms, time, on the grid), ret 0Ch
@@ -121,7 +119,7 @@ class Game(respawn.Run):
         assert self.deserialize(world) == len(world)
 
 
-def kept_run():
+def read_run():
     """The values by the lane, and the rule after each tick: the run tells it after those that bring a value."""
     lanes, told = {}, {}
     for line in KEPT_RUN.read_text().splitlines():
@@ -133,19 +131,25 @@ def kept_run():
         else:
             assert what == "world", line
             told[int(time)] = bytes.fromhex(rest[0])
-    rule, rules = EMPTY, {}
+    first = told[min(told)]
+    rule = first[:1] + bytes(len(first) - 1)             # a match begins with the version, and nothing yet
+    rules = {0: rule}
     for time in range(TICK_MS, max(told) + 2 * TICK_MS, TICK_MS):
         rule = rules[time] = told.get(time, rule)
     return lanes, rules
 
 
-def play(exe, plain, lanes, rules):
+LANES, RULES = read_run()
+EMPTY = RULES.pop(0)
+
+
+def play(exe, plain):
     """The run in one game, and each of its ticks in another that has just loaded the world before it.
     `plain`: what the original saves of the respawn rule. What the games said in their logs."""
     stays, comes_in = Game(exe, MISSION), Game(exe, MISSION)
     for game in (stays, comes_in):
-        game.lanes(lanes)
-    for time, rule in rules.items():
+        game.lanes(LANES)
+    for time, rule in RULES.items():
         comes_in.load(stays.serialize())
         for game in (stays, comes_in):
             game.tick(time)
@@ -155,10 +159,9 @@ def play(exe, plain, lanes, rules):
 
 
 def the_kept_run(exe, plain):
-    lanes, rules = kept_run()
-    assert len(lanes) > 1, "commands on one lane alone"
-    said = play(exe, plain, lanes, rules)
-    print(f"ok: {sum(map(len, lanes.values()))} values on lanes {sorted(lanes)}, all but place 0 out of the match: after "
+    assert len(LANES) > 1, "commands on one lane alone"
+    said = play(exe, plain)
+    print(f"ok: {sum(map(len, LANES.values()))} values on lanes {sorted(LANES)}, all but place 0 out of the match: after "
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
               "lane 0: another verdict than the one that stands"]
@@ -166,41 +169,41 @@ def the_kept_run(exe, plain):
     print("ok: what the server never sends is told in the log, once each")
 
 
-def among_others(lanes, until):
+def among_others():
     """The lists of all places with other values in each tick, before and after what a lane brings in it: kit
     choices, one no kit has, Dead Man's Switch, the shooting range's desk's."""
     others = (0, 1, 2, 3, 0x80, 0x81, 0xA5)
     crowded = {}
     for place in range(PLACES):
         listed = crowded[place] = []
-        for number, time in enumerate(range(TICK_MS, until, TICK_MS), place):
+        for number, time in enumerate(RULES, place):
             listed.append((time, others[number % 7]))
-            listed += [(at, value) for at, value in lanes.get(place, ()) if at == time]
+            listed += [(at, value) for at, value in LANES.get(place, ()) if at == time]
             listed.append((time, others[(number + 3) % 7]))
     return crowded
 
 
 def what_else_a_list_holds(exe, plain):
-    lanes, rules = kept_run()
     game = Game(exe, MISSION)
-    game.lanes(among_others(lanes, max(rules)))
-    for time, rule in rules.items():
+    game.lanes(among_others())
+    for time, rule in RULES.items():
         game.tick(time)
         assert game.serialize() == plain + rule, f"at {time} ms"
 
     few = 6
-    short = Game(exe, MISSION)
-    short.lanes(lanes, places=few)
-    for time in rules:
+    of_few = {lane: values for lane, values in LANES.items() if lane < few}
+    assert of_few and of_few != LANES
+    short, whole = Game(exe, MISSION), Game(exe, MISSION)
+    short.lanes(LANES, places=few)
+    whole.lanes(of_few)
+    for time in RULES:
         short.tick(time)
-    rule = short.serialize()[len(plain):]
-    done = [rule[2 + 3 * PLACES + 5 * lane] for lane in range(PLACES)]
-    assert any(done[:few]) and not any(done[few:]), done
+        whole.tick(time)
+        assert short.serialize() == whole.serialize(), f"at {time} ms"
     print("ok: kit choices and other patches' values beside them change nothing; past a match's lists nothing is read")
 
 
 def which_match_is_a_mission(exe, original, plain):
-    lanes, rules = kept_run()
     stock = Game(original)
     others = {"no entry": (), "a private room's": ((8, b"\x01"),), "another byte": ((14, b"\x00"),),
               "two bytes": ((14, b"\x01\x01"),), "no byte": ((14, b""),)}
@@ -211,14 +214,14 @@ def which_match_is_a_mission(exe, original, plain):
         for name, entries in others.items():
             start(game, *entries)
             for run in (game, stock):
-                run.lanes(lanes)
+                run.lanes(LANES)
                 run.tick(TICK_MS)
             assert game.serialize() == stock.serialize() == plain, name
             game.load(plain)
     game = Game(exe, MISSION)
-    game.lanes(lanes)
+    game.lanes(LANES)
     game.tick(TICK_MS)
-    assert game.serialize() == plain + rules[TICK_MS]
+    assert game.serialize() == plain + RULES[TICK_MS] != plain + EMPTY
     game.begin(MISSION)
     assert game.serialize() == plain + EMPTY
     print("ok: a mission by its options' entry alone, live and in a replay, each with a rule of its own; any other match "
@@ -259,11 +262,11 @@ def the_world_check(exe):
         sections[4] = rules[:-after] + rule + rules[-after:]
         return worlds.state(worlds.body([(0, worlds.player(), None)], sections))
 
-    rules = sorted(set(kept_run()[1].values()))
+    rules = sorted(set(RULES.values()))
     mission, plain = WorldCheck(exe, MISSION), WorldCheck(exe)
     assert all(mission.takes(world(rule)) for rule in (EMPTY, *rules))
     assert plain.takes(world(b""))
-    another_version = b"\x02" + EMPTY[1:]
+    another_version = bytes([EMPTY[0] + 1]) + EMPTY[1:]
     for name, check, rule in (("a mission's without it", mission, b""), ("one of another version", mission, another_version),
                               ("one that is cut", mission, EMPTY[:-1]), ("one in another match", plain, EMPTY)):
         assert not check.takes(world(rule)), name
