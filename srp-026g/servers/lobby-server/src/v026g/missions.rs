@@ -265,6 +265,7 @@ pub(super) mod tests {
         let group = |side: &str, people| Group {
             side: name(side),
             people,
+            mix: Vec::new(),
             life: None,
         };
         let guards = People::Unnamed {
