@@ -26,7 +26,7 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
-use super::super::side::Scope;
+use super::super::side::{Part, Scope};
 use super::super::side_states::scope_bots;
 use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
@@ -189,7 +189,11 @@ impl Bot {
         let modifiers = &profile.kits[first].modifiers;
         self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
         self.hits.fall_scale = Some(fall_scale(modifiers));
-        self.features.traps.habit = traps::Habit::issued(profile);
+        // A man of a mission's group lays none: the mission has traps of its own, and a player is told of those.
+        self.features.traps.habit = match self.scope().part() {
+            Part::Whole => traps::Habit::issued(profile),
+            Part::Group(_) => traps::Habit::default(),
+        };
         self.start_in(first, kits);
         Ok(())
     }
