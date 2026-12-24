@@ -3,11 +3,13 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::Deref;
 
 use crate::cast::People;
-use crate::{Mission, Name};
+use crate::words::Relation;
+use crate::{Cast, Mission, Name};
 
 /// A mission with the men of one match. The lobby and the server that plays the match both begin with it, so they find
 /// the same men in the same order. After that it is drawn.
@@ -22,15 +24,26 @@ pub struct ForMatch {
 pub struct NotOffered(pub Name);
 
 impl Mission {
-    /// The mission at this level with so many players. The level's factor is for whoever is not of the players' own side.
+    /// The mission at this level with so many players. The level's factor is for the sides that are
+    /// hostile to the players at the start: one that turns later keeps its numbers.
     pub fn for_match(mut self, level: &Name, players: u8) -> Result<ForMatch, NotOffered> {
         if !self.head.difficulties.contains(level) {
             return Err(NotOffered(level.clone()));
         }
         let factor = self.shared.difficulties[level].count;
+        let Cast {
+            sides,
+            players: own,
+            ..
+        } = &self.cast;
+        let is_foe = |side: &&Name| self.cast.relation(side, own) == Relation::Hostile;
+        let foes: BTreeSet<Name> = sides.iter().filter(is_foe).cloned().collect();
         for group in self.cast.groups.values_mut() {
-            let is_with_players = group.side == self.cast.players;
-            let factor = if is_with_players { 1.0 } else { factor };
+            let factor = if foes.contains(&group.side) {
+                factor
+            } else {
+                1.0
+            };
             for people in &mut group.people {
                 match people {
                     People::Character(_) => {}

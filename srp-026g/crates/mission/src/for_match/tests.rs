@@ -14,13 +14,15 @@ fn kept() -> Mission {
 }
 
 /// So many men are in the group in a match with so many `players`, of a line with this count and so many more for each
-/// player. The level has this `factor`.
-fn men(line: (i64, Option<f64>), factor: f64, players: u8, side: &str) -> usize {
+/// player. The level has this `factor`, and the group is of a side that `stands` so to the players; allied: their own.
+fn men(line: (i64, Option<f64>), factor: f64, players: u8, stands: Relation) -> usize {
     let mut mission = kept();
     let level = name("normal");
     mission.shared.difficulties.get_mut(&level).unwrap().count = factor;
+    mission.cast.relations[0].relation = stands;
     let group = mission.cast.groups.get_mut(&name("villagers")).unwrap();
-    group.side = name(side);
+    let is_own = stands == Relation::Allied;
+    group.side = name(if is_own { "locals" } else { "millers" });
     group
         .people
         .retain(|people| matches!(people, People::Unnamed { .. }));
@@ -54,7 +56,7 @@ fn a_line_has_more_men_for_more_players_and_then_the_levels_factor() {
         ((1, None), 0.3, 1, 1),
     ] {
         assert_eq!(
-            men(line, factor, players, "millers"),
+            men(line, factor, players, Relation::Hostile),
             count,
             "{line:?} times {factor} for {players}"
         );
@@ -62,9 +64,14 @@ fn a_line_has_more_men_for_more_players_and_then_the_levels_factor() {
 }
 
 #[test]
-fn the_levels_factor_is_not_for_the_players_own_side() {
-    assert_eq!(men((4, Some(1.0)), 2.0, 3, "locals"), 6);
-    assert_eq!(men((4, Some(1.0)), 2.0, 3, "millers"), 12);
+fn the_levels_factor_is_for_those_who_are_hostile_at_the_start() {
+    for (stands, count) in [
+        (Relation::Hostile, 12),
+        (Relation::Neutral, 6),
+        (Relation::Allied, 6),
+    ] {
+        assert_eq!(men((4, Some(1.0)), 2.0, 3, stands), count, "{stands:?}");
+    }
 }
 
 #[test]
