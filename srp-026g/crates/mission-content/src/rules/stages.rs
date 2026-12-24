@@ -6,6 +6,7 @@ use std::fmt;
 use mission::Name;
 
 use super::Breach;
+use super::draws::Draws;
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Mention};
@@ -127,6 +128,48 @@ fn ways_on(sources: &Sources, parts: &[StageFile]) -> BTreeMap<String, BTreeSet<
             }
         }
     }
+    for (from, to) in ways_of_deaths(sources, parts) {
+        ways.entry(from).or_default().insert(to);
+    }
+    ways
+}
+
+/// A death that the story answers with a stage leads there from every other stage in which the man is needed.
+fn ways_of_deaths(sources: &Sources, parts: &[StageFile]) -> Vec<(String, String)> {
+    let order = &sources.head().stages;
+    // The place in the order of the last stage of this name, or of a chapter of this name.
+    let last = |through: &str| {
+        let is_of = |stage: &StageFile| {
+            let Layer::Mission(Part::Stage { name, chapter }) = &stage.file.layer else {
+                return false;
+            };
+            name == through || chapter.as_deref() == Some(through)
+        };
+        let places = parts.iter().filter(|part| is_of(part)).filter_map(|part| {
+            let name: Name = part.line.one("id");
+            order.iter().position(|own| *own == name)
+        });
+        places.max()
+    };
+    let people = sources
+        .groups()
+        .flat_map(|(_, group)| group.block().all("character"));
+    let needed = people.filter_map(|line| line.block().at_most_once("needed"));
+    let mut ways = Vec::new();
+    for line in needed {
+        let Mention(to) = line.one("if-dead");
+        if ["restart", "fail"].contains(&to.as_str()) {
+            continue;
+        }
+        let through = line.at_most_one::<Mention>("through");
+        let end = through.and_then(|through| last(&through.0));
+        let until = end.map_or(order.len(), |last| last + 1);
+        let from = order.iter().take(until).map(ToString::to_string);
+        ways.extend(
+            from.filter(|from| *from != to)
+                .map(|from| (from, to.clone())),
+        );
+    }
     ways
 }
 
@@ -144,14 +187,17 @@ fn live_in<'a>(
         return beside.map(|(name, _)| name).collect();
     };
     let mut live = BTreeSet::new();
+    let draws = Draws(&sources.head().variants);
     // Two talks may open each other.
     if !seen.insert(id.clone()) {
         return live;
     }
     for opener in sources.own_files() {
         let mut lines = opener.checked.lines().deep().into_iter();
-        let opens =
-            lines.any(|line| line.step() == Some(step) && line.one::<Mention>(slot).0 == id);
+        let opens = lines.any(|line| {
+            let is_it = |Mention(named): Mention| draws.names(&named).contains(id.as_str());
+            line.step() == Some(step) && is_it(line.one(slot))
+        });
         if opens {
             live.extend(live_in(sources, stages, opener, seen));
         }

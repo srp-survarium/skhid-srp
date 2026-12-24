@@ -1,8 +1,8 @@
 {
   "form": 16,
-  "hash": "90bc7b83577158ca09ddea99f781beed913eb62d7bb5a2b103677ba0822e3d1c",
+  "hash": "6f3ad1456ee81cc01e59043ee21dc4a11858e3d3a1577c9931a3cc8d7ce82a04",
   "mission": {
-    "sources": "0db37fdfafbf97b8af04c7f729fc3dcf8692874b91b7ce95872f26c1771fbc4d",
+    "sources": "68a75b4c8787bb56cf87a93ad464f664cfd2e091add9491e7cec0a5701e8ea97",
     "head": {
       "name": "first",
       "version": 1,
@@ -11,7 +11,7 @@
       "map": "meadow",
       "humans": {
         "least": 1,
-        "most": 1
+        "most": 2
       },
       "time_limit": 60.0,
       "restarts": 0,
@@ -1016,7 +1016,7 @@
                   "has_body": true
                 },
                 "needed": {
-                  "Stage": "crossing"
+                  "Stage": "mill"
                 }
               }
             }

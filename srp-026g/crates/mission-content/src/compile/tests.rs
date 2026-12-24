@@ -123,15 +123,14 @@ fn full_texts() -> Texts {
     let cast = cast.replace(" prefers=door", "");
     // What asks for a name in few places asks for one here.
     let weaver = "        starts at=bridge\n    }";
-    let cast = cast.replace(
-        weaver,
-        &format!("        needed if-dead=crossing\n{weaver}"),
-    );
+    let cast = cast.replace(weaver, &format!("        needed if-dead=mill\n{weaver}"));
     // The brief has a row about the pay.
     let offered = "    difficulties normal\n";
     let pays = format!("{offered}    pay bonus=500\n");
     let head = texts["first/mission.kdl"].replace(offered, &pays);
     let head = head.replace("stages crossing", "stages crossing mill");
+    // The kept tests are for up to two players.
+    let head = head.replace("humans 1 1", "humans 1 2");
     let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
     // Profiles for the template group's mix: those of the friends would be refused for hostile people.
     let cast = cast.replace(

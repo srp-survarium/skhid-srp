@@ -664,6 +664,22 @@ fn no_wave_stands_in_a_stage_that_a_goto_leads_back_to() {
     assert_eq!(told(&start, "win", back), [""; 0]);
     let start = "on entered {\ntrack side on\n}";
     assert_eq!(told(start, "goto crossing", back), [again]);
+
+    // A death that the story answers with a stage leads there, too.
+    let porter = "    character porter name=villager look=villager profile=man";
+    let needed = cast.replace(
+        porter,
+        &format!("{porter} {{\n        needed if-dead=barn\n    }}"),
+    );
+    let barn = barn(
+        "on entered {\nwave gang count=1 from=\"bridge\" timing=now\n}\non enter=bridge_end {\ngoto crossing\n}",
+    );
+    let files = [
+        ("first/mission.kdl", &*head),
+        ("first/cast.kdl", &*needed),
+        ("first/stages/barn.kdl", &*barn),
+    ];
+    assert_eq!(broken_with("", "", &files), [again]);
 }
 
 #[test]
@@ -698,6 +714,32 @@ fn a_talk_leads_on_from_the_stages_that_open_it() {
     assert_eq!(told(false), [""; 0]);
     let again = "first/stages/barn.kdl:4: a wave in the stage 'barn', to which a goto leads back: its men are in the mission once, so the second time nobody would come";
     assert_eq!(told(true), [again]);
+
+    // A scene that a step of the last stage plays by the name of what is drawn.
+    let draw = "    variant way {
+        option left {
+            let midday noon
+        }
+        option right {
+            let midday noon
+        }
+    }
+    stages crossing barn end";
+    let drawn = head.replace("    stages crossing barn end", draw);
+    let scene = "format 1\nscene noon {\n    on-dead goto=barn\n}\n";
+    let barn = barn(
+        "on entered {\nwave gang count=1 from=\"bridge\" timing=now\n}\non enter=bridge_end {\ngoto end\n}",
+    );
+    let end = "format 1\nstage end {\non use=porter {\nplay midday\n}\non use=bridge prompt=\"Go\" {\nwin\n}\n}\n";
+    let files = [
+        ("first/mission.kdl", &*drawn),
+        ("first/cast.kdl", &*cast),
+        ("first/stages/barn.kdl", &*barn),
+        ("first/stages/end.kdl", end),
+        ("first/scenes/noon.kdl", scene),
+    ];
+    let to_barn = "on enter=bridge_end {\ngoto barn\n}";
+    assert_eq!(broken_with("", to_barn, &files), [again]);
 }
 
 #[test]
@@ -1292,4 +1334,34 @@ talk buy with=porter {{
     }
     let once = format!("topic who \"Who?\" {{\n{wave}\n}}\n    {parting}");
     assert!(!told(&once).iter().any(|fault| fault.ends_with(slip)));
+}
+
+#[test]
+fn a_test_is_for_a_match_that_the_mission_takes() {
+    let trial = |humans: i64| {
+        let test = format!("format 1\ntest run humans={humans} {{\n    expect result=won\n}}\n");
+        broken_with("", "", &[("first/tests/run.kdl", &test)])
+    };
+    assert_eq!(trial(1), [""; 0]);
+    let told = "first/tests/run.kdl:2: a test with humans=2, and the mission takes 1 to 1 players";
+    assert_eq!(trial(2), [told]);
+}
+
+#[test]
+fn what_the_screen_holds_is_asked_of_every_language() {
+    let talk = |label: &str| {
+        format!(
+            "on entered {{\ndo {{\nask toll porter \"Who pays?\" vote=#true no-result=pay {{\nanswer pay \"{label}\" {{\n}}\nanswer stay \"No.\" {{\n}}\n}}\n}}\n}}"
+        )
+    };
+    let long = "e".repeat(41);
+    let table = format!("english\tstate\ttext\tnote\nI pay.\tmachine\t{long}\n");
+    let files = [("first/text/de.tsv", &*table)];
+    let told = broken_with("", &talk("I pay."), &files);
+    let slip = "first/stages/crossing.kdl:6: in the lines of de: 41 letters, and the screen holds 40 in an answer that is voted on";
+    assert_eq!(told, [slip]);
+    // What is too long in English is told once.
+    let told = broken_with("", &talk(&long), &[]);
+    let slip = "first/stages/crossing.kdl:6: 41 letters, and the screen holds 40 in an answer that is voted on";
+    assert_eq!(told, [slip]);
 }
