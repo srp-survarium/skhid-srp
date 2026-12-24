@@ -13,6 +13,9 @@
 //! Float operations keep the executable's order; its x87 square roots are taken in f32 (its control word is 0x007F, 24-bit
 //! precision). The crouch flags are the executable's four (`docs/notes/exactness_rig.md` section 3a).
 
+// The exe's comparisons are ported as written: `!(a > b)` and `a > b` differ on NaN, as `comiss` branches do.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 mod step;
 mod world;
 
