@@ -161,7 +161,7 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   language), and the lobby keeps no permanent room (FFA-only, the level rooms), so there is no public
   room to join or queue for. A room with bots is the one way to a bots' match (since 115's room window): it holds
   the maps whose bot files the match server names at its start, once `prepare` has written the map files
-  (`pvb::Config::with_built`), not a list of the environment.
+  (`pvb::Config::with_built`).
 - The lobby must say it is offline.
 
 #### The bots' data (the real server's web page)
