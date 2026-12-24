@@ -145,13 +145,13 @@ impl Observer {
             done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
             living,
-            lying,
             crowd: Crowd {
                 mission,
                 men,
                 players,
                 fallen: lying.len(),
             },
+            lying,
         }
     }
 }
