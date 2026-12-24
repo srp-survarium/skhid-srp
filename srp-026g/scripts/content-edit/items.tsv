@@ -4,6 +4,7 @@
 # switched in the lobby (docs/notes/visor-switch.md); srp reads it from its game data. An item no longer in
 # the game has no row: its entry leaves the dictionary (retired-items-1.json) and srp makes an owned one
 # its plain item (survarium::v026g::retired_items, docs/notes/golden_weapons.md); its id is never given again.
+# The calm rifle (4600) has no row: calm-rifle-1.json makes its entry of the finished AK-74M's, after this table.
 items	name	base_cost	premium	form
 3	ak_74m	47500	false	
 5	rgd-5	30	false	
