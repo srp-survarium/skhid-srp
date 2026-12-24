@@ -1,7 +1,7 @@
 //! The native side of a bear trap that belongs to nobody. What is read of the game stands in
 //! docs/notes/bear_traps.md, "Nobody's traps".
 
-use mission_rule::Side;
+use mission_rule::Place;
 
 use super::context::Context;
 use super::technical;
@@ -34,26 +34,21 @@ pub fn stepped_on(ctx: &Context<'_>) -> bool {
 /// A player who has stepped on a trap of nobody's.
 pub struct Step {
     pub(super) trap: raw::BoobyTrapCore,
-    /// The player's side.
-    pub side: Option<Side>,
+    /// The player's place.
+    pub victim: Option<Place>,
 }
 
 impl Step {
     /// At `trap.victim_side`; none for a trap with an owner.
     pub fn at(ctx: &Context<'_>) -> Option<Step> {
         use raw::site::trap_victim_side as site;
-        // SAFETY: on_enter's live sensor, its trap and set; the live player it met and their profile.
+        // SAFETY: on_enter's live sensor, its trap and set; the live player it met.
         unsafe {
             let trap = site::sensor(ctx)?.trap();
             if !nobodys(trap.set()?) {
                 return None;
             }
-            let side = match read(site::victim(ctx)?.profile()?.team()) {
-                0 => Some(Side::Zero),
-                1 => Some(Side::One),
-                _ => None,
-            };
-            Some(Step { trap, side })
+            Some(Step { trap, victim: Place::new(read(site::victim(ctx)?.place())) })
         }
     }
 }

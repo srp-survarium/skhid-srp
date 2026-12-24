@@ -1,7 +1,7 @@
 //! The native side of a mission's own traps: the game's bear traps, in a set that is in nobody's
 //! pocket. What is read of the game stands in docs/notes/bear_traps.md, "A mission's own traps".
 
-use mission_rule::{TRAPS, Trap};
+use mission_rule::{TRAPS, TrapRow};
 use ragdoll::math::sin_cos;
 
 use super::context::Context;
@@ -111,13 +111,13 @@ impl<'t> Set<'t> {
         (0..usize::from(TRAPS)).filter_map(move |at| unsafe { set.trap_slots()?.at(at).trap() })
     }
 
-    fn trap(&self, trap: Trap) -> Option<raw::BoobyTrapCore> {
+    fn trap(&self, trap: TrapRow) -> Option<raw::BoobyTrapCore> {
         self.traps().nth(usize::from(trap.get()))
     }
 
     /// `trap` lies armed on the ground at `point`, facing along `yaw`, from `now` on, wherever it was
     /// before. False, and it lies nowhere, if there is no ground.
-    pub fn lay(&self, trap: Trap, point: [f32; 3], yaw: f32, now: u32) -> bool {
+    pub fn lay(&self, trap: TrapRow, point: [f32; 3], yaw: f32, now: u32) -> bool {
         self.take(trap);
         let (Some(trap), Some(lie)) = (self.trap(trap), self.lie(point, yaw)) else { return false };
         // SAFETY: a trap of the set, bound to its world and out of it; then what a player's laying
@@ -165,7 +165,7 @@ impl<'t> Set<'t> {
     }
 
     /// `trap` lies nowhere, whether it was armed, had caught somebody or was disarmed.
-    pub fn take(&self, trap: Trap) {
+    pub fn take(&self, trap: TrapRow) {
         if let Some(trap) = self.trap(trap) {
             // SAFETY: a trap of the set; the game's own way for a pocket that is cleared.
             unsafe { raw::engine_trap_clear(Some(trap)) };
@@ -179,8 +179,8 @@ impl<'t> Set<'t> {
     }
 
     /// Which of the set's traps somebody has stepped on.
-    pub fn which(&self, step: &Step) -> Option<Trap> {
+    pub fn which(&self, step: &Step) -> Option<TrapRow> {
         let at = self.traps().position(|one| one.address() == step.trap.address())?;
-        Trap::new(u8::try_from(at).ok()?)
+        TrapRow::new(u8::try_from(at).ok()?)
     }
 }

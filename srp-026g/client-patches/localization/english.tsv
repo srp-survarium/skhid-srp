@@ -4448,6 +4448,7 @@ st_srp_hud_freeze_thawing	Thawing teammate…
 st_srp_hud_freeze_win	Victory
 st_srp_hud_friend_not_sent	Friend request not sent
 st_srp_hud_friend_sent	Friend request sent
+st_srp_hud_language	en
 st_srp_hud_mute_hide	Hide chat
 st_srp_hud_mute_mask	Show chat as <muted>
 st_srp_hud_mute_not_sent	Not sent

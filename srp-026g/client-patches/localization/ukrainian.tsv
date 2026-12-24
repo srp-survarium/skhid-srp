@@ -4448,6 +4448,7 @@ st_srp_hud_freeze_thawing	Розморожування союзника…
 st_srp_hud_freeze_win	Перемога
 st_srp_hud_friend_not_sent	Заявку в друзі не надіслано
 st_srp_hud_friend_sent	Заявку в друзі надіслано
+st_srp_hud_language	uk
 st_srp_hud_mute_hide	Приховати чат
 st_srp_hud_mute_mask	Показувати чат як <muted>
 st_srp_hud_mute_not_sent	Не надіслано

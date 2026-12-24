@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, NameKind, all};
 use crate::{Metres, Name, Seconds};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -79,4 +80,45 @@ pub struct Choice {
 pub struct Alias {
     pub name: Name,
     pub names: Name,
+}
+
+impl Asks for Head {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Head {
+            name: _,
+            version: _,
+            title: _,
+            about: _,
+            map: _,
+            humans: _,
+            time_limit: _,
+            restarts: _,
+            start,
+            difficulties,
+            distances: _,
+            facts: _,
+            // What an alias stands for is looked up where the alias asks for it.
+            variants: _,
+            stages,
+            tracks,
+            bonus: _,
+        } = self;
+        each(NameKind::RespawnGroup, start);
+        all(NameKind::Difficulty, difficulties, each);
+        all(NameKind::Stage, stages, each);
+        all(NameKind::Track, tracks, each);
+    }
+}
+
+impl Variant {
+    /// What this alias stands for with each option; None: the options do not give it.
+    pub(crate) fn things(&self, alias: &Name) -> Option<Vec<&Name>> {
+        let things = self.options.iter().map(|option| {
+            let mut aliases = option.aliases.iter();
+            let own = aliases.find(|own| own.name == *alias)?;
+            Some(&own.names)
+        });
+        let things: Vec<_> = things.collect::<Option<_>>()?;
+        (!things.is_empty()).then_some(things)
+    }
 }

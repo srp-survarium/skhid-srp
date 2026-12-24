@@ -8,7 +8,7 @@
 //! mission's own traps lie where it says (patch 605). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Command, Fault, Laid, PLACES, Place, Side, State, Stepped, Tables, Trap};
+use mission_rule::{Command, Fault, PLACES, Place, State, Stepped, Tables, TrapRow};
 
 use crate::mission_traps;
 use crate::vostok::artefact_hunt::RespawnTick;
@@ -31,9 +31,11 @@ pub fn running(thread: &Thread) -> bool {
     MISSION.with(thread, |mission| mission.is_some())
 }
 
-/// The side that `trap` lets pass; none if it catches everybody.
-pub fn spares(thread: &Thread, trap: Trap) -> Option<Side> {
-    MISSION.with(thread, |mission| mission.as_ref()?.rule.trap(trap)?.spares)
+/// Whether `trap` lets the one who lives at `place` pass.
+pub fn lets_pass(thread: &Thread, trap: TrapRow, place: Place) -> bool {
+    MISSION.with(thread, |mission| {
+        mission.as_ref().is_some_and(|Mission { tables, rule }| rule.lets_pass(tables, trap, place))
+    })
 }
 
 /// process_static_match_info after its deserialize.
@@ -90,14 +92,14 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     // At most one command a lane ends in a tick.
-    let mut moved: [Option<(Trap, Option<Laid>)>; PLACES as usize] = [None; PLACES as usize];
+    let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
     MISSION.with(thread, |mission| {
         let Some(Mission { rule, .. }) = mission else { return };
         for (moved, (lane, value)) in moved.iter_mut().zip(native::values(ctx)) {
             let before = *rule;
             match rule.step(lane, value) {
-                Stepped::Done(Command::LayTrap { trap, .. } | Command::TakeTrap(trap)) => {
-                    *moved = Some((trap, rule.trap(trap))).filter(|&(_, laid)| laid != before.trap(trap));
+                Stepped::Done(Command::LayTrap(trap) | Command::TakeTrap(trap)) => {
+                    *moved = Some((trap, rule.laid(trap))).filter(|&(_, laid)| laid != before.laid(trap));
                 }
                 Stepped::Fault(fault) => tell(thread, "lane", lane, meaning(fault)),
                 Stepped::Begun | Stepped::Received | Stepped::Done(_) => {}
@@ -111,14 +113,15 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `trap` lies as `laid` says from this tick on, or nowhere. One at a point that the match has not
-/// lies nowhere.
-fn move_trap(tick: &RespawnTick<'_>, trap: Trap, laid: Option<Laid>) {
+/// `trap` lies at its point from this tick on, or nowhere. One that the match's tables have not lies
+/// nowhere.
+fn move_trap(tick: &RespawnTick<'_>, trap: TrapRow, laid: bool) {
     let thread = tick.thread();
-    let point = laid.and_then(|laid| MISSION.with(thread, |mission| mission.as_ref()?.tables.point(laid.point)));
-    if laid.is_some() && point.is_none() {
-        log::refusal(thread, &[Text("mission rule: trap "), Dec(u32::from(trap.get())), Text(": a point that the match has not")]);
+    let row = MISSION.with(thread, |mission| mission.as_ref()?.tables.trap(trap));
+    if row.is_none() {
+        log::refusal(thread, &[Text("mission rule: a command for trap "), Dec(u32::from(trap.get())), Text(", which the match has not")]);
     }
+    let point = row.map(|(point, _)| point).filter(|_| laid);
     mission_traps::change(thread, trap, point, tick.time());
 }
 

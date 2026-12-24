@@ -4,7 +4,7 @@
 //! the game hears of a trap that has no owner is nobodys_trap.rs's.
 #![forbid(unsafe_code)]
 
-use ::mission_rule::{Trap, tables::Point};
+use ::mission_rule::{TrapRow, tables::Point};
 
 use crate::mission_rule;
 use crate::vostok::clock;
@@ -57,7 +57,7 @@ fn wait_for(thread: &Thread, cook: &Gun) {
 
 /// What the rule's commands of a tick, played at `now`, change about `trap`: it lies at a point from
 /// now on, or nowhere.
-pub fn change(thread: &Thread, trap: Trap, lies: Option<Point>, now: u32) {
+pub fn change(thread: &Thread, trap: TrapRow, lies: Option<Point>, now: u32) {
     let Some(set) = set(thread) else { return };
     match lies {
         Some(point) if !set.lay(trap, point.position(), point.yaw(), now) => {
@@ -87,6 +87,5 @@ pub fn on_world_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Whether a trap of the mission lets the player pass who has stepped on it.
 pub fn lets_pass(thread: &Thread, step: &Step) -> bool {
     let trap = set(thread).and_then(|set| set.which(step));
-    let spares = trap.and_then(|trap| mission_rule::spares(thread, trap));
-    spares.is_some() && spares == step.side
+    trap.zip(step.victim).is_some_and(|(trap, victim)| mission_rule::lets_pass(thread, trap, victim))
 }
