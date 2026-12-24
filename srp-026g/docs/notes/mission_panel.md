@@ -69,8 +69,10 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A talk** stands low in the middle on the soft ground of the goal and the captions, as high as its
   words: emblem, name and faction, the question, his words, the brief, the answers, the keys. Nothing shows
   before his first words, and no answers before the last page. The crosshair, the ammunition and the quick
-  slots are away meanwhile, and the chat stands over the talk, beginning at the left edge of its words, the line being typed going on. A talk ends
-  also with the match, and when the server asks for the language anew (a game that came back).
+  slots are away meanwhile, and the chat stands over the talk, beginning
+  at the left edge of its words, its lines no wider than 380, rows rising as they are needed; the line being typed
+  goes on. A talk ends also with the
+  match, and when the server asks for the language anew (a game that came back).
 - **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
   bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
   in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.

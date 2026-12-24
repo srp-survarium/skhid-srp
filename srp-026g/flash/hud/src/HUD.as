@@ -310,6 +310,8 @@ package
 
       // The chat's lower edge over the foot of the screen, where no talk stands higher.
       private static const CHAT_FOOT:Number = 150;
+      // How wide the chat's lines get beside an open talk, clear of who speaks.
+      private static const CHAT_BESIDE_TALK:Number = 380;
 
       // What a mission tells the player, over the match screen.
       public var mission:MissionPanel;
@@ -1831,6 +1833,14 @@ package
          this.chat.layoutData.offsetH = high > 0 ? left - this.chat.messageContainer.x : 0;
          this.chat.layoutData.offsetV = -Math.max(CHAT_FOOT,high);
          this.layout.reflow();
+         if(high > 0)
+         {
+            this.chat.messageContainer.narrow(CHAT_BESIDE_TALK);
+         }
+         else
+         {
+            this.chat.messageContainer.widen();
+         }
       }
 
       // The player's keys while a talk is open: the mark up or down the answers, one answer by its

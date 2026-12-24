@@ -210,6 +210,25 @@ mode 4
 = talk
 = chat-place 688 805
 
+[beside a talk a long message is narrower, keeps every line above the typed one, and is as wide as ever after]
+< M|
+say Miller|Bring two carpenters, the long rope from the barn and the boards for the bridge before dark, the water rises fast.
+wait 1500
+= message 540
+< T 1 border|Miller
+< S - - 1 1|Miller|Good morning. What brings you here?
+wait 1500
+chat open
+= message 380
+= chat-line clear
+say Miller|Bring two carpenters, the long rope from the barn and the boards for the bridge before dark, the water rises fast.
+wait 1500
+= message 380
+= chat-line clear
+< T -|
+wait 1500
+= message 540
+
 [a message that pushes out the one before takes its row, clear of the typed line]
 < M|
 say Miller|The water is high today.
