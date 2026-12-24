@@ -104,6 +104,7 @@ pub const BOT_PLAYS: &[BotPlay] = &[
     BotPlay { what: What::Lone(Version::Twist(Twist::Pistols)), from: EVERYWHERE },
     BotPlay { what: What::Lone(Version::CatchTheBattery), from: EVERYWHERE },
     BotPlay { what: What::Lone(Version::ArmsRace), from: EVERYWHERE },
+    BotPlay { what: What::team(GameMode::ArtefactHunt), from: EVERYWHERE },
 ];
 
 /// Holds a team row written without [`What::team`] to it too. A free-for-all as a team row would be offered nowhere, and
@@ -373,12 +374,16 @@ mod tests {
         763..=763, 268..=269, 723..=723, 764..=764,
     ];
 
-    /// Every place offers the maps of two teams `before` lists, in its order, and beside them, with Free for All's sizes in
-    /// the game data, each map where every player is alone whose project the bots have.
+    /// The original levels' Artifact Hunt by day: all its maps with bots (since 2026-12-24).
+    const HUNT: [u16; 8] = [300, 303, 306, 309, 312, 315, 318, 321];
+
+    /// Every place offers the maps of two teams `before` lists, in its order, and beside them [`HUNT`]'s that the game data
+    /// has and, with Free for All's sizes in it, each map where every player is alone whose project the bots have.
     fn offered_as(before: &[RangeInclusive<u16>]) {
         let before: Vec<u16> = before.iter().cloned().flatten().collect();
-        let of = |maps: &[MapId], sides: Sides| -> Vec<u16> {
-            let has = |id: &&MapId| maps::map_mode(**id).is_some_and(|map| map.mode.sides() == sides);
+        let hunt: Vec<u16> = HUNT.into_iter().filter(|&id| maps::map_mode(MapId::new(id)).is_some()).collect();
+        let of = |maps: &[MapId], kept: &dyn Fn(GameMode) -> bool| -> Vec<u16> {
+            let has = |id: &&MapId| maps::map_mode(**id).is_some_and(|map| kept(map.mode));
             maps.iter().filter(has).map(|id| id.get()).collect()
         };
         let mut alone: Vec<u16> = maps::playable()
@@ -388,8 +393,10 @@ mod tests {
         alone.sort_unstable();
         assert_eq!(!alone.is_empty(), OFFER.lone_sizes);
         for (maps, place) in EVERYWHERE.iter().map(|&from| (maps(from), format!("{from:?}"))).chain([(&MAPS[..], "all".into())]) {
-            assert_eq!(of(maps, Sides::Teams), before, "{place}");
-            let mut lone = of(maps, Sides::Own);
+            let then = |mode: GameMode| mode.sides() == Sides::Teams && mode != GameMode::ArtefactHunt;
+            assert_eq!(of(maps, &then), before, "{place}");
+            assert_eq!(of(maps, &|mode| mode == GameMode::ArtefactHunt), hunt, "{place}");
+            let mut lone = of(maps, &|mode| mode.sides() == Sides::Own);
             lone.sort_unstable();
             assert_eq!(lone, alone, "{place}");
         }
@@ -449,8 +456,10 @@ mod tests {
         }
         let has_row = |mode: &GameMode| BOT_PLAYS.iter().any(|play| play.what.mode() == *mode);
         let modes: Vec<GameMode> = GameMode::ALL.into_iter().filter(has_row).collect();
-        use GameMode::{Batteries, Blackout, FactionWars, FreeForAll, Research, TeamDeathmatch, TimedBatteries};
-        let teams = [Batteries, TimedBatteries, TeamDeathmatch, Research, Blackout, FactionWars];
+        use GameMode::{
+            ArtefactHunt, Batteries, Blackout, FactionWars, FreeForAll, Research, TeamDeathmatch, TimedBatteries,
+        };
+        let teams = [Batteries, TimedBatteries, TeamDeathmatch, Research, Blackout, FactionWars, ArtefactHunt];
         let (team_modes, lone_modes): (Vec<GameMode>, Vec<GameMode>) =
             modes.into_iter().partition(|mode| mode.sides() == Sides::Teams);
         assert_eq!(team_modes, teams);
@@ -460,6 +469,12 @@ mod tests {
                 assert!(offers(What::Lone(pick.version()), from), "{pick:?} {from:?}");
             }
         }
+        // Artifact Hunt too, on a map of the players' data: the test data has none of it.
+        for &from in EVERYWHERE {
+            assert!(offers(What::team(ArtefactHunt), from), "{from:?}");
+        }
+        assert_eq!(PROJECTS.iter().filter(|(project, _)| project.ends_with("_ah")).count(), HUNT.len());
+        assert!(PROJECTS.iter().all(|(project, source)| !project.ends_with("_ah") || project == source));
     }
 
     /// Game data made before Free for All's sizes: its bots have nothing to fill the match to.

@@ -5090,15 +5090,33 @@ fn a_kept_reports_packed_record_is_checked_as_a_whole_kit() {
     assert!(!report_kit_fits(&dictionary, &lost, host, &[], packed[0]));
 }
 
-/// On every map each plays alone, a rich offline win pays under the most the real server takes for that map
-/// ([`crate::v026g::offline::Ceiling`]): thirty kills, all headshots, everything else that scores, the map's whole time and
-/// the kit's four pay bonuses. The ceiling was fifty to a hundred times such a win on 2026-12-22, so this finds a ceiling
-/// that has lost its measure, not one that is a little low.
+/// Alice's win in `outcome`, a match with bots on `map`, pays under the most the real server takes for the map from an
+/// offline server ([`crate::v026g::offline::Ceiling`]), with the kit's four pay bonuses on.
+fn assert_paid_under_the_offline_ceiling(map: &survarium::v026g::maps::MapMode, outcome: &MatchResult) {
+    let terms = Terms::at(NOW);
+    let store = accounts(&outcome.players[..1]);
+    quests::choose_faction(&mut store.get(10).unwrap().locked(), 2).unwrap();
+    kit_with(&store, [&[1230], &[1230], &[1240, 1260], &[1240, 1260]]);
+    let report = Results::new().settle(outcome, &store, &terms, &mut Rng::new(1)).unwrap();
+    let reward = &report.players[0].reward;
+    assert!(reward.won && reward.money > pay::FINISH_SILVER && reward.reputation > 0, "{}: {reward:?}", map.id);
+    let ceiling = crate::v026g::offline::Ceiling::of(map, &terms);
+    let paid = (reward.money, reward.experience, reward.reputation);
+    assert!(
+        paid.0 <= ceiling.silver && paid.1 <= ceiling.experience && paid.2 <= ceiling.reputation,
+        "map {} ({:?}): {paid:?} over {ceiling:?}",
+        map.id,
+        map.mode
+    );
+    println!("map {} mode {}: {paid:?} of {ceiling:?}", map.id, map.mode.lobby_number());
+}
+
+/// On every map each plays alone, a rich offline win pays under the most the real server takes for that map: thirty kills,
+/// all headshots, everything else that scores and the map's whole time. The ceiling was fifty to a hundred times such a win
+/// on 2026-12-22, so this finds a ceiling that has lost its measure, not one that is a little low.
 fn thirty_kills_are_under_the_offline_ceiling() {
     use survarium::v026g::arms_race::Climb;
     use survarium::v026g::maps::{self, Sides};
-    use crate::v026g::offline::Ceiling;
-    let terms = Terms::at(NOW);
     let mut modes = std::collections::BTreeSet::new();
     for map in maps::playable().filter(|map| map.mode.sides() == Sides::Own) {
         let marks = map.catch_battery.map_or(0, |params| catch_battery::marks(params.limits()) as u16);
@@ -5128,24 +5146,10 @@ fn thirty_kills_are_under_the_offline_ceiling() {
             played_ms: Some(map.match_time * 1000),
             trusted_by: 1,
             paid_as: PaidAs::WithBots,
-            ..ffa_result(players.clone())
+            ..ffa_result(players)
         };
-        let store = accounts(&players[..1]);
-        quests::choose_faction(&mut store.get(10).unwrap().locked(), 2).unwrap();
-        kit_with(&store, [&[1230], &[1230], &[1240, 1260], &[1240, 1260]]);
-        let report = Results::new().settle(&outcome, &store, &terms, &mut Rng::new(1)).unwrap();
-        let reward = &report.players[0].reward;
-        assert!(reward.won && reward.money > pay::FINISH_SILVER && reward.reputation > 0, "{}: {reward:?}", map.id);
-        let ceiling = Ceiling::of(map, &terms);
-        let paid = (reward.money, reward.experience, reward.reputation);
-        assert!(
-            paid.0 <= ceiling.silver && paid.1 <= ceiling.experience && paid.2 <= ceiling.reputation,
-            "map {} ({:?}): {paid:?} over {ceiling:?}",
-            map.id,
-            map.mode
-        );
+        assert_paid_under_the_offline_ceiling(map, &outcome);
         modes.insert(map.mode.lobby_number());
-        println!("map {} mode {}: {paid:?} of {ceiling:?}", map.id, map.mode.lobby_number());
     }
     assert!(modes.contains(&GameMode::FreeForAll.lobby_number()), "{modes:?}");
 }
@@ -5168,6 +5172,66 @@ fn an_offline_match_of_every_free_for_all_version_is_under_the_ceiling() {
         assert!(maps::playable_in(mode).next().is_some(), "{mode:?}");
     }
     thirty_kills_are_under_the_offline_ceiling();
+}
+
+/// The same of an Artifact Hunt won 5 to 0 by one player's deliveries, each carried from the take to the base alone, with
+/// thirty kills beside them.
+fn five_deliveries_are_under_the_offline_ceiling(map: &survarium::v026g::maps::MapMode) {
+    let goal = u16::from(map.artefact_hunt.expect("its rule's parameters").goal());
+    let made = counters_of(
+        0,
+        &[
+            (event::KILL, 30),
+            (event::HEADSHOT_KILL, 30),
+            (event::ASSIST, 15),
+            (event::DEATH, 10),
+            (event::ARTEFACT, 10),
+            (event::PUT_VICTORY_ITEM_IN_CONTAINER, goal),
+            // A share in hundredths: the whole of each.
+            (event::BRING_VICTORY_ITEM, 100 * goal),
+        ],
+    );
+    let mut alice = player(0, 0, "Alice", PlayerStatistics::default());
+    alice.score = snapshot::score(&made, &static_info::score_weights(map.mode.rules()));
+    (alice.kills, alice.deaths) = (30, 10);
+    alice.statistics = Some(made);
+    alice.time_in_match_ms = map.match_time * 1000;
+    let mut bot = player(1, 1, "Bot", counters_of(0, &[(event::KILL, 10), (event::DEATH, 30)]));
+    (bot.driven, bot.account_id, bot.session_id) = (true, 0, 0);
+    let outcome = MatchResult {
+        map_id: map.id,
+        mode: map.mode,
+        team_points: [goal, 0],
+        played_ms: Some(map.match_time * 1000),
+        trusted_by: 1,
+        paid_as: PaidAs::WithBots,
+        ..result(vec![alice, bot])
+    };
+    assert_paid_under_the_offline_ceiling(map, &outcome);
+}
+
+/// On a map of it made up: the test data has none.
+#[test]
+fn an_offline_hunt_of_five_deliveries_is_under_the_ceiling() {
+    use survarium::v026g::maps::fixtures::{self, AddedMap};
+    let hunt = AddedMap::level_12_artefact_hunt();
+    let table = fixtures::table_of(&fixtures::with_map(&hunt)).unwrap();
+    five_deliveries_are_under_the_offline_ceiling(table.iter().find(|map| map.id == hunt.id).unwrap());
+}
+
+/// On the maps offered, with the players' data. `SRP_GAME_DATA=<server-game-data.db> cargo test -p session --lib --
+/// --ignored --exact v026g::rewards::tests::an_offline_hunt_on_every_offered_map_is_under_the_ceiling`.
+#[test]
+#[ignore = "needs SRP_GAME_DATA: a release's server game data; run alone"]
+fn an_offline_hunt_on_every_offered_map_is_under_the_ceiling() {
+    let path = std::env::var_os(survarium::v026g::game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
+    survarium::v026g::game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
+    let hunt = |map: &&survarium::v026g::maps::MapMode| map.mode == GameMode::ArtefactHunt;
+    let maps: Vec<_> = crate::v026g::pvb::offered_maps().filter(hunt).collect();
+    assert_eq!(maps.len(), 8);
+    for map in maps {
+        five_deliveries_are_under_the_offline_ceiling(map);
+    }
 }
 
 /// The log names the mode by its number in the lobby, a twist's own, the seconds the pay is of, and the roster place.

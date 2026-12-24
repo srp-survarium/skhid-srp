@@ -26,16 +26,16 @@ fn release_data_has_four_complete_ballots() {
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     let projects = session::v026g::pvb::bot_projects();
-    // Free for All's fourteen among them, which its versions share.
-    assert_eq!(projects.len(), 66);
+    // Free for All's fourteen among them, which its versions share, and Artifact Hunt's eight.
+    assert_eq!(projects.len(), 74);
     let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for project in projects {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(pvb::offered_maps(), &dir);
-    // 213 of two teams; 30 free-for-alls, and as many maps of Catch the Battery and of Arms Race but Close Combat's.
-    assert_eq!(all.len(), 213 + 30 + 2 * 29);
+    // 221 of two teams, 8 of them Artifact Hunt's; 30 free-for-alls, and as many maps of Catch the Battery and of Arms Race but Close Combat's.
+    assert_eq!(all.len(), 221 + 30 + 2 * 29);
     assert_eq!(all, pvb::MAPS.as_slice());
     // Vostok has independent weather files. Chemical Plant shares day across
     // the three weathers. Both variants use the Batteries file in each.
@@ -52,6 +52,8 @@ fn release_data_has_four_complete_ballots() {
         (2, maps::weather::DAY, maps::GameMode::Batteries, 9),
         (25, maps::weather::DAY, maps::GameMode::Batteries, 9),
         (4, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 6),
+        // Artifact Hunt has its own on each level, for its day alone.
+        (2, maps::weather::DAY, maps::GameMode::ArtefactHunt, 1),
     ] {
         let source = maps::find(level, weather, mode).unwrap().project;
         let file = dir.join(mapdata::format::file_name(source));
