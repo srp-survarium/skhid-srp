@@ -4,12 +4,13 @@
 //! (`mission_rule::Tables`). The rule's state is part of its world: saved after the respawn rule's
 //! bytes, loaded with them, and changed by nothing but the match server's commands, which every game
 //! plays at their tick. What a command does is the crate's (`mission_rule::State::step`). Each life of
-//! a body begins at the point and as the character that the rule names for its place. In any other
-//! match this patch does nothing.
+//! a body begins at the point and as the character that the rule names for its place, and the
+//! mission's own traps lie where it says (patch 602). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Fault, Place, State, Stepped, Tables};
+use mission_rule::{Command, Fault, Laid, PLACES, Place, Side, State, Stepped, Tables, Trap};
 
+use crate::mission_traps;
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::{Context, Flow, Lock, NoExit, OptionsRead, Thread, mission_rule as native, respawn};
@@ -28,6 +29,11 @@ static MISSION: Lock<Option<Mission>> = Lock::new(None);
 /// Whether the match is a mission.
 pub fn running(thread: &Thread) -> bool {
     MISSION.with(thread, |mission| mission.is_some())
+}
+
+/// The side that `trap` lets pass; none if it catches everybody.
+pub fn spares(thread: &Thread, trap: Trap) -> Option<Side> {
+    MISSION.with(thread, |mission| mission.as_ref()?.rule.trap(trap)?.spares)
 }
 
 /// process_static_match_info after its deserialize.
@@ -78,22 +84,42 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The respawn rule's tick, before the tick's spawns: the commands of the tick, then the lives that
-/// begin at it where the rule says. The players' are the game's own.
+/// The respawn rule's tick, before the tick's spawns: the commands of the tick, then what they change
+/// about the traps, in their order, and the lives that begin at the tick where the rule says. The
+/// players' are the game's own.
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    // At most one command a lane ends in a tick.
+    let mut moved: [Option<(Trap, Option<Laid>)>; PLACES as usize] = [None; PLACES as usize];
     MISSION.with(thread, |mission| {
         let Some(Mission { rule, .. }) = mission else { return };
-        for (lane, value) in native::values(ctx) {
-            if let Stepped::Fault(fault) = rule.step(lane, value) {
-                tell(thread, "lane", lane, meaning(fault));
+        for (moved, (lane, value)) in moved.iter_mut().zip(native::values(ctx)) {
+            let before = *rule;
+            match rule.step(lane, value) {
+                Stepped::Done(Command::LayTrap { trap, .. } | Command::TakeTrap(trap)) => {
+                    *moved = Some((trap, rule.trap(trap))).filter(|&(_, laid)| laid != before.trap(trap));
+                }
+                Stepped::Fault(fault) => tell(thread, "lane", lane, meaning(fault)),
+                Stepped::Begun | Stepped::Received | Stepped::Done(_) => {}
             }
         }
     });
     if running(thread) && let Some(tick) = RespawnTick::at(ctx) {
+        moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
         tick.due().filter_map(Place::new).for_each(|place| begin_life(&tick, place));
     }
     Flow::Continue
+}
+
+/// `trap` lies as `laid` says from this tick on, or nowhere. One at a point that the match has not
+/// lies nowhere.
+fn move_trap(tick: &RespawnTick<'_>, trap: Trap, laid: Option<Laid>) {
+    let thread = tick.thread();
+    let point = laid.and_then(|laid| MISSION.with(thread, |mission| mission.as_ref()?.tables.point(laid.point)));
+    if laid.is_some() && point.is_none() {
+        log::refusal(thread, &[Text("mission rule: trap "), Dec(u32::from(trap.get())), Text(": a point that the match has not")]);
+    }
+    mission_traps::change(thread, trap, point, tick.time());
 }
 
 /// The next life of `place` begins where and as whom the rule says, if the server gives out its

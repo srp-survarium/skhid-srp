@@ -11102,7 +11102,17 @@ owner for the side, the damage, the statistics and the mark over it without a lo
 
 `rust/patches/src/nobodys_trap.rs` answers those six questions for a trap without an owner; a trap with one is as ever.
 The kill list shows a death by such a trap as the trap and the victim (`kill_feed_026g.asm`, `CombatLogItem.as`). No match
-has such a trap yet, so recorded matches play as they did, and `simulation_changes.tsv` has no row.
+of before has such a trap, so recorded matches play as they did, and `simulation_changes.tsv` has no row.
 
 Checked: `tools/check nobodys-trap` and `check_kill_feed_026g.py` (Unicorn), the kill list's Ruffle harness. See
 [the note](../docs/notes/bear_traps.md#nobodys-traps-exe-patch-602).
+
+### A mission's own traps
+
+`rust/patches/src/mission_traps.rs` makes a set of 24 in no one's pocket when a mission's world starts, puts it into the
+world and lays and takes away what patch 600's rule says; the rule also says which side a trap lets pass. No other match
+makes the set.
+
+A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
+(`srp_validate::world::Kind::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
+[the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-602).

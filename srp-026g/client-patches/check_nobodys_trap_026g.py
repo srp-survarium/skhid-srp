@@ -12,6 +12,9 @@ nothing mapped where a set without a holder would lead:
   code there reads as it must be; the original reads address 0 (the crash the patch is for);
 - a player's trap, an enemy's and a mate's: the build arrives where the original does, with its registers, its xmm0, its stack
   and the made-up memory the original's.
+
+Not run here: the mission's set and the side that one of its traps lets pass, which need the game's cooks and a rule. Without
+them a trap catches everybody.
 """
 import struct
 import sys

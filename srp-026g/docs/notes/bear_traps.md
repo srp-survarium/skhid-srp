@@ -40,8 +40,8 @@ of this; the clients do.
 
 ## Nobody's traps (exe patch 602)
 
-A trap is a pocket's in the game, and its owner the pocket's holder. A mission lays traps that nobody brought. Patch 602
-makes the game ready for them; it lays none.
+A trap is a pocket's in the game, and its owner the pocket's holder. A mission lays traps that nobody brought (the next
+section).
 
 "Nobody's" is one question: has the set's inventory a holder ([set+250h], +174h)? What the game asks the holder without a
 look whether there is one, and hears for nobody's trap (PROVEN: every way in the exe from an item to its inventory's holder
@@ -51,7 +51,7 @@ and an explosive trap's splash 0x30560C):
 | Where | It asks | Nobody's |
 |---|---|---|
 | a body meets it, 0x304C62 | the cause of the hit | none: the kill has no killer |
-| the same, 0x304CCA | their side, and does their modifier 44 spare it | it catches everybody |
+| the same, 0x304CCA | their side, and does their modifier 44 spare it | the side that the mission says |
 | its hit, 0x304ADA | their modifier 11, the damage | the plain amount |
 | after the hit, 0x304B78 | whose catch the statistics count | no one's |
 | it is disarmed, 0x304FCF | does it go off then (modifier 46) | no, it is gone |
@@ -63,6 +63,31 @@ nothing goes into a pocket. Sapper and Strong Bones are the other's: as at any t
 **The kill list.** A death without a killer is told as a suicide (0x237C83 puts the victim in the killer's place). A
 kill by nobody's trap is marked in its event, and its row is the trap's picture and the victim's name
 (`kill-feed-icons.md`).
+
+## A mission's own traps (exe patch 602)
+
+A mission's world has 24 bear traps that no player brought (`mission_rule::TRAPS`), laid or not. The match server lays
+them and takes them away by the rule's commands (patch 600), and the rule says which side one lets pass, if any. In any
+other match there is no such set: the list of what a world saves, the objects' numbers and the bytes are as ever.
+
+**The set.** One set of the dictionary's `base_trap` (68) with 24 traps, cooked as the first pocket of an inventory of
+our own (`vostok/gun_cook.rs`, `start_pocket`), which has no holder.
+
+**In the world.** The core's start (0x2D3820) binds every place's things (0x321820), then the map's (0x2D3B29). The set
+is bound in between (`world.places_bound`, 0x2D3896), as a pocket's is (0x3067A0). The list of what a world saves has
+no count and no names, so this place in it is the world's form: `srp_validate::world::Kind::own_traps`. A trap that is not
+laid is one zero byte, one that lies 77. The game's client puts a pocket's set into the list of what is drawn too
+(0x2479D0), for the preview of a trap about to be laid (0x247AB0), which asks for the holder in every frame. Nobody
+lays these by hand, so only the traps are put there.
+
+**Laying.** As `insert` 0x304E80 does for a player: into the core's tick list 6, state 1, the collision in, the lie,
+the time; not the two words that name the player ([trap+190h] is read by an explosive trap's splash alone, 0x30560C). The
+ground is a ray straight down through the point, with a placing's filter (0x3064B1), and 0x306030 makes the lie from its
+normal and the point's heading. Taking away is 0x3055B0, what the game does to a pocket that is cleared.
+
+**The end.** `game_world::unload` (0x1F8B40) is the one way out of a match. The traps leave the world with every
+pocket's (`match_core.unload`), and the set is freed once the world is destroyed (`input_list.core_destroyed`, after
+0x2D02A0), when nothing that named its traps is left.
 
 ## Human traps at a holder's place
 **Catches** (the traps record of the counts above: 402 live matches of 12+ humans, every trap followed through the worlds' objects to

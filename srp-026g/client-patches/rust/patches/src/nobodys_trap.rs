@@ -1,10 +1,11 @@
 //! Patch 602: a bear trap that belongs to nobody (docs/notes/bear_traps.md, "Nobody's traps"). The
 //! game has none like that: a trap is a pocket's, and the game asks its owner for many things without
 //! a look whether there is one. Here is what it hears for a trap that has none: the hit has no cause
-//! and its plain damage, it catches everybody, the catch counts for no one, a trap that is disarmed is
-//! gone, and it has no mark. A trap with an owner is never touched.
+//! and its plain damage, it lets those pass whom the mission says, the catch counts for no one, a trap
+//! that is disarmed is gone, and it has no mark. A trap with an owner is never touched.
 #![forbid(unsafe_code)]
 
+use crate::mission_traps;
 use crate::vostok::nobodys_trap as native;
 use crate::vostok::{
     Context, Flow, NoExit, NobodysTrapOnDefuseEndExit, NobodysTrapOnHitAmountExit, NobodysTrapOnHitCountedExit,
@@ -19,12 +20,13 @@ pub fn on_stepped_on(ctx: &mut Context<'_>) -> Flow<NobodysTrapOnSteppedOnExit> 
     }
 }
 
-/// It was a player: whether they are of the trap's side.
+/// It was a player: whether the trap lets their side pass.
 pub fn on_victim_side(ctx: &mut Context<'_>) -> Flow<NobodysTrapOnVictimSideExit> {
-    match native::met_by_a_player(ctx) {
-        true => Flow::Exit(NobodysTrapOnVictimSideExit::Caught),
-        false => Flow::Continue,
-    }
+    let Some(step) = native::Step::at(ctx) else { return Flow::Continue };
+    Flow::Exit(match mission_traps::lets_pass(ctx.thread(), &step) {
+        true => NobodysTrapOnVictimSideExit::Spared,
+        false => NobodysTrapOnVictimSideExit::Caught,
+    })
 }
 
 /// The damage of its hit.

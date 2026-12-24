@@ -1,5 +1,6 @@
-//! The match's tables that a [`Life`] names rows of: where lives begin, and as whom. A mission
-//! match's options carry them, so every game has the same ones for the whole of the match.
+//! The match's tables that a [`Life`] and a trap name rows of: where they are, and as whom one
+//! lives. A mission match's options carry them, so every game has the same ones for the whole of the
+//! match.
 //!
 //! They travel in srp's block of the options as a run of its entries, each a tag, a length byte and
 //! that many bytes:
@@ -170,10 +171,15 @@ impl Tables {
 
     /// What `life` names; none if a row of it is not there.
     pub fn rows(&self, life: Life) -> Option<(Point, Character)> {
-        let point = self.points.all().get(usize::from(life.point.get()))?;
+        let point = self.point(life.point)?;
         let characters = self.characters.all();
         let character = characters.get(usize::from(life.character.get()))?;
-        Some((*point, *character))
+        Some((point, *character))
+    }
+
+    /// The point of a row; none if the table is shorter.
+    pub fn point(&self, row: PointRow) -> Option<Point> {
+        self.points.all().get(usize::from(row.get())).copied()
     }
 
     /// Hands the bytes of the tables' run to `out`, piece by piece.

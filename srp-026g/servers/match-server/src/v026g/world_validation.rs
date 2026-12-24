@@ -411,6 +411,7 @@ pub fn with_contexts<R>(
                 .iter()
                 .rev()
                 .flat_map(|profile| profile.held())
+                .chain(std::iter::repeat_n(Held::Trap, roster.kind.own_traps()))
                 .collect()
         })
         .collect();
