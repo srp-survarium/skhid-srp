@@ -1,8 +1,8 @@
 {
   "form": 15,
-  "hash": "b3c83fb242d191a39b73ef41ad34049fc68b3ea4d1ee1d13a92d6d12d6bf7018",
+  "hash": "0a4c68db3359b9f1aa4385fcbded587f930e2a3d912fd2ef71eeb2c93ae963d5",
   "mission": {
-    "sources": "2013109e26818bfcfb587724fab28c3f140ecfa6e90f715fe6643b23a4642634",
+    "sources": "5a9628e9d89b3b7b9da43c32ef6dbf1814a759d241f182cb323cbc7f840931a6",
     "head": {
       "name": "first",
       "version": 1,
@@ -84,25 +84,33 @@
         "plain": {
           "faction": "loners",
           "role": "rusher",
-          "tier": {
-            "Above": 0
+          "gear": {
+            "OfPlayers": {
+              "tiers_up": 0
+            }
           },
           "armour": null,
           "mask": null,
           "wears": [],
+          "without": [],
           "grenades": null
         },
         "villager": {
           "faction": "loners",
           "role": "camper",
-          "tier": {
-            "Above": 1
+          "gear": {
+            "OfPlayers": {
+              "tiers_up": 1
+            }
           },
           "armour": "heavy",
           "mask": false,
           "wears": [
             "Pack-01",
             "Pack-01"
+          ],
+          "without": [
+            "back"
           ],
           "grenades": true
         }

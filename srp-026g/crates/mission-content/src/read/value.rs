@@ -1,8 +1,8 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, OnDead, OnFight,
-    OpensFire, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult,
+    Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, OnDead,
+    OnFight, OpensFire, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult,
     ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
@@ -105,6 +105,17 @@ impl Read for Vec<String> {
     fn read(value: &Value) -> Option<Vec<String>> {
         let names = text(value)?.split_whitespace();
         Some(names.map(str::to_owned).collect())
+    }
+}
+
+/// Several words of the language in one text.
+impl Read for Vec<BarePart> {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Names(kind) if **kind == Kind::Word(BarePart::LIST))
+    }
+
+    fn read(value: &Value) -> Option<Vec<BarePart>> {
+        text(value)?.split_whitespace().map(BarePart::of).collect()
     }
 }
 

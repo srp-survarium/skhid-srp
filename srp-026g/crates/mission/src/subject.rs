@@ -62,7 +62,7 @@ pub enum Played {
 /// What a death that the story does not survive does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeadEnd {
-    /// From the last checkpoint. If no restart is left, the mission is lost, and players read this line.
+    /// From the last checkpoint, and players read this line. With no restart left the mission is lost, and it is the reason.
     Restart(Text),
     /// The mission is lost, and players read this line.
     Fail(Text),

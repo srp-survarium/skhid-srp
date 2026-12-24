@@ -336,3 +336,14 @@ fn a_line_stands_as_often_as_the_lists_say() {
     let wave = "wave a count=1 from=\"b\" {\n    order {\n        hold area=c\n    }\n    order {\n        hold area=d\n    }\n}";
     assert_eq!(steps(wave), ["a:5: 'order' stands twice (first at line 2)"]);
 }
+
+#[test]
+fn several_words_in_one_text_are_each_a_word_of_their_list() {
+    let look = |parts: &str| {
+        let look = format!("look guard faction=mill role=camper without=\"{parts}\"\n");
+        said("looks", Format::One, &format!("format 1\n{look}"))
+    };
+    assert_eq!(look("helmet back gloves"), [""; 0]);
+    assert_eq!(look("helmet hat").len(), 1);
+    assert_eq!(look("").len(), 1);
+}

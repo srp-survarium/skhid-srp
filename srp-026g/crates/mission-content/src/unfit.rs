@@ -61,8 +61,8 @@ pub(crate) enum Unfit {
     DistanceOfNoEntry,
     /// A row of a brief whose word says nothing by itself.
     RowWithoutText,
-    /// A look that says one row of gear and a number of rows above the players' own.
-    TwoTiers,
+    /// A look that says the level of a squad and a number of tiers above the players'.
+    TwoGears,
     /// A rule for a short line that has a take and a text, or neither.
     TakeOrText,
     /// A rule with a take for people who have no voice.
@@ -168,8 +168,8 @@ impl fmt::Display for Unfit {
             Unfit::RowWithoutText => f.write_str(
                 "this row needs a text: only 'time' and 'pay' have one of the mission's own",
             ),
-            Unfit::TwoTiers => f.write_str(
-                "tier= is the row that a look always takes, and tier-up= counts from the players' own: one of the two",
+            Unfit::TwoGears => f.write_str(
+                "gear= is the level that a look is always dressed for, and tier-up= counts from the players' own: one of the two",
             ),
             Unfit::TakeOrText => f.write_str(
                 "a short line is a recorded take or a text: one of the cells 'voice' and 'line'",

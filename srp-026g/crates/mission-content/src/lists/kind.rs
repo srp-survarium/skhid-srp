@@ -153,7 +153,9 @@ impl Kind {
                     .collect::<Option<_>>()
                     .map(Kind::NameOf),
                 "names" => Kind::read(inner)
-                    .filter(|kind| matches!(kind, Kind::Game(_)) || !kind.things().is_empty())
+                    .filter(|kind| {
+                        matches!(kind, Kind::Game(_) | Kind::Word(_)) || !kind.things().is_empty()
+                    })
                     .map(|kind| Kind::Names(Box::new(kind))),
                 "game" => thing(inner).map(|Thing(data)| Kind::Game(data)),
                 _ => None,

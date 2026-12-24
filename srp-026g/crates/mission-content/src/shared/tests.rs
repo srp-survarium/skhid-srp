@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
 use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
 use mission::shared::{
-    BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Look, Pastime, Profile,
-    Prop, Said, SaidBy, ShownName, Skill, SmallAct, Tier,
+    BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Gear, Look, Pastime,
+    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct,
 };
 use mission::words::{
-    Armour, Bark, Base, BodyPart, Bracket, Caption, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
+    Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, OpensFire, PropKind, Rest, Role,
+    SkillFrom,
 };
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
@@ -22,7 +25,7 @@ prop jars find model=\"bottle\"
 ";
 pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
-look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" grenades=#true
+look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
 look plain faction=loners role=rusher
 ";
 pub(crate) const PROFILES: &str = "format 1
@@ -240,18 +243,20 @@ fn people_are_read_with_what_they_look_like() {
     let plain = Look {
         faction: name("loners"),
         role: Role::Rusher,
-        tier: Tier::Above(0),
+        gear: Gear::OfPlayers { tiers_up: 0 },
         armour: None,
         mask: None,
         wears: vec![],
+        without: BTreeSet::new(),
         grenades: None,
     };
     let villager = Look {
         role: Role::Camper,
-        tier: Tier::Above(1),
+        gear: Gear::OfPlayers { tiers_up: 1 },
         armour: Some(Armour::Heavy),
         mask: Some(false),
         wears: vec![text("Pack-01"), text("Pack-01")],
+        without: [BarePart::Back].into(),
         grenades: Some(true),
         ..plain.clone()
     };
@@ -569,15 +574,18 @@ fn every_kind_of_motion_is_read() {
 }
 
 #[test]
-fn a_look_has_the_players_tier_or_one_of_its_own() {
-    let tier = |values: &str| {
+fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
+    let look = |values: &str| {
         let mut texts = texts();
         let looks = LOOKS.replace("role=rusher", &format!("role=rusher {values}"));
         texts.insert("shared/looks.kdl".to_owned(), looks);
-        compiled(&texts, super::read).map(|shared| shared.looks[&name("plain")].tier)
+        compiled(&texts, super::read).map(|shared| shared.looks[&name("plain")].clone())
     };
-    assert_eq!(tier("tier-up=2"), Ok(Tier::Above(2)));
-    assert_eq!(tier("tier=3"), Ok(Tier::Always(3)));
-    let both = "shared/looks.kdl:4: tier= is the row that a look always takes, and tier-up= counts from the players' own: one of the two";
-    assert_eq!(tier("tier=3 tier-up=1"), Err(vec![both.to_owned()]));
+    let gear = |values: &str| look(values).unwrap().gear;
+    assert_eq!(gear("tier-up=2"), Gear::OfPlayers { tiers_up: 2 });
+    assert_eq!(gear("gear=0"), Gear::OfLevel(0));
+    let both = "shared/looks.kdl:4: gear= is the level that a look is always dressed for, and tier-up= counts from the players' own: one of the two";
+    assert_eq!(look("gear=6 tier-up=1"), Err(vec![both.to_owned()]));
+    let bare = look("without=\"gloves helmet\"").unwrap().without;
+    assert_eq!(bare, [BarePart::Helmet, BarePart::Gloves].into());
 }
