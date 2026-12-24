@@ -100,6 +100,8 @@ another sun:
 - The light through leaves and grass from behind.
 - Fresnel by the eye: 0.11e's sun and probes, 0.21d's lamps. The module gives what is seen straight on.
 - The 0 to 0.1 m the game adds to a probe's and an ambient light's radius by its address in memory: which of two probes of one
-  radius lies on top changes from game to game.
+  radius lies on top changes from game to game (#4636). The bake takes them as proposed there: the larger box or ball below, the smaller
+  on top, and of two alike the one that comes first in the project below (`Probe::over`). Vector's day has 15 such pairs, the Radar
+  Station's evening 21.
 - The lights of particles, anomalies and glowing materials.
 - 0.69d's probe tiers and its facing in an ambient light's power: such a project fails with the object's name.
