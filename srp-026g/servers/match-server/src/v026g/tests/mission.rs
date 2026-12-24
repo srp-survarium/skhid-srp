@@ -21,7 +21,7 @@ use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, WireTime, id};
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
-use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
+use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, OptionsBeyond};
 use survarium::v026g::skills::RESPAWN_TIME;
 
 use super::client::Client;
@@ -172,7 +172,7 @@ fn a_mission_plays_at_once() {
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
-    let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
+    let OptionsBeyond::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
     let people = the_mission().cast.men().len();
     assert_eq!(tables.bodies(), (2..).map_while(Place::new).take(people).collect());
     assert_eq!(options.start, static_info::Start::AtOnce);
@@ -225,7 +225,7 @@ fn a_missions_people_begin_at_their_points() {
 
     let client = &bench.clients[0];
     let options = client.model.options.as_ref().expect("the static info");
-    let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
+    let OptionsBeyond::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
     let points = ::mission::kept_mission().map.points;
     let meeting = ["bridge", "tree_1"].map(|point| points[&name(point)].position);
     let first = life(&bench, 0, 3).expect("a life");
@@ -255,7 +255,7 @@ fn a_missions_traps_lie_from_its_start() {
     bench.run(5_000);
 
     let client = &bench.clients[0];
-    let Kind::Mission(tables) = &client.model.options.as_ref().expect("the static info").kind else { panic!("no mission") };
+    let OptionsBeyond::Mission(tables) = &client.model.options.as_ref().expect("the static info").kind else { panic!("no mission") };
     let rule = client.sim.mission_at(bench.clock());
     for (row, at) in [(0, "tree_1"), (1, "bridge")] {
         let row = TrapRow::new(row).expect("a row");

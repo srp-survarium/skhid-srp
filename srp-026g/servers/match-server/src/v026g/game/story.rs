@@ -160,7 +160,7 @@ impl Game {
         if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
             return;
         }
-        let Some(mut story) = self.story.take() else {
+        let Some(mut story) = self.own.take_story() else {
             return;
         };
         match story.course {
@@ -168,14 +168,14 @@ impl Game {
             Course::Waits | Course::Runs { .. } => match self.look_for(&mut story, now) {
                 Ok(dues) => dues.into_iter().for_each(|due| self.do_due(&mut story, due, now)),
                 Err(why) => {
-                    self.story = Some(story);
+                    self.own.put_story(story);
                     log::error!("Match {:#x}: its mission cannot be played, and nobody has won it: {why}", self.id);
                     self.finish(MatchEnd::Deserted, now);
                     return;
                 }
             },
         }
-        self.story = Some(story);
+        self.own.put_story(story);
     }
 
     /// What comes of the story now. Nothing while play has not begun, the map is being read, or the next look is not due.
@@ -185,7 +185,7 @@ impl Game {
         if !clock.match_runs || !story.is_due(time) {
             return Ok(Vec::new());
         }
-        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_mut()) else {
+        let (Some(people), Some(walkers)) = (self.own.people_mut(), self.walkers.as_mut()) else {
             return Err(Unplayable::NoBots);
         };
         let Some(map) = people.map() else {
@@ -232,12 +232,12 @@ impl Game {
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::Bring { who, at } => {
-                if let Some(people) = self.people.as_mut() {
+                if let Some(people) = self.own.people_mut() {
                     people.bring(&mission.cast.of(who), at.as_ref(), time);
                 }
             }
             Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
-                if let Some(people) = self.people.as_mut() {
+                if let Some(people) = self.own.people_mut() {
                     people.send(*wave, from, *after, *entry_wait, order.as_ref(), time);
                 }
             }

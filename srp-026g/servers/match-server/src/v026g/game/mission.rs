@@ -86,7 +86,7 @@ impl Trusted {
 impl People {
     /// None: the match is no mission's.
     pub(super) fn of(formed: &Formed, settings: &Settings) -> Option<People> {
-        let mission = formed.mission.clone()?;
+        let mission = formed.beyond.mission()?.clone();
         let bodies = Bodies::begin(&mission);
         for (man, why) in bodies.out() {
             log::info!("Match {:#x}: the mission's man {man} is not in yet: {why}", formed.match_id);
@@ -114,7 +114,7 @@ impl People {
             time,
             shown,
             in_match: rules.timelimit.players_mask,
-            rule: rules.mission,
+            rule: rules.own.mission(),
         });
     }
 
@@ -354,7 +354,7 @@ fn feet(body: &Body) -> Vec3 {
 /// The life with which the body at `index` comes in at this point of its mission's map. None: its games could not begin
 /// it, and a body that is in a match without a life ends every game of it, so this one stays out.
 fn life_of(formed: &Formed, index: usize, at: &Name) -> Option<Life> {
-    let mission = formed.mission.as_ref()?;
+    let mission = formed.beyond.mission()?;
     let life = life_at(&mission.map, at, &formed.profiles[index]);
     let life = life.inspect_err(|why| {
         log::error!("Match {:#x}: player {index}, a body of the mission, stays out: {why}", formed.match_id);
@@ -365,7 +365,7 @@ fn life_of(formed: &Formed, index: usize, at: &Name) -> Option<Life> {
 impl Game {
     /// Lets in whoever of a mission's people comes now.
     pub(super) fn let_people_in(&mut self, now: Instant) {
-        let Some(mut people) = self.people.take() else {
+        let Some(mut people) = self.own.take_people() else {
             return;
         };
         let is_in = |index: usize| self.came_in(index) && !self.has_left(index);
@@ -397,12 +397,12 @@ impl Game {
         for trap in std::mem::take(&mut people.traps) {
             self.command(&mut people, Command::LayTrap(trap), now);
         }
-        self.people = Some(people);
+        self.own.put_people(people);
     }
 
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
     pub(super) fn order(&mut self, men: &[usize], order: Option<&Order>) {
-        let Some(mut people) = self.people.take() else {
+        let Some(mut people) = self.own.take_people() else {
             return;
         };
         for &man in men {
@@ -413,7 +413,7 @@ impl Game {
                 self.has_a_duty(&mut people, man, &entry);
             }
         }
-        self.people = Some(people);
+        self.own.put_people(people);
     }
 
     /// The server's bot that plays this man, who came in at `entry`, does his duty from now on.
@@ -439,7 +439,7 @@ impl Game {
 
     /// The men of a mission's sites take their places on guard, once their groups have settled to stay so for the rest of the run.
     pub(super) fn post_guards(&mut self, now: Instant) {
-        let Some(mut people) = self.people.take() else {
+        let Some(mut people) = self.own.take_people() else {
             return;
         };
         let now = self.clock(now);
@@ -454,13 +454,13 @@ impl Game {
                 None => self.is_with_his_mates(&people, man),
             }
         }
-        self.people = Some(people);
+        self.own.put_people(people);
     }
 
     /// Tells the games which of a mission's men goes calmly from now on and which no more, and the server's own reckoning of them the
     /// same, for the tick in which the games have it.
     pub(super) fn tell_who_is_calm(&mut self, now: Instant) {
-        let Some(mut people) = self.people.take() else {
+        let Some(mut people) = self.own.take_people() else {
             return;
         };
         let mut news = self.walkers.as_ref().map(|walkers| walkers.bots.calm_to_tell()).unwrap_or_default();
@@ -471,18 +471,18 @@ impl Game {
                 walkers.bots.tell_calm(place, after - TICK_MS, calm);
             }
         }
-        self.people = Some(people);
+        self.own.put_people(people);
     }
 
     /// Tells the games how the mission has ended, and nothing else any more. The match is over when they have shown it for a
     /// while: by this server's clock, whatever their worlds say, for one that is not believed would hold the end up.
     pub(super) fn end_mission(&mut self, verdict: Verdict, now: Instant) {
-        let Some(mut people) = self.people.take() else {
+        let Some(mut people) = self.own.take_people() else {
             return;
         };
         people.commanded.give_all_up();
         let told = self.command(&mut people, Command::End(verdict), now);
-        self.people = Some(people);
+        self.own.put_people(people);
         let at = told + self.settings.timing.end_delay_ms;
         log::info!("Match {:#x}: its mission has ended ({verdict:?}); the match is over at {at} ms", self.id);
         self.mode_end_at = Some(at);
@@ -490,20 +490,20 @@ impl Game {
 
     /// The games are told of the mission's end again if a world shows that it got lost.
     pub(super) fn tell_end_again(&mut self, now: Instant) {
-        let Some(mut people) = self.people.take() else {
+        let Some(mut people) = self.own.take_people() else {
             return;
         };
         if let Some(news) = people.news.take() {
             let again = people.lost(&news);
             self.command_again(&mut people, again, now);
         }
-        self.people = Some(people);
+        self.own.put_people(people);
     }
 
     /// For the tests: where this man has his post.
     #[cfg(test)]
     pub(crate) fn post_of(&self, man: usize) -> Option<::mission::map::Position> {
-        self.people.as_ref()?.posts[man].map(position)
+        self.own.people()?.posts[man].map(position)
     }
 
     fn command_again(&mut self, people: &mut People, lost: Vec<Command>, now: Instant) {

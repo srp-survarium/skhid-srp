@@ -5,13 +5,13 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::{Line, Said};
 use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::panel::PanelLines;
 use udp_transport::Transport;
 
 use super::refusal_log::{self, RefusalLog};
+use crate::v026g::beyond::Beyond;
 use super::Game;
 
 /// "This match is a mission": the panel answers with its language.
@@ -124,11 +124,11 @@ impl Game {
 
     /// The game at `index` has its first world: in a mission, its panel hears lines from now on.
     pub(super) fn open_panel(&mut self, index: usize) {
-        if self.formed.kind == MatchKind::Mission
+        if matches!(self.formed.beyond, Beyond::Mission { .. })
             && let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut)
         {
             peer.panel = Some(PanelLink::open());
-            if let Some(story) = self.story.as_mut() {
+            if let Some(story) = self.own.story_mut() {
                 story.panel_opens(index);
             }
             self.begin_panel(index);
@@ -181,7 +181,7 @@ impl Game {
             panel.heard.push(line.to_owned());
         }
         log::debug!("Match {:#x}: the mission panel of player {index} says {line:?}", self.id);
-        if let Some(story) = self.story.as_mut() {
+        if let Some(story) = self.own.story_mut() {
             story.panel_says(index, line);
         }
     }
