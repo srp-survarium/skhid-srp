@@ -19,7 +19,7 @@ macro_rules! forms {
         $(
             $(#[$doc])*
             #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-            pub enum $name { $($variant),* }
+            pub(crate) enum $name { $($variant),* }
 
             impl $name {
                 pub fn of(word: &str) -> Option<$name> {
@@ -103,11 +103,6 @@ forms! {
     Shape in Words("shape") {
         Circle = "circle", Polygon = "polygon",
     }
-
-    /// What a translation is worth.
-    TextState in Words("text-state") {
-        New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
-    }
 }
 
 #[cfg(test)]
@@ -171,15 +166,6 @@ mod tests {
                 [&""; 0],
                 "a variant, no form: {group:?}"
             );
-        }
-    }
-
-    #[test]
-    fn every_list_with_a_built_word_has_its_enum() {
-        for (list, words) in lists().word_lists() {
-            let built = words.iter().any(|word| word.state == State::Built);
-            let has_enum = groups().any(|(group, _)| group == Group::Words(list));
-            assert_eq!(built, has_enum, "{list}");
         }
     }
 }
