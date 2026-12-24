@@ -13,10 +13,10 @@ impl CommanderPass<'_> {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         let sources = self.held.as_ref().map_or_else(Vec::new, |found| threat::cued_holds(&found.held, &tuning.threat));
         let others = self.sides.others_standing_traps(slot);
-        let state = self.sides.side_mut(slot);
+        let state = self.sides.state_mut(slot);
         let standing = others + state.knowledge.trapping.traps.standing_count();
         traps::camper_tick(
-            self.bots,
+            &self.bots,
             (&mut state.knowledge, &mut state.features.traps.ways_in),
             view,
             tactics,

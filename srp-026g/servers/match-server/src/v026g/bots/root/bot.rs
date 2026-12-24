@@ -25,7 +25,8 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
-use super::super::side::Side;
+use super::super::side::{Scope, Side};
+use super::super::side_states::scope_bots;
 use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
@@ -41,6 +42,11 @@ fn fall_scale(modifiers: &[f32; MODIFIERS]) -> f32 {
 }
 
 impl Bots {
+    /// `scope`'s bots, in place order.
+    pub(in super::super) fn bots_of(&self, scope: Scope) -> impl Iterator<Item = &Bot> {
+        scope_bots(&self.bots, scope)
+    }
+
     /// The kit bot `index` picks for its next life, if it picks one now ([`Bot::pick_kit`]): noted, and kept for the games
     /// ([`Bots::take_kit_choices`]). A step of every poll. While play is off none: before the go the games would respawn the bot in
     /// it at once, where it stands (their patch 31), not at its next life.
@@ -55,6 +61,11 @@ impl Bots {
 }
 
 impl Bot {
+    /// Whom it shares what it knows with.
+    pub(in super::super) fn scope(&self) -> Scope {
+        Scope::Side(self.side)
+    }
+
     /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in
     /// [`PlayNow`].
     pub(in super::super) fn may_act(&self, play: PlayNow) -> bool {
@@ -523,9 +534,9 @@ impl Bot {
     }
 
     /// The side of the map it plays from, if it has none yet: that of the spawn point nearest `feet`, where a life of it began. A
-    /// lone side has none, whatever team that point is of.
+    /// side without a base has none, whatever team that point is of.
     fn learn_map_side(&mut self, tactics: &Tactics, feet: Vec3) {
-        if self.map_side.is_none() && self.side.team().is_some() {
+        if self.map_side.is_none() && self.side.has_base() {
             self.map_side = tactics.spawns.side_at(feet);
         }
     }

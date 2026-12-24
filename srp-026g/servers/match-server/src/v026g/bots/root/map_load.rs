@@ -231,7 +231,7 @@ impl Bots {
         let mut keys: Vec<(u64, plays::memo::RoutedRule)> = Vec::new();
         for (place, bot) in self.bots.iter().enumerate() {
             let Some(bot) = bot else { continue };
-            let tuning = self.sides.tuning_of(bot.side);
+            let tuning = self.sides.tuning_of(bot.scope());
             let rule = plays::memo::RoutedRule::of(&tuning.hazard, radius);
             let kits = self.kit_armours.get(place).map_or(&[][..], Vec::as_slice);
             for armour in std::iter::once(&bot.features.crossing.armour).chain(kits) {

@@ -21,7 +21,7 @@ use super::super::layers::MapLayers;
 use super::super::objective::Mode;
 use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
-use super::super::side::Side;
+use super::super::side::{Scope, Side};
 use super::super::side_states::SideStates;
 use super::super::trace::Trace;
 #[cfg(test)]
@@ -89,7 +89,7 @@ impl Bots {
             .enumerate()
             .map(|(place, (&side, &driven))| {
                 let role = identities.get(place).copied().flatten().map(|bot| bot.role);
-                driven.then(|| Bot::new(match_id, place, side, role, states.tuning_of(side)))
+                driven.then(|| Bot::new(match_id, place, side, role, states.tuning_of(Scope::Side(side))))
             })
             .collect();
         Self {
@@ -171,7 +171,7 @@ impl Bots {
     fn with_tier(mut self, tier: BotTier) -> Self {
         self.sides.set_dials(tier, self.rules.mode().objective().dial_reads());
         for bot in self.bots.iter_mut().flatten() {
-            bot.take_skill(self.sides.crew_of(self.sides.slot_of(bot.side)).life_skill());
+            bot.take_skill(self.sides.crew_of(self.sides.slot_of(bot.scope())).life_skill());
         }
         self
     }
@@ -198,7 +198,7 @@ impl Bots {
     /// the match's start to its end, and so would every other.
     pub(crate) fn with_twist(mut self, twist: Option<Armed>) -> Self {
         for bot in self.bots.iter_mut().flatten() {
-            let kit = &self.sides.tuning_of(bot.side).kit;
+            let kit = &self.sides.tuning_of(bot.scope()).kit;
             bot.gear.next_kit = match twist {
                 Some(Armed::Roulette(_)) => NextKit::Drawn { shares: kit.roulette_shares, drawn: false },
                 Some(Armed::Pistols(_)) => NextKit::Drawn { shares: kit.pistols_shares, drawn: false },
