@@ -85,7 +85,7 @@ pub enum RuleMode {
     ArmsRace = 20,
     /// A mission: a few players and the server's bodies (`docs/notes/mission_maps.md`). Its rule is the
     /// crate `mission_rule`'s, none of the engine's: its configs are Team Deathmatch's without the tdm rule.
-    Mission = 22,
+    Mission = srp_validate::mode::MISSION,
 }
 
 impl RuleMode {
@@ -2067,10 +2067,34 @@ mod tests {
     fn a_missions_map_is_offered_nowhere() {
         let [map] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
         assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_mission", &[93, 91, 94][..]));
-        assert_eq!((map.mode.sides(), map.mode.lobby_number(), map.mode.notice()), (Sides::Teams, 22, None));
+        assert_eq!((map.mode.sides(), map.mode.notice()), (Sides::Teams, None));
+        assert_eq!(map.mode.lobby_number(), srp_validate::mode::MISSION);
+        // An hour, begun by the first who enters: most of its places are the server's bodies.
+        assert_eq!((map.match_time, map.wait_player_percent), (3600, 0.0));
         assert!(MatchMap::of(map.id).is_some());
         assert_eq!(playable_in(GameMode::Mission).count(), 0);
         assert!(all().iter().filter(|other| other.id != map.id).all(|other| other.is_offered() == other.is_playable()));
+    }
+
+    /// `srp_validate::mode::MISSION` is the one home of the missions' number; the files that are no Rust repeat it.
+    #[test]
+    fn a_missions_number_is_the_same_in_every_file() {
+        let number = srp_validate::mode::MISSION;
+        for (file, line) in [
+            (
+                include_str!("../../../../flash/lobby_menu/src/survarium/constants/GameMode.as"),
+                format!("public static const MISSION:int = {number};"),
+            ),
+            (include_str!("../../../../flash/lobby_menu/tables/survarium/rooms/Modes.tsv"), format!("MODES\t{number}\t")),
+            (include_str!("../../../../scripts/mission-maps/make_rudnya.py"), format!("\nMISSION_MODE = {number}\n")),
+            (include_str!("../../../../client-patches/check_world_check_026g.py"), format!("\nMISSION_MODE = {number} ")),
+            (
+                include_str!("../../../../scripts/content-edit/mission-rudnya-1.json"),
+                format!(r#""path": "mode/mode", "from": 4, "to": {number}}}"#),
+            ),
+        ] {
+            assert!(file.contains(&line), "{line:?}");
+        }
     }
 
     #[test]

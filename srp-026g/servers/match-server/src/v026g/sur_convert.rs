@@ -270,8 +270,12 @@ pub fn config(name: &str) -> Option<&'static [u8]> {
 /// A replay of `map` with nobody in it, `length_ms` long: the world the
 /// game builds fresh from the options and the mode's config, no key frame,
 /// no event (`srp-map-sur`, for captures that start straight in a map:
-/// `scripts/capture`). One roster place, which never enters.
+/// `scripts/capture`). One roster place, which never enters. Not of a
+/// mission's map: only missions are played there, and a map names none.
 pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
+    if map.mode() == maps::GameMode::Mission {
+        return Err(format!("map {} is played by a mission alone", map.map().id));
+    }
     let config = config(map.map().config)
         .ok_or_else(|| format!("the game data has no mode config {}", map.map().config))?;
     let mut nobody = static_info::MatchProfile {
@@ -1841,6 +1845,8 @@ mod tests {
         let parsed = static_info::parse_options(&options, Dictionary::shared()).unwrap();
         assert_eq!(parsed.map, map);
         assert_eq!(parsed.players.len(), 1);
+        let missions = maps::missions().next().and_then(|map| maps::MatchMap::of(map.id)).unwrap();
+        assert_eq!(of_map(missions, 60_000), Err("map 800 is played by a mission alone".into()));
     }
 
     #[test]

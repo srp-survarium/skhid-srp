@@ -35,7 +35,7 @@ from check_blackout_026g import empty_options, srpx
 
 KEPT_RUN = Path(__file__).resolve().parent.parent / "crates/mission-rule/runs/commands.txt"
 MISSION = (14, b"\x01")                  # mission_rule::TAG and its byte
-TEAM_DEATHMATCH_MODE, MISSION_MODE = 4, 22
+TEAM_DEATHMATCH_MODE = 4
 TICK_MS, PLACES = 50, 20
 
 TICK = 0x316820                          # thiscall (ms, time, on the grid), ret 0Ch
@@ -267,7 +267,7 @@ def the_world_check(exe):
         return worlds.state(worlds.body([(0, worlds.player(), None)], of_rule))
 
     rules = sorted(set(RULES.values()))
-    mission, plain = WorldCheck(exe, MISSION_MODE, MISSION), WorldCheck(exe, TEAM_DEATHMATCH_MODE)
+    mission, plain = WorldCheck(exe, worlds.MISSION_MODE, MISSION), WorldCheck(exe, TEAM_DEATHMATCH_MODE)
     assert all(mission.takes(world(rule)) for rule in (EMPTY, *rules))
     assert plain.takes(world(tdm))
     another_version = bytes([EMPTY[0] + 1]) + EMPTY[1:]

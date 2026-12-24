@@ -7125,7 +7125,7 @@ PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`); not run in
 - **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns
   and Freeze Tag its round: no match has two of them. It is the mode's rule: a mission's config names the rules 93, 91
   and 94 alone, so the core has no object of a mode rule, and patch 87 tells the world check by the options' entry that
-  the match is of mode 22 (`world_context::from_client`, as it does for Freeze Tag). A world without the state is
+  the match is a mission's (`world_context::from_client`, as it does for Freeze Tag). A world without the state is
   refused there, so a load that finds none is a fault of ours and stops the game.
 - **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
   server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.

@@ -845,13 +845,13 @@ mod tests {
                 played(retired.id, of_retired, Winner::FirstTeam, 2),
                 played(first, tdm, Winner::FirstTeam, 1),
                 played(missions_map, mission, Winner::FirstTeam, 7),
-                Played { mode: KeptMode::Unknown(200), ..played(first, tdm, Winner::FirstTeam, 3) },
+                Played { mode: KeptMode::Unknown(250), ..played(first, tdm, Winner::FirstTeam, 3) },
             ],
             steps: vec![
                 ModeStep { mode: KeptMode::Known(tdm), step: 0, matches: 6 },
                 ModeStep { mode: KeptMode::Known(freeze), step: 0, matches: 4 },
                 ModeStep { mode: KeptMode::Known(mission), step: 0, matches: 7 },
-                ModeStep { mode: KeptMode::Unknown(200), step: 0, matches: 3 },
+                ModeStep { mode: KeptMode::Unknown(250), step: 0, matches: 3 },
             ],
         };
         let board = maps(&plays, Span::All, Lang::En, &atlas, &[]);
@@ -1036,7 +1036,7 @@ mod tests {
             .collect();
         assert_eq!(window, MODE_ORDER.map(GameMode::lobby_number));
         let mut all: Vec<KeptMode> = LobbyMode::ALL.into_iter().map(|mode| counted_as(KeptMode::Known(mode))).collect();
-        all.push(KeptMode::Unknown(200));
+        all.push(KeptMode::Unknown(250));
         all.sort_by_key(|mode| mode_rank(*mode));
         all.dedup();
         let names: Vec<String> = all
@@ -1059,7 +1059,7 @@ mod tests {
                 "Free for all",
                 "Artifact Hunt",
                 "Mission",
-                "Mode 200",
+                "Mode 250",
             ],
             "every free-for-all one"
         );
@@ -1104,7 +1104,7 @@ mod tests {
             ] {
                 assert_eq!(weather_name(lang, weather), Some(game(key)), "{file}: {key}");
             }
-            assert!(!launcher::unknown_mode_name(lang, 200).contains("{0}"));
+            assert!(!launcher::unknown_mode_name(lang, 250).contains("{0}"));
         }
     }
 }

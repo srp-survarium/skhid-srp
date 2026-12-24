@@ -495,8 +495,11 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     fn text(value: &Value) -> &str {
         value.as_str().expect("a text")
     }
-    fn int(value: &Value) -> ConfigValue {
-        ConfigValue::Integer(value.as_i64().and_then(|int| i32::try_from(int).ok()).expect("an int"))
+    fn number(value: &Value) -> ConfigValue {
+        match value.as_i64() {
+            Some(int) => ConfigValue::Integer(i32::try_from(int).expect("a config's int")),
+            None => ConfigValue::Float(value.as_f64().expect("a number") as f32),
+        }
     }
     fn at<'a>(value: &'a mut ConfigValue, path: &str) -> &'a mut ConfigValue {
         path.split('/').fold(value, |value, key| match value {
@@ -518,11 +521,11 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
 
     let mut mode = ConfigValue::parse(&files[text(&config["from"])]).expect("the config parses");
     for set in list("set") {
-        *at(&mut mode, text(&set["path"])) = int(&set["to"]);
+        *at(&mut mode, text(&set["path"])) = number(&set["to"]);
     }
     for gone in list("remove_item") {
         let ConfigValue::Indexed(items) = at(&mut mode, text(&gone["path"])) else { panic!("a list") };
-        items.retain(|item| *item != int(&gone["value"]));
+        items.retain(|item| *item != number(&gone["value"]));
     }
     replace_strings(&mut mode, &replaced_strings(&edits));
     files.insert(text(&config["to"]).to_owned(), mode.to_bytes().expect("a config"));
@@ -532,7 +535,7 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
     let row = &list("add_entry")[0]["values"];
     maps.push(ConfigValue::Named(vec![
         ("cfg_mode_name".into(), ConfigValue::String(text(&row["cfg_mode_name"]).to_owned())),
-        ("id".into(), int(&row["id"])),
+        ("id".into(), number(&row["id"])),
     ]));
     files.insert(super::dictionary::PATH.to_owned(), dictionary.to_bytes().expect("a config"));
 }
