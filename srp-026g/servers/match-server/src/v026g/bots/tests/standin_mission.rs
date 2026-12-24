@@ -66,7 +66,7 @@ pub(crate) struct MissionRule {
 }
 
 fn rule_place(place: Place) -> RulePlace {
-    u8::try_from(place).ok().and_then(RulePlace::new).expect("a place of the match")
+    RulePlace::of_index(place).expect("a place of the match")
 }
 
 impl MissionRule {
