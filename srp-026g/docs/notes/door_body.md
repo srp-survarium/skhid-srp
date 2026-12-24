@@ -1,9 +1,9 @@
 # A door as a body of the game's physics (0.26g)
 
 Can a static body come and go in a match, so that a door stops walkers alike in every player's game? Run on the exe's
-own code: `check_door_body_026g.py` (`tools/check door-body`) over `physics_rig_026g.py`, a whole
-`bullet_physics_world` made, ticked, saved and loaded by the original and by the players' build in Unicorn. The same
-answers in both. PROVEN = read in the code and run there. Addresses are image VAs (base 0x10000). See also
+own code: `check_door_body_026g.py` and `check_door_rollback_026g.py` (`tools/check door-body`, `door-rollback`) over
+`physics_rig_026g.py`, a whole `bullet_physics_world` made, ticked, saved and loaded by the original and by the players'
+build in Unicorn, and `bullet_rig_026g.py`, the exe's bullet manager over it. The same answers in both. PROVEN = read in the code and run there. Addresses are image VAs (base 0x10000). See also
 `exactness_rig.md`, `collision_world.md`, `outside_a_world.md`.
 
 ## The answer
@@ -48,6 +48,19 @@ again; three walkers at the door, 15 s a scene, about three moves of the door in
 - It moves at one place of the tick, never on a body in the doorway.
 - Not covered: things that fly by the solver (grenades, batteries). They meet a body through the pair cache, whose
   pairs are made when two boxes begin to overlap and are not asked again when groups change.
+
+## Under forced rollbacks
+
+`check_door_rollback_026g.py` runs the way that holds (the leaf stays, its groups are switched) as patch 292 rolls a
+replay back (`side-state.md`): each tick is heard 50 to 400 ms late, played without and then again, 2.7 times a tick with
+a depth drawn anew each tick (the patch's own count) and 9 times with 400 ms kept. The door is told to move every 2 s; two
+scripted men march through the doorway and push at the leaf, bullets of 15 to 700 m/s fly through the leaf, the open
+doorway and into the wall, by the exe's own shot, flight, pierce, ricochet, save and load. When all of a tick is known, its
+world must be the straight run's to the bit.
+
+What it does not hold: a match's other parts around it (animations, hands, statistics), hits on players' bodies, grenades.
+And a run whose games agree can still be wrong in all of them: with the body put in and out the men stand against air in
+the straight run as in the other, so the check also asks that they get through the open door.
 
 ## The other way's faults
 

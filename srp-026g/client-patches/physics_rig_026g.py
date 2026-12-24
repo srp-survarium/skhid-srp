@@ -132,6 +132,9 @@ class Process:
     def new(self, size):
         return self._heap.take(size)
 
+    def free(self, at):
+        self._heap.give_back(at)
+
     def bytes(self, at, count):
         self._reach(at)
         return bytes(self.emu.mem_read(at, count))
@@ -216,11 +219,12 @@ BOX_TRIANGLES = (0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 
 
 @dataclass(frozen=True)
 class Box:
-    """A static body: its middle, its half extents, and the groups it is in."""
+    """A static body: its middle, its half extents, the groups it is in, its material's number."""
     middle: tuple
     half: tuple
     group: int = WALKER | BULLET
     mask: int = WALKER_MASK | BULLET_MASK
+    material: int = 0
 
 
 class Body:
@@ -258,7 +262,7 @@ class Body:
 
 
 class Stream:
-    """The exe's `buffer_writer` and `buffer_reader` over one block of `size` bytes."""
+    """The exe's `buffer_writer` and `buffer_reader` over one block with room for `size` bytes."""
 
     def __init__(self, process, size):
         self.process, self.size = process, size
@@ -271,8 +275,9 @@ class Stream:
         return self.writes
 
     def written(self):
-        assert self.process.word(self.buffer + 0xC) == self.size
-        return self.process.bytes(self.data, self.size)
+        size = self.process.word(self.buffer + 0xC)
+        assert size <= self.size, "more was written than there is room for"
+        return self.process.bytes(self.data, size)
 
     def reader(self, data):
         self.process.put(self.data, data)
@@ -406,26 +411,27 @@ class World:
         dims, scale = process.new(0x10), process.new(0x10)
         process.put_floats(dims, *box.half)
         process.put_floats(scale, 1.0, 1.0, 1.0)
-        shape = process.call(CREATE_PRIMITIVE_SHAPE, scale, 0, edx=1, ecx=dims)
+        shape = process.call(CREATE_PRIMITIVE_SHAPE, scale, box.material, edx=1, ecx=dims)
         return self._body(shape, box.middle, box)
 
     def mesh(self, boxes):
         """Several boxes as one triangle mesh, as a map's building is: it lies in the map's own frame."""
         process = self.process
-        corners, triangles = [], []
+        corners, triangles, materials = [], [], []
         for box in boxes:
             first = len(corners)
             corners += [tuple(m + s * h for m, s, h in zip(box.middle, signs, box.half))
                         for signs in product((-1, 1), repeat=3)]
             triangles += [first + corner for corner in BOX_TRIANGLES]
+            materials += [box.material] * 12
         scale, points, indices = process.new(0x10), process.new(12 * len(corners)), process.new(4 * len(triangles))
-        faces, wrapper = process.new(2 * len(triangles)), process.new(0x118)
+        faces, wrapper = process.new(2 * len(materials)), process.new(0x118)
         no_resource = process.new(4)                     # what holds the points and the indices: nothing here
         process.put_words(no_resource, 0)
         process.put_floats(scale, 1.0, 1.0, 1.0)
         process.put_floats(points, *(x for corner in corners for x in corner))
         process.put_words(indices, *triangles)
-        process.put(faces, bytes(2 * len(triangles)))    # a material and a walker behaviour a triangle: 0
+        process.put(faces, struct.pack(f"<{len(materials)}H", *materials))      # its walker behaviour by the slope
         shape = process.call(CREATE_MESH_SHAPE, points, indices, len(triangles), faces, no_resource,
                              no_resource, eax=scale, ecx=len(corners))
         process.call(WRAP_SHAPE, shape, eax=wrapper)
