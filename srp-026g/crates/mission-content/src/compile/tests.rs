@@ -187,11 +187,11 @@ fn a_text_that_is_no_mission_of_this_form_is_refused() {
         loaded.map_err(|why| why.to_string()).unwrap_err()
     };
     assert_eq!(
-        said("\"form\": 1", "\"form\": 2"),
-        "the mission was compiled in form 2, and this build loads form 1: compile it again"
+        said("\"form\": 2", "\"form\": 1"),
+        "the mission was compiled in form 1, and this build loads form 2: compile it again"
     );
     for (old, new, why) in [
-        ("\"form\": 1", "\"from\": 1", "missing field `form`"),
+        ("\"form\": 2", "\"from\": 2", "missing field `form`"),
         ("\"camper\"", "\"farmer\"", "'farmer' is none of role"),
         ("\"meadow_start\"", "\"Meadow\"", "'Meadow' is no name"),
         (
@@ -204,11 +204,13 @@ fn a_text_that_is_no_mission_of_this_form_is_refused() {
         let start = format!("this is no compiled mission: {why}");
         assert!(told.starts_with(&start), "{told}");
     }
-    let unlike = "this is not as this build saves a mission, a value is missing or strange: compile it again";
+    let unlike = "this is not as this build saves a mission, it was damaged or changed, or another build saved it: compile it again";
     let distances = "      \"distances\": null,\n";
     assert_eq!(said(distances, ""), unlike);
     let strange = format!("{distances}      \"weather\": \"rain\",\n");
     assert_eq!(said(distances, &strange), unlike);
+    assert_eq!(said("\"time_limit\": 60.0", "\"time_limit\": 61.0"), unlike);
+    assert_eq!(said("\"hash\": \"", "\"hash\": \"0"), unlike);
 }
 
 #[test]

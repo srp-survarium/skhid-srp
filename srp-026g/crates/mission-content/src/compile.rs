@@ -27,6 +27,7 @@ pub fn compile(sources: &Sources) -> Result<Mission, Vec<FileFault>> {
     }
     let mut definitions = sources.definitions();
     let mission = Mission {
+        sources: sources.hash().clone(),
         head: sources.head().clone(),
         shared: shared::read(&mut definitions),
         map: map::read(&mut definitions),
