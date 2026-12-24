@@ -443,9 +443,9 @@ pub fn tick(thread: &Thread, holder: &Holder, now: GameTime) {
     SIGHTS.with(thread, |table| table.step(holder, Event::Tick(now)));
 }
 
-/// weapon_core::deactivate: a switch going is undone.
-pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    step(ctx, game::deactivated(ctx).map(|holder| (holder, Event::Deactivate)))
+/// A weapon is put away: a switch going is undone.
+pub fn put_away(thread: &Thread, holder: &Holder) {
+    SIGHTS.with(thread, |table| table.step(holder, Event::Deactivate));
 }
 
 /// weapon_core::weapon_core: whether the weapon has a second sight.

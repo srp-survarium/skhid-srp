@@ -1,9 +1,10 @@
 //! What a gun does in its user's hands (0.26g `weapon_core`, 0x2DF780 to 0x2E41C0): it is shown, idles, fires, chambers a
-//! round, is loaded, and is hidden again for the next one, one thing at a time; what goes from its ammunition into it; and
-//! what of its user's running, jumping and aiming goes on meanwhile.
+//! round, is loaded, and is hidden again for the next one, one thing at a time; what goes from its ammunition into it and out
+//! again with a shot; what of its user's running, jumping and aiming goes on meanwhile; and how it wears.
 
 use engine_math::GameTime;
 
+use crate::modifiers::{Modifier, Modifiers};
 use crate::spread::{Movement, Stance};
 
 /// What a gun does now. The numbers are the game's own, which others ask for and a world keeps.
@@ -123,11 +124,35 @@ impl Rounds {
         }
     }
 
+    /// A shot takes the one in its chamber, or the next of a gun without one.
+    pub fn shoot(&mut self, make: &Make) {
+        if make.has_chamber {
+            self.chambered = false;
+        } else {
+            self.loaded = self.loaded.wrapping_sub(1);
+        }
+    }
+
     /// All of it goes back.
     pub fn empty(&mut self, into: &mut Stack) {
         into.count = into.left().wrapping_add(u16::from(self.all()));
         *self = Rounds { loaded: 0, chambered: false };
     }
+}
+
+/// What is left of a condition that wears by so much, nothing at least.
+pub fn worn(condition: f32, by: f32) -> f32 {
+    condition - if by > condition { condition } else { by }
+}
+
+/// One of so many, as a world has it: the first, for none of them.
+pub const fn one_of(index: u8, count: u8) -> u8 {
+    if index < count { index } else { 0 }
+}
+
+/// Whether what a gun does to its user's speed counts: a skill lets one carry it as if it were nothing.
+pub fn burdens(kit: &impl Modifiers, speed: f32) -> bool {
+    !kit.has(Modifier::MoveSpeedWeaponPenalty) || speed > 0.0
 }
 
 /// Which of the kinds of ammunition it takes a gun has, and which it is to have.
@@ -267,6 +292,18 @@ pub trait Body {
 /// Broken: none of their arms holds a gun that takes both, or throws.
 const BOTH: u8 = 2;
 
+/// Whether somebody's arms hold a gun, so many of them broken.
+pub const fn is_held(double_handed: bool, broken_arms: u8) -> bool {
+    !(double_handed && broken_arms == BOTH)
+}
+
+impl User {
+    /// Whether they sprint, their arms too, and want to go on.
+    pub fn is_sprinting(&self, body: &impl Body) -> bool {
+        self.sprints && self.movement != Movement::Jump && body.tries_to_sprint()
+    }
+}
+
 impl Gun {
     /// What it goes on to do now, if not what it does.
     pub fn next(&self, body: &impl Body) -> Option<Doing> {
@@ -305,7 +342,7 @@ impl Gun {
     }
 
     fn is_held(&self) -> bool {
-        !(self.make.double_handed && self.user.broken_arms == BOTH)
+        is_held(self.make.double_handed, self.user.broken_arms)
     }
 
     fn is_put_away(&self) -> bool {
@@ -481,7 +518,7 @@ mod tests {
             match gun.doing {
                 Doing::Fire => {
                     shots += 1;
-                    gun.rounds.chambered = false;
+                    gun.rounds.shoot(&MAKE);
                 }
                 Doing::Chamber => gun.rounds = Rounds { loaded: gun.rounds.loaded - 1, chambered: true },
                 Doing::Reload => gun.rounds.fill(&MAKE, &mut stack),
@@ -496,6 +533,16 @@ mod tests {
         use Doing::*;
         assert_eq!(did[..5], [Fire, Chamber, Fire, Chamber, Fire].map(Some));
         assert_eq!((shots, gun.doing, gun.rounds.all(), stack.count), (8, Idle, 0, 0));
+    }
+
+    #[test]
+    fn a_gun_wears_out_and_no_further() {
+        assert_eq!((worn(0.5, 0.125), worn(0.1, 0.125)), (0.375, 0.0));
+    }
+
+    #[test]
+    fn one_past_the_last_is_the_first() {
+        assert_eq!((one_of(1, 2), one_of(2, 2), one_of(u8::MAX, 0)), (1, 0, 0));
     }
 
     #[test]

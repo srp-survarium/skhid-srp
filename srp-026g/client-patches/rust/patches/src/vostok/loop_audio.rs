@@ -454,9 +454,9 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
 
 // --- 5-point teardown hooks ---
 
-pub fn on_weapon_deactivate(ctx: &Context<'_>) {
-    let Some(w) = (unsafe { raw::site::sights_deactivate::weapon(ctx) }) else { return };
-    MANAGER.with(ctx.thread(), |m| m.clear_weapon(w.address()));
+/// `weapon` is put away.
+pub(super) fn put_away(thread: &Thread, weapon: raw::Weapon) {
+    MANAGER.with(thread, |m| m.clear_weapon(weapon.address()));
 }
 
 pub fn on_weapon_hide(ctx: &Context<'_>) {

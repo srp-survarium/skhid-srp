@@ -14,10 +14,10 @@ import struct
 import calls_026g as calls
 from calls_026g import BYTE, Check, Program
 from check_gun_numbers_026g import ALIVE, ACTIONS, AIMED, BROKEN, CLIPS, EXTRA, INVENTORY, \
-    KEPT, NEVER, POSTURE, SPREAD, STAMINA, START, TIRED, WEAPON, Hands, floats, patched, stands, word
+    KEPT, NEVER, POSTURE, STAMINA, TIRED, WEAPON, Hands, floats, patched, stands, word
 
-BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, FILL, EMPTY, PUSH, READY = \
-    0x2DF780, 0x2E09E0, 0x2E0BA0, 0x2E3A10, 0x2E3A70, 0x2E3AA0, 0x2E1B50, 0x2E1BF0, 0x2E17D0, 0x2E18E0, 0x2E1A00, 0x2E27C0
+BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, FILL, EMPTY, PUSH = \
+    0x2DF780, 0x2E09E0, 0x2E0BA0, 0x2E3A10, 0x2E3A70, 0x2E3AA0, 0x2E1B50, 0x2E1BF0, 0x2E17D0, 0x2E18E0, 0x2E1A00
 # the game's own, which the case has stand-ins for: its memory, a type's name, and whether a body is on the ground
 MALLOC, TYPE_NAME, ON_GROUND = 0xE4F90, 0x420789, 0x7EF90
 #: a gun's methods, and a set of grenades'
@@ -163,7 +163,7 @@ def of_a_gun(rng):
     hands = Whole(rng, program)
     weapon = hands.weapon
     hands.now = rng.choice((0, 50, rng.randrange(1 << 23)))
-    program.call(START, weapon + SPREAD, 0, 0, 0.0, hands.now, ecx=0, eax=hands.double)
+    hands.spreads()
     program.write(hands.player + STAMINA + 0x6C, struct.unpack("<I", floats(rng.uniform(0, 30)))[0])
     for _ in range(9):
         for _ in range(rng.choice((1, 2, 3))):
@@ -176,7 +176,7 @@ def of_a_gun(rng):
             program.gives(program.call(ask, ecx=weapon), f"whether one may {name}", BYTE)
         elif what < 0.55:
             # nobody loads a gun from nothing
-            of, held = rng.choice(((FILL, "esi"), (PUSH, "edi"), (EMPTY, "eax"), (READY, "eax"))[0 if hands.has_ammunition else 2:])
+            of, held = rng.choice(((FILL, "esi"), (PUSH, "edi"), (EMPTY, "eax"))[0 if hands.has_ammunition else 2:])
             program.call(of, **{held: weapon})
         program.dump("does", "what it does", 4, esi=weapon + DOES)
         program.dump("did", "what was begun and left", 4, esi=weapon + HASH)
@@ -250,7 +250,7 @@ CHECK = Check(
     own={"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset((8, 0x10, 0x14))},
     ported=((BUILD, 0x2DF9C5), *((at, at + 6) for at in CHOICES), (GUN_TICK, 0x2E0B94), (UPDATE, 0x2E0C92), (0x2E0CA0, 0x2E0D00), (0x2E0DE0, 0x2E0F60),
             (0x2E1730, 0x2E17C5), (FILL, 0x2E18DA), (EMPTY, 0x2E19FF), (PUSH, 0x2E1B48), (AIM, 0x2E1BE3), (LOWER, 0x2E1C7F),
-            (0x2E2650, 0x2E26B0), (READY, 0x2E2934), (0x2E39D0, 0x2E3A0B), (CAN_SPRINT, 0x2E3A6D), (CAN_JUMP, 0x2E3A94),
+            (0x2E2650, 0x2E26B0), (0x2E39D0, 0x2E3A0B), (CAN_SPRINT, 0x2E3A6D), (CAN_JUMP, 0x2E3A94),
             (CAN_AIM, 0x2E3AF6), (0x2E3B00, 0x2E41C0)),
     entry=UPDATE,
     told=1.0,

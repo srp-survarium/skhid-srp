@@ -15,12 +15,13 @@ use engine_math::GameTime;
 use game_core::gun::Mechanism;
 use ragdoll::math::sin_cos;
 
-use super::carry_runtime::{read_bytes, write_bytes};
+use super::artefact_hunt::RuleReader;
 use super::config::ConfigValue;
 use super::context::{Context, Reg};
 use super::draw::MAX_BONES;
 use super::hook::Thread;
 use super::input::{Action, ActionMask, InputHandler};
+use super::saving::Saving;
 use super::world::read;
 use super::Lock;
 use crate::raw;
@@ -475,40 +476,32 @@ pub fn on_weapon_destroyed(ctx: &Context<'_>) {
     });
 }
 
-pub fn on_weapon_deactivate(ctx: &Context<'_>) {
-    // SAFETY: `sights.deactivate` ECX is the live weapon being holstered.
-    let Some(weapon) = (unsafe { raw::site::sights_deactivate::weapon(ctx) }) else { return };
-    MECHANISMS.with(ctx.thread(), |t| {
+/// `weapon` is put away: it turns no more.
+pub(super) fn put_away(thread: &Thread, weapon: raw::Weapon) {
+    MECHANISMS.with(thread, |t| {
         if let Some(e) = t.find_mut(weapon.address()) {
             e.state.spin = 0;
         }
     });
 }
 
-pub fn on_serialize(ctx: &Context<'_>) {
-    use raw::site::mech_serialize as site;
-    // SAFETY: `mech.serialize` holds live weapon (EBX) and buffer_writer (ESI).
-    unsafe {
-        let (Some(weapon), Some(writer)) = (site::weapon(ctx), site::writer(ctx)) else { return };
-        let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return };
-        write_bytes(writer, &snap.state.to_bytes());
+/// What a world keeps of `weapon`'s: nothing, for most.
+pub(super) fn save(thread: &Thread, weapon: raw::Weapon, to: &Saving<'_>) {
+    if let Some(snap) = snapshot(thread, weapon.address()) {
+        snap.state.to_bytes().into_iter().for_each(|byte| to.u8(c"mechanism", byte));
     }
 }
 
-pub fn on_deserialize(ctx: &Context<'_>) {
-    use raw::site::mech_deserialize as site;
-    // SAFETY: `mech.deserialize` holds live weapon (EDI) and buffer_reader (EBX).
-    unsafe {
-        let (Some(weapon), Some(reader)) = (site::weapon(ctx), site::reader(ctx)) else { return };
-        let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return };
-        let Some(bytes) = read_bytes::<3>(reader) else { return };
-        let restored = MechanismState::from_bytes(snap.spec.kind, bytes);
-        MECHANISMS.with(ctx.thread(), |t| {
-            if let Some(e) = t.find_mut(weapon.address()) {
-                e.state = restored;
-            }
-        });
-    }
+/// It is as a world has it.
+pub(super) fn load(thread: &Thread, weapon: raw::Weapon, from: &RuleReader<'_>) {
+    let Some(snap) = snapshot(thread, weapon.address()) else { return };
+    let bytes = from.parse(|from| from.array::<3>()).expect("mechanism: a world that ends in a gun");
+    let restored = MechanismState::from_bytes(snap.spec.kind, bytes);
+    MECHANISMS.with(thread, |t| {
+        if let Some(e) = t.find_mut(weapon.address()) {
+            e.state = restored;
+        }
+    });
 }
 
 /// A tick of `weapon`, its last one still in it.
@@ -603,24 +596,16 @@ pub fn on_fire_loop_end(ctx: &mut Context<'_>) {
     }
 }
 
-pub fn on_muzzle_speed(ctx: &mut Context<'_>) {
-    // SAFETY: `mech.muzzle_speed` EBX is live weapon; XMM0 holds ammo muzzle_speed.
-    let Some(weapon) = (unsafe { raw::site::mech_muzzle_speed::weapon(ctx) }) else { return };
-    let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return };
-    if snap.spec.is_flamethrower {
-        return;
-    }
-    let scale = ballistic_scale(snap.spec.kind, snap.state.pressure);
-    let scaled = ctx.xmm_f32(0) * scale;
-    if scaled.is_finite() && scaled > 0.0 {
-        ctx.set_xmm_f32(0, scaled);
-    }
+/// How fast `weapon` shoots what its ammunition has fly at `speed`.
+pub(super) fn muzzle_speed(thread: &Thread, weapon: raw::Weapon, speed: f32) -> f32 {
+    let Some(snap) = snapshot(thread, weapon.address()).filter(|snap| !snap.spec.is_flamethrower) else { return speed };
+    let scaled = speed * ballistic_scale(snap.spec.kind, snap.state.pressure);
+    if scaled.is_finite() && scaled > 0.0 { scaled } else { speed }
 }
 
-pub fn on_shot_cost(ctx: &Context<'_>) {
-    // SAFETY: `mech.shot_cost` EBX is live weapon after shot emission.
-    let Some(weapon) = (unsafe { raw::site::mech_shot_cost::weapon(ctx) }) else { return };
-    MECHANISMS.with(ctx.thread(), |t| {
+/// What a shot takes of it.
+pub(super) fn has_shot(thread: &Thread, weapon: raw::Weapon) {
+    MECHANISMS.with(thread, |t| {
         if let Some(e) = t.find_mut(weapon.address()) {
             e.state.pressure = e.state.pressure.saturating_sub(e.spec.shot_cost);
             if e.spec.kind == MechanismKind::Clockwork {

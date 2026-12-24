@@ -4,41 +4,6 @@ name = "spread"
 patch = 481
 
 [[hook]]
-site = "spread.start"
-handler = "on_start"
-replaces = true
-
-[[hook]]
-site = "spread.fire"
-handler = "on_fire"
-replaces = true
-
-[[hook]]
 site = "spread.base"
 handler = "on_base"
-replaces = true
-
-[[hook]]
-site = "spread.save"
-handler = "on_save"
-replaces = true
-
-[[hook]]
-site = "spread.shot"
-handler = "on_shot"
-replaces = true
-
-[[hook]]
-site = "spread.pellet"
-handler = "on_pellet"
-replaces = true
-
-[[hook]]
-site = "eased.save"
-handler = "on_eased_save"
-replaces = true
-
-[[hook]]
-site = "eased.load"
-handler = "on_eased_load"
 replaces = true

@@ -284,6 +284,7 @@ pub mod history;
 pub mod drug;
 pub mod breath;
 pub mod gun;
+pub mod gun_life;
 pub mod protection;
 pub mod duplet;
 mod artefact;

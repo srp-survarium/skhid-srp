@@ -8,8 +8,6 @@ use core::marker::PhantomData;
 
 use game_core::breath::{Breath, Breathing, Gun, Lungs, Shooter, Told};
 
-use super::artefact_hunt::RuleReader;
-use super::context::Context;
 use super::drug::AppliedHit;
 use super::hook::Thread;
 use super::modifiers::KitModifiers;
@@ -17,7 +15,7 @@ use super::parse::Reader;
 use super::saving::Saving;
 use super::world::{floats, read, write_floats};
 use super::{ActionMask, stamina, technical};
-use crate::raw::{self, site};
+use crate::raw;
 
 /// The gun's state for a way to breathe.
 ///
@@ -153,37 +151,50 @@ unsafe fn tell(weapon: raw::Weapon, thread: &Thread, told: Told) {
     }
 }
 
-pub fn save(ctx: &mut Context<'_>) {
-    use site::breath_save as at;
-    // SAFETY: at serialize's start ECX is a live gun's, at the eye, and EAX the writer of the world.
-    unsafe {
-        let breath = read_breath(at::calculator(ctx).expect("breath: whose"));
-        let to = Saving::of(at::writer(ctx), c"breath", ctx.thread());
-        to.f32(c"m_phase_time", breath.phase);
-        to.floats(c"m_vibration", breath.sway);
-        to.f32(c"m_amplitude", breath.amplitude);
-        to.f32(c"m_breath_holding_reserve", breath.reserve);
-        to.f32(c"m_speed_factor", breath.speed);
-        to.f32(c"m_penalty_factor", breath.penalty);
-        to.f32(c"m_not_holding_breath_delay", breath.delay);
-        to.u8(c"state_id", breath.breathing as u8);
-    }
+/// Saves the breath of one with a gun at the eye.
+///
+/// # Safety
+/// As [`tick`].
+pub(super) unsafe fn save(weapon: raw::Weapon, to: &Saving<'_>) {
+    // SAFETY: the caller's.
+    let breath = unsafe { read_breath(weapon.breath()) };
+    to.f32(c"m_phase_time", breath.phase);
+    to.floats(c"m_vibration", breath.sway);
+    to.f32(c"m_amplitude", breath.amplitude);
+    to.f32(c"m_breath_holding_reserve", breath.reserve);
+    to.f32(c"m_speed_factor", breath.speed);
+    to.f32(c"m_penalty_factor", breath.penalty);
+    to.f32(c"m_not_holding_breath_delay", breath.delay);
+    to.u8(c"state_id", breath.breathing as u8);
 }
 
-pub fn load(ctx: &mut Context<'_>) {
-    use site::breath_load as at;
-    let saved = |from: &mut Reader<'_>| {
-        let mut numbers = [0.0; 8];
-        for number in &mut numbers {
-            *number = from.f32()?;
-        }
-        let breathing = [Breathing::Normal, Breathing::Holding, Breathing::Short].get(usize::from(from.u8()?)).copied()?;
-        Some(parse(breathing, numbers))
-    };
-    // SAFETY: at deserialize's start ECX is a live gun's and EAX the reader of its world.
+pub(super) fn saved(from: &mut Reader<'_>) -> Option<Breath> {
+    let mut numbers = [0.0; 8];
+    for number in &mut numbers {
+        *number = from.f32()?;
+    }
+    let breathing = [Breathing::Normal, Breathing::Holding, Breathing::Short].get(usize::from(from.u8()?)).copied()?;
+    Some(parse(breathing, numbers))
+}
+
+/// It is as a world has it.
+///
+/// # Safety
+/// As [`start`].
+pub(super) unsafe fn load(weapon: raw::Weapon, breath: &Breath) {
+    // SAFETY: the caller's.
+    unsafe { write_breath(weapon.breath(), breath) };
+}
+
+/// It is somebody's now, or nobody's.
+///
+/// # Safety
+/// `weapon` is a live gun, on the thread that ticks it.
+pub(super) unsafe fn give(weapon: raw::Weapon, user: Option<raw::Player>) {
+    // SAFETY: the caller's: the three states live as long as the gun.
     unsafe {
-        let breath = RuleReader::from_raw(ctx.thread(), at::reader(ctx)).parse(saved).expect("breath: a world that ends in a breath");
-        write_breath(at::calculator(ctx).expect("breath: whose"), &breath);
+        weapon.breath().set_user(user);
+        successors(weapon.breath().first_state(), |state| state.next()).for_each(|state| state.set_user(user));
     }
 }
 

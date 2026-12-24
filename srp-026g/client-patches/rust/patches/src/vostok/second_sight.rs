@@ -135,15 +135,6 @@ pub fn pressed(ctx: &Context<'_>) -> Option<(Holder, GameTime)> {
     }
 }
 
-/// The weapon `sights.deactivate` puts away (its user still set).
-pub fn deactivated(ctx: &Context<'_>) -> Option<Holder> {
-    // SAFETY: the site's ECX is the weapon at weapon_core::deactivate's entry.
-    unsafe {
-        let weapon = raw::site::sights_deactivate::weapon(ctx)?;
-        holder_of(ctx.thread(), weapon.user()?, weapon)
-    }
-}
-
 /// What a weapon config's `data` says of a second sight: two sights with a
 /// nonzero `srp_second_sight` (the optic's dict id) and an
 /// `srp_second_side` of 0 or 1 (the weapon kit's, patch 161's reading),

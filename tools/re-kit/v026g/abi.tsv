@@ -3876,3 +3876,31 @@ va	name	source	ret_cleanup	result
 0x002fb980	survarium::weapon_user_animations_selector::tick	manual	0	
 0x00256c10	survarium::weapon_core_base_state_ptr::assign	manual	0	EAX: unread; the incoming state is counted at +0E8h, the one before it let go
 0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	manual	4	
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	manual	8	
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	manual	12	
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	manual	12	
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	manual	8	
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	manual	12	
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	manual	8	
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	manual	12	
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	manual	8	
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	manual	12	
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	manual	8	
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	manual	8	
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	manual	8	
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	manual	12	
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	manual	8	
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	manual	12	
+0x00075af0	an empty member function of one argument (a folded `ret 4`)	manual	4	nothing
+0x002439d0	survarium::weapon::instant_aim_end	manual	0	
+0x00243dd0	survarium::weapon::on_show	manual	4	
+0x002feec0	survarium::weapon_controller_core::activate	manual	4	
+0x002fef00	survarium::portable_interactive_object_core::subscribe_on_client_animation_events	manual	4	
+0x002957a0	survarium::portable_interactive_object::activate	manual	4	
+0x00295800	survarium::portable_interactive_object::subscribe_on_client_animation_events	manual	4	
+0x00295b30	survarium::portable_interactive_object::serialize	manual	8	
+0x00295b80	survarium::portable_interactive_object::deserialize	manual	12	
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	manual	8	
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	manual	12	
+0x002ffdf0	survarium::inventory_item::serialize	manual	8	
+0x002fff10	survarium::inventory_item::deserialize	manual	12	

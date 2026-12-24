@@ -8,7 +8,6 @@ use ::recoil::{Aim, Draws, Fired, Gains, Game, GameTime, Keys, Kick, Posture, Ra
 
 use game_core::modifiers::{Modifier, Modifiers};
 
-use super::artefact_hunt::RuleReader;
 use super::config::ConfigValue;
 use super::context::Context;
 use super::hook::Thread;
@@ -65,6 +64,13 @@ impl Calculator {
         Some(Calculator { this, weapon: unsafe { this.weapon() }? })
     }
 
+    /// # Safety
+    /// `weapon` is live on the hook's thread.
+    unsafe fn in_gun(weapon: raw::Weapon) -> Calculator {
+        // SAFETY: the caller's.
+        Calculator { this: unsafe { weapon.recoil_calculator() }, weapon }
+    }
+
     fn weapon(&self) -> WeaponId {
         WeaponId(self.weapon.address())
     }
@@ -118,7 +124,7 @@ impl Calculator {
     }
 }
 
-/// A shot at `recoil.shot`, the calculator's shot's start.
+/// A shot.
 pub struct Shooting<'t> {
     calculator: Calculator,
     kit: KitModifiers<'t>,
@@ -126,14 +132,13 @@ pub struct Shooting<'t> {
 }
 
 impl<'t> Shooting<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<Shooting<'t>> {
-        use raw::site::recoil_shot as site;
-        // SAFETY: the site's EDI is the firing weapon's calculator, EAX the shot's time; a weapon that fires has a user.
-        unsafe {
-            let calculator = Calculator::of(site::calculator(ctx)?)?;
-            let kit = KitModifiers::of_player(calculator.weapon.user()?, ctx.thread());
-            Some(Shooting { calculator, kit, at: GameTime(site::time(ctx)) })
-        }
+    /// # Safety
+    /// `weapon` is live, in the hands of a live player, on the thread that ticks them, while this is.
+    pub(super) unsafe fn of(weapon: raw::Weapon, thread: &'t Thread, at: GameTime) -> Shooting<'t> {
+        // SAFETY: the caller's.
+        let kit = unsafe { KitModifiers::of_player(weapon.user().expect("recoil: a shooter"), thread) };
+        // SAFETY: the caller's.
+        Shooting { calculator: unsafe { Calculator::in_gun(weapon) }, kit, at }
     }
 
     pub fn weapon(&self) -> WeaponId {
@@ -200,7 +205,7 @@ impl Ticking {
     /// `weapon` is live, on the thread that ticks it, while this is.
     pub(super) unsafe fn of(weapon: raw::Weapon, from: GameTime, now: GameTime) -> Ticking {
         // SAFETY: the caller's.
-        Ticking { calculator: Calculator { this: unsafe { weapon.recoil_calculator() }, weapon }, from, now }
+        Ticking { calculator: unsafe { Calculator::in_gun(weapon) }, from, now }
     }
 
     pub fn weapon(&self) -> WeaponId {
@@ -221,48 +226,70 @@ impl Ticking {
 }
 
 /// Saves a weapon's recoil, its run where `streak` says it is.
-pub fn save(ctx: &Context<'_>, streak: impl FnOnce(&Thread, WeaponId) -> Streak) {
-    use raw::site::recoil_save as site;
-    // SAFETY: serialize's EDI is a live weapon's calculator, ESI the writer of the world.
-    unsafe {
-        let calculator = site::calculator(ctx).and_then(|this| Calculator::of(this)).expect("recoil: whose");
-        let to = Saving::of(site::writer(ctx), c"recoil", ctx.thread());
-        to.u32(c"m_random.seed()", read(calculator.this.random()));
-        let fired = calculator.fired(streak(ctx.thread(), calculator.weapon()));
-        to.time(c"m_time_of_last_shot_in_ms", fired.map_or(GameTime::NEVER, |fired| fired.shot));
-        if let Some(fired) = fired {
-            to.floats(c"m_recoil", fired.at);
-            to.floats(c"m_recoil_speed", fired.speed);
-            to.floats(c"m_error", fired.error);
-            to.floats(c"m_integral", fired.integral);
-            to.u8(c"streak", fired.streak.byte());
-        }
+///
+/// # Safety
+/// As [`Ticking::of`].
+pub(super) unsafe fn save(weapon: raw::Weapon, to: &Saving<'_>, streak: impl FnOnce(WeaponId) -> Streak) {
+    // SAFETY: the caller's.
+    let (calculator, random) = unsafe {
+        let calculator = Calculator::in_gun(weapon);
+        (calculator, read(calculator.this.random()))
+    };
+    to.u32(c"m_random.seed()", random);
+    let fired = calculator.fired(streak(calculator.weapon()));
+    to.time(c"m_time_of_last_shot_in_ms", fired.map_or(GameTime::NEVER, |fired| fired.shot));
+    if let Some(fired) = fired {
+        to.floats(c"m_recoil", fired.at);
+        to.floats(c"m_recoil_speed", fired.speed);
+        to.floats(c"m_error", fired.error);
+        to.floats(c"m_integral", fired.integral);
+        to.u8(c"streak", fired.streak.byte());
     }
 }
 
-fn parse(from: &mut Reader<'_>) -> Option<(u32, Option<Fired>)> {
+/// What a world has of it: its random numbers, and its last shot.
+pub(super) struct Saved {
+    random: u32,
+    fired: Option<Fired>,
+}
+
+pub(super) fn saved(from: &mut Reader<'_>) -> Option<Saved> {
     let (random, shot) = (from.u32()?, GameTime(from.u32()?));
     if shot == GameTime::NEVER {
-        return Some((random, None));
+        return Some(Saved { random, fired: None });
     }
     let mut axes = || Some([from.f32()?, from.f32()?, from.f32()?]);
     let (at, speed, error, integral) = (axes()?, axes()?, axes()?, axes()?);
-    Some((random, Some(Fired { shot, at, speed, error, integral, streak: Streak::saved(from.u8()?) })))
+    Some(Saved { random, fired: Some(Fired { shot, at, speed, error, integral, streak: Streak::saved(from.u8()?) }) })
 }
 
-/// Loads a weapon's recoil: whose it is and where in its run it is, if it has fired.
-pub fn load(ctx: &Context<'_>) -> Option<(WeaponId, Streak)> {
-    use raw::site::recoil_load as site;
-    // SAFETY: deserialize's EAX is a live weapon's calculator, ECX the reader of its world.
+/// It is as a world has it: whose it is and where in its run it is, if it has fired.
+///
+/// # Safety
+/// As [`Ticking::of`].
+pub(super) unsafe fn load(weapon: raw::Weapon, saved: &Saved) -> Option<(WeaponId, Streak)> {
+    // SAFETY: the caller's.
+    let calculator = unsafe {
+        let calculator = Calculator::in_gun(weapon);
+        calculator.this.random().write(saved.random);
+        calculator
+    };
+    match saved.fired {
+        Some(fired) => calculator.set(fired),
+        None => calculator.forget(),
+    }
+    saved.fired.map(|fired| (calculator.weapon(), fired.streak))
+}
+
+/// The weapon is taken in hand at `now`, which its random numbers begin with.
+///
+/// # Safety
+/// As [`Ticking::of`].
+pub(super) unsafe fn start(weapon: raw::Weapon, now: GameTime) {
+    // SAFETY: the caller's.
     unsafe {
-        let calculator = site::calculator(ctx).and_then(|this| Calculator::of(this)).expect("recoil: whose");
-        let (random, fired) = RuleReader::from_raw(ctx.thread(), site::reader(ctx)).parse(parse).expect("recoil: a world that ends in a recoil");
-        calculator.this.random().write(random);
-        match fired {
-            Some(fired) => calculator.set(fired),
-            None => calculator.forget(),
-        }
-        fired.map(|fired| (calculator.weapon(), fired.streak))
+        weapon.recoil_calculator().random().write(now.0);
+        forget(weapon);
     }
 }
 
@@ -272,7 +299,7 @@ pub fn load(ctx: &Context<'_>) -> Option<(WeaponId, Streak)> {
 /// As [`Ticking::of`].
 pub(super) unsafe fn forget(weapon: raw::Weapon) {
     // SAFETY: the caller's.
-    Calculator { this: unsafe { weapon.recoil_calculator() }, weapon }.forget();
+    unsafe { Calculator::in_gun(weapon) }.forget();
 }
 
 /// The same, asked by the game.

@@ -57,8 +57,3 @@ replaces = true
 site = "gun.empty"
 handler = "on_empty"
 replaces = true
-
-[[hook]]
-site = "gun.ready"
-handler = "on_ready"
-replaces = true

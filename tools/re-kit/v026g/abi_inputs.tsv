@@ -3207,7 +3207,6 @@ va	name	location	role	basis
 0x002ffdf0		ECX		auto
 0x002ffdf0		entry ESP+4		auto
 0x002fff10		ECX		auto
-0x002fff10		EFLAGS&0x400		auto
 0x002fff10		entry ESP+4		auto
 0x00300710		entry ESP+4		auto
 0x003009b0	survarium::victory_item_core::set_transform	ECX	the battery	observed
@@ -5927,7 +5926,7 @@ va	name	location	role	basis
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+36	u8 the weapon's category: GRENADE_KILL (event 25) when it is the grenades' ([0x1F1DA1C], 0x2F514A)	observed
 0x002f5450	survarium::shared_statistics::on_player_damaged	AL, EDX, entry ESP+4..+10h	attacker place, the shared statistics, attacker kit, victim place, a flag, melee: event 23 +1 at [record + kit x 2 + 8Ah] for another team, the flag set, not melee	observed
 0x002f5500	survarium::shared_statistics::on_player_weapon_firing	AL, EDX, entry ESP+4, ESP+8	place, the shared statistics, kit, count: event 22 + count at [record + kit x 2 + 84h]	observed
-0x002d7800	survarium::base_player::on_fire	ECX, entry ESP+4	the player + 110h (vtable 0xA10B1C; called by instant_fire through [weapon+594h] slot +4 at 0x2E258D), the pellet count; held weapon [ECX+18h], inventory [ECX-4] selected slot +170h	observed
+0x002d7800	survarium::base_player::on_fire	ECX	the initiator: the player + 110h (called by instant_fire through [weapon+594h] slot +4 at 0x2E258D); held weapon [ECX+18h], inventory [ECX-4] selected slot +170h	observed
 0x002d9f40	survarium::base_player::generate_hit_event	EBP at 0x2DA10C	the bullet or 0 (its +0Ch the weapon core + 10h, +58h player_stance at the shot, +5Ch m_born_time_in_ms); ESI the victim, EBX the victim place, [ESP+24h] the attacker, [ESP+34h] the melee byte, [ESP+38h] the flag 0x2F5450 needs	observed
 0x002e23a0	survarium::weapon_core::instant_fire	EBX at 0x2E2578	the weapon core (+538h its ammo config, +2ACh the pellet count; +594h its user + 110h; +10h its inventory item: +254h slot, +25Ch the dictionary entry, dict_id at +0, item_category at +228h, is_stack at +22Ah)	observed
 0x0023a430	survarium::game_world_ui::set_using_progress_message	entry ESP+4, entry ESP+8	the ui (its +18h world, hud movie at [[ui+8]+108h]+4), the use progress as a float 0..1; unless it is 0.0 (0xA0D984: nothing drawn then) root.set_context("st_using_progress_message" translated, progress x 100, 500): the hud movie's contextInfo with its bar (frame 2)	observed
@@ -9074,3 +9073,122 @@ va	name	location	role	basis
 0x00256c10	survarium::weapon_core_base_state_ptr::assign	EDI	the source handle	observed
 0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	EDI	the handle that goes in	observed
 0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	entry ESP+4	the vector (begin, end, limit)	observed
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	ECX	the state	observed
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	entry ESP+4	the writer	observed
+0x002508e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::serialize	entry ESP+8	the context	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	ECX	the state	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	entry ESP+4	the reader	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	entry ESP+8	the second reader	observed
+0x00251070	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize	entry ESP+12	the context	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	ECX	the state	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	entry ESP+4	the reader	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	entry ESP+8	the second reader	observed
+0x00250c30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize	entry ESP+12	the context	observed
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	ECX	the state	observed
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	entry ESP+4	the writer	observed
+0x00251ce0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::serialize	entry ESP+8	the context	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	ECX	the state	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	entry ESP+4	the reader	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	entry ESP+8	the second reader	observed
+0x00251470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::deserialize	entry ESP+12	the context	observed
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	ECX	the state	observed
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	entry ESP+4	the writer	observed
+0x002518a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize	entry ESP+8	the context	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	ECX	the state	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	entry ESP+4	the reader	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	entry ESP+8	the second reader	observed
+0x002518e0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::deserialize	entry ESP+12	the context	observed
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	ECX	the state	observed
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	entry ESP+4	the writer	observed
+0x002523c0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::serialize	entry ESP+8	the context	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	ECX	the state	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	entry ESP+4	the reader	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	entry ESP+8	the second reader	observed
+0x002530d0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize	entry ESP+12	the context	observed
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	ECX	the state	observed
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	entry ESP+4	the writer	observed
+0x00252ac0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize	entry ESP+8	the context	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	ECX	the state	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	entry ESP+4	the reader	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	entry ESP+8	the second reader	observed
+0x00252b20	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::deserialize	entry ESP+12	the context	observed
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	ECX	the state	observed
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	entry ESP+4	the writer	observed
+0x00253520	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize	entry ESP+8	the context	observed
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	ECX	the state	observed
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	entry ESP+4	the writer	observed
+0x00254410	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize	entry ESP+8	the context	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	ECX	the state	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	entry ESP+4	the reader	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	entry ESP+8	the second reader	observed
+0x00254470	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::deserialize	entry ESP+12	the context	observed
+0x0031eb80	survarium::weapon_core_base_state::serialize	ECX	the state	observed
+0x0031eb80	survarium::weapon_core_base_state::serialize	entry ESP+4	the writer	observed
+0x0031eb80	survarium::weapon_core_base_state::serialize	entry ESP+8	the context	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	ECX	the state	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	entry ESP+4	the reader	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	entry ESP+8	the second reader	observed
+0x0031ebb0	survarium::weapon_core_base_state::deserialize	entry ESP+12	the context	observed
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	ECX	the state	observed
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	entry ESP+4	the writer	observed
+0x00339cf0	survarium::weapon_core_shotgun_reload_state::serialize	entry ESP+8	the context	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	ECX	the state	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	entry ESP+4	the reader	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	entry ESP+8	the second reader	observed
+0x00339d30	survarium::weapon_core_shotgun_reload_state::deserialize	entry ESP+12	the context	observed
+0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	ECX	the state	observed
+0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	entry ESP+4	the writer	observed
+0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	entry ESP+8	the context	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	ECX	the state	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	entry ESP+4	the reader	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	entry ESP+8	the second reader	observed
+0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	entry ESP+12	the context	observed
+0x002435d0	survarium::weapon_core::set_transform	ECX	the weapon	observed
+0x002435d0	survarium::weapon_core::set_transform	entry ESP+4	the matrix	observed
+0x002e1bf0	survarium::weapon_core::instant_aim_end	ECX	the weapon	observed
+0x00075af0	an empty member function of one argument (a folded `ret 4`)	ECX	this, unread: the weapon, the initiator	observed
+0x00075af0	an empty member function of one argument (a folded `ret 4`)	entry ESP+4	unread: the event, the flag was_visible, the pellets	observed
+0x002439d0	survarium::weapon::instant_aim_end	ECX	the weapon	observed
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	ECX	the weapon	observed
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	entry ESP+4	the event	observed
+0x00243dd0	survarium::weapon::on_show	ECX	the weapon	observed
+0x00243dd0	survarium::weapon::on_show	entry ESP+4	the flag was_visible	observed
+0x00243fa0	survarium::weapon::on_hide	ECX	the weapon	observed
+0x00243fa0	survarium::weapon::on_hide	entry ESP+4	the flag was_visible	observed
+0x002feec0	survarium::weapon_controller_core::activate	ECX	the clips	observed
+0x002feec0	survarium::weapon_controller_core::activate	entry ESP+4	the time	observed
+0x002fef00	survarium::portable_interactive_object_core::subscribe_on_client_animation_events	ECX	the clips	observed
+0x002fef00	survarium::portable_interactive_object_core::subscribe_on_client_animation_events	entry ESP+4	the hands their solver is given	observed
+0x002ff930	survarium::weapon_controller_core::serialize	ECX	the clips	observed
+0x002ff930	survarium::weapon_controller_core::serialize	entry ESP+4	the writer	observed
+0x002ff930	survarium::weapon_controller_core::serialize	entry ESP+8	the context	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	ECX	the clips	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	entry ESP+4	the reader	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	entry ESP+8	the second reader	observed
+0x002ff970	survarium::weapon_controller_core::deserialize	entry ESP+12	the context	observed
+0x002957a0	survarium::portable_interactive_object::activate	ECX	the clips	observed
+0x002957a0	survarium::portable_interactive_object::activate	entry ESP+4	the time	observed
+0x00295800	survarium::portable_interactive_object::subscribe_on_client_animation_events	ECX	the clips	observed
+0x00295800	survarium::portable_interactive_object::subscribe_on_client_animation_events	entry ESP+4	the hands their solver is given	observed
+0x00295b30	survarium::portable_interactive_object::serialize	ECX	the clips	observed
+0x00295b30	survarium::portable_interactive_object::serialize	entry ESP+4	the writer	observed
+0x00295b30	survarium::portable_interactive_object::serialize	entry ESP+8	the context	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	ECX	the clips	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	entry ESP+4	the reader	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	entry ESP+8	the second reader	observed
+0x00295b80	survarium::portable_interactive_object::deserialize	entry ESP+12	the context	observed
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	ECX	the clips	observed
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	entry ESP+4	the writer	observed
+0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	entry ESP+8	the context	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	ECX	the clips	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+4	the reader	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+8	the second reader	observed
+0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	entry ESP+12	the context	observed
+0x002d7800	survarium::base_player::on_fire	entry ESP+4	the pellets	observed
+0x002ffdf0	survarium::inventory_item::serialize	ECX	the item	observed
+0x002ffdf0	survarium::inventory_item::serialize	entry ESP+4	the writer	observed
+0x002ffdf0	survarium::inventory_item::serialize	entry ESP+8	the context	observed
+0x002fff10	survarium::inventory_item::deserialize	ECX	the item	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+4	the reader	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+8	the second reader	observed
+0x002fff10	survarium::inventory_item::deserialize	entry ESP+12	the context	observed

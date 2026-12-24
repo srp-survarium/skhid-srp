@@ -3,10 +3,6 @@ name = "metro_flamethrower"
 patch = 421
 
 [[hook]]
-site = "flame.instant_fire"
-handler = "on_instant_fire"
-
-[[hook]]
 site = "carry.tick"
 handler = "on_player_tick"
 order = 1

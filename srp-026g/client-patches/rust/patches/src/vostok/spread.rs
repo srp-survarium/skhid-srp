@@ -5,8 +5,7 @@ use engine_math::{GameTime, Vec3};
 use game_core::scatter::{Draws, Eyes};
 use game_core::spread::{Character, Eased, Gun, Held, Influence, Movement, Postures, Rules, Shooter, Spread, Stance};
 
-use super::artefact_hunt::RuleReader;
-use super::context::{Context, Reg};
+use super::context::Context;
 use super::hook::Thread;
 use super::modifiers::KitModifiers;
 use super::parse::Reader;
@@ -56,11 +55,7 @@ impl<'t> InHand<'t> {
 
     fn become_state(&self, state: &Spread) {
         // SAFETY: `of`'s contract.
-        unsafe {
-            write_eased(self.raw.body(), &state.character);
-            write_eased(self.raw.shots(), &state.shots);
-            self.raw.skill().write(state.influence);
-        }
+        unsafe { write_state(self.raw, state) };
     }
 
     /// The gun's user, as the call says they are.
@@ -85,7 +80,7 @@ impl<'t> InHand<'t> {
     }
 }
 
-/// What is said of a gun's user.
+/// What a gun's user does.
 struct Told {
     stance: Stance,
     movement: Movement,
@@ -108,6 +103,17 @@ pub(super) fn movement(raw: u32) -> Movement {
 unsafe fn state(raw: raw::DispersionCalculator) -> Spread {
     // SAFETY: the caller's.
     unsafe { Spread { character: read_eased(raw.body()), shots: read_eased(raw.shots()), influence: read(raw.skill()) } }
+}
+
+/// # Safety
+/// `raw` is a live gun's, on the thread that ticks it.
+unsafe fn write_state(raw: raw::DispersionCalculator, state: &Spread) {
+    // SAFETY: the caller's.
+    unsafe {
+        write_eased(raw.body(), &state.character);
+        write_eased(raw.shots(), &state.shots);
+        raw.skill().write(state.influence);
+    }
 }
 
 /// # Safety
@@ -186,20 +192,31 @@ pub(super) unsafe fn write_eased(raw: raw::TransitionHelper, eased: &Eased) {
     }
 }
 
-/// A gun comes into its user's hands, or its user into a life.
-pub fn start(ctx: &mut Context<'_>) {
-    use site::spread_start as at;
-    // SAFETY: at initialize's start a gun's calculator, its user set, and what they do are on the stack and in registers.
+/// # Safety
+/// `weapon` is a live gun in the hands of a player, on the thread that ticks them.
+unsafe fn told(weapon: raw::Weapon, broken_arms: u8) -> Told {
+    // SAFETY: the caller's.
     unsafe {
-        let told = at::arguments(ctx).expect("spread: initialize's arguments");
-        let gun = InHand::of(told.calculator(), ctx.thread());
-        let shooter = gun.shooter(ctx.thread(), Told {
-            stance: stance(read(told.stance())),
-            movement: movement(read(told.movement())),
-            broken_arms: at::broken_arms(ctx) as u8,
-            low_stamina: read(told.low_stamina()),
-        });
-        gun.become_state(&Spread::start(&gun.rules(), &shooter, GameTime(read(told.time()))));
+        let posture = weapon.user_animations().and_then(|clips| clips.posture()).expect("spread: how its user stands");
+        Told {
+            stance: stance(read(posture.kind())),
+            movement: movement(read(posture.motion())),
+            broken_arms,
+            low_stamina: stamina::lack(weapon.user().expect("spread: a shooter").stamina()),
+        }
+    }
+}
+
+/// A gun comes into its user's hands, or its user into a life.
+///
+/// # Safety
+/// As [`tick`].
+pub(super) unsafe fn start(weapon: raw::Weapon, broken_arms: u8, thread: &Thread, now: GameTime) {
+    // SAFETY: the caller's.
+    unsafe {
+        let gun = InHand::of(Some(weapon.spread()), thread);
+        let shooter = gun.shooter(thread, told(weapon, broken_arms));
+        gun.become_state(&Spread::start(&gun.rules(), &shooter, now));
     }
 }
 
@@ -211,14 +228,7 @@ pub(super) unsafe fn tick(weapon: raw::Weapon, broken_arms: u8, thread: &Thread,
     // SAFETY: the caller's.
     unsafe {
         let gun = InHand::of(Some(weapon.spread()), thread);
-        let posture = weapon.user_animations().and_then(|clips| clips.posture()).expect("spread: how its user stands");
-        let stamina = weapon.user().expect("spread: a shooter").stamina();
-        let shooter = gun.shooter(thread, Told {
-            stance: stance(read(posture.kind())),
-            movement: movement(read(posture.motion())),
-            broken_arms,
-            low_stamina: stamina::lack(stamina),
-        });
+        let shooter = gun.shooter(thread, told(weapon, broken_arms));
         let mut spread = gun.state();
         spread.tick(&gun.rules(), &shooter, now);
         gun.become_state(&spread);
@@ -227,12 +237,13 @@ pub(super) unsafe fn tick(weapon: raw::Weapon, broken_arms: u8, thread: &Thread,
 }
 
 /// A shot widens it.
-pub fn fire(ctx: &mut Context<'_>) {
-    use site::spread_fire as at;
-    // SAFETY: at fire's start EDI is the calculator of a gun with a user and the time on the stack.
+///
+/// # Safety
+/// As [`tick`].
+pub(super) unsafe fn fire(weapon: raw::Weapon, thread: &Thread, now: GameTime) {
+    // SAFETY: the caller's.
     unsafe {
-        let gun = InHand::of(at::calculator(ctx), ctx.thread());
-        let now = GameTime(read(at::arguments(ctx).expect("spread: fire's argument").time()));
+        let gun = InHand::of(Some(weapon.spread()), thread);
         let mut spread = gun.state();
         spread.fire(&gun.rules(), now);
         gun.become_state(&spread);
@@ -259,40 +270,32 @@ pub fn base(ctx: &mut Context<'_>) {
 }
 
 /// Where a shot goes.
-pub fn shot(ctx: &mut Context<'_>) {
-    // SAFETY: at get_dispersed_bullet_direction's start a gun with a user, its user's eyes and room for the answer are on
-    // the stack; the answer's address goes back in EAX.
+///
+/// # Safety
+/// As [`tick`].
+pub(super) unsafe fn shot(weapon: raw::Weapon, thread: &Thread, eyes: &Eyes) -> Vec3 {
+    // SAFETY: the caller's.
     unsafe {
-        let told = site::spread_shot::arguments(ctx).expect("spread: a shot's arguments");
-        let weapon = told.weapon().expect("spread: a gun");
         let mut aim = read(weapon.aim_progress());
-        if let Some((holder, now)) = second_sight::holder(ctx.thread(), weapon) {
-            aim = second_sights::effective_aim(ctx.thread(), &holder, now, aim);
+        if let Some((holder, now)) = second_sight::holder(thread, weapon) {
+            aim = second_sights::effective_aim(thread, &holder, now, aim);
         }
         let steady = technical::steady(weapon.user().expect("spread: a shooter"));
         let spread = state(weapon.spread()).of_shot(own(weapon), aim == 1.0) * steady;
-        let eyes = told.eyes().expect("spread: a shooter's eyes");
-        let eyes = Eyes { right: Vec3::from_array(floats(eyes.right())), forward: Vec3::from_array(floats(eyes.forward())) };
-        let (to, out) = (draw(weapon, |draws| draws.shot(&eyes, spread)), told.out().expect("spread: room for a shot"));
-        write_floats(out.value(), to.to_array());
-        ctx.set_reg(Reg::Eax, out.address());
+        draw(weapon, |draws| draws.shot(eyes, spread))
     }
 }
 
 /// Where a pellet of it goes.
-pub fn pellet(ctx: &mut Context<'_>) {
-    use site::spread_pellet as at;
-    // SAFETY: at get_dispersed_buckshot_direction's start EAX is a gun with ammunition; the shot's direction and room for
-    // the pellet's are on the stack, and its address goes back in EAX.
+///
+/// # Safety
+/// As [`tick`], for a gun with ammunition.
+pub(super) unsafe fn pellet(weapon: raw::Weapon, shot: Vec3) -> Vec3 {
+    // SAFETY: the caller's.
     unsafe {
-        let weapon = at::weapon(ctx).expect("spread: a gun");
-        let told = at::arguments(ctx).expect("spread: a pellet's arguments");
-        let shot = Vec3::from_array(floats(told.shot().expect("spread: a shot").value()));
         let apart = read(weapon.retained_ammo().expect("spread: ammunition").ammo_data().pellet_spread());
         let spread = (apart != 0.0).then(|| gun(weapon).base_dispersion * apart);
-        let (to, out) = (draw(weapon, |draws| draws.pellet(shot, spread)), told.out().expect("spread: room for a pellet"));
-        write_floats(out.value(), to.to_array());
-        ctx.set_reg(Reg::Eax, out.address());
+        draw(weapon, |draws| draws.pellet(shot, spread))
     }
 }
 
@@ -310,7 +313,7 @@ unsafe fn draw<T>(weapon: raw::Weapon, by: impl FnOnce(&mut Draws) -> T) -> T {
     }
 }
 
-fn save_eased(to: &Saving<'_>, eased: &Eased) {
+pub(super) fn save_eased(to: &Saving<'_>, eased: &Eased) {
     to.f32(c"m_current_value", eased.value);
     to.f32(c"m_start_value", eased.from);
     to.f32(c"m_target_value", eased.to);
@@ -318,36 +321,31 @@ fn save_eased(to: &Saving<'_>, eased: &Eased) {
     to.time(c"m_start_transition_time_in_ms", eased.began);
 }
 
-pub fn eased_save(ctx: &mut Context<'_>) {
-    use site::eased_save as at;
-    // SAFETY: at serialize's start EDI is a live gun's and ESI the writer of the world.
-    unsafe {
-        let to = Saving::of(at::writer(ctx), c"weapon", ctx.thread());
-        save_eased(&to, &read_eased(at::eased(ctx).expect("spread: what is saved")));
-    }
+pub(super) fn saved_eased(from: &mut Reader<'_>) -> Option<Eased> {
+    Some(Eased { value: from.f32()?, from: from.f32()?, to: from.f32()?, lasts: from.f32()?, began: GameTime(from.u32()?) })
 }
 
-pub fn eased_load(ctx: &mut Context<'_>) {
-    use site::eased_load as at;
-    let parse = |from: &mut Reader<'_>| {
-        Some(Eased { value: from.f32()?, from: from.f32()?, to: from.f32()?, lasts: from.f32()?, began: GameTime(from.u32()?) })
-    };
-    // SAFETY: at deserialize's start ECX is a live gun's and EAX the reader of its world.
-    unsafe {
-        let saved = RuleReader::from_raw(ctx.thread(), at::reader(ctx)).parse(parse);
-        write_eased(at::eased(ctx).expect("spread: what is loaded"), &saved.expect("spread: a world that ends in a gun"));
-    }
+/// Saves a gun's.
+///
+/// # Safety
+/// As [`tick`].
+pub(super) unsafe fn save(weapon: raw::Weapon, to: &Saving<'_>) {
+    // SAFETY: the caller's.
+    let spread = unsafe { state(weapon.spread()) };
+    save_eased(to, &spread.character);
+    save_eased(to, &spread.shots);
+    to.f32(c"m_skill_influence", spread.influence);
 }
 
-/// Saves it. The game loads it by its parts.
-pub fn save(ctx: &mut Context<'_>) {
-    use site::spread_save as at;
-    // SAFETY: at serialize's start a live gun's calculator is on the stack, and EAX is the writer of the world.
-    unsafe {
-        let raw = at::arguments(ctx).and_then(|told| told.calculator()).expect("spread: whose");
-        let (to, spread) = (Saving::of(at::writer(ctx), c"spread", ctx.thread()), state(raw));
-        save_eased(&to, &spread.character);
-        save_eased(&to, &spread.shots);
-        to.f32(c"m_skill_influence", spread.influence);
-    }
+pub(super) fn saved(from: &mut Reader<'_>) -> Option<Spread> {
+    Some(Spread { character: saved_eased(from)?, shots: saved_eased(from)?, influence: from.f32()? })
+}
+
+/// It is as a world has it.
+///
+/// # Safety
+/// As [`tick`].
+pub(super) unsafe fn load(weapon: raw::Weapon, spread: &Spread) {
+    // SAFETY: the caller's.
+    unsafe { write_state(weapon.spread(), spread) };
 }

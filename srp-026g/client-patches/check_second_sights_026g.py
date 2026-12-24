@@ -24,12 +24,12 @@ site's span (or the branch after it):
   forgets it;
 - apply_new_input after process_quick_slots (0x2D877C, the press: EDI the
   player, the actions before at [esp+24h], the time at [ebp+8]),
-  a gun's tick, whole (0x2E09E0, gun_user_026g.py: who has it), and
-  weapon_core::deactivate's entry (0x2E2DB0): seen through the player's
+  a gun's tick and its deactivate, whole (0x2E09E0 and 0x2E2DB0,
+  gun_user_026g.py: who has it): seen through the player's
   state's end, base_player::serialize's epilogue (0x2DB47E, the game's byte
   writer 0x1F3DE0 recorded: patch 78's 32 bytes, then the record) and its
   load (0x2DBAB5, a reader over a made-up state's end);
-- what reads the aim, called whole: a shot (0x2E1D50: where it goes) and a
+- what reads the aim, called whole: a shot (0x2E23A0: where it goes) and a
   gun's tick (its spread's calculator after it).
 
 Checked: a press of a weapon with a second sight switches it (once: a
@@ -64,10 +64,8 @@ import gun_user_026g as gun_user
 MADE, MADE_AFTER = 0x2DF0D0, 0x2DF0D5
 DESTROYED, DESTROYED_AFTER = 0x2DF570, 0x2DF578
 PRESS, PRESS_AFTER = 0x2D877C, 0x2D8782
-DEACTIVATE, DEACTIVATE_AFTER = 0x2E2DB0, 0x2E2DB6
 SAVE, SAVE_AFTER = 0x2DB47E, 0x2DB483
 LOAD, LOAD_AFTER = 0x2DBAB5, 0x2DBABC
-SHOT = 0x2E1D50
 WRITE_U8 = 0x1F3DE0                     # the byte writer: EAX the value, [esp+4] the writer; ret 14h
 CHILD, HAS = 0x0F6B10, 0x0F6C00         # a config table's child (EAX, EDI the name) and has (EAX, ESI)
 SCOPE_NEXT, BIT = 0x5A, 1 << 30
@@ -173,7 +171,8 @@ class Run(hide.Run):
 
     def write(self, emu, *_):
         sp = emu.reg_read(UC_X86_REG_ESP)
-        assert self.read(sp + 4) == WRITER, hex(self.read(sp + 4))
+        if self.read(sp + 4) != WRITER:
+            return                                                      # a gun's (gun_user): the game's own writes it
         self.written.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
         emu.reg_write(UC_X86_REG_ESP, sp + 24)
@@ -212,7 +211,10 @@ class Run(hide.Run):
         self.whole(gun_user.TICK, {UC_X86_REG_ECX: weapon}, now)
 
     def deactivate(self, weapon=SIGHTED):
-        return self.site(DEACTIVATE, (DEACTIVATE_AFTER,), {UC_X86_REG_ECX: weapon})
+        user = gun_user.User(self.emu, weapon, PLAYER, USER)
+        user.gun_does(gun_user.IDLE, gun_user.HIDE)
+        user.is_loaded()
+        self.whole(gun_user.PUT_AWAY, {UC_X86_REG_ECX: weapon}, 0)
 
     def save(self, player=PLAYER):
         """The state's end as base_player::serialize writes it: patch 78's bytes and what follows."""
@@ -241,9 +243,9 @@ class Run(hide.Run):
         self.word(weapon + 0x5BC, 4711)
         self.floats(weapon + 0x5C0, 0, 6.2831855)
         if read == "a shot":
-            out = self.whole(SHOT, {}, weapon, NUMBERS + 0xC0, NUMBERS + 0x80)
-            assert out[UC_X86_REG_EAX] == NUMBERS + 0xC0
-            return struct.unpack("<3f", self.emu.mem_read(NUMBERS + 0xC0, 12)), self.read(weapon + 0x5BC)
+            user = gun_user.User(self.emu, weapon, PLAYER, USER)
+            user.is_loaded()
+            return user.shoots(self.whole, now), self.read(weapon + 0x5BC)
         self.tick(now, weapon)
         return bytes(self.emu.mem_read(weapon + 0x404, 0x2C))
 
@@ -530,9 +532,8 @@ def main():
     run.tick(105_050)
     report(run.save()[CARRY:] == record((1, 0)), "the tick at 105050 ms (past 105020): on the second sight")
     run.press(200_000)
-    a, b = stock.deactivate(), run.deactivate()
-    report(a == b and run.save()[CARRY:] == record((1, 0)),
-           "a press at 200000, then the weapon put away: back on the second sight; registers the original's")
+    run.deactivate()
+    report(run.save()[CARRY:] == record((1, 0)), "a press at 200000, then the weapon put away: back on the second sight")
     run.press(300_000)
     run.tick(300_500)
     report(run.save()[CARRY:] == record(), "a press at 300000 and the tick at 300500: on the main sight")

@@ -557,22 +557,23 @@ unsafe fn find_player_by_place(
         })
 }
 
-/// `flame.instant_fire` (`0x2E2480 -> skip_emit@0x2E2533`): replaces `emit_bullet` for
-/// Flamethrower with a deterministic 9-ray pressure-scaled thermal cone.
-pub fn on_instant_fire(ctx: &Context<'_>) -> bool {
-    use raw::site::flame_instant_fire as site;
+/// The shot of a Flamethrower, in place of its bullets: a deterministic 9-ray
+/// pressure-scaled thermal cone. False: `weapon` is another gun.
+///
+/// # Safety
+/// `weapon` is live, in the hands of a player, on the thread that ticks it.
+pub(super) unsafe fn shoots(thread: &Thread, weapon: raw::Weapon, now_ms: u32) -> bool {
+    // SAFETY: the caller's.
     unsafe {
-        let (Some(weapon), Some(frame)) = (site::weapon(ctx), site::frame(ctx)) else { return false };
-        let Some(snap) = mechanism::snapshot(ctx.thread(), weapon.address()) else { return false };
+        let Some(snap) = mechanism::snapshot(thread, weapon.address()) else { return false };
         if !snap.spec.is_flamethrower {
             return false;
         }
-        let now_ms = frame.params().map_or_else(|| read(weapon.last_tick()), |p| read(p.time()));
-        WORLD.with(ctx.thread(), |w| w.last_now_ms = now_ms);
+        WORLD.with(thread, |w| w.last_now_ms = now_ms);
         let Some(shooter) = weapon.user() else { return true };
         let shooter_place = read(shooter.place());
         let shooter_team = shooter.profile().map(|p| read(p.team()));
-        let shooter_player = Player { this: shooter, thread: ctx.thread() };
+        let shooter_player = Player { this: shooter, thread: thread };
         let (eye, fwd) = shooter_player.carry_eye();
         let Some(mgr) = weapon.bullet_manager() else { return true };
         let Some(physics) = mgr.physics() else { return true };
@@ -610,10 +611,10 @@ pub fn on_instant_fire(ctx: &Context<'_>) -> bool {
             let max_dist = hit_obj.map_or(range, |_| read(res.handle().fraction()) * range);
 
             // Forward to breakable lamps / School bells.
-            crate::lamps::hit_flame_ray(ctx.thread(), physics_id, eye, *ray_dir, max_dist, hit_pt);
+            crate::lamps::hit_flame_ray(thread, physics_id, eye, *ray_dir, max_dist, hit_pt);
 
             // Capsule proximity check against active enemy players within occluded ray length.
-            for peer in Roster::of(ctx.thread(), core).iter() {
+            for peer in Roster::of(thread, core).iter() {
                 let p = peer.get();
                 let place = read(p.place());
                 if place == shooter_place || usize::from(place) >= MAX_BURNING || read(p.alive()) == 0 {
@@ -639,7 +640,7 @@ pub fn on_instant_fire(ctx: &Context<'_>) -> bool {
                 if perp_sq <= 0.45 * 0.45 {
                     hit_victims[usize::from(place)] = true;
                     deal_fire_hit(p, now_ms, Some(shooter), direct_dmg, eye, Some(item));
-                    WORLD.with(ctx.thread(), |w| w.ignite(place, shooter_place, weapon_slot, now_ms.saturating_add(3000)));
+                    WORLD.with(thread, |w| w.ignite(place, shooter_place, weapon_slot, now_ms.saturating_add(3000)));
                 }
             }
 
@@ -658,7 +659,7 @@ pub fn on_instant_fire(ctx: &Context<'_>) -> bool {
                         weapon_slot,
                         flammable,
                     };
-                    let want_decal = WORLD.with(ctx.thread(), |w| {
+                    let want_decal = WORLD.with(thread, |w| {
                         w.add_pool(pool);
                         w.add_charred(pt);
                         if now_ms.wrapping_sub(w.last_decal_ms) >= 250 {

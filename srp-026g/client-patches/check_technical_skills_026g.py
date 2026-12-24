@@ -8,7 +8,7 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
 - Deep Breaths: a second of sprinting's cost, after Numb Legs: x0.8/0.7/0.6 with the
   tank on, else as it was.
 - Steady Breath: breath_vibration_calculator::tick (0x31D6E0), whole: both sway offsets x0.9/0.8
-  with the tank on; how far a shot (0x2E1D50) goes from its sight the same.
+  with the tank on; how far a shot (0x2E23A0) goes from its sight the same.
 - Oxygen Rush: the tank's tick after the air is spent (0x33E661, ECX the ms left, EAX the ms spent):
   the tank's use (+292h, u16) counts the air; a tick that ends 20 s of use without a break, or runs
   the tank out, fills its holder's stamina and saves the boost's end (+294h, the stamina clock +
@@ -106,7 +106,7 @@ def check_deep_breaths(data, kit):
 
 
 def gun(g):
-    """A gun at its shooter's eye, a moment after it came there: (it, where its breath's sway is)."""
+    """A gun at its shooter's eye, a moment after it came there: (who has it, where its breath's sway is)."""
     weapon, tables = g.block(0x620), g.block(0x80)
     breath, spread = weapon + 0x288, weapon + 0x3F8
 
@@ -126,19 +126,18 @@ def gun(g):
     floats(weapon + 0x3D8, 0.4, 0.5, 1, 6, 5, 4, 1.5, 0.8)
     g.word(weapon + 0x5BC, 4711)
     floats(weapon + 0x5C0, 0, 2 * math.pi)
-    return weapon, breath + 0x44
+    return user, breath + 0x44
 
 
 def check_steady_breath(data, kit):
     def of(ranks, tank):
         """Both offsets of a tick, and how far from its sight a shot goes."""
         g, _ = fixture(data, kit, ranks, tank)
-        weapon, sway = gun(g)
-        g.call(gun_user.TICK, (50,), ecx=weapon)
-        eyes, shot = g.block(64), g.block(16)
-        g.emu.mem_write(eyes, struct.pack("<12f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0))
-        g.call(0x2E1D50, (weapon, shot, eyes))
-        return g.float(sway), g.float(sway + 4), math.hypot(g.float(shot), g.float(shot + 4)) / g.float(shot + 8)
+        user, sway = gun(g)
+        g.call(gun_user.TICK, (50,), ecx=user.weapon)
+        user.is_loaded()
+        (x, y, z), = user.shoots(lambda at, _, *arguments: g.call(at, arguments), 50)
+        return g.float(sway), g.float(sway + 4), math.hypot(x, y) / z
 
     plain = of(0, None)
     assert all(abs(value) > 1e-3 for value in plain), plain

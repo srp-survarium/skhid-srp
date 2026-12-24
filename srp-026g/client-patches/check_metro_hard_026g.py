@@ -34,14 +34,7 @@ import gun_user_026g as gun_user
 import patch_026g as base
 
 # Patch 420 sites
-MECH_SER, MECH_SER_AFTER = 0x2E3209, 0x2E3210
-MECH_DESER, MECH_DESER_AFTER = 0x2E3594, 0x2E359B
-MECH_SPEED, MECH_SPEED_AFTER = 0x2E248E, 0x2E2493
-MECH_COST, MECH_COST_AFTER = 0x2E2533, 0x2E253A
 MECH_CLAMP, MECH_CLAMP_AFTER = 0x32DA68, 0x32DA6E
-
-# Patch 421 sites
-FLAME_FIRE, FLAME_FIRE_AFTER, FLAME_FIRE_SKIP = 0x2E2480, 0x2E2486, 0x2E2533
 
 # Patch 422 sites
 BULLET_EMITTED, BULLET_EMITTED_AFTER = 0x3228A8, 0x3228AF
@@ -135,18 +128,30 @@ class HardRun(sights.Run):
         self.word(sights.PLAYER + 0x330, 0)
         return user.doing() == gun_user.FIRE
 
+    def loaded(self, weapon):
+        user = self.in_hand(weapon)
+        user.is_loaded(speed=100.0)
+        return user
+
+    def shoots(self, weapon):
+        """The bullets of a shot, how fast each is."""
+        return [math.hypot(*velocity) for velocity in self.loaded(weapon).shoots(self.whole, 5000)]
+
+    def of_nobody(self, weapon):
+        """It is in nobody's hands: a world has no more of it than its rounds and its mechanism."""
+        user = self.loaded(weapon)
+        self.word(weapon + 8, 0)
+        return user
+
     def serialize_mech(self, weapon):
-        self.written = bytearray()
-        self.site(MECH_SER, (MECH_SER_AFTER,), {UC_X86_REG_EBX: weapon, UC_X86_REG_ESI: sights.WRITER})
-        return bytes(self.written)
+        world = self.of_nobody(weapon).saved(self.whole)
+        self.word(weapon + 8, sights.PLAYER)
+        return world[gun_user.AFTER_ROUNDS:]
 
     def deserialize_mech(self, weapon, raw_bytes):
-        self.emu.mem_write(sights.STATE, raw_bytes)
-        self.word(sights.READER + 0, sights.STATE)
-        self.word(sights.READER + 4, sights.STATE)
-        self.word(sights.READER + 8, len(raw_bytes))
-        self.site(MECH_DESER, (MECH_DESER_AFTER,), {UC_X86_REG_EDI: weapon, UC_X86_REG_EBX: sights.READER})
-        return self.read(sights.READER + 4) - sights.STATE
+        user = self.of_nobody(weapon)
+        user.is_as(self.whole, user.saved(self.whole)[:gun_user.AFTER_ROUNDS] + raw_bytes)
+        self.word(weapon + 8, sights.PLAYER)
 
 
 def run_checks(original):
@@ -172,9 +177,9 @@ def run_checks(original):
     assert r.serialize_mech(W_TIKHAR) == bytes([200, 0, 0])
     assert r.serialize_mech(W_RAILGUN) == bytes([204, 0, 0])
     assert r.serialize_mech(W_GATLING) == bytes([204, 0, 0])
-    assert r.deserialize_mech(W_TIKHAR, bytes([230, 99, 88])) == 3
+    r.deserialize_mech(W_TIKHAR, bytes([230, 99, 88]))
     assert r.serialize_mech(W_TIKHAR) == bytes([230, 0, 0]), "non-Clockwork must enforce spin=0, heat=0"
-    assert r.deserialize_mech(W_GATLING, bytes([180, 150, 90])) == 3
+    r.deserialize_mech(W_GATLING, bytes([180, 150, 90]))
     assert r.serialize_mech(W_GATLING) == bytes([180, 150, 90])
     out.append((True, "patch 420: 3-byte inline serialize/deserialize and invariants"))
 
@@ -195,11 +200,9 @@ def run_checks(original):
     out.append((True, "patch 420: stateless clock-grid Railgun recharge and Tikhar overpressure bleed"))
 
     # 5. Muzzle speed scaling, shot cost, heat, pierce clamp <= 1.0, sprint lock, want_fire gate
-    r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(100.0))
     r.deserialize_mech(W_TIKHAR, bytes([255, 0, 0]))
-    r.site(MECH_SPEED, (MECH_SPEED_AFTER,), {UC_X86_REG_EBX: W_TIKHAR})
-    assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 115.0) < 0.05
-    r.site(MECH_COST, (MECH_COST_AFTER,), {UC_X86_REG_EBX: W_TIKHAR})
+    speed, = r.shoots(W_TIKHAR)
+    assert abs(speed - 115.0) < 0.05, speed
     assert r.serialize_mech(W_TIKHAR)[0] == 241
     r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(1.45))
     r.site(MECH_CLAMP, (MECH_CLAMP_AFTER,), {UC_X86_REG_EBX: BULLET})
@@ -209,17 +212,10 @@ def run_checks(original):
     assert not r.fires(W_GATLING) and r.fires(W_STOCK)
     out.append((True, "patch 420: muzzle scaling, shot cost, pierce clamp <= 1.0, Gatling gates"))
 
-    # 6. Patch 421: Flamethrower instant_fire bypasses emit_bullet (exits to 0x2E2533)
-    r.word(W_FLAME + 8, 0)  # no user -> returns SkipEmit safely without touching physics world
-    r.word(FIRE_FRAME + 0x0C, FIRE_PARAMS)
-    r.word(FIRE_PARAMS + 0x10, 5000)
-    stopped, _, _, _ = r.site(FLAME_FIRE, (FLAME_FIRE_AFTER, FLAME_FIRE_SKIP),
-                              {UC_X86_REG_EBX: W_FLAME, UC_X86_REG_EBP: FIRE_FRAME})
-    assert stopped == FLAME_FIRE_SKIP
-    stopped, _, _, _ = r.site(FLAME_FIRE, (FLAME_FIRE_AFTER, FLAME_FIRE_SKIP),
-                              {UC_X86_REG_EBX: W_STOCK, UC_X86_REG_EBP: FIRE_FRAME})
-    assert stopped == FLAME_FIRE_AFTER
-    out.append((True, "patch 421: Flamethrower instant_fire skips emit_bullet cleanly"))
+    # 6. Patch 421: a Flamethrower's shot has no bullets (without a bullet manager it asks the physics world for nothing)
+    assert r.shoots(W_FLAME) == []
+    assert len(r.shoots(W_STOCK)) == 1
+    out.append((True, "patch 421: a Flamethrower's shot has no bullets"))
 
     # 7. Patch 422: Helsing bullet gets 0.0m custom 3D tracer_id (0x8000 | slot) and tracer.remove clears it
     ITEM_HELSING = W_TIKHAR + 0x10
