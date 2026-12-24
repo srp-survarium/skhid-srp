@@ -27,7 +27,7 @@ use survarium::v026g::match_msgs::rules::{
 };
 use survarium::v026g::match_msgs::snapshot::{
     self, Battery, Container, Gather, KillsDeaths, PlayerStatistics, Research, ResearchUnit,
-    Respawn, Rules, Sections, Statistics, StatisticsTail, Tdm, Timed, Timelimit, VictoryItemStatus,
+    Respawn, Rules, Sections, SrpState, Statistics, StatisticsTail, Tdm, Timed, Timelimit, VictoryItemStatus,
     WeaponCounts,
 };
 use survarium::v026g::match_msgs::{
@@ -534,7 +534,10 @@ impl Sim {
             }),
             gather,
             tdm,
-            mission: matches!(self.kind, OptionsBeyond::Mission(_)).then(|| self.mission_at(time)),
+            own: match self.kind {
+                OptionsBeyond::Mission(_) => SrpState::Mission(self.mission_at(time)),
+                OptionsBeyond::Plain | OptionsBeyond::Range => SrpState::None,
+            },
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
