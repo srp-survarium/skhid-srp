@@ -266,18 +266,10 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
             assert!(made.time > clock && made.time <= clock + 100);
             assert_eq!(made.input.actions & key::NEVER, 0);
             assert!(made.input.rotation_is_sane());
-            let queue = &mut game.inputs[made.place];
-            assert!(queue.back().is_none_or(|last| last.0 < made.time));
-            let r = made.input.rotation;
-            let turn = (
-                half_value(u16::from_le_bytes([r[0], r[1]])),
-                half_value(u16::from_le_bytes([r[2], r[3]])),
-            );
+            assert!(game.inputs[made.place].back().is_none_or(|last| last.0 < made.time));
+            game.take_input(&bots, &made);
+            let turn = game.inputs[made.place].back().expect("just taken").2;
             assert!(turn.0.abs() < std::f32::consts::PI && turn.1.abs() < std::f32::consts::PI);
-            let bot = bots.bots[made.place].as_ref();
-            let target = bot.and_then(|bot| bot.reflex.target());
-            let gun = bot.map_or(Arms::fallback().primary.0, |bot| bot.reflex.held_gun());
-            queue.push_back((made.time, made.input.actions, turn, target, gun));
         }
         if win > 0
             && let Some(team) = (0..2u8).find(|&t| game.points[usize::from(t)] >= win)

@@ -25,6 +25,8 @@
 //!   its `show_time` later (`Gun::show_ms`); a carrier cannot sprint;
 //! - a match of lone players ([`standin_ffa`]): each spawns where the free-for-all patch's own rule puts him, and the first to the
 //!   map's kills wins; nobody has a mate;
+//! - Artifact Hunt ([`standin_hunt`]): the game's own rule; the dead of both teams come back in waves, everybody at a round's start, and
+//!   nobody in sudden death;
 //! - Team Deathmatch: each death costs the team a ticket; a team out of
 //!   tickets no longer respawns, and loses when its last body dies;
 //! - a world of every body, the statistics and the batteries comes every
@@ -149,6 +151,7 @@ mod standin_grenade;
 mod standin_heal;
 mod standin_hitbox;
 mod standin_holder;
+mod standin_hunt;
 mod standin_hunter;
 mod standin_jump;
 mod standin_level;

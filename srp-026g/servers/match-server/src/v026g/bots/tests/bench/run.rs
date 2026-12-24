@@ -24,7 +24,8 @@ pub(super) struct Run {
 pub(super) enum Length {
     /// So long, whatever the mode: a cell read for its rates.
     Seconds(u32),
-    /// The mode's own match time (`MapMode::match_time`): a cell played to its end.
+    /// The mode's own match time (`MapMode::match_time`), and in Artifact Hunt the longest its rule can last, with sudden death: a cell
+    /// played to its end.
     OfTheMode,
 }
 
@@ -55,7 +56,13 @@ const OF_A_TEAMS_CAMPER: [&str; 9] = [
 
 /// Why a match of `mode` cannot be played with `settings`: one of them is about another shape of match.
 fn shape_refusal(settings: &BenchSettings, mode: RuleMode) -> Option<String> {
+    if mode != RuleMode::ArtefactHunt && settings.flag("SRP_BENCH_HUNT_START") {
+        return Some("SRP_BENCH_HUNT_START is a setting of Artifact Hunt alone".to_owned());
+    }
     let (others, shape) = match (mode, mode.sides()) {
+        (RuleMode::ArtefactHunt, _) => {
+            (vec!["SRP_BENCH_ARMS", "SRP_BENCH_START"], "Artifact Hunt (SRP_BENCH_HUNT_START gives its rounds won and time gone)")
+        }
         (_, Sides::Teams) => (vec!["SRP_BENCH_ARMS"], "two teams (SRP_BENCH_ONE_SIDE gives team 1 its own tuning)"),
         (RuleMode::CatchTheBattery, Sides::Own) => ([&OF_TEAMS[..], &OF_A_TEAMS_CAMPER].concat(), "Catch the Artifact"),
         (_, Sides::Own) => ([&OF_TEAMS[..], &["SRP_BENCH_CAMPER"]].concat(), "lone players (SRP_BENCH_ARMS makes a room two arms)"),
@@ -153,7 +160,7 @@ impl MapBench {
         let project = row.project.to_owned();
         let limit_s = match run.length {
             Length::Seconds(s) => s,
-            Length::OfTheMode => row.match_time,
+            Length::OfTheMode => row.artefact_hunt.map_or(row.match_time, |params| params.horizon().div_ceil(1000)),
         };
         let started = Instant::now();
         let file = dir.join(mapdata::format::file_name(&project));
@@ -302,5 +309,9 @@ mod tests {
         assert!(refused("SRP_BENCH_CAMPER", lone) && !refused("SRP_BENCH_CAMPER", catch) && !refused("SRP_BENCH_CAMPER", teams));
         assert!(refused("SRP_BENCH_CAMPER_MOVE", catch) && !refused("SRP_BENCH_CAMPER_MOVE", teams));
         assert!(!refused("SRP_BENCH_CAMPER_SPOT", catch) && !refused("SRP_BENCH_HUMAN", lone));
+        // How far a match is: the batteries in the containers, or the hunt's rounds.
+        let hunt = RuleMode::ArtefactHunt;
+        assert!(refused("SRP_BENCH_START", hunt) && !refused("SRP_BENCH_START", RuleMode::Batteries));
+        assert!([teams, lone, catch].into_iter().all(|mode| refused("SRP_BENCH_HUNT_START", mode)) && !refused("SRP_BENCH_HUNT_START", hunt));
     }
 }
