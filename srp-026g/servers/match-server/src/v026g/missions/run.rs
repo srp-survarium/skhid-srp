@@ -1,25 +1,41 @@
-//! The story of a mission as it runs: its present stage, its facts and its tasks.
+//! The story of a mission as it runs: its present stage, what the rules of it have fired, the facts, clocks and tasks.
 //!
-//! The story knows no body and no map: what a condition asks of the match around it, it asks the [`World`].
+//! The story knows no body and no map. What happens in the match comes to it as [`Happening`]s, what a condition asks of
+//! the match it asks the [`World`], and what others are to do for it goes back to them as [`Deed`]s. Nothing in it is left
+//! to chance: the same happenings in the same world give the same story.
+//!
+//! **A round**, ten times a second, takes what came since the last one in the order of its time: the clocks that ran out
+//! and the happenings. For each of them every rule of the stage that waits for it does its steps, from top to bottom, if
+//! its condition holds as its turn comes. So a rule sees the facts as the rules above it have left them.
+//!
+//! **The next stage** begins in the same round, when all rules of the event that led to it are done, with its rules on
+//! `entered`. What is left of the round goes to the rules of the new stage; what the old one has seen does not come again.
 
 #![forbid(unsafe_code)]
 
 mod conditions;
+mod round;
 mod state;
 #[cfg(test)]
 mod tests;
+mod timeline;
 mod unplayable;
 
 pub use conditions::World;
-pub use state::{State, Task};
+pub use round::{Happened, Round};
+pub use state::{End, State, Task};
+pub use timeline::{Entry, Noted};
 pub use unplayable::Unplayable;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::{Drawn, Name};
 
 use conditions::Asked;
+use round::Playing;
 use unplayable::first_stage;
 
 /// A mission that is being played.
@@ -30,20 +46,40 @@ pub struct Run {
 }
 
 impl Run {
-    /// The mission as it stands at its start.
-    pub fn begin(mission: Arc<Drawn>, difficulty: Name) -> Result<Run, Unplayable> {
+    /// The mission in its first stage, and what came of beginning it.
+    pub fn begin(
+        mission: Arc<Drawn>,
+        difficulty: Name,
+        world: &dyn World,
+    ) -> Result<(Run, Round), Unplayable> {
+        let first = first_stage(&mission, &difficulty)?;
         let facts = mission.head.facts.iter();
         let tasks = mission.objectives.keys();
         let state = State {
-            stage: first_stage(&mission, &difficulty)?,
+            time: Duration::ZERO,
+            stage: first.clone(),
             facts: facts.map(|fact| (fact.name.clone(), fact.start)).collect(),
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
+            end: None,
+            clocks: BTreeMap::new(),
+            fired: BTreeMap::new(),
         };
-        Ok(Run {
+        let mut run = Run {
             mission,
             difficulty,
             state,
-        })
+        };
+        let round = run.playing(world).begin(&first);
+        Ok((run, round))
+    }
+
+    /// Takes the story on to this time, with what has happened since the last round. After the end nothing comes of it.
+    pub fn round(&mut self, now: Duration, happened: Vec<Happened>, world: &dyn World) -> Round {
+        self.playing(world).go_on(now, happened)
+    }
+
+    pub fn mission(&self) -> &Drawn {
+        &self.mission
     }
 
     pub fn state(&self) -> &State {
@@ -58,5 +94,9 @@ impl Run {
             world,
         };
         asked.holds(condition)
+    }
+
+    fn playing<'a>(&'a mut self, world: &'a dyn World) -> Playing<'a> {
+        Playing::new(&self.mission, &self.difficulty, world, &mut self.state)
     }
 }

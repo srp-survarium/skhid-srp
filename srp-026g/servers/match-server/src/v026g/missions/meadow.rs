@@ -1,10 +1,16 @@
-//! For tests: missions, written as an author writes them.
+//! For tests: missions, written as an author writes them, and the match around their stories.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
+use mission::condition::Reading;
+use mission::story::Happening;
+use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Mission, Name};
 use mission_content::{FileFault, GameData, compile, files};
+
+use super::run::{Happened, Round, Run, World};
 
 /// What every mission here is made of, beside what it has of its own.
 const FILES: &[(&str, &str)] = &[
@@ -122,6 +128,79 @@ impl Bell<'_> {
 fn refuse(faults: &[FileFault]) -> ! {
     let lines: Vec<_> = faults.iter().map(ToString::to_string).collect();
     panic!("{}", lines.join("\n"))
+}
+
+/// The match as these stories see it: nothing in it is so.
+pub struct Meadow;
+
+impl World for Meadow {
+    fn number(&self, _: &Reading) -> f64 {
+        0.0
+    }
+
+    fn alert(&self, _: &Name) -> Alert {
+        Alert::Calm
+    }
+
+    fn alarm(&self, _: &Name) -> Alarm {
+        Alarm::Calm
+    }
+
+    fn relation(&self, _: &[Name; 2]) -> Relation {
+        Relation::Neutral
+    }
+
+    fn answer(&self, _: &Name) -> Option<Name> {
+        None
+    }
+}
+
+/// A mission under way in its meadow, and all that came of it so far.
+pub struct Play {
+    pub run: Run,
+    pub round: Round,
+}
+
+impl Play {
+    pub fn of(bell: &Bell) -> Play {
+        let begun = Run::begin(drawn(bell.compiled()), name("normal"), &Meadow);
+        let (run, round) = begun.unwrap_or_else(|why| panic!("{why}"));
+        Play { run, round }
+    }
+
+    /// The story goes on to this second in rounds of a tenth, and nothing happens.
+    pub fn wait_until(&mut self, second: u32) {
+        let begins = self.run.state().time.as_millis() / 100 + 1;
+        for tenth in begins..=u128::from(second * 10) {
+            let now = Duration::from_millis(100) * u32::try_from(tenth).unwrap();
+            self.round(now, Vec::new());
+        }
+    }
+
+    /// At this second a player comes into the area.
+    pub fn enter(&mut self, second: u32, area: &str) {
+        let at = Duration::from_secs(second.into());
+        self.happens(at, Happening::Enter(name(area)));
+    }
+
+    pub fn happens(&mut self, at: Duration, what: Happening) {
+        self.round(at, vec![Happened { at, what }]);
+    }
+
+    pub fn round(&mut self, now: Duration, happened: Vec<Happened>) {
+        let came = self.run.round(now, happened, &Meadow);
+        self.round.deeds.extend(came.deeds);
+        self.round.noted.extend(came.noted);
+    }
+
+    pub fn fact(&self, fact: &str) -> i64 {
+        self.run.state().facts[&name(fact)]
+    }
+
+    pub fn timeline(&self) -> String {
+        let lines = self.round.noted.iter().map(|entry| format!("{entry}\n"));
+        lines.collect()
+    }
 }
 
 /// The mission as a match plays it: of each variant the first option is drawn.

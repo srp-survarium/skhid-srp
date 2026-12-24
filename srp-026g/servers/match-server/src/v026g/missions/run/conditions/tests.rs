@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
 use mission::words::{Alarm, Alert, Relation};
@@ -49,9 +50,13 @@ impl World for Match {
 fn state() -> State {
     let tasks = [("ring_it", Task::Done), ("rest", Task::Open)];
     State {
+        time: Duration::ZERO,
         stage: name("ring"),
         facts: BTreeMap::from([(name("rung"), 3)]),
         tasks: BTreeMap::from(tasks.map(|(task, is)| (name(task), is))),
+        end: None,
+        clocks: BTreeMap::new(),
+        fired: BTreeMap::new(),
     }
 }
 

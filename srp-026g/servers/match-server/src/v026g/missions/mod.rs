@@ -1,7 +1,7 @@
 //! Missions against bots, as the match server plays them.
 //!
 //! - [`folder`]: the compiled missions that this server has, each on its map;
-//! - [`run`]: the story: what it remembers, and whether a condition holds;
+//! - [`run`]: the story, from what happens in the match to what is to be done for it;
 //! - [`tables`]: what a mission's games are told of its points and its people's kits.
 
 mod folder;

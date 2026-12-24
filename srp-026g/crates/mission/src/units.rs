@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 
 /// So many digits a number of a mission may have, before and behind the point together: it is saved and loads as
@@ -7,8 +9,28 @@ use serde::{Deserialize, Serialize};
 pub const MOST_DIGITS: usize = 15;
 
 /// A time, as the files give it.
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Seconds(pub f64);
+
+impl Ord for Seconds {
+    fn cmp(&self, other: &Seconds) -> Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for Seconds {
+    fn partial_cmp(&self, other: &Seconds) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Seconds {
+    fn eq(&self, other: &Seconds) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Seconds {}
 
 /// A length, as the files give it.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
