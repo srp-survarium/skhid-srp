@@ -215,10 +215,14 @@ pub(super) mod tests {
     }
 
     /// For one to three players: a friend of theirs, a camp of two guards and their lookout, and a guard
-    /// of each of two more sides, in place of the kept mission's people.
+    /// of each of two more sides, in place of the kept mission's people. It has no story: that one is of the others, and the
+    /// lobby asks nothing of it.
     pub(crate) fn a_mission() -> Mission {
         let mut mission = mission_content::kept_mission();
         mission.head.humans = Humans { least: 1, most: 3 };
+        mission.head.stages.clear();
+        mission.stages.clear();
+        mission.talks.clear();
         let shared = &mut mission.shared;
         let faction = |dress: &str| Faction {
             emblem: None,
