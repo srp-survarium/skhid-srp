@@ -42,7 +42,7 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::beyond::Beyond;
-use super::missions::{Missions, Unfit, tables_of};
+use super::missions::{MenInPlaces, Missions, Unfit, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -192,7 +192,7 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
-    /// A mission whose roster is not of so many players and its people ([`mission_roster`]).
+    /// A mission whose roster is not of so many players and its people ([`men_of_roster`]).
     MissionRoster {
         humans: Humans,
         people: usize,
@@ -493,25 +493,24 @@ fn for_match(mission: &Mission, roster: &[MatchPlayer]) -> Result<ForMatch, Crea
     mission.for_players(players).ok_or(CreateError::NoLevel)
 }
 
-/// Refuses a roster that is not the mission's: as many players as it is for, on team 0, and behind them a body of the
-/// server's for each of its people, in their order ([`mission::Cast::men`]) and on his side.
-fn mission_roster(players: &[MatchPlayer], mission: &Mission) -> Result<(), CreateError> {
-    let (humans, men) = (mission.head.humans, mission.cast.men());
-    let there = players.iter().take_while(|player| !player.driven).count();
-    let (there, bodies) = players.split_at(there);
-    let is_for = |players: usize| i64::try_from(players).is_ok_and(|count| (humans.least..=humans.most).contains(&count));
-    let is_his = |(body, man): (&MatchPlayer, &Man)| body.driven && Side::new(man.side).is_some_and(|side| body.profile.team == side.team());
-    let complete = is_for(there.len())
-        && there.iter().all(|player| !player.bot && player.profile.team == 0)
-        && bodies.len() == men.len()
-        && bodies.iter().zip(&men).all(is_his);
-    complete.then_some(()).ok_or(CreateError::MissionRoster { humans, people: men.len() })
-}
-
-/// The places of this roster at which the server's own bodies are.
-fn driven_places(players: &[MatchPlayer]) -> mission_rule::Places {
-    let places = (0..).map_while(mission_rule::Place::new).zip(players);
-    places.filter(|(_, player)| player.driven).map(|(place, _)| place).collect()
+/// Which of the mission's people has which place of this roster. Refuses one that is not the mission's: as many players as it is for, on
+/// team 0, and behind them a body of the server's for each of its people, on his side.
+fn men_of_roster(roster: &[MatchPlayer], mission: &Mission) -> Result<MenInPlaces, CreateError> {
+    let (humans, people) = (mission.head.humans, mission.cast.men());
+    let men = MenInPlaces::of(&mission.cast, roster.iter().map(|player| player.driven));
+    let players = roster.len() - men.bodies().count();
+    let is_for = i64::try_from(players).is_ok_and(|count| (humans.least..=humans.most).contains(&count));
+    let is_player = |player: &MatchPlayer| !player.bot && player.profile.team == 0;
+    let is_his = |(man, place): (&Man, Option<usize>)| {
+        let team = place.map(|place| roster[place].profile.team);
+        team.is_some() && team == Side::new(man.side).map(Side::team)
+    };
+    let complete = is_for
+        && men.players().eq(0..players)
+        && men.players().all(|place| is_player(&roster[place]))
+        && men.bodies().count() == people.len()
+        && people.iter().zip(men.of_men()).all(is_his);
+    complete.then_some(men).ok_or(CreateError::MissionRoster { humans, people: people.len() })
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -916,7 +915,7 @@ impl MatchRegistry {
         enum Asked {
             Plain,
             Range(&'static Stations),
-            Mission(ForMatch),
+            Mission(ForMatch, MenInPlaces),
         }
         let asked = match setup.kind {
             MatchKind::ShootingRange => {
@@ -928,8 +927,8 @@ impl MatchRegistry {
             MatchKind::Mission => {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
                 let mission = for_match(mission, &setup.players)?;
-                mission_roster(&setup.players, &mission)?;
-                Asked::Mission(mission)
+                let men = men_of_roster(&setup.players, &mission)?;
+                Asked::Mission(mission, men)
             }
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Asked::Plain,
         };
@@ -1008,11 +1007,11 @@ impl MatchRegistry {
         let beyond = match asked {
             Asked::Plain => Beyond::Plain,
             Asked::Range(stations) => Beyond::Range(stations),
-            Asked::Mission(mission) => {
+            Asked::Mission(mission, men) => {
                 let drawn = drawn_for(match_id, mission);
                 let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
-                let tables = tables.of_bodies(driven_places(&setup.players));
-                Beyond::Mission { drawn: Arc::new(drawn), tables: Arc::new(tables) }
+                let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
+                Beyond::Mission { drawn: Arc::new(drawn), men, tables: Arc::new(tables) }
             }
         };
         let score_weights = setup

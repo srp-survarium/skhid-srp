@@ -73,6 +73,7 @@ use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
+use crate::v026g::beyond::Beyond;
 use crate::v026g::missions;
 use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
@@ -283,9 +284,11 @@ impl Walkers {
                 return None;
             }
         };
-        let (scopes, relations) = match formed.beyond.mission() {
-            Some(mission) => (missions::bots::scopes(&mission.cast, &sides), missions::bots::relations(&mission.cast, &sides)),
-            None => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
+        let (scopes, relations) = match &formed.beyond {
+            Beyond::Mission { drawn, men, .. } => {
+                (missions::bots::scopes(&drawn.cast, men, &sides), missions::bots::relations(&drawn.cast, men, &sides))
+            }
+            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();

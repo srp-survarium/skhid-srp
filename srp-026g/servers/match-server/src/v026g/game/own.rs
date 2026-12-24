@@ -43,10 +43,9 @@ impl Own {
                     desk: Desk::of(formed.played.match_map().map()),
                 }))
             }
-            Beyond::Mission { drawn, .. } => {
-                let people = People::of(formed, settings);
-                let story = people.as_ref().map(|people| Story::of(drawn.clone(), people.places().to_vec()));
-                Own::Mission(Box::new(InMission { people, story }))
+            Beyond::Mission { drawn, men, .. } => {
+                let people = People::of(drawn.clone(), men.clone(), formed, settings);
+                Own::Mission(Box::new(InMission { people: Some(people), story: Some(Story::of(drawn.clone())) }))
             }
         }
     }

@@ -16,7 +16,7 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission::People;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
-use crate::v026g::missions::Presence;
+use crate::v026g::missions::{MenInPlaces, Presence};
 use crate::v026g::missions::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoned};
 use crate::v026g::missions::run::{End, NoStage};
@@ -46,12 +46,11 @@ enum Course {
 }
 
 impl Story {
-    /// `places`: the match's places of the mission's people, in the order of its list.
-    pub(super) fn of(mission: Arc<Drawn>, places: Vec<usize>) -> Story {
+    pub(super) fn of(mission: Arc<Drawn>) -> Story {
         Story {
             mission,
             course: Course::Waits,
-            observer: Observer::new(places),
+            observer: Observer::default(),
             said: Vec::new(),
         }
     }
@@ -101,17 +100,18 @@ impl Story {
         Duration::from_millis(time.saturating_sub(began).into())
     }
 
-    /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `presence`: how it
-    /// stands with each of the mission's people.
+    /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `men`: which of the
+    /// mission's people has which. `presence`: how it stands with each of them.
     fn look(
         &mut self,
         time: u32,
+        men: &MenInPlaces,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
         is_clear: &dyn Fn(Position, Position) -> bool,
     ) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, at, reckoned, presence);
+        let look = self.observer.look(&self.mission, men, at, reckoned, presence);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -196,7 +196,7 @@ impl Game {
         }
         let reckoned = reckoned(&walkers.bots.view(&clock));
         let is_clear = |from, to| is_clear(&map, from, to);
-        let dues = story.look(time, &reckoned, |man| people.presence(man), &is_clear);
+        let dues = story.look(time, people.men(), &reckoned, |man| people.presence(man), &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 
