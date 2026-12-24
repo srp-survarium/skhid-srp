@@ -8,7 +8,7 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
-use super::alert::Eyes;
+use super::alert::{Eyes, Gun};
 use super::commander::Wake;
 use super::side_states::SideState;
 use know::noticing::{self, GivenAway, Look, Open};
@@ -865,6 +865,8 @@ fn react(
     };
     // A bullet that hit it, a limb's too (the hit marker and the stagger), as the world last showed: [Gap 14] an enemy's.
     bot.reflex.bullet_hit(bot.hits.fight_hit_ms);
+    // A man of a mission's group throws at nobody before his gun is up: a sound makes him look.
+    bot.reflex.hold_throws(bot.gun_now() != Gun::Free);
     // [fix-team 5 T7] The held-spot frag's share at its skill.
     bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.tactics_skill)));
     bot.reflex

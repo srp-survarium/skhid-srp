@@ -70,8 +70,7 @@ fn a_group_reckons_with_a_man_until_it_knows_that_he_is_gone() {
         (vec![quiet_fall, called(1, News::Body(2))], Known::Dead),
         (vec![quiet_fall, called(1, News::ManDown(2))], Known::Dead),
         (vec![GroupEvent::Fell { man: 2, to: Shot::Loud }], Known::Dead),
-        (vec![GroupEvent::EnemyAbout, quiet_fall], Known::Dead),
-        (vec![quiet_fall, GroupEvent::EnemyAbout], Known::Dead),
+        (vec![GroupEvent::EnemyAbout, quiet_fall], Known::Present),
         (vec![called(1, News::Body(2)), called(3, News::Missed(2))], Known::Dead),
         (vec![called(1, News::Missed(2)), called(2, News::ShotAt)], Known::Present),
     ] {

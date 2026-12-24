@@ -11,6 +11,7 @@ use survarium::v026g::loadouts::RusherKits;
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 
+use super::super::alert::Gun;
 use super::super::bot_state::{KitArms, LadderArms, NextKit};
 use super::super::control::Driver;
 use super::super::encode::Encoder;
@@ -69,6 +70,16 @@ impl Bot {
     /// The enemies it knows of, as its mates know of them too. A man of a mission's group keeps them to himself until he has told.
     pub(in super::super) fn told(&self) -> &[Track] {
         if self.features.alert.has_told() { self.memory.tracks() } else { &[] }
+    }
+
+    /// What it does with its gun now. The word that a man goes calmly no more takes its ticks to the games: until then nobody there sees his
+    /// gun up.
+    pub(in super::super) fn gun_now(&self) -> Gun {
+        let is_shown_calm = self.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
+        match self.features.alert.gun() {
+            Gun::Free if is_shown_calm => Gun::ComesUp,
+            gun => gun,
+        }
     }
 
     /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in

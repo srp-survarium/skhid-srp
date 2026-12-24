@@ -100,7 +100,8 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 Who is left of a mission's group is one question, `think::alert::Watch::mate`: it asks what the group knows (`alert::Group::known`), so a man
 who died unseen counts until a mate finds or misses him. `PlaceView::alive` is the truth, which his mates do not have.
-A group that fights counts its men (`alert::Group`), so there the two are the same: the partners and the plays of a fight ask who is alive.
+In a fight the men call to each other, and whoever does not answer for 5 s is missed. The partners and the plays of a fight ask who is
+alive: a man no longer keeps to a partner who fell, and learns no more by it.
 
 - `sense.rs`: what a bot sees and hears at a think: the only way enemy facts reach it besides callouts and cheats. How far its senses reach is one value, `Senses`.
 - `sense/`: parts split out of `sense.rs`: `sense/unalarmed.rs` (the senses of a man of a mission's group who neither searches nor fights: `Senses::unalarmed`; how somebody is to be seen: `figure`).

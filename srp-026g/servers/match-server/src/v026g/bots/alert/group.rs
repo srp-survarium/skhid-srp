@@ -61,8 +61,6 @@ pub(crate) struct Group {
     highest: Alarm,
     vain: Option<VainLooks>,
     men: BTreeMap<Place, Known>,
-    /// Those of them who died and whom it still counts on.
-    unnoticed: Vec<Place>,
     /// The trouble that men of it go to, until nobody believes in an enemy any more.
     outing: Option<Outing>,
 }
@@ -88,7 +86,7 @@ impl GroupAlarm {
 impl Group {
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, guard: Guard) -> Self {
         let alarm = GroupAlarm::OnGuard(guard);
-        Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect(), unnoticed: Vec::new(), outing: None }
+        Self { alarm, highest: alarm.level(), vain: None, men: men.into_iter().map(|man| (man, Known::Present)).collect(), outing: None }
     }
 
     pub(crate) fn step(&mut self, now: Time, event: GroupEvent, numbers: &Numbers) {
@@ -108,11 +106,8 @@ impl Group {
                 self.learns(man, Known::Dead);
                 self.raise(now);
             }
-            // In a fight it counts its men. Else his group goes on reckoning with him.
-            GroupEvent::Fell { man, to: Shot::Quiet } => match self.alarm {
-                GroupAlarm::Raised { .. } => self.learns(man, Known::Dead),
-                GroupAlarm::OnGuard(_) => self.unnoticed.push(man),
-            },
+            // His group goes on reckoning with him until a mate says that he is gone.
+            GroupEvent::Fell { man: _, to: Shot::Quiet } => {}
             GroupEvent::Radio => self.at_least(Guard::WARY_FOR_GOOD),
         }
         self.highest = self.highest.max(self.alarm.level());
@@ -230,12 +225,8 @@ impl Group {
         self.at_least(if count < numbers.vain_looks { numbers.wary_from(now) } else { Guard::WARY_FOR_GOOD });
     }
 
-    /// It fights, and counts its men.
     fn raise(&mut self, contact: Time) {
         self.alarm = GroupAlarm::Raised { contact };
-        for man in std::mem::take(&mut self.unnoticed) {
-            self.learns(man, Known::Dead);
-        }
     }
 
     /// It stays on guard to the end of the run: a man of it was posted so.

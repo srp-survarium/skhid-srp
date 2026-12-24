@@ -324,6 +324,8 @@ pub(super) struct ReflexSpotting {
 pub(super) struct ReflexGrenade {
     /// [fix-team 5 T7] The held-spot frag's share (set by the think before each reflex think).
     pub(super) held_frag_share: HeldFragShare,
+    /// Nothing is thrown now ([`Reflex::hold_throws`], set by the think before each reflex think).
+    pub(super) on_hold: bool,
     pub(super) throw: Option<Throw>,
     pub(super) thrown: u8,
     pub(super) next_grenade_roll: u32,

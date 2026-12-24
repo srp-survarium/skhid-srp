@@ -48,15 +48,25 @@ struct Match {
     next_world: u32,
 }
 
-impl Match {
+/// How a [`Match`] begins.
+struct Setup {
+    player: [f32; 2],
+    /// Of the three men: in a whole side nobody goes by an alarm.
+    scope: Scope,
+    tuning: Tuning,
+    /// He comes in later ([`Match::enters`]).
+    late: Option<Place>,
+}
+
+impl Setup {
     fn with_player_at(player: [f32; 2]) -> Self {
-        Self::of(player, group())
+        Self { player, scope: group(), tuning: Tuning::bench(), late: None }
     }
 
-    /// The three men are `scope`: with a whole side nobody goes by an alarm.
-    fn of(player: [f32; 2], scope: Scope) -> Self {
+    fn begins(self) -> Match {
+        let Self { player, scope, tuning, late } = self;
         let scopes = [Scope::whole(Side::party(0)), scope, scope, scope];
-        let tunings = CrewTunings::new(Arc::new(Tuning::bench()));
+        let tunings = CrewTunings::new(Arc::new(tuning));
         let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
         let world = field_with(|map| map.spawns = party_points(&[(0, 8.0, 10.0), (1, 34.0, 5.0)]));
         let driven = [false, true, true, true];
@@ -65,14 +75,27 @@ impl Match {
         let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), ..LevelTimes::NORMAL };
         bots.keep_watch(&times).expect("times to go by");
         bots.map_ready(world.clone());
-        let mut game = Game::seated(world.clone(), &seats, 5, None, None, None);
-        for place in 0..4 {
-            let feet = at(if place == PLAYER { player } else { STANDS[place] });
-            (game.bodies[place].feet, game.bodies[place].node) = (feet, world.grid.locate(feet, 1.0));
-            bots.entered(place, true, 0);
-            bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])] })));
+        let game = Game::seated(world, &seats, 5, None, None, None);
+        let mut begun = Match { bots, game, clock: 0, next_world: 1_000 };
+        for place in (0..4).filter(|&place| Some(place) != late) {
+            begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
         }
-        Self { bots, game, clock: 0, next_world: 1_000 }
+        begun
+    }
+}
+
+impl Match {
+    fn with_player_at(player: [f32; 2]) -> Self {
+        Setup::with_player_at(player).begins()
+    }
+
+    /// He comes into the match there, and that is his post.
+    fn enters(&mut self, place: Place, stands: [f32; 2]) {
+        let feet = at(stands);
+        let node = self.game.world.grid.locate(feet, 1.0);
+        (self.game.bodies[place].feet, self.game.bodies[place].node) = (feet, node);
+        self.bots.entered(place, true, self.clock);
+        self.bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])] })));
     }
 
     /// 25 ms go by. What this man's hands do in them.
@@ -385,6 +408,53 @@ fn a_man_who_comes_back_to_a_dead_mates_round_misses_him() {
     assert_eq!(game.known(MATE), Some(Known::Missed));
 }
 
+/// The guard fights, and a mate dies quietly behind the wall. A minute after all that a man of the group comes in there, in hearing of both:
+/// his group is on its guard for good, and he goes after nobody.
+#[test]
+fn a_man_who_comes_in_after_a_fight_goes_after_nobody() {
+    let mut game = Setup { late: Some(FAR), ..Setup::with_player_at(IN_SIGHT) }.begins();
+    while !game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.features.alert.has_told()) {
+        game.step(GUARD);
+        game.game.bodies[PLAYER].health = 1.0;
+        assert!(game.clock < 12_000, "he does not fight");
+    }
+    let hidden = at(HIDDEN);
+    (game.game.bodies[PLAYER].feet, game.game.bodies[PLAYER].node) = (hidden, game.game.world.grid.locate(hidden, 1.0));
+    game.kills(MATE, [37.0, 14.0], Shot::Quiet);
+    game.until(75_000);
+    game.enters(FAR, [43.0, 14.0]);
+    while game.clock < 80_000 {
+        game.step(FAR);
+        assert!(game.level(FAR) <= Alert::Wary, "{:?} at {} ms", game.level(FAR), game.clock);
+    }
+    assert_eq!(game.level(FAR), Alert::Wary);
+}
+
+/// He hears somebody 13 m away again and again, has his frags, and throws at whatever he hears. On his guard he throws none.
+#[test]
+fn nobody_throws_at_a_sound_before_his_group_is_alarmed() {
+    const HEARD: [f32; 2] = [36.0, 27.0];
+    for (is_alarmed, throws) in [(false, false), (true, true)] {
+        let mut tuning = Tuning::bench();
+        tuning.skill.tactics = None;
+        tuning.aim.combat.grenade_track_chance = 1.0;
+        let mut game = Setup { tuning, ..Setup::with_player_at(HIDDEN) }.begins();
+        game.until(2_000);
+        if is_alarmed {
+            game.senses(MATE, SignKind::ShotAt, HEARD);
+        }
+        for second in 0..20 {
+            let time = game.clock;
+            let sound = know::Percept { who: PLAYER, at: at(HEARD), error_m: 0.0, time, source: know::Source::Heard, busy: false };
+            let bot = game.bots.bots[MATE].as_mut().expect("a bot");
+            bot.memory.update(&[sound], time, |_| 300, 3_000, 20_000);
+            game.until(3_000 + second * 1_000);
+        }
+        let thrown = game.bots.bots[MATE].as_ref().expect("a bot").reflex.grenades_thrown();
+        assert_eq!(thrown > 0, throws, "{thrown} thrown, alarmed: {is_alarmed}");
+    }
+}
+
 /// His mate hears his cry and goes to look for whoever did it, once he has told. A loud shot tells everybody at once.
 #[test]
 fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {
@@ -425,7 +495,7 @@ fn a_man_who_is_hit_says_from_where_once_he_has_told() {
 /// Whether the guard, who has fought the player for a moment, still looks for him two seconds after he dies: before the guard's eyes, or
 /// behind the wall two seconds after he ran there.
 fn is_looked_for(scope: Scope, dies_in_sight: bool) -> bool {
-    let mut game = Match::of(IN_SIGHT, scope);
+    let mut game = Setup { scope, ..Setup::with_player_at(IN_SIGHT) }.begins();
     let has_track = |game: &Match| game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.memory.tracks().iter().any(|track| track.who == PLAYER));
     for _ in 0..240 {
         game.step(GUARD);
