@@ -99,6 +99,7 @@ from	to	functions	what
 0x26db40	0x26db4e	0	-
 0x26db60	0x26db77	0	-
 0x26db80	0x26dc27	0	-
+0x2d2d70	0x2d2db0	1	survarium::game_object_tick_lists::push_back
 0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
 0x2d5ae0	0x2d5b6d	0	-
 0x2d5b70	0x2d5d4c	4	survarium::player_params_modifiers_container::apply_modifier_u32; survarium::player_params_modifiers_container::apply_modifiers; survarium::player_params_modifiers_container::has_modifier
@@ -158,6 +159,8 @@ from	to	functions	what
 0x2e58b0	0x2e58f9	0	-
 0x2e5900	0x2e5950	1	survarium::damage_model::dispatch_affect
 0x2e5990	0x2e5a10	1	survarium::damage_model::recount_broken_limbs
+0x2e9290	0x2e92e0	2	survarium::grenade_core_cook::new_derived_resource
+0x2e9490	0x2e9520	1	-
 0x2f0980	0x2f0a70	2	survarium::player_params::movement_speed_multiplier
 0x2f1220	0x2f1250	1	-
 0x2f4800	0x2f48d0	1	survarium::respawn_point_core::is_free
@@ -179,8 +182,49 @@ from	to	functions	what
 0x2ff57a	0x2ff5af	0	-
 0x2ff990	0x2ff9c3	0	-
 0x2ffda0	0x2ffdf0	2	survarium::inventory_item::set_count; survarium::inventory_item::count
+0x303820	0x303890	1	survarium::grenade_core::register_in_game_world
+0x303a30	0x303a54	0	-
+0x303a60	0x303b14	0	-
+0x303b20	0x303c07	2	survarium::grenade_core::active_tick; survarium::grenade_core::explode_base
+0x303c10	0x303d05	0	-
+0x303d10	0x303d93	1	survarium::grenade_core::stop_fuse
+0x303da0	0x303f74	0	-
+0x303f80	0x3041a3	0	-
+0x3041b0	0x30421b	0	-
+0x304220	0x304360	4	boost::function<void (vostok::physics::contact_point const &)>::function<grenade_core's bound on_contact>; boost::detail::function::functor_manager<grenade_core's bound on_contact>::manage
+0x3043b0	0x3043c0	1	survarium::booby_trap_core::is_active
+0x3045a0	0x3045c0	1	survarium::booby_trap_core::`scalar deleting destructor'
+0x3049c0	0x304dab	2	survarium::booby_trap_core::set_transform; survarium::booby_trap_core::apply_damage
+0x304db0	0x304e16	0	-
+0x304e20	0x304efb	1	survarium::booby_trap_core::insert_collision
+0x304f00	0x30503e	1	survarium::booby_trap_core::remove
+0x305050	0x30506a	0	-
+0x305070	0x3050b7	0	-
+0x3050c0	0x3053b8	3	survarium::booby_trap_core::defuse_completed; survarium::booby_trap_core::on_state_timer_finished; survarium::booby_trap_core::switch_to_state
+0x3053c0	0x305519	0	-
+0x305520	0x305537	0	-
+0x305540	0x305571	0	-
+0x305580	0x30559f	0	-
+0x3055b0	0x3055e2	0	-
+0x3055f0	0x305732	1	survarium::booby_trap_core::splash_hit_params
+0x305740	0x305810	1	stlp_std::transform<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> const *,stlp_std::back_insert_iterator<vostok::buffer_vector<float> >,survarium::calc_distance_functor>
+0x3058f0	0x305900	1	-
+0x305910	0x305950	4	survarium::booby_trap_core::is_disarmed
+0x305dc0	0x305de0	1	-
+0x305ea0	0x306480	4	survarium::booby_trap_set_core::try_to_place_trap; survarium::booby_trap_set_core::find_inactive_trap; survarium::booby_trap_set_core::find_disarmed_trap
+0x306490	0x306792	1	survarium::booby_trap_set_core::get_visible_place_transform
+0x3067a0	0x30681a	0	-
+0x306820	0x306844	0	-
+0x3068e0	0x306940	1	survarium::booby_trap_set_core::find_oldest_placed_trap
+0x306980	0x306b60	2	-
 0x30824c	0x3082a4	0	-
-0x30a090	0x30a120	1	survarium::grenade_set_core::can_throw
+0x309d40	0x309d60	1	-
+0x309dc0	0x309e07	0	-
+0x309e10	0x309e64	0	-
+0x309e70	0x309eba	0	-
+0x309ec0	0x309ef3	0	-
+0x309f00	0x30a084	0	-
+0x30a090	0x30a4f7	4	survarium::grenade_set_core::can_throw; survarium::grenade_set_core::start_throw; survarium::grenade_set_core::launch_grenade; 1 more named
 0x30d940	0x30d9c0	2	survarium::weapon_core_show_state::initialize; survarium::weapon_core_show_state::finalize
 0x30da60	0x30dd30	6	survarium::weapon_core_animation_end_aware_state::initialize; survarium::weapon_core_throw_grenade_base_substate::finalize; survarium::weapon_core_animation_end_aware_state::on_animation_end; 2 more named
 0x30def0	0x30df10	1	survarium::weapon_core_hide_state::initialize
