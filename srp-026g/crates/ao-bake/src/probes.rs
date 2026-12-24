@@ -13,7 +13,7 @@ pub struct Probe {
     pub name: String,
     pub place: Vec3,
     /// The wider probe is drawn first, the next one over it (0x1B6B54). The game adds 0 to 0.1 m by the probe's address
-    /// in memory (0x1C36F0): which of two probes of one radius lies on top differs from game to game.
+    /// in memory (0x1C36F0), so which of two probes of one radius lies on top is chance there ([`Probe::over`]).
     pub radius: f32,
     pub volume: Volume,
     pub gather: Gather,
@@ -36,6 +36,22 @@ pub enum Volume {
         /// `smart_attenuation`: the edge goes by the surface's normal too.
         smart: bool,
     },
+}
+
+impl Probe {
+    /// The order two probes are drawn in, the one that lies below first: the wider; of two of one radius, to the 0.1 m of
+    /// the game's chance, the one that is really larger (#4636). Two of one size too keep their order in the project's file.
+    pub fn over(&self, other: &Self) -> std::cmp::Ordering {
+        let key = |probe: &Self| {
+            let cubic = match probe.volume {
+                Volume::Sphere { radius, .. } => 4.0 / 3.0 * std::f32::consts::PI * radius.powi(3),
+                Volume::Box { half, .. } => 8.0 * half.x * half.y * half.z,
+            };
+            [(probe.radius * 10.0).round(), (cubic * 100.0).round()]
+        };
+        let ([radius, cubic], [others, other]) = (key(self), key(other));
+        (others.total_cmp(&radius)).then(other.total_cmp(&cubic))
+    }
 }
 
 /// How a probe's light is taken from its cube. The picture was made by the game itself or its editor.

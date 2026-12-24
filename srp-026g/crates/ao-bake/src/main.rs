@@ -23,7 +23,7 @@ use ao_bake::card::{self, Card};
 use ao_bake::charts::{Chart, Lattice};
 use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
-use ao_bake::join::{Join, Means};
+use ao_bake::join::{Comes, Join, Means};
 use ao_bake::lights::Lights;
 use ao_bake::look::{Point, View, Way};
 use ao_bake::math::Vec3;
@@ -86,13 +86,13 @@ struct Arguments {
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u32).range(0..=4))]
     bounces: u32,
     /// Bake the map's own light too: what its lamps and its sun give the other faces, and its sky's.
-    #[arg(long, requires = "texels")]
+    #[arg(long, requires_all = ["texels", "over"])]
     light: Option<Light>,
     /// How many faces after one another that light is followed over.
     #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..=4))]
     light_faces: u32,
-    /// The finished bake (an `--out`) of the same distances that `--light` lies over: where the game's sum makes the sun's
-    /// light more by the ambient light around, a face the sun shines on has that light with the shade of this bake.
+    /// The finished bake (an `--out`) of the same distances that `--light` lies over: the ambient light on a face that gives
+    /// light back has the shade of this bake.
     #[arg(long, requires = "light")]
     over: Option<PathBuf>,
     /// How far past the placed models' middle the grid reaches along x and z, metres.
@@ -152,7 +152,7 @@ struct Arguments {
 enum Light {
     /// The probes' light, spread anew by it: a room lit evenly keeps its brightness.
     Spread,
-    /// It alone, in place of the probes' and the ambient lights'.
+    /// It in place of the probes'.
     Alone,
 }
 
@@ -556,7 +556,7 @@ impl OwnLight {
         let faces: Vec<&Face> = (scene.faces.iter())
             .chain(own.iter().flat_map(|own| &own.faces))
             .collect();
-        let shade = || shade(arguments, project, scene);
+        let shade = shade(arguments, project, scene)?;
         let shine = Shine::of(lights, &sky, highest.y, &faces, arguments.threads, shade)
             .map_err(|error| format!("{project}: {error}"))?;
         Ok(Self { join, shine })
@@ -567,7 +567,7 @@ impl OwnLight {
 fn shade(arguments: &Arguments, project: &str, scene: &Scene) -> Result<Shade, scene::Error> {
     let refused = |why: String| Err(scene::Error(why));
     let Some(over) = &arguments.over else {
-        return refused("its sun's light goes by the ambient light: --over must name a finished bake for its shade".into());
+        return refused("--light lies over a finished bake: --over must name it".into());
     };
     let bake = match ao_bake::verify::Model::load(over, project) {
         Ok(bake) => bake,
@@ -580,7 +580,7 @@ fn shade(arguments: &Arguments, project: &str, scene: &Scene) -> Result<Shade, s
         ));
     }
     println!(
-        "  the shade on what the sun shines on: the bake in {}",
+        "  the shade on what gives light back: the bake in {}",
         over.display()
     );
     let records = texels::records(&scene.placed, &bake);
@@ -681,13 +681,13 @@ fn bake_project(
             let views = traced.look(&seen);
             (Means::of(&light.shine.lights, &seen, &views), seen, views)
         });
-        let join = |at, normal, there| {
+        let join = |at, normal, comes: &Comes| {
             let (light, (means, ..)) = (light?, means.as_ref()?);
             let join = match light.join {
                 Light::Spread => Join::Spread(means),
                 Light::Alone => Join::Alone,
             };
-            join.holds(&light.shine.lights, at, normal, there)
+            join.holds(&light.shine.lights, at, normal, comes)
         };
         if let Some((_, points, views)) = &means {
             say_light(points, views, join);
@@ -736,18 +736,17 @@ const EACH: f32 = 0.5;
 
 /// Says what the texels hold of the map's own light at the points its means were taken over: how far the game's light
 /// there is changed, and where the most.
-fn say_light(points: &[Point], views: &[View], holds: impl Fn(Vec3, Vec3, Vec3) -> Option<Vec3>) {
+fn say_light(points: &[Point], views: &[View], holds: impl Fn(Vec3, Vec3, &Comes) -> Option<Vec3>) {
     let mut held: Vec<(f32, Vec3)> = points
         .iter()
         .zip(views)
-        .filter(|(_, view)| view.light > texels::LEAST)
-        .map(|(point, view)| {
-            let there = view.shine * (1.0 / view.light);
-            let held = holds(point.at, point.normal, there);
-            (
+        .filter_map(|(point, view)| {
+            let comes = Comes::over(view.light, view.shine, view.open)?;
+            let held = holds(point.at, point.normal, &comes);
+            Some((
                 held.map_or(f32::INFINITY, |held| brightness(held.array())),
                 point.at,
-            )
+            ))
         })
         .collect();
     held.sort_by(|a, b| a.0.total_cmp(&b.0));

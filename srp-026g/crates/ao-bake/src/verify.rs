@@ -244,7 +244,11 @@ impl Model {
         }
     }
 
-    /// The packed blocks of the received share's pages, row by row and page after page.
+    /// The packed blocks of the open share's pages, row by row and page after page; and of the received share's.
+    pub fn open(&self) -> &[[u8; 8]] {
+        &self.open.blocks
+    }
+
     pub fn received(&self) -> &[[u8; 8]] {
         &self.fine.blocks
     }

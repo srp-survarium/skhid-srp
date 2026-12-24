@@ -33,6 +33,7 @@ use crate::bc6h::half;
 use crate::bvh::{AlphaMap, Bvh, Face, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
+use crate::join::Comes;
 use crate::look::{Point, View, Way};
 use crate::math::Vec3;
 use crate::paint::{Gives, brightness};
@@ -327,8 +328,8 @@ pub struct Ways {
 /// How a coarse texel holds the map's own light.
 #[derive(Clone, Copy)]
 pub struct Light<'a> {
-    /// What the texel at this place of a surface, with this normal, holds of the light there; `None`: its neighbours' value.
-    pub holds: &'a (dyn Fn(Vec3, Vec3, Vec3) -> Option<Vec3> + Sync),
+    /// What the texel at this place of a surface, with this normal, holds of what comes there; `None`: its neighbours' value.
+    pub holds: &'a (dyn Fn(Vec3, Vec3, &Comes) -> Option<Vec3> + Sync),
 }
 
 impl Ways {
@@ -880,9 +881,6 @@ fn footprints(
         .collect()
 }
 
-/// The least received share the map's own light is divided by: under it the two are a few rays each.
-pub const LEAST: f32 = 0.02;
-
 /// A tile's bytes: its fine rectangle's texels and its coarse one's, with the coarse ones' places for the map's own light.
 fn values(
     [fine, coarse]: [&Rectangle<'_>; 2],
@@ -911,8 +909,8 @@ fn values(
         Some((light, places)) => (coarsely.iter().zip(places))
             .map(|(lit, place)| {
                 let (lit, place) = ((*lit)?, (*place)?);
-                let there = (lit.light > LEAST).then(|| lit.shine * (1.0 / lit.light))?;
-                (light.holds)(place.at, place.normal, there).map(Vec3::array)
+                let comes = Comes::over(lit.light, lit.shine, lit.open)?;
+                (light.holds)(place.at, place.normal, &comes).map(Vec3::array)
             })
             .collect(),
     };
@@ -1421,7 +1419,7 @@ pub(crate) mod tests {
         let scene = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &all, 2).unwrap();
         let charts = charts::of_scene(&placed, &faces, &[], &lattice, 2);
         let light = Light {
-            holds: &|_, _, there| Some(there),
+            holds: &|_, _, comes| Some(comes.traced),
         };
         let values = super::bake(
             &charts,

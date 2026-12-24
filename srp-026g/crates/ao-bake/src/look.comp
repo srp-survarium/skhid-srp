@@ -42,7 +42,11 @@ struct Lamp {
     float range; float power; float reach; float umbra; float penumbra; float edge;
 };
 const uint POINT = 0, SPOT = 1, SUN = 2;
-// A face's ambient light with no shade taken, and its record in the finished bake (shine.rs, Around).
+// An ambient light that adds (card.rs, CardPlaced; lights.rs, Shape), and the change with the height.
+struct Placed { uint kind; vec3 place; vec3 light; float radius; float power; vec3 axes[3]; vec3 sides; };
+const uint BALL = 0, BALL_FACING = 1, BALL_SMART = 2, BOX = 3, BOX_FACING = 4;
+struct Height { float low_limit; float high_limit; float power; vec3 low; vec3 high; };
+// A face's record in the finished bake, and its ambient light with no shade taken where the sum goes by it (shine.rs, Over).
 struct Around { vec3 light; uint record; };
 const uint SOLID = 0, CUTOUT = 1, WEIGHT = 2, PRODUCT = 3, BETWEEN = 4;
 
@@ -55,6 +59,7 @@ layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Bytes { uint
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Directions { vec3 it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Ways { Way it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Lamps { Lamp it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer PlacedLights { Placed it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Pairs { uvec2 it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Arounds { Around it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Records { uvec4 it[]; };
@@ -66,16 +71,19 @@ layout(buffer_reference, scalar, buffer_reference_align = 8) buffer Scene {
     Directions directions; Ways ways;
     // The map's own light: its lamps and sun, and the sky's by direction (shine.rs, SkyMap).
     Lamps lamps; Directions sky;
-    // The ambient light of the faces by their numbers, or no buffer where it changes nothing; and the finished bake whose
-    // shade it has, as the game holds it (verify.rs, Model): its tables, the received share's blocks, the tint's texels.
-    Arounds around; Records charts; Records tiles; Pairs received; Words tint;
+    // The finished bake whose shade the faces have, as the game holds it (verify.rs, Model), or no buffers: their records by
+    // their numbers, its tables, the open share's blocks; the received share's and the tint's texels where the sum goes by them.
+    Arounds around; Records charts; Records tiles; Pairs open; Pairs received; Words tint;
+    // The ambient lights that add.
+    PlacedLights placed;
     // The cells where an eye can be (eyes.rs, Eyes).
     Pairs held; Bytes away;
     vec3 low; ivec3 cells; ivec3 blocks; float cell; int block;
     float far; uint most; uint stride;
     uint solids;
-    uint lamp_count; uint sky_side;
+    uint lamp_count; uint placed_count; uint sky_side;
     float spacing;
+    Height height;
 };
 layout(push_constant, scalar) uniform Push { Scene scene; Points points; Views views; uint count; };
 
@@ -92,9 +100,11 @@ Lamps lamps;
 Directions skies;
 Arounds arounds;
 Records charts, tiles;
-Pairs received;
+Pairs opens, receiveds;
 Words tints;
-uint lamp_count, sky_side;
+PlacedLights placeds;
+Height height;
+uint lamp_count, placed_count, sky_side;
 float finest;
 rayQueryEXT ray, sight;
 
@@ -371,12 +381,21 @@ uvec2 in_block(uvec3 at) {
 }
 
 // blocks.rs, bc4_decode, of a block of the eight steps
-float received_at(uvec3 at) {
-    uvec2 texel = in_block(at), block = received.it[texel.x];
+float share_in(uvec2 block, uint texel) {
     uint high = block.x & 255, low = block.x >> 8 & 255;
-    uint index = uint(packUint2x32(block) >> (16 + 3 * texel.y)) & 7;
+    uint index = uint(packUint2x32(block) >> (16 + 3 * texel)) & 7;
     uint value = index == 0 ? high : index == 1 ? low : ((8 - index) * high + (index - 1) * low) / 7;
     return float(value) / 255.0;
+}
+
+float received_at(uvec3 at) {
+    uvec2 texel = in_block(at);
+    return share_in(receiveds.it[texel.x], texel.y);
+}
+
+float open_at(uvec3 at) {
+    uvec2 texel = in_block(at);
+    return share_in(opens.it[texel.x], texel.y);
 }
 
 // card.rs, tint_word
@@ -401,10 +420,10 @@ vec3 read_at(vec2 within, uint place, uint points, float spacing, float squares,
     mix(mix(texel(whole), texel(whole + uvec3(1, 0, 0)), part.x), \
         mix(texel(whole + uvec3(0, 1, 0)), texel(whole + uvec3(1, 1, 0)), part.x), part.y)
 
-// shine.rs, Shade::at, and verify.rs, Model::read
-vec3 shade(uint record, bool back, vec3 at) {
+// verify.rs, Model::read: where a pixel at `at` reads the fine pages and the coarse ones; whether it does.
+bool places_of(uint record, bool back, vec3 at, out vec3 fine, out vec3 coarse) {
     // A face with no size: no ray should meet it.
-    if (record == BAKED) return vec3(1.0);
+    if (record == BAKED) return false;
     back = back && (record & BOTH_SIDES) != 0;
     uvec4 chart = charts.it[(record & ~BOTH_SIDES) - 1];
     uint axis = chart.x & 3;
@@ -425,23 +444,66 @@ vec3 shade(uint record, bool back, vec3 at) {
             tile = vec2(origin + to);
             places = tiles.it[chart.w + uint(to.y * size.x + to.x)];
         }
-        if (places.y >> 16 == 0) return vec3(1.0);
+        if (places.y >> 16 == 0) return false;
     }
     vec2 within = uv - tile * side;
     uint level = places.x >> 29;
-    vec3 fine = read_at(within, places.x, places.y, finest * float(1 << level), float(TILE >> level), back);
+    fine = read_at(within, places.x, places.y, finest * float(1 << level), float(TILE >> level), back);
     level += COARSE;
-    vec3 coarse = read_at(within, places.z, places.w, finest * float(1 << level), float(TILE >> level), back);
-    uvec3 whole = uvec3(fine);
-    vec2 part = fract(fine.xy);
-    float share = BILINEAR(received_at, whole, part);
-    whole = uvec3(coarse);
-    part = fract(coarse.xy);
-    return share * BILINEAR(tint_at, whole, part);
+    coarse = read_at(within, places.z, places.w, finest * float(1 << level), float(TILE >> level), back);
+    return true;
 }
 
-// shine.rs, Shine::on: the light of the lamps and the sun on the face `number` at `at`, on its back or its front, the side
-// of `normal`.
+// lights.rs, smoothstep, up to 1
+float rises(float from, float x) {
+    return from < 1.0 ? smoothstep(from, 1.0, x) : 0.0;
+}
+
+// lights.rs, Shape::share
+float share_of(Placed light, vec3 at, vec3 normal) {
+    if (light.kind <= BALL_SMART) {
+        vec3 to = light.place - at;
+        float square = dot(to, to), wide = light.radius * 0.98;
+        float ratio = min(square / (wide * wide), 1.0);
+        float attenuation = ratio < 1.0 ? pow(1.0 - ratio, light.power) : 0.0;
+        if (light.kind == BALL) return attenuation;
+        float cosine = dot(to, normal) / max(sqrt(square), 1e-30);
+        if (light.kind == BALL_FACING) return attenuation * max(cosine, 0.0);
+        return clamp((1.0 - ratio) * (1.0 - max(-cosine, 0.0)) * 0.5 + attenuation * 0.5, 0.0, 1.0);
+    }
+    vec3 away = at - light.place, inner = 1.0 - light.sides, turned;
+    float within = 1.0, facing = 0.0;
+    vec3 local;
+    for (int i = 0; i < 3; i++) {
+        local[i] = dot(away, light.axes[i]);
+        turned[i] = dot(normal, light.axes[i]);
+        within *= 1.0 - rises(inner[i], min(abs(local[i]), 1.0));
+    }
+    float outside = clamp(1.0 - within, 0.0, 1.0);
+    if (light.kind == BOX) return 1.0 - outside;
+    turned = normalize(turned);
+    for (int i = 0; i < 3; i++) {
+        if (local[i] > inner[i]) facing += max(-turned[i], 0.0);
+        if (-local[i] > inner[i]) facing += max(turned[i], 0.0);
+    }
+    float smart = 1.0 - facing;
+    smart += (1.0 - smart) * outside;
+    outside = mix(outside, smart, outside > 0.0 ? pow(outside, 0.75) : 0.0);
+    return 1.0 - clamp(outside * smart, 0.0, 1.0);
+}
+
+// lights.rs, Lights::placed
+vec3 placed_on(vec3 at, vec3 normal) {
+    vec3 sum = vec3(0.0);
+    for (uint i = 0; i < placed_count; i++) {
+        Placed light = placeds.it[i];
+        sum += light.light * share_of(light, at, normal);
+    }
+    float high = clamp((at.y - height.low_limit) / (height.high_limit - height.low_limit), 0.0, 1.0);
+    return sum * mix(height.low, height.high, high > 0.0 ? pow(high, height.power) : 0.0);
+}
+
+// shine.rs, Shine::on: the light on the face `number` at `at`, on its back or its front, the side of `normal`.
 vec3 lights_on(uint number, bool back, vec3 at, vec3 normal) {
     vec3 rest = vec3(0.0), sun = vec3(0.0);
     for (uint i = 0; i < lamp_count; i++) {
@@ -450,11 +512,25 @@ vec3 lights_on(uint number, bool back, vec3 at, vec3 normal) {
         if (lamp.kind == SUN) sun += light;
         else rest += light;
     }
-    if (uint64_t(arounds) == 0 || sun == vec3(0.0)) return rest + sun;
+    vec3 placed = placed_on(at, normal);
+    bool sums = uint64_t(receiveds) != 0 && sun != vec3(0.0);
+    if (uint64_t(arounds) == 0 || !sums && placed == vec3(0.0)) return rest + sun + placed;
     Around face = arounds.it[number];
-    vec3 around = face.light * shade(face.record, back, at);
+    vec3 fine, coarse;
+    bool shaded = places_of(face.record, back, at, fine, coarse);
+    uvec3 whole = uvec3(coarse);
+    vec2 part = fract(coarse.xy);
+    if (shaded) placed *= BILINEAR(open_at, whole, part);
+    if (!sums) return rest + sun + placed;
+    vec3 around = face.light;
+    if (shaded) {
+        around *= BILINEAR(tint_at, whole, part);
+        whole = uvec3(fine);
+        part = fract(fine.xy);
+        around *= BILINEAR(received_at, whole, part);
+    }
     vec3 root = min(sqrt(clamp(sun / 8.0, 0.0, 1.0)) + sqrt(clamp((rest + around) / 8.0, 0.0, 1.0)), 1.0);
-    return root * root * 8.0 - around;
+    return root * root * 8.0 - around + placed;
 }
 
 // shine.rs, SkyMap::along
@@ -629,9 +705,13 @@ void main() {
     arounds = scene.around;
     charts = scene.charts;
     tiles = scene.tiles;
-    received = scene.received;
+    opens = scene.open;
+    receiveds = scene.received;
     tints = scene.tint;
+    placeds = scene.placed;
+    height = scene.height;
     lamp_count = scene.lamp_count;
+    placed_count = scene.placed_count;
     sky_side = scene.sky_side;
     finest = scene.spacing;
     if (WORK == FOR_EYES) {

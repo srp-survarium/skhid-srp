@@ -22,11 +22,13 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::bvh::{AlphaMap, Face, Sides, Skin, Test, WEIGHT_CUT};
 use crate::eyes::{self, BLOCK, CELL, Eyes};
-use crate::lights::{Diffuse, Kind, PointShadows, Source};
+use crate::lights::{
+    Ambient, Diffuse, Effect, Facing, HeightAmbient, Kind, Lights, PointShadows, Shape, Source,
+};
 use crate::look::{EYES, FAR, Point, STRIDE, View, Way};
 use crate::math::Vec3;
 use crate::paint::Gives;
-use crate::shine::{Around, Shine};
+use crate::shine::{Over, Shine};
 use crate::threads::parallel;
 
 #[derive(Debug)]
@@ -834,7 +836,7 @@ struct CardLamp {
 }
 
 impl CardLamp {
-    /// `None` for what is no lamp: the light under the shade, which the game keeps.
+    /// `None` for what is no lamp.
     fn of(source: &Source) -> Option<Self> {
         let by_eye = |diffuse| u32::from(diffuse == Diffuse::ByEye);
         // `kind` as `look.comp` names them.
@@ -887,6 +889,100 @@ impl CardLamp {
     }
 }
 
+/// `Placed` in `look.comp`: an ambient light that adds.
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+#[repr(C)]
+struct CardPlaced {
+    kind: u32,
+    place: Vec3,
+    light: Vec3,
+    radius: f32,
+    power: f32,
+    axes: [Vec3; 3],
+    sides: Vec3,
+}
+
+impl CardPlaced {
+    fn of(source: &Source) -> Option<Self> {
+        let Kind::Ambient(Ambient {
+            effect: Effect::Adds(light),
+            shape,
+        }) = source.kind
+        else {
+            return None;
+        };
+        let light = Vec3::from_array(light);
+        // `kind` as `look.comp` names them.
+        Some(match shape {
+            Shape::Sphere {
+                place,
+                radius,
+                power,
+                facing,
+            } => Self {
+                kind: match facing {
+                    Facing::Any => 0,
+                    Facing::DotNormal => 1,
+                    Facing::Smart => 2,
+                },
+                place,
+                light,
+                radius,
+                power,
+                ..Self::default()
+            },
+            Shape::Box {
+                place,
+                axes,
+                sides,
+                faces,
+            } => Self {
+                kind: 3 + u32::from(faces),
+                place,
+                light,
+                axes,
+                sides,
+                ..Self::default()
+            },
+        })
+    }
+}
+
+/// `Height` in `look.comp`.
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct CardHeight {
+    low_limit: f32,
+    high_limit: f32,
+    power: f32,
+    low: Vec3,
+    high: Vec3,
+}
+
+impl CardHeight {
+    fn of(lights: &Lights) -> Self {
+        let height = lights.sources.iter().find_map(|source| match source.kind {
+            Kind::HeightAmbient(height) => Some(height),
+            _ => None,
+        });
+        // With none the light is the same at every height.
+        let height = height.unwrap_or(HeightAmbient {
+            low_limit: 0.0,
+            high_limit: 1.0,
+            power: 1.0,
+            low: [1.0; 3],
+            high: [1.0; 3],
+        });
+        Self {
+            low_limit: height.low_limit,
+            high_limit: height.high_limit,
+            power: height.power,
+            low: Vec3::from_array(height.low),
+            high: Vec3::from_array(height.high),
+        }
+    }
+}
+
 /// `Around` in `look.comp`.
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -920,8 +1016,10 @@ struct Header {
     around: u64,
     charts: u64,
     tiles: u64,
+    open: u64,
     received: u64,
     tint: u64,
+    placed: u64,
     held: u64,
     away: u64,
     low: Vec3,
@@ -934,8 +1032,10 @@ struct Header {
     stride: u32,
     solids: u32,
     lamp_count: u32,
+    placed_count: u32,
     sky_side: u32,
     spacing: f32,
+    height: CardHeight,
 }
 
 /// `Push` in `look.comp`.
@@ -998,8 +1098,9 @@ pub struct Scene<'a> {
     card: &'a Card,
     ways: u32,
     held: Held<'a>,
-    _rest: [Memory<'a>; 8],
-    _shade: Option<[Memory<'a>; 4]>,
+    _rest: [Memory<'a>; 9],
+    _shade: Option<[Memory<'a>; 3]>,
+    _whole: Option<[Memory<'a>; 2]>,
     /// Buffers no thread uses now.
     idle: Mutex<Vec<Asked<'a>>>,
     through: Vec<bool>,
@@ -1047,6 +1148,8 @@ impl<'a> Scene<'a> {
         let held: Vec<[u32; 2]> = eyes.held.iter().map(|&held| words(held)).collect();
         let lamps = shine.lights.sources.iter().filter_map(CardLamp::of);
         let lamps: Vec<_> = lamps.collect();
+        let placed = shine.lights.sources.iter().filter_map(CardPlaced::of);
+        let placed: Vec<_> = placed.collect();
         let rest = [
             card.upload(&map_list)?,
             card.upload(&texels)?,
@@ -1056,28 +1159,41 @@ impl<'a> Scene<'a> {
             card.upload(&eyes.away)?,
             card.upload(&lamps)?,
             card.upload(shine.sky.texels())?,
+            card.upload(&placed)?,
         ];
-        let around = shine.around.as_ref();
-        let shade = around
-            .map(|around| {
-                let bake = &around.shade.bake;
+        let over = shine.over.as_ref();
+        let bake = over.map(|over| &over.shade.bake);
+        let shade = bake
+            .map(|bake| {
                 Ok::<_, vk::Result>([
                     card.upload(&bake.charts)?,
                     card.upload(&bake.tiles)?,
+                    card.upload(bake.open())?,
+                ])
+            })
+            .transpose()?;
+        let [charts, tiles, open] = (shade.as_ref()).map_or([0; 3], |shade| {
+            shade.each_ref().map(|memory| memory.address)
+        });
+        // What it takes for the shade of the ambient light around.
+        let whole = (bake.filter(|_| over.is_some_and(|over| over.around.is_some())))
+            .map(|bake| {
+                Ok::<_, vk::Result>([
                     card.upload(bake.received())?,
                     card.upload(&bake.tints().map(tint_word).collect::<Vec<_>>())?,
                 ])
             })
             .transpose()?;
-        let [charts, tiles, received, tint] = (shade.as_ref()).map_or([0; 4], |shade| {
-            shade.each_ref().map(|memory| memory.address)
+        let [received, tint] = (whole.as_ref()).map_or([0; 2], |whole| {
+            whole.each_ref().map(|memory| memory.address)
         });
         let header = Header {
             charts,
             tiles,
+            open,
             received,
             tint,
-            spacing: around.map_or(0.0, |around| around.shade.bake.spacing),
+            spacing: bake.map_or(0.0, |bake| bake.spacing),
             maps: rest[0].address,
             texels: rest[1].address,
             directions: rest[2].address,
@@ -1086,6 +1202,9 @@ impl<'a> Scene<'a> {
             away: rest[5].address,
             lamps: rest[6].address,
             sky: rest[7].address,
+            placed: rest[8].address,
+            placed_count: placed.len() as u32,
+            height: CardHeight::of(&shine.lights),
             low: eyes.low,
             cells: eyes.cells.map(|side| side as i32),
             blocks: eyes.blocks.map(|side| side as i32),
@@ -1100,13 +1219,14 @@ impl<'a> Scene<'a> {
         };
         let none = vec![false; faces.len()];
         let hold =
-            |through: &[bool]| Self::hold(card, header, maps, (faces, gives), own, around, through);
+            |through: &[bool]| Self::hold(card, header, maps, (faces, gives), own, over, through);
         let mut scene = Self {
             card,
             ways: ways.len() as u32,
             held: hold(&none)?,
             _rest: rest,
             _shade: shade,
+            _whole: whole,
             idle: Mutex::new(Vec::new()),
             through: Vec::new(),
         };
@@ -1124,7 +1244,7 @@ impl<'a> Scene<'a> {
         maps: &[AlphaMap],
         (faces, gives): (&[Face], &[Gives]),
         own: &[Own],
-        around: Option<&Around>,
+        over: Option<&Over>,
         through: &[bool],
     ) -> Result<Held<'a>, vk::Result> {
         assert_eq!(faces.len(), gives.len(), "each face gives light back");
@@ -1192,11 +1312,12 @@ impl<'a> Scene<'a> {
         );
         let skins = card.upload(&skins)?;
         let lit = card.upload(&laid.iter().map(CardFace::of).collect::<Vec<_>>())?;
-        let around = around
-            .map(|around| {
+        let around = over
+            .map(|over| {
+                let around = over.around.as_ref();
                 let laid = laid.iter().map(|laid| CardAround {
-                    light: around.light[laid.number],
-                    record: around.shade.records[laid.number],
+                    light: around.map_or(Vec3::default(), |around| around[laid.number]),
+                    record: over.shade.records[laid.number],
                 });
                 card.upload(&laid.collect::<Vec<_>>())
             })
@@ -1338,9 +1459,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::bvh::{Blend, Bvh, Mask, Mix};
     use crate::eyes::tests::room;
-    use crate::lights::{
-        self, Ambient, Effect, Facing, Falloff, Glow, Lights, Shape, Spot, Sum, Sun,
-    };
+    use crate::lights::{self, Falloff, Glow, Spot, Sum, Sun};
     use crate::look::Plain;
     use crate::shine::{Shade, SkyMap};
     use crate::texels::records;
@@ -1409,8 +1528,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A sun, lamps of both kinds with and without shadows, an ambient light that goes by the place and the normal, and a
-    /// sky that is another by every direction. `by`: how far off their places they are.
+    /// A sun, lamps of both kinds with and without shadows, an ambient light of each shape, their change with the height, and
+    /// a sky that is another by every direction. `by`: how far off their places they are.
     fn shine(by: Vec3) -> Shine {
         let lamp = |kind| Source {
             name: String::new(),
@@ -1453,18 +1572,49 @@ pub(crate) mod tests {
             faces: [true, true, false, true, true, true],
             passes: 0.1,
         };
-        let ambient = Kind::Ambient(Ambient {
-            effect: Effect::Adds([0.4, 0.9, 1.6]),
-            shape: Shape::Sphere {
-                place: Vec3::new(5.0, 1.0, 3.0) + by,
-                radius: 6.0,
-                power: 1.0,
-                facing: Facing::Smart,
-            },
-        });
+        let ambient = |light, shape| {
+            lamp(Kind::Ambient(Ambient {
+                effect: Effect::Adds(light),
+                shape,
+            }))
+        };
+        let ball = |light, place: Vec3, facing| {
+            let shape = Shape::Sphere {
+                place: place + by,
+                radius: 5.0,
+                power: 1.4,
+                facing,
+            };
+            ambient(light, shape)
+        };
+        let boxed = |light, place: Vec3, faces| {
+            let shape = Shape::Box {
+                place: place + by,
+                axes: [
+                    Vec3::new(0.24, 0.0, 0.32),
+                    Vec3::new(0.0, 0.5, 0.0),
+                    Vec3::new(-0.32, 0.0, 0.24),
+                ],
+                sides: Vec3::new(0.3, 0.6, 0.45),
+                faces,
+            };
+            ambient(light, shape)
+        };
+        let height = HeightAmbient {
+            low_limit: 0.5 + by.y,
+            high_limit: 2.5 + by.y,
+            power: 1.7,
+            low: [0.6, 1.0, 1.4],
+            high: [1.5, 1.2, 0.5],
+        };
         let lights = Lights {
             sources: vec![
-                lamp(ambient),
+                ball([0.4, 0.9, 1.6], Vec3::new(5.0, 1.0, 3.0), Facing::Smart),
+                ball([0.5, 0.1, 0.0], Vec3::new(2.0, 2.0, 2.0), Facing::Any),
+                ball([0.0, 0.6, 0.3], Vec3::new(3.0, 0.0, 6.0), Facing::DotNormal),
+                boxed([0.7, 0.2, 0.2], Vec3::new(6.0, 1.0, 6.0), false),
+                boxed([0.1, 0.8, 0.5], Vec3::new(3.0, 1.5, 3.0), true),
+                lamp(Kind::HeightAmbient(height)),
                 point(Vec3::new(2.0, 2.0, 2.5), Diffuse::V026g, faces),
                 point(Vec3::new(6.5, 1.0, 5.5), Diffuse::ByEye, PointShadows::None),
                 spot(Vec3::new(3.0, 2.8, 5.0), Some(0.2)),
@@ -1485,7 +1635,7 @@ pub(crate) mod tests {
             sky: SkyMap::new(16, |direction| {
                 direction.array().map(|part| 0.3 + 0.2 * part)
             }),
-            around: None,
+            over: None,
         }
     }
 
@@ -1666,11 +1816,11 @@ pub(crate) mod tests {
                 if !shaded {
                     records.fill(0);
                 }
-                Ok(Shade { bake, records })
+                Shade { bake, records }
             };
             let mut shine = shine(BY);
             let faces: Vec<&Face> = all.iter().collect();
-            shine.around = Around::of(&shine.lights, &faces, 1, shade).unwrap();
+            shine.over = Some(Over::new(&shine.lights, &faces, 1, shade()));
             shine
         });
         // One ray a point.

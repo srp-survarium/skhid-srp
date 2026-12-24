@@ -633,6 +633,23 @@ impl Lights {
         }
     }
 
+    /// What the ambient lights that add give a point, as in [`Lights::ambient`]: light their authors put there, from no
+    /// direction and with no shadow.
+    pub fn placed(&self, surface: &Surface) -> Rgb {
+        let (mut sum, mut scale) = ([0.0; 3], [1.0; 3]);
+        for source in &self.sources {
+            if !matches!(source.kind, Kind::Ambient(_) | Kind::HeightAmbient(_)) {
+                continue;
+            }
+            match source.at(surface) {
+                Light::Adds(light) => sum = std::array::from_fn(|i| sum[i] + light[i]),
+                Light::Scales(factor) => scale = factor,
+                Light::Tints { .. } | Light::Under(_) => {}
+            }
+        }
+        std::array::from_fn(|i| sum[i] * scale[i])
+    }
+
     /// The lights of `projects/{project}/client_project`. An object of a kind not known here, or a light that would be
     /// drawn by a program not read, is an error with its name.
     pub fn load(resources: &mut Resources, project: &str) -> Result<Self, Error> {
@@ -1304,7 +1321,7 @@ fn parse(config: &ConfigValue, programs: &Programs, mut read: impl Read) -> Resu
     bind(&mut probes, bound(config, "probes")?, |probe| {
         Some((probe.place, &mut probe.fixture))
     })?;
-    probes.sort_by(|a, b| b.radius.total_cmp(&a.radius));
+    probes.sort_by(Probe::over);
     // `radius` also orders the boxes (0x1B7210, 0x1B9790). Its last centimetres are the game's (Shape::Sphere).
     ambients.sort_by(|(a, _), (b, _)| b.total_cmp(a));
     let (tints, adds): (Vec<_>, Vec<_>) =
@@ -1591,6 +1608,10 @@ pub(crate) mod tests {
         let parts: Vec<_> = sum.parts.iter().map(|part| part.0).collect();
         assert_eq!(parts, [Part::Probe(0), Part::Probe(1), Part::Added(2)]);
         near(sum.parts[2].1, [0.25, 0.0, 0.0]);
+        near(
+            lights.placed(&surface([0.0; 3], [0.0, 1.0, 0.0])),
+            sum.parts[2].1,
+        );
         let outside = lights.ambient(&surface([0.0, 3.0, 0.0], [0.0, 1.0, 0.0]));
         assert_eq!((outside.probes, outside.rest), (vec![], 1.0));
         let Light::Adds(sun) = lights.sources[4].at(&surface([0.0; 3], [0.0, 1.0, 0.0])) else {
@@ -1598,6 +1619,42 @@ pub(crate) mod tests {
         };
         // 30 degrees up: half of it, less what is mirrored at that angle: 0.04 + 0.96 / 32.
         near(sun, [2.0 * 0.93, 2.0 * 0.93 * 0.5_f32.powf(2.2), 0.0]);
+    }
+
+    #[test]
+    fn of_two_probes_of_one_radius_the_larger_lies_below() {
+        let sized = |name, radius, half: f32| {
+            let (name, probe) = probe_box(name, 0.0, radius, 0.5);
+            let ConfigValue::Named(mut entries) = probe else {
+                unreachable!()
+            };
+            entries.retain(|(key, _)| key != "scale");
+            let scale = ConfigValue::Float3([half, 1.0, 1.0]);
+            entries.push(("scale".to_owned(), scale));
+            (name, ConfigValue::Named(entries))
+        };
+        // The game's chance is up to 0.1 m.
+        let objects = vec![
+            sized("small", 5.0, 2.0),
+            sized("first of two", 5.02, 3.0),
+            sized("second of two", 5.0, 3.0),
+            sized("large", 4.98, 9.0),
+            sized("narrow", 4.0, 20.0),
+            sized("wide", 6.0, 1.0),
+        ];
+        let probes = project(objects, table(&[])).unwrap().probes;
+        let names: Vec<_> = probes.iter().map(|probe| probe.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "wide",
+                "large",
+                "first of two",
+                "second of two",
+                "small",
+                "narrow"
+            ]
+        );
     }
 
     #[test]
