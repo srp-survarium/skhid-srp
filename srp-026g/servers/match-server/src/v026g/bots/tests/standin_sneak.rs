@@ -11,6 +11,9 @@
 //! A way is walked [`TRIES`] times, and where in the beats of the man's senses the walker comes differs from try to try ([`Chance`]). A row
 //! says in how many of them the man heard him, turned to him and was sure of him, and where the walker was at the middle one. With other
 //! draws than the kept ones a middle moves by up to half a metre, so a change of one or two tenths says nothing by itself.
+//!
+//! The man of these two tables has no alarm, as the bots of a match between players. The same ways before men on a mission's watch are
+//! in [`watch`].
 
 use std::collections::VecDeque;
 use std::sync::OnceLock;
@@ -32,10 +35,12 @@ use super::super::tactics::TacticsBase;
 use super::super::tactics::tests::field;
 use super::super::tuning::SkillBracket;
 use super::super::view::Place;
+use crate::v026g::drive::key;
 use super::settings::GoldenFolder;
 use super::*;
 use crate::v026g::DEFAULT_PVB_WORLD_MS;
 
+mod watch;
 mod ways;
 
 use ways::{Leg, Way, ways};
@@ -126,6 +131,11 @@ impl<'a> Walker<'a> {
                 TICK_MS => return Decision { keys: press.keys(), turn: (0.0, 0.0) },
                 _ => {}
             },
+            Some(Leg::ShootAt(spot)) => match since {
+                0 => return Decision { keys: 0, turn: towards(spot.on_field(self.way.post)) },
+                TICK_MS => return Decision { keys: key::FIRE, turn: (0.0, 0.0) },
+                _ => {}
+            },
         }
         (self.done, self.begun) = (self.done + 1, tick);
         self.decide(tick, body)
@@ -135,9 +145,9 @@ impl<'a> Walker<'a> {
         self.way.legs.get(self.done).copied()
     }
 
-    /// Whether his way is over, and the time after it.
-    fn is_through(&self, now: u32) -> bool {
-        self.leg().is_none() && now >= self.begun + LINGER_MS
+    /// Whether his way is over, and the time after it, `linger_ms`.
+    fn is_through(&self, now: u32, linger_ms: u32) -> bool {
+        self.leg().is_none() && now >= self.begun + linger_ms
     }
 }
 
@@ -220,6 +230,11 @@ impl<'a> Sneak<'a> {
         for made in self.bots.poll(clock).0 {
             queue(&mut self.game, made.place, made.time, &made.input);
         }
+        // As a match tells the games who walks calmly. A man without an alarm never does.
+        for (place, calm) in self.bots.calm_to_tell() {
+            self.bots.tell_calm(place, self.game.tick + TICK_MS, calm);
+            self.game.bodies[place].calm.tell(calm);
+        }
     }
 
     /// The world that comes now, if one does, as old as it is then.
@@ -286,7 +301,7 @@ fn sneak(way: &Way, skill: f32, n: u32) -> Try {
     }
     sneak.begin(skill);
     let mut seen = Try::default();
-    while seen.sure.is_none() && !seen.reached && !sneak.walker.is_through(sneak.clock) {
+    while seen.sure.is_none() && !seen.reached && !sneak.walker.is_through(sneak.clock, LINGER_MS) {
         sneak.step();
         sneak.note(&mut seen);
     }
@@ -365,9 +380,8 @@ fn a_changed_row_is_told_by_its_way() {
     assert_eq!(changes(was, "b | 2\n"), "gone a | 1\n");
 }
 
-/// Holds the table to the kept one, `data/<file>`, whose text is `kept`.
-fn hold_to_kept(bracket: SkillBracket, file: &str, kept: &str) {
-    let got = table(bracket);
+/// Holds the table `got` to the kept one, `data/<file>`, whose text is `kept`.
+fn hold_to_kept(got: String, file: &str, kept: &str) {
     if let Some(folder) = GoldenFolder::asked() {
         return folder.write(file, &got);
     }
@@ -379,10 +393,10 @@ fn hold_to_kept(bracket: SkillBracket, file: &str, kept: &str) {
 
 #[test]
 fn what_a_bot_of_the_lowest_skill_notices_of_a_player_is_what_it_was() {
-    hold_to_kept(SkillBracket::Low, "sneak_table_low.txt", include_str!("data/sneak_table_low.txt"));
+    hold_to_kept(table(SkillBracket::Low), "sneak_table_low.txt", include_str!("data/sneak_table_low.txt"));
 }
 
 #[test]
 fn what_a_bot_of_the_highest_skill_notices_of_a_player_is_what_it_was() {
-    hold_to_kept(SkillBracket::High, "sneak_table_high.txt", include_str!("data/sneak_table_high.txt"));
+    hold_to_kept(table(SkillBracket::High), "sneak_table_high.txt", include_str!("data/sneak_table_high.txt"));
 }
