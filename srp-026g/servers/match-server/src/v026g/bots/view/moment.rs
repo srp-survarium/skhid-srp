@@ -7,6 +7,7 @@ use crate::v026g::drive::key;
 use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, RoundClock, RoundShown, Sounds};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
+use super::super::geom::view_dir;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
 use super::super::side::{Part, Relations, Scope, Side, Team};
 use super::super::smoke::Clouds;
@@ -244,6 +245,11 @@ impl PlaceView {
     pub(crate) fn eye(&self) -> Vec3 {
         let up = eye_height(self.crouched(), self.speed(), self.pitch);
         self.feet + Vec3::new(0.0, up, 0.0)
+    }
+
+    /// Where the body looks, a vector one metre long.
+    pub(crate) fn ahead(&self) -> Vec3 {
+        view_dir(self.yaw, self.pitch)
     }
 
     pub(crate) fn chest(&self) -> Vec3 {

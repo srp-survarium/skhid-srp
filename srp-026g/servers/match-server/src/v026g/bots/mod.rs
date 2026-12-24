@@ -832,6 +832,13 @@ impl Bots {
         self.memo.new_poll_ways(self.tactics.as_ref(), plays::memo::WAY_POPS_A_POLL);
     }
 
+    /// The match as the tracker reckons it at `clock`, for whoever besides the bots has to know where everybody is.
+    pub(super) fn view(&self, clock: &Clock) -> MatchView {
+        let world = self.tactics.as_ref().map(|t| t.world.clone());
+        let kin = &self.sides.match_wide().kin;
+        self.tracker.view(clock, kin, world.as_deref())
+    }
+
     /// The inputs due with the clock at `clock`.
     pub(super) fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
         bench!(bench_work::set(bench_work::Who::Shared));

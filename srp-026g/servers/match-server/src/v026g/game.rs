@@ -150,6 +150,7 @@ mod late_join;
 mod late_watch;
 mod live;
 mod mission;
+mod mission_view;
 mod panel;
 mod reentry;
 mod rejoin_window;
