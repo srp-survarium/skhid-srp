@@ -16,6 +16,7 @@ use crate::forms::Format;
 use crate::kdl::{Node, Number, Value, plain_number};
 use crate::lists::{Block, Event, Kind, Line, Need, Range, Slot, State, THING, Times, Unit, lists};
 use crate::read::{Checked, Held};
+use crate::shown_text::ShownText;
 
 /// Holds the lines of a file of this `format` against the lists; `block` is what the lists call them. One
 /// fault for each line at the most, in the order of the lines.
@@ -282,11 +283,12 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
         (Value::Text(text), Kind::Counted) => {
             Asked::counted(text).map(drop).map_err(Not::ACondition)
         }
-        (Value::Text(_), Kind::Text | Kind::Quoted | Kind::Game(_)) => Ok(()),
+        (Value::Text(text), Kind::Text { most }) => shown_text(text, *most),
+        (Value::Text(_), Kind::Quoted | Kind::Game(_)) => Ok(()),
         (Value::Text(_), _) => Err(Not::Bare(written())),
         (
             _,
-            Kind::Text
+            Kind::Text { .. }
             | Kind::Quoted
             | Kind::Condition
             | Kind::Game(_)
@@ -337,6 +339,14 @@ fn names(text: &str, kind: &'static Kind) -> Result<(), Not> {
     match text.split_whitespace().find(strange) {
         Some(word) => Err(Not::AName(word.to_owned())),
         None => Ok(()),
+    }
+}
+
+fn shown_text(written: &str, most: Option<usize>) -> Result<(), Not> {
+    let letters = ShownText::read(written).map_err(Not::AShownText)?.letters();
+    match most {
+        Some(most) if letters > most => Err(Not::TooLong { letters, most }),
+        _ => Ok(()),
     }
 }
 

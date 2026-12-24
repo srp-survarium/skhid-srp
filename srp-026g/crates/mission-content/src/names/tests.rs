@@ -168,6 +168,36 @@ fn a_condition_asks_for_names_too() {
 }
 
 #[test]
+fn a_line_for_players_names_what_it_numbers() {
+    let say = "say radio \"Go on.\"";
+    let told = |line: &str| said(&with(STAGE, say, &format!("say radio \"{line}\"")));
+    let now = |name: &str| told(&format!("One.|{{now:{name}}}"));
+    let none = [""; 0];
+    assert_eq!(told("{n:villagers} men"), none);
+    for name in ["bell_rung", "villagers", "locals"] {
+        assert_eq!(now(name), none, "{name}");
+    }
+    let at = "first/stages/crossing.kdl:6";
+    assert_eq!(
+        told("{n:locals} men"),
+        [format!("{at}: no group named 'locals'")]
+    );
+    let nothing = format!("{at}: 'baker' is no fact, no group, no side, no target");
+    assert_eq!(now("baker"), [nothing]);
+    let no_task = format!("{at}: no objective named 'baker'");
+    assert_eq!(told("One.|{left:baker}"), [no_task]);
+}
+
+#[test]
+fn a_shared_file_knows_nothing_of_the_mission() {
+    let texts = with("shared/looks.kdl", "\"Villager\"", "\"{n:villagers} men\"");
+    assert_eq!(
+        said(&texts),
+        ["shared/looks.kdl:2: no group named 'villagers'"]
+    );
+}
+
+#[test]
 fn a_task_counts_a_fact_or_a_reading() {
     let task = |counts: &str| {
         let mut texts = with(STAGE, "format 1", "format 1");
@@ -288,6 +318,14 @@ fn a_name_that_could_mean_two_things_is_refused() {
         tell(&[(HEAD, "fact bell_rung", &format!("fact {name}"), &word(name))]);
     }
     tell(&[
+        (
+            HEAD,
+            "fact bell_rung",
+            "fact villagers",
+            &format!(
+                "first/mission.kdl:11: the fact 'villagers' is named like the group at first/cast.kdl:3: {either}"
+            ),
+        ),
         (
             HEAD,
             "fact bell_rung",

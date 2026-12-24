@@ -72,7 +72,10 @@ impl<'a> Seen<'a> {
             _ => (kind.things(), kind.words(), word),
         };
         let name = Name::new(name).unwrap_or_else(|| panic!("a checked name '{name}' is none"));
-        let own = |thing: &&Thing| !self.names.origins(**thing, &name).is_empty();
+        let own = |thing: &&Thing| {
+            let mut origins = self.names.origins(**thing, &name).iter();
+            origins.any(|origin| self.sees(origin))
+        };
         if let Some(thing) = things.iter().find(own) {
             return self.lasting(*thing, name);
         }
@@ -90,6 +93,11 @@ impl<'a> Seen<'a> {
                 name,
             }),
         }
+    }
+
+    /// Files that several missions read know nothing of the one that reads them now.
+    fn sees(self, origin: &Origin) -> bool {
+        matches!(self.from, Layer::Mission(_)) || !matches!(origin.layer, Layer::Mission(_))
     }
 
     fn alias(self, name: &Name) -> Option<&'a Alias> {

@@ -12,11 +12,11 @@ use mission::{Name, Span};
 use super::Breach;
 use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
-use crate::read::{Given, Mention};
+use crate::read::{Given, Lines, Mention};
 use crate::shared;
 
-/// Two men of a pair know of each other up to so many metres.
-const PAIR: f64 = 10.0;
+/// Up to this distance the one of a pair misses the other.
+const PAIR_APART_M: f64 = 10.0;
 
 /// Calm men who would stand about, or not do what they are there for.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,19 +70,42 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults
 }
 
-/// The first and the last stop of a route that goes there and back, if a man has no reason to stop there.
-fn idle_ends(route: Given) -> impl Iterator<Item = Given> {
-    let there_and_back = route.at_most_one("loop") == Some(false);
-    let stops: Vec<Given> = route.block().any("stop").collect();
-    let ends = match stops.as_slice() {
-        [first, .., last] if there_and_back => vec![*first, *last],
-        _ => Vec::new(),
-    };
-    let something_to_do = |stop: &Given| {
+/// The stops at which a man on a route turns round, whichever way its forks send him, and has no reason to.
+fn idle_ends(route: Given) -> Vec<Given> {
+    if route.at_most_one("loop") != Some(false) {
+        return Vec::new();
+    }
+    let way: Vec<Given> = route.block().in_order(&["stop", "fork"]).collect();
+    let mut ends = turns(way.iter(), |leg| leg.all("stop").next());
+    ends.extend(turns(way.iter().rev(), |leg| leg.all("stop").last()));
+    ends.sort_by_key(|stop| stop.node.line);
+    ends.dedup_by_key(|stop| stop.node.line);
+    ends.retain(|stop| {
         let mut deeds = ["do", "look", "pose", "gun"].into_iter();
-        stop.has("wait") && deeds.any(|deed| stop.has(deed))
-    };
-    ends.into_iter().filter(move |stop| !something_to_do(stop))
+        !(stop.has("wait") && deeds.any(|deed| stop.has(deed)))
+    });
+    ends
+}
+
+/// The stops that can be the first ones on this `way`; `first` is that of a leg, which may have none.
+fn turns<'l, 'a: 'l>(
+    way: impl Iterator<Item = &'l Given<'a>>,
+    first: impl Fn(Lines<'a>) -> Option<Given<'a>>,
+) -> Vec<Given<'a>> {
+    let mut turns = Vec::new();
+    for line in way {
+        if line.word() == "stop" {
+            turns.push(*line);
+            break;
+        }
+        let legs = line.block().all("leg").map(|leg| first(leg.block()));
+        let legs: Vec<_> = legs.collect();
+        turns.extend(legs.iter().flatten());
+        if legs.iter().all(Option::is_some) {
+            break;
+        }
+    }
+    turns
 }
 
 /// The kinds of person whom calm men do not notice.
@@ -116,7 +139,7 @@ fn pair_apart(group: Given) -> Option<(Given, CalmSlip)> {
         Formation::Single => false,
     };
     let slip = CalmSlip::PairApart { metres: gap.high };
-    (is_pair && gap.high > PAIR).then_some((patrol, slip))
+    (is_pair && gap.high > PAIR_APART_M).then_some((patrol, slip))
 }
 
 /// Characters have a place of their own, and the people of a template come with a wave.
@@ -151,7 +174,7 @@ impl fmt::Display for CalmSlip {
             ),
             CalmSlip::PairApart { metres } => write!(
                 f,
-                "the two of a pair can be {metres} m apart: beyond {PAIR} m the one never misses the other"
+                "the two of a pair can be {metres} m apart: beyond {PAIR_APART_M} m the one never misses the other"
             ),
             CalmSlip::NothingToTurnFor => f.write_str(
                 "a route that goes there and back turns here: it needs wait=, and something to do or to look at",

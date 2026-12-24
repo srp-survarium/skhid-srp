@@ -31,7 +31,7 @@ impl Read for Name {
 
 impl Read for String {
     fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::Text | Kind::Quoted | Kind::Game(_))
+        matches!(kind, Kind::Text { .. } | Kind::Quoted | Kind::Game(_))
     }
 
     fn read(value: &Value) -> Option<String> {

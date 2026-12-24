@@ -120,7 +120,7 @@ fn a_row_reads_into_its_form() {
         .map(|word| (word.word, word.state))
         .collect();
     assert_eq!(words, [("calm", State::Built), ("run", later)]);
-    assert_eq!(lists.table("text")[0].kind, Kind::Text);
+    assert_eq!(lists.table("text")[0].kind, Kind::Text { most: None });
 }
 
 #[test]
@@ -194,6 +194,10 @@ fn a_line_is_printed_as_its_form() {
     assert_eq!(printed("mission", "start"), ["start at=<respawn-group>"]);
     assert_eq!(printed("mission", "stages"), ["stages <stage> ..."]);
     assert_eq!(
+        printed("steps", "hint"),
+        ["hint \"text, at most 76 letters\""]
+    );
+    assert_eq!(
         printed("variant", "option"),
         ["option NAME [weight=<whole number, 1 and up>] [{ ... }]"]
     );
@@ -227,6 +231,11 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
             "x:number[-5..]",
             "x:point[1..]",
             "10: 'point[1..]' is no type",
+        ),
+        (
+            "x:number[-5..]",
+            "x:text[5..]",
+            "10: 'text[5..]' is no type",
         ),
         (
             "x:number[-5..]",

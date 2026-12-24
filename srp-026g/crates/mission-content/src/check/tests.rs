@@ -18,11 +18,12 @@ const NO_NAME: &str =
 
 #[test]
 fn a_value_of_every_kind_is_taken() {
+    // The second label is as long as one may be.
     let lines = "\
 on enter=mill_way who=baker if=\"alert(herd) == calm\" again=0 calm=#true {
     say radio \"All units.\" to=baker
     marker at=thing:sack label=\"The sack\"
-    marker at=nearest-human label=\"You\"
+    marker at=nearest-human label=\"Go round the barn!\"
     bring baker at=market_stall
     wave drovers count=4 per-player=0.5 from=\"ford_a ford_b\" timing=paced times=12 every=\"10 20.5\" {
         order {
@@ -107,6 +108,15 @@ fn a_value_of_another_kind_is_refused_in_words() {
             format!("marker at=: 'things:sack' {NO_NAME}"),
         ),
         ("goto 5", format!("goto: '5' {NO_NAME}")),
+        (
+            "fail \"Too dark, and the bridge is gone, and nobody is left.\"",
+            "fail: 53 letters, and the screen holds 48".to_owned(),
+        ),
+        (
+            "hint \"Left | right\"",
+            "hint: a bar parts the forms of a line with a number, and this line has none (a bar that is shown is written \\\\|)"
+                .to_owned(),
+        ),
         (
             "if calm {\n}",
             "if: 'calm' stands without quotes: it is written in quotes".to_owned(),

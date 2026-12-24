@@ -23,6 +23,7 @@ use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Sources};
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
+use crate::shown_text::ShownText;
 
 /// What breaks a rule.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +59,15 @@ pub(crate) fn faults(sources: &Sources) -> Vec<FileFault> {
     }
     faults.sort_by(|one, other| (&one.file, one.fault.line).cmp(&(&other.file, other.fault.line)));
     faults
+}
+
+/// The lines in a file that players read, each with its place in it.
+fn shown_texts(file: &File) -> impl Iterator<Item = (u32, ShownText)> {
+    let values = file.checked.values.iter();
+    values.filter_map(|held| match (held.kind, &held.value) {
+        (Kind::Text { .. }, Value::Text(text)) => Some((held.line, ShownText::checked(text))),
+        _ => None,
+    })
 }
 
 /// The conditions in a file, each with its line and as it is written.
