@@ -250,6 +250,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/walker.rs`, `src/walker.toml`, `src/vostok/walker.rs`, `src/vostok/controller.rs`, `srp-026g/crates/physics` (`controller.rs`), `sites_026g.tsv` (`walker.*`) | Patch 478: a player's or a bot's controller between its steps is Rust: made, started anew, put in the world and in its place, asked where it is and whether it stands on ground, saved and loaded. The same section; checked by `tools/check world-things` and `tools/check physics-tick` |
 | `rust/patches/src/modifiers.rs`, `src/modifiers.toml`, `src/vostok/modifiers.rs`, `rust/patches/src/stamina.rs`, `src/stamina.toml`, `src/vostok/stamina.rs`, `srp-026g/crates/game-core`, `calls_026g.py`, `check_player_numbers_026g.py`, `sites_026g.tsv` (`modifiers.*`, `stamina.*`) | Patches 479 and 480: a kit's modifiers (what skills, worn items, artefacts and drugs change of a player) and a player's stamina are Rust, the rules in `game-core`, their numbers still where the game keeps them. `docs/PLAN-RUST-ENGINE.md`, part 2a; checked by `tools/check player-numbers` |
 | `rust/patches/src/spread.rs`, `src/spread.toml`, `src/vostok/spread.rs`, `rust/patches/src/breath.rs`, `src/breath.toml`, `src/vostok/breath.rs`, `src/vostok/saving.rs`, `srp-026g/crates/game-core`, `check_gun_numbers_026g.py`, `sites_026g.tsv` (`eased.*`, `spread.*`, `breath.*`) | Patches 481 and 482: how far from its sight a gun shoots, where in that each shot and pellet goes, and how the gun at the eye sways with its shooter's breath are Rust, the rules in `game-core`, their numbers still where the game keeps them. `docs/PLAN-RUST-ENGINE.md`, part 2b; checked by `tools/check gun-numbers` |
+| `rust/patches/src/gun.rs`, `src/gun.toml`, `src/vostok/gun.rs`, `srp-026g/crates/game-core`, `check_gun_026g.py`, `sites_026g.tsv` (`gun.*`) | Patch 483: a gun is Rust, the rule in `game-core`: what it does and goes on to, how it is loaded, and whether its user may sprint, jump or aim meanwhile. What it does are the game's own objects still, with their clips and sounds. `docs/PLAN-RUST-ENGINE.md`, part 2c; checked by `tools/check gun` |
 | `gone_026g.tsv`, `gone_026g.py`, `check_gone_026g.py` | The game's code that nothing gets to any more, because Rust does its work: the build writes `int3` over it. `python gone_026g.py <original> --write` lists it anew after a hook got `replaces = true`; checked by `tools/check gone-code` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
@@ -5585,8 +5586,9 @@ set:
   (`grenade_idle` 0x310465, `grenade_choice` 0x33A73F): the set's slot as none
   (17h) instead of `[set+254h]`;
 - the serialize (`grenade_serialize` 0x33A51B): the slot byte 17h;
-- can-throw 0x2E4090 (`grenade_can_throw` 0x2E40BF): cannot, instead of
-  calling the slot item's vtable +64h (null not tested) and 0x30A090 on it;
+- can-throw (0x2E4090, Rust since patch 483: `deserialize::can_throw`):
+  cannot, where the original called the slot item's vtable +64h (null not
+  tested) and 0x30A090 on it;
 - attach_grenade 0x33A7E0 (`grenade_attach` 0x33A7F5), the throw's
   initialize: no set, instead of the slot's item (17h read the artefact slots'
   pointer at +168h as an item and counted a reference into the inventory).

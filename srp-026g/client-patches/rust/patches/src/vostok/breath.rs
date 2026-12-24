@@ -6,7 +6,7 @@
 use core::iter::successors;
 use core::marker::PhantomData;
 
-use game_core::breath::{Breath, Breathing, Gun, Lungs, Shooter};
+use game_core::breath::{Breath, Breathing, Gun, Lungs, Shooter, Told};
 
 use super::artefact_hunt::RuleReader;
 use super::context::Context;
@@ -84,46 +84,71 @@ unsafe fn lungs(player: raw::Player) -> Lungs {
     }
 }
 
-/// A gun comes to the eye.
-pub fn start(ctx: &mut Context<'_>) {
-    // SAFETY: at restart_on_aim's start EAX is the calculator of a gun with a user.
+/// A gun comes to the eye,
+///
+/// # Safety
+/// `weapon` is a live gun in the hands of a live player, on the thread that ticks them.
+pub(super) unsafe fn start(weapon: raw::Weapon, thread: &Thread) {
+    // SAFETY: the caller's.
     unsafe {
-        let raw = site::breath_start::calculator(ctx).expect("breath: whose");
-        let player = raw.user().expect("breath: a shooter");
-        write_breath(raw, &Breath::start(&lungs(player), &KitModifiers::of_player(player, ctx.thread())));
+        let player = weapon.user().expect("breath: a shooter");
+        write_breath(weapon.breath(), &Breath::start(&lungs(player), &KitModifiers::of_player(player, thread)));
     }
 }
 
-/// A tick of a gun at the eye.
-pub fn tick(ctx: &mut Context<'_>) {
-    use site::breath_tick as at;
-    // SAFETY: at tick's start EDI is the calculator of a gun with a user who lives; its spread and the time passed are on the
-    // stack. The hold's sound was put in the second state by the game.
+/// sways there, `spread` what of its spread is not its own,
+///
+/// # Safety
+/// As [`start`]; it is at the eye.
+pub(super) unsafe fn tick(weapon: raw::Weapon, thread: &Thread, spread: f32, elapsed_ms: u32) {
+    // SAFETY: the caller's.
     unsafe {
-        let raw = at::calculator(ctx).expect("breath: whose");
-        let told = at::arguments(ctx).expect("breath: a tick's arguments");
-        let (weapon, player) = (raw.weapon().expect("breath: a gun"), raw.user().expect("breath: a shooter"));
+        let player = weapon.user().expect("breath: a shooter");
         let [base_horizontal_amplitude, base_vertical_amplitude, base_period] = floats(weapon.sway_parameters());
         let gun = Gun { base_horizontal_amplitude, base_vertical_amplitude, base_period };
         let keys = ActionMask::HOLD_BREATH.union(ActionMask::AIM).bits();
         let shooter = Shooter {
             lungs: &lungs(player),
-            kit: &KitModifiers::of_player(player, ctx.thread()),
-            aims: read(weapon.aimed()) != 0,
+            kit: &KitModifiers::of_player(player, thread),
+            aims: true,
             holds: read(player.actions()) & keys == keys,
             tired: read(player.stamina().tired()) != 0,
         };
-        let mut breath = read_breath(raw);
-        let told = breath.tick(&gun, &shooter, read(told.spread()), read(told.elapsed()) as f32 * 0.001);
+        let mut breath = read_breath(weapon.breath());
+        let told = breath.tick(&gun, &shooter, spread, elapsed_ms as f32 * 0.001);
         let steady = technical::steady(player);
         breath.sway = breath.sway.map(|sway| sway * steady);
-        write_breath(raw, &breath);
-        let sound = state_of(raw, Breathing::Holding).sound();
+        write_breath(weapon.breath(), &breath);
+        tell(weapon, thread, told);
+    }
+}
+
+/// and leaves it.
+///
+/// # Safety
+/// As [`start`].
+pub(super) unsafe fn end(weapon: raw::Weapon, thread: &Thread) {
+    // SAFETY: the caller's.
+    unsafe {
+        let player = weapon.user().expect("breath: a shooter");
+        let mut breath = read_breath(weapon.breath());
+        let told = breath.end(&lungs(player), &KitModifiers::of_player(player, thread));
+        write_breath(weapon.breath(), &breath);
+        tell(weapon, thread, told);
+    }
+}
+
+/// # Safety
+/// As [`start`].
+unsafe fn tell(weapon: raw::Weapon, thread: &Thread, told: Told) {
+    // SAFETY: the caller's; the game put the hold's sound in its state.
+    unsafe {
+        let sound = state_of(weapon.breath(), Breathing::Holding).sound();
         if let Some(held) = told.held && read(sound.vtable()) != 0 {
             raw::engine_call_event_bool(Some(sound), u32::from(held));
         }
         if told.winded {
-            stamina::empty(player.stamina(), ctx.thread());
+            stamina::empty(weapon.user().expect("breath: a shooter").stamina(), thread);
         }
     }
 }

@@ -2012,18 +2012,6 @@ pub fn query(ctx: &Context<'_>) -> bool {
 
 // ---- the throw-grenade state's sites -------------------------------------
 
-/// sponge.predicate: AL the answer for a sponge or an empty slot (false for the stock path).
-pub fn predicate(ctx: &mut Context<'_>) -> bool {
-    // SAFETY: the site's ECX, the grenade slot's item (0 for an empty slot).
-    let answer = match unsafe { raw::site::sponge_predicate::item(ctx) } {
-        None => Some(false), // an empty slot: none can be thrown
-        item => sponge_item(ctx.thread(), item).map(|s| s.can_throw()),
-    };
-    let Some(answer) = answer else { return false };
-    ctx.set_reg8(Reg::Eax, u8::from(answer));
-    true
-}
-
 /// What the throw state holds: none, a sponge, or a stock grenade.
 pub enum Held<'t> {
     Nothing,

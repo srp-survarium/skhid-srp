@@ -18,17 +18,24 @@ from check_player_numbers_026g import KIT, MAKE as MAKE_STAMINA, SETTINGS, START
     make_kit, node
 
 LINK = 0x2D5A90
+#: a gun's tick, and its way to the eye and down: they alone go on with its numbers
+GUN_TICK, AIM, LOWER = 0x2E09E0, 0x2E1B50, 0x2E1BF0
 EASED_TICK, EASED_SAVE, EASED_LOAD = 0x32FE40, 0x32FEE0, 0x32FF70
 START, FIRE, BASE, SAVE, TICK, SHOT, PELLET = 0x331050, 0x331150, 0x331220, 0x3312F0, 0x331330, 0x2E1D50, 0x2E2120
 BREATH_TICK, BREATH_START, BREATH_SAVE, BREATH_LOAD = 0x31D6E0, 0x31D970, 0x31DA30, 0x31DB00
 RECOIL_SAVE, RECOIL_LOAD, RECOIL_RESET = 0x331FF0, 0x3320B0, 0x332140
 
-PLAYER, WEAPON, KIT_STRIDE, FIRST_KIT = 0x760, 0x620, 0x704, 0xF4
+PLAYER, WEAPON, KIT_STRIDE, FIRST_KIT = 0x760, 0x630, 0x704, 0xF4
 # a player's
-KIT_BYTE, INVENTORY, LUNGS, ACTIONS, PROFILE, TIRED = 0x115, 0x10C, 0x268, 0x330, 0x6B8, STAMINA + 0x78
+WOUNDED, KIT_BYTE, INVENTORY, LUNGS, MODEL, ACTIONS, ALIVE, PROFILE, TIRED = \
+    0x108, 0x115, 0x10C, 0x268, 0x2E0, 0x330, 0x33C, 0x6B8, STAMINA + 0x78
+#: what gives a player's wounds, and of those how many legs and arms are broken
+WOUNDS_OF, BROKEN, MODEL_SIZE = 0xA10B04, 0x388, 0x390
 # a gun's
-USER, SWAY, BREATH, DISPERSION, SPREAD, RECOIL, AMMO, RANDOM, AIMED, PROGRESS = \
-    0x8, 0x27C, 0x288, 0x3D8, 0x3F8, 0x468, 0x538, 0x5BC, 0x5E8, 0x5FC
+USER, CLIPS, SWAY, BREATH, DISPERSION, SPREAD, RECOIL, AMMO, LAST_TICK, CHOSEN_AT, RANDOM, AIMED, TIME_TO_AIM, PROGRESS = \
+    0x8, 0x278, 0x27C, 0x288, 0x3D8, 0x3F8, 0x468, 0x538, 0x5A4, 0x5A8, 0x5BC, 0x5E8, 0x5F8, 0x5FC
+#: how its user stands and moves
+POSTURE, KIND, MOTION = 0x20, 0x20, 0x24
 #: how many keep an item
 KEPT = 0xD0
 #: a spread, of it an eased value; a breath from its state on; a recoil
@@ -40,6 +47,21 @@ OF_THE_BREATH, OF_NOBODY = 0xA16F58, 0xA13CAC
 HOLDS = 0x100080
 #: the time that has none
 NEVER = 0xFFFFFFFF
+
+
+#: what hears that a breath is held, and no more: counts in its own memory
+EXTRA = """
+    dd 0, heard
+thread: mov eax, 1
+    ret
+heard: mov eax, [esp + 4]
+    imul ecx, [eax], 3
+    movzx edx, byte [esp + 8]
+    lea ecx, [ecx + edx + 1]
+    mov [eax], ecx
+    ret
+align 0x40
+"""
 
 
 def floats(*values):
@@ -70,10 +92,18 @@ class Hands:
         kit = rng.randrange(3)
         lungs = floats(rng.uniform(0.2, 8), rng.uniform(0.1, 2), rng.uniform(0.1, 3), rng.uniform(-0.5, 0.5), rng.uniform(0.1, 2),
                        rng.uniform(0.1, 4), rng.uniform(0, 0.5), rng.uniform(0, 0.15), rng.uniform(0, 0.5))
+        self.wounds = program.put(bytes(MODEL_SIZE))
         self.player = program.put(patched(
-            bytes(PLAYER), (KIT_BYTE, bytes((kit,))), (INVENTORY, word(program.put(bytes(0x170)))), (LUNGS, lungs),
+            bytes(PLAYER), (KIT_BYTE, bytes((kit,))), (INVENTORY, word(program.put(bytes(0x190)))), (LUNGS, lungs),
+            (WOUNDED, word(WOUNDS_OF)), (MODEL, word(self.wounds)), (ALIVE, b"\1"),
             (PROFILE, word(self.kit - FIRST_KIT - kit * KIT_STRIDE))))
-        self.weapon = self.gun()
+        self.posture = program.put(bytes(0x30))
+        self.clips = program.put(patched(bytes(0x50), (POSTURE, word(self.posture)), (0x4C, word(self.player))))
+        self.weapon, self.now = self.gun(), 0
+        self.heard = breathes(self, self.weapon)
+        settings = program.put(floats(*SETTINGS))
+        program.gives(program.call(MAKE_STAMINA, self.kit, eax=self.player + STAMINA, ecx=settings), "a stamina")
+        program.call(START_STAMINA, eax=self.player + STAMINA, ecx=rng.randrange(1 << 20))
 
     def gun(self):
         rng, program = self.rng, self.program
@@ -86,9 +116,17 @@ class Hands:
             (DISPERSION, floats(*numbers)), (AMMO, word(self.ammunition() if rng.random() < 0.9 else 0)),
             (SPREAD + 4, word(program.put(floats(*character))) + word(program.put(floats(*influence)))),
             (RANDOM, word(rng.randrange(1, 0x7FFFFFFF)) + floats(0.0, 2 * math.pi)),
-            (AIMED, bytes((rng.choice((0, 1)),))), (PROGRESS, floats(rng.choice((0.0, 1.0, 1.0, rng.random()))))))
+            (CLIPS, word(self.clips)), (AIMED, bytes((rng.choice((0, 1)), self.both()))), (CHOSEN_AT, word(NEVER)),
+            (TIME_TO_AIM, floats(rng.uniform(0.1, 0.6))), (PROGRESS, floats(rng.choice((0.0, 1.0, 1.0, rng.random())))),
+            (RECOIL + 8, word(NEVER))))
         program.write(at + SPREAD, at)
+        program.write(at + RECOIL, at)
         return at
+
+    def both(self):
+        """Whether the gun takes both hands."""
+        self.double = self.rng.choice((0, 1))
+        return self.double
 
     def ammunition(self):
         """An item, kept by its gun."""
@@ -96,8 +134,22 @@ class Hands:
         return self.program.put(patched(bytes(0x2B0), (KEPT, word(1)), (0x26C, floats(self.rng.uniform(0.3, 3))), (0x2A8, floats(apart))))
 
     def aims(self, at):
-        self.program.write(at + AIMED, self.rng.choice((0, 1)))
+        self.program.write(at + AIMED, self.rng.choice((0, 1)) | self.double << 8)
         self.program.write(at + PROGRESS, struct.unpack("<I", floats(self.rng.choice((0.0, 1.0, 1.0, 0.999, self.rng.random()))))[0])
+
+    def stands(self):
+        """Another way to stand, more wounds or fewer, and tired or not."""
+        rng, program = self.rng, self.program
+        for at, value in zip((KIND, MOTION), stands(rng)):
+            program.write(self.posture + at, value)
+        program.write(self.wounds + BROKEN, rng.randrange(3) << 8)
+        if rng.random() < 0.6:
+            program.write(self.player + STAMINA + 0x6C, struct.unpack("<I", floats(rng.uniform(0, SETTINGS[5])))[0])
+            program.write(self.player + TIRED, rng.choice((0, 1)))
+
+    def tick(self, later):
+        self.now += later
+        self.program.call(GUN_TICK, self.now, ecx=self.weapon)
 
     def saved(self, size):
         """Room for what a world is given, and its writer."""
@@ -107,6 +159,11 @@ class Hands:
 
     def reader(self, of, size):
         return self.program.put(struct.pack("<3I", of, of, size))
+
+
+def stands(rng):
+    """How somebody stands and moves. Nobody crouch walks who does not crouch: the original's table has no place for it."""
+    return rng.choice(((1, rng.randrange(5)), (rng.choice((0, 0, 2)), rng.choice((0, 2, 3, 4)))))
 
 
 def later(rng, now):
@@ -140,27 +197,22 @@ def of_a_spread(rng):
     weapon, now = hands.weapon, rng.choice((0, 50, rng.randrange(1 << 23)))
     program.write(weapon + RANDOM, rng.randrange(1, 0x7FFFFFFF))
     spread = weapon + SPREAD
-    tired = lambda: rng.choice((0.0, 0.0, rng.random()))
     # a yes or a no is a byte: the rest of its word is whatever it was
-    # nobody crouch walks who does not crouch: the original's table has no place for it
-    stands = lambda: rng.choice(((1, rng.randrange(5)), (rng.choice((0, 0, 2)), rng.choice((0, 2, 3, 4)))))
-    wounds = lambda: (0xAB00 | rng.randrange(3), 0xCD00 | rng.choice((0, 1)))
-    (stance, moves), (broken, both) = stands(), wounds()
-    program.call(START, spread, stance, moves, tired(), now, ecx=broken, eax=both)
+    stance, moves = stands(rng)
+    program.call(START, spread, stance, moves, rng.choice((0.0, 0.0, rng.random())), now,
+                 ecx=0xAB00 | rng.randrange(3), eax=0xCD00 | hands.double)
     program.dump("spread", "a spread at its start", SPREAD_SIZE, esi=spread)
+    hands.now = now
     for _ in range(rng.choice((3, 6, 9))):
         what = rng.random()
         if what < 0.25:
             hands.aims(weapon)
         elif what < 0.7:
-            now = later(rng, now)
-            (stance, moves), (broken, both) = stands(), wounds()
-            program.call(TICK, stance, broken, both, tired(), now, edi=spread, eax=moves)
-            for part in (0xC, 0x20):
-                program.gives(program.call(EASED_TICK, ecx=spread + part, edx=now), "a part of a spread", BYTE)
+            hands.stands()
+            hands.tick(later(rng, hands.now) - hands.now)
         else:
-            program.call(FIRE, now, edi=spread)
-    program.dump("spread", "a spread", SPREAD_SIZE, esi=spread)
+            program.call(FIRE, hands.now, edi=spread)
+        program.dump("spread", "a spread", SPREAD_SIZE, esi=spread)
     program.gives_float(program.call(BASE, ecx=spread), "a gun's own")
     shot, pellet, sees = program.put(b"", 16), program.put(b"", 16), program.put(eyes(rng))
     program.gives(program.call(SHOT, weapon, shot, sees), "a shot")
@@ -187,10 +239,16 @@ def of_an_eased(rng):
     now = rng.choice((0, 50, rng.randrange(1 << 23)))
     began = rng.choice((NEVER, now, max(now - rng.randrange(500), 0)))
     a, b = (rng.choice((0.0, 1.0, rng.uniform(-5, 5))) for _ in range(2))
-    at = program.put(floats(a, a, b, rng.choice((0.0, 0.2, rng.uniform(0, 2)))) + word(began), 32)
+    hands = Hands(rng, program)
+    # a dead user's gun does nothing else
+    program.write(hands.player + ALIVE, 0)
+    at = hands.weapon + PROGRESS
+    for k, value in enumerate(struct.unpack("<5I", floats(a, a, b, rng.choice((0.0, 0.2, rng.uniform(0, 2)))) + word(began))):
+        program.write(at + 4 * k, value)
     for _ in range(8):
         now = later(rng, now)
-        program.gives(program.call(EASED_TICK, ecx=at, edx=now), "whether it is there", BYTE)
+        program.call(GUN_TICK, now, ecx=hands.weapon)
+        program.dump("there", "whether it is there", 4, esi=hands.player + ALIVE)
         program.dump("eased", "an eased value", EASED, esi=at)
     room, other = program.put(b"", 0x20), program.put(b"", 0x20)
     packet = program.put(struct.pack("<4I", 0, room, 0x20, 0))
@@ -205,7 +263,7 @@ def of_an_eased(rng):
 
 
 def breathes(hands, weapon):
-    """The machine of a gun's breath, as initialize_logic (0x31D450) makes it. Gives where its sound's count is."""
+    """The machine of the breath of `hands`' gun, as initialize_logic (0x31D450) makes it. Gives where its sound's count is."""
     program, at = hands.program, weapon + BREATH
     states = [program.put(bytes(0x50)) for _ in range(3)]
     normal, holding, short = states
@@ -228,7 +286,7 @@ def breathes(hands, weapon):
         offset = state - calls.FRAME - calls.THINGS
         program.things = patched(program.things, *((offset + k, word(value)) for k, value in words.items()))
     offset = at - calls.FRAME - calls.THINGS
-    program.things = patched(program.things, (offset, word(3)), (offset + 8, word(normal) + word(short)), (offset + 0x38, word(weapon) + word(hands.player)))
+    program.things = patched(program.things, (offset, word(3)), (offset + 8, word(normal) + word(short) + word(normal)), (offset + 0x38, word(weapon) + word(hands.player)))
     return heard
 
 
@@ -236,14 +294,11 @@ def of_a_breath(rng):
     program = Program("a breath")
     hands = Hands(rng, program)
     weapon, player = hands.weapon, hands.player
-    settings = program.put(floats(*SETTINGS))
-    program.gives(program.call(MAKE_STAMINA, hands.kit, eax=player + STAMINA, ecx=settings), "a stamina")
-    program.call(START_STAMINA, eax=player + STAMINA, ecx=rng.randrange(1 << 20))
     if rng.random() < 0.2:
         program.write(player + STAMINA + 0x6C, struct.unpack("<I", floats(rng.choice((0.0, 1e-7, -1.0, 0.3))))[0])
-    heard, breath = breathes(hands, weapon), weapon + BREATH
-    program.write(weapon + AIMED, 1)
-    program.call(BREATH_START, eax=breath)
+    heard, breath = hands.heard, weapon + BREATH
+    program.call(START, weapon + SPREAD, *stands(rng), 0.0, 0, ecx=0, eax=hands.double)
+    program.call(AIM, ecx=weapon)
     program.dump("breath", "a breath at its start", BREATH_SIZE, esi=breath + BREATH_FROM)
     usual = rng.random() < 0.6                                             # the key is down, and the gun at the eye
     for n in range(rng.choice((4, 8, 12))):
@@ -254,10 +309,13 @@ def of_a_breath(rng):
             if what < 0.6:
                 program.write(player + ACTIONS, rng.choice((HOLDS, 0x80, 0x100000, 0, HOLDS | 0x21)))
             elif what < 0.8:
-                program.write(weapon + AIMED, rng.choice((0, 1, 1)))
+                program.call(LOWER, ecx=weapon)
+                program.dump("breath", "a breath of a gun taken down", BREATH_SIZE, esi=breath + BREATH_FROM)
+                if rng.random() < 0.7:
+                    program.call(AIM, ecx=weapon)
             else:
                 program.write(player + TIRED, rng.choice((0, 0, 1)))
-        program.call(BREATH_TICK, rng.choice((0.0, rng.uniform(0, 6))), rng.choice((50, 50, 0, 300, 1000, 3000, rng.randrange(6000))), edi=breath)
+        hands.tick(rng.choice((50, 50, 0, 300, 1000, 3000, rng.randrange(6000))))
         if n % 3 == 0:
             program.dump("breath", "a breath", BREATH_SIZE, esi=breath + BREATH_FROM)
     program.dump("breath", "a breath", BREATH_SIZE, esi=breath + BREATH_FROM)
@@ -269,7 +327,7 @@ def of_a_breath(rng):
     program.call(BREATH_SAVE, 0, ecx=breath, eax=writer)
     program.dump("saved breath", "a saved breath", 0x30, esi=room)
     program.dump("saved", "how long it is", 4, esi=packet + 12)
-    program.call(BREATH_START, eax=breath)
+    program.call(AIM, ecx=weapon)
     reader = hands.reader(room, 33)
     program.call(BREATH_LOAD, 0, 0, ecx=breath, eax=reader)
     program.dump("breath", "a loaded breath", BREATH_SIZE, esi=breath + BREATH_FROM)
@@ -308,7 +366,7 @@ CHECK = Check(
             (LETS_GO, 0x31D427), (INSUFFICIENT, 0x31D442), (BREATH_TICK, 0x31D968), (BREATH_START, 0x31DA2F),
             (BREATH_SAVE, 0x31DAFC), (BREATH_LOAD, 0x31DBF6), (RECOIL_SAVE, 0x3320B0), (RECOIL_LOAD, 0x33213A),
             (RECOIL_RESET, 0x3321D9)),
-    entry=TICK,
+    entry=GUN_TICK,
     told=1.0,
     untold=frozenset((
         0x3312A6,                                                          # who keeps the ammunition is counted, never nobody
@@ -323,10 +381,7 @@ CHECK = Check(
     faint=(("breath", 4), ("breath", 8), ("saved breath", 4), ("saved breath", 8)),
     # Windows' name of the thread, which our own locks ask
     setup="    mov dword [0x870118], thread\n",
-    # what hears that a breath is held, and no more: counts in its own memory
-    extra="    dd 0, heard\nthread: mov eax, 1\n    ret\n"
-          "heard: mov eax, [esp + 4]\n    imul ecx, [eax], 3\n    movzx edx, byte [esp + 8]\n"
-          "    lea ecx, [ecx + edx + 1]\n    mov [eax], ecx\n    ret\n",
+    extra=EXTRA,
 )
 
 if __name__ == "__main__":

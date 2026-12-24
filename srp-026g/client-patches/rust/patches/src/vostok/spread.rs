@@ -12,7 +12,7 @@ use super::modifiers::KitModifiers;
 use super::parse::Reader;
 use super::saving::Saving;
 use super::world::{floats, read, write_floats};
-use super::{second_sight, technical};
+use super::{second_sight, stamina, technical};
 use crate::raw::{self, site};
 use crate::second_sights;
 
@@ -68,12 +68,12 @@ impl<'t> InHand<'t> {
         // SAFETY: `of`'s contract.
         let aims = unsafe { read(self.weapon.aimed()) } != 0 && !self.lowered(thread);
         Shooter {
-            stance: [Stance::Standing, Stance::Crouching, Stance::Dead][told.stance as usize],
-            movement: [Movement::Idle, Movement::CrouchWalk, Movement::Walk, Movement::Sprint, Movement::Jump]
-                [told.movement as usize],
+            stance: told.stance,
+            movement: told.movement,
             aims,
             broken_arms: told.broken_arms,
-            double_handed: told.double_handed != 0,
+            // SAFETY: `of`'s contract.
+            double_handed: unsafe { read(self.weapon.double_handed()) } != 0,
             low_stamina: told.low_stamina,
         }
     }
@@ -85,13 +85,22 @@ impl<'t> InHand<'t> {
     }
 }
 
-/// What a call says of a gun's user.
+/// What is said of a gun's user.
 struct Told {
-    stance: u32,
-    movement: u32,
+    stance: Stance,
+    movement: Movement,
     broken_arms: u8,
-    double_handed: u8,
     low_stamina: f32,
+}
+
+/// The game's numbers for how a player stands,
+pub(super) fn stance(raw: u32) -> Stance {
+    [Stance::Standing, Stance::Crouching, Stance::Dead][raw as usize]
+}
+
+/// and moves.
+pub(super) fn movement(raw: u32) -> Movement {
+    [Movement::Idle, Movement::CrouchWalk, Movement::Walk, Movement::Sprint, Movement::Jump][raw as usize]
 }
 
 /// # Safety
@@ -159,7 +168,7 @@ unsafe fn influence(raw: raw::CharacterDispersionSkillInfluence) -> Influence {
 
 /// # Safety
 /// `raw` is a live gun's.
-unsafe fn read_eased(raw: raw::TransitionHelper) -> Eased {
+pub(super) unsafe fn read_eased(raw: raw::TransitionHelper) -> Eased {
     // SAFETY: the caller's.
     unsafe {
         let [value, from, to, lasts] = floats(raw.values());
@@ -169,7 +178,7 @@ unsafe fn read_eased(raw: raw::TransitionHelper) -> Eased {
 
 /// # Safety
 /// As [`read_eased`].
-unsafe fn write_eased(raw: raw::TransitionHelper, eased: &Eased) {
+pub(super) unsafe fn write_eased(raw: raw::TransitionHelper, eased: &Eased) {
     // SAFETY: the caller's.
     unsafe {
         write_floats(raw.values(), [eased.value, eased.from, eased.to, eased.lasts]);
@@ -185,34 +194,35 @@ pub fn start(ctx: &mut Context<'_>) {
         let told = at::arguments(ctx).expect("spread: initialize's arguments");
         let gun = InHand::of(told.calculator(), ctx.thread());
         let shooter = gun.shooter(ctx.thread(), Told {
-            stance: read(told.stance()),
-            movement: read(told.movement()),
+            stance: stance(read(told.stance())),
+            movement: movement(read(told.movement())),
             broken_arms: at::broken_arms(ctx) as u8,
-            double_handed: at::double_handed(ctx) as u8,
             low_stamina: read(told.low_stamina()),
         });
         gun.become_state(&Spread::start(&gun.rules(), &shooter, GameTime(read(told.time()))));
     }
 }
 
-/// A tick of its user, who lives.
-pub fn tick(ctx: &mut Context<'_>) {
-    use site::spread_tick as at;
-    // SAFETY: at calculate_character_dispersion's start EDI is the calculator of a gun with a user, EAX how they move and
-    // the rest is on the stack.
+/// A tick of its user, who lives: what of its spread is not its own now.
+///
+/// # Safety
+/// `weapon` is a live gun in the hands of a live player, on the thread that ticks them.
+pub(super) unsafe fn tick(weapon: raw::Weapon, broken_arms: u8, thread: &Thread, now: GameTime) -> f32 {
+    // SAFETY: the caller's.
     unsafe {
-        let gun = InHand::of(at::calculator(ctx), ctx.thread());
-        let told = at::arguments(ctx).expect("spread: a tick's arguments");
-        let shooter = gun.shooter(ctx.thread(), Told {
-            stance: read(told.stance()),
-            movement: at::movement(ctx),
-            broken_arms: read(told.broken_arms()),
-            double_handed: read(told.double_handed()),
-            low_stamina: read(told.low_stamina()),
+        let gun = InHand::of(Some(weapon.spread()), thread);
+        let posture = weapon.user_animations().and_then(|clips| clips.posture()).expect("spread: how its user stands");
+        let stamina = weapon.user().expect("spread: a shooter").stamina();
+        let shooter = gun.shooter(thread, Told {
+            stance: stance(read(posture.kind())),
+            movement: movement(read(posture.motion())),
+            broken_arms,
+            low_stamina: stamina::lack(stamina),
         });
         let mut spread = gun.state();
-        spread.tick(&gun.rules(), &shooter, GameTime(read(told.time())));
+        spread.tick(&gun.rules(), &shooter, now);
         gun.become_state(&spread);
+        spread.shots.value + spread.character.value
     }
 }
 
@@ -298,20 +308,6 @@ unsafe fn draw<T>(weapon: raw::Weapon, by: impl FnOnce(&mut Draws) -> T) -> T {
         weapon.random_state().write(draws.0);
         drawn
     }
-}
-
-/// A gun's zoom, or its spread, goes on its way.
-pub fn eased_tick(ctx: &mut Context<'_>) {
-    use site::eased_tick as at;
-    // SAFETY: at transition_helper's tick's start ECX is a live gun's and EDX the time; the answer goes back in EAX.
-    let there = unsafe {
-        let raw = at::eased(ctx).expect("spread: what goes on");
-        let mut eased = read_eased(raw);
-        let there = eased.tick(GameTime(at::time(ctx)));
-        write_eased(raw, &eased);
-        there
-    };
-    ctx.set_reg(Reg::Eax, u32::from(there));
 }
 
 fn save_eased(to: &Saving<'_>, eased: &Eased) {

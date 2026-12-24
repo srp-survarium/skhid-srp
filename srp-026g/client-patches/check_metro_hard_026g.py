@@ -30,15 +30,12 @@ from unicorn.x86_const import (
 
 import check_hide_ui_026g as hide
 import check_second_sights_026g as sights
+import gun_user_026g as gun_user
 import patch_026g as base
 
 # Patch 420 sites
-MECH_TICK, MECH_TICK_AFTER = 0x2E09F5, 0x2E09FB
 MECH_SER, MECH_SER_AFTER = 0x2E3209, 0x2E3210
 MECH_DESER, MECH_DESER_AFTER = 0x2E3594, 0x2E359B
-MECH_AIM, MECH_AIM_AFTER, MECH_AIM_DENY = 0x2E3AA0, 0x2E3AA9, 0x2E3AF3
-MECH_SPRINT, MECH_SPRINT_AFTER, MECH_SPRINT_DENY = 0x2E3A13, 0x2E3A1A, 0x2E3A69
-MECH_FIRE, MECH_FIRE_AFTER, MECH_FIRE_REJECT = 0x2E3D1C, 0x2E3D21, 0x2E3D23
 MECH_SPEED, MECH_SPEED_AFTER = 0x2E248E, 0x2E2493
 MECH_COST, MECH_COST_AFTER = 0x2E2533, 0x2E253A
 MECH_CLAMP, MECH_CLAMP_AFTER = 0x32DA68, 0x32DA6E
@@ -112,6 +109,32 @@ class HardRun(sights.Run):
         frame = {4: struct.pack("<III", weapon, self.mech_config(params), 0x77)}
         self.site(sights.MADE, (sights.MADE_AFTER,), {}, frame)
 
+    def in_hand(self, weapon):
+        """An idle gun of two rounds, which its user can sprint with."""
+        user = gun_user.User(self.emu, weapon, sights.PLAYER, sights.USER)
+        user.breathes()
+        user.rested()
+        user.gun_does(gun_user.IDLE, gun_user.FIRE)
+        self.emu.mem_write(weapon + 0x5E4, b"\2\2")
+        self.emu.mem_write(weapon + 0x5EA, b"\1")
+        return user
+
+    def ticks(self, weapon, now):
+        self.in_hand(weapon)
+        self.whole(gun_user.TICK, {UC_X86_REG_ECX: weapon}, now)
+
+    def lets(self, question, weapon):
+        self.in_hand(weapon)
+        return self.whole(question, {UC_X86_REG_ECX: weapon})[UC_X86_REG_EAX] & 0xFF != 0
+
+    def fires(self, weapon):
+        """Whether it goes on to a shot as its user pulls the trigger."""
+        user = self.in_hand(weapon)
+        self.word(sights.PLAYER + 0x330, gun_user.KEYS["fire"])
+        self.whole(gun_user.UPDATE, {UC_X86_REG_ECX: weapon})
+        self.word(sights.PLAYER + 0x330, 0)
+        return user.doing() == gun_user.FIRE
+
     def serialize_mech(self, weapon):
         self.written = bytearray()
         self.site(MECH_SER, (MECH_SER_AFTER,), {UC_X86_REG_EBX: weapon, UC_X86_REG_ESI: sights.WRITER})
@@ -156,20 +179,18 @@ def run_checks(original):
     out.append((True, "patch 420: 3-byte inline serialize/deserialize and invariants"))
 
     # 3. Hip-only aim denial (Flamethrower & Gatling deny; Tikhar & stock continue)
-    for w, expect_stop in ((W_FLAME, MECH_AIM_DENY), (W_GATLING, MECH_AIM_DENY),
-                           (W_TIKHAR, MECH_AIM_AFTER), (W_STOCK, MECH_AIM_AFTER)):
-        stopped, _, _, _ = r.site(MECH_AIM, (MECH_AIM_AFTER, MECH_AIM_DENY), {UC_X86_REG_ECX: w})
-        assert stopped == expect_stop, (hex(w), hex(stopped), hex(expect_stop))
+    for w, expected in ((W_FLAME, False), (W_GATLING, False), (W_TIKHAR, True), (W_STOCK, True)):
+        assert r.lets(gun_user.CAN_AIM, w) == expected, hex(w)
     out.append((True, "patch 420: hip-only can_aim denial for Flamethrower and Gatling"))
 
     # 4. Stateless tick: Railgun auto-recharge (+1/18ms up to 204), Tikhar red-zone bleed (>204 -> 204)
     r.deserialize_mech(W_RAILGUN, bytes([100, 0, 0]))
     r.word(W_RAILGUN + 0x5A4, 1000)
     r.word(sights.PLAYER + 0x330, 0)
-    r.site(MECH_TICK, (MECH_TICK_AFTER,), {UC_X86_REG_EBP: W_RAILGUN, UC_X86_REG_EBX: 1500, UC_X86_REG_EDI: 500})
+    r.ticks(W_RAILGUN, 1500)
     assert r.serialize_mech(W_RAILGUN)[0] == 128, r.serialize_mech(W_RAILGUN)
     r.word(W_TIKHAR + 0x5A4, 1000)
-    r.site(MECH_TICK, (MECH_TICK_AFTER,), {UC_X86_REG_EBP: W_TIKHAR, UC_X86_REG_EBX: 5000, UC_X86_REG_EDI: 4000})
+    r.ticks(W_TIKHAR, 5000)
     assert r.serialize_mech(W_TIKHAR)[0] == 220, r.serialize_mech(W_TIKHAR)
     out.append((True, "patch 420: stateless clock-grid Railgun recharge and Tikhar overpressure bleed"))
 
@@ -184,10 +205,8 @@ def run_checks(original):
     r.site(MECH_CLAMP, (MECH_CLAMP_AFTER,), {UC_X86_REG_EBX: BULLET})
     assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 1.0) < 1e-5
     r.deserialize_mech(W_GATLING, bytes([180, 140, 245]))
-    stopped, _, _, _ = r.site(MECH_SPRINT, (MECH_SPRINT_AFTER, MECH_SPRINT_DENY), {UC_X86_REG_ESI: W_GATLING})
-    assert stopped == MECH_SPRINT_DENY
-    stopped, _, _, _ = r.site(MECH_FIRE, (MECH_FIRE_AFTER, MECH_FIRE_REJECT), {UC_X86_REG_ESI: W_GATLING})
-    assert stopped == MECH_FIRE_REJECT
+    assert not r.lets(gun_user.CAN_SPRINT, W_GATLING) and r.lets(gun_user.CAN_SPRINT, W_STOCK)
+    assert not r.fires(W_GATLING) and r.fires(W_STOCK)
     out.append((True, "patch 420: muzzle scaling, shot cost, pierce clamp <= 1.0, Gatling gates"))
 
     # 6. Patch 421: Flamethrower instant_fire bypasses emit_bullet (exits to 0x2E2533)

@@ -1,0 +1,64 @@
+# Patch 483: a gun, from being shown to being put away, is Rust (gun.rs over crates/game-core). Part 2c of
+# docs/PLAN-RUST-ENGINE.md.
+name = "gun"
+patch = 483
+
+[[hook]]
+site = "gun.build"
+handler = "on_build"
+replaces = true
+
+[[hook]]
+site = "gun.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "gun.update"
+handler = "on_update"
+replaces = true
+
+[[hook]]
+site = "gun.can_sprint"
+handler = "on_can_sprint"
+replaces = true
+
+[[hook]]
+site = "gun.can_jump"
+handler = "on_can_jump"
+replaces = true
+
+[[hook]]
+site = "gun.can_aim"
+handler = "on_can_aim"
+replaces = true
+
+[[hook]]
+site = "gun.aim"
+handler = "on_aim"
+replaces = true
+
+[[hook]]
+site = "gun.lower"
+handler = "on_lower"
+replaces = true
+
+[[hook]]
+site = "gun.fill"
+handler = "on_fill"
+replaces = true
+
+[[hook]]
+site = "gun.push"
+handler = "on_push"
+replaces = true
+
+[[hook]]
+site = "gun.empty"
+handler = "on_empty"
+replaces = true
+
+[[hook]]
+site = "gun.ready"
+handler = "on_ready"
+replaces = true

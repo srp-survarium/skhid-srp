@@ -188,7 +188,7 @@ impl Game for Shooting<'_> {
     }
 }
 
-/// A weapon's tick at `recoil.tick`, the calculator's tick's start.
+/// A weapon's tick.
 pub struct Ticking {
     calculator: Calculator,
     pub from: GameTime,
@@ -196,15 +196,11 @@ pub struct Ticking {
 }
 
 impl Ticking {
-    pub fn at(ctx: &Context<'_>) -> Option<Ticking> {
-        use raw::site::recoil_tick as site;
-        // SAFETY: the site's ESI is the ticked weapon's calculator, EAX the
-        // time since its last tick, the entry's first argument the time now.
-        unsafe {
-            let now = GameTime(read(site::frame(ctx)?.now()));
-            let from = GameTime(now.0.wrapping_sub(site::elapsed(ctx)));
-            Some(Ticking { calculator: Calculator::of(site::calculator(ctx)?)?, from, now })
-        }
+    /// # Safety
+    /// `weapon` is live, on the thread that ticks it, while this is.
+    pub(super) unsafe fn of(weapon: raw::Weapon, from: GameTime, now: GameTime) -> Ticking {
+        // SAFETY: the caller's.
+        Ticking { calculator: Calculator { this: unsafe { weapon.recoil_calculator() }, weapon }, from, now }
     }
 
     pub fn weapon(&self) -> WeaponId {
@@ -270,7 +266,16 @@ pub fn load(ctx: &Context<'_>) -> Option<(WeaponId, Streak)> {
     }
 }
 
-/// The weapon has not fired.
+/// The weapon has not fired since.
+///
+/// # Safety
+/// As [`Ticking::of`].
+pub(super) unsafe fn forget(weapon: raw::Weapon) {
+    // SAFETY: the caller's.
+    Calculator { this: unsafe { weapon.recoil_calculator() }, weapon }.forget();
+}
+
+/// The same, asked by the game.
 pub fn reset(ctx: &Context<'_>) {
     // SAFETY: reset's EAX is a live weapon's calculator.
     unsafe { raw::site::recoil_reset::calculator(ctx).and_then(|this| Calculator::of(this)) }.expect("recoil: whose").forget();

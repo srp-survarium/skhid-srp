@@ -9,7 +9,7 @@ Requires Python `unicorn`. In the patched exe, on made-up weapons:
 - weapon_core's constructor after the recoil's loader (0x2DF2AF, to
   0x2DF2B6): the weapon's `recoil` table read (the config's child and has
   stubbed: a table of ours), every register and ESP kept;
-- the calculator's shot (0x331C50) and tick (0x331A50), each called whole
+- the calculator's shot (0x331C50) and a gun's own tick (0x2E09E0, gun_user_026g.py), each called whole
   and left by its own `ret` and `ret 4` with every register kept: after
   each, the calculator's fields (the generator's seed, the last shot, the
   recoil, its speeds, the controller's error and integral) against the rule
@@ -40,13 +40,13 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC
 import patch_026g as base
 import check_hide_ui_026g as hide
 import check_second_sights_026g as sights
+import gun_user_026g as gun_user
 
 LOADED, LOADED_AFTER = 0x2DF2AF, 0x2DF2B6
-SHOT, TICK = 0x331C50, 0x331A50
+SHOT = 0x331C50
 SAVE, LOAD = 0x331FF0, 0x3320B0
 GUN = sights.WEAPONS + 0x2000 * 6
 CALC, PARAMETERS = GUN + 0x468, GUN + 0x430
-CLIPS, POSTURE = GUN + 0x1800, GUN + 0x1900
 TOP, SIDE, STEP = 63.735, 21.48, 50
 
 # min/max left, right (config numbers over 21.48), top (over 63.735), shake; shake_time_scale, power, P, I, D
@@ -151,10 +151,12 @@ class Run(sights.Run):
         self.word(GUN + 8, sights.PLAYER)    # a shooter whose kit changes nothing
         self.word(GUN + 0x5A4, 0xFFFFFFFF)
         self.emu.mem_write(GUN + 0x5E8, bytes([aimed]))
-        if crouched:                         # its clip set's posture now, a crouch (kind 1)
-            self.word(GUN + 0x278, CLIPS)
-            self.word(CLIPS + 0x20, POSTURE)
-            self.word(POSTURE + 0x20, 1)
+        user = gun_user.User(self.emu, GUN, sights.PLAYER, sights.USER)
+        user.breathes()
+        user.rested()
+        user.stands(int(crouched))
+        for at, value in ((0, GUN), (4, sights.NUMBERS), (8, sights.NUMBERS + 0x40)):
+            self.word(GUN + 0x3F8 + at, value)
 
     def loaded(self, keys):
         """weapon_core's constructor past the recoil's loader, the weapon's `recoil` table with `keys`."""
@@ -219,9 +221,9 @@ class Run(sights.Run):
         """A held trigger from `start` (a tick after the weapon's last): each tick the weapon's, then
         the shots whose time fell in it."""
         interval, fired, last = 60_000.0 / rpm, 0, start - STEP
+        self.word(GUN + 0x5A4, last)
         for now in range(start, start + until + 1, STEP):
-            self.word(GUN + 0x5A4, now)
-            self.call(TICK, {UC_X86_REG_ESI: CALC, UC_X86_REG_EAX: now - last}, (now,))
+            self.whole(gun_user.TICK, {UC_X86_REG_ECX: GUN}, now)
             model.tick(last, now)
             self.same(model, f"the tick at {now}")
             while fired < shots and start + int(fired * interval) <= now:
@@ -245,10 +247,10 @@ def main():
     r.weapon(650, seed=0x1234)
     r.loaded({})
     before = r.state()
-    r.word(GUN + 0x5A4, 9_000)
-    r.call(TICK, {UC_X86_REG_ESI: CALC, UC_X86_REG_EAX: 50}, (9_000,))
+    r.word(GUN + 0x5A4, 8_950)
+    r.whole(gun_user.TICK, {UC_X86_REG_ECX: GUN}, 9_000)
     assert r.state() == before
-    print("ok a tick of a weapon not fired: nothing written, ret 4, the registers kept")
+    print("ok a tick of a weapon not fired: nothing of its recoil written")
 
     model = Model(650, STOCK, 0x1234)
     r.fire(model, 650, shots=12, until=3_000)

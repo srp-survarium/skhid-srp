@@ -3368,3 +3368,9 @@ va	status	ref_021d	name
 0x002d5b80	observed		survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]
 0x002d5cd0	observed		survarium::player_params_modifiers_container::has_modifier [descriptive]
 0x002d5d00	reviewed		vostok::intrusive_list::unlink
+0x002542f0	observed		survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize
+0x002543d0	observed		survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize
+0x00256c10	observed		survarium::weapon_core_base_state_ptr::assign
+0x002e39d0	observed		survarium::weapon_core::maximum_rounds [descriptive]
+0x002e4050	observed		survarium::weapon_core::reload_to_chamber_pred_of_a_gun_that_chambers_itself [descriptive]
+0x002ffda0	observed		survarium::inventory_item::set_count [descriptive]

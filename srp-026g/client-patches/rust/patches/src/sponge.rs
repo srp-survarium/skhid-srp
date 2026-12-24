@@ -24,7 +24,7 @@ use crate::vostok::sponge::{self, Sponge, SpongeCallee, SpongeDrawable, SpongeIn
 use crate::vostok::{
     Context, Flow, NoExit, OrigArtefactAction, OrigArtefactAdded, OrigArtefactDeserialize, OrigArtefactRemoved,
     OrigArtefactSerialize, OrigArtefactTick, OrigInflictorIsGrenade, OrigInflictorPosition, OrigNothing,
-    OrigRattleDestroy, OrigRattleDraw, OrigRattleSetWorld, SpongeOnConstructExit, SpongeOnPredicateExit,
+    OrigRattleDestroy, OrigRattleDraw, OrigRattleSetWorld, SpongeOnConstructExit,
     SpongeOnPullExit, SpongeOnQueryExit, SpongeOnSizeExit, SpongeOnLoadExit,
     SpongeOnThrowExit,
 };
@@ -52,10 +52,6 @@ pub fn on_loaded(sponge: &mut SpongeCallee<'_>, results: &mut SpongeLoad) {
 }
 
 // ---- the throw-grenade state ---------------------------------------------
-
-pub fn on_predicate(ctx: &mut Context<'_>) -> Flow<SpongeOnPredicateExit> {
-    done(sponge::predicate(ctx), SpongeOnPredicateExit::On)
-}
 
 pub fn on_throw(ctx: &mut Context<'_>) -> Flow<SpongeOnThrowExit> {
     done(sponge::throw(ctx), SpongeOnThrowExit::On)

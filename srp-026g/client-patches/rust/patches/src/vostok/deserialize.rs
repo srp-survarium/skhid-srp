@@ -1,5 +1,5 @@
 //! Read the live loader's bounds once, before the native indexed access.
-use super::{Context, Reg};
+use super::{Context, Reg, Thread};
 use super::world::read;
 use crate::raw;
 
@@ -212,11 +212,22 @@ unsafe fn slot_holds_throwable(inventory: Option<raw::Inventory>, slot: u32) -> 
     }
 }
 
-/// At `deserialize.grenade_can_throw`: whether the inventory in EAX has a
-/// grenade set in its grenade slot (ECX).
-pub fn can_throw_selected(ctx: &Context<'_>) -> bool {
-    // SAFETY: the context is this site's, EAX the user's live inventory.
-    unsafe { slot_holds_throwable(raw::site::deserialize_grenade_can_throw::inventory(ctx), ctx.reg(Reg::Ecx)) }
+/// Whether `inventory` has something to throw in its grenade slot: a sponge, or a grenade set with a grenade left that is
+/// not thrown yet.
+///
+/// # Safety
+/// `inventory` is a live inventory on the game's thread.
+pub(super) unsafe fn can_throw(thread: &Thread, inventory: raw::Inventory) -> bool {
+    // SAFETY: the caller's; one of its 23 slots, and an item is taken for a grenade set by its vtable.
+    unsafe {
+        let slot = read(inventory.grenade_slot());
+        let holds = slot < u32::from(super::inventory::SLOTS);
+        let Some(item) = holds.then(|| inventory.slots().at(slot as usize).item()).flatten() else { return false };
+        match super::sponge::sponge_item(thread, Some(item)) {
+            Some(sponge) => sponge.can_throw(),
+            None => is_grenade_set(read(item.vtable())) && raw::engine_can_throw(Some(item.grenade_set_core())) != 0,
+        }
+    }
 }
 
 /// At `deserialize.grenade_attach`: whether the inventory in EAX has a

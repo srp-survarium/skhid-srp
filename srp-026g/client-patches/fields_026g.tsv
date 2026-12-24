@@ -3398,3 +3398,35 @@ survarium::eyes_transform	right	0x0	f32	three floats, the matrix's first row
 survarium::eyes_transform	forward	0x20	f32	three floats, its third
 survarium::breath_tick_arguments	spread	0x4	f32	by ESP at breath_vibration_calculator::tick's start 0x31D6E0: the gun's spread now, less its own (0x31D71C)
 survarium::breath_tick_arguments	elapsed	0x8	u32	ms since the last tick (0x31D72A)
+survarium::weapon	previous_state	0x2E8	u32	the id of what it did before its last update (0x2E0BDB)
+survarium::weapon	state_changed	0x2EC	u8	its last update went on to another state (0x2E0BE1; fsm::tick's callback 0x38CAC4)
+survarium::weapon	kept_states	0x2F0	obj<survarium::weapon_states>	the states it is made of, each counted (0x2DF7E3)
+survarium::weapon	state_count	0x320	u32	its machine's states (0x2DF8F2)
+survarium::weapon	first_state	0x328	ptr<survarium::weapon_state>	the first of them
+survarium::weapon	last_state	0x32C	ptr<survarium::weapon_state>	and the last
+survarium::weapon	ammunition	0x538	obj<survarium::inventory_slot>	its own hold of the item it is loaded from (assign, 0x2E1713)
+survarium::weapon	idle_state	0x59C	obj<survarium::weapon_state_handle>	its idle state, held once more (0x2DF7B2)
+survarium::weapon	sprints	0x5EA	u8	its user can sprint with it (can_sprint 0x2E3A13)
+survarium::weapon	aims_while_chambering	0x5F3	u8	it stays at the eye while a round is chambered (can_aim 0x2E3AE0)
+survarium::weapon	time_to_aim	0x5F8	f32	aim_time, seconds, before the kit's kind 49 (0x2E1B8E)
+survarium::weapon	zoom	0x5FC	obj<survarium::transition_helper>	how far it is to the eye, 0 to 1 (0x2E0A45)
+survarium::weapon_state	next	0x4	ptr<survarium::weapon_state>	the next of its gun's machine (0x2DF8EE)
+survarium::weapon_state	done	0x12D	u8	its clips have ended (weapon_core_animation_end_aware_state::on_animation_end)
+survarium::weapon_state	idle_of_strike	0x154	ptr<survarium::weapon_state>	a strike's alone: its gun's idle state (0x2DF85D)
+survarium::weapon_state	idle_of_throw	0x178	ptr<survarium::weapon_state>	a grenade throw's alone: its gun's idle state (0x2DF823)
+survarium::weapon_state_handle	state	0x0	ptr<survarium::weapon_state>	the state held, 0 none (0x256C10)
+survarium::user_animations	selector	0x8	obj<survarium::weapon_user_animations_selector>	how a gun's user moves (0x2E0BAC)
+survarium::posture_state	puts_away	0x2B	u8	a gun can be put away in it (0x2E3B00)
+survarium::posture_state	sprints	0x2C	u8	the arms go with a sprint already (0x2E4170)
+survarium::medical_damage	broken_arms	0x389	u8	how many arms are broken (0x2E1798)
+survarium::gun_tick_arguments	time	0x4	u32	by ESP at weapon_core::tick's start: now
+survarium::gun_build_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at 0x2DF780: the gun, then the handles of its states, each by address; an empty one for a gun without it
+survarium::gun_build_arguments	show	0x8	ptr<survarium::weapon_state_handle>	comes up
+survarium::gun_build_arguments	hide	0xc	ptr<survarium::weapon_state_handle>	goes away
+survarium::gun_build_arguments	idle	0x10	ptr<survarium::weapon_state_handle>	idles
+survarium::gun_build_arguments	reload	0x14	ptr<survarium::weapon_state_handle>	is loaded
+survarium::gun_build_arguments	fire	0x18	ptr<survarium::weapon_state_handle>	fires
+survarium::gun_build_arguments	chamber	0x1c	ptr<survarium::weapon_state_handle>	chambers a round
+survarium::gun_build_arguments	throw	0x20	ptr<survarium::weapon_state_handle>	its user throws a grenade
+survarium::gun_build_arguments	strike	0x24	ptr<survarium::weapon_state_handle>	its user strikes with it
+survarium::item	grenade_set_core	0x0	obj<survarium::grenade_set_core>	the item as a grenade set, once its vtable says it is one

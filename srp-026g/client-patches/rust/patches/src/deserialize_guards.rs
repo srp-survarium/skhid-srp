@@ -8,8 +8,7 @@
 use crate::vostok::{Context, Flow, Reg, NoExit, DeserializeGuardsOnFsmExit, DeserializeGuardsOnAnomalyExit,
     DeserializeGuardsOnGrenadeReadyExit, DeserializeGuardsOnGrenadeThrowExit,
     DeserializeGuardsOnWaitEndExit, DeserializeGuardsOnWaitThrowExit, DeserializeGuardsOnWaitMeleeExit,
-    DeserializeGuardsOnGrenadePullExit, DeserializeGuardsOnGrenadeIdleExit, DeserializeGuardsOnGrenadeChoiceExit,
-    DeserializeGuardsOnGrenadeCanThrowExit};
+    DeserializeGuardsOnGrenadePullExit, DeserializeGuardsOnGrenadeIdleExit, DeserializeGuardsOnGrenadeChoiceExit};
 use crate::vostok::deserialize::{self, Grenade};
 
 pub fn on_fsm(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnFsmExit> {
@@ -143,14 +142,6 @@ pub fn on_grenade_serialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Flow::Skip
         }
     }
-}
-
-/// A grenade can be thrown only from a grenade set: a selected grenade slot
-/// (the world's) holding anything else, or nothing, cannot throw (the
-/// native would call that item's vtable +64h and take it as a set).
-pub fn on_grenade_can_throw(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnGrenadeCanThrowExit> {
-    if deserialize::can_throw_selected(ctx) { Flow::Continue }
-    else { Flow::Exit(DeserializeGuardsOnGrenadeCanThrowExit::Cannot) }
 }
 
 /// The throw takes the selected grenade slot's item as its set only when it

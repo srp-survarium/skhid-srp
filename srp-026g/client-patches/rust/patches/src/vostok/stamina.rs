@@ -35,18 +35,8 @@ impl<'t> Kept<'t> {
     }
 
     fn state(&self) -> Stamina {
-        let raw = self.raw;
         // SAFETY: `of`'s contract.
-        unsafe {
-            Stamina {
-                value: read(raw.current()),
-                ticked: GameTime(read(raw.clock())),
-                spent: GameTime(read(raw.spent())),
-                boosted: GameTime(read(raw.boosted())),
-                boosted_before: GameTime(read(raw.boosted_before())),
-                tired: read(raw.tired()) != 0,
-            }
-        }
+        unsafe { state(self.raw) }
     }
 
     fn become_state(&self, state: &Stamina) {
@@ -67,6 +57,31 @@ impl<'t> Kept<'t> {
         let told = by(&mut state, &self.settings, &self.kit);
         self.become_state(&state);
         told
+    }
+}
+
+/// [`Stamina::lack`] of a player's.
+///
+/// # Safety
+/// `raw` is a live player's.
+pub(super) unsafe fn lack(raw: raw::PlayerStamina) -> f32 {
+    // SAFETY: the caller's.
+    unsafe { state(raw).lack(&settings(raw.settings())) }
+}
+
+/// # Safety
+/// `raw` is a live player's.
+unsafe fn state(raw: raw::PlayerStamina) -> Stamina {
+    // SAFETY: the caller's.
+    unsafe {
+        Stamina {
+            value: read(raw.current()),
+            ticked: GameTime(read(raw.clock())),
+            spent: GameTime(read(raw.spent())),
+            boosted: GameTime(read(raw.boosted())),
+            boosted_before: GameTime(read(raw.boosted_before())),
+            tired: read(raw.tired()) != 0,
+        }
     }
 }
 

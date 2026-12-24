@@ -63,10 +63,6 @@ site = "deserialize.grenade_serialize"
 handler = "on_grenade_serialize"
 
 [[hook]]
-site = "deserialize.grenade_can_throw"
-handler = "on_grenade_can_throw"
-
-[[hook]]
 site = "deserialize.grenade_attach"
 handler = "on_grenade_attach"
 

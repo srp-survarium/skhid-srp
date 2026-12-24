@@ -20,10 +20,6 @@ order = 1
 site = "recoil.shot"
 handler = "on_shot"
 
-[[hook]]
-site = "recoil.tick"
-handler = "on_tick"
-
 # recoil_calculator's serialize (0x331FF0), deserialize (0x3320B0) and reset
 # (0x332140), whole: the run's streak is a byte after a shot's fields in a world
 [[hook]]

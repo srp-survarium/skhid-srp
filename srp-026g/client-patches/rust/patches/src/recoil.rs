@@ -1,5 +1,5 @@
 //! Patch 274: a weapon's recoil, the `recoil` crate's rule in place of the
-//! game's shot (0x331C50) and tick (0x331A50) of its recoil calculator
+//! game's shot (0x331C50) and tick (called by a gun's, `vostok::gun`) of its recoil calculator
 //! (docs/notes/recoil.md).
 //!
 //! A kick arrives whole whatever the rate of fire, and the way back waits
@@ -21,7 +21,7 @@ use ::recoil::{Streak, Tuning, Weapon};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::recoil::{self as game, Shooting, Ticking};
 use crate::vostok::second_sight::{self, WeaponId};
-use crate::vostok::{Context, Flow, Lock, NoExit, RecoilOnShotExit, RecoilOnTickExit, Thread};
+use crate::vostok::{Context, Flow, Lock, NoExit, RecoilOnShotExit, Thread};
 
 /// The weapons alive whose config tunes its recoil: a match's are at most
 /// its places' kits' two weapon slots (120), the lobby's and the previews'
@@ -130,15 +130,13 @@ pub fn on_shot(ctx: &mut Context<'_>) -> Flow<RecoilOnShotExit> {
     Flow::Exit(RecoilOnShotExit::Returned)
 }
 
-/// The calculator's tick, whole: nothing for a weapon not fired since its reset.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<RecoilOnTickExit> {
-    let Some(ticking) = Ticking::at(ctx) else { return Flow::Continue };
-    let (rule, streak) = rule(ctx.thread(), ticking.weapon(), ticking.kick());
+/// A weapon's tick: nothing for one not fired since its reset.
+pub fn tick(thread: &Thread, ticking: Ticking) {
+    let (rule, streak) = rule(thread, ticking.weapon(), ticking.kick());
     if let Some(mut fired) = ticking.fired(streak) {
         fired.tick(&rule, ticking.from, ticking.now);
         ticking.finish(fired);
     }
-    Flow::Exit(RecoilOnTickExit::Returned)
 }
 
 /// recoil_calculator::serialize: the streak after a shot's fields.

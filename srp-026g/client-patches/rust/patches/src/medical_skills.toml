@@ -108,15 +108,6 @@ handler = "on_reload_pistol"
 site = "medical.reload_shotgun"
 handler = "on_reload_shotgun"
 
-# Sharp Eye: the sight's aim time, up and down, while an antitoxin is active.
-[[hook]]
-site = "medical.aim_start"
-handler = "on_aim_start"
-
-[[hook]]
-site = "medical.aim_end"
-handler = "on_aim_end"
-
 # Second Wind: an antitoxin's active time begins.
 [[hook]]
 site = "medical.drug_begin"

@@ -517,7 +517,7 @@ native body-part damage processing. Environmental and self damage are unchanged.
 
 The antitoxin's skills (2026-11-19; `medical_skills.rs` `reload_speed`,
 `aim_time`, `second_wind`; `vostok::medical::{reload, aim_start, aim_end,
-drug_begin}`; sites_026g.tsv `medical.reload*`, `medical.aim_*`,
+drug_begin}`; sites_026g.tsv `medical.reload*`,
 `medical.drug_begin`). Concentration's 2026-11-09 sway site (`medical.sway`,
 0x31D727) is gone with it.
 
@@ -532,8 +532,8 @@ drug_begin}`; sites_026g.tsv `medical.reload*`, `medical.aim_*`,
   through the getter.
 - Modifier 49 (`aim_time`) has two reads: weapon_core::instant_aim_start
   (0x2E1B9A) and instant_aim_end (0x2E1C3B), +5F8h x max(0, 1 + S49) into
-  the sight's time (+608h). The lohooks at 0x2E1B9F / 0x2E1C40 (replaying
-  `movss xmm2,[edi+604h]`) make M / f x max(0, f - bonus).
+  the sight's time (+608h). Both functions are Rust since patch 483
+  (`vostok::gun`), which calls `medical::time_to_aim`: M / f x max(0, f - bonus).
 - Second Wind: medkit::tick (0x33D790) runs remove_affects (0x33D86D) and
   links the drug_activity node once, on the tick whose remaining time is
   the whole active time (0x33D860). The lohook at 0x33D872 (EDI the drug,

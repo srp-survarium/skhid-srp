@@ -438,9 +438,9 @@ pub fn on_press(ctx: &mut Context<'_>) -> Flow<NoExit> {
     step(ctx, game::pressed(ctx).map(|(holder, now)| (holder, Event::Press(now))))
 }
 
-/// weapon_core::tick: a switch ends at its time.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    step(ctx, game::ticked(ctx).map(|(holder, now)| (holder, Event::Tick(now))))
+/// A weapon's tick: a switch ends at its time.
+pub fn tick(thread: &Thread, holder: &Holder, now: GameTime) {
+    SIGHTS.with(thread, |table| table.step(holder, Event::Tick(now)));
 }
 
 /// weapon_core::deactivate: a switch going is undone.

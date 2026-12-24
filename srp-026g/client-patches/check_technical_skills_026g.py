@@ -49,6 +49,7 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0, UC_X86_REG_XMM1
+import gun_user_026g as gun_user
 import patch_026g as base
 from check_artefacts_026g import PLAYER, STACK, KITS
 from check_medical_skills_026g import MedicalGame, bits, close
@@ -106,22 +107,20 @@ def check_deep_breaths(data, kit):
 
 def gun(g):
     """A gun at its shooter's eye, a moment after it came there: (it, where its breath's sway is)."""
-    weapon, states = g.block(0x620), [g.block(0x50) for _ in range(3)]
+    weapon, tables = g.block(0x620), g.block(0x80)
     breath, spread = weapon + 0x288, weapon + 0x3F8
 
     def floats(at, *values):
         g.emu.mem_write(at, struct.pack(f"<{len(values)}f", *values))
 
-    g.word(weapon + 8, PLAYER)
     g.emu.mem_write(weapon + 0x5E8, b"\1")
     floats(weapon + 0x27C, 0.02, 0.01, 3)
-    for state, following in zip(states, states[1:] + [0]):
-        g.word(state + 4, following)
-    for at, value in ((8, states[0]), (0x10, states[0]), (0x38, weapon), (0x3C, PLAYER)):
-        g.word(breath + at, value)
-    floats(breath + 0x40, 0.1, 0, 0, 1, 5, 1, 0, 0)
-    floats(PLAYER + 0x268, 5, 1, 2, 0.2, 1, 2, 0.1, 0.05, 0)
-    g.word(spread, weapon)
+    floats(tables, *[1] * 28)
+    for at, value in ((0, weapon), (4, tables), (8, tables + 0x40)):
+        g.word(spread + at, value)
+    user = gun_user.User(g.emu, weapon, PLAYER, g.block(gun_user.ROOM))
+    user.breathes()
+    floats(breath + 0x40, 0.1)
     floats(spread + 0xC, 1.5)
     floats(spread + 0x20, 0.5)
     floats(weapon + 0x3D8, 0.4, 0.5, 1, 6, 5, 4, 1.5, 0.8)
@@ -135,7 +134,7 @@ def check_steady_breath(data, kit):
         """Both offsets of a tick, and how far from its sight a shot goes."""
         g, _ = fixture(data, kit, ranks, tank)
         weapon, sway = gun(g)
-        g.call(0x31D6E0, (bits(1.0), 50), edi=weapon + 0x288)
+        g.call(gun_user.TICK, (50,), ecx=weapon)
         eyes, shot = g.block(64), g.block(16)
         g.emu.mem_write(eyes, struct.pack("<12f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0))
         g.call(0x2E1D50, (weapon, shot, eyes))

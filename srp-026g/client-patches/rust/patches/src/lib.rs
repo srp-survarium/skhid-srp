@@ -381,6 +381,8 @@ pub mod stamina;
 // patches 481 and 482: a gun's spread and its sway (docs/PLAN-RUST-ENGINE.md, part 2b)
 pub mod spread;
 pub mod breath;
+// patch 483: the gun (part 2c)
+pub mod gun;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

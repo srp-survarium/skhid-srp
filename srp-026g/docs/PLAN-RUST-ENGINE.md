@@ -29,6 +29,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1h | Physics: a walker between its steps: made, started anew, put somewhere, saved and loaded | **built**, not played (patch 478), the original's bits over random lives. With it the physics are Rust; what is left of the layer around them goes with the parts that use it |
 | 2a | The match: a player's modifiers and stamina | **built**, not played (patches 479, 480), the original's bits over 20,000 lives |
 | 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, not played (patches 481, 482, more of 274), the original's bits over random lives |
+| 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, not played (patch 483), the original's bits over 20,000 guns in the hands of somebody who does everything |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -379,6 +380,29 @@ In this order, because each uses the ones before:
   them, and a hook nobody gets to any more is named (one was: the stamina's `decrease`).
 - Proof: `check_gun_numbers_026g.py`. All 224 changed sums, products and branches of the original are noticed; 20 more
   change nothing, each with its reason there.
+
+**2c, a gun: how** (2026-12-24).
+
+- One rule in `crates/game-core`, `gun`: what a gun does is one of eight things (shown, hidden, idle, loaded, fired, a round
+  chambered, a grenade thrown past it, a strike). What may come after each is a list in order; whether it may now is one
+  `match` over the pair. The original built 38 transitions for every gun that is made, each a predicate bound to it, and a
+  shotgun other ones than a rifle. With the same `Gun` go the questions of its user's body (may they sprint, jump, aim) and
+  how rounds go between a magazine, a chamber and a stack.
+- What a gun does stays an object of the game's for now, with its clips, sounds and events: Rust begins it, goes on with it
+  and leaves it by the object's own methods. They are the next parts. How a user stands and moves is the game's machine too,
+  asked by five calls.
+- A tick of a gun was made of calls to parts that were Rust already, with hooks of ours between them. It is one function now:
+  mechanism, spread, recoil, breath, second sight, zoom, ammunition. 16 hooks became plain calls or are gone: the mechanisms'
+  six, the second sight's tick, Sharp Eye's two, the grenade's and the sponge's way in, the recoil's tick, and the four of 2b
+  that only a gun's tick or aim called.
+- The rule asks what a user *could* do only where the original did, and in its order: the kit that answers sorts its list
+  then, and a world is made of that order.
+- What hangs on the tick's length (rule 7): a gun goes on to one next thing a tick, so what it does lasts whole ticks. At
+  another tick the pause between a shot and the chambering after it would be another one.
+- Proof: `check_gun_026g.py`. A gun of a random make is put together, then ticked and updated while its user presses keys,
+  jumps, tires, breaks arms, runs out of ammunition, dies and takes something else in hand; the game's own movement brings it
+  to the eye and down. All 244 changed sums, products and branches of the original are noticed. `check_gun_numbers_026g.py`
+  goes through the gun's tick now.
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of

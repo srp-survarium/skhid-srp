@@ -283,6 +283,7 @@ pub use project::{RenderVisual, ObjectLight, ObjectAmbientLight, ObjectParticleV
 pub mod history;
 pub mod drug;
 pub mod breath;
+pub mod gun;
 pub mod protection;
 pub mod duplet;
 mod artefact;

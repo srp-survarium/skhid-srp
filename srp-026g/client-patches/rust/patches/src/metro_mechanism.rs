@@ -8,11 +8,7 @@
 
 use crate::vostok::clock::FrameClock;
 use crate::vostok::mechanism;
-use crate::vostok::{
-    Context, Flow, Lock, MetroMechanismOnCanAimExit, MetroMechanismOnCanReloadExit,
-    MetroMechanismOnCanSprintExit, MetroMechanismOnGatlingPoseExit,
-    MetroMechanismOnReloadPredExit, MetroMechanismOnWantFireExit, NoExit,
-};
+use crate::vostok::{Context, Flow, Lock, MetroMechanismOnGatlingPoseExit, NoExit};
 
 struct LocalHoldState {
     clock: FrameClock,
@@ -53,35 +49,6 @@ pub fn on_deserialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_tick(ctx);
-    Flow::Continue
-}
-
-pub fn on_can_aim(ctx: &mut Context<'_>) -> Flow<MetroMechanismOnCanAimExit> {
-    if mechanism::should_deny_aim(ctx) {
-        Flow::Exit(MetroMechanismOnCanAimExit::Deny)
-    } else {
-        Flow::Continue
-    }
-}
-
-pub fn on_can_sprint(ctx: &mut Context<'_>) -> Flow<MetroMechanismOnCanSprintExit> {
-    if mechanism::should_deny_sprint(ctx) {
-        Flow::Exit(MetroMechanismOnCanSprintExit::Deny)
-    } else {
-        Flow::Continue
-    }
-}
-
-pub fn on_want_fire(ctx: &mut Context<'_>) -> Flow<MetroMechanismOnWantFireExit> {
-    if mechanism::should_reject_fire(ctx) {
-        Flow::Exit(MetroMechanismOnWantFireExit::Reject)
-    } else {
-        Flow::Continue
-    }
-}
-
 pub fn on_fire_loop_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     mechanism::on_fire_loop_end(ctx);
     Flow::Continue
@@ -105,22 +72,6 @@ pub fn on_bullet_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_pierce_clamp(ctx: &mut Context<'_>) -> Flow<NoExit> {
     mechanism::on_pierce_clamp(ctx);
     Flow::Continue
-}
-
-pub fn on_can_reload(ctx: &mut Context<'_>) -> Flow<MetroMechanismOnCanReloadExit> {
-    if mechanism::should_allow_reload(ctx) {
-        Flow::Exit(MetroMechanismOnCanReloadExit::Allow)
-    } else {
-        Flow::Continue
-    }
-}
-
-pub fn on_reload_pred(ctx: &mut Context<'_>) -> Flow<MetroMechanismOnReloadPredExit> {
-    if mechanism::should_enter_reload_pred(ctx) {
-        Flow::Exit(MetroMechanismOnReloadPredExit::Enter)
-    } else {
-        Flow::Continue
-    }
 }
 
 pub fn on_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {

@@ -4,16 +4,6 @@ name = "breath"
 patch = 482
 
 [[hook]]
-site = "breath.start"
-handler = "on_start"
-replaces = true
-
-[[hook]]
-site = "breath.tick"
-handler = "on_tick"
-replaces = true
-
-[[hook]]
 site = "breath.save"
 handler = "on_save"
 replaces = true
