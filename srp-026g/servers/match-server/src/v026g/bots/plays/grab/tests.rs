@@ -317,7 +317,7 @@ fn leads(s: &mut Scenario) -> Vec<(PlayKind, Vec3)> {
 /// The places of the built maps (`hunt_spots::tests::each_built_map`) that no floor of the bots' takes. While the artefact lies there a bot of
 /// either side, at its spawn and on the walked floor nearest to it, is not sent for it, and no play leads it to a floor that nobody walks to.
 /// Once an enemy has it there he is gone for as any carrier: he has a way home, and the bots posts on it, on floors they walk to. Prints how
-/// many plays led where.
+/// many plays led where, and how many such places there were: with none it has shown nothing.
 #[test]
 #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
 fn real_places_out_of_reach() {
@@ -329,12 +329,15 @@ fn real_places_out_of_reach() {
     const NEAR_M: f32 = 8.0;
     const HIM: usize = 1;
     const MATES: std::ops::Range<usize> = 2..9;
+    let (mut maps, mut places) = (0, 0);
     each_built_map(|map, rule, tactics| {
+        maps += 1;
         let mut s = hunt_on(map, tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project)));
         for (k, at) in rule.places().into_iter().enumerate() {
             if !stands_for(&s.tactics, PressFor::Take { at, rule }).is_empty() {
                 continue;
             }
+            places += 1;
             // By the floor the drive goes to for such a goal.
             let astray = |s: &Scenario, goals: &[(PlayKind, Vec3)]| -> Vec<(PlayKind, Vec3)> {
                 let walked = |point| goal_floor(&s.tactics.world.grid, point).is_some_and(|node| s.tactics.walkable(node));
@@ -377,6 +380,7 @@ fn real_places_out_of_reach() {
             }
         }
     });
+    println!("{places} places out of reach on {maps} maps");
 }
 
 /// A round of the hunt on the built map `map`, as its load leaves `tactics`.
@@ -392,14 +396,15 @@ fn hunt_on(map: &survarium::v026g::maps::MapMode, tactics: crate::v026g::bots::t
 
 /// What the offer costs the commanders at the places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map`): the
 /// artefact has just appeared, eight bots a side stand at their spawns, each in a kit of its own, and all are asked at each pass, as the polls
-/// between give their budgets. Prints the longest pass, by the thread's time, the longest of the polls between, and in how many searches for a way
-/// into the zone the floors to start from were looked for in one poll, which no budget holds; what each question took of all of them, asked by
-/// itself in the offer's order; and what a bot that is sent takes to choose its stand.
+/// between give their budgets. Prints the longest pass, by the thread's time, and the longest of the polls between; what no budget holds: in how
+/// many searches for a way into the zone the floors to start from were looked for in one poll, and the searches of the passes over the whole
+/// map; what each question took of all of them, asked by itself in the offer's order; and what a bot that is sent takes to choose its stand.
 #[test]
 #[ignore = "a measurement; needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
 fn real_places_in_zones_cost() {
     use crate::v026g::bots::cpu_time::thread;
     use crate::v026g::bots::hunt_spots::{bots_armours, tests::each_built_map};
+    use crate::v026g::bots::path;
     use crate::v026g::bots::plays::{collect::WalkThrough, memo};
     use crate::v026g::bots::side::TEAMS;
     use crate::v026g::bots::view::PutRule;
@@ -407,7 +412,9 @@ fn real_places_in_zones_cost() {
     const PASSES: usize = 20;
     const POLLS_A_PASS: u32 = 5;
     const POLL_MS: u32 = 50;
+    let (mut maps, mut places) = (0, 0);
     each_built_map(|map, rule, tactics| {
+        maps += 1;
         let kits = bots_armours();
         let mut s = hunt_on(map, tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project)));
         for (place, team) in (0..BOTS).map(|place| (place, TEAMS[place * TEAMS.len() / BOTS])) {
@@ -424,6 +431,7 @@ fn real_places_in_zones_cost() {
             if !stands.iter().any(|stand| stand.through_zones) {
                 continue;
             }
+            places += 1;
             shows(&mut s, ArtefactOnMap::Lying { at, until: 900_000, take: rule });
             // The stands and the ways home from them are the load's.
             for place in [0, BOTS - 1] {
@@ -446,6 +454,7 @@ fn real_places_in_zones_cost() {
             s.memo = Default::default();
             s.memo.press_stands(&s.tactics, press);
             begun();
+            let before = path::searches();
             let (mut passes, mut offered, mut longest_poll, mut most_begun) = ([0.0f32; PASSES], 0, 0.0f32, 0);
             for pass in &mut passes {
                 let (longest, most, last) = between(&mut s);
@@ -463,7 +472,9 @@ fn real_places_in_zones_cost() {
             let (longest, most) = passes.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).expect("a pass");
             let (name, last) = (format!("{} place {k}, {} stands", map.project, stands.len()), passes[PASSES - 1]);
             println!("{name}: pass {longest} is the longest, {most:.1} ms, the last {last:.1}; offered to {offered} of {BOTS}");
+            let (searched, spent_ms) = (path::searches().searches - before.searches, (path::searches().cpu_us - before.cpu_us) / 1000.0);
             println!("  the longest poll between {longest_poll:.1} ms; in one poll {most_begun} searches begun at most");
+            println!("  {searched} searches over the whole map in all passes, {spent_ms:.1} ms");
             s.memo = Default::default();
             s.memo.press_stands(&s.tactics, press);
             let (mut asked, [mut far, mut walk, mut home, mut way, mut drive]) = (0, [0.0f32; 5]);
@@ -500,6 +511,7 @@ fn real_places_in_zones_cost() {
             println!("  a stand chosen in {:.1} ms, {} searches begun", ms(since), begun());
         }
     });
+    println!("{places} places in zones on {maps} maps");
 }
 
 /// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables), and
@@ -531,7 +543,9 @@ fn real_places_in_zones() {
         Vec3::new(x, y, z)
     });
     let lies: Vec<Vec3> = lies.collect();
+    let (mut maps, mut places) = (0, 0);
     each_built_map(|map, rule, tactics| {
+        maps += 1;
         let kits = bots_armours();
         let mut s = hunt_on(map, tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project)));
         for (k, at) in rule.places().into_iter().chain(lies.iter().copied()).enumerate() {
@@ -539,6 +553,7 @@ fn real_places_in_zones() {
             if !stands.iter().any(|stand| stand.through_zones) {
                 continue;
             }
+            places += 1;
             shows(&mut s, ArtefactOnMap::Lying { at, until: 900_000, take: rule });
             for team in TEAMS {
                 s.side = Some(PutRule::side_of(team));
@@ -572,6 +587,7 @@ fn real_places_in_zones() {
             }
         }
     });
+    println!("{places} places in zones on {maps} maps");
 }
 
 /// In a zone that is on all match it is gone for at a price the bot bears, the walk in and out with no stay there: not where the zone takes
