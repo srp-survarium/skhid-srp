@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, RoundClock, RoundShown, Sounds};
+use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -73,6 +73,8 @@ pub(crate) enum SoundKind {
     Jump,
     /// A grenade pin pull (`Pocketed::Frag` or `Pocketed::Smoke`).
     PinPull,
+    /// The stock of a gun, swung.
+    StockBlow,
     /// A bear trap went off under a body (`Tracker::snap`): the sound is the
     /// body's, heard at the loudness of its steps.
     Trap,
@@ -96,8 +98,13 @@ const QUIET_WITHIN_M: f32 = 100.0;
 impl Sound {
     /// A shot of a gun with a silencer, as far as the shooter's gun is known.
     pub(crate) fn is_quiet_shot(&self) -> bool {
-        self.kind == SoundKind::Shot && self.reach_m.is_some_and(|reach| reach < QUIET_WITHIN_M)
+        self.kind == SoundKind::Shot && is_silenced(self.reach_m)
     }
+}
+
+/// Whether a gun that is heard so far has a silencer. One of which nobody knows how far has none.
+pub(super) fn is_silenced(reach_m: Option<f32>) -> bool {
+    reach_m.is_some_and(|reach| reach < QUIET_WITHIN_M)
 }
 
 /// A death seen in a world's statistics: who, where last reckoned, when.
@@ -465,6 +472,8 @@ pub(crate) struct MatchView {
     pub(crate) containers: Vec<ContainerView>,
     /// The sounds of the last few seconds.
     pub(crate) sounds: Sounds,
+    /// The shots of silenced guns in the same time.
+    pub(crate) quiet_shots: Recent<QuietShot>,
     /// The deaths of the last half minute.
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.

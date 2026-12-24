@@ -2,6 +2,7 @@
 //! knows ([`Event`]), and hands on to his group what he calls out. Here is also what is kept of it from one think to the next, by each
 //! man ([`BotState`]) and by his group ([`Watch`]).
 
+mod bullets;
 mod fallen;
 
 use std::time::Duration;
@@ -22,7 +23,7 @@ use super::super::tuning::{AlertTuning, Metres};
 use super::super::alert::Known;
 #[cfg(test)]
 use super::super::tuning::LevelTimes;
-use super::super::view::{Place, PlaceView, SoundKind};
+use super::super::view::{Heard, Place, PlaceView, SoundKind};
 use super::super::Bot;
 use super::Due;
 
@@ -35,6 +36,8 @@ pub(crate) struct BotState {
     man: Option<Man>,
     /// What he has had news of. None: he has not thought in this life yet, and what was before it is no news to him.
     knows: Option<CaughtUp>,
+    /// How many of the match's silenced shots he has made something of.
+    bullets: Heard,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -107,7 +110,7 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { kind: _, man, knows, felt: _, sent, mates_sent, stood: _, out } = self;
+        let Self { kind: _, man, knows, bullets: _, felt: _, sent, mates_sent, stood: _, out } = self;
         *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
         (*knows, *sent, *out) = (None, None, false);
         mates_sent.clear();
@@ -310,6 +313,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let heard: Vec<Sign> = heard.map(|percept| sign_of(due, percept)).collect();
     let bang = heard.iter().find(|sign| sign.kind == SignKind::NearBang).map(|sign| sign.at);
     events.extend(heard.into_iter().map(Event::Sign));
+    events.extend(bullets::signs(due, &mut bot.features.alert.bullets, percepts).into_iter().map(Event::Sign));
     let half_seen = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock));
     events.extend(half_seen.map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
     events.extend(bot.features.alert.sent.take().map(|sent| Event::Sent(sent.sign)));
@@ -361,6 +365,7 @@ fn heard(due: &Due, percept: &Percept) -> SignKind {
         Some(SoundKind::Shot) => Noise::QuietShot,
         Some(SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull) => Noise::Handling,
         Some(SoundKind::Use) => Noise::Use,
+        Some(SoundKind::StockBlow) => Noise::StockBlow,
         Some(SoundKind::Sprint | SoundKind::Jump) => Noise::Run,
         Some(SoundKind::Trap) => Noise::TrapSnap,
         None if view.place(percept.who).is_some_and(PlaceView::crouched) => Noise::CrouchedStep,
