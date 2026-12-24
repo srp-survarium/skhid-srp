@@ -60,12 +60,6 @@ impl std::fmt::Display for ShutStands {
     }
 }
 
-/// Those of the stands for `press` this bot can go to now.
-fn open_stands<'a>(cx: &'a Ctx, press: PressFor) -> impl Iterator<Item = Stand> + 'a {
-    let all = cx.memo.press_stands(cx.tactics, press);
-    (0..all.len()).map(move |k| all[k]).filter(move |stand| closed(cx, press, stand).is_none())
-}
-
 /// What keeps a bot from a stand now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Closed {
@@ -147,19 +141,26 @@ pub(crate) struct Failed {
     again: bool,
 }
 
-/// The stand to try after those that `failed`: a sure one before the others, standing before crouched, then the nearest to the bot.
-/// With none left each has one more turn, for a press may be lost and somebody be in the way.
+/// The stand to try after those that `failed`, of those this bot can go to now: a sure one before the others, standing before crouched, then
+/// the nearest to the bot. With none left each has one more turn, for a press may be lost and somebody be in the way. They are asked in that
+/// order, and none after the one it takes: there are hundreds at an open place.
 fn next_stand(cx: &Ctx, press: PressFor, failed: &mut Failed) -> Option<Stand> {
-    let mut stands: Vec<Stand> = open_stands(cx, press).collect();
+    let mut stands = cx.memo.press_stands(cx.tactics, press).to_vec();
+    // A walk through zones is priced in its turn (`Memo::crossing_in_turn`): every one asks for its own now.
+    for stand in stands.iter().filter(|stand| stand.through_zones) {
+        cx.walk_through(stand.feet);
+    }
     let from = |stand: &Stand| stand.feet.distance_xz(cx.me.feet);
     stands.sort_by(|a, b| b.sure.cmp(&a.sure).then(a.crouch.cmp(&b.crouch)).then(from(a).total_cmp(&from(b))));
-    let left = |failed: &Failed| stands.iter().find(|stand| !failed.stands.iter().any(|other| other.is_by(stand))).copied();
-    let next = left(failed);
+    let has_failed = |stand: &Stand| failed.stands.iter().any(|other| other.is_by(stand));
+    let open = |stand: &&Stand| closed(cx, press, stand).is_none();
+    let next = stands.iter().filter(|stand| !has_failed(stand)).find(open);
     if next.is_some() || failed.again {
-        return next;
+        return next.copied();
     }
+    let first = stands.iter().filter(|stand| has_failed(stand)).find(open).copied();
     *failed = Failed { stands: Vec::new(), again: true };
-    left(failed)
+    first
 }
 
 /// The bot looks at what USE is pressed for from here on, metres: at a run half a second before the key reaches it.
