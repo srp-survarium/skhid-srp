@@ -158,10 +158,20 @@ impl Match {
     /// This man senses a thing at `at_xz`, now.
     fn senses(&mut self, man: Place, kind: SignKind, at_xz: [f32; 2]) {
         let time = Time::of_clock(self.clock);
+        self.happens(man, Event::Sign(Sign { kind, at: Where::At(at(at_xz)), time }));
+    }
+
+    /// This man makes out the player at `at_xz`: he fights from now on.
+    fn makes_out(&mut self, man: Place, at_xz: [f32; 2]) {
+        self.happens(man, Event::Enemy(Where::At(at(at_xz))));
+    }
+
+    fn happens(&mut self, man: Place, event: Event) {
+        let time = Time::of_clock(self.clock);
         let me = PlaceView::for_test(man, group().side(), self.game.bodies[man].feet);
         let watch = self.bots.sides.of_mut(group()).features.alert.as_mut().expect("a group on watch");
         let bot = self.bots.bots[man].as_mut().expect("a bot");
-        bot.features.alert.happens(Event::Sign(Sign { kind, at: Where::At(at(at_xz)), time }), time, &me, watch);
+        bot.features.alert.happens(event, time, &me, watch);
     }
 
     /// The farthest that each of these men gets from where he stands in so many ms.
@@ -783,18 +793,23 @@ fn a_group_looks_on_for_a_player_who_died_where_none_of_it_saw() {
     assert!(!is_looked_for(Scope::whole(Side::party(1)), false));
 }
 
-/// The men that a mission leaves to its dial go by how their fights with the players end: they gain skill when the player wins.
+/// A mission's dial goes by the fights of the players with its men: kills of men who saw nobody leave it where it was.
 #[test]
-fn the_players_kills_move_the_dial_of_a_missions_group() {
-    let mut tuning = Tuning::bench();
-    tuning.skill.min_events = 2;
-    let look_ms = tuning.skill.every_s * 1000;
-    let mut run = Setup { mode: Mode::Mission, tuning, ..Setup::with_player_at(HIDDEN) }.begins();
-    for man in [GUARD, MATE] {
-        run.kills(man, STANDS[man], Shot::Quiet);
+fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {
+    for (in_a_fight, moves) in [(false, false), (true, true)] {
+        let mut tuning = Tuning::bench();
+        tuning.skill.min_events = 3;
+        let look_ms = tuning.skill.every_s * 1000;
+        let mut run = Setup { mode: Mode::Mission, tuning, ..Setup::with_player_at(HIDDEN) }.begins();
+        for man in [GUARD, MATE, FAR] {
+            if in_a_fight {
+                run.makes_out(man, HIDDEN);
+            }
+            run.kills(man, STANDS[man], Shot::Quiet);
+        }
+        run.until(look_ms + 1_000);
+        let sides = &run.bots.sides;
+        let moved = sides.crew_of(sides.slot_of(group())).dial.moved();
+        assert_eq!(moved > 0.0, moves, "in a fight: {in_a_fight}, moved {moved}");
     }
-    run.until(look_ms + 1_000);
-    let sides = &run.bots.sides;
-    let moved = sides.crew_of(sides.slot_of(group())).dial.moved();
-    assert!(moved > 0.0, "{moved}");
 }

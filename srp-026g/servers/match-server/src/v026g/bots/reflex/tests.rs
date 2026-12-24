@@ -2639,17 +2639,20 @@ fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
     assert_eq!(rolls(Vec3::new(0.0, 0.0, 40.0), 12, false), (0, 0, None), "out of the roll's range");
 }
 
-/// He is heard at one place for ten seconds.
+/// He is heard at one place for ten seconds. A throw that is ordered there (a mission's thrower) spares him as one of its own does.
 #[test]
 fn no_grenade_goes_where_a_man_is_whom_it_is_not_to_wake() {
     let there = Vec3::new(0.0, 0.0, 18.0);
-    let throws_at = |unaware: Vec<Place>| {
+    let throws_at = |unaware: Vec<Place>, ordered: bool| {
         let (me, he) = (body(0, 0, Vec3::ZERO, 0.0), body(1, 1, there, 0.0));
         let view = MatchView::for_test(0, vec![me.clone(), he]);
         let combat = CombatTuning { grenade_chance: 1.0, grenade_track_chance: 0.0, grenade_roll_ms: 500, ..CombatTuning::default() };
         let aim = AimTuning { combat, ..AimTuning::default() };
         let (mut memory, mut reflex, mut rng) = (Memory::default(), Reflex::default(), Rng::new(10));
         reflex.leaves_alone(unaware);
+        if ordered {
+            reflex.throw_first_at(there, 45_000);
+        }
         for now in (30_000..=40_000).step_by(250) {
             sense(&mut memory, &[percept(1, there, now, Source::Heard)], now);
             if now >= 39_000 {
@@ -2660,8 +2663,10 @@ fn no_grenade_goes_where_a_man_is_whom_it_is_not_to_wake() {
         }
         reflex.grenades.throw.map(|throw| throw.at)
     };
-    assert_eq!(throws_at(vec![]), Some(there));
-    assert_eq!(throws_at(vec![1]), None);
+    for ordered in [false, true] {
+        assert_eq!(throws_at(vec![], ordered), Some(there), "ordered: {ordered}");
+        assert_eq!(throws_at(vec![1], ordered), None, "ordered: {ordered}");
+    }
 }
 
 /// A bot whose kit holds no frag (a trap role's) rolls no grenade, and counts the roll it refused;
