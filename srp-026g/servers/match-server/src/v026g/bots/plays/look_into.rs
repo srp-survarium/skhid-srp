@@ -3,7 +3,7 @@
 
 use super::duty::Duty;
 use super::search_area::{next_spot, search_spots};
-use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Where};
 use crate::v026g::bots::kin::forward;
 
@@ -69,7 +69,8 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         Errand::LooksRound(at) => looks_round(place_of(at, cx), cx),
         Errand::Searches(of) => state.searches(of, cx),
         Errand::StandsTo(at) => stands_to(at, cx),
-        Errand::Rings(bell) => rings(bell, cx),
+        Errand::Rings(bell) => goes_and_stands(bell, Pace::Run, cx),
+        Errand::Calls(radio) => goes_and_stands(radio, Pace::Calm(Then::Stands), cx),
     })
 }
 
@@ -91,10 +92,10 @@ fn goes(at: Vec3, cx: &Ctx) -> Intent {
     Intent::to(at, Pace::Walk).within(THERE_M).looking(look)
 }
 
-/// He sprints to it, and has his eyes on it there.
-fn rings(bell: Vec3, cx: &Ctx) -> Intent {
-    let look = if cx.me.feet.distance_xz(bell) <= THERE_M { Look::At(bell) } else { Look::Path };
-    Intent::to(bell, Pace::Run).within(THERE_M).looking(look)
+/// He goes to a thing that he has to use, and has his eyes on it there.
+fn goes_and_stands(thing: Vec3, pace: Pace, cx: &Ctx) -> Intent {
+    let look = if cx.me.feet.distance_xz(thing) <= THERE_M { Look::At(thing) } else { Look::Path };
+    Intent::to(thing, pace).within(THERE_M).looking(look)
 }
 
 /// He goes back to his post if he is off it.

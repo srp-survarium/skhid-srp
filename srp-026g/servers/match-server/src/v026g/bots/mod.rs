@@ -261,7 +261,7 @@ pub(super) use plays::round::Round;
 pub(super) use plays::round::Stop;
 pub(super) use plays::sentry::Post;
 use reflex::Reflex;
-use rng::Rng;
+pub(crate) use rng::Rng;
 use route_end::RouteEnd;
 use route_filter::RouteFilter;
 use search::NO_WAY_KEEP_MS;

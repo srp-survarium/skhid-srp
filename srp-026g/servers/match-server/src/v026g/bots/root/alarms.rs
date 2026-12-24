@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use mapdata::Vec3;
-use mission::words::{Alarm, Alert};
+use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{Bell, Time, Where};
 use super::super::side::Part;
@@ -73,6 +73,44 @@ impl Bots {
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.has_bell(Bell::at(at));
+        }
+    }
+
+    /// Where the bot at `place` stands and how worried it is. None: it is dead, or no man of a group on watch.
+    pub(crate) fn on_watch(&self, place: Place) -> Option<(Vec3, Alert)> {
+        let bot = self.bots.get(place)?.as_ref().filter(|_| self.tracker.is_alive(place))?;
+        bot.features.alert.on_watch()
+    }
+
+    /// The bot at `place` says this kind of thing now.
+    pub(crate) fn says(&mut self, place: Place, what: Bark) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.says(place, what);
+        }
+    }
+
+    /// The bot at `place` goes to the radio there and stays at it, or goes back to its duty.
+    pub(crate) fn speaks_at(&mut self, place: Place, radio: Option<Vec3>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.speaks_at(radio);
+        }
+    }
+
+    /// Whether the bot at `place` is at the radio at which it is to speak. None: it is dead, or something keeps it from that.
+    pub(crate) fn is_at_the_radio(&self, place: Place) -> Option<bool> {
+        let bot = self.bots.get(place)?.as_ref().filter(|_| self.tracker.is_alive(place))?;
+        bot.features.alert.is_at_the_radio()
+    }
+
+    /// The bot at `place` gets no answer over the radio from a group, at `now` of the match's clock. One of its mates goes to look for it at
+    /// `places`, one after the other.
+    pub(crate) fn hears_no_answer(&mut self, place: Place, places: Vec<Vec3>, now: u32) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.hears_no_answer(place, places, Time::of_clock(now));
         }
     }
 

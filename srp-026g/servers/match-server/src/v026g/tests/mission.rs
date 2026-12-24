@@ -7,12 +7,12 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Character, Group, People, Routine, Start};
+use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::Position;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::Trap;
 use ::mission::words::How;
-use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Spot, Text, Who};
+use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
@@ -468,6 +468,41 @@ fn a_patrol_on_guard_walks_its_other_route() {
         assert_eq!(bench.until(25_000, |bench| walks_since(bench, 2, before)), starts_wary);
         bench.assert_no_faults();
     }
+}
+
+/// The herdsman at the bridge asks the man of the patrol, who is 30 m away, every 10 s. When that one is dead he hears no answer.
+#[test]
+fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
+    let mut mission = with_a_patrol(1);
+    for profile in mission.shared.profiles.values_mut() {
+        profile.starts_wary = false;
+    }
+    let groups = &mut mission.cast.groups;
+    let walker = groups[&name("villagers")].people.iter().find(|people| matches!(people, People::Unnamed { .. })).cloned();
+    groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
+    let herd = groups.get_mut(&name("herd")).expect("a herd");
+    (herd.people, herd.life) = (vec![walker.expect("a man without a name")], Some(Routine::Site(name("lodge"))));
+    let every = Span { low: 10.0, high: 10.0 };
+    mission.cast.roll_calls = vec![RollCall { caller: name("herd"), at: name("bridge"), asks: vec![name("villagers")], every }];
+    let men = mission.cast.men();
+    let place_of = |group: &str| {
+        let man = men.iter().position(|man| man.group.as_str() == group && man.character.is_none()).expect("a man");
+        u8::try_from(man + 1).expect("a place")
+    };
+    let [herdsman, other] = ["herd", "villagers"].map(place_of);
+
+    let mut bench = patrol_bench(mission, open_floor());
+    show(&mut bench, 0, None);
+    let are_in = |bench: &Bench| [herdsman, other].iter().all(|place| bench.clients[0].entered().contains(place));
+    assert!(bench.until(3_000, |bench| are_in(bench) && plays(bench)));
+    let [x, y, z] = bridge();
+    show(&mut bench, usize::from(herdsman), Some([x, y, z]));
+    show(&mut bench, usize::from(other), Some([x - 30.0, y, z]));
+    bench.run(25_000);
+    assert!(calm_and_commands(&bench, herdsman).0, "he has asked twice and was answered");
+    show(&mut bench, usize::from(other), None);
+    assert!(bench.until(20_000, |bench| !calm_and_commands(bench, herdsman).0));
+    bench.assert_no_faults();
 }
 
 /// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, which is left on guard; then he walks the

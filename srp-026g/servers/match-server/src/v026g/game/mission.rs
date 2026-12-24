@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::cast::Man;
+use ::mission::words::{Alert, Bark};
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
@@ -19,7 +20,7 @@ use commands::{Commanded, named, settled};
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Post, Strike};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, Footing, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
+use crate::v026g::missions::{APART, Asked, Bodies, Entry, Field, Footing, Guards, News, OnGuard, Presence, Radio, RollCalls, Said, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -37,10 +38,55 @@ pub(super) struct People {
     posts: Vec<Option<Vec3>>,
     /// Where the men belong whose groups stay on guard.
     guards: Guards,
+    /// None: the match has not begun to play.
+    roll_calls: Option<RollCalls>,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
     sight: Sight,
+}
+
+/// A mission's men as the radio reaches them.
+struct OnAir<'a> {
+    people: &'a People,
+    bots: &'a Bots,
+}
+
+impl OnAir<'_> {
+    /// Those of the group who are in the match and live: each with where he stands and how worried he is.
+    fn men(&self, group: &Name) -> impl Iterator<Item = (usize, Vec3, Alert)> {
+        let men = self.people.mission.cast.men().into_iter().enumerate();
+        let men: Vec<usize> = men.filter(|(_, man)| man.group == group).map(|(man, _)| man).collect();
+        men.into_iter().filter_map(|man| {
+            let (stands, alert) = self.bots.on_watch(self.people.places[man])?;
+            Some((man, stands, alert))
+        })
+    }
+}
+
+impl Radio for OnAir<'_> {
+    fn callers(&self, group: &Name, at: &Name) -> Vec<usize> {
+        let radio = self.people.mission.map.points[at].position;
+        let is_free = |(man, _, alert): &(usize, Vec3, Alert)| self.people.is_free(*man) && *alert <= Alert::Wary;
+        let away = |(_, stands, _): &(usize, Vec3, Alert)| position(*stands).distance(radio);
+        let mut free: Vec<(usize, Vec3, Alert)> = self.men(group).filter(is_free).collect();
+        free.sort_by(|one, other| away(one).total_cmp(&away(other)));
+        free.into_iter().map(|(man, ..)| man).collect()
+    }
+
+    fn is_there(&self, man: usize) -> Option<bool> {
+        self.bots.is_at_the_radio(self.people.places[man])
+    }
+
+    /// Whoever fights has no hand free.
+    fn group(&self, group: &Name) -> Asked {
+        if let Some((man, ..)) = self.men(group).find(|(.., alert)| *alert < Alert::Fighting) {
+            return Asked::Answers(man);
+        }
+        let of_it = self.people.mission.cast.men().into_iter().enumerate().filter(|(_, man)| man.group == group);
+        let mut was_there = of_it.map(|(man, _)| self.people.presence(man) == Presence::Dead || self.people.bodies.has_body(man));
+        if was_there.any(|was| was) { Asked::IsSilent } else { Asked::IsNotHere }
+    }
 }
 
 /// A world that the match trusts.
@@ -102,6 +148,7 @@ impl People {
             orders: vec![None; men],
             posts: vec![None; men],
             guards: Guards::default(),
+            roll_calls: None,
             places: places.map(|(index, _)| index).collect(),
             news: None,
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
@@ -463,6 +510,34 @@ impl Game {
         let strikes = self.walkers.as_mut().map(|walkers| walkers.bots.take_strikes()).unwrap_or_default();
         for Strike { at, ms } in strikes {
             log::info!("Match {:#x}: the bell at {:.1} {:.1} {:.1} is struck at {ms} ms", self.id, at.x, at.y, at.z);
+        }
+    }
+
+    /// The men at the radios ask the groups that are elsewhere. A group that does not answer puts the one that asked on guard, and a man of
+    /// that goes to look for it.
+    pub(super) fn make_roll_calls(&mut self, now: Instant) {
+        let now = self.clock(now);
+        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_mut()) else {
+            return;
+        };
+        let mission = people.mission.clone();
+        let begun = people.roll_calls.take();
+        let mut calls = begun.unwrap_or_else(|| RollCalls::begin(&mission, now, self.id));
+        let said = calls.step(&mission, now, &OnAir { people: &*people, bots: &walkers.bots });
+        people.roll_calls = Some(calls);
+        for said in said {
+            match said {
+                Said::GoesTo { man, at } => walkers.bots.speaks_at(people.places[man], Some(bots::at(&mission.map, &at))),
+                Said::Leaves(man) => walkers.bots.speaks_at(people.places[man], None),
+                Said::Asks(man) => walkers.bots.says(people.places[man], Bark::RollCall),
+                Said::Answers(man) => walkers.bots.says(people.places[man], Bark::RollAnswer),
+                Said::HearsNothing { man, group, places } => {
+                    log::info!("Match {:#x}: the group '{group}' does not answer the radio", self.id);
+                    let places = places.iter().map(|point| bots::at(&mission.map, point)).collect();
+                    walkers.bots.says(people.places[man], Bark::Missing);
+                    walkers.bots.hears_no_answer(people.places[man], places, now);
+                }
+            }
         }
     }
 

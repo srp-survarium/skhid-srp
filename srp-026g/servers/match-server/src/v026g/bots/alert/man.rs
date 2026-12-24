@@ -110,6 +110,10 @@ impl Man {
                         self.waits_for.push(Awaited { mate: by, at: sign.at, due, why: Why::GoesToLook });
                         None
                     }
+                    Call::Goes { to, until } => {
+                        self.waits_for.push(Awaited { mate: by, at: to, due: until.after(numbers.report), why: Why::GoesToLook });
+                        None
+                    }
                     Call::Nothing(_) | Call::BreaksOff => None,
                     Call::Trouble(Trouble { news, .. }) => news.mate(),
                 }
@@ -135,7 +139,14 @@ impl Man {
                 }
                 None
             }
-            Event::Quiet | Event::Enemy(_) | Event::Bell(_) | Event::Group(_) | Event::Sent(_) | Event::Arrived | Event::Order(_) => None,
+            Event::Quiet
+            | Event::Enemy(_)
+            | Event::Bell(_)
+            | Event::Group(_)
+            | Event::Sent(_)
+            | Event::SentByRadio { .. }
+            | Event::Arrived
+            | Event::Order(_) => None,
         };
         if let Some(mate) = gone {
             self.waits_no_longer_for(mate);

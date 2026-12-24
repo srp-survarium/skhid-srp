@@ -53,10 +53,10 @@ impl Record {
 fn shown_of(was: &Awareness, is: &Awareness, calls: &[Call]) -> &'static [Bark] {
     let news = calls.iter().filter_map(|call| match call {
         Call::Trouble(Trouble { news, .. }) => Some(*news),
-        Call::Look(_) | Call::Nothing(_) | Call::BreaksOff => None,
+        Call::Look(_) | Call::Goes { .. } | Call::Nothing(_) | Call::BreaksOff => None,
     });
     let fights = |man: &Awareness| matches!(man, Awareness::Fighting { tell: Tell::Told, .. });
-    let goes = |man: &Awareness| matches!(man, Awareness::Looking { phase: LookPhase::Going, .. });
+    let goes = |man: &Awareness| matches!(man, Awareness::Looking { phase: LookPhase::Going { .. }, .. });
     match (was, is, news.max()) {
         (_, _, Some(News::Enemy)) if !fights(was) => &[Bark::SawYou],
         (_, Awareness::Searching { .. }, Some(News::ManDown(_))) => &[Bark::ManDown, Bark::LostSight],

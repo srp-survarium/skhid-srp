@@ -6,13 +6,15 @@ mod bullets;
 mod did;
 mod fallen;
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{
-    Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Tell, Time, Where,
+    Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Goes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers,
+    Sign, SignKind, Tell, Time, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -54,12 +56,46 @@ pub(crate) struct BotState {
     /// From where it counts how far he leaves his post: the post that he was at last, or where he was on his way to it or on his round.
     /// None: he has not been on duty in this life yet.
     post: Option<Vec3>,
-    /// While he believes in an enemy: his group has him go there. Else he stays at his post and faces the place.
-    out: bool,
+    /// While he believes in an enemy: his group has him go there. None: he stays at his post and faces the place.
+    out: Option<Goes>,
     /// He is the one who runs to the bell.
     bell: Option<BellRun>,
     /// The bell that he has struck, until the match takes it.
     struck: Option<Strike>,
+    /// The radio at which he is to speak.
+    radio: Option<Vec3>,
+    /// He is out after a silent group, until he is back within a shout of his post.
+    road: Option<Road>,
+}
+
+/// The way of a man who is out after a silent group. Until it ends all that he says goes by radio: he is out of every shout's reach.
+#[derive(Clone, Debug, PartialEq)]
+struct Road {
+    /// Where he has still to look, the next place first.
+    places: VecDeque<Vec3>,
+    until: Time,
+    /// The post that he left for it. He may be given another one before he is back.
+    from: Vec3,
+    /// From there to the farthest of them.
+    reach_m: f32,
+}
+
+impl Road {
+    /// A sign for the next place. None: he has been everywhere, or his time is over.
+    fn next(&self, now: Time) -> Option<Event> {
+        let at = *self.places.front().filter(|_| now < self.until)?;
+        let sign = Sign { kind: SignKind::NoAnswer, at: Where::At(at), time: now };
+        Some(Event::SentByRadio { sign, until: self.until })
+    }
+
+    /// How he says this from there. Those at his camp wait for him also where a noise draws him, and none of them leaves a sign of his own
+    /// to him.
+    fn says(call: Call, now: Time, numbers: &Numbers) -> Call {
+        match call {
+            Call::Look(sign) => Call::Goes { to: sign.at, until: now.after(numbers.walk) },
+            Call::Goes { .. } | Call::Nothing(_) | Call::BreaksOff | Call::Trouble(_) => call,
+        }
+    }
 }
 
 /// A bell is struck: where it hangs, and when, on the match's clock.
@@ -138,6 +174,16 @@ pub(crate) struct Watch {
     faced: Option<Faced>,
     /// The bell of its site.
     bell: Option<Bell>,
+    /// Another group did not answer, until it is settled who goes to look.
+    unanswered: Option<Unanswered>,
+}
+
+/// The man at the radio has asked in vain for a group.
+#[derive(Clone, Debug)]
+pub(crate) struct Unanswered {
+    pub(crate) by: Place,
+    /// Where to look for it, one place after the other.
+    pub(crate) places: Vec<Vec3>,
 }
 
 /// A man has turned to a sign.
@@ -164,6 +210,7 @@ struct Said {
     by: Place,
     from: Vec3,
     call: Call,
+    by_radio: bool,
     /// Whose doing it is, as [`Did::caused_by`].
     caused_by: Option<Place>,
 }
@@ -171,11 +218,27 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { kind: _, goes_by, knows, bullets: _, record: _, felt: _, sent, mates_sent, stood: _, post, out, bell, struck: _ } = self;
+        let Self {
+            kind: _,
+            goes_by,
+            knows,
+            bullets: _,
+            record: _,
+            felt: _,
+            sent,
+            mates_sent,
+            stood: _,
+            post,
+            out,
+            bell,
+            struck: _,
+            radio,
+            road,
+        } = self;
         if let GoesBy::Alarm(man) = goes_by {
             *man = Man::at_post(Guard::Calm);
         }
-        (*knows, *sent, *post, *out, *bell) = (None, None, None, false, None);
+        (*knows, *sent, *post, *out, *bell, *radio, *road) = (None, None, None, None, None, None, None);
         mates_sent.clear();
     }
 }
@@ -236,8 +299,8 @@ impl BotState {
         }
     }
 
-    /// A man who goes with the players says this to them.
-    pub(crate) fn says(&mut self, by: Place, what: mission::words::Bark) {
+    /// He says this kind of thing now, for the players near him.
+    pub(crate) fn says(&mut self, by: Place, what: Bark) {
         self.record.does(by, what);
     }
 
@@ -282,8 +345,8 @@ impl BotState {
     }
 
     /// His group sends him to look into what a mate has turned to.
-    pub(crate) fn send(&mut self, faced: &Faced, now: Time) {
-        self.sent = Some(SentOut { sign: faced.sign, lapses: now.after(SETS_OUT_WITHIN), caused_by: faced.caused_by });
+    pub(crate) fn send(&mut self, sign: Sign, caused_by: Option<Place>, now: Time) {
+        self.sent = Some(SentOut { sign, lapses: now.after(SETS_OUT_WITHIN), caused_by });
     }
 
     /// His group sends this mate, who stands there, to look into what he has turned to.
@@ -291,8 +354,8 @@ impl BotState {
         self.mates_sent.push((mate, stands));
     }
 
-    /// His group has him go to the trouble he believes in, or not.
-    pub(crate) fn goes_out(&mut self, goes: bool) {
+    /// His group has him go to the trouble he believes in. None: it has not.
+    pub(crate) fn goes_out(&mut self, goes: Option<Goes>) {
         self.out = goes;
     }
 
@@ -334,6 +397,39 @@ impl BotState {
         self.record.take()
     }
 
+    /// Where he stands and how worried he is by what he knows himself, as he last thought. None: he goes by no alarm, or has not thought
+    /// yet.
+    pub(crate) fn on_watch(&self) -> Option<(Vec3, Alert)> {
+        self.stood.zip(self.man().map(|man| man.awareness().level()))
+    }
+
+    /// He goes to the radio there and stays at it, or goes back to his duty.
+    pub(crate) fn speaks_at(&mut self, radio: Option<Vec3>) {
+        self.radio = radio;
+    }
+
+    /// Whether he is at the radio at which he is to speak, and nothing keeps him from it. None: something does.
+    pub(crate) fn is_at_the_radio(&self) -> Option<bool> {
+        let Some(Errand::Calls(radio)) = self.errand() else {
+            return None;
+        };
+        let stands = self.stood?;
+        Some(stands.distance_xz(radio) <= THERE_M && one_floor(stands.y, radio.y))
+    }
+
+    /// His group sends him to these places, one after the other, after a group that gives no answer.
+    pub(crate) fn send_by_radio(&mut self, places: Vec<Vec3>, until: Time, now: Time) {
+        let Some(from) = self.post.or(self.stood) else {
+            return;
+        };
+        let reach_m = places.iter().map(|place| place.distance_xz(from)).fold(0.0, f32::max);
+        let road = Road { places: places.into(), until, from, reach_m };
+        if let Some(Event::SentByRadio { sign, .. }) = road.next(now) {
+            self.send(sign, None, now);
+            self.road = Some(road);
+        }
+    }
+
     /// The bell that he has struck since the match last asked.
     pub(crate) fn take_strike(&mut self) -> Option<Strike> {
         self.struck.take()
@@ -345,9 +441,12 @@ impl BotState {
         if let (Some(run), Awareness::Searching { tell: Tell::Told, .. }) = (self.bell, awareness) {
             return Some(Errand::Rings(run.at));
         }
+        if let (Some(radio), Awareness::AtPost { .. }) = (self.radio, awareness) {
+            return Some(Errand::Calls(radio));
+        }
         let errand = awareness.errand();
         match errand {
-            Some(errand) if !self.out => Some(errand.at_his_post()),
+            Some(errand) if self.out.is_none() => Some(errand.at_his_post()),
             None | Some(Errand::Searches(_)) => self.halts_before(awareness).or(errand),
             Some(_) => errand,
         }
@@ -359,7 +458,8 @@ impl BotState {
             return None;
         };
         let (stands, post) = self.stood.zip(self.post)?;
-        let halts = self.kind.is_at_his_limit(stands, post) && !self.kind.goes_as_far_as(trouble, post);
+        let is_led_on = matches!(self.out, Some(Goes::ToHimWhoCalled { reach_m }) if stands.distance_xz(post) < reach_m);
+        let halts = !is_led_on && self.kind.is_at_his_limit(stands, post) && !self.kind.goes_as_far_as(trouble, post);
         halts.then_some(match trouble {
             Where::At(place) if !self.kind.may_leave() => Errand::StandsTo(place),
             Where::At(_) | Where::Towards(_) => Errand::Faces(trouble),
@@ -398,14 +498,45 @@ impl BotState {
         let GoesBy::Alarm(man) = &mut self.goes_by else {
             return;
         };
-        for event in events.into_iter().chain([Event::Quiet]) {
+        let shout_m = watch.numbers.shout.get();
+        let is_far_from = |post: Vec3| me.feet.distance_xz(post) > shout_m;
+        let mut events = VecDeque::from(events);
+        events.push_back(Event::Quiet);
+        while let Some(event) = events.pop_front() {
             let was = man.awareness().clone();
             let calls;
             (*man, calls) = man.clone().step(now, event, &watch.numbers);
             self.record.steps(me.place, &was, man.awareness(), &calls);
             for call in calls {
-                watch.calls.push(Said { by: me.place, from: me.feet, call, caused_by: self.record.stirred_by() });
-                watch.group.step(now, GroupEvent::Called { by: me.place, call }, &watch.numbers);
+                let by_radio = self.road.is_some();
+                let call = if by_radio { Road::says(call, now, &watch.numbers) } else { call };
+                watch.calls.push(Said { by: me.place, from: me.feet, call, by_radio, caused_by: self.record.stirred_by() });
+                // Whom he sees before he has left his camp is the camp's enemy.
+                let goes_to_help = match self.out {
+                    Some(Goes::ToHimWhoCalled { reach_m }) if self.post.is_some_and(is_far_from) => Some(reach_m),
+                    Some(_) | None => None,
+                };
+                let told = match self.road.as_ref().map(|road| road.reach_m).or(goes_to_help) {
+                    Some(reach_m) => GroupEvent::CalledFromAfar { by: me.place, reach_m, call },
+                    None => GroupEvent::Called { by: me.place, call },
+                };
+                watch.group.step(now, told, &watch.numbers);
+                if let Some(road) = &mut self.road {
+                    match call {
+                        Call::Nothing(Sign { kind: SignKind::NoAnswer, .. }) => {
+                            road.places.pop_front();
+                        }
+                        Call::BreaksOff | Call::Trouble(_) => road.places.clear(),
+                        Call::Look(_) | Call::Goes { .. } | Call::Nothing(_) => {}
+                    }
+                }
+            }
+            // A noise on his way has kept him, or the place that he has seen was not the last.
+            if matches!(man.awareness(), Awareness::AtPost { .. }) && self.sent.is_none() && self.road.is_some() {
+                match self.road.as_ref().and_then(|road| road.next(now)) {
+                    Some(goes_on) => events.push_front(goes_on),
+                    None => self.road = self.road.take().filter(|road| is_far_from(road.from)),
+                }
             }
         }
     }
@@ -455,7 +586,7 @@ impl Watch {
 
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers) -> Self {
-        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None }
+        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, unanswered: None }
     }
 
     pub(crate) fn group(&mut self) -> &mut Group {
@@ -473,7 +604,7 @@ impl Watch {
             post: post.or(*stood)?,
             kind: *kind,
             awareness: man.by_now(now, &self.numbers),
-            is_out: *out,
+            is_out: out.is_some(),
             is_sent: sent.is_some_and(|sent| now < sent.lapses),
         })
     }
@@ -499,6 +630,17 @@ impl Watch {
     /// For whom its bell has rung.
     fn heard_the_bell(&self) -> Option<Where> {
         self.bell.and_then(Bell::has_rung)
+    }
+
+    /// Its man `by` gets no answer from a group: they are on guard from now on, and one of them goes to look for it at `places`.
+    pub(crate) fn hears_no_answer(&mut self, by: Place, places: Vec<Vec3>, now: Time) {
+        self.group.step(now, GroupEvent::Radio, &self.numbers);
+        self.unanswered = Some(Unanswered { by, places }).filter(|unanswered| !unanswered.places.is_empty());
+    }
+
+    /// The last group that did not answer since it was last asked.
+    pub(crate) fn unanswered(&mut self) -> Option<Unanswered> {
+        self.unanswered.take()
     }
 
     /// Its bell rings for an enemy at `at`: every man of it hears that at his next think, wherever he is.
@@ -556,8 +698,8 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
     let had = bot.features.alert.catches_up(watch);
-    let calls = watch.called_since(had.calls, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
-    let calls: Vec<Said> = calls.copied().collect();
+    let reaches_him = |said: &&Said| said.by_radio || knowledge.reach(Word::Call, said.from).reaches(me.feet);
+    let calls: Vec<Said> = watch.called_since(had.calls, bot.place).filter(reaches_him).copied().collect();
     events.extend(calls.iter().map(|said| Event::Heard { by: said.by, call: said.call }));
     let rung = watch.heard_the_bell().filter(|_| !had.bell);
     events.extend(rung.map(Event::Bell));
@@ -592,7 +734,11 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let is_at_ease = matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. }));
     bot.features.alert.record.stirs(stirred_by, called, is_at_ease);
     events.extend(half_seen.into_iter().map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
-    events.extend(sent.map(|sent| Event::Sent(sent.sign)));
+    let sets_out = |sent: SentOut| match (&bot.features.alert.road, sent.sign.kind) {
+        (Some(road), SignKind::NoAnswer) => Event::SentByRadio { sign: sent.sign, until: road.until },
+        _ => Event::Sent(sent.sign),
+    };
+    events.extend(sent.map(sets_out));
     if bot.features.alert.arrives(me) {
         events.push(Event::Arrived);
     }
@@ -679,7 +825,7 @@ fn passes(due: &Due, shooter: &PlaceView) -> Option<Metres> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::alert::Shot;
+    use super::super::super::alert::{News, Shot, Trouble};
     use super::super::super::objective::{Mode, TeamMode};
     use super::super::super::plays::tests::Scenario;
     use super::super::super::plays::sentry::Post;
@@ -733,9 +879,47 @@ mod tests {
         assert_eq!(pair.gets(0, 3.9, vec![]), (Gun::ComesUp, false));
         assert_eq!(pair.gets(0, 4.0, vec![]), (Gun::Free, false));
         assert_eq!(pair.gets(0, 13.0, vec![]), (Gun::Free, true));
-        pair.men[0].0.goes_out(true);
+        pair.men[0].0.goes_out(Some(Goes::ToTheTrouble));
         assert_eq!(pair.gets(0, 39.9, vec![]), (Gun::Free, false));
         assert_eq!(pair.gets(0, 40.0, vec![]), (Gun::Down, true));
+    }
+
+    /// The other man has called from afar, and he goes to help him.
+    #[test]
+    fn a_helper_who_sees_an_enemy_at_the_camp_calls_everybody() {
+        for (away_m, goes) in [(24.0, Goes::ToTheTrouble), (26.0, Goes::ToHimWhoCalled { reach_m: 60.0 })] {
+            let mut pair = Pair::on_guard();
+            let call = Call::Trouble(Trouble { news: News::Enemy, at: Where::At(Vec3::new(60.0, 0.0, 0.0)) });
+            let called = GroupEvent::CalledFromAfar { by: 1, reach_m: 60.0, call };
+            pair.watch.group.step(Time::of_clock(1_000), called, &pair.watch.numbers);
+            pair.men[0].0.post = Some(Vec3::ZERO);
+            pair.men[0].0.goes_out(Some(pair.watch.group.goes()));
+            pair.men[0].1.feet = Vec3::new(away_m, 0.0, 0.0);
+            pair.gets(0, 2.0, vec![ENEMY]);
+            pair.gets(0, 4.0, vec![]);
+            assert_eq!(pair.watch.group.goes(), goes, "{away_m} m from his post");
+        }
+    }
+
+    /// He has looked at the only place, and the camp gives him another post meanwhile.
+    #[test]
+    fn a_man_is_on_the_radio_until_he_is_back_where_he_came_from() {
+        let mut pair = Pair::on_guard();
+        let place = Vec3::new(40.0, 0.0, 0.0);
+        pair.men[0].0.post = Some(Vec3::ZERO);
+        pair.men[0].0.send_by_radio(vec![place], Time::of_clock(60_000), Time::of_clock(1_000));
+        pair.men[0].0.sent = None;
+        pair.men[0].1.feet = place;
+        pair.gets(0, 1.0, vec![]);
+        pair.gets(0, 10.0, vec![Event::Arrived]);
+        pair.gets(0, 30.0, vec![]);
+        assert_eq!(pair.hears(1), [0, 0], "he goes, and has found nothing");
+        pair.men[0].0.post = Some(place);
+        for (away_m, is_out) in [(40.0, true), (26.0, true), (24.0, false)] {
+            pair.men[0].1.feet = Vec3::new(away_m, 0.0, 0.0);
+            pair.gets(0, 31.0, vec![]);
+            assert_eq!(pair.men[0].0.road.is_some(), is_out, "{away_m} m from the post that he left");
+        }
     }
 
     #[test]

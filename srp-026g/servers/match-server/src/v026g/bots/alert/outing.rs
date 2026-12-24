@@ -13,6 +13,8 @@ enum Cause {
     Body,
     /// A shot from far away: whoever goes out walks into the next.
     ShotAt,
+    /// What a man says over the radio who is out alone: he was shot at, or an enemy is there.
+    Report,
     /// The bell of their site.
     Bell,
     /// A gun with no silencer or a blast near them, and nobody seen.
@@ -26,6 +28,24 @@ enum Cause {
 pub(super) struct Outing {
     cause: Cause,
     pub(super) to: Where,
+    report: Option<Report>,
+}
+
+/// A man who is out alone calls the others to him over the radio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Report {
+    pub(super) by: Place,
+    /// So far from his post he was sent, and so far they go to him, however near to theirs they stay else.
+    pub(super) reach_m: f32,
+}
+
+/// For what a man who believes in an enemy leaves his post.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Goes {
+    /// For the trouble of his group, as far as his kind goes.
+    ToTheTrouble,
+    /// To a man who called from afar over the radio, at least so many metres from his post.
+    ToHimWhoCalled { reach_m: f32 },
 }
 
 /// A man of a group who can be told to go.
@@ -55,27 +75,47 @@ impl Cause {
     fn raises(self) -> bool {
         match self {
             Self::MateMissed | Self::Body | Self::ShotAt => false,
-            Self::Bell | Self::Bang | Self::ManDown | Self::Enemy => true,
+            Self::Report | Self::Bell | Self::Bang | Self::ManDown | Self::Enemy => true,
         }
     }
 }
 
 impl Outing {
     pub(super) fn of(trouble: Trouble) -> Self {
-        Self { cause: Cause::of(trouble.news), to: trouble.at }
+        Self::to_one(Cause::of(trouble.news), trouble.at)
+    }
+
+    fn to_one(cause: Cause, to: Where) -> Self {
+        Self { cause, to, report: None }
+    }
+
+    /// Whatever he meets there is no reason for the whole group to leave its posts.
+    pub(super) fn to_him_who_reports(trouble: Trouble, report: Report) -> Self {
+        let cause = match trouble.news {
+            News::Missed(_) | News::Body(_) => Cause::of(trouble.news),
+            News::ShotAt | News::ManDown(_) | News::Enemy => Cause::Report,
+        };
+        Self { cause, to: trouble.at, report: Some(report) }
     }
 
     pub(super) fn to_a_bang(to: Where) -> Self {
-        Self { cause: Cause::Bang, to }
+        Self::to_one(Cause::Bang, to)
     }
 
     pub(super) fn to_the_enemy_of_a_bell(to: Where) -> Self {
-        Self { cause: Cause::Bell, to }
+        Self::to_one(Cause::Bell, to)
     }
 
-    /// The outing of a group that has this one and learns of `newer`.
+    /// The outing of a group that has this one and learns of `newer`. Whoever called from afar is not left alone for it, but when everybody
+    /// goes.
     pub(super) fn then(self, newer: Self) -> Self {
-        if self.cause > newer.cause { self } else { newer }
+        let gravest = if self.cause > newer.cause { self } else { newer };
+        let report = newer.report.or(self.report).filter(|_| !gravest.takes_everybody());
+        Self { report, ..gravest }
+    }
+
+    pub(super) fn report(self) -> Option<Report> {
+        self.report
     }
 
     /// Whether everybody goes who can. Else those who do not are free for something else.
@@ -83,15 +123,21 @@ impl Outing {
         self.cause == Cause::Enemy
     }
 
-    /// Whom of `hands` it takes.
+    pub(super) fn goes(self) -> Goes {
+        self.report.map_or(Goes::ToTheTrouble, |Report { reach_m, .. }| Goes::ToHimWhoCalled { reach_m })
+    }
+
+    /// Whom of `hands` it takes. Those who go to a man are besides him.
     pub(super) fn takes(self, hands: &[Hand]) -> Vec<Place> {
+        let is_he = |hand: &&Hand| self.report.is_some_and(|report| report.by == hand.man);
         let count = match self.cause {
             Cause::ShotAt => 0,
-            Cause::MateMissed | Cause::Body | Cause::Bell | Cause::Bang | Cause::ManDown => 2,
+            Cause::MateMissed | Cause::Body | Cause::Report | Cause::Bell | Cause::Bang | Cause::ManDown => 2,
             Cause::Enemy => hands.len(),
         };
-        let come: Vec<Hand> = hands.iter().filter(|hand| hand.runs_to_alarm || !self.cause.raises()).copied().collect();
-        who_goes(count, &come)
+        let others = hands.iter().filter(|hand| !is_he(hand));
+        let come: Vec<Hand> = others.filter(|hand| hand.runs_to_alarm || !self.cause.raises()).copied().collect();
+        hands.iter().filter(is_he).map(|he| he.man).chain(who_goes(count, &come)).collect()
     }
 }
 
@@ -143,6 +189,28 @@ mod tests {
             (of(News::Enemy), vec![3, 1, 4, 0]),
         ] {
             assert_eq!(outing.takes(&hands(&[])), go, "{outing:?}");
+        }
+    }
+
+    /// Man 4 is out there. Two go to him, whatever he has met, and an enemy whom a man at the camp sees calls everybody.
+    #[test]
+    fn two_go_to_a_man_who_reports_from_where_he_is_alone() {
+        let report = Report { by: 4, reach_m: 60.0 };
+        let reported = |news| Outing::to_him_who_reports(Trouble { news, at: place(0.0) }, report);
+        for news in [News::Missed(2), News::Body(2), News::ShotAt, News::ManDown(2), News::Enemy] {
+            assert_eq!(reported(news).takes(&hands(&[])), [4, 3, 1], "{news:?}");
+        }
+        let called = reported(News::Enemy);
+        let down = Outing::of(Trouble { news: News::ManDown(2), at: place(9.0) });
+        for graver in [Outing::to_the_enemy_of_a_bell(place(9.0)), Outing::to_a_bang(place(9.0)), down] {
+            for outing in [called.then(graver), graver.then(called)] {
+                let told = (outing.to, outing.goes(), outing.takes(&hands(&[4])));
+                assert_eq!(told, (place(9.0), Goes::ToHimWhoCalled { reach_m: 60.0 }, vec![4, 3, 1]), "{graver:?}");
+            }
+        }
+        let seen = Outing::of(Trouble { news: News::Enemy, at: place(9.0) });
+        for outing in [called.then(seen), seen.then(called)] {
+            assert_eq!((outing.takes(&hands(&[])), outing.goes()), (vec![3, 1, 4, 0], Goes::ToTheTrouble));
         }
     }
 

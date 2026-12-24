@@ -4,7 +4,7 @@ use mission::words::{Alarm, Alert};
 
 use super::super::super::view::Place;
 use super::super::tests::{self, NORMAL, Soldier, place, seconds, sign, trouble};
-use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Hand, Known, News, Noise, Numbers, Shot, SignKind, Until};
+use super::super::{Call, Event, Goes, Group, GroupAlarm, GroupEvent, Guard, Hand, Known, News, Noise, Numbers, Shot, SignKind, Until};
 
 fn numbers() -> Numbers {
     tests::numbers(NORMAL)
@@ -31,6 +31,7 @@ fn what_a_group_is_told_moves_its_alarm() {
         (called(1, News::ShotAt), Alarm::Wary, Alarm::Wary),
         (called(1, News::ManDown(2)), Alarm::Fighting, Alarm::Wary),
         (called(1, News::Enemy), Alarm::Fighting, Alarm::Wary),
+        (GroupEvent::CalledFromAfar { by: 1, reach_m: 60.0, call: trouble(News::Enemy, place(0.0)) }, Alarm::Fighting, Alarm::Wary),
         (GroupEvent::EnemyAbout, Alarm::Fighting, Alarm::Wary),
         (GroupEvent::Bang(place(9.0)), Alarm::Fighting, Alarm::Wary),
         (GroupEvent::Bell(place(9.0)), Alarm::Fighting, Alarm::Wary),
@@ -48,6 +49,20 @@ fn what_a_group_is_told_moves_its_alarm() {
         group.step(seconds(86_400.0), event, &numbers());
         assert_eq!(group.alarm().level(), Alarm::Fighting, "{event:?} to a raised group");
     }
+}
+
+/// Man 1 calls from afar, and the nearest two go to him. When one of them sees the enemy there too, the others still stay.
+#[test]
+fn a_man_who_went_to_help_does_not_call_the_others_out() {
+    let hands = hands(0..5);
+    let mut group = group();
+    for by in [1, 0] {
+        let call = trouble(News::Enemy, place(0.0));
+        group.step(seconds(0.0), GroupEvent::CalledFromAfar { by, reach_m: 60.0, call }, &numbers());
+        assert_eq!((group.sends(&hands), group.goes()), (vec![1, 0, 2], Goes::ToHimWhoCalled { reach_m: 60.0 }), "{by} calls");
+    }
+    group.step(seconds(0.0), called(4, News::Enemy), &numbers());
+    assert_eq!((group.sends(&hands).len(), group.goes()), (5, Goes::ToTheTrouble), "a man at the camp sees him");
 }
 
 #[test]

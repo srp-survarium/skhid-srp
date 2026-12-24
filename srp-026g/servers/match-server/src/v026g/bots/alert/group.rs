@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use mission::words::{Alarm, Alert};
 
 use super::super::view::Place;
-use super::outing::{Outing, who_goes};
-use super::{Call, Guard, Hand, Man, News, Numbers, Sign, Time, Until, Where};
+use super::outing::{Outing, Report, who_goes};
+use super::{Call, Goes, Guard, Hand, Man, News, Numbers, Sign, Time, Until, Where};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GroupAlarm {
@@ -37,6 +37,8 @@ pub(crate) enum GroupEvent {
     Quiet,
     /// One of its men calls out.
     Called { by: Place, call: Call },
+    /// The same from afar: `by` is out alone, and `reach_m` metres from his post at the most, or has gone to help one who is.
+    CalledFromAfar { by: Place, reach_m: f32, call: Call },
     /// All of it knows of an enemy at once: the story's alarm; or a man who has told senses him still.
     EnemyAbout,
     /// The bell of its site rings for an enemy there.
@@ -45,7 +47,7 @@ pub(crate) enum GroupEvent {
     Bang(Where),
     /// One of its men died, whoever saw it.
     Fell { man: Place, to: Shot },
-    /// Another group says over the radio that it is raised.
+    /// Trouble elsewhere, over the radio: another group is raised, or gives no answer.
     Radio,
 }
 
@@ -97,7 +99,13 @@ impl Group {
             GroupEvent::Quiet => {}
             GroupEvent::Called { by, call } => {
                 self.learns(by, Known::Present);
-                self.called(call, now, numbers);
+                self.called(call, None, now, numbers);
+            }
+            GroupEvent::CalledFromAfar { by, reach_m, call } => {
+                self.learns(by, Known::Present);
+                // Whoever has gone to help speaks for the one who called first.
+                let first = self.outing.and_then(Outing::report);
+                self.called(call, first.or(Some(Report { by, reach_m })), now, numbers);
             }
             GroupEvent::EnemyAbout => self.raise(now),
             GroupEvent::Bang(at) => {
@@ -143,6 +151,11 @@ impl Group {
         who_goes(men.saturating_sub(looking), hands)
     }
 
+    /// Who of `hands` goes after a silent group: one man.
+    pub(crate) fn sends_one(&self, hands: &[Hand]) -> Option<Place> {
+        who_goes(1, hands).first().copied()
+    }
+
     /// Whether it counts on `man`: on one who died and whom nobody has found or missed as on any other.
     pub(crate) fn counts_on(&self, man: Place) -> bool {
         self.known(man) == Some(Known::Present)
@@ -151,6 +164,11 @@ impl Group {
     /// The place of the trouble that men of it go to.
     pub(crate) fn outing_to(&self) -> Option<Where> {
         self.outing.map(|outing| outing.to)
+    }
+
+    /// For what those leave their posts whom it [`sends`](Self::sends).
+    pub(crate) fn goes(&self) -> Goes {
+        self.outing.map_or(Goes::ToTheTrouble, Outing::goes)
     }
 
     /// Who leaves his post of `hands`, all of its men who believe in an enemy. Without an outing each goes where an order sends him.
@@ -197,12 +215,12 @@ impl Group {
         self.vain = self.vain.filter(|vain| now < vain.forgotten);
     }
 
-    fn called(&mut self, call: Call, now: Time, numbers: &Numbers) {
+    fn called(&mut self, call: Call, report: Option<Report>, now: Time, numbers: &Numbers) {
         match call {
-            Call::Look(_) | Call::BreaksOff => {}
+            Call::Look(_) | Call::Goes { .. } | Call::BreaksOff => {}
             Call::Nothing(sign) => self.looked_in_vain(sign, now, numbers),
             Call::Trouble(trouble) => {
-                self.goes_to(Outing::of(trouble));
+                self.goes_to(report.map_or(Outing::of(trouble), |report| Outing::to_him_who_reports(trouble, report)));
                 match trouble.news {
                     News::Missed(mate) => {
                         self.learns(mate, Known::Missed);
