@@ -135,7 +135,7 @@ words! {
     /// Which of the lines that say what an enemy does the players read.
     Caption in "caption-kind" {
         Alarm = "alarm", Grenade = "grenade", Noticed = "noticed", Searching = "searching",
-        Calmed = "calmed", Reloading = "reloading", Nothing = "none",
+        Calmed = "calmed", Nothing = "none",
     }
 
     /// What a man does at his post.

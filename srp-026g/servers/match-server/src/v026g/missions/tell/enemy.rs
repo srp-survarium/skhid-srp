@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn nothing_is_read_of_a_friend_nor_of_what_the_table_has_no_line_for() {
         assert_eq!(Show::of(false, [1.0; 3]).readers(1, Bark::Suspicious), [0; 0]);
-        for what in [Bark::ManDown, Bark::Reloading] {
+        for what in [Bark::ManDown, Bark::Grenade] {
             assert_eq!(Show::of(true, [1.0; 3]).readers(1, what), [0; 0], "{what:?}");
         }
     }

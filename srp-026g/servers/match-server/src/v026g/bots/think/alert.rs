@@ -360,8 +360,6 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     bot.features.alert.goes_through(events, time, me, watch);
     bot.features.alert.stood = Some(me.feet);
-    let fights = bot.features.alert.gun() == Gun::Free;
-    bot.features.alert.record.reloads(me.place, &view.sounds, fights);
     if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man.as_ref().map(Man::awareness) {
         let caused_by = bot.features.alert.record.stirred_by();
         watch.faced = Some(Faced { by: bot.place, stands: me.feet, sign: *into, caused_by });

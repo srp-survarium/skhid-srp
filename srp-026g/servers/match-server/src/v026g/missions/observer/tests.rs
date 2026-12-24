@@ -112,7 +112,7 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
     let mut a_match = Match::new();
     let by = |by| Did {
         by,
-        what: Bark::Reloading,
+        what: Bark::Grenade,
         caused_by: Some(0),
     };
     a_match.done = vec![by(2), by(4)];
@@ -121,7 +121,7 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
         let scene = look.scene(&|_, _| true);
         let does = Does {
             man: 2,
-            what: Bark::Reloading,
+            what: Bark::Grenade,
             at: at(30.0),
             caused_by: Some(0),
         };

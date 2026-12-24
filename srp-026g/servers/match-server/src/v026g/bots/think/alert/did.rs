@@ -4,7 +4,7 @@
 use mission::words::Bark;
 
 use super::super::super::alert::{Awareness, Call, LookPhase, News, Tell, Trouble};
-use super::super::super::view::{Heard, Place, Sound, SoundKind, Sounds};
+use super::super::super::view::Place;
 
 /// A man did this, at the place `by` of the match. `caused_by`: whose doing it was, as far as that can be said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,8 +21,6 @@ pub(super) struct Record {
     done: Vec<Did>,
     /// The enemy who stirred him last, or stirred the mate whose word he goes by, since he was last at ease.
     stirred_by: Option<Place>,
-    /// How many of the match's sounds he has looked through for his own.
-    sounds: Heard,
 }
 
 impl Record {
@@ -43,15 +41,6 @@ impl Record {
     pub(super) fn steps(&mut self, by: Place, was: &Awareness, is: &Awareness, calls: &[Call]) {
         for &what in shown_of(was, is, calls) {
             self.does(by, what);
-        }
-    }
-
-    /// The match's sounds have his reloads. They are told of a man who fights.
-    pub(super) fn reloads(&mut self, by: Place, sounds: &Sounds, fights: bool) {
-        let is_his = |sound: &Sound| sound.from == by && sound.kind == SoundKind::Reload;
-        let has_reloaded = self.sounds.take(sounds).iter().any(is_his);
-        if has_reloaded && fights {
-            self.does(by, Bark::Reloading);
         }
     }
 
