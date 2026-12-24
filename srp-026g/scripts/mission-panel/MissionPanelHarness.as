@@ -25,7 +25,9 @@ package
          st_srp_hud_talk_use:"E",st_srp_hud_talk_choose:"choose",st_srp_hud_talk_wheel:"wheel",
          st_srp_hud_talk_move:"move",st_srp_hud_talk_next:"next",st_srp_hud_brief_where:"Where",
          st_srp_hud_brief_who:"Who",st_srp_hud_brief_time:"Time",st_srp_hud_brief_pay:"Pay",
-         st_srp_hud_brief_time_value:"up to %1$s minutes",st_srp_hud_brief_pay_value:"%1$s silver"};
+         st_srp_hud_brief_time_value:"up to %1$s minutes",st_srp_hud_brief_pay_value:"%1$s silver",
+         st_srp_hud_time_left:"Time left",st_srp_hud_time_left_five_minutes:"5 minutes left",
+         st_srp_hud_time_left_one_minute:"1 minute left"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -216,6 +218,7 @@ package
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "tab-goal": return _hud.mission.tab.visible ? textOn(_hud.mission.tab,0).text : "";
+            case "tab-time": return timeLeft();
             case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
             case "tab-places": return places();
             default: return "no such thing";
@@ -230,6 +233,17 @@ package
             if(getQualifiedClassName(child) == "survarium.mission::" + name) return child as DisplayObjectContainer;
          }
          return null;
+      }
+
+      // The row under the list, "" while there is none.
+      private function timeLeft() : String
+      {
+         for(var i:int = 0; i < _hud.mission.tab.numChildren; i++)
+         {
+            var row:Sprite = _hud.mission.tab.getChildAt(i) as Sprite;
+            if(row != null && row.visible) return textOn(row,0).text + " " + textOn(row,1).text;
+         }
+         return "";
       }
 
       // Who stands in a column of the Tab list, "-" for nobody.

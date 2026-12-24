@@ -13,12 +13,16 @@ package survarium.mission
    // is none.
    public class MissionPanel extends Sprite
    {
+      // How long a warning of the mission's time stands.
+      private static const WARNING_MS:int = 8000;
+
       // The game's calls (a harness puts its own).
       public var call:Function = ExternalInterface.call;
 
       private var _goal:MissionGoal;
       private var _caption:MissionCaption;
       private var _clock:MissionClock;
+      private var _time:MissionTime = new MissionTime();
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
@@ -163,6 +167,12 @@ package survarium.mission
          _clock.stop();
       }
 
+      public function tellTime(seconds:int, runs:Boolean) : void
+      {
+         _time.tell(seconds * 1000,runs,getTimer());
+         follow();
+      }
+
       public function hint(text:String, seconds:int) : void
       {
          _goal.setHint(text,seconds * 1000,getTimer());
@@ -205,6 +215,7 @@ package survarium.mission
          _goal.clear();
          _caption.clear();
          _clock.stop();
+         _time = new MissionTime();
          endTalk();
          pinOnMaps(MissionPin.NONE);
          follow();
@@ -222,7 +233,13 @@ package survarium.mission
       private function follow(event:Event = null) : void
       {
          var now:int = getTimer();
-         var running:Boolean = _goal.draw(now);
+         var warning:String = _time.warning(now);
+         if(warning.length > 0)
+         {
+            _goal.setHint(LocalizationData.getName(warning),WARNING_MS,now);
+         }
+         _tab.timeLeft = _time.left(now);
+         var running:Boolean = _goal.draw(now) || _time.runs(now);
          running = _caption.draw(now) || running;
          running = _clock.draw(now) || running;
          if(running)

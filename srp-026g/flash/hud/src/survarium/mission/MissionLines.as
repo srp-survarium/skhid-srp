@@ -28,6 +28,9 @@ package survarium.mission
             case "H":
                tellHint(fields,text,panel);
                break;
+            case "N":
+               tellTime(fields,panel);
+               break;
             case "S":
                if(fields[1] == "-")
                {
@@ -77,6 +80,17 @@ package survarium.mission
          if(!isNaN(seconds) && text.length > 0)
          {
             panel.hint(text,seconds);
+         }
+      }
+
+      // N <seconds left> <r: it runs, s: it stands>|
+      private static function tellTime(fields:Array, panel:MissionPanel) : void
+      {
+         var seconds:Number = whole(fields[1]);
+         var runs:Boolean = fields[2] == MissionTime.RUNS;
+         if(!isNaN(seconds) && (runs || fields[2] == MissionTime.STANDS))
+         {
+            panel.tellTime(seconds,runs);
          }
       }
 
