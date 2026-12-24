@@ -111,7 +111,8 @@ mod tests {
             sees: &|_, man| in_sight.contains(&man.x),
             men: Vec::new(),
         };
-        let entry = field.entry_for(&name("gate"), &|_| false);
+        let gate = name("gate");
+        let entry = field.entry_for(&gate, &|_| false);
         entry.map(Name::to_string)
     }
 
