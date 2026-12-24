@@ -51,8 +51,6 @@ pub enum LeftOut {
     ParticleLight,
     /// A probe with `affect_diffuse` false: it only reflects (alpha 0 in the diffuse target).
     OnlyReflects,
-    /// A sphere probe whose edge is as wide as its radius: the ball it is drawn as is empty (0x180BE6).
-    Empty,
     /// The probe a fixture's room has once the fixture is broken (`srp_lamps`, `stand_ins`).
     StandIn,
 }
@@ -1027,20 +1025,13 @@ fn ambient(object: &ConfigValue, programs: &Programs) -> Result<Ambient, Error> 
 
 /// Why the game draws no diffuse light of an `environment_probe` object.
 fn undrawn(object: &ConfigValue) -> Result<Option<LeftOut>, Error> {
-    let ball = object.i32_at("geometry").map_err(|error| Error(error.0))? == 0;
     Ok(if !switch(object, "enabled")? {
         Some(LeftOut::Disabled)
     } else if !switch(object, "affect_diffuse")? {
         Some(LeftOut::OnlyReflects)
-    } else if ball && probe_side(object)? >= number(object, "radius")? {
-        Some(LeftOut::Empty)
     } else {
         None
     })
-}
-
-fn probe_side(object: &ConfigValue) -> Result<f32, Error> {
-    or(object, "probe_side_width", 0.5, number)
 }
 
 /// An `environment_probe` object (`survarium::object_environment_probe`: load 0x28F3B0, insert 0x28FFD0); `overall` is
@@ -1061,7 +1052,7 @@ fn probe(
     {
         return Err(Error(format!("a probe that blends to {other}")));
     }
-    let side = probe_side(object)?;
+    let side = or(object, "probe_side_width", 0.5, number)?;
     let (placed, place) = placement(object)?;
     // Any geometry but 0 is a box (0x180BBC).
     let volume = if object.i32_at("geometry").map_err(|error| Error(error.0))? == 0 {

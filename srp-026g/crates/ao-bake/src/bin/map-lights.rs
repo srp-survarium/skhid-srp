@@ -167,7 +167,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             LeftOut::Parallel,
             LeftOut::ParticleLight,
             LeftOut::OnlyReflects,
-            LeftOut::Empty,
             LeftOut::StandIn,
         ] {
             let count = lights

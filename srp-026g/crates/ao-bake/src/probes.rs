@@ -25,7 +25,8 @@ pub struct Probe {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Volume {
-    /// Its light ends at a ball of 180 triangles of radius `radius - side`, before most of its own fade (`drawn_in`).
+    /// Drawn as a ball of 180 triangles of this radius (0x180BE6: three arguments lie on the stack there, so [esp+54h] is
+    /// the [esp+48h] of before them, the outer radius). `side`: the width of its fade, inside it.
     Sphere { radius: f32, side: f32 },
     Box {
         /// Its axes over their half lengths squared: a point's place along them is their products.
@@ -96,13 +97,11 @@ impl Volume {
     fn alpha(&self, away: Vec3, normal: Vec3) -> f32 {
         match *self {
             Self::Sphere { radius, side } => {
-                let ball = radius - side;
-                let distance = away.dot(away).sqrt();
-                if !drawn_in(away * (1.0 / ball)) {
+                if !drawn_in(away * (1.0 / radius)) {
                     return 0.0;
                 }
                 // 0x180EEF, 0x180F11
-                1.0 - smoothstep(ball - 0.05, radius * 0.98, distance)
+                1.0 - smoothstep(radius - side - 0.05, radius * 0.98, away.dot(away).sqrt())
             }
             Self::Box {
                 axes,
@@ -528,6 +527,16 @@ pub(crate) mod tests {
             side: 0.01,
         };
         near(&[ball.alpha(Vec3::new(0.0, 0.0, -0.965), up)], &[0.680_944]);
+        // The Radar Station's `environment_probe(11)`: its fade is drawn, 0.5 m of it.
+        let soft = Volume::Sphere {
+            radius: 5.7,
+            side: 0.5,
+        };
+        let along = |distance: f32| soft.alpha(Vec3::new(0.0, distance, 0.0), up);
+        near(
+            &[along(5.1), along(5.4), along(5.55)],
+            &[1.0, 0.390_699, 0.019_327],
+        );
         assert_eq!(ball.alpha(Vec3::default(), up), 1.0);
         assert_eq!(super::ball().len(), 180);
         // Two of the mesh's points (the second in the middle of a face of the icosahedron), and the middle of three.
