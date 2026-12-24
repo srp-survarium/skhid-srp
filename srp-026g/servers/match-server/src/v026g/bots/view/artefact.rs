@@ -113,7 +113,13 @@ impl PutRule {
         self.team
     }
 
-    /// Where the base stands: the foot of its box.
+    /// The number of the map's side where `team`'s base stands: the team's own, for the content puts each base on its own team's side
+    /// (`scripts/mode-maps/make.py`, `check_sides`).
+    pub(crate) fn side_of(team: Team) -> i32 {
+        team.index() as i32
+    }
+
+    /// Where the base stands: the foot of its box, which is no ground to walk to (`plays::press::base_ground`).
     pub(crate) fn base(self) -> Vec3 {
         self.foot
     }

@@ -40,6 +40,7 @@ use super::{
 use crate::v026g::bots::know::Theft;
 use crate::v026g::bots::path::RouteHeight;
 use crate::v026g::bots::reflex::WeaponKind;
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::view::BatteryState;
 
 super::num::numbers! { Intercept {
@@ -243,7 +244,7 @@ impl Ctx<'_> {
     fn intercept_home(&self, carry: &Carry) -> Option<Vec3> {
         match carry.carrier.and_then(|p| self.view.place(p)) {
             Some(him) => self.home_of(him.side),
-            None => self.homes().find(|&(whose, _)| whose != self.me.side).map(|(_, at)| at),
+            None => self.home_of(Side::Team(self.me.side.team()?.other())),
         }
     }
 

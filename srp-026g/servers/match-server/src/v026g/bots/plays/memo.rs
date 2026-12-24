@@ -20,12 +20,12 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
-use super::press::{PressFor, Stand, StandsBuild, stands_for};
+use super::press::{PressFor, Stand, StandsBuild, base_ground, stands_for};
 use super::trade::{CoverCounts, NoCover};
 use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
-use crate::v026g::bots::view::{Place, TakeRule};
+use crate::v026g::bots::view::{Place, PutRule, TakeRule};
 
 /// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -223,6 +223,8 @@ pub(crate) struct Memo {
     look_spots: OnceLock<super::ground::LookSpots>,
     /// The floors the mode's artefact is taken from, by where it lies, and those it is put into a base from ([`Memo::press_stands`]).
     press_stands: QueryMemo<PressKey, std::sync::Arc<[Stand]>>,
+    /// The ground at each team's base, by the team's index ([`Memo::base_ground`]).
+    base_grounds: QueryMemo<usize, Option<Vec3>>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -1838,7 +1840,11 @@ impl MapLoad {
                 return false;
             }
             counts.artefact_places += 1;
-            memo.press_stands.insert(std::iter::empty(), PressKey::of(build.press), build.done().into());
+            let press = build.press;
+            memo.press_stands.insert(std::iter::empty(), PressKey::of(press), build.done().into());
+            if let PressFor::Put(put) = press {
+                memo.base_ground(tactics, put);
+            }
         }
     }
 
@@ -2096,6 +2102,11 @@ impl Memo {
     /// for all of it.
     pub(super) fn press_stands(&self, tactics: &Tactics, press: PressFor) -> std::sync::Arc<[Stand]> {
         self.press_stands.get(std::iter::empty(), PressKey::of(press), || stands_for(tactics, press).into())
+    }
+
+    /// Where `put`'s team brings the artefact: the ground at its base ([`base_ground`]), made with the base's stands.
+    pub(super) fn base_ground(&self, tactics: &Tactics, put: PutRule) -> Option<Vec3> {
+        self.base_grounds.get(std::iter::empty(), put.team().index(), || base_ground(tactics, put, &self.press_stands(tactics, PressFor::Put(put))))
     }
 
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],

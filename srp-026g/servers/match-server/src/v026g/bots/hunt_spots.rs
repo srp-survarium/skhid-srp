@@ -7,12 +7,13 @@
 //! - a base has no stand, or its own side's spawns reach none: a base whose box is larger, or farther from its place, than the search
 //!   looks is found here and not in a match;
 //! - a side has no way home from a place it can take the artefact at, for a body that cannot sprint, as its carrier cannot
-//!   ([`Tactics::carrier_static_way`]).
+//!   ([`Tactics::carrier_static_way`]), or no lane, by which its escorts go ahead of him and its enemies come before him
+//!   ([`lane_draw::carrier_lanes`]). Home is where the plays bring it ([`base_ground`]).
 //!
 //! **The report** says, and does not judge,
 //! - of each place and each base, how many of its stands lie in ground closed to a side (the other side's spawn area);
-//! - of each place and side, how long the walk home is, and whether another passage leads there too (`lane_draw::two_lanes`): where there is
-//!   none, nobody can be sent to a carrier's next-best way;
+//! - of each place and side, how long the walk home is, how much of it goes through zones that are on all match, and whether another passage
+//!   leads there too: where there is none, nobody can be sent to a carrier's next-best way;
 //! - of each side, the ground closed to the other one in which a man stands unseen from all ground that is open to it: there he can keep the
 //!   artefact with no bot to see him.
 
@@ -23,14 +24,12 @@ use mapdata::{NodeId, Vec3};
 use super::lane_draw::{self, TwoLanes};
 use super::maps::Maps;
 use super::nav_log::at as said;
-use super::plays::press::{PressFor, Stand, stands_for};
+use super::plays::press::{PressFor, Stand, base_ground, spawn_floors, stands_for};
 use super::side::{TEAMS, Team};
 use super::tactics::{Tactics, WayTo};
 use super::unit_spots::built_tactics;
-use super::view::{CHEST, TakeRule, still_eye};
+use super::view::{CHEST, PutRule, TakeRule, still_eye};
 
-/// A spawn's floor is found within this across, metres (as the grid's build finds it).
-const FLOOR_M: f32 = 1.5;
 /// Ground closed to a side is looked at a man a cell of this size, metres: what is over a man's head is another cell ([`STOREY_M`]).
 const CELL_M: f32 = 1.0;
 /// ... from one floor of the open ground a cell of this size, metres.
@@ -45,12 +44,6 @@ const TOGETHER_M: f32 = 5.0;
 /// no map for the bots.
 pub fn check_built(maps: &Maps, project: &str, params: &'static artefact_hunt_rule::Params) -> Result<Vec<String>, String> {
     check(&built_tactics(maps, project)?, TakeRule::Hunt(params))
-}
-
-/// The number of `team`'s side on the map: the team's own, for the content puts each base on its own team's side
-/// (`scripts/mode-maps/make.py`, `check_sides`).
-fn side_of(team: Team) -> i32 {
-    team.index() as i32
 }
 
 /// What USE is pressed for at one place, and the stands there.
@@ -68,7 +61,15 @@ impl Spot {
 
     /// Its stands on ground that `team` may enter.
     fn open_to(&self, tactics: &Tactics, team: Team) -> impl Iterator<Item = &(NodeId, Stand)> {
-        self.stands.iter().filter(move |&&(node, _)| tactics.spawn_ok(node, Some(side_of(team)), false))
+        self.stands.iter().filter(move |&&(node, _)| tactics.spawn_ok(node, Some(PutRule::side_of(team)), false))
+    }
+
+    /// Where the plays bring the artefact, if it is a base ([`base_ground`]).
+    fn ground(&self, tactics: &Tactics) -> Option<Vec3> {
+        let PressFor::Put(put) = self.press else {
+            return None;
+        };
+        base_ground(tactics, put, &self.stands.iter().map(|&(_, stand)| stand).collect::<Vec<_>>())
     }
 
     /// How many of its stands lie in ground closed to a side, for the report: nothing where none does.
@@ -78,16 +79,12 @@ impl Spot {
     }
 }
 
-/// The floors of `team`'s spawn points.
-fn spawns_of(tactics: &Tactics, team: Team) -> Vec<NodeId> {
-    let points = tactics.spawns.of_side(Some(side_of(team)));
-    points.filter_map(|spawn| tactics.world.grid.locate(spawn.position, FLOOR_M)).collect()
-}
-
-/// How many of `spot`'s stands `team` walks to from a spawn point of its own, whatever ground is closed to it: that is the report's to say.
+/// How many of `spot`'s stands `team` walks to from a spawn point of its own: a place's whatever ground is closed to it, for that is the
+/// report's to say; a base's as its carrier walks.
 fn reached(tactics: &Tactics, team: Team, spot: &Spot) -> usize {
-    let spawns = spawns_of(tactics, team);
-    let leads = |from: NodeId, to: NodeId| tactics.reach(from, Some(side_of(team)), true).way(to) != WayTo::Never;
+    let (side, closed_too) = (Some(PutRule::side_of(team)), matches!(spot.press, PressFor::Take { .. }));
+    let spawns = spawn_floors(tactics, side);
+    let leads = |from: NodeId, to: NodeId| tactics.reach(from, side, closed_too).way(to) != WayTo::Never;
     spot.stands.iter().filter(|&&(node, _)| spawns.iter().any(|&from| leads(from, node))).count()
 }
 
@@ -122,12 +119,15 @@ fn check(tactics: &Tactics, rule: TakeRule) -> Result<Vec<String>, String> {
     for (k, place) in places.iter().enumerate() {
         for (team, base) in TEAMS.into_iter().zip(&bases) {
             let name = format!("home from place {k} for side {}", team.index());
-            // No stand, or none it may enter: said above.
-            if base.stands.is_empty() || place.open_to(tactics, team).next().is_none() {
-                continue;
-            }
-            match way_home(tactics, team, place, base) {
-                Some(way) => report.push(format!("{name}: {}", way.line())),
+            // No stand its men walk to, or none they may enter: said above.
+            let (Some(ground), Some(_)) = (base.ground(tactics), place.open_to(tactics, team).next()) else { continue };
+            match way_home(tactics, team, place, ground) {
+                Some(way) => {
+                    report.push(format!("{name}: {}", way.line()));
+                    if way.lanes.is_none() {
+                        wrong.push(format!("no lane {name}"));
+                    }
+                }
                 None => wrong.push(format!("no way {name}")),
             }
         }
@@ -141,40 +141,33 @@ fn check(tactics: &Tactics, rule: TakeRule) -> Result<Vec<String>, String> {
 /// A carrier's way home.
 struct WayHome {
     metres: f32,
+    /// Of them those over floors that zones on all match mark.
+    zone_metres: f32,
     lanes: Option<TwoLanes>,
 }
 
 impl WayHome {
     fn line(&self) -> String {
+        let zones = if self.zone_metres > 0.0 { format!(", {:.0} m of it through zones that are on all match", self.zone_metres) } else { String::new() };
         let second = self.lanes.as_ref().and_then(|lanes| lanes.second.as_ref().map(|second| second.cost / lanes.first.cost.max(1.0)));
         let second = second.map_or_else(|| "no other passage".to_owned(), |ratio| format!("another passage {:+.0} %", (ratio - 1.0) * 100.0));
-        format!("{:.0} m, {second}", self.metres)
+        format!("{:.0} m{zones}, {second}", self.metres)
     }
 }
 
-/// `team`'s way home from `place` to its `base` for a body that cannot sprint, by the first pair of their stands that has one: one stand of
-/// each region, for those of a region reach each other.
-fn way_home(tactics: &Tactics, team: Team, place: &Spot, base: &Spot) -> Option<WayHome> {
-    let (regions, side) = (tactics.regions(), Some(side_of(team)));
-    let of_each_region = |spot: &Spot| {
-        let mut seen = std::collections::BTreeSet::new();
-        let stands = spot.open_to(tactics, team).filter(|(node, _)| seen.insert(regions.of(*node)));
-        stands.map(|&(node, stand)| (node, stand.feet)).collect::<Vec<_>>()
-    };
-    let (from, to) = (of_each_region(place), of_each_region(base));
-    let mut pairs = to.iter().flat_map(|to| from.iter().map(move |from| (from, to)));
-    let (way, ends) = pairs.find_map(|(from, to)| {
-        let way = tactics.carrier_static_way(from.1, to.1, side, true)??;
-        Some((way, [from.0, to.0]))
-    })?;
-    // The ground his way may cross: off the other side's spawn area and the zones that are on all match.
-    let open = |region: u32| {
-        let middle = regions.middle(region);
-        tactics.spawn_ok(middle, side, false) && !tactics.hazards.fixed_at(middle)
-    };
+/// `team`'s way from `place` to the `ground` at its base for a body that cannot sprint, from the first of its stands that has one: one of each
+/// region, for those of a region reach each other.
+fn way_home(tactics: &Tactics, team: Team, place: &Spot, ground: Vec3) -> Option<WayHome> {
+    let (grid, regions, side) = (&tactics.world.grid, tactics.regions(), Some(PutRule::side_of(team)));
+    let mut seen = std::collections::BTreeSet::new();
+    let mut of_each_region = place.open_to(tactics, team).filter(|(node, _)| seen.insert(regions.of(*node))).map(|(_, stand)| stand.feet);
+    let (from, way) = of_each_region.find_map(|from| Some((from, tactics.carrier_static_way(from, ground, side, true)??)))?;
+    let in_zones = |at: Vec3| grid.locate(at, 0.1).is_some_and(|node| tactics.hazards.fixed_at(node));
+    let legs = || way.windows(2).map(|leg| (leg[1], (leg[1] - leg[0]).length()));
     Some(WayHome {
-        metres: way.windows(2).map(|leg| (leg[1] - leg[0]).length()).sum(),
-        lanes: lane_draw::two_lanes(tactics, ends, lane_draw::LANE_TEST_M, &open),
+        metres: legs().map(|(_, metres)| metres).sum(),
+        zone_metres: legs().filter(|&(to, _)| in_zones(to)).map(|(_, metres)| metres).sum(),
+        lanes: lane_draw::carrier_lanes(tactics, tactics.route_endpoints(from, ground)?.into(), side),
     })
 }
 
@@ -197,7 +190,7 @@ fn one_a_cell(floors: impl Iterator<Item = Vec3>, size_m: f32) -> Vec<Vec3> {
 
 /// `team`'s ground that is closed to the other side.
 fn closed_ground(tactics: &Tactics, team: Team) -> ClosedGround {
-    let (grid, enemy) = (&tactics.world.grid, Some(side_of(team.other())));
+    let (grid, enemy) = (&tactics.world.grid, Some(PutRule::side_of(team.other())));
     let floors = |closed: bool| {
         let nodes = (0..grid.len() as NodeId).filter(move |&node| tactics.walkable(node) && tactics.spawn_ok(node, enemy, false) != closed);
         nodes.map(move |node| grid.position(node))

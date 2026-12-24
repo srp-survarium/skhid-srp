@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, RoundClock, RoundShown};
+use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundClock, RoundShown};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -468,6 +468,11 @@ impl MatchView {
     /// The questions about what this match is won by.
     pub(crate) fn objective(&self) -> ObjectiveMap {
         self.mode.objective()
+    }
+
+    /// What puts the mode's artefact into `team`'s base, which the maps show; none in a mode that brings it to no base, or before a world said.
+    pub(crate) fn put_by(&self, team: Team) -> Option<PutRule> {
+        self.hunt.map(|hunt| hunt.bases[team.index()])
     }
 
     /// The mode's artefact while everyone's maps show it: Catch the Artifact's or Artifact Hunt's. None in a mode without one, and while
