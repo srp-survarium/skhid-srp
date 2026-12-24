@@ -9,10 +9,8 @@ Requires Python `unicorn`. The game's own code makes the kill events and walks
 them to the kill feed, on a made-up world core, hud and players, the build's
 patch state kept from run to run as a game keeps it:
 
-- a death: generate_killed_event from its new node (0x2DA3AD: the node as
-  new_world_event leaves it, +0, +4, +8, +1Ch, +20h and +28h zeroed, the rest
-  a recycled node's bytes) through its queueing (0x2D0A60, the core's list in
-  time order) to 0x2DA3DF, with patch 67's and patch 143's hooks inside;
+- a death: generate_killed_event, whole (a_match_026g.py: its event in a
+  recycled node, queued in the core's list in time order);
 - a frame: process_world_events (0x1FB660) as game_world's tick calls it
   (0x1F7FB4: the hud's last time +2D8h as the bound, the core's max ticked
   the frame's time, its horizon 500 ms), through on_world_event (0x23B5F0)
@@ -47,22 +45,20 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, U
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # a span hook's bytes (patch_026g.RUST_HOOKS)
+import a_match_026g as a_match
 import patch_026g as base
 
-EVENT_FROM, EVENT_DONE = 0x2DA3AD, 0x2DA3DF    # generate_killed_event after new_world_event, after its queueing
 WALK = 0x1FB660                                # game_world::process_world_events
 DROP = 0x2D3700                                # game_world_core::drop_world_events_after
 LINE, LINE_BODY, LINE_RETURN = 0x237C70, 0x237C76, 0x238224    # on_player_killed, past its sub esp, its ret 14h
-SITES = {0x237C70: "kill_feed.line", 0x2DA3CB: "kill_feed.weapon_icon"}
+SITES = {0x237C70: "kill_feed.line"}
 THREAD_SLOT = 0x870118
 HEAP, STUBS, STACK = 0x30000000, 0x38000000, 0x39000000
-CORE, HUD, PLAYERS, NODES = HEAP, HEAP + 0x20000, HEAP + 0x21000, HEAP + 0x40000
-POOL = HEAP + 0x30000
+CORE, HUD = HEAP, HEAP + 0x20000
 RETURN = STUBS + 0xF00
-EVENTS, MAX_TICKED, HORIZON, DISCARD = 0x12740, 0x18FC4, 0x18FB4, 0x18FE0
+MAX_TICKED, HORIZON = 0x18FC4, 0x18FB4
 LAST = 0x2D8                                   # the hud's last line time (game_world+4D4h)
-PLACE, WORLD, SPAWNED, DAMAGE_MODEL = 0x114, 0x120, 0x328, 0x2E0
-NO_KILLER, NO_CAUSE = 0xFF, 3
+NO_KILLER = a_match.NOBODY
 KEPT = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP)
 
 failed = 0
@@ -87,10 +83,10 @@ class Game:
         self.u32(THREAD_SLOT, STUBS + 0x80)
         emu.mem_write(STUBS + 0x80, b"\xB8\x01\x00\x00\x00\xC3")    # GetCurrentThreadId: mov eax,1 / ret
         self.u32(CORE + HORIZON, 500)
-        self.u32(CORE + EVENTS + 0x10, POOL)    # the free nodes a drop gives its events back to (+20h, count +24h)
-        emu.mem_write(CORE + DISCARD, b"\x00")
+        self.match = a_match.Match(emu, STACK + 0x8000, CORE)
+        for place in range(10):
+            self.match.plays(place)
         emu.hook_add(UC_HOOK_CODE, self.line, begin=LINE_BODY, end=LINE_BODY)
-        self.nodes = 0
         self.lines = []
 
     def u32(self, at, value=None):
@@ -109,7 +105,7 @@ class Game:
     def run(self, start, regs, count=2_000_000):
         emu = self.emu
         hits = []
-        hook = emu.hook_add(UC_HOOK_CODE, lambda e, a, *_: (hits.append(a), e.emu_stop()) if a in (RETURN, EVENT_DONE) else None)
+        hook = emu.hook_add(UC_HOOK_CODE, lambda e, a, *_: (hits.append(a), e.emu_stop()) if a == RETURN else None)
         for reg, value in regs.items():
             emu.reg_write(reg, value)
         emu.emu_start(start, 0, count=count)
@@ -117,32 +113,9 @@ class Game:
         assert hits, f"stopped at {emu.reg_read(UC_X86_REG_EIP):#x}"
         return {reg: emu.reg_read(reg) for reg in KEPT}
 
-    def player(self, place, spawned):
-        player = PLAYERS + 0x800 * place
-        self.emu.mem_write(player + PLACE, bytes([place]))
-        self.u32(player + WORLD, CORE)
-        self.u32(player + SPAWNED, spawned)
-        self.u32(player + DAMAGE_MODEL, 0)    # patch 67: no pools to read
-        return player
-
-    def death(self, victim, spawned, killer, time, icon=31):
-        """generate_killed_event's event of a death at `time`: the node, the
-        registers the game keeps."""
-        node = NODES + 0x40 * self.nodes
-        self.nodes += 1
-        self.emu.mem_write(node, b"\xCC" * 0x40)    # a recycled node
-        for at in (0, 4, 8, 0x1C, 0x20):
-            self.u32(node + at, 0)
-        self.emu.mem_write(node + 0x28, b"\x00")
-        cause = NO_CAUSE if killer in (NO_KILLER, victim) else 0
-        sp = STACK + 0x8000
-        self.emu.mem_write(sp, bytes(0x60))
-        self.u32(sp + 0x44, time)
-        self.emu.mem_write(sp + 0x48, bytes([killer]))
-        self.emu.mem_write(sp + 0x4C, bytes([icon]))
-        kept = self.run(EVENT_FROM, {UC_X86_REG_EAX: node, UC_X86_REG_ESI: self.player(victim, spawned), UC_X86_REG_EBX: cause,
-                                     UC_X86_REG_EBP: 0, UC_X86_REG_EDI: 0x0D0D0D0D, UC_X86_REG_ESP: sp})
-        return node, kept
+    def death(self, victim, spawned, killer, time):
+        """The event of a place's death at `time`, in the life that began then."""
+        return self.match.is_killed(self.match.plays(victim, spawned=spawned), time, killer, source=self.match.item(icon=31))
 
     def frame(self, time):
         """game_world's tick at `time` (the core's max ticked) handing the
@@ -186,8 +159,8 @@ def main():
             game, shown, kept, life = Game(data), [], [], []
             for step in steps:
                 if step[0] == "death":
-                    node, k = game.death(*step[1:])
-                    life.append(game.u32(node + 8))
+                    life.append(game.u32(game.death(*step[1:]) + 8))
+                    continue
                 elif step[0] == "frame":
                     lines, k = game.frame(step[1])
                     shown += lines

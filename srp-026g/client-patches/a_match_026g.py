@@ -11,7 +11,7 @@ NOBODY = 0xFF
 ROOM, ROOM_SIZE = 0x6A000000, 0x200000
 WORLD, ROSTER, POOL, NODES, NAMES, BACK, PEOPLE, THINGS = (
     ROOM + at for at in (0, 0x1A000, 0x1A800, 0x1A840, 0x1C000, 0x1CF00, 0x20000, 0x160000))
-PLACES, PERSON, NODE, NODE_COUNT = 20, 0x10000, 0x2C, 0x80
+PERSON, NODE, NODE_COUNT = 0x10000, 0x2C, 0x80
 #: a world: its events and their room, its places, whether it leaves its events out
 EVENTS, EVENT_POOL, HAS_PLACES = 0x12740, 0x12750, 0x18458
 #: a player: their faces' methods, inventory, place, world, body, profile
