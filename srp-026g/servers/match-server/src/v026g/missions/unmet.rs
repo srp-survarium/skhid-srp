@@ -238,7 +238,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
-        (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
@@ -384,7 +383,6 @@ mod tests {
     #[test]
     fn what_a_profile_says_to_no_effect_is_named_word_by_word() {
         let mut mission = kept_mission();
-        mission.shared.difficulties.clear();
         mission.shared.pastimes.clear();
         mission.shared.barks.clear();
         mission.traps.clear();

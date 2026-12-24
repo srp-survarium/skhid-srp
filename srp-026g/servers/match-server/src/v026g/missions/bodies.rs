@@ -3,6 +3,7 @@
 //! Each man has a body of his own from his entry to his death, and nobody else ever gets it. The men are told by their
 //! places in the mission's list ([`mission::cast::Cast::men`]).
 
+use std::collections::BTreeSet;
 use std::slice;
 
 use mission::map::Position;
@@ -62,6 +63,8 @@ struct Member {
     is_from_the_start: bool,
     /// The story cannot do without him: the cast says so, or the story has brought him.
     is_needed: bool,
+    /// The points of the map at which he would come in on a trap.
+    trapped: BTreeSet<Name>,
     /// The point to which the story sends him, wherever he comes in. None: it names none.
     goes_to: Option<Name>,
 }
@@ -117,6 +120,7 @@ impl Bodies {
         let members = men.map(|(man, begins)| Member {
             is_from_the_start: !matches!(begins, Begins::Out(Out::Awaited | Out::NoPlace)),
             is_needed: man.character.is_some_and(|own| own.needed.is_some()),
+            trapped: trapped(mission, &mission.cast.groups[man.group].side),
             goes_to: None,
             state: match begins {
                 Begins::At(point) => State::First { at: point.clone() },
@@ -297,7 +301,8 @@ impl Bodies {
             State::Looks { at, search } => (at.as_slice(), search.ways()),
             _ => return None,
         };
-        let entry = field.entry_for(wanted_at, ways, &|point| self.is_taken(point, field));
+        let is_shut = |point: &Name| self.0[man].trapped.contains(point) || self.is_taken(point, field);
+        let entry = field.entry_for(wanted_at, ways, &is_shut);
         entry.cloned()
     }
 
@@ -409,6 +414,13 @@ impl Search {
     }
 }
 
+/// The points of the map at which a man of this side would come in on a trap.
+fn trapped(mission: &Drawn, side: &Name) -> BTreeSet<Name> {
+    let points = mission.map.points.iter();
+    let points = points.filter(|(_, point)| mission.has_trap_for(side, point.position));
+    points.map(|(name, _)| name.clone()).collect()
+}
+
 /// How far from this point the man stands, in metres. None: no game has shown him yet.
 fn away(field: &Field, man: usize, point: &Name) -> Option<f64> {
     field.men[man].map(|stands| stands.distance(field.map.points[point].position))
@@ -419,6 +431,7 @@ mod tests {
     use std::sync::Arc;
 
     use mission::cast::People;
+    use mission::things::Trap;
     use mission::map::{Entry as MayEnter, Position};
     use mission::kept_mission;
 
@@ -463,9 +476,14 @@ mod tests {
             Play::with_entries(&["log"])
         }
 
-        /// The room stands far from everything.
         fn with_entries(entries: &[&str]) -> Play {
+            Play::with_traps(entries, None)
+        }
+
+        /// The room stands far from everything.
+        fn with_traps(entries: &[&str], trap: Option<Trap>) -> Play {
             let mut mission = kept_mission();
+            mission.traps = trap.map(|trap| (name("snare"), trap)).into_iter().collect();
             for (name, point) in &mut mission.map.points {
                 let is_entry = entries.contains(&name.as_str());
                 point.entry = is_entry.then_some(MayEnter { min_distance: None });
@@ -563,6 +581,21 @@ mod tests {
         play.show(2, 4.5, "bridge");
         assert_eq!(play.round(), [at(3, "bridge")]);
         assert!(!play.bodies.is_anybody_waiting());
+    }
+
+    /// A player sees the bridge, where the story wants the baker. Of the two entries the log is nearer to it, and has a trap.
+    #[test]
+    fn nobody_comes_in_on_a_trap_that_does_not_spare_him() {
+        for (spares, comes_in) in [("millers", "room"), ("locals", "log")] {
+            let trap = Trap {
+                at: vec![name("log")],
+                spares: [name(spares)].into(),
+            };
+            let mut play = Play::with_traps(&["log", "room"], Some(trap));
+            play.seen = vec!["bridge"];
+            play.bodies.bring(0, vec![name("bridge")], None, play.now);
+            assert_eq!(play.round(), [at(0, comes_in)], "it spares the {spares}");
+        }
     }
 
     /// The second had to take the log, 35 m from the bridge where the patrol begins.

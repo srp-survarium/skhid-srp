@@ -118,6 +118,13 @@ fn half_up(number: f64) -> f64 {
     (number + 0.5 + HAIR).floor()
 }
 
+impl ForMatch {
+    /// The level that the match is played at.
+    pub fn level(&self) -> &Name {
+        &self.level
+    }
+}
+
 impl Deref for ForMatch {
     type Target = Mission;
 
