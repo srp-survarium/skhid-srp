@@ -11069,3 +11069,15 @@ without the notes keeps none, so recorded matches play as they did, and
 core's whole entry and leave and the statistics' whole save and load, in the
 original and the build). See
 [the note](../docs/notes/client_patch.md#3159-what-a-place-had-left-when-its-player-went-patch-425).
+
+## A bear trap that belongs to nobody (patch 602, unreleased)
+
+A mission lays bear traps that nobody brought. The game has none like that: a trap is a pocket's, and the game asks its
+owner for the side, the damage, the statistics and the mark over it without a look whether there is one.
+
+`rust/patches/src/nobodys_trap.rs` answers those six questions for a trap without an owner; a trap with one is as ever.
+The kill list shows a death by such a trap as the trap and the victim (`kill_feed_026g.asm`, `CombatLogItem.as`). No match
+has such a trap yet, so recorded matches play as they did, and `simulation_changes.tsv` has no row.
+
+Checked: `tools/check nobodys-trap` and `check_kill_feed_026g.py` (Unicorn), the kill list's Ruffle harness. See
+[the note](../docs/notes/bear_traps.md#nobodys-traps-exe-patch-602).
