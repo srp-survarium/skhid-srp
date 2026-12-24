@@ -17,7 +17,7 @@ enum Match {
     Freeze(FreezeTag),
 }
 static MATCH: GameCell<Match> = GameCell::new(Match::Other);
-static CAMERA: vostok::freeze::OutsideCamera = vostok::freeze::OutsideCamera::NEW;
+static CAMERA: vostok::freeze::OutsideCamera = vostok::freeze::OutsideCamera::unused();
 // Presentation ownership only: clear labels on a reused movie when leaving
 // this mode. Ordinary matches that never displayed them make no extra calls.
 static MARKERS: GameCell<Option<usize>> = GameCell::new(None);

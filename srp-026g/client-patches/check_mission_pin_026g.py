@@ -33,6 +33,7 @@ WORLD, GAME, CLIENT, VIEWPORT, HANDLER, GUN, CALL = (OBJECTS + 0x10000 * i for i
 VIEWER, PERSON = OBJECTS + 0x100000, OBJECTS + 0x120000
 PLAYERS = {0: VIEWER, 3: PERSON}
 UNIT = "root.mission_pin_unit"
+CLOSING = OBJECTS + 0x100000                        # the network client whose match closes: the hooks read far into it
 PIN = "root.mission_pin"
 # Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
 EYE = (30.0, 12.0, -40.0)
@@ -185,6 +186,10 @@ def main():
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
+    patched.match_closes(CLOSING)
+    frame_tells("the match closed: its pin is gone, though no hud movie said so", [], other)
+    say("the next match's point", *from_eye(0.0, -2.0, 20.0))
+    frame_tells("its icons movie stands where the last did: the word anew", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
     say("the goal is gone")
     frame_tells("no pin any more", pin(movie=other), other)
     frame_tells("the next frame", [], other)

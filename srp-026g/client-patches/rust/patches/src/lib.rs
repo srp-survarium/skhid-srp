@@ -420,3 +420,5 @@ pub mod metro_projectiles;
 pub mod metro_loop_audio;
 // patch 602: a mission's goal has its pin in the world, with its metres
 pub mod mission_pin;
+// what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
+pub mod this_match;

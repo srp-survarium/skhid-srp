@@ -10,6 +10,7 @@ use mission_rule::{DOWN_MS, HELP_MS, Help, MEDKITS, PLACES, Place, REACH_M, Stan
 
 use crate::mission_rule::with_rule;
 use crate::mission_squad::looked_at;
+use crate::this_match::Told;
 use crate::vostok::clock::RealTime;
 use crate::vostok::freeze::{OutsideCamera, REACH_OF_CLEAR_M};
 use crate::vostok::world::Player;
@@ -18,7 +19,7 @@ use crate::vostok::{Action, ActionMask, Context, Flow, GameCell, GameWorldUi, In
 /// How long the key is held before he gives up.
 const GIVE_UP_MS: u32 = 1000;
 
-static CAMERA: OutsideCamera = OutsideCamera::NEW;
+static CAMERA: OutsideCamera = OutsideCamera::unused();
 // Whether a mate is clear of the map is asked within this distance alone; farther a help would stop without a word.
 const _: () = assert!(REACH_M <= REACH_OF_CLEAR_M);
 /// Since when he who lies holds the key.
@@ -204,14 +205,18 @@ fn tell_mates(movie: &Movie<'_>, told: &Shown, shown: &Shown) {
     }
 }
 
-/// What each movie was told last, by the movie.
+/// What each movie was told last.
 #[derive(Clone, Copy)]
-struct Told {
-    hud: Option<(usize, Shown)>,
-    icons: Option<(usize, Shown)>,
+struct Movies {
+    hud: Told<Shown>,
+    icons: Told<Shown>,
 }
 
-static TOLD: GameCell<Told> = GameCell::new(Told { hud: None, icons: None });
+impl Movies {
+    const NONE: Movies = Movies { hud: Told::NONE, icons: Told::NONE };
+}
+
+static TOLD: GameCell<Movies> = GameCell::new(Movies::NONE);
 
 /// Every frame of the hud: the two movies are told a change.
 pub fn on_hud(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -219,26 +224,25 @@ pub fn on_hud(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let told = TOLD.get(thread);
     let rule = rule(thread);
-    if rule.is_none() && told.hud.is_none() && told.icons.is_none() {
+    if rule.is_none() && told.hud.of(thread).is_none() && told.icons.of(thread).is_none() {
         return Flow::Continue;
     }
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
     let shown = rule.and_then(|rule| seen(&rule, &ui, thread)).unwrap_or(Shown::NOTHING);
-    let before = |told: Option<(usize, Shown)>, movie: &Movie<'_>| told.filter(|(id, _)| *id == movie.id()).map(|(_, shown)| shown);
-    let hud = ui.hud_movie().map(|movie| {
-        tell_hud(&movie, &before(told.hud, &movie).unwrap_or(Shown::NOTHING), &shown);
-        (movie.id(), shown)
+    let hud = ui.hud_movie().map_or(Told::NONE, |movie| {
+        tell_hud(&movie, &told.hud.to(thread, movie.id()).unwrap_or(Shown::NOTHING), &shown);
+        Told::now(thread, (movie.id(), shown))
     });
-    let icons = ui.icons_movie().map(|movie| {
-        let before = before(told.icons, &movie);
+    let icons = ui.icons_movie().map_or(Told::NONE, |movie| {
+        let before = told.icons.to(thread, movie.id());
         if before.is_none() {
             movie.invoke_text(NAME_UNIT, ui.translate(UNIT, &mut [0; 0x200]));
         }
         tell_mates(&movie, &before.unwrap_or(Shown::NOTHING), &shown);
-        (movie.id(), shown)
+        Told::now(thread, (movie.id(), shown))
     });
     // Out of a mission the last word is that there is nothing, and then none.
-    TOLD.set(thread, if rule.is_some() { Told { hud, icons } } else { Told { hud: None, icons: None } });
+    TOLD.set(thread, if rule.is_some() { Movies { hud, icons } } else { Movies::NONE });
     Flow::Continue
 }
 
