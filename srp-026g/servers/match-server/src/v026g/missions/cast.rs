@@ -167,7 +167,7 @@ fn at_posts<'a>(map: &'a Map, site: &'a Site, men: &[&Numbered]) -> Vec<Begins<'
 /// One behind the other, past those who have a start of their own.
 fn in_line<'a>(map: &'a Map, patrol: &Patrol, men: &[&Numbered]) -> Vec<Begins<'a>> {
     let (stop, gap) = (first_stop(map, &patrol.route), gap(patrol));
-    let begins = walkers(patrol, men).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
+    let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
         Some(man) => Begins::Behind { man, stop, gap },
         None => Begins::At(stop),
     });
