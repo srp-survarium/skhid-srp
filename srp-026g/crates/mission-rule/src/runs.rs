@@ -12,7 +12,7 @@
 //! | `<ms> dies <place>` | who lives at the place dies |
 //! | `<ms> world <bytes>` | the rule in the world after the tick, in hex: [`State::encode`] |
 //!
-//! The ticks go up. Each is one a game has, a multiple of 50 from 50 on, and ends with its world. A
+//! The ticks go up. Each is one a game has, a multiple of [`TICK_MS`], and ends with its world. A
 //! run does not say which comes first within a tick: no command ends in a tick in which the place
 //! it names enters or dies, so every order comes to the same world.
 
@@ -24,7 +24,8 @@ use weapon_pickup::Place;
 
 use crate::{State, Value};
 
-const TICK_MS: u32 = 50;
+/// The length of a game's tick.
+pub const TICK_MS: u32 = 50;
 
 const COMMANDS: &str = include_str!("../runs/commands.txt");
 const LIVES: &str = include_str!("../runs/lives.txt");

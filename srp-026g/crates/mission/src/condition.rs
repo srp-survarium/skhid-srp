@@ -66,10 +66,23 @@ pub enum Level<T> {
 }
 
 /// What gives a number. Where the language asks whether something is so, the number is 1 or 0.
+///
+/// Everything but a [`Reading`] is the story's own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Quantity {
     Number(f64),
     Fact(Name),
+    /// Whether this task is ticked.
+    Done(Name),
+    /// Whether this task is lost.
+    Failed(Name),
+    RestartsUsed,
+    Reading(Reading),
+}
+
+/// What the match around the story knows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Reading {
     Alive(Company),
     Killed(Who),
     Humans,
@@ -90,14 +103,11 @@ pub enum Quantity {
     Found(Name),
     Armed(Name),
     Open(Name),
-    Done(Name),
     Asked(Name),
     Radio(Name),
-    RestartsUsed,
     /// Those who live, and those who are ordered and have not come yet.
     Left(Company),
     FoesIn(Name),
-    Failed(Name),
     Lives(Name),
     Thrown(Name),
 }
