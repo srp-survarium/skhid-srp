@@ -698,8 +698,8 @@ engine_gun_show	survarium::weapon_core+0xa8	ECX:weapon ESP+4:flag	void engine_gu
 engine_gun_hide	survarium::weapon_core+0xac	ECX:weapon ESP+4:flag	void engine_gun_hide(struct weapon *weapon, unsigned int flag)	virtual	
 engine_clips_start	survarium::portable_interactive_object_core+0x4	ECX:clips ESP+4:time	void engine_clips_start(struct user_animations *clips, unsigned int time)	virtual	
 engine_clips_listen	survarium::portable_interactive_object_core+0x8	ECX:clips ESP+4:hands	void engine_clips_listen(struct user_animations *clips, const void *hands)	virtual	
-engine_clips_save	survarium::portable_interactive_object_core+0x14	ECX:clips ESP+4:writer ESP+8:context	void engine_clips_save(struct user_animations *clips, struct buffer_writer *writer, const void *context)	virtual	
-engine_clips_load	survarium::portable_interactive_object_core+0x18	ECX:clips ESP+4:reader ESP+8:second ESP+12:context	void engine_clips_load(struct user_animations *clips, struct buffer_reader *reader, const void *second, const void *context)	virtual	
+engine_clips_save	survarium::portable_interactive_object_core+0x14	ECX:clips ESP+4:writer ESP+8:context	void engine_clips_save(struct user_animations *clips, struct buffer_writer *writer, struct buffer_writer *effects)	virtual	
+engine_clips_load	survarium::portable_interactive_object_core+0x18	ECX:clips ESP+4:reader ESP+8:second ESP+12:context	void engine_clips_load(struct user_animations *clips, struct buffer_reader *reader, struct buffer_reader *effects, unsigned int context)	virtual	
 engine_has_fired	survarium::hit_initiator+0x4	ECX:initiator ESP+4:pellets	void engine_has_fired(struct bullet_owner *initiator, unsigned int pellets)	virtual	
 engine_item_save	0x2ffdf0	ECX:item ESP+4:writer ESP+8:context	void engine_item_save(struct item *item, struct buffer_writer *writer, struct buffer_writer *effects)	thunk	
 engine_item_load	0x2fff10	ECX:item ESP+4:reader ESP+8:second ESP+12:context	void engine_item_load(struct item *item, struct buffer_reader *reader, struct buffer_reader *effects, unsigned int context)	thunk	

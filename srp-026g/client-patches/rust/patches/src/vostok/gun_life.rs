@@ -377,7 +377,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let index = states(weapon).position(|one| Some(one) == state).expect("gun: one of its states");
         to.u8(c"state_id", index as u8);
         InHand::of(Some(weapon), thread).action().save(writer, effects);
-        raw::engine_clips_save(weapon.user_animations(), writer, context);
+        raw::engine_clips_save(weapon.user_animations(), writer, effects);
     }
 }
 
@@ -495,7 +495,7 @@ pub fn load(ctx: &mut Context<'_>) {
         weapon.auto_reload().write(u8::from(saved.loads_itself));
         weapon.set_state(states(weapon).nth(saved.state.into()));
         hands.action().load_from(&from, told.effects());
-        raw::engine_clips_load(weapon.user_animations(), reader, second, context);
+        raw::engine_clips_load(weapon.user_animations(), reader, told.effects(), read(told.context()));
         hands.burden();
     }
 }
