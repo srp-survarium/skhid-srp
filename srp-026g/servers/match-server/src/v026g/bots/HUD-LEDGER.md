@@ -24,7 +24,8 @@ The score bar: batteries home, or tickets, by team. Blackout hides it. A lone mo
 - `ObjectiveMap::tickets` → the self-kill check (`think.rs`).
 - `ContainerView::batteries` (the score as counts per container) → `push::Stock::of`, the commander's push targets,
   GuardLead, LateDenial, Raid, Sneak, the container smoke (`think.rs`), `batteries_unaccounted` (`plays/mod.rs`).
-- `Standing::may_respawn` (whether a side has tickets left; a lone side always) → `ObjectiveMap::may_respawn`, `ObjectiveMap::enemy_spent`
+- `Standing::may_respawn` (whether a side has tickets left; a lone side always) → `ObjectiveMap::may_respawn`, `ObjectiveMap::last_stand`,
+  `ObjectiveMap::enemy_back_at`
   → the commander's strike, Retreat's `entry_below`, the reflex's paired finish, Hunt, the enemy respawn guess
   (`view.rs`). A human keeps only their own side's respawn screen.
 

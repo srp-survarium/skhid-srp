@@ -5,7 +5,7 @@
 //! what a body has in its hands:
 //!
 //! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items, tickets or points),
-//!   [`ObjectiveMap::may_respawn`]. Each asks one thing: a mode added later answers each apart.
+//!   [`ObjectiveMap::may_respawn`], [`ObjectiveMap::enemy_back_at`]. Each asks one thing: a mode added later answers each apart.
 //! - **How far** each place of a lone mode has come to its goal: [`ObjectiveMap::progress`], and whom its rule makes worth
 //!   more than a kill: [`ObjectiveMap::quarry`].
 //! - **Where** it is: [`ObjectiveMap::home_spots`], and what a side brings it home to: [`ObjectiveMap::home`]. Whether the prize is to
@@ -19,7 +19,7 @@
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
 //!   knowledge holds, seen or told, never the tracker's truth).
 //! - **When** and how hard: [`ObjectiveMap::clock`], [`ObjectiveMap::score_gap`],
-//!   [`ObjectiveMap::tickets`], [`ObjectiveMap::enemy_spent`].
+//!   [`ObjectiveMap::tickets`], [`ObjectiveMap::last_stand`].
 //! - A **number per team mode** ([`ObjectiveMap::by_mode`]): a [`ByMode`] holds one for each, so a mode added later breaks
 //!   every such number at compile time instead of falling to a default.
 //!
@@ -566,6 +566,18 @@ impl ObjectiveMap {
         }
     }
 
+    /// When an enemy who died at `died` is back, as a player can know it, match ms; none while `enemy`, his side, may not respawn
+    /// (the score shows it). `plain_ms`: the mode's plain delay (`MapMode::respawn_time`), no radio.
+    pub(super) fn enemy_back_at(self, view: &MatchView, enemy: Side, died: u32, plain_ms: u32) -> Option<u32> {
+        let after_the_delay = || view.standing.may_respawn(enemy).then(|| died.saturating_add(plain_ms));
+        match self.mode {
+            Mode::Teams(mode) => match mode.shape().respawn {
+                RespawnKind::Always | RespawnKind::WhileTickets => after_the_delay(),
+            },
+            Mode::Lone(_) => after_the_delay(),
+        }
+    }
+
     /// Where the objective lies on the map: the battery spawners and the
     /// home containers; none where there is no home. (Research's capture
     /// zones go here with that update.)
@@ -718,13 +730,14 @@ impl ObjectiveMap {
         })
     }
 
-    /// Whether the enemies of `side` cannot take part any more: no tickets
-    /// to respawn by, so the match is the bodies still standing.
-    pub(super) fn enemy_spent(self, view: &MatchView, side: Side) -> bool {
+    /// Whether the enemies of `side` who fall now stay down for good (in Team Deathmatch: their tickets are out), so what is left is
+    /// the bodies still standing.
+    pub(super) fn last_stand(self, view: &MatchView, side: Side) -> bool {
         match (self.mode, side) {
-            (Mode::Teams(mode), Side::Team(team)) => {
-                mode.shape().respawn == RespawnKind::WhileTickets && !view.standing.may_respawn(Side::Team(team.other()))
-            }
+            (Mode::Teams(mode), Side::Team(team)) => match mode.shape().respawn {
+                RespawnKind::Always => false,
+                RespawnKind::WhileTickets => !view.standing.may_respawn(Side::Team(team.other())),
+            },
             // Its enemies are many, and each respawns by the lone rule.
             (Mode::Lone(_), Side::Lone(_)) => false,
             (Mode::Teams(_), Side::Lone(_)) | (Mode::Lone(_), Side::Team(_)) => view.standing.other_shape(side),
@@ -1144,7 +1157,8 @@ mod tests {
             assert_eq!(objective.clock(&s.view), clock, "{mode:?}");
             for can in [true, false] {
                 s.view.standing.set_can_respawn([can, can]);
-                assert_eq!(objective.enemy_spent(&s.view, Side::FIRST), tdm && !can, "{mode:?}");
+                assert_eq!(objective.last_stand(&s.view, Side::FIRST), tdm && !can, "{mode:?}");
+                assert_eq!(objective.enemy_back_at(&s.view, Side::SECOND, 5_000, 8_000), can.then_some(13_000), "{mode:?}");
                 // The old `has_homes() || can_respawn[team]` of the retreat and the reflex.
                 assert_eq!(objective.may_respawn(&s.view, Side::FIRST), !tdm || can, "{mode:?}");
             }
@@ -1170,7 +1184,7 @@ mod tests {
         for can in [[true, true], [false, false]] {
             s.view.standing.set_can_respawn(can);
             assert!(objective.may_respawn(&s.view, Side::FIRST));
-            assert!(!objective.enemy_spent(&s.view, Side::FIRST));
+            assert!(!objective.last_stand(&s.view, Side::FIRST));
         }
     }
 
@@ -1344,7 +1358,8 @@ mod tests {
             assert_eq!(objective.score_gap(&s.view, side), None, "{lone:?}");
             assert_eq!(objective.score_gap_full_at(&s.view, side, Some(5.0)), None, "{lone:?}");
             assert!(objective.may_respawn(&s.view, side), "{lone:?}");
-            assert!(!objective.enemy_spent(&s.view, side), "{lone:?}");
+            assert!(!objective.last_stand(&s.view, side), "{lone:?}");
+            assert_eq!(objective.enemy_back_at(&s.view, Side::Lone(1), 5_000, 8_000), Some(13_000), "{lone:?}");
             assert_eq!(objective.quarry(&s.view, 0), None, "{lone:?}");
             let with_battery = PlaceView { carried: Carried::Battery(0), ..body.clone() };
             assert!(!objective.wins_by_strike(body), "{lone:?}");

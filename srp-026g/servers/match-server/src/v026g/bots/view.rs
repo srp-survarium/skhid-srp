@@ -1397,9 +1397,9 @@ impl Tracker {
     }
 
     /// [Gap 13] Whether a dead place counts as back at `view.clock` for `side`: a teammate at the world's respawn
-    /// time; an enemy, with `exact` (`cheats.enemy_respawn_exact`) the same, else as a player can know it: his team may
-    /// still respawn (the score shows its tickets), and his last death in the kill feed is the mode's plain respawn
-    /// delay ago (`plain_respawn_ms`; a death no world placed, or no delay known: not before a world shows him).
+    /// time; an enemy, with `exact` (`cheats.enemy_respawn_exact`) the same, else as a player can know it: by his last death
+    /// in the kill feed, as the mode has the dead come back ([`super::objective::ObjectiveMap::enemy_back_at`]; a death no
+    /// world placed, or no delay known: not before a world shows him).
     pub(super) fn back(&self, view: &MatchView, side: Side, place: &PlaceView, exact: bool) -> bool {
         if place.alive {
             return false;
@@ -1407,17 +1407,12 @@ impl Tracker {
         if place.side == side || exact {
             return self.respawn_at(place.place).is_some_and(|at| at <= view.clock);
         }
-        let Some(plain) = self.plain_respawn_ms else {
+        let Some(plain_ms) = self.plain_respawn_ms else {
             return false;
         };
-        view.standing.may_respawn(place.side)
-            && view
-                .deaths
-                .iter()
-                .filter(|death| death.place == place.place)
-                .map(|death| death.time)
-                .max()
-                .is_some_and(|died| died.saturating_add(plain) <= view.clock)
+        let died = view.deaths.iter().filter(|death| death.place == place.place).map(|death| death.time).max();
+        died.and_then(|died| view.objective().enemy_back_at(view, place.side, died, plain_ms))
+            .is_some_and(|at| at <= view.clock)
     }
 
     /// What the carriers' belief came to since the last call: lines for

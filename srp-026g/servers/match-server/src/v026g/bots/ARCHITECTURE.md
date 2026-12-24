@@ -469,7 +469,7 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
    `plays::Running` (Research's capturer on its stand), a body running it at the objective being busy for the
    commander's jobs and pre-emption, and the others for no body), `refills_on_a_clock`, `clock`,
    `tickets`, `score_gap`,
-   `enemy_spent`; and `TeamObjectiveView`.
+   `last_stand`, `enemy_back_at`; and `TeamObjectiveView`.
 3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)
    and `may_respawn(view, side)` each answer one thing, from the mode's `TeamShape`. A mode with items but no tickets, or
    with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)

@@ -25,7 +25,7 @@ impl CommanderPass<'_> {
         // A team that can no longer respawn (Team Deathmatch, its tickets
         // out) plays it safe while the enemy's dead still come back. When
         // neither side's do, caution on both only buys a draw.
-        if !view.standing.may_respawn(side) && !view.objective().enemy_spent(view, side) {
+        if !view.standing.may_respawn(side) && !view.objective().last_stand(view, side) {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
         let (reading, event) = match crew.dial.reads {

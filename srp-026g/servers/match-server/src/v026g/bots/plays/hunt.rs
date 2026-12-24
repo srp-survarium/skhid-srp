@@ -56,10 +56,9 @@ pub(super) const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-/// Whether the enemies of `cx`'s bot can no longer respawn in a Team
-/// Deathmatch.
+/// Whether the enemies of `cx`'s bot who fall now stay down for good.
 fn endgame(cx: &Ctx) -> bool {
-    cx.view.objective().enemy_spent(cx.view, cx.me.side)
+    cx.view.objective().last_stand(cx.view, cx.me.side)
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
