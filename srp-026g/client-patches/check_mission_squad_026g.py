@@ -122,7 +122,7 @@ class Squad(rule.Game):
         assert self.stopped in (past, respawn.RETURN), hex(self.stopped or 0)
         return self.stopped == past
 
-    def ticks(self, place, time):
+    def gets_a_tick(self, place, time):
         sp = hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<2I", respawn.RETURN, time))
         return self.goes_on(PLAYER_TICK, sp, {UC_X86_REG_ECX: self.at(place, 0)})
@@ -181,19 +181,19 @@ class Both:
         """He is hit dead at this step, and the next one is played. Nothing happens to him in between."""
         def hit(game):
             game.killed(place, self.time)
-            return game.ticks(place, self.time)
+            return game.gets_a_tick(place, self.time)
         passed_over = not self.do(hit)
         self.step()
         return passed_over
 
     def lies(self, place=FALLEN):
-        ticks, marked, next_life = self.do(lambda game: (game.ticks(place, self.time), game.marked(place), game.next_life(place)))
+        ticks, marked, next_life = self.do(lambda game: (game.gets_a_tick(place, self.time), game.marked(place), game.next_life(place)))
         assert ticks or marked, "a body that is held keeps its mark"
         return not ticks and next_life == NEVER
 
     def dies(self, place=FALLEN):
         """The game goes on to kill him, and his next life has its time from now on."""
-        ticks, marked, next_life = self.do(lambda game: (game.ticks(place, self.time), game.marked(place), game.next_life(place)))
+        ticks, marked, next_life = self.do(lambda game: (game.gets_a_tick(place, self.time), game.marked(place), game.next_life(place)))
         return ticks and marked and next_life == self.time + rule.RESPAWN_MS
 
     def left(self):
@@ -207,8 +207,8 @@ def a_help(exe):
     both = Both(exe)
     assert both.killed(), "the game kills him before the rule has decided"
     assert both.lies() and not both.do(lambda game: game.takes_input(FALLEN, both.time))
-    assert both.do(lambda game: game.ticks(MATE, both.time) and game.takes_input(MATE, both.time))
-    both.do(lambda game: game.ticks(FALLEN, both.time))
+    assert both.do(lambda game: game.gets_a_tick(MATE, both.time) and game.takes_input(MATE, both.time))
+    both.do(lambda game: game.gets_a_tick(FALLEN, both.time))
     assert both.do(lambda game: game.read(game.at(FALLEN, TIME))) == both.time, "his clock stands still"
     both.helps()
     both.for_ms(HELP)
@@ -220,7 +220,7 @@ def a_help(exe):
     assert both.lies() and not both.stays.whole
     both.step()
     model = both.stays.at(FALLEN, 0x900)
-    ticks, marked, until = both.do(lambda game: (game.ticks(FALLEN, both.time), game.marked(FALLEN), game.read(model + UNTIL)))
+    ticks, marked, until = both.do(lambda game: (game.gets_a_tick(FALLEN, both.time), game.marked(FALLEN), game.read(model + UNTIL)))
     assert (ticks, marked, until, both.stays.whole) == (True, False, both.time + SPARED, [model])
     assert both.do(lambda game: game.takes_input(FALLEN, both.time) and game.next_life(FALLEN)) == NEVER
 
@@ -318,7 +318,7 @@ def in_another_match(exe):
     assert not both.killed(), "his tick is passed over"
     next_life = both.do(lambda game: game.next_life(FALLEN))
     assert next_life == both.time - STEP + rule.RESPAWN_MS
-    assert both.do(lambda game: game.ticks(FALLEN, both.time) and game.takes_input(FALLEN, both.time, GIVE_UP))
+    assert both.do(lambda game: game.gets_a_tick(FALLEN, both.time) and game.takes_input(FALLEN, both.time, GIVE_UP))
     both.for_ms(HELP + RISE)
     assert both.left() == (2, 3)
     print("ok: in another match he dies as ever")
