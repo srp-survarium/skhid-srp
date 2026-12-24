@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Velikost
 st_srp_reticle_size_action	Změnit velikost obrazce
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})
 st_srp_reticle_title	Změna obrazce:
-st_srp_rooms_about_bots	Odměny za zápas s boty. Až %1$s hráčů, vstup mezi zápasy.
-st_srp_rooms_about_bots_join	Odměny za zápas s boty. Až %1$s hráčů, vstup i během zápasu.
-st_srp_rooms_about_people	Bez odměn. Až 20 hráčů, týmy sestavuješ ty.
 st_srp_rooms_all	Vše
 st_srp_rooms_all_rooms	Všechny místnosti
 st_srp_rooms_any	Libovolná
