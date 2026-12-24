@@ -100,10 +100,18 @@ pub(in super::super) struct Body {
     pub(in super::super) feet: Vec3,
     pub(in super::super) yaw: f32,
     pub(in super::super) speed_mps: f32,
-    /// The time constant of his turns (`drive::calm::turn_time_s`).
-    pub(in super::super) turn_time_s: f32,
+    pub(in super::super) turns: Turns,
     pub(in super::super) legs: Legs,
     pub(in super::super) walk: Option<Walk>,
+}
+
+/// The time constants of his turns, seconds.
+#[derive(Clone, Copy, Debug)]
+pub(in super::super) struct Turns {
+    /// At a calm pace (`drive::calm::turn_time_s`).
+    pub(in super::super) calm_s: f32,
+    /// At any other, as at a post.
+    pub(in super::super) usual_s: f32,
 }
 
 /// How his legs carry him.
@@ -162,7 +170,8 @@ impl Body {
             walk.gone_m = (walk.gone_m + self.speed_mps * TICK_S).min(walk.route.length());
             self.feet = walk.route.point_at(walk.gone_m);
         }
-        self.yaw = wrap(self.yaw + wrap(looks - self.yaw) * (TICK_S / self.turn_time_s).min(1.0));
+        let takes_s = if matches!(intent.pace, Pace::Calm(_)) { self.turns.calm_s } else { self.turns.usual_s };
+        self.yaw = wrap(self.yaw + wrap(looks - self.yaw) * (TICK_S / takes_s).min(1.0));
     }
 
     /// Which way he looks on his way, and whether he holds the key. One who stands turns to his way before he sets off.

@@ -2,7 +2,7 @@
 
 use super::super::commander::bot_facts;
 use super::super::drive::calm::turn_time_s;
-use super::super::foresight::men::{Body, Legs, Man, Stand, Walk, run_ahead};
+use super::super::foresight::men::{Body, Legs, Man, Stand, Turns, Walk, run_ahead};
 use super::super::path::{self, Route};
 use super::super::plays::Ctx;
 use super::super::side::Scope;
@@ -72,8 +72,9 @@ impl Bots {
             None => Legs::Plain { mps: self.sides.match_wide().kin.walk[0] * level },
         };
         let walk = bot.routing.route.as_ref().map(|(route, to)| Walk::from(route.clone(), *to, feet));
-        let turn_time_s = turn_time_s(bot.features.alert.kind().calm_turn_s.map(|turn| turn.get()));
-        Some(Body { feet, yaw: now.yaw, speed_mps: now.velocity[0].hypot(now.velocity[1]), turn_time_s, legs, walk })
+        let calm_s = turn_time_s(bot.features.alert.kind().calm_turn_s.map(|turn| turn.get()));
+        let turns = Turns { calm_s, usual_s: bot.motor.feel.turn_time_s };
+        Some(Body { feet, yaw: now.yaw, speed_mps: now.velocity[0].hypot(now.velocity[1]), turns, legs, walk })
     }
 }
 
