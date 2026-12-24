@@ -1,0 +1,83 @@
+//! Whether a condition holds, asked of what the story remembers and of the match around it.
+
+use mission::condition::{Condition, Level, Quantity, Reading};
+use mission::words::{Alarm, Alert, Relation};
+use mission::{Drawn, Name};
+
+use super::{State, Task};
+
+#[cfg(test)]
+mod tests;
+
+/// The match around the story, as it is at this moment.
+pub trait World {
+    /// What the reading says. Where it asks whether something is so: 1 or 0.
+    fn number(&self, reading: &Reading) -> f64;
+
+    /// How sure of somebody the group is.
+    fn alert(&self, group: &Name) -> Alert;
+
+    /// The highest that the group has been told so far.
+    fn alarm(&self, group: &Name) -> Alarm;
+
+    fn relation(&self, sides: &[Name; 2]) -> Relation;
+
+    /// What was answered to the question; None while nothing was.
+    fn answer(&self, question: &Name) -> Option<Name>;
+}
+
+/// Everything that a condition can ask.
+pub(super) struct Asked<'a> {
+    pub mission: &'a Drawn,
+    pub difficulty: &'a Name,
+    pub state: &'a State,
+    pub world: &'a dyn World,
+}
+
+impl Asked<'_> {
+    pub fn holds(&self, condition: &Condition) -> bool {
+        match condition {
+            Condition::All(parts) => parts.iter().all(|part| self.holds(part)),
+            Condition::Any(parts) => parts.iter().any(|part| self.holds(part)),
+            Condition::Not(part) => !self.holds(part),
+            Condition::Numbers { left, is, right } => {
+                is.holds(self.number(left).partial_cmp(&self.number(right)))
+            }
+            Condition::Alert { group, is, level } => {
+                let alert = |group: &Name| self.world.alert(group);
+                is.holds(Some(alert(group).cmp(&of(level, alert))))
+            }
+            Condition::Alarm { group, is, level } => {
+                let alarm = |group: &Name| self.world.alarm(group);
+                is.holds(Some(alarm(group).cmp(&of(level, alarm))))
+            }
+            Condition::Relation { sides, is } => self.world.relation(sides) == *is,
+            Condition::Drawn { variant, option } => self.mission.has(variant, option),
+            Condition::Answered { question, answer } => self.world.answer(question) == *answer,
+            Condition::Difficulty(level) => self.difficulty == level,
+        }
+    }
+
+    fn number(&self, quantity: &Quantity) -> f64 {
+        match quantity {
+            Quantity::Number(number) => *number,
+            Quantity::Fact(fact) => self.state.facts[fact] as f64,
+            Quantity::Done(task) => self.whether(task, Task::Done),
+            Quantity::Failed(task) => self.whether(task, Task::Failed),
+            // No step of a compiled mission keeps a checkpoint, and without one nothing restarts.
+            Quantity::RestartsUsed => 0.0,
+            Quantity::Reading(reading) => self.world.number(reading),
+        }
+    }
+
+    fn whether(&self, task: &Name, is: Task) -> f64 {
+        f64::from(u8::from(self.state.tasks[task] == is))
+    }
+}
+
+fn of<T: Copy>(level: &Level<T>, group: impl Fn(&Name) -> T) -> T {
+    match level {
+        Level::Is(level) => *level,
+        Level::Of(other) => group(other),
+    }
+}

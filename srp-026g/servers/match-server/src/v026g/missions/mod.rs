@@ -1,9 +1,13 @@
 //! Missions against bots, as the match server plays them.
 //!
 //! - [`folder`]: the compiled missions that this server has, each on its map;
+//! - [`run`]: the story: what it remembers, and whether a condition holds;
 //! - [`tables`]: what a mission's games are told of its points and its people's kits.
 
 mod folder;
+#[cfg(test)]
+mod meadow;
+pub mod run;
 mod tables;
 
 pub use folder::{Missions, OnMap, Refused};
