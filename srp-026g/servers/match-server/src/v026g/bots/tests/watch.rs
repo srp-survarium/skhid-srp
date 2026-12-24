@@ -2,7 +2,7 @@
 
 use mission::Span;
 use mission::map::Round as Order;
-use mission::words::{Alarm, Alert, Bracket};
+use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
@@ -13,6 +13,7 @@ use super::plays::sentry::Post;
 use super::side::{Party, Scope, Treated};
 use super::soak::party_points;
 use super::tactics::tests::field_with;
+use super::think::alert::Faced;
 use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
 use super::*;
 
@@ -214,6 +215,55 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
     assert_eq!(game.told_the_story(game.clock), (Alert::Fighting, Alarm::Fighting));
 }
 
+/// From the guard's first glance at the player to his shout, and nothing of his two seconds or of the mate whom he tells.
+#[test]
+fn the_player_is_told_what_the_guard_who_sees_him_does() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    while !game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.features.alert.has_told()) {
+        game.step(GUARD);
+        assert!(game.clock < 12_000, "he does not tell");
+    }
+    let done = game.bots.take_done();
+    let what: Vec<Bark> = done.iter().map(|did| did.what).collect();
+    assert_eq!((what.first(), what.last()), (Some(&Bark::Suspicious), Some(&Bark::SawYou)), "{what:?}");
+    assert_eq!(what.iter().filter(|&&what| what == Bark::SawYou).count(), 1);
+    assert!(done.iter().all(|did| (did.by, did.caused_by) == (GUARD, Some(PLAYER))), "{done:?}");
+    game.game.bodies[PLAYER].health = 1.0;
+    game.until(game.clock + 500);
+    assert!(game.bots.take_done().iter().all(|did| did.by == GUARD), "a man who was told shows nothing new");
+}
+
+/// He goes to a noise that nobody is seen to make, finds nothing and goes back.
+#[test]
+fn the_players_are_told_that_a_man_goes_to_look_and_that_he_calms_down() {
+    const NOISE: [f32; 2] = [24.0, 22.0];
+    let mut game = Match::with_player_at(HIDDEN);
+    game.until(1_000);
+    game.senses(GUARD, SignKind::Heard(Noise::QuietShot), NOISE);
+    game.until(5_000);
+    while game.level(GUARD) != Alert::Calm {
+        game.step(GUARD);
+        assert!(game.clock < 90_000, "he does not calm down: {:?}", game.level(GUARD));
+    }
+    let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == GUARD).map(|did| (did.what, did.caused_by)).collect();
+    assert_eq!(done, [(Bark::Suspicious, None), (Bark::LostSight, None), (Bark::CalmAgain, None)]);
+}
+
+/// The guard finds a man who was killed far from him: that is told to the killer, whom nobody has seen.
+#[test]
+fn a_body_is_the_doing_of_the_killer() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.until(2_000);
+    game.kills(MATE, STANDS[MATE], Shot::Quiet);
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])] })));
+    while !game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.features.alert.has_told()) {
+        game.step(GUARD);
+        assert!(game.clock < 16_000, "he does not find him");
+    }
+    let done: Vec<_> = game.bots.take_done().into_iter().map(|did| (did.by, did.what, did.caused_by)).collect();
+    assert_eq!(done, [Bark::FoundBody, Bark::LostSight].map(|what| (GUARD, what, Some(PLAYER))));
+}
+
 /// A guard who is stopped inside his two seconds has alarmed nobody. With nobody left of the group its alarm goes down as it always does,
 /// and that it was raised stays so.
 #[test]
@@ -295,7 +345,8 @@ fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     assert!(knows == as_ever, "the group's state differs from line {differs:?} on");
 }
 
-/// He goes there, looks round for 8 s, finds nothing, and is back at his post.
+/// He goes there, looks round for 8 s, finds nothing, and is back at his post. He himself has sensed nobody, and both are told to the player
+/// who stirred his mate.
 #[test]
 fn a_man_sent_to_look_goes_there_and_comes_back() {
     const NOISE: [f32; 2] = [26.0, 24.0];
@@ -304,7 +355,8 @@ fn a_man_sent_to_look_goes_there_and_comes_back() {
         game.step(MATE);
     }
     let sign = Sign { kind: SignKind::Heard(Noise::Step), at: Where::At(at(NOISE)), time: Time::of_clock(2_000) };
-    game.bots.bots[MATE].as_mut().expect("a bot").features.alert.send(sign, sign.time);
+    let faced = Faced { by: GUARD, stands: at(STANDS[GUARD]), sign, caused_by: Some(PLAYER) };
+    game.bots.bots[MATE].as_mut().expect("a bot").features.alert.send(&faced, sign.time);
     let mut comes_near = |place: [f32; 2], within_m: f32, by: u32| {
         while game.game.bodies[MATE].feet.distance_xz(at(place)) > within_m {
             game.step(MATE);
@@ -316,6 +368,8 @@ fn a_man_sent_to_look_goes_there_and_comes_back() {
     assert_eq!(level, Alert::Looking);
     let (back, level) = comes_near(STANDS[MATE], 1.5, there + 22_000);
     assert!(back > there + 8_000 && level == Alert::Wary, "back after {} ms, {level:?}", back - there);
+    let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == MATE).map(|did| (did.what, did.caused_by)).collect();
+    assert_eq!(done, [Bark::LostSight, Bark::CalmAgain].map(|what| (what, Some(PLAYER))));
 }
 
 /// Two men hear one noise. One of them goes to look, and the other stays where he is and watches.

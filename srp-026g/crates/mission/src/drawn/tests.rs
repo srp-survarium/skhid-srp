@@ -1,4 +1,5 @@
 use super::*;
+use crate::kept_mission;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -7,10 +8,7 @@ fn name(word: &str) -> Name {
 /// The kept mission. Its variant `way` has the options `left` and `right`, and `meeting` is the bridge with the one and
 /// a tree with the other.
 fn kept() -> Mission {
-    Mission::load(include_str!(
-        "../../../mission-content/src/compile/first.json"
-    ))
-    .unwrap()
+    kept_mission()
 }
 
 fn for_match(mission: Mission) -> ForMatch {

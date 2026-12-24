@@ -45,18 +45,21 @@ impl Kind {
         calm_turn_s: None,
     };
 
-    /// As a mission's author says it, within the bounds that its checker holds.
-    pub(crate) fn of(profile: &Profile) -> Self {
-        let metres = |said: Option<mission::Metres>| said.map(|said| Metres::of(said.0 as f32));
-        Self {
-            ahead_m: metres(profile.sight),
-            notice: profile.notice.map_or(Self::ANY_MAN.notice, |factor| Positive::of(factor as f32)),
+    /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
+    pub(crate) fn of(profile: &Profile) -> Result<Self, String> {
+        let metres = |said: Option<mission::Metres>, what| {
+            said.map(|metres| Metres::try_from(metres.0 as f32)).transpose().map_err(|why| format!("{what}: {why}"))
+        };
+        let notice = profile.notice.map(|factor| Positive::try_from(factor as f32)).transpose();
+        Ok(Self {
+            ahead_m: metres(profile.sight, "how far he sees")?,
+            notice: notice.map_err(|why| format!("notice: {why}"))?.unwrap_or(Self::ANY_MAN.notice),
             starts_wary: profile.starts_wary,
-            leaves_post: metres(profile.fight.leave_post),
+            leaves_post: metres(profile.fight.leave_post, "how far he leaves his post")?,
             runs_to_alarm: profile.fight.run_to_alarm,
             fires_with_players: profile.fight.fire == Some(OpensFire::WithHumans),
             ..Self::ANY_MAN
-        }
+        })
     }
 
     /// He fights in `bracket`; `dialled`: the mission's dial moves him inside it.
@@ -70,10 +73,11 @@ impl Kind {
         self
     }
 
-    /// A turn takes him `seconds` while he is calm.
-    pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Self {
-        self.calm_turn_s = seconds.map(|seconds| Positive::of(seconds as f32));
-        self
+    /// A turn takes him `seconds` while he is calm; an error as for [`Self::of`].
+    pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Result<Self, String> {
+        let turn = seconds.map(|seconds| Positive::try_from(seconds as f32)).transpose();
+        self.calm_turn_s = turn.map_err(|why| format!("a calm turn: {why}"))?;
+        Ok(self)
     }
 
     /// Whether he goes to a place, or the way that a thing came from, when his post is at `post`.
@@ -160,7 +164,8 @@ impl Eyes {
             Act::KeepsStill => tuning.keeps_still.get(),
         };
         let in_the_open = tuning.sure_near_s.get() + tuning.sure_far_s.get() * far.clamp(0.0, 1.0);
-        Duration::from_secs_f32(in_the_open * stance * act * self.slowness)
+        // Factors of a mission's author can make it longer than any time.
+        Duration::try_from_secs_f32(in_the_open * stance * act * self.slowness).unwrap_or(Duration::MAX)
     }
 }
 
@@ -220,6 +225,13 @@ mod tests {
             let eyes = eyes(level, &kind, Positive::of(notice));
             assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");
         }
+    }
+
+    #[test]
+    fn a_factor_beyond_all_times_makes_a_man_who_is_never_sure() {
+        let blind = Kind { notice: Positive::of(1e30), ..Kind::ANY_MAN };
+        let walks = figure(Stance::Upright, Act::Walks);
+        assert_eq!(eyes(Alert::Calm, &blind, NORMAL).sure_after(1.0, walks, &EyesTuning::default()), Duration::MAX);
     }
 
     #[test]

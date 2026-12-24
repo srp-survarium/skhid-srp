@@ -39,6 +39,11 @@ impl Place {
         if place < PLACES { Some(Place(place)) } else { None }
     }
 
+    /// The place of whoever stands at this index of the match's list.
+    pub fn of_index(index: usize) -> Option<Place> {
+        Place::new(u8::try_from(index).ok()?)
+    }
+
     pub const fn get(self) -> u8 {
         self.0
     }

@@ -57,9 +57,10 @@ impl CommanderPass<'_> {
         }
 
         // Whoever has turned to a sign, and his mates in hearing of him.
-        let Some(Faced { by, stands, sign }) = watch.faced() else {
+        let Some(faced) = watch.faced() else {
             return;
         };
+        let Faced { by, stands, sign, .. } = faced;
         let in_hearing = state.knowledge.reach(Word::Call, stands);
         let can_go = mates.iter().filter(|mate| mate.can_look() && in_hearing.reaches(mate.stands));
         let can_go = can_go.filter(|mate| mate.kind.goes_as_far_as(sign.at, mate.post));
@@ -67,7 +68,7 @@ impl CommanderPass<'_> {
         let looking = mates.iter().filter(|mate| mate.looks()).count();
         let sent: Vec<Place> = watch.group().sends_to_look(looking, &hands);
         for bot in self.bots.iter_mut().filter(|bot| sent.contains(&bot.place)) {
-            bot.features.alert.send(sign, now);
+            bot.features.alert.send(&faced, now);
         }
         // He waits for the others to set out: one who does not is missed.
         if let Some(bot) = self.bots.get_mut(by) {

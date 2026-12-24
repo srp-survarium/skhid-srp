@@ -1,4 +1,5 @@
-//! How alarmed a mission's groups are, for the story, which asks it (`missions::run::World`), and for the men who go with the players.
+//! How alarmed a mission's groups are, for the story, which asks it (`missions::run::World`), and for the men who go with the players; and
+//! what their men do that the players are told of (`missions::tell`).
 
 use std::time::Duration;
 
@@ -6,10 +7,16 @@ use mission::words::{Alarm, Alert};
 
 use super::super::alert::Time;
 use super::super::side::Part;
+use super::super::think::alert::Did;
 use super::super::view::{MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
 impl Bots {
+    /// What the men of the groups have done since the last call.
+    pub(crate) fn take_done(&mut self) -> Vec<Did> {
+        self.bots.iter_mut().flatten().flat_map(|bot| bot.features.alert.take_done()).collect()
+    }
+
     /// How sure of somebody the group of the bot at `place` is at `now` of the match's clock: its alarm or its most aware man who lives,
     /// whichever is higher. A man whose gun still comes up only looks. None: he is no man of a group on watch.
     #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]

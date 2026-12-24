@@ -1,5 +1,7 @@
 //! What the server commands a mission's games ([`mission_rule::Command`]): on whose lane, and what got lost.
 
+use std::collections::BTreeMap;
+
 use mission_rule::{Command, Place, State};
 
 use super::super::RELAY_TAKEN_MS;
@@ -9,46 +11,72 @@ pub(super) fn settled(now: u32) -> Option<u32> {
     now.checked_sub(RELAY_TAKEN_MS)
 }
 
-/// What the games were commanded and no world has shown yet, each with the time after its last value. A line that
-/// carries nothing for a while loses a command, and in a match of one game no other game shows that it is missing.
+/// What the games were commanded and no world has shown yet. A line that carries nothing for a while loses a command, as its
+/// values go no more once a game could not take them at their ticks, and in a match of one game no other game shows that it is
+/// missing.
 #[derive(Debug, Default)]
-pub(super) struct Commanded(Vec<(u32, Command)>);
+pub(super) struct Commanded {
+    /// Each with the time after its last value.
+    open: Vec<(u32, Command)>,
+    /// How many commands about a place, or about none, were lost or given up.
+    lost: BTreeMap<Option<u8>, usize>,
+}
 
 impl Commanded {
     pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.open.is_empty()
     }
 
     pub(super) fn add(&mut self, at: u32, command: Command) {
-        self.0.retain(|&(_, earlier)| !command.replaces(earlier));
-        self.0.push((at, command));
+        self.open.retain(|&(_, earlier)| !command.replaces(earlier));
+        self.open.push((at, command));
     }
 
-    /// What was commanded for this place does not matter any more.
-    pub(super) fn forget(&mut self, place: usize) {
-        self.0.retain(|(_, command)| command.place() != Some(named(place)));
+    /// The place on whose lane the games are told of a command: the one that it is about, or else a body's. A player's game that
+    /// comes back is not told what lies on its own player's lane. After each command that was lost it is the next body's: a late
+    /// copy of an old value could else come between the new ones.
+    pub(super) fn lane_of(&self, command: Command, bodies: &[usize]) -> usize {
+        let own = command.place().map(|place| usize::from(place.get()));
+        let first = own.map_or(Some(0), |own| bodies.iter().position(|&body| body == own));
+        let Some(first) = first.filter(|_| !bodies.is_empty()) else {
+            return own.unwrap_or(0);
+        };
+        let lost = self.lost.get(&about(command)).copied().unwrap_or(0);
+        bodies[(first + lost) % bodies.len()]
+    }
+
+    /// What was commanded for this place does not matter any more, for it did not come.
+    pub(super) fn give_up(&mut self, place: usize) {
+        let place = named(place);
+        self.open.retain(|(_, command)| command.place() != Some(place));
+        *self.lost.entry(Some(place.get())).or_default() += 1;
+    }
+
+    /// Nothing of what was commanded matters any more.
+    pub(super) fn give_all_up(&mut self) {
+        self.open.clear();
     }
 
     /// What has to be commanded again, by the rule of a world of this time that the match trusts.
     pub(super) fn missing(&mut self, time: u32, rule: &State) -> Vec<Command> {
         let settled = settled(time);
-        let settled = self.0.extract_if(.., |(at, _)| settled.is_some_and(|settled| *at <= settled));
+        let settled = self.open.extract_if(.., |(at, _)| settled.is_some_and(|settled| *at <= settled));
         let commands = settled.map(|(_, command)| command);
-        commands.filter(|&command| !rule.has(command)).collect()
+        let missing: Vec<Command> = commands.filter(|&command| !rule.has(command)).collect();
+        for &command in &missing {
+            *self.lost.entry(about(command)).or_default() += 1;
+        }
+        missing
     }
 }
 
-/// The place on whose lane the games are told of a command: the one that it is about, or else a body's. A player's game
-/// that comes back is not told what lies on its own player's lane.
-pub(super) fn lane_of(command: Command, bodies: &[usize]) -> usize {
-    let own = command.place().map(|place| usize::from(place.get()));
-    own.or(bodies.first().copied()).unwrap_or(0)
+fn about(command: Command) -> Option<u8> {
+    command.place().map(Place::get)
 }
 
 /// The match's place at `index`, as a command names it.
 pub(super) fn named(index: usize) -> Place {
-    let place = u8::try_from(index).ok().and_then(Place::new);
-    place.expect("a match has no more places than a command can name")
+    Place::of_index(index).expect("a match has no more places than a command can name")
 }
 
 #[cfg(test)]
@@ -73,8 +101,28 @@ mod tests {
 
     #[test]
     fn a_command_goes_on_the_lane_of_its_place_and_the_verdict_on_a_bodys() {
-        assert_eq!(lane_of(spawn(5, 7), &[2, 3, 4, 5]), 5);
-        assert_eq!(lane_of(Command::End(Verdict::Won), &[2, 3, 4, 5]), 2);
+        let commanded = Commanded::default();
+        assert_eq!(commanded.lane_of(spawn(5, 7), &[2, 3, 4, 5]), 5);
+        assert_eq!(commanded.lane_of(Command::End(Verdict::Won), &[2, 3, 4, 5]), 2);
+    }
+
+    #[test]
+    fn what_follows_a_lost_command_goes_on_the_next_bodys_lane() {
+        let bodies = [2, 3, 4];
+        let (life, end) = (spawn(4, 7), Command::End(Verdict::Won));
+        let mut commanded = Commanded::default();
+        let mut lanes = Vec::new();
+        for _ in 0..3 {
+            commanded.give_up(4);
+            lanes.push(commanded.lane_of(life, &bodies));
+        }
+        assert_eq!(lanes, [2, 3, 4], "never a player's");
+        assert_eq!([commanded.lane_of(spawn(3, 7), &bodies), commanded.lane_of(end, &bodies)], [3, 2], "the others keep theirs");
+        commanded.add(5_000, end);
+        assert_eq!(commanded.missing(60_000, &State::EMPTY), [end]);
+        assert_eq!(commanded.lane_of(end, &bodies), 3);
+        commanded.give_up(2);
+        assert_eq!(commanded.lane_of(spawn(2, 7), &[2]), 2, "there is no other");
     }
 
     #[test]

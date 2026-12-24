@@ -9,16 +9,16 @@ use ::mission::cast::Man;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Command, Life, State, Value, Verdict};
+use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
-use commands::{Commanded, lane_of, named, settled};
+use commands::{Commanded, named, settled};
 
-use super::{Game, Settings, TICK_MS};
+use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, distance, goes_to, life_at, spots, starts_at};
+use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -26,6 +26,8 @@ use crate::v026g::shown::{Body, Shown};
 pub(super) struct People {
     mission: Arc<Drawn>,
     bodies: Bodies,
+    /// They are laid with the match's first round, after its men are let in.
+    traps: Vec<TrapRow>,
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
     /// What the story has ordered each man, whether he has come yet or not. None: he lives his own life.
@@ -91,6 +93,7 @@ impl People {
         let places = places.filter(|(_, place)| place.driven);
         Some(People {
             commanded: Commanded::default(),
+            traps: laid_at_the_start(&mission).collect(),
             mission,
             bodies,
             orders: vec![None; men],
@@ -200,7 +203,7 @@ impl People {
             });
             // Whoever comes again is given a new life, and what is left of his old one would only hold it up.
             for man in given_up {
-                self.commanded.forget(self.places[man]);
+                self.commanded.give_up(self.places[man]);
             }
             again = self.lost(&news);
             entries.extend(self.come_unseen(&news, present, enters));
@@ -230,7 +233,7 @@ impl People {
             let mut spots = point.into_iter().chain(round.into_iter().flatten());
             let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
             let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
-            let is_free = |spot: &Vec3| taken.iter().all(|other| distance(position(*spot), position(*other)) >= APART);
+            let is_free = |spot: &Vec3| taken.iter().all(|other| position(*spot).distance(position(*other)) >= APART);
             let at = spots.find(is_free).unwrap_or(near);
             let looks = his_point.and_then(|point| bots::ahead(map, point));
             Duty::Post(Post { at, looks: looks.into_iter().collect() })
@@ -326,6 +329,10 @@ impl Game {
                 self.id
             );
         }
+        // Behind the entries: the traps go on one body's lane, two values each, and his life's values would wait for them.
+        for trap in std::mem::take(&mut people.traps) {
+            self.command(&mut people, Command::LayTrap(trap), now);
+        }
         self.people = Some(people);
     }
 
@@ -379,7 +386,7 @@ impl Game {
         let Some(mut people) = self.people.take() else {
             return;
         };
-        people.commanded = Commanded::default();
+        people.commanded.give_all_up();
         let told = self.command(&mut people, Command::End(verdict), now);
         self.people = Some(people);
         let at = told + self.settings.timing.end_delay_ms;
@@ -414,8 +421,8 @@ impl Game {
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
     fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
-        let lane = lane_of(command, &people.places);
-        let after = self.relay_own(lane, command.values().map(Value::byte), 0, now);
+        let lane = people.commanded.lane_of(command, &people.places);
+        let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
         after
     }

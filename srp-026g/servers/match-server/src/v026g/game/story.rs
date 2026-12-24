@@ -15,6 +15,7 @@ use srp_validate::panel::Line;
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
+use crate::v026g::bots::Did;
 use crate::v026g::missions::Presence;
 use crate::v026g::missions::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoned};
@@ -101,16 +102,17 @@ impl Story {
     }
 
     /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `presence`: how it
-    /// stands with each of the mission's people.
+    /// stands with each of the mission's people. `done`: what the bots who play them have done since the last look.
     fn look(
         &mut self,
         time: u32,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
+        done: &[Did],
         is_clear: &dyn Fn(Position, Position) -> bool,
     ) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, at, reckoned, presence);
+        let look = self.observer.look(&self.mission, at, reckoned, presence, done);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -183,7 +185,7 @@ impl Game {
         if !clock.match_runs || !story.is_due(time) {
             return Ok(Vec::new());
         }
-        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_ref()) else {
+        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_mut()) else {
             return Err(Unplayable::NoBots);
         };
         let Some(map) = people.map() else {
@@ -195,7 +197,8 @@ impl Game {
         }
         let reckoned = reckoned(&walkers.bots.view(&clock));
         let is_clear = |from, to| is_clear(&map, from, to);
-        let dues = story.look(time, &reckoned, |man| people.presence(man), &is_clear);
+        let done = walkers.bots.take_done();
+        let dues = story.look(time, &reckoned, |man| people.presence(man), &done, &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 

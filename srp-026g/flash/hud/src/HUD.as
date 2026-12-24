@@ -308,6 +308,9 @@ package
 
       private var _researchCountdowns:ResearchCountdownLayout;
 
+      // The chat's lower edge over the foot of the screen, where no talk stands higher.
+      private static const CHAT_FOOT:Number = 150;
+
       // What a mission tells the player, over the match screen.
       public var mission:MissionPanel;
 
@@ -1818,11 +1821,14 @@ package
          this.mission.hear(line);
       }
 
-      // What belongs to the gun is off the screen while a talk is open. (By alpha: the game shows and
-      // hides these parts by `visible` meanwhile.)
-      private function stepAsideForTalk(talking:Boolean) : void
+      // While a talk is on the screen (`high`: from the screen's foot to over it; 0: none), what belongs
+      // to the gun is away, by `alpha` (the game shows and hides these parts by `visible` meanwhile), and
+      // the chat stands over the talk.
+      private function stepAsideForTalk(high:Number) : void
       {
-         this.crosshair.alpha = this.contextInfo.alpha = this.playerInfo.alpha = this.quick_slots.alpha = talking ? 0 : 1;
+         this.crosshair.alpha = this.contextInfo.alpha = this.playerInfo.alpha = this.quick_slots.alpha = high > 0 ? 0 : 1;
+         this.chat.layoutData.offsetV = -Math.max(CHAT_FOOT,high);
+         this.layout.reflow();
       }
 
       // The player's keys while a talk is open: the mark up or down the answers, one answer by its
@@ -3235,7 +3241,7 @@ package
          this.damageDebug.layoutData.offsetV = this.stageHeight / 4;
          if(this.chat.layoutData)
          {
-            this.chat.layoutData.offsetV = -150;
+            this.chat.layoutData.offsetV = -CHAT_FOOT;
          }
          this.hud_overlay.update(this.scaleFactor);
          this.crosshair.scaleX = this.crosshair.scaleY = 1 / this.scaleFactor;

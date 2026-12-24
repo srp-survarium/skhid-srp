@@ -7,8 +7,8 @@ it in every game alike, and it says where each life of a body begins and who sta
 
 Requires Python `unicorn`. The game's own functions run whole over a made-up core of 20 places with
 their lists of profile inputs: the options' read, the respawn rule's tick (0x316820) and spawn
-(0x316DA0), what it hears of an entry (0x316BC0) and of a kill (0x316AA0), its serialize and its
-deserialize. Played for the game are a player's initialize, insert and remove, and what the kill's
+(0x316DA0), what it hears of an entry (0x316BC0), of a leave (0x316BE0) and of a kill (0x316AA0), its serialize
+and its deserialize. Played for the game are a player's initialize, insert and remove, and what the kill's
 handler asks: whether his team may respawn, and the time his gear makes of the map's.
 
 1. The crate's kept run of commands (crates/mission-rule/runs/commands.txt), its values in the lists
@@ -26,8 +26,9 @@ handler asks: whether his team may respawn, and the time his gear makes of the m
    the point and in the kit of the rows its command named, with no protection, whatever kit the place
    chose; so does one from the last rows of full tables. A body that died has no time to live again
    until its place enters, a player has the one the game gave him.
-6. The game's own rule has the players' lives, those that name a row or a kit which is not there, and
-   all in another match.
+6. The game's own rule has the players' lives, and all in another match.
+
+Who is let into the match at all is check_mission_entry_026g.py's.
 """
 import math
 import struct
@@ -67,6 +68,7 @@ KERNEL_CODE = {0x870048: (KERNEL, "b844000000c21c00"),         # CreateFileA: a 
 # A player for each kit of a place, and the functions the respawn asks of him.
 PLAYERS, PLAYER_SIZE, KITS = 0x36200000, 0x1000, 3
 SELECT, SPAWN, REMOVE = 0x3171D0, 0x316DA0, 0x1F2870
+LEFT = 0x316BE0                          # thiscall (place, time), ret 8
 ON_EVENT, KILL = 0x316AA0, 1             # thiscall (event, its data, time), ret 0Ch; a kill's data: killer, victim
 MAY_RESPAWN, TIME_WITH_GEAR = 0x317700, 0x2D5AE0
 EVENT_DATA = respawn.DATA + 0x57000
@@ -93,12 +95,18 @@ def kit_of(character):
     return character % KITS
 
 
-def mission(points, characters):
+# The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
+BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
+
+
+def mission(points, characters, foes=(), spares=0):
     """The options' entries of a mission whose tables have so many rows, and all the traps it can have, at its first
-    point (mission_rule::tables)."""
+    point (mission_rule::tables). The characters in `foes` are of side 1, the rest of the players' side; a bit of
+    `spares` a side that the traps let pass."""
     full = 36
     points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
-    return (14, b"\x01"), *points, (16, bytes(map(kit_of, range(characters)))), (17, bytes(3 * TRAPS))
+    sides = bytes(kit_of(character) | (character in foes) << 2 for character in range(characters))
+    return (14, BODIES), *points, (16, sides), (17, struct.pack("<HB", 0, spares) * TRAPS)
 
 
 MISSION = mission(1, 1)
@@ -139,6 +147,7 @@ class Game(respawn.Run):
         self.lives = []
         for slot, function in ((RULE_TABLE + 0x54, SELECT), (RULE_TABLE + 0x5C, SPAWN), (RULE_TABLE + 0x60, SHOW_KIT),
                                (PLAYER_TABLE + 0x1C, INITIALIZE), (PLAYER_TABLE + 0x20, INSERT),
+                               (PLAYER_TABLE + 0x24, REMOVE),
                                (MODEL_TABLE + 8, DAMAGE_MODEL), (respawn.RULE, RULE_TABLE)):
             self.word(slot, function)
         for at in (INITIALIZE, INSERT, DAMAGE_MODEL, SHOW_KIT, REMOVE):
@@ -196,6 +205,13 @@ class Game(respawn.Run):
     def enters(self, place, time):
         self.word(IN_THE_MATCH, self.read(IN_THE_MATCH) | 1 << place)
         self.enter(place, time)
+
+    def leaves(self, place, time):
+        self.word(IN_THE_MATCH, self.read(IN_THE_MATCH) & ~(1 << place))
+        sp = hide.STACK + 0x9000 - 12
+        self.emu.mem_write(sp, struct.pack("<3I", respawn.RETURN, place, time))
+        _, sp_after = self.run(LEFT, (respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: respawn.RULE})
+        assert self.stopped == respawn.RETURN and sp_after == sp + 12, hex(self.stopped or 0)
 
     def dies(self, place, time):
         """The player at place 0 kills him, or himself."""
@@ -315,7 +331,7 @@ def the_kept_run(exe, plain):
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
               "lane 0: another verdict than the one that stands", "lane 0: a code with data that are no command",
-              "lane 2: calm for a place that is no body"]
+              "lane 2: calm for a place that has had no life"]
     assert said == [f"srp: mission rule: {fault}" for fault in faults], said
     print("ok: what the server never sends is told in the log, once each")
 
@@ -364,12 +380,14 @@ def what_else_a_list_holds(exe, plain):
 
 def which_match_is_a_mission(exe, original, plain):
     stock = Game(original)
-    mark, points, characters, traps = MISSION
-    others = {"no entry": (), "a private room's": ((8, b"\x01"),), "another mark": ((14, b"\x00"), points, characters),
-              "no tables": (mark,), "no points": (mark, characters), "no characters": (mark, points),
-              "a point cut short": (mark, (points[0], points[1][:-1]), characters), "no mark": (points, characters),
-              "a kit that nobody has": (mark, points, (characters[0], bytes([KITS]))),
-              "a trap at no point": (mark, points, characters, (traps[0], struct.pack("<HB", 1, 0)))}
+    bodies, points, characters, traps = MISSION
+    past = (bodies[0], (1 << PLACES).to_bytes(3, "little"))
+    others = {"no entry": (), "a private room's": ((8, b"\x01"),), "a body at place 20": (past, points, characters),
+              "bodies cut short": ((bodies[0], bodies[1][:-1]), points, characters), "no tables": (bodies,),
+              "no points": (bodies, characters), "no characters": (bodies, points), "no bodies": (points, characters),
+              "a point cut short": (bodies, (points[0], points[1][:-1]), characters),
+              "a kit that nobody has": (bodies, points, (characters[0], bytes([KITS]))),
+              "a trap at no point": (bodies, points, characters, (traps[0], struct.pack("<HB", 1, 0)))}
     for start in (Game.begin, Game.begin_replay):
         game = Game(exe)
         start(game, (4, b"\x2c\x01"), *MISSION)
@@ -387,7 +405,7 @@ def which_match_is_a_mission(exe, original, plain):
     assert game.serialize() == plain + RULES[TICK_MS] != plain + EMPTY
     game.begin(*MISSION)
     assert game.serialize() == plain + EMPTY
-    game = Game(exe, mark)
+    game = Game(exe, bodies)
     assert game.said == ["srp: mission rule: the options' tables do not read, so the match is no mission"], game.said
     print("ok: a mission by its options alone, live and in a replay, each with a rule of its own; any other match saves "
           "and loads the original's bytes, and the log says if tables did not read")
@@ -463,15 +481,16 @@ def each_life_begins_as_commanded(exe):
     for time in range(TICK_MS, max(run) + TICK_MS, TICK_MS):
         comes_in.begin(*start)                           # it knows nothing but the world it loads
         comes_in.load(stays.serialize())
-        happens = {what: [int(place) for event, place, *_ in run.get(time, ()) if event == what] for what in ("enters", "dies")}
+        happens = {what: [int(place) for event, place, *_ in run.get(time, ()) if event == what]
+                   for what in ("enters", "leaves", "dies")}
         assert happens["enters"] == list(begins.get(time, ()))
-        expected = []
+        expected = [("out", place, worn[place]) for place in happens["leaves"]]     # it lay dead in the world till now
         for place, (row, character) in begins.get(time, {}).items():
-            if place in worn:                            # it lay dead in the world till now
-                expected.append(("out", place, worn[place]))
             expected.append(life(place, time, row, character))
             worn[place] = kit_of(character)
         for game in games:
+            for place in happens["leaves"]:
+                game.leaves(place, time)
             for place in happens["enters"]:
                 game.enters(place, time)
             game.tick(time)
@@ -528,27 +547,157 @@ def whose_lives_the_rule_has(exe, original):
         assert begun_by_the_rule(game, time, NAMED) == list(NAMED) and not game.said
     print("ok: full tables are read to their last rows, live and in a replay; a player's life is the game's own")
 
-    game, whole = Game(exe, *full), 200                  # when the run's first command, of place 2, is whole
-    game.lanes(LANES)
-    for time in range(TICK_MS, whole, TICK_MS):
-        game.tick(time)
-    assert begun_by_the_rule(game, whole, (2,)) == [2]
-    print("ok: a command counts for a life that begins in the tick of its last value")
-
-    nothing = "a life of a point, a character or a kit that the match has not"
-    game, time = after_the_commands(exe, *mission(3, 3))
-    assert begun_by_the_rule(game, time, (2, 19)) == [2]
-    assert game.said == [f"srp: mission rule: place 19: {nothing}"], game.said
-    game, time = after_the_commands(exe, *full)
-    game.word(PLACES_FIRST + 2 * PLACE_SIZE + 4 * kit_of(NAMED[2][1]), 0)
-    assert begun_by_the_rule(game, time, (2, 19)) == [19]
-    assert game.said == [f"srp: mission rule: place 2: {nothing}"], game.said
-    print("ok: a life of a row or a kit that is not there begins as the game would have it, and the log says so")
-
     for data in (exe, original):
         game, time = after_the_commands(data, *full[1:])
         assert begun_by_the_rule(game, time, NAMED) == [] and not game.said
     print("ok: in another match every life is the game's own")
+
+
+# A trap of nobody's and two men who meet it (the trap's own tick, contact loop and on_enter).
+TRAP_TICK, DAMAGE, OVERLAPS, TOUCHING, NO_PROMPT, SENSOR_OUT = 0x304DB0, 0x304A40, 0x3579F0, 0x357C20, 0x2F83C0, 0x308170
+TRAP_SENSOR_TABLE, ARMED, FIRED = 0xA045AC, 1, 2
+SCENE, SCENE_SIZE = 0x36400000, 0x10000
+
+
+class OneTrap:
+    """An armed trap of nobody's, the first of a mission's 24, in `game`, and the men who touch it."""
+
+    def __init__(self, game):
+        self.game, self.emu, self.end = game, game.emu, SCENE
+        self.emu.mem_map(SCENE, SCENE_SIZE, UC_PROT_ALL)
+        self.contacts, self.hit = [], []
+        for address, function in ((OVERLAPS, self._overlaps), (TOUCHING, self._touching), (DAMAGE, self._damage),
+                                  (NO_PROMPT, self._no_prompt), (SENSOR_OUT, self._sensor_out)):
+            self.emu.hook_add(UC_HOOK_CODE, function, begin=address, end=address)
+
+    def room(self, size):
+        at, self.end = self.end, self.end + (size + 15 & ~15)
+        assert self.end <= SCENE + SCENE_SIZE
+        self.emu.mem_write(at, bytes(size))
+        return at
+
+    def table(self, slots):
+        """A vtable whose slots give these numbers back."""
+        table = self.room(4 * (max(slots) + 1))
+        for slot, value in slots.items():
+            code = self.room(8)
+            self.emu.mem_write(code, b"\xb8" + struct.pack("<I", value) + b"\xc3")      # mov eax,value / ret
+            self.game.word(table + 4 * slot, code)
+        return table
+
+    def body(self, place, away):
+        """The contact of the man of `place`, `away` metres from the trap."""
+        player = self.game.player(place, 0)
+        matrix = self.room(0x40)
+        self.emu.mem_write(matrix + 0x30, struct.pack("<3f", away, 0.0, 0.0))
+        self.game.word(player + 0x118, self.table({10: matrix}))
+        holder, object_, user = self.room(16), self.room(32), self.room(4)
+        self.game.word(holder, object_ + 4)
+        self.game.word(holder + 4, 1)
+        self.game.word(object_ + 0xC, user)
+        self.game.word(user, self.table({0: user, 2: player}))
+        return holder, user
+
+    def lay(self):
+        trap, one_set, inventory, slots = self.room(0x300), self.room(0x300), self.room(0x200), self.room(4 * TRAPS)
+        self.game.word(slots, trap)
+        for at, value in ((0x250, inventory), (0x268, slots), (0x26C, slots + 4 * TRAPS), (0x28C, 8000), (0x298, 8)):
+            self.game.word(one_set + at, value)
+        for at, value in ((0x194, one_set), (0x198, ARMED), (0x260, 0xFFFFFFFF)):
+            self.game.word(trap + at, value)
+        sensor = trap + 0x10
+        inside, geometries, geometry, ghost, object_ = map(self.room, (8, 4, 32, 32, 0x120))
+        for at, value in ((0, TRAP_SENSOR_TABLE), (8, inside), (12, inside), (16, inside + 8), (20, geometries),
+                          (24, 1), (28, 1)):
+            self.game.word(sensor + at, value)
+        self.game.word(geometries, geometry)
+        self.game.word(geometry + 0x18, ghost)
+        self.game.word(ghost + 0x18, object_)
+        self.game.word(object_ + 0x114, 2)                  # room for two contacts
+        return trap
+
+    def remembers(self, trap):
+        """The contacts that its sensor does not ask about again."""
+        first, last = (self.game.read(trap + 0x10 + at) for at in (8, 12))
+        return [self.game.read(at) for at in range(first, last, 4)]
+
+    def remember(self, trap, holder):
+        inside = self.game.read(trap + 0x10 + 8)
+        self.game.word(inside, holder)
+        self.game.word(trap + 0x10 + 12, inside + 4)
+        self.game.word(holder + 4, 2)
+
+    def tick(self, trap, *bodies):
+        self.contacts[:] = bodies
+        self.hit.clear()
+        sp = hide.STACK + 0x9000 - 16
+        self.emu.mem_write(sp, struct.pack("<4I", respawn.RETURN, TICK_MS, 100_000, 1))
+        self.game.run(TRAP_TICK, (respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: trap})
+        assert self.game.stopped == respawn.RETURN, hex(self.game.stopped or 0)
+        return self.game.read(trap + 0x198), list(self.hit)
+
+    def _leave(self, pops, result=0):
+        sp = self.emu.reg_read(UC_X86_REG_ESP)
+        self.emu.reg_write(UC_X86_REG_EAX, result)
+        self.emu.reg_write(UC_X86_REG_EIP, self.game.read(sp))
+        self.emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
+
+    def _argument(self, number):
+        return self.game.read(self.emu.reg_read(UC_X86_REG_ESP) + 4 + 4 * number)
+
+    def _overlaps(self, *_):
+        found = self._argument(1)
+        for holder in self.contacts:
+            end = self.game.read(found + 4)
+            self.game.word(end, holder)
+            self.game.word(found + 4, end + 4)
+            self.game.word(holder + 4, self.game.read(holder + 4) + 1)
+        self._leave(8)
+
+    def _touching(self, *_):
+        holder = self._argument(0)
+        self.game.word(holder + 4, self.game.read(holder + 4) - 1)
+        self._leave(4, 1)
+
+    def _damage(self, *_):
+        self.hit.append(self._argument(3))
+        self._leave(16)
+
+    def _no_prompt(self, *_):
+        self._leave(4)
+
+    def _sensor_out(self, *_):
+        self.emu.mem_write(self._argument(0) + 0x1C, b"\0")
+        self._leave(4)
+
+
+def whom_a_trap_catches(exe):
+    """A man whom the trap lets pass shields nobody, whatever its sensor remembers, which no world has."""
+    near, far = 0.1, 0.5
+    # The players' side is let pass: place 0 is a player's. Place 2 is a body that lives as a foe by the run's commands.
+    game, _ = after_the_commands(exe, *mission(1024, 64, foes={1}, spares=1))
+    scene = OneTrap(game)
+    for spared_at, foe_at in ((near, far), (far, near)):
+        spared, _ = scene.body(0, spared_at)
+        foe, caught = scene.body(2, foe_at)
+        trap = scene.lay()
+        assert scene.tick(trap, spared) == (ARMED, []) and scene.remembers(trap) == []
+        assert scene.tick(trap, spared, foe) == (FIRED, [caught]), (spared_at, foe_at)
+        trap = scene.lay()                                  # as after a load: the sensor remembers nobody
+        assert scene.tick(trap, spared, foe) == (FIRED, [caught]), (spared_at, foe_at)
+        trap = scene.lay()                                  # as in a game that has seen him stand there
+        scene.remember(trap, spared)
+        assert scene.tick(trap, spared, foe) == (FIRED, [caught]), (spared_at, foe_at)
+
+    # One that lets nobody pass catches whoever is nearer: the two distances are seen.
+    game, _ = after_the_commands(exe, *mission(1024, 64, foes={1}))
+    scene = OneTrap(game)
+    for one_at, other_at in ((near, far), (far, near)):
+        one, first = scene.body(0, one_at)
+        other, second = scene.body(2, other_at)
+        assert scene.tick(scene.lay(), one, other) == (FIRED, [first if one_at < other_at else second])
+    print("ok: a trap leaves out whom it lets pass before it takes the nearest, so he shields nobody, with his foe "
+          "nearer or farther and the sensor's memory empty or not")
 
 
 def main():
@@ -564,6 +713,7 @@ def main():
     the_world_check(exe)
     each_life_begins_as_commanded(exe)
     whose_lives_the_rule_has(exe, original)
+    whom_a_trap_catches(exe)
 
 
 if __name__ == "__main__":

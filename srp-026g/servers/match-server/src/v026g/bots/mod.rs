@@ -249,6 +249,7 @@ use plays::PlayKind;
 use plays::Running;
 use plays::Step;
 pub(super) use alert::Kind;
+pub use think::alert::Did;
 pub(super) use plays::duty::Duty;
 pub(super) use plays::follow::Follow;
 use plays::goals::goal_shut;

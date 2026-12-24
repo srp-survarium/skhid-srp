@@ -3,6 +3,7 @@
 //! man ([`BotState`]) and by his group ([`Watch`]).
 
 mod bullets;
+mod did;
 mod fallen;
 
 use std::time::Duration;
@@ -27,6 +28,8 @@ use super::super::tuning::LevelTimes;
 use super::super::view::{Heard, MatchView, Place, PlaceView, SoundKind};
 use super::super::Bot;
 use super::Due;
+pub use did::Did;
+pub(crate) use fallen::Fallen;
 
 /// A bot's part.
 #[derive(Clone, Debug, Default)]
@@ -38,6 +41,8 @@ pub(crate) struct BotState {
     knows: Option<CaughtUp>,
     /// How many of the match's silenced shots he has made something of.
     bullets: Heard,
+    /// What he does that the players are told of.
+    record: did::Record,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -69,6 +74,8 @@ enum GoesBy {
 struct SentOut {
     sign: Sign,
     lapses: Time,
+    /// Whose doing the sign is, as [`Did::caused_by`].
+    caused_by: Option<Place>,
 }
 
 /// Longer than a man takes from one think to the next (`ThinkTuning::think_ms`).
@@ -95,7 +102,7 @@ pub(crate) struct Watch {
     /// All that its men have called out in the match, in order.
     calls: Vec<Said>,
     /// Its men who died, in order.
-    fallen: Vec<fallen::Fallen>,
+    fallen: Vec<Fallen>,
     /// The last sign that a man of it has turned to, until it is settled who goes.
     faced: Option<Faced>,
 }
@@ -106,6 +113,8 @@ pub(crate) struct Faced {
     pub(crate) by: Place,
     pub(crate) stands: Vec3,
     pub(crate) sign: Sign,
+    /// Whose doing it is, as [`Did::caused_by`].
+    pub(crate) caused_by: Option<Place>,
 }
 
 /// How much of a group's match a man has had news of: so many of its calls and of its dead.
@@ -121,12 +130,14 @@ struct Said {
     by: Place,
     from: Vec3,
     call: Call,
+    /// Whose doing it is, as [`Did::caused_by`].
+    caused_by: Option<Place>,
 }
 
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { kind: _, goes_by, knows, bullets: _, felt: _, sent, mates_sent, stood: _, post, out } = self;
+        let Self { kind: _, goes_by, knows, bullets: _, record: _, felt: _, sent, mates_sent, stood: _, post, out } = self;
         if let GoesBy::Alarm(man) = goes_by {
             *man = Man::at_post(Guard::Calm);
         }
@@ -193,9 +204,9 @@ impl BotState {
         self.gun() == Gun::Free
     }
 
-    /// His group sends him to look into this.
-    pub(crate) fn send(&mut self, sign: Sign, now: Time) {
-        self.sent = Some(SentOut { sign, lapses: now.after(SETS_OUT_WITHIN) });
+    /// His group sends him to look into what a mate has turned to.
+    pub(crate) fn send(&mut self, faced: &Faced, now: Time) {
+        self.sent = Some(SentOut { sign: faced.sign, lapses: now.after(SETS_OUT_WITHIN), caused_by: faced.caused_by });
     }
 
     /// His group sends this mate, who stands there, to look into what he has turned to.
@@ -206,6 +217,18 @@ impl BotState {
     /// His group has him go to the trouble he believes in, or not.
     pub(crate) fn goes_out(&mut self, goes: bool) {
         self.out = goes;
+    }
+
+    /// He has thrown a grenade. A bot that goes by no alarm tells nobody.
+    pub(crate) fn has_thrown(&mut self, by: Place) {
+        if self.man().is_some() {
+            self.record.does(by, mission::words::Bark::Grenade);
+        }
+    }
+
+    /// What he has done since the match last asked.
+    pub(crate) fn take_done(&mut self) -> Vec<Did> {
+        self.record.take()
     }
 
     /// What he has stopped his duty for.
@@ -265,10 +288,12 @@ impl BotState {
             return;
         };
         for event in events.into_iter().chain([Event::Quiet]) {
+            let was = man.awareness().clone();
             let calls;
             (*man, calls) = man.clone().step(now, event, &watch.numbers);
+            self.record.steps(me.place, &was, man.awareness(), &calls);
             for call in calls {
-                watch.calls.push(Said { by: me.place, from: me.feet, call });
+                watch.calls.push(Said { by: me.place, from: me.feet, call, caused_by: self.record.stirred_by() });
                 watch.group.step(now, GroupEvent::Called { by: me.place, call }, &watch.numbers);
             }
         }
@@ -369,14 +394,17 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
     let had = bot.features.alert.catches_up(watch);
     let calls = watch.called_since(had.calls, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
-    events.extend(calls.map(|said| Event::Heard { by: said.by, call: said.call }));
+    let calls: Vec<Said> = calls.copied().collect();
+    events.extend(calls.iter().map(|said| Event::Heard { by: said.by, call: said.call }));
     if bot.features.alert.kind.starts_wary {
         watch.group.stands_guard();
     }
     events.push(Event::Group(watch.group.guard()));
     let round = bot.features.alert.keeps(bot.playing.duty.as_ref()).and_then(Duty::round);
     let with = fallen::Company { beside: &bot.playing.beside, follows: round.and_then(|round| round.behind).map(|behind| behind.first) };
-    events.extend(fallen::events(due, eyes.as_ref(), watch, with, had.fallen));
+    let of_the_dead = fallen::events(due, eyes.as_ref(), watch, with, had.fallen);
+    let killer = of_the_dead.iter().find_map(|event| watch.killer_in(event));
+    events.extend(of_the_dead);
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
         bot.features.alert.felt = Some(hit);
         events.push(Event::Enemy(hit_from(bot, me)));
@@ -389,21 +417,34 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let heard: Vec<Sign> = heard.map(|percept| sign_of(due, percept)).collect();
     let bang = heard.iter().find(|sign| sign.kind == SignKind::NearBang).map(|sign| sign.at);
     events.extend(heard.into_iter().map(Event::Sign));
-    events.extend(bullets::signs(due, &mut bot.features.alert.bullets, percepts, &overlooked).into_iter().map(Event::Sign));
-    let half_seen = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock));
-    events.extend(half_seen.map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
-    events.extend(bot.features.alert.sent.take().map(|sent| Event::Sent(sent.sign)));
+    let bullets = bullets::signs(due, &mut bot.features.alert.bullets, percepts, &overlooked);
+    let fired = bullets.last().map(|(by, _)| *by);
+    events.extend(bullets.into_iter().map(|(_, sign)| Event::Sign(sign)));
+    let half_seen: Vec<&PlaceView> = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock)).collect();
+    let senses = |source| percepts.iter().rfind(|percept| percept.source == source).map(|percept| percept.who);
+    let glimpsed = half_seen.last().map(|enemy| enemy.place);
+    let sent = bot.features.alert.sent.take();
+    let sent_after = sent.and_then(|sent| sent.caused_by);
+    let stirred_by = senses(Source::Seen).or(fired).or(glimpsed).or_else(|| senses(Source::Heard)).or(killer).or(sent_after);
+    let called = calls.iter().rev().find_map(|said| said.caused_by);
+    let is_at_ease = matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. }));
+    bot.features.alert.record.stirs(stirred_by, called, is_at_ease);
+    events.extend(half_seen.into_iter().map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
+    events.extend(sent.map(|sent| Event::Sent(sent.sign)));
     if bot.features.alert.arrives(me) {
         events.push(Event::Arrived);
     }
     bot.features.alert.goes_through(events, time, me, watch);
     bot.features.alert.stood = Some(me.feet);
+    let fights = bot.features.alert.gun() == Gun::Free;
+    bot.features.alert.record.reloads(me.place, &view.sounds, fights);
     if matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. })) {
         let given = bot.playing.duty.as_ref().and_then(Duty::post).map(|post| post.at);
         bot.features.alert.post = Some(given.unwrap_or(me.feet));
     }
     if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man().map(Man::awareness) {
-        watch.faced = Some(Faced { by: bot.place, stands: me.feet, sign: *into });
+        let caused_by = bot.features.alert.record.stirred_by();
+        watch.faced = Some(Faced { by: bot.place, stands: me.feet, sign: *into, caused_by });
     }
     let is_known = sees_an_enemy && bot.features.alert.gun() == Gun::Free;
     if let Some(at) = bang {
@@ -541,10 +582,10 @@ mod tests {
         assert!(pair.hears(1).is_empty());
         pair.gets(0, 2.0, vec![ENEMY]);
         pair.gets(0, 4.0, vec![]);
-        pair.watch.falls(0, Vec3::ZERO, 5_000, Shot::Quiet);
+        pair.watch.falls(Fallen { man: 0, at: Vec3::ZERO, by: None }, 5_000, Shot::Quiet);
         pair.men[1].0.new_life(&Life { kit: 0 });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1 });
-        pair.watch.falls(0, Vec3::ZERO, 6_000, Shot::Quiet);
+        pair.watch.falls(Fallen { man: 0, at: Vec3::ZERO, by: None }, 6_000, Shot::Quiet);
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1 });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 2 });
     }

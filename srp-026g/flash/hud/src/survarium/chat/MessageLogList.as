@@ -239,7 +239,8 @@ package survarium.chat
          return "[MessageLogList " + name + "]";
       }
       
-      protected function set move(value:Number) : void
+      // Public for the tween that slides the rows up: it cannot reach a protected one.
+      public function set move(value:Number) : void
       {
          for(var i:int = 0; i < this._renderers.length; i++)
          {
@@ -248,7 +249,7 @@ package survarium.chat
          _move = value;
       }
       
-      protected function get move() : Number
+      public function get move() : Number
       {
          return this._move;
       }

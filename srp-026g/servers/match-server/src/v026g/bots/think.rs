@@ -146,6 +146,7 @@ impl Bots {
         alert::stage(&due, bot, state, &percepts);
         if let Some(at) = bot.reflex.take_let_go() {
             self.features.holds.grenade(bot.place, at);
+            bot.features.alert.has_thrown(bot.place);
         }
         self_kill(&due, bot, body, &self.memo, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {

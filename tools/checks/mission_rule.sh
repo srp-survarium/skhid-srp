@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 600: a mission's rule in the world of every game, and the commands that change it, through the game's own code.
+# Patch 600: a mission's rule in the world of every game, the commands that change it and who is let into the match, through the game's own code.
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}
@@ -11,4 +11,5 @@ nix develop -c bash -c '
     export PYTHONPATH="$1/lib/$py/site-packages"
     cd client-patches
     python3 -u check_mission_rule_026g.py "$2"
+    python3 -u check_mission_entry_026g.py "$2"
 ' mission-rule "$unicorn" "$exe"

@@ -58,7 +58,13 @@ pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
     let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
-    bots::Kind::of(profile).fighting_in(bracket, dialled).turning_in(profile.calm.turn)
+    senses_of(profile).expect("a mission that the server has taken").fighting_in(bracket, dialled)
+}
+
+/// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
+/// the server starts.
+pub(super) fn senses_of(profile: &Profile) -> Result<bots::Kind, String> {
+    bots::Kind::of(profile)?.turning_in(profile.calm.turn)
 }
 
 /// How his enemies treat this man from the start.
@@ -185,7 +191,7 @@ mod tests {
     use mission::{Degrees, Metres};
     use mission::map::Round;
     use mission::words::OpensFire;
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::*;
     use crate::v026g::bots::side::MatchShape;

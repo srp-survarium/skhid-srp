@@ -119,10 +119,11 @@ impl Verdict {
     }
 }
 
-/// What the server commands. Each sets a state, so one that is sent again changes nothing.
+/// What the server commands. Each sets a state, so one that comes again before anything else has
+/// happened changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// The next life of the body at `place`.
+    /// The next life of the body at `place`, good for one entry into the match.
     Spawn { place: Place, life: Life },
     /// Whether the body at `place` walks calmly: in the life it lives or, while it is dead, in its
     /// next.

@@ -126,7 +126,7 @@ fn two_calm_men_walk_slowly_turn_slowly_and_never_stop_or_set_off_together() {
 /// The first turns three times as slowly as any man, the second three times as fast.
 #[test]
 fn a_man_turns_as_slowly_as_his_kind_does() {
-    let kinds = [Kind::ANY_MAN.turning_in(Some(3.0)), Kind::ANY_MAN.turning_in(Some(1.0 / 3.0))];
+    let kinds = [3.0, 1.0 / 3.0].map(|seconds| Kind::ANY_MAN.turning_in(Some(seconds)).expect("a turn"));
     let fastest = walked_as(kinds)
         .map(|seen| seen.windows(2).map(|two| kin::wrap(two[1].yaw - two[0].yaw).abs()).fold(0.0_f32, f32::max));
     assert!(fastest[0] < fastest[1], "{fastest:?}");

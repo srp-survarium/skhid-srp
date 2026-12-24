@@ -12,6 +12,7 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::map::PostPlace;
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Order, Rule, Step};
+use mission::words::SkillFrom;
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::posts_held;
@@ -215,7 +216,9 @@ fn in_order(order: &Order) -> Option<&'static str> {
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
+    let is_dialled = |his: &Profile| his.skill.is_some_and(|skill| skill.from == Some(SkillFrom::Dial));
     let said = [
+        (of_a_profile(is_dialled), "the dial that moves a man inside his bracket (`from=dial`)"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.fight.spots), "the profiles' `spots`"),
         (of_a_profile(|his| his.fight.grenade_first), "the profiles' `grenade-first`"),
@@ -224,9 +227,8 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.calm.metres_per_second.is_some()), "the profiles' calm `pace`"),
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
-        (!mission.traps.is_empty(), "the traps"),
         (!shared.pastimes.is_empty(), "the pastimes"),
-        (!shared.barks.is_empty(), "the short lines"),
+        (!shared.barks.is_empty(), "the words and voices of the short lines"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -251,10 +253,11 @@ impl fmt::Display for Unmet {
 
 #[cfg(test)]
 mod tests {
+    use mission::shared::Skill;
+    use mission::words::{Bracket, OpensFire};
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::{People, Routine};
-    use mission::words::OpensFire;
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::super::meadow::{self, Bell, name};
     use super::*;
@@ -386,9 +389,11 @@ mod tests {
         }
         assert_eq!(without_effect(&mission), Vec::<&str>::new());
         let his = mission.shared.profiles.values_mut().next().expect("a profile");
+        his.skill = Some(Skill { bracket: Bracket::Mid, from: Some(SkillFrom::Dial) });
         his.fight.spots = true;
         his.calm.metres_per_second = Some(1.5);
-        assert_eq!(without_effect(&mission), ["the profiles' `spots`", "the profiles' calm `pace`"]);
+        let dial = "the dial that moves a man inside his bracket (`from=dial`)";
+        assert_eq!(without_effect(&mission), [dial, "the profiles' `spots`", "the profiles' calm `pace`"]);
     }
 
     #[test]
