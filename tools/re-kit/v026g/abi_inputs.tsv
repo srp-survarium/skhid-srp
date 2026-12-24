@@ -4604,8 +4604,10 @@ va	name	location	role	basis
 0x003fdcf0		ECX		auto
 0x003fdcf0		EAX		auto
 0x003fe000		EAX		auto
-0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	EAX	the delegate (a protector record +8h)	observed
-0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+4..+0Ch	the hit, &damage, &piercing (hit_by_type 0x32A042..0x32A04C)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	EAX	the event: the delegate (a protector record +8h)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	entry ESP+4	the hit (hit_by_type 0x32A04C)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	entry ESP+8	&damage, a float changed in place	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	entry ESP+12	&piercing, the same	observed
 0x00400940		entry ESP+4		auto
 0x00400940		entry ESP+12		auto
 0x00400940		entry ESP+8		auto
@@ -5039,13 +5041,13 @@ va	name	location	role	basis
 0x001f96f0	survarium::game_world::on_finish_match	EAX	the game world: unloads the world and switches to the lobby (from close_current_match 0x27A790's reasons 0, 1, 2, 3, 5 and the hud's finish_match_clicked 0x233D6C)	observed
 0x001f9520	survarium::game_world::on_deactivate	ECX	the game world (the world left: also network_client::disconnect 0x27B110's path, without on_finish_match)	observed
 0x002da170	survarium::base_player::generate_killed_event	ESI	the victim (place +114h, world +120h, damage model +2E0h)	observed
-0x002da170	survarium::base_player::generate_killed_event	0x2DA3DF ESI/BL	victim / native fatal cause (1 headshot, 0 other, 3 suicide or no killer), preserved by enqueue at 0x2D0A60; victim+328h is the life spawn time. Cosmetic headwear hook replays mov eax,[esi+120h], outside patch 67's span.	verified
+0x002da170	survarium::base_player::generate_killed_event	ESI and BL at 0x2DA3DF	victim / native fatal cause (1 headshot, 0 other, 3 suicide or no killer), preserved by enqueue at 0x2D0A60; victim+328h is the life spawn time. Cosmetic headwear hook replays mov eax,[esi+120h], outside patch 67's span.	verified
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+4	the time (the event's +24h)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+8	the killer's place (0FFh: none)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+0Ch	the hit's bone name (brain or face: a headshot)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+10h	the hit's damage source (+224h its icon)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+14h	the killing bullet or 0 (hit_impl's [ebp-4]; +84h its segments, +88h its reflections, +40h its damage parameters)	observed
-0x002da170	survarium::base_player::generate_killed_event	0x2DA3DF EBP	the killing bullet or 0, loaded at 0x2DA179 and passed to on_player_killed at 0x2DA416; 0x2DA30F overwrites the low byte of its former stack slot [esp+54h] with the headshot flag	observed
+0x002da170	survarium::base_player::generate_killed_event	EBP at 0x2DA3DF	the killing bullet or 0, loaded at 0x2DA179 and passed to on_player_killed at 0x2DA416; 0x2DA30F overwrites the low byte of its former stack slot [esp+54h] with the headshot flag	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+4	the hud	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+8	the victim's place	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+0Ch	the killer's place (0FFh: the victim)	observed
@@ -6175,7 +6177,7 @@ va	name	location	role	basis
 0x00012780	vostok::buffer_string::buffer_string	entry ESP+4	the string object: +0 its buffer (EDX), +4 the cursor, +8 the end (buffer + the u32 that ESP+8 points at); the text of ECX copied in (hit_info +0 points at its inline +0Ch)	observed
 0x0033fa80	survarium::body_part_parameters::route_damage	ECX	the zone's route entry for the hit type: +0Ch count, +24h on (pool, coefficient) pairs; each pool hit_by_type with coefficient x the damage	observed
 0x0033fa80	survarium::body_part_parameters::route_damage	entry ESP+8	the damage after the zone's armour and listeners (hit_by_type's frame value, not hit_info +34h)	observed
-0x001f3c70	survarium::player::generate_hit_event	entry ESP+14h	the pain the victim lost in the hit: the hit marker adds it over pain's maximum to the inflicted_damage_collector (+8), at most 1	observed
+0x001f3c70	survarium::player::generate_hit_event	entry ESP+20	the pain the victim lost in the hit: the hit marker adds it over pain's maximum to the inflicted_damage_collector (+8), at most 1	observed
 0x00332940	survarium::damage_model::second_chance	EDI	the damage model +3B8h: +0 the model, +4 the armed flag (only ever cleared in 0.26g), a hit past modifier 54 of the maximum and the health leaves modifier 55	observed
 0x0027bff0	survarium::network_client::process_dynamic_match_info	EDI at 0x27C116	network_client after both world deserialization call sites return; +1F1C68 is the envelope generation stored at 0x27C040, not proof of a completed load	observed
 0x0027a070	survarium::match_client::match_client	EDI	receiver; sets vtable 0xA08864 at 0x27A08F after constructing options at +0Ch via 0x3183A0; constructs embedded network client at +578B0h via 0x378A40 at 0x27A147, before returning	observed
@@ -8435,8 +8437,8 @@ va	name	location	role	basis
 0x0030a250	survarium::grenade_set_core::throw_grenade	stack+8	&the hand's transform	observed
 0x0030a250	survarium::grenade_set_core::throw_grenade	stack+12	&the aim's matrix (player+44Ch)	observed
 0x0030a350	survarium::grenade_set_core::explosive	EAX	the grenade set	observed
-0x0030a350	survarium::grenade_set_core::explosive	stack+4	&out	observed
-0x0030a350	survarium::grenade_set_core::explosive	stack+8	the inflictor (hit_inflictor: +8 the instigator's game object, +0Ch the item)	observed
+0x0030a350	survarium::grenade_set_core::explosive	entry ESP+4	&out	observed
+0x0030a350	survarium::grenade_set_core::explosive	entry ESP+8	the inflictor (hit_inflictor: +8 the instigator's game object, +0Ch the item)	observed
 0x0030a4a0	survarium::grenade_set_core::on_exploded	EAX	the set (its explosive at +278h..+2B7h)	observed
 0x0030a4a0	survarium::grenade_set_core::on_exploded	stack+4	the grenade (the hits' id +4, initiator +8)	observed
 0x0030a4a0	survarium::grenade_set_core::on_exploded	stack+8	the transform (the position at +30h)	observed
@@ -9063,3 +9065,29 @@ va	name	location	role	basis
 0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	ECX	the wrapper: a game_effect_ptr_wrapper	observed
 0x00332760	survarium::damage_model::add_pool_listeners	ESI	the protector: the player_damage_protector in a damage model, at its +3B8h	observed
 0x002e5340	survarium::damage_model::clear_protectors [descriptive]	EAX	the damage model	observed
+0x002e5620	boost::function4::operator() [descriptive]	EAX	the event: a boost::function (who hears of a body's hits, 0x2E5198)	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+4	its first argument, the hit part's name	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+8	its second, the damage, a float	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+12	its third, the hit's time	observed
+0x002e5620	boost::function4::operator() [descriptive]	entry ESP+16	its fourth, the hit's initiator or 0	observed
+0x003fe260	boost::function2::operator() [descriptive]	EAX	the event: a boost::function (whether a body part's protector refuses an affect, 0x32B9C7)	observed
+0x003fe260	boost::function2::operator() [descriptive]	entry ESP+4	its first argument, the part's name	observed
+0x003fe260	boost::function2::operator() [descriptive]	entry ESP+8	its second, the affect's number	observed
+0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	EAX	the effect, 0 for none	observed
+0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	entry ESP+4	the kind of hit of a body part (its node): its +18h refers to the effect from then on	observed
+0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	ECX	the player's recent hits (+2E8h), which slow them	observed
+0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	EAX	the entry copied: the hit's time and how much it slows	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	ECX	the subscriber: the zone +12Ch	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+4	the player's game object part	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+8	the action's number, 5 a hit	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+12	the action's amount, a float: the hit's damage	observed
+0x002d9f40	survarium::base_player::generate_hit_event	ECX	the victim player	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+4	the hit's time	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+8	the attacker's place, 0FFh none	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+12	the victim's place	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+16	the most health a part lost in the hit, a float	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+20	the pain lost, a float	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+24	the bullet or 0	observed
+0x002d9f40	survarium::base_player::generate_hit_event	entry ESP+28	whether it is the bullet's first hit that did anything, a byte: the event is counted	observed
+0x001f3c70	survarium::player::generate_hit_event	entry ESP+16	the most health a part lost in the hit, a float	observed
+0x001f3c70	survarium::player::generate_hit_event	entry ESP+28	whether it is the bullet's first hit that did anything, a byte: the event is counted	observed

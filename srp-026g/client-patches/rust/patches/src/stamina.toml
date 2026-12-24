@@ -43,11 +43,6 @@ handler = "on_tick"
 replaces = true
 
 [[hook]]
-site = "stamina.spend"
-handler = "on_spend"
-replaces = true
-
-[[hook]]
 site = "stamina.burden"
 handler = "on_burden"
 replaces = true

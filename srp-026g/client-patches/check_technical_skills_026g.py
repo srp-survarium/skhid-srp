@@ -24,11 +24,10 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
   explosive trap or an owner without the skill: the game's path. The tick at the action time
   (0x304DCF): armed again (switch_to_state(1), insert_collision called) and never the native
   delayed action for a plain trap.
-- Blast Drill: damage_model's hit at 0x2E50C7: a grenade's blast (a grenade set's vtable, kind 3)
+- Blast Drill, in whole hits (a_hit_026g.py): a grenade's blast (a grenade set's vtable, kind 3)
   from the victim itself x0.75/0.5; a trap's set, a bullet, another kind: as it was.
-- Bear Trap: hit_by_type's store of the new health (0x32A28B, the medical tree's handler before
-  it): a leg's, from a hit whose item is a trap set of a skilled owner, is 0; another pool, another
-  item or an owner without the skill: as it was.
+- Bear Trap, in whole hits: the new health of a leg hit by a trap set of a skilled owner is 0;
+  another part, another item or an owner without the skill: as it was.
 
 - The tank's own player modifiers (an oxygen pack's weight limit and energy cost bonuses): its 68
   floats (+108h) that are not 0 become nodes when it is made (the constructor's epilogue 0x33E293),
@@ -49,12 +48,14 @@ import sys
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0, UC_X86_REG_XMM1
 import patch_026g as base
+from a_hit_026g import SLASH, Victim
 from check_artefacts_026g import PLAYER, STACK, KITS
 from check_medical_skills_026g import MedicalGame, bits, close
 
 RANKS = 47                    # spot_enemy_traps: the packed technical ranks
 TANK_VTABLE = 0xA1C874        # oxygen_tank's
 GRENADE_SET_VTABLE = 0xA0B56C
+INFLICTOR_VTABLE = 0xA13FB8   # a grenade as what hits: no bullet
 TRAP_SET_VTABLE = 0xA044D4
 
 
@@ -261,14 +262,10 @@ def check_blast_drill(data, kit):
         g, _ = fixture(data, kit, ranks)
         item = g.block(0x300)
         g.word(item, item_vtable)
-        hit = g.block(0x80)
-        g.word(hit + 0x1C, kind)
-        g.word(hit + 0x40, item)
-        g.emu.mem_write(hit + 0x44, bytes([0]))   # the victim's own place: its own grenade
-        model = g.read(PLAYER + 0x2E0)
-        stack = [0, 0, bits(0.8)] + [0] * 8
-        g.step(0x2E50C7, 5, stack=stack, edi=model, esi=hit)
-        close(g.float(STACK - 0x100 + 8), 0.8 * want)
+        victim = Victim(g.emu, PLAYER, STACK - 0x100, g.pools[PLAYER])
+        inflictor = g.block(0x20)
+        g.word(inflictor, INFLICTOR_VTABLE)
+        close(victim.hit('body', kind, 0.8, by=inflictor, of=item, attacker=0), 0.8 * want)   # its own place
     print(f'Blast Drill kit {kit}: its own grenade\'s blast x0.75/0.5 for a skilled victim; a trap, a bullet or no skill: as it was: PASS')
 
 
@@ -277,20 +274,18 @@ def check_bear_trap(data, kit):
                                            (0, 'left_leg', TRAP_SET_VTABLE, 0.2), (rank(444, 1), 'body', TRAP_SET_VTABLE, 0.2),
                                            (rank(444, 1), 'left_leg', GRENADE_SET_VTABLE, 0.2), (rank(444, 1), 'left_leg', None, 0.2)]:
         g, _ = fixture(data, kit, ranks)
-        pool, text = g.block(0x400), g.block(16)
-        g.emu.mem_write(text, name.encode() + b'\0')
-        g.word(pool + 0x80, text)
-        g.word(pool + 0x7C, g.read(PLAYER + 0x2E0))
-        for off in [0x9C, 0xA0, 0xB4]:
-            g.word(pool + off, bits(0.5))
-        hit = g.block(0x80)
+        victim = Victim(g.emu, PLAYER, STACK - 0x100, g.pools[PLAYER])
+        pool, item, inflictor = g.pools[PLAYER][name], 0, 0
+        g.word(pool + 0xA0, bits(0.5))
         if item_vtable is not None:
             # The set's inventory is the fixture player's: the trap's owner.
             item = g.block(0x300)
             g.word(item, item_vtable)
             g.word(item + 0x250, g.read(PLAYER + 0x10C))
-            g.word(hit + 0x40, item)
-        g.step(0x32A28B, 8, xmm=0.2, ebp=pool, esi=hit)
+        if item_vtable == GRENADE_SET_VTABLE:
+            inflictor = g.block(0x20)
+            g.word(inflictor, INFLICTOR_VTABLE)
+        close(victim.hit(name, SLASH, 0.3, by=inflictor, of=item, attacker=0), 0.3)
         close(g.float(pool + 0xA0), want)
     print(f'Bear Trap kit {kit}: a leg caught by a skilled owner\'s trap is left with no health; another pool, a grenade, '
           'no item or no skill: as it was: PASS')

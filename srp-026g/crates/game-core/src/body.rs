@@ -1,5 +1,5 @@
 //! A body's parts between hits (0.26g `damage_model` 0x2E5040 to 0x2E5BB0 and `body_part` 0x329E00 to 0x32B9F0): their
-//! health and how it comes back, and what is wrong with a wounded part for a time.
+//! health and how it comes back, and what is wrong with a wounded part for a time. A hit is [`crate::hit`]'s.
 
 use engine_math::GameTime;
 
@@ -60,6 +60,11 @@ impl Health {
     /// What healing by an amount leaves; none for a part in full health, which nothing heals.
     pub fn healed(self, amount: f32) -> Option<Health> {
         (self.now != self.most).then(|| Health { now: held(self.now + amount, self.most), ..self })
+    }
+
+    /// What a hit leaves.
+    pub fn hurt(self, damage: f32) -> Health {
+        Health { now: held(self.now - damage, self.most), ..self }
     }
 
     pub fn is_full(self) -> bool {

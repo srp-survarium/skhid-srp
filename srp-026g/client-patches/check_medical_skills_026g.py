@@ -11,6 +11,7 @@ import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
+from a_hit_026g import RANGED, TOXIC, Victim
 from check_artefacts_026g import Game, MEMORY, STACK, PLAYER, KITS, STOP, REGISTER, HOLDER_VT, DM, config_bytes, \
     SPRING, PASSIVE_LINK, ACTIVE_LINK, STAGGER, MOVEMENT
 
@@ -276,21 +277,19 @@ def run(data,padding=0,kit=0):
     g.emu.mem_write(PLAYER+0x33e,b'\0');g.word(body+0xa0,bits(.1))
     g.call(PART_HEAL,(1234,bits(.3)),esi=body);close(g.float(body+0xa0),.4)
     assert g.emu.mem_read(PLAYER+0x33e,1)==b'\1'
-    g.emu.mem_write(PLAYER+0x33e,b'\0');g.step(0x32a28b,8,xmm=.1,ebp=body)
+    victim=Victim(g.emu,PLAYER,STACK-0x100,g.pools[PLAYER])
+    g.emu.mem_write(PLAYER+0x33e,b'\0');close(victim.hit('body',RANGED,.1),.1);close(g.float(body+0xa0),.3)
     assert g.emu.mem_read(PLAYER+0x33e,1)==b'\1'
     # Medic is Cascade's Larkspur share: Cascade's 6 m (was 5 m), the edge included.
     ally=g.player(1,0,(0,6,0));far=g.player(2,0,(6.01,0,0));enemy=g.player(3,1,(1,0,0));dead=g.player(4,0,(1,0,0))
     g.emu.mem_write(dead+0x33c,b'\0')
-    hit=g.block(0x50)
     # Brothers in Arms, one rank (its three bits at 21): a teammate's hit does half its damage;
-    # 2..7 are refused (no skill at all) and the hit stays whole. The attacker is the hit's place
-    # byte (+44h); check_brothers_in_arms_026g.py deals the hits through the game's own path.
+    # 2..7 are refused (no skill at all) and the hit stays whole.
     for rank in range(8):
         g.ranks(rank<<21)
         for place,halved in [(0,.8),(1,.4),(2,.4),(3,.8),(19,.8),(0xff,.8)]:
-            g.emu.mem_write(hit+0x44,bytes([place]))
-            g.step(0x2e50c7,5,stack=(0,0,bits(.8)),edi=g.read(PLAYER+0x2e0),esi=hit)
-            close(g.float(STACK-0x100+8),halved if rank==1 else .8)
+            g.word(body+0xa0,bits(1))
+            close(victim.hit('body',RANGED,.8,attacker=place),halved if rank==1 else .8)
     assert all(g.read(p+0xd0)==10 for p in [PLAYER,ally,far,enemy,dead])
     item=g.block(0x500);g.word(item,LIFEBONE_VT)
     for at in [PLAYER,ally,far,enemy,dead]:
@@ -653,8 +652,6 @@ def check_regeneration(data,kit=0):
             g.word(pool+0xa4,0)
     print('Regeneration booster: delay after Metabolism 3 -> 2 s less, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
 
-HIT_BY_TYPE = 0x329FF0         # body_part_parameters::hit_by_type (part, bullet, hit, &damage, &piercing), `ret 14h`
-HIT_TAKEN, HIT_RETURN = 0x32A12F, 0x32A17C    # after all that takes from a hit; its epilogue (pop edi .. ret 14h)
 PLAYER_HIT = 0x2D9AE0          # base_player::hit, thiscall (time, attacker, part, kind, damage, piercing, initiator, item)
 CARRIER_TICK = 0x2DAAD3        # battery.carrier_tick: EBX the player, EDI now, EBP the tick's ms
 TANK_REDUCE, DRUG_REDUCE = 0x33E6F0, 0x33DB30  # oxygen_tank::reduce_damage, medkit::reduce_damage
@@ -678,80 +675,48 @@ def overdosing(g):
 
 def check_overdose_unreduced(data):
     # The overdose (patch 94's battery.carrier_tick, the painkiller's relief and
-    # the Black Market Medkit's at once) through the real overdose_tick, its hit
-    # taken by the game's own hit_by_type on one part. base_player::hit is a
-    # stub that hands its damage and piercing to hit_by_type (as hit_body_part
-    # 0x2E50D4 does), the rest of hit_by_type (the health, the routes) is cut
-    # at 0x32A12F, where all that takes from a hit is done. The protectors are
-    # the game's: a worn oxygen tank's (face, toxic, threshold over the dose:
-    # it blocks all of it), an antitoxin's (infection, toxic, x0.5); the kit's
-    # modifier 8 at -0.5 (anomaly_damage). Each takes from a toxic hit as ever,
-    # nothing from the dose.
-    g=MedicalGame(data)
-    model=g.read(PLAYER+0x2e0);g.word(model+0x3b8,model)   # the model's owner: model+3B0h the player
-    def part(name):
-        pool=g.block(0x400);text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0')
-        g.word(pool+0x80,text);g.word(pool+0x7c,model)
-        for off in [0x9c,0xa0,0xb4]:g.word(pool+off,bits(1))
-        armour=g.block(0x20);g.word(armour+4,4);g.word(pool+0x18,armour)   # toxic: no armour
+    # the Black Market Medkit's at once) through the real overdose_tick and the
+    # whole hit it deals (a_hit_026g.py): the face, toxic. The protectors are the
+    # game's: a worn oxygen tank's (threshold over the dose: it blocks all of it),
+    # an antitoxin's (x0.5); the kit's modifier 8 at -0.5 (anomaly_damage). Each
+    # takes from a toxic hit as ever, nothing from the dose.
+    for case,before in [('a worn oxygen tank',0),('an antitoxin',.005),('neither, modifier 8 at -0.5',.005)]:
+        g=MedicalGame(data)
+        model=g.read(PLAYER+0x2e0);face=g.block(0x400);text=g.block(16)
+        g.emu.mem_write(text,b'face\0')
+        g.word(face+0x80,text);g.word(face+0x7c,model)
+        for off in [0x9c,0xa0,0xb4]:g.word(face+off,bits(1))
         last=g.read(model+0x110)
         while g.read(last):last=g.read(last)
-        g.word(last,pool)
-        return pool
-    face,infection=part('face'),part('infection')
-    def protector(pool,name,kind,coefficient,threshold,owner,reduce):
-        node=g.block(0x90);g.word(node,PROTECTOR_VT)
-        g.emu.mem_write(node+0x70,name.encode()+b'\0');g.word(node+0x80,kind)
-        g.word(node+0x84,bits(coefficient));g.word(node+0x88,bits(threshold))
-        g.call(BIND,(reduce,0,owner,0),eax=node+8)
-        g.word(pool+0xbc,g.read(pool+0xbc)+1);g.word(pool+0xc4,node);g.word(pool+0xc8,node)
-        return node
-    tank=g.block(0x300)
-    g.word(tank+0x28c,protector(face,'face',4,.01,.3,tank,TANK_REDUCE));g.emu.mem_write(tank+0x290,b'\1')
-    antitoxin=g.healing(('infection',),True)
-    g.word(antitoxin+0x294,protector(infection,'infection',4,.5,0,antitoxin,DRUG_REDUCE))
-    g.emu.mem_write(antitoxin+0x298,b'\1')
-    overdosing(g)
-    hit=g.block(0x50);g.word(hit+0x1c,4);g.word(hit+0x3c,42000)
-    pierce=g.block(4);dose=g.block(8)
-    stub=g.block(0x40)
-    def hand_over(pool):
-        # mov eax,[esp+14h] / mov [dose],eax / lea eax,[esp+18h] / push eax / lea eax,[esp+18h] / push eax
-        # push hit / push -1 / push pool / call hit_by_type / mov eax,[esp+14h] / mov [dose+4],eax / ret 20h
-        code=b'\x8b\x44\x24\x14\xa3'+struct.pack('<I',dose)+b'\x8d\x44\x24\x18\x50\x8d\x44\x24\x18\x50'
-        code+=b'\x68'+struct.pack('<I',hit)+b'\x6a\xff\x68'+struct.pack('<I',pool)
-        call=stub+len(code);code+=b'\xe8'+struct.pack('<i',HIT_BY_TYPE-(call+5))
-        code+=b'\x8b\x44\x24\x14\xa3'+struct.pack('<I',dose+4)+b'\xc2\x20\x00'
-        g.emu.mem_write(stub,code)
-    g.emu.mem_write(PLAYER_HIT,b'\xe9'+struct.pack('<i',stub-(PLAYER_HIT+5)))
-    def taken(emu,address,size,_):emu.reg_write(UC_X86_REG_EIP,HIT_RETURN)
-    g.emu.hook_add(UC_HOOK_CODE,taken,begin=HIT_TAKEN,end=HIT_TAKEN)
-    # The tick's other hooks: Forest Protection's glow asks for its effects
-    # (query_resources, cdecl), never answered here.
-    def unanswered(emu,address,size,_):
-        esp=emu.reg_read(UC_X86_REG_ESP);emu.reg_write(UC_X86_REG_EIP,g.read(esp));emu.reg_write(UC_X86_REG_ESP,esp+4)
-    g.emu.hook_add(UC_HOOK_CODE,unanswered,begin=QUERY_RESOURCES,end=QUERY_RESOURCES)
-    def toxic(pool,name,amount):
-        text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0');g.word(hit,text)
-        damage=g.block(4);g.word(damage,bits(amount));g.word(pierce,bits(1000))
-        g.call(HIT_BY_TYPE,(pool,0xffffffff,hit,damage,pierce))
-        return g.float(damage)
-    def overdose(pool,name):
-        text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0');g.word(hit,text)
-        hand_over(pool);g.word(dose,0);g.word(dose+4,0)
+        g.word(last,face)
+        victim=Victim(g.emu,PLAYER,STACK-0x100,{**g.pools[PLAYER],'face':face})
+        def protector(coefficient,threshold,owner,reduce):
+            node=g.block(0x90);g.word(node,PROTECTOR_VT)
+            g.emu.mem_write(node+0x70,b'face\0');g.word(node+0x80,TOXIC)
+            g.word(node+0x84,bits(coefficient));g.word(node+0x88,bits(threshold))
+            g.call(BIND,(reduce,0,owner,0),eax=node+8)
+            g.word(face+0xbc,1);g.word(face+0xc4,node);g.word(face+0xc8,node)
+            return node
+        if 'tank' in case:
+            tank=g.block(0x300)
+            g.word(tank+0x28c,protector(.01,.3,tank,TANK_REDUCE));g.emu.mem_write(tank+0x290,b'\1')
+        elif 'antitoxin' in case:
+            antitoxin=g.healing(('infection',),True)
+            g.word(antitoxin+0x294,protector(.5,0,antitoxin,DRUG_REDUCE))
+            g.emu.mem_write(antitoxin+0x298,b'\1')
+        else:
+            g.word(KITS+0xf4+8*4,bits(-.5))
+        overdosing(g)
+        # The tick's other hooks: Forest Protection's glow asks for its effects
+        # (query_resources, cdecl), never answered here.
+        def unanswered(emu,address,size,_):
+            esp=emu.reg_read(UC_X86_REG_ESP);emu.reg_write(UC_X86_REG_EIP,g.read(esp));emu.reg_write(UC_X86_REG_ESP,esp+4)
+        g.emu.hook_add(UC_HOOK_CODE,unanswered,begin=QUERY_RESOURCES,end=QUERY_RESOURCES)
+        close(victim.hit('face',TOXIC,.01,piercing=1000),before)
+        victim.told.clear();had=g.float(face+0xa0)
         g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42000,ebp=50)
-        return g.float(dose),g.float(dose+4)
-    for case,pool,name,before in [('a worn oxygen tank',face,'face',0),('an antitoxin',infection,'infection',.005)]:
-        close(toxic(pool,name,.01),before)
-        given,taken_=overdose(pool,name)
-        close(given,.01);close(taken_,.01)
-        print(f'Overdose with {case} on: a toxic hit of 0.01 leaves {before}, the dose 0.01 whole: PASS')
-    neither=part('face')
-    g.word(KITS+0xf4+8*4,bits(-.5))
-    close(toxic(neither,'face',.01),.005)
-    given,taken_=overdose(neither,'face')
-    close(given,.01);close(taken_,.01)
-    print('Overdose with neither (modifier 8 at -0.5): a toxic hit of 0.01 leaves 0.005, the dose 0.01 whole: PASS')
+        close(victim.told['face'],.01);close(had-g.float(face+0xa0),.01)
+        print(f'Overdose with {case}: a toxic hit of 0.01 leaves {before}, the dose 0.01 whole: PASS')
 
 LAST_PASS = 0x1B3378           # postprocess.last_pass: the last pass's choice, ESP stage_postprocess::execute's frame
 ABERRATION_CONSTANT = 0x1B3451 # postprocess.aberration_constant: aberration_parameters at ESP+0D8h, w at +0E4h

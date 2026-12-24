@@ -16,6 +16,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_XMM0
 
 import patch_026g as base
+from a_hit_026g import Victim
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "research-mode"))
@@ -2072,12 +2073,10 @@ def main():
 
     # 20. A Sponge's kill in the kill feed: icon 17 (ui_desc/combat_log_icon), the thrower the killer. The
     #     hit as the game makes it: the zone's hit (the receiver's vt+20h, 0x2D9AE0: the hook's instigator,
-    #     inflictor and item) and the splash's (vt+24h, base_player::hit 0x2D9A60 and its hit's constructor
-    #     0x32B9F0), hit_impl (0x2D9B90) answered with the hit it is given; then hit_impl's kill call as
-    #     0x2D9EFC..0x2D9F15 makes it (the time +3Ch, the killer +44h, the bone, the damage source +40h, the
-    #     bullet: the inflictor's vtable slot 0, the game's 0x300040) into generate_killed_event 0x2DA170,
-    #     whose event node gets the killer (+1) and the weapon icon (+2: the bullet's, else the damage
-    #     source's +224h).
+    #     inflictor and item) and the splash's (vt+24h, base_player::hit 0x2D9A60), both
+    #     whole (a_hit_026g.py), their victim dying of them; then the death each ends in
+    #     (generate_killed_event 0x2DA170), whose event node gets the killer (+1) and the weapon icon (+2: the
+    #     bullet's, else the damage source's +224h).
     print("  20. a Sponge's kill in the kill feed: icon 17, the thrower credited")
     killer_sponge, _, _ = make_sponge(23)
     pull_pin(r, killer_sponge, 4000000)
@@ -2085,42 +2084,40 @@ def main():
     r.word(victim + 0x120, CORE)
     victim_inventory = r.allocate(0x200)
     r.word(victim + 0x10C, victim_inventory)
-    hits_made, on = [], [True]                           # the stubs answer only in this case (False: the game's)
-    r.stub(lambda r: (hits_made.append(r.bytes(r.arg(1), 0x48)), None)[1] if on[0] else False, 8, at=0x2D9B90)
-    r.stub(lambda r: None if on[0] else False, 8, at=0x12780)   # a part's name (the hit's bone): not read here
+    on = [True]                                          # the stubs answer only in this case (False: the game's)
+    keep_fa8 = r.read(CORE + 0x18FA8)
+    dying = Victim(r.emu, victim, STACK + 0x10000, ("body", "pain"))
+    dying.dies = True
+    bone = r.allocate(8)
+    r.emu.mem_write(bone, b"body\0")
     records = r.allocate(0x200)
     record_owner = r.allocate(0x200)
     r.word(victim + 0x118 + 0x380, record_owner)       # base_player::hit is the player's +118h: its +380h
     r.word(record_owner + 0x120, records - 18 * 0x6C)    # hit target 18's record
-    r.word(records + 0x4C, r.allocate(0x40))
+    r.word(records + 0x4C, bone)
     thrower_go = game.player + 0x110
     inflictor_at = killer_sponge + S_INFLICTOR
     part = r.allocate(0x80)
-    r.word(part + 0x4C, r.allocate(0x40))
+    r.word(part + 0x4C, bone)
     f32w = lambda v: struct.unpack("<I", struct.pack("<f", v))[0]
     # the zone's: (time, instigator, &part, type, hit, power, inflictor, item)
-    r.thiscall(0x2D9AE0, victim + 0x118, 4000100, thrower_go, part, FIRE, f32w(0.008), f32w(1.0), inflictor_at,
-               killer_sponge)
+    dying.deal(0x2D9AE0, "body", 4000100, thrower_go, part, FIRE, 0.008, 1.0, inflictor_at, killer_sponge)
+    r.emu.mem_write(victim + 0x33D, b"\0")               # alive again
     # the splash's: (time, instigator, the hit target, type, damage, pierce, inflictor, &a vector, ?, item)
-    r.thiscall(0x2D9A60, victim + 0x118, 4000050, thrower_go, 18, FIRE, f32w(0.3), f32w(0.1), inflictor_at,
-               r.allocate(16), 0,
-               killer_sponge)
+    dying.deal(0x2D9A60, "body", 4000050, thrower_go, 18, FIRE, 0.3, 0.1, inflictor_at, r.allocate(16), 0, killer_sponge)
+    dying.stands_in = False
     events_made = []
     node = r.allocate(0x40)
     r.stub(lambda r: node if on[0] else False, 0, at=0x2D43B0)
     r.stub(lambda r: (events_made.append(r.bytes(node, 8)), None)[1] if on[0] else False, 0, at=0x2D0A60)
-    keep_fa8 = r.read(CORE + 0x18FA8)
     r.word(CORE + 0x18FA8, 0)
     killer_iface = r.read(game.player + 0x118)
     position = r.allocate(0x40)
     r.word(game.player + 0x118, r.vtable({10: (lambda r: position, 0)}))
-    bone = r.allocate(8)
-    r.emu.mem_write(bone, b"body\0")
     bullet_of = r.read(r.read(inflictor_at))             # the inflictor's slot 0
     kills = []
-    for hit in hits_made:
-        time_, killer, source = struct.unpack_from("<I", hit, 0x3C)[0], hit[0x44], struct.unpack_from("<I", hit, 0x40)[0]
-        bullet, _ = r.call(bullet_of, (), {UC_X86_REG_ECX: struct.unpack_from("<I", hit, 0x20)[0]})
+    for time_, killer, part_name, source, bullet in dying.killed:
+        assert part_name == "body"
         events_made.clear()
         r.call(0x2DA170, (time_, killer, bone, source, bullet), {UC_X86_REG_ESI: victim})
         kills.append((killer, source == killer_sponge, bullet, events_made[0][1], events_made[0][2]) if events_made
@@ -2128,8 +2125,8 @@ def main():
     r.word(game.player + 0x118, killer_iface)
     r.word(CORE + 0x18FA8, keep_fa8)
     on[0] = False
-    check("a Sponge's kill, by its cloud (0x2D9AE0) and by its splash (0x2D9A60, 0x32B9F0): the hit names the "
-          "sponge its damage source (+40h) and its thrower's place (+44h, 3); the inflictor is not a bullet "
+    check("a Sponge's kill, by its cloud (0x2D9AE0) and by its splash (0x2D9A60): the death names the "
+          "sponge its damage source and its thrower's place (3); the inflictor is not a bullet "
           "(its slot 0 the game's 0x300040: 0); generate_killed_event's event: the killer 3 (the thrower "
           "credited), the weapon icon 17 (the sponge's +224h, its config's ui_desc/combat_log_icon)",
           r.read(killer_sponge + 0x224, 1) == 17 and bullet_of == 0x300040 and len(kills) == 2

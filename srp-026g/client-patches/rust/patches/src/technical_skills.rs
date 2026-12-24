@@ -132,18 +132,6 @@ pub fn on_trap_reopen(ctx: &mut Context<'_>) -> Flow<TechnicalSkillsOnTrapReopen
     }
 }
 
-/// Blast Drill (404): less damage from one's own and teammates' grenades.
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::blast_drill(ctx);
-    Flow::Continue
-}
-
-/// Bear Trap (444): a leg its owner's trap catches breaks.
-pub fn on_wound(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::bear_trap(ctx);
-    Flow::Continue
-}
-
 /// Scavenger (443): a grenade kill gives the grenade back.
 pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::scavenger(ctx);

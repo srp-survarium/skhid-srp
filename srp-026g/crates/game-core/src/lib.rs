@@ -3,6 +3,7 @@
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
 //! - [`body`]: a body's parts, their health and what is wrong with them;
+//! - [`hit`]: what of a hit reaches a part of a body, and what it does there;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`stamina`]: the bar that sprinting and jumping empty.
 
@@ -10,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod body;
+pub mod hit;
 pub mod modifiers;
 pub mod stamina;
 

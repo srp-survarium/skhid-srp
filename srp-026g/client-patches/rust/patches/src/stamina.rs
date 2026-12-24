@@ -37,10 +37,6 @@ pub fn on_tick(ctx: &mut Context<'_>) {
     stamina::tick(ctx);
 }
 
-pub fn on_spend(ctx: &mut Context<'_>) {
-    stamina::spend(ctx);
-}
-
 pub fn on_burden(ctx: &mut Context<'_>) {
     stamina::burden(ctx);
 }

@@ -95,12 +95,6 @@ handler = "on_trap_shot"
 site = "technical.trap_reopen"
 handler = "on_trap_reopen"
 
-# Blast Drill: after the hand kill (order 0) and Brothers in Arms (order 1).
-[[hook]]
-site = "medical.hit"
-handler = "on_hit"
-order = 2
-
 # Scavenger: after the ragdoll's death (order 1).
 [[hook]]
 site = "player.killed_event"
@@ -111,10 +105,3 @@ order = 2
 [[hook]]
 site = "technical.trap_defused"
 handler = "on_trap_defused"
-
-# Bear Trap: a leg caught by a skilled owner's trap is left with no health; after the medical
-# tree's pool refresh (order 1).
-[[hook]]
-site = "medical.wound"
-handler = "on_wound"
-order = 2

@@ -684,3 +684,15 @@ engine_effect_ref_set	0x2de6b0	EDI:effect ESP+4:wrapper	void engine_effect_ref_s
 engine_effect_ref_save	0x2e5c90	EAX:writer ECX:wrapper	void engine_effect_ref_save(struct buffer_writer *writer, struct game_effect_ptr_wrapper *wrapper)	thunk	
 engine_effect_ref_load	0x2e5cf0	ESI:reader ESP+4:wrapper	void engine_effect_ref_load(struct buffer_reader *reader, struct game_effect_ptr_wrapper *wrapper)	thunk	
 engine_effect_ref_resolve	0x2dda80	ESP+4:player ESP+8:wrapper	void engine_effect_ref_resolve(struct game_effect_player *player, struct game_effect_ptr_wrapper *wrapper)	thunk	
+engine_change_hit	0x3fe2c0	EAX:event ESP+4:hit ESP+8:damage ESP+12:piercing	void engine_change_hit(struct function0 *event, struct hit_info *hit, float *damage, float *piercing)	thunk	
+engine_change_wound	0x04d370	EAX:event ESP+4:hit ESP+8:damage	void engine_change_wound(struct function0 *event, struct hit_info *hit, float *damage)	thunk	
+engine_tell_wounded	0x04d370	EAX:event ESP+4:part ESP+8:damage	void engine_tell_wounded(struct function0 *event, const char *part, float damage)	thunk	
+engine_refuse_affect	0x3fe260	EAX:event ESP+4:part ESP+8:affect	unsigned char engine_refuse_affect(struct function0 *event, const char *part, unsigned int affect)	thunk	
+engine_tell_hurt	0x2e5620	EAX:event ESP+4:part ESP+8:damage ESP+12:time ESP+16:initiator	void engine_tell_hurt(struct function0 *event, const char *part, float damage, unsigned int time, struct hit_inflictor *initiator)	thunk	
+engine_remember_effect	0x329d50	EAX:effect ESP+4:kind	void engine_remember_effect(struct game_effect *effect, struct part_hit_kind *kind)	thunk	
+engine_splash_parameters	0x30a350	EAX:set ESP+4:out ESP+8:inflictor	void engine_splash_parameters(struct grenade_set *set, struct splash_parameters *out, struct hit_inflictor *inflictor)	thunk	
+engine_remember_hit	0x2dc0f0	ECX:hits EAX:entry	void engine_remember_hit(struct recent_hits *hits, const struct recent_hit *entry)	thunk	
+engine_tell_rules	0x2d1ea0	EDI:core ESP+4:type ESP+8:data	void engine_tell_rules(struct core_world *core, unsigned int type, struct player_event *data)	thunk	
+engine_tell_killed	0x2da170	ESI:victim ESP+4:time ESP+8:killer ESP+12:name ESP+16:source ESP+20:bullet	void engine_tell_killed(struct player *victim, unsigned int time, unsigned int killer, const char *name, struct item *source, struct bullet *bullet)	thunk	
+engine_tell_zone	survarium::player_actions_subscriber+0x0	ECX:subscriber ESP+4:player ESP+8:action ESP+12:amount	void engine_tell_zone(struct zone_subscriber *subscriber, struct player_game_object *player, unsigned int action, float amount)	virtual	
+engine_tell_hit	survarium::base_player+0x40	ECX:player ESP+4:time ESP+8:attacker ESP+12:victim ESP+16:health ESP+20:pain ESP+24:bullet ESP+28:counted	void engine_tell_hit(struct player *player, unsigned int time, unsigned int attacker, unsigned int place, float health, float pain, struct bullet *bullet, unsigned int counted)	virtual	

@@ -6,14 +6,11 @@ hold (docs/notes/breath-hit.md).
 
 Requires Python `unicorn`. In the patched exe, on made-up players and guns:
 
-1. The hook at hit_impl's `player.hit_applied` (0x2D9CB1, after patch 84's
-   handler there) run to the je after it (0x2D9CB7): a victim whose held gun
-   (the client's weapon or weapon_core) is in the holding state gets its
-   reserve (calculator +50h) 0, for every hit type; nothing written for the
-   normal or the short breathing state, another held item, no held item or
-   a hit type the game has no name for; patch 84 still stops a drug in use
-   at the same hit; the replayed `mov edi,esi / cmp`, the registers and the
-   stack kept.
+1. Whole hits (a_hit_026g.py): a victim whose held gun (the client's weapon
+   or weapon_core) is in the holding state gets its reserve (calculator +50h)
+   0, for every hit type; nothing written in the gun for the normal or the
+   short breathing state, another held item, no held item, or a hit that
+   takes nothing; patch 84 still stops a drug in use at the same hit.
 2. The game's own breath machine after it: the calculator made by
    initialize_logic (0x31D450, the allocator 0xE4F90 a bump of ours), its
    states' holder set as set_user does, ticked by
@@ -38,8 +35,8 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0)
 
 import patch_026g as base
+from a_hit_026g import FIRE, KINDS, RANGED, Victim
 
-SITE, AFTER = 0x2D9CB1, 0x2D9CB7
 SET_ACTIVE, APPLY_MODIFIER, MALLOC = 0x33D390, 0x2D5AE0, 0xE4F90
 INITIALIZE_LOGIC, CALC_TICK = 0x31D450, 0x31D6E0     # EDI the calculator; ret / (dispersion, ms) ret 8
 # fsm::tick has patch 143's lohook (0x38CAA0), for its own states only; the tick's sway stores (0x31D95B) patch
@@ -51,7 +48,7 @@ THREAD_SLOT = 0x870118
 AIM_HOLD = 0x80 | 0x100000
 
 DATA = 0x30000000
-PLAYER, HIT, GUN, HEAP, INVENTORY, DRUG = (DATA + 0x2000 * i for i in range(6))
+PLAYER, GUN, HEAP, INVENTORY, DRUG = (DATA + 0x2000 * i for i in range(5))
 CALC = GUN + 0x288
 STUBS = DATA + 0x30000
 THREAD, RETURN = STUBS + 0x20, STUBS + 0x40
@@ -141,19 +138,16 @@ class Run:
 
     # the victim and his gun
 
-    def victim(self, held=GUN, vtable=WEAPON_VTABLE, kind=0, keys=AIM_HOLD):
+    def victim(self, held=GUN, vtable=WEAPON_VTABLE, keys=AIM_HOLD):
         self.word(PLAYER + 0x128, held)
         self.word(GUN, vtable)
-        self.word(HIT + 0x1C, kind)
-        self.word(HIT + 0x3C, 1000)
-        self.word(HIT + 0x40, 0x55)
-        self.emu.mem_write(PLAYER + 0x33C, b"\x01")
         self.word(PLAYER + 0x330, keys)
         self.float(PLAYER + 0x268, HOLD_TIME)
         for at in (0x26C, 0x270, 0x278, 0x27C, 0x288, 0x6D4):    # params' times, the stamina's maximum
             self.float(PLAYER + at, 1.0)
         self.float(PLAYER + 0x72C, STAMINA)
-        self.word(PLAYER + 0x6B8, DATA + 0x3F000)
+        self.word(PLAYER + 0x6B8, DATA + 0x20000)
+        self.body = Victim(self.emu, PLAYER, STACK + 0x8000, ("body", "pain"))
         self.emu.mem_write(GUN + 0x5E8, b"\x01")
         for at in (0x27C, 0x280, 0x284, 0x288 + 0x40):
             self.float(GUN + at, 1.0)
@@ -186,15 +180,14 @@ class Run:
     def tick(self, ms=100):
         assert self.call(CALC_TICK, (struct.unpack("<I", struct.pack("<f", 0.2))[0], ms), {UC_X86_REG_EDI: CALC}) == 12
 
-    def hit(self, writes=None):
-        before = self.read(DATA, 0x40000)
-        regs = {**GAME, UC_X86_REG_EBX: PLAYER, UC_X86_REG_ESI: HIT}
-        after, sp = self.run(SITE, (AFTER,), STACK + 0x8000, regs)
-        assert self.stopped == AFTER and sp == STACK + 0x8000, (hex(self.stopped or 0), hex(sp))
-        assert after == {**regs, UC_X86_REG_EDI: HIT}, {hex(k): hex(v) for k, v in after.items()}
-        now = self.read(DATA, 0x40000)
-        changed = {i for i in range(0, len(now), 4) if now[i:i + 4] != before[i:i + 4]}
-        assert changed == set(writes or ()), sorted(hex(DATA + i) for i in changed)
+    def hit(self, kind=RANGED, damage=0.25, writes=()):
+        """A hit: what of the gun, its breath and the drug it writes."""
+        self.stops, self.calls = (), []
+        before = self.read(GUN, PLAYER + 0x10000 - GUN)
+        assert self.body.hit("body", kind, damage) == damage
+        now = self.read(GUN, PLAYER + 0x10000 - GUN)
+        changed = {GUN + i for i in range(0, len(now), 4) if now[i:i + 4] != before[i:i + 4]}
+        assert changed == set(writes), sorted(hex(i) for i in changed)
 
 
 def main():
@@ -208,15 +201,15 @@ def main():
     for lo, hi in ORIGINAL_CODE:
         assert r.read(lo, hi - lo) == o.read(lo, hi - lo), hex(lo)
     print("ok the breath code: the original's bytes")
-    reserve = CALC + 0x50 - DATA
+    reserve = CALC + 0x50
 
-    print("the hook (patched exe, player.hit_applied 0x2D9CB1)")
-    for kind in range(8):
+    print("whole hits (patched exe)")
+    for kind in KINDS:
         for vtable in (WEAPON_VTABLE, WEAPON_CORE_VTABLE):
             r.fresh()
-            r.victim(vtable=vtable, kind=kind)
+            r.victim(vtable=vtable)
             r.machine()
-            r.hit(writes=[reserve])
+            r.hit(kind, writes=[reserve])
             assert r.readf(CALC + 0x50) == 0.0
     print("  ok a held gun holding its breath: its reserve 0, every hit type, the client's gun and weapon_core")
     for state in (NORMAL, SHORT):
@@ -226,12 +219,12 @@ def main():
         r.enter(state, reserve=2.0, delay=0.0, penalty=0.5)
         r.hit()
     print("  ok normal, short breathing: nothing")
-    for label, held, vtable, kind in (("another item", GUN, MEDKIT_VTABLE, 0), ("nothing held", 0, WEAPON_VTABLE, 0),
-                                      ("a hit type with no name", GUN, WEAPON_VTABLE, 8)):
+    for label, held, vtable, damage in (("another item", GUN, MEDKIT_VTABLE, 0.25), ("nothing held", 0, WEAPON_VTABLE, 0.25),
+                                        ("a hit that takes nothing", GUN, WEAPON_VTABLE, 0.0)):
         r.fresh()
-        r.victim(held=held, vtable=vtable, kind=kind)
+        r.victim(held=held, vtable=vtable)
         r.machine()
-        r.hit()
+        r.hit(FIRE, damage)
         print("  ok", label + ": nothing")
     r.fresh()
     r.victim()

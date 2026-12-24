@@ -7,10 +7,8 @@ Unicorn on the built exe.
 A hit enters a player as the game deals it: base_player::hit, the hit receiver's vtable +24h (a
 bullet's from try_pierce 0x32DA3A, a blast's from explode 0x33988C) or +20h (a trap's from
 hit_victim 0x304B66, a damage zone's, the Sponge's cloud), with the arguments those callers give.
-The game builds the hit (hit_info::hit_info 0x32B9F0: the attacker's place at +44h, the initiator
-at +20h), runs hit_impl 0x2D9B90 and damage_model::hit_body_part 0x2E5080 with the patches' chain
-at 0x2E50C7, and the damage hit_by_type 0x329FF0 is handed is read at its entry. The victim (place
-0) has the skill; its teammate is at place 1, an enemy at place 3.
+What the hit does to the part, and the id it is counted by, are read after it (a_hit_026g.py). The
+victim (place 0) has the skill; its teammate is at place 1, an enemy at place 3.
 
 - A teammate's bullet late in a match (its id, the manager's count of bullets fired, 4321): half.
 - An enemy's bullet whose id is the teammate's place (1): whole.
@@ -23,23 +21,15 @@ A constructed match (the medical fixture's players, damage models and roster), n
 import struct
 import sys
 
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_ESP
-
 import patch_026g as base
-from check_artefacts_026g import PLAYER, KITS
+from a_hit_026g import EXPLOSIVE, HIT_BONE, HIT_PART, RANGED, SLASH, Victim
+from check_artefacts_026g import PLAYER, KITS, STACK
 from check_medical_skills_026g import MedicalGame, bits, close
 
-HIT_BULLET = 0x2D9A60          # base_player::hit, vtable +24h: thiscall (time, attacker, bone, kind, damage,
-                               # piercing, initiator, &position, _, item), `ret 28h`
-HIT_OTHER = 0x2D9AE0           # base_player::hit, vtable +20h: thiscall (time, attacker, part, kind, damage,
-                               # piercing, initiator, item), `ret 20h`
-HIT_BY_TYPE = 0x329FF0         # body_part_parameters::hit_by_type (pool, id, hit, &damage, &piercing)
 BULLET_VTABLE = 0xA19160       # survarium::bullet: slot 0 returns this
 INFLICTOR_VTABLE = 0xA13FB8    # grenade_core's hit_inflictor: slot 0 0x300040, no bullet
 GRENADE_SET_VTABLE = 0xA0B56C
 TRAP_SET_VTABLE = 0xA044D4
-RANGED, SLASH, EXPLOSIVE = 0, 2, 3
 BROTHERS = 1 << 21             # modifier 43, its three bits at 21
 TIME = 600_000                 # ten minutes in
 DAMAGE = 0.8
@@ -52,7 +42,7 @@ class Match:
         g.ranks(BROTHERS)
         g.word(KITS + 0x45EC, teams[0])
         self.players = {0: PLAYER, 1: g.player(1, teams[1], (1, 0, 0)), 3: g.player(3, teams[3], (2, 0, 0))}
-        g.word(g.read(PLAYER + 0x2E0) + 0x32C, 0xFFFFFFFF)   # no spawn invulnerability
+        self.victim = Victim(g.emu, PLAYER, STACK - 0x100, g.pools[PLAYER])
         # The hit model's bones (+120h, 6Ch each), bone 0's hit part named at +4Ch.
         hit_model, bones, name = g.block(0x200), g.block(0x6C), g.block(16)
         g.emu.mem_write(name, b'body\0')
@@ -60,23 +50,16 @@ class Match:
         g.word(hit_model + 0x120, bones)
         g.word(PLAYER + 0x498, hit_model)
         self.bone, self.part, self.position = 0, bones, g.block(12)
-        self.handed = None
-        g.emu.hook_add(UC_HOOK_CODE, self.hit_by_type, begin=HIT_BY_TYPE, end=HIT_BY_TYPE)
-
-    def hit_by_type(self, emu, address, size, _):
-        esp = emu.reg_read(UC_X86_REG_ESP)
-        self.handed = (self.g.read(esp + 8), self.g.float(self.g.read(esp + 0x10)))
-        emu.emu_stop()
 
     def owner(self, place):
         """A player's bullet owner, a hit's attacker (player +110h: +4 its place)."""
         return self.players[place] + 0x110
 
     def deal(self, va, args):
-        self.handed = None
-        self.g.call(va, args, ecx=PLAYER + 0x118)
-        assert self.handed is not None, 'the hit never reached hit_by_type'
-        return self.handed
+        """The ids a part has counted hits by, and what this one did to it."""
+        damage, part = self.victim.deal(va, 'body', *args), self.victim.parts['body']
+        assert damage is not None, 'the hit never reached the part'
+        return [self.g.read(at) for at in range(self.g.read(part + 0xDC), self.g.read(part + 0xE0), 8)], damage
 
     def bullet(self, place, id):
         """try_pierce's hit (0x32DA00..0x32DA3A): the bullet is its initiator, its shooter the attacker."""
@@ -86,7 +69,7 @@ class Match:
         g.word(bullet + 4, id)
         g.word(bullet + 8, self.owner(place))
         g.word(bullet + 0x60, TIME)
-        return self.deal(HIT_BULLET, (TIME, g.read(bullet + 8), self.bone, RANGED, bits(DAMAGE), bits(0.3),
+        return self.deal(HIT_BONE, (TIME, g.read(bullet + 8), self.bone, RANGED, bits(DAMAGE), bits(0.3),
                                       bullet, self.position, 0, 0))
 
     def grenade(self, place):
@@ -99,7 +82,7 @@ class Match:
         g.word(inflictor + 4, 0xFFFFFFFF)
         g.word(inflictor + 8, self.owner(place))
         g.word(inflictor + 0xC, grenades)
-        return self.deal(HIT_BULLET, (TIME, g.read(inflictor + 8), self.bone, EXPLOSIVE, bits(DAMAGE), bits(1.0),
+        return self.deal(HIT_BONE, (TIME, g.read(inflictor + 8), self.bone, EXPLOSIVE, bits(DAMAGE), bits(1.0),
                                       inflictor, self.position, 0, g.read(inflictor + 0xC)))
 
     def trap(self, place):
@@ -108,19 +91,20 @@ class Match:
         g = self.g
         traps = g.block(0x300)
         g.word(traps, TRAP_SET_VTABLE)
-        return self.deal(HIT_OTHER, (TIME, self.owner(place), self.part, SLASH, bits(DAMAGE), bits(0.3), 0, traps))
+        return self.deal(HIT_PART, (TIME, self.owner(place), self.part, SLASH, bits(DAMAGE), bits(0.3), 0, traps))
 
 
 def check(data):
     team = Match(data, {0: 0, 1: 0, 3: 1})
     late = 4321
-    assert team.bullet(1, late)[0] == late, 'the bullet is its own hit id'
-    close(team.bullet(1, late)[1], DAMAGE / 2)
+    ids, damage = team.bullet(1, late)
+    assert ids == [late], 'the bullet is its own hit id'
+    close(damage, DAMAGE / 2)
     print(f'  ok a teammate\'s bullet number {late}: half')
     close(team.bullet(3, 1)[1], DAMAGE)
     print('  ok an enemy\'s bullet number 1 (the teammate\'s place): whole')
-    id, damage = team.grenade(1)
-    assert id == 0xFFFFFFFF, hex(id)
+    ids, damage = team.grenade(1)
+    assert ids == [late, 1], 'a grenade is not counted'
     close(damage, DAMAGE / 2)
     print('  ok a teammate\'s grenade: half')
     close(team.trap(1)[1], DAMAGE / 2)
@@ -138,7 +122,7 @@ def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
                             open(base.late_join_bin(), 'rb').read())
-    print('Brothers in Arms (patched exe, base_player::hit to hit_by_type)')
+    print('Brothers in Arms (patched exe, whole hits)')
     check(patched)
 
 

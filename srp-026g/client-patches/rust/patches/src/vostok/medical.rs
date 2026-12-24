@@ -336,7 +336,7 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     DOSE.set(thread, Dose::Idle);
 }
 /// An overdose's hit in flight: inside it (`engine_player_hit`, on the
-/// simulation thread, which runs hit_by_type for each part it reaches)
+/// simulation thread, which deals it to each part it reaches)
 /// nothing takes any of it off (the owner: "it cannot be reduced").
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dose {
@@ -344,7 +344,7 @@ enum Dose {
     Applying,
 }
 static DOSE: GameCell<Dose> = GameCell::new(Dose::Idle);
-/// Whether the hit hit_by_type takes now is an overdose's.
+/// Whether the hit dealt now is an overdose's.
 pub fn dose_in_flight(thread: &Thread) -> bool {
     DOSE.get(thread) == Dose::Applying
 }
@@ -867,18 +867,13 @@ pub(super) fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
         }
     }
 }
-pub fn wound(ctx: &mut Context<'_>) {
-    // SAFETY: generated typed register at this declared pool-hit site.
-    refresh_pool(ctx.thread(), unsafe { raw::site::medical_wound::pool(ctx) });
-}
-/// Brothers in Arms (`medical.hit`, after the hand kill): a hit a teammate dealt, whatever it is (a
-/// bullet, the gun's stock, a grenade, a trap, a Sponge), does what the victim's skill leaves of it.
-/// The teammate is the hit's attacker, the place its kill would be credited to.
-pub fn hit(ctx: &mut Context<'_>) {
-    let Some(mut hit) = DealingHit::at(ctx) else { return };
+/// Brothers in Arms (after the hand kill): a hit a teammate dealt, whatever it is (a bullet, the
+/// gun's stock, a grenade, a trap, a Sponge), does what the victim's skill leaves of it. The
+/// teammate is the hit's attacker, the place its kill would be credited to.
+pub(super) fn hit(hit: &mut DealingHit<'_>) {
     let Some(attacker) = hit.attacker() else { return };
-    let victim = Player::new(ctx.thread(), hit.victim());
-    if victim.at_place(ctx.thread(), attacker.get()).is_some_and(|player| victim.ally(player.get())) {
+    let victim = Player::new(hit.thread(), hit.victim());
+    if victim.at_place(hit.thread(), attacker.get()).is_some_and(|player| victim.ally(player.get())) {
         hit.set_damage(victim.skills().allied_damage(hit.damage()));
     }
 }

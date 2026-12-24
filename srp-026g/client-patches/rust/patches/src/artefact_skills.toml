@@ -1,11 +1,6 @@
 name = "artefact_skills"
 patch = 109
 
-# Resistance: isolation against the anomalous hit types (artefact-skills.md).
-[[hook]]
-site = "artefact.isolation"
-handler = "on_isolation"
-
 # Onyx II: no fall damage while one of the player's Onyx is active.
 [[hook]]
 site = "artefact.landing"
@@ -21,13 +16,6 @@ order = 2
 [[hook]]
 site = "artefact.spring_reload"
 handler = "on_spring_reload"
-
-# Resonance and Cascade (one aura, read where each effect is used; nothing kept): the shared
-# Springs' nodes in a kit's modifiers (patch 479), the shared Onyx before a part's protectors, the
-# shared Lifebones at a part's regeneration tick (patch 490).
-[[hook]]
-site = "artefact.shared_protection"
-handler = "on_shared_protection"
 
 # The Coil's activation (docs/notes/coil.md): its time at the power it fires with, the places of
 # living players within reach of the holder or its Cascade teammates (every artefact of theirs gives nothing and fires

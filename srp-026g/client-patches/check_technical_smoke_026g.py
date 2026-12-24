@@ -35,10 +35,12 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 
 import patch_026g as base
 import check_hide_ui_026g as hide
+from a_hit_026g import RANGED, Victim
 
 DATA = 0x30000000
 STACK = hide.STACK + 0x8000
 GRENADE_VTABLE, GRENADE_SET_VTABLE = 0xA046A0, 0xA0B56C
+INFLICTOR_VTABLE = 0xA13FB8  # a grenade as what hits: no bullet
 QUERY, RELEASE, HIT, W_U8, W_U32 = 0xE5B60, 0xE0210, 0x2D9AE0, 0x1F3DE0, 0x1F48A0
 TOXIC, DENSE = 995328, 4  # a rank of Toxic Smoke (441), of Dense Smoke (402) in modifier 47
 
@@ -53,6 +55,7 @@ class Smoke(hide.Run):
         self.emu.mem_map(DATA, 0x100000)
         self.next = DATA
         self.queries, self.released, self.hits, self.written = [], [], [], bytearray()
+        self.victim = None        # who takes hits whole
         for at in (QUERY, RELEASE, HIT, W_U8, W_U32):
             self.emu.hook_add(UC_HOOK_CODE, self.stubbed, begin=at, end=at)
 
@@ -72,6 +75,8 @@ class Smoke(hide.Run):
         elif address == RELEASE:  # ECX the object, EAX its count
             self.released.append(emu.reg_read(UC_X86_REG_ECX))
         elif address == HIT:      # thiscall, eight stack words, ret 20h
+            if self.victim:
+                return
             args = [self.read(sp + 4 + 4 * i) for i in range(8)]
             # The descriptor lives in the hook's stack frame. Copy its name
             # while the callback owns the borrow, before the next hook runs.
@@ -272,11 +277,11 @@ def check_hits(data):
 
 
 def check_forest_protection(data):
-    """`smoke.anomaly_zones` (0x332833, where a hit with an owner reads the victim's damage zones): in
-    a toxic cloud the hook leaves by its exit, where modifier 41 scales the damage."""
-    SCALED, PLAIN = 0x33283C, 0x332874
+    """Whole hits by another player (a_hit_026g.py) on one in a toxic cloud: modifier 41 scales them, as in
+    a damage zone."""
+    SCALED, PLAIN = 0.5, 1.0
 
-    def reached(victim_team=1, feet=(4.0, -0.2, -6.0), now=15_000, zones=0):
+    def taken(victim_team=1, feet=(4.0, -0.2, -6.0), now=15_000, zones=0):
         s = Smoke(data)
         thrower = s.player(1, 0, 2 * TOXIC)
         _, grenade = s.stack_of(thrower)
@@ -293,26 +298,16 @@ def check_forest_protection(data):
         s.word(core + 0x18FD8, 0b110)
         s.word(places + 0x30, thrower)
         s.word(places + 0x60, victim)
-        hit = s.block(0x80)
-        s.word(hit + 0x3C, now)
-        ends = []
+        s.word(s.read(victim + 0x6B8) + 0xF4 + 4 * 41, f32(-0.5))
+        s.victim = Victim(s.emu, victim, STACK - 0x400, ('body', 'pain'))
+        inflictor = s.block(0x20)
+        s.word(inflictor, INFLICTOR_VTABLE)
+        return s.victim.hit('body', RANGED, 1.0, by=inflictor, attacker=1, time=now)
 
-        def stop(emu, address, *_):
-            ends.append(address)
-            emu.emu_stop()
-        for at in (SCALED, PLAIN):
-            s.emu.hook_add(UC_HOOK_CODE, stop, begin=at, end=at)
-        s.emu.reg_write(UC_X86_REG_EAX, victim)
-        s.emu.reg_write(UC_X86_REG_EBP, hit)
-        s.emu.reg_write(UC_X86_REG_ESP, STACK - 0x400)
-        s.emu.emu_start(0x332833, 0, count=2_000_000)
-        assert s.emu.reg_read(UC_X86_REG_EAX) == victim
-        return ends[0]
-
-    assert reached() == SCALED and reached(victim_team=0) == SCALED
+    assert taken() == SCALED and taken(victim_team=0) == SCALED
     for case in (dict(feet=(13.0, 0.0, -9.5)), dict(now=13_900), dict(now=12_050 + 26_000)):
-        assert reached(**case) == PLAIN, case
-    assert reached(feet=(13.0, 0.0, -9.5), zones=1) == SCALED
+        assert taken(**case) == PLAIN, case
+    assert taken(feet=(13.0, 0.0, -9.5), zones=1) == SCALED
     print('Forest Protection: a hit with an owner on a player in a toxic cloud (an enemy\'s or its team\'s) goes to '
           'modifier 41 as in a damage zone; outside, before the cloud is full or after it is gone: the game\'s path: PASS')
 

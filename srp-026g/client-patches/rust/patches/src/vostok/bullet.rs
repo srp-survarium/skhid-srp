@@ -97,7 +97,7 @@ impl<'t> BulletRay<'t> {
     pub fn melee(&self) -> Option<Blow> {
         // SAFETY: as ammo_mass.
         let kind = unsafe { self.bullet.ammo().map(|ammo| read(ammo.damage_type())) };
-        if kind.and_then(super::drug::HitType::parse) != Some(super::drug::HitType::Blunt) {
+        if kind.and_then(game_core::hit::HitKind::at) != Some(game_core::hit::HitKind::Blunt) {
             return None;
         }
         // SAFETY: the bullet, alive for the hook; a melee bullet's gun, which

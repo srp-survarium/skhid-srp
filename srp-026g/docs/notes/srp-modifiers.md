@@ -18,7 +18,7 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `BackpedalSpeed` | `srp_backpedal_speed_modifier` | trousers' and backpacks' roll 1392-1394 | patch 228: the backward states' speeds x (1 + it) |
 | `ArtefactWear` | `srp_artefact_wear_modifier` | the Artifact-master's 1350 | patch 109: above 0, the holder's artefacts keep 90 % per activation |
 | `MeleeKnockback` | `srp_melee_knockback_modifier` | the Force Protein's 1330 | patch 76 (visual): a gun-stock kill's ragdoll pushed 1 + it times |
-| `BlastDamage` | `srp_blast_damage_modifier` | body armour's and backpacks' roll 1402-1404 | patch 229's own `medical.hit` (order 3, after Blast Drill): an explosive hit's damage x max(0, 1 + it) |
+| `BlastDamage` | `srp_blast_damage_modifier` | body armour's and backpacks' roll 1402-1404 | patch 229, called by patch 491's hit after Blast Drill: an explosive hit's damage x max(0, 1 + it) |
 | `QuietSteps` | `srp_quiet_steps_modifier` | boots' roll 1412-1414 | patch 259 (sound): the wearer's step sounds heard 1 - it as far |
 | `GrenadeThrowTime` | `srp_grenade_throw_time_modifier` | gloves' roll 1422-1424 | grenade pin pull and release take 6/8/10% less time |
 | `CrateRefillTime` | `srp_crate_refill_time_modifier` | backpacks' roll 1452-1454 | `technical.resupply_time` (order 1, after Dexterous Hands): an ammo crate's time x max(0, 1 + it) |

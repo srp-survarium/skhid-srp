@@ -322,11 +322,6 @@ pub fn on_kit_copied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::blast_hit(ctx);
-    Flow::Continue
-}
-
 pub fn on_grenade_throw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::grenade_throw(ctx);
     Flow::Continue

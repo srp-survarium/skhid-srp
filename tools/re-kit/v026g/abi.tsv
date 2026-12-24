@@ -1263,7 +1263,7 @@ va	name	source	ret_cleanup	result
 0x002d9a60	survarium::base_player::hit	manual	40	
 0x002d9ae0	survarium::base_player::hit	manual	32	
 0x002d9b90	survarium::base_player::hit_impl	manual	8	the hit is dropped when get_invulnerability (0x2E5550) is >= 1 (0x2D9BBE..0x2D9BCB); a hit that took health calls the player's generate_hit_event (vtable +40h, 0x2D9ED1)
-0x002d9f40	survarium::base_player::generate_hit_event	manual		statistics handler slot +18h (add_received_damage 0x2F58E0, when abs(damage) >= 1e-6, 0x2DA0D6) and slot +4h (on_player_damaged 0x2F5450: the shooter's event 23 +1 for an enemy hit); neither writes last_hit_ms
+0x002d9f40	survarium::base_player::generate_hit_event	manual	28	statistics handler slot +18h (add_received_damage 0x2F58E0, when abs(damage) >= 1e-6, 0x2DA0D6) and slot +4h (on_player_damaged 0x2F5450: the shooter's event 23 +1 for an enemy hit); neither writes last_hit_ms
 0x002da4b0	survarium::base_player::computed_head_transform	manual	0	none; player+44Ch := bone "Item" of the animation player +750h (skeleton [+408h]) x player+40Ch (world 4x4, translation at +47Ch); the camera's eye
 0x002da4b0	survarium::base_player::update_head_matrix	manual	0	base_player+44Ch (16 dwords) = the animation player's "Item" bone matrix (+750h) x the player transform (+40Ch); the camera and the bullet (weapon_core::instant_fire) copy it; the only writer, called from assign_physics_transform, set_transform and 0x2DB8CC
 0x002da540	survarium::base_player::get_bone_transform	manual	8	EAX = the out matrix: the named bone's model-space 4x4 from the animation player +750h
@@ -3859,3 +3859,8 @@ va	name	source	ret_cleanup	result
 0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	manual	0	writes is_exists, and for one that is: its emitter (0x2E5BB0) and m_single_effect_index
 0x00332760	survarium::damage_model::add_pool_listeners	manual	0	its subscriber nodes at +10h and +F0h made (0x3328F0 and 0x332CB0 bound) and put last among the protectors of infection and pain
 0x002e5340	survarium::damage_model::clear_protectors [descriptive]	manual	0	every part's list of protectors is empty: +BCh, +C4h, +C8h
+0x002e5620	boost::function4::operator() [descriptive]	manual	16	calls the functor with its four arguments; an empty one throws bad_function_call
+0x003fe260	boost::function2::operator() [descriptive]	manual	8	AL the functor's answer; an empty one throws bad_function_call
+0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	manual	4	
+0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	manual	0	
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	manual	12	

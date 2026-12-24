@@ -108,8 +108,8 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 - Isolation points are armour against the four anomalous hit types (toxic, radiation, fire,
   shock; table 0x92075C), the card's "Isolation" x100. A hit's damage is
   D x (1 - clamp(A - P, 0, 1)) (0x32A07E), A the part's summed armour for its type.
-- Flat (the table's words): A + 0.05 a rank for those four types on every body part, at
-  0x32A083 (`artefact.isolation`), before the piercing's subtraction and the clamp.
+- Flat (the table's words): A + 0.05 a rank for those four types on every body part, in
+  the hit (patch 491, `artefact_skills::isolation`), before the piercing's subtraction and the clamp.
 - Modifier 8 `anomaly_damage` is not this: it multiplies an anomalous hit's damage by
   max(0, 1 + M8) before armour (0x332890), a percentage (retail's 0.31+ Resistance).
 - The owner (2026-11-05): flat points, the hook above, max +25. The skill card says it as an
@@ -1095,7 +1095,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   the old world's samples before reading the players present in the restored world.
   Rollback, replay seeking, resync and joining therefore compare against the same
   previous value, including on the tick a Spring enters or leaves range.
-- Onyx: `artefact.shared_protection` (hit_by_type 0x32A020, after apply_hit_modifiers, before
+- Onyx: `artefact_skills::shared_protection` (in patch 491's hit, after the victim's modifiers, before
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
   hit of its type on a part of its config (+0C90h).

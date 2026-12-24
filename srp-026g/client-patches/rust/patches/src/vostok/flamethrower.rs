@@ -498,7 +498,7 @@ struct FlameInflictor {
     position: [f32; 3],
 }
 
-/// Applies a fire hit (`HitType::Fire = 6`) via native `engine_player_hit`.
+/// Applies a fire hit (`HitKind::Fire`) via native `engine_player_hit`.
 /// When `item` is `Some`, constructs a valid `hit_inflictor` using `sponge_inflictor_vtable_handle`
 /// (`is_bullet = 0`, `is_grenade = 0`, `position = &self.position`, `id = u32::MAX`) so direct
 /// Flamethrower kills show `CombatLogWeapon114` without dereferencing a null inflictor at `0x2D9CD5`.

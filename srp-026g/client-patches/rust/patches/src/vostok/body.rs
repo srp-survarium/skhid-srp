@@ -17,6 +17,8 @@ use super::world::read;
 use super::{artefact_skills, medical};
 use crate::raw::{self, site};
 
+pub mod hit;
+
 /// A body, a player's.
 #[derive(Clone, Copy)]
 struct Body<'t> {

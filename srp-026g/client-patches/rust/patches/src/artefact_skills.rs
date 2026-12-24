@@ -13,43 +13,10 @@ use crate::vostok::{
 
 use artefact_carry::keeper;
 use game_core::body::Regeneration;
+use game_core::hit::HitKind;
 use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
 
 use crate::vostok::types::GameTime;
-
-/// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
-/// (table 0x92075C), against which armour is the card's isolation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HitKind {
-    Ranged,
-    Blunt,
-    Slash,
-    Explosive,
-    Toxic,
-    Radiation,
-    Fire,
-    Shock,
-}
-
-impl HitKind {
-    pub fn parse(value: u32) -> Option<Self> {
-        Some(match value {
-            0 => Self::Ranged,
-            1 => Self::Blunt,
-            2 => Self::Slash,
-            3 => Self::Explosive,
-            4 => Self::Toxic,
-            5 => Self::Radiation,
-            6 => Self::Fire,
-            7 => Self::Shock,
-            _ => return None,
-        })
-    }
-
-    fn anomalous(self) -> bool {
-        matches!(self, Self::Toxic | Self::Radiation | Self::Fire | Self::Shock)
-    }
-}
 
 /// The match's Keeper of the Artifacts draw, 1..=6, as srp rolls it once a match and writes it
 /// into every kit of every player (modifier 40 bits 9..11), with the skill or not: every game
@@ -218,7 +185,7 @@ impl Skills {
     /// Resistance: the part's armour `native` against a hit of `kind`, +0.05 a rank for the
     /// anomalous types, before the piercing's subtraction and the native clamp.
     pub fn armour(self, native: f32, kind: HitKind) -> f32 {
-        if kind.anomalous() {
+        if kind.is_anomalous() {
             native + f32::from(self.resistance().0) * Resistance::ARMOUR
         } else {
             native
@@ -757,12 +724,6 @@ pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Resonance and Cascade before a part's protectors (0x32A020): the shared Onyx.
-pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_protection(ctx);
-    Flow::Continue
-}
-
 /// Cascade's places with each active copy a world saves (artefact_base::serialize, after its
 /// cooldown): the teammates its activation reached keep its active to its end.
 pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -794,12 +755,6 @@ pub fn on_own_onyx(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnOnyxExit> {
 /// for its holder leaves the part's tick as it is.
 pub fn on_own_lifebone(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnLifeboneExit> {
     if artefact_skills::lifebone_uncounted(ctx) { Flow::Exit(ArtefactSkillsOnOwnLifeboneExit::Done) } else { Flow::Continue }
-}
-
-/// Resistance at body_part_parameters::hit_by_type (0x32A083): XMM0 the part's armour.
-pub fn on_isolation(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::isolation(ctx);
-    Flow::Continue
 }
 
 /// Onyx II at the landing's start: the whole landing is its fall damage, skipped when the player
@@ -1217,13 +1172,11 @@ mod tests {
     fn resistance_adds_isolation_to_the_anomalous_types_only() {
         for rank in 0..=5u8 {
             let skills = Skills::parse(f32::from(rank)).unwrap();
-            for value in 0..8 {
-                let kind = HitKind::parse(value).unwrap();
-                let want = if value >= 4 { 0.3 + 0.05 * f32::from(rank) } else { 0.3 };
+            for kind in HitKind::ALL {
+                let want = if kind.is_anomalous() { 0.3 + 0.05 * f32::from(rank) } else { 0.3 };
                 assert!((skills.armour(0.3, kind) - want).abs() < 1e-6, "{rank} {kind:?}");
             }
         }
-        assert_eq!(HitKind::parse(8), None);
     }
 
     #[test]

@@ -283,7 +283,7 @@ to 2026-12-14 it took the teammate from the wrong field, and almost never worked
   0x2E50BF): a bullet's is the match's count of bullets fired, a grenade's and a Sponge's FFFFFFFFh.
   The skill read that as the place: it halved the bullets numbered 0 to 19 whose number was a
   teammate's place, from anyone, an enemy too, and nothing else.
-- Now: `medical.hit` (order 1, after the hand kill) takes the attacker from the hit's +44h
+- Now: `medical::hit` (called by patch 491's hit, after the hand kill) takes the attacker from the hit's +44h
   (`vostok::melee::DealingHit::attacker`, none for no attacker or the victim's own hit), finds its
   player on the active roster and halves the damage when it is the victim's teammate (the team rule
   of Cascade and Blast Drill: the same team, 0 or 1; in Free for All each player's team is 4 + his

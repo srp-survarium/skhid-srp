@@ -3948,14 +3948,13 @@ in a game.
 
 ### A bullet stops a drug (patch 84)
 
-`drug_interrupt` (Rust, `vostok::drug`) is a lohook at 0x2D9CB1 in
-`base_player::hit_impl` (0x2D9B90): `mov edi,esi / cmp dword [edi+40h],0` (6
-bytes, replayed; the je at 0x2D9CB7 takes their flags), right after
+`drug_interrupt` (Rust, `vostok::drug`) is called by the hit (patch 491,
+`vostok::body::hit`) where `base_player::hit_impl` (0x2D9B90) goes on after
 `damage_model::hit_body_part` (0x2E5080) returned 1. It returns 1 when the
 hit's damage, (1 - invulnerability) x hit+34h through the part's protectors
 and armour (`body_part_parameters::hit_by_type` 0x329FF0), is above 0.0;
-hit_impl leaves at once otherwise (no slow, no listeners, no death). EBX the
-victim, ESI the `hit_info` (built by `hit_info::hit_info` 0x32B9F0: +1Ch the
+hit_impl leaves at once otherwise (no slow, no listeners, no death). The hit
+is the game's `hit_info` (built by `hit_info::hit_info` 0x32B9F0: +1Ch the
 hit type, +3Ch the time, +20h the damage source, +40h the weapon, +44h the
 attacker's place). A dead, dying or fully invulnerable victim never gets
 there (0x2D9BA3, 0x2D9BB0, 0x2D9BCB).

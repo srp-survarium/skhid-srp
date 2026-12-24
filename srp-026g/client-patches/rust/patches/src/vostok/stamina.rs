@@ -156,13 +156,12 @@ pub fn tick(ctx: &mut Context<'_>) {
 }
 
 /// A hit takes some.
-pub fn spend(ctx: &mut Context<'_>) {
-    use site::stamina_spend as at;
-    // SAFETY: at spend's start EAX is a player's stamina and the amount on the stack.
-    unsafe {
-        let amount = read(at::arguments(ctx).expect("stamina: spend's argument").amount());
-        Kept::of(at::stamina(ctx), ctx.thread()).change(|bar, settings, _| bar.spend(settings, amount));
-    }
+///
+/// # Safety
+/// `stamina` is a live player's, on the thread of the hit.
+pub(super) unsafe fn spend(stamina: raw::PlayerStamina, thread: &Thread, amount: f32) {
+    // SAFETY: the caller's.
+    unsafe { Kept::of(Some(stamina), thread) }.change(|bar, settings, _| bar.spend(settings, amount));
 }
 
 /// Holding a breath too long takes some.

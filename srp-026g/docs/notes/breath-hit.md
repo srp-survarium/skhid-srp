@@ -21,8 +21,8 @@ Exe patch 177 (`client-patches/rust/patches/src/breath_hit.rs`).
 
 ## How (exe patch 177)
 
-- The site is `player.hit_applied` (0x2D9CB1, `base_player::hit_impl` once the hit took health,
-  with EBX the victim). Patch 84 shares it, as order 0, and this patch is order 1.
+- The hit is Rust (patch 491, `vostok::body::hit`): once it took health, it calls patch 84's stop of a
+  drug, then `breath_hit::on_hit`.
 - The victim's held item (+128h), if it is a gun (vtable 0xA04174 or weapon_core's 0xA11094), has
   its `breath_vibration_calculator` at +288h. Its machine's current state is at +10h. When that
   state is holding (vtable 0xA16FAC), the patch sets the reserve (+50h) to 0.
@@ -38,8 +38,8 @@ Exe patch 177 (`client-patches/rust/patches/src/breath_hit.rs`).
 - Two bullet tasks that hit one holder in the same tick both write the same 0, so no lock is
   needed.
 - Check: `client-patches/check_breath_hit_026g.py` (Unicorn, `tools/check breath-hit`).
-  - It runs the hook in the patched exe for every hit type, both gun vtables, the other states,
-    another item, no item, and patch 84 at the same hit.
+  - It deals whole hits in the patched exe: every hit type, both gun vtables, the other states,
+    another item, no item, a hit that takes nothing, and patch 84 at the same hit.
   - It runs the game's own machine, from initialize_logic and the calculator's tick, through
     short breathing and back to a hold.
   - For comparison, it runs a reserve that runs out by itself in the original exe.

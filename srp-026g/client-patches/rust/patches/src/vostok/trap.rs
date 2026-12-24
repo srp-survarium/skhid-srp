@@ -6,15 +6,16 @@
 //! alike everywhere (docs/notes/trap-stock-hit.md). The field is
 //! fields_026g.tsv's.
 
+use game_core::hit::HitKind;
+
 use super::context::Context;
-use super::drug::HitType;
 use super::world::read;
 use crate::raw;
 
 /// The type of the hit at `trap.hit`; None for one the game has no name for.
-pub fn hit_kind(ctx: &Context<'_>) -> Option<HitType> {
+pub fn hit_kind(ctx: &Context<'_>) -> Option<HitKind> {
     // SAFETY: the context is this site's: hit's entry, its arguments above
     // the return address at ESP, on the thread running the hit.
     let kind = unsafe { read(raw::site::trap_hit::frame(ctx)?.kind()) };
-    HitType::parse(kind)
+    HitKind::at(kind)
 }

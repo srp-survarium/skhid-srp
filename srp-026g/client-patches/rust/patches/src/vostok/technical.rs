@@ -1,10 +1,12 @@
 //! The technical tree's native sites (patch 180, technical-skills.md): a kit's packed skills
 //! (modifier 47, parsed by the `technical-skills` crate) and what each site reads of the game.
+use game_core::hit::HitKind;
 use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier, TankUse};
 
 use super::config::ConfigValue;
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::melee::{Dealer, DealingHit};
 use super::sync::Lock;
 use super::world::read;
 use crate::raw;
@@ -657,51 +659,45 @@ pub(super) unsafe fn grenade_set(item: raw::Item) -> Option<raw::GrenadeSet> {
     }
 }
 
-/// A hit's type: an explosion's (splash_damage_type, `HitType::Explosive`).
-const EXPLOSIVE: u32 = 3;
 /// A place byte's "none".
 const NO_PLACE: u8 = 0xFF;
 
-/// Blast Drill (404) where a hit's damage is final before armour (`medical.hit`, after the
-/// medical tree's Brothers in Arms): a grenade's blast thrown by the victim itself or by a teammate
+/// Blast Drill (404) where a hit's damage is final before armour (after the medical tree's
+/// Brothers in Arms): a grenade's blast thrown by the victim itself or by a teammate
 /// does [`Skills::friendly_blast`] of its damage to a victim with the skill. Enemies' grenades and
 /// traps are left as they are. The thrower is the hit's attacker place (+44h, the place the game
 /// credits the kill to).
-pub fn blast_drill(ctx: &mut Context<'_>) {
-    use raw::site::medical_hit as site;
-    // SAFETY: hit_body_part's live model and its owner, the hit and its item, the frame's amount;
-    // the roster lookup holds its player for the hook.
-    unsafe {
-        let (Some(model), Some(hit), Some(frame)) = (site::model(ctx), site::hit(ctx), site::frame(ctx)) else { return };
-        if read(hit.kind()) != EXPLOSIVE || !hit.item().is_some_and(|item| grenade_set(item).is_some()) {
-            return;
-        }
-        let Some(victim) = model.owner() else { return };
-        let factor = skills(victim).friendly_blast();
-        let attacker = read(hit.attacker());
-        if factor == 1.0 || attacker == NO_PLACE {
-            return;
-        }
-        let friendly = attacker == read(victim.place()) || {
-            let player = super::medical::Player::new(ctx.thread(), victim);
-            player.at_place(ctx.thread(), attacker).is_some_and(|thrower| player.ally(thrower.get()))
+pub(super) fn blast_drill(hit: &mut DealingHit<'_>) {
+    // SAFETY: the hit's item is live while it is dealt.
+    let grenade = unsafe { hit.item().is_some_and(|item| grenade_set(item).is_some()) };
+    if hit.kind() != Some(HitKind::Explosive) || !grenade {
+        return;
+    }
+    let factor = skills(hit.victim()).friendly_blast();
+    let friendly = factor != 1.0
+        && match hit.dealer() {
+            Dealer::Nobody => false,
+            Dealer::Themselves => true,
+            Dealer::Player(place) => {
+                let victim = super::medical::Player::new(hit.thread(), hit.victim());
+                victim.at_place(hit.thread(), place.get()).is_some_and(|thrower| victim.ally(thrower.get()))
+            }
         };
-        if friendly {
-            *frame.amount() = read(frame.amount()) * factor;
-        }
+    if friendly {
+        hit.set_damage(hit.damage() * factor);
     }
 }
 
-/// Bear Trap (444) where a hit's wound is stored (`medical.wound`): a leg caught by a trap whose
-/// owner has the skill is left with no health, whatever its armour and its maximum (the native
-/// thresholds then break it: the stock trap leaves a leg of more than its damage unbroken).
-pub fn bear_trap(ctx: &mut Context<'_>) {
-    use raw::site::medical_wound as site;
-    // SAFETY: hit_by_type's live pool and hit; the hit's item and its inventory's holder live
-    // for the hook; the pool's name is a native terminated string.
-    let broken = unsafe {
-        let (Some(pool), Some(hit)) = (site::pool(ctx), site::hit(ctx)) else { return };
-        let Some(set) = hit.item().and_then(|item| trap_set(item)) else { return };
+/// Bear Trap (444): whether a hit that wounds `pool` is a trap's whose owner has the skill, on a leg:
+/// it is left with no health, whatever its armour and its maximum (the native thresholds then break
+/// it: the stock trap leaves a leg of more than its damage unbroken).
+///
+/// # Safety
+/// `pool` is a live player's, and so is the hit's item.
+pub(super) unsafe fn bear_trap(pool: raw::MedicalPool, hit: raw::HitInfo) -> bool {
+    // SAFETY: the caller's; the pool's name is a native terminated string.
+    unsafe {
+        let Some(set) = hit.item().and_then(|item| trap_set(item)) else { return false };
         let name = pool.name() as *const u8;
         let leg = [c"left_leg", c"right_leg"]
             .iter()
@@ -711,9 +707,6 @@ pub fn bear_trap(ctx: &mut Context<'_>) {
             .inventory()
             .and_then(|inventory| inventory.holder())
             .is_some_and(|holder| skills(holder.player()).bear_trap())
-    };
-    if broken {
-        ctx.set_xmm_f32(0, 0.0);
     }
 }
 

@@ -31,23 +31,32 @@ OURS = dict.fromkeys((9, 10, 37, 40, 43, 45, 47), 0.0)
 NONE = 0xFFFFFFFF
 #: the registry of resources, and a place in it
 REGISTRY, REGISTERED = 0xAA2E54, 3
-#: the tables of who listens, and where all that is told is written down
-WHO, LOG, LOG_SIZE = calls.EXTRA, calls.EXTRA + 0x800, 0x800
-TOLD_AFFECT, TOLD_LIMB, ADJUSTS, TOLD_HEALED = (WHO + 8 * n | 1 for n in range(4))
+#: where all that is told is written down
+LOG, LOG_SIZE = calls.ROOM + 0x60000, 0x800
+#: who hears of affects, limbs and full health, and what changes a regeneration: their functors' tables
+HEARD = "affected", "limb", "adjusted", "healed"
+TOLD_AFFECT, TOLD_LIMB, ADJUSTS, TOLD_HEALED = (calls.EXTRA + 8 * n | 1 for n in range(len(HEARD)))
+#: what of the game's is done by a stand-in, by where it is
+INSTEAD = {0x32A7A0: "play"}
 
-SETUP = f"""
+
+def setup(instead=INSTEAD, size=LOG_SIZE):
+    """An empty log, the locks and the stand-ins."""
+    return f"""
     mov edi, {LOG}
     mov [logged], edi
-    mov ecx, {LOG_SIZE // 4}
+    mov ecx, {size // 4}
     mov eax, {calls.UNTOUCHED:#x}
     rep stosd
     mov dword [0x870114], try_enter
     mov dword [0x8700CC], leave_it
     mov dword [0x870118], this_thread
-    mov byte [0x32A7A0], 0xE9
-    mov dword [0x32A7A1], play - 0x32A7A5
-"""
-EXTRA = f"""
+""" + "".join(f"    mov byte [{at}], 0xE9\n    mov dword [{at + 1}], {by} - {at + 5}\n" for at, by in instead.items())
+
+
+def extra(heard=HEARD, size=LOG_SIZE, more=""):
+    """Those tables, then all that is called: `log` writes words down."""
+    return "dd " + ", ".join(f"0, {by}" for by in heard) + f"""
 %macro log 1-*
   %rep %0
     push dword %1
@@ -55,14 +64,13 @@ EXTRA = f"""
   %rotate 1
   %endrep
 %endmacro
-    dd 0, affected, 0, limb, 0, adjusted, 0, healed
 logged: dd 0
 log_it:                                 ; (a word)
     push eax
     push ecx
     mov ecx, [logged]
     mov eax, [esp + 12]
-    cmp ecx, {LOG + LOG_SIZE}
+    cmp ecx, {LOG + size}
     jae .full
     mov [ecx], eax
     add dword [logged], 4
@@ -119,8 +127,7 @@ leave_it:
     mov edx, esp
     log 7, [edx + 4]
     ret 4
-times {LOG - WHO} - ($ - logged + 32) db 0
-"""
+""" + more
 
 
 def words(*values):
@@ -134,11 +141,11 @@ def functor(table, *held):
 class Body:
     """A player with a body, in a program's memory."""
 
-    def __init__(self, rng, program, names, given=None, effects=False):
+    def __init__(self, rng, program, names, given=None, effects=False, size=PLAYER):
         self.rng, self.program, self.names = rng, program, names
         self.start = FRAME + calls.THINGS + len(program.things)
         kit = rng.randrange(3)
-        self.player = program.put(bytes(PLAYER))
+        self.player = program.put(bytes(size))
         self.kit = make_kit(rng, program, OURS | (given or {}))
         for kind in OURS:                                                  # who asks for one sorts it
             self.poke(self.kit + LISTS + kind * LIST + 16, 1)
@@ -370,8 +377,8 @@ CHECK = Check(
         0x32B045, 0x32B09F, 0x32B0A6,                                # an assertion: more affects than a part has room for
         0x32ADCB, 0x32ADD0, 0x32B2C0, 0x32B2C6, 0x32B401, 0x32B407,  # the game's heap, which takes an effect's last cell
     )),
-    setup=SETUP,
-    extra=EXTRA,
+    setup=setup(),
+    extra=extra(),
 )
 
 if __name__ == "__main__":

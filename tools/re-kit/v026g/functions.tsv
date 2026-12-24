@@ -3381,3 +3381,8 @@ va	status	ref_021d	name
 0x0032ac90	observed		survarium::body_part::reset
 0x002e5900	observed		survarium::damage_model::dispatch_affect
 0x002e5990	observed		survarium::damage_model::recount_broken_limbs [descriptive]
+0x002e5620	observed		boost::function4::operator() [descriptive]
+0x003fe260	observed		boost::function2::operator() [descriptive]
+0x00329d50	observed		survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]
+0x002dc0f0	observed		std::vector<survarium::recent_hit>::push_back [descriptive]
+0x00319e00	observed		survarium::damage_zone_core::on_player_action [descriptive]

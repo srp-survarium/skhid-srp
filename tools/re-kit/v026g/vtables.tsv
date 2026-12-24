@@ -545,3 +545,7 @@ vtable	slot	va	class	base	basis
 0x00a1f258	0x04	0x00356f70	vostok::physics::bt_static_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
 0x00a1f2f0	0x04	0x00356f70	vostok::physics::bt_dynamic_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
 0x00a1f3b8	0x04	0x00357cb0	vostok::physics::bt_ghost_object	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
+0x00a0b8f8	0x00	0x00319e00	survarium::damage_zone	survarium::player_actions_subscriber	observed: RTTI (at +12Ch of the zone); hears what a player in the zone does (hit_impl 0x2D9E2A)
+0x00a16620	0x00	0x00319e00	survarium::damage_zone_core	survarium::player_actions_subscriber	observed: RTTI (at +12Ch of the zone); hears what a player in the zone does (hit_impl 0x2D9E2A)
+0x00a10aac	0x40	0x002d9f40	survarium::base_player	survarium::base_player	observed: generate_hit_event; hit_impl calls it (0x2D9ED1)
+0x009fb35c	0x40	0x001f3c70	survarium::player	survarium::base_player	observed: generate_hit_event; calls base_player's (0x1F3C9F)

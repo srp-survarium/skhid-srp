@@ -49,13 +49,6 @@ handler = "on_kit_made"
 site = "srp.kit_copied"
 handler = "on_kit_copied"
 
-# Blast protection: an explosive hit's damage times 1 + the victim's kit's value; after Blast Drill
-# (order 2).
-[[hook]]
-site = "medical.hit"
-handler = "on_hit"
-order = 3
-
 [[hook]]
 site = "grenade.throw_scale"
 handler = "on_grenade_throw"

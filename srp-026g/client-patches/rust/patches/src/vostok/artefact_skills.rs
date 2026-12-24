@@ -14,9 +14,10 @@ use srp_validate::world::SharedSpringMovement;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
 use artefact_carry::keeper;
 use game_core::body::Regeneration;
+use game_core::hit::HitKind;
 use crate::{
     artefact_skills::{
-        Copies, Disabling, HitKind, Interference, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Reach,
+        Copies, Disabling, Interference, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Reach,
         RattleGains, Restoration, Room, SPRING_LISTS, SharedKind, Skills, State, Told, Weakens, disabling_ms, wears,
     },
     medical_skills::Stance,
@@ -32,22 +33,9 @@ pub(super) fn skills(player: raw::Player) -> Skills {
         .unwrap_or_default()
 }
 
-/// Resistance: XMM0 the part's summed armour for the hit's type, before the piercing's
-/// subtraction (body_part_parameters::hit_by_type 0x32A083).
-pub fn isolation(ctx: &mut Context<'_>) {
-    use raw::site::artefact_isolation as site;
-    // SAFETY: hit_by_type's pool, its model and the model's player live for the hit; EDI is
-    // the hit's type there.
-    let (kind, player) = unsafe {
-        let kind = HitKind::parse(site::kind(ctx));
-        let player = site::pool(ctx).and_then(|pool| pool.model()).and_then(|model| model.owner());
-        (kind, player)
-    };
-    let (Some(kind), Some(player)) = (kind, player) else {
-        return;
-    };
-    let armour = skills(player).armour(ctx.xmm_f32(0), kind);
-    ctx.set_xmm_f32(0, armour);
+/// Resistance: the summed armour of a part for a hit's kind, before the piercing's subtraction.
+pub(super) fn isolation(player: raw::Player, armour: f32, kind: HitKind) -> f32 {
+    skills(player).armour(armour, kind)
 }
 
 /// An artefact's kind ([`super::artefact::kind`], by its vtable).
@@ -965,45 +953,31 @@ fn onyx_values(onyx: raw::SkillOnyx, phase: Phase) -> OnyxProtection {
     }
 }
 
-/// Resonance and Cascade before a part's protectors (hit_by_type 0x32A020): each shared Onyx's
-/// passive, then one shared active when none of the recipient's own Onyx is active (patch 54:
-/// active Onyx reduce a hit once), as the Onyx's own protect does.
-pub fn shared_protection(ctx: &mut Context<'_>) {
-    use raw::site::artefact_shared_protection as site;
-    // SAFETY: hit_by_type's pool, its model's player, the hit and the two floats it changes
-    // live for the hit.
+/// Resonance and Cascade before a part's protectors: each shared Onyx's passive, then one shared
+/// active when none of the recipient's own Onyx is active (patch 54: active Onyx reduce a hit once),
+/// as the Onyx's own protect does. The hit's damage and piercing after them.
+///
+/// # Safety
+/// `pool` is a part of a live player's body and `hit` a hit on it.
+pub(super) unsafe fn shared_protection(thread: &Thread, pool: raw::MedicalPool, hit: raw::HitInfo, damage: f32, piercing: f32) -> (f32, f32) {
+    // SAFETY: the caller's.
     unsafe {
-        let (Some(pool), Some(hit), Some(damage), Some(frame)) =
-            (site::pool(ctx), site::hit(ctx), site::damage(ctx), site::frame(ctx))
-        else {
-            return;
-        };
-        let (Some(piercing), Some(recipient)) = (frame.piercing(), pool.model().and_then(|model| model.owner())) else {
-            return;
-        };
-        let roster = Roster::of(ctx.thread(), recipient.world_core());
-        let (passives, actives) = shared(roster, Player::new(ctx.thread(), recipient), SharedKind::Both(Kind::Onyx));
+        let Some(recipient) = pool.model().and_then(|model| model.owner()) else { return (damage, piercing) };
+        let roster = Roster::of(thread, recipient.world_core());
+        let (passives, actives) = shared(roster, Player::new(thread, recipient), SharedKind::Both(Kind::Onyx));
         let (kind, part) = (*hit.kind(), pool.name() as *const u8);
         let own_active = active_onyx(recipient);
-        let protections = passives
+        passives
             .iter()
-            .filter_map(|onyx| onyx_protection(onyx, Phase::Passive, kind, part).map(|p| (p, power(ctx.thread(), onyx, Phase::Passive))))
+            .filter_map(|onyx| onyx_protection(onyx, Phase::Passive, kind, part).map(|p| (p, power(thread, onyx, Phase::Passive))))
             .chain(
                 actives
                     .iter()
                     .filter(|_| !own_active)
                     .take(1)
-                    .filter_map(|onyx| onyx_protection(onyx, Phase::Active, kind, part).map(|p| (p, power(ctx.thread(), onyx, Phase::Active)))),
-            );
-        let mut result = None;
-        for (protection, power) in protections {
-            let (d, p) = result.unwrap_or((*damage.value(), *piercing.value()));
-            result = Some(protection.at_power(power, d, p));
-        }
-        if let Some((d, p)) = result {
-            *damage.value() = d;
-            *piercing.value() = p;
-        }
+                    .filter_map(|onyx| onyx_protection(onyx, Phase::Active, kind, part).map(|p| (p, power(thread, onyx, Phase::Active)))),
+            )
+            .fold((damage, piercing), |(damage, piercing), (protection, power)| protection.at_power(power, damage, piercing))
     }
 }
 

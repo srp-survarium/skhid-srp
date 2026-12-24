@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Patch 109 (the artefact tree, docs/notes/artefact-skills.md) in Unicorn on the built exe.
 
-Resistance: body_part_parameters::hit_by_type's armour slice (0x32A083 .. 0x32A0B0, the
-game's own clamp and multiply) for every hit type, Resistance 0..5 and refused payloads, on
+Resistance: whole hits (a_hit_026g.py) on armoured parts for every hit type, Resistance 0..5 and refused payloads, on
 two kits. Onyx II: the landing (0x2D8220) with and without the skill, an Onyx active, passive,
 none, or another artefact active. Larkspur II: the real detoured action entry (0x313300) of a
 Larkspur, a press, a repeated press and a key-up, and another kind's activation. Spring II: the
@@ -12,7 +11,7 @@ the skill taken away between two links. Resonance and Cascade, one aura over a c
 (its world core and roster; the engine world's game, its game world and match for the getters):
 the shared Springs through the game's getters (0x2D5AE0, the weighted 0x2D5BC0) on every Spring
 list and one other, beside the recipient's own Springs linked by the game; the shared Onyx through
-hit_by_type's protectors' path (0x32A020 .. 0x32A058), each compared with the game's own Onyx
+whole hits, as one arrives at the part's own protectors, each compared with the game's own Onyx
 protect (0x312BF0) run on that Onyx; the shared Lifebone at body_part::regenerate's join
 (a tick of the body, 0x2E5040, patch 94's booster after them) compared with the Lifebone's own regeneration
 callback (0x312590) on its record, and a tick healing to full; the
@@ -38,31 +37,17 @@ import sys
 from unicorn.x86_const import *  # noqa: F403
 import hooks_026g
 import patch_026g as base
+from a_hit_026g import Victim
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
     PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_LINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
 from check_medical_skills_026g import BODY_TICK, MedicalGame, bits, close
 
-ARMOUR_AT = 0x32A083   # after `movss xmm0,[eax+8]` (the part's armour for the type), the hook
-ARMOUR_END = 0x32A0B0  # after `movss [ebx],xmm1` (the damage written back)
 RANKS = 40             # artefact_power: the packed ranks
 
 
 def f32(value):
     return struct.unpack('<f', struct.pack('<f', value))[0]
-
-
-def hit(g, kind, armour, piercing, damage, pool):
-    cell = g.block(16)
-    g.word(cell, bits(damage))
-    g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x200)
-    for reg, value in [(UC_X86_REG_XMM0, armour), (UC_X86_REG_XMM1, piercing), (UC_X86_REG_XMM3, damage)]:
-        g.emu.reg_write(reg, bits(value))
-    for reg, value in [(UC_X86_REG_EDI, kind), (UC_X86_REG_EBP, pool), (UC_X86_REG_EBX, cell)]:
-        g.emu.reg_write(reg, value)
-    g.emu.emu_start(ARMOUR_AT, ARMOUR_END, count=200_000)
-    assert g.emu.reg_read(UC_X86_REG_EIP) == ARMOUR_END
-    return struct.unpack('<f', g.emu.mem_read(cell, 4))[0]
 
 
 def check_resistance(data, kit):
@@ -75,11 +60,12 @@ def check_resistance(data, kit):
         g = MedicalGame(data)
         g.emu.mem_write(PLAYER + 0x115, bytes([kit]))
         g.ranks(payload, RANKS)
+        victim = Victim(g.emu, PLAYER, STACK - 0x100, g.pools[PLAYER])
         for name in ['body', 'head', 'left_leg']:
-            pool = g.pools[PLAYER][name]
             for kind in range(8):
                 for armour, piercing in [(0, 0), (0.3, 0), (0.3, 0.1), (0.95, 0), (1.0, 0), (0.1, 0.5)]:
-                    have = hit(g, kind, armour, piercing, 100.0, pool)
+                    victim.armour(name, kind, float(armour))
+                    have = victim.hit(name, kind, 100.0, piercing)
                     a = f32(f32(armour + 0.05 * rank) if kind >= 4 and rank else armour)
                     want = 100.0 * (1 - min(max(f32(a - piercing), 0), 1))
                     close(have, want)
@@ -703,23 +689,12 @@ def native_protect(m, stone, state, kind, damage, piercing):
     return g.float(cells), g.float(cells + 4)
 
 
-PROTECTORS_AT, PROTECTORS_END = 0x32A020, 0x32A058   # the hook, after the part's protectors' loop
-
-
 def protected(m, kind, part, damage, piercing):
-    """hit_by_type from after apply_hit_modifiers through the part's protectors (none of its
-    own here): EBP the recipient's pool, EDI the hit, EBX &damage, ESP+144h &piercing."""
-    g = m.g
-    pool = g.pools[PLAYER][part]
-    g.word(pool + 0xC4, 0)
-    hit, cells = g.block(0x40), g.block(8)
-    g.word(hit + 0x1C, kind)
-    g.word(cells, bits(damage))
-    g.word(cells + 4, bits(piercing))
-    stack = [0] * 0x60
-    stack[0x144 // 4] = cells + 4
-    g.step(PROTECTORS_AT, PROTECTORS_END - PROTECTORS_AT, stack=stack, ebp=pool, edi=hit, ebx=cells)
-    return g.float(cells), g.float(cells + 4)
+    """What of a hit's damage and piercing arrives at the part's own protectors."""
+    victim = Victim(m.g.emu, PLAYER, STACK - 0x100, m.g.pools[PLAYER])
+    victim.last_protector(part)
+    victim.hit(part, kind, damage, piercing)
+    return victim.arrived
 
 
 def check_resonance_onyx(data):
@@ -903,7 +878,7 @@ def check_own_cap(data):
     assert springs([3, 3, 3], [3, 3, 3]) == springs([3, 3, 3], [3]), "three own take one shared"
 
     # Onyx: each own Onyx's protect (0x312BF0) as the part's protectors call it, in container
-    # order, after the shared ones (0x32A020); compared with the game's protect on a copy.
+    # order, after the shared ones; compared with the game's protect on a copy.
     kind = 7
     for what, own, carried, (passives, active) in [
         ('five own passive', [3, 3, 3, 3, 3], (), (4, False)),
