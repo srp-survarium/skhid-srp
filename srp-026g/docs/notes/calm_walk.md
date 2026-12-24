@@ -63,6 +63,8 @@ stand-in for the game.
 - **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
   keys alone, and goes on from there when a world corrects his place.
 - **`Estimate::lets_go`** says when to let the key go for a point ahead.
+- **A bot asks for the pace `Pace::Calm`** (`bots/drive/calm.rs`): he turns to his way before he sets off, comes round a corner
+  in a curve, turns slowly, and lets the key go in time to stand where he goes.
 - One who is made calm with the key down walks at once, without setting off.
 
 ## What is known

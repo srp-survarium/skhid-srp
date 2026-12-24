@@ -390,12 +390,24 @@ pub(super) enum Pace {
     /// `Cruise`, to a destination: with `pace.goal_clause` the gate also walks the last `pace.goal_walk_m` metres to it when a known danger is within the ring of
     /// the destination, as the plays' own rule did (a battery's stand, a cut point, a hold spot). A play that goes by a waypoint hands `Cruise`.
     Arrive,
+    /// As a man who expects nothing: straight ahead alone, with slow turns (`drive/calm.rs`). Whom the match does not call calm
+    /// ([`super::body::BodyTrack::tell_calm`]) walks.
+    #[expect(dead_code, reason = "no play goes calmly yet")]
+    Calm(Then),
     /// Crouched.
     Sneak,
     /// Out of somewhere first (a grenade's blast, a damage zone's floor): the sprint wherever the way allows, on a short route and with
     /// no wait to face it (`motor::Gait::Escape`), and what of the reflex's wish slows the legs is let go by the reason
     /// ([`super::drive`], `escape_legs`).
     Escape(EscapeWhy),
+}
+
+/// What a man who walks calmly does once he is where he goes: he has to know it some steps before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(dead_code, reason = "no play goes calmly yet")]
+pub(super) enum Then {
+    Stands,
+    GoesOn,
 }
 
 /// Why a body is escaping ([`Pace::Escape`]): the reason decides what the reflex keeps while the legs run.

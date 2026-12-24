@@ -366,6 +366,7 @@ the log) has names of its own for where a tick's keys came from; a stage's line 
 - `strafe_step`: the fight's side step (notes `SideStep`).
 - `apart_step`: a step away from a teammate (notes `Apart`).
 - `queue`: behind a teammate ahead (notes `Queue`).
+- `calm`: a calm man's straight walk, and the key let go for his stop (notes `Calm`).
 - `key_guards`: the lip guard, then the own-trap guard (notes `LipGuard`, `OwnTrap`).
 - `stance`: the crouch and the pace's keys (notes `Stance`).
 - `reflex_keys`: the reflex's fire and keys, the play's holds and presses (notes `Reflex`).

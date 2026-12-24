@@ -39,7 +39,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             let stripped = apply_calm_sprint_gate(&mut decision.keys, gate, bot.motor.keeps_sprint());
             bot.effort.pace.caused(stripped, bot.motor.released_by_bar());
         }
-        Pace::Walk | Pace::Sneak => {
+        Pace::Walk | Pace::Calm(_) | Pace::Sneak => {
             decision.keys &= !key::SPRINT;
             bot.effort.pace.unasked();
         }

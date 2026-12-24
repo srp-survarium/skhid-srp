@@ -2,6 +2,7 @@ mod apart_step;
 mod arrival;
 #[cfg(test)]
 mod bench_hooks;
+mod calm;
 mod carrier_keep;
 mod ctx;
 mod fight_legs;
@@ -250,6 +251,7 @@ const STAGES: &[Stage] = &[
     strafe_step::run,
     apart_step::run,
     queue::run,
+    calm::run,
     key_guards::run,
     stance::run,
     reflex_keys::run,
