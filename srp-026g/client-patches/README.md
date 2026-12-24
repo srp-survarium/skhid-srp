@@ -11204,6 +11204,9 @@ change over 0.3 s, and the two places where a clip says where a hand and its fin
 stands in the weapon where the lobby's does, which no clip of a match asks for. The patch keeps no state: a game keeps
 where a hand goes with the states that it goes back to, and one that loads a sent world has the hand told in the next tick.
 
+A row also turns the left elbow about the line from shoulder to hand, right after the game has put the hands on the weapon
+(0x295B1C), and has his right forefinger, which lies on the side of the gun, out of the trigger guard.
+
 In a match that is no mission nothing is touched, and `simulation_changes.tsv` has no row. Checked:
 `tools/check calm-hold` (Unicorn: the player's tick, a clip's words and the game's changes of a target, in the original and
 the build). See

@@ -3,7 +3,8 @@
 //!
 //! A row is one shape of handguard; its guns are the items of that shape. The numbers are made for a
 //! man who carries the gun across his body with the muzzle low: the hand lies under the handguard in
-//! line with the forearm that comes from there (docs/notes/calm_walk.md).
+//! line with the forearm that comes from there (docs/notes/calm_walk.md). The clips have the AK-74N's
+//! left elbow; a row says by how much its own gun's is turned from where the game then has it.
 
 use weapon_modules::{Affine, DictId, FINGERS};
 
@@ -30,7 +31,10 @@ const JOINTS: [[f32; 3]; FINGERS] = [
     [0.0202, 0.0, 0.0],
 ];
 
-/// A calm man's left hand on a gun.
+/// The same of the right forefinger.
+const FOREFINGER: [[f32; 3]; 3] = [[-0.08133, -0.00918, 0.02666], [-0.03954, 0.0, 0.0], [-0.02965, 0.0, 0.0]];
+
+/// How a calm man's hands lie on a gun.
 pub struct Hold {
     /// The dict ids of the guns.
     guns: &'static [u16],
@@ -38,6 +42,10 @@ pub struct Hold {
     pub hand: Affine,
     /// Each joint in the one before it, as the finger corrector has them.
     pub fingers: [Affine; FINGERS],
+    /// By how many degrees the left elbow is turned about the line from shoulder to hand.
+    pub elbow: f32,
+    /// The right hand's forefinger on the side of the gun, each joint in the one before it.
+    pub forefinger: [Affine; 3],
 }
 
 const HOLDS: [Hold; 4] = [
@@ -62,6 +70,8 @@ const HOLDS: [Hold; 4] = [
             [0.98225, 0.0, 0.0, -0.18759],
             [0.979, 0.0, 0.0, 0.20388],
         ],
+        0.0,
+        [[0.98232, -0.05092, 0.18004, 0.00702], [0.99875, 0.00517, -0.04721, -0.01559], [0.99925, 0.00943, -0.03023, -0.02232]],
     ),
     // AKMN
     Hold::new(
@@ -84,6 +94,8 @@ const HOLDS: [Hold; 4] = [
             [0.98179, 0.0, 0.0, -0.18995],
             [0.97948, 0.0, 0.0, 0.20153],
         ],
+        -0.8,
+        [[0.98203, -0.05103, 0.18153, 0.00773], [0.99873, 0.00431, -0.03938, -0.03113], [0.99863, 0.01497, -0.04797, 0.0143]],
     ),
     // AK-74U
     Hold::new(
@@ -106,6 +118,8 @@ const HOLDS: [Hold; 4] = [
             [0.96979, 0.0, 0.0, -0.24392],
             [0.98912, 0.0, 0.0, 0.14708],
         ],
+        -6.2,
+        [[0.98231, -0.0511, 0.17998, 0.00797], [0.99875, 0.00516, -0.0472, -0.01543], [0.99926, 0.00955, -0.03064, -0.02138]],
     ),
     // RPK
     Hold::new(
@@ -128,6 +142,8 @@ const HOLDS: [Hold; 4] = [
             [0.98401, 0.0, 0.0, -0.1781],
             [0.97698, 0.0, 0.0, 0.21332],
         ],
+        -5.7,
+        [[0.98276, -0.05072, 0.17771, 0.00567], [0.99849, 0.00598, -0.05467, -0.00083], [0.99815, 0.00381, -0.01222, -0.05937]],
     ),
 ];
 
@@ -137,14 +153,15 @@ impl Hold {
         TABLE.iter().find(|hold| hold.guns.contains(&gun.get()))
     }
 
-    const fn new(guns: &'static [u16], (turn, place): (Turn, [f32; 3]), turns: [Turn; FINGERS]) -> Hold {
+    const fn new(guns: &'static [u16], (turn, place): (Turn, [f32; 3]), turns: [Turn; FINGERS], elbow: f32, along: [Turn; 3]) -> Hold {
         let mut fingers = [Affine::IDENTITY; FINGERS];
         let mut at = 0;
         while at < FINGERS {
             fingers[at] = placed(turns[at], JOINTS[at]);
             at += 1;
         }
-        Hold { guns, hand: placed(turn, place), fingers }
+        let forefinger = [placed(along[0], FOREFINGER[0]), placed(along[1], FOREFINGER[1]), placed(along[2], FOREFINGER[2])];
+        Hold { guns, hand: placed(turn, place), fingers, elbow, forefinger }
     }
 }
 
@@ -168,7 +185,7 @@ mod tests {
     fn every_row_is_a_hand_and_every_gun_has_one() {
         let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         for hold in &HOLDS {
-            for Affine { x, y, z, .. } in core::iter::once(&hold.hand).chain(&hold.fingers) {
+            for Affine { x, y, z, .. } in core::iter::once(&hold.hand).chain(&hold.fingers).chain(&hold.forefinger) {
                 for (a, b, want) in [(x, x, 1.0), (y, y, 1.0), (z, z, 1.0), (x, y, 0.0), (y, z, 0.0), (z, x, 0.0)] {
                     assert!((dot(*a, *b) - want).abs() < 1e-3, "{:?}: {a:?} {b:?}", hold.guns);
                 }
