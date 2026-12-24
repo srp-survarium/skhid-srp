@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 521 (what a match is told of a hit on a player, of a death and of a shot, in Rust over crates/game-core), by the
+"""Patches 521 and 519 (what a match is told of a hit on a player, of their pain's end, of a death and of a shot, in Rust), by the
 original exe and by the built one, on this machine's CPU (calls_026g.py):
 
     python check_player_events_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
@@ -19,7 +19,7 @@ from calls_026g import Check
 from check_carried_026g import thing
 from check_match_statistics_026g import CORE, OPTIONS, PLACES, ROSTER
 
-HIT, KILLED, FIRED = 0x1F3C70, 0x2DA170, 0x2D7800
+HIT, KILLED, FIRED, LIMB, RELIEF = 0x1F3C70, 0x2DA170, 0x2D7800, 0x2D7610, 0x2DBCA0
 #: the people, each a client's player: what of them the simulation has, and what the client has
 PEOPLE, PERSON = CORE + statistics.MINE, 0x10000
 PEOPLE_COUNT = 3
@@ -321,7 +321,14 @@ class Match(statistics.Match):
         shooter = self.rng.choice(self.here)
         self.program.call(FIRED, self.rng.choice((1, 8, 0xFFFF, 0xAB0001)), ecx=shooter.at + SHOOTS)
 
-    TELLS = ((is_hit, 5), (dies, 4), (shoots, 2))
+    def is_lame(self):
+        """A limb of theirs is broken, or whole again."""
+        self.program.call(LIMB, 0, self.rng.choice((3, 4)), self.rng.randrange(3), self.now, ecx=self.rng.choice(self.here).at)
+
+    def bears_no_pain(self):
+        self.program.call(RELIEF, ecx=self.rng.choice(self.here).at)
+
+    TELLS = ((is_hit, 5), (dies, 4), (shoots, 2), (bears_no_pain, 1), (is_lame, 0.3))
 
     def ends(self):
         program = super().ends()
@@ -348,10 +355,11 @@ CHECK = Check(
     kinds=((of_a_match, 1),),
     # when they killed somebody last, which nobody reads
     own={"player": (KILLED_AT,)},
-    ported=((0x1F3C70, 0x1F3D82), (0x2D7800, 0x2D78AE), (0x2D9F40, 0x2DA170), (0x2DA170, 0x2DA477)),
+    ported=((0x1F3C70, 0x1F3D82), (0x2D7610, 0x2D7647), (0x2DBCA0, 0x2DBCC2), (0x2D7800, 0x2D78AE), (0x2D9F40, 0x2DA170), (0x2DA170, 0x2DA477)),
     entry=HIT,
     told=1.0,
-    untold=frozenset((0x2D7822,           # no player is at the address 0
+    untold=frozenset((0x2D7621,           # the statistics do nothing with a limb
+                      0x2D7822,           # no player is at the address 0
                       0x2D9FAE)),         # the number of what is held, which the statistics do not ask for
     setup=SETUP,
     extra=EXTRA,
