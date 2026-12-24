@@ -37,7 +37,7 @@ use super::standin_catch::ground_under;
 
 mod story;
 
-pub(crate) use story::{Appearance, CarryEnd, Gone, Return, RoundPlayed, Story};
+pub(crate) use story::{Appearance, Carry, CarryEnd, Gone, Return, RoundPlayed, Story};
 
 /// The keys that move a body over the ground.
 const WALKING: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
@@ -266,6 +266,11 @@ impl HuntRule {
     /// The rounds won, by team.
     pub(crate) fn score(&self) -> [u32; 2] {
         self.rule.score().map(u32::from)
+    }
+
+    /// The map's numbers: its points, its bases and its times.
+    pub(crate) fn params(&self) -> &'static Params {
+        self.params
     }
 
     /// The match's end: who won it, when and why.

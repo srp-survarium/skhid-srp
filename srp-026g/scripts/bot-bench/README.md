@@ -68,14 +68,32 @@ OUT_DIR=/path/to/ab-tuning \
 
 Every bench run starts from the bots' defaults with one rule off: the skill that follows the score (`skill.score`: better bots for
 the side behind, weaker aim for the side ahead). It works against whichever arm leads, so it would hide a difference between two
-arms. A run whose subject is that rule gives both numbers in its patch, to both teams:
-`{"skill":{"score":{"behind_gain":0.3,"ahead_loss":0.2}}}`.
+arms. A run that is about that rule, or about how whole matches end, turns it on for both teams: `SRP_BENCH_SCORE_SKILL=on`.
 
 Score an existing run folder (pass `--strict` to exit 1 on `FAIL`, `deaths dry > 0`,
 `zone deaths > 0`, `LOCKOUT`, or `LOOP`):
 
 ```bash
 python3 srp-026g/scripts/bot-bench/ab-read.py /path/to/ab-out --strict
+```
+
+## Artifact Hunt
+
+`MODES=hunt` (or `CELLS=cells-hunt.env`, which sets the maps, the game's hits and zones that hurt) plays whole matches of Artifact Hunt by the
+rule's own crate. `hunt_read.py` reads them against the limits of `baseline.md`, "Artifact Hunt"; `ab-read.py` reads the same cells for stuck
+bots, zone deaths and cost. The map data folder needs the `level_<nn>_day_ah.mapdata` files. What the bots do is read from one program on two
+sets of seeds: arm B plays the seeds of arm A and `SEED_OFFSET_B` more (1 if unset).
+
+```bash
+# The mode as a whole, at one level of the bots (SRP_BENCH_TIER: 4-5 the lowest, 13-15 the highest) and one size of a side.
+CELLS=cells-hunt.env SRP_BENCH_TIER=13-15 SIDES=8 SEEDS=201 BIN_A=... OUT_DIR=... bash srp-026g/scripts/bot-bench/run-ab.sh
+# How matches end: every match begins at 2:2 with 30 s to go.
+CELLS=cells-hunt.env SRP_BENCH_HUNT_START=2,2,870 SEEDS="241 242 243" SEED_OFFSET_B=10 ... bash srp-026g/scripts/bot-bench/run-ab.sh
+# A play on one side alone, by the rounds that side wins; the arms change its side.
+CELLS=cells-hunt.env SRP_BENCH_ONE_SIDE=on SRP_BENCH_TUNING_A=... SRP_BENCH_SIDE1_TUNING_B=... H2H_TESTED=A=0,B=1 ... \
+  bash srp-026g/scripts/bot-bench/run-ab.sh
+# A run that missed a limit is played once more on other seeds, and both are read together.
+python3 srp-026g/scripts/bot-bench/hunt_read.py /path/to/first /path/to/again
 ```
 
 ## Lone play

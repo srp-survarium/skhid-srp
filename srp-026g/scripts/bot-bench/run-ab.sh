@@ -39,13 +39,14 @@
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
-#   MODES                 space-separated modes: tdm batt timed research factions, or the lone ones, a run of their own
+#   MODES                 space-separated modes: tdm batt timed research factions hunt, or the lone ones, a run of their own
 #                         (see "Lone play" below; default: "tdm batt"; any other word stops the run; timed = Timed
 #                         batteries, mode 3: SRP_MAPDATA_DIR needs the level_<nn>_day_3.mapdata files;
 #                         research = Research, mode 5: SRP_MAPDATA_DIR needs the level_<nn>_day_5.mapdata
 #                         files, and SRP_GAME_DATA the maps' Research units. A Research bench: MODES=research;
 #                         factions = Faction Wars: the Batteries map with SRP_BENCH_FACTION_WARS=on, the bots armed
-#                         by the server's own faction arming; a build without that setting fails the cell)
+#                         by the server's own faction arming; a build without that setting fails the cell;
+#                         hunt = Artifact Hunt, mode 13, to its end: see "Artifact Hunt" below)
 #   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
 #   TIMED_MAPS            the maps of the timed cells (default: MAPS)
 #   CELLS                 a file of these settings to source first (cells-digest-smoke.env,
@@ -61,7 +62,7 @@
 #   SRP_BENCH_HIT_MODEL   passed to both arms when set. `on` is the game's: the player's hit shapes, the bullet's flight, the bot's own
 #                         error of place. Unset, the old disc, by which the bots hit about twice as often as live: what every limit of
 #                         baseline.md was recorded with but those of "A holder who stays"
-#   SRP_BENCH_TIER, SRP_BENCH_ZONE_DAMAGE, SRP_BENCH_STUCK_EPISODES, SRP_BENCH_GRID_MEMO, SRP_BENCH_HUMAN_DIAL
+#   SRP_BENCH_TIER, SRP_BENCH_ZONE_DAMAGE, SRP_BENCH_STUCK_EPISODES, SRP_BENCH_GRID_MEMO, SRP_BENCH_HUMAN_DIAL, SRP_BENCH_SCORE_SKILL
 #                         passed to both arms when set (offered.env sets none of them: a team run's zones hurt
 #                         nobody and its stuck episodes are not told, unless the caller says so). The skill of a tier is the
 #                         live server's: the build's own defaults are the admin page's numbers (`tuning/aim.rs`, SkillTuning)
@@ -79,7 +80,8 @@
 #   MIXED_TUNING          JSON merge patch under both crews' tunings of a by-place run: what two crews in one room must
 #                         halve so that the room stays a live one (the trap limit)
 #   CHANGE                what the ON arm changes, where a limit depends on it (ab-read.py --change): aa pace piling evade
-#   SEED_OFFSET_B         added to arm B's seeds (default: 0). An A/A run needs one: equal seeds decide the same
+#   SEED_OFFSET_B         added to arm B's seeds (default: 0). An A/A run needs one: equal seeds decide the same. A team run that has
+#                         one is an A/A run too, of BIN_A alone
 #   HOLDER                Catch the Artifact with the stand-in who takes the artefact to a corner and stays there (cells-catch-holder.env):
 #                         his place, in both arms. He is a person to the plays; HOLDER_AS_BOT=B leaves that word out in arm B,
 #                         so that CHANGE=mark shows whether anything reads it. SRP_BENCH_CAMPER_{AIM,CROUCH,GUN,HEAD,HOLD_FIRE,
@@ -88,6 +90,11 @@
 #                         in turn (cells-catch-spots.env). A map of the run without one stops it
 #   DEALT_TIER            the bots' tier in a race cell without SRP_BENCH_TIER (default: 9-10): the server deals no race
 #                         to a room of the bench's lowest tier, and the cell would fail
+#
+# Artifact Hunt (MODES=hunt, cells-hunt.env): whole matches, each SRP_BENCH_SECONDS unset. SRP_MAPDATA_DIR needs the level_<nn>_day_ah
+# .mapdata files. hunt_read.py reads its cells against the limits of baseline.md, "Artifact Hunt" (hunt-read.log); with H2H_TESTED, the
+# rounds of the side that has the change.
+#   SRP_BENCH_HUNT_START  `<rounds of team 0>,<rounds of team 1>,<seconds played>`: every match begins so, for how matches end
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -190,8 +197,10 @@ if [[ $lone == 1 ]]; then
         [[ $word == short || $word == end ]] || die "LENGTHS: '$word' is no length: short or end"
     done
 else
-    [[ $ARMS == rooms && -z $CHANGE && $SEED_OFFSET_B == 0 ]] || die "ARMS, CHANGE and SEED_OFFSET_B are for lone modes"
+    [[ $ARMS == rooms && -z $CHANGE ]] || die "ARMS and CHANGE are for lone modes"
+    [[ $SEED_OFFSET_B == 0 || ( -z ${BIN_B:-} && -z ${SRC_B:-} ) ]] || die "SEED_OFFSET_B: a team run on other seeds is of one program, BIN_A (or SRC_A) alone"
 fi
+[[ -z ${SRP_BENCH_HUNT_START:-} || $MODES == hunt ]] || die "SRP_BENCH_HUNT_START begins a match of Artifact Hunt: MODES=hunt"
 if [[ $ARMS == by-place ]]; then
     [[ -z ${BIN_B:-} && -z ${SRC_B:-} ]] || die "ARMS=by-place plays both arms in one process: BIN_A (or SRC_A) alone, the arms by their tunings"
     [[ -z ${SRP_BENCH_HUMAN:-} ]] || die "ARMS=by-place: a stand-in human would be on one arm's side"
@@ -286,7 +295,7 @@ if [[ -z $BBIN ]]; then
         built_b=$(build_test_bin "$SRC_B" "$OUT_DIR/build-B.log")
         cp "$built_b" "$OUT_DIR/BIN-B"
         BBIN="$OUT_DIR/BIN-B"
-    elif [[ $ARMS == by-place || " $CHANGE " == *" aa "* ]]; then
+    elif [[ $ARMS == by-place || " $CHANGE " == *" aa "* || ( $team == 1 && $SEED_OFFSET_B != 0 ) ]]; then
         BBIN="$ABIN"
     elif [[ -n ${SRP_BENCH_TUNING_B:-} || -n ${SRP_BENCH_TUNING_A:-} || $SIDE1_TUNING_A != "$SIDE1_TUNING_B" ]]; then
         BBIN="$ABIN"
@@ -335,12 +344,12 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
         [[ " $LENGTHS " != *" end "* ]] || echo "end_maps $END_MAPS, end_seeds $END_SEEDS"
         echo "arms $ARMS"
         [[ -z $CHANGE ]] || echo "change $CHANGE"
-        [[ $SEED_OFFSET_B == 0 ]] || echo "seed_offset_B $SEED_OFFSET_B"
         [[ -z $HOLDER ]] || echo "holder $HOLDER${HOLDER_AS_BOT:+, no person in arm $HOLDER_AS_BOT}"
         [[ -z $HOLDER_SPOTS ]] || echo "holder_spots $HOLDER_SPOTS"
         [[ $ARMS != by-place ]] || printf 'crew0_tuning %s\ncrew1_tuning %s\n' "$CREW0_TUNING" "$CREW1_TUNING"
     fi
-    for name in TIER HIT_MODEL ZONE_DAMAGE STUCK_EPISODES HUMAN_DIAL $HOLDER_SETTINGS; do
+    [[ $SEED_OFFSET_B == 0 ]] || echo "seed_offset_B $SEED_OFFSET_B"
+    for name in TIER HIT_MODEL ZONE_DAMAGE STUCK_EPISODES SCORE_SKILL HUMAN_DIAL HUNT_START $HOLDER_SETTINGS; do
         name=SRP_BENCH_$name
         [[ -z ${!name:-} ]] || echo "$name ${!name}"
     done
@@ -380,6 +389,8 @@ export BENCH_ZONE_DAMAGE="${SRP_BENCH_ZONE_DAMAGE:-}"
 export BENCH_STUCK_EPISODES="${SRP_BENCH_STUCK_EPISODES:-}"
 export BENCH_GRID_MEMO="${SRP_BENCH_GRID_MEMO:-}"
 export BENCH_HUMAN_DIAL="${SRP_BENCH_HUMAN_DIAL:-}"
+export BENCH_SCORE_SKILL="${SRP_BENCH_SCORE_SKILL:-}"
+export BENCH_HUNT_START="${SRP_BENCH_HUNT_START:-}"
 export BENCH_ARMS="$ARMS"
 export BENCH_CREW0_TUNING="${CREW0_TUNING:-}"
 export BENCH_CREW1_TUNING="${CREW1_TUNING:-}"
@@ -410,8 +421,13 @@ cell_settings() {
     research) idx=5 ;;
     factions) idx=2; export SRP_BENCH_FACTION_WARS=on ;;
     tdm) idx=4 ;;
+    hunt)
+        idx=13
+        export SRP_BENCH_SECONDS=match
+        [[ -z $BENCH_HUNT_START ]] || export SRP_BENCH_HUNT_START="$BENCH_HUNT_START"
+        ;;
     *)
-        [[ $mode =~ $BENCH_LONE_CELL ]] || { echo "run-ab.sh: no such mode: $mode (tdm batt timed research factions, or a lone one)" >&2; exit 255; }
+        [[ $mode =~ $BENCH_LONE_CELL ]] || { echo "run-ab.sh: no such mode: $mode (tdm batt timed research factions hunt, or a lone one)" >&2; exit 255; }
         export SRP_BENCH_PLACES=${BASH_REMATCH[2]} SRP_BENCH_SECONDS=240 SRP_BENCH_ZONE_DAMAGE=1 SRP_BENCH_STUCK_EPISODES=1
         [[ -z $BENCH_SECONDS ]] || SRP_BENCH_SECONDS=$BENCH_SECONDS
         [[ -z ${BASH_REMATCH[3]} ]] || SRP_BENCH_SECONDS=match
@@ -457,7 +473,8 @@ played() {
     grep -q "test result: ok. 1 passed" "$log" || return 1
     # A build that does not know SRP_BENCH_FACTION_WARS plays plain Batteries: no Faction Wars cell.
     [[ $mode != factions ]] || grep -q "faction wars: tier" "$log" || return 1
-    # Nor does a build without lone play have a lone cell to show. The version is checked by lone_read.py.
+    # Nor does a build without the hunt, or one without lone play, have such a cell to show. The version is checked by lone_read.py.
+    [[ $mode != hunt ]] || grep -q "hunt story: {" "$log" || return 1
     [[ ! $mode =~ $BENCH_LONE_CELL ]] || grep -q "lone sums: {" "$log"
 }
 '
@@ -476,6 +493,7 @@ arm=$1 mode=$2 map=$3 seed=$4
     [[ -z $BENCH_HOLDER || $arm == "$BENCH_HOLDER_AS_BOT" ]] || export SRP_BENCH_HUMAN="$BENCH_HOLDER"
     [[ -z $BENCH_HUMAN_PLAY ]] || export SRP_BENCH_HUMAN_PLAY="$BENCH_HUMAN_PLAY"
     [[ -z $BENCH_HUMAN_DIAL ]] || export SRP_BENCH_HUMAN_DIAL="$BENCH_HUMAN_DIAL"
+    [[ -z $BENCH_SCORE_SKILL ]] || export SRP_BENCH_SCORE_SKILL="$BENCH_SCORE_SKILL"
     if [[ $BENCH_ARMS == by-place ]]; then
         bin=$BENCH_ABIN
         work=$BENCH_WORK_A
@@ -576,7 +594,10 @@ fi
 
 echo "== Scoring results with ab-read.py =="
 python3 "$HERE/ab-read.py" "$OUT_DIR" ${CHANGE:+--change "${CHANGE// /,}"} | tee "$OUT_DIR/ab-read.log"
-if [[ -n $H2H_TESTED ]]; then
+if [[ " $MODES " == *" hunt "* ]]; then
+    echo "== Reading Artifact Hunt with hunt_read.py =="
+    python3 "$HERE/hunt_read.py" "$OUT_DIR" ${H2H_TESTED:+--tested "$H2H_TESTED"} | tee "$OUT_DIR/hunt-read.log"
+elif [[ -n $H2H_TESTED ]]; then
     echo "== Scoring the head-to-head with h2h-read.py =="
     python3 "$HERE/h2h-read.py" "$OUT_DIR" --tested "$H2H_TESTED" | tee "$OUT_DIR/h2h-read.log"
 fi

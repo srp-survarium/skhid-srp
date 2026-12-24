@@ -168,7 +168,7 @@ class LoneReadTest(unittest.TestCase):
 class Tables(unittest.TestCase):
     def test_baseline_has_every_limit_as_it_is_read(self) -> None:
         text = (HERE / "baseline.md").read_text(encoding="utf-8")
-        table = text[text.index("# Lone play") :]
+        table = text[text.index("# Lone play") : text.index("# Artifact Hunt")]
         rows = [[part.strip() for part in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("| ")]
         self.assertEqual(rows.pop(0)[:3], ["gate", "limit", "mark"])
         written = [(name, limit, mark == "GUESS") for name, limit, mark, *_ in rows]

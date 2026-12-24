@@ -14,8 +14,9 @@ import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 STAND_IN = """#!{python}
-import os, sys
+import json, os, sys
 sys.path.insert(0, {here!r})
+from test_hunt_read import story
 from test_lone_read import crew, lone_log
 for name in sorted(n for n in os.environ if n.startswith("SRP_")):
     print("ENV", name + "=" + os.environ[name])
@@ -23,6 +24,8 @@ places = os.environ.get("SRP_BENCH_PLACES")
 if os.path.exists(__file__ + ".stops-at-7") and os.environ["SRP_BENCH_SEED"] == "7":
     sys.exit("test result: FAILED. 0 passed; 1 failed")
 if places is None:
+    if os.environ["SRP_BENCH_MAPS"].endswith("/13"):
+        print("  hunt story:", json.dumps(story()))
     print("test result: ok. 1 passed; 0 failed")
 else:
     level, mode = os.environ["SRP_BENCH_MAPS"].split("/")
@@ -131,6 +134,29 @@ class RunAb(unittest.TestCase):
         found = re.search(r"^ENV SRP_BOT_ROUTES=(.*)$", (out / log).read_text(encoding="utf-8"), re.M)
         return found and found[1]
 
+    def test_the_hunts_cells_are_whole_matches_of_one_program_on_two_seeds(self) -> None:
+        run = {"CELLS": "cells-hunt.env", "MAPS": "3 6", "SEEDS": "201"}
+        rc, text, out = self.run_ab(**run, SRP_BENCH_TIER="4-5", SIDES="5")
+        self.assertEqual(rc, 0, text)
+        cells = self.cells(out)
+        self.assertEqual(sorted(cells), ["A-hunt-m3-s201", "A-hunt-m6-s201", "B-hunt-m3-s201", "B-hunt-m6-s201"])
+        cell = cells["B-hunt-m3-s201"]
+        expected = {"MAPS": "3/13", "SECONDS": "match", "SEED": "202", "SIDES": "5", "TIER": "4-5", "HIT_MODEL": "on", "ZONE_DAMAGE": "1", "STUCK_EPISODES": "on", "SCORE_SKILL": "on"}
+        self.assertEqual(cell | expected, cell)
+        self.assertIn("hunt, bots alone, the whole mode: 4 matches", (out / "hunt-read.log").read_text(encoding="utf-8"))
+        # A late start.
+        rc, text, out = self.run_ab(**run, SEED_OFFSET_B="10", SRP_BENCH_HUNT_START="2,2,870")
+        cell = self.cells(out)["B-hunt-m3-s201"]
+        self.assertEqual((cell["HUNT_START"], cell["SEED"]), ("2,2,870", "211"), text)
+        # A head-to-head is read for the rounds of the side with the change.
+        sides = {"SRP_BENCH_ONE_SIDE": "on", "SRP_BENCH_TUNING_A": "{}", "SRP_BENCH_SIDE1_TUNING_B": "{}", "H2H_TESTED": "A=0,B=1"}
+        rc, text, out = self.run_ab(**run, **sides)
+        self.assertIn("rounds won by the side that has the change", (out / "hunt-read.log").read_text(encoding="utf-8"), text)
+        cells = self.cells(out)
+        self.assertEqual([cells[f"{arm}-hunt-m3-s201"]["SEED"] for arm in "AB"], ["201", "201"])
+        self.assertNotIn("SCORE_SKILL", cells["A-hunt-m3-s201"], "it works against the better side")
+        self.assertFalse((out / "h2h-read.log").exists())
+
     def test_the_bots_have_the_live_servers_routes(self) -> None:
         run = {"BIN_B": str(self.binary), "MODES": "tdm", "MAPS": "3", "SEEDS": "7"}
         beside = self.root / "mapdata" / "bot-routes.json"
@@ -214,6 +240,8 @@ class RunAb(unittest.TestCase):
         for settings, said in (
             (both | {"MODES": "ffa tdm"}, "team and lone modes"),
             (both | {"MODES": "tdm", "CHANGE": "pace"}, "are for lone modes"),
+            (both | {"MODES": "tdm", "SEED_OFFSET_B": "1"}, "is of one program"),
+            (both | {"MODES": "tdm", "SRP_BENCH_HUNT_START": "2,2,870"}, "MODES=hunt"),
             (both | {"MODES": "ffa", "CHANGE": "aa"}, "needs SEED_OFFSET_B"),
             (both | {"MODES": "ffa", "SRP_BENCH_ONE_SIDE": "on"}, "are of two teams"),
             (both | {"MODES": "ffa", "LENGTHS": "long"}, "is no length"),

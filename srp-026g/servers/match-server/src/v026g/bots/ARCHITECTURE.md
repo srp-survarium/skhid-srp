@@ -181,7 +181,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `accuracy.rs`: the bots' shooting accuracy by bot, weapon class and skill band.
 - `hit_share.rs`: the match's hit share by who fired.
 - `death_log.rs`: one record per death for the match log and the bot trace.
-- `holds.rs`: Catch the Artifact: every hold of the artefact and what came to pass round its holder, for the match-end log line and the bench's `lone sums`; the log's line about an artefact that nobody is offered.
+- `holds.rs`: Catch the Artifact: every hold of the artefact and what came to pass round its holder, for the match-end log line and the bench's `lone sums`; in both modes with an artefact how long it lay with a bot near and nobody of that bot's side offered it, and the log's line about it.
 - `nav_log.rs`: the bots' falls and route jumps as lines of the server's log.
 - `nav_drift.rs`: a bot's drift between its reckoning and the world, with a likely cause.
 - `key_sources.rs`: which stage of the drive tick set each change of the walk and crouch keys.
