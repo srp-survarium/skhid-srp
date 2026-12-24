@@ -2,7 +2,7 @@
 //!
 //! The map is asked about a point when a line of the mission, or of its map's files, has somebody stand there or
 //! use what is there. A point that is only looked at, heard or marked is not asked about. A seat always is: it is
-//! given for a man to be there.
+//! given for a man to be there. An area is for who is in it, so somebody has to be able to get inside.
 
 #[cfg(test)]
 mod tests;
@@ -10,12 +10,12 @@ mod tests;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use mission::map::Position;
+use mission::map::{Area, Ground, Position};
 use mission::{Head, Name};
 
 use crate::files::{File, FileFault, Sources};
 use crate::lists::Thing;
-use crate::map::position;
+use crate::map::{area, position};
 use crate::names::{Found, words};
 use crate::read::{Given, Held};
 
@@ -36,6 +36,8 @@ pub(crate) enum Unreached {
     OffFloor { point: Name, floor: Floor },
     /// There is a floor, and this is the nearest that a way leads to.
     ShutOff { point: Name, floor: Floor },
+    /// No floor with a way to it lies inside the area.
+    EmptyArea(Name),
 }
 
 /// A floor that is too far from a point.
@@ -82,8 +84,78 @@ pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
         let unreached = Unreached::of(point, need, position(line), floors)?;
         Some(file.fault(line.node.line, unreached))
     });
-    faults.collect()
+    faults.chain(empty_areas(sources, floors)).collect()
 }
+
+/// The areas inside which nobody can ever be: a wrong height or a wrong corner, and whatever waits for somebody there
+/// never comes.
+fn empty_areas<'a>(
+    sources: &'a Sources,
+    floors: &'a dyn Floors,
+) -> impl Iterator<Item = FileFault> + 'a {
+    let places: BTreeMap<Name, Position> = points(sources)
+        .map(|(_, line)| (line.one("id"), position(line)))
+        .collect();
+    lines(sources, "areas", "area").filter_map(move |(file, line)| {
+        let area = area(line).unwrap_or_else(|_| panic!("a checked area has its ground"));
+        let at = |point: &Name| places[point];
+        let inside = places_inside(&area, at, places.values());
+        let mut inside = inside.into_iter();
+        let is_reached = inside.any(|place| area.holds(floors.nearest_with_a_way(place), at));
+        let name = line.one("id");
+        (!is_reached).then(|| file.fault(line.node.line, Unreached::EmptyArea(name)))
+    })
+}
+
+/// Places spread over the area from which to look for a floor: at each, at the heights of the map's points, which
+/// are where its floors are.
+fn places_inside<'a>(
+    area: &Area,
+    point: impl Fn(&Name) -> Position,
+    points: impl Iterator<Item = &'a Position>,
+) -> Vec<Position> {
+    let [west, south, east, north] = match &area.ground {
+        Ground::Circle { at, r } => {
+            let center = point(at);
+            [
+                center.x - r.0,
+                center.z - r.0,
+                center.x + r.0,
+                center.z + r.0,
+            ]
+        }
+        Ground::Polygon(corners) => corners.iter().fold(
+            [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
+            |[west, south, east, north], &[x, z]| {
+                [west.min(x), south.min(z), east.max(x), north.max(z)]
+            },
+        ),
+    };
+    let bounds = [area.low, area.high].into_iter().flatten();
+    let heights = points.map(|point| point.y).chain(bounds);
+    let mut heights: Vec<f64> = heights
+        .map(|y| y.max(area.low.unwrap_or(y)).min(area.high.unwrap_or(y)))
+        .collect();
+    heights.sort_by(f64::total_cmp);
+    heights.dedup_by(|one, next| (*one - *next).abs() < APART);
+    let along = |from: f64, to: f64| {
+        let steps = ((to - from) / APART).ceil().clamp(1.0, MOST_STEPS);
+        (0..=steps as u32).map(move |step| from + (to - from) * f64::from(step) / steps)
+    };
+    let mut places = Vec::new();
+    for x in along(west, east) {
+        for z in along(south, north) {
+            places.extend(heights.iter().map(|&y| Position { x, y, z }));
+        }
+    }
+    places.retain(|place| area.holds(*place, &point));
+    places
+}
+
+/// How far apart the places are from which an area is looked at, in metres, and into how many steps one of its
+/// sides is cut at the most.
+const APART: f64 = 1.0;
+const MOST_STEPS: f64 = 40.0;
 
 /// Every line that gives a point, with its file.
 fn points(sources: &Sources) -> impl Iterator<Item = (&File, Given<'_>)> {
@@ -213,6 +285,10 @@ impl fmt::Display for Unreached {
             Unreached::OffFloor { point, floor } => {
                 write!(f, "there is no floor at '{point}': the nearest is {floor}")
             }
+            Unreached::EmptyArea(area) => write!(
+                f,
+                "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
+            ),
             Unreached::ShutOff { point, floor } => write!(
                 f,
                 "no way leads from the players' start to '{point}': the nearest floor with one is {floor}"

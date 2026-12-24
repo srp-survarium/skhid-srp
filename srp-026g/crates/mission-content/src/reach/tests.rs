@@ -116,6 +116,17 @@ fn what_is_used_may_stand_where_nobody_can() {
 }
 
 #[test]
+fn an_area_that_nobody_can_get_into_is_told() {
+    let areas = "maps/meadow/areas.kdl";
+    let high = with(areas, "at=bridge r=5", "at=bridge r=5 low=3");
+    let empty = "maps/meadow/areas.kdl:3: nobody can get into the area 'bridge_end': no floor with a way from the players' start lies inside it";
+    assert_eq!(told(&high, &MEADOW), [empty]);
+    let corners = "area bridge_end polygon low=-1 high=1 {\n    v 4 -1\n    v 6 -1\n    v 6 1\n}";
+    let over_a_floor = with(areas, "area bridge_end circle at=bridge r=5", corners);
+    assert_eq!(told(&over_a_floor, &MEADOW), [""; 0]);
+}
+
+#[test]
 fn the_players_begin_at_the_first_point_of_their_group() {
     let group = "respawn-group meadow_start {\n    tree_1\n";
     let start = |points: &str| {
