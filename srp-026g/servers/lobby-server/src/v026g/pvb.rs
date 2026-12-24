@@ -963,6 +963,13 @@ mod tests {
                 }
             }
         }
+        // Artifact Hunt: the same levels, by day alone, where the data has it (the tests' data has no pack of it).
+        let hunt = |map: &MapMode| map.mode == maps::GameMode::ArtefactHunt;
+        let hunt_here = |map: &MapMode| hunt(map) && map.level <= 8 && map.weather == maps::weather::DAY;
+        for map in maps::playable().filter(|map| hunt_here(map)) {
+            assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
+            expected += 1;
+        }
         let london = |map: &MapMode| {
             map.project.starts_with("v032a_level_09/") || map.project.starts_with("v044a_level_09/")
         };
@@ -973,7 +980,7 @@ mod tests {
         let alone_here = |map: &MapMode| sized && alone(map) && (map.level <= 8 || map.is_stalker());
         for map in maps::playable().filter(|map| {
             alone_here(map)
-                || (!alone(map) && (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode))
+                || (!alone(map) && !hunt(map) && (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode))
         }) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
@@ -992,6 +999,7 @@ mod tests {
             if matches!(map.level, 13 | 88)
                 || !bots_play(map.mode)
                 || (alone(map) && !alone_here(map))
+                || (hunt(map) && !hunt_here(map))
                 || ((extended || matches!(map.level, 9 | 32)) && map.level > 8 && !london(map))
             {
                 assert!(!MAPS.contains(&map.id), "{} is offered", map.id);
@@ -1028,6 +1036,11 @@ mod tests {
         };
         assert_eq!(versions_on("v010b_cs_mp_military_1/day_8"), without(&[Version::Plain]));
         assert_eq!(versions_on("v010b_cop_close_combat/day_8"), without(&[Version::CatchTheBattery, Version::ArmsRace]));
+        // Artifact Hunt on the eight original levels by day, each with a bot project of its own.
+        let hunt: Vec<&MapMode> = offered_maps().filter(|map| map.mode == maps::GameMode::ArtefactHunt).collect();
+        let ids: Vec<u16> = hunt.iter().map(|map| map.id.get()).collect();
+        assert_eq!(ids, [300, 303, 306, 309, 312, 315, 318, 321]);
+        assert!(hunt.iter().zip(1..).all(|(map, level)| map.level == level && bot_project(map) == map.project));
         // Timed batteries and Research on the eight original levels in all three weathers.
         for (mode, days) in [
             (maps::GameMode::TimedBatteries, [62, 68, 74, 80, 86, 92, 98, 104]),
@@ -1062,18 +1075,20 @@ mod tests {
     /// A menu of as many maps as a status holds is whole; one of more loses the newest, and the log's note names them.
     #[test]
     fn a_menu_too_long_leaves_out_the_newest_maps_and_says_which() {
-        use maps::GameMode::{ArtefactHunt, TeamDeathmatch};
+        use maps::GameMode::{ArtefactHunt, FreezeTag, TeamDeathmatch};
         let known = |count: usize| rows_of(TeamDeathmatch, count);
         let menu = fit_menu(known(254).collect());
         assert_eq!((menu.kept.len(), menu.left_out.len()), (254, 0));
         assert_eq!(left_out_note(&menu.left_out), None);
-        // The bots' table has no Artifact Hunt: it is newer than every mode there, wherever its rows stand.
-        assert_eq!(session::v026g::pvb::added(ArtefactHunt), BOT_PLAYS.len());
-        let menu = fit_menu(rows_of(ArtefactHunt, 1).chain(known(254)).collect());
+        // The bots' table has no Freeze Tag: it is newer than every mode there, wherever its rows stand. Of the modes
+        // there Artifact Hunt is the newest.
+        assert_eq!(session::v026g::pvb::added(FreezeTag), BOT_PLAYS.len());
+        assert_eq!(session::v026g::pvb::added(ArtefactHunt), BOT_PLAYS.len() - 1);
+        let menu = fit_menu(rows_of(FreezeTag, 1).chain(known(254)).collect());
         assert_eq!(menu.kept, known(254).collect::<Vec<_>>());
         assert_eq!(
             left_out_note(&menu.left_out).as_deref(),
-            Some("the menu holds 254 maps and 255 are offered: 1 left out, 1 of ArtefactHunt")
+            Some("the menu holds 254 maps and 255 are offered: 1 left out, 1 of FreezeTag")
         );
         // Of a mode the rain goes first, then the evening, the last level's before the others': the day stays longest.
         let menu = fit_menu(rows_of(ArtefactHunt, 9).chain(known(250)).collect());
@@ -1389,24 +1404,25 @@ mod tests {
         assert_eq!(config.bot_maps_ready(EVERYWHERE), offered);
     }
 
-    /// Artifact Hunt is none of the bots' modes: a map of it with a bots' map
-    /// file is still not theirs. Research is, since they play it.
+    /// Freeze Tag is none of the bots' modes: a map of it with a bots' map
+    /// file is still not theirs. Research and Artifact Hunt are, since they play them.
     #[test]
-    fn the_bots_play_no_artefact_hunt() {
-        let dir = std::env::temp_dir().join(format!("srp-bot-maps-hunt-{}", std::process::id()));
+    fn the_bots_play_artefact_hunt_and_no_freeze_tag() {
+        let dir = std::env::temp_dir().join(format!("srp-bot-maps-freeze-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let tdm = offered_maps()
             .find(|map| map.mode == maps::GameMode::TeamDeathmatch)
             .unwrap();
         std::fs::write(dir.join(mapdata::format::file_name(tdm.project)), b"").unwrap();
-        let hunt = MapMode {
-            mode: maps::GameMode::ArtefactHunt,
+        let freeze = MapMode {
+            mode: maps::GameMode::FreezeTag,
             ..*tdm
         };
-        let found = bot_maps([tdm, &hunt].into_iter(), &dir);
+        let found = bot_maps([tdm, &freeze].into_iter(), &dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, [tdm.id]);
-        assert!(bots_play(maps::GameMode::Research) && !bots_play(maps::GameMode::ArtefactHunt));
+        assert!(bots_play(maps::GameMode::Research) && bots_play(maps::GameMode::ArtefactHunt));
+        assert!(!bots_play(maps::GameMode::FreezeTag));
     }
 
     /// The rusher kit setting: the owner's kits (`alt` at 9-10, `smg` at 13-15, the top players' respirator) unless set, `control`
