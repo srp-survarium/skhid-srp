@@ -59,6 +59,9 @@ impl People {
     pub(super) fn of(formed: &Formed, settings: &Settings) -> Option<People> {
         let mission = formed.mission.clone()?;
         let (bodies, at_once) = Bodies::begin(&mission);
+        for (man, why) in bodies.out() {
+            log::info!("Match {:#x}: the mission's man {man} is not in yet: {why}", formed.match_id);
+        }
         let places = formed.places.iter().enumerate();
         let places = places.filter(|(_, place)| place.driven);
         let mut sight = Sight {

@@ -12,8 +12,13 @@ use mission_rule::tables::{Character, Kit, Point};
 use mission_rule::{CharacterRow, Life, PointRow, Tables};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-/// A character in the first kit of his place.
-const IN_THE_FIRST_KIT: CharacterRow = CharacterRow::new(Kit::ALL[0].get()).expect("a row");
+/// The kit that a man of a mission brings.
+const FIRST: Kit = Kit::ALL[0];
+
+/// The row of a character in this kit, by [`tables_of`].
+const fn in_kit(kit: Kit) -> CharacterRow {
+    CharacterRow::new(kit.get()).expect("a row")
+}
 
 /// Why a map's points make no table.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,9 +53,9 @@ pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, 
     let row = map.points.keys().position(|name| name == point);
     let row = row.and_then(|row| PointRow::new(u16::try_from(row).ok()?));
     let point = row.ok_or_else(|| NoLife::NoPoint(point.clone()))?;
-    let character = IN_THE_FIRST_KIT;
-    let kit = profile.loaded_kit(usize::from(character.get()));
+    let kit = profile.loaded_kit(usize::from(FIRST.get()));
     kit.ok_or(NoLife::NoKit)?;
+    let character = in_kit(FIRST);
     Ok(Life { point, character })
 }
 

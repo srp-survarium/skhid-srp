@@ -467,7 +467,7 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
 }
 
 /// Whether a mission for `humans` has its roster: as many players, on team 0, and at every other place up to
-/// [`MAX_PLAYERS`] a body of the server's, on either team.
+/// [`MAX_PLAYERS`] a body of the server's.
 fn mission_roster(players: &[MatchPlayer], humans: Humans) -> bool {
     let there: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
     let count = i64::try_from(there.len()).unwrap_or(i64::MAX);

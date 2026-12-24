@@ -1,5 +1,6 @@
 //! The missions a server has: a folder of compiled ones (`srp-missions check --out`), which `SRP_MISSIONS` names. A
-//! server without it, or with an empty one, has none and plays none. A map can have one mission.
+//! server without it, or with an empty one, has none and plays none. A map can have one mission, the one that a room
+//! which chooses the map gets.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -53,7 +54,7 @@ pub enum Refused {
         people: usize,
         bodies: usize,
     },
-    /// Nobody could choose between them.
+    /// A room chooses a map and gets its mission: nobody could choose between two on one.
     OneMap {
         map: MapId,
         missions: [Name; 2],
