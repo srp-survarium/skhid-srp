@@ -15,6 +15,45 @@ pub struct Cast {
     pub groups: BTreeMap<Name, Group>,
 }
 
+/// Somebody of a mission's people. His body is his own for the whole of the match.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Man<'a> {
+    pub group: &'a Name,
+    /// None: one without a name of his own.
+    pub character: Option<&'a Character>,
+    pub person: &'a Person,
+    /// On the players' own side.
+    pub with_players: bool,
+}
+
+impl Cast {
+    /// Everybody, in the order of the match's bodies: the players' own side first, then the others;
+    /// among them by the groups' names, and in a group as its file has them.
+    pub fn men(&self) -> Vec<Man<'_>> {
+        let mut men: Vec<Man> = self
+            .groups
+            .iter()
+            .flat_map(|(name, group)| {
+                let with_players = self.sides[&group.side].with_players;
+                group.people.iter().flat_map(move |people| {
+                    let (count, character, person) = match people {
+                        People::Character(character) => (1, Some(character), &character.person),
+                        People::Unnamed { count, person } => (*count, None, person),
+                    };
+                    (0..count).map(move |_| Man {
+                        group: name,
+                        character,
+                        person,
+                        with_players,
+                    })
+                })
+            })
+            .collect();
+        men.sort_by_key(|man| !man.with_players);
+        men
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Side {
     /// The players' own side.
@@ -88,4 +127,79 @@ pub struct Patrol {
     pub formation: Option<Formation>,
     /// In metres.
     pub gap: Option<Span>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(word: &str) -> Name {
+        Name::new(word).unwrap()
+    }
+
+    fn person(look: &str) -> Person {
+        Person {
+            shown_name: name("man"),
+            look: name(look),
+            profile: name("man"),
+        }
+    }
+
+    fn character(word: &str) -> People {
+        People::Character(Character {
+            name: name(word),
+            person: person("own"),
+            prefers: None,
+            starts: None,
+            needed: None,
+        })
+    }
+
+    fn unnamed(count: i64, look: &str) -> People {
+        let person = person(look);
+        People::Unnamed { count, person }
+    }
+
+    /// The match gives its bodies out by this order, and dresses each for good.
+    #[test]
+    fn the_players_own_side_comes_first_then_the_groups_by_name_and_their_people_as_written() {
+        let side = |with_players| Side { with_players };
+        let group = |side, people| Group {
+            side: name(side),
+            people,
+            life: None,
+        };
+        let cast = Cast {
+            sides: [(name("millers"), side(false)), (name("squad"), side(true))].into(),
+            relations: Vec::new(),
+            groups: [
+                (
+                    name("mill"),
+                    group("millers", vec![unnamed(2, "worker"), character("miller")]),
+                ),
+                (name("barn"), group("millers", vec![unnamed(1, "herder")])),
+                (name("scouts"), group("squad", vec![character("wren")])),
+            ]
+            .into(),
+        };
+        let men = cast.men();
+        let told: Vec<_> = men
+            .iter()
+            .map(|man| {
+                let own_name = man.character.map(|character| character.name.as_str());
+                let look = man.person.look.as_str();
+                (man.group.as_str(), own_name, look, man.with_players)
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("scouts", Some("wren"), "own", true),
+                ("barn", None, "herder", false),
+                ("mill", None, "worker", false),
+                ("mill", None, "worker", false),
+                ("mill", Some("miller"), "own", false),
+            ]
+        );
+    }
 }
