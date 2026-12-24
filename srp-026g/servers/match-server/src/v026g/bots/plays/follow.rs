@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 
 use super::duty::{Duty, Told};
 use super::evade::shelter;
+use super::left_behind::LeftBehind;
 use super::search_area::search_spots;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::drive::STANDS_MPS;
@@ -84,13 +85,19 @@ fn given(cx: &Ctx) -> Option<Follow> {
 pub(crate) enum State {
     Follows(Trail),
     /// No player stands, or one has told him to wait. He waits at this place.
-    Waits(Vec3),
+    Waits { at: Vec3, left: LeftBehind },
+}
+
+impl State {
+    fn waits_at(at: Vec3) -> Self {
+        Self::Waits { at, left: LeftBehind::default() }
+    }
 }
 
 pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     match leader(None, 0.0, cx) {
         Some(leader) => State::Follows(Trail::of(leader)),
-        None => State::Waits(cover(cx)),
+        None => State::waits_at(cover(cx)),
     }
 }
 
@@ -100,15 +107,15 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     };
     let whom = match state {
         State::Follows(trail) => Some(trail.whom),
-        State::Waits(_) => None,
+        State::Waits { .. } => None,
     };
     if follow.told == Told::ToWait {
-        let place = match state {
-            State::Waits(place) => *place,
-            State::Follows(_) => cover_within(cx.num(n::WAITS_WITHIN_M), cx).unwrap_or(cx.me.feet),
-        };
-        *state = State::Waits(place);
-        return Step::Continue(waits(place, cx));
+        if let State::Follows(_) = state {
+            *state = State::waits_at(cover_within(cx.num(n::WAITS_WITHIN_M), cx).unwrap_or(cx.me.feet));
+        }
+        if let State::Waits { at, left } = state {
+            return Step::Continue(waits(*at, cx).saying(left.says(cx)));
+        }
     }
     Step::Continue(match (leader(whom, follow.far_m, cx), &mut *state) {
         (Some(leader), State::Follows(trail)) if trail.whom == leader.place => trail.goes_on(leader, follow, cx),
@@ -118,10 +125,10 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
             *state = State::Follows(trail);
             intent
         }
-        (None, State::Waits(place)) => waits(*place, cx),
+        (None, State::Waits { at, .. }) => waits(*at, cx),
         (None, State::Follows(_)) => {
             let place = cover(cx);
-            *state = State::Waits(place);
+            *state = State::waits_at(place);
             waits(place, cx)
         }
     })
@@ -434,7 +441,7 @@ mod tests {
         let mut squad = Squad::of(Vec3::new(20.0, 0.0, 30.0), Vec3::new(35.0, 0.0, 30.0));
         let whom = |squad: &Squad| match &squad.state {
             State::Follows(trail) => Some(trail.whom),
-            State::Waits(_) => None,
+            State::Waits { .. } => None,
         };
         let mut with_the_other_at = |x: f32| {
             squad.s.human(OTHER, 0, Vec3::new(x, 0.0, 30.0));
