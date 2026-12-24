@@ -53,9 +53,11 @@ pub enum Stands {
 }
 
 /// The bodies of a mission that is being played, by the men they are for.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bodies(Vec<Member>);
 
 /// One of the mission's people.
+#[derive(Clone, Debug, PartialEq)]
 struct Member {
     state: State,
     /// He is one of the living before the match has had him.
@@ -67,7 +69,7 @@ struct Member {
 }
 
 /// The times are the match's, in milliseconds.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum State {
     /// He has no body and does not wait for one.
     Out(Out),

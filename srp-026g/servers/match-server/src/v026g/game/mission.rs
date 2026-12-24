@@ -25,16 +25,23 @@ use crate::v026g::shown::{Body, Shown};
 /// The people of a mission, each told by his place in its list ([`::mission::cast::Cast::men`]).
 pub(super) struct People {
     mission: Arc<Drawn>,
-    bodies: Bodies,
+    standing: Standing,
     /// They are laid with the match's first round, after its men are let in.
     traps: Vec<TrapRow>,
     men: MenInPlaces,
-    /// Where each man has his post. None: he has had none yet, or goes a round.
-    posts: Vec<Option<Vec3>>,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
     sight: Sight,
+}
+
+/// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
+/// games were told and what a player sees are the match's.
+#[derive(Clone, Debug, PartialEq)]
+struct Standing {
+    bodies: Bodies,
+    /// Where each man has his post. None: he has had none yet, or goes a round.
+    posts: Vec<Option<Vec3>>,
 }
 
 /// A world that the match trusts.
@@ -87,10 +94,9 @@ impl People {
         People {
             commanded: Commanded::default(),
             traps: laid_at_the_start(&mission).collect(),
-            posts: vec![None; mission.cast.men().len()],
+            standing: Standing { posts: vec![None; mission.cast.men().len()], bodies },
             mission,
             men,
-            bodies,
             news: None,
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
@@ -114,7 +120,7 @@ impl People {
         for &man in men {
             let points = comes_to(&self.mission, &all[man], at);
             let goes_to = goes_to(&self.mission, &all[man], at);
-            if self.bodies.bring(man, points.to_vec(), goes_to.cloned(), time) {
+            if self.standing.bodies.bring(man, points.to_vec(), goes_to.cloned(), time) {
                 log::info!("The story brings the mission's man {man} at {time} ms: he waits for an entry");
             }
         }
@@ -132,7 +138,7 @@ impl People {
         let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait), goes_to };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
-            if member.wave == Some(wave) && self.bodies.send(man, &its_way, due) {
+            if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
                 log::info!("The story brings the mission's man {man} at {due} ms: he waits for an entry");
                 is_anybody_sent = true;
             }
@@ -144,8 +150,8 @@ impl People {
 
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
     pub(super) fn need_world(&self) -> bool {
-        let is_waiting = self.bodies.is_anybody_waiting() && self.sight.has_map_data();
-        self.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
+        let is_waiting = self.standing.bodies.is_anybody_waiting() && self.sight.has_map_data();
+        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
     }
 
     /// Which of the mission's people has which place of the match.
@@ -154,7 +160,7 @@ impl People {
     }
 
     pub(super) fn presence(&self, man: usize) -> Presence {
-        self.bodies.presence(man)
+        self.standing.bodies.presence(man)
     }
 
     /// A man without whom, as the cast says, the mission cannot be played, and who never comes: his games could not begin his
@@ -178,20 +184,20 @@ impl People {
 
     /// Whether the games have the body of this place, or were told to let it in.
     fn has_body(&self, place: usize) -> bool {
-        self.men.man_at(place).is_some_and(|man| self.bodies.has_body(man))
+        self.men.man_at(place).is_some_and(|man| self.standing.bodies.has_body(man))
     }
 
     /// What is commanded again now, and who comes in, to stand there at the time `enters`. `present`: by the match's
     /// places, whether somebody has entered there and not left.
     fn round(&mut self, present: &[bool], enters: u32) -> (Vec<Command>, Vec<Entry>) {
         let mut again = Vec::new();
-        let mut entries = self.bodies.first(enters);
-        self.bodies.waves_come(enters);
+        let mut entries = self.standing.bodies.first(enters);
+        self.standing.bodies.waves_come(enters);
         if !self.sight.has_map_data() {
-            self.bodies.shut();
+            self.standing.bodies.shut();
         }
         if let Some(news) = self.news.take() {
-            let given_up = self.bodies.hear(&News {
+            let given_up = self.standing.bodies.hear(&News {
                 time: news.time,
                 settled: settled(news.time),
                 men: self.men.of_men().map(|place| place.map_or(Stands::Nowhere, |place| news.stands(place))).collect(),
@@ -210,7 +216,7 @@ impl People {
     /// life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
         let map = &self.mission.map;
-        let sent_to = self.bodies.goes_to(man);
+        let sent_to = self.standing.bodies.goes_to(man);
         let his = if sent_to.is_none() { bots::duty(&self.mission, &self.men, man) } else { None };
         let duty = his.unwrap_or_else(|| {
             let men = self.mission.cast.men();
@@ -219,14 +225,14 @@ impl People {
             let near = point.unwrap_or_else(|| bots::at(map, entry));
             let round = self.sight.map().map(|world| spots::round(&world, near));
             let mut spots = point.into_iter().chain(round.into_iter().flatten());
-            let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
+            let others = self.standing.posts.iter().enumerate().filter(|&(other, _)| other != man && self.standing.bodies.has_body(other));
             let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
             let is_free = |spot: &Vec3| taken.iter().all(|other| position(*spot).distance(position(*other)) >= APART);
             let at = spots.find(is_free).unwrap_or(near);
             let looks = his_point.and_then(|point| bots::ahead(map, point));
             Duty::Post(Post { at, looks: looks.into_iter().collect() })
         });
-        self.posts[man] = match &duty {
+        self.standing.posts[man] = match &duty {
             Duty::Post(post) => Some(post.at),
             Duty::Round(_) => None,
         };
@@ -241,7 +247,7 @@ impl People {
 
     /// Nobody comes while the world does not say where a player is, or the map is not there to say what he could see.
     fn come_unseen(&mut self, news: &Trusted, present: &[bool], enters: u32) -> Vec<Entry> {
-        if !self.bodies.is_anybody_waiting() {
+        if !self.standing.bodies.is_anybody_waiting() {
             return Vec::new();
         }
         let players: Vec<usize> = self.men.players().collect();
@@ -260,7 +266,7 @@ impl People {
             sees: &|player, man| sees(&map, player, man),
             men: self.men.of_men().map(|place| Some(position(feet(&news.body(place?)?)))).collect(),
         };
-        self.bodies.round(&field, enters)
+        self.standing.bodies.round(&field, enters)
     }
 }
 
@@ -299,13 +305,13 @@ impl Game {
         for Entry { man, at } in entries {
             let place = people.men.place_of(man);
             let Some((place, life)) = place.and_then(|place| Some((place, life_of(&self.formed, place, &at)?))) else {
-                people.bodies.refuse(man);
+                people.standing.bodies.refuse(man);
                 continue;
             };
             let command = Command::Spawn { place: named(place), life };
             let has_life = self.command(&mut people, command, now);
             let enters = self.roster_change(None, place, true, has_life, now);
-            people.bodies.enters(man, enters);
+            people.standing.bodies.enters(man, enters);
             let duty = people.duty(man, &at);
             if let Some(walkers) = self.walkers.as_mut() {
                 walkers.bots.set_kind(place, bots::kind(&people.mission, man));
@@ -370,7 +376,7 @@ impl Game {
     /// For the tests: where this man has his post.
     #[cfg(test)]
     pub(crate) fn post_of(&self, man: usize) -> Option<::mission::map::Position> {
-        self.own.people()?.posts[man].map(position)
+        self.own.people()?.standing.posts[man].map(position)
     }
 
     fn command_again(&mut self, people: &mut People, lost: Vec<Command>, now: Instant) {
