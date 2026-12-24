@@ -118,6 +118,52 @@ fn a_place_in_gas_is_judged_by_who_comes_home_from_it() {
     assert!(why.starts_with("no bot goes for 1 of the 2 places. The report: "), "{why}");
 }
 
+/// Of a place's stands in gas those nearest to its edge may be the only ones near enough to it for a carrier's search: the way home is theirs.
+#[test]
+fn the_way_home_out_of_gas_is_from_any_stand_that_has_one() {
+    let rule = hunt(&PLACES, BASES);
+    let (put, side) = (rule.put_by(Team::First).expect("a base"), Some(PutRule::side_of(Team::First)));
+    let mut only_later_stands = 0;
+    for half_m in 10..18 {
+        let gas = |map: &mut mapdata::MapData| map.zones.push(box_zone("gas", PLACES[0], Vec3::new(half_m as f32, 3.0, 20.0), 0.001));
+        let tactics = Tactics::new(field_with_level(&[], gas), 1.0);
+        let ground = base_ground(&tactics, put, &stands_for(&tactics, PressFor::Put(put))).expect("ground at the base");
+        let place = Spot::of(&tactics, PressFor::Take { at: PLACES[0], rule });
+        let leads_home = |(_, stand): &(NodeId, Stand)| tactics.carrier_static_way(stand.feet, ground, side, true).flatten().is_some();
+        let has_way: Vec<bool> = place.stands.iter().map(leads_home).collect();
+        assert_eq!(way_home(&tactics, Team::First, &place, ground).is_some(), has_way.contains(&true), "gas of {half_m} m: {has_way:?}");
+        only_later_stands += usize::from(!has_way[0] && has_way.contains(&true));
+    }
+    assert!(only_later_stands > 0, "no gas of which only later stands lead home");
+}
+
+/// A place with more gas round it than a carrier's search walks out of is one that no bot goes for, however little the gas hurts: a line in the
+/// report, and no fault of the map while the bots go for two places in three.
+#[test]
+fn a_place_deep_in_gas_is_left_and_no_fault_of_the_map() {
+    let dry = [Vec3::new(20.0, 0.13, 20.0), Vec3::new(60.0, 0.13, 20.0)];
+    let checked = |places: &[Vec3]| {
+        let gas = |map: &mut mapdata::MapData| map.zones.push(box_zone("gas", PLACES[0], Vec3::new(17.0, 3.0, 20.0), 0.001));
+        check(&Tactics::new(field_with_level(&[], gas), 1.0), hunt(places, BASES))
+    };
+    let report = checked(&[PLACES[0], dry[0], dry[1]]).expect("one of three left");
+    for side in 0..2 {
+        let line = format!("home from place 0 for side {side}: only through more of the zones that are on all match than a carrier walks through");
+        assert!(report.contains(&line), "{line}: {report:#?}");
+    }
+    let why = checked(&[PLACES[0], dry[0]]).unwrap_err();
+    assert!(why.starts_with("no bot goes for 1 of the 2 places. The report: "), "{why}");
+}
+
+/// Where a man who sprints has a way round the gas from one of the stands and the carrier has none, a jump keeps him from home, a fault of the
+/// map, though another stand has only a way through the gas. No way at all is a fault too.
+#[test]
+fn a_way_home_that_a_jump_shuts_is_a_fault_beside_stands_in_gas() {
+    use WayTo::{CrossingOnly, Never, Plain};
+    let judged = [&[CrossingOnly][..], &[CrossingOnly, Never], &[CrossingOnly, Plain], &[Plain], &[Never], &[]].map(only_zones_shut);
+    assert_eq!(judged, [true, true, false, false, false, false]);
+}
+
 /// The slower the artefact makes its carrier, the longer the gas takes from him on the way out: there is gas from which a man comes home at
 /// everyone's walk and not at half of it, and never the other way round.
 #[test]

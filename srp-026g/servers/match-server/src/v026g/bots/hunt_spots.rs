@@ -6,14 +6,14 @@
 //! - a place where the artefact appears has no stand (a floor bots walk to, from which USE takes it), or a side's spawns reach none of them;
 //! - a base has no stand, or its own side's spawns reach none: a base whose box is larger, or farther from its place, than the search
 //!   looks is found here and not in a match;
-//! - a side has no way home from a place it can take the artefact at, for a body that cannot sprint, as its carrier cannot
+//! - a side has no way home from a place it can take the artefact at, zones or not, for a body that cannot sprint, as its carrier cannot
 //!   ([`Tactics::carrier_static_way`]), or no lane, by which its escorts go ahead of him and its enemies come before him
 //!   ([`lane_draw::carrier_lanes`]). Home is where the plays bring it ([`base_ground`]);
 //! - no bot goes for more than one place in three ([`MOST_LEFT`]).
 //!
 //! No bot goes for a place in zones that are on all match, from which no man in full health in any of the bots' kits would come home
-//! ([`HealthyMan::fetches`]: the plays ask each bot the same). It is no fault of the map by itself: the artefact lies there for its time and is
-//! gone, and the bots fight on.
+//! ([`HealthyMan::fetches`]: the plays ask each bot the same), nor for one with more of such zones round it than a carrier's search walks out
+//! of. It is no fault of the map by itself: the artefact lies there for its time and is gone, and the bots fight on.
 //!
 //! **The report** says, and does not judge,
 //! - of each place in such zones, in how many of the bots' kits a man in full health fetches the artefact from there, for each side;
@@ -150,7 +150,11 @@ fn check(tactics: &Tactics, rule: TakeRule, pace: f32) -> Result<Vec<String>, St
         look(&format!("base {}", team.index()), base, &[team]);
     }
 
+    let men = HealthyMen { armours: bots_armours(), pace, tuning: Tuning::default(), memo: Memo::default() };
+    let mut left = 0;
     for (k, place) in places.iter().enumerate() {
+        // By how many of each side's men.
+        let mut fetched = [0; 2];
         for (team, base) in TEAMS.into_iter().zip(&bases) {
             let name = format!("home from place {k} for side {}", team.index());
             // No stand its men walk to, or none they may enter: said above.
@@ -161,34 +165,52 @@ fn check(tactics: &Tactics, rule: TakeRule, pace: f32) -> Result<Vec<String>, St
                     if way.lanes.is_none() {
                         wrong.push(format!("no lane {name}"));
                     }
+                    fetched[team.index()] = men.fetching(tactics, team, place, ground);
+                }
+                None if only_zones_shut(&sprinters_ways_home(tactics, team, place, ground)) => {
+                    report.push(format!("{name}: only through more of the zones that are on all match than a carrier walks through"));
                 }
                 None => wrong.push(format!("no way {name}")),
             }
         }
-    }
-    let (memo, tuning, armours) = (Memo::default(), Tuning::default(), bots_armours());
-    let mut left = 0;
-    for (k, place) in places.iter().enumerate().filter(|(_, place)| place.in_zones()) {
-        let fetched = TEAMS.map(|team| {
-            let Some(ground) = bases[team.index()].ground(tactics) else { return 0 };
-            let fetches = |armour: &&Arc<ZoneArmour>| {
-                let man = HealthyMan { armour, tuning: &tuning, pace };
-                let mut stands = place.open_to(tactics, team);
-                stands.any(|(_, stand)| man.fetches(&memo, tactics, stand.feet, ground, Some(PutRule::side_of(team))))
-            };
-            armours.iter().filter(fetches).count()
-        });
-        let of = armours.len();
-        report.push(format!("place {k} fetched by a man in full health: side 0 in {} of {of} kits, side 1 in {}", fetched[0], fetched[1]));
+        if place.in_zones() {
+            let ([first, second], of) = (fetched, men.armours.len());
+            report.push(format!("place {k} fetched by a man in full health: side 0 in {first} of {of} kits, side 1 in {second}"));
+        }
         left += usize::from(fetched == [0, 0]);
     }
-    if left as f32 > places.len() as f32 * MOST_LEFT {
+    // Why else nobody goes for a place is said above.
+    if wrong.is_empty() && left as f32 > places.len() as f32 * MOST_LEFT {
         wrong.push(format!("no bot goes for {left} of the {} places", places.len()));
     }
     for team in TEAMS {
         report.push(closed_ground(tactics, team).line(team));
     }
     if wrong.is_empty() { Ok(report) } else { Err(format!("{}. The report: {}", wrong.join("; "), report.join("; "))) }
+}
+
+/// Men in full health, one in each of the bots' kits.
+struct HealthyMen {
+    armours: Vec<Arc<ZoneArmour>>,
+    /// What the artefact leaves its carrier of his walk.
+    pace: f32,
+    tuning: Tuning,
+    memo: Memo,
+}
+
+impl HealthyMen {
+    /// How many of them fetch the artefact from `place` to the `ground` at `team`'s base, where a way leads there: all, from open ground.
+    fn fetching(&self, tactics: &Tactics, team: Team, place: &Spot, ground: Vec3) -> usize {
+        if !place.in_zones() {
+            return self.armours.len();
+        }
+        let side = Some(PutRule::side_of(team));
+        let fetches = |armour: &&Arc<ZoneArmour>| {
+            let man = HealthyMan { armour, tuning: &self.tuning, pace: self.pace };
+            place.open_to(tactics, team).any(|(_, stand)| man.fetches(&self.memo, tactics, stand.feet, ground, side))
+        };
+        self.armours.iter().filter(fetches).count()
+    }
 }
 
 /// A carrier's way home.
@@ -208,13 +230,15 @@ impl WayHome {
     }
 }
 
-/// `team`'s way from `place` to the `ground` at its base for a body that cannot sprint, from the first of its stands that has one: one of each
-/// region, for those of a region reach each other.
+/// `team`'s way from `place` to the `ground` at its base for a body that cannot sprint, from the first of its stands that has one. On open ground
+/// one of each region is asked, for those of a region reach each other; in zones each is, for how far a carrier's search walks out of them
+/// counts from his own stand.
 fn way_home(tactics: &Tactics, team: Team, place: &Spot, ground: Vec3) -> Option<WayHome> {
     let (grid, regions, side) = (&tactics.world.grid, tactics.regions(), Some(PutRule::side_of(team)));
     let mut seen = std::collections::BTreeSet::new();
-    let mut of_each_region = place.open_to(tactics, team).filter(|(node, _)| seen.insert(regions.of(*node))).map(|(_, stand)| stand.feet);
-    let (from, way) = of_each_region.find_map(|from| Some((from, tactics.carrier_static_way(from, ground, side, true)??)))?;
+    let asked = place.open_to(tactics, team).filter(|(node, stand)| stand.through_zones || seen.insert(regions.of(*node)));
+    let (from, way) =
+        asked.map(|(_, stand)| stand.feet).find_map(|from| Some((from, tactics.carrier_static_way(from, ground, side, true)??)))?;
     let in_zones = |at: Vec3| grid.locate(at, 0.1).is_some_and(|node| tactics.hazards.fixed_at(node));
     let legs = || way.windows(2).map(|leg| (leg[1], (leg[1] - leg[0]).length()));
     Some(WayHome {
@@ -222,6 +246,19 @@ fn way_home(tactics: &Tactics, team: Team, place: &Spot, ground: Vec3) -> Option
         zone_metres: legs().filter(|&(to, _)| in_zones(to)).map(|(_, metres)| metres).sum(),
         lanes: lane_draw::carrier_lanes(tactics, tactics.route_endpoints(from, ground)?.into(), side),
     })
+}
+
+/// How a body of `team` that may sprint gets from each of `place`'s stands to the `ground` at its base.
+fn sprinters_ways_home(tactics: &Tactics, team: Team, place: &Spot, ground: Vec3) -> Vec<WayTo> {
+    let side = Some(PutRule::side_of(team));
+    let ends = place.open_to(tactics, team).filter_map(|(_, stand)| tactics.route_endpoints(stand.feet, ground));
+    ends.map(|(from, home)| tactics.reach(from, side, false).way(home)).collect()
+}
+
+/// Whether zones that are on all match are all that keeps a carrier with no [`way_home`] from it, by the [`sprinters_ways_home`] from the same
+/// stands. Where one of those goes round the zones, a jump keeps him from it.
+fn only_zones_shut(ways: &[WayTo]) -> bool {
+    ways.contains(&WayTo::CrossingOnly) && !ways.contains(&WayTo::Plain)
 }
 
 /// The ground closed to a team's enemies, a man a cell ([`CELL_M`]).
