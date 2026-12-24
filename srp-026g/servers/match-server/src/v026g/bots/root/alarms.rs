@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use mapdata::Vec3;
 use mission::words::{Alarm, Alert};
 
 use super::super::alert::Time;

@@ -253,6 +253,7 @@ pub use think::alert::Did;
 pub(super) use plays::duty::Duty;
 pub(super) use plays::follow::Follow;
 use plays::goals::goal_shut;
+pub(super) use plays::lead::{How, Keeps, Lead};
 pub(super) use plays::round::Behind;
 pub(super) use plays::round::Leg;
 pub(super) use plays::round::Round;

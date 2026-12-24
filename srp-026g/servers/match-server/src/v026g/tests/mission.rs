@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, Routine, Start};
 use ::mission::map::Position;
-use ::mission::story::{Deed, Event, Fires, Happening, Order, Rule, Stage, Step};
+use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::Trap;
+use ::mission::words::How;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
@@ -1012,6 +1013,34 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     uses_what_he_looks_at(&mut bench.clients[0]);
     bench.run(1_000);
     assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
+    bench.assert_no_faults();
+}
+
+/// From the bridge to the log, once the player comes to the bridge.
+#[test]
+fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() {
+    let who = || Who::Character(name("weaver"));
+    let led = Some(Led { who: Who::Humans, wait_beyond: None, how: Some(How::Cover), listens: true });
+    let leads = Step::Deed(Deed::Order { who: who(), order: Order::Walk { route: name("ring"), led } });
+    let arrives = Happening::Arrived { who: name("weaver"), at: name("room") };
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![leads]), once(arrives, vec![Step::Win])]);
+    mission.head.variants[0].options.truncate(1);
+    let bridge_at = mission.map.points[&name("bridge")].position;
+    let room = Position { z: bridge_at.z + 20.0, ..bridge_at };
+    mission.map.points.get_mut(&name("room")).expect("a room").position = room;
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let weaver = 2;
+    show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+    assert!(!walks_when_shown_at(&mut bench, weaver, bridge_at));
+
+    let [x, y, z] = bridge();
+    show(&mut bench, 0, Some([x, y, z - 2.0]));
+    assert!(walks_when_shown_at(&mut bench, weaver, bridge_at));
+    assert_eq!(verdict(&bench), None);
+    show(&mut bench, weaver.into(), Some([room.x, room.y, room.z].map(|metres| metres as f32)));
+    assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
     bench.assert_no_faults();
 }
 

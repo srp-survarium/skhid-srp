@@ -104,6 +104,7 @@ impl Watched {
         let told = happened.iter().map(|happened| {
             let what = match &happened.what {
                 Happening::Enter(area) => format!("enters {area}"),
+                Happening::Arrived { who, at } => format!("{who} comes to {at}"),
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
@@ -161,6 +162,18 @@ fn from_to(down: u64, up: u64) -> Press {
 }
 
 const NOTHING: [&str; 0] = [];
+
+/// He passes the bridge, turns round and comes back to it.
+#[test]
+fn a_character_comes_to_a_point_each_time_that_he_gets_near_it() {
+    let mut watched = Watched::new();
+    let mut told = Vec::new();
+    for (second, x) in [10.0, 7.5, 6.5, 5.0, 2.5, 4.0].into_iter().enumerate() {
+        watched.baker = at(x, 0.0);
+        told.extend(watched.look(second as u64 * 1000, &[]));
+    }
+    assert_eq!(told, ["2000 baker comes to bridge", "5000 baker comes to bridge"]);
+}
 
 #[test]
 fn each_player_comes_into_an_area_when_he_was_not_in_it_before() {

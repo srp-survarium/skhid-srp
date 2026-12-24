@@ -15,7 +15,7 @@ use super::crowd::{Crowd, Somebody};
 use super::in_play::Scene;
 use super::run::World;
 use super::tell::{Around, Does};
-use super::watch::{Eye, Player, Press, Sight};
+use super::watch::{Eye, Player, Press, Sight, is_at};
 use crate::v026g::bots::Did;
 
 #[cfg(test)]
@@ -235,8 +235,12 @@ impl World for Look<'_> {
                 let mut players = self.living.values();
                 players.any(|player| map.is_inside(area, player.feet))
             }
+            Happening::Arrived { who, at } => {
+                let character = self.characters.get(who);
+                character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
+            }
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Arrived { .. } | Happening::Use { .. } | Happening::Seen(_) => false,
+            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) => false,
         }
     }
 }

@@ -237,6 +237,11 @@ impl People {
                 self.posts[man] = None;
                 return Duty::Follow(bots::follow(&self.mission, man));
             }
+            Some(Order::Walk { route, led }) => {
+                self.posts[man] = None;
+                let led = led.as_ref().unwrap_or_else(|| unreachable!("a mission with a walk that takes nobody is refused as the server starts"));
+                return Duty::Lead(bots::lead(&self.mission, man, route, led));
+            }
             Some(Order::Stay(point)) => Some(point),
             None => self.bodies.goes_to(man),
         };
@@ -252,7 +257,7 @@ impl People {
         });
         self.posts[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) => None,
         };
         duty
     }
