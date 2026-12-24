@@ -1,0 +1,262 @@
+//! What a condition means once its names are known. Both sides of a comparison are of one kind.
+
+use std::fmt;
+
+use super::{Asked, Comparison, Condition, Level, Quantity, Written, written::Side};
+use crate::Name;
+use crate::check::Not;
+use crate::fault::What;
+use crate::forms::{Alarm, Alert, ReadingKind, Relation};
+use crate::lists::Thing;
+use crate::names::{Naming, Seen, Stands};
+
+/// Two sides that cannot be compared.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mismatch {
+    /// A word beside a word: neither is a fact.
+    NoValue(String),
+    /// A word that is no fact, beside a number.
+    NoNumber(String),
+    /// A word that the reading beside it never gives.
+    OneOf {
+        word: String,
+        list: &'static str,
+    },
+    NoOption {
+        word: String,
+        variant: Name,
+    },
+    NoAnswer {
+        word: String,
+        question: Name,
+    },
+    NoDifficulty(String),
+    OtherKinds,
+    /// More or less of something that has no order.
+    NoOrder,
+}
+
+/// One side of a comparison, by what it gives.
+enum Value {
+    Number(Quantity),
+    /// Of a group.
+    Alert(Name),
+    /// Of a group.
+    Alarm(Name),
+    /// Between two sides.
+    Relation([Name; 2]),
+    Variant(Name),
+    Answer(Name),
+    Difficulty,
+    Word(String),
+}
+
+impl Condition {
+    pub(crate) fn of(written: &Written, names: Seen) -> Result<Condition, What> {
+        let all = |parts: &[Written]| {
+            let parts = parts.iter().map(|part| Condition::of(part, names));
+            parts.collect::<Result<Vec<_>, _>>()
+        };
+        Ok(match written {
+            Written::All(parts) => Condition::All(all(parts)?),
+            Written::Any(parts) => Condition::Any(all(parts)?),
+            Written::Not(part) => Condition::Not(Box::new(Condition::of(part, names)?)),
+            Written::Compared { left, is, right } => compare(
+                Value::of(left, names)?,
+                *is,
+                Value::of(right, names)?,
+                names,
+            )?,
+        })
+    }
+}
+
+impl Quantity {
+    /// Of a reading that is counted.
+    pub(crate) fn of(asked: &Asked, names: Seen) -> Result<Quantity, Naming> {
+        match Value::asked(asked, names)? {
+            Value::Number(quantity) => Ok(quantity),
+            _ => panic!("a checked reading that is counted gives no number: {asked:?}"),
+        }
+    }
+}
+
+fn compare(left: Value, is: Comparison, right: Value, names: Seen) -> Result<Condition, What> {
+    let (left, is, right) = match left {
+        Value::Word(_) => (right, is.turned(), left),
+        left => (left, is, right),
+    };
+    let same = |condition| match is {
+        Comparison::Equal => Ok(condition),
+        Comparison::Unequal => Ok(Condition::Not(Box::new(condition))),
+        Comparison::Less | Comparison::AtMost | Comparison::More | Comparison::AtLeast => {
+            Err(Mismatch::NoOrder)
+        }
+    };
+    let condition = match (left, right) {
+        (Value::Word(_), Value::Word(word)) => Err(Mismatch::NoValue(word)),
+        (Value::Number(left), Value::Number(right)) => Ok(Condition::Numbers { left, is, right }),
+        (Value::Number(_), Value::Word(word)) => Err(Mismatch::NoNumber(word)),
+        (Value::Alert(group), Value::Alert(other)) => Ok(Condition::Alert {
+            group,
+            is,
+            level: Level::Of(other),
+        }),
+        (Value::Alert(group), Value::Word(word)) => one_of("alert", word, Alert::of)
+            .map(Level::Is)
+            .map(|level| Condition::Alert { group, is, level }),
+        (Value::Alarm(group), Value::Alarm(other)) => Ok(Condition::Alarm {
+            group,
+            is,
+            level: Level::Of(other),
+        }),
+        (Value::Alarm(group), Value::Word(word)) => one_of("alarm", word, Alarm::of)
+            .map(Level::Is)
+            .map(|level| Condition::Alarm { group, is, level }),
+        (Value::Relation(sides), Value::Word(word)) => one_of("relation", word, Relation::of)
+            .and_then(|is| same(Condition::Relation { sides, is })),
+        (Value::Variant(variant), Value::Word(word)) => {
+            match names.inside(&variant, Thing("option"), &word) {
+                Some(option) => same(Condition::Drawn { variant, option }),
+                None => Err(Mismatch::NoOption { word, variant }),
+            }
+        }
+        (Value::Answer(question), Value::Word(word)) => {
+            let answer = names.inside(&question, Thing("answer"), &word);
+            if answer.is_some() || word == "none" {
+                same(Condition::Answered { question, answer })
+            } else {
+                Err(Mismatch::NoAnswer { word, question })
+            }
+        }
+        (Value::Difficulty, Value::Word(word)) => match names.one(Thing("difficulty"), &word) {
+            Some(difficulty) => same(Condition::Difficulty(difficulty)),
+            None => Err(Mismatch::NoDifficulty(word)),
+        },
+        _ => Err(Mismatch::OtherKinds),
+    };
+    condition.map_err(What::from)
+}
+
+fn one_of<T>(
+    list: &'static str,
+    word: String,
+    of: impl Fn(&str) -> Option<T>,
+) -> Result<T, Mismatch> {
+    of(&word).ok_or(Mismatch::OneOf { word, list })
+}
+
+impl Value {
+    fn of(side: &Side, names: Seen) -> Result<Value, Naming> {
+        Ok(match side {
+            Side::Number(number) => Value::Number(Quantity::Number(*number)),
+            Side::Word(word) => match names.one(Thing("fact"), word) {
+                Some(fact) => Value::Number(Quantity::Fact(fact)),
+                None => Value::Word(word.clone()),
+            },
+            Side::Reading(asked) => Value::asked(asked, names)?,
+        })
+    }
+
+    fn asked(asked: &Asked, names: Seen) -> Result<Value, Naming> {
+        let about = About { asked, names };
+        Ok(Value::Number(match asked.kind {
+            ReadingKind::Alert => return about.one().map(Value::Alert),
+            ReadingKind::WasAlarmed => return about.one().map(Value::Alarm),
+            ReadingKind::Relation => {
+                return about
+                    .two()
+                    .map(|(one, other)| Value::Relation([one, other]));
+            }
+            ReadingKind::Variant => return about.one().map(Value::Variant),
+            ReadingKind::Answer => return about.one().map(Value::Answer),
+            ReadingKind::Difficulty => return Ok(about.nothing(Value::Difficulty)),
+            ReadingKind::Alive => Quantity::Alive(about.one()?),
+            ReadingKind::Killed => Quantity::Killed(about.one()?),
+            ReadingKind::Humans => about.nothing(Quantity::Humans),
+            ReadingKind::HumansStanding => about.nothing(Quantity::HumansStanding),
+            ReadingKind::HumansDown => about.nothing(Quantity::HumansDown),
+            ReadingKind::HumansIn => Quantity::HumansIn(about.one()?),
+            ReadingKind::Health => Quantity::Health(about.one()?),
+            ReadingKind::Near => {
+                let (one, other) = about.two()?;
+                Quantity::Near(one, other)
+            }
+            ReadingKind::Carried => Quantity::Carried(about.one()?),
+            ReadingKind::Waiting => Quantity::Waiting(about.one()?),
+            ReadingKind::HeldBy => {
+                let (thing, who) = about.two()?;
+                Quantity::HeldBy { thing, who }
+            }
+            ReadingKind::Delivered => Quantity::Delivered(about.one()?),
+            ReadingKind::Found => Quantity::Found(about.one()?),
+            ReadingKind::Armed => Quantity::Armed(about.one()?),
+            ReadingKind::Open => Quantity::Open(about.one()?),
+            ReadingKind::Done => Quantity::Done(about.one()?),
+            ReadingKind::Asked => Quantity::Asked(about.one()?),
+            ReadingKind::Radio => Quantity::Radio(about.one()?),
+            ReadingKind::RestartsUsed => about.nothing(Quantity::RestartsUsed),
+            ReadingKind::Left => Quantity::Left(about.one()?),
+            ReadingKind::FoesIn => Quantity::FoesIn(about.one()?),
+            ReadingKind::Failed => Quantity::Failed(about.one()?),
+            ReadingKind::Lives => Quantity::Lives(about.one()?),
+            ReadingKind::Thrown => Quantity::Thrown(about.one()?),
+        }))
+    }
+}
+
+/// The names a reading is asked about. To ask for another number of them than the lists have is a fault of
+/// this crate, and panics.
+struct About<'a> {
+    asked: &'a Asked,
+    names: Seen<'a>,
+}
+
+impl About<'_> {
+    fn nothing<T>(&self, value: T) -> T {
+        assert!(self.asked.form.of.is_empty(), "{:?}", self.asked);
+        value
+    }
+
+    fn one<T: Stands>(&self) -> Result<T, Naming> {
+        assert_eq!(self.asked.form.of.len(), 1, "{:?}", self.asked);
+        self.at(0)
+    }
+
+    fn two<T: Stands, U: Stands>(&self) -> Result<(T, U), Naming> {
+        assert_eq!(self.asked.form.of.len(), 2, "{:?}", self.asked);
+        Ok((self.at(0)?, self.at(1)?))
+    }
+
+    fn at<T: Stands>(&self, place: usize) -> Result<T, Naming> {
+        self.names
+            .read(&self.asked.form.of[place], &self.asked.about[place])
+    }
+}
+
+impl fmt::Display for Mismatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Mismatch::NoValue(word) => write!(f, "'{word}' is no fact and no reading"),
+            Mismatch::NoNumber(word) => write!(f, "'{word}' is no fact and no number"),
+            Mismatch::OneOf { word, list } => Not::OneOf {
+                value: word.clone(),
+                list,
+            }
+            .fmt(f),
+            Mismatch::NoOption { word, variant } => {
+                write!(f, "'{word}' is no option of the variant '{variant}'")
+            }
+            Mismatch::NoAnswer { word, question } => {
+                write!(f, "'{word}' is no answer of the question '{question}'")
+            }
+            Mismatch::NoDifficulty(word) => write!(f, "'{word}' is no difficulty"),
+            Mismatch::OtherKinds => f.write_str(
+                "these two cannot be compared: a number stands beside a number, anything else beside its own word",
+            ),
+            Mismatch::NoOrder => {
+                f.write_str("only numbers and levels of alertness have an order: use == or !=")
+            }
+        }
+    }
+}

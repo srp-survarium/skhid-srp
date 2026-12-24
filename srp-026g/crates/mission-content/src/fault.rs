@@ -1,6 +1,7 @@
 use std::fmt;
 
 use crate::check::Misuse;
+use crate::condition::Mismatch;
 use crate::files::Filing;
 use crate::format::NoFormat;
 use crate::kdl::Slip;
@@ -22,6 +23,7 @@ pub enum What {
     Filing(Filing),
     Misuse(Misuse),
     Naming(Naming),
+    Mismatch(Mismatch),
     Unfit(Unfit),
 }
 
@@ -47,6 +49,7 @@ impl fmt::Display for What {
             What::Filing(filing) => filing.fmt(f),
             What::Misuse(misuse) => misuse.fmt(f),
             What::Naming(naming) => naming.fmt(f),
+            What::Mismatch(mismatch) => mismatch.fmt(f),
             What::Unfit(unfit) => unfit.fmt(f),
         }
     }
@@ -73,6 +76,12 @@ impl From<Filing> for What {
 impl From<Naming> for What {
     fn from(naming: Naming) -> What {
         What::Naming(naming)
+    }
+}
+
+impl From<Mismatch> for What {
+    fn from(mismatch: Mismatch) -> What {
+        What::Mismatch(mismatch)
     }
 }
 

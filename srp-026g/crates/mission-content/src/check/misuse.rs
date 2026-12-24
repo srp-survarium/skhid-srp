@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::condition::Unread;
 use crate::lists::lists;
 
 /// A line that the closed lists do not allow as it stands.
@@ -66,6 +67,8 @@ pub enum Not {
     Bare(String),
     /// Quotes with no name between them.
     Empty,
+    /// Neither a condition nor, where one may be counted, a reading.
+    ACondition(Unread),
     Under {
         value: String,
         least: f64,
@@ -136,6 +139,7 @@ impl fmt::Display for Not {
                 f,
                 "{value} stands in quotes: a name or a number is never quoted, only a text is"
             ),
+            Not::ACondition(why) => why.fmt(f),
             Not::Empty => f.write_str("there is no name between the quotes"),
             Not::Under { value, least } => {
                 write!(f, "{value} is under {least}, the least this may be")

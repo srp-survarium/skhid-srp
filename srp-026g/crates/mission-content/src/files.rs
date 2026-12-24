@@ -77,11 +77,11 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, 
     files.extend(map);
 
     let names = Names::of(&files, &mission)?;
-    let missing = names.missing(&files, game);
-    if missing.is_empty() {
+    let faults = names.faults(&files, game);
+    if faults.is_empty() {
         Ok(mission)
     } else {
-        Err(missing)
+        Err(faults)
     }
 }
 

@@ -114,6 +114,80 @@ fn faults_are_told_in_the_order_of_the_lines() {
 }
 
 #[test]
+fn a_condition_asks_for_names_too() {
+    let rule = |condition: &str| {
+        let on = format!("who=hawk if=\"{condition}\" {{");
+        said(&with(STAGE, "who=hawk {", &on))
+    };
+    for good in [
+        "killed(hawk) == 0 and job_taken == 1",
+        "near(meeting, hawk) > 5",
+        "variant(way) == left",
+        "answer(way_on) == stay",
+        "answer(way_on) == none",
+    ] {
+        assert_eq!(rule(good), [""; 0], "{good}");
+    }
+    for (condition, message) in [
+        (
+            "killed(raven) == 1",
+            "'raven' is no character, no group, no side and not 'humans'",
+        ),
+        (
+            "near(meeting, raven) > 5",
+            "'raven' is no point, no character, no crate and not 'nearest-human'",
+        ),
+        (
+            "variant(way) == stay",
+            "'stay' is no option of the variant 'way'",
+        ),
+        (
+            "answer(way_on) == left",
+            "'left' is no answer of the question 'way_on'",
+        ),
+        (
+            "job_taken = 1",
+            "on if=: two values are compared with '==', not with '='",
+        ),
+    ] {
+        assert_eq!(
+            rule(condition),
+            [format!("first/stages/approach.kdl:3: {message}")]
+        );
+    }
+}
+
+#[test]
+fn a_task_counts_a_fact_or_a_reading() {
+    let task = |counts: &str| {
+        let mut texts = with(STAGE, "format 1", "format 1");
+        let objective = format!(
+            "format 1\nobjective go order=1 count=1 counts={counts} {{\n    short \"Go\"\n    goal \"Go.\"\n    text \"Go on.\"\n}}\n"
+        );
+        texts.insert("first/objectives.kdl".to_owned(), objective);
+        said(&texts)
+    };
+    for (counts, message) in [
+        ("job_taken", None),
+        ("\"killed(scouts)\"", None),
+        ("job_done", Some("no fact named 'job_done'")),
+        (
+            "\"killed(scout)\"",
+            Some("'scout' is no character, no group, no side and not 'humans'"),
+        ),
+        (
+            "\"job_taken\"",
+            Some(
+                "objective counts=: in quotes stands one reading that gives a number, and nothing else",
+            ),
+        ),
+    ] {
+        let told = message.map(|message| format!("first/objectives.kdl:2: {message}"));
+        assert_eq!(task(counts), Vec::from_iter(told), "{counts}");
+    }
+}
+
+#[test]
 fn a_name_is_given_once_for_its_kind() {
     tell(&[
         (
