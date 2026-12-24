@@ -785,7 +785,7 @@ impl SkillTuning {
         })
     }
 
-    pub(super) fn bracket(&self, bracket: SkillBracket) -> TierSkill {
+    pub(in crate::v026g::bots) fn bracket(&self, bracket: SkillBracket) -> TierSkill {
         let row = self.tiers.get(&bracket).copied().unwrap_or(TierSkill {
             start: self.start,
             min: self.min,
