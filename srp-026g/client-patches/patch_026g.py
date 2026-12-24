@@ -582,15 +582,18 @@ Patches:
 - what is in the physics world is kept by the physics crate (patch 476, the
   Rust patch world_contents; docs/PLAN-RUST-ENGINE.md, part 1f): a world of
   ours in the place of Bullet's from its making (0x74B20) to its end
-  (0x74F20), with who joins, leaves (0x9FDD0, 0xA0270, 0x9BC00, 0x9BCF0) and
-  moves (0x750F0, a lohook at 0x9FF40), what a leaving thing wakes (0x75130),
+  (0x74F20), with who joins, leaves (0x9FDD0, 0xA0270) and moves (0x750F0),
+  what a leaving thing wakes (0x75130),
   and what a sensor's box meets (lohooks at 0x3078E5 and 0x30824C). A
   simulation change;
 - shapes, bodies and sensors are made, changed and ended by the physics
   crate (patch 477, the Rust patch world_things; docs/PLAN-RUST-ENGINE.md,
   part 1g), the same words in them but for what only Bullet read;
+- a player's or a bot's controller between its steps is Rust (patch 478, the
+  Rust patch walker; docs/PLAN-RUST-ENGINE.md, part 1h): lohooks over eleven
+  of its functions (0x7B150 to 0x7FB10), the same bytes saved and loaded;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 384 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 390 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -3466,8 +3469,6 @@ INSTALLS[0x75130] = (ENTRY, "bullet_physics_world's waking of what is around: wo
 INSTALLS[0x784F0] = (ENTRY, "bullet_physics_world's count of triangles: world_contents (Rust `splice` hook)", None, None)
 INSTALLS[0x9FDD0] = (ENTRY, "btCollisionWorld::addCollisionObject: world_contents (Rust `splice` hook)", None, None)
 INSTALLS[0xA0270] = (ENTRY, "btCollisionWorld::removeCollisionObject: world_contents (Rust `splice` hook)", None, None)
-INSTALLS[0x9BC00] = (ENTRY, "btDiscreteDynamicsWorld::addAction: world_contents (Rust `splice` hook)", None, None)
-INSTALLS[0x9BCF0] = (ENTRY, "btDiscreteDynamicsWorld::removeAction: world_contents (Rust `splice` hook)", None, None)
 # Patch 477 (the Rust patch world_things): shapes, bodies and sensors, made, changed and ended
 INSTALLS[0xA9BC0] = (ENTRY, "btCylinderShape::getRadius: world_things (Rust `splice` hook)", None, None)
 INSTALLS[0xA9BE0] = (ENTRY, "a box's, a cylinder's and a capsule's setLocalScaling: world_things (Rust `splice` hook)", None, None)

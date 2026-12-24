@@ -38,7 +38,7 @@ fn of_kind(kind: Kind) -> (u32, u32) {
 
 /// # Safety
 /// `native` is memory the game made for a primitive that nobody reads yet.
-unsafe fn make(native: raw::BtConvexShape, made: &Primitive) {
+pub(super) unsafe fn make(native: raw::BtConvexShape, made: &Primitive) {
     let (methods, kind) = of_kind(made.kind);
     // SAFETY: this function's contract.
     unsafe {

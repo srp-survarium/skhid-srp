@@ -560,6 +560,8 @@ engine_body_set_linear_velocity	0x3576c0	ECX:velocity ESP+4:bt_dynamic_rigid_bod
 engine_body_set_angular_velocity	0x357750	ECX:velocity ESP+4:bt_dynamic_rigid_body	void engine_body_set_angular_velocity(const float *velocity, void *body)	thunk	
 engine_write_matrix	0x301de0	EAX:pointer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_matrix(const void *value, struct buffer_writer *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk	
 engine_write_float3	0x081a70	EAX:pointer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_float3(const void *value, struct buffer_writer *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk	
+engine_write_f32	0x0804e0	EAX:pointer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_f32(const void *value, struct buffer_writer *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk	
+engine_write_bool	0x080fa0	EAX:pointer ESP+4:buffer_writer ESP+8:filename ESP+12:line ESP+16:function ESP+20:label	void engine_write_bool(const void *value, struct buffer_writer *writer, const char *file, unsigned int line, const char *function, const char *name)	thunk	
 engine_create_collision_shape	0x07a390	EDX:type ECX:dimensions ESP+4:scale ESP+8:material	void *engine_create_collision_shape(unsigned int type, const float *dims, const float *scale, unsigned int material)	thunk	
 engine_create_rigid_body	0x357100	ESP+4:description ESP+8:shape	struct bt_dynamic_rigid_body *engine_create_rigid_body(const void *description, void *shape)	thunk	
 engine_destroy_shape	0x07a1b0	ESI:shape	void engine_destroy_shape(void *shape)	thunk	
@@ -643,7 +645,6 @@ engine_step_controller	0x07b730	ECX:controller ESP+4:world ESP+8:dt	void engine_
 engine_tick_physics	0x075550	ECX:world ESP+4:elapsed ESP+8:value	void engine_tick_physics(struct bullet_physics_world *world, unsigned int elapsed, unsigned int value)	thiscall	world: TickedWorld, elapsed: u32, value: u32
 engine_tell_contact	0x202300	ESP+4:buffer ESP+8:argument	void engine_tell_contact(const void *bound, const void *notice)	cdecl	
 engine_next_listener	0x405490	ESP+4:node	struct contact_listener *engine_next_listener(struct contact_listener *node)	cdecl	
-engine_place_controller	0x07f6d0	EAX:transform ESP+4:controller	void engine_place_controller(const float *transform, struct bullet_character_controller *controller)	thunk	
 engine_call_landing	0x0803d0	EAX:delegate ESP+4:speed	void engine_call_landing(void *delegate, float speed)	thunk	
 engine_walker_behaviour	vostok::physics::base_physics_object+0x14	ECX:body ESP+4:triangle ESP+8:compound	unsigned char engine_walker_behaviour(struct hit_object *object, unsigned int triangle, unsigned int compound)	virtual	
 engine_sweep_wants	btCollisionWorld::ConvexResultCallback+0x4	ECX:callback ESP+4:proxy	unsigned char engine_sweep_wants(struct bt_convex_result_callback *callback, struct bt_broadphase_proxy *proxy)	virtual	
@@ -671,5 +672,4 @@ engine_end_box	0x0907a0	ECX:shape ESP+4:flags	void engine_end_box(struct bt_coll
 engine_end_compound	0x08a300	ECX:compound ESP+4:flags	void engine_end_compound(struct bt_collision_shape *compound, unsigned int flags)	thiscall	compound: QueriedShape, flags: u32
 engine_end_body	0x08b2a0	ECX:body ESP+4:flags	void engine_end_body(struct bt_collision_object *body, unsigned int flags)	thiscall	body: QueriedObject, flags: u32
 engine_end_sensor	0x0a6760	ECX:sensor ESP+4:flags	void engine_end_sensor(struct bt_collision_object *sensor, unsigned int flags)	thiscall	sensor: QueriedObject, flags: u32
-engine_put_in_walker	0x09bc00	ECX:world ESP+4:walker	void engine_put_in_walker(struct bt_collision_world *world, struct bullet_character_controller *walker)	thiscall	world: QueriedWorld, walker: SteppedController
-engine_take_out_walker	0x09bcf0	ECX:world ESP+4:walker	void engine_take_out_walker(struct bt_collision_world *world, struct bullet_character_controller *walker)	thiscall	world: QueriedWorld, walker: SteppedController
+engine_make_loose_ptr	0x070b20	EDI:loose_ptr_base ESI:allocator	void engine_make_loose_ptr(struct loose_ptr_base *base, struct pthreads3_allocator *allocator)	thunk	

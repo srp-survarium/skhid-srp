@@ -375,6 +375,7 @@ pub mod closest_points;
 pub mod convex_cast;
 pub mod ray_cast;
 pub mod walk_step;
+pub mod walker;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

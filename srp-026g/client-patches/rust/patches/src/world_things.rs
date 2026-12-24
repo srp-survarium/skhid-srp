@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::shapes::{QueriedObject, QueriedPoint, QueriedShape};
-use crate::vostok::{Context, bodies, controller, making};
+use crate::vostok::{Context, bodies, making};
 
 pub fn on_make_box(ctx: &mut Context<'_>) {
     making::make_box(ctx);
@@ -111,11 +111,3 @@ pub fn on_make_sensor(ctx: &mut Context<'_>) {
 pub fn on_end_sensor(sensor: &mut QueriedObject<'_>, flags: u32) {
     bodies::end(sensor, flags);
 }
-
-/// A walker is made, crouches or stands up outside of its step.
-pub fn on_size_walker(ctx: &mut Context<'_>) {
-    controller::size(ctx);
-}
-
-/// A controller goes, and its sensor in it, which has nothing of its own.
-pub fn on_end_walker_sensor(_: &mut Context<'_>) {}

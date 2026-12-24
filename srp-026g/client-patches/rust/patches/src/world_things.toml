@@ -132,7 +132,7 @@ site = "physics.end_body"
 handler = "on_end_body"
 replaces = true
 
-# a sensor, and the one in a controller
+# a sensor
 [[hook]]
 site = "physics.make_sensor"
 handler = "on_make_sensor"
@@ -141,14 +141,4 @@ replaces = true
 [[hook]]
 site = "physics.end_sensor"
 handler = "on_end_sensor"
-replaces = true
-
-[[hook]]
-site = "physics.size_walker"
-handler = "on_size_walker"
-replaces = true
-
-[[hook]]
-site = "physics.end_walker_sensor"
-handler = "on_end_walker_sensor"
 replaces = true

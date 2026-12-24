@@ -1,46 +1,48 @@
 //! The character controller of a player or a bot (a bullet_character_controller), for patch 473 (walk_step): its body as
 //! crates/physics steps it, read once when the physics world asks for a step (updateAction 0x7B730) and put back once;
-//! and where a step of the world ends, for patch 168 (tick_parts). Every game runs every controller's step in its
-//! simulation, so what is decided there is decided alike everywhere. Bullet's frame (z negated).
+//! and where a step of the world ends, for patch 168 (tick_parts). What the game does with it between its steps is in
+//! `vostok::walker`. Every game runs every controller's step in its simulation, so what is decided there is decided alike
+//! everywhere. Bullet's frame (z negated).
+
+use core::marker::PhantomData;
 
 use engine_math::Vec3;
-use physics::controller::{Controller, Landing, StepNotes};
+use physics::controller::{Controller, Landing, Settings, StepNotes, WallNormal};
 use physics::motion::through_quaternion;
+use physics::pair_detector::Transform;
 
 use super::closest_points::transform;
 use super::context::Context;
 use super::hook::{Handle, Thread};
-use super::shapes::Candidate;
+use super::physics_world::write_rows;
+use super::shapes::{Candidate, QueriedObject, QueriedWorld};
 use super::world::{floats, read, write_floats};
-use crate::raw::{self, site};
+use crate::raw;
 
-/// The controller a step is asked of.
-pub struct SteppedController<'t> {
+/// The game's settings of a walk (its `cc_` console variables as `startup.cfg` sets them), fixed.
+pub const SETTINGS: Settings = Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE };
+
+/// A live controller's memory. The match's thread alone reads and writes it.
+#[derive(Clone, Copy)]
+pub(super) struct Kept<'t> {
     native: raw::BulletCharacterController,
-    thread: &'t Thread,
+    _call: PhantomData<&'t Thread>,
 }
 
-impl<'t> Handle<'t> for SteppedController<'t> {
-    type Raw = raw::BulletCharacterController;
-    unsafe fn from_raw(thread: &'t Thread, native: Option<Self::Raw>) -> Option<Self> {
-        Some(SteppedController { native: native?, thread })
+impl Kept<'_> {
+    /// # Safety
+    /// `native` is a controller the game made, alive while the call runs, on the match's thread.
+    pub(super) unsafe fn of(native: raw::BulletCharacterController) -> Self {
+        Kept { native, _call: PhantomData }
     }
-}
 
-impl<'t> SteppedController<'t> {
     pub(super) fn raw(&self) -> raw::BulletCharacterController {
         self.native
     }
 
-    pub fn thread(&self) -> &'t Thread {
-        self.thread
-    }
-
-    /// Its body, before the step.
-    pub fn body(&self) -> Controller {
+    pub(super) fn body(&self) -> Controller {
         let c = self.native;
-        // SAFETY: the controller whose step the physics world asks for, alive while it runs, on the match's thread; its
-        // own floats and bytes.
+        // SAFETY: a live controller's own floats and bytes (`of`).
         unsafe {
             let vector = |at| Vec3::from_array(floats(at));
             let pair = |at| floats::<2>(at).into();
@@ -70,21 +72,104 @@ impl<'t> SteppedController<'t> {
         }
     }
 
+    /// Makes it this body, with the capsule of its stance. Where it is stays as it was: `put_at`.
+    pub(super) fn become_body(&self, body: &Controller) {
+        let c = self.native;
+        // SAFETY: as in `body`; nobody else reads or writes it now.
+        unsafe {
+            write_floats(c.velocity(), body.velocity.to_array());
+            write_floats(c.support_normal(), body.contact_normal.to_array());
+            write_floats(c.walk(), body.walk.to_array());
+            write_floats(c.air_control(), body.air_control.to_array());
+            write_floats(c.ceiling_normal(), body.ceiling_normal.to_array());
+            write_floats(c.ceiling_slide(), body.slide.to_array());
+            c.crouched().write(u8::from(body.crouched));
+            c.jumping().write(u8::from(body.jumping));
+            c.input_crouch().write(u8::from(body.input_crouch));
+            c.effective_crouch().write(u8::from(body.want_crouch));
+            c.can_stand().write(u8::from(body.can_stand));
+            c.meets_player().write(u8::from(body.colliding_with_player));
+        }
+        self.take_capsule(body.dims);
+    }
+
+    fn take_capsule(&self, (radius, half): (f32, f32)) {
+        let c = self.native;
+        // SAFETY: as in `become_body`. The capsule lives as long as its object, which has it as its shape.
+        unsafe {
+            write_floats(c.dims(), [radius, half, radius, 0.0]);
+            c.object().set_shape(Some(c.capsule()));
+            c.object().set_root_shape(Some(c.capsule()));
+        }
+    }
+
+    /// How it stands: its feet, and how it faces.
+    pub(super) fn place(&self) -> Transform {
+        // SAFETY: as in `body`.
+        let place = unsafe { transform(self.native.object().transform()) };
+        Transform { origin: self.body().feet().to_array(), ..place }
+    }
+
+    /// Puts it with its feet at a place, as that faces, which goes through a quaternion (0x7F763). In a world, the box
+    /// around it goes with it.
+    pub(super) fn put_at(&self, place: &Transform) {
+        let mut body = self.body();
+        body.stand_at(Vec3::from_array(place.origin));
+        // SAFETY: as in `become_body`; the world it is in is alive as long as it is in it.
+        unsafe {
+            let object = self.native.object();
+            write_rows(object.transform().basis(), through_quaternion(&place.basis));
+            write_floats(self.native.position(), body.origin.to_array());
+            if let Some(world) = self.native.world() {
+                QueriedWorld::of(world).moved(&QueriedObject::of(object));
+            }
+        }
+    }
+}
+
+/// The controller a step is asked of.
+pub struct SteppedController<'t> {
+    kept: Kept<'t>,
+    thread: &'t Thread,
+}
+
+impl<'t> Handle<'t> for SteppedController<'t> {
+    type Raw = raw::BulletCharacterController;
+    unsafe fn from_raw(thread: &'t Thread, native: Option<Self::Raw>) -> Option<Self> {
+        // SAFETY: the controller whose step the physics world asks for, alive while it runs, on the match's thread.
+        native.map(|native| SteppedController { kept: unsafe { Kept::of(native) }, thread })
+    }
+}
+
+impl<'t> SteppedController<'t> {
+    pub(super) fn raw(&self) -> raw::BulletCharacterController {
+        self.kept.raw()
+    }
+
+    pub fn thread(&self) -> &'t Thread {
+        self.thread
+    }
+
+    /// Its body, before the step.
+    pub fn body(&self) -> Controller {
+        self.kept.body()
+    }
+
     pub fn sprints(&self) -> bool {
         // SAFETY: as in `body`.
-        unsafe { read(self.native.sprints()) != 0 }
+        unsafe { read(self.raw().sprints()) != 0 }
     }
 
     /// Whether what was found is this controller's own object.
     pub fn owns(&self, found: &Candidate<'_>) -> bool {
         // SAFETY: as in `body`: the object is the controller's own member, its address alone is taken.
-        found.object().raw().address() == unsafe { self.native.object() }.address()
+        found.object().raw().address() == unsafe { self.raw().object() }.address()
     }
 
     /// How fast a landing has to be for the controller's owner to be told of it; none when nobody asked.
     pub fn landings_over(&self) -> Option<f32> {
         // SAFETY: as in `body`. The delegate's first word is 0 while it is empty (0x7EA38).
-        unsafe { (read(self.native.landing()) != 0).then(|| read(self.native.landing_least())) }
+        unsafe { (read(self.raw().landing()) != 0).then(|| read(self.raw().landing_least())) }
     }
 
     /// Puts the body back as its step left it, and tells the owner of `told`.
@@ -92,7 +177,7 @@ impl<'t> SteppedController<'t> {
     /// The order is the executable's: the owner hears of a landing (0x7EA67 in step_down) while the body still stands
     /// where the step began and nothing is rounded yet.
     pub fn finish(&mut self, before: &Controller, body: &Controller, notes: &StepNotes, told: Option<Landing>) {
-        let c = self.native;
+        let c = self.raw();
         // SAFETY: as in `body`; the step is this controller's writer until it ends. The engine's function is given its own
         // delegate, which `landings_over` found set.
         unsafe {
@@ -106,14 +191,10 @@ impl<'t> SteppedController<'t> {
             // Another stance is another capsule (0x7F23A, 0x7F24B). The original also cuts it for a step and makes it
             // whole again (0x7CA5D, 0x7E7DB): nothing reads it between the two.
             if body.crouched != before.crouched {
-                let size = if body.crouched { c.crouching() } else { c.standing() };
-                set_capsule(c, floats(size));
+                self.kept.take_capsule(body.dims);
                 // and the facing goes through a quaternion and back (0x7F2D6)
                 let facing = c.object().transform();
-                let [x, y, z] = through_quaternion(&transform(facing).basis).map(|[x, y, z]| [x, y, z, 0.0]);
-                write_floats(facing.basis().add(0), x);
-                write_floats(facing.basis().add(4), y);
-                write_floats(facing.basis().add(8), z);
+                write_rows(facing.basis(), through_quaternion(&transform(facing).basis));
             }
             if let Some(landing) = told {
                 write_floats(c.position(), notes.start.to_array());
@@ -126,31 +207,6 @@ impl<'t> SteppedController<'t> {
             write_floats(c.walk(), [0.0; 4]);
             write_floats(c.air_control(), [0.0; 4]);
         }
-    }
-}
-
-/// A walker's capsule becomes the one of these sizes.
-pub fn size(ctx: &mut Context<'_>) {
-    // SAFETY: at the function's start ESI is the controller, a live one on the match's thread, and EAX one of its two
-    // pairs of sizes.
-    unsafe {
-        let controller = site::physics_size_walker::controller(ctx).expect("controller: whose capsule");
-        let sizes = site::physics_size_walker::sizes(ctx).expect("controller: a capsule's sizes");
-        set_capsule(controller, [read(sizes.diameter()), read(sizes.height())]);
-    }
-}
-
-/// Of a diameter and a height as the game keeps them: the radius and half of the straight part.
-///
-/// # Safety
-/// `c` is a live controller, and nobody else writes it now.
-unsafe fn set_capsule(c: raw::BulletCharacterController, [diameter, height]: [f32; 2]) {
-    let (radius, half) = (diameter * 0.5, (height - diameter) * 0.5);
-    // SAFETY: the controller's own members: its capsule lives as long as its object, which has it as its shape.
-    unsafe {
-        write_floats(c.dims(), [radius, half, radius, 0.0]);
-        c.object().set_shape(Some(c.capsule()));
-        c.object().set_root_shape(Some(c.capsule()));
     }
 }
 

@@ -26,7 +26,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1e | Physics: what the match asks its world | **built**, not played: rays, blasts, traps that are put down and sensors (patch 475). Compared in real worlds: 312,000 rays the original's bits, sensors and blasts the same but for 1 in 5,000 |
 | 1f | Physics: what is in its world | **built**, not played: who joins, leaves and moves, and what each sensor's box meets (patch 476), in a world of our own. In a built exe 192,000 such steps leave the same lists, rays and bodies as the original |
 | 1g | Physics: shapes, bodies and their constructors. **Bullet is gone** | **built**, not played: 29 functions that make, change and end them (patch 477), the original's bits over 20,000 lives. Nothing gets to Bullet any more, so the build writes `int3` over it: 384 KB, 4.5 % of the game's code |
-| 1h | Physics: what is left of the game's own layer around it: who asks for a shape, a body or a sensor, a walker's set-up, saving and loading | next |
+| 1h | Physics: a walker between its steps: made, started anew, put somewhere, saved and loaded | **built**, not played (patch 478), the original's bits over random lives. With it the physics are Rust; what is left of the layer around them goes with the parts that use it |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -308,6 +308,21 @@ differences says, and Bullet's native code is unreachable.
   original's code at another place (`native_run_026g.py`), so a trap it meets is always the game's own. The checks of 1a to 1f ran again on the exe without Bullet, their
   shapes made by each exe itself (`made_shapes_026g.py`).
 
+**1h, a walker between its steps: how** (2026-12-24).
+
+- The game makes a controller for each player and bot, starts it anew when they live again, puts it in the world and out of
+  it, puts it where the player is, asks it where it is and whether it stands on ground, ends its jump, and saves and loads
+  it with the world. All of it is Rust now, on the same `Controller` the bots walk by. Its capsule and its sensor are parts
+  of it, and only Rust makes and changes them.
+- One type, `Kept`, reads and writes a controller's memory: for its step, for the world's tick and for the game's calls.
+- 182 KB of a controller were rings of old sweeps, which nobody reads since 1c. Now nobody makes or ends them either. The
+  room stays until the player's own code, which asks for it, is Rust.
+- Proof: `check_world_things_026g.py` has walkers' lives too, of any size, saved by one and loaded by another, all bytes of a
+  save compared. In `check_physics_tick_026g.py` some leave the world on the way and come back.
+- What is left of the native layer, 50 KB, goes with whoever asks it, not as a part of its own: the makers of shapes and hit
+  models from configs with the resources (7), where the feet are put with the animation, a random place on a body and the
+  velocity of its parts with the player (2), the writers of a world's bytes with the networking (3).
+
 ### 2. The match
 
 In this order, because each uses the ones before:
@@ -457,6 +472,7 @@ until its simulation passes the same replays.
 | 2026-12-24 | A thing put into the world twice, or moved when it is in none, stops the game with a report | mine |
 | 2026-12-24 | Native code nobody gets to any more is overwritten in the exe we ship, not only in a test build | mine |
 | 2026-12-24 | Shapes and bodies stay in the game's memory in Bullet's layout until the code that reads them is Rust too | mine |
+| 2026-12-24 | Small native functions around the physics are not ported for their own sake. Each goes when its last caller is Rust | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
 ## Open decisions

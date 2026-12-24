@@ -8,9 +8,11 @@ use core::marker::PhantomData;
 
 use engine_math::Vec3;
 use physics::motion::Motion;
+use physics::pair_detector::Transform;
 use physics::thrown::{Make, Slow, State, Thing};
 
 use super::closest_points::transform;
+use super::controller::Kept;
 use super::hook::{Handle, Thread};
 use super::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Shape};
 use super::world::{floats, read, write_floats};
@@ -32,9 +34,8 @@ pub struct Moving<'t> {
 /// The controller of a player or a bot, and where it stood when the tick began.
 #[derive(Clone, Copy)]
 pub struct Walker<'t> {
-    native: raw::BulletCharacterController,
-    stood: [f32; 16],
-    _call: PhantomData<&'t Thread>,
+    kept: Kept<'t>,
+    stood: Transform,
 }
 
 /// The controllers a tick began with.
@@ -312,61 +313,41 @@ impl<'t> Walker<'t> {
     /// # Safety
     /// `native` is a controller of the world's, alive while the tick runs.
     unsafe fn of(native: raw::BulletCharacterController) -> Walker<'t> {
-        let mut walker = Walker { native, stood: [0.0; 16], _call: PhantomData };
-        walker.stood = walker.place();
-        walker
-    }
-
-    /// Its place with the origin at its feet (get_transform 0x7F5C0).
-    fn place(&self) -> [f32; 16] {
-        // SAFETY: alive while the tick runs (`Walkers`); its own floats.
-        unsafe {
-            let mut place = floats::<16>(self.native.object().transform().basis());
-            let [radius, half_height] = floats(self.native.dims());
-            place[13] -= radius + half_height;
-            place
-        }
+        // SAFETY: this function's contract.
+        let kept = unsafe { Kept::of(native) };
+        Walker { kept, stood: kept.place() }
     }
 
     pub fn feet(&self) -> Vec3 {
-        feet_of(&self.place())
+        self.kept.body().feet()
     }
 
     /// Where its feet were when the tick began.
     pub fn stood(&self) -> Vec3 {
-        feet_of(&self.stood)
+        Vec3::from_array(self.stood.origin)
     }
 
     /// Whether another is of its side.
     pub fn is_with(&self, other: &Walker<'_>) -> bool {
-        // SAFETY: as in `place`.
-        unsafe { read(self.native.side()) == read(other.native.side()) }
+        // SAFETY: alive while the tick runs (`of`).
+        unsafe { read(self.kept.raw().side()) == read(other.kept.raw().side()) }
     }
 
     /// Its step of `dt` seconds (updateAction 0x7B730: patch 473).
     pub fn step(&self, world: &TickedWorld<'_>, dt: f32) {
-        // SAFETY: as in `place`, and the world it is in, as updateActions 0x9B810 calls it.
-        unsafe { raw::engine_step_controller(Some(self.native), Some(world.everything().raw()), dt) }
+        // SAFETY: as in `is_with`, and the world it is in, as updateActions 0x9B810 calls it.
+        unsafe { raw::engine_step_controller(Some(self.kept.raw()), Some(world.everything().raw()), dt) }
     }
 
     /// Puts it back where it stood, still, and marks it as one who walked into an enemy.
     pub fn put_back(&self) {
-        let place = Place16(self.stood);
-        // SAFETY: as in `place`; set_transform 0x7F6D0 reads the place and moves the controller's object and its box.
+        // SAFETY: as in `is_with`; the tick alone writes it now.
         unsafe {
-            write_floats(self.native.velocity(), [0.0; 4]);
-            self.native.meets_player().write(1);
-            raw::engine_place_controller(place.0.as_ptr(), Some(self.native));
+            write_floats(self.kept.raw().velocity(), [0.0; 4]);
+            self.kept.raw().meets_player().write(1);
         }
+        self.kept.put_at(&self.stood);
     }
-}
-
-/// A place as the engine is handed one.
-#[repr(C, align(16))]
-struct Place16([f32; 16]);
-
-fn feet_of(place: &[f32; 16]) -> Vec3 {
-    Vec3::new(place[12], place[13], place[14])
 }
 
 /// The elapsed time as the tick is given it.

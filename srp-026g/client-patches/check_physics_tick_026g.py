@@ -44,7 +44,7 @@ from check_object_queries_026g import DATA
 TICK, PROLOGUE = 0x75550, bytes.fromhex("538bdc83ec08")
 WORLD_CTOR, WORLD_INITIALIZE, WORLD_ADD, SUBSCRIBE = 0x74950, 0x74B20, 0x758B0, 0x78310
 MAKE_STATIC, MAKE_DYNAMIC, PLACE_BODY = 0x356D60, 0x357100, 0x8C890
-JOIN_WORLD, PLACE_CONTROLLER, UPDATE_BOX = 0x7F4A0, 0x7F6D0, 0x750F0
+JOIN_WORLD, LEAVE_WORLD, PLACE_CONTROLLER, UPDATE_BOX = 0x7F4A0, 0x7F520, 0x7F6D0, 0x750F0
 #: the class of the functions that listen, as boost::function keeps it: movable by its bytes
 LISTENER = 0xA13FAC | 1
 CODE_AT = DATA + walk.CODE_ROOM
@@ -354,10 +354,9 @@ def code(at, frame, heap):
     push 0
     push ebx
     call {walk.CONSTRUCTOR}
-    mov dword [ebx + 0x2C700], 0x00020004
-    mov eax, standing
-    mov esi, ebx
-    call {walk.SET_SHAPE}
+    mov eax, ebx
+    push place_of_nobody
+    call {walk.START}
     mov eax, [world]
     push dword [eax + 0x3C]
     push ebx
@@ -390,6 +389,23 @@ def code(at, frame, heap):
     mov byte [ebx + 0x205], 0
     movups xmm0, [ebp + 0x20]
     movups [ebx + 0x20], xmm0
+    mov eax, [length]
+    sub eax, frame + {at.lengths}
+    shr eax, 2
+    jz .next_walks                      ; who leaves at 0 stays
+    mov [now], eax
+    cmp eax, [ebp + 8]
+    jne .stays
+    mov esi, ebx
+    call {LEAVE_WORLD}
+.stays:
+    mov eax, [now]
+    cmp eax, [ebp + 12]
+    jne .next_walks
+    mov eax, [world]
+    push dword [eax + 0x3C]
+    push ebx
+    call {JOIN_WORLD}
 .next_walks:
     inc dword [which]
     add ebp, {WALKER_SIZE}
@@ -472,8 +488,10 @@ told:                                   ; a listener's method: (this: which thin
     pop edi
     pop esi
     ret 4
+now: dd 0
 align 16, db 0
 place: times 16 dd 0
+place_of_nobody: dd 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0
 upright: dd 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0
 standing: dd 0.76, 1.8
 crouching: dd 0.76, 1.1
@@ -636,7 +654,8 @@ def throw(rng, yards, shapes_at):
 
 
 def enemies(rng, floor):
-    """Bodies about a place, each walking at another or past it."""
+    """Bodies about a place, each walking at another or past it. The last may leave and come back: when another leaves, the
+    original walks the last one in the place of the one who left, and the rest are not in the built exe's order any more."""
     count = rng.choice((2, 2, 3, 4))
     spots = [(rng.uniform(-1.6, 1.6), rng.uniform(-1.6, 1.6)) for _ in range(count)]
     walkers = []
@@ -645,7 +664,8 @@ def enemies(rng, floor):
         heading, speed = math.atan2(to[0] - x, to[1] - z) + rng.gauss(0, 0.3), rng.choice((0.0, 1.4, 4.5, 6.2))
         step = queries.f32(0.05) * speed
         side = rng.choice((0, 1))
-        walkers.append(struct.pack("<2I8x4f4f16x", 1, side, x, 0.02 + rng.choice((0.0, 0.0, 0.3)), z, 1.0,
+        leaves, comes_back = rng.choice(((0, 0), (5, 0), (5, 11), (9, 10))) if n == count - 1 else (0, 0)
+        walkers.append(struct.pack("<4I4f4f16x", 1, side, leaves, comes_back, x, 0.02 + rng.choice((0.0, 0.0, 0.3)), z, 1.0,
                                    step * math.sin(heading), 0.0, step * math.cos(heading), 0.0))
     return Case(f"{count} enemies", floor, [], framed(ENEMIES, floor.statics, [], walkers, [50] * ENEMIES.ticks))
 
@@ -812,7 +832,7 @@ def check_enemies(seed, group, original, built):
     cases, job = make(seed, group, ENEMIES)
     runner, lines, seen = native.Runner(original=original), [], Counter()
     one, other = (runner.run(exe, job(exe)) for exe in (walk.reference(original), built))
-    skipped = {i for i, place in enumerate(walk.PLACES[:WALKER_LEFT // 4]) if place in walk.FOURTH | walk.ADDRESSES | {ISLAND}}
+    skipped = {i for i, place in enumerate(walk.PLACES[:WALKER_LEFT // 4]) if place in walk.OWN | {ISLAND}}
     marked = walk.PLACES.index(0x204)
     for n, (case, (a, left_a), (b, left_b)) in enumerate(zip(cases, one, other)):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (case.what, left_a, left_b)

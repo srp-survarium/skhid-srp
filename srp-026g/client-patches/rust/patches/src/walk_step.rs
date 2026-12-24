@@ -9,7 +9,7 @@ use core::cell::Cell;
 use engine_math::Vec3;
 use physics::cast::{Cast, Sweep as Moved};
 use physics::controller::{
-    Footing, Frame, GroundContacts, Hit, Landed, Settings, SmallRound, Surface, Sweep, WallNormal, World,
+    Footing, Frame, GroundContacts, Hit, Landed, SmallRound, Surface, Sweep, World,
 };
 use physics::motion::{IDENTITY, child_hit_rotation, through_quaternion};
 use physics::pair_detector::{self, Transform};
@@ -18,13 +18,10 @@ use physics::ray::RayFlags;
 use crate::convex_cast;
 use crate::ray_cast;
 use crate::vostok::contact::{self, Touch};
-use crate::vostok::controller::SteppedController;
+use crate::vostok::controller::{SETTINGS, SteppedController};
 use crate::vostok::convex_cast::TakesSweep;
 use crate::vostok::ray_cast::TakesRay;
 use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Shape, Spot};
-
-/// The game's settings of a walk (its `cc_` console variables as `startup.cfg` sets them), fixed.
-const SETTINGS: Settings = Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE };
 
 /// The physics world asks a controller for its step of `dt` seconds.
 pub fn on_step(controller: &mut SteppedController<'_>, world: &mut QueriedWorld<'_>, dt: f32) {

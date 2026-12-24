@@ -11,7 +11,7 @@ use physics::bounds::Bounds;
 use physics::space::{Seat, Space};
 
 use super::context::Context;
-use super::controller::SteppedController;
+use super::controller::Kept;
 use super::physics_world::TickedWorld;
 use super::shapes::{Candidate, QueriedObject, QueriedWorld};
 use super::world::{floats, read, write_floats};
@@ -75,8 +75,6 @@ static METHODS: Methods = {
     let mut slots = [core::ptr::null(); 22];
     slots[0x1C / 4] = put_in;
     slots[0x20 / 4] = take_out;
-    slots[0x38 / 4] = raw::engine_put_in_walker as *const c_void;
-    slots[0x3C / 4] = raw::engine_take_out_walker as *const c_void;
     // bodies have slots of their own
     slots[0x4C / 4] = put_in;
     slots[0x54 / 4] = take_out;
@@ -301,11 +299,11 @@ impl<'t> QueriedWorld<'t> {
         }
     }
 
-    pub fn put_in_walker(&mut self, walker: &SteppedController<'_>) {
+    pub(super) fn put_in_walker(&mut self, walker: &Kept<'_>) {
         self.held_mut().walkers.push(walker.raw());
     }
 
-    pub fn take_out_walker(&mut self, walker: &SteppedController<'_>) {
+    pub(super) fn take_out_walker(&mut self, walker: &Kept<'_>) {
         self.held_mut().walkers.retain(|&other| other != walker.raw());
     }
 
@@ -426,17 +424,6 @@ pub fn bounds(ctx: &Context<'_>) {
         let Bounds { min, max } = Bounds { min: floats(lowest), max: floats(highest) }.with(&Bounds { min, max });
         write_floats(lowest, min);
         write_floats(highest, max);
-    }
-}
-
-/// A thing that was moved, at physics.moved.
-pub fn moved_at<'t>(ctx: &Context<'t>) -> (QueriedWorld<'t>, QueriedObject<'t>) {
-    use raw::site::physics_moved as site;
-    // SAFETY: ESI holds the world and EDI the object at this site, both alive while the call runs.
-    unsafe {
-        let world = site::world(ctx).expect("contents: a world");
-        let object = site::object(ctx).expect("contents: an object");
-        (QueriedWorld::of(world), QueriedObject::of(object))
     }
 }
 

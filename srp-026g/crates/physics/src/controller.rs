@@ -402,57 +402,73 @@ fn len2(v: Vec3) -> f32 {
 }
 
 impl Controller {
-    /// A standing body whose feet are at `feet`, with the 0.26g player's capsule (0.76 m wide, 1.8 m tall; crouched 1.1 m).
-    pub fn standing_at(feet: Vec3) -> Self {
-        let standing = (0.76, 1.8);
-        let dims = dims_of(standing);
-        let origin = feet + UP * (dims.0 + dims.1);
-        Self {
-            origin,
-            pos: origin,
+    /// A walker as the game makes it (0x7B150) and starts it anew (`initialize` 0x7F310): of these sizes (each a width and a
+    /// height), standing with its feet at `feet`, still, with no ground found and no ceiling: both normals point down.
+    pub fn made(standing: (f32, f32), crouching: (f32, f32), gravity: f32, feet: Vec3) -> Self {
+        let mut body = Self {
+            origin: Vec3::ZERO,
+            pos: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            contact_normal: UP,
+            contact_normal: -UP,
             walk: Vec3::ZERO,
             slide: Vec3::ZERO,
-            dims,
+            dims: dims_of(standing),
             crouched: false,
             standing,
-            crouching: (0.76, 1.1),
+            crouching,
             tick: 0.05,
-            gravity: GRAVITY_MS2,
+            gravity,
             jumping: false,
             input_crouch: false,
             want_crouch: false,
             can_stand: true,
             colliding_with_player: false,
-            // The exe's constructor starts it at -up (Unicorn).
-            ceiling_normal: Vec3::new(0.0, -1.0, 0.0),
+            ceiling_normal: -UP,
             air_control: Vec3::ZERO,
-        }
+        };
+        body.stand_at(feet);
+        body
+    }
+
+    /// A standing body whose feet are at `feet`, on ground, with the 0.26g player's capsule (0.76 m wide, 1.8 m tall; crouched
+    /// 1.1 m).
+    pub fn standing_at(feet: Vec3) -> Self {
+        Self { contact_normal: UP, ..Self::made((0.76, 1.8), (0.76, 1.1), GRAVITY_MS2, feet) }
+    }
+
+    /// Puts its feet there (`set_transform` 0x7F6D0).
+    pub fn stand_at(&mut self, feet: Vec3) {
+        self.origin = feet + UP * self.d();
+        self.pos = self.origin;
     }
 
     /// `deserialize` 0x7FB10 and its caller's `set_transform` 0x7F6D0 (base_player's deserialize 0x2DB901..0x2DB934; read whole by
-    /// exactness 2026-11-13, `rig/dis/deser-7FB10.txt`): the block's six flags (+2C70Ch, +200h, +201h, +203h, +202h, +205h) and four
-    /// vectors (+2C770h, +2C710h, +2C720h, +2C730h, each zero component +0), the capsule's dims by +203h (`setup_shape_dim` 0x7F100,
-    /// not `setup_crouch_state`), then the origin on the player's feet with those dims. Nothing else is reset (dt, gravity, the walk
-    /// and air-control vectors keep the constructor's); the working position is the origin, as `player_step` sets it at its start.
+    /// exactness 2026-11-13, `rig/dis/deser-7FB10.txt`): what a world saved of it, then its feet where the player's are. Nothing else
+    /// is reset (dt, gravity, the walk and air-control vectors keep the constructor's); the working position is the origin, as
+    /// `player_step` sets it at its start.
     pub fn deserialized(saved: &Saved) -> Self {
-        let plus_zero = |v: Vec3| Vec3::new(v.x + 0.0, v.y + 0.0, v.z + 0.0);
         let mut body = Self::standing_at(Vec3::ZERO);
-        body.crouched = saved.capsule_crouch;
-        body.dims = dims_of(if body.crouched { body.crouching } else { body.standing });
-        body.origin = saved.feet + UP * body.d();
-        body.pos = body.origin;
-        body.jumping = saved.jumping;
-        body.input_crouch = saved.input_crouch;
-        body.want_crouch = saved.logic_crouch;
-        body.can_stand = saved.can_stand;
-        body.colliding_with_player = saved.colliding_with_player;
-        body.velocity = plus_zero(saved.velocity);
-        body.contact_normal = plus_zero(saved.support_normal);
-        body.ceiling_normal = plus_zero(saved.ceiling_normal);
-        body.slide = plus_zero(saved.ceiling_slide);
+        body.restore(saved);
+        body.stand_at(saved.feet);
         body
+    }
+
+    /// `deserialize` 0x7FB10: the block's six flags (+2C70Ch, +200h, +201h, +203h, +202h, +205h) and four vectors (+2C770h, +2C710h,
+    /// +2C720h, +2C730h, each zero component +0), the capsule's dims by +203h (`setup_shape_dim` 0x7F100, not
+    /// `setup_crouch_state`). It stays where it is until it is put on its player's feet.
+    pub fn restore(&mut self, saved: &Saved) {
+        let plus_zero = |v: Vec3| Vec3::new(v.x + 0.0, v.y + 0.0, v.z + 0.0);
+        self.crouched = saved.capsule_crouch;
+        self.dims = dims_of(if self.crouched { self.crouching } else { self.standing });
+        self.jumping = saved.jumping;
+        self.input_crouch = saved.input_crouch;
+        self.want_crouch = saved.logic_crouch;
+        self.can_stand = saved.can_stand;
+        self.colliding_with_player = saved.colliding_with_player;
+        self.velocity = plus_zero(saved.velocity);
+        self.contact_normal = plus_zero(saved.support_normal);
+        self.ceiling_normal = plus_zero(saved.ceiling_normal);
+        self.slide = plus_zero(saved.ceiling_slide);
     }
 
     /// The feet (the capsule's bottom) at the origin.

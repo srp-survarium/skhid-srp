@@ -886,6 +886,23 @@ vostok::physics::bullet_character_controller	standing	0x60	f32	the standing caps
 vostok::physics::bullet_character_controller	crouching	0x68	f32	the crouched capsule's (0x7B1F6)
 vostok::physics::bullet_character_controller	object	0x70	obj<vostok::physics::bt_collision_object>	its own ghost object (a btPairCachingGhostObject, ctor 0xA66F0)
 vostok::physics::bullet_character_controller	capsule	0x1B0	obj<vostok::physics::bt_collision_shape>	its capsule, a member (the ctor 0x7B255 makes it in place)
+vostok::physics::bullet_character_controller	methods	0x0	u32	its vtable as a btActionInterface: its deleting destructor (0x7B600) and updateAction (0x7B183)
+vostok::physics::bullet_character_controller	object_methods	0x4	u32	its vtable as what its object is of (0x7B18A)
+vostok::physics::bullet_character_controller	user	0x4	obj<vostok::physics::hit_object>	itself as its object's user has it (0x7B5CE)
+vostok::physics::bullet_character_controller	holder	0x8	obj<vostok::physics::loose_ptr_base>	its loose_ptr_base (0x7B168)
+vostok::physics::bullet_character_controller	owner	0x10	u32	the second argument of its constructor, whose it is (0x7B5DB)
+vostok::physics::bullet_character_controller	world	0x14	ptr<vostok::physics::bt_collision_world>	the world it is in, 0 while it is in none (insert 0x7F4BB, remove 0x7F57D; activate_physics asks 0x2D9967)
+vostok::physics::make_walker_arguments	controller	0x4	ptr<vostok::physics::bullet_character_controller>	by ESP at the constructor's start 0x7B150: the controller's memory
+vostok::physics::make_walker_arguments	owner	0x8	u32	0x7B51E
+vostok::physics::make_walker_arguments	side	0x10	u8	0x7B4FB
+vostok::physics::make_walker_arguments	standing	0x14	ptr<vostok::physics::capsule_sizes>	0x7B173
+vostok::physics::make_walker_arguments	crouching	0x18	ptr<vostok::physics::capsule_sizes>	0x7B1EF
+vostok::physics::make_walker_arguments	gravity	0x1C	f32	m/s2 (0x7B4A9)
+vostok::physics::start_walker_arguments	place	0x4	ptr<vostok::physics::bt_transform>	by ESP at initialize's start 0x7F310: where it starts (0x7F46B)
+vostok::physics::join_walker_arguments	controller	0x4	ptr<vostok::physics::bullet_character_controller>	by ESP at insert's start 0x7F4A0
+vostok::physics::join_walker_arguments	world	0x8	ptr<vostok::physics::bt_collision_world>	0x7F4B4
+vostok::physics::put_walker_arguments	controller	0x4	ptr<vostok::physics::bullet_character_controller>	by ESP at set_transform's start 0x7F6D0
+vostok::physics::loose_ptr_base	allocator	0x4	ptr<vostok::memory::pthreads3_allocator>	what the holder's memory is of, which gives it back (0x7B170, 0x70B8A)
 vostok::physics::bullet_character_controller	dims	0x1D0	f32	the capsule's implicit dimensions: its radius, half the height of its straight part, its radius (setup_shape_dim 0x7F151)
 vostok::physics::bullet_character_controller	input_crouch	0x200	u8	m_input_is_in_crouch: the crouch key as the player's input has it (apply_new_input 0x2D89EE)
 vostok::physics::bullet_character_controller	can_stand	0x202	u8	m_can_stand: a crouched body has room to stand (step_down's end 0x7E884; 0x7F23F, 0x7F250)
@@ -968,6 +985,8 @@ vostok::physics::image	cylinder_methods	0x9E4B9C	u32	btCylinderShape's vtable (0
 vostok::physics::image	capsule_methods	0x9E48A4	u32	btCapsuleShape's vtable (0xA5E61)
 vostok::physics::image	compound_methods	0x9E405C	u32	btCompoundShape's vtable (0x8A240)
 vostok::physics::image	sensor_methods	0x9E4920	u32	btPairCachingGhostObject's vtable (0xA672B)
+vostok::physics::image	walker_methods	0x9E3B9C	u32	bullet_character_controller's vtable (0x7B183)
+vostok::physics::image	walker_object_methods	0x9E3BAC	u32	its vtable at +4 (0x7B18A)
 vostok::physics::image	bullet_log	0x74A50	u32	the game's function for say
 vostok::physics::bt_collision_shape	shape_type	0x4	u32	m_shapeType (8 a sphere, 31 a compound; rayTestSingle 0xA02EB)
 vostok::physics::bt_collision_shape	mark	0x8	u32	m_userPointer: a hit target's element of its config (0x7101D); of the ball around a hit model's targets, its last child, the body's address and one, which no ray hits (0x715E9, 0x75C68)
