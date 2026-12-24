@@ -750,7 +750,9 @@ package survarium.controls
                this.updateObjectPos(_obj.player_id,_obj.player_pos_x,_obj.player_pos_y,0,this._objects);
             }
             MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier || this.catchCarrier(_obj.player_id);
-            MinimapObjectPlayer(this._objects[_obj.player_id]).mark = this.markedTeammate(_obj) ? this._marked.colour : NaN;
+            var marked:Boolean = this.markedTeammate(_obj);
+            MinimapObjectPlayer(this._objects[_obj.player_id]).mark = marked ? this._marked.colour : NaN;
+            MinimapObjectPlayer(this._objects[_obj.player_id]).blinking = marked && this._marked.blinks;
             MinimapObjectPlayer(this._objects[_obj.player_id]).revealed = this.revealedEnemy(_obj);
             i++;
          }

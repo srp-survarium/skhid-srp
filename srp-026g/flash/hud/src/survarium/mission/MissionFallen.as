@@ -42,7 +42,7 @@ package survarium.mission
          if(places != _places)
          {
             _places = places;
-            _marked = places == 0 ? MarkedPlaces.NONE : new MarkedPlaces(places,COLOUR);
+            _marked = places == 0 ? MarkedPlaces.NONE : new MarkedPlaces(places,COLOUR,true);
          }
       }
    }

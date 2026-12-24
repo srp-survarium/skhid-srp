@@ -51,11 +51,17 @@ mate 1 24000
 = dart 90
 = fallen 1
 = gun there
-wait 4500
+; his dot on the maps blinks slowly while he lies
+watch 1600
+= dots blink
+wait 2900
 mate 1 23000
 = enemy
 mate 1 -1
 = fallen
+players 1 10 0, 2 0 10
+watch 1600
+= dots steady
 
 [a mate's fall is told over an open talk, clear of its words, and the chat stands over it]
 < M|

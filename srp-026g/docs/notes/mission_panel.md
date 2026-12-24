@@ -106,7 +106,8 @@ The player icons movie gets `mission_mate` too, and once `mission_seconds_unit(w
   stands over it in the squad's green ("Marta is helping you"); how far the help is, only the helper sees. Once his seconds are over while he is helped: "If the help stops, you die." The crosshair, the
   ammunition and the quick slots are away, no use is offered, a talk ends, and captions stand over these words.
 - **A mate's fall** is told once, large, with a dart ("Rook is down!"). While he lies his name is orange on the
-  Tab rows and the maps, and over his head stand his name and seconds (the name alone once they are over).
+  Tab rows and the maps, where his dot blinks slowly (never gone), so that the colour is not all that tells him
+  apart; over his head stand his name and seconds (the name alone once they are over).
 - **Helping up**: "Help Rook (E)", ", your medkit" where it would take the helper's, or "No medkit"; while he
   helps, the "Progress" bar, and his gun's parts of the screen are away.
 
