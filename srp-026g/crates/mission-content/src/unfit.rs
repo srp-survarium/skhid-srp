@@ -58,6 +58,12 @@ pub(crate) enum Unfit {
     ExpectsNothing,
     /// `min-distance=` at a point where nobody appears.
     DistanceOfNoEntry,
+    /// A rule for a short line that has a take and a text, or neither.
+    TakeOrText,
+    /// The rule at the line `first` is for the same event and the same men.
+    BarkTwice {
+        first: u32,
+    },
 }
 
 impl fmt::Display for Unfit {
@@ -148,6 +154,13 @@ impl fmt::Display for Unfit {
             Unfit::DistanceOfNoEntry => {
                 f.write_str("min-distance= is for a point where a body may appear: entry=#true")
             }
+            Unfit::TakeOrText => f.write_str(
+                "a short line is a recorded take or a text: one of the cells 'voice' and 'line'",
+            ),
+            Unfit::BarkTwice { first } => write!(
+                f,
+                "this event has a rule for these men already (line {first})"
+            ),
         }
     }
 }

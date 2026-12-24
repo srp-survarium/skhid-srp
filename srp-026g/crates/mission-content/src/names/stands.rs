@@ -1,5 +1,6 @@
 //! Whom and what a word can stand for, as types.
 
+use mission::shared::SaidBy;
 use mission::trial::Pick;
 use mission::{Arrival, Company, DeadEnd, Name, Played, Speaker, Spot, Whereabouts, Who};
 
@@ -90,6 +91,20 @@ impl Stands for Speaker {
         match found {
             Found::Word("radio") => Some(Speaker::Radio),
             Found::Named(Thing("character"), name) => Some(Speaker::Character(name)),
+            _ => None,
+        }
+    }
+}
+
+impl Stands for SaidBy {
+    fn reads(kind: &Kind) -> bool {
+        *kind == Kind::Speaker
+    }
+
+    fn of(found: Found) -> Option<SaidBy> {
+        match found {
+            Found::Word("friend") => Some(SaidBy::Friend),
+            Found::Named(Thing("faction"), name) => Some(SaidBy::Faction(name)),
             _ => None,
         }
     }

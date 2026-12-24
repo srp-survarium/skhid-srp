@@ -118,10 +118,9 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
 fn a_table_is_told_like_every_form_that_nothing_plays_yet() {
     let mut texts = texts();
     let lines = "english\tstate\ttext\tnote\nHm.\tnew\nGo on.\tnew\n";
-    let barks = "event\twho\tvoice\tline\tcaption\tcooldown\tgroup\n";
     for (path, text) in [
         ("first/text/uk.tsv", lines),
-        ("shared/barks.tsv", barks),
+        ("shared/text/uk.tsv", lines),
         (
             "first_steps/text/uk.tsv",
             "of another mission; it is not read",
@@ -130,7 +129,7 @@ fn a_table_is_told_like_every_form_that_nothing_plays_yet() {
         texts.insert(path.to_owned(), text.to_owned());
     }
     let told = [
-        "shared/barks.tsv:1: 'table barks' cannot be compiled yet: nothing plays it",
+        "shared/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
         "first/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
     ];
     assert_eq!(compiled(&texts), Err(told.map(str::to_owned).to_vec()));
@@ -158,6 +157,7 @@ fn full_texts() -> Texts {
         ("shared/profiles.kdl", shared::tests::PROFILES),
         ("shared/difficulty.kdl", shared::tests::DIFFICULTIES),
         ("shared/pastimes.kdl", shared::tests::PASTIMES),
+        ("shared/barks.tsv", shared::tests::BARKS),
         ("shared/motions.kdl", shared::tests::MOTIONS),
         ("maps/meadow/points.kdl", map::tests::POINTS),
         ("maps/meadow/cameras.kdl", map::tests::CAMERAS),

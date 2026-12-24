@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Mission, Name, NameKind, TextHash};
 
 /// The form of the text. It is the next one whenever a type of this crate is written in another way.
-const FORM: u32 = 6;
+const FORM: u32 = 7;
 
 #[derive(Serialize)]
 struct Saved<'a> {

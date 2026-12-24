@@ -1,8 +1,9 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, Bark, Base, BodyPart, Bracket, Formation, Gun, OnDead, OnFight, OpensFire,
-    PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult, ThingKind, Word,
+    Alarm, Armour, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, OnDead, OnFight,
+    OpensFire, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult,
+    ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
@@ -109,12 +110,14 @@ impl Read for Vec<String> {
 
 impl Read for bool {
     fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Bool
+        matches!(kind, Kind::Bool | Kind::Flag)
     }
 
     fn read(value: &Value) -> Option<bool> {
         match value {
             Value::Bool(bool) => Some(*bool),
+            // An x in a cell.
+            Value::Word(_) => Some(true),
             _ => None,
         }
     }
@@ -213,6 +216,6 @@ macro_rules! read_words {
 }
 
 read_words! {
-    Alarm Armour Bark Base BodyPart Bracket Formation Gun OnDead OnFight OpensFire
+    Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun OnDead OnFight OpensFire
     PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult ThingKind
 }

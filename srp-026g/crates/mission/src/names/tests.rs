@@ -56,8 +56,8 @@ fn every_line_for_players_is_looked_through_for_its_numbers() {
     // "sit_idle" stand in lists).
     let hashes = ["hash", "sources"];
     let of_the_game = [
-        "Pack-01", "clip", "dress", "emblem", "lies", "map", "model", "project", "sit_down",
-        "sit_idle", "voice",
+        "Pack-01", "Take", "clip", "dress", "emblem", "lies", "map", "model", "project",
+        "sit_down", "sit_idle", "voice",
     ];
     assert_eq!(others, hashes.into_iter().chain(of_the_game).collect());
     assert!(missed > 10, "{missed}");

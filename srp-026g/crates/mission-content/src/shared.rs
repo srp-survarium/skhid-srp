@@ -1,5 +1,6 @@
-//! The files that every mission shares: people, levels, pastimes and motions.
+//! The files that every mission shares: people, levels, pastimes, motions and short lines.
 
+mod barks;
 mod motions;
 mod profiles;
 #[cfg(test)]
@@ -25,6 +26,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Shared {
         pastimes: definitions.all("pastimes", "pastime", pastime),
         props: definitions.all("props", "prop", prop),
         motions: motions::read(definitions),
+        barks: barks::read(definitions),
     }
 }
 

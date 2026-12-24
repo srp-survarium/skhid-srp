@@ -1,8 +1,8 @@
 {
-  "form": 6,
-  "hash": "138fc1ff9b8a28391e7b3a95e2abaddbc01c43c569d44667cbc95c44b18790fd",
+  "form": 7,
+  "hash": "6c63ce307dbec35492210b378dd027417ef8a91d2e399d420d9f018cf4f82b8f",
   "mission": {
-    "sources": "201e0cc130a3c3acb7cd60d77cc79cb359a10941f611dada8f29eef1f4fc013d",
+    "sources": "19a5360bab9056ba0e775af1fc8432423eebe5259b3eedfe79e671a111046253",
     "head": {
       "name": "first",
       "version": 1,
@@ -422,7 +422,43 @@
             "usual": false
           }
         }
-      }
+      },
+      "barks": [
+        {
+          "event": "saw-you",
+          "by": {
+            "Faction": "loners"
+          },
+          "said": {
+            "Take": "calm"
+          },
+          "caption": "alarm",
+          "cooldown": 30.0,
+          "one_of_group": true
+        },
+        {
+          "event": "saw-you",
+          "by": "Friend",
+          "said": {
+            "Text": "There!"
+          },
+          "caption": "none",
+          "cooldown": 2.5,
+          "one_of_group": false
+        },
+        {
+          "event": "chat",
+          "by": {
+            "Faction": "loners"
+          },
+          "said": {
+            "Text": "Cold today."
+          },
+          "caption": "none",
+          "cooldown": 0.0,
+          "one_of_group": false
+        }
+      ]
     },
     "map": {
       "project": "valley/day",

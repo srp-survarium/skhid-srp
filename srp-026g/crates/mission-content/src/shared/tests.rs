@@ -1,10 +1,10 @@
 use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
 use mission::shared::{
-    Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Look, Pastime, Profile, Prop,
-    ShownName, Skill, SmallAct,
+    BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Look, Pastime, Profile,
+    Prop, Said, SaidBy, ShownName, Skill, SmallAct,
 };
 use mission::words::{
-    Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
+    Armour, Bark, Base, BodyPart, Bracket, Caption, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
 };
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
@@ -75,6 +75,11 @@ pair pass clip=\"sit_idle\" second=\"sit_down\" length=6 mark=2.7 apart=1
 opening pull clip=\"sit_idle\" length=1.6 mark=0.9 gun=down usual=#true
 opening push clip=\"sit_idle\" length=1.6 mark=0.9
 ";
+pub(crate) const BARKS: &str = "event\twho\tvoice\tline\tcaption\tcooldown\tgroup
+saw-you\tloners\tcalm\t\talarm\t30\tx
+saw-you\tfriend\t\tThere!\tnone\t2.5
+chat\tloners\t\tCold today.\tnone\t0
+";
 
 /// The small mission with these shared files.
 fn texts() -> Texts {
@@ -87,6 +92,7 @@ fn texts() -> Texts {
         ("shared/difficulty.kdl", DIFFICULTIES),
         ("shared/pastimes.kdl", PASTIMES),
         ("shared/motions.kdl", MOTIONS),
+        ("shared/barks.tsv", BARKS),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }
@@ -124,6 +130,53 @@ fn everything_the_lists_have_for_the_shared_files_is_read() {
         // The format is read before the lines are.
         assert_eq!(asked::missed(block), [format!("{block}: format")]);
     }
+    assert_eq!(asked::missed("barks"), [""; 0]);
+}
+
+#[test]
+fn a_short_line_has_its_words_its_caption_and_its_pause() {
+    let loners = || SaidBy::Faction(name("loners"));
+    let expected = [
+        BarkRule {
+            event: Bark::SawYou,
+            by: loners(),
+            said: Said::Take(text("calm")),
+            caption: Caption::Alarm,
+            cooldown: Seconds(30.0),
+            one_of_group: true,
+        },
+        BarkRule {
+            event: Bark::SawYou,
+            by: SaidBy::Friend,
+            said: Said::Text(Text::read("There!").unwrap()),
+            caption: Caption::Nothing,
+            cooldown: Seconds(2.5),
+            one_of_group: false,
+        },
+        BarkRule {
+            event: Bark::Chat,
+            by: loners(),
+            said: Said::Text(Text::read("Cold today.").unwrap()),
+            caption: Caption::Nothing,
+            cooldown: Seconds(0.0),
+            one_of_group: false,
+        },
+    ];
+    assert_eq!(shared().barks, expected);
+}
+
+#[test]
+fn a_short_line_is_a_take_or_a_text_and_has_one_rule() {
+    let mut texts = texts();
+    let more = "saw-you\tloners\tcalm\tThere!\tnone\t5\nshout\tloners\t\t\tnone\t5\nsaw-you\tfriend\t\tLook!\tnone\t5\n";
+    texts.insert("shared/barks.tsv".to_owned(), format!("{BARKS}{more}"));
+    let one = "a short line is a recorded take or a text: one of the cells 'voice' and 'line'";
+    let told = [
+        format!("shared/barks.tsv:5: {one}"),
+        format!("shared/barks.tsv:6: {one}"),
+        "shared/barks.tsv:7: this event has a rule for these men already (line 3)".to_owned(),
+    ];
+    assert_eq!(compiled(&texts, super::read), Err(told.to_vec()));
 }
 
 #[test]
