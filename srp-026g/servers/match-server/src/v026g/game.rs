@@ -101,6 +101,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use session::v026g::match_kind::{MatchKind, PaidAs};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
@@ -1473,7 +1474,7 @@ impl Game {
     /// Records this match from now on (`SRP_RECORD_DIR`): its header first.
     pub(crate) fn start_recording(&mut self, recorder: &Recorder, now: Instant) {
         // A shooting range is practice: nothing of it is kept.
-        if self.formed.kind == session::v026g::match_kind::MatchKind::ShootingRange {
+        if self.formed.kind == MatchKind::ShootingRange {
             return;
         }
         let map = self.formed.played.map();
@@ -1485,6 +1486,8 @@ impl Game {
             "match_level": self.formed.match_level,
             "growing_roster": self.formed.growing_roster,
             "vs_bots": self.formed.kind.vs_bots(),
+            // Read by `record::is_mission`.
+            "mission": self.formed.kind == MatchKind::Mission,
             "initial_players": self.formed.initial_players,
             "late_inputs": format!("{:?}", self.settings.late_inputs),
             "places": self.places_note(0),
@@ -6030,11 +6033,11 @@ impl Game {
         let kills_deaths = state
             .and_then(|state| state.rules.as_ref())
             .map(|read| &read.kills_deaths);
-        // A public match against the server's bots: what its humans did to
-        // each other. A normal match counts its kills and deaths whole, a
-        // room with a PIN's none.
+        // A public match paid as against the server's bots: what its humans
+        // did to each other. A normal match counts its kills and deaths
+        // whole, a room with a PIN's and a mission's none.
         let against_humans = statistics
-            .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
+            .filter(|_| self.formed.kind.paid_as() == Some(PaidAs::WithBots) && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
             .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
         let round_starts = self.round_starts();

@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
+use srp_validate::world::{Death, Held, Item, Kind, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::{MatchProfile, Start};
 use survarium::v026g::maps::{self, RuleMode};
@@ -114,6 +114,8 @@ pub struct Sim {
     /// world that is a Team Deathmatch in play until its next world
     /// (match.md section 21; `Decoded::first_load_loses_the_standing`).
     stale_tickets_from: Option<u32>,
+    /// What the match is beyond its mode.
+    kind: Kind,
 }
 
 /// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
@@ -202,6 +204,7 @@ impl Sim {
             player_tails: vec![None; players],
             first_world: true,
             stale_tickets_from: None,
+            kind: Kind::Plain,
         }
     }
 
@@ -467,7 +470,7 @@ impl Sim {
             }),
             gather,
             tdm,
-            mission: None,
+            mission: (self.kind == Kind::Mission).then_some(mission_rule::State::EMPTY),
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
@@ -1383,6 +1386,7 @@ impl Client {
         };
         if let Some(options) = &self.model.options {
             self.sim.take_start(options.start);
+            self.sim.kind = options.kind;
             self.sim.profile_items = options
                 .players
                 .iter()
