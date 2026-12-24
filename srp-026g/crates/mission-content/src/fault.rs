@@ -11,14 +11,14 @@ use crate::unfit::Unfit;
 
 /// What is wrong in a file, and in which of its lines.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Fault {
+pub(crate) struct Fault {
     /// Counted from 1.
     pub line: u32,
     pub what: What,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum What {
+pub(crate) enum What {
     Slip(Slip),
     NoFormat(NoFormat),
     Filing(Filing),

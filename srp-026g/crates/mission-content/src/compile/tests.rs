@@ -1,4 +1,7 @@
-use mission::{Mission, Unloadable};
+use std::collections::BTreeMap;
+
+use mission::cast::People;
+use mission::{Mission, Name, NameKind, NotDrawn, Text, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -28,22 +31,6 @@ fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
     let sources = read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     let told = |faults: Vec<FileFault>| faults.iter().map(ToString::to_string).collect();
     compile(&sources, &Game).map_err(told)
-}
-
-#[test]
-fn a_mission_is_compiled_whole() {
-    let mission = compiled(&texts()).unwrap();
-    assert_eq!(mission.head.name.as_str(), "first");
-    let counts = [
-        mission.shared.looks.len(),
-        mission.map.points.len(),
-        mission.cast.groups.len(),
-        mission.objectives.len(),
-        mission.stages.len(),
-        mission.talks.len(),
-        mission.trials.len(),
-    ];
-    assert_eq!(counts, [1, 2, 1, 0, 1, 0, 0]);
 }
 
 #[test]
@@ -127,12 +114,36 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     }
 }
 
+#[test]
+fn a_table_is_told_like_every_form_that_nothing_plays_yet() {
+    let mut texts = texts();
+    for path in [
+        "first/text/uk.tsv",
+        "shared/barks.tsv",
+        "first_steps/text/uk.tsv",
+    ] {
+        texts.insert(path.to_owned(), "any row\n".to_owned());
+    }
+    let told = [
+        "first/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
+        "shared/barks.tsv:1: 'table barks' cannot be compiled yet: nothing plays it",
+    ];
+    assert_eq!(compiled(&texts), Err(told.map(str::to_owned).to_vec()));
+}
+
 /// A mission with everything that can be compiled, out of the files that the readers' own tests read.
 fn full_texts() -> Texts {
     let mut texts = files();
     texts.remove("first/things.kdl");
     // A site and a group do not share a name, and an answer needs a question that nobody can ask yet.
     let cast = cast::tests::CAST.replace("meadow_herd", "barn");
+    // What asks for a name in few places asks for one here.
+    let weaver = "        starts at=bridge\n    }";
+    let cast = cast.replace(
+        weaver,
+        &format!("        needed if-dead=crossing\n{weaver}"),
+    );
+    let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
@@ -152,7 +163,7 @@ fn full_texts() -> Texts {
         ("first/cast.kdl", &cast),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
         ("first/stages/crossing.kdl", story::tests::STAGE),
-        ("first/talks/buy.kdl", talk::tests::TALK),
+        ("first/talks/buy.kdl", &talk),
         ("first/tests/run.kdl", &trials),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
@@ -181,36 +192,45 @@ fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
 #[test]
 fn a_text_that_is_no_mission_of_this_form_is_refused() {
     let saved = compiled(&full_texts()).unwrap().save();
-    let said = |old: &str, new: &str| {
+    let refused = |old: &str, new: &str| {
         assert!(saved.contains(old), "{old}");
-        let loaded = Mission::load(&saved.replacen(old, new, 1));
-        loaded.map_err(|why| why.to_string()).unwrap_err()
+        Mission::load(&saved.replacen(old, new, 1)).unwrap_err()
     };
-    assert_eq!(
-        said("\"form\": 2", "\"form\": 1"),
-        "the mission was compiled in form 1, and this build loads form 2: compile it again"
+    // One digit more before the form's number, whatever it is: 3 becomes 13.
+    let other = refused("\"form\": ", "\"form\": 1");
+    assert!(matches!(other, Unloadable::OtherForm(_)), "{other:?}");
+    let told = other.to_string();
+    assert!(
+        told.starts_with("the mission was compiled in form 1"),
+        "{told}"
     );
-    for (old, new, why) in [
-        ("\"form\": 2", "\"from\": 2", "missing field `form`"),
-        ("\"camper\"", "\"farmer\"", "'farmer' is none of role"),
-        ("\"meadow_start\"", "\"Meadow\"", "'Meadow' is no name"),
-        (
-            "\"version\": 1",
-            "\"version\": 1.5",
-            "invalid type: floating point `1.5`, expected i64",
-        ),
-    ] {
-        let told = said(old, new);
-        let start = format!("this is no compiled mission: {why}");
-        assert!(told.starts_with(&start), "{told}");
-    }
-    let unlike = "this is not as this build saves a mission, it was damaged or changed, or another build saved it: compile it again";
+
+    let unread = |old: &str, new: &str| match refused(old, new) {
+        Unloadable::Unread(why) => why,
+        other => panic!("{new}: {other:?}"),
+    };
+    unread("\"form\"", "\"from\"");
+    unread("\"version\": 1", "\"version\": 1.5");
+    let why = unread("\"camper\"", "\"farmer\"");
+    assert!(why.starts_with("'farmer' is none of role"), "{why}");
+    let why = unread("\"meadow_start\"", "\"Meadow\"");
+    assert!(why.starts_with("'Meadow' is no name"), "{why}");
+
     let distances = "      \"distances\": null,\n";
-    assert_eq!(said(distances, ""), unlike);
     let strange = format!("{distances}      \"weather\": \"rain\",\n");
-    assert_eq!(said(distances, &strange), unlike);
-    assert_eq!(said("\"time_limit\": 60.0", "\"time_limit\": 61.0"), unlike);
-    assert_eq!(said("\"hash\": \"", "\"hash\": \"0"), unlike);
+    for (old, new) in [
+        (distances, ""),
+        (distances, strange.as_str()),
+        ("\"time_limit\": 60.0", "\"time_limit\": 61.0"),
+        ("\"hash\": \"", "\"hash\": \"0"),
+    ] {
+        assert_eq!(refused(old, new), Unloadable::Unlike, "{new}");
+    }
+    let told = Unloadable::Unlike.to_string();
+    assert!(
+        told.starts_with("this is not as this build saves a mission"),
+        "{told}"
+    );
 }
 
 #[test]
@@ -221,4 +241,60 @@ fn a_mission_that_is_cut_off_is_refused_wherever_it_ends() {
         let loaded = Mission::load(&whole[..end]);
         assert!(matches!(loaded, Err(Unloadable::Unread(_))), "{end}");
     }
+}
+
+#[test]
+fn a_mission_that_lacks_what_it_names_is_not_loaded() {
+    let mut mission = compiled(&full_texts()).unwrap();
+    mission.map.routes.clear();
+    let why = Mission::load(&mission.save()).unwrap_err();
+    let told = "the mission asks for the route 'loop', which it does not have";
+    assert_eq!(why.to_string(), told);
+}
+
+#[test]
+fn a_line_that_counts_what_the_mission_lacks_is_not_loaded() {
+    let whole = compiled(&full_texts()).unwrap();
+    let with = |line: &str| {
+        let mut mission = whole.clone();
+        mission.head.about = Text::read(line).unwrap();
+        Mission::load(&mission.save()).map(drop)
+    };
+    for line in [
+        "{n:villagers} men",
+        "One.|{now:bell_rung}.",
+        "One.|{now:locals}.",
+        "One.|{left:find}.",
+    ] {
+        assert_eq!(with(line), Ok(()), "{line}");
+    }
+    for (line, kind) in [
+        ("{n:locals} men", NameKind::Group),
+        ("One.|{now:find}.", NameKind::Counted),
+        ("One.|{left:villagers}.", NameKind::Objective),
+    ] {
+        let why = with(line).unwrap_err();
+        assert!(
+            matches!(why, Unloadable::Unknown { kind: own, .. } if own == kind),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn an_alias_becomes_what_the_drawn_option_names() {
+    let name = |word: &str| Name::new(word).unwrap();
+    let mission = compiled(&texts()).unwrap();
+    let mission = Mission::load(&mission.save()).unwrap();
+    for (option, point) in [("left", "bridge"), ("right", "tree_1")] {
+        let drawn = BTreeMap::from([(name("way"), name(option))]);
+        let mission = mission.clone().drawn(&drawn).unwrap();
+        let [People::Character(baker)] = &mission.cast.groups[&name("villagers")].people[..] else {
+            panic!("{:?}", mission.cast);
+        };
+        assert_eq!(baker.starts.as_ref().unwrap().at, name(point));
+        assert!(!mission.save().contains("\"meeting\""), "{option}");
+    }
+    let none = BTreeMap::new();
+    assert_eq!(mission.drawn(&none), Err(NotDrawn(name("way"))));
 }

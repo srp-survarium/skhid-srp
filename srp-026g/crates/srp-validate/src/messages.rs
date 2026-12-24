@@ -534,7 +534,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // (`quick_order::Order::of_nibbles` each, not every one the default),
         // and `{12, 1, 1}` of a match that plays from its first entry (patch
         // 310: the time rule's countdown 0 s; any mode, any roster), and a
-        // shooting range's `{13, 1, 1}` (its weapon desk; two teams).
+        // shooting range's `{13, 1, 1}` (its weapon desk; two teams), and a
+        // mission's `{mission_rule::TAG, 1, 1}` (its own rule; two teams).
         let (mut mode, mut faces, mut notices, mut private) = (false, false, false, false);
         let (mut quick, mut at_once) = (false, false);
         // The mode's entry is one of a mode with a notice.
@@ -589,6 +590,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 }
                 // A shooting range's (`shooting-range-desk.md`): two teams, its weapon desk.
                 [13, 1, 1, ..] => !own_sides && !core::mem::replace(&mut mode, true),
+                // A mission's: two teams, its own rule.
+                [mission_rule::TAG, 1, 1, ..] => !own_sides && !core::mem::replace(&mut mode, true),
                 [8, 1, 1, ..] => !core::mem::replace(&mut private, true),
                 [12, 1, 1, ..] => !core::mem::replace(&mut at_once, true),
                 [9, len, entry @ ..] if usize::from(*len) == QUICK_KEYS_PLACE * usize::from(roster) => {

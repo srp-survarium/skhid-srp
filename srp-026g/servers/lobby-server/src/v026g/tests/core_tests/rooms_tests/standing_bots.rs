@@ -26,8 +26,8 @@ fn release_data_has_four_complete_ballots() {
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     let projects = session::v026g::pvb::bot_projects();
-    // Free for All's fourteen among them, which its versions share, and Artifact Hunt's eight.
-    assert_eq!(projects.len(), 74);
+    // Free for All's fourteen among them, which its versions share, Artifact Hunt's eight and the missions' one.
+    assert_eq!(projects.len(), 75);
     let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for project in projects {
