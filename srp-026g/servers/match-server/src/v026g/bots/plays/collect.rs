@@ -6,7 +6,7 @@
 //! down (bit 21, PROVEN instant with a ~0.6 s animation); carrying, the
 //! bot cannot shoot (`Intent::hold_fire`) and is slower; at its own
 //! container, another use puts it in. The worlds say whether it carries
-//! (`PlaceView::carrying`, up to two seconds late), so each use is tried a
+//! (`PlaceView::carried`, up to two seconds late), so each use is tried a
 //! few times at most: twice where it stopped, then at other stands round
 //! the battery (`take`), as a player steps round a battery he cannot get.
 //!
@@ -38,7 +38,10 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
 use mapdata::{UsePose, UseStand};
 
-use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
+pub(super) use carry::{Strand, WalkIn, no_way_home};
+pub(in super::super) use carry::HealthyMan;
+pub(super) use crossing::WalkThrough;
+use carry::NO_WAY_HOME_FROM_IT;
 #[cfg(test)]
 pub(crate) use crossing::routed_asks;
 pub(super) use crossing::stop_short;
@@ -60,7 +63,7 @@ pub(crate) use take_block::contract_inputs;
 pub(crate) use take_block::POCKET_BLOCK;
 pub(crate) use take_block::{ENTRY_PENDING, TakeBlocks, note_take_blocks, take_blocks};
 
-use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home, not_taken_yet, stand_in_line};
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, not_taken_yet, stand_in_line};
 #[cfg(test)]
 use carry::tally;
 use crossing::crossing_leaves_give_up;
@@ -70,7 +73,7 @@ use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_wal
 use ways::{APPROACH_CLOSE_M, way_home, way_out_approach};
 
 /// No fire this long after a use pressed at a battery: the take may have
-/// worked, and `PlaceView::carrying` comes with the worlds, up to 2 s
+/// worked, and `PlaceView::carried` comes with the worlds, up to 2 s
 /// after it; a fire press while carrying drops the battery in the game
 /// (0x2D8E73..0x2D8EC8, PROVEN). In the bench's traces every fire drop
 /// left was 0.45-0.85 s after a take. GUESS: the worlds' 2 s.
@@ -78,7 +81,7 @@ const TAKE_HOLD_FIRE_MS: u32 = 2_000;
 /// A carrier letting go of its battery presses again (fire, which drops it
 /// as the drop key does: 0x2D8E73..0x2D8EC8, PROVEN) if the view still
 /// shows it carried this long after: past the worlds' lag. GUESS.
-const LET_GO_AGAIN_MS: u32 = 2_500;
+pub(super) const LET_GO_AGAIN_MS: u32 = 2_500;
 /// A put-in takes this long before the battery is in, ms: the battery's put
 /// state lasts `states[2].put_time`, 0.6 s (`docs/notes/battery_pickup.md`;
 /// a take's battery is in hand at once). PROVEN that the state lasts it;
@@ -270,7 +273,7 @@ pub(super) fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
     let Some(at) = cx.battery_lying(battery).filter(|&at| cx.me.feet.distance_xz(at) <= num(n::HOLD_NEAR_M)) else {
         return false;
     };
-    if !unpressed || cx.me.carrying.is_some() {
+    if !unpressed || cx.me.carried.battery().is_some() {
         return false;
     }
     match take_threat(cx, at) {
@@ -728,7 +731,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // score one in hand, and a carrier given another play fires, which in
     // the game drops it. In 919 human carries under fire, those who kept
     // carrying did no worse than those who dropped.
-    if let Some(battery) = cx.me.carrying {
+    if let Some(battery) = cx.me.carried.battery() {
         // Yield to a running LateDenial play so it keeps Rank::Alarm to drop its stolen battery.
         if matches!(cx.bot.current, Some((PlayKind::LateDenial, _, _))) {
             return;
@@ -1041,7 +1044,7 @@ pub(crate) enum FirstPress {
 }
 
 pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    if cx.me.carrying.is_some() {
+    if cx.me.carried.battery().is_some() {
         return State::Bring { via: None };
     }
     let search = matches!(target, TargetRef::Spawner(_) | TargetRef::Point(_));
@@ -1066,7 +1069,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     let tries = num(n::TRIES) as u8;
     // A carrier (or a bot finishing `LetGo`) is never given up on by `give_up_s`:
     // stranded/trapped carriers have their own clocks (`home_no_way_ms` / `escape::GIVE_UP_MS`).
-    let keep_carrying = cx.me.carrying.is_some() || matches!(state, State::LetGo { .. });
+    let keep_carrying = cx.me.carried.battery().is_some() || matches!(state, State::LetGo { .. });
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
         && !keep_carrying
@@ -1075,7 +1078,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     }
     let home = cx.own_container().map(|c| c.at);
     match state {
-        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carrying.is_some() => {
+        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carried.battery().is_some() => {
             if matches!(state, State::Fetch { .. } | State::Take { .. }) {
                 taken_line(cx, target);
             }
@@ -1484,7 +1487,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
         },
         State::Bring { via } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return Step::Done(carry_ended(cx, target, "brought home"));
             }
             let Some(home) = home else {
@@ -1630,7 +1633,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             )
         }
         State::Stranded(strand) => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return Step::Done(carry_ended(cx, target, "stranded: the battery is gone"));
             }
             let Some(home) = home else {
@@ -1681,7 +1684,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
         }
         State::LetGo { pressed, why } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return match *why {
                     LetGoWhy::Trapped => Step::Done("trapped: let go of it"),
                     LetGoWhy::Stranded => Step::Failed(NO_WAY_HOME_FROM_IT),
@@ -1705,7 +1708,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             still_since,
             passed,
         } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carried.battery().is_none() {
                 return Step::Done(carry_ended(cx, target, "put it in"));
             }
             // The last use not seen yet: it may have put it in; one whose

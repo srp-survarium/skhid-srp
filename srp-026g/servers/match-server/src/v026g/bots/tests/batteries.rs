@@ -128,7 +128,7 @@ pub(crate) fn a_bot_standing_on_a_battery_steps_off_and_takes_it() {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;
@@ -250,7 +250,7 @@ pub(crate) fn a_bot_takes_a_battery_from_round_a_wall_its_use_cannot_pass() {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         notes_seen.extend(notes.into_iter().map(|n| n.text));
         for made in made {
@@ -370,7 +370,7 @@ pub(crate) fn fight_by_a_battery(busy: Busy) -> (Option<u32>, bool, u32) {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         let target = bots.bots[0].as_ref().and_then(|bot| bot.reflex.target());
         fought |= target == Some(1);
@@ -487,7 +487,7 @@ pub(crate) fn a_raid_that_gets_there_steals() {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;
@@ -644,7 +644,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         if out.look.is_some() && out.sent.is_none() {
             let on_other = bots.bots[0].as_ref().is_some_and(|b| {
@@ -847,7 +847,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         });
         if out.sent.is_none()
             && bots.bots[0].as_ref().is_some_and(|b| {
@@ -1048,7 +1048,7 @@ pub(crate) fn f7_run(start: Vec3, seed: u32) -> F7Run {
                 bots.facts(facts);
             }
         }
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
@@ -1140,7 +1140,7 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
     let mut done = Vec::new();
     while !bots.has_map() {
         polls += 1;
-        let (_, notes) = bots.poll(Clock { clock: polls * 5, time_left_s: 600.0, total_s: 600.0, playing: false });
+        let (_, notes) = bots.poll(Clock { clock: polls * 5, time_left_s: 600.0, total_s: 600.0, match_runs: false });
         done.extend(notes.into_iter().filter(|n| n.text.starts_with("the map's load ran in")));
         assert!(polls < 100_000, "it ends");
     }

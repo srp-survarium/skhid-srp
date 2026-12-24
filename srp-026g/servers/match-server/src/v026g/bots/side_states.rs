@@ -8,7 +8,7 @@ use std::sync::Arc;
 use survarium::v026g::maps::Sides;
 
 use super::cheats::CheatClock;
-use super::commander::CommanderClock;
+use super::commander::{CommanderClock, Wake};
 use super::features::SideFeatures;
 use super::know::TeamKnowledge;
 use super::objective::DialReads;
@@ -67,6 +67,37 @@ impl SideState {
             features: SideFeatures::default(),
             suspended: Vec::new(),
         }
+    }
+
+    /// Everyone was put at a spawn point for a new round: what the side knew of where the others were and what they held is about bodies that
+    /// are no longer there, and its joint moves are over. Its traps stand in the world, and what it goes by of the players themselves stays:
+    /// so do its crew's skill and what it learned of the map's ground (`CrewState`).
+    pub(super) fn round_began(&mut self) {
+        let Self {
+            side: _,
+            crew: _,
+            knowledge,
+            // Made anew at every pass of its commander.
+            mods: _,
+            signals: _,
+            // When each last spoke: a cheat has no memory of a place.
+            cheats: _,
+            // Whose ways its trap habit goes by: the same people play the next round.
+            trap_lanes: _,
+            // The caller's: whether the side opens again is the match's to say.
+            clock: _,
+            features: SideFeatures { lanes, threat, traps: _ },
+            suspended,
+        } = self;
+        knowledge.round_began();
+        threat.round_began();
+        *lanes = Default::default();
+        suspended.clear();
+    }
+
+    /// Its commander's pass is due at `time`, or sooner if it was: something it decides by is another now.
+    pub(super) fn decide_by(&mut self, time: u32) {
+        self.clock.wake(Wake::By(time));
     }
 }
 

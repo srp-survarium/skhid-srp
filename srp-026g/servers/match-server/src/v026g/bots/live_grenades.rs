@@ -1020,7 +1020,7 @@ mod tests {
     }
 
     fn fix(time: u32, inserted: u32) -> Fix {
-        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             time,
             alive: true,
             inserted,
@@ -1077,7 +1077,7 @@ mod tests {
             clock: 3_000,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).grenades.len(), 1);
         tracker.launch_grenades(5_301, Some(&*world));
@@ -1093,7 +1093,7 @@ mod tests {
         press(&mut tracker, 0, 1_000, key::GRENADE);
         tracker.launch_grenades(2_200, None);
         assert_eq!(tracker.live_grenades().len(), 1, "no map: not placed, not dropped");
-        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             speed: None,
@@ -1178,7 +1178,7 @@ mod tests {
         let pockets = Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None]);
         let mut tracker = stand(Some(pockets));
         press(&mut tracker, 1, 1_000, key::GRENADE);
-        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             speed: None,
@@ -1223,7 +1223,7 @@ mod tests {
             clock: 6_000,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).smoke.all(), &clouds[..]);
         // Gone at its end.
@@ -1481,7 +1481,7 @@ mod tests {
         let world = floor_world();
         let mut tracker = bot_smoke(37_850, &world);
         let pours = tracker.clouds()[0].pours.0;
-        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             alive: false,
             feet: None,
             speed: None,

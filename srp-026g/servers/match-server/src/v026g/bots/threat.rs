@@ -130,6 +130,13 @@ pub(super) struct TeamThreat {
 }
 
 impl TeamThreat {
+    /// Everyone was put at a spawn point for a new round ([`super::side_states::SideState::round_began`]): no shooter is where he was. The
+    /// match's counts go on.
+    pub(super) fn round_began(&mut self) {
+        let Self { breach_counts, play_counts, .. } = std::mem::take(self);
+        *self = Self { breach_counts, play_counts, ..Self::default() };
+    }
+
     /// [smoke: shot through] The enemies the team's smoke does not hide from at `now`: `rule.kills` kills of its bots through
     /// its own smoke or more in the last `rule.keep_ms` (`threat.through_smoke`); sorted. Older kills are forgotten here.
     /// A player reads the same from the kill feed: who killed his mate, from where, and that his own cloud stood between.

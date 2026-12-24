@@ -18,14 +18,15 @@ use std::sync::Arc;
 use mapdata::Vec3;
 
 use super::*;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
 use crate::v026g::bots::side::Team;
-use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods};
+use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods, TacticsSkill};
 use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::objective::{Mode, TeamMode};
-use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView, Standing};
+use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchView, PlaceView, Standing};
 
 /// The tactics of a match of `mode` on `world`, as `root/map_load.rs` makes a match's.
 fn tactics_of(world: Arc<mapdata::World>, mode: Mode) -> Tactics {
@@ -48,13 +49,14 @@ pub(crate) struct Scenario {
     pub(super) memo: super::memo::Memo,
     pub(super) side: Option<i32>,
     pub(super) current: Option<(PlayKind, TargetRef, u32)>,
-    /// The slot `run` starts the play with (the assignment's).
+    /// The slot of the bot's play (the assignment's), which `run` starts it with.
     pub(super) slot: Option<SlotKey>,
     pub(super) last_ran: Vec<(PlayKind, u32)>,
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (`BotFacts::paired`).
     pub(super) paired: bool,
     pub(super) personality: usize,
+    pub(super) skill: TacticsSkill,
     /// The kind of the bot's weapon 1; none: its personality's name as a role.
     pub(super) weapon: Option<WeaponKind>,
     pub(super) pantry: Pantry,
@@ -64,6 +66,8 @@ pub(crate) struct Scenario {
     /// Whose proofs those are: its own, or its crew's.
     pub(super) no_ways_are_the_crews: bool,
     pub(super) no_way: Option<(Vec3, u32)>,
+    /// `BotFacts::set_aside`.
+    pub(super) set_aside: Vec<(PlayKind, TargetRef, u32)>,
     pub(super) dry: bool,
     /// `BotFacts::hit` (item 15).
     pub(super) hit: Option<crate::v026g::bots::concede::Hit>,
@@ -73,6 +77,8 @@ pub(crate) struct Scenario {
     pub(super) failed_stands: Vec<super::collect::FailedStand>,
     /// `BotFacts::prowling`.
     pub(super) prowling: super::prowl::Prowling,
+    /// `BotFacts::at_stay`.
+    pub(super) at_stay: Option<Box<super::at_stay::AtStay>>,
     /// `BotFacts::use_pressed`.
     pub(super) use_pressed: Option<super::collect::UsePresses>,
     /// `BotFacts::crossing`.
@@ -90,7 +96,8 @@ impl Scenario {
     /// a container of team 0 at (12, 0, 30) and of team 1 at (68, 0, 30),
     /// at 600 s left of 900. The batteries a test places are known to the
     /// bot (the battery cheat on); the fair battery knowledge has its own
-    /// tests (`collect`, `know`, `sense`). In a lone mode every place is a side of its own, whatever team a test names, the four
+    /// tests (`collect`, `know`, `sense`). In Artifact Hunt a round is played, and the bases stand at (16, 0, 30) and
+    /// (64, 0, 30). In a lone mode every place is a side of its own, whatever team a test names, the four
     /// spawn points are solo points, and there is no container and no map side.
     pub(crate) fn field(mode: Mode) -> Self {
         // The two containers have their use boxes (a metre over each), as
@@ -120,6 +127,8 @@ impl Scenario {
             mode,
             standing: Standing::start(&mode.into(), survarium::v026g::match_msgs::MAX_PLAYERS),
             containers,
+            hunt: (mode == Mode::Teams(TeamMode::ArtefactHunt))
+                .then(|| HuntShown::awaited_for_test(300_000, [Vec3::new(16.0, 0.0, 30.0), Vec3::new(64.0, 0.0, 30.0)])),
             world_time: 299_000,
             ..MatchView::for_test(300_000, Vec::new())
         };
@@ -142,6 +151,8 @@ impl Scenario {
             partner: None,
             paired: true,
             personality: 0,
+            // [fix-team 5] The skill where every advanced tactic is as today.
+            skill: LifeSkill::even(0.6).tactics,
             weapon: None,
             pantry: Pantry::standard(),
             pools: None,
@@ -149,11 +160,13 @@ impl Scenario {
             no_way_to: Vec::new(),
             no_ways_are_the_crews: false,
             no_way: None,
+            set_aside: Vec::new(),
             dry: false,
             hit: None,
             ammo: Default::default(),
             failed_stands: Vec::new(),
             prowling: Default::default(),
+            at_stay: None,
             use_pressed: None,
             crossing: None,
             held_choke: None,
@@ -191,7 +204,7 @@ impl Scenario {
                 kills: 0,
                 deaths: 0,
                 streak: 0,
-                carrying: None,
+                carried: Carried::Nothing,
                 seen_at: 0,
                 late_ms: 0,
                 known_at: 0,
@@ -323,13 +336,13 @@ impl Scenario {
             me: &self.view.places[place],
             bot: BotFacts {
                 personality: &self.tuning.personalities[self.personality],
-                // [fix-team 5] The skill where every advanced tactic is as today.
-                skill: LifeSkill::even(0.6).tactics,
+                skill: self.skill,
                 weapon: self.weapon.or_else(|| {
                     WeaponKind::of_role(&self.tuning.personalities[self.personality].name)
                 }),
                 map_side: self.side,
                 current: self.current,
+                slot: self.slot,
                 last_ran: &self.last_ran,
                 partner: self.partner,
                 paired: self.paired,
@@ -339,9 +352,10 @@ impl Scenario {
                 no_way_to: &self.no_way_to,
                 own_no_way_to: if self.no_ways_are_the_crews { &[] } else { &self.no_way_to },
                 no_way: self.no_way,
-                set_aside: &[],
+                set_aside: &self.set_aside,
                 failed_stands: &self.failed_stands,
                 prowling: &self.prowling,
+                at_stay: self.at_stay.as_deref(),
                 use_pressed: self.use_pressed,
                 dry: self.dry,
                 hit: self.hit,
@@ -694,7 +708,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
         Side::FIRST,
         1e6,
         |_| false,
-        s.tuning.tdm.gap_full_tickets.map(|t| t.get()),
+        s.tuning.gap_full(s.view.mode.into()),
     );
     assert!(s.sig.behind_late() >= 0.8, "behind_late={}", s.sig.behind_late());
     s.mods.aggression = 0.95;
@@ -783,7 +797,7 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(|k| k.family() == Family::Push), [Intercept, LateDenial, Trade, Hunt, Breach, Prowl]);
     assert_eq!(of(|k| k.family() == Family::Sneak), [Sneak, Flank, Raid]);
     assert_eq!(of(|k| k.family() == Family::Support), [Escort, CoverHuman, PairUp, Buddy]);
-    assert_eq!(of(|k| k.family() == Family::None), [Roam, Collect, Retreat, Heal, Station, Resupply, TrapSpot, Capture, Contest, Grab, Evade, Strike]);
+    assert_eq!(of(|k| k.family() == Family::None), [Roam, Collect, Retreat, Heal, Station, Resupply, TrapSpot, Capture, Contest, Grab, Evade, Strike, Bring]);
     assert_eq!(
         of(PlayKind::seeks_fight),
         [Ambush, Intercept, Flank, Crossfire, PairUp, HoldExit, GuardLead, Trade, Hunt, Cut, Breach, Contest, Prowl]

@@ -9,7 +9,8 @@
 use survarium::v026g::maps::{self, GameMode, SOLO_TEAM};
 
 use super::super::anomalies::Anomalies;
-use super::super::plays::grab;
+use super::super::plays::press::{self, PressFor};
+use super::super::view::TakeRule;
 use super::*;
 
 /// A place is reached from a spawn point when a way leads there past the zones that are on all match or that whoever enters puts on
@@ -86,13 +87,13 @@ enum SaysNo {
     NoWalk,
     /// The drive ends no walk on it.
     Lip,
-    /// The mode's rule, whatever part of the artefact he looks at ([`grab::stand`]).
+    /// The mode's rule, whatever part of the artefact he looks at ([`press::stand`]).
     Rule,
 }
 
 /// Prints how many poses, standing and crouched, on the floors in reach of the artefact lying at `at` each test of the bots' stands keeps.
-fn print_the_floors(tactics: &tactics::Tactics, rule: &catch_battery_rule::Params, at: Vec3) {
-    let (grid, r) = (&tactics.world.grid, catch_battery_rule::REACH);
+fn print_the_floors(tactics: &tactics::Tactics, rule: TakeRule, at: Vec3) {
+    let (grid, r) = (&tactics.world.grid, TakeRule::REACH_M);
     let mut kept = std::collections::BTreeMap::new();
     for floor in grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r]) {
         let feet = grid.position(floor);
@@ -100,7 +101,7 @@ fn print_the_floors(tactics: &tactics::Tactics, rule: &catch_battery_rule::Param
             let tests = [
                 (SaysNo::NoWalk, tactics.walkable(floor)),
                 (SaysNo::Lip, super::super::path::off_lip(grid, feet).is_none()),
-                (SaysNo::Rule, grab::stand(tactics, rule, feet, crouch, at).is_some()),
+                (SaysNo::Rule, press::stand(tactics, PressFor::Take { at, rule }, feet, crouch).is_some()),
             ];
             let says_no = tests.into_iter().find(|&(_, passes)| !passes).map(|(test, _)| test);
             *kept.entry((crouch, says_no)).or_insert(0) += 1;
@@ -111,7 +112,7 @@ fn print_the_floors(tactics: &tactics::Tactics, rule: &catch_battery_rule::Param
 
 /// Prints what the cheapest walk in a line through the zones to one of the bots' stands of the artefact at `at` costs a body at full health,
 /// there and back with no stay, bare and in the bots' kits. Whether one of the kits bears it at what a walk to a last battery may cost.
-fn a_kit_bears_the_crossing(tactics: &tactics::Tactics, rule: &catch_battery_rule::Params, at: Vec3) -> bool {
+fn a_kit_bears_the_crossing(tactics: &tactics::Tactics, rule: TakeRule, at: Vec3) -> bool {
     use super::super::plays::collect::crossing_to;
     use super::super::pools::Pools;
     use super::super::tuning::ZoneErrand;
@@ -120,7 +121,7 @@ fn a_kit_bears_the_crossing(tactics: &tactics::Tactics, rule: &catch_battery_rul
     let tuning = super::bench::bench_tuning();
     let hurt = super::super::hazards::HurtTest::of(&tuning.hazard, tactics.world.grid.body().radius);
     let spend = tuning.take.zone_take.spend.spend(ZoneErrand::Take { outside: 0 });
-    let stands = grab::stands(tactics, rule, at);
+    let stands = press::stands_for(tactics, PressFor::Take { at, rule });
     let mut worn = vec![("bare".to_owned(), Arc::new(ZoneArmour::default()))];
     for tier in [BotTier::Low, BotTier::Mid, BotTier::High] {
         for role in BotRole::ALL {
@@ -159,7 +160,7 @@ fn a_kit_bears_the_crossing(tactics: &tactics::Tactics, rule: &catch_battery_rul
 
 /// The places round the artefact lying at `at`, a hand's breadth apart, on whatever ground is there, from which the mode's rule gives it to a
 /// man who stands or crouches there: by the view at its middle, and by a view at some part of it.
-fn places_to_take_it_from(tactics: &tactics::Tactics, rule: &catch_battery_rule::Params, at: Vec3) -> [Vec<Vec3>; 2] {
+fn places_to_take_it_from(tactics: &tactics::Tactics, rule: TakeRule, at: Vec3) -> [Vec<Vec3>; 2] {
     const STEP_M: f32 = 0.1;
     const PARTS: [f32; 5] = [-0.28, -0.14, 0.0, 0.14, 0.28];
     let sight = &tactics.world.sight;
@@ -167,9 +168,9 @@ fn places_to_take_it_from(tactics: &tactics::Tactics, rule: &catch_battery_rule:
     let gives = |feet: Vec3, crouch: bool, part: Vec3| {
         let eye = super::super::view::still_eye(feet, crouch);
         let to = at + part - eye;
-        to.y.atan2(to.x.hypot(to.z)) > steepest && grab::view_takes(rule, &tactics.world.grid, eye, to * (1.0 / to.length()), at)
+        to.y.atan2(to.x.hypot(to.z)) > steepest && PressFor::Take { at, rule }.done_by(&tactics.world.grid, eye, to * (1.0 / to.length()))
     };
-    let steps = (catch_battery_rule::REACH / STEP_M) as i32;
+    let steps = (TakeRule::REACH_M / STEP_M) as i32;
     let around = (-steps..=steps).flat_map(|x| (-steps..=steps).map(move |z| Vec3::new(x as f32 * STEP_M, 1.5, z as f32 * STEP_M)));
     let ground = around.filter_map(|step| {
         let from = at + step;
@@ -210,12 +211,12 @@ fn a_person_took_it_where_the_bots_were_offered_none() {
     let mut wrong = Vec::new();
     for (project, at, known) in PERSONS_TAKES {
         let map = maps::playable_in(GameMode::CatchTheBattery).find(|map| map.project == project).expect("a map of the mode");
-        let rule = map.catch_battery.expect("the mode's config");
+        let rule = TakeRule::Catch(map.catch_battery.expect("the mode's config"));
         let tactics = tactics_of(&dir, project).expect("the map's file");
         let (at, grid) = (Vec3::from_array(at), &tactics.world.grid);
-        let stands = grab::stands(&tactics, rule, at);
+        let stands = press::stands_for(&tactics, PressFor::Take { at, rule });
         let zoned =
-            |stand: &&grab::Stand| grid.locate(stand.feet, 0.1).is_some_and(|floor| tactics.hazards.zones_at(floor).next().is_some());
+            |stand: &&press::Stand| grid.locate(stand.feet, 0.1).is_some_and(|floor| tactics.hazards.zones_at(floor).next().is_some());
         let in_zones = stands.iter().filter(zoned).count();
         let [middle, part] = places_to_take_it_from(&tactics, rule, at);
         let to_the_bots = match (part.len(), stands.len(), in_zones) {
@@ -249,11 +250,12 @@ fn every_artefacts_place_but_the_known_ones_has_a_stand_bots_walk_to() {
         let points: Vec<Vec3> = points.collect();
         let grid = &tactics.world.grid;
         let points: Vec<_> = points.iter().filter_map(|&at| grid.locate(at, 1.5)).collect();
-        let rule = map.catch_battery.expect("the mode's config");
-        for place in rule.spawners() {
+        let params = map.catch_battery.expect("the mode's config");
+        let rule = TakeRule::Catch(params);
+        for place in params.spawners() {
             let at = Vec3::from_array(place.metres());
             let began = std::time::Instant::now();
-            let stands = grab::stands(&tactics, rule, at);
+            let stands = press::stands_for(&tactics, PressFor::Take { at, rule });
             let took = began.elapsed();
             let floors: Vec<_> = stands.iter().map(|stand| grid.locate(stand.feet, 0.1).expect("a floor's own place")).collect();
             // The most points one stand is walked to from, by the ways that count.

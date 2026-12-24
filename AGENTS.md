@@ -2,6 +2,9 @@
 
 ## Rust client transition
 
+- The whole engine is being replaced by Rust, one part at a time. Before porting a native
+  function or subsystem read `srp-026g/docs/PLAN-RUST-ENGINE.md` and use the skills
+  `ship-of-theseus` (how) and `verify-port` (proof).
 - For networking and client-runtime migration work, read
   `srp-026g/docs/PLAN-RUST-CLIENT.md` and the latest entry in
   `srp-026g/docs/RUST-CLIENT-WORK.md` first. Update the status and handoff with

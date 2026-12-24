@@ -119,7 +119,7 @@ pub(crate) fn the_bots_rest_through_the_start_countdown() {
             clock,
             time_left_s: 600.0,
             total_s: 600.0,
-            playing,
+            match_runs: playing,
         });
         for made in made {
             let moves =

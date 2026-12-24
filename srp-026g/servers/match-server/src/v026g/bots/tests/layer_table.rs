@@ -61,7 +61,6 @@ const KNOWN: &[(&str, &str)] = &[
     ("maps", "dead_links"),
     ("maps", "tactics"),
     ("objective", "know"),
-    ("objective", "plays"),
     ("objective", "signals"),
     ("pace", "plays"),
     ("path", "plays"),

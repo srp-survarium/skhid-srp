@@ -164,11 +164,8 @@ else
 fi
 
 # The offered maps: the list's mapdata/<level>_<weather>.mapdata rows, as srp's projects.
-projects=()
-for path in "${BD_PATH[@]}"; do
-    project=$(bot_map_project "$path") || continue
-    projects+=("$project")
-done
+read_offered_maps || die "nothing is built: a map left out would lose its built files' rows"
+projects=("${OFFERED_PROJECTS[@]}")
 ((${#projects[@]})) || die "release/bot-data.tsv lists no mapdata/*.mapdata"
 
 # Our srp-build-maps: $SRP_BUILD_MAPS_BIN, else built from this checkout (as lib.sh builds srp-game-data).

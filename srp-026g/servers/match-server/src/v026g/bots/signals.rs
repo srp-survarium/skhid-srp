@@ -19,7 +19,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use super::curve::Input;
-use super::objective::DialReads;
+use super::objective::{DialReads, GapFull};
 use super::side::Side;
 use super::tuning::{BotTier, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, Place, PlaceView};
@@ -47,12 +47,11 @@ impl MatchSignals {
     /// `back`: a dead place counted as alive ([Gap 13] its respawn time has come, `think.respawn_times`).
     #[cfg(test)]
     pub(super) fn read(view: &MatchView, side: Side, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
-        Self::read_full_at(view, side, since_theft_s, back, None)
+        Self::read_full_at(view, side, since_theft_s, back, GapFull::default())
     }
 
-    /// [`Self::read`] with Team Deathmatch's gap fully behind at `full_tickets` ([fix-team 4] `tdm.gap_full_tickets`,
-    /// `ObjectiveMap::score_gap_full_at`; `None`: a tenth a ticket).
-    pub(super) fn read_full_at(view: &MatchView, side: Side, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full_tickets: Option<f32>) -> Self {
+    /// [`Self::read`] with the gap fully behind where `full` says (`ObjectiveMap::score_gap_full_at`).
+    pub(super) fn read_full_at(view: &MatchView, side: Side, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full: GapFull) -> Self {
         let count = |ours: bool, alive: bool| {
             view.places
                 .iter()
@@ -62,7 +61,7 @@ impl MatchSignals {
         let theirs_all = count(false, false).max(1);
         Self {
             mode: Some(view.mode),
-            score_gap: view.objective().score_gap_full_at(view, side, full_tickets),
+            score_gap: view.objective().score_gap_full_at(view, side, full),
             time_left_s: view.time_left_s,
             progress: if view.total_s > 0.0 {
                 (1.0 - view.time_left_s / view.total_s).clamp(0.0, 1.0)
