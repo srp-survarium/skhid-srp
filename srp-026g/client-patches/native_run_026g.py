@@ -59,6 +59,12 @@ class Endless(RuntimeError):
     """A run that did not come back."""
 
 
+def _spent():
+    """Seconds of the processor's all the runs so far took."""
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
+
+
 class Runner:
     """`original`: the exe whose code a check calls itself, at OWN from its place, for what a built exe no longer has: what
     the game calls stays at its place, where a function that is gone stops it."""
@@ -79,15 +85,19 @@ class Runner:
         image, request, answers = (self.folder / name for name in ("exe", "job", "answers"))
         image.write_bytes(exe)
         request.write_bytes(job.bytes(repeats))
+        before = _spent()
         done = subprocess.run([self.program, image, request, self.own, answers], capture_output=True, text=True,
                               preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CPU, (self.seconds, self.seconds)))
         if done.returncode == -signal.SIGKILL:
-            raise Endless(f"a run was killed, after {self.seconds} s of the processor's or by somebody")
+            # the limit counts in ticks, and comes a little early
+            if _spent() - before < self.seconds - 1:
+                raise MemoryError("a run was killed from outside, which says nothing of the exe")
+            raise Endless(f"a run took {self.seconds} s of the processor's")
         words = done.stderr.split()
         if done.returncode and len(words) > 11 and all(len(w) == 8 for w in words):
-            signal, case, eip, address, *kept = (int(w, 16) for w in words)
+            stopped, case, eip, address, *kept = (int(w, 16) for w in words)
             names = ("edi", "esi", "ebp", "esp", "ebx", "edx", "ecx", "eax")
-            raise RuntimeError(f"case {case} stopped by signal {signal} at {eip:X}, address {address:X}, "
+            raise RuntimeError(f"case {case} stopped by signal {stopped} at {eip:X}, address {address:X}, "
                                f"{' '.join(f'{n} {v:X}' for n, v in zip(names, kept))}, "
                                f"called from {' '.join(f'{v:X}' for v in kept[8:])}")
         if done.returncode:
