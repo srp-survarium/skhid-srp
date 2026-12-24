@@ -135,7 +135,7 @@ impl<'a> Playing<'a> {
 
     /// Whether the condition that the rule at this place waits for holds and did not hold before.
     fn becomes_true(&mut self, place: usize, condition: &Condition) -> bool {
-        if self.holds(condition) {
+        if self.asked().holds(condition) {
             self.state.held.insert(place)
         } else {
             self.state.held.remove(&place);
@@ -165,7 +165,7 @@ impl<'a> Playing<'a> {
         let mut turn = None;
         for place in places {
             let rule = &self.rules()[place];
-            if !self.may_fire(place, rule, at) {
+            if !self.asked().may_fire(place, rule, at) {
                 continue;
             }
             self.state.fired.insert(place, at);
@@ -181,16 +181,6 @@ impl<'a> Playing<'a> {
             }
         }
         turn
-    }
-
-    fn may_fire(&self, place: usize, rule: &Rule, at: Duration) -> bool {
-        let ready = match (self.state.fired.get(&place), rule.fires) {
-            (None, _) => true,
-            (Some(_), Fires::Once | Fires::OnceFromNow) => false,
-            (Some(last), Fires::Again(apart)) => at >= last.saturating_add(apart.duration()),
-        };
-        let condition = rule.only_if.as_ref();
-        ready && condition.is_none_or(|condition| self.holds(condition))
     }
 
     fn take(&mut self, step: &'a Step, at: Duration) -> Option<Turn<'a>> {
@@ -340,13 +330,12 @@ impl<'a> Playing<'a> {
             .collect()
     }
 
-    fn holds(&self, condition: &Condition) -> bool {
-        let asked = Asked {
+    fn asked(&self) -> Asked<'_> {
+        Asked {
             mission: self.mission,
             difficulty: self.difficulty,
             state: self.state,
             world: self.world,
-        };
-        asked.holds(condition)
+        }
     }
 }

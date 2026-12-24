@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use mission::Text;
 use mission::cast::{People, Person};
 
@@ -33,6 +35,7 @@ fn a_line_says_its_number_as_it_is_now_in_the_form_for_one_or_for_more() {
             run: &play.run,
             world: &play.world,
             around: &Nobody,
+            offered: &BTreeMap::new(),
         };
         filled(&Text::read(line).unwrap(), moment)
     };

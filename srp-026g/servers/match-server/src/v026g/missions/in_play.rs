@@ -8,14 +8,15 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mission::story::Deed;
 use mission::{Drawn, Name};
 
-use super::run::{End, Note, Round, Run, Unplayable, World};
+use super::run::{End, Note, Round, Run, Unplayable, Use, World};
 use super::tell::{Around, Moment, Teller, Told};
-use super::watch::{Sight, Watch};
+use super::watch::{Sight, Watch, offered};
 
 /// The match around the mission at one moment.
 pub struct Scene<'a> {
@@ -63,7 +64,7 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let happened = self.watch.look(&scene.sight, &self.run);
+        let happened = self.watch.look(&scene.sight, &self.run, scene.world);
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let due = self.due(round, scene);
         Due {
@@ -74,12 +75,15 @@ impl InPlay {
 
     /// The panel of the player at this place in the match says a line.
     pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Vec<Told> {
-        let moment = moment(&self.run, scene);
+        let offered = offered(&scene.sight, &self.run, scene.world);
+        let moment = moment(&self.run, scene, &offered);
         self.teller.hears(from, line, moment)
     }
 
     fn due(&mut self, round: Round, scene: &Scene) -> Due {
-        let told = self.teller.round(&round.deeds, moment(&self.run, scene));
+        let offered = offered(&scene.sight, &self.run, scene.world);
+        let moment = moment(&self.run, scene, &offered);
+        let told = self.teller.round(&round.deeds, moment);
         Due {
             deeds: round.deeds,
             told,
@@ -89,10 +93,15 @@ impl InPlay {
     }
 }
 
-fn moment<'a>(run: &'a Run, scene: &Scene<'a>) -> Moment<'a> {
+fn moment<'a>(
+    run: &'a Run,
+    scene: &Scene<'a>,
+    offered: &'a BTreeMap<usize, Use<'a>>,
+) -> Moment<'a> {
     Moment {
         run,
         world: scene.world,
         around: scene.around,
+        offered,
     }
 }

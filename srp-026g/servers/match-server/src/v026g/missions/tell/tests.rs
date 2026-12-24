@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::story::Happening;
 use mission::{Name, Played, Seconds, Spot};
 
 use super::super::meadow::{self, Bell, Play, name};
+use super::super::run::Use;
 use super::{Around, Moment, Teller};
 
 pub struct Nobody;
@@ -44,6 +46,8 @@ struct Show {
     /// How many of the story's deeds the teller knows.
     deeds: usize,
     around: Box<dyn Around>,
+    /// What the player at place 3 looks at.
+    looks_at: Option<Spot>,
     /// Every line, behind the second at which it was told, and for whom if he is not the player at place 3.
     lines: String,
 }
@@ -55,6 +59,7 @@ impl Show {
             teller: Teller::default(),
             deeds: 0,
             around: Box::new(Nobody),
+            looks_at: None,
             lines: String::new(),
         }
     }
@@ -62,7 +67,8 @@ impl Show {
     fn after(&mut self, does: impl FnOnce(&mut Play)) {
         does(&mut self.play);
         let deeds = &self.play.round.deeds;
-        let moment = moment(&self.play, &*self.around);
+        let offered = offered(&self.play, self.looks_at.as_ref());
+        let moment = moment(&self.play, &*self.around, &offered);
         let told = self.teller.round(&deeds[self.deeds..], moment);
         self.deeds = deeds.len();
         self.keep(told);
@@ -76,7 +82,8 @@ impl Show {
     }
 
     fn hears(&mut self, from: usize, line: &str) {
-        let moment = moment(&self.play, &*self.around);
+        let offered = offered(&self.play, self.looks_at.as_ref());
+        let moment = moment(&self.play, &*self.around, &offered);
         let told = self.teller.hears(from, line, moment);
         self.keep(told);
     }
@@ -99,12 +106,24 @@ impl Show {
     }
 }
 
-fn moment<'a>(play: &'a Play, around: &'a dyn Around) -> Moment<'a> {
+fn moment<'a>(
+    play: &'a Play,
+    around: &'a dyn Around,
+    offered: &'a BTreeMap<usize, Use<'a>>,
+) -> Moment<'a> {
     Moment {
         run: &play.run,
         world: &play.world,
         around,
+        offered,
     }
+}
+
+/// What the player at place 3 could use now, who looks at this.
+fn offered<'a>(play: &'a Play, looks_at: Option<&Spot>) -> BTreeMap<usize, Use<'a>> {
+    let uses = play.run.uses(play.run.state().time, &play.world);
+    let before = uses.into_iter().find(|one| Some(one.spot) == looks_at);
+    before.map(|one| (3, one)).into_iter().collect()
 }
 
 /// A stage without a goal that says these steps when a player comes to the bank.
@@ -136,10 +155,12 @@ fn a_whole_mission_is_shown() {
     show.wait_until(1);
     show.hears(3, "L en");
     show.wait_until(26);
+    show.looks_at = Some(Spot::Character(name("baker")));
     show.after(|play| play.enter(30, "bank"));
     show.around = Box::new(Baker { metres: 2.0 });
     let chat = Played::Talk(name("chat"));
     show.play.world.ended.push(chat.clone());
+    show.looks_at = Some(Spot::Point(name("bridge")));
     show.after(|play| play.happens(Duration::from_secs(41), Happening::Done(chat)));
     let rings = Happening::Use {
         spot: Spot::Point(name("bridge")),
@@ -176,6 +197,44 @@ fn whoever_comes_into_a_place_that_was_left_says_his_language_first() {
     assert!(show.lines().contains("G 0 - -|"));
 }
 
+/// The bell can be rung again after two seconds.
+#[test]
+fn a_prompt_stands_while_the_player_can_use_what_he_looks_at() {
+    let ring = "
+    on use=bridge hold=1.5 again=2 prompt=\"Ring\" {
+        hint \"It rings.\"
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut show = Show::of(Play::of(&Bell {
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    }));
+    show.hears(4, "L en");
+    show.hears(3, "L en");
+    show.lines();
+    show.looks_at = Some(Spot::Point(name("bridge")));
+    show.wait_until(2);
+    assert_eq!(show.lines(), "  1.0 U own 2|Ring\n");
+    let rings = Happening::Use {
+        spot: Spot::Point(name("bridge")),
+        hold: Some(Seconds(1.5)),
+    };
+    show.after(|play| play.happens(Duration::from_secs(3), rings));
+    assert_eq!(
+        show.lines(),
+        "  3.0 U - -|\n  3.0 H 2|It rings.\n  3.0 to 4: H 2|It rings.\n"
+    );
+    show.wait_until(6);
+    assert_eq!(show.lines(), "  5.0 U own 2|Ring\n");
+    show.hears(3, "L en");
+    assert!(show.lines().contains("U own 2|Ring"));
+    show.looks_at = None;
+    show.wait_until(7);
+    assert_eq!(show.lines(), "  7.0 U - -|\n");
+}
+
 #[test]
 fn a_game_that_comes_back_gets_the_goal_and_the_rest_of_what_is_being_said() {
     let mut show = says(
@@ -190,12 +249,16 @@ fn a_game_that_comes_back_gets_the_goal_and_the_rest_of_what_is_being_said() {
     show.hears(3, "L en");
     let told = "  4.5 G 0 - -|
   4.5 N 596 r|
+  4.5 U - -|
   4.5 S 2 loner r|Villager|Come here, all of you, and mind the rope.
 ";
     assert_eq!(show.lines(), told);
     show.wait_until(6);
     show.hears(3, "L en");
-    assert_eq!(show.lines(), "  6.0 G 0 - -|\n  6.0 N 594 r|\n");
+    assert_eq!(
+        show.lines(),
+        "  6.0 G 0 - -|\n  6.0 N 594 r|\n  6.0 U - -|\n"
+    );
 }
 
 #[test]

@@ -6,7 +6,7 @@ use mission::story::Happening;
 use mission::{Name, Seconds, Spot};
 
 use super::super::meadow::{Bell, Play, name};
-use super::{Eye, Player, Press, Sight, Watch};
+use super::{Eye, Player, Press, Sight, Watch, offered};
 
 /// The bridge stands 5 m east of the tree, and the baker 5 m east of the bridge, if a test says nothing else.
 const TREE: Position = at(0.0, 0.0);
@@ -77,8 +77,13 @@ impl Watched {
         }
     }
 
-    /// What the watch tells at this time, when these players live.
-    fn look(&mut self, millis: u64, players: &[(usize, Player)]) -> Vec<String> {
+    /// The match at this time, when these players live.
+    fn with_sight<T>(
+        &mut self,
+        millis: u64,
+        players: &[(usize, Player)],
+        does: impl FnOnce(&mut Watch, &Play, &Sight) -> T,
+    ) -> T {
         let sight = Sight {
             at: Duration::from_millis(millis),
             players: players.iter().cloned().collect(),
@@ -88,7 +93,14 @@ impl Watched {
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
             },
         };
-        let happened = self.watch.look(&sight, &self.play.run);
+        does(&mut self.watch, &self.play, &sight)
+    }
+
+    /// What the watch tells at this time, when these players live.
+    fn look(&mut self, millis: u64, players: &[(usize, Player)]) -> Vec<String> {
+        let happened = self.with_sight(millis, players, |watch, play, sight| {
+            watch.look(sight, &play.run, &play.world)
+        });
         let told = happened.iter().map(|happened| {
             let what = match &happened.what {
                 Happening::Enter(area) => format!("enters {area}"),
@@ -114,6 +126,16 @@ impl Watched {
             .filter(|line| line.contains("uses"))
             .collect()
     }
+}
+
+/// What these players could use now, by their places.
+fn offers(watched: &mut Watched, players: &[(usize, Player)]) -> Vec<String> {
+    watched.with_sight(1000, players, |_, play, sight| {
+        let offered = offered(sight, &play.run, &play.world).into_iter();
+        let words =
+            offered.map(|(place, one)| format!("{place} {}{}", word(one.spot), held(one.hold)));
+        words.collect()
+    })
 }
 
 fn word(spot: &Spot) -> &Name {
@@ -315,4 +337,49 @@ fn only_what_the_present_stage_waits_for_can_be_used() {
     let mut watched = Watched::new();
     let told = watched.uses(1000, &player(0.5, TREE), &since(1000));
     assert_eq!(told, NOTHING);
+}
+
+#[test]
+fn each_player_is_offered_what_he_looks_at() {
+    let mut watched = Watched::new();
+    let players = [
+        (0, player(4.5, BRIDGE)),
+        (1, player(9.5, BAKER)),
+        (2, player(4.5, at(4.5, 9.0))),
+        (3, player(0.5, TREE)),
+    ];
+    assert_eq!(offers(&mut watched, &players), ["0 bridge", "1 baker"]);
+}
+
+/// The bell can be rung once the rope hangs, which it does after the first use of the tree.
+#[test]
+fn what_would_do_nothing_is_not_offered_and_cannot_be_used() {
+    let ring = "
+    on use=tree prompt=\"Hang the rope\" {
+        set rope 1
+    }
+    on use=bridge if=\"rope == 1\" prompt=\"Ring\" {
+        win
+    }";
+    let mut watched = Watched::new();
+    watched.play = Play::of(&Bell {
+        head: "fact rope 0 min=0 max=1",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    let (at_the_tree, at_the_bridge) = (player(0.5, TREE), player(4.5, BRIDGE));
+    let players = [(0, at_the_tree.clone()), (1, at_the_bridge.clone())];
+    assert_eq!(offers(&mut watched, &players), ["0 tree"]);
+    assert_eq!(watched.uses(1000, &at_the_bridge, &since(1000)), NOTHING);
+
+    let hangs = Happening::Use {
+        spot: Spot::Point(name("tree")),
+        hold: None,
+    };
+    watched.play.happens(Duration::from_secs(1), hangs);
+    assert_eq!(offers(&mut watched, &players), ["1 bridge"]);
+    let told = watched.uses(1200, &at_the_tree, &since(1200));
+    assert_eq!(told, NOTHING, "the rope hangs");
+    let told = watched.uses(1400, &at_the_bridge, &since(1400));
+    assert_eq!(told, ["1400 uses bridge"]);
 }

@@ -94,17 +94,17 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
         play.panel_says(PLAYER, "L en", scene)
     });
     let shown: Vec<_> = shown.iter().map(|told| (told.to, told.line.as_str())).collect();
-    assert_eq!(shown, [(PLAYER, "G 0 - 500,0,0|Find the bridge."), (PLAYER, "N 599 r|")]);
+    assert_eq!(shown, [(PLAYER, "G 0 - 500,0,0|Find the bridge."), (PLAYER, "N 599 r|"), (PLAYER, "U - -|")]);
 
     let at_the_bank = with_scene(secs(2), 4.5, &[], |scene| play.round(scene));
-    assert_eq!(lines(&at_the_bank), ["G 0 - -|", "H 2|Hold the key."]);
+    assert_eq!(lines(&at_the_bank), ["G 0 - -|", "U own 2|Ring", "H 2|Hold the key."]);
     assert_eq!(at_the_bank.end, None);
 
     let held = [Press { down: secs(3), up: None }];
     let begins = with_scene(secs(3), 4.5, &held, |scene| play.round(scene));
     assert_eq!((lines(&begins), &begins.end), (vec![], &None));
     let rung = with_scene(secs(5), 4.5, &held, |scene| play.round(scene));
-    assert_eq!(lines(&rung), ["S 2 - v||Well rung."]);
+    assert_eq!(lines(&rung), ["U - -|", "S 2 - v||Well rung."]);
     assert_eq!(rung.end, Some(End::Won));
 
     let after = with_scene(secs(6), 4.5, &held, |scene| play.round(scene));
