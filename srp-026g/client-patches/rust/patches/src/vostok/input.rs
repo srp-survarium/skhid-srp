@@ -18,6 +18,20 @@ use crate::raw;
 pub struct Action(pub u32);
 
 impl Action {
+    /// The weapon keys (wpn_1, wpn_2, default 1 and 2), and the wheel's next
+    /// and previous weapon.
+    pub const WEAPON_1: Action = Action(0x1D);
+    pub const WEAPON_2: Action = Action(0x1E);
+    pub const WEAPON_NEXT: Action = Action(0x24);
+    pub const WEAPON_PREV: Action = Action(0x25);
+    /// throw_grenade, default G.
+    pub const GRENADE: Action = Action(0x20);
+    /// use, default E.
+    pub const USE: Action = Action(0x35);
+    /// quick_use_1 (default 3); the six quick places' actions follow each
+    /// other, to quick_use_6.
+    pub const QUICK_USE_1: Action = Action(0x39);
+    pub const QUICK_USE_6: Action = Action(0x3E);
     /// commit_suicide, default key K (action table entry 0xA74D20).
     pub const COMMIT_SUICIDE: Action = Action(0x1F);
     /// spot.
@@ -37,6 +51,9 @@ impl Action {
     /// item_hotkeys_026g.asm, kind 8, default I): push-to-talk of the radio
     /// to all, both teams.
     pub const PTT_ALL: Action = Action(0x5B);
+    /// call_companion (patch 611's row of the moved action table, default B): a mission's call of a friend who
+    /// waits.
+    pub const CALL_COMPANION: Action = Action(0x63);
     /// screenshot: the action table's entry 0xA74CBC, the game's `torch`,
     /// which nothing in the game reads; patch 152 names it and gives it F11.
     pub const SCREENSHOT: Action = Action(0x1A);
@@ -392,6 +409,80 @@ impl<'t> KeyAction<'t> {
     /// The action the key's own binding gives it, for the kinds the handler asks.
     pub fn action(&self) -> Action {
         self.action
+    }
+
+    pub fn handler(&mut self) -> &mut InputHandler<'t> {
+        &mut self.handler
+    }
+}
+
+/// A mouse button's event at player_input_handler::on_mouse_key_action once
+/// the key binder answered (`mission_keys.button`, 0x23FF82).
+pub struct ButtonAction<'t> {
+    handler: InputHandler<'t>,
+    button: u32,
+    state: ActionState,
+    action: Action,
+}
+
+impl<'t> ButtonAction<'t> {
+    /// None for a kind the engine does not define.
+    pub fn at(ctx: &'t Context<'_>) -> Option<ButtonAction<'t>> {
+        use raw::site::mission_keys_button as site;
+        // SAFETY: the context is this site's: EAX the binder's answer, EBX
+        // the handler and EBP on_mouse_key_action's frame (its arguments the
+        // button at +0Ch and its kind at +10h), alive while it runs on the
+        // game's thread.
+        let (action, this, button, kind) = unsafe {
+            let frame = site::frame(ctx)?;
+            (site::action(ctx), site::handler(ctx)?, *frame.button(), *frame.state())
+        };
+        // a button's kinds are the pushed states (down 0, up 1, held 2)
+        let state = ActionState::parse(kind).ok()?;
+        let handler = InputHandler { this, thread: ctx.thread() };
+        Some(ButtonAction { handler, button, state, action: Action(action) })
+    }
+
+    /// The button's code: 151h and its number, from the left one.
+    pub fn button(&self) -> u32 {
+        self.button
+    }
+
+    pub fn state(&self) -> ActionState {
+        self.state
+    }
+
+    pub fn action(&self) -> Action {
+        self.action
+    }
+
+    pub fn handler(&mut self) -> &mut InputHandler<'t> {
+        &mut self.handler
+    }
+}
+
+/// A notch of the mouse's wheel at player_input_handler::on_mouse_move once
+/// the key binder answered (`mission_keys.wheel`, 0x24104B), about to push
+/// the notch's action.
+pub struct WheelAction<'t> {
+    handler: InputHandler<'t>,
+    turned: i32,
+}
+
+impl<'t> WheelAction<'t> {
+    pub fn at(ctx: &'t Context<'_>) -> Option<WheelAction<'t>> {
+        use raw::site::mission_keys_wheel as site;
+        // SAFETY: the context is this site's: EBX the handler and EBP
+        // on_mouse_move's frame (its wheel at +14h), alive while it runs on
+        // the game's thread.
+        let (this, turned) = unsafe { (site::handler(ctx)?, *site::frame(ctx)?.wheel()) };
+        let handler = InputHandler { this, thread: ctx.thread() };
+        Some(WheelAction { handler, turned: turned as i32 })
+    }
+
+    /// How far the wheel turned: above 0 away from the player (up).
+    pub fn turned(&self) -> i32 {
+        self.turned
     }
 
     pub fn handler(&mut self) -> &mut InputHandler<'t> {

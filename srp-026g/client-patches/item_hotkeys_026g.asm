@@ -149,6 +149,9 @@ actions:                           ; the game's 60 rows (0xA74AF0), in their ord
     ACTION reticle_previous, 0x61, 5, 0, 0x9FDA68   ; reticle_previous, kNEXT
     ; Patch 420: manual pneumatic pump / capacitor dynamo / spring crank (bit 28; Hold R / full-mag R / RMB also pump).
     ACTION pump_weapon, 0x62, 5, 0, 0               ; pump_weapon, unbound by default
+    ; Patch 611: a mission's call of a waiting friend. Default B (no other row's), which a player's own
+    ; bind of B takes back (bind_key 0x207DC0).
+    ACTION call_companion, 0x63, 5, 0, 0x9FDC6C     ; call_companion, kB
 
 ; Their names: what user.cfg's `bind <action> <key>` names.
 use_onyx:
@@ -199,3 +202,5 @@ reticle_previous:
     db "reticle_previous", 0
 pump_weapon:
     db "pump_weapon", 0
+call_companion:
+    db "call_companion", 0

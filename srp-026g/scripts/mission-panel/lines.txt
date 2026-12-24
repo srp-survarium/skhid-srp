@@ -321,7 +321,10 @@ wait 1700
 
 [the mark begins where the server says, goes past a closed answer and round the ends; a pick is told once]
 < M|
+; the game is told whether a talk is open: it gives the talk its keys
+= talking 0
 < T 4 border|Miller
+= talking 0 1
 < S - border 1 1|Miller|Good morning. What brings you here?
 < A 1 y 4|We will repair the wheel.
 < A 2 g 4 *|Who owns the mill?
@@ -414,6 +417,7 @@ take
 < S - - 1 1|Stranger|Which way to the ferry?
 = talk Stranger / Which way to the ferry?
 < T -|
+= talking 0 0 1 1 0
 < S - border 1 1|Miller|No talk is open.
 < A 1 w 1|Not now.
 wait 400
