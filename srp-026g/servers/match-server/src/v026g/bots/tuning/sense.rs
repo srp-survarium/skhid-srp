@@ -74,8 +74,10 @@ pub(crate) struct SenseTuning {
     /// open fire within a second at 0.32, 0.17 and 0.15 of the rate at one in the open (50 to 70, 70 to 85, over 85 % hidden), people
     /// at 0.37, 0.20 and 0.09.
     pub(crate) leaves_s: f32,
-    /// Hearing ranges, metres.
+    /// A shot heard from farther than this is a far one in the bench's counts, metres. No bot hears by it: a shot carries as far as
+    /// its weapon does (`shots`).
     pub(crate) shot_m: f32,
+    /// Hearing ranges, metres.
     pub(crate) sprint_m: f32,
     pub(crate) reload_m: f32,
     pub(crate) use_m: f32,
@@ -98,8 +100,7 @@ pub(crate) struct SenseTuning {
     /// by `base_player::detect_usable_object` 0x2D84C0). The bench's stand-in
     /// client uses the same value.
     pub(crate) use_ray_m: f32,
-    /// Shots heard at the flat range or by the weapon
-    /// ([`ShotRanges`], H1c, the default).
+    /// How far a shot is heard whose weapon is not known.
     pub(crate) shots: ShotRanges,
     /// The sprint sound follows the body (H1a): only when the body moves at least this fast (m/s),
     /// so a body kept out of sprint by the client is heard as walking steps.

@@ -325,7 +325,7 @@ fn look(
     if let Err(miss) = gate(me, enemy, since, tuning) {
         return LookOutcome::Failed(miss);
     }
-    ray_test(me, (enemy, tuning.parts), me.known_at.max(enemy.known_at), sight, Veil::Clear, rays).0
+    ray_test(me, enemy, tuning.parts, me.known_at.max(enemy.known_at), sight, Veil::Clear, rays).0
 }
 
 /// [`look`]'s rays at the parts of `enemy` that have to show, through `veil` (`smoke.rs`): a part the smoke hides is not
@@ -335,7 +335,8 @@ fn look(
 /// enemy's world-fix feet when that fallback saw them.
 fn ray_test(
     me: &PlaceView,
-    (enemy, parts): (&PlaceView, Parts),
+    enemy: &PlaceView,
+    parts: Parts,
     clock: u32,
     sight: &RayTree,
     veil: Veil<'_>,
@@ -519,7 +520,7 @@ pub(super) fn sense_looks(
         // cannot see what is in front of it, because the others took the
         // rays, is no fair bot.
         let mut own = RayBudget::new(LOOK_RAYS);
-        let (outcome, fix_at) = ray_test(me, (enemy, senses.sight.parts), view.clock, sight, veil, &mut own);
+        let (outcome, fix_at) = ray_test(me, enemy, senses.sight.parts, view.clock, sight, veil, &mut own);
         rays.exempt += LOOK_RAYS - own.left;
         if outcome == LookOutcome::Seen {
             let mut percept = seen_percept(enemy, view);
