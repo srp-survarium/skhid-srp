@@ -1,9 +1,11 @@
 //! What a mission shows its players on the panel of their HUD: the present goal with its pin, the time that is left, what they
 //! can use, hints, and what people say.
 //!
+//! Each player reads in his own language what somebody has translated, and the rest in English.
+//!
 //! **State, not a backlog.** A panel says its player's language when it is empty: at the start, after its game came back,
 //! or after it has missed lines. It gets what it should show at that moment and nothing older: the goal, the time, what
-//! its player can use where he looks, and the words that somebody is just saying.
+//! its player can use where he looks, and the hint and the words that are just being given.
 //!
 //! A line is `<kind> <field> <field>...|<text>` ([`line`]).
 
@@ -18,11 +20,11 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::story::Deed;
-use mission::{Name, Speaker, Spot, Text, Whereabouts};
+use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::run::{Run, Use, World};
 use line::{Heard, Line, Pin, Prompt, Voice};
-use words::{filled, reading_time};
+use words::{filled_in, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.
 const HEARD_WITHIN: f64 = 20.0;
@@ -57,33 +59,47 @@ pub struct Told {
 pub struct Teller {
     /// Only a panel that has said its language is told anything.
     panels: BTreeMap<usize, Panel>,
+    hint: Option<Hint>,
     caption: Option<Caption>,
 }
 
-/// The lines of state that a panel shows.
+/// The lines of state that a panel shows, and the language of its player. None: English.
 struct Panel {
+    language: Option<Language>,
     goal: String,
     prompt: String,
+}
+
+/// The hint that was given last.
+struct Hint {
+    text: Text,
+    given: Duration,
 }
 
 /// What somebody is just saying.
 struct Caption {
     speaker: Speaker,
-    words: String,
-    until: Duration,
+    line: Text,
+    since: Duration,
 }
 
 impl Teller {
     /// The panel of the player at this place says a line. When it says its language it is told all that it should show.
     pub fn hears(&mut self, from: usize, line: &str, moment: Moment) -> Vec<Told> {
-        if !says_language(line) {
+        let Some(language) = said_language(line) else {
             return Vec::new();
-        }
-        let goal = goal_line(moment);
-        let prompt = prompt_line(from, moment);
+        };
+        let goal = goal_line(language, moment);
+        let prompt = prompt_line(from, language, moment);
         let lines = [goal.clone(), time_line(moment), prompt.clone()];
-        let lines = lines.into_iter().chain(self.caption_line(from, moment));
-        self.panels.insert(from, Panel { goal, prompt });
+        let lines = lines.into_iter().chain(self.hint_line(language, moment));
+        let lines = lines.chain(self.caption_line(from, language, moment));
+        let panel = Panel {
+            language,
+            goal,
+            prompt,
+        };
+        self.panels.insert(from, panel);
         lines.map(|line| Told { to: from, line }).collect()
     }
 
@@ -98,14 +114,14 @@ impl Teller {
         for deed in deeds {
             match deed {
                 Deed::Hint(text) => {
-                    let text = filled(text, moment);
-                    let seconds = reading_time(&text);
-                    let line = Line::Hint { seconds, text }.to_string();
-                    told.extend(self.to_each(|_| Some(line.clone())));
+                    self.hints(text, moment);
+                    told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
                 Deed::Say { speaker, line } => {
                     self.speaks(speaker, line, moment);
-                    told.extend(self.to_each(|to| self.caption_line(to, moment)));
+                    told.extend(
+                        self.to_each(|to, language| self.caption_line(to, language, moment)),
+                    );
                 }
                 Deed::Talk(_)
                 | Deed::Bring { .. }
@@ -118,11 +134,11 @@ impl Teller {
     }
 
     fn changed_state(&mut self, moment: Moment) -> Vec<Told> {
-        let goal = goal_line(moment);
         let mut told = Vec::new();
         for (&to, panel) in &mut self.panels {
-            let prompt = prompt_line(to, moment);
-            let state = [(&mut panel.goal, goal.clone()), (&mut panel.prompt, prompt)];
+            let goal = goal_line(panel.language, moment);
+            let prompt = prompt_line(to, panel.language, moment);
+            let state = [(&mut panel.goal, goal), (&mut panel.prompt, prompt)];
             for (shown, line) in state {
                 if *shown != line {
                     shown.clone_from(&line);
@@ -133,48 +149,72 @@ impl Teller {
         told
     }
 
-    fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
-        let words = filled(line, moment);
-        let until = moment.run.state().time + Duration::from_secs(reading_time(&words));
-        let speaker = speaker.clone();
-        self.caption = Some(Caption {
-            speaker,
-            words,
-            until,
+    fn hints(&mut self, hint: &Text, moment: Moment) {
+        self.hint = Some(Hint {
+            text: hint.clone(),
+            given: moment.run.state().time,
         });
     }
 
-    fn to_each(&self, line: impl Fn(usize) -> Option<String>) -> Vec<Told> {
-        let told = self.panels.keys().filter_map(|to| {
-            let (to, line) = (*to, line(*to)?);
+    /// The hint for as long as a player of this language can still read it; None once that time is over.
+    fn hint_line(&self, language: Option<Language>, moment: Moment) -> Option<String> {
+        let hint = self.hint.as_ref()?;
+        let text = filled_in(&hint.text, language, moment);
+        let seconds = seconds_left(&text, hint.given, moment)?;
+        Some(Line::Hint { seconds, text }.to_string())
+    }
+
+    fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
+        self.caption = Some(Caption {
+            speaker: speaker.clone(),
+            line: line.clone(),
+            since: moment.run.state().time,
+        });
+    }
+
+    fn to_each(&self, line: impl Fn(usize, Option<Language>) -> Option<String>) -> Vec<Told> {
+        let told = self.panels.iter().filter_map(|(&to, panel)| {
+            let line = line(to, panel.language)?;
             Some(Told { to, line })
         });
         told.collect()
     }
 
-    /// What is just being said, as the player at this place hears it; None while nobody speaks.
-    fn caption_line(&self, to: usize, moment: Moment) -> Option<String> {
+    /// What is just being said, as the player at this place hears and reads it; None while nobody speaks.
+    fn caption_line(
+        &self,
+        to: usize,
+        language: Option<Language>,
+        moment: Moment,
+    ) -> Option<String> {
         let caption = self.caption.as_ref()?;
-        let left = caption.until.saturating_sub(moment.run.state().time);
-        if left.is_zero() {
-            return None;
-        }
+        let words = filled_in(&caption.line, language, moment);
+        let seconds = seconds_left(&words, caption.since, moment)?;
         let line = Line::Caption {
-            seconds: whole_seconds(left),
-            voice: voice(&caption.speaker, to, moment),
-            words: &caption.words,
+            seconds,
+            voice: voice(&caption.speaker, to, language, moment),
+            words: &words,
         };
         Some(line.to_string())
     }
 }
 
-/// `L uk`: the panel is there and shows nothing yet, and its player reads Ukrainian.
-fn says_language(line: &str) -> bool {
-    let language = line.strip_prefix("L ");
-    language.is_some_and(|word| word.len() == 2 && word.bytes().all(|b| b.is_ascii_lowercase()))
+/// How many seconds these words, shown since this time of the story, still have. None once their reading time is over.
+fn seconds_left(words: &str, since: Duration, moment: Moment) -> Option<u64> {
+    let until = since + Duration::from_secs(reading_time(words));
+    let left = until.saturating_sub(moment.run.state().time);
+    (!left.is_zero()).then(|| whole_seconds(left))
 }
 
-fn goal_line(moment: Moment) -> String {
+/// `L uk`: the panel is there and shows nothing yet, and its player reads Ukrainian. None: the line says no language.
+/// Some(None): English, or a language into which no mission is translated.
+fn said_language(line: &str) -> Option<Option<Language>> {
+    let code = line.strip_prefix("L ")?;
+    let is_code = code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
+    is_code.then(|| Language::of(code))
+}
+
+fn goal_line(language: Option<Language>, moment: Moment) -> String {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let Some(goal) = &mission.stages[&state.stage].goal else {
         return Line::NoGoal.to_string();
@@ -183,7 +223,7 @@ fn goal_line(moment: Moment) -> String {
     let line = Line::Goal {
         task: mission.objectives.range(..objective).count(),
         pin: pin(goal.marker.as_ref(), moment),
-        text: filled(&mission.objectives[objective].goal, moment),
+        text: filled_in(&mission.objectives[objective].goal, language, moment),
     };
     line.to_string()
 }
@@ -203,11 +243,11 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
     }
 }
 
-fn prompt_line(to: usize, moment: Moment) -> String {
+fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String {
     let offered = moment.offered.get(&to);
     let line = offered.and_then(|offered| {
         let word = match (offered.prompt, offered.spot) {
-            (Some(text), _) => Prompt::Own(filled(text, moment)),
+            (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
             (None, Spot::Character(_)) => Prompt::Talk,
             (None, Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_)) => return None,
         };
@@ -224,7 +264,7 @@ fn time_line(moment: Moment) -> String {
     Line::Time(whole_seconds(left)).to_string()
 }
 
-fn voice(speaker: &Speaker, to: usize, moment: Moment) -> Voice {
+fn voice(speaker: &Speaker, to: usize, language: Option<Language>, moment: Moment) -> Voice {
     let Speaker::Character(name) = speaker else {
         return Voice::NoBody;
     };
@@ -234,7 +274,7 @@ fn voice(speaker: &Speaker, to: usize, moment: Moment) -> Voice {
     let emblem = mission.shared.factions[&shown.faction].emblem.clone();
     let distance = moment.around.distance(to, name);
     Voice::Of {
-        name: filled(&shown.shown, moment),
+        name: filled_in(&shown.shown, language, moment),
         emblem,
         heard: if distance.is_some_and(|metres| metres <= HEARD_WITHIN) {
             Heard::Himself
