@@ -415,8 +415,8 @@ impl Walkers {
             walkers.bots.set_plain_respawn_ms(rules.respawn_ms());
             // Research's units: their stands and watch spots are made with the map's load.
             walkers.bots.set_research_units(formed.played.map().research);
-            // Catch the Artifact's places: the stands at them are made with the map's load too.
-            walkers.bots.set_artefact(formed.played.map().catch_battery);
+            // The places of the mode's artefact: the stands at them are made with the map's load too.
+            walkers.bots.set_artefact(crate::v026g::bots::view::TakeRule::of_map(formed.played.map()));
             // [Gap 8] The map's spawn protection.
             walkers.bots.set_spawn_protection(formed.played.map().spawn_protection);
             for (place, armour) in armours.into_iter().enumerate() {

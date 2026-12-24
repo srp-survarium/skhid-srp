@@ -199,7 +199,8 @@ fn region_way(tactics: &Tactics, from: u32, to: u32, open: impl Fn(u32) -> bool)
     None
 }
 
-/// [objective way] A walk through some places in order on the regions' graph: what it costs, and where it goes.
+/// [objective way] A walk through some places in order on the regions' graph, or one lane of two ([`two_lanes`]): what it costs, and where
+/// it goes.
 pub(super) struct WayThrough {
     /// Its legs' costs, each counted between its own ends ([`RegionWay::cost_between`]), m.
     pub(super) cost: f32,
@@ -227,7 +228,7 @@ const STOP_M: f32 = 3.0;
 
 /// The lane test's distance, m: two legs within it of each other all the way are one lane (its 30 m one-sided Hausdorff,
 /// `lane-band-humans-v2.py`); [`HUMAN_LEGS`] was counted with it. A second lane is one only somewhere this far off L1.
-const LANE_TEST_M: f32 = 30.0;
+pub(super) const LANE_TEST_M: f32 = 30.0;
 
 /// A full tree on the regions from `root` (Dijkstra, no goal; the links' costs as [`region_way`]'s), through the regions `open`
 /// gives true for: each region's cost, and its tree neighbour toward the root with the link's cost. `back`: over the links reversed
@@ -336,6 +337,37 @@ fn plateau_way(
         })
     });
     (plateaus, kept)
+}
+
+/// The two lanes between two places, for nobody in particular: what [`draw`] draws between for a bot that walks there.
+pub(super) struct TwoLanes {
+    /// The cheaper of the two.
+    pub(super) first: WayThrough,
+    /// Another passage; none where the map has none.
+    pub(super) second: Option<WayThrough>,
+}
+
+/// The two lanes from floor `from` to floor `to` by the regions `open` gives true for: the least-cost way ([`region_way`]) and the plateau
+/// method's second one ([`plateau_way`]), which comes `away_m` or more off the first somewhere. None with no way at all.
+pub(super) fn two_lanes(tactics: &Tactics, [from, to]: [NodeId; 2], away_m: f32, open: &dyn Fn(u32) -> bool) -> Option<TwoLanes> {
+    let (grid, regions) = (&tactics.world.grid, tactics.regions());
+    let (regions_at, ends) = ([from, to].map(|node| regions.of(node)), [from, to].map(|node| grid.position(node)));
+    let [start, goal] = regions_at;
+    let second_of = |first: &RegionWay| {
+        let (_, kept) = plateau_way(tactics, start, goal, open, first, ends, away_m);
+        kept.map(|(way, cost, _)| (way, cost))
+    };
+    let mut first = region_way(tactics, start, goal, open)?;
+    let mut cost = first.cost_between(tactics, ends[0], ends[1]);
+    let mut second = second_of(&first);
+    // The regions rank the ways from their end regions' middles: between the walk's own ends the other may be the cheaper ([`draw`]).
+    if let Some((way, _)) = second.take_if(|(_, other)| *other < cost) {
+        cost = way.cost_between(tactics, ends[0], ends[1]);
+        second = second_of(&way);
+        first = way;
+    }
+    let lane = |way: &RegionWay, cost: f32| WayThrough { cost, points: way.points(tactics) };
+    Some(TwoLanes { first: lane(&first, cost), second: second.map(|(way, cost)| lane(&way, cost)) })
 }
 
 /// [plateau] The regions a held plateau lane keeps out of: all but its way's and those linked to them (its [`room`]).
@@ -1410,6 +1442,27 @@ mod tests {
         let shut = outside(&tactics, &way);
         assert!(way.regions.iter().all(|&(r, _)| !shut[r as usize]) && shut.iter().any(|&s| s));
         assert!(plateau_note((plateaus, Some(Vec3::new(40.0, 0.0, 38.5)))).ends_with(&format!("plateaus {plateaus}, via (40.0, 38.5)")));
+    }
+
+    /// The two lanes between two places on that field with its two gaps, for nobody in particular: by the near gap, and by the other one,
+    /// dearer. With the far gap closed to it a body has one lane, with both closed none.
+    #[test]
+    fn two_places_have_two_lanes_where_the_map_has_two_passages() {
+        let solids = crate::v026g::bots::body::tests::wall_x(40.0, 28.0, 37.0);
+        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {}), 1.0);
+        let (grid, regions) = (&tactics.world.grid, tactics.regions());
+        let ends = [10.0, 70.0].map(|x| grid.locate(Vec3::new(x, 0.0, 10.0), 1.5).expect("a floor"));
+        let shut_from = |z: f32| move |r: u32| {
+            let at = grid.position(regions.middle(r));
+            !((32.0..48.0).contains(&at.x) && at.z > z)
+        };
+        let lanes = two_lanes(&tactics, ends, 5.0, &|_| true).expect("a way");
+        let second = lanes.second.expect("a second passage");
+        assert!(lanes.first.cost <= second.cost, "{} {}", lanes.first.cost, second.cost);
+        assert!(farthest_off(&second.points, &lanes.first.points) >= 5.0, "{:?}", second.points);
+        let one = two_lanes(&tactics, ends, 5.0, &shut_from(32.0)).expect("the near gap");
+        assert!(one.second.is_none_or(|other| other.points.iter().all(|at| at.z < 32.0 || !(32.0..48.0).contains(&at.x))), "the far gap is shut");
+        assert!(two_lanes(&tactics, ends, 5.0, &shut_from(16.0)).is_none(), "both gaps are shut");
     }
 
     /// A way's leap links are those whose cost is over its middles' distance by a drop's half penalty or more.

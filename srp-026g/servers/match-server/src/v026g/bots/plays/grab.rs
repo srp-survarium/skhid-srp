@@ -12,7 +12,7 @@
 //!   reckons its own place between two worlds, so it presses only once the view would take it from a little beside that place too.
 //! - **After the press** it goes as the carrier goes ([`super::evade`]), for a world that shows who has the artefact comes up to 2 s
 //!   later. One that shows it lying there still sends the bot back, to another stand.
-//! - **The stand** ([`stands`], [`open_stands`]): a floor from which the rule takes it (it may lie on a shelf, on a crate no way leads
+//! - **The stand** ([`stands_for`], [`open_stands`]): a floor from which the rule takes it (it may lie on a shelf, on a crate no way leads
 //!   onto, or at the foot of a platform) and to which this bot can go. First those it takes it from a step off too, then the nearest.
 //!   The next one as the drive finds no way there, after a while at it without a press, or without getting nearer. Once all have
 //!   failed each has one more turn, and then the play fails.
@@ -33,7 +33,8 @@ use crate::v026g::bots::objective::Progress;
 use crate::v026g::bots::path;
 use crate::v026g::bots::pitch::Pitch;
 use crate::v026g::bots::tactics::Tactics;
-use crate::v026g::bots::view::{ArtefactOnMap, TakeRule, still_eye};
+use crate::v026g::bots::side::Team;
+use crate::v026g::bots::view::{ArtefactOnMap, PutRule, TakeRule, still_eye};
 
 super::num::numbers! { Grab {
     /// The play's switch, for the bench alone: 1 on, 0 off (nobody goes for the artefact but by chance).
@@ -109,7 +110,7 @@ pub(in super::super) enum Refusal {
     SetAside,
     /// Out of rounds, or another test of every play ([`Ctx::candidate`]).
     Unfit,
-    /// No floor of the bots takes it by the view straight at it ([`stands`]).
+    /// No floor of the bots takes it by the view straight at it ([`stands_for`]).
     NoStand,
     /// It can go to none of them now.
     Shut(ShutStands),
@@ -185,7 +186,7 @@ fn offer(cx: &Ctx, Lying { at, until, rule }: Lying) -> Result<Candidate, Refusa
         return Err(if cx.set_aside(PlayKind::Grab, target) { Refusal::SetAside } else { Refusal::Unfit });
     };
     // The way there last: it costs the most.
-    let all = cx.memo.artefact_stands(cx.tactics, rule, at);
+    let all = cx.memo.press_stands(cx.tactics, PressFor::Take { at, rule });
     if all.is_empty() {
         return Err(Refusal::NoStand);
     }
@@ -220,17 +221,76 @@ fn first(cx: &Ctx, at: Vec3) -> f32 {
     known.map(|track| odds(track.at)).fold(1.0, f32::min)
 }
 
-/// A stand to take the artefact from.
+/// What USE is pressed for from a stand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) enum PressFor {
+    /// The artefact lying `at`: the press takes it.
+    Take { at: Vec3, rule: TakeRule },
+    /// A team's base: the press puts the artefact in.
+    Put(PutRule),
+}
+
+/// Half the height of a base's box, metres: 1.15 m, and 1.2 m wide (`scripts/artefact-hunt/make_pack.py`, `BOX_HEIGHT`). The rule tells where a
+/// base stands and not how large it is.
+const BASE_MIDDLE_M: f32 = 0.575;
+/// A floor from which USE reaches a base is within this of its place across, metres: the key's reach and half the box's width, and a metre for
+/// a box that stands beside its place. A base for which that is too near has no stand, and the map's build says so (`hunt_spots`).
+const BASE_WITHIN_M: f32 = TakeRule::REACH_M + 1.6;
+
+impl PressFor {
+    /// What a map of `rule` has a press for wherever a match goes: the artefact at each place where it appears, and the teams' bases.
+    pub(in super::super) fn of_map(rule: TakeRule) -> Vec<Self> {
+        let takes = rule.places().into_iter().map(|at| Self::Take { at, rule });
+        let puts = [Team::First, Team::Second].into_iter().filter_map(|team| rule.put_by(team)).map(Self::Put);
+        takes.chain(puts).collect()
+    }
+
+    /// Its middle, at which a bot looks if it can.
+    pub(in super::super) fn middle(self) -> Vec3 {
+        match self {
+            Self::Take { at, .. } => at,
+            Self::Put(rule) => rule.base() + Vec3::new(0.0, BASE_MIDDLE_M, 0.0),
+        }
+    }
+
+    /// No floor farther from its middle than this across is a stand, metres.
+    fn within_m(self) -> f32 {
+        match self {
+            Self::Take { .. } => TakeRule::REACH_M,
+            Self::Put(_) => BASE_WITHIN_M,
+        }
+    }
+
+    /// Where a bot looks for it, metres to the right of its middle and up from it as the bot sees it, in this order: the level may hide its
+    /// middle (the edge of the platform the bot stands on).
+    fn parts_m(self) -> &'static [(f32, f32)] {
+        match self {
+            // The rule takes it by any part of its sphere (0.3 m).
+            Self::Take { .. } => &[(0.0, 0.0), (0.0, 0.2), (0.2, 0.0), (-0.2, 0.0)],
+            Self::Put(_) => &[(0.0, 0.0), (0.0, 0.4), (0.4, 0.0), (-0.4, 0.0)],
+        }
+    }
+
+    /// Whether USE pressed with the view from `eye` along `forward` (unit) does it.
+    fn done_by(self, grid: &WalkGrid, eye: Vec3, forward: Vec3) -> bool {
+        match self {
+            Self::Take { at, rule } => view_takes(rule, grid, eye, forward, at),
+            Self::Put(rule) => view_puts(rule, grid, eye, forward),
+        }
+    }
+}
+
+/// A stand to press USE from: at the artefact, to take it, or at a base, to put it in ([`PressFor`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Stand {
     pub(crate) feet: Vec3,
     crouch: bool,
-    /// The part of the artefact the view goes to ([`PARTS_M`]).
+    /// The part of it the view goes to ([`PressFor::parts_m`]).
     part: Vec3,
-    /// The rule takes it from as far off as the walk to a stand may end ([`AT_STAND_M`]) too.
-    sure: bool,
+    /// The press does it from as far off as the walk to a stand may end ([`AT_STAND_M`]) too.
+    pub(in super::super) sure: bool,
     /// Only a walk through zones that are on all match leads there.
-    through_zones: bool,
+    pub(in super::super) through_zones: bool,
 }
 
 impl Stand {
@@ -240,39 +300,44 @@ impl Stand {
     }
 }
 
-/// The map's floors the mode's rule takes the artefact lying at `at` from. No lip: the drive ends no walk there (`path::off_lip`). By
-/// another part than its middle only where no floor gives the middle, and through zones only where nothing else leads to it. Of those
-/// through zones one of each neighbourhood, for each is priced for each kit (`Ctx::bears_walk_through`). For every bot
-/// (`Memo::artefact_stands`).
+/// The map's floors the mode's rule takes the artefact lying at `at` from ([`stands_for`]).
+#[cfg(test)]
 pub(in super::super) fn stands(tactics: &Tactics, rule: TakeRule, at: Vec3) -> Vec<Stand> {
-    let mut build = StandsBuild::begin(tactics, at);
-    build.look(tactics, rule, u64::MAX);
+    stands_for(tactics, PressFor::Take { at, rule })
+}
+
+/// The map's floors from which USE does `press`. No lip: the drive ends no walk there (`path::off_lip`). By another part than its middle only
+/// where no floor gives the middle, and through zones only where nothing else leads to it. Of those through zones one of each neighbourhood,
+/// for each is priced for each kit (`Ctx::bears_walk_through`). For every bot (`Memo::press_stands`).
+pub(in super::super) fn stands_for(tactics: &Tactics, press: PressFor) -> Vec<Stand> {
+    let mut build = StandsBuild::begin(tactics, press);
+    build.look(tactics, u64::MAX);
     build.done()
 }
 
-/// [`stands`] under way: the map's load makes those of the mode's own places a few floors a poll (`memo::MapLoad`).
+/// [`stands_for`] under way: the map's load makes those of the map's own places a few floors a poll (`memo::MapLoad`).
 pub(in super::super) struct StandsBuild {
-    at: Vec3,
+    pub(in super::super) press: PressFor,
     /// The floors in reach still to look at.
     floors: std::vec::IntoIter<Vec3>,
     all: Vec<Stand>,
 }
 
 impl StandsBuild {
-    pub(in super::super) fn begin(tactics: &Tactics, at: Vec3) -> Self {
-        let (grid, r) = (&tactics.world.grid, TakeRule::REACH_M);
+    pub(in super::super) fn begin(tactics: &Tactics, press: PressFor) -> Self {
+        let (grid, at, r) = (&tactics.world.grid, press.middle(), press.within_m());
         let near = grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r]).filter(|&node| tactics.walkable(node));
         let floors: Vec<Vec3> = near.map(|node| grid.position(node)).filter(|&feet| path::off_lip(grid, feet).is_none()).collect();
-        Self { at, floors: floors.into_iter(), all: Vec::new() }
+        Self { press, floors: floors.into_iter(), all: Vec::new() }
     }
 
     /// Looks at `most` more floors; how many it did, fewer once there are no more.
-    pub(in super::super) fn look(&mut self, tactics: &Tactics, rule: TakeRule, most: u64) -> u64 {
+    pub(in super::super) fn look(&mut self, tactics: &Tactics, most: u64) -> u64 {
         let mut looked = 0;
         while looked < most
             && let Some(feet) = self.floors.next()
         {
-            self.all.extend([false, true].into_iter().filter_map(|crouch| stand(tactics, rule, feet, crouch, self.at)));
+            self.all.extend([false, true].into_iter().filter_map(|crouch| stand(tactics, self.press, feet, crouch)));
             looked += 1;
         }
         looked
@@ -280,14 +345,14 @@ impl StandsBuild {
 
     /// The stands of the floors it looked at.
     pub(in super::super) fn done(self) -> Vec<Stand> {
-        best_of(self.all, self.at)
+        best_of(self.all, self.press.middle())
     }
 }
 
-/// Those of `all` the stands at the artefact at `at` that [`stands`] keeps.
-fn best_of(mut all: Vec<Stand>, at: Vec3) -> Vec<Stand> {
-    if all.iter().any(|stand| stand.part == at) {
-        all.retain(|stand| stand.part == at);
+/// Those of `all` the stands at one thing, whose middle is `middle`, that [`stands_for`] keeps.
+fn best_of(mut all: Vec<Stand>, middle: Vec3) -> Vec<Stand> {
+    if all.iter().any(|stand| stand.part == middle) {
+        all.retain(|stand| stand.part == middle);
     }
     if all.iter().any(|stand| !stand.through_zones) {
         all.retain(|stand| !stand.through_zones);
@@ -303,26 +368,23 @@ fn best_of(mut all: Vec<Stand>, at: Vec3) -> Vec<Stand> {
     apart
 }
 
-/// The stand at `feet`, standing or crouched, if the rule takes the artefact lying at `at` from there: by the first of [`PARTS_M`] it does.
-pub(in super::super) fn stand(tactics: &Tactics, rule: TakeRule, feet: Vec3, crouch: bool, at: Vec3) -> Option<Stand> {
+/// The stand at `feet`, standing or crouched, if `press` is done from there: by the first of its parts that does.
+pub(in super::super) fn stand(tactics: &Tactics, press: PressFor, feet: Vec3, crouch: bool) -> Option<Stand> {
     let eye = still_eye(feet, crouch);
-    let takes = |eye: Vec3, view: Vec3| view_takes(rule, &tactics.world.grid, eye, view, at);
-    let (part, view) = parts(eye, at).map(|part| (part, view_on(eye, part))).find(|&(_, view)| takes(eye, view))?;
-    let sure = takes(eye - view * AT_STAND_M, view);
+    let done = |eye: Vec3, view: Vec3| press.done_by(&tactics.world.grid, eye, view);
+    let (part, view) = parts(eye, press).map(|part| (part, view_on(eye, part))).find(|&(_, view)| done(eye, view))?;
+    let sure = done(eye - view * AT_STAND_M, view);
     Some(Stand { feet, crouch, part, sure, through_zones: collect::needs_crossing_at(tactics, feet) })
 }
 
-/// Where on the artefact a bot looks to take it, metres to the right of its middle and up from it as the bot sees it, in this order: the
-/// level may hide its middle (the edge of the platform the bot stands on), and the rule takes it by any part of its sphere (0.3 m).
-const PARTS_M: [(f32, f32); 4] = [(0.0, 0.0), (0.0, 0.2), (0.2, 0.0), (-0.2, 0.0)];
-
-/// [`PARTS_M`] of the artefact lying at `at`, for an eye at `eye`.
-fn parts(eye: Vec3, at: Vec3) -> impl Iterator<Item = Vec3> {
+/// The parts of what `press` is for ([`PressFor::parts_m`]), for an eye at `eye`.
+fn parts(eye: Vec3, press: PressFor) -> impl Iterator<Item = Vec3> {
+    let at = press.middle();
     let to = at - eye;
     let (flat, far) = (to.x.hypot(to.z).max(1e-3), to.length());
     let right = Vec3::new(-to.z / flat, 0.0, to.x / flat);
     let up = Vec3::new(-to.y * to.x / (flat * far), flat / far, -to.y * to.z / (flat * far));
-    PARTS_M.into_iter().map(move |(right_m, up_m)| at + right * right_m + up * up_m)
+    press.parts_m().iter().map(move |&(right_m, up_m)| at + right * right_m + up * up_m)
 }
 
 /// The view (unit) from `eye` on `at`: straight at it, or as steep as a view goes.
@@ -333,9 +395,9 @@ pub(in super::super) fn view_on(eye: Vec3, at: Vec3) -> Vec3 {
     Vec3::new(to.x / flat * along, up, to.z / flat * along)
 }
 
-/// Those of [`stands`] this bot can go to now.
+/// Those of the stands at the artefact lying `at` this bot can go to now.
 fn open_stands<'a>(cx: &'a Ctx, rule: TakeRule, at: Vec3) -> impl Iterator<Item = Stand> + 'a {
-    let all = cx.memo.artefact_stands(cx.tactics, rule, at);
+    let all = cx.memo.press_stands(cx.tactics, PressFor::Take { at, rule });
     (0..all.len()).map(move |k| all[k]).filter(move |stand| closed(cx, stand).is_none())
 }
 
@@ -419,6 +481,12 @@ const STANDS_APART_M: f32 = 0.8;
 /// ([`WalkGrid::walkers_level_along`]). The ray is cast only for a view that enters the artefact.
 pub(in super::super) fn view_takes(rule: TakeRule, grid: &WalkGrid, eye: Vec3, forward: Vec3, at: Vec3) -> bool {
     rule.takes(eye, forward, at, None) && rule.takes(eye, forward, at, grid.walkers_level_along(eye, forward, TakeRule::REACH_M))
+}
+
+/// Whether a USE pressed with the view from `eye` along `forward` (unit) puts a carried artefact into the base of `rule`: the mode's rule
+/// ([`PutRule::puts`]) with the level [`view_takes`] asks.
+fn view_puts(rule: PutRule, grid: &WalkGrid, eye: Vec3, forward: Vec3) -> bool {
+    rule.puts(eye, forward, None) && rule.puts(eye, forward, grid.walkers_level_along(eye, forward, TakeRule::REACH_M))
 }
 
 /// [`view_takes`], from `margin_m` behind `eye` and from as far to each side of it too.

@@ -298,9 +298,9 @@ impl Bots {
         self.research_units = units.copied();
     }
 
-    /// Catch the Artifact's numbers of the match's map (`MapMode::catch_battery`): the map's load makes the stands at its places
-    /// (`plays/grab.rs`). Before the map is ready.
-    pub(crate) fn set_artefact(&mut self, artefact: Option<&'static catch_battery_rule::Params>) {
+    /// The rule of the mode's artefact on the match's map (`TakeRule::of_map`): the map's load makes the stands at its places and at the
+    /// teams' bases (`plays/grab.rs`). Before the map is ready.
+    pub(crate) fn set_artefact(&mut self, artefact: Option<view::TakeRule>) {
         self.artefact = artefact;
     }
 

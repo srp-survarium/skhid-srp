@@ -91,7 +91,7 @@ impl Seats {
         // Research: the units of the match's config, as the live server gives them (`game/driven.rs`): the map's load makes
         // their spots.
         bots.set_research_units(super::game::research_units(level, mode));
-        bots.set_artefact(survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.catch_battery));
+        bots.set_artefact(survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(crate::v026g::bots::view::TakeRule::of_map));
         let started = Instant::now();
         let (summary, late_map) = give_map(&mut bots, world);
         let ready_ms = started.elapsed().as_secs_f32() * 1e3;

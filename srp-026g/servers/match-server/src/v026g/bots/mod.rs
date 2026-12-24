@@ -83,6 +83,7 @@ pub(super) mod hazards;
 mod hit_kind;
 mod hit_share;
 mod holds;
+pub mod hunt_spots;
 pub(super) mod jump_arc;
 mod jump_carry;
 #[cfg(feature = "jump-test")]
@@ -497,9 +498,9 @@ pub(super) struct Bots {
     /// Research's units as the match's map has them (`MapMode::research`), whose spots the map's load makes
     /// ([`Self::set_research_units`]); none in another mode.
     research_units: Option<research_rule::Params>,
-    /// Catch the Artifact's numbers of the match's map (`MapMode::catch_battery`), whose places' stands the map's load makes
-    /// ([`Self::set_artefact`]); none in another mode.
-    artefact: Option<&'static catch_battery_rule::Params>,
+    /// The rule of the mode's artefact on the match's map, at whose places the map's load makes the stands ([`Self::set_artefact`]); none in a
+    /// mode without one.
+    artefact: Option<view::TakeRule>,
     /// The static info's seed (`registry::static_id`): every anomaly's
     /// random stream starts from it (`anomalies.rs`).
     static_seed: u32,

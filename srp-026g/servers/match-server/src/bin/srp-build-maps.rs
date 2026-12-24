@@ -30,6 +30,9 @@
 //! A Research map (a project the game data has in mode 5) is then checked with its units (`bots::unit_spots::check_built`:
 //! the stands and watch spots a match's load makes): every unit needs a stand both sides' spawns reach, else the run fails
 //! naming the unit; each config's line is printed (`<project>\tunit spots (map <id>): ...`).
+//! An Artifact Hunt map (mode 13) is checked with its config in the same way (`bots::hunt_spots::check_built`: a stand at every place of the
+//! artefact for both sides and at each base for its own, and a way home without sprint), and its report is printed, a line a fact
+//! (`<project>\thunt spots (map <id>): ...`): read it before the map is offered.
 //!
 //! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`; `on`: this PC's folder, then the shared
 //! folder on the 0.26g host over ssh), every grid and sight tree the maps need is fetched from the
@@ -454,6 +457,19 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             let line = match_server::v026g::bots::unit_spots::check_built(&checks, project, units)
                 .map_err(|why| format!("{project} (map {}): its Research units: {why}", map.id))?;
             println!("{project}\tunit spots (map {}): {line}", map.id);
+        }
+    }
+    // Artifact Hunt's maps: the artefact can be taken at every place by both sides and brought home from there.
+    for project in &projects {
+        for map in survarium::v026g::maps::all().iter().filter(|map| map.project == project.as_str()) {
+            let Some(params) = map.artefact_hunt else {
+                continue;
+            };
+            let report = match_server::v026g::bots::hunt_spots::check_built(&checks, project, params)
+                .map_err(|why| format!("{project} (map {}): its Artifact Hunt: {why}", map.id))?;
+            for line in report {
+                println!("{project}\thunt spots (map {}): {line}", map.id);
+            }
         }
     }
     drop(checks);
