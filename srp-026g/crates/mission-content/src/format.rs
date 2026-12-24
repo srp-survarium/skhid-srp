@@ -9,7 +9,7 @@ use crate::lists::lists;
 
 /// Why a file has no format this reader knows.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NoFormat {
+pub(crate) enum NoFormat {
     /// The file does not begin with a format.
     Missing,
     Unknown(String),
