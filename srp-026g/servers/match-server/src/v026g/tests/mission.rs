@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Character, Group, People, Start};
+use ::mission::cast::{Character, Group, People, Routine, Start};
 use ::mission::map::Position;
 use ::mission::story::{Deed, Event, Fires, Happening, Order, Rule, Stage, Step};
 use ::mission::things::Trap;
@@ -435,6 +435,40 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     });
     assert!(is_noticed);
     assert_eq!(calm_and_commands(&bench, man).1, 3);
+    bench.assert_no_faults();
+}
+
+/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, which is left on guard; then he walks the
+/// lodge's round. They see the player for a while, and then he is dead.
+#[test]
+fn after_an_alarm_a_sites_men_have_other_posts() {
+    let mut mission = with_a_patrol(1);
+    let villagers = &mission.cast.groups[&name("villagers")].people;
+    let two = villagers.iter().find_map(|people| match people {
+        People::Unnamed { person, .. } => Some(People::Unnamed { count: 2, per_player: None, person: person.clone() }),
+        People::Character(_) | People::Wave { .. } => None,
+    });
+    let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
+    herd.people = vec![two.expect("a man without a name")];
+    herd.life = Some(Routine::Site(name("lodge")));
+    let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
+    let mut bench = patrol_bench(mission, open_floor());
+    let place = u8::try_from(first + 1).expect("a place");
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    assert!(bench.game().post_of(first + 1).is_some(), "he sits at the fire");
+
+    let [x, y, z] = bridge();
+    show(&mut bench, usize::from(place), Some([x, y, z]));
+    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
+        show(&mut bench, 0, Some([x + east, y, z + north]));
+        bench.run(5_000);
+    }
+    assert!(bench.game().post_of(first + 1).is_some(), "nobody takes another post in the fight");
+    show(&mut bench, 0, None);
+    assert!(bench.until(90_000, |bench| bench.game().post_of(first + 1).is_none()), "he goes no round");
+    assert!(bench.game().post_of(first).is_some(), "the door is guarded as ever");
     bench.assert_no_faults();
 }
 

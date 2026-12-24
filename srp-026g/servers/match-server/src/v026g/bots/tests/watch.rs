@@ -373,6 +373,43 @@ fn a_man_sent_to_look_goes_there_and_comes_back() {
     assert_eq!(done, [Bark::LostSight, Bark::CalmAgain].map(|what| (what, Some(PLAYER))));
 }
 
+/// The first noise that was nothing makes the group wary for a while, the second too, and the third for good. It settles to that when the
+/// man who looked is back.
+#[test]
+fn a_noise_draws_nobody_for_ever() {
+    const NOISE: [f32; 2] = [24.0, 22.0];
+    let mut game = Match::with_player_at(HIDDEN);
+    game.until(1_000);
+    for noise in 1..=3 {
+        game.senses(GUARD, SignKind::Heard(Noise::QuietShot), NOISE);
+        assert!(!game.bots.has_settled_on_guard(FAR, game.clock), "he looks");
+        let heard = game.clock;
+        game.until(heard + 5_000);
+        while [GUARD, MATE].iter().any(|&man| game.level(man) > Alert::Wary) {
+            game.step(GUARD);
+            assert!(game.clock < heard + 45_000, "noise {noise}: they look for ever");
+        }
+        assert_eq!(game.bots.has_settled_on_guard(FAR, game.clock), noise == 3, "after noise {noise}");
+    }
+}
+
+/// He tells of a body and dies unseen as he searches, far from his mates. They reckon with him, and do not wait for him to end his search.
+#[test]
+fn a_group_settles_though_a_man_died_as_he_searched() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.until(1_000);
+    game.senses(FAR, SignKind::Body(MATE), STANDS[FAR]);
+    game.until(1_000 + STARTLE_MS + 500);
+    assert_eq!(game.level(FAR), Alert::Searching);
+    game.game.kill(FAR, PLAYER, standin::Kill::Enemy, game.game.tick);
+    let died = game.clock;
+    while !game.bots.has_settled_on_guard(GUARD, game.clock) {
+        game.step(GUARD);
+        assert!(game.clock < died + 60_000, "it does not settle");
+    }
+    assert!(game.bots.is_counted_on(FAR) && !game.bots.is_counted_on(MATE), "{:?}", [FAR, MATE].map(|man| game.known(man)));
+}
+
 /// Two men hear one noise. One of them goes to look, and the other stays where he is and watches.
 #[test]
 fn one_man_of_two_goes_to_a_noise_that_both_hear() {

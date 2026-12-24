@@ -12,7 +12,7 @@ use mapdata::Vec3;
 use mission::words::Alert;
 
 use super::super::alert::{
-    Awareness, Bearing, Call, Errand, Event, Eyes, Group, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
+    Awareness, Bearing, Call, Errand, Event, Eyes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -310,10 +310,27 @@ impl Watch {
 
     /// [`Group::alert`] at `now` of the match's clock, with these men of it alive.
     pub(crate) fn alert<'a>(&self, men: impl IntoIterator<Item = &'a BotState>, now: u32) -> Alert {
-        // Its own time runs only while one of its men thinks.
+        self.group_at(now).alert(men.into_iter().filter_map(BotState::man))
+    }
+
+    /// Whether the group stays on guard for the rest of the run and, for all that it knows, none of `men` looks, searches or fights any
+    /// more. A man who died unseen as he searched is back at his post for it when the time of a search is over.
+    pub(crate) fn has_settled_on_guard<'a>(&self, men: impl IntoIterator<Item = &'a Bot>, now: u32) -> bool {
+        let time = Time::of_clock(now);
+        let mut mates = men.into_iter().filter_map(|man| self.mate(man, time));
+        self.group_at(now).alarm() == GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD) && mates.all(|mate| mate.awareness.level() <= Alert::Wary)
+    }
+
+    /// The group at `now`: its own time runs only while one of its men thinks.
+    fn group_at(&self, now: u32) -> Group {
         let mut group = self.group.clone();
         group.step(Time::of_clock(now), GroupEvent::Quiet, &self.numbers);
-        group.alert(men.into_iter().filter_map(BotState::man))
+        group
+    }
+
+    /// Whether the group counts on this man of its own ([`Group::counts_on`]).
+    pub(crate) fn counts_on(&self, man: Place) -> bool {
+        self.group.counts_on(man)
     }
 
     /// [`Group::was_alarmed`].

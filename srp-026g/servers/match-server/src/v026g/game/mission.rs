@@ -17,9 +17,9 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use commands::{Commanded, named, settled};
 
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Duty, Post};
+use crate::v026g::bots::{Bots, Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
+use crate::v026g::missions::{APART, Bodies, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -35,6 +35,8 @@ pub(super) struct People {
     orders: Vec<Option<Order>>,
     /// Where each man has his post. None: he has had none yet, goes a round or goes with somebody.
     posts: Vec<Option<Vec3>>,
+    /// Where the men belong whose groups stay on guard.
+    guards: Guards,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
@@ -99,6 +101,7 @@ impl People {
             bodies,
             orders: vec![None; men],
             posts: vec![None; men],
+            guards: Guards::default(),
             places: places.map(|(index, _)| index).collect(),
             news: None,
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
@@ -224,9 +227,10 @@ impl People {
         paired.chain(ordered.iter().copied()).collect()
     }
 
-    /// What this man does from his entry at the point `entry` on while nothing is wrong. The story's word comes first, then the
-    /// life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
+    /// What this man does from his entry at the point `entry` on while nothing is wrong. The story's word comes first, then his place
+    /// on guard, then the life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
+        let world = self.sight.map();
         let map = &self.mission.map;
         let sent_to = match &self.orders[man] {
             Some(Order::Follow(_)) => {
@@ -236,26 +240,67 @@ impl People {
             Some(Order::Stay(point)) => Some(point),
             None => self.bodies.goes_to(man),
         };
-        let his = if sent_to.is_none() { bots::duty(&self.mission, &self.places, |mate| self.is_free(mate), man) } else { None };
+        let by_life = || bots::duty(&self.mission, &self.places, |mate| self.is_free(mate), man);
+        let his = if sent_to.is_none() { self.duty_on_guard(man, world.as_deref()).or_else(by_life) } else { None };
         let duty = his.unwrap_or_else(|| {
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
-            let round = self.sight.map().map(|world| spots::round(&world, near));
-            let mut spots = point.into_iter().chain(round.into_iter().flatten());
-            let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
-            let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
-            let is_free = |spot: &Vec3| taken.iter().all(|other| position(*spot).distance(position(*other)) >= APART);
-            let at = spots.find(is_free).unwrap_or(near);
             let looks = his_point.and_then(|point| bots::ahead(map, point));
-            Duty::Post(Post { at, looks: looks.into_iter().collect() })
+            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect() })
         });
         self.posts[man] = match &duty {
             Duty::Post(post) => Some(post.at),
             Duty::Round(_) | Duty::Follow(_) => None,
         };
         duty
+    }
+
+    /// Where this man stands who belongs to the point `at`, or somewhere `near` it: there, or on the next spot round it that nobody has.
+    fn free_spot(&self, world: Option<&World>, man: usize, at: Option<Vec3>, near: Vec3) -> Vec3 {
+        let round = world.map(|world| spots::round(world, near));
+        let mut spots = at.into_iter().chain(round.into_iter().flatten());
+        let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
+        let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
+        let is_free = |spot: &Vec3| taken.iter().all(|other| position(*spot).distance(position(*other)) >= APART);
+        spots.find(is_free).unwrap_or(near)
+    }
+
+    /// None: his group does not stay on guard, or its site has no place for him.
+    fn duty_on_guard(&self, man: usize, world: Option<&World>) -> Option<Duty> {
+        match self.guards.of(&self.mission, man)? {
+            OnGuard::At(post) => bots::at_post(&self.mission, post, man),
+            OnGuard::Beside { post, first } => {
+                let spot = |point| self.free_spot(world, man, None, point);
+                bots::beside_post(&self.mission, post, man, self.places[first], spot)
+            }
+        }
+    }
+
+    /// The groups that have settled on guard for the rest of the run take their places. Gives the men of those whose places have changed,
+    /// each with whether his own has. `bots`: what each group knows at `now` of the match's clock.
+    fn take_places(&mut self, bots: &Bots, now: u32) -> Vec<(usize, bool)> {
+        let mission = self.mission.clone();
+        let men: Vec<(usize, Man)> = mission.cast.men().into_iter().enumerate().collect();
+        let mut changed = Vec::new();
+        for group in men.chunk_by(|(_, man), (_, next)| man.group == next.group) {
+            let numbers = || group.iter().map(|&(man, _)| man);
+            if !bots.has_settled_on_guard(self.places[group[0].0], now) {
+                continue;
+            }
+            let there = numbers().filter(|&man| self.is_free(man) && bots.is_counted_on(self.places[man]));
+            let Some(moved) = self.guards.take_places(&mission, group[0].1.group, there.collect()) else {
+                continue;
+            };
+            for &man in &moved {
+                self.posts[man] = None;
+            }
+            // The second man of a post looks for a spot beside the first, who has his by then.
+            changed.extend(moved.iter().map(|&man| (man, true)));
+            changed.extend(numbers().filter(|man| !moved.contains(man)).map(|man| (man, false)));
+        }
+        changed
     }
 
     /// What this world lacks of what the games were commanded, and no game can add any more.
@@ -371,10 +416,39 @@ impl Game {
         let Some(walkers) = self.walkers.as_mut() else {
             return;
         };
-        let beside = bots::beside(&people.mission, &people.places, |mate| people.is_free(mate), man);
-        let place = people.places[man];
-        walkers.bots.give_duty(place, Some(duty));
-        walkers.bots.put_beside(place, beside);
+        walkers.bots.give_duty(people.places[man], Some(duty));
+        self.is_with_his_mates(people, man);
+    }
+
+    /// The bot that plays this man knows with whom he walks, sits or stands on his duty.
+    fn is_with_his_mates(&mut self, people: &People, man: usize) {
+        let mates = match people.guards.mates(&people.mission, man) {
+            Some(mates) if people.is_free(man) => mates.into_iter().map(|mate| people.places[mate]).collect(),
+            _ => bots::beside(&people.mission, &people.places, |mate| people.is_free(mate), man),
+        };
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.put_beside(people.places[man], mates);
+        }
+    }
+
+    /// The men of a mission's sites take their places on guard, once their groups have settled to stay so for the rest of the run.
+    pub(super) fn post_guards(&mut self, now: Instant) {
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
+        let now = self.clock(now);
+        let changed = self.walkers.as_ref().map(|walkers| people.take_places(&walkers.bots, now)).unwrap_or_default();
+        for (man, is_moved) in changed {
+            let entry = people.bodies.entry_of(man).cloned();
+            match entry.filter(|_| is_moved) {
+                Some(entry) => {
+                    log::info!("Match {:#x}: the mission's man {man} has another place, for his group stays on guard", self.id);
+                    self.has_a_duty(&mut people, man, &entry);
+                }
+                None => self.is_with_his_mates(&people, man),
+            }
+        }
+        self.people = Some(people);
     }
 
     /// Tells the games which of a mission's men goes calmly from now on and which no more, and the server's own reckoning of them the

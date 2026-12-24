@@ -133,18 +133,37 @@ pub(crate) fn duty(mission: &Mission, places: &[usize], is_free: impl Fn(usize) 
         let behind = behind.map(|first| bots::Behind { first: places[first], gap });
         return Some(bots::Duty::Round(round(map, &patrol.route, behind, calm_stop)));
     }
-    let post = posts_held(mission)[man]?;
+    at_post(mission, posts_held(mission)[man]?, man)
+}
+
+/// What this man does at the post that he holds. None: its holder has no body.
+pub(crate) fn at_post(mission: &Mission, post: &Post, man: usize) -> Option<bots::Duty> {
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
     match &post.place {
         PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None, calm_stop))),
-        PostPlace::Point(point) => {
-            let mut looks: Vec<Vec3> = looks(post).map(|point| at(map, point)).collect();
-            if looks.is_empty() {
-                looks.extend(ahead(map, point));
-            }
-            Some(bots::Duty::Post(bots::Post { at: at(map, point), looks }))
-        }
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point) })),
         PostPlace::Inside => None,
     }
+}
+
+/// What the second man of a post does: he goes its round behind the first, who is at the match's place `first`, or stands at the `spot`
+/// beside the post's point and looks at what the first sees. None: as for [`at_post`].
+pub(crate) fn beside_post(mission: &Mission, post: &Post, man: usize, first: usize, spot: impl FnOnce(Vec3) -> Vec3) -> Option<bots::Duty> {
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    match &post.place {
+        PostPlace::Route(route) => {
+            let behind = bots::Behind { first, gap: Span { low: APART, high: APART } };
+            Some(bots::Duty::Round(round(map, route, Some(behind), calm_stop)))
+        }
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point) })),
+        PostPlace::Inside => None,
+    }
+}
+
+/// What a man at this post, which is at `point`, looks at by turns.
+fn sees_from(map: &Map, post: &Post, point: &Name) -> Vec<Vec3> {
+    let looks: Vec<Vec3> = looks(post).map(|point| at(map, point)).collect();
+    if looks.is_empty() { ahead(map, point).into_iter().collect() } else { looks }
 }
 
 /// The mates with whom this man walks or sits meanwhile. `places`, `is_free`: as for [`duty`].

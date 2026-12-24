@@ -9,7 +9,8 @@
 use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::map::PostPlace;
+use mission::cast::Routine;
+use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Order, Rule, Step};
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
@@ -211,11 +212,29 @@ fn in_order(order: &Order) -> Option<&'static str> {
     }
 }
 
-/// What the mission says of its people and its levels that changes nothing yet: its story goes on without it.
+/// The sites where somebody lives.
+fn homes_of(mission: &Mission) -> impl Iterator<Item = &Site> {
+    mission.cast.groups.values().filter_map(|group| match &group.life {
+        Some(Routine::Site(site)) => Some(&mission.map.sites[site]),
+        Some(Routine::Patrol(_)) | None => None,
+    })
+}
+
+/// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
+    let homes = || homes_of(mission);
+    let mut patrols = mission.cast.groups.values().filter_map(|group| match &group.life {
+        Some(Routine::Patrol(patrol)) => Some(&mission.map.routes[&patrol.route]),
+        Some(Routine::Site(_)) | None => None,
+    });
     let said = [
+        (homes().any(|site| site.radio.is_some()), "the sites' `radio`"),
+        (homes().any(|site| site.alarm.is_some()), "the sites' `alarm`"),
+        (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
+        (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
+        (patrols.any(|route| route.when_wary.is_some()), "the routes' `when-wary`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
@@ -250,7 +269,7 @@ mod tests {
     use mission::shared::Skill;
     use mission::words::{Bracket, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
-    use mission::cast::{People, Routine};
+    use mission::cast::People;
     use mission::kept_mission;
 
     use super::super::meadow::{self, Bell, name};
@@ -370,6 +389,7 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.head.distances = None;
+        mission.map.routes.values_mut().for_each(|route| route.when_wary = None);
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));
@@ -388,6 +408,19 @@ mod tests {
         his.fight.keep_behind = true;
         his.fight.fire = Some(OpensFire::Free);
         assert_eq!(without_effect(&mission), ["the profiles' `keep-behind`"]);
+    }
+
+    #[test]
+    fn what_a_site_or_a_route_says_to_no_effect_is_named() {
+        let mut mission = kept_mission();
+        let of_the_map = |mission: &Mission| {
+            let said = without_effect(mission).into_iter();
+            said.filter(|what| what.contains("sites'") || what.contains("routes'")).collect::<Vec<_>>()
+        };
+        assert_eq!(of_the_map(&mission), ["the routes' `when-wary`"], "nobody lives at the lodge");
+        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
+        let all = ["the sites' `radio`", "the sites' `alarm`", "the sites' `relief`", "the sites' `boss-inside`", "the routes' `when-wary`"];
+        assert_eq!(of_the_map(&mission), all);
     }
 
     #[test]
