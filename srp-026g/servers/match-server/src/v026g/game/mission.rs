@@ -396,8 +396,7 @@ impl Game {
 
 /// The match's place at `index`, as a command names it.
 fn named(index: usize) -> Place {
-    let place = u8::try_from(index).ok().and_then(Place::new);
-    place.expect("a match has no more places than a command can name")
+    Place::of_index(index).expect("a match has no more places than a command can name")
 }
 
 #[cfg(test)]
