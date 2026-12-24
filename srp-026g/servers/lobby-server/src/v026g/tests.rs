@@ -82,6 +82,7 @@ impl MatchHost for TestHost {
             ladder: setup.played.race_tier().and_then(|tier| arms_race::draw(tier, &mut |_| 0)),
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            kind: setup.played.map().world_kind(),
         };
         StaticInfo::new(&options, Dictionary::shared()).map_err(|error| error.to_string())?;
         self.open.locked().insert(match_id);
