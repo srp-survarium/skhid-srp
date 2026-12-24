@@ -22,23 +22,40 @@ group watch side=guards {
 }
 ";
 
-const FACT: &str = "    fact bell_rung 0 min=0 max=1\n";
+/// The head of the small mission with these lines from line 11 on, before the order of its stages.
+fn head(more: &str) -> String {
+    format!(
+        "format 1
+mission first version=1 {{
+    title \"First\"
+    about \"A first step.\"
+    map \"meadow\"
+    humans 1 1
+    time-limit 60
+    restarts 0
+    start at=meadow_start
+    difficulties normal
+{more}    stages crossing
+}}
+"
+    )
+}
 
-/// What breaks a rule in the small mission with these `facts` in its head and these `rules` in its one stage.
+/// What breaks a rule in the small mission with these `facts` in its head and these `rules` in its one stage,
+/// from line 3 on. The stage has a way out besides.
 fn broken(facts: &str, rules: &str) -> Vec<String> {
     broken_with(facts, rules, &[])
 }
 
-/// The same with these files besides.
+/// The same with these files besides, or in place of others.
 fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
-    let head = texts.get_mut("first/mission.kdl").unwrap();
-    assert!(head.contains(FACT));
-    *head = head.replace(FACT, facts);
-    let stage = format!("format 1\nstage crossing {{\n{rules}\n}}\n");
+    let way_out = "    on use=tree_1 {\n        win\n    }";
+    let stage = format!("format 1\nstage crossing {{\n{rules}\n{way_out}\n}}\n");
     for (path, text) in [
         ("shared/difficulty.kdl", DIFFICULTIES),
+        ("first/mission.kdl", &head(facts)),
         ("first/cast.kdl", CAST),
         ("first/stages/crossing.kdl", &stage),
     ]
@@ -53,7 +70,15 @@ fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
 
 /// What is told of a `condition`; None: it can go either way.
 fn settled(condition: &str) -> Option<String> {
-    let facts = "    fact lamp 0 min=0 max=1\n    fact steps 0 min=0 max=1000\n";
+    let facts = "    fact lamp 0 min=0 max=1
+    fact steps 0 min=0 max=1000
+    variant way {
+        option left {
+        }
+        option right {
+        }
+    }
+";
     let rules = format!(
         "    on when=\"{condition}\" {{
         win
@@ -190,7 +215,7 @@ fn a_fact_is_set_in_its_range_and_asked() {
         (set.to_owned(), head("nothing ever asks the fact 'lamp'")),
         (
             // The first place that asks is told.
-            format!("{ask}\n{ask}"),
+            format!("{ask}\n    on use=bridge if=\"lamp == 1\" {{\n        win\n    }}"),
             head(
                 "no step ever sets the fact 'lamp', which is asked at first/stages/crossing.kdl:3: it stays 0",
             ),
@@ -243,7 +268,8 @@ objective light order=1 count=3 counts=lamps {
 }
 ";
     let files = [("first/objectives.kdl", tasks)];
-    assert_eq!(broken_with(facts, rules, &files), [""; 0]);
+    let rules = format!("    goal light\n{rules}");
+    assert_eq!(broken_with(facts, &rules, &files), [""; 0]);
     let told = "first/mission.kdl:11: no step ever sets the fact 'lamps', which is asked at first/objectives.kdl:2: it stays 0";
     let rules = rules.replace("add lamps 1", "hint \"Light the lamps\"");
     assert_eq!(broken_with(facts, &rules, &files), [told]);
@@ -371,7 +397,389 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 fn a_side_track_has_no_checkpoint() {
     let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
     let files = [("first/tracks/side.kdl", track)];
-    let told = broken_with("", "on enter=bridge_end {\nwin\n}", &files);
+    let told = broken_with("", "on entered {\ntrack side on\n}", &files);
     let place = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
     assert_eq!(told, [format!("first/tracks/side.kdl:4: {place}")]);
+}
+
+/// The stage `barn` with these lines, from line 3 on.
+fn barn(lines: &str) -> String {
+    format!("format 1\nstage barn {{\n{lines}\n}}\n")
+}
+
+#[test]
+fn a_stage_has_its_place_in_the_order_and_a_way_out() {
+    const TO_BARN: &str = "on enter=bridge_end {\ngoto barn\n}";
+    const WIN: &str = "on enter=bridge_end {\nwin\n}";
+    const NO_WAY: &str = "2: the stage 'barn' has no way out: no goto and no win";
+    let of_barn = |told: &str| vec![format!("first/stages/barn.kdl:{told}")];
+    let barn_in = |stages: &str, rules: &str, lines: &str| {
+        let head = head("").replace("stages crossing", stages);
+        let files = [
+            ("first/mission.kdl", &*head),
+            ("first/stages/barn.kdl", &barn(lines)),
+        ];
+        broken_with("", rules, &files)
+    };
+    let twice = head("").replace("stages crossing", "stages crossing crossing crossing");
+    assert_eq!(
+        broken_with("", "", &[("first/mission.kdl", &twice)]),
+        ["first/mission.kdl:11: the stage 'crossing' stands twice in the order of the stages"]
+    );
+    assert_eq!(barn_in("stages crossing barn", TO_BARN, WIN), [""; 0]);
+    assert_eq!(
+        barn_in("stages crossing", TO_BARN, WIN),
+        of_barn(
+            "2: the stage 'barn' is missing in the order of the stages, in the head of the mission"
+        )
+    );
+    assert_eq!(
+        barn_in("stages crossing barn", "", WIN),
+        of_barn("2: nothing uses the stage 'barn'")
+    );
+    let lost = "on enter=bridge_end {\nfail \"Too dark.\"\n}";
+    assert_eq!(
+        barn_in("stages crossing barn", TO_BARN, lost),
+        of_barn(NO_WAY)
+    );
+
+    // The rules of its chapter are live in it.
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let in_a_chapter = |rules: &str| {
+        let chapter = format!("format 1\nchapter mill {{\n{rules}\n}}\n");
+        let files = [
+            ("first/mission.kdl", &*head),
+            ("first/stages/mill/barn.kdl", &barn(lost)),
+            ("first/stages/mill/chapter.kdl", &chapter),
+        ];
+        broken_with("", TO_BARN, &files)
+    };
+    assert_eq!(in_a_chapter("on use=bridge {\nwin\n}"), [""; 0]);
+    let hint = "on use=bridge {\nhint \"Ring the bell.\"\n}";
+    assert_eq!(
+        in_a_chapter(hint),
+        [format!("first/stages/mill/barn.kdl:{NO_WAY}")]
+    );
+}
+
+#[test]
+fn a_task_that_is_shown_ends_and_one_that_ends_was_shown() {
+    const SHOW: &str = "on entered {\nobjective show light\n}";
+    const DONE: &str = "on enter=bridge_end {\nobjective done light\n}";
+    const FAILED: &str = "on enter=bridge_end {\nobjective failed light\n}";
+    let told = |settings: &str, rules: &str| {
+        let tasks =
+            format!("format 1\nobjective light order=1{settings} {{\n    goal \"Light it\"\n}}\n");
+        broken_with("", rules, &[("first/objectives.kdl", &tasks)])
+    };
+    let never_ends = "the task 'light' is shown, and no step ever ticks or fails it: a win ticks the present goal alone";
+    let never_shown = "the task 'light' is ticked or failed, and nothing ever shows it";
+    let of_the_stage = |line, told| vec![format!("first/stages/crossing.kdl:{line}: {told}")];
+    assert_eq!(told("", &format!("{SHOW}\n{DONE}")), [""; 0]);
+    assert_eq!(told("", &format!("{SHOW}\n{FAILED}")), [""; 0]);
+    assert_eq!(told("", SHOW), of_the_stage(4, never_ends));
+    assert_eq!(told("", DONE), of_the_stage(4, never_shown));
+    assert_eq!(told("", FAILED), of_the_stage(4, never_shown));
+    // It counts, or a win ticks it.
+    assert_eq!(told(" count=1 counts=\"killed(watch)\"", SHOW), [""; 0]);
+    assert_eq!(told(" optional=#true at-win=done", SHOW), [""; 0]);
+    // The goal of a stage is shown with it, and ends when this stage wins.
+    assert_eq!(told("", &format!("goal light\n{SHOW}")), [""; 0]);
+    assert_eq!(told("", &format!("goal light\n{DONE}")), [""; 0]);
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let tasks = "format 1\nobjective light order=1 {\n    goal \"Light it\"\n}\n";
+    let files = [
+        ("first/mission.kdl", &*head),
+        ("first/objectives.kdl", tasks),
+        (
+            "first/stages/barn.kdl",
+            &barn("goal light\non enter=bridge_end {\ngoto crossing\n}"),
+        ),
+    ];
+    let rules = format!("{SHOW}\non enter=bridge_end {{\ngoto barn\n}}");
+    assert_eq!(broken_with("", &rules, &files), of_the_stage(4, never_ends));
+}
+
+#[test]
+fn two_tasks_do_not_share_a_place() {
+    let tasks = "format 1
+objective light order=1 {
+    goal \"Light the lamp\"
+}
+objective ring order=1 {
+    goal \"Ring the bell\"
+}
+";
+    let rules = "on entered {
+objective show light
+objective show ring
+objective done light
+objective done ring
+}";
+    assert_eq!(
+        broken_with("", rules, &[("first/objectives.kdl", tasks)]),
+        [
+            "first/objectives.kdl:5: the tasks 'light' and 'ring' have the same order=, and Tab lists them by it"
+        ]
+    );
+}
+
+#[test]
+fn rules_do_not_come_in_each_others_way() {
+    let first = "first/stages/crossing.kdl:3";
+    let twice = || format!("6: this rule stands twice (first at {first})");
+    let both = || {
+        format!(
+            "6: this rule and the one at {first} come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'"
+        )
+    };
+    let clock = || {
+        format!(
+            "6: the clock 'brew' is started again and again at {first}, and this rule comes once: say again=0"
+        )
+    };
+    let once = || {
+        "3: this rule opens the talk 'buy' once, and a talk can be left: after that nothing opens it. Say again=0".to_owned()
+    };
+    let hint = "hint \"Ring the bell.\"";
+    for (one, other, told) in [
+        (
+            ("enter=bridge_end", hint),
+            ("enter=bridge_end", hint),
+            vec![twice()],
+        ),
+        (
+            ("enter=bridge_end", hint),
+            ("enter=bridge_end", "hint \"Noon.\""),
+            vec![],
+        ),
+        (
+            ("enter=bridge_end", "win"),
+            ("enter=bridge_end", "goto crossing"),
+            vec![both()],
+        ),
+        (
+            ("enter=bridge_end", "win"),
+            ("enter=bridge_end", hint),
+            vec![],
+        ),
+        (
+            ("enter=bridge_end", hint),
+            ("enter=bridge_end", "win"),
+            vec![],
+        ),
+        (
+            ("enter=bridge_end", "win"),
+            ("use=bridge", "goto crossing"),
+            vec![],
+        ),
+        (
+            ("enter=bridge_end", "win"),
+            ("enter=bridge_end who=porter", "goto crossing"),
+            vec![],
+        ),
+        (
+            ("enter=bridge_end if=\"alive(watch) > 1\"", "win"),
+            ("enter=bridge_end if=\"alive(watch) <= 1\"", "goto crossing"),
+            vec![],
+        ),
+        (
+            ("enter=bridge_end if=\"alive(watch) > 1\"", "win"),
+            ("enter=bridge_end if=\"alive(watch) <= 2\"", "goto crossing"),
+            vec![both()],
+        ),
+        (
+            ("enter=bridge_end if=\"alive(watch) > 1\"", "win"),
+            ("enter=bridge_end", "goto crossing"),
+            vec![both()],
+        ),
+        (
+            ("enter=bridge_end again=5", "timer brew 5"),
+            ("timer=brew", hint),
+            vec![clock()],
+        ),
+        (
+            ("enter=bridge_end again=5", "timer brew 5"),
+            ("timer=brew again=0", hint),
+            vec![],
+        ),
+        (
+            ("enter=bridge_end", "timer brew 5"),
+            ("timer=brew", hint),
+            vec![],
+        ),
+        // Another clock.
+        (
+            ("enter=bridge_end again=5", "timer ring 5"),
+            ("timer=brew", "timer brew 5"),
+            vec![],
+        ),
+        (("use=porter", "talk buy"), ("entered", hint), vec![once()]),
+        (
+            ("use=porter again=0", "talk buy"),
+            ("entered", hint),
+            vec![],
+        ),
+        (("enter=bridge_end", "talk buy"), ("entered", hint), vec![]),
+    ] {
+        let rule = |(on, step)| format!("on {on} {{\n{step}\n}}");
+        let rules = format!("{}\n{}", rule(one), rule(other));
+        let talk = (
+            "first/talks/buy.kdl",
+            "format 1\ntalk buy with=porter {\n    leave \"Goodbye.\"\n}\n",
+        );
+        let files = if rules.contains("talk buy") {
+            vec![talk]
+        } else {
+            vec![]
+        };
+        let told: Vec<_> = told
+            .iter()
+            .map(|told| format!("first/stages/crossing.kdl:{told}"))
+            .collect();
+        assert_eq!(broken_with("", &rules, &files), told, "{rules}");
+    }
+}
+
+#[test]
+fn a_rule_of_a_chapter_meets_those_of_its_stages() {
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let win = "on enter=bridge_end {\nwin\n}";
+    let chapter = |rules: &str| {
+        let chapter = format!("format 1\nchapter mill {{\n{rules}\n}}\n");
+        let files = [
+            ("first/mission.kdl", &*head),
+            (
+                "first/stages/mill/barn.kdl",
+                &barn("on enter=bridge_end {\ngoto crossing\n}"),
+            ),
+            ("first/stages/mill/chapter.kdl", &chapter),
+        ];
+        broken_with("", "on use=bridge {\ngoto barn\n}", &files)
+    };
+    let told = "first/stages/mill/chapter.kdl:3: this rule and the one at first/stages/mill/barn.kdl:3 come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'";
+    assert_eq!(chapter(win), [told]);
+    assert_eq!(chapter("on use=tree_1 {\nwin\n}"), [""; 0]);
+}
+
+#[test]
+fn a_clock_of_another_stage_is_another_clock() {
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let own = "on entered {\ntimer brew 5\n}\non timer=brew {\nwin\n}";
+    let files = [
+        ("first/mission.kdl", &*head),
+        ("first/stages/barn.kdl", &barn(own)),
+    ];
+    let again = "on use=bridge again=5 {\ntimer brew 5\n}\non enter=bridge_end {\ngoto barn\n}";
+    assert_eq!(broken_with("", again, &files), [""; 0]);
+}
+
+#[test]
+fn a_question_does_not_wait_for_itself() {
+    let told = |condition: &str| {
+        let talk = format!(
+            "format 1
+talk buy with=porter {{
+    topic price \"What is it?\" {{
+    }}
+    topic more \"And then?\" if=\"{condition}\" {{
+    }}
+    leave \"Goodbye.\"
+}}
+"
+        );
+        let rules = "on enter=bridge_end {\ntalk buy\n}";
+        broken_with("", rules, &[("first/talks/buy.kdl", &talk)])
+    };
+    let closed = "first/talks/buy.kdl:5: the question 'more' is open only once it was asked itself: it stays closed for ever";
+    assert_eq!(told("asked(price) == 1"), [""; 0]);
+    assert_eq!(told("asked(more) == 0"), [""; 0]);
+    assert_eq!(told("asked(more) == 1"), [closed]);
+    assert_eq!(told("asked(price) == 1 and asked(more) > 0"), [closed]);
+    let never = "first/talks/buy.kdl:5: the condition \"asked(price) == 2\" can never hold: asked(price) is 0 to 1";
+    assert_eq!(told("asked(price) == 2"), [never]);
+}
+
+#[test]
+fn what_a_mission_gives_a_name_to_it_uses() {
+    let variant = "    variant way {
+        option left {
+            let mark bridge
+        }
+        option right {
+            let mark tree_1
+        }
+    }
+";
+    let hint = "hint \"Ring the bell.\"";
+    let file = |path, text| Some((path, text));
+    for (facts, more, step, told) in [
+        (variant, None, "marker at=mark label=\"Here\"", None),
+        (
+            variant,
+            None,
+            hint,
+            Some("first/mission.kdl:13: nothing uses the alias 'mark'"),
+        ),
+        (
+            "    variant way {\n        option left {\n        }\n    }\n",
+            None,
+            hint,
+            Some("first/mission.kdl:11: nothing uses the variant 'way'"),
+        ),
+        (
+            "",
+            file(
+                "first/talks/buy.kdl",
+                "format 1\ntalk buy with=porter {\n    leave \"Goodbye.\"\n}\n",
+            ),
+            hint,
+            Some("first/talks/buy.kdl:2: nothing uses the talk 'buy'"),
+        ),
+        (
+            "",
+            file("first/scenes/noon.kdl", "format 1\nscene noon {\n}\n"),
+            hint,
+            Some("first/scenes/noon.kdl:2: nothing uses the scene 'noon'"),
+        ),
+        (
+            "",
+            file("first/scenes/noon.kdl", "format 1\nscene noon {\n}\n"),
+            "play noon",
+            None,
+        ),
+        (
+            "",
+            file("first/tracks/side.kdl", "format 1\ntrack side {\n}\n"),
+            hint,
+            Some("first/tracks/side.kdl:2: nothing uses the track 'side'"),
+        ),
+        (
+            "",
+            file(
+                "first/objectives.kdl",
+                "format 1\nobjective light order=1 {\n    goal \"Light it\"\n}\n",
+            ),
+            hint,
+            Some("first/objectives.kdl:2: nothing uses the objective 'light'"),
+        ),
+    ] {
+        let rules = format!("on enter=bridge_end {{\n{step}\n}}");
+        let more: Vec<_> = more.into_iter().collect();
+        let told: Vec<_> = told.into_iter().collect();
+        assert_eq!(broken_with(facts, &rules, &more), told, "{step} {more:?}");
+    }
+    // A condition uses what it asks about, a test does not.
+    let talk = (
+        "first/talks/buy.kdl",
+        "format 1\ntalk buy with=porter {\n    leave \"Goodbye.\"\n}\n",
+    );
+    let trial = "format 1\ntest run humans=1 {\n    expect holds=\"variant(way) == left\"\n}\n";
+    let variant = "    variant way {\n        option left {\n        }\n        option right {\n        }\n    }\n";
+    let asks = "on enter=bridge_end if=\"variant(way) == left\" {\ntalk buy\n}";
+    assert_eq!(broken_with(variant, asks, &[talk]), [""; 0]);
+    assert_eq!(
+        broken_with(variant, "", &[("first/tests/run.kdl", trial)]),
+        ["first/mission.kdl:11: nothing uses the variant 'way'"]
+    );
 }

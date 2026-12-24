@@ -81,22 +81,36 @@ impl Written {
         words.end(written)
     }
 
-    /// Its facts, and the words that readings are compared with.
-    pub fn words(&self) -> Vec<&str> {
+    /// One that [`crate::check`] has read already.
+    pub fn checked(text: &str) -> Written {
+        Written::read(text).unwrap_or_else(|why| panic!("a checked condition: {why}"))
+    }
+
+    fn sides(&self) -> Vec<&Side> {
         match self {
             Written::All(parts) | Written::Any(parts) => {
-                parts.iter().flat_map(Written::words).collect()
+                parts.iter().flat_map(Written::sides).collect()
             }
-            Written::Not(part) => part.words(),
-            Written::Compared { left, right, .. } => {
-                let sides = [left, right].into_iter();
-                let words = sides.filter_map(|side| match side {
-                    Side::Word(word) => Some(word.as_str()),
-                    Side::Number(_) | Side::Reading(_) => None,
-                });
-                words.collect()
-            }
+            Written::Not(part) => part.sides(),
+            Written::Compared { left, right, .. } => vec![left, right],
         }
+    }
+
+    pub fn readings(&self) -> Vec<&Asked> {
+        let readings = self.sides().into_iter().filter_map(|side| match side {
+            Side::Reading(asked) => Some(asked),
+            Side::Number(_) | Side::Word(_) => None,
+        });
+        readings.collect()
+    }
+
+    /// Its facts, and the words that readings are compared with.
+    pub fn words(&self) -> Vec<&str> {
+        let words = self.sides().into_iter().filter_map(|side| match side {
+            Side::Word(word) => Some(word.as_str()),
+            Side::Number(_) | Side::Reading(_) => None,
+        });
+        words.collect()
     }
 }
 
@@ -108,6 +122,20 @@ impl Asked {
             Side::Reading(asked) if is_counted(&asked.form.gives) => words.end(asked),
             _ => Err(Unread::NotCounted),
         }
+    }
+
+    /// One that is counted, and that [`crate::check`] has read already.
+    pub fn checked(text: &str) -> Asked {
+        Asked::counted(text).unwrap_or_else(|why| panic!("a checked reading: {why}"))
+    }
+
+    /// What it is asked about, with the kinds the lists have for it.
+    pub fn names(&self) -> Vec<(&'static Kind, String)> {
+        self.form
+            .of
+            .iter()
+            .zip(self.about.iter().cloned())
+            .collect()
     }
 }
 

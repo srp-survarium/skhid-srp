@@ -227,6 +227,11 @@ impl<'a> Given<'a> {
         asked::pass(self.form);
     }
 
+    /// Whether the lists give this named value to the line itself, and not to its event.
+    pub fn is_own(self, slot: &str) -> bool {
+        self.form.named.iter().any(|own| own.name == slot)
+    }
+
     /// Whether this named value is given.
     pub fn has(self, slot: &str) -> bool {
         #[cfg(test)]
