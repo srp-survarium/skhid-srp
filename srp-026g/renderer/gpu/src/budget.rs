@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use wgpu::util::align_to;
+use wgpu::util::{DeviceExt, TextureDataOrder, align_to};
 use wgpu::{BufferUsages, TextureFormat, TextureUsages};
 
 use crate::Card;
@@ -146,6 +146,35 @@ impl Maker<'_, '_> {
         let bytes: u64 = (0..mips).map(|mip| mip_bytes(&texture, mip)).sum();
         self.budget.add(kind, bytes);
         texture
+    }
+
+    /// `texels` are all of it: `side` of them along each axis, in rows of x, then y, then z.
+    pub fn volume(
+        &mut self,
+        kind: Kind,
+        label: &str,
+        format: TextureFormat,
+        side: u32,
+        texels: &[u8],
+    ) -> wgpu::Texture {
+        self.budget.add(kind, texels.len() as u64);
+        let texture = wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: side,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D3,
+            format,
+            usage: TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        };
+        let Card { device, queue, .. } = self.card;
+        device.create_texture_with_data(queue, &texture, TextureDataOrder::LayerMajor, texels)
     }
 }
 

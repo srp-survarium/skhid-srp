@@ -7,8 +7,8 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use frame::{Frame, Plan, Shot};
-use gpu::{Card, Choice};
+use frame::{Frame, PassId, Plan, Shot, passes};
+use gpu::{Card, Choice, Host};
 use host::{GameFiles, processor};
 use scene::{Built, Changing};
 use shaders::target::Target;
@@ -22,11 +22,11 @@ pub fn draw(
     first: &Path,
     built: &Built,
     files: &mut GameFiles,
-    plan: Plan,
 ) -> Result<()> {
     let card = card(arguments)?;
-    let back = [Target::Picture];
-    let renderer = prepare(&card, built, files, plan, &back, arguments.size)?;
+    let plan = Plan::of(&passes(), &[Target::Shown])?;
+    let host = Host::Reads(&[Target::Shown]);
+    let renderer = prepare(&card, built, files, plan, host, arguments.size)?;
     let changing = Changing::at_first(&built.map);
     let there = &changing.there().stills;
     let mut frame = Frame::new(&built.map, there, arguments.shot);
@@ -37,7 +37,7 @@ pub fn draw(
         };
         frame.next(&built.map, there, shot);
         renderer.draw(&frame);
-        let picture = renderer.read(Target::Picture)?;
+        let picture = renderer.read(Target::Shown)?;
         let file = match arguments.shows.as_slice() {
             [_] => first.to_owned(),
             _ => beside(first, &name(show))?,
@@ -59,7 +59,7 @@ fn card(arguments: &Arguments) -> Result<Card> {
     Ok(pollster::block_on(Card::alone(choice))?)
 }
 
-/// What a pixel holds after the materials pass: the stages of a frame that a recording of the game has too.
+/// What a pixel holds after the decals: the stages of a frame that a recording of the game has too.
 const STAGES: [Target; 7] = [
     Target::Depth,
     Target::Surface,
@@ -77,10 +77,19 @@ pub fn stages(
     folder: &Path,
     built: &Built,
     files: &mut GameFiles,
-    plan: Plan,
 ) -> Result<()> {
     let card = card(arguments)?;
-    let renderer = prepare(&card, built, files, plan, &STAGES, arguments.size)?;
+    // With what the surfaces emit alone in the light.
+    let solid = (passes().into_iter()).filter(|pass| pass.id != PassId::Sky);
+    let plan = Plan::of(&solid.collect::<Vec<_>>(), &STAGES)?;
+    let renderer = prepare(
+        &card,
+        built,
+        files,
+        plan,
+        Host::Reads(&STAGES),
+        arguments.size,
+    )?;
     let changing = Changing::at_first(&built.map);
     let there = &changing.there().stills;
     renderer.draw(&Frame::new(&built.map, there, arguments.shot));

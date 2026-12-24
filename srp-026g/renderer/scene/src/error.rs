@@ -28,14 +28,23 @@ pub enum MapError {
     Skinned { mesh: Path },
     #[error("{mesh}: vertex {vertex} is at no finite place")]
     NoPlace { mesh: Path, vertex: usize },
-    #[error("{material}: {texture} for {slot} is no flat picture")]
+    #[error("{by}: {texture} for {slot} is no flat picture")]
     NotFlat {
-        material: Path,
+        by: Path,
         slot: &'static str,
         texture: Path,
     },
-    #[error("{material}: {colour}")]
-    NoLight { material: Path, colour: NoLight },
+    #[error("{by}: {colour}")]
+    NoLight { by: Path, colour: NoLight },
+    #[error("{project}: it does not have one `environment`")]
+    NotOneWeather { project: Path },
+    #[error("{project}: its sky, fog and last picture are 0.21d's, which nothing here reads yet")]
+    SkyOf021d { project: Path },
+    /// The programs of 0.11e know the lower clouds alone.
+    #[error("{project}: 0.11e's sky with a stratosphere")]
+    TwoLayersOf011 { project: Path },
+    #[error("{file} grades colours, and is no cube of 16 with 8 bits a colour")]
+    NoCube { file: Path },
     /// Such a model has no thickness, and its normals no direction.
     #[error("{project}: {list}[{number}], {model}, has a scale of 0")]
     Flat {

@@ -9,11 +9,13 @@
 //! What a match changes of it is in [`Changing`]: which things are shown and lit now, after which lamps are broken and
 //! which battery stations are in play.
 
+pub mod air;
 mod build;
 mod changing;
 pub mod decals;
 pub mod draws;
 mod error;
+pub mod finish;
 pub mod geometry;
 pub mod ids;
 pub mod lamps;
@@ -23,6 +25,7 @@ pub mod space;
 pub mod texture;
 pub mod things;
 mod undrawn;
+pub mod weather;
 
 pub use build::{Built, build};
 pub use changing::{Changing, Condition, Event, Placed, Station, StillWhole, There};

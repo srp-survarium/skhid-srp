@@ -117,7 +117,7 @@ impl TakenLooks {
             return Ok(None);
         };
         let numbers = decals::numbers(decal).map_err(|colour| MapError::NoLight {
-            material: file.clone(),
+            by: file.clone(),
             colour,
         })?;
         let mut taken = BySlot::new(|_| None);

@@ -5,6 +5,7 @@ use scene::Map;
 use scene::draws::{Group, Level};
 use scene::ids::{Bits, Id, LookId, StillId};
 use scene::space::WorldBoxes;
+use shaders::present::PresentRow;
 use shaders::show::Show;
 use shaders::view::{Moment, Seconds, View};
 
@@ -18,7 +19,10 @@ pub struct Shot {
     pub camera: Camera,
     pub time: Seconds,
     pub detail: Detail,
-    pub show: Show,
+    /// `None`: the picture as the game has it.
+    pub show: Option<Show>,
+    /// The player's, 1 for the game's.
+    pub gamma: f32,
     pub stripes: Stripes,
 }
 
@@ -43,6 +47,7 @@ pub struct Frame {
     draws: Vec<Draw>,
     paints: Vec<Paint>,
     colours: Box<[u32]>,
+    present: PresentRow,
 }
 
 /// One instanced draw.
@@ -74,6 +79,7 @@ impl Frame {
             draws: Vec::with_capacity(map.draws().groups().len()),
             paints: Vec::with_capacity(map.decals().rows.rows().len()),
             colours: vec![0; stills].into(),
+            present: PresentRow::as_it_is(),
         };
         frame.next(map, there, shot);
         frame
@@ -87,6 +93,10 @@ impl Frame {
         self.list(map);
         self.paint(map);
         self.colour(map);
+        self.present = match shot.show {
+            None => map.weather().present(shot.gamma),
+            Some(_) => PresentRow::as_it_is(),
+        };
     }
 
     fn see(&mut self, map: &Map, there: &Bits<StillId>) {
@@ -140,9 +150,9 @@ impl Frame {
         let models = map.stills().models.rows();
         for (number, colour) in self.colours.iter_mut().enumerate() {
             *colour = match self.shot.show {
-                Show::Still => colours::of_number(number),
-                Show::Model => colours::of_number(models[number].row()),
-                Show::Level => self.seen[number].map_or(0, colours::of_level),
+                Some(Show::Still) => colours::of_number(number),
+                Some(Show::Model) => colours::of_number(models[number].row()),
+                Some(Show::Level) => self.seen[number].map_or(0, colours::of_level),
                 _ => return,
             };
         }
@@ -158,6 +168,11 @@ impl Frame {
 
     pub fn moment(&self) -> Moment {
         Moment::at(self.shot.time)
+    }
+
+    /// How the finished picture gets onto a screen.
+    pub fn present(&self) -> PresentRow {
+        self.present
     }
 
     /// `None`: it is not there, or not in the picture.

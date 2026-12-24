@@ -34,8 +34,6 @@ pub enum Object {
     DecalNotForStills,
     /// Its material has no stage `decals`. The game draws nothing then (0x14DECC).
     DecalWithoutPaint,
-    /// Sky, sun, fog and weather.
-    Environment,
     Fog,
     Grass,
     Lamp,

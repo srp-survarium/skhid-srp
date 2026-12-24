@@ -4,7 +4,10 @@
 use game_files::texture::{Encoding, Format};
 use shaders::bind::{Bound, Filter, Group, Reads, Stages, Steps, Stream, VertexFormat};
 use shaders::target::{Target, TargetFormat};
-use wgpu::{BindingType, BufferBindingType, ShaderStages, TextureFormat, TextureSampleType};
+use wgpu::{
+    BindingType, BufferBindingType, ShaderStages, TextureFormat, TextureSampleType,
+    TextureViewDimension,
+};
 
 use crate::Card;
 
@@ -51,42 +54,50 @@ fn bound(bound: Bound) -> BindingType {
         has_dynamic_offset: false,
         min_binding_size: wgpu::BufferSize::new(size as u64),
     };
-    let texture = |sample_type| BindingType::Texture {
+    let texture = |view_dimension, sample_type| BindingType::Texture {
         sample_type,
-        view_dimension: wgpu::TextureViewDimension::D2,
+        view_dimension,
         multisampled: false,
     };
+    let filtered = TextureSampleType::Float { filterable: true };
     match bound {
         Bound::Value(of) => buffer(BufferBindingType::Uniform, of.size),
         Bound::Rows { size, .. } => buffer(BufferBindingType::Storage { read_only: true }, size),
-        Bound::Texture => texture(TextureSampleType::Float { filterable: true }),
-        Bound::Written(Reads::Own(target) | Reads::Whole(target)) => {
-            texture(match target.format() {
+        Bound::Texture => texture(TextureViewDimension::D2, filtered),
+        Bound::Volume => texture(TextureViewDimension::D3, filtered),
+        Bound::Written(Reads::Own(target) | Reads::Whole(target)) => texture(
+            TextureViewDimension::D2,
+            match target.format() {
                 TargetFormat::Depth32Float => TextureSampleType::Depth,
                 TargetFormat::R32Uint => TextureSampleType::Uint,
                 TargetFormat::R32Float
                 | TargetFormat::Rg8Unorm
                 | TargetFormat::Rg16Float
                 | TargetFormat::Rgba8Unorm
+                | TargetFormat::Rgb10a2Unorm
                 | TargetFormat::Rgba16Float => TextureSampleType::Float { filterable: false },
-            })
-        }
+            },
+        ),
         Bound::Sampler(_) => BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
     }
 }
 
 pub(crate) fn sampler(device: &wgpu::Device, filter: Filter) -> wgpu::Sampler {
-    let (beyond, anisotropy_clamp) = match filter {
-        Filter::Anisotropic => (wgpu::AddressMode::Repeat, 8),
-        Filter::Linear => (wgpu::AddressMode::Repeat, 1),
-        Filter::AnisotropicToEdge => (wgpu::AddressMode::ClampToEdge, 8),
-        Filter::LinearToEdge => (wgpu::AddressMode::ClampToEdge, 1),
+    use wgpu::AddressMode::{ClampToEdge, Repeat};
+    let ([across, along], anisotropy_clamp) = match filter {
+        Filter::Anisotropic => ([Repeat; 2], 8),
+        Filter::Linear => ([Repeat; 2], 1),
+        Filter::AnisotropicToEdge => ([ClampToEdge; 2], 8),
+        Filter::LinearToEdge => ([ClampToEdge; 2], 1),
+        Filter::AnisotropicAround => ([Repeat, ClampToEdge], 8),
+        Filter::LinearAround => ([Repeat, ClampToEdge], 1),
     };
     device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some(filter.name()),
-        address_mode_u: beyond,
-        address_mode_v: beyond,
-        address_mode_w: beyond,
+        address_mode_u: across,
+        address_mode_v: along,
+        // Of a volume, as the way along.
+        address_mode_w: along,
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
         mipmap_filter: wgpu::MipmapFilterMode::Linear,
@@ -139,6 +150,7 @@ pub(crate) fn target(target: Target) -> TextureFormat {
         TargetFormat::Rg8Unorm => TextureFormat::Rg8Unorm,
         TargetFormat::Rg16Float => TextureFormat::Rg16Float,
         TargetFormat::Rgba8Unorm => TextureFormat::Rgba8Unorm,
+        TargetFormat::Rgb10a2Unorm => TextureFormat::Rgb10a2Unorm,
         TargetFormat::Rgba16Float => TextureFormat::Rgba16Float,
     }
 }

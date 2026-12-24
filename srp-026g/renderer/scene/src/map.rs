@@ -13,8 +13,9 @@ use crate::material::Materials;
 use crate::space::{WorldBoxes, WorldFromOwn};
 use crate::texture::{Class, Texture};
 use crate::things::{Objects, Thing};
+use crate::weather::Weather;
 
-/// The solid surfaces of the models that stand on a map, and what is painted on them.
+/// The solid surfaces of the models that stand on a map, what is painted on them, and its weather.
 ///
 /// Only [`build`](crate::build) makes one and nothing changes it, so every id in it is of a row that is there.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +33,7 @@ pub struct Map {
     pub(crate) textures: Column<TextureId, Texture>,
     pub(crate) classes: Column<ClassId, Class>,
     pub(crate) names: Names,
+    pub(crate) weather: Weather,
 }
 
 /// The placed models: all of the project's `render_visuals`, and what its stations show. All columns are of the same
@@ -120,5 +122,9 @@ impl Map {
 
     pub fn names(&self) -> &Names {
         &self.names
+    }
+
+    pub fn weather(&self) -> &Weather {
+        &self.weather
     }
 }

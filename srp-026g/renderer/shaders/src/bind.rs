@@ -39,6 +39,8 @@ pub enum Bound {
     },
     /// Flat, of floats, read through a filter.
     Texture,
+    /// The same with a depth.
+    Volume,
     Written(Reads),
     Sampler(Filter),
 }
@@ -60,7 +62,7 @@ impl Reads {
     }
 
     /// Seen by the pixel program, by the target's name.
-    pub(crate) fn binding(self) -> Binding {
+    fn binding(self) -> Binding {
         Binding {
             name: self.target().name(),
             seen_by: Stages::Pixel,
@@ -80,6 +82,10 @@ pub enum Filter {
     /// For a texture that is one whole picture: past its edges there is more of the edge.
     AnisotropicToEdge,
     LinearToEdge,
+    /// For a picture that goes around the map: its left edge goes on at the right one, and past its upper and lower edges
+    /// there is more of them.
+    AnisotropicAround,
+    LinearAround,
 }
 
 impl Filter {
@@ -90,11 +96,21 @@ impl Filter {
             Self::Linear => "linear",
             Self::AnisotropicToEdge => "anisotropic_to_edge",
             Self::LinearToEdge => "linear_to_edge",
+            Self::AnisotropicAround => "anisotropic_around",
+            Self::LinearAround => "linear_around",
         }
     }
 }
 
 impl Group {
+    /// What a pass reads.
+    pub(crate) fn of_reads(index: u32, reads: &[Reads]) -> Self {
+        Self {
+            index,
+            bindings: reads.iter().map(|read| read.binding()).collect(),
+        }
+    }
+
     pub(crate) fn declare(&self, into: &mut String) {
         for (number, Binding { name, bound, .. }) in self.bindings.iter().enumerate() {
             _ = write!(into, "@group({}) @binding({number}) ", self.index);
@@ -104,6 +120,7 @@ impl Group {
                     writeln!(into, "var<storage, read> {name}: array<{wgsl}>;")
                 }
                 Bound::Texture => writeln!(into, "var {name}: texture_2d<f32>;"),
+                Bound::Volume => writeln!(into, "var {name}: texture_3d<f32>;"),
                 Bound::Sampler(_) => writeln!(into, "var {name}: sampler;"),
                 Bound::Written(Reads::Own(target)) => target.declare_own(name, into),
                 Bound::Written(Reads::Whole(target)) => target.declare_whole(name, into),

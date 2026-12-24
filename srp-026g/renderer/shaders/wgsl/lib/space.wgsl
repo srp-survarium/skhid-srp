@@ -85,6 +85,6 @@ fn ahead_from_depth(depth: f32) -> f32 {
 }
 
 // One triangle over all of the picture.
-fn whole_picture(corner: u32) -> vec4f {
+fn whole_triangle(corner: u32) -> vec4f {
     return vec4f(select(-1.0, 3.0, corner == 1u), select(-1.0, 3.0, corner == 2u), 0.0, 1.0);
 }

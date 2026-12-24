@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use frame::Frame;
 use scene::Map;
+use shaders::present::PresentRow;
 use shaders::shared::Shared;
 use shaders::view::{Moment, View};
 use wgpu::{BufferUsages, MapMode, PollType};
@@ -12,7 +13,7 @@ use wgpu::{BufferUsages, MapMode, PollType};
 use crate::Card;
 use crate::budget::{Kind, Maker};
 
-/// Four buffers that the programs read, and three that the processor writes in turn. All have room for the whole map, so
+/// Five buffers that the programs read, and three that the processor writes in turn. All have room for the whole map, so
 /// no picture makes one: a picture waits only if the card is three behind.
 ///
 /// `Queue::write_buffer` would make a buffer for every call.
@@ -21,6 +22,8 @@ pub(crate) struct Uploads {
     pub view: wgpu::Buffer,
     pub instances: wgpu::Buffer,
     pub colours: wgpu::Buffer,
+    /// The way to the screen.
+    pub present: wgpu::Buffer,
     written: [wgpu::Buffer; 3],
     /// The numbers of those that the processor may write.
     free: Receiver<usize>,
@@ -36,6 +39,7 @@ impl Uploads {
         };
         let moment = make("moment", BufferUsages::UNIFORM, size_of::<Moment>());
         let view = make("view", BufferUsages::UNIFORM, size_of::<View>());
+        let present = make("present", BufferUsages::UNIFORM, size_of::<PresentRow>());
         let instances = make(
             "instances",
             BufferUsages::VERTEX,
@@ -46,7 +50,7 @@ impl Uploads {
             BufferUsages::STORAGE,
             4 * map.stills().models.rows().len(),
         );
-        let all = [&moment, &view, &instances, &colours];
+        let all = [&moment, &view, &present, &instances, &colours];
         let size = all.iter().map(|buffer| buffer.size()).sum();
         let written = std::array::from_fn(|_| {
             let usage = BufferUsages::MAP_WRITE | BufferUsages::COPY_SRC;
@@ -58,6 +62,7 @@ impl Uploads {
             view,
             instances,
             colours,
+            present,
             written,
             free,
             done,
@@ -78,10 +83,13 @@ impl Uploads {
         frame.moment().put(&mut moment);
         let mut view = [0; size_of::<View>() / 4];
         frame.view().put(&mut view);
+        let mut present = [0; size_of::<PresentRow>() / 4];
+        frame.present().put(&mut present);
         let mut from = 0;
         for (to, words) in [
             (&self.moment, &moment[..]),
             (&self.view, &view),
+            (&self.present, &present),
             (&self.instances, frame.instances()),
             (&self.colours, frame.colours()),
         ] {

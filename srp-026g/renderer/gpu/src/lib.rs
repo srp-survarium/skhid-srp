@@ -9,6 +9,7 @@
 mod budget;
 mod card;
 mod decals;
+mod full_screen;
 mod layout;
 mod limits;
 mod pipelines;
@@ -22,7 +23,7 @@ mod window;
 pub use budget::{Budget, Kind};
 pub use card::{Card, CardError, Choice};
 pub use limits::OverLimit;
-pub use renderer::{PrepareError, Renderer};
+pub use renderer::{Host, PrepareError, Renderer};
 pub use screen::Read;
 pub use texels::Texels;
 pub use window::{Shown, Window, WindowError};

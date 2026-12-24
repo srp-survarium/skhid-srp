@@ -7,12 +7,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use frame::{Frame, Plan, Shot, Size, Stripes};
-use gpu::{Card, Choice, Renderer, Shown};
+use frame::{Frame, Plan, Shot, Size, Stripes, passes};
+use gpu::{Card, Choice, Host, Renderer, Shown};
 use host::GameFiles;
 use scene::space::World;
 use scene::{Built, Changing};
 use shaders::show::Show;
+use shaders::target::Target;
 use shaders::view::Seconds;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
@@ -41,8 +42,8 @@ const SHOWS: [KeyCode; Show::ALL.len()] = [
 ];
 
 const KEYS: &str = "\
-W A S D, Space, C and the mouse move, Shift faster, Ctrl slower; 1 to 0, - and = change what is shown;
-B switches the stripes; P says where the eye is; Escape ends";
+W A S D, Space, C and the mouse move, Shift faster, Ctrl slower; 1 to 0, - and = change what is shown,
+and G shows the game's picture again; B switches the stripes; P says where the eye is; Escape ends";
 
 /// In metres a second: a person's run, and the two keys that change it.
 const SPEED: f64 = 5.0;
@@ -51,14 +52,14 @@ const SLOWER: f64 = 0.2;
 /// Of a turn, for a step of the mouse.
 const RADIANS_A_STEP: f64 = 0.0015;
 
-pub fn run(arguments: &Arguments, built: &Built, files: &mut GameFiles, plan: Plan) -> Result<()> {
+pub fn run(arguments: &Arguments, built: &Built, files: &mut GameFiles) -> Result<()> {
     println!("{KEYS}");
     let events = EventLoop::new()?;
     events.set_control_flow(ControlFlow::Poll);
     let mut viewer = Viewer {
         arguments,
         built,
-        load: Some((files, plan)),
+        load: Some(files),
         open: None,
         failed: None,
     };
@@ -70,7 +71,7 @@ struct Viewer<'here> {
     arguments: &'here Arguments,
     built: &'here Built,
     /// Taken when the window is there.
-    load: Option<(&'here mut GameFiles, Plan)>,
+    load: Option<&'here mut GameFiles>,
     open: Option<Open<'here>>,
     failed: Option<anyhow::Error>,
 }
@@ -96,7 +97,6 @@ impl<'here> Open<'here> {
         arguments: &Arguments,
         built: &'here Built,
         files: &mut GameFiles,
-        plan: Plan,
     ) -> Result<Self> {
         let Size { width, height } = arguments.size;
         let wanted = Window::default_attributes()
@@ -115,7 +115,8 @@ impl<'here> Open<'here> {
         let (card, way) = pollster::block_on(open)?;
         // It is there until the program ends.
         let card: &'static Card = Box::leak(Box::new(card));
-        let renderer = prepare(card, built, files, plan, &[], size)?;
+        let plan = Plan::of(&passes(), &[Target::Picture])?;
+        let renderer = prepare(card, built, files, plan, Host::Shows(&way), size)?;
         let changing = Changing::at_first(&built.map);
         let mut shot = arguments.shot;
         shot.camera.lens = shot.camera.lens.resized(size);
@@ -181,10 +182,14 @@ impl<'here> Open<'here> {
     fn press(&mut self, key: KeyCode) {
         let shot = &mut self.shot;
         if let Some(number) = SHOWS.iter().position(|show| *show == key) {
-            shot.show = Show::ALL[number];
+            shot.show = Some(Show::ALL[number]);
             self.window.set_title(&name(shot.show));
         }
         match key {
+            KeyCode::KeyG => {
+                shot.show = None;
+                self.window.set_title(&name(shot.show));
+            }
             KeyCode::KeyB => {
                 shot.stripes = match shot.stripes {
                     Stripes::Drawn => Stripes::Off,
@@ -218,10 +223,10 @@ impl Viewer<'_> {
 
 impl ApplicationHandler for Viewer<'_> {
     fn resumed(&mut self, events: &ActiveEventLoop) {
-        let Some((files, plan)) = self.load.take() else {
+        let Some(files) = self.load.take() else {
             return;
         };
-        match Open::new(events, self.arguments, self.built, files, plan) {
+        match Open::new(events, self.arguments, self.built, files) {
             Ok(open) => self.open = Some(open),
             Err(why) => self.end(events, Err(why)),
         }

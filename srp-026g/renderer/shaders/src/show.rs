@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! One property of the picture's surfaces at a time, as a picture for people.
+//! One property of the picture's surfaces at a time, as a picture for people, over the game's own.
 
 use std::fmt::Write;
 
 use crate::bind::{Binding, Bound, Group, Reads, Stages};
 use crate::shared::Shared;
+use crate::target::Target;
 use crate::{choice, library};
 
 choice! {
@@ -25,7 +26,8 @@ choice! {
         /// Encoded, as the shares of light that it and the next two are.
         Fresnel = FRESNEL,
         Specular = SPECULAR,
-        Emission = EMISSION,
+        /// What the finish has to work with: more than 1 is white here.
+        Light = LIGHT,
         Translucency = TRANSLUCENCY,
     }
 }
@@ -42,7 +44,7 @@ impl Show {
         Self::Roughness,
         Self::Fresnel,
         Self::Specular,
-        Self::Emission,
+        Self::Light,
         Self::Translucency,
     ];
 }
@@ -50,9 +52,10 @@ impl Show {
 pub const VERTEX: &str = "whole";
 pub const PIXEL: &str = "show";
 
-/// `reads` is what the pass declares to read.
-pub fn group(reads: &[Reads]) -> Group {
-    let written = reads.iter().map(|read| read.binding());
+pub const TARGET: Target = Target::Picture;
+
+/// The groups by their index: the picture's, the pass's. `reads` is what the pass declares to read.
+pub fn groups(reads: &[Reads]) -> [Group; 2] {
     // Of each still model, for those views that colour by it. Red is the lowest byte.
     let colours = Binding {
         name: "colours",
@@ -62,10 +65,13 @@ pub fn group(reads: &[Reads]) -> Group {
             size: size_of::<u32>(),
         },
     };
-    Group {
-        index: 0,
-        bindings: written.chain([colours]).collect(),
-    }
+    [
+        Group {
+            index: 0,
+            bindings: vec![colours],
+        },
+        Group::of_reads(1, reads),
+    ]
 }
 
 /// The module. It is no WGSL where `reads` lacks a target that a program reads.
@@ -73,6 +79,8 @@ pub fn source(reads: &[Reads]) -> String {
     let mut text = String::new();
     Show::CHOICE.declare(&mut text);
     _ = writeln!(text, "override {}: u32;", Show::CHOICE.list);
-    group(reads).declare(&mut text);
+    for group in groups(reads) {
+        group.declare(&mut text);
+    }
     text + &library() + include_str!("../wgsl/show.wgsl")
 }

@@ -14,7 +14,7 @@ pub enum Target {
     Motion,
     /// The depth ahead of the eye that it had there, in metres. Not above 0: it was not in the picture.
     WasDepth,
-    /// Starts with what the surface emits.
+    /// Starts with what the surface emits. The fog goes over it, and the sky where nothing is.
     Light,
     /// Encoded for a screen.
     Albedo,
@@ -28,6 +28,8 @@ pub enum Target {
     SampleSurface,
     /// Encoded for a screen.
     Picture,
+    /// What a host without a window gets of it: sharpened, with the player's gamma.
+    Shown,
 }
 
 /// By WebGPU's names.
@@ -39,6 +41,7 @@ pub enum TargetFormat {
     Rg8Unorm,
     Rg16Float,
     Rgba8Unorm,
+    Rgb10a2Unorm,
     Rgba16Float,
 }
 
@@ -57,6 +60,7 @@ impl Target {
             Self::ParamsB => "params_b",
             Self::SampleSurface => "sample_surface",
             Self::Picture => "picture",
+            Self::Shown => "shown",
         }
     }
 
@@ -67,7 +71,8 @@ impl Target {
             Self::WasDepth => TargetFormat::R32Float,
             Self::Motion | Self::Normal => TargetFormat::Rg16Float,
             Self::Light => TargetFormat::Rgba16Float,
-            Self::Albedo | Self::Picture => TargetFormat::Rgba8Unorm,
+            Self::Albedo | Self::Shown => TargetFormat::Rgba8Unorm,
+            Self::Picture => TargetFormat::Rgb10a2Unorm,
             Self::ParamsA | Self::ParamsB => TargetFormat::Rg8Unorm,
         }
     }
@@ -109,7 +114,8 @@ impl TargetFormat {
             | Self::R32Uint
             | Self::R32Float
             | Self::Rg16Float
-            | Self::Rgba8Unorm => 4,
+            | Self::Rgba8Unorm
+            | Self::Rgb10a2Unorm => 4,
             Self::Rgba16Float => 8,
         }
     }
@@ -121,7 +127,7 @@ impl TargetFormat {
             Self::R32Uint => ("texture_2d<u32>", ".r"),
             Self::R32Float => ("texture_2d<f32>", ".r"),
             Self::Rg8Unorm | Self::Rg16Float => ("texture_2d<f32>", ".rg"),
-            Self::Rgba8Unorm | Self::Rgba16Float => ("texture_2d<f32>", ""),
+            Self::Rgba8Unorm | Self::Rgb10a2Unorm | Self::Rgba16Float => ("texture_2d<f32>", ""),
         }
     }
 
@@ -130,7 +136,7 @@ impl TargetFormat {
             Self::R32Uint => "u32",
             Self::Depth32Float | Self::R32Float => "f32",
             Self::Rg8Unorm | Self::Rg16Float => "vec2f",
-            Self::Rgba8Unorm | Self::Rgba16Float => "vec4f",
+            Self::Rgba8Unorm | Self::Rgb10a2Unorm | Self::Rgba16Float => "vec4f",
         }
     }
 }

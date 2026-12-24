@@ -324,18 +324,23 @@ mod tests {
 
     #[test]
     fn the_order_is_of_what_is_read_and_not_of_the_list() {
-        let all = [
-            PassId::Thin,
-            PassId::Materials,
-            PassId::Decals,
-            PassId::Show,
-            PassId::Lacking,
+        use PassId::{Decals, Finish, Lacking, Materials, Present, Show, Sky, Thin};
+        // Decals change nothing that the sky reads, nor the other way round.
+        let chains = [
+            [Thin, Materials, Decals, Show, Lacking, Present].as_slice(),
+            &[Materials, Sky, Finish, Show],
         ];
         let mut list = passes();
         for _ in 0..list.len() {
             list.rotate_left(1);
-            let plan = Plan::of(&list, &[Target::Picture]).expect("nothing is missing");
-            assert_eq!(order(&plan), all);
+            let plan = Plan::of(&list, &[Target::Shown]).expect("nothing is missing");
+            let order = order(&plan);
+            assert_eq!(order.len(), list.len());
+            for chain in chains {
+                let places = (chain.iter())
+                    .map(|pass| order.iter().position(|of| of == pass).expect("it is there"));
+                assert!(places.is_sorted(), "{order:?}");
+            }
         }
     }
 
@@ -355,29 +360,30 @@ mod tests {
         );
 
         let plan = Plan::of(&passes(), &[Target::Picture]).expect("nothing is missing");
-        for nobodys in [Target::Motion, Target::WasDepth, Target::SampleSurface] {
+        for nobodys in [
+            Target::Motion,
+            Target::WasDepth,
+            Target::SampleSurface,
+            Target::Shown,
+        ] {
             assert!(plan.lives().iter().all(|life| life.target != nobodys));
         }
         let life = |of| {
             let life = plan.lives().iter().find(|life| life.target == of);
             life.expect("it is read").steps.clone()
         };
-        assert_eq!(life(Target::Depth), 0..=4);
-        assert_eq!(life(Target::Albedo), 1..=3);
-        assert_eq!(life(Target::Picture), 3..=4);
+        assert_eq!(life(Target::Depth), 0..=6);
+        assert_eq!(life(Target::Albedo), 1..=5);
+        assert_eq!(life(Target::Picture), 4..=6);
         let begins = plan.steps().iter().flat_map(|step| &step.writes);
         let kept: Vec<_> = (begins.filter(|w| w.begins == Begins::Kept))
             .map(|w| w.target)
             .collect();
-        // The decals' three, and the stripes over the picture.
-        let [albedo, normal, params, picture] = [
-            Target::Albedo,
-            Target::Normal,
-            Target::ParamsA,
-            Target::Picture,
-        ];
-        assert_eq!(kept, [albedo, normal, params, picture]);
-        assert_eq!(plan.copies(), [normal]);
+        let of_decals = [Target::Albedo, Target::Normal, Target::ParamsA];
+        // The fog over the light; what is shown and the stripes over the picture.
+        let others = [Target::Light, Target::Picture, Target::Picture];
+        assert_eq!(kept, [of_decals, others].concat());
+        assert_eq!(plan.copies(), [Target::Normal]);
     }
 
     fn pass(id: PassId, reads: &[Target], writes: &[Write]) -> Pass {
@@ -474,7 +480,12 @@ mod tests {
     /// Each target that a pass of the real list reads, without the pass that writes it.
     #[test]
     fn a_pass_left_out_is_named_by_what_it_wrote() {
-        for left_out in [PassId::Thin, PassId::Materials, PassId::Show] {
+        for left_out in [
+            PassId::Thin,
+            PassId::Materials,
+            PassId::Finish,
+            PassId::Show,
+        ] {
             let list: Vec<_> = (passes().into_iter())
                 .filter(|pass| pass.id != left_out)
                 .collect();

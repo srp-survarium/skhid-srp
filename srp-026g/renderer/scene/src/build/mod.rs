@@ -6,6 +6,7 @@ mod lamps;
 mod materials;
 mod models;
 mod things;
+mod weather;
 
 use game_files::project::{Kind, Stands};
 use game_files::{Files, Path, Project};
@@ -72,8 +73,9 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
     let stations = things::stations(&parsed, &stills, &things)?;
     let textures = &mut models.materials.textures;
     let decals = decals::decals(files, project, &parsed.objects, textures, &mut undrawn)?;
+    let weather = weather::weather(files, project, &parsed, textures)?;
     Ok(Built {
-        map: models.finish(stills, rows, lamps, stations, objects, decals)?,
+        map: models.finish(stills, rows, lamps, (stations, objects), decals, weather)?,
         undrawn,
     })
 }
@@ -83,7 +85,6 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
     Some(match kind {
         Kind::AmbientLight { on: true } => Object::AmbientLight,
         Kind::AmbientVolume => Object::AmbientVolume,
-        Kind::Environment(_) => Object::Environment,
         Kind::EnvironmentProbe => Object::Probe,
         Kind::HumanNpc => Object::Person,
         Kind::Light => Object::Lamp,
@@ -95,7 +96,7 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
         Kind::VolumeFog => Object::Fog,
         Kind::WireSet => Object::Wires,
         // `decals` says which of them are not in the map.
-        Kind::Decal(_) | Kind::AmbientLight { on: false } => return None,
+        Kind::Decal(_) | Kind::Environment(_) | Kind::AmbientLight { on: false } => return None,
         // Rules, spaces, sounds and paths. What one sees of an anomaly or a resupply box is objects of its own.
         Kind::Anomaly(_)
         | Kind::ArtefactContainer(_)

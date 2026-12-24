@@ -155,6 +155,14 @@ impl Textures {
         }
     }
 
+    /// `None`: the neutral one.
+    pub fn view(&self, neutral: Neutral, texture: Option<TextureId>) -> &wgpu::TextureView {
+        match texture {
+            Some(texture) => &self.of_map[texture],
+            None => &self.neutral[neutral as usize],
+        }
+    }
+
     /// The bind group of each material of a table, for `layout`: its row of `numbers`, the `filters`, and what is in its
     /// `slots`.
     pub fn groups<I: Id, R: Shared, S: Iterator<Item = (Neutral, Option<TextureId>)>>(
@@ -181,10 +189,7 @@ impl Textures {
             });
             let samplers = samplers.iter().map(wgpu::BindingResource::Sampler);
             let textures = slots(id).map(|(neutral, texture)| {
-                wgpu::BindingResource::TextureView(match texture {
-                    Some(texture) => &self.of_map[texture],
-                    None => &self.neutral[neutral as usize],
-                })
+                wgpu::BindingResource::TextureView(self.view(neutral, texture))
             });
             let all = [row].into_iter().chain(samplers).chain(textures);
             layout::fill(maker.card, name.as_str(), layout, all)

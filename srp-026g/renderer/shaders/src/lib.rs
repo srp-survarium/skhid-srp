@@ -12,15 +12,18 @@
 
 pub mod bind;
 pub mod decal;
+pub mod finish;
 pub mod present;
 pub mod seen;
 pub mod shared;
 pub mod show;
+pub mod sky;
 pub mod slots;
 pub mod surface;
 pub mod target;
 pub mod texels;
 pub mod view;
+pub mod weather;
 
 /// What every module begins with, but for the types that it shares.
 fn library() -> String {

@@ -7,11 +7,14 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 use naga::{AddressSpace, Module, ShaderStage, TypeInner};
 use shaders::bind::{Bound, Reads, Stages};
 use shaders::decal::{self, DecalRow, LookRow};
+use shaders::finish::{self, FinishRow};
+use shaders::present::{self, PresentRow};
 use shaders::shared::{SharedStruct, Struct};
 use shaders::surface::{self, Form, Pass, Program, SurfaceRow};
 use shaders::target::Target;
 use shaders::view::{Moment, View};
-use shaders::{present, texels};
+use shaders::weather::{AirRow, LayerRow, WeatherRow};
+use shaders::{sky, texels};
 
 fn read(source: &str) -> Module {
     let module = wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
@@ -36,6 +39,18 @@ fn a_struct_lies_in_wgsl_as_in_rust() {
     lie_alike(
         &read(&decal::source(&of_decals)),
         &[View::STRUCT, DecalRow::STRUCT, LookRow::STRUCT],
+    );
+    lie_alike(
+        &read(&sky::source(&[Reads::Own(Target::Depth)])),
+        &[LayerRow::STRUCT, WeatherRow::STRUCT, AirRow::STRUCT],
+    );
+    lie_alike(
+        &read(&finish::source(&[Reads::Own(Target::Light)])),
+        &[FinishRow::STRUCT],
+    );
+    lie_alike(
+        &read(&present::source(&present::READS)),
+        &[PresentRow::STRUCT],
     );
 }
 
@@ -111,7 +126,6 @@ fn every_program_has_its_entry_points_and_uses_only_what_its_stage_sees() {
 }
 
 #[test]
-fn the_programs_of_one_draw_are_wgsl() {
+fn the_program_of_the_texels_is_wgsl() {
     read(&texels::source());
-    read(&present::source());
 }

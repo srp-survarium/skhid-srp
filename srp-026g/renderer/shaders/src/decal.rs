@@ -126,10 +126,7 @@ pub fn groups(reads: &[Reads]) -> [Group; 3] {
                 binding("decals", Stages::Both, decals),
             ],
         },
-        Group {
-            index: 1,
-            bindings: reads.iter().map(|read| read.binding()).collect(),
-        },
+        Group::of_reads(1, reads),
         Group {
             index: 2,
             bindings: look,

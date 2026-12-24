@@ -4,7 +4,7 @@
 
 use shaders::bind::Reads;
 use shaders::target::Target;
-use shaders::{decal, surface};
+use shaders::{decal, finish, present, show, sky, surface};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PassId {
@@ -14,10 +14,16 @@ pub enum PassId {
     Materials,
     /// What the map paints over those.
     Decals,
-    /// One of the targets as a picture.
+    /// The sky where nothing is, and the fog over the rest.
+    Sky,
+    /// Light into colours for a screen.
+    Finish,
+    /// One of the targets in place of that, for a shot that asks for one.
     Show,
     /// Stripes over what the picture lacks.
     Lacking,
+    /// The picture as a host without a window gets it. A window has the same program in its own format.
+    Present,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,6 +113,16 @@ pub fn passes() -> Vec<Pass> {
                 .collect(),
         },
         Pass {
+            id: PassId::Sky,
+            reads: vec![Read::Own(Target::Depth)],
+            writes: vec![Write::Over(sky::TARGET, PassId::Materials)],
+        },
+        Pass {
+            id: PassId::Finish,
+            reads: vec![Read::Own(Target::Light)],
+            writes: vec![Write::New(finish::TARGET)],
+        },
+        Pass {
             id: PassId::Show,
             reads: [
                 Target::Depth,
@@ -119,7 +135,7 @@ pub fn passes() -> Vec<Pass> {
             ]
             .map(Read::Own)
             .to_vec(),
-            writes: vec![Write::New(Target::Picture)],
+            writes: vec![Write::Over(show::TARGET, PassId::Finish)],
         },
         Pass {
             id: PassId::Lacking,
@@ -127,6 +143,11 @@ pub fn passes() -> Vec<Pass> {
             writes: (surface::Pass::Lacking.targets().iter())
                 .map(|target| Write::Over(*target, PassId::Show))
                 .collect(),
+        },
+        Pass {
+            id: PassId::Present,
+            reads: vec![Read::Whole(Target::Picture)],
+            writes: vec![Write::New(present::TARGET)],
         },
     ]
 }
@@ -136,14 +157,18 @@ mod tests {
     use naga::front::wgsl;
     use naga::valid::{Capabilities, ValidationFlags, Validator};
     use shaders::bind::Reads;
-    use shaders::{decal, show};
+    use shaders::{decal, finish, present, show, sky};
 
     use super::{PassId, by_program, passes};
 
     #[test]
     fn a_program_has_what_its_pass_reads_and_no_more() {
-        let programs: [(PassId, fn(&[Reads]) -> String); 2] = [
+        type Source = fn(&[Reads]) -> String;
+        let programs: [(PassId, Source); 5] = [
             (PassId::Decals, decal::source),
+            (PassId::Sky, sky::source),
+            (PassId::Finish, finish::source),
+            (PassId::Present, present::source),
             (PassId::Show, show::source),
         ];
         for (pass, source) in programs {
@@ -161,11 +186,8 @@ mod tests {
                     .filter(|read| read != left_out)
                     .collect();
                 let why = wgsl::parse_str(&source(&others)).expect_err("a program reads it");
-                let named = match left_out {
-                    Reads::Own(target) => format!("own_{}", target.name()),
-                    Reads::Whole(target) => format!("whole_{}", target.name()),
-                };
-                assert!(why.message().contains(&named), "{}", why.message());
+                let (Reads::Own(target) | Reads::Whole(target)) = left_out;
+                assert!(why.message().contains(target.name()), "{}", why.message());
             }
         }
     }

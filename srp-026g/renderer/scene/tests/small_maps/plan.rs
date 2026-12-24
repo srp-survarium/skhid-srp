@@ -492,6 +492,10 @@ impl Plan {
     pub const PROJECT: &'static str = "projects/small/client_project";
 
     pub fn archive(&self) -> Archive {
+        self.archive_under(&[environment(&[])])
+    }
+
+    pub fn archive_under(&self, weathers: &[ConfigValue]) -> Archive {
         let mut files = HashMap::new();
         for number in 0..3 {
             files.insert(
@@ -583,7 +587,7 @@ impl Plan {
             ),
             ("collision_objects", none()),
             ("temporary_collision_objects", none()),
-            ("client_objects", self.objects()),
+            ("client_objects", self.objects(weathers)),
             ("srp_lamps", self.table_of_lamps()),
             (
                 "server_objects",
@@ -604,7 +608,7 @@ impl Plan {
         before.count() as f32
     }
 
-    fn objects(&self) -> ConfigValue {
+    fn objects(&self, weathers: &[ConfigValue]) -> ConfigValue {
         let object = |kind: &str, name: String, x: f32, more: &[(&str, ConfigValue)]| {
             let every = [
                 ("game_object_type", text(kind)),
@@ -646,6 +650,7 @@ impl Plan {
             let name = format!("object {number}");
             object(kind, name, self.place_of(number), more)
         }));
+        objects.extend_from_slice(weathers);
         objects.extend(self.decals.iter().map(|decal| {
             table(&[
                 ("game_object_type", text("decal")),
@@ -776,6 +781,63 @@ impl Plan {
             ),
         ])
     }
+}
+
+/// Clear sky, no fog, and a last picture as light as the game's own.
+pub fn environment(changes: &[(&'static str, ConfigValue)]) -> ConfigValue {
+    const NUMBERS: [&str; 21] = [
+        "atmosphere_miePi_multiplier",
+        "atmosphere_mieSun_multiplier",
+        "atmosphere_rayleighPi_multiplier",
+        "atmosphere_rayleighSun_multiplier",
+        "blueshift",
+        "mie_fog_bias",
+        "mie_fog_density",
+        "mie_fog_far_distance",
+        "mie_fog_near_distance",
+        "rayleigh_fog_density",
+        "rayleigh_fog_far_distance",
+        "rayleigh_fog_near_distance",
+        "sharpen_amount",
+        "sky_clouds_rotation",
+        "sky_clouds_rotation_speed",
+        "stratosphere_rotation",
+        "stratosphere_rotation_speed",
+        "sun_angle",
+        "sun_intensity",
+        "sun_position_azimut",
+        "vignette_effect_power",
+    ];
+    const OFF: [&str; 5] = [
+        "use_color_grading_texture",
+        "use_sharpen",
+        "use_sky_clouds",
+        "use_sky_clouds_lighting",
+        "use_stratosphere",
+    ];
+    let names = [
+        ("color_grading_texture", "t0"),
+        ("sky_clouds_texture", "t1"),
+        ("stratosphere_texture", "t2"),
+    ];
+    let mut entries: Vec<_> = NUMBERS.map(|key| (key, Float(1.0))).into();
+    entries.extend(OFF.map(|key| (key, Boolean(false))));
+    entries.extend(names.map(|(key, name)| (key, text(name))));
+    let colours = ["mie_fog_color", "sky_clouds_color", "sun_color"];
+    entries.extend(colours.map(|key| (key, white(1.0))));
+    entries.push(("sky_clouds_blend_mode", Integer(1)));
+    for (key, value) in changes {
+        entries.retain(|(old, _)| old != key);
+        entries.push((key, value.clone()));
+    }
+    table(&[
+        ("game_object_type", text("environment")),
+        ("full_name", text("weather")),
+        ("position", Float3([0.0; 3])),
+        ("rotation", Float3([0.0; 3])),
+        ("scale", Float3([1.0; 3])),
+        ("properties", table(&entries)),
+    ])
 }
 
 impl Still {

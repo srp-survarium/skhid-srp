@@ -77,7 +77,7 @@ impl Materials {
                     undrawn.lacks(absent);
                 }
                 let numbers = material::numbers(surface).map_err(|colour| MapError::NoLight {
-                    material: path.clone(),
+                    by: path.clone(),
                     colour,
                 })?;
                 let mut textures = BySlot::new(|_| None);
@@ -161,11 +161,11 @@ pub struct Textures {
 }
 
 impl Textures {
-    /// The texture `name` that the material `path` has in the slot of the name `slot`, read when it is asked for first.
+    /// The texture `name` that the file `by` has in the slot of the name `slot`, read when it is asked for first.
     pub fn of(
         &mut self,
         files: &mut impl Files,
-        path: &Path,
+        by: &Path,
         slot: &'static str,
         name: Option<&TextureName<'_>>,
     ) -> Result<Option<TextureId>, MapError> {
@@ -174,14 +174,14 @@ impl Textures {
         };
         let Some(stamp) = files.stamp(&texture) else {
             return Err(MapError::NoFile {
-                by: path.clone(),
+                by: by.clone(),
                 file: texture,
             });
         };
         let taken = self.take(files, &texture, stamp)?;
         if taken.is_none() {
             return Err(MapError::NotFlat {
-                material: path.clone(),
+                by: by.clone(),
                 slot,
                 texture,
             });

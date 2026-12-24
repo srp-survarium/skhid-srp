@@ -30,7 +30,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use frame::{Camera, Detail, Eye, Frame, Lens, Plan, Shot, Size, Stripes, passes};
 use game_files::Path;
-use gpu::{Card, Choice, Renderer};
+use gpu::{Card, Choice, Host, Renderer};
 use host::{GameFiles, processor};
 use scene::draws::Level;
 use scene::space::World;
@@ -69,17 +69,23 @@ fn main() -> Result<ExitCode> {
 
     let size = Size::new(1280, 720).expect("it has pixels");
     let card = pollster::block_on(Card::alone(Choice::Processor))?;
-    let plan = Plan::of(&passes(), &[Target::Picture])?;
+    let plan = Plan::of(&passes(), &[Target::Shown])?;
     let back = [
         Target::Surface,
         Target::Depth,
         Target::Albedo,
         Target::Normal,
-        Target::Picture,
+        Target::Shown,
     ];
     let lacking = map.materials().keys.map(|_, _| false);
     let renderer = pollster::block_on(Renderer::prepare(
-        &card, map, &mut files, &lacking, plan, &back, size,
+        &card,
+        map,
+        &mut files,
+        &lacking,
+        plan,
+        Host::Reads(&back),
+        size,
     ))?;
     println!("{project}, by {}", card.name());
     let mut holds = upload::check(map, &renderer, &surfaces.textures)? == 0;
@@ -96,7 +102,8 @@ fn main() -> Result<ExitCode> {
             camera: Camera { eye, lens },
             time: Seconds(0.0),
             detail: camera.detail,
-            show: Show::Still,
+            show: Some(Show::Still),
+            gamma: 1.0,
             stripes: Stripes::Off,
         };
         let frame = Frame::new(map, there, shot);
@@ -106,7 +113,7 @@ fn main() -> Result<ExitCode> {
             depth: renderer.read(Target::Depth)?,
             albedo: renderer.read(Target::Albedo)?,
             normal: renderer.read(Target::Normal)?,
-            stills: renderer.read(Target::Picture)?,
+            stills: renderer.read(Target::Shown)?,
             colours: frame.colours(),
         };
 

@@ -211,6 +211,8 @@ numbers! {
 #[repr(transparent)]
 pub struct Unused(f32);
 
+pub const UNUSED: Unused = Unused(0.0);
+
 /// From one space into another, both of three axes: coordinate `i` of the result is `rows[i] · (x, y, z, 1)`.
 ///
 /// WGSL's matrices are columns. There it is written `vec4f(xyz, 1) * rows`: the same bytes and the same products.

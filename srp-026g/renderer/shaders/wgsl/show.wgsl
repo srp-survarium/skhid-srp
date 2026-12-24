@@ -2,14 +2,14 @@
 
 @vertex
 fn whole(@builtin(vertex_index) corner: u32) -> @builtin(position) vec4f {
-    return whole_picture(corner);
+    return whole_triangle(corner);
 }
 
 @fragment
 fn show(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let pixel = vec2u(at.xy);
     let word = own_surface(pixel);
-    if seen_kind(word) == SEEN_SKY {
+    if SHOW != SHOW_LIGHT && seen_kind(word) == SEEN_SKY {
         return vec4f(LOUD_ENCODED, 1.0);
     }
     return vec4f(shown_encoded(pixel, word), 1.0);
@@ -42,7 +42,7 @@ fn shown_encoded(pixel: vec2u, word: u32) -> vec3f {
         case SHOW_SPECULAR: {
             return encoded_from_linear(vec3f(own_params_b(pixel).g));
         }
-        case SHOW_EMISSION: {
+        case SHOW_LIGHT: {
             return encoded_from_linear(own_light(pixel).rgb);
         }
         case SHOW_TRANSLUCENCY: {

@@ -14,6 +14,7 @@ use crate::ids::{Column, LampId, LookId, MaterialId, MeshId, ModelId, StationId,
 use crate::lamps::Lamps;
 use crate::space::OwnBox;
 use crate::things::{Objects, Thing};
+use crate::weather::Weather;
 use crate::{Map, MapError, ModelName, Names, Stills, TooMany, Undrawn, Unseen};
 
 /// The models taken so far, and all they are made of.
@@ -158,9 +159,9 @@ impl Models {
         stills: Stills,
         rows: Vec<(Kind, StillId)>,
         (lamps, names_of_lamps): (Lamps, Column<LampId, String>),
-        stations: Column<StationId, Box<[Thing]>>,
-        objects: Objects,
+        (stations, objects): (Column<StationId, Box<[Thing]>>, Objects),
         (decals, looks, names_of_looks): (Decals, Looks, Column<LookId, Path>),
+        weather: Weather,
     ) -> Result<Map, TooMany> {
         let geometry = self.meshes.finish()?;
         let materials = self.materials;
@@ -189,6 +190,7 @@ impl Models {
                 textures: materials.textures.names,
                 lamps: names_of_lamps,
             },
+            weather,
         })
     }
 }

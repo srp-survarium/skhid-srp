@@ -68,7 +68,7 @@ pub fn key(surface: &Surface<'_>) -> SurfaceKey {
 #[error("a colour whose light is {0:?}, which is none")]
 pub struct NoLight(pub [f32; 3]);
 
-fn light(shares: [f32; 3]) -> Result<LinearRgb, NoLight> {
+pub(crate) fn light(shares: [f32; 3]) -> Result<LinearRgb, NoLight> {
     LinearRgb::new(shares).ok_or(NoLight(shares))
 }
 

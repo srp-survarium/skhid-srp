@@ -5,7 +5,7 @@ mod plan;
 
 use std::collections::BTreeMap;
 
-use binary_config_parser::ConfigValue::{Boolean, Float, Integer, String as Text};
+use binary_config_parser::ConfigValue::{self, Boolean, Float, Integer, String as Text};
 use game_files::Path;
 use proptest::prelude::*;
 use scene::draws::{Kind, Level};
@@ -14,7 +14,9 @@ use scene::ids::{Bits, Column, Id};
 use scene::material::Casts;
 use scene::space::{Facing, Own, WorldFromOwn};
 use scene::{Built, Changing, Condition, Event, Map, MapError, Station, Unseen, build};
+use shaders::sky;
 use shaders::surface::{Form, FromRange, Mask, Sides, Slot, SurfaceKey};
+use shaders::weather::Over;
 
 use plan::{Archive, Mesh, ObjectKind, Part, Plan, Stages, Still, solid};
 
@@ -512,6 +514,49 @@ fn what_a_material_says_is_light_and_ids() {
         (scene::Part::Relief, "textures/nowhere.dds")
     );
     assert_eq!(undrawn.counts().count(), 0, "{undrawn:?}");
+}
+
+#[test]
+fn a_weather_brings_its_sun_its_layers_and_what_it_leaves_out_of_the_picture() {
+    let whole = single([0.0; 3]);
+    let clouds = plan::environment(&[
+        ("sun_position_azimut", Float(90.0)),
+        ("sun_angle", Float(30.0)),
+        ("use_sky_clouds", Boolean(true)),
+        ("sharpen_amount", Float(3.0)),
+        ("vignette_effect_power", Float(0.1)),
+    ]);
+    let Built { map, .. } = built(&mut whole.archive_under(&[clouds])).expect("a whole project");
+    let (weather, names) = (map.weather(), map.names());
+    // Its light goes along z and down.
+    let wanted = [0.0, 0.5, -0.866_025_4];
+    let off = weather.row.to_sun.iter().zip(wanted);
+    assert!(
+        off.clone().all(|(is, wanted)| (is - wanted).abs() < 1e-6),
+        "{off:?}"
+    );
+    let layers = [&weather.row.stratosphere, &weather.row.clouds].map(|layer| layer.over);
+    assert_eq!(layers, [Over::Nothing, Over::Covers]);
+    let texture = weather.textures[sky::Slot::Clouds].expect("the layer has one");
+    assert_eq!(names.textures[texture].as_str(), "textures/t1.dds");
+    assert_eq!(weather.textures[sky::Slot::Stratosphere], None);
+    // The sharpening is switched off, and so little of a vignette is none.
+    assert_eq!((weather.sharpen, weather.finish.vignette), (1.0, 0.0));
+
+    let refused = |weathers: &[ConfigValue]| {
+        let built = built(&mut whole.archive_under(weathers));
+        built.map(|_| ()).expect_err("no weather").to_string()
+    };
+    let one = plan::environment(&[]);
+    let project = Plan::PROJECT;
+    let not_one = format!("{project}: it does not have one `environment`");
+    assert_eq!(refused(&[]), not_one);
+    assert_eq!(refused(&[one.clone(), one]), not_one);
+    let graded = plan::environment(&[("use_color_grading_texture", Boolean(true))]);
+    assert_eq!(
+        refused(&[graded]),
+        "textures/t0.dds grades colours, and is no cube of 16 with 8 bits a colour"
+    );
 }
 
 #[test]
