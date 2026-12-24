@@ -124,13 +124,7 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
 
 /// The things of this kind in the mission.
 fn things(sources: &Sources, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
-    let files = sources
-        .own_files()
-        .filter(|file| file.checked.block() == "things");
-    let things = files.flat_map(|file| {
-        let things = file.checked.lines().all("thing");
-        things.map(move |thing| (file, thing))
-    });
+    let things = sources.things();
     let own = things.filter(|(_, thing)| thing.one::<ThingKind>("kind") == kind);
     own.collect()
 }

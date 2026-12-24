@@ -21,7 +21,7 @@ use crate::game::GameData;
 use crate::kdl::{self, Node};
 use crate::lists::{Holds, lists};
 use crate::names::{Names, Seen};
-use crate::read::Checked;
+use crate::read::{Checked, Given};
 use crate::{Fault, format, head};
 
 /// The texts of files by their paths from the missions' folder: `first/mission.kdl`.
@@ -79,6 +79,23 @@ impl Sources {
     pub(crate) fn own_files(&self) -> impl Iterator<Item = &File> {
         let own = |file: &&File| matches!(file.layer, Layer::Mission(_));
         self.files.iter().filter(own)
+    }
+
+    /// The things of the mission, each with its file.
+    pub(crate) fn things(&self) -> impl Iterator<Item = (&File, Given<'_>)> {
+        let files = self.own_files();
+        let files = files.filter(|file| file.checked.block() == "things");
+        files.flat_map(|file| {
+            let things = file.checked.lines().all("thing");
+            things.map(move |thing| (file, thing))
+        })
+    }
+
+    /// The line of the thing that somebody names.
+    pub(crate) fn thing(&self, name: &Name) -> Given<'_> {
+        let mut things = self.things().map(|(_, thing)| thing);
+        let thing = things.find(|thing| thing.one::<Name>("id") == *name);
+        thing.unwrap_or_else(|| panic!("the thing '{name}' was looked up"))
     }
 
     pub(crate) fn head_file(&self) -> &File {

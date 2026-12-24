@@ -57,10 +57,19 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     Some(Rule {
         line: line.node.line,
         on: on?,
+        prompt: prompt(line.event()),
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         steps,
     })
+}
+
+/// Only a use has one.
+fn prompt(event: Given) -> Option<Text> {
+    match EventKind::of(event.word()) {
+        Some(EventKind::Use) => event.at_most_one("prompt"),
+        _ => None,
+    }
 }
 
 fn fires(line: Given) -> Fires {
@@ -85,7 +94,7 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             Event::Happening(Happening::Enter(line.one("enter")))
         }
         EventKind::Use => {
-            reader.not_yet_values(line, &["motion"]);
+            reader.not_yet_values(line, &["motion", "needs"]);
             Event::Happening(Happening::Use {
                 spot: reader.one(line, "use"),
                 hold: line.at_most_one("hold"),
