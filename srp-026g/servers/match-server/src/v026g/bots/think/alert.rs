@@ -29,7 +29,7 @@ use super::super::view::{Heard, MatchView, Place, PlaceView, SoundKind};
 use super::super::Bot;
 use super::Due;
 pub use did::Did;
-pub(crate) use fallen::Fallen;
+use fallen::Fallen;
 
 /// A bot's part.
 #[derive(Clone, Debug, Default)]

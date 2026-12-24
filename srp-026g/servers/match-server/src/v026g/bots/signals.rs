@@ -509,6 +509,7 @@ pub(super) fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026
 mod tests {
     use super::*;
     use crate::v026g::bots::objective::TeamMode;
+    use crate::v026g::bots::tuning::SkillBracket;
     use crate::v026g::bots::view::MatchTime;
     use survarium::v026g::maps::Sides;
 
