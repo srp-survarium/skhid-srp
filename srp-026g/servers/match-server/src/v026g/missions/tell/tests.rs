@@ -179,8 +179,8 @@ fn a_whole_mission_is_shown() {
     assert_eq!(show.lines(), include_str!("tests/whole.txt"));
 }
 
-/// At the verdict the clock stands and every panel reads how the mission ended, once; a panel that comes later reads
-/// it too.
+/// At the verdict the clock stands and every panel reads how the mission ended, once. The teller answers a panel that
+/// says its language afterwards with it; the match asks the teller nothing more once its story has ended.
 #[test]
 fn the_verdict_is_told_once_where_the_hint_stands() {
     let cases = [
@@ -200,7 +200,7 @@ fn the_verdict_is_told_once_where_the_hint_stands() {
         show.wait_until(12);
         assert_eq!(show.lines(), "", "told once");
         show.hears(3, &format!("L {language}"));
-        assert!(show.lines().contains(hint), "a panel that comes back");
+        assert!(show.lines().contains(hint), "a panel that says its language again");
     }
 }
 

@@ -990,7 +990,7 @@ fn come(bench: &mut Bench) {
     bench.clients[0].ready();
 }
 
-/// The game shows the verdict for 3 s. None of its worlds is believed from the start on: it has more kills than anybody can make.
+/// The players read the verdict before the match ends. None of its worlds is believed from the start on: it has more kills than anybody can make.
 #[test]
 fn the_storys_end_ends_the_match_with_its_verdict() {
     let burnt = Step::Fail(Text::read("Burnt.").expect("a line"));

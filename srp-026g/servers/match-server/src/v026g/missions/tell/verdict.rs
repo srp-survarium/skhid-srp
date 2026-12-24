@@ -72,4 +72,19 @@ mod tests {
         assert_eq!((word(None, WON), word(None, LOST)), ("Victory", "Defeat"));
         assert_eq!(word(Some(Language::German), LOST_BY_TIME), "Niederlage. Die Zeit ist um");
     }
+
+    /// The story's reason follows the word for a loss as the time's own line has it: no blank at an end of a word,
+    /// and both lines of a loss begin alike.
+    #[test]
+    fn a_loss_begins_alike_by_the_time_and_by_the_story() {
+        let languages = std::iter::once(None).chain(Language::ALL.into_iter().map(Some));
+        for language in languages {
+            for key in [WON, LOST, LOST_BY_TIME] {
+                let said = word(language, key);
+                assert_eq!(said, said.trim(), "{language:?} {key}");
+            }
+            let by_time = word(language, LOST_BY_TIME);
+            assert!(by_time.starts_with(&format!("{}.", word(language, LOST))), "{language:?}: {by_time:?}");
+        }
+    }
 }
