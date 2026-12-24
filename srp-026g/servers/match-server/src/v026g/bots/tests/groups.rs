@@ -2,7 +2,7 @@
 
 use super::body::tests::wall_x;
 use super::objective::{Mode, TeamMode};
-use super::side::{Party, Relations, Scope};
+use super::side::{Party, Scope};
 use super::soak::party_points;
 use super::tactics::tests::field_with_level;
 use super::tuning::CrewTunings;
@@ -12,10 +12,10 @@ const CAMP: [Place; 3] = [0, 1, 2];
 /// Where each stands at the start, by place: the camp behind the wall, the pair and the three players on the other side of it.
 const STARTS: [[f32; 2]; 8] = [[75.0, 5.0], [76.0, 12.0], [74.0, 20.0], [30.0, 8.0], [30.0, 12.0], [10.0, 6.0], [10.0, 10.0], [10.0, 14.0]];
 
-/// Twenty seconds in which the pair meets the players, whose parties stand to each other by `relations`: how many fell, and all that the
-/// camp and the pair know then. The men of the camp keep their posts. The field's wall is closed to its end, so nobody comes nearer to
-/// them than 34 m, which is farther than anything they can hear.
-fn meeting(relations: Relations) -> (u32, [String; 2]) {
+/// Twenty seconds of a match of the pair and the camp against the players, who are at war: how many fell, and all that the camp and the pair
+/// know then. The men of the camp keep their posts, and unless `they_fight` everybody else keeps his place and holds his fire. The field's
+/// wall is closed to its end, so nobody comes nearer to the camp than 34 m, which is farther than anything it can hear.
+fn meeting(they_fight: bool) -> (u32, [String; 2]) {
     let [camp, pair] = [1, 2].map(|group| Scope::of_group(Party::numbered(1), group));
     let players = Scope::whole(Side::party(0));
     let scopes = [camp, camp, camp, pair, pair, players, players, players];
@@ -26,7 +26,6 @@ fn meeting(relations: Relations) -> (u32, [String; 2]) {
     let world = field_with_level(&wall_x(40.0, 25.0, 40.0), |map| map.spawns = party_points(&[(0, 5.0, 5.0), (1, 34.0, 5.0)]));
     let mode = Mode::Teams(TeamMode::TeamDeathmatch);
     let mut bots = Bots::new_with(0x6E0, mode, 0, &scopes, &[true; 8], &[None; 8], tunings, Trace::none(0));
-    bots.set_relations(relations);
     bots.map_ready(world.clone());
     let mut game = Game::seated(world.clone(), &seats, 5, None, None, None);
     for (place, [x, z]) in STARTS.into_iter().enumerate() {
@@ -49,7 +48,7 @@ fn meeting(relations: Relations) -> (u32, [String; 2]) {
             }
         }
         let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
-        for made in made.iter().filter(|made| !CAMP.contains(&made.place)) {
+        for made in made.iter().filter(|made| they_fight && !CAMP.contains(&made.place)) {
             game.take_input(&bots, made);
         }
     }
@@ -58,13 +57,13 @@ fn meeting(relations: Relations) -> (u32, [String; 2]) {
 }
 
 /// A pair fights thirty metres and a wall away from its own party's camp. The camp's whole state is then, to the last field, what it is
-/// after a meeting without a shot.
+/// if nobody fires a shot.
 #[test]
 fn a_camp_knows_nothing_of_the_fight_that_its_partys_pair_has_elsewhere() {
-    let (fell, [camp, pair]) = meeting(Relations::default());
-    let (fell_in_peace, [camp_in_peace, pair_in_peace]) = meeting(Relations::at_peace_for_test(&[[0, 1]]));
-    assert!(fell > 0 && fell_in_peace == 0, "{fell} and {fell_in_peace} fell");
-    assert_ne!(pair, pair_in_peace, "the fight leaves nothing in the state of those who fought it");
-    let differs = camp.lines().zip(camp_in_peace.lines()).enumerate().find(|(_, (one, other))| one != other);
-    assert!(camp == camp_in_peace, "the camp's state differs from line {differs:?} on");
+    let (fell, [camp, pair]) = meeting(true);
+    let (none_fell, [quiet_camp, quiet_pair]) = meeting(false);
+    assert!(fell > 0 && none_fell == 0, "{fell} and {none_fell} fell");
+    assert_ne!(pair, quiet_pair, "the fight leaves nothing in the state of those who fought it");
+    let differs = camp.lines().zip(quiet_camp.lines()).filter(|(one, other)| one != other);
+    assert!(camp == quiet_camp, "with the fight and without it the camp's state differs: {:#?}", differs.collect::<Vec<_>>());
 }
