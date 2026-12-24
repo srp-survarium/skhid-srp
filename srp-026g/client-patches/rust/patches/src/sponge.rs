@@ -25,8 +25,7 @@ use crate::vostok::{
     Context, Flow, NoExit, OrigArtefactAction, OrigArtefactAdded, OrigArtefactDeserialize, OrigArtefactRemoved,
     OrigArtefactSerialize, OrigArtefactTick, OrigInflictorIsGrenade, OrigInflictorPosition, OrigNothing,
     OrigRattleDestroy, OrigRattleDraw, OrigRattleSetWorld, SpongeOnConstructExit,
-    SpongeOnPullExit, SpongeOnQueryExit, SpongeOnSizeExit, SpongeOnLoadExit,
-    SpongeOnThrowExit,
+    SpongeOnQueryExit, SpongeOnSizeExit,
 };
 
 fn done<E>(handled: bool, exit: E) -> Flow<E> {

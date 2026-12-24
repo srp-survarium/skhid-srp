@@ -9,7 +9,7 @@ use super::second_sight::WeaponId;
 use super::shot_sound;
 use super::types::{GameTime, Place};
 use super::world::{floats, read};
-use super::{Context, Thread};
+use super::{Context, Reg, Thread};
 use crate::duplet::{self, Gun, Shot};
 use crate::raw;
 

@@ -58,13 +58,6 @@ struct Calculator {
 
 impl Calculator {
     /// # Safety
-    /// `this` is a live weapon's calculator on the hook's thread.
-    unsafe fn of(this: raw::RecoilCalculator) -> Option<Calculator> {
-        // SAFETY: the caller's; its weapon is the object it lies in.
-        Some(Calculator { this, weapon: unsafe { this.weapon() }? })
-    }
-
-    /// # Safety
     /// `weapon` is live on the hook's thread.
     unsafe fn in_gun(weapon: raw::Weapon) -> Calculator {
         // SAFETY: the caller's.

@@ -17,7 +17,7 @@ use ragdoll::math::sin_cos;
 
 use super::artefact_hunt::RuleReader;
 use super::config::ConfigValue;
-use super::context::{Context, Reg};
+use super::context::Context;
 use super::draw::MAX_BONES;
 use super::hook::Thread;
 use super::input::{Action, ActionMask, InputHandler};
