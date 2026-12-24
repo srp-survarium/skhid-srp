@@ -11,7 +11,7 @@ use ::mission::cast::{Character, Group, People, Start};
 use ::mission::map::Position;
 use ::mission::{Humans, Mission, Name, Seconds};
 use mapdata::motion::keys;
-use mission_rule::{Command, Life, Place, Side, Verdict};
+use mission_rule::{Command, Life, Place, Side, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -364,23 +364,33 @@ fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
     bench.assert_no_faults();
 }
 
-/// His life got lost with his entry. He comes again with one life, not behind the old one.
+/// The line is silent from his life on. His entry is dropped after a while, but the values of a command are sent until the game has
+/// acknowledged them (0xF3 in the transport's table), so his old life comes late. By then the server has given him a new one: he
+/// comes in once, and no life is sent a third time.
 #[test]
-fn a_man_whose_life_got_lost_too_is_given_one_new_life() {
+fn a_man_whose_life_comes_too_late_is_given_one_new_life_and_comes_in_once() {
     let mut bench = patrol_bench(with_a_patrol(2), walking_map_of(missions_map()));
     let second = 3;
     let_the_first_go_on(&mut bench);
     show(&mut bench, 0, None);
     lose_from(&mut bench, id::PROFILE_INPUT_RELAY, second, 1_500);
     run_with_lives(&mut bench, 1, 5_000);
-    assert!(bench.clients[0].entered().contains(&second));
-    // A value comes again until the game has acknowledged it: each is of a tick of its own.
-    let values = bench.clients[0].got(|message| match *message {
-        ServerMessage::ProfileInputRelay { tick, player, value } if player == second => Some((tick, value)),
+    let game = &bench.clients[0];
+    let life = life(&bench, 0, second).expect("his life");
+    let spawn = Command::Spawn { place: Place::new(second).expect("a place"), life };
+    let begins = spawn.values().next().map(Value::byte);
+    // A message comes again until it is acknowledged: each is of a tick of its own.
+    let lives = game.got(|message| match *message {
+        ServerMessage::ProfileInputRelay { tick, player, value } if player == second && Some(value) == begins => Some(tick),
         _ => None,
     });
-    let values: BTreeSet<(u8, u8)> = values.into_iter().collect();
-    assert_eq!(values.len(), Command::SPAWN_TICKS as usize, "{values:?}");
+    let entries = game.got(|message| match *message {
+        ServerMessage::PlayerEntered { tick, player } if player == second => Some(tick),
+        _ => None,
+    });
+    let [lives, entries] = [lives, entries].map(BTreeSet::from_iter);
+    assert_eq!((lives.len(), entries.len()), (2, 1), "lives at {lives:?}, entries at {entries:?}");
+    assert!(lives.last() < entries.last(), "the new life is there before he is");
     bench.assert_no_faults();
 }
 
