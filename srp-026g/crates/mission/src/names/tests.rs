@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
+use crate::cast::{Character, People};
 use crate::saved::{Loaded, read};
+use crate::{Alias, Mission, Name, NameKind};
 
 /// It has everything that a mission can have.
 const KEPT: &str = include_str!("../../../mission-content/src/compile/first.json");
@@ -61,4 +63,36 @@ fn every_line_for_players_is_looked_through_for_its_numbers() {
     ];
     assert_eq!(others, hashes.into_iter().chain(of_the_game).collect());
     assert!(missed > 10, "{missed}");
+}
+
+/// The kept mission's first villager.
+fn baker(mission: &mut Mission) -> &mut Character {
+    let mut people = mission
+        .cast
+        .groups
+        .values_mut()
+        .flat_map(|group| &mut group.people);
+    let baker = people.find_map(|people| match people {
+        People::Character(character) => Some(character),
+        People::Unnamed { .. } => None,
+    });
+    baker.unwrap()
+}
+
+/// The kept mission's `meeting` is another point with each option. Here `clothes` is one of its looks with both.
+#[test]
+fn an_alias_stands_for_a_place_and_never_for_how_somebody_looks() {
+    let Loaded { mut mission } = read(KEPT).unwrap();
+    let name = |word: &str| Name::new(word).unwrap();
+    let look = baker(&mut mission).person.look.clone();
+    for option in &mut mission.head.variants[0].options {
+        option.aliases.push(Alias {
+            name: name("clothes"),
+            names: look.clone(),
+        });
+    }
+    baker(&mut mission).starts.as_mut().unwrap().at = name("meeting");
+    assert_eq!(mission.unknown(), None);
+    baker(&mut mission).person.look = name("clothes");
+    assert_eq!(mission.unknown(), Some((NameKind::Look, name("clothes"))));
 }
