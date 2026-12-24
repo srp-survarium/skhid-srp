@@ -103,6 +103,7 @@ package survarium.rooms
         }
 
         // Of `_controls` the one the game gave the press, else the last one drawn under the pointer.
+        // The first is not asked for its place (`isAt`): what a mask hides is given no press.
         private function pressedBy(e:MouseEvent):Object
         {
             var under:Object = null;
