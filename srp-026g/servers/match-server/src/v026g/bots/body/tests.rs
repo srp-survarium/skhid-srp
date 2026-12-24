@@ -322,7 +322,7 @@ pub(crate) fn walled() -> WalkGrid {
     WalkGrid::build(&triangles, [0.0, 0.0, 40.0, 40.0], 0.25, Body::default())
 }
 
-fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
+pub(super) fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
     Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         time,
         alive: true,
@@ -1821,7 +1821,7 @@ fn a_client_press_reads_the_step_before_the_press_ticks_own() {
     let flown = |before: f32| {
         let mut at = Estimate { velocity: [before, 0.0], keys: sprint, client_due: Some(ClientPress::of(sprint)), ..rest };
         let t = tick(&at, sprint);
-        client_steps(&mut at, t.legs_broken, 1.0, SpeedBonuses::default(), &grid, 1, Role::Reckoning);
+        client_steps(&mut at, t.legs_broken, &StepWorld::forecast(&kin, 1.0, &grid), &grid, 1, Role::Reckoning);
         assert!(at.client.is_some_and(|c| c.flying()), "{before} m/s: the press is flown");
         for _ in 0..30 {
             at = advance(at, tick(&at, key::FORWARD), &StepWorld::forecast(&kin, 1.0, &grid), Role::Reckoning, false);
@@ -1988,9 +1988,9 @@ fn client_steps_sweep_memo_hits_on_repeated_reckoning_step() {
     let _ = mapdata::controller::sweep_memo::take_counts();
     let mut a = start;
     let mut b = start;
-    client_steps(&mut a, false, 1.0, SpeedBonuses::default(), &grid, 1, Role::Reckoning);
+    client_steps(&mut a, false, &StepWorld::forecast(&kin, 1.0, &grid), &grid, 1, Role::Reckoning);
     let after_first = mapdata::controller::sweep_memo::counts();
-    client_steps(&mut b, false, 1.0, SpeedBonuses::default(), &grid, 1, Role::Reckoning);
+    client_steps(&mut b, false, &StepWorld::forecast(&kin, 1.0, &grid), &grid, 1, Role::Reckoning);
     let after_second = mapdata::controller::sweep_memo::counts();
     assert_eq!(a.feet.to_array().map(f32::to_bits), b.feet.to_array().map(f32::to_bits));
     assert!(

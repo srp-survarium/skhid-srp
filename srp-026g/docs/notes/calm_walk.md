@@ -48,6 +48,22 @@ his clips, and the match server where it reckons his body.
 How far that takes him in each tick is the crate's too (`calm_walk::Gait`), so that the match server finds him where the
 game has him: within 3 cm over two recorded walks of 5.7 and 9.4 m.
 
+## Where the match server has him
+
+The server reckons every man of its own from his keys, tick by tick, between two worlds of the game. A calm man goes by
+the crate's metres there (`bots/body/calm.rs`), in the game's own body and in the simple one, and in the bench's
+stand-in for the game.
+
+- **`BodyTrack::tell_calm` is the one way in:** whoever marks a man for the games says it there too, before the tick is
+  decided, and tells them what it answers. It answers no for a man with a pistol in his hands: the clips' arms are a
+  rifle's, and his left arm would fold back at the elbow.
+- **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
+  move is every man's, and he goes over to it from the speed that he had.
+- **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
+  keys alone, and goes on from there when a world corrects his place.
+- **`Estimate::lets_go`** says when to let the key go for a point ahead.
+- One who is made calm with the key down walks at once, without setting off.
+
 ## What is known
 
 - **Seen in the real game** (23 December 2026, flat ground), with the same poses on a rifle: the walk at 1.487 m/s, never
