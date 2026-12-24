@@ -4439,7 +4439,6 @@ st_srp_hud_enemy_alarm	raised the alarm!
 st_srp_hud_enemy_calmed	calmed down
 st_srp_hud_enemy_grenade	threw a grenade!
 st_srp_hud_enemy_noticed	noticed something
-st_srp_hud_enemy_reloading	is reloading
 st_srp_hud_enemy_searching	is looking for you
 st_srp_hud_faction_wars_attack	Attack
 st_srp_hud_faction_wars_start	Faction Wars\nBring batteries to your team’s device.\nRecognize teammates by their uniforms. There are no teammate markers.

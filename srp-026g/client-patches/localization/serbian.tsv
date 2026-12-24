@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Gde
 st_srp_hud_brief_who	Ko
 st_srp_hud_by_radio	radio-vezom
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
+st_srp_hud_enemy_alarm	je digao uzbunu!
+st_srp_hud_enemy_calmed	se smirio
+st_srp_hud_enemy_grenade	je bacio granatu!
+st_srp_hud_enemy_noticed	je nešto primetio
+st_srp_hud_enemy_searching	vas traži
 st_srp_hud_faction_wars_attack	Napad
 st_srp_hud_faction_wars_start	Ratovi frakcija\nDonesi baterije do uređaja svog tima.\nPrepoznaj saigrače po uniformama. Nema oznaka saigrača.
 st_srp_hud_faction_wars_support	Podrška

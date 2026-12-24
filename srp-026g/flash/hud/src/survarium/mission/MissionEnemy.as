@@ -59,17 +59,16 @@ package survarium.mission
             case "noticed": return "st_srp_hud_enemy_noticed";
             case "searching": return "st_srp_hud_enemy_searching";
             case "calmed": return "st_srp_hud_enemy_calmed";
-            case "reloading": return "st_srp_hud_enemy_reloading";
          }
          return null;
       }
 
-      // `kind` is one of `words`'; `x` and `z`: where he is, in the world's metres. A small one waits for no large one:
-      // while that shows, it is not told. A reload is told only while no line shows.
+      // `kind` is one of `words`'; `x` and `z`: where he is, in the world's metres. While a large one shows, a small
+      // one is not told.
       public function tell(kind:String, name:String, x:Number, z:Number, now:int) : void
       {
          var large:Boolean = kind == "alarm" || kind == "grenade";
-         if(!large && _span.strength(now) > 0 && (_large || kind == "reloading"))
+         if(!large && _large && _span.strength(now) > 0)
          {
             return;
          }

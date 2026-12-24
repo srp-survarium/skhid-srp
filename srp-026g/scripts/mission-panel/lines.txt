@@ -11,6 +11,7 @@
 ;   chat open | closed           the player types in the chat
 ;   type <text>                  what stands in the chat's input line
 ;   say <name>|<text>            a message comes into the chat
+;   face <x> <y> <heading>       where the player is on the minimap's plane and which way they look (rad)
 ;   server                       every line of the server's telling, each of which the panel takes
 ;   refused <line>               a line the panel takes nothing from
 ;   wait <ms>                    time that goes by
@@ -239,6 +240,34 @@ wait 1500
 < T -|
 wait 1500
 = message 540
+
+[what an enemy does: a dart that turns with the player, his name and what he does, a large one holding over a small]
+< M|
+face 0 0 0
+< E noticed 1000,0,0|Drifter
+= enemy Drifter noticed something
+= dart 90
+face 0 0 -1.5708
+= dart 0
+< E searching 1000,0,0|Drifter
+= enemy Drifter is looking for you
+< E alarm 1000,0,0|Drifter
+< E calmed 1000,0,0|Drifter
+= enemy Drifter raised the alarm!
+< S 5 - n|Miller|A line under it.
+wait 200
+= enemy-over clear
+wait 4200
+= enemy
+< E grenade 1000,0,0|Drifter
+= enemy Drifter threw a grenade!
+< T 1 border|Miller
+= enemy
+< E noticed 1000,0,0|Drifter
+= enemy
+< T -|
+refused E reloading 1000,0,0|Drifter
+refused E alarm 1000,0|Drifter
 
 [a message that pushes out the one before takes its row, clear of the typed line]
 < M|

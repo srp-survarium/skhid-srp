@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Hol
 st_srp_hud_brief_who	Ki
 st_srp_hud_by_radio	rádión
 st_srp_hud_catch_artifact_start	FFA: Kapd el az artefaktumot\nTaláld meg az artefaktumot, és tartsd meg: az nyer, aki elsőként összesen 3 percig tartja!
+st_srp_hud_enemy_alarm	riadót fújt!
+st_srp_hud_enemy_calmed	megnyugodott
+st_srp_hud_enemy_grenade	gránátot dobott!
+st_srp_hud_enemy_noticed	észrevett valamit
+st_srp_hud_enemy_searching	téged keres
 st_srp_hud_faction_wars_attack	Támadás
 st_srp_hud_faction_wars_start	Frakcióháborúk\nVigyél akkumulátorokat a csapatod készülékéhez.\nAz egyenruhájukról ismerheted fel a társaidat. Nincsenek csapattársjelölők.
 st_srp_hud_faction_wars_support	Támogatás

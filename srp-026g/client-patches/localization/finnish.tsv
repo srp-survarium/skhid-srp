@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Missä
 st_srp_hud_brief_who	Kuka
 st_srp_hud_by_radio	radiolla
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
+st_srp_hud_enemy_alarm	teki hälytyksen!
+st_srp_hud_enemy_calmed	rauhoittui
+st_srp_hud_enemy_grenade	heitti kranaatin!
+st_srp_hud_enemy_noticed	huomasi jotain
+st_srp_hud_enemy_searching	etsii sinua
 st_srp_hud_faction_wars_attack	Hyökkäys
 st_srp_hud_faction_wars_start	Ryhmittymien sodat\nTuo akkuja joukkueesi laitteelle.\nTunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
 st_srp_hud_faction_wars_support	Tuki

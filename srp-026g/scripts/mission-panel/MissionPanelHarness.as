@@ -30,7 +30,9 @@ package
          st_srp_hud_use_talk:"Talk (E)",st_srp_hud_use_own:"%1$s (E)",st_srp_hud_use_locked:"Locked",
          st_srp_hud_use_needs:"Needs: %1$s",st_srp_hud_use_progress:"Progress: %1$s%",
          st_srp_hud_time_left:"Time left",st_srp_hud_time_left_five_minutes:"5 minutes left",
-         st_srp_hud_time_left_one_minute:"1 minute left"};
+         st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
+         st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
+         st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -127,6 +129,10 @@ package
                break;
             case "refused":
                if(_hud.mission.hear(rest)) fail("taken: " + rest);
+               break;
+            case "face":
+               var pose:Array = rest.split(" ");
+               _hud.update_local_player(Number(pose[0]),Number(pose[1]),Number(pose[2]),0);
                break;
             case "say":
                _hud.show_chat(true);
@@ -259,6 +265,9 @@ package
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
+            case "enemy": return part("MissionEnemy").visible ? field("MissionEnemy",0).text + " " + field("MissionEnemy",1).text : "";
+            case "dart": return String(Math.round(dart().rotation));
+            case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
             case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
@@ -379,6 +388,17 @@ package
          if(!("textContainer" in row)) return "lost";
          var text:Object = Object(row).textContainer;
          return row.alpha > 0 && text.alpha > 0 && text.textField.text.length > 0 ? String(Math.round(text.textField.width)) : "lost";
+      }
+
+      private function dart() : DisplayObject
+      {
+         var enemy:DisplayObjectContainer = part("MissionEnemy");
+         for(var i:int = 0; i < enemy.numChildren; i++)
+         {
+            var child:DisplayObject = enemy.getChildAt(i);
+            if(child is Shape && getQualifiedClassName(child) == "flash.display::Shape") return child;
+         }
+         return null;
       }
 
       // Whether the newest message ends above the line being typed.
