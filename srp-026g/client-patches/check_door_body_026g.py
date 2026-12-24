@@ -126,7 +126,8 @@ def play_scenes(exe, way, scenes, moves):
         rng = random.Random(seed)
         scene, first = straight(exe, way, seed % 2 == 0, Players(random.Random(seed)), door_commands(rng) if moves else {})
         met += what_happened(scene)
-        for kind, (tick, game) in (("late", late(exe, way, seed, scene)),
+        entry = random.Random(seed).randrange(10, TICKS // 2)
+        for kind, (tick, game) in (("late", late(exe, way, seed, scene, entry)),
                                    ("behind", rolled_back(exe, way, seed, scene, heard_late(rng)))):
             parted[kind] += tick is not None
             if way is Way.SWITCHED:

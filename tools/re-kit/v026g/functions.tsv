@@ -1248,9 +1248,11 @@ va	status	ref_021d	name
 0x00300770	reviewed	0x001e73be	survarium::victory_item_core::use_info
 0x003007e0	reviewed	0x001e73d8	survarium::victory_item_core::use_initialize
 0x00300b00	reviewed	0x001e7565	survarium::victory_item_core::set_user
+0x00300dc0	reviewed		survarium::victory_item_core::start_dropped_physics
 0x00301920	reviewed	0x001e7d46	survarium::victory_item_core::initialize_logic
 0x00301c40	reviewed	0x001e7f5f	survarium::victory_item_core::set_spotted
 0x00301ca0	reviewed	0x00145450	survarium::victory_item_core::can_be_spotted_by
+0x00303640	reviewed		survarium::grenade_core::grenade_core
 0x00303da0	reviewed	0x001ec610	survarium::grenade_core::serialize
 0x00303f80	reviewed	0x001ec765	survarium::grenade_core::deserialize
 0x003052e0	reviewed	0x001ea2e5	survarium::booby_trap_core::serialize
@@ -1838,6 +1840,7 @@ va	status	ref_021d	name
 0x00401920	verified	0x00292150	ov_time_total
 0x00403900	verified	0x00294130	ov_info
 0x00404320	verified	0x00294b50	_ov_splice
+0x00405fe0	observed		std::__node_alloc::allocate [descriptive]
 0x004206bc	verified	0x002afebc	strcpy_s
 0x0042078d	verified	0x002aff8d	_resetstkoflw
 0x0042087b	verified	0x002b7787	wcsstr

@@ -1,16 +1,17 @@
 """A door in a room, three walkers and shots at it: one player's game of it, over the exe's own physics.
 
 The room is a wall across the middle with a doorway (of boxes, or of one triangle mesh, as a map's building
-is), walls around it and a crate beside the doorway. The physics, the walkers and the bullets are the exe's
-(`physics_rig_026g.py`, `bullet_rig_026g.py`); the door is made in one of three ways (`Way`), and its rule is
-here: it moves at the end of a tick, and never shuts on a body: it tries again every second.
+is), walls around it and a crate beside the doorway. The physics, the walkers, the bullets and the things are the
+exe's (`physics_rig_026g.py`, `bullet_rig_026g.py`, `thing_rig_026g.py`); the door is made in one of three ways
+(`Way`), and its rule is here: it moves at the end of a tick, and never shuts on a man or on a battery
+(`KEEPS_OPEN`): it tries again every second.
 
 A scene is what was asked in each tick, made up beside the game that hears everything in time (`straight`),
 with that game's worlds. Other games play it: one that comes in late from a world (`late`), one that hears
 the ticks late, plays on meanwhile without them, then goes back to the last world it knew all of and plays the
 ticks after it again (`rolled_back`), as a live game does with every late input. They agree when the last
 world each made of every tick is the straight game's to the bit: what the walkers' and the bullets' own
-`serialize` write, and where the walkers' feet are.
+`serialize` write, the same of a grenade and a battery, and where the walkers' feet are.
 """
 import enum
 import random
@@ -22,6 +23,7 @@ from unicorn.x86_const import UC_X86_REG_EDI
 
 from bullet_rig_026g import Bullets, Material
 from physics_rig_026g import BULLET, BULLET_MASK, Box, Process, Walker, World
+from thing_rig_026g import Battery, Grenade
 
 STEP_END = 0x7C7D7                    # player_step's epilogue: EDI the controller (patch 118's site)
 TICK_MS = 50
@@ -46,6 +48,10 @@ AROUND = (concrete((0.0, 1.5, -3.1), (4.0, 1.5, 0.1)), concrete((0.0, 1.5, 3.1),
 STARTS = (((-1.5, 0.02, 0.1), 0), ((1.6, 0.02, -0.4), 1), ((-2.5, 0.02, -1.2), 0))            # feet, team
 SPRINT_STEP = 0.264                   # a tick's way at 5.28 m/s
 REACH = 0.38 + 0.04                   # from a walker's axis to what he touches: his radius and the margin
+# The things a leaf must not shut on, and how near their middle may be to it: it pushes a battery through the
+# floor (half a length and half a width of its body, lying any way), a grenade only aside.
+KEEPS_OPEN = {Battery: 0.31}
+TOUCHES = {Grenade: 0.12, Battery: 0.36}   # so near to the leaf their boxes meet
 
 
 class Way(enum.Enum):
@@ -71,6 +77,17 @@ class Order:
 
 
 @dataclass(frozen=True)
+class Falls:
+    """In place of an order: he dies, and is out of the world until he enters it again."""
+
+
+@dataclass(frozen=True)
+class Enters:
+    """In place of an order: he comes back, with his feet there."""
+    feet: tuple
+
+
+@dataclass(frozen=True)
 class Shot:
     """One bullet, shot `after` ms into its tick."""
     start: tuple
@@ -79,15 +96,38 @@ class Shot:
 
 
 @dataclass(frozen=True)
+class Thrown:
+    """A grenade put into the world, flying."""
+    start: tuple
+    velocity: tuple
+
+
+@dataclass(frozen=True)
+class LetFall:
+    """A battery put into the world, at the hands that held it: of a man who lives, or who has just died."""
+    start: tuple
+    carrier_lives: bool = False
+
+
+@dataclass(frozen=True)
+class Gone:
+    """A thing taken out of the world."""
+
+
+@dataclass(frozen=True)
 class Asked:
-    """All that is asked in one tick: of the walkers, of the door ("open", "shut" or nothing), of the guns."""
+    """All that is asked in one tick: of the walkers, of the door ("open", "shut" or nothing), of the guns, and
+    what becomes of each of the scene's things (`Thrown`, `LetFall`, `Gone` or nothing)."""
     orders: tuple = (Order(),) * len(STARTS)
     command: str | None = None
     shots: tuple = ()
+    things: tuple = ()
 
-    def guessed_on(self):
-        """What a game takes the next ticks for while it has not heard of them: each walker goes on."""
-        return Asked(tuple(replace(order, since_jump=None) for order in self.orders))
+    def guessed_on(self, command):
+        """What a game takes a later tick for while it has not heard of it: each walker goes on, and the door
+        is told what it believes."""
+        return Asked(tuple(replace(order, since_jump=None) if isinstance(order, Order) else Order()
+                           for order in self.orders), command)
 
 
 @dataclass(frozen=True)
@@ -110,8 +150,9 @@ class Door:
 class Saved:
     """A world: the state after a tick."""
     door: Door
-    walkers: tuple
+    walkers: tuple                    # of one who is out of the world: None
     bullets: bytes
+    things: tuple
 
 
 def flat_gap(position, box):
@@ -124,8 +165,9 @@ def flat_gap(position, box):
 class Game:
     """One player's game of a scene."""
 
-    def __init__(self, exe, way, seed, meshes, leaf_at=0):
-        """`leaf_at`: how many of the map's bodies go in before the leaf."""
+    def __init__(self, exe, way, seed, meshes, things=(), leaf_at=0):
+        """`things`: the kinds of the things the scene has; `leaf_at`: how many of the map's bodies go in
+        before the leaf."""
         self.way, self.door = way, Door()
         self.process = Process(exe, seed)
         self.world = world = World(self.process)
@@ -141,6 +183,8 @@ class Game:
             world.walker(feet, team)
         self.walkers = world.walkers
         self.bullets = Bullets(world, MATERIALS)
+        self.things = [kind(world) for kind in things]
+        self.taken_back = Counter()                      # moves of the door that a load undid
         if way is Way.STEP_BACK:
             self.process.emu.hook_add(UC_HOOK_CODE, self._step_end, begin=STEP_END, end=STEP_END)
 
@@ -154,9 +198,7 @@ class Game:
     def _set_door(self, door):
         if door.shut != self.door.shut:
             if self.way is Way.SWITCHED:
-                self.leaf.answer(door.shut)
-                for walker in self.walkers:
-                    walker.forget_sweeps()
+                self.world.switch(self.leaf, door.shut)
             elif door.shut:
                 self.leaf.put_in()
             else:
@@ -167,25 +209,56 @@ class Game:
         """One tick, in the order of the game's own lists; the world after it."""
         begins = tick * TICK_MS
         for walker, order in zip(self.walkers, asked.orders):
-            if order.since_jump == 0:
-                walker.jump()
-            walker.walk(order.x, order.rises if walker.jumping else 0.0, order.z, order.sprint, order.crouch)
+            self._ask(walker, order)
+        for thing, event in zip(self.things, asked.things):
+            match event:
+                case Thrown(start, velocity):
+                    thing.put(start, velocity)
+                case LetFall(start, carrier_lives):
+                    thing.put(start, carrier_lives)
+                case Gone():
+                    thing.take()
         for shot in asked.shots:
             self.bullets.shoot(shot.start, shot.velocity, begins + shot.after)
         self.world.tick(TICK_MS)
+        for thing in self.things:
+            thing.after_steps()
         self.bullets.tick(begins + TICK_MS)
-        free = all(flat_gap(walker.position, LEAF) >= REACH for walker in self.walkers)
-        self._set_door(self.door.after(tick, asked.command, free))
+        for thing in self.things:
+            thing.tick(TICK_MS, begins + TICK_MS)
+        self._set_door(self.door.after(tick, asked.command, self._doorway_free()))
         return self.save()
 
+    @staticmethod
+    def _ask(walker, order):
+        match order:
+            case Falls():
+                walker.leave()
+            case Enters(feet):
+                walker.enter(feet)
+            case Order() if walker.inside:
+                if order.since_jump == 0:
+                    walker.jump()
+                walker.walk(order.x, order.rises if walker.jumping else 0.0, order.z, order.sprint, order.crouch)
+
+    def _doorway_free(self):
+        men = all(flat_gap(walker.position, LEAF) >= REACH for walker in self.walkers if walker.inside)
+        return men and all(flat_gap(thing.place_of(thing.saved()), LEAF) >= KEEPS_OPEN[type(thing)]
+                           for thing in self.things if thing.inside and type(thing) in KEEPS_OPEN)
+
     def save(self):
-        return Saved(self.door, tuple(walker.saved() for walker in self.walkers), self.bullets.saved())
+        return Saved(self.door, tuple(walker.saved() for walker in self.walkers), self.bullets.saved(),
+                     tuple(thing.saved() for thing in self.things))
 
     def load(self, saved):
+        if self.door.shut != saved.door.shut:
+            self.taken_back["shuttings taken back" if self.door.shut else "openings taken back"] += 1
         self._set_door(saved.door)
         for walker, state in zip(self.walkers, saved.walkers):
             walker.load(state)
         self.bullets.load(saved.bullets)
+        for thing, state in zip(self.things, saved.things):
+            thing.load(state)
 
 
 class Players:
@@ -231,7 +304,11 @@ class Players:
 
 class Marchers:
     """Two scripted men of one team who march to and fro through the doorway, each on his own line, and push at
-    the leaf while it is shut. The third, their enemy, who would hold them up in the doorway, goes aside."""
+    the leaf while it is shut. Now and then one falls, wherever he is, and comes back one to three seconds
+    later. The third, their enemy, who would hold them up in the doorway, goes aside."""
+
+    FALLS = 0.01                                   # how likely in a tick: about once in five seconds
+    AWAY = (20, 60)                                # ticks
 
     @dataclass
     class March:
@@ -239,6 +316,7 @@ class Marchers:
         turns_at: float                            # how far behind the door
         sprint: bool
         heading: float = 1.0
+        back_at: int = 0                           # of a man who fell: the tick he comes back
 
         def order(self, position):
             x, _, z = position
@@ -251,50 +329,63 @@ class Marchers:
             return Order(x=self.heading * step, sprint=self.sprint)
 
     def __init__(self, rng):
+        self.rng = rng
         self.marches = {i: self.March(rng.uniform(-0.18, 0.18), rng.uniform(1.5, 3.4), rng.random() < 0.3) for i in (0, 2)}
 
     def orders(self, tick, walkers):
         aside = Order(x=0.05, z=-0.12) if tick < 15 else Order()
-        return tuple(self.marches[i].order(walker.position) if i in self.marches else aside
+        return tuple(self._of(self.marches[i], tick, walker) if i in self.marches else aside
                      for i, walker in enumerate(walkers))
+
+    def _of(self, march, tick, walker):
+        if not walker.inside:
+            return Enters((-march.heading * march.turns_at, 0.02, march.line)) if tick >= march.back_at else Order()
+        if self.rng.random() < self.FALLS:
+            march.back_at = tick + self.rng.randrange(*self.AWAY)
+            return Falls()
+        return march.order(walker.position)
 
 
 @dataclass(frozen=True)
 class Scene:
     """What was asked in each tick, and the straight game's worlds."""
     meshes: bool
+    things: tuple                     # the kinds of its things
     asked: tuple
     worlds: tuple
 
 
-def straight(exe, way, meshes, players, commands, shots=()):
+def straight(exe, way, meshes, players, commands, shots=None, things=(), thrown=None, ticks=TICKS):
     """The scene as the game plays it that hears everything in time; and that game. `players` say what the
-    walkers want, `commands` what the door is told, by the tick, `shots`, where there are any, those of each."""
-    game = Game(exe, way, 0, meshes)
+    walkers want; by the tick: `commands` what the door is told, `shots` what is shot, `thrown` what becomes of
+    the `things` (their kinds)."""
+    game = Game(exe, way, 0, meshes, things)
     asked, worlds = [], []
-    for tick in range(TICKS):
+    for tick in range(ticks):
         orders = players.orders(tick, game.walkers)
-        asked.append(Asked(orders, commands.get(tick), shots[tick] if shots else ()))
+        asked.append(Asked(orders, commands.get(tick), (shots or {}).get(tick, ()), (thrown or {}).get(tick, ())))
         worlds.append(game.play(tick, asked[tick]))
-    return Scene(meshes, tuple(asked), tuple(worlds)), game
+    return Scene(meshes, things, tuple(asked), tuple(worlds)), game
 
 
-def late(exe, way, seed, scene):
-    """The first tick at which a game that came in from a world of the straight game parts from it (or
-    None), and that game."""
-    game = Game(exe, way, seed, scene.meshes)
-    entry = random.Random(seed).randrange(10, TICKS // 2)
+def late(exe, way, seed, scene, entry, followed=TICKS):
+    """The first tick at which a game that came in from the straight game's world of the tick `entry` parts
+    from it (or None) in the ticks it is `followed`, and that game."""
+    game = Game(exe, way, seed, scene.meshes, scene.things)
     game.load(scene.worlds[entry])
-    for tick in range(entry + 1, TICKS):
+    for tick in range(entry + 1, min(entry + 1 + followed, len(scene.asked))):
         if game.play(tick, scene.asked[tick]) != scene.worlds[tick]:
             return tick, game
     return None, game
 
 
-def rolled_back(exe, way, seed, scene, known_at):
+def rolled_back(exe, way, seed, scene, known_at, believed=None):
     """The first tick of which a game that hears everything late, and plays it again, keeps another world
-    (or None), and that game. `known_at`: for each tick it plays, the last tick it has heard by then."""
-    game = Game(exe, way, seed, scene.meshes)
+    (or None), and that game. `known_at`: for each tick it plays, the last tick it has heard by then.
+    `believed`: what it believes the door is told, by the tick, until it hears: its own player's press, which
+    it knows at once, or one that comes to nothing."""
+    game = Game(exe, way, seed, scene.meshes, scene.things)
+    ticks, believed = len(scene.asked), believed or {}
     worlds = {-1: game.save()}
     heard = -1
     for now, known in enumerate(known_at):
@@ -302,27 +393,30 @@ def rolled_back(exe, way, seed, scene, known_at):
         heard = known
         if again < now:
             game.load(worlds[again - 1])
-        for tick in range(again, min(now + 1, TICKS)):
+        for tick in range(again, min(now + 1, ticks)):
             if tick <= known:
                 worlds[tick] = game.play(tick, scene.asked[tick])
                 if worlds[tick] != scene.worlds[tick]:
                     return tick, game
             else:
                 last = scene.asked[known] if known >= 0 else Asked()
-                worlds[tick] = game.play(tick, last.guessed_on())
+                worlds[tick] = game.play(tick, last.guessed_on(believed.get(tick)))
     return None, game
 
 
 def what_happened(scene):
     """How often the scene met what it is made for."""
     out = Counter()
-    for tick in range(1, TICKS):
+    for tick in range(1, len(scene.asked)):
         before, after = scene.worlds[tick - 1], scene.worlds[tick]
         out["moves of the door"] += before.door.shut != after.door.shut
         out["shuts put off"] += after.door.shuts_at == tick + SHUT_AGAIN
-        for was, walker in zip(before.walkers, after.walkers):
-            out["men through the doorway"] += (Walker.feet_of(was)[0] > 0.0) != (Walker.feet_of(walker)[0] > 0.0)
-        for order, walker in zip(scene.asked[tick].orders, after.walkers):
-            near = before.door.shut and flat_gap(Walker.feet_of(walker), LEAF) < REACH + SPRINT_STEP
+        for was, order, walker in zip(before.walkers, scene.asked[tick].orders, after.walkers):
+            out["men who fell"] += isinstance(order, Falls)
+            if was is None or walker is None:
+                continue
+            here = Walker.feet_of(walker)
+            out["men through the doorway"] += (Walker.feet_of(was)[0] > 0.0) != (here[0] > 0.0)
+            near = before.door.shut and flat_gap(here, LEAF) < REACH + SPRINT_STEP
             out["steps at the shut leaf"] += bool(near and (order.x or order.z))
     return out

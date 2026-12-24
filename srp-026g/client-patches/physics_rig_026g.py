@@ -28,14 +28,16 @@ import patch_026g as base
 
 # The functions run, by the re-kit's names.
 WORLD_CTOR, WORLD_INITIALIZE, WORLD_TICK = 0x74950, 0x74B20, 0x75550
-WORLD_ADD, WORLD_REMOVE = 0x758B0, 0x75A60
+WORLD_ADD, WORLD_REMOVE, WORLD_UPDATE_BOX = 0x758B0, 0x75A60, 0x750F0
+SET_BOX = 0x94C00                       # btAxisSweep3's: a handle's box moved, its pairs with it
 CREATE_PRIMITIVE_SHAPE, CREATE_MESH_SHAPE, WRAP_SHAPE = 0x7A390, 0x7A6E0, 0x7A000
 COLLISION_INSERT = 0x2F8850
-CONTROLLER_CTOR, CONTROLLER_INITIALIZE, CONTROLLER_INSERT = 0x7B150, 0x7F310, 0x7F4A0
+CONTROLLER_CTOR, CONTROLLER_INITIALIZE, CONTROLLER_INSERT, CONTROLLER_REMOVE = 0x7B150, 0x7F310, 0x7F4A0, 0x7F520
 CONTROLLER_SERIALIZE, CONTROLLER_DESERIALIZE = 0x7F7F0, 0x7FB10
 CONTROLLER_GET_TRANSFORM, CONTROLLER_SET_TRANSFORM = 0x7F5C0, 0x7F6D0
 FROM_BULLET, FROM_VOSTOK = 0x74620, 0x74470
 ATEXIT = 0x421D91
+NODE_ALLOCATE = 0x405FE0                # the standard library's, of a container's node: cdecl, a pointer to the size
 PHYSICS_ALLOCATOR = 0x1F1D384           # g_ph_allocator: every `new` of the physics, Bullet's too
 CURRENT_THREAD_IMPORT = 0x870118        # GetCurrentThreadId: a shape keeps the thread that made it
 
@@ -56,6 +58,9 @@ STUBS = 0x30200000
 HEAP, HEAP_SIZE = 0x40000000, 0x4000000
 RETURN, ALLOCATOR, ALLOCATE, RELEASE, NOTHING, CURRENT_THREAD = (STUBS + i * 0x100 for i in range(6))
 DATA_CHUNK = 0x10000
+
+HANDLE = 0xC8                                # btCollisionObject: its broadphase handle
+FAR = 1e4                                    # metres: where nothing is
 
 WALKER, BULLET = 2, 8                        # a level's groups: what the walking body meets, what a bullet meets
 WALKER_MASK, BULLET_MASK = 4, 16
@@ -86,6 +91,7 @@ class Process:
         self._heap = Heap(seed)
         self._stub(ALLOCATE, 0x14, self._allocate)       # malloc(size, type, function, file, line)
         self._stub(RELEASE, 0x10, self._release)         # free(pointer, function, file, line)
+        self._stub(NODE_ALLOCATE, 0, self._allocate_node)
         self._stub(NOTHING, 0, None)
         self.put_words(ALLOCATOR, ALLOCATOR + 0x10)      # the allocator object: its vtable right after it
         self.put_words(ALLOCATOR + 0x20, ALLOCATE, NOTHING, RELEASE)
@@ -124,6 +130,10 @@ class Process:
 
     def _allocate(self, emu, address, size, _):
         wanted = self.word(emu.reg_read(UC_X86_REG_ESP) + 4)
+        emu.reg_write(UC_X86_REG_EAX, self._heap.take(wanted))
+
+    def _allocate_node(self, emu, address, size, _):
+        wanted = self.word(self.word(emu.reg_read(UC_X86_REG_ESP) + 4))
         emu.reg_write(UC_X86_REG_EAX, self._heap.take(wanted))
 
     def _release(self, emu, address, size, _):
@@ -253,13 +263,6 @@ class Body:
         self.process.call(WORLD_REMOVE, self.at, 1, ecx=self.world.at)
         self.inside = False
 
-    def answer(self, answers):
-        """Whether anything meets the body: its groups in its broadphase handle, which every sweep and every
-        ray asks first (`needsCollision` 0x73D70, 0x75BD0), or none. The body stays where it is in the tree."""
-        handle = self.process.word(self.bullet + 0xC8)
-        groups = (self.group, self.mask) if answers else (0, 0)
-        self.process.put(handle + 4, struct.pack("<HH", *groups))
-
 
 class Stream:
     """The exe's `buffer_writer` and `buffer_reader` over one block with room for `size` bytes."""
@@ -309,10 +312,27 @@ class Walker:
         process.call(CONTROLLER_CTOR, self.at, 0, 0, team, dims, dims + 8, 9.8)
         self.matrix, self.feet = process.new(0x40), process.new(0x40)     # Bullet's; the player's own
         self.stream = Stream(process, self.SAVED)
+        self.inside = False
+        self.enter(feet)
+
+    def enter(self, feet):
+        """A spawn: set there as new, and into the world."""
+        process = self.process
         process.put(self.feet, placed(feet))
         process.call(FROM_VOSTOK, edx=self.feet, ecx=self.matrix)
         process.call(CONTROLLER_INITIALIZE, self.matrix, eax=self.at)
-        process.call(CONTROLLER_INSERT, self.at, world.bullet)
+        self._put_in()
+
+    def _put_in(self):
+        assert not self.inside
+        self.process.call(CONTROLLER_INSERT, self.at, self.world.bullet)
+        self.inside = True
+
+    def leave(self):
+        """A death: out of the world. The controller stays the player's, with all it keeps."""
+        assert self.inside
+        self.process.call(CONTROLLER_REMOVE, esi=self.at)
+        self.inside = False
 
     def state(self):
         return b"".join(self.process.bytes(self.at + offset, size) for offset, size, _ in self.STATE)
@@ -345,7 +365,10 @@ class Walker:
         self.process.put(self.at + self.JUMPING, b"\1")
 
     def saved(self):
-        """The walker as a world carries it: its `serialize`, and its feet, which a player's animation has."""
+        """The walker as a world carries it: its `serialize`, and its feet, which a player's animation has; of
+        one who is not in it nothing (`base_player::deserialize` 0x2DB901)."""
+        if not self.inside:
+            return None
         process = self.process
         process.call(CONTROLLER_SERIALIZE, esi=self.at, edi=self.stream.writer())
         return self.stream.written() + process.bytes(self.feet, 0x40)
@@ -366,7 +389,13 @@ class Walker:
         self._stand()
 
     def load(self, saved):
-        """`base_player::deserialize`'s part of it (0x2DB90D..0x2DB934)."""
+        """`base_player::deserialize`'s part of it (0x2DB90D..0x2DB934), and his way in or out before it."""
+        if saved is None:
+            if self.inside:
+                self.leave()
+            return
+        if not self.inside:
+            self._put_in()
         process = self.process
         process.put(self.feet, saved[self.SAVED:])
         process.call(CONTROLLER_DESERIALIZE, eax=self.at, ecx=self.stream.reader(saved[:self.SAVED]))
@@ -387,8 +416,9 @@ class Walker:
         """The step just made taken back: the position is again where the step began."""
         self.process.put(self.at + self.POSITION, self.process.bytes(self.at + self.LAST_POSITION, 12))
 
-    def forget_sweeps(self):
-        """Every kept answer of its sweeps gone: each cache's head and tail as the constructor leaves them."""
+    def _forget_sweeps(self):
+        """Every kept answer of its sweeps gone: each cache's head and tail as the constructor leaves them. The
+        world's alone to call, when what stands in it changes (`World.switch`)."""
         for cache in self.CACHES:
             self.process.put_words(self.at + cache, 0, 0)
 
@@ -403,7 +433,7 @@ class World:
         process.put_words(self.at + 0x24, ALLOCATOR)
         process.call(WORLD_INITIALIZE, ecx=self.at)
         self.bullet = process.word(self.at + 0x3C)
-        self.bodies, self.walkers = [], []
+        self.bodies, self.walkers, self.things = [], [], []     # `things`: thing_rig_026g.py's, which add themselves
 
     def box(self, box):
         """One box, as a primitive."""
@@ -463,7 +493,35 @@ class World:
         self.walkers.append(Walker(self, feet, team))
         return self.walkers[-1]
 
+    def switch(self, body, answers):
+        """From now on everything meets `body`, or nothing does. One operation, as no part of it holds alone:
+
+        - the groups in its broadphase handle, which every sweep and every ray asks first (`needsCollision`
+          0x73D70, 0x75BD0), are its own or none. The body stays in, at its place in the tree;
+        - every walker's kept answers go, of those who are not in the world now too: they tell of the body as
+          it was, a man who comes back asks them again, and nothing else ever throws them away;
+        - the pairs of everything that moves by itself are made anew: the broadphase asks the groups only when
+          two boxes begin to overlap, so what touches the body now would go on as if nothing had changed."""
+        handle = self.process.word(body.bullet + HANDLE)
+        self.process.put(handle + 4, struct.pack("<HH", *((body.group, body.mask) if answers else (0, 0))))
+        for walker in self.walkers:
+            walker._forget_sweeps()
+        for thing in self.things:
+            if thing.inside:
+                self._pair_anew(thing.bullet)
+
+    def _pair_anew(self, bullet):
+        """A body's pairs as in a game where it comes in now: its box put far away, then where it is."""
+        process = self.process
+        broadphase, dispatcher = process.word(self.at + 0x30), process.word(self.at + 0x2C)
+        far = process.new(0x10)
+        process.put_floats(far, *[FAR] * 4)
+        process.call(SET_BOX, process.word(bullet + HANDLE), far, far, dispatcher, ecx=broadphase)
+        process.free(far)
+        process.call(WORLD_UPDATE_BOX, bullet, ecx=self.at)
+
     def tick(self, ms=50):
         self.process.call(WORLD_TICK, ms, 0, ecx=self.at)
         for walker in self.walkers:
-            walker.settle()
+            if walker.inside:
+                walker.settle()
