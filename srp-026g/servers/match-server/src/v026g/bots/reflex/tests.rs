@@ -2631,6 +2631,31 @@ fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
     assert_eq!(rolls(Vec3::new(0.0, 0.0, 40.0), 12, false), (0, 0, None), "out of the roll's range");
 }
 
+/// He is heard at one place for ten seconds.
+#[test]
+fn no_grenade_goes_where_a_man_is_whom_it_is_not_to_wake() {
+    let there = Vec3::new(0.0, 0.0, 18.0);
+    let throws_at = |unaware: Vec<Place>| {
+        let (me, he) = (body(0, 0, Vec3::ZERO, 0.0), body(1, 1, there, 0.0));
+        let view = MatchView::for_test(0, vec![me.clone(), he]);
+        let combat = CombatTuning { grenade_chance: 1.0, grenade_track_chance: 0.0, grenade_roll_ms: 500, ..CombatTuning::default() };
+        let aim = AimTuning { combat, ..AimTuning::default() };
+        let (mut memory, mut reflex, mut rng) = (Memory::default(), Reflex::default(), Rng::new(10));
+        reflex.leaves_alone(unaware);
+        for now in (30_000..=40_000).step_by(250) {
+            sense(&mut memory, &[percept(1, there, now, Source::Heard)], now);
+            if now >= 39_000 {
+                reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 0.5, &mut rng);
+            } else {
+                reflex.watch_enemies(&view, &memory, now, &aim.combat);
+            }
+        }
+        reflex.grenades.throw.map(|throw| throw.at)
+    };
+    assert_eq!(throws_at(vec![]), Some(there));
+    assert_eq!(throws_at(vec![1]), None);
+}
+
 /// A bot whose kit holds no frag (a trap role's) rolls no grenade, and counts the roll it refused;
 /// a kit not read (none) and a kit with a frag throw as before.
 #[test]

@@ -217,7 +217,8 @@ impl People {
         self.orders[man].is_none()
     }
 
-    /// Whose duty changes with an order to these men: theirs, and that of everybody who may walk or sit with one of them.
+    /// Whose duty can change with an order to these men: theirs, and that of every free man who does not live by himself. In a patrol the
+    /// man behind one who was ordered away walks behind the next.
     fn whom_it_concerns(&self, ordered: &[usize]) -> BTreeSet<usize> {
         let paired = pairs(&self.mission, |_| true).into_iter().flatten().filter(|&mate| self.is_free(mate));
         paired.chain(ordered.iter().copied()).collect()

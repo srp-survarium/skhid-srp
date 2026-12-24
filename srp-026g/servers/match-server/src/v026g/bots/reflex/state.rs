@@ -60,7 +60,7 @@ pub(super) struct ReflexProtection {
     pub(super) protected: Vec<(Place, u32)>,
     /// [Gap 8] [measure] Ticks a shot was held off a protected target.
     pub(super) protected_held: u32,
-    /// Enemies whom it must not wake: they have noticed nobody.
+    /// Enemies whom it must not wake, with a shot or a grenade: they have noticed nobody.
     pub(super) unaware: Vec<Place>,
     /// [patch 179] [measure] Its protected enemies that truly fired in their life (the bench's count only).
     #[cfg(test)]

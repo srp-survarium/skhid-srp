@@ -522,6 +522,20 @@ fn a_man_who_comes_to_an_alarm_halts_at_the_limit_of_his_kind_or_holds_his_post(
     }
 }
 
+/// The guard comes in 20 m from his post, further than his kind leaves it, and hears a mate fall behind him.
+#[test]
+fn a_man_on_the_way_to_his_post_is_not_held_by_how_far_he_leaves_it() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(GUARD, Kind { leaves_post: Some(Metres::of(6.0)), ..Kind::ANY_MAN });
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(IN_SIGHT), looks: Vec::new() })));
+    game.goes_m([GUARD, MATE], 1_000);
+    let comes_from = game.game.bodies[GUARD].feet;
+    game.senses(GUARD, SignKind::MateFell(FAR), [28.0, 36.0]);
+    game.goes_m([GUARD, MATE], STARTLE_MS + 5_000);
+    let goes_m = game.game.bodies[GUARD].feet.distance_xz(comes_from);
+    assert!(goes_m > 4.0, "{goes_m} m");
+}
+
 /// He has told, and has the player before him: he fires once the games show him calm no more.
 #[test]
 fn nobody_fires_whom_the_games_still_show_calm() {

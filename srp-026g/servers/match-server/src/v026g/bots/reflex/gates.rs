@@ -216,7 +216,7 @@ impl Reflex {
         self.protection.shooters = shooters;
     }
 
-    /// It fires at none of `unaware`, whatever it sees of them.
+    /// It neither fires at one of `unaware`, whatever it sees of them, nor throws a grenade near him.
     pub(crate) fn leaves_alone(&mut self, unaware: Vec<Place>) {
         self.protection.unaware = unaware;
     }

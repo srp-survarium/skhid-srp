@@ -51,7 +51,8 @@ pub(crate) struct BotState {
     mates_sent: Vec<(Place, Vec3)>,
     /// Where he stood at his last think. There his mates have him, whatever has become of him since.
     stood: Option<Vec3>,
-    /// The post that he left last, or where he left his round. None: he has not been on duty in this life yet.
+    /// From where it counts how far he leaves his post: the post that he was at last, or where he was on his way to it or on his round.
+    /// None: he has not been on duty in this life yet.
     post: Option<Vec3>,
     /// While he believes in an enemy: his group has him go there. Else he stays at his post and faces the place.
     out: bool,
@@ -440,7 +441,8 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     bot.features.alert.record.reloads(me.place, &view.sounds, fights);
     if matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. })) {
         let given = bot.playing.duty.as_ref().and_then(Duty::post).map(|post| post.at);
-        bot.features.alert.post = Some(given.unwrap_or(me.feet));
+        let has_been_there = |post: &Vec3| bot.features.alert.post == Some(*post) || me.feet.distance_xz(*post) <= THERE_M;
+        bot.features.alert.post = Some(given.filter(has_been_there).unwrap_or(me.feet));
     }
     if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man().map(Man::awareness) {
         let caused_by = bot.features.alert.record.stirred_by();
