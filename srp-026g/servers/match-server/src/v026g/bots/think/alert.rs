@@ -31,12 +31,10 @@ use super::Due;
 pub(crate) struct BotState {
     /// None for a bot that goes by no alarm: he aims and fires whenever he can.
     man: Option<Man>,
-    /// How many of his group's calls there were when he last listened.
-    listened: usize,
+    /// What he has had news of. None: he has not thought in this life yet, and what was before it is no news to him.
+    knows: Option<CaughtUp>,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
-    /// Of how many of the dead of his group he had news when he last listened.
-    knew_of: usize,
     /// What his group sends him to look into, until his next think.
     sent: Option<SentOut>,
     /// The mates sent to look into what he has turned to, each with where he stood, until his next think.
@@ -89,6 +87,13 @@ pub(crate) struct Faced {
     pub(crate) sign: Sign,
 }
 
+/// How much of a group's match a man has had news of: so many of its calls and of its dead.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct CaughtUp {
+    calls: usize,
+    fallen: usize,
+}
+
 /// A call, and where the man stood who made it.
 #[derive(Clone, Copy, Debug)]
 struct Said {
@@ -100,9 +105,9 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { man, listened: _, felt: _, knew_of: _, sent, mates_sent, stood: _, out } = self;
+        let Self { man, knows, felt: _, sent, mates_sent, stood: _, out } = self;
         *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
-        (*sent, *out) = (None, false);
+        (*knows, *sent, *out) = (None, None, false);
         mates_sent.clear();
     }
 }
@@ -164,11 +169,10 @@ impl BotState {
         matches!(self.errand(), Some(Errand::GoesTo(at)) if me.feet.distance_xz(at) <= THERE_M)
     }
 
-    /// What his mates have called out since he last listened.
-    fn listens<'a>(&mut self, watch: &'a Watch, me: Place) -> impl Iterator<Item = &'a Said> + use<'a> {
-        let news = &watch.calls[self.listened..];
-        self.listened = watch.calls.len();
-        news.iter().filter(move |said| said.by != me)
+    /// He has news of all that has happened to his group by now. What he had news of before.
+    fn catches_up(&mut self, watch: &Watch) -> CaughtUp {
+        let all = CaughtUp { calls: watch.calls.len(), fallen: watch.fallen.len() };
+        self.knows.replace(all).unwrap_or(all)
     }
 
     #[cfg(test)]
@@ -198,6 +202,11 @@ impl Watch {
     #[cfg(test)]
     pub(crate) fn known(&self, man: Place) -> Option<Known> {
         self.group.known(man)
+    }
+
+    /// What the mates of this man have called out since he had news of so many calls.
+    fn called_since(&self, had: usize, man: Place) -> impl Iterator<Item = &Said> {
+        self.calls[had..].iter().filter(move |said| said.by != man)
     }
 
     /// Of a group with these men, calm.
@@ -256,10 +265,11 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     // Before the calls: a mate who has set out since says so in one of them.
     let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
-    let calls = bot.features.alert.listens(watch, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
+    let had = bot.features.alert.catches_up(watch);
+    let calls = watch.called_since(had.calls, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
     events.extend(calls.map(|said| Event::Heard { by: said.by, call: said.call }));
     events.push(Event::Group(watch.group.guard()));
-    events.extend(fallen::events(due, eyes.as_ref(), watch, &bot.playing.beside, &mut bot.features.alert.knew_of));
+    events.extend(fallen::events(due, eyes.as_ref(), watch, &bot.playing.beside, had.fallen));
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
         bot.features.alert.felt = Some(hit);
         events.push(Event::Enemy(hit_from(bot, me)));
@@ -289,6 +299,9 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     let of_the_group = if is_known { GroupEvent::EnemyAbout } else { GroupEvent::Quiet };
     watch.group.step(time, of_the_group, &watch.numbers);
+    if let Some(Duty::Round(round)) = &mut bot.playing.duty {
+        round.follows_only(|first| watch.group.counts_on(first));
+    }
 }
 
 /// Where the bot's last hit came from, as it makes it out. It looks on the way it looked if it cannot tell.
@@ -338,6 +351,7 @@ fn passes(due: &Due, shooter: &PlaceView) -> Option<Metres> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::alert::Shot;
     use super::super::super::objective::{Mode, TeamMode};
     use super::super::super::plays::tests::Scenario;
     use super::super::super::plays::sentry::Post;
@@ -366,7 +380,8 @@ mod tests {
         }
 
         fn hears(&mut self, man: Place) -> Vec<Place> {
-            self.men[man].0.listens(&self.watch, man).map(|said| said.by).collect()
+            let had = self.men[man].0.catches_up(&self.watch);
+            self.watch.called_since(had.calls, man).map(|said| said.by).collect()
         }
     }
 
@@ -400,6 +415,21 @@ mod tests {
         assert!(pair.hears(0).is_empty());
         assert_eq!(pair.hears(1), [0]);
         assert!(pair.hears(1).is_empty());
+    }
+
+    /// He listens, and then a mate calls out and dies. To the man in his next life both are over, and what comes after them is news.
+    #[test]
+    fn a_man_who_comes_in_has_no_news_of_what_was_before() {
+        let mut pair = Pair::on_guard();
+        assert!(pair.hears(1).is_empty());
+        pair.gets(0, 2.0, vec![ENEMY]);
+        pair.gets(0, 4.0, vec![]);
+        pair.watch.falls(0, Vec3::ZERO, 5_000, Shot::Quiet);
+        pair.men[1].0.new_life(&Life { kit: 0 });
+        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1 });
+        pair.watch.falls(0, Vec3::ZERO, 6_000, Shot::Quiet);
+        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1 });
+        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 2 });
     }
 
     #[test]
