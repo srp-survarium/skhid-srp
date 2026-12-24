@@ -82,7 +82,7 @@ pub enum Plays {
     /// His weapon's own clip for what he does, where a calm man would play a calm one.
     Plain,
     /// A walking clip of his weapon's.
-    Gait,
+    Walking,
     Other,
 }
 
@@ -110,7 +110,7 @@ pub fn next(doing: Doing, plays: Plays) -> Clip {
                 clip: Clip::Start | Clip::Walk | Clip::Stop,
                 ..
             })
-            | Plays::Gait,
+            | Plays::Walking,
         ) => Clip::Walk,
         (
             Doing::Walks,
@@ -171,7 +171,7 @@ pub fn outdated(calm: bool, doing: Doing, plays: Plays) -> bool {
     match plays {
         Plays::Calm(playing) => !calm || next(doing, plays) != playing.clip,
         Plays::Plain => calm,
-        Plays::Gait | Plays::Other => false,
+        Plays::Walking | Plays::Other => false,
     }
 }
 
@@ -266,7 +266,7 @@ mod tests {
 
     #[test]
     fn calmed_while_he_runs_he_goes_over_in_step() {
-        assert_eq!(next(Doing::Walks, Plays::Gait), Clip::Walk);
+        assert_eq!(next(Doing::Walks, Plays::Walking), Clip::Walk);
     }
 
     #[test]
@@ -312,7 +312,7 @@ mod tests {
             Doing::Walks,
             playing(Clip::Walk, Step::First, 0.5, 0.5 + STEP)
         ));
-        for plays in [Plays::Gait, Plays::Other] {
+        for plays in [Plays::Walking, Plays::Other] {
             assert!(!outdated(true, Doing::Walks, plays) && !outdated(false, Doing::Walks, plays));
         }
     }

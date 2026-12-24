@@ -9,7 +9,7 @@ game uses them yet.
 |---|---|
 | Clips | pack `calm-walk` (`scripts/calm-walk/make_pack.py`), `animations/single/weapons/srp_calm/player/` |
 | Clip list | `gameplay/srp/calm_walk.user_animations`, a copy of the rifles' with the calm clips in it (`content-edit/calm-walk-1.json`, by `scripts/calm-walk/make_list.py`) |
-| Numbers | `scripts/calm-walk/calm_clips.py`: entries, lengths, metres. Whoever reckons the body on the server needs the same |
+| Numbers | `scripts/calm-walk/calm_clips.py`: entries, lengths, metres. The crate `calm-walk` has the same, and its test holds the two together |
 
 The list serves every weapon: a weapon's own hold is not in it, but laid over the body's clip from the weapon's states
 (`weapons-046.md`). The rifles' list is not changed, and no item names the calm one.

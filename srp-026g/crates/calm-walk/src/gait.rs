@@ -112,7 +112,8 @@ impl Gait {
     }
 
     /// Whether to let the key go now, for a point so many metres straight ahead. He stops only from a
-    /// walk's first step, so he comes to stand up to a step beside the point.
+    /// walk's first step, so he comes to stand up to a step beside the point, if it is as far as he needs
+    /// to stop: 5.7 m from where he stood. A nearer one he passes.
     pub fn lets_go(&self, ahead: f32) -> bool {
         next(Doing::Stands, Plays::Calm(self.playing())) == Clip::Stop
             && ahead - self.left_to_go() < STEP_METRES
@@ -247,17 +248,59 @@ mod tests {
         }
     }
 
+    /// The shortest walk of a man with this factor: its ticks and its metres.
+    fn shortest(factor: f32) -> (u32, f32) {
+        let (mut gait, mut at) = (Gait::of(Doing::Stands), 0.0);
+        let mut doing = Doing::Walks;
+        for tick in 1..1000 {
+            if gait.lets_go(0.0) {
+                doing = Doing::Stands;
+            }
+            at += gait.tick(doing, factor).speed * TICK;
+            if doing == Doing::Stands && gait.stands() {
+                return (tick, at);
+            }
+        }
+        panic!("he never stands")
+    }
+
     #[test]
     fn a_slower_man_takes_longer_and_goes_as_far() {
-        let walk = |factor: f32| {
-            let (mut gait, mut at) = (Gait::of(Doing::Stands), 0.0);
-            let ticks = (0..).take_while(|_| {
-                at += gait.tick(Doing::Walks, factor).speed * TICK;
-                at < 10.0
-            });
-            ticks.count()
-        };
-        assert!(walk(0.8) > walk(1.0));
+        let ((ticks, metres), (slow_ticks, slow_metres)) = (shortest(1.0), shortest(0.8));
+        assert!(slow_ticks > ticks, "{slow_ticks} and {ticks} ticks");
+        assert!((slow_metres - metres).abs() < 0.01, "{slow_metres} and {metres} m");
+    }
+
+    /// The table that the clips' pack is made by (scripts/calm-walk/calm_clips.py) has the same numbers.
+    #[test]
+    fn the_clips_are_those_of_the_pack() {
+        const FRAMES_A_SECOND: f32 = 30.0;
+        let table = include_str!("../../../scripts/calm-walk/calm_clips.py");
+        for (name, clip) in [
+            ("stand", Clip::Stand),
+            ("walk", Clip::Walk),
+            ("start", Clip::Start),
+            ("stop", Clip::Stop),
+        ] {
+            let row = table
+                .lines()
+                .find_map(|line| line.trim().strip_prefix(&format!("'{name}': Clip(")))
+                .unwrap();
+            let row: Vec<&str> = row.trim_end_matches("),").split(", ").collect();
+            let number = |column: usize| row[column].parse::<f32>().unwrap();
+            let [first, second] = pieces(clip);
+            assert_eq!(number(0), clip.slot() as f32, "{name}'s slot");
+            for (what, ours, packs, apart) in [
+                ("frames", (first + second) * FRAMES_A_SECOND, number(2), 0.01),
+                ("second piece", first * FRAMES_A_SECOND, number(3), 0.01),
+                ("metres", metres(clip, first + second), number(4), 0.001),
+            ] {
+                assert!(
+                    (ours - packs).abs() < apart,
+                    "{name}'s {what}: {ours}, the pack's {packs}"
+                );
+            }
+        }
     }
 
     #[test]
