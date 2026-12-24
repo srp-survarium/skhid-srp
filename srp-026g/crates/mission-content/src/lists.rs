@@ -14,11 +14,11 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::LazyLock;
 
-pub use kind::{Kind, Range, THING, Thing, Unit};
-pub use rows::BadRow;
+pub(crate) use kind::{Kind, Range, THING, Thing, Unit};
+pub(crate) use rows::BadRow;
 
 /// The lists this crate is built with.
-pub fn lists() -> &'static Lists {
+pub(crate) fn lists() -> &'static Lists {
     static LISTS: LazyLock<Lists> = LazyLock::new(|| {
         Lists::read(include_str!("../schema.txt")).unwrap_or_else(|rows| {
             let rows: Vec<String> = rows.iter().map(BadRow::to_string).collect();
@@ -29,7 +29,7 @@ pub fn lists() -> &'static Lists {
 }
 
 #[derive(Default)]
-pub struct Lists {
+pub(crate) struct Lists {
     files: Vec<File>,
     /// What may stand in a file or a block, by its name.
     blocks: BTreeMap<&'static str, Vec<Line>>,
@@ -41,7 +41,7 @@ pub struct Lists {
 
 /// Whether anything is built for a form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum State {
+pub(crate) enum State {
     Built,
     /// Written down and tried; a release does not read it. `later`: what will be built with it.
     Proposed {
@@ -51,7 +51,7 @@ pub enum State {
 
 /// A kind of file, known by its path.
 #[derive(Debug, PartialEq, Eq)]
-pub struct File {
+pub(crate) struct File {
     /// From the missions' folder; a `*` stands for one name.
     pub path: &'static str,
     pub state: State,
@@ -59,7 +59,7 @@ pub struct File {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Holds {
+pub(crate) enum Holds {
     /// Lines, those of this block.
     Lines(&'static str),
     /// Rows of cells, with the columns of this table.
@@ -68,7 +68,7 @@ pub enum Holds {
 
 /// A line of a block.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Line {
+pub(crate) struct Line {
     pub word: &'static str,
     pub state: State,
     pub times: Times,
@@ -117,7 +117,7 @@ impl fmt::Display for Line {
 
 /// How often a line stands in its block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Times {
+pub(crate) enum Times {
     Once,
     AtMostOnce,
     AtLeastOnce,
@@ -125,7 +125,7 @@ pub enum Times {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Block {
+pub(crate) enum Block {
     None,
     /// May be left out.
     May(&'static str),
@@ -136,7 +136,7 @@ pub enum Block {
 
 /// One value of a line, or one named value. No line gives two of its slots one name.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Slot {
+pub(crate) struct Slot {
     pub name: &'static str,
     pub state: State,
     pub kind: Kind,
@@ -144,7 +144,7 @@ pub struct Slot {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Need {
+pub(crate) enum Need {
     One,
     AtMostOne,
     /// One or more; only the last of a line's values.
@@ -170,7 +170,7 @@ impl Need {
 
 /// What a rule can wait for.
 #[derive(Debug, PartialEq)]
-pub struct Event {
+pub(crate) struct Event {
     /// The event as if it were a line of its own: `on enter=meadow who=baker` has the named values of `on` and
     /// those of this line, the event's own value among them, named like the event.
     pub line: Line,
@@ -188,27 +188,28 @@ impl Event {
 
 /// What a condition can ask.
 #[derive(Debug, PartialEq)]
-pub struct Reading {
+pub(crate) struct Reading {
     pub state: State,
     pub of: Vec<Kind>,
     pub gives: Kind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Word {
+pub(crate) struct Word {
     pub word: &'static str,
     pub state: State,
 }
 
 /// A column of a table.
 #[derive(Debug, PartialEq)]
-pub struct Column {
+pub(crate) struct Column {
     pub name: &'static str,
     pub state: State,
     pub kind: Kind,
 }
 
 impl Lists {
+    #[cfg(test)]
     pub fn files(&self) -> &[File] {
         &self.files
     }
@@ -251,11 +252,6 @@ impl Lists {
         let readings = self.readings.values().flat_map(|reading| &reading.of);
         let columns = self.tables.values().flatten().map(|column| &column.kind);
         lines.chain(events).chain(readings).chain(columns)
-    }
-
-    /// The columns of a table that a file [`Holds`].
-    pub fn table(&self, name: &str) -> &[Column] {
-        &self.tables[name]
     }
 }
 

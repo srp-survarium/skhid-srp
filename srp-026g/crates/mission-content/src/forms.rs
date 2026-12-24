@@ -19,7 +19,7 @@ macro_rules! forms {
         $(
             $(#[$doc])*
             #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-            pub enum $name { $($variant),* }
+            pub(crate) enum $name { $($variant),* }
 
             impl $name {
                 pub fn of(word: &str) -> Option<$name> {
