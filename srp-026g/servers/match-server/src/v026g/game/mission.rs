@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use ::mission::Drawn;
 use ::mission::map::Position;
+use ::mission::{Drawn, Name};
 use mapdata::{Vec3, World};
 use mission_rule::{Command, Life, Place, Value};
 use session::v026g::pvb;
@@ -104,7 +104,7 @@ impl People {
         for (man, since) in self.since.iter().enumerate() {
             let came = since.is_some_and(|since| news.time > since);
             if came && news.of(self.places[man]) == Shown::Dead {
-                self.bodies.died(man);
+                self.bodies.gone(man);
             }
         }
     }
@@ -184,6 +184,17 @@ fn sees(map: &World, player: Position, man: Position) -> bool {
     of_him.any(|part| map.sight.visible(eyes, part))
 }
 
+/// The life with which the body at `index` comes in at this point of its mission's map. None: its games could not begin
+/// it, and a body that is in a match without a life ends every game of it, so this one stays out.
+fn life_of(formed: &Formed, index: usize, at: &Name) -> Option<Life> {
+    let mission = formed.mission.as_ref()?;
+    let life = life_at(&mission.map, at, &formed.profiles[index]);
+    let life = life.inspect_err(|why| {
+        log::error!("Match {:#x}: player {index}, a body of the mission, stays out: {why}", formed.match_id);
+    });
+    life.ok()
+}
+
 impl Game {
     /// Lets in whoever of a mission's people comes now.
     pub(super) fn let_people_in(&mut self, now: Instant) {
@@ -192,7 +203,11 @@ impl Game {
         };
         for Entry { man, at } in people.round(&self.present()) {
             let place = people.places[man];
-            let has_life = self.command_life(place, life_at(&people.mission.map, &at), now);
+            let Some(life) = life_of(&self.formed, place, &at) else {
+                people.bodies.gone(man);
+                continue;
+            };
+            let has_life = self.command_life(place, life, now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.since[man] = Some(enters);
             log::info!(

@@ -16,7 +16,7 @@ use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
-use survarium::v026g::match_msgs::static_info::{self, Kind};
+use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
 use survarium::v026g::twist::Played;
 
 use super::driven::walking_map;
@@ -172,6 +172,20 @@ fn a_missions_people_begin_at_their_points_and_the_other_bodies_stay_out() {
     bench.assert_no_faults();
 }
 
+/// Time passes in a match whose places from `first_body` on are bodies. A game that has a body in its match without a
+/// life ends. So after every step a game that has been told to let one in was told the whole of its life before.
+fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
+    for _ in 0..ms.div_ceil(5) {
+        bench.step(5);
+        for (player, client) in bench.clients.iter().enumerate() {
+            for body in client.entered().into_iter().filter(|&place| place >= first_body) {
+                let life = life_before_entry(client, Place::new(body).expect("a place"));
+                assert!(life.is_some(), "body {body} in the game of player {player} at {} ms", bench.ms);
+            }
+        }
+    }
+}
+
 /// From now on the game of place 0 shows this place's body standing here, or dead.
 fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
     let items = bench.untouched_items(place);
@@ -203,10 +217,9 @@ fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
     });
 }
 
-/// The first man of a patrol has gone on from the bridge by its gap. The second does not come while the player sees the
-/// open ground there; he comes when the player is dead.
-#[test]
-fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
+/// The match of one player and a patrol that begins at the bridge: the baker, whom the story brings, is at place 1, then
+/// come its men. The server has the map's sight data.
+fn patrol_bench(setup: MatchSetup) -> Bench {
     let mut mission = mission(Humans { least: 1, most: 3 }, 0);
     let kept = mission_content::kept_mission();
     let [_, patrol, _] = &kept.cast.groups[&name("villagers")].people[..] else { panic!("{:?}", kept.cast) };
@@ -214,12 +227,20 @@ fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
     villagers.expect("villagers").people.push(patrol.clone());
     let bodies: Vec<usize> = (1..MAX_PLAYERS).collect();
     let settings = Settings { maps: Some(walking_map()), ..Settings::default() };
-    let mut bench = Bench::with_registry(registry(mission), mission_setup(1), settings, &[], &bodies, true);
-    let (baker, first, second) = (1, 2, 3);
+    let mut bench = Bench::with_registry(registry(mission), setup, settings, &[], &bodies, true);
     bench.join(0);
+    bench
+}
+
+/// The first man of a patrol has gone on from the bridge by its gap. The second does not come while the player sees the
+/// open ground there; he comes when the player is dead.
+#[test]
+fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
+    let mut bench = patrol_bench(mission_setup(1));
+    let (baker, first, second) = (1, 2, 3);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&first) && plays(bench)));
 
-    let bridge = kept.map.points[&name("bridge")].position;
+    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
     let gone_on = [bridge.x as f32 - 4.5, bridge.y as f32, bridge.z as f32];
     show(&mut bench, usize::from(first), Some(gone_on));
     show(&mut bench, 0, Some([-25.0, 0.0, 0.0]));
@@ -227,8 +248,64 @@ fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
     assert!(!bench.clients[0].entered().contains(&second));
 
     show(&mut bench, 0, None);
-    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&second)));
+    run_with_lives(&mut bench, 1, 10_000);
+    assert!(bench.clients[0].entered().contains(&second));
     assert!(!bench.clients[0].entered().contains(&baker));
+    bench.assert_no_faults();
+}
+
+/// The second player's game loads while the first plays, so it hears of the people in another way.
+#[test]
+fn no_body_enters_before_its_life() {
+    let mut bench = mission_bench(2);
+    bench.clients[0].connect();
+    bench.clients[1].connect();
+    run_with_lives(&mut bench, 2, 500);
+    bench.clients[0].ready();
+    run_with_lives(&mut bench, 2, 1_000);
+    bench.clients[1].ready();
+    run_with_lives(&mut bench, 2, 5_000);
+    for player in [0, 1] {
+        assert_eq!(bench.clients[player].entered().len(), 2 + STANDING, "player {player}");
+    }
+    bench.assert_no_faults();
+}
+
+/// The profile of this place has a second kit alone, in which no life of a mission begins.
+fn without_first_kit(setup: &mut MatchSetup, place: usize) {
+    let kits = &mut setup.players[place].profile.kits;
+    kits.push(kits[0].clone());
+    kits[0].state = KIT_NOT_LOADED;
+}
+
+/// One of its people has no kit that a life could begin in: his body stays out, and the mission plays on without him.
+#[test]
+fn a_body_whose_life_is_refused_stays_out() {
+    let mut setup = mission_setup(1);
+    without_first_kit(&mut setup, 3);
+    let bodies: Vec<usize> = (1..MAX_PLAYERS).collect();
+    let mission = mission(Humans { least: 1, most: 1 }, STANDING);
+    let mut bench = Bench::with_registry(registry(mission), setup, Settings::default(), &[], &bodies, true);
+    bench.clients[0].connect();
+    run_with_lives(&mut bench, 1, 500);
+    bench.clients[0].ready();
+    run_with_lives(&mut bench, 1, 5_000);
+    assert!(plays(&bench));
+    let mut entered = bench.clients[0].entered();
+    entered.sort_unstable();
+    assert_eq!(entered, [0, 2, 4, 5, 6]);
+    bench.assert_no_faults();
+}
+
+/// The first man of a patrol has no kit that a life could begin in. The second comes all the same.
+#[test]
+fn nobody_waits_for_a_man_whose_life_is_refused() {
+    let mut setup = mission_setup(1);
+    without_first_kit(&mut setup, 2);
+    let mut bench = patrol_bench(setup);
+    show(&mut bench, 0, None);
+    run_with_lives(&mut bench, 1, 10_000);
+    assert_eq!(bench.clients[0].entered(), [0, 3]);
     bench.assert_no_faults();
 }
 

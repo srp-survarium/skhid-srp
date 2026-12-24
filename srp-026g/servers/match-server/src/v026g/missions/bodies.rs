@@ -31,7 +31,8 @@ enum Body {
     In {
         at: Name,
     },
-    Dead,
+    /// He died, or he cannot come in at all.
+    Gone,
 }
 
 impl Bodies {
@@ -60,9 +61,9 @@ impl Bodies {
         (Bodies(bodies), entries)
     }
 
-    /// The games have shown his death.
-    pub fn died(&mut self, man: usize) {
-        self.0[man] = Body::Dead;
+    /// He is dead, or the match has no life for him: nobody waits for him any longer.
+    pub fn gone(&mut self, man: usize) {
+        self.0[man] = Body::Gone;
     }
 
     /// Who comes in now: only where no player could see it.
@@ -98,7 +99,7 @@ impl Bodies {
         match self.0[man] {
             Body::Out | Body::Behind { .. } => false,
             Body::In { .. } => away(field, man, point).is_some_and(|gone| gone >= gap),
-            Body::Dead => true,
+            Body::Gone => true,
         }
     }
 
@@ -106,7 +107,7 @@ impl Bodies {
     fn is_taken(&self, point: &Name, field: &Field) -> bool {
         self.0.iter().enumerate().any(|(man, body)| match body {
             Body::In { at } => away(field, man, point).map_or(at == point, |away| away < APART),
-            Body::Out | Body::Behind { .. } | Body::Dead => false,
+            Body::Out | Body::Behind { .. } | Body::Gone => false,
         })
     }
 }
@@ -226,14 +227,14 @@ mod tests {
     #[test]
     fn a_dead_man_holds_nobody_back() {
         let mut play = Play::begin();
-        play.bodies.died(1);
+        play.bodies.gone(1);
         assert_eq!(play.round(), [at(2, "bridge")]);
     }
 
     #[test]
     fn a_man_waits_for_as_long_as_a_player_could_see_him_come() {
         let mut play = Play::begin();
-        play.bodies.died(1);
+        play.bodies.gone(1);
         play.seen = vec!["bridge", "log"];
         for _ in 0..1000 {
             assert_eq!(play.round(), NOBODY);
@@ -246,10 +247,10 @@ mod tests {
     #[test]
     fn nobody_comes_in_where_somebody_stands() {
         let mut play = Play::begin();
-        play.bodies.died(1);
+        play.bodies.gone(1);
         play.show(4, 1.4, "bridge");
         assert_eq!(play.round(), [at(2, "log")]);
-        play.bodies.died(2);
+        play.bodies.gone(2);
         play.show(4, 1.5, "bridge");
         assert_eq!(play.round(), [at(3, "bridge")]);
     }
