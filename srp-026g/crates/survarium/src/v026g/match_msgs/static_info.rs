@@ -239,6 +239,14 @@ pub struct Upgrade {
     pub param: u8,
 }
 
+impl Upgrade {
+    /// The same record as an account holds it, by which a weapon's kit is read (`weapon_kit::unpack`).
+    pub fn record(&self) -> super::super::lobby::Upgrade {
+        let Self { id, unknown_4: a, unknown_8: value, param } = *self;
+        super::super::lobby::Upgrade { id, a, value, param }
+    }
+}
+
 /// An item of a profile's table (`inventory_item_descr`, 0x1F1350).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MatchItem {

@@ -14,7 +14,7 @@ impl Default for HearingRanges {
     }
 }
 
-/// Shots heard by the shooter's weapon reach (`shot_reach.rs`: 55, 100, 150 or 200 m),
+/// Shots heard by the shooter's weapon reach (`shot_reach.rs`: 240 m, or 80 m silenced),
 /// falling back to `unknown_m` when the weapon is unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
