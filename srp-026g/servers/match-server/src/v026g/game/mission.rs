@@ -45,7 +45,7 @@ pub(super) struct People {
     stands_at: Vec<Option<Vec3>>,
     /// Who has which post of the mission's sites.
     holders: Posts,
-    /// Where the men belong whose groups stay on guard.
+    /// The groups that stay on guard.
     guards: Guards,
     /// None: the match has not begun to play.
     roll_calls: Option<RollCalls>,
@@ -186,7 +186,7 @@ impl People {
         let is_at_ease = |man: usize| places.get(man).and_then(|&place| bots.is_at_ease(place, now)).unwrap_or(true);
         let is_at_his_post = |man: usize| {
             let Some(&place) = places.get(man) else { return false };
-            if guards.of(mission, man).is_some() || !bots.is_counted_on(place) {
+            if guards.of(mission, holders, man).is_some() || !bots.is_counted_on(place) {
                 return false;
             }
             match bodies.presence(man) {
@@ -360,7 +360,7 @@ impl People {
 
     /// None: his group does not stay on guard, or its site has no place for him.
     fn duty_on_guard(&self, man: usize, world: Option<&World>) -> Option<Duty> {
-        match self.guards.of(&self.mission, man)? {
+        match self.guards.of(&self.mission, &self.holders, man)? {
             OnGuard::At(post) => bots::at_post(&self.mission, post, Footing::OnGuard, man),
             OnGuard::Beside { post, first } => {
                 let spot = |point| self.free_spot(world, man, None, point);
@@ -381,7 +381,7 @@ impl People {
                 continue;
             }
             let there = numbers().filter(|&man| self.is_free(man) && bots.is_counted_on(self.places[man]));
-            let Some(moved) = self.guards.take_places(&mission, group[0].1.group, there.collect()) else {
+            let Some(moved) = self.guards.take_places(&mission, &mut self.holders, group[0].1.group, there.collect()) else {
                 continue;
             };
             for &man in &moved {
@@ -513,7 +513,7 @@ impl Game {
 
     /// The bot that plays this man knows with whom he walks, sits or stands on his duty.
     fn is_with_his_mates(&mut self, people: &People, man: usize) {
-        let mates = match people.guards.mates(&people.mission, man) {
+        let mates = match people.guards.mates(&people.mission, &people.holders, man) {
             Some(mates) if people.is_free(man) => mates.into_iter().map(|mate| people.places[mate]).collect(),
             _ => bots::beside(&people.mission, &people.holders, &people.places, |mate| people.is_free(mate), man),
         };

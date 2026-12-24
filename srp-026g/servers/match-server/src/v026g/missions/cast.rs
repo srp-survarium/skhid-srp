@@ -92,13 +92,6 @@ pub fn post_of<'a>(mission: &'a Mission, posts: &Posts, man: usize) -> Option<(&
     Some((post, stand))
 }
 
-/// The post of each of the mission's people as it begins, in the order of its match's bodies.
-pub fn posts_held(mission: &Mission) -> Vec<Option<&Post>> {
-    let posts = posts_at_start(mission);
-    let men = 0..mission.cast.men().len();
-    men.map(|man| post_of(mission, &posts, man).map(|(post, _)| post)).collect()
-}
-
 /// What the life of each man's group has for him, in the order of the match's bodies. `of_life` says it for those of a group who are
 /// there when the mission begins; nobody else has a part in it.
 fn by_group<'a, T: 'a>(mission: &'a Mission, of_life: impl Fn(Option<&'a Routine>, &[&Numbered<'a>]) -> Vec<Option<T>>) -> Vec<Option<T>> {
