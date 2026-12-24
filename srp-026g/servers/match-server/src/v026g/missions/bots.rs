@@ -196,7 +196,11 @@ mod tests {
         let profile = men[man].person.profile.clone();
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
         (his.sight, his.notice, his.starts_wary) = (Some(Metres(90.0)), Some(0.7), true);
-        assert_eq!(kind(&mission, man), bots::Kind::said(Some(90.0), Some(0.7), true));
+        let turn = his.calm.turn;
+        let level = mission.head.difficulties.first().expect("a level").clone();
+        let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_| 0);
+        let his = bots::Kind { skill: None, ..kind(&drawn, man) };
+        assert_eq!(his, bots::Kind::said(Some(90.0), Some(0.7), true).turning_in(turn));
     }
 
     /// The herd and the idle are of one side and still two groups.
