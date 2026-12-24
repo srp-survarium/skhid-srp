@@ -17,8 +17,10 @@ use crate::definitions::Definitions;
 use crate::read::Given;
 
 pub(crate) fn read(definitions: &mut Definitions) -> Shared {
+    let factions = definitions.all("factions", "faction", faction);
+    let barks = barks::read(definitions, &factions);
     Shared {
-        factions: definitions.all("factions", "faction", faction),
+        factions,
         shown_names: definitions.all("looks", "name", shown_name),
         looks: definitions.all("looks", "look", look),
         profiles: profiles(definitions),
@@ -26,7 +28,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Shared {
         pastimes: definitions.all("pastimes", "pastime", pastime),
         props: definitions.all("props", "prop", prop),
         motions: motions::read(definitions),
-        barks: barks::read(definitions),
+        barks,
     }
 }
 

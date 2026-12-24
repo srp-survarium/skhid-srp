@@ -170,7 +170,7 @@ fn a_short_line_has_its_words_its_caption_and_its_pause() {
 }
 
 #[test]
-fn a_short_line_is_a_take_or_a_text() {
+fn a_short_line_is_a_take_of_somebody_with_a_voice_or_a_text() {
     let told = |more: &str| {
         let mut texts = texts();
         texts.insert("shared/barks.tsv".to_owned(), format!("{BARKS}{more}\n"));
@@ -180,6 +180,11 @@ fn a_short_line_is_a_take_or_a_text() {
     let one = "a short line is a recorded take or a text: one of the cells 'voice' and 'line'";
     assert_eq!(told("shout\tloners\tcalm\tThere!\tnone\t5"), slip(one));
     assert_eq!(told("shout\tloners\t\t\tnone\t5"), slip(one));
+    let voiceless = "the faction 'none' has no voice= for a recorded take: its short lines are texts, in the cell 'line'";
+    assert_eq!(told("shout\tnone\tcalm\t\tnone\t5"), slip(voiceless));
+    assert_eq!(told("shout\tnone\t\tThere!\tnone\t5"), Ok(4));
+    let friend = "a friend of the players may be of a faction without a voice: his short lines are texts, in the cell 'line'";
+    assert_eq!(told("shout\tfriend\tcalm\t\tnone\t5"), slip(friend));
     // Several texts for one event and the same men are lines to choose from.
     assert_eq!(told("chat\tloners\t\tCold again.\tnone\t0"), Ok(4));
     let twice = |first| {

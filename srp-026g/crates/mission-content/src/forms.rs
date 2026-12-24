@@ -105,6 +105,11 @@ forms! {
         New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
     }
 
+    /// What takes a target's lives.
+    HurtBy in Words("hurt-by") {
+        Work = "work", Fire = "fire", Both = "both",
+    }
+
     /// What an area looks like from above.
     Shape in Words("shape") {
         Circle = "circle", Polygon = "polygon",

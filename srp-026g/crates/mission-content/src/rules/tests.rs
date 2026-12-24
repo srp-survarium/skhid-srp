@@ -493,6 +493,29 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 }
 
 #[test]
+fn a_target_that_no_fire_hurts_counts_no_damage() {
+    let slip = "life= counts the damage of shots and blasts, and only work hurts this target: hurt-by=fire or hurt-by=both";
+    for (values, is_right) in [
+        ("life=300 hurt-by=fire", true),
+        ("life=300 hurt-by=both", true),
+        ("hurt-by=work", true),
+        ("life=300 hurt-by=work", false),
+        ("life=300", false),
+    ] {
+        let things =
+            format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let rule = "on destroyed=drums {\nwin\n}";
+        let told = (!is_right).then(|| format!("first/things.kdl:2: {slip}"));
+        let files = [("first/things.kdl", &*things)];
+        assert_eq!(
+            broken_with("", rule, &files),
+            Vec::from_iter(told),
+            "{values}"
+        );
+    }
+}
+
+#[test]
 fn a_blast_says_whether_it_hurts() {
     let slip = "a blast has range= and damage=, or it is harmless=#true: one of the two, for nothing is harmless by silence";
     for (values, is_clear) in [

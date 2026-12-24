@@ -1,4 +1,7 @@
-use mission::shared::{BarkRule, Said};
+use std::collections::BTreeMap;
+
+use mission::Name;
+use mission::shared::{BarkRule, Faction, Said, SaidBy};
 
 use crate::definitions::Definitions;
 use crate::lists::ROW;
@@ -7,7 +10,10 @@ use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
 /// The rules for the short lines, as the table orders them.
-pub(super) fn read(definitions: &mut Definitions) -> Vec<BarkRule> {
+pub(super) fn read(
+    definitions: &mut Definitions,
+    factions: &BTreeMap<Name, Faction>,
+) -> Vec<BarkRule> {
     let tables = definitions.files("barks", |reader, rows| {
         let mut rules: Vec<(u32, BarkRule)> = Vec::new();
         for row in rows.all(ROW) {
@@ -16,6 +22,10 @@ pub(super) fn read(definitions: &mut Definitions) -> Vec<BarkRule> {
                 reader.fault(Fault::new(line, Unfit::TakeOrText));
                 continue;
             };
+            if !can_be_heard(&rule, factions) {
+                let by = rule.by.clone();
+                reader.fault(Fault::new(line, Unfit::TakeWithoutVoice(by)));
+            }
             let mut before = rules.iter();
             if let Some((first, _)) = before.find(|(_, other)| shut_out(other, &rule)) {
                 reader.fault(Fault::new(line, Unfit::BarkTwice { first: *first }));
@@ -26,6 +36,15 @@ pub(super) fn read(definitions: &mut Definitions) -> Vec<BarkRule> {
     });
     let rules = tables.into_iter().flatten();
     rules.map(|(_, rule)| rule).collect()
+}
+
+/// A take is spoken in the voice of a faction. A friend of the players may be of any, also of one without a voice.
+fn can_be_heard(rule: &BarkRule, factions: &BTreeMap<Name, Faction>) -> bool {
+    match (&rule.said, &rule.by) {
+        (Said::Text(_), SaidBy::Faction(_) | SaidBy::Friend) => true,
+        (Said::Take(_), SaidBy::Faction(faction)) => factions[faction].voice.is_some(),
+        (Said::Take(_), SaidBy::Friend) => false,
+    }
 }
 
 /// Whether the two are for one event and the same men, and are not both texts. Of several texts one is chosen; a kind of

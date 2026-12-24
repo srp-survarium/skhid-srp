@@ -10,6 +10,7 @@ mod facts;
 mod rule;
 mod stages;
 mod tab;
+mod targets;
 mod tasks;
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ pub use facts::FactMisuse;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
+pub use targets::IdleLife;
 pub use tasks::TaskSlip;
 pub use together::Clash;
 pub use translations::TranslationSlip;
@@ -63,6 +65,7 @@ pub enum Breach {
     Clock(AlwaysRuns),
     Answer(AnswerSlip),
     Tab(TabSlip),
+    Target(IdleLife),
     Use(UseSlip),
     Treat(TreatSlip),
     Trap(TrapSlip),
@@ -89,6 +92,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(clocks::faults(sources));
     faults.extend(answers::faults(sources));
     faults.extend(tab::faults(sources, game));
+    faults.extend(targets::faults(sources));
     faults.extend(uses::faults(sources));
     faults.extend(treats::faults(sources));
     faults.extend(traps::faults(sources));
@@ -160,6 +164,7 @@ impl fmt::Display for Breach {
             Breach::Clock(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Tab(slip) => slip.fmt(f),
+            Breach::Target(slip) => slip.fmt(f),
             Breach::Use(slip) => slip.fmt(f),
             Breach::Treat(slip) => slip.fmt(f),
             Breach::Trap(slip) => slip.fmt(f),
