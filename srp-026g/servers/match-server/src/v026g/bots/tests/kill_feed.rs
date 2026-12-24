@@ -58,7 +58,7 @@ fn duels_and_kills(seed: u64) -> (usize, usize) {
     let his = |&&(tick, killer, target): &&(u32, Place, Place)| {
         tick <= told && (killer == 0) != (target == 0) && teams[killer] != teams[target]
     };
-    let enemies = bots.sides.slot_of(Side::SECOND);
+    let enemies = bots.sides.slot_of(Scope::SECOND);
     (bots.sides.crew_of(enemies).dial.duels_kept(), game.kills_all.iter().filter(his).count())
 }
 

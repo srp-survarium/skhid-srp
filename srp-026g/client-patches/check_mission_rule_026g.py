@@ -415,15 +415,16 @@ def the_world_check(exe):
         return worlds.state(worlds.body([(0, worlds.player(), None)], sections))
 
     rules = sorted(set(RULES.values()))
-    in_a_mission, plain = WorldCheck(exe, *MISSION), WorldCheck(exe)
+    in_a_mission, of_one_row, plain = WorldCheck(exe, *mission(1024, 64)), WorldCheck(exe, *mission(1, 1)), WorldCheck(exe)
     assert all(in_a_mission.takes(world(rule)) for rule in (EMPTY, *rules))
-    assert plain.takes(world(b""))
+    assert of_one_row.takes(world(EMPTY)) and plain.takes(world(b""))
     another_version = bytes([EMPTY[0] + 1]) + EMPTY[1:]
     for name, check, rule in (("a mission's without it", in_a_mission, b""), ("one of another version", in_a_mission, another_version),
-                              ("one that is cut", in_a_mission, EMPTY[:-1]), ("one in another match", plain, EMPTY)):
+                              ("one that is cut", in_a_mission, EMPTY[:-1]), ("one in another match", plain, EMPTY),
+                              ("one with a life of no row", of_one_row, RULES[max(RULES)])):
         assert not check.takes(world(rule)), name
     print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, of "
-          f"another version, cut, or in another match")
+          f"another version, cut, in another match, or with a life whose rows are in no table of the match")
 
 
 def life(place, time, row, character):

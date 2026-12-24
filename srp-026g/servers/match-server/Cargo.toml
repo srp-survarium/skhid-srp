@@ -60,7 +60,9 @@ recoil = { path = "../../crates/recoil" }
 weapon-pickup = { path = "../../crates/weapon-pickup" }
 # The shooting range desk's commits and its mirror (`shooting-range-desk.md`).
 range-desk = { path = "../../crates/range-desk" }
-# A mission's own state, which the scripted client's worlds carry (`v026g::scripted`).
+# The compiled missions that a server has (`v026g::missions`).
+mission = { workspace = true }
+# The tables of a mission's match, and its own state, which the scripted client's worlds carry (`v026g::missions`, `v026g::scripted`).
 mission-rule = { path = "../../crates/mission-rule" }
 # [body physics S3] The one model of the client's body: the bots' reckoning moves by it (`bots::body`), as the bench's stand-in does.
 client-body = { path = "../../crates/client-body" }
@@ -82,6 +84,8 @@ ffa-spawn = { path = "../../crates/ffa-spawn", features = ["model"] }
 # [CPU hot paths] mapdata's items by their tokens, for the copy guard of the bots' runtime copies of mapdata's search
 # (`bots::tests::hot_paths::hot_copies_follow_their_originals`).
 mapdata-srchash = { path = "../../crates/mapdata-srchash" }
+# A compiled mission of no real people and places (`mission_content::kept_mission`).
+mission-content = { workspace = true, features = ["test-support"] }
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
 # A patched copy of the game data (`GameData::laid_over`, `weapons::fixtures`) for the

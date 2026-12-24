@@ -168,22 +168,22 @@ fn the_respawn_times_are_the_last_worlds_and_a_place_due_counts_as_back() {
     }
     let clock = Clock { clock: 13_000, time_left_s: 600.0, total_s: 900.0, match_runs: true };
     let view = tracker.view(&clock, &Kinematics::default(), None);
-    let none = super::super::signals::MatchSignals::read(&view, Side::FIRST, 1e6, |_| false);
+    let none = super::super::signals::MatchSignals::read(&view, Scope::FIRST, 1e6, |_| false);
     assert_eq!((none.alive_theirs, none.enemies_dead), (0, 1.0));
     // With the cheat (`cheats.enemy_respawn_exact`) the enemies' world times: the one due is back.
-    let exact = super::super::signals::MatchSignals::read(&view, Side::FIRST, 1e6, |p| tracker.back(&view, Side::FIRST, p, true));
+    let exact = super::super::signals::MatchSignals::read(&view, Scope::FIRST, 1e6, |p| tracker.back(&view, Scope::FIRST, p, true));
     assert_eq!((exact.alive_theirs, exact.enemies_dead), (1, 0.5));
     // Without it an enemy is back only by his kill-feed death and the plain delay: none known here.
     tracker.set_plain_respawn_ms(8_000);
-    let fair = super::super::signals::MatchSignals::read(&view, Side::FIRST, 1e6, |p| tracker.back(&view, Side::FIRST, p, false));
+    let fair = super::super::signals::MatchSignals::read(&view, Scope::FIRST, 1e6, |p| tracker.back(&view, Scope::FIRST, p, false));
     assert_eq!(fair.alive_theirs, 0);
     // To their own team they are teammates: the world's time, cheat or not.
-    let mates = super::super::signals::MatchSignals::read(&view, Side::SECOND, 1e6, |p| tracker.back(&view, Side::SECOND, p, false));
+    let mates = super::super::signals::MatchSignals::read(&view, Scope::SECOND, 1e6, |p| tracker.back(&view, Scope::SECOND, p, false));
     assert_eq!(mates.alive_ours, 1);
     // An enemy's death in the kill feed 8 s ago (the plain delay) is back; 7 s ago is not.
     let mut fed = view.clone();
     fed.deaths = vec![Death { place: 1, at: Vec3::ZERO, time: 5_000 }, Death { place: 2, at: Vec3::ZERO, time: 6_000 }];
-    let fed_back: Vec<bool> = fed.places.iter().map(|p| tracker.back(&fed, Side::FIRST, p, false)).collect();
+    let fed_back: Vec<bool> = fed.places.iter().map(|p| tracker.back(&fed, Scope::FIRST, p, false)).collect();
     assert_eq!(fed_back, [false, true, false]);
 }
 
