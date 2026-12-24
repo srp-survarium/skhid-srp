@@ -52,37 +52,8 @@ AT = calls.EXTRA + 0x700
 CLIENT_TABLE, HELD_TABLE, CARRIED_TABLE = AT, AT + 0x60, AT + 0xE0
 FLAGS_OF = AT + 0x180
 
-EXTRA = statistics.EXTRA + f"""
-times {AT - calls.DATA} - ($ - $$) db 0
-    times {0x4C // 4} dd nothing
-    dd who_plays
-times {HELD_TABLE - calls.DATA} - ($ - $$) db 0
-    times {0x7C // 4} dd nothing
-    dd its_number
-times {CARRIED_TABLE - calls.DATA} - ($ - $$) db 0
-    times {0x94 // 4} dd nothing
-    dd itself
-times {FLAGS_OF - calls.DATA} - ($ - $$) db 0
-    jmp flags_of
-who_plays:                              ; (where to, a place): the player there, whom one more keeps
-    movzx eax, byte [esp + 8]
-    imul eax, eax, 0x30
-    add eax, {ROSTER}
-    movzx ecx, byte [eax + 0xC]
-    mov ecx, [eax + ecx * 4]
-    test ecx, ecx
-    jz .nobody
-    inc dword [ecx + {KEPT}]
-.nobody:
-    mov eax, [esp + 4]
-    mov [eax], ecx
-    ret 8
-its_number:
-    mov eax, 77
-    ret
-itself:
-    mov eax, ecx
-    ret
+#: what of a kill's event is ours is told to the original: it goes on there after it wrote what it was
+FLAGS = f"""
 ; At 0x2DA3D1: eax a kill's event, bl what it says it was, esi who died, ebp the bullet. What the original writes there, and what
 ; patches 67 and 281 have it say too.
 flags_of:
@@ -142,7 +113,41 @@ flags_of:
     mov edx, [esi + {WORLD}]
     push dword 0x2DA3DA
     ret
-last:                                   ; a label within the program's start is of the last one here
+"""
+KNOWS_KILLS = 0x2DA3D1, "8858048b9620010000"
+
+EXTRA = statistics.EXTRA + f"""
+times {AT - calls.DATA} - ($ - $$) db 0
+    times {0x4C // 4} dd nothing
+    dd who_plays
+times {HELD_TABLE - calls.DATA} - ($ - $$) db 0
+    times {0x7C // 4} dd nothing
+    dd its_number
+times {CARRIED_TABLE - calls.DATA} - ($ - $$) db 0
+    times {0x94 // 4} dd nothing
+    dd itself
+times {FLAGS_OF - calls.DATA} - ($ - $$) db 0
+    jmp flags_of
+who_plays:                              ; (where to, a place): the player there, whom one more keeps
+    movzx eax, byte [esp + 8]
+    imul eax, eax, 0x30
+    add eax, {ROSTER}
+    movzx ecx, byte [eax + 0xC]
+    mov ecx, [eax + ecx * 4]
+    test ecx, ecx
+    jz .nobody
+    inc dword [ecx + {KEPT}]
+.nobody:
+    mov eax, [esp + 4]
+    mov [eax], ecx
+    ret 8
+its_number:
+    mov eax, 77
+    ret
+itself:
+    mov eax, ecx
+    ret
+{FLAGS}last:                                   ; a label within the program's start is of the last one here
 """
 
 SETUP = f"""
@@ -366,7 +371,7 @@ CHECK = Check(
     room=statistics.MINE + PEOPLE_COUNT * PERSON,
     both=statistics.CHECK.both,
     # a kill's flags and whose life it ended are ours (patches 67 and 281)
-    patched=(statistics.goes(0x2DA3D1, FLAGS_OF, "8858048b9620010000"),),
+    patched=(statistics.goes(KNOWS_KILLS[0], FLAGS_OF, KNOWS_KILLS[1]),),
 )
 
 if __name__ == "__main__":
