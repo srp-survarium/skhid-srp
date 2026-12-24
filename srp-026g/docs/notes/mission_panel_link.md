@@ -38,6 +38,8 @@ handler of 0xF6 never sees it: the upload request's code reads no payload and wo
 The movie says a line with `ExternalInterface.call("srp_mission_line", line)`. The patch gives it its number and
 sends it at the next frame that has room in the packet pool. One line waits at most, and it goes with its match.
 A line that is said while the game has no connection to the match server is dropped without a word in the log.
+A line back has only its number: one with a newer number makes an older one that is still on its way count as a copy.
+So a panel says one thing and waits for what the server tells next; of two things in a row the first can be lost.
 
 Seen in a game (2026-12-24, a local server, the hud with its panel): the movie is called straight from the received
 message and may answer inside that call. It did both times: `L` from inside `M|`, and an answer to
