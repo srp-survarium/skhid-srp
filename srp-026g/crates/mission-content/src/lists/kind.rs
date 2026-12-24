@@ -205,6 +205,11 @@ impl Unit {
 }
 
 impl Range {
+    pub fn has(self, number: f64) -> bool {
+        self.least.is_none_or(|least| least <= number)
+            && self.most.is_none_or(|most| number <= most)
+    }
+
     /// `1..`, `0..4`
     fn read(written: &str) -> Option<Range> {
         let (least, most) = written.split_once("..")?;

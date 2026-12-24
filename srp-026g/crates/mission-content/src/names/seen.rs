@@ -51,6 +51,17 @@ impl<'a> Seen<'a> {
         })
     }
 
+    /// Every `thing` that is given in the block of the line that names `outer`.
+    pub fn all_inside(self, outer: &str, thing: Thing) -> impl Iterator<Item = &'a Name> {
+        let all = self.names.given.iter();
+        let inside = move |origin: &Origin| {
+            let inside = origin.inside.as_ref();
+            inside.is_some_and(|name| name.as_str() == outer)
+        };
+        all.filter(move |((own, _), origins)| *own == thing && origins.iter().any(inside))
+            .map(|((_, name), _)| name)
+    }
+
     /// What a `word` that fits this `kind` stands for.
     pub fn find(self, kind: &Kind, word: &str) -> Result<Found, Naming> {
         if let Some(word) = kind.words().iter().find(|own| **own == word) {

@@ -101,6 +101,18 @@ impl<'a> Lines<'a> {
         })
     }
 
+    /// All lines, and those in their blocks.
+    pub fn deep(self) -> Vec<Given<'a>> {
+        let mut deep = Vec::new();
+        for line in self.every() {
+            deep.push(line);
+            if let Block::May(_) | Block::Must(_) = line.form.block {
+                deep.extend(line.block().deep());
+            }
+        }
+        deep
+    }
+
     /// The lines of all these `words`, as the file orders them.
     pub fn in_order(self, words: &[&str]) -> impl Iterator<Item = Given<'a>> {
         let mut lines: Vec<Given> = words.iter().flat_map(|word| self.any(word)).collect();
