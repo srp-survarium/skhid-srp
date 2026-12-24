@@ -176,7 +176,7 @@ package
             case "words": return words("MissionCaption",1);
             case "clock": return words("MissionClock",0);
             case "talk": return sheet();
-            case "marked": return _hud.mission.talk.isOpen ? _hud.mission.talk.answers[_hud.mission.talk.mark].label : "";
+            case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
             case "words-foot": return String(foot(field("MissionCaption",1)));
             case "sent": return _sent.join(", ");
@@ -213,6 +213,12 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      private function marked() : String
+      {
+         var talk:* = _hud.mission.talk;
+         return talk != null && talk.answers.length > 0 ? talk.answers[talk.mark].label : "";
       }
 
       // Every text of the open talk from the top down, each line from the left.

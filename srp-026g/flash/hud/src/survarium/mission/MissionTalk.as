@@ -1,21 +1,24 @@
 package survarium.mission
 {
-   // A talk with somebody of the mission: what he says, what one can answer, and the mark on one answer.
+   // An open talk with somebody of the mission: what he says, what one can answer, and the mark on one
+   // answer. It lasts as long as the talk; the next talk is another one.
    public class MissionTalk
    {
-      private var _open:Boolean = false;
-      private var _emblem:String = "";
-      private var _name:String = "";
+      private var _emblem:String;
+      private var _name:String;
+      private var _changed:Function;
       // The question told last, for the words that answer it.
       private var _question:String = "";
       private var _words:MissionWords = MissionWords.NONE;
       private var _answers:MissionRows = new MissionRows();
-      private var _markToBe:int = 0;
       private var _mark:int = 0;
 
-      public function get isOpen() : Boolean
+      // `changed`: called when what it shows has changed.
+      public function MissionTalk(emblem:String, name:String, changed:Function)
       {
-         return _open;
+         _emblem = emblem;
+         _name = name;
+         _changed = changed;
       }
 
       public function get emblem() : String
@@ -45,47 +48,41 @@ package survarium.mission
          return _mark;
       }
 
-      public function begin(emblem:String, name:String) : void
-      {
-         _open = true;
-         _emblem = emblem;
-         _name = name;
-         _question = "";
-         _words = MissionWords.NONE;
-         _answers.clear();
-         _mark = _markToBe = 0;
-      }
-
-      public function end() : void
-      {
-         _open = false;
-      }
-
       public function ask(question:String) : void
       {
          _question = question;
       }
 
+      // New words: the answers to those before them are gone.
       public function say(text:String, page:int, pages:int) : void
       {
          _words = new MissionWords(text,_question,page,pages);
+         _answers.clear();
          if(_words.isLast)
          {
             _question = "";
          }
+         _changed();
       }
 
-      public function answer(number:int, count:int, row:MissionAnswer, marked:Boolean) : void
+      public function answer(number:int, count:int, row:MissionAnswer) : void
       {
-         if(marked)
+         _answers.take(number,count,row);
+         _mark = start(_answers.whole);
+         _changed();
+      }
+
+      // Where the mark begins: the row the server says, else the first.
+      private static function start(rows:Array) : int
+      {
+         for(var i:int = 0; i < rows.length; i++)
          {
-            _markToBe = number - 1;
+            if(rows[i].marksStart)
+            {
+               return i;
+            }
          }
-         if(_answers.take(number,count,row))
-         {
-            _mark = _markToBe;
-            _markToBe = 0;
-         }
+         return 0;
       }
    }
 }

@@ -172,9 +172,38 @@ shot talk-closed
 = talk Miller / Settlers / 1 / /2 / Who owns the mill? / My father built it, and his brother dug the pond.
 shot talk-pages
 < S - border 2 2|Miller|Now it is mine.
+= talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine.
+< A 1 g 1|Who owns the mill?
 = talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine. / 1 / Who owns the mill?
+
+[new words take the answers to the old ones away]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 w 2|Who owns the mill?
+< A 2 w 2 *|Not now.
+= marked Not now.
 < S - border 1 1|Miller|Anything else?
-= talk Miller / Settlers / Anything else? / 1 / Who owns the mill?
+= talk Miller / Settlers / Anything else?
+= marked
+< A 1 w 1|Not now.
+= talk Miller / Settlers / Anything else? / 1 / Not now.
+= marked Not now.
+
+[a talk begins with nothing of the one before it]
+< M|
+< T 4 border|Miller
+< Q|Who owns the mill?
+< S - border 1 2|Miller|My father built it.
+< T 5 -|Stranger
+= talk
+< S - - 1 1|Stranger|Which way to the ferry?
+= talk Stranger / Which way to the ferry?
+< T -|
+< S - border 1 1|Miller|No talk is open.
+< A 1 w 1|Not now.
+= talk
+= gun there
 
 [a line that is not whole, or of an unknown kind, shows nothing]
 < M|
@@ -194,9 +223,17 @@ shot talk-pages
 < T 4 border|Miller
 < S - border 3 2|Miller|No such page
 < S 3 border n|Miller|No caption while a talk is open
-< A 7 w 6|No such row
 < A 1 x 1|No such kind
 = talk
+< S - border 1 1|Miller|Good morning.
+< A 7 w 6 *|No such row
+< A 2 w 2|No row before it
+= talk Miller / Settlers / Good morning.
+< A 1 w 2|Who owns the mill?
+< A 1 w 2|Who owns the mill?
+< A 2 w 2|Not now.
+= talk Miller / Settlers / Good morning. / 1 / Who owns the mill? / 2 / Not now.
+= marked Who owns the mill?
 < T -|
 < G 0 - -
 = goal

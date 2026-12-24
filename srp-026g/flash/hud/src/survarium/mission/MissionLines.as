@@ -29,16 +29,21 @@ package survarium.mission
                tellHint(fields,text,panel);
                break;
             case "S":
-               tellSpeech(fields,text,panel);
+               if(fields[1] == "-")
+               {
+                  tellInTalk(fields,text,panel.talk);
+               }
+               else
+               {
+                  tellCaption(fields,text,panel);
+               }
                break;
             case "T":
                tellTalk(fields,text,panel);
                break;
             case "Q":
-               panel.talk.ask(text);
-               break;
             case "A":
-               tellAnswer(fields,text,panel);
+               tellInTalk(fields,text,panel.talk);
          }
       }
 
@@ -74,67 +79,83 @@ package survarium.mission
          }
       }
 
-      // S <seconds> <emblem> <how>|<the speaker's name>|<his words>: a caption
-      // S - <emblem> <page> <pages>|<the speaker's name>|<his words>: in the open talk
-      private static function tellSpeech(fields:Array, text:String, panel:MissionPanel) : void
+      // S <seconds> <emblem> <how>|<the speaker's name>|<his words>
+      private static function tellCaption(fields:Array, text:String, panel:MissionPanel) : void
       {
-         var bar:int = text.indexOf("|");
-         var words:String = text.substr(bar + 1);
-         if(bar < 0 || words.length == 0)
-         {
-            return;
-         }
-         if(fields[1] == "-")
-         {
-            tellTalkWords(fields,words,panel);
-            return;
-         }
          var seconds:Number = whole(fields[1]);
-         if(!isNaN(seconds))
+         var words:String = afterBar(text);
+         if(!isNaN(seconds) && words.length > 0)
          {
-            panel.say(text.substring(0,bar),words,seconds);
-         }
-      }
-
-      private static function tellTalkWords(fields:Array, words:String, panel:MissionPanel) : void
-      {
-         var page:Number = whole(fields[3]);
-         var pages:Number = whole(fields[4]);
-         if(page >= 1 && page <= pages)
-         {
-            panel.talk.say(words,page,pages);
+            panel.say(text.substring(0,text.indexOf("|")),words,seconds);
          }
       }
 
       // T <talk> <emblem>|<the speaker's name>, or T -| at its end
       private static function tellTalk(fields:Array, text:String, panel:MissionPanel) : void
       {
-         var number:Number = whole(fields[1]);
          if(fields[1] == "-")
          {
-            panel.talk.end();
+            panel.endTalk();
          }
-         else if(!isNaN(number) && fields.length == 3)
+         else if(!isNaN(whole(fields[1])) && fields.length == 3)
          {
-            panel.talk.begin(fields[2],text);
+            panel.beginTalk(fields[2],text);
+         }
+      }
+
+      // The lines of the open talk; they say nothing while none is open (null).
+      private static function tellInTalk(fields:Array, text:String, talk:MissionTalk) : void
+      {
+         if(talk == null)
+         {
+            return;
+         }
+         switch(fields[0])
+         {
+            case "S":
+               tellWords(fields,text,talk);
+               break;
+            case "Q":
+               talk.ask(text);
+               break;
+            case "A":
+               tellAnswer(fields,text,talk);
+         }
+      }
+
+      // S - <emblem> <page> <pages>|<the speaker's name>|<his words>
+      private static function tellWords(fields:Array, text:String, talk:MissionTalk) : void
+      {
+         var page:Number = whole(fields[3]);
+         var pages:Number = whole(fields[4]);
+         var words:String = afterBar(text);
+         if(page >= 1 && page <= pages && words.length > 0)
+         {
+            talk.say(words,page,pages);
          }
       }
 
       // A <row> <kind> <rows> [*]|<the answer>, for a closed one <the answer>|<the reason>; "*": the mark
       // begins there
-      private static function tellAnswer(fields:Array, text:String, panel:MissionPanel) : void
+      private static function tellAnswer(fields:Array, text:String, talk:MissionTalk) : void
       {
          var row:Number = whole(fields[1]);
-         var rows:Number = whole(fields[3]);
          var kind:String = fields[2];
+         var rows:Number = whole(fields[3]);
          if(isNaN(row) || isNaN(rows) || MissionAnswer.KINDS.indexOf(kind) < 0)
          {
             return;
          }
-         var bar:int = kind == MissionAnswer.CLOSED ? text.indexOf("|") : -1;
-         var label:String = bar < 0 ? text : text.substring(0,bar);
-         var reason:String = bar < 0 ? "" : text.substr(bar + 1);
-         panel.talk.answer(row,rows,new MissionAnswer(kind,label,reason),fields[4] == "*");
+         var closed:Boolean = kind == MissionAnswer.CLOSED && text.indexOf("|") >= 0;
+         var label:String = closed ? text.substring(0,text.indexOf("|")) : text;
+         talk.answer(row,rows,new MissionAnswer(kind,label,closed ? afterBar(text) : "",fields[4] == "*"));
+      }
+
+      // What stands behind the first bar of a text, "" where there is none.
+      private static function afterBar(text:String) : String
+      {
+         var bar:int = text.indexOf("|");
+         return bar < 0 ? "" : text.substr(bar + 1);
       }
 
       // "-", "<x>,<y>,<z>" in centimetres of the map, or "@<place>" with a person's place in the match;

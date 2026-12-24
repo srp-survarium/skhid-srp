@@ -64,13 +64,14 @@ package survarium.mission
          _left = (screenWidth - WIDE) / 2;
       }
 
+      // Null: no talk is open.
       public function show(talk:MissionTalk) : void
       {
          while(numChildren > 0)
          {
             removeChildAt(0);
          }
-         visible = talk.isOpen && talk.words.text.length > 0;
+         visible = talk != null && talk.words.text.length > 0;
          if(!visible)
          {
             return;

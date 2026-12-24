@@ -23,7 +23,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `H <seconds>\|<text>` | A hint, for so long |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem, how his words reach this player, his name, his words, for so long. A caption shows the name and the words |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
-| `S - <emblem> <page> <pages>\|<name>\|<words>` | The open talk's own words. They stay until the next ones; words of several pages say which this is |
+| `S - <emblem> <page> <pages>\|<name>\|<words>` | The open talk's own words. They stay until the next ones, which take the answers away; words of several pages say which this is |
 | `Q\|<question>` | The question that the next words answer |
 | `A <row> <kind> <rows> [*]\|<answer>` | One row of the list of answers and how many rows it has. Kind: `y` takes the job on, starts or moves the mission; `w` any other; `g` a question asked already; `d` closed, and the text is `<answer>\|<reason>`. `*`: the mark begins here |
 
@@ -31,7 +31,7 @@ A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
 own side always, an enemy only while he is spotted. The maps need x and z.
 
-A list takes the place of the one before it when all its rows have come.
+The rows of a list come in their order, row 1 first, and it shows when it is whole.
 
 A number has at most six digits. A line of an unknown kind, or with a field out of its domain, is taken and
 shows nothing, so a newer server can send more than this movie knows.

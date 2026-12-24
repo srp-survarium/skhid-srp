@@ -1,49 +1,40 @@
 package survarium.mission
 {
-   // A list whose rows are told one by one, each with its number and how many there are. It is taken as a
-   // whole once every row has come, in place of the list before it.
+   // A list told row by row in its order: row 1 begins it, and each next one is the next of as many. It is
+   // there once every row has come; a row out of its order takes away what has come.
    public class MissionRows
    {
-      private var _coming:Array = [];
-      private var _whole:Array = [];
+      private var _rows:Array = [];
+      private var _count:int = 0;
 
-      // The last list that came whole.
+      // Every row, none while some are still to come.
       public function get whole() : Array
       {
-         return _whole;
+         return _rows.length == _count ? _rows : [];
       }
 
-      // Row `number` (from 1) of `count`; a count of 0 is a list without rows. Whether a list is whole now.
-      public function take(number:int, count:int, row:Object) : Boolean
+      // Row `number` (from 1) of `count`.
+      public function take(number:int, count:int, row:Object) : void
       {
-         if(count > 0 && (number < 1 || number > count))
+         if(number == 1)
          {
-            return false;
+            _rows = [];
+            _count = count;
          }
-         if(_coming.length != count)
+         if(number == _rows.length + 1 && number <= count && count == _count)
          {
-            _coming = new Array(count);
+            _rows.push(row);
          }
-         if(count > 0)
+         else
          {
-            _coming[number - 1] = row;
+            clear();
          }
-         for(var i:int = 0; i < count; i++)
-         {
-            if(_coming[i] == null)
-            {
-               return false;
-            }
-         }
-         _whole = _coming;
-         _coming = [];
-         return true;
       }
 
       public function clear() : void
       {
-         _coming = [];
-         _whole = [];
+         _rows = [];
+         _count = 0;
       }
    }
 }

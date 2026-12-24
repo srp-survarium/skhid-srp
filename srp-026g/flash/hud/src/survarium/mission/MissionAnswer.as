@@ -24,13 +24,16 @@ package survarium.mission
       private var _kind:String;
       private var _label:String;
       private var _reason:String;
+      private var _marksStart:Boolean;
 
-      // `kind`: one of KINDS. `reason`: why it is closed, "" for one that can be given.
-      public function MissionAnswer(kind:String, label:String, reason:String)
+      // `kind`: one of KINDS. `reason`: why it is closed, "" for one that can be given. `marksStart`:
+      // the mark begins at this one.
+      public function MissionAnswer(kind:String, label:String, reason:String, marksStart:Boolean)
       {
          _kind = kind;
          _label = label;
          _reason = reason;
+         _marksStart = marksStart;
       }
 
       public function get label() : String
@@ -41,6 +44,11 @@ package survarium.mission
       public function get reason() : String
       {
          return _reason;
+      }
+
+      public function get marksStart() : Boolean
+      {
+         return _marksStart;
       }
 
       public function get open() : Boolean

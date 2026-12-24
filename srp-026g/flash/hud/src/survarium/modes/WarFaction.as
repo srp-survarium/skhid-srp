@@ -13,9 +13,6 @@ package survarium.modes
       private static const KEYS:Array = [null,"st_srp_hud_scavengers_faction","st_srp_hud_black_market_faction",
          "st_srp_hud_renaissance_faction","st_srp_hud_border_faction"];
 
-      // The match server's words for their emblems by faction id.
-      private static const EMBLEMS:Array = [null,"scavengers","black_market","renaissance","border"];
-
       // The faction of an id the game gives (srp's entry of the match's options, exe patch 65),
       // Faction.NONE for another.
       public static function of(id:uint) : int
@@ -31,10 +28,11 @@ package survarium.modes
          return at > 0 ? at : Faction.NONE;
       }
 
-      // The faction a mission's line names by its emblem, Faction.NONE for another word.
+      // The faction a mission's line names by a word for its emblem, the one in its name's key ("border");
+      // Faction.NONE for another word.
       public static function ofEmblem(word:String) : int
       {
-         return Math.max(Faction.NONE,EMBLEMS.indexOf(word));
+         return ofKitName("st_srp_hud_" + word + "_faction");
       }
 
       public static function name(faction:int) : String
