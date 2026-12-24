@@ -4,6 +4,7 @@ use mission::words::Alert;
 
 use super::alert::{Noise, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
+use super::plays::duty::Duty;
 use super::plays::sentry::Post;
 use super::side::{Party, Scope};
 use super::soak::party_points;
@@ -67,7 +68,7 @@ impl Match {
             let feet = at(if place == PLAYER { player } else { STANDS[place] });
             (game.bodies[place].feet, game.bodies[place].node) = (feet, world.grid.locate(feet, 1.0));
             bots.entered(place, true, 0);
-            bots.give_post(place, Some(Post { at: feet, looks: vec![at(LOOKS[place])] }));
+            bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])] })));
         }
         Self { bots, game, clock: 0, next_world: 1_000 }
     }

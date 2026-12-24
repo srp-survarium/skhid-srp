@@ -8,7 +8,7 @@ use super::super::alert::{Bearing, Call, Errand, Event, Group, GroupEvent, Guard
 use super::super::features::{Feature, Life};
 use super::super::know::{Percept, Source, Word};
 use super::super::plays::look_into::THERE_M;
-use super::super::plays::sentry::Post;
+use super::super::plays::duty::Duty;
 use super::super::side_states::SideState;
 use super::super::tuning::{HearingTuning, Metres};
 use super::super::view::{MatchView, Place, PlaceView, SoundKind};
@@ -86,10 +86,10 @@ impl BotState {
         self.man.as_ref().and_then(|man| man.awareness().errand())
     }
 
-    /// `post`, if he keeps it now: he leaves it for an errand and for a fight.
-    pub(crate) fn keeps<'a>(&self, post: Option<&'a Post>) -> Option<&'a Post> {
+    /// `duty`, if he keeps it now: he leaves it for an errand and for a fight.
+    pub(crate) fn keeps<'a>(&self, duty: Option<&'a Duty>) -> Option<&'a Duty> {
         let has_time = self.man.is_none() || (self.gun() == Gun::Down && self.errand().is_none());
-        post.filter(|_| has_time)
+        duty.filter(|_| has_time)
     }
 
     /// Whether he has come to the place that he goes to look at.
@@ -189,6 +189,7 @@ fn sign_of(percept: &Percept, view: &MatchView, me: &PlaceView, hears: &HearingT
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::plays::sentry::Post;
     use super::super::super::side::Side;
     use super::super::super::tuning::{AlertTuning, LevelTimes, Positive};
     use super::*;
@@ -220,7 +221,7 @@ mod tests {
     }
 
     fn keeps_post(state: &BotState) -> bool {
-        state.keeps(Some(&Post { at: Vec3::ZERO, looks: Vec::new() })).is_some()
+        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new() }))).is_some()
     }
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));

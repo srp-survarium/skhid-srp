@@ -7,7 +7,7 @@ use super::super::plays::Then;
 /// The time constant of a calm man's turns, seconds: a quarter turn takes him about one.
 pub(super) const TURN_TIME_S: f32 = 0.33;
 /// Slower than this he stands, m/s: a calm stop ends in steps too small to see.
-const STANDS_MPS: f32 = 0.1;
+pub(in crate::v026g::bots) const STANDS_MPS: f32 = 0.1;
 
 const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 
