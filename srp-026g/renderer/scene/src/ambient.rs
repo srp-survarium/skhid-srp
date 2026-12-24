@@ -169,18 +169,19 @@ pub(crate) fn probe_row(
             width: Metres(radius),
             reach: probes::Reach::Ball { side: Metres(side) },
         } => {
-            // 0x180EEF, 0x180F11
-            let (inner, outer) = (radius - side - 0.05, radius * BALL_ENDS);
+            // 0x180EEF, 0x180F11. Of a wide one with a narrow side the first is past the second. It gives nothing then
+            // but in its rim, as far as the ball that the game draws.
+            let (inner, ends) = (radius - side - 0.05, radius * BALL_ENDS);
             let row = ProbeRow {
                 reach: ProbeReach::Ball,
-                outer: [outer, 0.0, 0.0],
+                outer: [radius, 0.0, 0.0],
                 inner: [inner, 0.0, 0.0],
-                per_metre: [per_metre(inner, outer), 0.0, 0.0],
+                per_metre: [per_metre(inner, ends), 0.0, 0.0],
                 ..row
             };
             let volume = Volume::Ball {
                 middle: placed.at,
-                radius: outer,
+                radius,
             };
             (row, volume)
         }

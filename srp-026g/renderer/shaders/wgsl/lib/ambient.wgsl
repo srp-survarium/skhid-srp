@@ -125,7 +125,8 @@ fn share_of_probe(number: u32, p: Point) -> f32 {
     let per_metre = probes[number].per_metre;
     let reach = probes[number].reach;
     if reach == PROBE_BALL {
-        return 1.0 - smooth_step((length(away) - inner.x) * per_metre.x);
+        let far = length(away);
+        return select(1.0 - smooth_step((far - inner.x) * per_metre.x), 0.0, far > outer.x);
     }
     let along = vec3f(dot(away, probes[number].x), dot(away, probes[number].y), dot(away, probes[number].z));
     let far = abs(along);
