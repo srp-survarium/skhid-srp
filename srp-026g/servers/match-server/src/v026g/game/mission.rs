@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
-use ::mission::{Arrival, Drawn, Name};
+use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World, motion};
 use mission_rule::{Command, Life, Place, State, Value};
 use session::v026g::pvb;
@@ -14,7 +14,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use super::{Game, RELAY_TAKEN_MS, Settings, TICK_MS};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::view::still_eye;
-use crate::v026g::missions::{Bodies, Entry, Field, Ways, bots, comes_to, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, Presence, Ways, bots, comes_to, life_at};
 use crate::v026g::range_targets::{Body, Shown};
 use crate::v026g::registry::Formed;
 
@@ -182,12 +182,21 @@ impl People {
         }
     }
 
-    /// The story sends a wave. Its men are on their way from now on, and those who have come already do not come again.
-    fn send(&mut self, wave: Sent) {
-        for &man in &wave.men {
+    /// The story sends the wave of this number at the time `time`. Its men are on their way from now on, and each comes in
+    /// at the first of these entries that lets him in; after `entry_wait` at any other too. A wave comes once.
+    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, entry_wait: Seconds, time: u32) {
+        let men = self.mission.cast.men().into_iter().enumerate();
+        let men = men.filter(|(_, man)| man.wave == Some(wave)).map(|(man, _)| man);
+        let men: Vec<usize> = men.filter(|&man| self.bodies.presence(man) == Presence::Awaited).collect();
+        if men.is_empty() {
+            log::error!("The story sends the mission's wave {wave} at {time} ms, and nobody of it is left to come");
+            return;
+        }
+        for &man in &men {
             self.bodies.call(man);
         }
-        self.sent.push(wave);
+        let at = time.saturating_add(after.map_or(0, millis));
+        self.sent.push(Sent { at, men, from: from.to_vec(), entry_wait: millis(entry_wait) });
     }
 
     /// Each man of the waves whose time has come, by `now`, looks for one of his wave's entries.
@@ -195,7 +204,7 @@ impl People {
         let due: Vec<Sent> = self.sent.extract_if(.., |wave| wave.at <= now).collect();
         for Sent { at, men, from, entry_wait } in due {
             for man in men {
-                self.looks_for_an_entry(man, from.clone(), Ways::AsNamed, at + entry_wait, at);
+                self.looks_for_an_entry(man, from.clone(), Ways::AsNamed, at.saturating_add(entry_wait), at);
             }
         }
     }
@@ -300,6 +309,11 @@ impl People {
             men: self.places.iter().map(|&place| Some(position(feet(&news.body(place)?)))).collect(),
         })
     }
+}
+
+/// As the match counts time. What is too long for that never comes.
+fn millis(time: Seconds) -> u32 {
+    u32::try_from(time.duration().as_millis()).unwrap_or(u32::MAX)
 }
 
 fn feet(body: &Body) -> Vec3 {
@@ -486,6 +500,55 @@ mod tests {
         let point = PointRow::new(point).expect("a row");
         let character = CharacterRow::new(0).expect("a row");
         Command::Spawn { place: named(place), life: Life { point, character } }
+    }
+
+    /// The people of the kept mission in a match of one player, who has place 0.
+    fn people() -> People {
+        let mission = mission_content::kept_mission();
+        let level = mission.head.difficulties[0].clone();
+        let mission = mission.for_match(&level, 1).expect("its own level").draw(&mut |_| 0);
+        let (bodies, at_once) = Bodies::begin(&mission);
+        let men = mission.cast.men().len();
+        People {
+            mission: Arc::new(mission),
+            bodies,
+            at_once,
+            places: (1..=men).collect(),
+            came: vec![Came::No; men],
+            needed: vec![false; men],
+            commanded: Commanded::default(),
+            sent: Vec::new(),
+            news: None,
+            sight: Sight { maps: None, project: "", map: None, match_id: 0, is_wait_told: false },
+        }
+    }
+
+    /// A wave is sent for 5 s later and may wait 20 s at its own entries. Its men are awaited until then, and on their way
+    /// from the moment at which it is sent.
+    #[test]
+    fn a_wave_comes_at_its_time_by_its_own_entries_and_later_by_any() {
+        let mut people = people();
+        let men = people.mission.cast.men().into_iter().enumerate();
+        let men: Vec<usize> = men.filter(|(_, man)| man.wave == Some(0)).map(|(man, _)| man).collect();
+        assert!(!men.is_empty());
+        let all = |people: &People, presence, ways| {
+            men.iter().all(|&man| (people.bodies.presence(man), people.bodies.ways(man)) == (presence, ways))
+        };
+        let nobody_is_in = |time| News { time, shown: Vec::new(), in_match: 0, rule: None };
+        let bridge = [Name::new("bridge").expect("a name")];
+        let mut send = |people: &mut People| people.send(0, &bridge, Some(Seconds(5.0)), Seconds(20.0), 10_000);
+        assert!(all(&people, Presence::Awaited, None));
+        send(&mut people);
+        people.waves_come(14_999);
+        assert!(all(&people, Presence::Coming, None));
+        people.waves_come(15_000);
+        assert!(all(&people, Presence::Coming, Some(Ways::AsNamed)));
+        people.see_who_came(&nobody_is_in(35_000));
+        assert!(all(&people, Presence::Coming, Some(Ways::AsNamed)));
+        people.see_who_came(&nobody_is_in(35_001));
+        assert!(all(&people, Presence::Coming, Some(Ways::Entries)));
+        send(&mut people);
+        assert!(people.sent.is_empty(), "nobody of it is left to come");
     }
 
     fn played(commands: &[Command]) -> State {

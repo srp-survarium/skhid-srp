@@ -209,10 +209,13 @@ fn away(field: &Field, man: usize, point: &Name) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use mission::cast::People;
     use mission::map::{Entry as MayEnter, Position};
     use mission_content::kept_mission;
 
+    use super::super::meadow::drawn;
     use super::*;
 
     const NOBODY: [(usize, String); 0] = [];
@@ -236,7 +239,7 @@ mod tests {
     /// the story brings, three villagers of a patrol that begins at the bridge and whose gap is 3 to 6 m (1 to 3), and the
     /// weaver (4), who stands on the bridge and whom the games show far from it.
     struct Play {
-        mission: Drawn,
+        mission: Arc<Drawn>,
         bodies: Bodies,
         men: Vec<Option<Position>>,
         /// The points that a player sees.
@@ -259,7 +262,7 @@ mod tests {
                     *count = 3;
                 }
             }
-            let mission = mission.draw(&mut |_| 0);
+            let mission = drawn(mission);
             let (bodies, at_once) = Bodies::begin(&mission);
             assert_eq!(told(at_once), [at(1, "bridge"), at(4, "bridge")]);
             let mut play = Play {
@@ -397,7 +400,7 @@ mod tests {
         let man = mission.cast.groups[&name("villagers")].people[1].clone();
         let herd = mission.cast.groups.get_mut(&name("herd"));
         herd.expect("the herd of the barn").people = vec![man];
-        let (mut bodies, _) = Bodies::begin(&mission.draw(&mut |_| 0));
+        let (mut bodies, _) = Bodies::begin(&drawn(mission));
         assert!(bodies.out().any(|out| out == (4, Out::Inside)));
         assert!(bodies.bring(4, vec![name("log")], Ways::Entries));
         assert_eq!(bodies.presence(4), Presence::Alive);
@@ -408,7 +411,7 @@ mod tests {
         let mut mission = kept_mission();
         let villagers = mission.cast.groups.get_mut(&name("villagers"));
         villagers.expect("villagers").life = None;
-        let (bodies, _) = Bodies::begin(&mission.draw(&mut |_| 0));
+        let (bodies, _) = Bodies::begin(&drawn(mission));
         let presence = [0, 1, 2, 3].map(|man| bodies.presence(man));
         let (awaited, alive) = (Presence::Awaited, Presence::Alive);
         assert_eq!(presence, [awaited, awaited, awaited, alive]);

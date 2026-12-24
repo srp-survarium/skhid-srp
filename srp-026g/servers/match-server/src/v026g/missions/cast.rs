@@ -44,7 +44,8 @@ pub fn begins(mission: &Drawn) -> Vec<Begins<'_>> {
 /// A man with his place in the mission's list.
 type Numbered<'a> = (usize, Man<'a>);
 
-/// For these men, who are a whole group. Whoever the story brings has no part in how the others share its life.
+/// For these men, who are a whole group. Whoever the story brings, by himself or in a wave, has no part in how the others
+/// share its life.
 fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
     let there: Vec<&Numbered> = men.iter().filter(is_there).collect();
     let by_life = match mission.cast.groups[men[0].1.group].life.as_ref() {
@@ -53,12 +54,12 @@ fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
         None => vec![Begins::Out(Out::NoPlace); there.len()],
     };
     let mut by_life = by_life.into_iter();
-    let begins = men.iter().map(|(_, man)| match own_start(man) {
-        Some(start) if !start.has_body => Begins::Out(Out::Awaited),
-        own => {
-            let by_life = by_life.next().expect("a place for each who is there");
-            own.map_or(by_life, |start| Begins::At(&start.at))
+    let begins = men.iter().map(|man| {
+        if !is_there(&man) {
+            return Begins::Out(Out::Awaited);
         }
+        let by_life = by_life.next().expect("a place for each who is there");
+        own_start(&man.1).map_or(by_life, |start| Begins::At(&start.at))
     });
     begins.collect()
 }
@@ -83,7 +84,7 @@ pub fn posts_held(mission: &Mission) -> Vec<Option<&Post>> {
 
 /// Whether the man has a body when the mission begins.
 fn is_there((_, man): &&Numbered) -> bool {
-    own_start(man).is_none_or(|start| start.has_body)
+    man.wave.is_none() && own_start(man).is_none_or(|start| start.has_body)
 }
 
 fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
@@ -194,6 +195,7 @@ pub(super) mod tests {
     use mission::cast::People;
     use mission_content::kept_mission;
 
+    use super::super::meadow::drawn;
     use super::*;
 
     fn name(word: &str) -> Name {
@@ -219,7 +221,7 @@ pub(super) mod tests {
 
     /// The point at which each man of the group begins, how far behind whom, or why he is out.
     fn begin(mission: &Mission, group: &str) -> Vec<String> {
-        let mission = mission.clone().draw(&mut |_| 0);
+        let mission = drawn(mission.clone());
         let men = mission.cast.men().into_iter().zip(begins(&mission));
         men.filter(|(man, _)| man.group.as_str() == group)
             .map(|(_, begins)| match begins {
@@ -315,6 +317,19 @@ pub(super) mod tests {
         let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
         herd.people.insert(0, baker);
         assert_eq!(begin(&mission, "herd"), ["Awaited", "bridge", "log"]);
+    }
+
+    /// The kept mission's one wave brings four of them.
+    #[test]
+    fn the_men_of_a_wave_wait_for_the_story_wherever_their_group_lives() {
+        let mut mission = kept_mission();
+        let raiders = mission.cast.groups.get_mut(&name("raiders"));
+        raiders.expect("raiders").life = Some(Routine::Site(name("lodge")));
+        assert_eq!(begin(&mission, "raiders"), ["Awaited"; 4]);
+        let mission = drawn(mission);
+        let men = mission.cast.men().into_iter().zip(posts_held(&mission));
+        let mut raiders = men.filter(|(man, _)| man.wave.is_some());
+        assert!(raiders.all(|(_, post)| post.is_none()));
     }
 
     /// Its route begins with a fork, whose way across has no stop.

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, Start};
 use ::mission::map::Position;
+use ::mission::story::{Deed, Step};
 use ::mission::{Humans, Mission, Name, Seconds};
 use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Side, Verdict};
@@ -38,10 +39,13 @@ fn name(word: &str) -> Name {
 }
 
 /// A mission for so many players: first a man whom its story brings later, then so many who stand at its `meeting`, which
-/// is the bridge or a tree, as it is drawn for the match.
+/// is the bridge or a tree, as it is drawn for the match. It has no wave.
 fn mission(humans: Humans, standing: usize) -> Mission {
     let mut mission = mission_content::kept_mission();
     mission.head.humans = humans;
+    for rule in mission.stages.values_mut().flat_map(|stage| &mut stage.rules) {
+        rule.steps.retain(|step| !matches!(step, Step::Deed(Deed::Wave { .. })));
+    }
     let villagers = mission.cast.groups.get_mut(&name("villagers"));
     let people = &mut villagers.expect("villagers").people;
     let [baker, .., People::Character(weaver)] = &people[..] else { panic!("{people:?}") };
@@ -229,7 +233,7 @@ fn with_a_patrol(men: i64) -> Mission {
     let [_, People::Unnamed { person, .. }, _] = &kept.cast.groups[&name("villagers")].people[..] else {
         panic!("{:?}", kept.cast)
     };
-    with_a_patrol_of(vec![People::Unnamed { count: men, person: person.clone() }])
+    with_a_patrol_of(vec![People::Unnamed { count: men, per_player: None, person: person.clone() }])
 }
 
 /// [`with_a_patrol`] of these men.
@@ -576,6 +580,43 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     }
     assert!(matches!(made(setup(2, missions_map())), Err(CreateError::StaticInfo(_))));
     assert!(made(setup_vs_bots(2, missions_map())).is_err());
+}
+
+/// Its patrol has one man more for each player after the first.
+#[test]
+fn a_mission_has_the_men_of_a_match_of_its_size() {
+    let mut mission = with_a_patrol(2);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+    let Some(People::Unnamed { per_player, .. }) = villagers.people.last_mut() else {
+        panic!("the patrol is not the last of them");
+    };
+    *per_player = Some(1.0);
+    let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
+    let for_match = |players: u8| mission.clone().for_match(&name("normal"), players).expect("the level");
+    for players in [1, 2, 3] {
+        assert_eq!(made(roster(&for_match(players), players.into())), Ok(()), "{players} players");
+    }
+    let people = for_match(2).cast.men().len();
+    let refused = Err(CreateError::MissionRoster { humans: mission.head.humans, people });
+    assert_eq!(made(roster(&mission, 2)), refused, "the men of one player");
+}
+
+/// The kept mission has a wave: its men have their places in the match from the start, and none of them is in it before
+/// the story sends them.
+#[test]
+fn a_waves_men_have_places_and_are_not_in_the_match_yet() {
+    let mission = mission_content::kept_mission();
+    let of_match = mission.clone().for_match(&name("normal"), 1).expect("the level");
+    let men = of_match.cast.men().into_iter().zip(1..);
+    let of_the_wave: Vec<u8> = men.filter(|(man, _)| man.wave.is_some()).map(|(_, place)| place).collect();
+    assert!(!of_the_wave.is_empty());
+    let mut bench = bench_of(mission, roster(&of_match, 1), Settings::default());
+    bench.join(0);
+    assert!(bench.until(3_000, plays));
+    bench.run(2_000);
+    let entered = bench.clients[0].entered();
+    assert!(!of_the_wave.iter().any(|place| entered.contains(place)), "{entered:?}");
+    bench.assert_no_faults();
 }
 
 /// Nothing but its rule's verdict ends a mission. It has no score: team points in a world, more than any other mode's

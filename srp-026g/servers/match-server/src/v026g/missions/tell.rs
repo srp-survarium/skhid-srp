@@ -107,7 +107,11 @@ impl Teller {
                     self.speaks(speaker, line, moment);
                     told.extend(self.to_each(|to| self.caption_line(to, moment)));
                 }
-                Deed::Talk(_) | Deed::Bring { .. } | Deed::Order { .. } | Deed::Release(_) => {}
+                Deed::Talk(_)
+                | Deed::Bring { .. }
+                | Deed::Wave { .. }
+                | Deed::Order { .. }
+                | Deed::Release(_) => {}
             }
         }
         told

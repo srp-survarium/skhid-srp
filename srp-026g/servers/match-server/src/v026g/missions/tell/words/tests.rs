@@ -28,7 +28,11 @@ fn a_line_says_its_number_as_it_is_now_in_the_form_for_one_or_for_more() {
         look: name("villager"),
         profile: name("man"),
     };
-    villagers.people.push(People::Unnamed { count: 2, person });
+    villagers.people.push(People::Unnamed {
+        count: 2,
+        per_player: None,
+        person,
+    });
     let mut play = Play::begin(mission);
     let said = |play: &Play, line: &str| {
         let moment = Moment {

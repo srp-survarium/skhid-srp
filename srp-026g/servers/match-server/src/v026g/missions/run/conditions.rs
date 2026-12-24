@@ -35,7 +35,6 @@ pub trait World {
 /// Everything that a condition can ask.
 pub(super) struct Asked<'a> {
     pub mission: &'a Drawn,
-    pub difficulty: &'a Name,
     pub state: &'a State,
     pub world: &'a dyn World,
 }
@@ -71,7 +70,7 @@ impl Asked<'_> {
             Condition::Relation { sides, is } => self.world.relation(sides) == *is,
             Condition::Drawn { variant, option } => self.mission.has(variant, option),
             Condition::Answered { question, answer } => self.world.answer(question) == *answer,
-            Condition::Difficulty(level) => self.difficulty == level,
+            Condition::Difficulty(level) => self.mission.level() == level,
         }
     }
 
