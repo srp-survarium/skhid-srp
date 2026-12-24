@@ -35,7 +35,7 @@ mod wire;
 pub use command::{CharacterRow, Command, Life, PointRow, TRAPS, TrapRow, Verdict};
 pub use places::Places;
 pub use sides::{Side, Sides};
-pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, Member, REACH_M, RISE_MS, Stance};
+pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, MEDKITS, Member, REACH_M, RISE_MS, Stance};
 pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};

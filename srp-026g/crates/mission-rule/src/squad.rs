@@ -21,6 +21,9 @@ pub const DOWN_MS: u32 = 30_000;
 pub const HELP_MS: u32 = 5_000;
 /// How long he then takes to get up.
 pub const RISE_MS: u32 = 1_900;
+/// The medicines that a help takes one of, by their ids in the game's dictionary: the Medikit, the Military, the
+/// Science and the Black Market Medkit.
+pub const MEDKITS: [u16; 4] = [67, 390, 391, 1196];
 /// How near a mate has to stand to help, from feet to feet.
 pub const REACH_M: f32 = 1.8;
 

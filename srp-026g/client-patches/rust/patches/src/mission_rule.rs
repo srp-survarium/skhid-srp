@@ -36,6 +36,12 @@ pub fn tables(thread: &Thread) -> Option<Tables> {
     MISSION.with(thread, |mission| Some(mission.as_ref()?.tables.clone()))
 }
 
+/// What `ask` says of the rule and the tables of the match, if it is a mission. It may play what the games
+/// find out for themselves; the match server's commands are played here alone.
+pub fn with_rule<R>(thread: &Thread, ask: impl FnOnce(&mut State, &Tables) -> R) -> Option<R> {
+    MISSION.with(thread, |mission| mission.as_mut().map(|Mission { rule, tables }| ask(rule, tables)))
+}
+
 /// Whether the match is a mission.
 pub fn running(thread: &Thread) -> bool {
     MISSION.with(thread, |mission| mission.is_some())

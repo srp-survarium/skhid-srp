@@ -145,6 +145,8 @@ pub mod weapon_pickup;
 pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
+// patch 609: a player of a mission falls, and a mate helps him up
+pub mod mission_squad;
 // patch 605: a mission's own traps, which its rule lays
 pub mod mission_traps;
 // patch 605: a bear trap that belongs to nobody

@@ -352,6 +352,17 @@ impl<'t> World<'t> {
             player.actions().write(0);
         }
     }
+    /// Nobody can hurt the player at `place` for `ms` from now on, as at a spawn (0x316E78).
+    pub fn spare(&mut self, place: Place, ms: u32) {
+        let damage = player_at(self.core, place).and_then(|player| {
+            // SAFETY: the roster's live player of the place, which owns its damage model.
+            unsafe { player.damage_model() }
+        });
+        if let Some(damage) = damage {
+            // SAFETY: as above, on the simulation's thread.
+            unsafe { damage.invulnerable_until().write(self.time.wrapping_add(ms)) };
+        }
+    }
     /// The statistics' tail: the round wins and the leader (`m_winner_team`, 2 when even), as every
     /// mode's rule keeps its leader there.
     pub fn publish(&mut self, points: [u16; 2], leader: Option<Team>) {
