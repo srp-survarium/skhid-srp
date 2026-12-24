@@ -126,10 +126,12 @@ impl Teller {
         &self.pauses
     }
 
-    /// Goes on from the moment of these pauses, when nobody speaks and no hint is up. The panels show what they show: the next round tells
-    /// each what of it is so no more.
-    pub fn goes_on_from(&mut self, pauses: Pauses) {
+    /// Goes on from the moment of this run, with these pauses, when nobody speaks and no hint is up. The panels show what they show: the
+    /// next round tells each what of it is so no more.
+    pub fn goes_on_from(&mut self, pauses: Pauses, run: &Run) {
         (self.hint, self.caption, self.pauses) = (None, None, pauses);
+        // Told of the end if the story that is gone on from has ended: taken back before its end, it is told anew.
+        self.has_told_the_end = run.state().end.is_some();
     }
 
     /// What the panels are told after a round of the story from which these deeds came.

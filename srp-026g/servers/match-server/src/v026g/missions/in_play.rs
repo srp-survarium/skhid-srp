@@ -99,7 +99,7 @@ impl InPlay {
         } = kept;
         self.run.put_back(story);
         self.watch = watch;
-        self.teller.goes_on_from(pauses);
+        self.teller.goes_on_from(pauses, &self.run);
     }
 
     /// The panel of the player at this place in the match says a line.
