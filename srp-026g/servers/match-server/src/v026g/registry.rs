@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use srp_validate::Team;
+use mission::cast::Man;
 use mission::{Drawn, Humans, Mission};
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -188,10 +189,10 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
-    /// A mission whose roster is not of so many players and the server's bodies ([`mission_roster`]).
+    /// A mission whose roster is not of so many players and its people ([`mission_roster`]).
     MissionRoster {
-        least: i64,
-        most: i64,
+        humans: Humans,
+        people: usize,
     },
     /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
     NoMission(maps::MapId),
@@ -218,9 +219,9 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
-            Self::MissionRoster { least, most } => write!(
+            Self::MissionRoster { humans: Humans { least, most }, people } => write!(
                 f,
-                "the mission's roster is not {least} to {most} players on team 0 and the server's places up to {MAX_PLAYERS}"
+                "the mission's roster is not {least} to {most} players on team 0 and behind them its {people} people, each on his side"
             ),
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
@@ -466,14 +467,19 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
-/// Whether a mission for `humans` has its roster: as many players, on team 0, and at every other place up to
-/// [`MAX_PLAYERS`] a body of the server's.
-fn mission_roster(players: &[MatchPlayer], humans: Humans) -> bool {
-    let there: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
-    let count = i64::try_from(there.len()).unwrap_or(i64::MAX);
-    players.len() == MAX_PLAYERS
-        && (humans.least..=humans.most).contains(&count)
+/// Refuses a roster that is not the mission's: as many players as it is for, on team 0, and behind them a body of the
+/// server's for each of its people, in their order ([`mission::Cast::men`]) and on his side.
+fn mission_roster(players: &[MatchPlayer], mission: &Mission) -> Result<(), CreateError> {
+    let (humans, men) = (mission.head.humans, mission.cast.men());
+    let there = players.iter().take_while(|player| !player.driven).count();
+    let (there, bodies) = players.split_at(there);
+    let is_for = |players: usize| i64::try_from(players).is_ok_and(|count| (humans.least..=humans.most).contains(&count));
+    let is_his = |(body, man): (&MatchPlayer, &Man)| body.driven && (body.profile.team == 0) == man.with_players;
+    let complete = is_for(there.len())
         && there.iter().all(|player| !player.bot && player.profile.team == 0)
+        && bodies.len() == men.len()
+        && bodies.iter().zip(&men).all(is_his);
+    complete.then_some(()).ok_or(CreateError::MissionRoster { humans, people: men.len() })
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -884,10 +890,7 @@ impl MatchRegistry {
             }
             MatchKind::Mission => {
                 let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                let humans = mission.head.humans;
-                if !mission_roster(&setup.players, humans) {
-                    return Err(CreateError::MissionRoster { least: humans.least, most: humans.most });
-                }
+                mission_roster(&setup.players, mission)?;
                 (None, Some(Mission::clone(mission)), static_info::Kind::Mission(tables.clone()))
             }
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None, map.beyond_mode()),

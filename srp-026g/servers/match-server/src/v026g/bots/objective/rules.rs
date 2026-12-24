@@ -101,7 +101,7 @@ impl Mode {
         RuleMode::of_config(id).ok_or(Unsupported(id)).and_then(Self::of_rules)
     }
 
-    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag is none the bots play.
+    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag and a mission are none the bots play.
     pub(in super::super) fn of_rules(rules: RuleMode) -> Result<Self, Unsupported> {
         match rules {
             RuleMode::Batteries => Ok(Self::Teams(TeamMode::Batteries)),
@@ -112,7 +112,7 @@ impl Mode {
             RuleMode::FreeForAll => Ok(Self::Lone(LoneMode::FreeForAll)),
             RuleMode::CatchTheBattery => Ok(Self::Lone(LoneMode::CatchTheBattery)),
             RuleMode::ArmsRace => Ok(Self::Lone(LoneMode::ArmsRace)),
-            RuleMode::FreezeTag => Err(Unsupported(rules.number())),
+            RuleMode::FreezeTag | RuleMode::Mission => Err(Unsupported(rules.number())),
         }
     }
 

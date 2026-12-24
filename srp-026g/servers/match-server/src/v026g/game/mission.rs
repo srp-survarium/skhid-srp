@@ -222,12 +222,11 @@ impl People {
         };
         let by_then = enters.saturating_sub(news.time) as f32 / 1000.0;
         let players = players.into_iter().filter_map(|player| news.body(player));
-        let men = self.places.iter().take(self.came.len());
         self.bodies.round(&Field {
             map: &self.mission.map,
             players: players.flat_map(|player| can_be_at(&map, &player, by_then)).map(position).collect(),
             sees: &|player, man| sees(&map, player, man),
-            men: men.map(|&place| Some(position(feet(&news.body(place)?)))).collect(),
+            men: self.places.iter().map(|&place| Some(position(feet(&news.body(place)?)))).collect(),
         })
     }
 }

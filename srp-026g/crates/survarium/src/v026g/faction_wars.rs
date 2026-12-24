@@ -116,11 +116,6 @@ fn given(data: &GameData) -> Result<Vec<u32>, GameDataError> {
     }
 }
 
-/// The short name of a faction in the rules' keys: `renaissance` of `st_renaissance_faction`.
-fn short(faction: &Faction) -> &str {
-    faction.name.trim_start_matches("st_").trim_end_matches("_faction")
-}
-
 /// The owner's own guns for two factions at a level, which replace the computed ones
 /// (2026-12-17: the Fringe carries the SCAR-H against the AK-12, the Remington faces the SV-98):
 /// `faction_wars/level_<n>/<a>_vs_<b>` of the rules, `gun=gun gun=gun`, Attack's two then
@@ -134,7 +129,7 @@ fn picked(
     let config = game_data::config(data, RULES_PATH)?;
     let rows = config.as_ref().and_then(|cfg| cfg.get("faction_wars")?.get(&format!("level_{}", level.number())));
     let row = |a: &Faction, b: &Faction| {
-        let key = format!("{}_vs_{}", short(a), short(b));
+        let key = format!("{}_vs_{}", a.word(), b.word());
         Some((key.clone(), rows?.get(&key)?.as_str()?))
     };
     let Some((key, list, swapped)) = row(left, right).map(|(key, list)| (key, list, false))
@@ -283,7 +278,7 @@ impl Uniform {
     /// gear or neutral gear of the same equipment level, never another faction's.
     fn with_packs(mut self, names: &str) -> Result<Self, GameDataError> {
         let dictionary = Dictionary::shared();
-        let bad = || GameDataError(format!("{RULES_PATH}: invalid Faction Wars backpacks for {}: {names}", short(self.faction)));
+        let bad = || GameDataError(format!("{RULES_PATH}: invalid Faction Wars backpacks for {}: {names}", self.faction.word()));
         let level = self.level();
         let mut words = names.split_ascii_whitespace();
         for pack in &mut self.packs {
@@ -520,7 +515,7 @@ fn paint_uniforms(
     let mut colours = BTreeMap::new();
     for (name, value) in table.entries() {
         let bad = || GameDataError(format!("{RULES_PATH}: invalid Faction Wars camouflage for {name}"));
-        let faction = uniforms.values().find(|u| short(u.faction) == name).ok_or_else(bad)?.faction.id;
+        let faction = uniforms.values().find(|u| u.faction.word() == name).ok_or_else(bad)?.faction.id;
         let item = value.as_str().and_then(|key| dictionary.item_named(key))
             .filter(|item| item.category == CAMOUFLAGE_CATEGORY
                 && dictionary.own_camouflages.hosts(item.dict_id).next().is_none())
@@ -530,7 +525,7 @@ fn paint_uniforms(
         }
     }
     for uniform in uniforms.values_mut() {
-        let name = short(uniform.faction);
+        let name = uniform.faction.word();
         let &id = colours.get(&uniform.faction.id)
             .ok_or_else(|| GameDataError(format!("{RULES_PATH}: missing Faction Wars camouflage for {name}")))?;
         for slot in PAINTED {
@@ -1120,7 +1115,7 @@ mod tests {
         let guns = arsenal(&crate::v026g::weapon::derive(game_data::shared(), dictionary).unwrap());
         let mut uniforms: BTreeMap<_, _> = ArmourSets::shared().sets().iter()
             .filter_map(|set| Uniform::of(set, &guns))
-            .filter(|u| matches!(short(u.faction), "scavengers" | "black_market"))
+            .filter(|u| matches!(u.faction.word(), "scavengers" | "black_market"))
             .map(|u| ((u.level(), u.faction.id), u)).collect();
         // Stock data lacks the atlas. Use two ordinary paints from another faction's shop.
         let paints = |scav: &str, market: &str| ConfigValue::Named(vec![
@@ -1130,7 +1125,7 @@ mod tests {
         let valid = paints("camo_denim", "camo_camouflage_green");
         paint_uniforms(&mut uniforms, Some(&valid)).unwrap();
         for uniform in uniforms.values() {
-            let expected = valid.get(short(uniform.faction)).unwrap().as_str().unwrap();
+            let expected = valid.get(uniform.faction.word()).unwrap().as_str().unwrap();
             assert_eq!(uniform.camouflage, Some(dictionary.item_named(expected).unwrap().dict_id));
         }
         for invalid in [
@@ -1178,7 +1173,7 @@ mod tests {
                     }).collect::<Vec<_>>();
                     let faction = side.faction.id;
                     if let Some(paints) = paints {
-                        let name = paints.get(short(side.faction)).unwrap().as_str().unwrap();
+                        let name = paints.get(side.faction.word()).unwrap().as_str().unwrap();
                         let colour = dictionary.item_named(name).unwrap().dict_id;
                         assert_eq!(*colours.entry(faction).or_insert(colour), colour);
                         for slot in PAINTED {
@@ -1187,7 +1182,7 @@ mod tests {
                                 .map(|r| r.unknown_4).collect::<Vec<_>>();
                             assert_eq!(paint, [u32::from(colour)]);
                         }
-                        println!("  {} vest and trousers: {name}", short(side.faction));
+                        println!("  {} vest and trousers: {name}", side.faction.word());
                     }
                     let bags = side.packs.map(|p| p.expect("each role has a backpack").piece);
                     assert_ne!(bags[0], bags[1]);

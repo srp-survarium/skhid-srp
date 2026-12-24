@@ -340,9 +340,8 @@ const ASKED_FOR: Duration = Duration::from_secs(6);
 const HASH_KEEP_MS: u32 = 30_000;
 /// The match ends this long after the clients' time limit.
 const END_GRACE_MS: u32 = 2_000;
-/// A mission without a verdict is stopped after so many times its map's match time. Once that time holds every restart with
-/// the mission's own clock and scenes; the other is for the talks, in which that clock stands and which have no end of
-/// their own.
+/// A mission without a verdict is stopped after so many times its map's match time. The mission's own clock, which ends it
+/// before, goes back with a restart and stands in a short scene, so the mission may outlast that time.
 const MISSION_MATCH_TIMES: u32 = 2;
 /// A match without a client for this long is over.
 const ABANDONED: Duration = Duration::from_secs(60);
@@ -1499,8 +1498,6 @@ impl Game {
             "match_level": self.formed.match_level,
             "growing_roster": self.formed.growing_roster,
             "vs_bots": self.formed.kind.vs_bots(),
-            // Read by `record::is_mission`.
-            "mission": self.formed.kind == MatchKind::Mission,
             "initial_players": self.formed.initial_players,
             "late_inputs": format!("{:?}", self.settings.late_inputs),
             "places": self.places_note(0),
@@ -4942,7 +4939,7 @@ impl Game {
         let over = playing
             && match self.game_mode() {
                 // A mission's end is its own rule's verdict, whoever died.
-                RuleMode::TeamDeathmatch if self.formed.kind == MatchKind::Mission => decoded
+                RuleMode::Mission => decoded
                     .rules
                     .as_ref()
                     .and_then(|read| read.mission)
