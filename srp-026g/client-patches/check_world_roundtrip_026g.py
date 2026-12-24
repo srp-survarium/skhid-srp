@@ -467,7 +467,6 @@ class Game(wp.Pick):
         """The whole life of a kit's player, and what this game itself has of them."""
         if player not in self.lives:
             life = whole_life.Life(self.emu, player, wp.BIG_STACK + 0xF0000)
-            life.has(self.item_vtable, whole_life.ITEM)
             self.lives[player] = life, life.saved(living=True).holding(0xFF)  # with nothing in their hands: a record may change which gun
         return self.lives[player]
 

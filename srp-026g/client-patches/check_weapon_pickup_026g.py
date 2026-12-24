@@ -600,12 +600,13 @@ class Pick(Run):
         self.cfg = {}
         for at in (CFG_CHILD, CFG_HAS):
             emu.hook_add(UC_HOOK_CODE, self.configs, begin=at, end=at)
-        self.bare_ret = self.blk(16)
-        emu.mem_write(self.bare_ret, b"\xC3")
         self.item_vtable = self.blk(0x80)
         self.of_an_item = self.blk(0x230)               # the dictionary's entry of what has no other: of no weight
+        for slot, code in whole_life.ITEM.items():
+            at = self.blk(0x10)
+            emu.mem_write(at, bytes.fromhex(code))
+            self.word(self.item_vtable + slot, at)
         self.word(self.item_vtable + 0x28, SET_OWNER)
-        self.word(self.item_vtable + 0x34, self.bare_ret)
         # The game's dispatch_callbacks in a wait: completes the last query with `on_dispatch` (a
         # cooked inventory) through the boost invoker, as the game would.
         self.on_dispatch = None
