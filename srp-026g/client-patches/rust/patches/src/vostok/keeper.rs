@@ -13,7 +13,7 @@
 //!   every world (their activation time too, the gift's mark), the inventory's save names the one
 //!   a container holds.
 use super::world::read;
-use super::{Context, GameCell, Reg, Thread, artefact_skills, statistics};
+use super::{Context, GameCell, Reg, Thread, artefact_skills, match_statistics};
 use crate::artefact_keeper::{Containers, History, Mend, Mended, Registered, Standing};
 use crate::artefact_skills::Skills;
 use crate::raw;
@@ -188,7 +188,7 @@ impl<'t> Recipient<'t> {
         }
         // SAFETY: the world core's live statistics handler, when set.
         let shared = unsafe { self.world.statistics().map(|s| s.shared()) };
-        Standing::Started { deaths: shared.map_or(0, |shared| statistics::deaths(shared, self.place())) }
+        Standing::Started { deaths: shared.map_or(0, |shared| match_statistics::deaths(shared, self.place())) }
     }
 
     /// Its artefact containers, as a gift can go into them: none while it is dead.

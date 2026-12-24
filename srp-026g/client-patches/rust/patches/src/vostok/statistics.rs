@@ -11,100 +11,13 @@
 
 use core::marker::PhantomData;
 
+use game_core::statistics::{Cell, Event, Place};
+
 use super::context::Context;
 use super::hook::Thread;
+use super::match_statistics::Kept;
 use super::world::{floats, read};
 use crate::raw;
-
-/// An event of `match_stats_events_dict_enum` (28 of them).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ScoreEvent(u8);
-
-impl ScoreEvent {
-    /// A taken artefact, the one use_execute counts.
-    pub const ARTEFACT: ScoreEvent = ScoreEvent(5);
-    /// A delivery's share of a battery never delivered before, in
-    /// hundredths of a delivery (the game's share_delivery_by_distance
-    /// 0x335110 counts it at a put-in).
-    pub const BRING_VICTORY_ITEM: ScoreEvent = ScoreEvent(6);
-    /// 0.21d's winners' battery bonus: 0.26g counts it nowhere (its
-    /// finish_match 0x2F4CF0 counts 11, 12 and 27 only; no site adds to it).
-    pub const WINNING_TEAM_VI_BONUS: ScoreEvent = ScoreEvent(16);
-    /// A death, and a suicide (counted for the place's kit at the time).
-    pub const DEATH: ScoreEvent = ScoreEvent(2);
-    pub const SUICIDE: ScoreEvent = ScoreEvent(3);
-    /// Freeze Tag's thaw (patch 160), one for each fighting teammate within
-    /// reach of the body thawed, in the silent kill's number: the game
-    /// counts it nowhere (on_player_killed 0x2F4EB0 no longer does); srp
-    /// scores and pays it as a kill.
-    pub const THAW: ScoreEvent = ScoreEvent(14);
-    /// A battery (or, patch 171, the hunt's artefact) put into its
-    /// team's container: one byte on the wire, by ones.
-    pub const PUT_VICTORY_ITEM_IN_CONTAINER: ScoreEvent = ScoreEvent(20);
-}
-
-/// The deaths and suicides the match's statistics count for `place`, in every kit; 0 for a place
-/// that is no record's.
-pub(super) fn deaths(statistics: raw::SharedStatistics, place: u8) -> u32 {
-    let Some(place) = Place::parse(place) else { return 0 };
-    [ScoreEvent::DEATH, ScoreEvent::SUICIDE]
-        .into_iter()
-        .flat_map(|event| (0..Kit::COUNT).map(move |kit| usize::from(event.0) * Kit::COUNT + kit))
-        // SAFETY: the live statistics of the hook's world; one of the 20 records, one of its 28 x 3
-        // cells.
-        .map(|cell| u32::from(unsafe { read(statistics.players().at(usize::from(place.0)).events().at(cell).count()) }))
-        .sum()
-}
-
-
-/// A place of the match: the statistics hold 20 records.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Place(u8);
-
-impl Place {
-    const COUNT: usize = 20;
-
-    fn parse(place: u8) -> Option<Place> {
-        (usize::from(place) < Self::COUNT).then_some(Place(place))
-    }
-}
-
-/// A kit: a record counts each event for three.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Kit(u8);
-
-impl Kit {
-    const COUNT: usize = 3;
-
-    fn parse(kit: u8) -> Option<Kit> {
-        (usize::from(kit) < Self::COUNT).then_some(Kit(kit))
-    }
-}
-
-/// A place and the kit it plays: one of the 60 cells a record counts each
-/// event in, numbered as the game numbers a battery's carried distances
-/// (place x 3 + kit).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Cell {
-    place: Place,
-    kit: Kit,
-}
-
-impl Cell {
-    pub const COUNT: usize = Place::COUNT * Kit::COUNT;
-
-    pub fn of(place: u8, kit: u8) -> Option<Cell> {
-        Some(Cell { place: Place::parse(place)?, kit: Kit::parse(kit)? })
-    }
-
-    fn index(self) -> usize {
-        usize::from(self.place.0) * Kit::COUNT + usize::from(self.kit.0)
-    }
-
-    fn at(index: usize) -> Option<Cell> {
-        (index < Self::COUNT).then_some(Cell { place: Place((index / Kit::COUNT) as u8), kit: Kit((index % Kit::COUNT) as u8) })
-    }
-}
 
 /// A player's cells of the match's statistics: its place's record, the
 /// kit it plays.
@@ -122,27 +35,14 @@ impl Score {
     pub(super) unsafe fn of(statistics: raw::SharedStatistics, player: raw::Player) -> Option<Score> {
         // SAFETY: the caller's: the live player's place and kit bytes.
         let (place, kit) = unsafe { (read(player.place()), read(player.kit())) };
-        Some(Score { statistics, cell: Cell::of(place, kit)? })
+        Some(Score { statistics, cell: Cell::new(place, kit)? })
     }
 
-    /// Counts `amount` of `event` for the place and kit as the game counts
-    /// one (0x2F5606, 0x2F5610): its cell + `amount` (wrapping as the game's
-    /// u16), then the listener told (place, event, amount) when it is set,
-    /// so the scoreboard shows it at once.
-    pub(super) fn count(&self, event: ScoreEvent, amount: u16) {
-        let Cell { place, kit } = self.cell;
-        let cell = usize::from(event.0) * Kit::COUNT + usize::from(kit.0);
-        // SAFETY: the statistics are alive for the hook; the place is one of
-        // the 20 records, the cell one of its 28 x 3.
-        unsafe {
-            let count = self.statistics.players().at(usize::from(place.0)).events().at(cell).count();
-            count.write_volatile(read(count).wrapping_add(amount));
-            let listener = self.statistics.listener();
-            if read(listener.function()) != 0 {
-                raw::engine_statistics_notify(Some(listener), u32::from(place.0), u32::from(event.0),
-                                              u32::from(amount));
-            }
-        }
+    /// Counts `amount` of `event` for the place and kit as the game's own
+    /// events are, so the scoreboard shows it at once.
+    pub(super) fn count(&self, event: Event, amount: u16) {
+        // SAFETY: the statistics are alive for the hook.
+        unsafe { Kept::of(self.statistics) }.add(self.cell, event, amount);
     }
 }
 
@@ -176,7 +76,7 @@ impl Team {
 /// `options` are the live match's.
 unsafe fn team_of(options: raw::MatchOptions, place: Place) -> Option<Team> {
     // SAFETY: the caller's; the place is one of the 20.
-    Team::parse(unsafe { read(options.first_place().at(usize::from(place.0)).team()) })
+    Team::parse(unsafe { read(options.first_place().at(place.index()).team()) })
 }
 
 /// How near a container a battery has come: whole steps, at most
@@ -284,7 +184,7 @@ impl SavedBattery {
         bytes[0] = zero;
         bytes[1] = one;
         bytes[2] = Self::HAS_TAKER;
-        bytes[3] = self.taker.map_or(u8::MAX, |place| place.0);
+        bytes[3] = self.taker.map_or(u8::MAX, Place::get);
         let mut length = 4;
         for (cell, steps) in self.life.held.cells() {
             bytes[length] = cell.index() as u8;
@@ -307,7 +207,7 @@ impl SavedBattery {
         } else {
             match byte()? {
                 u8::MAX => None,
-                place => Some(Place::parse(place)?),
+                place => Some(Place::new(place)?),
             }
         };
         let mut pairs = [[0; 2]; Cell::COUNT];
@@ -463,7 +363,7 @@ impl<'t> Delivery<'t> {
     }
 
     /// Counts `amount` of `event` for `cell`.
-    pub fn count(&self, cell: Cell, event: ScoreEvent, amount: u16) {
+    pub fn count(&self, cell: Cell, event: Event, amount: u16) {
         Score { statistics: self.statistics, cell }.count(event, amount)
     }
 }
@@ -507,7 +407,7 @@ impl<'t> Saving<'t> {
     /// Writes the record's native last taker and `life` together.
     pub fn write(self, life: &Life) {
         // SAFETY: the record is live for serialize on the hook's thread.
-        let taker = Place::parse(unsafe { read(self.record.last_taker()) });
+        let taker = Place::new(unsafe { read(self.record.last_taker()) });
         let (bytes, length) = SavedBattery { life: *life, taker }.encode();
         super::carry_runtime::write_bytes(self.writer, &bytes[..length]);
     }
@@ -526,25 +426,13 @@ pub fn load(ctx: &Context<'_>) -> Option<(Battery, Life)> {
     let saved = reader.and_then(|reader| SavedBattery::read(|| Some(read_bytes::<1>(reader)?[0])))
         .unwrap_or(SavedBattery::EMPTY);
     // SAFETY: the native record being deserialized is live on this thread.
-    unsafe { record.last_taker().write_volatile(saved.taker.map_or(u8::MAX, |place| place.0)); }
+    unsafe { record.last_taker().write_volatile(saved.taker.map_or(u8::MAX, Place::get)); }
     Some((battery, saved.life))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn places_and_kits_are_the_records() {
-        assert_eq!(Place::parse(19), Some(Place(19)));
-        assert_eq!(Place::parse(20), None);
-        assert_eq!(Kit::parse(2), Some(Kit(2)));
-        assert_eq!(Kit::parse(3), None);
-        assert_eq!(Cell::of(19, 2).map(Cell::index), Some(59));
-        assert_eq!(Cell::at(59), Cell::of(19, 2));
-        assert_eq!(Cell::at(60), None);
-        assert!((0..Cell::COUNT).all(|index| Cell::at(index).map(Cell::index) == Some(index)));
-    }
 
     #[test]
     fn teams_are_zero_and_one() {
@@ -565,15 +453,15 @@ mod tests {
 
     #[test]
     fn a_life_is_its_progress_then_the_cells_holding_steps() {
-        let cell = |place, kit| Cell::of(place, kit).unwrap();
+        let cell = |place, kit| Cell::new(place, kit).unwrap();
         let held = Held::NONE.add(cell(3, 1), 4).add(cell(0, 0), 2).add(cell(3, 1), 1);
         let life = Life { progress: Progress::parse([5, 0]), held };
-        let (bytes, length) = SavedBattery { life, taker: Some(Place(19)) }.encode();
+        let (bytes, length) = SavedBattery { life, taker: Place::new(19) }.encode();
         assert_eq!(&bytes[..length], &[5, 0, 0x82, 19, 0, 2, 10, 5]);
         let mut input = bytes[..length].iter().copied();
         let saved = SavedBattery::read(|| input.next()).unwrap();
         assert_eq!(saved.life, life);
-        assert_eq!(saved.taker, Some(Place(19)));
+        assert_eq!(saved.taker, Place::new(19));
         assert_eq!(Held::parse(&[[0, 2], [10, 5]]), Some(held));
         assert_eq!(SavedBattery::EMPTY.encode().1, 4);
         // Out of order, twice, no steps, no cell: none is a life's.

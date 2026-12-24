@@ -284,12 +284,12 @@ Mode 4 has no such records. The class is `victory_item_event_manager` (its strin
 
 ### 3.5 The per-weapon counts — exe patch 165 (`weapon_stats`), added 2026-11-20
 
-What each place did with each weapon, kept by the patch beside the statistics and written after the tail by its hook at serialize's epilogue (0x2F5BD0; `kill_weapon.md` section 4, `client_patch.md` "Per-weapon counts"). The one definition of the layout and its domains is `crates/srp-validate/src/world/weapons.rs` (`Weapons`, `PlaceWeapons`, `WeaponCounts`), which the game, the match server's check and the results' decoder all read it with.
+What each place did with each weapon, kept by the patch beside the statistics and written after the tail by patch 505's serialize (0x26DB40; `kill_weapon.md` section 4, `client_patch.md` "Per-weapon counts"). The one definition of the layout and its domains is `crates/srp-validate/src/world/weapons.rs` (`Weapons`, `PlaceWeapons`, `WeaponCounts`), which the game, the match server's check and the results' decoder all read it with.
 
 ```
 u8   version                            1
 u16  length                             its places' bytes after it; then §3.6's block, or the blob's end
-N x (roster place):                     N = 20 from a patched game (STATISTICS_COUNT)
+N x (roster place):                     N = 20 from a patched game
     u8   n                              at most 16
     n x (30 bytes, rising dict_id):
         u16  dict_id                    the items dictionary's id; 0 (first): no weapon known

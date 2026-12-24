@@ -1968,27 +1968,6 @@ LATE_JOIN_STATE_NAME = b".srpd\0\0\0"
 LATE_JOIN_STATE_SIZE = 0x1000
 LATE_JOIN_STATE_CHARACTERISTICS = 0xC0000080   # uninitialized data, read, write
 
-# base_game_statistics_handler (the network client's, +1EE8D8h; vtable
-# 0xA0755C) keeps the scoreboard's score of each place, `m_scores[20]` at
-# +31F0h, which the world does not save. on_event (0x26DB80, slot +44h, on
-# every statistics event) adds the event's points to any place's score;
-# recalculate_scores (0x26DC30), which deserialize (0x26DB60, slot +34h)
-# runs after every state a game loads, works them out again from the
-# statistics, and start_match (0x26D8D0, slot +3Ch) tells the hud all of
-# them, both for as many places as the handler's count, +3240h. start_match
-# copies that count from the roster of the start (options+577B5h); the late
-# join raises the roster and the shared statistics' live count (+31E8h) but
-# not this one. So a newcomer's score was never worked out again: every
-# rollback over its events added them once more (2.7 to 4 times its score
-# in a match of ten, seen live), and its hud cell kept the score a player
-# of an earlier match had had in that place until its first. With twenty, every
-# place is worked out again at every state loaded, and start_match tells
-# the hud a 0 for every place at a match's start. Places with no player
-# have zero statistics: a score of 0, told once. The live count beside it
-# stays the roster's. `mov al,[edx+577B5h]` -> `mov al,14h`.
-STATISTICS_START_MATCH_VA = 0x26D8D0
-STATISTICS_COUNT = (0x26D8F3, bytes.fromhex("8a82b5770500"), b"\xb0\x14" + b"\x90" * 4)
-
 # A weapon's random state (weapon_core+5BCh: boost's minstd_rand, x * 48271
 # mod 2^31-1, drawn from by its shots' spread alone, 0x2E1D50 and 0x2E2120)
 # is 1 from the constructor (0x2DF429), comes out of a world in deserialize
@@ -2116,16 +2095,6 @@ LATE_JOIN_PATCHES = (
     # kd_stats_rule: all twenty entries of its array, which the constructor
     # zeroes. `mov dl,[ecx+577B5h]` -> `mov dl,14h`.
     (0x3237B4, bytes.fromhex("8a91b5770500"), b"\xb2\x14" + b"\x90" * 4),
-    # base_game_statistics_handler::start_match: all twenty scores
-    # (STATISTICS_COUNT above).
-    STATISTICS_COUNT,
-    # shared_statistics::serialize and deserialize: twenty records, not the
-    # live count (which rewards and event handlers go on reading).
-    # `cmp [esi+31E0h],bl` / `cmp bl,[esi+31E0h]` -> `cmp bl,14h`.
-    (0x2F5ACF, bytes.fromhex("389ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
-    (0x2F5AF4, bytes.fromhex("3a9ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
-    (0x2F5BE6, bytes.fromhex("389ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
-    (0x2F5C03, bytes.fromhex("3a9ee0310000"), b"\x80\xfb\x14" + b"\x90" * 3),
 )
 # Calls and jumps into the new code: (address, the original's bytes, the
 # entry's offset in the code, 0xE8 call or 0xE9 jmp); the rest of the

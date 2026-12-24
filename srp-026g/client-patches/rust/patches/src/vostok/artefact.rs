@@ -15,7 +15,8 @@ use artefact_carry::keeper::Kind;
 
 use super::context::Context;
 use super::hook::Thread;
-use super::statistics::{Score, ScoreEvent};
+use super::ScoreEvent;
+use super::statistics::Score;
 use super::world::read;
 use crate::raw;
 

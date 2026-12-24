@@ -1,7 +1,8 @@
 //! Freeze Tag's engine boundary. Scoped native handles; all retained rule
 //! state belongs to the shared snapshot codec, never to native pointers.
 use super::round_countdown::Play;
-use super::statistics::{Score, ScoreEvent};
+use super::ScoreEvent;
+use super::statistics::Score;
 use super::world::{floats, read};
 use super::types::GameTime;
 use super::{Context, Thread};
@@ -315,7 +316,8 @@ impl<'t> World<'t> {
     pub fn time(&self) -> u32 {
         self.time
     }
-    /// A thaw's credit for `place`, as for a kill ([`ScoreEvent::THAW`]): in its cell of the kit it
+    /// A thaw's credit for `place`, as for a kill, by an event the game counts nowhere
+    /// ([`ScoreEvent::SilentKill`], which srp scores and pays as a kill): in its cell of the kit it
     /// plays, the scoreboard told, at the rule's tick in every game alike.
     pub fn credit_thaw(&mut self, place: Place) {
         let Some(player) = player_at(self.core, place) else { return };
@@ -323,7 +325,7 @@ impl<'t> World<'t> {
         unsafe {
             let Some(statistics) = self.core.statistics() else { return };
             if let Some(score) = Score::of(statistics.shared(), player) {
-                score.count(ScoreEvent::THAW, 1);
+                score.count(ScoreEvent::SilentKill, 1);
             }
         }
     }

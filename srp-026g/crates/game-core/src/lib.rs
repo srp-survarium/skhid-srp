@@ -3,10 +3,12 @@
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
-//! - [`stamina`]: the bar that sprinting and jumping empty.
+//! - [`stamina`]: the bar that sprinting and jumping empty;
+//! - [`statistics`]: what each place of a match did, and its score.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 pub mod modifiers;
 pub mod stamina;
+pub mod statistics;

@@ -126,7 +126,7 @@ pub fn on_delivered(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let life = LIVES.with(ctx.thread(), |lives| core::mem::replace(lives.life(delivery.battery()), Life::NEW));
         if let Some(into) = delivery.container() {
             for (cell, amount) in paid(&life.held, into, |cell| delivery.team_of(cell)) {
-                delivery.count(cell, ScoreEvent::BRING_VICTORY_ITEM, amount);
+                delivery.count(cell, ScoreEvent::BringVictoryItem, amount);
             }
         }
     }

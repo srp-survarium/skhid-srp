@@ -28,6 +28,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
+import scored_026g as scored
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "research-mode"))
@@ -48,10 +49,11 @@ DUMP_ON, DUMP_RECORD, TYPE_NAME = 0x1F1D32C, 0x80450, 0x420724
 # the players' records (u16 events[28][3] first, 1F8h each) and the listener
 # (shared +31A0h), called through 0x2F5D40 (place, event, amount)
 EVENTS_AT, LISTENER, NOTIFY = 0x8, 0x31A8, 0x2F5D40
-# the handler's recalculate_scores (EDI the handler): m_scores (u16, +31F0h)
+# the handler's serialize and deserialize, which counts m_scores (u16, +31F0h) anew
 # from the records, for the places under +3240h, by the weights at
 # [+323Ch] + 577BCh
-RECALCULATE, SCORES, SCORE_COUNT, OPTIONS, WEIGHTS = 0x26DC30, 0x31F0, 0x3240, 0x323C, 0x577BC
+STATISTICS_SAVE, STATISTICS_LOAD = 0x26DB40, 0x26DB60
+SCORES, SCORE_COUNT, OPTIONS, WEIGHTS = 0x31F0, 0x3240, 0x323C, 0x577BC
 # rn_rule (research_arena's _Static_asserts)
 R_CORE, R_VALID, R_PARAMS, R_STATE, R_SIZE = 0x128, 0x134, 0x138, 0x7E0, 0x918
 P_ZONES, ZONE_DEF = 0x64, 0x214
@@ -117,7 +119,7 @@ class Run:
         # Only these calls are intercepted; the rest runs in Unicorn. A
         # Python callback on every instruction makes full Rust ticks costly.
         for address in (ALLOCATE, CTOR_CALL, RESIZE, INVOKE, PLAYER_ICONS,
-                        DUMP_RECORD, TYPE_NAME, NOTIFY, MESSAGE):
+                        DUMP_RECORD, TYPE_NAME, NOTIFY, scored.TELL, MESSAGE):
             emu.hook_add(UC_HOOK_CODE, self.intercept, begin=address, end=address)
 
     def word(self, at, value):
@@ -177,6 +179,9 @@ class Run:
             self.notified.append((emu.reg_read(UC_X86_REG_EAX), self.read(sp + 4), self.read(sp + 8),
                                   self.read(sp + 0xC)))
             self.ret(0, 0xC)
+        elif address == scored.TELL:
+            self.notified.append((emu.reg_read(UC_X86_REG_EAX), self.read(sp + 4), self.read(sp + 8)))
+            self.ret(0, 8)
         elif address == MESSAGE:
             self.messages.append((self.string(emu.reg_read(UC_X86_REG_ECX)), self.read(sp + 4), self.read(sp + 8),
                                   self.read(sp + 0xC), self.read(sp + 0x10)))
@@ -236,6 +241,7 @@ def world(run):
     run.word(CORE + PLACES_END, places + 20 * 0x30)
     run.word(CORE + ACTIVE_PLACES, (1 << 20) - 1)
     run.word(CORE + STATISTICS, statistics)
+    scored.weigh(run, statistics, run.allocate(4 * scored.EVENTS))
     run.word(CORE + TICK_ORDER, counter)
     run.word(counter, 7)
     run.word(CORE + MATCH_STATE, 3)
@@ -514,7 +520,7 @@ def main():
     capture = run.read(statistics + EVENTS_AT + 6 * 6, 2)
     check("at 20 s team 0 owns unit A; its player's capture event 6 is 100 (hundredths, kit 0)",
           a["owner"] == 0 and a["progress"] == FULL and capture == 100, f"{a}, event 6 {capture}")
-    # The game's own recalculate_scores reads the cell we wrote as event 6
+    # A world with these statistics, loaded, scores the cell we wrote as event 6
     # (srp's weights: 6 is 30, 7 and 19 are 2.5, the cells revision 30's
     # build wrote for kits 1 and 2): 100 hundredths x 30 = 30.
     weights = run.allocate(4 * 28)
@@ -522,9 +528,18 @@ def main():
         run.emu.mem_write(weights + 4 * event, struct.pack("<f", weight))
     run.word(statistics + OPTIONS, weights - WEIGHTS)
     run.emu.mem_write(statistics + SCORE_COUNT, bytes([20]))
-    run.call(RECALCULATE, regs={UC_X86_REG_EDI: statistics})
+    world_writer, world_buffer, world_reader = run.allocate(0x20), run.allocate(0x10), run.allocate(0x10)
+    run.word(world_writer + 0x14, world_buffer)
+    run.word(world_buffer + 4, run.allocate(0x8000))
+    run.word(world_buffer + 8, 0x8000)
+    run.thiscall(STATISTICS_SAVE, statistics, world_writer)
+    world_bytes = run.read(world_buffer + 4)
+    run.word(world_reader, world_bytes)
+    run.word(world_reader + 4, world_bytes)
+    run.word(world_reader + 8, run.read(world_buffer + 0xC))
+    run.thiscall(STATISTICS_LOAD, statistics, world_reader, 0)
     score = run.read(statistics + SCORES, 2)
-    check("the game's recalculate_scores 0x26DC30 counts the capture as event 6: score 30", score == 30,
+    check("a world's statistics count the capture as event 6: score 30", score == 30,
           f"score {score}")
     run.word(CORE + MATCH_STATE, 2)
     before = bytes(run.emu.mem_read(rule + R_STATE, 0x138))

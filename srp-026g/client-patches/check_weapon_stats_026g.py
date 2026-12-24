@@ -27,10 +27,10 @@ build, the same calls in both:
 - base_player::tick's site (0x2DAAD3, to the push after the replayed
   instructions; the site's other patches run too): the build counts a tick
   of 50 ms for what a live player has in its hands;
-- the statistics' constructor (0x2F4B40), their reset (0x2F4C20) and their
-  serialize (0x2F5AC0) and deserialize (0x2F5BE0), whole.
+- the statistics' constructor (0x2F4B40), and the handler's reset (0x26D880),
+  serialize (0x26DB40) and deserialize (0x26DB60) of them, whole.
 
-Checked: every byte of the game's objects, every register and the stack are
+Checked: every byte of the game's objects, every register a call keeps and the stack are
 the original's after each call; the build's world is the original's with the
 two tables after the tail; each place's weapons add up to its record's events
 (kills, headshots and deaths as the record's bytes, shots and hits as its
@@ -50,8 +50,8 @@ ON_FIRE = 0x2D7800                       # thiscall (ecx the player + 110h; the 
 HIT_EVENT = 0x2D9F40                     # ecx the victim; 7 arguments; ret 1Ch
 KILL_FROM, KILL_TO = 0x2DA3E5, 0x2DA46E  # generate_killed_event: mov ecx,[eax+18FA8h] .. after the handler's call
 TICK, TICK_AFTER = 0x2DAAD3, 0x2DAAD8    # base_player::tick: mov ecx,[esp+10h] (4) / push edi (1), then push ecx
-CONSTRUCT, RESET = 0x2F4B40, 0x2F4C20    # edi the shared statistics; ret
-SERIALIZE, DESERIALIZE = 0x2F5AC0, 0x2F5BE0   # esi the statistics, eax the writer / the reader; ret
+CONSTRUCT, RESET = 0x2F4B40, 0x26D880    # edi the shared statistics; esi their handler; ret
+SERIALIZE, DESERIALIZE = 0x26DB40, 0x26DB60   # ecx the handler; the writer, ret 4; the reader and a word, ret 8
 QUEUE_NODE, QUEUE_PUSH = 0x2D43B0, 0x2D0A60   # the world's event queue: a node in eax; ret
 WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x2F5DA0: 2, 0x1F48A0: 4, 0x804E0: 4}   # eax the value; writer + 4 names; ret 14h
 APPEND = 0x7AC10                         # buffer_writer::w: the writer, the bytes; edi the count; ret 8
@@ -109,7 +109,6 @@ class Run(hide.Run):
         self.word(GRENADE_CATEGORY, CODE + 0x20)
         emu.mem_write(CODE + 0x20, bytes([9]))
         self.word(HANDLER, HANDLER_VTABLE)
-        self.word(HANDLER + 0x3238, CORE)
         self.start()
         self.word(CORE + 0x18FA8, HANDLER)
         self.word(CORE + 0x18458, PLACES)
@@ -128,7 +127,10 @@ class Run(hide.Run):
             emu.mem_write(ENTRIES + 0x400 * index + 0x228, bytes([9 if index == GRENADE else 1]))
 
     def start(self):
-        """What the handler's start_match gives the statistics: the options, the places' count."""
+        """What the handler's start_match gives it and the statistics: the core, the options, the places' count."""
+        self.word(HANDLER + 0x3238, CORE)
+        self.word(HANDLER + 0x323C, OPTIONS)
+        self.emu.mem_write(HANDLER + 0x3240, bytes([COUNT]))
         self.word(SHARED + 0x31C8, OPTIONS)
         self.emu.mem_write(SHARED + 0x31E0, bytes([COUNT]))
 
@@ -222,6 +224,8 @@ class Run(hide.Run):
         registers, sp_after = self.run(start, (stop,), sp, {**hide.GAME, **regs})
         assert self.stopped == stop, hex(self.stopped or 0)
         assert sp_after == after, (hex(sp_after), hex(after))
+        if stop != TICK_AFTER:           # a function answers nothing here, and may leave anything in these
+            registers = {r: v for r, v in registers.items() if r not in (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX)}
         return registers, self.read(DATA, SIZE)
 
     def fire(self, place, count):
@@ -270,20 +274,20 @@ class Run(hide.Run):
 
     def reset(self):
         """The reset between matches (it forgets the options and the count), then the next match's start."""
-        result = self.call(RESET, {UC_X86_REG_EDI: SHARED})
+        result = self.call(RESET, {UC_X86_REG_ESI: HANDLER})
         self.start()
         return result
 
     def serialize(self):
         self.written = bytearray()
-        self.call(SERIALIZE, {UC_X86_REG_ESI: SHARED, UC_X86_REG_EAX: WRITER})
+        self.call(SERIALIZE, {UC_X86_REG_ECX: HANDLER}, (WRITER,))
         return bytes(self.written)
 
     def deserialize(self, stream):
         self.emu.mem_write(STREAM, stream + bytes(16))
         for offset, value in ((0, STREAM), (4, STREAM), (8, len(stream))):
             self.word(READER + offset, value)
-        self.call(DESERIALIZE, {UC_X86_REG_ESI: SHARED, UC_X86_REG_EAX: READER})
+        self.call(DESERIALIZE, {UC_X86_REG_ECX: HANDLER}, (READER, 0))
         return self.read(READER + 4) - STREAM
 
     def total(self, place, number):
@@ -438,7 +442,7 @@ def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
                             open(base.late_join_bin(), 'rb').read())
-    # The original's serialize walks the options' places; the build's the twenty (STATISTICS_COUNT).
+    # The original's serialize walks the options' places; the build's the twenty.
     stock, r = Run(original), Run(patched)
     (before, _, _), (after, expected, died) = play(stock), play(r)
     assert len(before) == len(after)
@@ -446,7 +450,7 @@ def main():
         assert regs == stock_regs, (index, regs, stock_regs)
         assert data == stock_data, (index, [hex(DATA + i) for i in range(SIZE) if data[i] != stock_data[i]][:8])
     print('ok on_fire, generate_hit_event, the handler\'s kill call, base_player::tick\'s site and the reset: '
-          '%d calls, every register and every byte of the game\'s objects the original\'s' % len(after))
+          '%d calls, every kept register and every byte of the game\'s objects the original\'s' % len(after))
 
     native, world = stock.serialize(), r.serialize()
     assert world[:len(native)] == native and len(native) > 20 * 30

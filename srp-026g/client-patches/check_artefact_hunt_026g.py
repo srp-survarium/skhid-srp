@@ -14,7 +14,7 @@ blackboard::set<bool> 0x316630, apply_modifier 0x2D5AE0) and the game's own
 callers of every slot (the translate's calls, the core's loops over its
 rules, the tick list's runner, rules_on_event). Intercepted: the allocator
 (0xE4F90), GetCurrentThreadId, a buffer's resize (0x7AB30), the statistics'
-listener (0x2F5D40), and where a hooked function goes on into the game past
+listener (0x2F5D40, 0x4D370), and where a hooked function goes on into the game past
 the site (query_base_resources 0x1EC176, apply_new_input 0x2D86E6,
 can_sprint 0x2DBF4B, render_name's and update_minimap_players' spotted tests
 0x1F2B57 / 0x23950B, and the presentation's sites). The presentation's calls
@@ -39,6 +39,7 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
 import check_research_026g as research
+import scored_026g as scored
 from check_ragdoll_026g import DEATH_QUERIES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -68,7 +69,7 @@ CLEANUPS = {ADD_MODEL: 16, REMOVE_MODEL: 8, UPDATE_MODEL: 16, PLAY_PARTICLE: 28,
 # the rule object (fields_026g.tsv's survarium::hunt_rule)
 R_BLACKBOARD, R_TICK, R_CORE, R_SIZE = 0x118, 0x120, 0x138, 0x140
 BLACKBOARD = 0x188B0
-EVENTS_AT, LISTENER = research.EVENTS_AT, research.LISTENER
+EVENTS_AT = research.EVENTS_AT
 TIME = 0x18FC0
 START = 20000
 TEAM0, TEAM1 = (0, 1, 2, 3), (10, 11, 12, 13)
@@ -302,7 +303,6 @@ def main():
     run.word(0x1F1D310, engine)
     run.word(engine + 0x2D0, client_game)
     run.word(client_game + 0x18 + 0x4D4C, CORE - 0x1F8)
-    run.word(statistics + LISTENER, 1)
     # the match's places only are in the world's active places
     run.word(CORE + research.ACTIVE_PLACES, sum(1 << p for p in TEAM0 + TEAM1))
     run.emu.mem_write(CORE + BLACKBOARD + 8, b"\x01")
@@ -481,7 +481,7 @@ def main():
     put = run.read(statistics + EVENTS_AT + 0x1F8 * 10 + 20 * 6, 2)
     check("the use key at his own team's base: 0 / 1, the round's 3 s; his put (event 20) counted, the "
           "scoreboard told", got.get("score") == (0, 1) and got.get("round") == 6 and got.get("until") == now + 3000
-          and put == 1 and (statistics + LISTENER, 10, 20, 1) in run.notified, f"{got}, put {put}")
+          and put == 1 and run.notified[-1:] == [(statistics + scored.HUD, 10, run.read(scored.score(statistics, 10), 2))], f"{got}, put {put}")
     check("the statistics' tail: team 1 leads", run.read(statistics + 0x31D6, 2) == 1
           and run.read(statistics + 0x31E4, 1) == 1)
 

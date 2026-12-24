@@ -24,6 +24,7 @@ import patch_026g as patch
 DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50002000, 0x50010000, 0x80000
 OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 48, 0x50, 0xF00, 0x4100, 0x5000, 0x1000
 FRAME_SIZE = LEFT + LEFT_SIZE
+BEYOND = ROOM + ROOM_SIZE
 ARGS, RESULT, RESULT_FLOAT = 7, 0x40, 0x44
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a
 #: pointer leads, or a pointer in what it leads to; takes memory; writes a word
@@ -195,6 +196,10 @@ class Program:
         self.left += size
         assert self.left <= LEFT_SIZE
 
+    def keep(self, of, what, at, size):
+        """Compares a thing that was put, as the calls leave it: no room is taken for it."""
+        self.compared.append((at - FRAME, size, of, what))
+
     def frame(self):
         made = b"".join(self.ops).ljust(THINGS, b"\0") + self.things.ljust(THINGS_SIZE, b"\0")
         return made + struct.pack("<I", UNTOUCHED) * (LEFT_SIZE // 4)
@@ -223,6 +228,12 @@ class Check:
     extra: str = ""
     #: the size of a dump's parts, if it is of several things (their words are named alike)
     parts: dict = field(default_factory=dict)
+    #: bytes past the room for what the check lays out itself, at BEYOND on: their addresses are the same in both exes
+    room: int = 0
+    #: what both exes have otherwise: (address, bytes), as a call or an import that is answered at EXTRA
+    both: tuple = ()
+    #: what our patches had made of the original's code before it was ported: (address, the original's bytes, ours)
+    patched: tuple = ()
 
     def words(self, program, frame):
         """{(what, where in it): the word} of what is compared."""
@@ -237,6 +248,8 @@ class Check:
 
     def difference(self, program, one, other):
         """The first word that differs: (what, where, the original's, the built one's)."""
+        if all(one[at:at + size] == other[at:at + size] for at, size, _, _ in program.compared):
+            return None
         ours = self.words(program, other)
         for (n, what, at), value in self.words(program, one).items():
             # an address in the memory each exe hands out is another in each
@@ -251,7 +264,7 @@ class Check:
         assert len(made) <= FRAME - DATA, "the program is larger than its room"
         makers, shares = zip(*self.kinds)
         programs = [rng.choices(makers, shares)[0](rng) for _ in range(GROUP)]
-        memory = made.ljust(ROOM + ROOM_SIZE - DATA, b"\0")
+        memory = made.ljust(ROOM + ROOM_SIZE + self.room - DATA, b"\0")
         return programs, native.Job(DATA, (), DATA, memory, FRAME, [p.frame() for p in programs])
 
     def group(self, seed, group, original, built):
@@ -269,6 +282,20 @@ class Check:
                 lines.append(f"  FAIL case {group}/{n}, {program.what}: {what} +{at:X}h is {now:#x} ({as_float(now):.8g}), "
                              f"the original's {was:#x} ({as_float(was):.8g})")
         return seen, lines
+
+    def exes(self, original, built):
+        """Both, as the rows are to find them."""
+        original, built = bytearray(original), bytearray(built)
+        for va, was, now in self.patched:
+            at = patch.file_offset(va)
+            assert original[at:at + len(was)] == was and len(now) == len(was), f"{va:#x}"
+            original[at:at + len(now)] = now
+        for va, code in self.both:
+            at = next(raw + va - patch.IMAGE_BASE - rva for _, rva, _, raw, size, _ in patch.Headers(original).sections(original)
+                      if rva <= va - patch.IMAGE_BASE < rva + size)
+            assert original[at:at + len(code)] == built[at:at + len(code)], f"the built exe has {va:#x} otherwise"
+            original[at:at + len(code)] = built[at:at + len(code)] = code
+        return bytes(original), bytes(built)
 
     def turns(self, original):
         """(where, what stands there, what instead) of every sum, product and branch of `ported`."""
@@ -357,6 +384,7 @@ def main(check, doc, seed, says, cases=20_000):
         section, late_join = (Path(p).read_bytes() for p in (patch.default_bin("section"), patch.late_join_bin()))
         built = bytes(patch.build(original, "section", section, None, late_join)[0])
     assert built[patch.file_offset(check.entry)] == 0xE9, f"the built exe has {check.entry:#x} as the original"
+    original, built = check.exes(original, built)
     groups = range((args.cases + GROUP - 1) // GROUP)
     every = check.turns(original)
     with ProcessPoolExecutor(4) as pool:

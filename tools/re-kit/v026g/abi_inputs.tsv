@@ -3588,9 +3588,9 @@ va	name	location	role	basis
 0x00334ac0	survarium::victory_item_event_manager::on_event	entry ESP+4	the player's place (byte)	observed
 0x00334ac0	survarium::victory_item_event_manager::on_event	entry ESP+8	the player's kit (byte)	observed
 0x00334ac0	survarium::victory_item_event_manager::on_event	entry ESP+12	the event: 4 spotted (event 19 and first_finder when still FFh, 0x334B14..0x334B3A), 1 taken out of a container (+FDh, 0x334B4D), 0 put into a container (event 20, then the shares and the reset, owner_team the putter's team, 0x334B55..0x334CEA)	observed
-0x00334dc0	survarium::victory_item_event_manager::serialize	stack+4	victory item event manager	inferred
+0x00334dc0	survarium::victory_item_event_manager::serialize	entry ESP+4	the manager of the batteries' events	inferred
 0x00334dc0	survarium::victory_item_event_manager::serialize	EDI	writer	inferred
-0x00334fb0	survarium::victory_item_event_manager::deserialize	stack+4	victory item event manager	inferred
+0x00334fb0	survarium::victory_item_event_manager::deserialize	entry ESP+4	the manager of the batteries' events	inferred
 0x00334fb0	survarium::victory_item_event_manager::deserialize	EDX	reader	inferred
 0x00335110	survarium::victory_item_event_manager::share_delivery_by_distance	EAX	the putter's team (on_event 0x334CAD)	observed
 0x00335110	survarium::victory_item_event_manager::share_delivery_by_distance	ECX	the battery's record (0x334CB1)	observed
@@ -9049,3 +9049,7 @@ va	name	location	role	basis
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	ESI	the modifier	observed
 0x002d5d00	vostok::intrusive_list::unlink	EAX	the node: {prev, next, kind, value}	observed
 0x002d5d00	vostok::intrusive_list::unlink	ESI	the list: {count, first, last}	observed
+0x0004d370	boost::function2::operator() [descriptive]	EAX	the listener: a boost::function<void (u8, u16)>	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+4	the place	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+8	its points	observed
+0x003348a0	survarium::victory_item_event_manager::clear [descriptive]	entry ESP+4	the manager (shared statistics+2760h)	observed

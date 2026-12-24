@@ -3853,3 +3853,4 @@ va	name	source	ret_cleanup	result
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	manual	8	EAX: apply_modifier 0x2D5AE0 of a whole number, its answer cut to one (0x1E800)
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	manual	0	EAX = 1 when apply_modifier 0x2D5AE0 makes more than 0 of a base value of 0
 0x002d5d00	vostok::intrusive_list::unlink	manual	0	takes a node out of its list: its neighbours joined, its links 0, the count one less; nothing when the list is empty
+0x0004d370	boost::function2::operator() [descriptive]	manual	8	calls the functor of (place, points) (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call

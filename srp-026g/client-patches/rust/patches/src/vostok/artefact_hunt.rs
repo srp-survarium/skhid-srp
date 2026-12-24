@@ -18,7 +18,8 @@ use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::parse::Reader;
 use super::project::NativeVtable;
-use super::statistics::{Score, ScoreEvent};
+use super::ScoreEvent;
+use super::statistics::Score;
 use super::world::{Player, WorldKey, floats, read};
 use crate::raw;
 

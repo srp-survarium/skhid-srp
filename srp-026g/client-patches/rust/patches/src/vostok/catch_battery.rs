@@ -364,15 +364,6 @@ impl<'t> CookResults<'t> {
     }
 }
 
-/// The statistics' battery event (`statistics.victory_item_event`): whether
-/// they have no battery rule (the event manager never started).
-pub fn statistics_without_batteries(ctx: &Context<'_>) -> bool {
-    use raw::site::statistics_victory_item_event as site;
-    // SAFETY: the handler's EAX, the live shared statistics; its manager's
-    // rule pointer read.
-    unsafe { site::statistics(ctx).is_some_and(|statistics| statistics.victory_items().rule().is_none()) }
-}
-
 /// A field of the rule's state through the game's writer of its size (as
 /// the gather rule's serialize writes its own): its bytes, and its name in
 /// the hash-mismatch dump.

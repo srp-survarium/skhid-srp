@@ -2,8 +2,8 @@
 """Execute build 2777's roster-capacity paths with Unicorn (2.1.4).
 
 Usage: check_late_join_026g.py ORIGINAL --nasm /path/to/nasm
-The original instructions run against small fixture objects. Per-player
-statistics codecs and the animation bind method are intercepted. Both a
+The original instructions run against small fixture objects. The animation
+bind method is intercepted. Both a
 synthetic binder and the native binder with weapon inventories are exercised;
 the bounded profile wrapper executes the native constructor and decoder with
 only CRT memcpy intercepted. The statistics handler's start_match, on_event
@@ -77,31 +77,6 @@ class Machine:
         self.uc.mem_write(STACK, struct.pack("<" + "I" * (len(args) + 1), STOP, *args))
         self.uc.emu_start(address, end, count=count)
         assert self.uc.reg_read(UC_X86_REG_EIP) == end, "instruction budget exhausted"
-
-
-def statistics(data, roster, reading=False):
-    machine = Machine(data)
-    uc = machine.uc
-    uc.mem_write(BASE + 0x31E0, bytes([roster]))
-    uc.reg_write(UC_X86_REG_ESI, BASE)
-    uc.reg_write(UC_X86_REG_EAX, BASE + 0x3500)
-    seen = []
-    codec = 0x3358B0 if reading else 0x335750
-
-    def visit(uc, address, size, _):
-        if address != codec:
-            return
-        esp = uc.reg_read(UC_X86_REG_ESP)
-        seen.append((machine.read(esp + 4) - BASE) // 0x1F8)
-        # Both native callers pass the statistics record on the stack.
-        uc.reg_write(UC_X86_REG_EIP, machine.read(esp))
-        uc.reg_write(UC_X86_REG_ESP, esp + (8 if reading else 12))
-
-    uc.hook_add(UC_HOOK_CODE, visit)
-    machine.start(0x2F5BE0 if reading else 0x2F5AC0,
-                  0x2F5C0B if reading else 0x2F5AFC)
-    assert uc.mem_read(BASE + 0x31E0, 1)[0] == roster
-    return seen
 
 
 def active_objects(machine, core, count=0):
@@ -1018,6 +993,7 @@ def native_direct_match(data, session):
 
 
 HANDLER, CORE, OPTIONS, FUNCTION = 0x4000000, 0x4010000, 0x4040000, 0x40B0000
+WRITER, PACKET, READER, SAVED = (FUNCTION + 0x2000 + at for at in (0, 0x40, 0x80, 0x100))
 HANDLER_VTABLE = 0xA0755C
 
 
@@ -1039,25 +1015,23 @@ def map_constants(machine, data, addresses):
 
 
 def scoreboard(data, roster, newcomer, rollbacks):
-    """The game's own base_game_statistics_handler (patch_026g.py,
-    STATISTICS_COUNT): start_match through its vtable slot +3Ch, a newcomer
+    """The game's own base_game_statistics_handler: start_match through its vtable slot +3Ch, a newcomer
     the way lj_native_install adds it (the roster and the shared live count
     raised), one tick in which a starting place and the newcomer each kill,
     told through the shared statistics' callback (0x26DEA0, slot +44h, as
     shared_statistics does after adding the kill to the record), then
     `rollbacks` times: the state before that tick loaded through deserialize
-    (slot +34h; the shared statistics' reader intercepted, the records put
-    back) and the tick simulated again. The hud is a function that keeps
+    (slot +34h, as slot +30h saved it) and the tick simulated again. The hud is a function that keeps
     what it is told, its cells first holding a score of an earlier match.
     Returns (scores kept, the handler's count, places told at the start,
     the hud's cells)."""
     machine = Machine(data)
     uc = machine.uc
-    map_constants(machine, data, (HANDLER_VTABLE, 0xA70884, 0xA2D774, 0x927A44))
+    map_constants(machine, data, (HANDLER_VTABLE, 0xA70884, 0xA2D774, 0x927A44, 0x920588, 0x1F1D32C))   # the last: a writer's dump, off
     uc.mem_map(HANDLER, 0x4000)
     uc.mem_map(CORE, 0x1A000)
     uc.mem_map(OPTIONS, 0x58000)
-    uc.mem_map(FUNCTION, 0x2000)
+    uc.mem_map(FUNCTION, 0x8000)
     invoker = FUNCTION + 0x1000
     uc.mem_write(invoker, b"\xc3")                     # cdecl (functor, place, score): ret
     machine.write(FUNCTION + 4, invoker)              # boost::function's invoker
@@ -1076,12 +1050,6 @@ def scoreboard(data, roster, newcomer, rollbacks):
             place, score = machine.read(esp + 8) & 0xFF, machine.read(esp + 12) & 0xFFFF
             hud[place] = score
             told.append(place)
-        elif address == 0x2F5BE0:                       # shared_statistics::deserialize
-            assert uc.reg_read(UC_X86_REG_ESI) == HANDLER + 8
-            uc.mem_write(HANDLER + 8, saved)
-            esp = uc.reg_read(UC_X86_REG_ESP)
-            uc.reg_write(UC_X86_REG_EIP, machine.read(esp))
-            uc.reg_write(UC_X86_REG_ESP, esp + 4)
 
     uc.hook_add(UC_HOOK_CODE, visit)
     slot = lambda offset: machine.read(HANDLER_VTABLE + offset)
@@ -1099,7 +1067,10 @@ def scoreboard(data, roster, newcomer, rollbacks):
     # statistics' live count take the newcomer.
     uc.mem_write(OPTIONS + 0x577B5, bytes([newcomer + 1]))
     uc.mem_write(HANDLER + 8 + 0x31E0, bytes([newcomer + 1]))
-    saved = bytes(uc.mem_read(HANDLER + 8, 20 * 0x1F8))
+    machine.write(PACKET + 4, SAVED)
+    machine.write(PACKET + 8, 0x4000)
+    machine.write(WRITER + 20, PACKET)
+    run(slot(0x30), (WRITER,))                         # serialize
 
     def tick():
         for place, event in ((0, 0), (newcomer, 0), (newcomer, 15)):
@@ -1112,7 +1083,9 @@ def scoreboard(data, roster, newcomer, rollbacks):
 
     tick()
     for _ in range(rollbacks):
-        run(slot(0x34), (0x12345678, 0))               # deserialize: the state before the tick
+        for at, value in ((0, SAVED), (4, SAVED), (8, 0x4000)):
+            machine.write(READER + at, value)
+        run(slot(0x34), (READER, 0))                   # deserialize: the state before the tick
         tick()
     scores = list(struct.unpack("<20H", uc.mem_read(HANDLER + 0x31F0, 40)))
     # Past the start the hud is told of the two places that score alone.
@@ -1939,9 +1912,6 @@ def check(original, nasm):
         assert m.uc.reg_read(UC_X86_REG_EBX) == (0x1234568E | (debug & 1))
         assert m.uc.reg_read(UC_X86_REG_ESP) == STACK
     for roster in (0, 1, 2, 8, 9, 16, 20):
-        for reading in (False, True):
-            assert statistics(original, roster, reading) == list(range(roster))
-            assert statistics(changed, roster, reading) == list(range(20))
         for setter, field in ((0x279610, 0x23D0E8), (0x27A2E0, 0x23CE80)):
             m = Machine(changed)
             m.uc.reg_write(UC_X86_REG_ECX, BASE)

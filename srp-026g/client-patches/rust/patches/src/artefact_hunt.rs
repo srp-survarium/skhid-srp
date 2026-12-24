@@ -39,7 +39,7 @@ use crate::vostok::config::{ConfigError, ConfigTable};
 use crate::vostok::resources::{self, Arrived, ArrivedAssets, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
 use crate::vostok::log::{self, Piece};
-use crate::vostok::statistics::ScoreEvent;
+use crate::vostok::ScoreEvent;
 use crate::vostok::world::{GameWorld, Player, WorldKey};
 use crate::vostok::{
     ArtefactHuntOnCanSprintExit, ArtefactHuntOnEnemyExit, ArtefactHuntOnMarkExit,
@@ -342,8 +342,8 @@ fn step(world: &HuntWorld<'_>, hunt: &mut Hunt, event: Event) {
     hunt.state = state;
     for action in actions.iter() {
         match action {
-            Action::Put { place } => world.count(place.get(), ScoreEvent::PUT_VICTORY_ITEM_IN_CONTAINER, 1),
-            Action::Bring { place, hundredths } => world.count(place.get(), ScoreEvent::BRING_VICTORY_ITEM, hundredths),
+            Action::Put { place } => world.count(place.get(), ScoreEvent::PutVictoryItemInContainer, 1),
+            Action::Bring { place, hundredths } => world.count(place.get(), ScoreEvent::BringVictoryItem, hundredths),
         }
     }
     let after = hunt.state.carrier();

@@ -3368,3 +3368,10 @@ va	status	ref_021d	name
 0x002d5b80	observed		survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]
 0x002d5cd0	observed		survarium::player_params_modifiers_container::has_modifier [descriptive]
 0x002d5d00	reviewed		vostok::intrusive_list::unlink
+0x0004d370	observed		boost::function2::operator() [descriptive]
+0x0026dae0	observed		survarium::base_game_statistics_handler::forget_received_damage [descriptive]
+0x0026daf0	observed		survarium::base_game_statistics_handler::add_received_damage [descriptive]
+0x0026db20	observed		survarium::base_game_statistics_handler::on_trap_hit [descriptive]
+0x0026db40	observed		survarium::base_game_statistics_handler::serialize
+0x002f5a90	observed		survarium::shared_statistics::on_victory_item_counted [descriptive]
+0x003358b0	observed		survarium::player_shared_statistics::deserialize

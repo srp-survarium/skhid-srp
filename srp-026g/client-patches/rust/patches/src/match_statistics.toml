@@ -1,0 +1,84 @@
+# Patch 505: the match's statistics and scores are Rust (match_statistics.rs over crates/game-core). Part 2a of
+# docs/PLAN-RUST-ENGINE.md.
+name = "match_statistics"
+patch = 505
+
+[[hook]]
+site = "statistics.make"
+handler = "on_make"
+replaces = true
+
+[[hook]]
+site = "statistics.clear"
+handler = "on_clear"
+replaces = true
+
+[[hook]]
+site = "statistics.start_match"
+handler = "on_start_match"
+replaces = true
+
+[[hook]]
+site = "statistics.finish_match"
+handler = "on_finish_match"
+replaces = true
+
+[[hook]]
+site = "statistics.killed"
+handler = "on_killed"
+replaces = true
+
+[[hook]]
+site = "statistics.hit"
+handler = "on_hit"
+replaces = true
+
+[[hook]]
+site = "statistics.fired"
+handler = "on_fired"
+replaces = true
+
+[[hook]]
+site = "statistics.victory_item"
+handler = "on_victory_item"
+replaces = true
+
+[[hook]]
+site = "statistics.artefact"
+handler = "on_artefact"
+replaces = true
+
+[[hook]]
+site = "statistics.forget_damage"
+handler = "on_forget_damage"
+replaces = true
+
+[[hook]]
+site = "statistics.damage"
+handler = "on_damage"
+replaces = true
+
+[[hook]]
+site = "statistics.trap"
+handler = "on_trap"
+replaces = true
+
+[[hook]]
+site = "statistics.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "statistics.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "statistics.score"
+handler = "on_score"
+replaces = true
+
+[[hook]]
+site = "statistics.battery_counted"
+handler = "on_battery_counted"
+replaces = true

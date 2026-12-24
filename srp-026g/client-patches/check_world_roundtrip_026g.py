@@ -173,16 +173,12 @@ OWN_CHECKS = {
     (0x27C07C, 5): "WORLD_UNPACK (patch 98): the decompress and mutable_buffer capacity, as 0x27C059",
     (0x2D1050, 10): "first_load input and kit (late_join_026g.asm): the place's input and kit choice into the core's "
                     "lists at a first load, no bytes of the world; check_late_join_026g.py",
-    (0x2F5ACF, 6): "shared_statistics::serialize: twenty records, a constant, as its deserialize; selftest_026g.py",
-    (0x2F5AF4, 6): "shared_statistics::serialize: twenty records (its second loop)",
-    (0x2F5BE6, 6): "shared_statistics::deserialize: twenty records, as its serialize",
-    (0x2F5C03, 6): "shared_statistics::deserialize: twenty records (its second loop)",
-    (0x2F5BD0, 5): "weapon_stats.save: patch 165's per-weapon counts and who killed whom after the statistics' "
-                   "tail (the recorded match's worlds have neither, and a game that loaded such a world writes "
-                   "none); check_weapon_stats_026g.py (the game's own serialize and deserialize: a load gives the "
-                   "two tables back, the next world is the one loaded; a world without them is written back "
-                   "without them)",
-    (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
+    **{at: "statistics.save and statistics.load (patch 505): the statistics' section whole, with every place's record "
+           "and patch 165's two tables after the tail (the recorded match's worlds have neither, and a game that loaded "
+           "such a world writes none); check_match_statistics_026g.py (what is saved and what a load makes of it, "
+           "against the original's), check_weapon_stats_026g.py (a load gives the two tables back, the next world is "
+           "the one loaded; a world without them is written back without them)"
+       for at in ((0x26DB40, 0x11), (0x26DB60, 0x1A), (0x2F5AC0, 0x116), (0x2F5BE0, 0xAC), (0x335750, 0x157), (0x3358B0, 0xD1))},
     (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
     (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",
     (0x313735, 6): "carry.ground_save: a dropped artefact's 20 bytes in the objects section (no decoder locates "

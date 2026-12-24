@@ -674,3 +674,9 @@ engine_end_body	0x08b2a0	ECX:body ESP+4:flags	void engine_end_body(struct bt_col
 engine_end_sensor	0x0a6760	ECX:sensor ESP+4:flags	void engine_end_sensor(struct bt_collision_object *sensor, unsigned int flags)	thiscall	sensor: QueriedObject, flags: u32
 engine_make_loose_ptr	0x070b20	EDI:loose_ptr_base ESI:allocator	void engine_make_loose_ptr(struct loose_ptr_base *base, struct pthreads3_allocator *allocator)	thunk	
 engine_call_event	0x019770	EAX:event	void engine_call_event(struct function0 *event)	thunk	
+engine_tell_score	0x04d370	EAX:listener ESP+4:place ESP+8:points	void engine_tell_score(struct score_listener *listener, unsigned int place, unsigned int points)	thunk	
+engine_clear_batteries	0x3348a0	ESP+4:manager	void engine_clear_batteries(struct victory_item_event_manager *manager)	thunk	
+engine_start_batteries	0x334900	ESI:manager EAX:options ESP+4:rule	void engine_start_batteries(struct victory_item_event_manager *manager, struct match_options *options, struct gather_victory_items_rule_core *rule)	thunk	
+engine_battery_event	0x334ac0	ESI:manager EAX:item ESP+4:place ESP+8:kit ESP+12:event	void engine_battery_event(struct victory_item_event_manager *manager, struct item *item, unsigned int place, unsigned int kit, unsigned int event)	thunk	
+engine_save_batteries	0x334dc0	ESP+4:manager EDI:writer	void engine_save_batteries(struct victory_item_event_manager *manager, struct buffer_writer *writer)	thunk	
+engine_load_batteries	0x334fb0	ESP+4:manager EDX:reader	void engine_load_batteries(struct victory_item_event_manager *manager, struct buffer_reader *reader)	thunk	

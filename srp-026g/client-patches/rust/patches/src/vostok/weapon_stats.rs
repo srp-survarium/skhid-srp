@@ -33,9 +33,8 @@ use super::inventory::SLOTS;
 use super::world::{floats, read};
 use crate::raw;
 
-/// The places a statistics has records of, and a world's statistics hold:
-/// serialize and deserialize walk the twenty whatever the match's count
-/// (patch_026g.py's STATISTICS_COUNT and its four compares).
+/// The places a statistics has records of, and a world's statistics hold
+/// whatever the match's count is (patch 505).
 pub const PLACES: usize = 20;
 const KITS: u8 = 3;
 
@@ -44,7 +43,7 @@ const KITS: u8 = 3;
 pub struct Statistics(u32);
 
 impl Statistics {
-    fn of(shared: raw::SharedStatistics) -> Self {
+    pub(super) fn of(shared: raw::SharedStatistics) -> Self {
         Self(shared.address())
     }
 
@@ -104,7 +103,7 @@ pub struct Death {
 ///
 /// # Safety
 /// On the game's thread, in a match (an items dictionary was made).
-unsafe fn of_grenades(category: u8) -> bool {
+pub(super) unsafe fn of_grenades(category: u8) -> bool {
     // SAFETY: the caller's: the items dictionary's two categories, which
     // the kill call reads itself (0x2F5141).
     unsafe {
@@ -123,7 +122,7 @@ pub struct Kill {
     pub killing: Killing,
 }
 
-/// The statistics are told of a death, at `weapon_stats.killed`.
+/// The statistics are told of a death.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Killed {
     pub of: Statistics,
@@ -134,14 +133,13 @@ pub struct Killed {
 }
 
 impl Killed {
-    pub fn at(ctx: &Context<'_>) -> Option<Killed> {
-        use raw::site::weapon_stats_killed as site;
-        // SAFETY: the context is this site's: the handler and its 17
-        // arguments, alive while on_player_killed runs on the game's thread;
-        // the two positions are float3s of the caller's (the victim's
-        // transform, a copy of the killer's on its stack).
+    /// # Safety
+    /// `handler` is alive on the hook's thread, and `frame` on_player_killed's
+    /// 17 arguments: the two positions are float3s of the caller's (the
+    /// victim's transform, a copy of the killer's on its stack).
+    pub(super) unsafe fn of(handler: raw::BaseGameStatisticsHandler, frame: raw::PlayerKilledFrame) -> Killed {
+        // SAFETY: the caller's.
         unsafe {
-            let (handler, frame) = (site::handler(ctx)?, site::frame(ctx)?);
             let shared = handler.shared();
             let (killer, victim) = (read(frame.killer()), read(frame.victim()));
             let by_a_kit = read(frame.killer_kit()) < KITS;
@@ -174,7 +172,7 @@ impl Killed {
                     },
                 })
             });
-            Some(Killed { of: Statistics::of(shared), death, kill })
+            Killed { of: Statistics::of(shared), death, kill }
         }
     }
 }
@@ -324,19 +322,7 @@ impl Held {
     }
 }
 
-/// At `weapon_stats.made` and `weapon_stats.reset`: the statistics whose
-/// records are all zero now.
-pub fn made(ctx: &Context<'_>) -> Option<Statistics> {
-    // SAFETY: the constructor's statistics.
-    unsafe { raw::site::weapon_stats_made::statistics(ctx) }.map(Statistics::of)
-}
-
-pub fn reset(ctx: &Context<'_>) -> Option<Statistics> {
-    // SAFETY: the reset's statistics.
-    unsafe { raw::site::weapon_stats_reset::statistics(ctx) }.map(Statistics::of)
-}
-
-/// The statistics serialized, their tail written, at `weapon_stats.save`.
+/// The statistics serialized, their tail written.
 pub struct Saving<'t> {
     shared: raw::SharedStatistics,
     writer: raw::BufferWriter,
@@ -344,14 +330,13 @@ pub struct Saving<'t> {
 }
 
 impl<'t> Saving<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<Saving<'t>> {
-        use raw::site::weapon_stats_save as site;
-        // SAFETY: serialize's statistics and live writer.
-        let (shared, writer) = unsafe { (site::statistics(ctx)?, site::writer(ctx)?) };
-        Some(Saving { shared, writer, thread: PhantomData })
+    /// # Safety
+    /// The statistics are alive on this thread, and so is serialize's writer.
+    pub(super) unsafe fn of(_: &'t Thread, shared: raw::SharedStatistics, writer: raw::BufferWriter) -> Saving<'t> {
+        Saving { shared, writer, thread: PhantomData }
     }
 
-    pub fn of(&self) -> Statistics {
+    pub fn statistics(&self) -> Statistics {
         Statistics::of(self.shared)
     }
 
@@ -363,7 +348,7 @@ impl<'t> Saving<'t> {
     }
 }
 
-/// The statistics deserialized, their tail read, at `weapon_stats.load`.
+/// The statistics deserialized, their tail read.
 pub struct Loading<'t> {
     shared: raw::SharedStatistics,
     rest: &'t [u8],
@@ -373,26 +358,27 @@ impl<'t> Loading<'t> {
     /// The reader's bytes after the tail are taken: they are the statistics
     /// section's to its end (world apply 0x2D2AEE gives deserialize a reader
     /// of the section alone).
-    pub fn at(ctx: &'t Context<'_>) -> Option<Loading<'t>> {
-        use raw::site::weapon_stats_load as site;
-        // SAFETY: deserialize's statistics and live reader {begin, cursor,
-        // size}; the bytes from its cursor to its end are the world's, not
-        // written while the hook runs.
+    ///
+    /// # Safety
+    /// The statistics are alive on this thread, and so is deserialize's reader
+    /// {begin, cursor, size}; its bytes are the world's, not written while the
+    /// hook runs.
+    pub(super) unsafe fn of(_: &'t Thread, shared: raw::SharedStatistics, reader: raw::BufferReader) -> Loading<'t> {
+        // SAFETY: the caller's.
         unsafe {
-            let (shared, reader) = (site::statistics(ctx)?, site::reader(ctx)?);
             let (begin, cursor) = (reader.begin() as usize, reader.cursor() as usize);
-            let end = begin.checked_add(read(reader.size()) as usize)?;
+            let end = begin.saturating_add(read(reader.size()) as usize);
             let rest = if cursor >= begin && cursor <= end {
                 reader.set_cursor(end as *mut u8);
                 core::slice::from_raw_parts(cursor as *const u8, end - cursor)
             } else {
                 &[]
             };
-            Some(Loading { shared, rest })
+            Loading { shared, rest }
         }
     }
 
-    pub fn of(&self) -> Statistics {
+    pub fn statistics(&self) -> Statistics {
         Statistics::of(self.shared)
     }
 

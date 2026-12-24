@@ -183,20 +183,20 @@ is `snapshot_rules.md` 3.5.
 
 | site | VA | span | what the proposal said, re-read |
 |---|---|---|---|
-| `weapon_stats.killed` | 0x26DA00 | 9 | Held. The frame also carries the victim's kit (+30h), the killer's (+20h), the headshot (+38h), the melee byte (+3Ch), the two positions (+18h, +28h) and the bullet (+44h). The victim's player is the handler's core's place's (handler +3238h, as 0x2DA183). |
+| `statistics.killed` (patch 505) | 0x26DA00 | whole | Held; the weapons are counted first, then the statistics. The frame also carries the victim's kit (+30h), the killer's (+20h), the headshot (+38h), the melee byte (+3Ch), the two positions (+18h, +28h) and the bullet (+44h). The victim's player is the handler's core's place's (handler +3238h, as 0x2DA183). |
 | `weapon_stats.hit` | 0x2DA10C | 6 | Held (ESI, EBX, EBP, +24h, +34h, +38h on every path to it). More: EDI is the attacker's player or 0, and the kit the statistics count the hit under is that player's, 0 with none (0x2DA127); +30h is the pain. |
 | `weapon_stats.fired` | 0x2D7843 | 9 | Held. The weapon is taken as what the shooter holds (above), not as `[esi+18h]`'s +26Ch read blind: the same value for a weapon. |
-| `weapon_stats.save` | 0x2F5BD0 | 5 | Held. One append (`buffer_writer::w` 0x7AC10) writes the block, not a byte writer's call a byte. |
-| `weapon_stats.load` | 0x2F5C83 | 7 | Held. The reader is the statistics section alone (0x2D2AEE..0x2D2B09), so what follows the tail is the block. |
-| `weapon_stats.reset` | 0x2F4C31 | 6 | Held; the reset also zeroes the options (+31C8h, 0x2F4CDA) until the next start_match, and runs only when the client's option 0xAA2FF0 says so (0x27B4C9, 0x218CE8). |
-| `weapon_stats.made` | 0x2F4BC1 | 6 | New: the statistics' constructor (0x2F4B40), the other place their records are zero. Without it a game's first match would be uncounted. |
+| `statistics.save` (patch 505) | 0x26DB40 | whole | Held: after the tail. One append (`buffer_writer::w` 0x7AC10) writes the block, not a byte writer's call a byte. |
+| `statistics.load` (patch 505) | 0x26DB60 | whole | Held: after the tail, before the points are counted anew. The reader is the statistics section alone (0x2D2AEE..0x2D2B09), so what follows the tail is the block. |
+| `statistics.clear` (patch 505) | 0x26D880 | whole | Held; the reset also zeroes the options (+31C8h) until the next start_match, and runs only when the client's option 0xAA2FF0 says so (0x27B4C9, 0x218CE8). |
+| `statistics.make` (patch 505) | 0x2F4B40 | whole | New: the statistics' constructor, the other place their records are zero. Without it a game's first match would be uncounted. |
 | `battery.carrier_tick` | 0x2DAAD3 | 5 | The existing site (order 5), for the time held. |
 
 - **The callers** (PROVEN: each of the 35 loads of core+18FA8h read): the handler's slot +0 is
   called at 0x2DA46C alone, +4 at 0x2DA164, +8 at 0x2D78A5, +18h at 0x2DA10A, +30h (serialize) at
   0x2D265F, +34h at 0x2D2B18. No patch of ours counts events 0, 2, 15, 22 or 23.
 - **Twenty places, always:** a patched game's serialize and deserialize walk 20 records whatever
-  the match's count (`STATISTICS_COUNT`, `patch_026g.py`), and so does the block.
+  the match's count (patch 505's `Place::all`), and so does the block.
 - **The proposal's wire** put the block's size after it, for a reader coming from the end. That
   cannot tell a block from a tail: a tail's last word is the high half of
   `m_active_in_match_players_mask`, which nothing writes in modes 2 and 3. The length follows the

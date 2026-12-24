@@ -33,12 +33,13 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 import check_hide_ui_026g as hide
+import scored_026g as scored
+from scored_026g import points
 
 TICK, TICK_AFTER = 0x2DAAD3, 0x2DAAD8         # mov ecx,[esp+10h] (4) / push edi (1), then push ecx
 START, START_AFTER = 0x334999, 0x33499F       # mov eax,[esi+0A38h] (6)
 DELIVERED, DELIVERED_AFTER = 0x334CEA, 0x334CF0   # mov [ebx+0F8h],eax (6)
 SERIALIZE, DESERIALIZE = 0x334DC0, 0x334FB0   # stdcall (manager), EDI the writer / EDX the reader; ret 4
-NOTIFY = 0x2F5D40                             # notify_listener: eax the listener; place, event, amount; ret 0Ch
 WRITERS = {0x1F3DE0: 1, 0x804E0: 4, 0x1F48A0: 4}   # w<u8>, w<f32>, w<u32>: eax the value; writer + 4 names; ret 14h
 
 DATA = 0x30000000
@@ -48,7 +49,7 @@ CORE = DATA + 0x10000                         # the statistics handler at +18FA8
 HANDLER = DATA + 0x30000                      # its shared statistics at +8
 SHARED = HANDLER + 8
 MANAGER = SHARED + 0x2760                     # the batteries' records at +20h, 100h each
-LISTENER = SHARED + 0x31A0
+HUD = HANDLER + scored.HUD                    # who hears of points
 OPTIONS = DATA + 0x40000                      # a place's team at +45ECh + place x 45FCh
 SIZE = 0xA0000
 RECORD, KITS, PLACE_SIZE = 0x1F8, 3, 0x45FC
@@ -62,6 +63,11 @@ def cell(place, kit, event=EVENT):
     return SHARED + RECORD * place + 2 * (KITS * event + kit)
 
 
+def won(place, steps):
+    """The place's first points, for steps of a delivery."""
+    return {scored.score(HANDLER, place): (0, points(EVENT, steps * STEP))}
+
+
 def record(index):
     return MANAGER + 0x20 + 0x100 * index
 
@@ -71,7 +77,7 @@ class Run(hide.Run):
         super().__init__(data)
         self.emu.mem_map(DATA, SIZE, UC_PROT_ALL)
         self.notified, self.written = [], bytearray()
-        self.emu.hook_add(UC_HOOK_CODE, self.notify, begin=NOTIFY, end=NOTIFY)
+        self.emu.hook_add(UC_HOOK_CODE, self.notify, begin=scored.TELL, end=scored.TELL)
         for at in WRITERS:
             self.emu.hook_add(UC_HOOK_CODE, self.write, begin=at, end=at)
         self.counted = []
@@ -108,9 +114,9 @@ class Run(hide.Run):
 
     def notify(self, emu, *_):
         sp = emu.reg_read(UC_X86_REG_ESP)
-        self.notified.append((emu.reg_read(UC_X86_REG_EAX), self.read(sp + 4), self.read(sp + 8), self.read(sp + 12)))
+        self.notified.append((emu.reg_read(UC_X86_REG_EAX), self.read(sp + 4), self.read(sp + 8)))
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
-        emu.reg_write(UC_X86_REG_ESP, sp + 16)
+        emu.reg_write(UC_X86_REG_ESP, sp + 12)
 
     def write(self, emu, address, *_):
         sp = emu.reg_read(UC_X86_REG_ESP)
@@ -131,7 +137,7 @@ class Run(hide.Run):
         self.word(PLAYER + 0x120, CORE)
         self.word(PLAYER + 0x128, {None: 0, 'other': OTHER}.get(held, BATTERIES[held] if isinstance(held, int) else 0))
         self.word(CORE + 0x18FA8, HANDLER if statistics else 0)
-        self.word(LISTENER, 0x12345)
+        scored.weigh(self, HANDLER, OPTIONS + scored.WEIGHTS)
         self.word(MANAGER + 0xA38, RULE if rule else 0)
         self.word(MANAGER + 0xA3C, OPTIONS)
         self.emu.mem_write(MANAGER + 0xA20, struct.pack('<3f', 0, 0, 0))
@@ -306,10 +312,10 @@ def main():
 
     # The relay delivered into team 1's container: both carriers paid at once.
     changed = r.deliver(2, 1)
-    assert changed == {**owner(2, 1), cell(3, 1): (0, 5 * STEP), cell(1, 0): (0, STEP)}, changed
-    assert r.notified == [(LISTENER, 1, EVENT, STEP), (LISTENER, 3, EVENT, 5 * STEP)], r.notified
+    assert changed == {**owner(2, 1), cell(3, 1): (0, 5 * STEP), cell(1, 0): (0, STEP), **won(3, 5), **won(1, 1)}, changed
+    assert r.notified == [(HUD, 1, points(EVENT, STEP)), (HUD, 3, points(EVENT, 5 * STEP))], r.notified
     assert r.life() == NEW
-    print('ok its own team\'s delivery pays both carriers 2 points a step (event 6), the listener told; '
+    print('ok its own team\'s delivery pays both carriers 2 points a step (event 6), the hud told; '
           'the life begins again')
 
     # An enemy carries it nearer its own container, then the team-1 side
@@ -321,8 +327,8 @@ def main():
     r.tick(10), r.tick(75)
     assert r.life() == (2, 3, ((2, 5), (10, 2)))
     changed = r.deliver(2, 1)
-    assert changed == {**owner(2, 1), cell(3, 1): (0, 2 * STEP)}, changed
-    assert r.notified == [(LISTENER, 3, EVENT, 2 * STEP)] and r.life() == NEW
+    assert changed == {**owner(2, 1), cell(3, 1): (0, 2 * STEP), **won(3, 2)}, changed
+    assert r.notified == [(HUD, 3, points(EVENT, 2 * STEP))] and r.life() == NEW
     print('ok the other team\'s delivery: its carrier paid, team 0\'s five steps dropped unpaid')
     r.setup()
     r.tick(40), r.tick(75)
@@ -350,7 +356,7 @@ def main():
     r.tick(40), r.tick(51)
     r.emu.mem_write(cell(3, 1), struct.pack('<H', 0xFFFA))
     changed = r.deliver(2, 1)
-    assert changed == {**owner(2, 1), cell(3, 1): (0xFFFA, (0xFFFA + 2 * STEP) & 0xFFFF)}, changed
+    assert changed == {**owner(2, 1), cell(3, 1): (0xFFFA, (0xFFFA + 2 * STEP) & 0xFFFF), **won(3, 2)}, changed
     print('ok the count wraps as the game\'s u16')
 
     # start_match: every life begins again.
