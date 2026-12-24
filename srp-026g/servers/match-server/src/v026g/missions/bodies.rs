@@ -6,7 +6,7 @@
 use mission::{Drawn, Name};
 
 use super::cast::{Begins, Out, begins};
-use super::entries::{APART, Field, Ways, distance};
+use super::entries::{APART, Field, Ways};
 
 /// A man comes into the match at this point.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,20 +22,11 @@ enum Body {
     /// He has not been asked for since the mission began without him.
     Out(Out),
     /// He comes at this point when the man before him has gone on by `gap` metres from where he came in.
-    Behind {
-        man: usize,
-        stop: Name,
-        gap: f64,
-    },
+    Behind { man: usize, stop: Name, gap: f64 },
     /// He came in at this point.
-    In {
-        at: Name,
-    },
+    In { at: Name },
     /// He was let in at this point and did not get into the match: he comes again, there or by one of these ways.
-    Again {
-        at: Name,
-        ways: Ways,
-    },
+    Again { at: Name, ways: Ways },
     /// He died, or he cannot come in at all.
     Gone,
 }
@@ -145,7 +136,7 @@ impl Bodies {
 
 /// How far from this point the man stands, in metres. None: no game has shown him yet.
 fn away(field: &Field, man: usize, point: &Name) -> Option<f64> {
-    field.men[man].map(|stands| distance(stands, field.map.points[point].position))
+    field.men[man].map(|stands| stands.distance(field.map.points[point].position))
 }
 
 #[cfg(test)]
@@ -153,8 +144,8 @@ mod tests {
     use std::sync::Arc;
 
     use mission::cast::People;
-    use mission::map::{Entry as MayEnter, Position};
     use mission::kept_mission;
+    use mission::map::{Entry as MayEnter, Position};
 
     use super::super::meadow::drawn;
     use super::*;
@@ -284,7 +275,11 @@ mod tests {
         play.bodies.lost(1);
         assert!(play.bodies.is_anybody_waiting());
         play.seen = vec!["bridge", "log"];
-        assert_eq!(play.round(), NOBODY, "the next man of the patrol waits, too");
+        assert_eq!(
+            play.round(),
+            NOBODY,
+            "the next man of the patrol waits, too"
+        );
         play.seen = vec!["bridge"];
         assert_eq!(play.round(), [at(1, "log")]);
         assert_eq!(play.round(), NOBODY);

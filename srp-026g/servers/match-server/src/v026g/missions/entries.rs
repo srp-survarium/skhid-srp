@@ -42,7 +42,7 @@ impl Field<'_> {
     ) -> Option<&'a Name> {
         let points = &self.map.points;
         let wanted = &points[to];
-        let away = |point: &Point| distance(point.position, wanted.position);
+        let away = |point: &Point| point.position.distance(wanted.position);
         let is_way = |point: &Point| ways == Ways::AnyPoint || point.entry.is_some();
         let entries = points.iter();
         let entries = entries.filter(|(name, point)| is_way(point) && *name != to);
@@ -58,15 +58,9 @@ impl Field<'_> {
         let own = point.entry.and_then(|entry| entry.min_distance);
         let far_enough = own.map_or(FAR_ENOUGH, |metres| metres.0);
         self.players.iter().all(|&player| {
-            distance(player, point.position) >= far_enough && !(self.sees)(player, point.position)
+            player.distance(point.position) >= far_enough && !(self.sees)(player, point.position)
         })
     }
-}
-
-/// In metres, with the height counted.
-pub fn distance(from: Position, to: Position) -> f64 {
-    let level = (to.x - from.x).hypot(to.z - from.z);
-    level.hypot(to.y - from.y)
 }
 
 #[cfg(test)]
