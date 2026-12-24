@@ -228,7 +228,8 @@ fn where_no_open_way_leads_to_him_it_does_not_go_in() {
     };
     let failed = |hunt: &mut Hunt| hunt.s.no_way_to.push((CORNER, hunt.s.view.clock + 900_000));
     // The body of the test walks through walls: where no floor sees him it stops short of the one between them.
-    let scenes: [(&str, &dyn Fn(&mut Hunt), u32, u32); 2] = [("the passage is shut", &shut_in, 5, 0), ("its search failed", &failed, 30, 12_000)];
+    type Shuts<'a> = &'a dyn Fn(&mut Hunt);
+    let scenes: [(&str, Shuts<'_>, u32, u32); 2] = [("the passage is shut", &shut_in, 5, 0), ("its search failed", &failed, 30, 12_000)];
     for (why, shut, seconds, looks_ms) in scenes {
         let mut hunt = Hunt::new(Vec3::new(10.0, 0.0, 32.0), CORNER, 0);
         shut(&mut hunt);
