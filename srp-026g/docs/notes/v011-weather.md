@@ -998,6 +998,13 @@ The wedge beside the shaft is gone and the shaft is 0.11e's narrow dusty one; it
 columns of the world-view matrix, 0.11e's with its rows as they are, so on the cone's (1.7, 1.162, 1.7) scale
 the two frames differ a little. The live day keeps 0.26g's cones (its material has neither key).
 
+## The lamps' light behind walls (2026-12-24)
+
+The owner, map 512's locker room: "horizontal split and some lines are of different color". `spot_light(5)`
+hangs in the room above; its light passed the ceiling and reached the walls down to y 2.07. The records are 0.11e's,
+which reads a tenth of their `z_bias` (renderer-026g.md 4.4); `v011w-lamp-bias-1.json` gives the 13 lamps that tenth.
+Their brightness is as it was.
+
 ## The shade on the walls (2026-12-14)
 
 The owner, in the checkpoint's ground-floor room by the stairs (pos 9.1 0.9 27.3 on the day's map 512, then

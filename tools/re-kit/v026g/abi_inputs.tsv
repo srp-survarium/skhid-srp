@@ -1799,7 +1799,7 @@ va	name	location	role	basis
 0x00190290	vostok::render::stage_lights::light_geometry::~light_geometry	EDI	address of12-byte geometry member; incomingESI is saved before reused as a release-helper argument	observed
 0x001902e0	vostok::render::stage_lights::is_effects_ready	ECX	owner containing required effect/resource handles	observed
 0x00190370	vostok::render::stage_lights::make_spot_light_shadowmap	entry ESP+4	stage_lights owner copiedEBX; currentESP+B0 afterA8 locals plus savedEBX	observed
-0x00190370	vostok::render::stage_lights::make_spot_light_shadowmap	EDI	spot light input fields and forwarded pointer	observed
+0x00190370	vostok::render::stage_lights::make_spot_light_shadowmap	EDI	spot light input fields and forwarded pointer; its +350h, the record's z_bias, goes whole to stage_lights+21Ch (0x190536, 0x19055D), which the lights' programs read as shadow_z_bias	observed
 0x001905d0	vostok::render::stage_lights::make_plane_spot_light_shadowmap	entry ESP+4	stage_lights owner forwarded from fixedEBP+8 despite alignedESP	observed
 0x001905d0	vostok::render::stage_lights::make_plane_spot_light_shadowmap	EDI	plane-spot light input fields and forwarded pointer	observed
 0x001908b0	vostok::render::stage_lights::has_models_for_shadow_pass	EAX	model-pointer collection begin/end pair	observed

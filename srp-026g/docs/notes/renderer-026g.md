@@ -449,8 +449,9 @@ that does not cast is lit with the unshadowed shader. The face projection is
 0xA7A7A0 = 0.025): PROVEN. 0.26g adds a frustum test before the map is rendered (0x193AFA..0x193C3C;
 a face whose test returns 2 skips its map): LIKELY a face outside the view.
 
-**Spot lights**: one map, `create_perspective_projection(cone angle, 1, range/1000, range)` in
-0.10b (`make_spot_light_shadowmap`). LIKELY unchanged.
+**Spot lights**: one map, `create_perspective_projection(cone angle, 1, range/1000, range)`
+(`make_spot_light_shadowmap` 0x190370: the near plane is the range by 0x91A8F0 = 0.001, at 0x1903A9). PROVEN, and
+the same in 0.10b and 0.11e.
 
 **Shadow maps** (`stage_lights` constructor, 0x18EF86..0x18F0CE): five shared depth targets,
 format 53 `R16_TYPELESS` (a D16 depth buffer), 1024, 512, 256, 128 and 64 texels square
@@ -558,9 +559,31 @@ and the pack:
 | Vostok Radar 0.11, day_4, 18 lamps | 693 -> 685 m2 | 0.00 -> 0.00 m2 |
 | level_04/day_4, 19 lamps | 37.2 -> 45.4 m2 | 81.2 -> 0.20 m2 |
 
-Radar's light through walls is its data, not the lookup: 13 of its lamps' records carry `z_bias` 0.001, which under
-this projection is about 2.3 m at 5 m, so nothing within that of a surface shades it. Without it the pack leaves 74 m2 (of 685).
-What is left elsewhere is the filter's own width, 2 texels past a caster's edge.
+What is left on the first and the last is the filter's own width, 2 texels past a caster's edge. Radar's is its data:
+
+**A record's `z_bias`** is taken from the compared depth. 0.26g gives the program the whole of it (`light+350h` to
+`stage_lights+21Ch`, 0x190536 and 0x19055D; a point's at 0x1937B8). 0.11e and 0.10b give it a tenth
+(`render_to_hw_shadowmap`, 0.11e's 0x61CEC1). PROVEN. The depth is a perspective one, so at `z` metres from a lamp
+of range `r` a bias `b` reaches about `b * 1000 z^2 / r` metres past a caster: 0.001 at 5 m of a 10.7 m lamp is
+2.3 m, more than most rooms' floors and walls are apart, and what is lit behind a ceiling ends in a hard line where
+the reach does. A map taken from a build before the change needs a tenth of its records' values.
+
+Vostok Radar 0.11 has 0.001 on 13 lamps, as 0.11e; `v011w-lamp-bias-1.json` makes it 0.0001. Reckoned as above
+with the pack, all with maps of 256 texels:
+
+| | record's 0.001 | 0.0001 | 0 |
+|---|---|---|---|
+| light in a lamp's full shade, day_4 | 685 m2 | 173 m2 | 74 m2 |
+| evening_4 | 725 m2 | 199 m2 | 83 m2 |
+| rain_4 | 694 m2 | 179 m2 | 78 m2 |
+| of evening's: over 25 cm behind the caster | 603 m2 | 99 m2 | 26 m2 |
+| a lit surface darkened by itself, evening_4 | 0.0 m2 | 0.0 m2 | 1.9 m2 |
+
+What 0.0001 leaves over the last column is the reach 0.11e's own value has: 86 m2 of evening's 199 are
+`spot_light(16)`, 10 m over its ground, where that is 1 m.
+Native Vostok (level_03) has 0.001 on 12 lamps, 13 in rain (1020 and 1165 m2; 135 with a tenth). Its v0.21 port has
+it on 11, but the 0.21 bodies do not read it. Level 04, the lobby and the shooting range have 0.0001 on one, one and
+three lamps that cast (35, 4 and 10 m2, of which the filter's own are 11, 1 and 5).
 
 **Where a light adds nothing** (pack `light-skip`, `SRP_SKIP_UNLIT` in the sources): both terms are
 exactly 0 before the SSDO factor and the shadow wherever NdotL is 0 (the diffuse term is

@@ -40,3 +40,5 @@ va	status	size	name
 0x005de2c0	verified-pdb	2885	survarium::game_world::on_project_loaded
 0x005dee10	verified-pdb	2079	survarium::game_world::load
 0x00795a10	verified-pdb	103	survarium::game_world::play_particle
+0x0061c7c0	reviewed	1906	vostok::render::stage_lights::render_to_hw_shadowmap
+0x0061d1b0	reviewed	448	vostok::render::stage_lights::make_spot_light_shadowmap
