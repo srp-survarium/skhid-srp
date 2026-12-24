@@ -1041,6 +1041,7 @@ va	name	location	role	basis
 0x00123850	vostok::render::render_model_cook::on_model_settings_loaded	ECX	cook owner	observed
 0x00123850	vostok::render::render_model_cook::on_model_settings_loaded	entry ESP+4	queries result	observed
 0x00123850	vostok::render::render_model_cook::on_model_settings_loaded	entry ESP+8	intermediate data	observed
+0x00123850	vostok::render::render_model_cook::on_model_settings_loaded	settings' material_settings, or material_settings_<n> for the variant at data +125h (0x12399A..0x1239B4)	taken only when it has as many entries as the model has surfaces (data +124h; 0x123A74) and each surface's name (0x123A93..0x123ACC). Else "Incompatible model settings", and no surface of the model gets a material	observed
 0x00123db0	vostok::render::render_model_cook::on_subresources_loaded	ECX	cook owner	observed
 0x00123db0	vostok::render::render_model_cook::on_subresources_loaded	entry ESP+4	queries result	observed
 0x00123db0	vostok::render::render_model_cook::on_subresources_loaded	entry ESP+8	intermediate data	observed
@@ -1049,6 +1050,8 @@ va	name	location	role	basis
 0x001242b0	vostok::render::render_model_cook::on_materials_loaded	entry ESP+8	intermediate data	observed
 0x00124550	vostok::render::render_model_cook::query_materail_effects	entry ESP+4	cook owner	observed
 0x00124550	vostok::render::render_model_cook::query_materail_effects	entry ESP+8	intermediate data	observed
+0x001249c0	vostok::render::arrange_surfaces_by_lod	entry ESP+4	cook intermediate data (0x125528); +128h its settings, 0 when they did not load: a descriptor without surfaces, "Incorrect model settings"	observed
+0x001249c0	vostok::render::arrange_surfaces_by_lod	entry ESP+8	where the model_lods_descriptor goes (0x125527). It writes the counts of three levels, +0..+2 (0x124E50..0x125044), and not byte +3, which get_surfaces 0x16F390 reads as level 3's; the memory is malloc_impl's (0xE4F90), which clears nothing	observed
 0x00125060	vostok::render::render_model_cook::finish_model_creation	ECX	cook owner	observed
 0x00125060	vostok::render::render_model_cook::finish_model_creation	entry ESP+4	queries result	observed
 0x00125060	vostok::render::render_model_cook::finish_model_creation	entry ESP+8	intermediate data	observed
@@ -1249,6 +1252,7 @@ va	name	location	role	basis
 0x0014deb0	vostok::render::decal_instance::draw	entry ESP+8	render context pointer	observed
 0x0014deb0	vostok::render::decal_instance::draw	entry ESP+12	resource pointer value released at exit	observed
 0x0014deb0	vostok::render::decal_instance::draw	entry ESP+16	effect-stage index	observed
+0x0014ea60	vostok::render::material::initialize_nomaterial_material	none	called once, by the renderer's constructor (0x139EEE). Each record gets the stages G-buffer (+2Ch, 0x14EB90) and shadow (+90h, 0x14EC70) of the effect gbuffer_nomaterial (0x1BFD10): 0.5 in all three targets, both sides drawn	observed
 0x0014ef90	vostok::render::scene::particle_engine::create_render_emitter_instance	ECX	particle-engine receiver	inferred
 0x0014ef90	vostok::render::scene::particle_engine::create_render_emitter_instance	stack+4	particle system instance pointer	inferred
 0x0014ef90	vostok::render::scene::particle_engine::create_render_emitter_instance	stack+8	particle emitter instance reference	inferred
@@ -1378,6 +1382,7 @@ va	name	location	role	basis
 0x00158140	vostok::render::render_model::~render_model	entry ESP+4	owner retained in EBP, not frame pointer	observed
 0x001582c0	vostok::render::render_model::load_properties	ECX	owner	observed
 0x001582c0	vostok::render::render_model::load_properties	entry ESP+4	configuration value pointer	observed
+0x001582c0	vostok::render::render_model::load_properties	"src_filename", "bounding_box"	a source that ends with pm_rigging.mb has the box -0.1 to 0.1 on each axis of the model's own space (0x15831C..0x158380), and the file's box is not read; else the file's min and max. To +108h and +114h	observed
 0x00158570	vostok::render::render_model::get_locators_count	ECX	owner	observed
 0x00158580	vostok::render::render_model::get_locator	ECX	owner	observed
 0x00158580	vostok::render::render_model::get_locator	entry ESP+4	locator index	observed
@@ -5747,6 +5752,7 @@ va	name	location	role	basis
 0x0016ea30	vostok::render::static_render_surface::load	surface +48h	vertex stride 28, or 32 (with COLOR) when +48h is 4 (0x16EA91..0x16EABF); declarations 0x9CBFD0 / 0x9CC060; u16 indices; vertex/index counts to +10h/+14h, res_geometry to +4	observed
 0x0016ea30	vostok::render::static_render_surface::load	chunk 3 vertex +0, +18h, +1Ah	position float3 and binary16 UV; expanded into float3/float2 records in a temporary 20 * vertex_count stack buffer for calculate_streaming_texture_factor (0x16EBAD..0x16EC73)	observed
 0x0016f390	vostok::render::static_render_model_instance::get_surfaces	record+0x44; LOD code; category mask	the all-surfaces code AAh tests each record's +44h flags against the mask; an explicit LOD (0x16F4D5) tests bit 0 only, whatever the mask. Records: instance +298h, 64h bytes each, count byte +294h, all LODs	observed
+0x0016f390	vostok::render::static_render_model_instance::get_surfaces	level 3; +3 of the model's model_lods_descriptor	select_lod 0x16EEC0 answers 3 past the third number. The level goes down while its count is 0 (0x16F3E6..0x16F40D). The count of level 3 is a byte nobody writes: 0 draws the last level with surfaces, another value nothing (0x16F46A). The same for the life of the loaded model	observed
 0x0015a450	vostok::render::skeleton_render_model_instance::get_surfaces	record+0x44	records at instance +62D4h (count byte +62D0h), 64h bytes each; the filtered path tests +44h against the mask (0x15A487); the constructor stores 3 (0x15A3B9)	observed
 0x00150560	vostok::render::scene::select_models	category mask (calls 0x1B790D, 0x17515E)	the camera passes mask 1 (0x1B78F2..0x1B7912), the sun shadow mask 2 (0x175140..0x175163); forwarded with filtering on to get_surfaces (virtual +58h) at 0x1506B1..0x1506D8	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	0x1631B2..0x16331A	HDR format: device feature level (+124h) >= A000h gives 26 R11G11B10_FLOAT, else 10 RGBA16_FLOAT; used by 31 accum_diffuse, 34 accum_specular, 55/56 generic0/1. G-buffer: 10 normal format 34 R16G16_FLOAT, 13 albedo and 15 surface_parameters format 28 R8G8B8A8_UNORM	observed
@@ -8184,6 +8190,7 @@ va	name	location	role	basis
 0x00243cb0	survarium::weapon::set_movable_static	ECX	the weapon (+1808h its attached models' holder, +1810h its model)	observed
 0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	at 0x172BF0..0x172C1E	the surface's material record, found as render_surface::get_material_effects 0x158870 finds it (the same branches inlined): [[EDI+38h]+1Ch] the material instance and 0x16B070 by the vertex type [[EDI+38h]+48h], or without an instance or with byte 0x1F1D991 (use_one_material) set the default material's table 0x1E1B7BC through 0x34D7D0. Then record +5 (wind_motion) with cascade 0: AL 0; record +24h 8, 10h, 20h or 40h: 0; [[EDI+3Ch]+115h] (the model's movable byte): 0; else 1	observed
 0x00158870	vostok::render::render_surface::get_material_effects	at 0x158871..0x158894	the surface's +1Ch (its material_effects_instance, 0 none) and +48h (its vertex type, set by render_surface::load 0x158A83..0x158AFF); byte 0x1F1D991, the console variable use_one_material (its cc_bool 0xA94078, made at 0x84FF20; 0 in the image): set, or with no instance, the default material's record of the type (the table 0x1E1B7BC through 0x34D7D0)	observed
+0x00158870	vostok::render::render_surface::get_material_effects	surface +1Ch = 0	a surface whose material_name is empty, whose material failed (finish_model_creation 0x125060, "material not loaded"), or whose model's settings do not match its surfaces (0x123850): drawn with the record of initialize_nomaterial_material 0x14EA60, a flat grey that casts a shadow	observed
 0x001363c0	vostok::render::material_effects_instance_cook::on_effect_ready	at 0x13652F..0x13685B	one record of the instance made at 0x1363FB, from the material's config g_stage/effect/<name>/value: +24h the vertex type, +0 use_emissive, +3 is_cast_shadow, +4 use_alpha_test, +5 wind_motion, +8 use_ttranslucency, +2 use_subsurface_scattering; the records are written here alone, before the cook hands the instance out	observed
 0x0016ad60	vostok::render::material_effects::material_effects	at 0x16ADB1..0x16ADE1	the record's flag bytes +0..+0Dh zeroed but +3 (is_cast_shadow) 1; +24h (its vertex type) -1, an unused record	observed
 0x001588a0	vostok::render::render_surface::set_material_effects	at 0x1588CB..0x1588CE	the surface's material instance (+1Ch) replaced, the only write of it; called from render_model_cook::finish_model_creation 0x1252FF, skeleton_combined_model_cook::on_material_effects_loaded 0x128F11 and model_factory::create_render_model 0x16C9E2, each on the model it is making	observed

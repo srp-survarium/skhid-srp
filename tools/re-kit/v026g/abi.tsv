@@ -396,6 +396,7 @@ va	name	source	ret_cleanup	result
 0x00123db0	vostok::render::render_model_cook::on_subresources_loaded	manual	8	
 0x001242b0	vostok::render::render_model_cook::on_materials_loaded	manual	8	
 0x00124550	vostok::render::render_model_cook::query_materail_effects	manual	8	
+0x001249c0	vostok::render::arrange_surfaces_by_lod	manual	0	the descriptor through the second argument; the caller drops 8 bytes (0x125545)
 0x00125060	vostok::render::render_model_cook::finish_model_creation	manual	8	
 0x001255f0	vostok::render::render_model_cook::delete_resource	manual	4	
 0x00126290	vostok::render::skeleton_model_instance_cook::translate_query	manual	4	
@@ -485,6 +486,7 @@ va	name	source	ret_cleanup	result
 0x0014da30	vostok::render::decal_instance::get_effects	manual	0	EAX: resolved or default effects pointer
 0x0014dde0	vostok::render::decal_instance::render	manual	8	
 0x0014deb0	vostok::render::decal_instance::draw	manual	16	
+0x0014ea60	vostok::render::material::initialize_nomaterial_material	manual	0	the table 0x1E1B7BC: 15 material_effects of 94h bytes, one a vertex type (0 to 14)
 0x0014ef90	vostok::render::scene::particle_engine::create_render_emitter_instance	manual	40	
 0x0014f000	vostok::render::scene::particle_engine::destroy	manual	4	
 0x0014f080	vostok::render::scene::particle_engine::get_scene	manual	8	
