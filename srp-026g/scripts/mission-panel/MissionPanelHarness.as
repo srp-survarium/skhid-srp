@@ -14,7 +14,8 @@ package
    // "MISSION RESULT fail".
    public class MissionPanelHarness extends Sprite
    {
-      private static const FRAMES_A_STEP:int = 2;
+      // The hud draws a change in its next frame at the latest.
+      private static const FRAMES_BEFORE_A_LOOK:int = 2;
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -48,22 +49,33 @@ package
             if(_steps == null || _loader.content == null || Object(_loader.content).mission == null) return;
             _hud = _loader.content;
          }
-         if(getTimer() < _until || ++_frames % FRAMES_A_STEP != 0) return;
+         if(getTimer() < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
          if(_steps.length == 0)
          {
             removeEventListener(Event.ENTER_FRAME,this.tick);
             trace("MISSION RESULT " + (_failures == 0 ? "pass" : "fail: " + _failures));
             return;
          }
-         var step:String = _steps.shift();
-         try
+         // What is done between two looks is done in one frame: a slow machine stretches no time in it.
+         var step:String;
+         do
          {
-            take(step);
+            step = _steps.shift();
+            try
+            {
+               take(step);
+            }
+            catch(error:Error)
+            {
+               fail(step + ": " + error.getStackTrace());
+            }
          }
-         catch(error:Error)
-         {
-            fail(step + ": " + error.getStackTrace());
-         }
+         while(_steps.length > 0 && getTimer() >= _until && looks(step) == looks(_steps[0]));
+      }
+
+      private static function looks(step:String) : Boolean
+      {
+         return step.charAt(0) == "=";
       }
 
       private function take(step:String) : void
