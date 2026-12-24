@@ -49,7 +49,7 @@ on entered from-now=#true {
         );
         assert_eq!(said("objectives", Format::One, &task), [""; 0]);
     }
-    let group = "respawn-group meadow {\n    tree_1\n    tree_2\n}\nmap \"valley\"\nformat 1\n";
+    let group = "respawn-group meadow {\n    tree_1\n    tree_2\n}\nmap \"valley\"\nproject \"valley/day\"\nformat 1\n";
     assert_eq!(said("points", Format::One, group), [""; 0]);
     // The game's data has names of its own kind, and a remark may be called like an event.
     let look = "look villager faction=guild role=rusher wears=\"Pack-01 mask.02\"\nformat 1\n";
@@ -256,13 +256,15 @@ fn a_block_of_names_holds_names_and_nothing_else() {
         said(
             "points",
             Format::One,
-            &format!("map \"a\"\nformat 1\nrespawn-group meadow {{\n    {line}\n}}\n"),
+            &format!(
+                "map \"a\"\nproject \"a/b\"\nformat 1\nrespawn-group meadow {{\n    {line}\n}}\n"
+            ),
         )
     };
     for line in ["tree_1 5", "tree-1", "tree_1 x=5", "tree_1 {\n}"] {
         assert_eq!(
             group(line),
-            ["a:4: each line of this block is one name and nothing else"],
+            ["a:5: each line of this block is one name and nothing else"],
             "{line}"
         );
     }
