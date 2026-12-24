@@ -32,11 +32,18 @@
 //!   carry's two slots, so a better placed bot can still join it.
 //! - It ends when he no longer carries (dropped, home, dead), gives up
 //!   when he is lost, gets into his base, or after a time drawn per run.
+//! - **A man who can shoot** (Artifact Hunt's: his gun is in his hands) is not run at. As many go for him as the side's jobs say, each to a
+//!   post of its own by its slot ([`armed`]): ahead of him it holds a point of his way that it reaches before him and fights from there,
+//!   and one follows behind. Everyone's maps show him, so he is never lost, and his delivery is an alarm for every one of them.
+
+mod armed;
+mod posts;
 
 use super::{
-    Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step,
-    TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef, Vec3,
+    considerations,
 };
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::Theft;
 use crate::v026g::bots::path::RouteHeight;
 use crate::v026g::bots::reflex::WeaponKind;
@@ -96,6 +103,11 @@ super::num::numbers! { Intercept {
     CAMP_HALF = 0.5,
     CAMP_CUT = 1.0,
     CAMP_PAIR = 1.0,
+    /// A man who can shoot: no two posts lie nearer each other than this along his way ...
+    POSTS_APART_M = 10.0,
+    /// ... and none waits by his home (`objective::BASE_KEEP_M`) while he is farther from it than this: a bot that waits there for a man far
+    /// off is no use to its side (GUESS).
+    BASE_NEAR_M = 40.0,
 }}
 
 fn tuning() -> PlayTuning {
@@ -129,15 +141,15 @@ pub(super) const PLAY: Play = Play {
 const STALE_AGE_MIN_MS: u32 = 500;
 const STALE_AGE_MAX_MS: u32 = 6_000;
 
-/// What a target stands for while an enemy carries its battery: the
+/// What a target stands for while an enemy carries the mode's item home: the item, and the
 /// carrier if the view can tell (a theft's thief otherwise).
 struct Carry {
+    item: Carried,
     carrier: Option<Place>,
 }
 
-/// One battery an enemy carries, as this bot may know it ([`Ctx::enemy_carries`]).
+/// One item an enemy carries home, as this bot may know it ([`Ctx::enemy_carries`]).
 struct EnemyCarry<'a> {
-    battery: usize,
     carry: Carry,
     /// The theft of ours it came by, if a recent one did ([`n::THEFT_RECENT_S`]).
     theft: Option<&'a Theft>,
@@ -164,25 +176,29 @@ impl Ctx<'_> {
         known.then_some(carrier)
     }
 
-    /// What the enemies carry home: each battery carried by no mate, its carrier only as the team knows him ([Gap 2]).
+    /// What the enemies carry home: each battery carried by no mate, its carrier only as the team knows him ([Gap 2]); and the artefact,
+    /// whose carrier everyone's maps show.
     fn enemy_carries(&self) -> impl Iterator<Item = EnemyCarry<'_>> {
         let recent = (self.num(n::THEFT_RECENT_S) * 1000.0) as u32;
-        self.view.batteries.iter().enumerate().filter_map(move |(battery, state)| {
+        let artefact = self.view.artefact_carrier().filter(|&p| self.intercept_is_enemy(p));
+        let artefact = artefact.map(|p| EnemyCarry { carry: Carry { item: Carried::Artefact, carrier: Some(p) }, theft: None });
+        let batteries = self.view.batteries.iter().enumerate().filter_map(move |(battery, state)| {
             let BatteryState::Carried(carrier) = *state else {
                 return None;
             };
             if carrier.is_some_and(|p| !self.intercept_is_enemy(p)) {
                 return None;
             }
-            let carry = Carry { carrier: self.intercept_known_carrier(battery, carrier) };
+            let carry = Carry { item: Carried::Battery(battery), carrier: self.intercept_known_carrier(battery, carrier) };
             let theft = self
                 .team
                 .stolen.thefts
                 .iter()
                 .filter(|t| t.battery == battery && t.time + recent >= self.now)
                 .max_by_key(|t| t.time);
-            Some(EnemyCarry { battery, carry, theft })
-        })
+            Some(EnemyCarry { carry, theft })
+        });
+        batteries.chain(artefact)
     }
 
     /// The theft a theft spot stands for: the newest there whose battery an enemy (or no one the bot knows) still carries.
@@ -206,6 +222,7 @@ impl Ctx<'_> {
                     return None;
                 };
                 Some(Carry {
+                    item: Carried::Battery(theft.battery),
                     carrier: self.intercept_known_carrier(theft.battery, *carrier).or(theft.thief),
                 })
             }
@@ -343,6 +360,13 @@ impl Ctx<'_> {
         length >= 1.0 && ((at.x - ours.x) * dx + (at.z - ours.z) * dz) / length >= num(n::CAMP_HALF)
     }
 
+    /// A candidate at `target` in the slot `key`, its score times how well the bot can stop him.
+    fn intercept_candidate(&self, target: TargetRef, key: u32, reach: f32) -> Option<Candidate> {
+        let mut candidate = self.candidate(PlayKind::Intercept, target, Some(key))?;
+        candidate.score = Score::new(candidate.score.get() * reach);
+        (!candidate.score.is_zero()).then_some(candidate)
+    }
+
     /// The top of the bot's weapon's band, metres (play 11's; its weapon 1,
     /// the rifle's where it is not known).
     fn intercept_band_top(&self) -> f32 {
@@ -374,13 +398,19 @@ impl Ctx<'_> {
         {
             return num(n::REACH_CUT);
         }
+        self.intercept_reach_behind(him, home, num(n::CARRIER_SPEED))
+    }
+
+    /// [`Self::intercept_reach`] of a bot that does not get ahead of him, who walks home at `his_speed`.
+    fn intercept_reach_behind(&self, him: Vec3, home: Vec3, his_speed: f32) -> f32 {
+        let num = |number| self.num(number);
         let d = self.me.feet.distance_xz(him);
         let top = self.intercept_band_top();
         if d <= top {
             return num(n::REACH_IN_BAND);
         }
-        let gain = (num(n::MY_SPEED) - num(n::CARRIER_SPEED)).max(0.1);
-        let his_s = him.distance_xz(home) * num(n::PATH_FACTOR) / num(n::CARRIER_SPEED).max(0.1);
+        let gain = (num(n::MY_SPEED) - his_speed).max(0.1);
+        let his_s = him.distance_xz(home) * num(n::PATH_FACTOR) / his_speed.max(0.1);
         if (d - top) / gain < his_s {
             num(n::REACH_CLOSING)
         } else {
@@ -400,7 +430,7 @@ impl Ctx<'_> {
         let num = |number| self.num(number);
         let his_side = self.bot.map_side.and_then(|side| self.enemy_side(side));
         let step = num(n::MEET_STEP_M).max(0.5);
-        let (his_speed, my_speed) = (num(n::CARRIER_SPEED), num(n::MY_SPEED));
+        let his_speed = num(n::CARRIER_SPEED);
         // Extrapolate stale carrier position forward along his way home so defenders cut off
         // the chokepoint ahead of him rather than tail-chasing where he was seconds ago.
         let advance_m = if age_ms > STALE_AGE_MIN_MS {
@@ -438,6 +468,12 @@ impl Ctx<'_> {
                 })
             }
         };
+        self.intercept_first(points, his_speed, lead_s)
+    }
+
+    /// The first of `points`, each with his metres to it, that the bot reaches `lead_s` before a man at `his_speed`.
+    fn intercept_first(&self, points: impl IntoIterator<Item = (f32, Vec3)>, his_speed: f32, lead_s: f32) -> Option<Vec3> {
+        let my_speed = self.num(n::MY_SPEED);
         points
             .into_iter()
             .find(|&(his_m, q)| {
@@ -456,17 +492,14 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         Some((PlayKind::Intercept, target, _)) => Some(target),
         _ => None,
     };
-    // Scored, times the reach.
-    let scored = |target: TargetRef, slot: u32, reach: f32| {
-        cx.candidate(PlayKind::Intercept, target, Some(slot))
-            .map(|mut candidate| {
-                candidate.score = Score::new(candidate.score.get() * reach);
-                candidate
-            })
-            .filter(|candidate| !candidate.score.is_zero())
-    };
-    for EnemyCarry { battery, carry, theft } in cx.enemy_carries() {
-        let key = battery as u32 * 2;
+    let scored = |target: TargetRef, slot: u32, reach: f32| cx.intercept_candidate(target, slot, reach);
+    for EnemyCarry { carry, theft } in cx.enemy_carries() {
+        let alarm = cx.view.objective().carrier_alarm(theft.is_some());
+        let Carried::Battery(battery) = carry.item else {
+            armed::candidates(cx, &carry, alarm, out);
+            continue;
+        };
+        let keys = posts::pair(battery);
         // A camping carrier: no alarm, no commitment, a pair sent.
         let camp_cut = cx.num(n::CAMP_CUT);
         let camp_pair = cx.num(n::CAMP_PAIR) >= 0.5;
@@ -481,7 +514,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             && cx.intercept_committed(target, theft.is_some())
         {
             let reach = cx.intercept_reach(target);
-            for slot in [key, key + 1] {
+            for slot in keys {
                 if let Some(mut candidate) = scored(target, slot, reach) {
                     candidate.rank = Rank::Alarm;
                     out.push(candidate);
@@ -508,8 +541,8 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             continue;
         }
         let reach = cx.intercept_reach(target) * cut;
-        if !camping && theft.is_some() && reach >= cx.num(n::REACH_CLOSING) {
-            for slot in [key, key + 1] {
+        if !camping && alarm && reach >= cx.num(n::REACH_CLOSING) {
+            for slot in keys {
                 if let Some(mut candidate) = scored(target, slot, reach) {
                     candidate.rank = Rank::Alarm;
                     out.push(candidate);
@@ -517,11 +550,11 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             }
         } else if camping && camp_pair {
             // Two at once, not one after another into his ground.
-            for slot in [key, key + 1] {
+            for slot in keys {
                 out.extend(scored(target, slot, reach));
             }
         } else {
-            out.extend(scored(target, key, reach));
+            out.extend(scored(target, keys[0], reach));
         }
     }
 }
@@ -533,62 +566,74 @@ pub(crate) struct Run {
     lead_s: f32,
 }
 
+/// A run, by what its man's hands can do: he carries the same thing for as long as it lasts.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
+    /// He cannot shoot.
+    FullHands(FullHands, Run),
+    /// He can.
+    Armed(armed::State, Run),
+}
+
+/// What the bot does about a man who cannot shoot.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FullHands {
     /// To the meet, ahead of him on his way.
-    Cut { meet: Vec3, planned: u32, run: Run },
+    Cut { meet: Vec3, planned: u32 },
     /// At the meet, watching his way.
-    Wait { meet: Vec3, planned: u32, run: Run },
+    Wait { meet: Vec3, planned: u32 },
     /// After him.
-    Chase { planned: u32, run: Run },
+    Chase { planned: u32 },
 }
 
-impl State {
-    fn run(&self) -> Run {
-        match self {
-            Self::Cut { run, .. } | Self::Wait { run, .. } | Self::Chase { run, .. } => *run,
-        }
-    }
-}
-
-pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |number| cx.num(number);
     let give_up = rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S));
-    State::Chase {
+    let run = Run {
+        until: cx.now + (give_up * 1000.0) as u32,
+        lead_s: rng.range(num(n::LEAD_MIN_S), num(n::LEAD_MAX_S)),
+    };
+    if cx.intercept_carry(target).is_some_and(|carry| !carry.item.hands_full()) {
+        State::Armed(armed::State::Sent, run)
+    } else {
         // Planned at the first step.
-        planned: 0,
-        run: Run {
-            until: cx.now + (give_up * 1000.0) as u32,
-            lead_s: rng.range(num(n::LEAD_MIN_S), num(n::LEAD_MAX_S)),
-        },
+        State::FullHands(FullHands::Chase { planned: 0 }, run)
     }
 }
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |number| cx.num(number);
-    let run = state.run();
     let Some(carry) = cx.intercept_carry(target) else {
         return Step::Done("he no longer carries it");
     };
+    let (State::FullHands(_, run) | State::Armed(_, run)) = *state;
     if cx.now >= run.until {
         return Step::Failed("he got away");
     }
-    let Some(him) = cx.intercept_him(target, &carry) else {
+    match state {
+        State::FullHands(doing, _) => cut_off(doing, run, target, &carry, cx),
+        State::Armed(doing, _) => armed::step(doing, run, &carry, cx),
+    }
+}
+
+/// Against a man who cannot shoot: to a point of his way ahead of him, else after him.
+fn cut_off(doing: &mut FullHands, run: Run, target: TargetRef, carry: &Carry, cx: &Ctx) -> Step {
+    let num = |number| cx.num(number);
+    let Some(him) = cx.intercept_him(target, carry) else {
         return Step::Failed("lost him");
     };
-    let Some(home) = cx.intercept_home(&carry) else {
+    let Some(home) = cx.intercept_home(carry) else {
         return Step::Failed("no home of his");
     };
-    let age_ms = cx.intercept_him_age(target, &carry);
+    let age_ms = cx.intercept_him_age(target, carry);
     let replan_ms = (num(n::REPLAN_S) * 1000.0) as u32;
     let me = cx.me.feet;
     let close = me.distance_xz(him) < num(n::CLOSE_M);
     let past = |meet: Vec3| him.distance_xz(home) < meet.distance_xz(home) - num(n::PASSED_M);
     // Planned again: a meet, else the chase.
-    let replan = |state: &mut State| {
-        let last = match *state {
-            State::Cut { meet, .. } | State::Wait { meet, .. } => Some(meet),
-            State::Chase { .. } => None,
+    let replan = |doing: &mut FullHands| {
+        let last = match *doing {
+            FullHands::Cut { meet, .. } | FullHands::Wait { meet, .. } => Some(meet),
+            FullHands::Chase { .. } => None,
         };
         let planned_meet = cx.intercept_meet(him, home, run.lead_s, age_ms);
         if age_ms > STALE_AGE_MIN_MS {
@@ -599,55 +644,52 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                 planned_meet
             );
         }
-        *state = match planned_meet {
-            Some(meet) if !close => State::Cut {
+        *doing = match planned_meet {
+            Some(meet) if !close => FullHands::Cut {
                 // Kept if it hardly moved (the meet drifts as the bot
                 // nears it).
                 meet: last
                     .filter(|last| last.distance_xz(meet) <= num(n::KEEP_M) && !past(*last))
                     .unwrap_or(meet),
                 planned: cx.now,
-                run,
             },
-            _ => State::Chase {
-                planned: cx.now,
-                run,
-            },
+            _ => FullHands::Chase { planned: cx.now },
         };
     };
-    match *state {
-        State::Cut { meet, planned, .. } | State::Wait { meet, planned, .. }
+    match *doing {
+        FullHands::Cut { meet, planned } | FullHands::Wait { meet, planned }
             if close || past(meet) || cx.now >= planned + replan_ms =>
         {
-            replan(state);
+            replan(doing);
         }
-        State::Chase { planned, .. } if cx.now >= planned + replan_ms => replan(state),
+        FullHands::Chase { planned } if cx.now >= planned + replan_ms => replan(doing),
         _ => {}
     }
-    if let State::Cut { meet, planned, .. } = *state
+    if let FullHands::Cut { meet, planned } = *doing
         && me.distance_xz(meet) <= num(n::MEET_REACH_M)
     {
-        *state = State::Wait { meet, planned, run };
+        *doing = FullHands::Wait { meet, planned };
     }
-    match *state {
-        State::Cut { meet, .. } => Step::Continue(
-            Intent::to(meet, Pace::Run)
-                .within(num(n::MEET_REACH_M) * 0.7)
-                .looking(Look::Path),
-        ),
-        State::Wait { meet, .. } => Step::Continue(
-            Intent::to(meet, Pace::Walk)
-                .within(num(n::MEET_REACH_M))
-                .crouched()
-                .looking(Look::At(him)),
-        ),
-        State::Chase { .. } => {
+    match *doing {
+        FullHands::Cut { meet, .. } => cut_to(meet, cx),
+        FullHands::Wait { meet, .. } => wait_at(meet, him, cx),
+        FullHands::Chase { .. } => {
             if !cx.tactics.fine_goal(him, cx.now, cx.bot.map_side) {
                 return Step::Failed("he is in his base");
             }
             Step::Continue(Intent::to(him, Pace::Run).within(num(n::CHASE_REACH_M)))
         }
     }
+}
+
+/// To `meet`, a point of his way ahead of him.
+fn cut_to(meet: Vec3, cx: &Ctx) -> Step {
+    Step::Continue(Intent::to(meet, Pace::Run).within(cx.num(n::MEET_REACH_M) * 0.7).looking(Look::Path))
+}
+
+/// At `meet`, watching for him.
+fn wait_at(meet: Vec3, him: Vec3, cx: &Ctx) -> Step {
+    Step::Continue(Intent::to(meet, Pace::Walk).within(cx.num(n::MEET_REACH_M)).crouched().looking(Look::At(him)))
 }
 
 #[cfg(test)]

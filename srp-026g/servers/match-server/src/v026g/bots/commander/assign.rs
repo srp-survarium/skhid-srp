@@ -142,6 +142,7 @@ impl CommanderPass<'_> {
                     weapon: bot.weapon(&self.features.weapons, tuning),
                     map_side: bot.map_side,
                     current: Some((assignment.kind, assignment.target, now)),
+                    slot: assignment.slot,
                     last_ran: &bot.playing.last_ran,
                     partner: bot.playing.partner,
                     paired: bot.playing.paired,
