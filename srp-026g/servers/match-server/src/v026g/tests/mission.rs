@@ -2,12 +2,15 @@
 //! map.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ::mission::Humans;
 use mission_rule::tables::{Character, Kit, Point};
 use mission_rule::{Tables, Verdict};
 use session::v026g::match_kind::MatchKind;
+use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::static_info::{Kind, Start};
@@ -178,6 +181,145 @@ fn a_mission_plays_past_the_matchs_time() {
     assert_eq!(without_a_verdict.registry.match_count(), 1);
     assert!(ended(&mut without_a_verdict));
     assert_eq!(end(&without_a_verdict), MatchEnd::TimeLimit);
+}
+
+/// A match of a mission with the lines its panels are told.
+fn told(bench: &mut Bench, player: usize, lines: &[String]) {
+    let game = bench.server.games.get_mut(&bench.match_id).expect("the match is running");
+    for line in lines {
+        game.tell_panel(player, Line::new(line).expect("a line"));
+    }
+}
+
+/// The panel of each player is told that this is a mission, then its own lines, in order and each once, though the
+/// link loses every third datagram and a line takes more than one.
+#[test]
+fn a_panel_is_told_its_lines_in_order_over_a_link_that_loses() {
+    let mut bench = mission_bench(2, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    let mut count = 0;
+    bench.clients[0].lose = Some(Box::new(move |_| {
+        count += 1;
+        count % 3 == 0
+    }));
+    let mut expected = vec!["M|".to_owned()];
+    // Fewer lines in all than may wait for a panel.
+    for burst in 0..4 {
+        let line = |line: usize| format!("H {burst} {line}|{}", "ї".repeat(line * 80));
+        let lines: Vec<String> = (0..12).map(line).collect();
+        told(&mut bench, 0, &lines);
+        bench.run(40);
+        expected.extend(lines);
+    }
+    assert!(bench.until(20_000, |bench| bench.clients[0].panel_lines().len() >= expected.len()));
+    bench.run(2_000);
+    assert_eq!(bench.clients[0].panel_lines(), expected);
+    assert_eq!(bench.clients[1].panel_lines(), ["M|"]);
+    bench.assert_no_faults();
+}
+
+/// A game that comes back has an empty panel: it is told anew that this is a mission, and nothing of what was told
+/// before or while it was away.
+#[test]
+fn a_game_that_comes_back_begins_with_an_empty_panel() {
+    let mut bench = mission_bench(2, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    told(&mut bench, 0, &["G 1 - -|before".to_owned()]);
+    bench.run(500);
+    assert_eq!(bench.clients[0].panel_lines(), ["M|", "G 1 - -|before"]);
+    bench.clients[0].say_on_panel(0, "L uk");
+    bench.run(500);
+    assert_eq!(bench.game().heard_of_panel(0).unwrap(), ["L uk"]);
+
+    bench.restart(0);
+    bench.clients[0].connect();
+    assert!(bench.until(1_000, |bench| bench.clients[0].model.options.is_some()));
+    told(&mut bench, 0, &["G 2 - -|away".to_owned()]);
+    bench.join(0);
+    bench.run(500);
+    assert_eq!(bench.clients[0].panel_lines(), ["M|"]);
+    assert_eq!(bench.game().heard_of_panel(0).unwrap(), [""; 0]);
+    bench.assert_no_faults();
+}
+
+/// What the old game of a player said reaches nobody once the player is back with another: neither a line still in the
+/// air nor one the old game sends again.
+#[test]
+fn a_line_of_a_game_that_is_gone_is_not_taken_by_the_one_after_it() {
+    let mut bench = mission_bench(2, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    bench.clients[0].say_on_panel(0, "L uk");
+    bench.run(500);
+    bench.clients[0].say_on_panel(1, "P 1 2");
+    let late = bench.clients[0].poll(bench.ms);
+    assert!(!late.is_empty());
+    let old = bench.addrs[0];
+
+    bench.restart(0);
+    bench.join(0);
+    for datagram in &late {
+        bench.server.receive(old, datagram, bench.now());
+    }
+    bench.run(500);
+    assert_eq!(bench.game().heard_of_panel(0).unwrap(), [""; 0]);
+    bench.clients[0].say_on_panel(0, "L uk");
+    bench.run(500);
+    assert_eq!(bench.game().heard_of_panel(0).unwrap(), ["L uk"]);
+}
+
+/// A game that takes nothing for a while does not pile up lines: what waits is dropped, and once the game takes
+/// messages again the mission hears its panel's answer anew and tells it all it should show.
+#[test]
+fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
+    let mut bench = mission_bench(2, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    bench.clients[0].say_on_panel(0, "L uk");
+    bench.run(500);
+
+    let stopped = Arc::new(AtomicBool::new(true));
+    let line = stopped.clone();
+    bench.clients[0].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    told(&mut bench, 0, &["H 1|on its way".to_owned()]);
+    for number in 0..100 {
+        bench.run(5);
+        told(&mut bench, 0, &[format!("H 1|{number}")]);
+    }
+    stopped.store(false, Ordering::Relaxed);
+    assert!(bench.until(5_000, |bench| bench.game().heard_of_panel(0).unwrap() == ["L uk", "L uk"]));
+    told(&mut bench, 0, &["G 1 - -|now".to_owned()]);
+    bench.run(1_000);
+    assert_eq!(bench.clients[0].panel_lines(), ["M|", "H 1|on its way", "G 1 - -|now"]);
+    assert_eq!(bench.game().heard_of_panel(0).unwrap(), ["L uk", "L uk"]);
+}
+
+/// A game may say what it likes on its panel, as often as it likes: ten lines a second are heard.
+#[test]
+fn a_flood_of_lines_is_cut() {
+    let mut bench = mission_bench(2, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    for number in 0..200 {
+        bench.clients[0].say_on_panel(number, "P 1 2");
+    }
+    bench.run(900);
+    assert_eq!(bench.game().heard_of_panel(0).unwrap().len(), 10);
+}
+
+/// A match that is no mission has no panel: its games are told nothing, and what one says is dropped.
+#[test]
+fn a_match_that_is_no_mission_has_no_panel() {
+    let mut bench = Bench::new(2, MAP_TDM, Settings::default());
+    bench.join_all();
+    told(&mut bench, 0, &["M|".to_owned()]);
+    bench.clients[0].say_on_panel(0, "L uk");
+    bench.run(1_000);
+    assert_eq!(bench.clients[0].panel_lines(), [""; 0]);
+    assert_eq!(bench.game().heard_of_panel(0), None);
+    bench.assert_no_faults();
 }
 
 /// An empty folder of this test process for `name`'s recordings.
