@@ -1533,6 +1533,11 @@ pub fn playable() -> impl Iterator<Item = &'static MapMode> {
     all().iter().filter(|map| map.is_offered())
 }
 
+/// The missions' maps, by id ([`MapMode::mission`]).
+pub fn missions() -> impl Iterator<Item = &'static MapMode> {
+    all().iter().filter(|map| map.is_playable() && map.mission)
+}
+
 /// The shooting range's map: the one map whose data has stations (the lowest id, should the data have
 /// more), as a range match plays it. None when the game data has none. No id is written in code.
 pub fn range_map() -> Option<MatchMap> {

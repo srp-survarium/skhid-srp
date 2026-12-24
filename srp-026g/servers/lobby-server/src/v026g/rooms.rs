@@ -82,6 +82,7 @@
 //! | variable | default | meaning |
 //! |---|---|---|
 //! | `SRP_ROOMS_EXTRA_MAPS` | (none) | `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps (one the game data cannot play is left out, with a warning) |
+//! | `SRP_MISSIONS` | `off` | `on`: a room with a PIN and bots may be made on a mission's map and plays the mission. For trials on a local server: it goes when missions are released |
 
 use survarium::v026g::equipment_level::EquipmentLevel;
 use std::collections::{HashMap, HashSet};
@@ -111,6 +112,9 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use super::{MAINTENANCE_WINDOW, Profile};
 use super::core::{Core, Who};
 use super::play::{MatchPlayer, Running, match_profile};
+
+/// The rooms a mission is played from: those with a PIN and bots.
+const MISSIONS_FROM: BotsFrom = BotsFrom::Room(wire::Entry::Pin);
 
 /// The name of the lobby's own room in the list, where a player's has its
 /// maker's (the owner's of 2026-12-01: "it should be named FFA-only").
@@ -229,6 +233,9 @@ pub struct Config {
     /// `SRP_ROOMS_EXTRA_MAPS`: playable ids a pool may hold besides the
     /// match pool.
     pub extra_maps: Vec<maps::MapId>,
+    /// The missions' maps while `SRP_MISSIONS` is on, else none: what a room with a PIN and bots
+    /// may hold besides the bots' maps.
+    pub missions: Vec<maps::MapId>,
 }
 
 impl Default for Config {
@@ -236,6 +243,7 @@ impl Default for Config {
         Self {
             max_rooms: wire::rules().rooms_most,
             extra_maps: Vec::new(),
+            missions: Vec::new(),
         }
     }
 }
@@ -255,13 +263,32 @@ impl Config {
             }),
             None => Vec::new(),
         };
+        let missions = if missions_on(var("SRP_MISSIONS").as_deref()) {
+            maps::missions().map(|map| map.id).collect()
+        } else {
+            Vec::new()
+        };
         log::info!(
-            "Rooms: {max_rooms} at most, {} experimental maps",
+            "Rooms: {max_rooms} at most, {} experimental maps, {} missions' maps",
             extra_maps.len(),
+            missions.len(),
         );
         Self {
             max_rooms,
             extra_maps,
+            missions,
+        }
+    }
+}
+
+/// `SRP_MISSIONS`: `on`; unset, empty and `off` are off, and so is anything else, with an error in the log.
+fn missions_on(value: Option<&str>) -> bool {
+    match value.map(str::trim) {
+        Some("on") => true,
+        None | Some("" | "off") => false,
+        Some(other) => {
+            log::error!("SRP_MISSIONS is `{other}`; it must be on or off. Using off");
+            false
         }
     }
 }
@@ -356,6 +383,8 @@ pub(super) enum RoomKind {
     /// (`MatchKind::WithBots`, the owner's of 2026-11-05: "this should still
     /// give bot rewards").
     WithBots { bots: RoomBots, start: BotSeats },
+    /// A mission, with this many bodies of the server's on team 1 (`MatchKind::Mission`).
+    Mission { bodies: usize },
 }
 
 /// The server's bots a room's match is made with: whose they are, and how
@@ -460,18 +489,14 @@ impl Core<'_> {
     /// 6), then the experimental maps, the STALKER maps of both after every
     /// other (the owner's of 2026-11-15: "also when creating private rooms,
     /// stalker maps should be at the bottom of the list"), each part in its
-    /// order. A map's weathers come day, evening, rain whatever their ids
+    /// order. A mission's map is listed as an experimental one. A map's weathers come day, evening, rain whatever their ids
     /// (the owner's of 2026-11-18: "it should be day, evening, rain like in
     /// others"; the 0.21 School's rain is id 1, its day 174): [`maps::in_room_order`], which the
     /// site's stats list maps in too.
     fn every_room_map(&self) -> Vec<RoomMap> {
         let pool = &self.settings.maps;
-        let extra = self
-            .settings
-            .rooms
-            .extra_maps
-            .iter()
-            .filter(|id| !pool.contains(id));
+        let rooms = &self.settings.rooms;
+        let extra = rooms.extra_maps.iter().chain(&rooms.missions).filter(|id| !pool.contains(id));
         let listed: Vec<RoomMap> = pool
             .iter()
             .map(|id| (*id, false))
@@ -487,7 +512,8 @@ impl Core<'_> {
         // The create window marks one list of bots' maps, with a PIN or without: its create keeps those of its own
         // kind ([`Self::bot_maps_behind`]).
         let made_with_bots = [BotsFrom::Room(wire::Entry::Pin), BotsFrom::Room(wire::Entry::Open)];
-        let bot_maps = self.settings.pvb.bot_maps_ready(&made_with_bots);
+        let mut bot_maps = self.settings.pvb.bot_maps_ready(&made_with_bots);
+        bot_maps.extend(&self.settings.rooms.missions);
         self.room_maps()
             .into_iter()
             .map(|RoomMap { map, extra }| PoolEntry {
@@ -2129,13 +2155,26 @@ impl Core<'_> {
     }
 
     /// The maps the server's bots play now in a room made behind `door`: a private room's own bots, or an open room's
-    /// BOTS row, which it has when it is one of the mixed rooms. None in a private room of players alone.
+    /// BOTS row, which it has when it is one of the mixed rooms; behind a PIN the missions' maps too. None in a private
+    /// room of players alone.
     fn bot_maps_behind(&self, door: Door) -> Vec<maps::MapId> {
         let row = match door {
             Door::Open { .. } => Row::Bots,
             Door::Private { .. } => Row::Room,
         };
-        row.bots_from(door).map_or_else(Vec::new, |from| self.settings.pvb.bot_maps_ready(&[from]))
+        let Some(from) = row.bots_from(door) else {
+            return Vec::new();
+        };
+        let mut maps = self.settings.pvb.bot_maps_ready(&[from]);
+        if from == MISSIONS_FROM {
+            maps.extend(&self.settings.rooms.missions);
+        }
+        maps
+    }
+
+    /// Whether what is played on the map is a mission.
+    fn is_mission(&self, map: maps::MapId) -> bool {
+        self.settings.rooms.missions.contains(&map)
     }
 
     /// Restore the permanent rooms at startup or after cancelled maintenance:
@@ -2713,12 +2752,14 @@ impl Core<'_> {
     /// players alone; why not, and logged, if they may not play it now: they
     /// play only while the server's bots may play one more match (`pvb`: the
     /// mode on, under its most at once), only what they play from this kind of
-    /// room, and only on a map whose bots' built files are still ready.
+    /// room, and only on a map whose bots' built files are still ready. A
+    /// mission's people are the server's, so it needs its room with bots.
     fn room_bots(&self, key: u32, card: model::Card, now: Instant) -> Result<Option<RoomBots>, RoomCode> {
+        let mission = self.is_mission(card.played.map().id);
         let Some((room, from)) =
             self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)))
         else {
-            return Ok(None);
+            return if mission { Err(RoomCode::NotMade) } else { Ok(None) };
         };
         if !self.settings.pvb.enabled {
             log::info!("Room {key}: no match now, the server's bots play none");
@@ -2730,6 +2771,10 @@ impl Core<'_> {
             return Err(RoomCode::BotsAtLimit { running: running as u32, most: most as u32 });
         }
         let map = card.played.map();
+        if mission {
+            let fill = room.bot_fill(card).filter(|_| from == MISSIONS_FROM);
+            return fill.map(|fill| Some(RoomBots { from, fill })).ok_or(RoomCode::NotMade);
+        }
         if !session::v026g::pvb::plays(&card.played, from) {
             log::error!(
                 "Room {key}: refusing to start with bots on unsupported map {} ({}, {:?})",
@@ -2947,7 +2992,16 @@ impl Core<'_> {
             squad_ids.insert(account_id, next_squad);
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
-        let bots = bots.map(|bots| (bots, bots.fill.bots_to_start([teams[0].len(), teams[1].len()])));
+        let mission = self.is_mission(played.map().id);
+        let bots = bots.map(|bots| {
+            let players = [teams[0].len(), teams[1].len()];
+            let start = if mission {
+                BotSeats::Teams([0, session::MAX_PLAYERS_PER_MATCH.saturating_sub(players.iter().sum())])
+            } else {
+                bots.fill.bots_to_start(players)
+            };
+            (bots, start)
+        });
         // Players who come while it is played go behind the bots.
         let reserved = bots.map_or(0, |(_, start)| start.count());
         let Some(match_id) = self.store.matchmaking().seat_room(
@@ -2962,6 +3016,7 @@ impl Core<'_> {
             return;
         };
         let kind = match (bots, door.kind().entry) {
+            (Some((_, start)), _) if mission => RoomKind::Mission { bodies: start.count() },
             (Some((bots, start)), _) => RoomKind::WithBots { bots, start },
             (None, wire::Entry::Pin) => RoomKind::Private,
             (None, wire::Entry::Open) => RoomKind::Open,
@@ -3340,6 +3395,14 @@ fn phase_of(room: &model::Room, now: Instant) -> (RoomPhase, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missions_are_on_by_the_word_on_alone() {
+        assert!(missions_on(Some(" on ")));
+        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
+            assert!(!missions_on(off), "{off:?}");
+        }
+    }
 
     #[test]
     fn public_brackets_include_level_ten_in_the_lower_one() {

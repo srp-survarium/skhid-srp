@@ -1148,6 +1148,7 @@ impl Core<'_> {
                 // Listed on the shorter side, as everyone alone is: only the lobby's seating.
                 BotSeats::Own(bots) => server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots),
             },
+            (None, Some(RoomLaunch { kind: RoomKind::Mission { bodies }, .. })) => vec![1; bodies],
             (None, _) => Vec::new(),
         };
         // Against bots, a room's with bots too: paid as against bots; a room
@@ -1159,6 +1160,8 @@ impl Core<'_> {
             (None, Some(RoomKind::WithBots { bots: RoomBots { from, fill }, .. })) => {
                 (MatchKind::WithBots(from), Some(fill))
             }
+            // Nobody comes into it, so nobody takes a body's place.
+            (None, Some(RoomKind::Mission { .. })) => (MatchKind::Mission, None),
             (None, Some(RoomKind::Private)) => (MatchKind::PrivateRoom, None),
             (None, Some(RoomKind::Open) | None) => (MatchKind::Normal, None),
         };
