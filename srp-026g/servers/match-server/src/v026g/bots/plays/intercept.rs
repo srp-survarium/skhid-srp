@@ -162,7 +162,7 @@ impl Ctx<'_> {
     fn intercept_is_enemy(&self, place: Place) -> bool {
         self.view
             .place(place)
-            .is_some_and(|p| p.side != self.me.side)
+            .is_some_and(|p| self.view.is_foe(self.me.side, p))
     }
 
     /// [Gap 2] The carrier of `battery` as this bot may know him: the view's (the world names every carrier) for its own

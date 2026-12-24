@@ -108,12 +108,7 @@ pub(crate) fn a_carrier_fallen_under_its_walkway_route_gets_home() {
             bot.routing.route = Some((path::plan(grid, from, to).unwrap(), goal));
             planted = true;
         }
-        let (made, _) = bots.poll(Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        });
+        let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (
@@ -181,12 +176,7 @@ pub(crate) fn walk_to_goals(
             }
         }
         // `Bots::poll` with the play's step left out: the goal is given.
-        let clock_now = Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        };
+        let clock_now = Clock::running(clock, 600.0, 900.0);
         let view = bots
             .tracker
             .view(&clock_now, &bots.match_wide_tuning().kin, Some(&world));

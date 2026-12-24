@@ -149,6 +149,8 @@ mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod mission;
+mod panel;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
@@ -339,10 +341,6 @@ const ASKED_FOR: Duration = Duration::from_secs(6);
 const HASH_KEEP_MS: u32 = 30_000;
 /// The match ends this long after the clients' time limit.
 const END_GRACE_MS: u32 = 2_000;
-/// A mission without a verdict is stopped after so many times its map's match time. Once that time holds every restart with
-/// the mission's own clock and scenes; the other is for the talks, in which that clock stands and which have no end of
-/// their own.
-const MISSION_MATCH_TIMES: u32 = 2;
 /// A match without a client for this long is over.
 const ABANDONED: Duration = Duration::from_secs(60);
 /// A match everyone left is over at once, once every seat came in or the
@@ -431,6 +429,10 @@ const MOVE_STEPS: u32 = 4;
 /// its own ("CORRECTED", match.md section 5.1). Another 0.26g server ran
 /// with 300 ms against real clients.
 const ROSTER_LEAD_MS: u32 = 300;
+/// The first value that this server makes itself ([`Game::relay_own`]) is for a tick this far ahead: every game must have
+/// its relay before it plays that tick (a relay that comes 500 ms or more behind a game's clock is moved by it,
+/// `change_input` 0x1FAD1E), and a tick is not final for [`HORIZON_MS`].
+const OWN_VALUES_LEAD_MS: u32 = 300;
 /// How often clients' disagreeing hashes are logged at most.
 const DISAGREEMENT_LOG: Duration = Duration::from_secs(10);
 /// How often each live client is pinged (0xE6): its round trip and clock.
@@ -985,6 +987,8 @@ struct Peer {
     inputs_log: RefusalLog,
     /// Its refused and ignored uploads' log lines.
     uploads_log: RefusalLog,
+    /// Its mission panel, once it has one (`panel`).
+    panel: Option<panel::PanelLink>,
     /// The log lines of the worlds and handshakes it refused, and of its
     /// receipts that matched no offer.
     receipts_log: RefusalLog,
@@ -1284,7 +1288,7 @@ enum Relayed {
 enum Recipients {
     /// Every game but the player's own (its own input is its game's already).
     Others,
-    /// Every game: a value the server made for the player (the weapon desk's commit).
+    /// Every game: a value that the server made ([`Game::relay_own`]).
     Everyone,
 }
 
@@ -1366,6 +1370,8 @@ pub(crate) struct Game {
     drives: Vec<Option<driven::PlaceDriver>>,
     /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
     range: Option<super::range_targets::RangeTargets>,
+    /// A mission's people (`MatchKind::Mission`). None in any other match.
+    people: Option<mission::People>,
     /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
     /// other match.
     desk: Option<desk::Desk>,
@@ -1402,6 +1408,7 @@ impl Game {
         let players = formed.places.len();
         let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
+        let people = mission::People::of(&formed, &settings);
         // Once for the match: a non-bot private room removes nobody; normal
         // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
         // `pvb_zero_activity`.
@@ -1469,6 +1476,7 @@ impl Game {
             afk,
             drives,
             range,
+            people,
             desk: desk::Desk::of(formed.played.match_map().map()),
             walkers,
             formed,
@@ -1490,8 +1498,6 @@ impl Game {
             "match_level": self.formed.match_level,
             "growing_roster": self.formed.growing_roster,
             "vs_bots": self.formed.kind.vs_bots(),
-            // Read by `record::is_mission`.
-            "mission": self.formed.kind == MatchKind::Mission,
             "initial_players": self.formed.initial_players,
             "late_inputs": format!("{:?}", self.settings.late_inputs),
             "places": self.places_note(0),
@@ -1768,6 +1774,7 @@ impl Game {
             input_violations: InputViolations::default(),
             inputs_log: RefusalLog::default(),
             uploads_log: RefusalLog::default(),
+            panel: None,
             receipts_log: RefusalLog::default(),
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
@@ -1948,12 +1955,23 @@ impl Game {
         let Some(carrier) = srp_validate::report::Carrier::parse(payload) else {
             return false;
         };
-        // The weapon desk's requests are told apart by their number (`desk`), not by the key.
-        if let srp_validate::report::Body::Desk(request) = carrier.body {
-            if carrier.match_id == super::registry::static_id(self.id) {
-                self.desk_request(index, request, now);
+        // The weapon desk's requests and the panel's lines are told apart by their number (`desk`, `panel`), not by
+        // the key.
+        let of_this_match = carrier.match_id == super::registry::static_id(self.id);
+        match carrier.body {
+            srp_validate::report::Body::Desk(request) => {
+                if of_this_match {
+                    self.desk_request(index, request, now);
+                }
+                return true;
             }
-            return true;
+            srp_validate::report::Body::Panel(said) => {
+                if of_this_match {
+                    self.panel_said(index, &said, now);
+                }
+                return true;
+            }
+            _ => {}
         }
         let (Some(peer), Some(place)) = (
             self.peers.get_mut(index).and_then(Option::as_mut),
@@ -1961,7 +1979,7 @@ impl Game {
         ) else {
             return true;
         };
-        if carrier.match_id != super::registry::static_id(self.id) || !peer.reports_heard.insert(carrier.key()) {
+        if !of_this_match || !peer.reports_heard.insert(carrier.key()) {
             return true;
         }
         if let srp_validate::report::Body::Timeline(piece) = &carrier.body {
@@ -4020,6 +4038,9 @@ impl Game {
         }
         peer.entered_early = None;
         let reload = std::mem::take(&mut peer.reload_due);
+        if entering {
+            self.open_panel(index);
+        }
         if let Some(at) = early {
             log::info!(
                 "Match {id:#x}: player {index} is back in, from the snapshot at {time} ms (it \
@@ -4355,10 +4376,10 @@ impl Game {
             let oldest = clock.saturating_sub(INPUT_MAX_AGE_MS);
             peer.profiles_seen.retain(|(seen, _)| *seen >= oldest);
         }
-        // A weapon desk's value only this server makes (`desk`), in every match: a game never sends
-        // one; its owner drops it as a late one.
-        if range_desk::Value::parse(value).is_some() {
-            log::warn!("Match {:#x}: player {index} sent the desk's value {value:#x} itself: discarded", self.id);
+        // A value of the weapon desk (`desk`) or of a mission's command (`mission`) only this server makes, in every
+        // match: a game never sends one; its owner drops it as a late one.
+        if range_desk::Value::parse(value).is_some() || mission_rule::Value::parse(value).is_some() {
+            log::warn!("Match {:#x}: player {index} sent the server's own value {value:#x} itself: discarded", self.id);
             answer_owner(peer, Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None), clock, now);
             return;
         }
@@ -4463,8 +4484,7 @@ impl Game {
         self.relay_to(index, what, time, now, Recipients::Others);
     }
 
-    /// [`Self::relay_to_others`], or to every game, the player's own too (the weapon desk's
-    /// commit, which this server makes: `desk`).
+    /// [`Self::relay_to_others`], or to every game, the player's own too ([`Self::relay_own`]).
     fn relay_to(&mut self, index: usize, what: &Relayed, time: u32, now: Instant, to: Recipients) {
         self.note_choice(index, what, time);
         // A solo human's inputs have no recipient. Keep the accepted
@@ -4521,6 +4541,30 @@ impl Game {
                 _ => {}
             }
         }
+    }
+
+    /// The time of the first of the values that [`Self::relay_own`] relays now.
+    fn own_values_from(&self, free_from: u32, now: Instant) -> u32 {
+        grid_up((self.clock(now) + OWN_VALUES_LEAD_MS).max(free_from))
+    }
+
+    /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
+    /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
+    /// Gives the first time after the last of them.
+    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, now: Instant) -> u32 {
+        let mut time = self.own_values_from(free_from, now);
+        for value in values {
+            // Never on a tick of another profile input of the place: a game keeps one value a place a tick (0x1FBFC2),
+            // and would keep another than the others do.
+            while self.inputs.iter().any(|&(at, of, what)| at == time && of == index && matches!(what, Relayed::Profile { .. })) {
+                time += TICK_MS;
+            }
+            let what = Relayed::Profile { tick: tick_byte(time), value };
+            self.relay_to(index, &what, time, now, Recipients::Everyone);
+            self.inputs.push((time, index, what));
+            time += TICK_MS;
+        }
+        time
     }
 
     /// A client's whole world came (its 0xE0 chunks).
@@ -4910,7 +4954,7 @@ impl Game {
         let over = playing
             && match self.game_mode() {
                 // A mission's end is its own rule's verdict, whoever died.
-                RuleMode::TeamDeathmatch if self.formed.kind == MatchKind::Mission => decoded
+                RuleMode::Mission => decoded
                     .rules
                     .as_ref()
                     .and_then(|read| read.mission)
@@ -6775,6 +6819,7 @@ impl Game {
     /// has taken its datagrams, before the poll (`server::run_bot_worker`).
     pub fn transmit(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
         let mut datagrams = Vec::new();
+        let mut begin_panels = Vec::new();
         for (index, peer) in self.peers.iter_mut().enumerate() {
             let Some(peer) = peer else {
                 continue;
@@ -6782,6 +6827,9 @@ impl Game {
             if !peer.held.is_empty() && now >= peer.held_until {
                 flush_held(peer);
                 peer.held_until = now + WAITING_RELAY_FLUSH;
+            }
+            if peer.panel.as_mut().is_some_and(|panel| panel.send(&mut peer.transport)) {
+                begin_panels.push(index);
             }
             let sent = peer.transport.poll(now);
             if let Some(recording) = self.recording.as_mut() {
@@ -6791,21 +6839,24 @@ impl Game {
             }
             datagrams.extend(sent.into_iter().map(|datagram| (peer.addr, datagram)));
         }
+        for index in begin_panels {
+            self.begin_panel(index);
+        }
         datagrams
     }
 
     /// How long after the start of play the end of a match can come that
     /// plays past the time rule's end, for its end is its own rule's:
-    /// Artifact Hunt's (rounds, sudden death) and a mission's. Only one whose
-    /// worlds never showed that end by then is stopped by the time. `None`:
-    /// the time rule ends the match.
+    /// Artifact Hunt's (rounds, sudden death) and a mission's (its time limit
+    /// with every restart, and the moment in which its verdict is shown).
+    /// Only one whose worlds never showed that end by then is stopped by the
+    /// time. `None`: the time rule ends the match.
     fn latest_own_end(&self) -> Option<u32> {
-        match self.formed.kind {
-            MatchKind::Mission => Some(self.rule.params.match_ms.saturating_mul(MISSION_MATCH_TIMES)),
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => {
-                self.formed.played.map().artefact_hunt.map(|params| params.horizon())
-            }
+        if let Some(mission) = &self.formed.mission {
+            let longest = mission.head.longest().duration().as_millis();
+            return Some(u32::try_from(longest).unwrap_or(u32::MAX).saturating_add(rules::END_DELAY_MS));
         }
+        self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }
 
     /// The end of the match: the mode's rule, as a trusted snapshot showed
@@ -7020,9 +7071,11 @@ impl Game {
         self.empty_since.is_some()
             && !self.rejoin.holds()
             && self.first_entered.is_some_and(|first| {
+                // Nobody waits for a mission's body.
                 let all_came = (0..self.players()).all(|index| {
-                    self.players_events()
-                        .any(|(_, who, entered)| *who == index && *entered)
+                    self.is_body(index)
+                        || self.players_events()
+                            .any(|(_, who, entered)| *who == index && *entered)
                 });
                 all_came || self.clock(now) >= first + SEATS_COME_WITHIN_MS
             })

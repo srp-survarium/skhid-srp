@@ -407,6 +407,7 @@ fn mate_at(place: usize, feet: Vec3, yaw: f32) -> PlaceView {
     PlaceView {
         place,
         side: Side::FIRST,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,
@@ -608,12 +609,7 @@ pub(crate) fn a_trap_that_goes_off_under_a_body_is_given_to_the_ears() {
     assert_eq!(bots.tracker.nearest_body(human, 3.0), Some(1));
     let under = Vec3::new(71.0, 0.0, 12.0);
     let snaps = |bots: &mut Bots, at: u32| {
-        let clock = Clock {
-            clock: at,
-            time_left_s: 0.0,
-            total_s: 0.0,
-            match_runs: true,
-        };
+        let clock = Clock::running(at, 0.0, 0.0);
         let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, None);
         view.sounds
             .iter()

@@ -1,0 +1,8 @@
+  1.0 G 0 - 500,0,0|Find the baker.
+  1.0 N 599 r|
+ 25.0 H 2|He waits at the bridge.
+ 25.0 S 2 loner r|Villager|Over here!
+ 30.0 G 0 - -|
+ 41.0 G 1 - @7|Ring the bell.
+ 41.0 S 2 loner n|Villager|Mind the rope.
+ 50.0 S 2 - v||Well rung.

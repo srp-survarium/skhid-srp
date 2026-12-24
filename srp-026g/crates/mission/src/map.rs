@@ -1,5 +1,8 @@
 //! The places of a map that its missions can name.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -181,6 +184,33 @@ pub struct WhenWary {
     pub leave: Vec<Name>,
     pub pairs: bool,
     pub boss_inside: bool,
+}
+
+impl Map {
+    /// Whether somebody whose feet are here is inside the area.
+    pub fn is_inside(&self, area: &Name, feet: Position) -> bool {
+        let Area { ground, low, high } = &self.areas[area];
+        let is_low_enough = high.is_none_or(|high| feet.y <= high);
+        let is_high_enough = low.is_none_or(|low| feet.y >= low);
+        let is_on_ground = match ground {
+            Ground::Circle { at, r } => {
+                let center = self.points[at].position;
+                (feet.x - center.x).hypot(feet.z - center.z) <= r.0
+            }
+            Ground::Polygon(corners) => is_among(corners, feet),
+        };
+        is_low_enough && is_high_enough && is_on_ground
+    }
+}
+
+/// Somebody is inside a polygon if a line from him to the east crosses its edges an odd number of times.
+fn is_among(corners: &[[f64; 2]], Position { x, z, .. }: Position) -> bool {
+    let edges = corners.iter().zip(corners.iter().cycle().skip(1));
+    let crossed = edges.filter(|([from_x, from_z], [to_x, to_z])| {
+        let reaches = (*from_z > z) != (*to_z > z);
+        reaches && x < from_x + (z - from_z) / (to_z - from_z) * (to_x - from_x)
+    });
+    crossed.count() % 2 == 1
 }
 
 impl Asks for Map {

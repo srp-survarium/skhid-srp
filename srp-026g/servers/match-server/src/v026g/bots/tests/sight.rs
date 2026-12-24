@@ -74,12 +74,7 @@ pub(crate) fn the_thinks_due_are_counted_from_the_bots_that_have_entered_and_are
         Trace::none(0),
     );
     let mut view = bots.tracker.view(
-        &Clock {
-            clock: 5_000,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        },
+        &Clock::running(5_000, 600.0, 900.0),
         &bots.match_wide_tuning().kin,
         Some(&*world),
     );

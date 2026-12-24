@@ -313,7 +313,7 @@ impl Task {
             .filter(|state| match state {
                 BatteryState::Home(_) => false,
                 BatteryState::Carried(Some(carrier)) => {
-                    cx.view.place(*carrier).is_none_or(|p| p.side != cx.me.side)
+                    cx.view.place(*carrier).is_none_or(|p| cx.view.is_foe(cx.me.side, p))
                 }
                 _ => true,
             })

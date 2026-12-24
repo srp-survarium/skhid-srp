@@ -24,6 +24,7 @@
 use std::collections::BTreeMap;
 use std::env::VarError;
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use crate::v026g::bots::side::Side;
 
@@ -114,7 +115,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "[A320] `1`: the writer's short routes (starts 25-45 m out, firing floors 8-18 m, routes of 60 m at most; a human route keeps its last 60 m)",
     ),
     s("SRP_WRITE_FLANK_ROUTES", "off", "[A320] a path: `write_flank_routes` (tests/flank_build.rs) writes the flank-route table there"),
-    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits/faction_arms.rs, to `data/`)"),
+    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits/faction_arms.rs, to `data/`), the sneak tables (standin_sneak.rs, to `data/`)"),
     // The bots' side: tuning of the bench's bots.
     s("SRP_BENCH_BATTERY_SIGHT_M", "the tuning's", "SenseTuning::battery_sight_m"),
     s("SRP_BENCH_CAMPER", "unset", "the place of the stand-in camper; in a match of Catch the Artifact or Artifact Hunt he is the person who keeps the artefact (`standin_holder.rs`): he goes for it where it lies, takes it to his spot near by, stays there and goes back for it after his death, by his own aim and spot settings; a match of the other lone modes refuses him"),
@@ -481,6 +482,21 @@ pub(crate) fn bench_world_ms(settings: &BenchSettings) -> u32 {
 pub(crate) fn bench_settings() -> &'static BenchSettings {
     static SETTINGS_READ: OnceLock<BenchSettings> = OnceLock::new();
     SETTINGS_READ.get_or_init(BenchSettings::from_env)
+}
+
+/// The folder that `SRP_WRITE_GOLDEN` names. A test that holds a text to a kept file writes the text there, if it is asked to, and
+/// compares nothing.
+pub(crate) struct GoldenFolder(PathBuf);
+
+impl GoldenFolder {
+    pub(crate) fn asked() -> Option<Self> {
+        bench_settings().var_os("SRP_WRITE_GOLDEN").map(|folder| Self(folder.into()))
+    }
+
+    pub(crate) fn write(&self, file: &str, text: &str) {
+        std::fs::create_dir_all(&self.0).unwrap();
+        std::fs::write(self.0.join(file), text).unwrap();
+    }
 }
 
 #[cfg(test)]
