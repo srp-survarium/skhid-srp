@@ -593,6 +593,11 @@ impl Tracker {
         self.places.get(place).map(|state| &state.body)
     }
 
+    /// Whether the last world that showed `place` shows it alive.
+    pub(super) fn is_alive(&self, place: Place) -> bool {
+        self.places.get(place).is_some_and(|state| state.present && state.alive)
+    }
+
     /// [`BodyTrack::tell_calm`] of the body at `place`; nobody else's is calm.
     pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
         if let Some(state) = self.places.get_mut(place) {

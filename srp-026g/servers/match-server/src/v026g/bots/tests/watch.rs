@@ -2,7 +2,7 @@
 
 use mission::Span;
 use mission::map::Round as Order;
-use mission::words::Alert;
+use mission::words::{Alarm, Alert};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
@@ -165,6 +165,11 @@ impl Match {
         farthest
     }
 
+    /// How alert the group is at `now` and how alarmed it ever was, as the story is told.
+    fn told_the_story(&self, now: u32) -> (Alert, Alarm) {
+        (self.bots.alert_of(FAR, now).expect("a group on watch"), self.bots.was_alarmed(FAR).expect("a group on watch"))
+    }
+
     fn level(&self, man: Place) -> Alert {
         self.bots.bots[man].as_ref().and_then(|bot| bot.features.alert.level()).expect("a man on watch")
     }
@@ -186,6 +191,7 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
     while game.clock < sure + STARTLE_MS - 50 {
         assert_eq!(game.step(GUARD) & (key::FIRE | LEGS), 0, "at {} ms, sure since {sure}", game.clock);
         assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Calm; 2], "at {} ms", game.clock);
+        assert_eq!(game.told_the_story(game.clock), (Alert::Looking, Alarm::Calm), "at {} ms", game.clock);
     }
     let fires = |game: &mut Match| game.step(GUARD) & key::FIRE != 0;
     while !fires(&mut game) {
@@ -195,6 +201,34 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
         game.step(GUARD);
     }
     assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Searching, Alert::Wary]);
+    assert_eq!(game.told_the_story(game.clock), (Alert::Fighting, Alarm::Fighting));
+}
+
+/// A guard who is stopped inside his two seconds has alarmed nobody. With nobody left of the group its alarm goes down as it always does,
+/// and that it was raised stays so.
+#[test]
+fn the_story_hears_of_an_alarm_when_the_group_does_and_of_its_end() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
+    game.until(game.clock + 1_500);
+    let (alert, was_alarmed) = game.told_the_story(game.clock);
+    assert!(alert <= Alert::Looking && was_alarmed == Alarm::Calm, "{alert:?}, {was_alarmed:?}");
+
+    let mut game = Match::with_player_at(IN_SIGHT);
+    while game.told_the_story(game.clock).1 != Alarm::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 12_000, "nobody tells");
+    }
+    for man in [GUARD, MATE, FAR] {
+        game.game.kill(man, PLAYER, standin::Kill::Enemy, game.game.tick);
+    }
+    game.until(game.clock + 1_500);
+    let later = [0, 40_000].map(|ms| game.told_the_story(game.clock + ms));
+    assert_eq!(later, [(Alert::Fighting, Alarm::Fighting), (Alert::Wary, Alarm::Fighting)]);
 }
 
 /// The player stands 20 m before the guard.

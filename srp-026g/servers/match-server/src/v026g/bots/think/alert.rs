@@ -214,6 +214,19 @@ impl Watch {
         self.group.known(man)
     }
 
+    /// [`Group::alert`] at `now` of the match's clock, with these men of it alive.
+    pub(crate) fn alert<'a>(&self, men: impl IntoIterator<Item = &'a BotState>, now: u32) -> mission::words::Alert {
+        // Its own time runs only while one of its men thinks.
+        let mut group = self.group.clone();
+        group.step(Time::of_clock(now), GroupEvent::Quiet, &self.numbers);
+        group.alert(men.into_iter().filter_map(|state| state.man.as_ref()))
+    }
+
+    /// [`Group::was_alarmed`].
+    pub(crate) fn was_alarmed(&self) -> mission::words::Alarm {
+        self.group.was_alarmed()
+    }
+
     /// What the mates of this man have called out since he had news of so many calls.
     fn called_since(&self, had: usize, man: Place) -> impl Iterator<Item = &Said> {
         self.calls[had..].iter().filter(move |said| said.by != man)
