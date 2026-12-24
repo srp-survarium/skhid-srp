@@ -66,9 +66,22 @@ package survarium.controls
          this.victim_name.autoSize = TextFieldAutoSize.LEFT;
       }
       
+      // A trap that belongs to nobody killed: there is no killer. The game tells it as a suicide, with the
+      // victim's name in the killer's place; it is shown as the trap and whom it killed.
+      private static function withoutKiller(data:Object) : void
+      {
+         data.action_id = CombatAction.KILL;
+         data.who_name = "";
+         data.extra_icon = 0;
+      }
+
       public function setData(data:Object) : void
       {
          _data = data;
+         if(data.nobodys_trap == 1)
+         {
+            withoutKiller(data);
+         }
          var _action_id:uint = (data.action_id);
          var ll:* = this._states[_action_id];
          gotoAndStop(ll);

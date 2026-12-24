@@ -5,6 +5,7 @@ use super::region_field::REGION_DANGER_HALF_LIFE_S;
 use super::super::view::{LoneShown, PlaceView, Standing, TakeRule};
 use super::*;
 use crate::v026g::bots::body::Carried;
+use crate::v026g::bots::side::Party;
 
 /// A throw claim holds against the teammates' rolls, not the thrower's
 /// own, for the window the roll asks, and is dropped much later.
@@ -343,20 +344,23 @@ fn the_hud_follows_the_worlds_mask_through_a_fall_and_a_reset() {
     assert_eq!(step(&theirs_now, &home, 8), [None, None]);
 }
 
+/// Where the bots stand whose place says nothing.
+const HERE: Vec3 = Vec3::ZERO;
+
 #[test]
 fn callouts_reach_teammates_later_and_never_cheats() {
     let mut team = TeamKnowledge::default();
-    team.call_out(1, &seen(5, 1_000), 1_000);
+    team.call_out(1, HERE, &seen(5, 1_000), 1_000);
     let cheat = Percept {
         source: Source::Cheat(CheatKind::Radar),
         ..seen(6, 1_000)
     };
-    team.call_out(1, &cheat, 1_000);
-    assert!(team.heard_by(2, 1_500).is_empty());
-    let heard = team.heard_by(2, 2_000);
+    team.call_out(1, HERE, &cheat, 1_000);
+    assert!(team.heard_by(2, HERE, 1_500).is_empty());
+    let heard = team.heard_by(2, HERE, 2_000);
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].source, Source::Told { by: 1 });
-    assert!(team.heard_by(1, 2_000).is_empty(), "not its own");
+    assert!(team.heard_by(1, HERE, 2_000).is_empty(), "not its own");
 }
 
 /// Match 0x5402a730: the human's track in the enemy bots' memories was
@@ -426,16 +430,52 @@ fn a_callout_does_not_wipe_the_bots_own_hearing() {
     assert!(memory.seen(7, 8_560, 8_560).is_none(), "no sight since 8.1 s");
 }
 
+/// What the men of a mission's group know: their shouts carry 25 m.
+fn of_a_group() -> TeamKnowledge {
+    TeamKnowledge::of(Scope::of_group(Party::numbered(1), 1), &Tuning::default())
+}
+
+/// A mission's men have no radio: what one of them senses stays his own, and "shot from there" is a shout, heard by the mates near him.
+#[test]
+fn men_who_tell_by_voice_hear_a_shout_and_no_callout() {
+    let shot = ShotFrom { by: 1, at: Vec3::new(5.0, 0.0, 0.0), bearing: 0.0, time: 1_000 };
+    let told = |mut team: TeamKnowledge, ear: Vec3| {
+        team.call_out(1, shot.at, &seen(5, 1_000), 0);
+        team.call_shot_from(shot);
+        (team.heard_by(2, ear, 1_000).len(), team.shots_told(2, ear, 1_000).count())
+    };
+    let (near, far) = (Vec3::new(29.0, 0.0, 0.0), Vec3::new(31.0, 0.0, 0.0));
+    assert_eq!([near, far].map(|ear| told(of_a_group(), ear)), [(0, 1), (0, 0)]);
+    assert_eq!([near, far].map(|ear| told(TeamKnowledge::default(), ear)), [(1, 1); 2], "a team's radio carries both everywhere");
+}
+
+/// "Shot from there" is for the others, and once the word is out.
+#[test]
+fn a_shot_from_there_is_told_to_the_others_once_it_is_said() {
+    let mut team = TeamKnowledge::default();
+    team.call_shot_from(ShotFrom { by: 1, at: HERE, bearing: 0.0, time: 1_000 });
+    assert_eq!([(2, 999), (2, 1_000), (1, 1_000)].map(|(me, now)| team.shots_told(me, HERE, now).count()), [0, 1, 0]);
+}
+
+/// How they tell each other is theirs for the match.
+#[test]
+fn men_who_tell_by_voice_still_do_in_the_next_round() {
+    let mut team = of_a_group();
+    team.round_began();
+    team.call_out(1, HERE, &seen(5, 1_000), 0);
+    assert!(team.heard_by(2, HERE, 1_000).is_empty());
+}
+
 #[test]
 fn a_callout_is_heard_once_and_a_dead_enemys_not_at_all() {
     let mut team = TeamKnowledge::default();
-    team.call_out(1, &seen(5, 1_000), 1_000);
-    team.call_out(1, &seen(6, 1_000), 1_000);
-    assert_eq!(team.heard_by(2, 2_000).len(), 2);
-    assert!(team.heard_by(2, 2_200).is_empty(), "taken already");
-    assert_eq!(team.heard_by(3, 2_200).len(), 2, "another bot's own");
+    team.call_out(1, HERE, &seen(5, 1_000), 1_000);
+    team.call_out(1, HERE, &seen(6, 1_000), 1_000);
+    assert_eq!(team.heard_by(2, HERE, 2_000).len(), 2);
+    assert!(team.heard_by(2, HERE, 2_200).is_empty(), "taken already");
+    assert_eq!(team.heard_by(3, HERE, 2_200).len(), 2, "another bot's own");
     team.forget_callouts(5);
-    let left: Vec<Place> = team.heard_by(4, 2_300).iter().map(|p| p.who).collect();
+    let left: Vec<Place> = team.heard_by(4, HERE, 2_300).iter().map(|p| p.who).collect();
     assert_eq!(left, vec![6]);
 }
 

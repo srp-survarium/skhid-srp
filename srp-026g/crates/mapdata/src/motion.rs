@@ -794,6 +794,20 @@ impl ClientBody {
     /// Runtime-only [`Self::tick`] applying rev 76-78 per-place [`SpeedBonuses`] via [`Self::walk_of_with_bonuses`].
     pub fn tick_with_bonuses(&mut self, world: &impl Walker, kin: Kin, bonuses: SpeedBonuses, now: Input) -> Tick {
         let (walk, blend) = self.walk_of_with_bonuses(now, kin, bonuses);
+        self.stepped(world, kin, now, walk, blend)
+    }
+
+    /// Runtime-only [`Self::tick`] of a body on the ground whose walk is none of the keys' gaits: `local` is its velocity in this
+    /// step, and the gait that comes after blends in from it. Not called by grid builders or memo sites, as
+    /// [`Self::tick_with_bonuses`].
+    pub fn tick_walking(&mut self, world: &impl Walker, kin: Kin, now: Input, local: Local) -> Tick {
+        let local = capped(local, now.keys, kin.level);
+        let v = to_world(local, self.walk_yaw);
+        self.stepped(world, kin, now, [v[0] * DT, v[1] * DT], WalkBlend::at(local, Clip::OnSite))
+    }
+
+    /// The runtime-only ticks' step by `walk` (m over the step, map frame), with `blend` after it.
+    fn stepped(&mut self, world: &impl Walker, kin: Kin, now: Input, walk: [f32; 2], blend: WalkBlend) -> Tick {
         let (notes, walk) = match &mut self.phase {
             Phase::Flying(flying) => {
                 let sign = |a: u32, b: u32| i8::from(now.keys & a != 0) - i8::from(now.keys & b != 0);

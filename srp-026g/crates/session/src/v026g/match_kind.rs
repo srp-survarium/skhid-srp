@@ -72,9 +72,9 @@ pub enum ServerPlaces {
 }
 
 impl MatchKind {
-    /// What the server's places are. Only fighting bots have a map to know,
-    /// pockets to fill and an equipment and a role to read; a target and a
-    /// body keep the kits they were given.
+    /// What the server's places are. Only fighting bots have pockets to
+    /// fill and an equipment and a role to read; a target and a body keep
+    /// the kits they were given.
     pub fn server_places(self) -> ServerPlaces {
         match self {
             Self::Normal | Self::PrivateRoom | Self::WithBots(_) => ServerPlaces::Bots,

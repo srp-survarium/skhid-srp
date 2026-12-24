@@ -6,11 +6,13 @@
 //! changed by nothing but the match server's commands, which every game plays at their tick, and by
 //! who dies and who enters. What any of it does is the crate's (`mission_rule::State`). Each life of a
 //! body begins at the point and as the character that the rule names for its place, and a body that
-//! died stays dead until its place enters again. In any other match this patch does nothing.
+//! died stays dead until its place enters again. The mission's own traps lie where the rule says
+//! (patch 605). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Fault, PLACES, Place, State, Stepped, Tables};
+use mission_rule::{Command, Fault, PLACES, Place, State, Stepped, Tables, TrapRow};
 
+use crate::mission_traps;
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::{Context, Flow, Lock, NoExit, OptionsRead, Thread, mission_rule as native, respawn};
@@ -26,7 +28,7 @@ struct Mission {
 /// The match whose options were read last; none if that is no mission.
 static MISSION: Lock<Option<Mission>> = Lock::new(None);
 
-/// The points and characters of the match, if it is a mission.
+/// The tables of the match, if it is a mission.
 pub fn tables(thread: &Thread) -> Option<Tables> {
     MISSION.with(thread, |mission| Some(mission.as_ref()?.tables.clone()))
 }
@@ -39,6 +41,13 @@ pub fn running(thread: &Thread) -> bool {
 /// Whether the one who lives at `place` is a body of a mission that walks calmly.
 pub fn calm(thread: &Thread, place: Place) -> bool {
     MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.calm(place)))
+}
+
+/// Whether `trap` lets the one who lives at `place` pass.
+pub fn lets_pass(thread: &Thread, trap: TrapRow, place: Place) -> bool {
+    MISSION.with(thread, |mission| {
+        mission.as_ref().is_some_and(|Mission { tables, rule }| rule.lets_pass(tables, trap, place))
+    })
 }
 
 /// process_static_match_info after its deserialize.
@@ -111,26 +120,46 @@ fn happened(thread: &Thread, place: Option<srp_validate::Place>, what: fn(&mut S
     });
 }
 
-/// The respawn rule's tick, before the tick's spawns: the commands of the tick; the held dead lose
-/// the time that the game gave them; the lives that begin at the tick do so where the rule says. The
-/// players' lives are the game's own.
+/// The respawn rule's tick, before the tick's spawns: the commands of the tick, then what they change
+/// about the traps, in their order; the held dead lose the time that the game gave them; the lives
+/// that begin at the tick do so where the rule says. The players' lives are the game's own.
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    // At most one command a lane ends in a tick.
+    let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
     MISSION.with(thread, |mission| {
         let Some(Mission { rule, .. }) = mission else { return };
-        for (lane, value) in native::values(ctx) {
-            if let Stepped::Fault(fault) = rule.step(lane, value) {
-                tell(thread, "lane", lane, meaning(fault));
+        for (moved, (lane, value)) in moved.iter_mut().zip(native::values(ctx)) {
+            let before = *rule;
+            match rule.step(lane, value) {
+                Stepped::Done(Command::LayTrap(trap) | Command::TakeTrap(trap)) => {
+                    *moved = Some((trap, rule.laid(trap))).filter(|&(_, laid)| laid != before.laid(trap));
+                }
+                Stepped::Fault(fault) => tell(thread, "lane", lane, meaning(fault)),
+                Stepped::Begun | Stepped::Received | Stepped::Done(_) => {}
             }
         }
     });
     let rule = MISSION.with(thread, |mission| Some(mission.as_ref()?.rule));
     if let Some((rule, tick)) = rule.zip(RespawnTick::at(ctx)) {
+        moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
         let places = (0..PLACES).filter_map(Place::new);
         places.filter(|place| rule.held(*place)).for_each(|place| tick.void(place.get()));
         tick.due().filter_map(Place::new).for_each(|place| begin_life(&tick, place));
     }
     Flow::Continue
+}
+
+/// `trap` lies at its point from this tick on, or nowhere. One that the match's tables have not lies
+/// nowhere.
+fn move_trap(tick: &RespawnTick<'_>, trap: TrapRow, laid: bool) {
+    let thread = tick.thread();
+    let row = MISSION.with(thread, |mission| mission.as_ref()?.tables.trap(trap));
+    if row.is_none() {
+        log::refusal(thread, &[Text("mission rule: a command for trap "), Dec(u32::from(trap.get())), Text(", which the match has not")]);
+    }
+    let point = row.map(|(point, _)| point).filter(|_| laid);
+    mission_traps::change(thread, trap, point, tick.time());
 }
 
 /// The next life of `place` begins where and as whom the rule says, if the server gives out its

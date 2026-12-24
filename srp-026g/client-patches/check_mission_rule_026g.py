@@ -47,7 +47,7 @@ from check_blackout_026g import empty_options, srpx
 
 KEPT_RUNS = Path(__file__).resolve().parent.parent / "crates/mission-rule/runs"
 TEAM_DEATHMATCH_MODE = 4
-TICK_MS, PLACES = 50, 20
+TICK_MS, PLACES, TRAPS = 50, 20, 24
 
 TICK = 0x316820                          # thiscall (ms, time, on the grid), ret 0Ch
 LISTS = respawn.CORE + 0x89D8            # the vector of lists: begin, end, the room's end, the lists
@@ -94,10 +94,11 @@ def kit_of(character):
 
 
 def mission(points, characters):
-    """The options' entries of a mission whose tables have so many rows (mission_rule::tables)."""
+    """The options' entries of a mission whose tables have so many rows, and all the traps it can have, at its first
+    point (mission_rule::tables)."""
     full = 36
     points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
-    return (14, b"\x01"), *points, (16, bytes(map(kit_of, range(characters))))
+    return (14, b"\x01"), *points, (16, bytes(map(kit_of, range(characters)))), (17, bytes(3 * TRAPS))
 
 
 MISSION = mission(1, 1)
@@ -313,9 +314,18 @@ def the_kept_run(exe, plain):
     print(f"ok: {sum(map(len, LANES.values()))} values on lanes {sorted(LANES)}, all but place 0 out of the match: after "
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
-              "lane 0: another verdict than the one that stands", "lane 2: calm for a place that is no body"]
+              "lane 0: another verdict than the one that stands", "lane 0: a code with data that are no command",
+              "lane 2: calm for a place that is no body"]
     assert said == [f"srp: mission rule: {fault}" for fault in faults], said
     print("ok: what the server never sends is told in the log, once each")
+
+    *without_traps, _ = MISSION
+    game = Game(exe, *without_traps)
+    game.lanes(LANES)
+    for time in RULES:
+        game.tick(time)
+    assert "srp: mission rule: a command for trap 5, which the match has not" in game.said, game.said
+    print("ok: so is a trap that the match has not")
 
 
 def among_others():

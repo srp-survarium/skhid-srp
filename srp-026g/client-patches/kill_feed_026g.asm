@@ -36,8 +36,8 @@
 ;   (0x2380EA);
 ; - kill_feed_row, at 0x23814F (`mov edx,[esp+30h] / mov ecx,[esp+2Ch]`, after
 ;   extra_icon, before mastery_icon): the description's penetration_icon,
-;   ricochet_icon and pain_icon, 0 or 1 (GFx ints, set as extra_icon is), then
-;   the two moves.
+;   ricochet_icon, pain_icon and nobodys_trap, 0 or 1 (GFx ints, set as
+;   extra_icon is), then the two moves.
 BITS 32
 global kill_feed_event, kill_feed_row
 section .text
@@ -59,6 +59,7 @@ section .text
 %define WALL 1
 %define PAIN 2
 %define RICOCHET 4
+%define NOBODYS_TRAP 8             ; a trap that belongs to nobody killed (patch 605, vostok/nobodys_trap.rs)
 %define GFX_INT 3                  ; a GFx value's type: int (extra_icon's)
 %define SET_MEMBER 0x14            ; a GFx object interface's SetMember (thiscall: data, name, &value, is a
                                    ; display object; ret 10h)
@@ -115,7 +116,7 @@ kill_feed_event:
     mov edx, ebx
     pop ebx
     pop eax
-    mov [eax+FLAGS], dl
+    or [eax+FLAGS], dl             ; beside patch 605's mark, written just before
     mov edx, [esi+WORLD]
     ret
 
@@ -130,7 +131,7 @@ part:
     ret
 
 ; on_player_killed at 0x23814F: the description gets penetration_icon,
-; ricochet_icon and pain_icon from the flags, as it got extra_icon; then the site's moves.
+; ricochet_icon, pain_icon and nobodys_trap from the flags, as it got extra_icon; then the site's moves.
 %macro SET_FLAG 2                  ; the name, the flag
     mov edx, [esp+ROW+OBJECT+4]
     mov ecx, [esp+ROW+OBJECT]
@@ -160,6 +161,7 @@ kill_feed_row:
     SET_FLAG penetration_icon, WALL
     SET_FLAG ricochet_icon, RICOCHET
     SET_FLAG pain_icon, PAIN
+    SET_FLAG nobodys_trap, NOBODYS_TRAP
     pop ebx
     mov edx, [esp+4+OBJECT+4]
     mov ecx, [esp+4+OBJECT]
@@ -175,3 +177,4 @@ head_text: db "head", 0
 penetration_icon: db "penetration_icon", 0
 ricochet_icon: db "ricochet_icon", 0
 pain_icon: db "pain_icon", 0
+nobodys_trap: db "nobodys_trap", 0

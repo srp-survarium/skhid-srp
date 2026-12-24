@@ -221,12 +221,33 @@ impl Blend {
     /// One tick on toward `target`: a new target lays a new layer on over the client's lexeme stack.
     pub(super) fn tick(&mut self, target: Local, ticks: u32) -> Local {
         if target != self.layers[self.len - 1].local {
-            if self.len == LAYERS {
-                *self = Self::at(self.now(ticks));
-            }
-            self.layers[self.len] = Layer { local: target, step: 0 };
-            self.len += 1;
+            self.lay(target, ticks);
         }
+        self.advance(ticks)
+    }
+
+    /// One tick on along a move whose velocity changes as it goes, as setting off does: `now` its
+    /// velocity in this tick, `anew` whether the move begins with it.
+    pub(super) fn tick_along(&mut self, now: Local, anew: bool, ticks: u32) -> Local {
+        if anew {
+            self.lay(now, ticks);
+        } else {
+            self.layers[self.len - 1].local = now;
+        }
+        self.advance(ticks)
+    }
+
+    /// A new layer over the client's lexeme stack.
+    fn lay(&mut self, local: Local, ticks: u32) {
+        if self.len == LAYERS {
+            *self = Self::at(self.now(ticks));
+        }
+        self.layers[self.len] = Layer { local, step: 0 };
+        self.len += 1;
+    }
+
+    /// Every layer a tick on, and the velocity then.
+    fn advance(&mut self, ticks: u32) -> Local {
         for layer in &mut self.layers[..self.len] {
             layer.step = layer.step.saturating_add(1);
         }

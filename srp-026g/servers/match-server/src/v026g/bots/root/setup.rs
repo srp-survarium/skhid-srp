@@ -20,6 +20,7 @@ use super::super::layers::MapLayers;
 #[cfg(test)]
 use super::super::objective::Mode;
 use super::super::objective::ModeRules;
+use super::super::plays::sentry::Post;
 use super::super::search::SearchMemory;
 use super::super::side::{BadSide, Relations, Scope, Side};
 use super::super::side_states::SideStates;
@@ -312,7 +313,6 @@ impl Bots {
     }
 
     /// How the sides stand to each other from now on. What a side knows of one that was its foe stays with it.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for whoever sets up a match of parties, and the server has none"))]
     pub(crate) fn set_relations(&mut self, relations: Relations) {
         self.tracker.set_relations(relations);
     }
@@ -360,6 +360,13 @@ impl Bots {
     /// What hides a man on the map (`bot-leaves.bin`, `bot-grass.json`); before [`Self::map_ready`].
     pub(crate) fn set_leaves(&mut self, leaves: leaves::Leaves) {
         self.layers.leaves = leaves;
+    }
+
+    /// The post that the bot at `place` holds from now on; none takes it from him.
+    pub(crate) fn give_post(&mut self, place: Place, post: Option<Post>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.playing.post = post;
+        }
     }
 
     /// A place added to the match, whose roster has the team byte `team` (a late joiner: never a bot).

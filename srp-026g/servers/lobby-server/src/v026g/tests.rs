@@ -23,7 +23,31 @@ use survarium::v026g::lobby::client_model::Decoded;
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::static_info::{Kind, MatchOptions, SCORE_WEIGHTS, StaticInfo};
 
-use super::{MatchHost, MatchSetup, MatchTicket};
+use super::{MatchHost, MatchSetup, MatchTicket, Settings, TESTS_ALONE};
+
+/// The room that plays by itself is in no build but the one for tests: any other does not start when it is asked for one.
+#[test]
+fn only_a_server_for_tests_has_a_test_room() {
+    let with = |setting| Settings::local("127.0.0.1:0").with_test_room(setting);
+    for unset in [None, Some(""), Some(" ")] {
+        assert_eq!(with(unset), Ok(Settings::local("127.0.0.1:0")), "{unset:?}");
+    }
+    assert!(with(Some("2:117:6")).is_err_and(|why| why.contains("SRP_TEST_ROOM")));
+    let asked = with(Some("2:117:6:1"));
+    #[cfg(feature = "client-test")]
+    assert!(asked.is_ok_and(|settings| settings.test_room.is_some()));
+    #[cfg(not(feature = "client-test"))]
+    assert!(asked.is_err_and(|why| why.contains("this build has no test room")));
+}
+
+/// What is released looks for the words that a server for tests says at its start.
+#[test]
+fn neither_the_image_nor_the_offline_server_is_made_with_a_test_room() {
+    let builds = [include_str!("../../../../Dockerfile"), include_str!("../../../srp/build-offline.sh")];
+    for build in builds {
+        assert!(build.contains(&format!("if grep -qF '{TESTS_ALONE}' ")), "{build}");
+    }
+}
 
 /// The match server's side of the hand-off: it keeps what the lobby asked
 /// for and checks it as the real registry does (the options must be ones a
@@ -86,7 +110,7 @@ impl MatchHost for TestHost {
             // As the registry says it: a mission by the match, a shooting range by the map.
             kind: match setup.kind {
                 MatchKind::Mission => {
-                    let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]);
+                    let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()], &[]);
                     Kind::Mission(tables.expect("tables of one row").into())
                 }
                 _ => setup.played.map().beyond_mode(),

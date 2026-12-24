@@ -703,6 +703,15 @@ impl Stack {
         let pool_race_tier =
             matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
                 .map_err(io::Error::other)?;
+        // A local test's room that plays by itself (docs/notes/test_room.md): a wrong value starts nothing, and none is on a
+        // server that looks live.
+        options.lobby = options.lobby.with_test_room(std::env::var("SRP_TEST_ROOM").ok().as_deref()).map_err(io::Error::other)?;
+        #[cfg(feature = "client-test")]
+        if options.lobby.test_room.is_some()
+            && let Some(why) = matches::bots::client_tests::looks_live()
+        {
+            return Err(io::Error::other(format!("SRP_TEST_ROOM is set on what looks like a live server: {why}")));
+        }
         // A folder of missions with a fault starts nothing.
         let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
         let rosters = missions.by_map().map(|(map, mission)| Ok((map, Roster::of(mission)?)));

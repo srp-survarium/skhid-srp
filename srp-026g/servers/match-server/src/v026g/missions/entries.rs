@@ -24,7 +24,7 @@ pub struct Field<'a> {
     pub men: Vec<Option<Position>>,
 }
 
-/// Where somebody may come in besides the point where he is wanted.
+/// Where somebody may come in besides the points where he is wanted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ways {
     Entries,
@@ -32,23 +32,30 @@ pub enum Ways {
 }
 
 impl Field<'_> {
-    /// Where a man whom the story wants at the point `to` may come in now: there, or else at the nearest of these ways.
-    /// None: nowhere. A point that is taken is no place for him.
-    pub fn entry_for<'a>(
-        &'a self,
-        to: &'a Name,
+    /// Where a man who is wanted at one of these points may come in now: there, or else at the nearest of these ways.
+    /// None: nowhere. One who is wanted at no point comes in as near to a player as he may. A point that is taken is no
+    /// place for him.
+    pub fn entry_for(
+        &self,
+        wanted: &[Name],
         ways: Ways,
         is_taken: &dyn Fn(&Name) -> bool,
-    ) -> Option<&'a Name> {
+    ) -> Option<&Name> {
         let points = &self.map.points;
-        let wanted = &points[to];
-        let away = |point: &Point| distance(point.position, wanted.position);
+        let goals: Vec<Position> = match wanted {
+            [] => self.players.clone(),
+            _ => wanted.iter().map(|name| points[name].position).collect(),
+        };
+        let away = |point: &Point| {
+            let ways = goals.iter().map(|&goal| distance(point.position, goal));
+            ways.fold(f64::INFINITY, f64::min)
+        };
         let is_way = |point: &Point| ways == Ways::AnyPoint || point.entry.is_some();
-        let entries = points.iter();
-        let entries = entries.filter(|(name, point)| is_way(point) && *name != to);
-        let mut entries: Vec<(&Name, &Point)> = entries.collect();
-        entries.sort_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
-        let mut places = std::iter::once((to, wanted)).chain(entries);
+        let places = points.iter();
+        let places = places.filter(|(name, point)| wanted.contains(name) || is_way(point));
+        let mut places: Vec<(&Name, &Point)> = places.collect();
+        places.sort_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
+        let mut places = places.into_iter();
         places
             .find(|(name, point)| !is_taken(name) && self.is_unseen(point))
             .map(|(name, _)| name)
@@ -113,6 +120,10 @@ mod tests {
 
     /// Where somebody who is wanted at the gate comes in while players stand at these places and see so much of the road.
     fn comes_in(players: &[f64], in_sight: RangeInclusive<f64>) -> Option<String> {
+        comes_to(&["gate"], players, in_sight)
+    }
+
+    fn comes_to(wanted: &[&str], players: &[f64], in_sight: RangeInclusive<f64>) -> Option<String> {
         let map = road();
         let field = Field {
             map: &map,
@@ -120,8 +131,8 @@ mod tests {
             sees: &|_, man| in_sight.contains(&man.x),
             men: Vec::new(),
         };
-        let gate = name("gate");
-        let entry = field.entry_for(&gate, Ways::Entries, &|_| false);
+        let wanted: Vec<Name> = wanted.iter().copied().map(name).collect();
+        let entry = field.entry_for(&wanted, Ways::Entries, &|_| false);
         entry.map(Name::to_string)
     }
 
@@ -135,7 +146,7 @@ mod tests {
             sees: &|_, man| man.x == 0.0,
             men: Vec::new(),
         };
-        let gate = name("gate");
+        let gate = [name("gate")];
         let entry = |ways| field.entry_for(&gate, ways, &|_| false).map(Name::as_str);
         assert_eq!(entry(Ways::Entries), Some("mill"));
         assert_eq!(entry(Ways::AnyPoint), Some("barn"));
@@ -158,6 +169,21 @@ mod tests {
         for (players, in_sight, entry, why) in cases {
             assert_eq!(comes_in(players, in_sight).as_deref(), Some(entry), "{why}");
         }
+    }
+
+    #[test]
+    fn a_man_who_is_wanted_at_one_of_several_points_takes_one_that_will_do() {
+        let wanted = |in_sight| comes_to(&["gate", "mill"], &[-60.0], in_sight);
+        assert_eq!(wanted(NOWHERE).as_deref(), Some("gate"));
+        assert_eq!(wanted(0.0..=10.0).as_deref(), Some("mill"));
+        assert_eq!(wanted(100.0..=100.0).as_deref(), Some("gate"));
+    }
+
+    #[test]
+    fn a_man_who_is_wanted_nowhere_comes_in_at_the_entry_nearest_to_a_player() {
+        assert_eq!(comes_to(&[], &[-60.0], NOWHERE).as_deref(), Some("barn"));
+        assert_eq!(comes_to(&[], &[160.0], NOWHERE).as_deref(), Some("mill"));
+        assert_eq!(comes_to(&[], &[30.0], NOWHERE).as_deref(), Some("mill"));
     }
 
     #[test]

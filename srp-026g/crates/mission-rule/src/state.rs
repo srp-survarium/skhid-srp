@@ -2,7 +2,9 @@
 
 use weapon_pickup::{PLACES, Place};
 
-use crate::command::{Command, Life, Verdict};
+use crate::command::{Command, Life, TRAPS, TrapRow, Verdict};
+use crate::sides::Side;
+use crate::tables::Tables;
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
 /// A mission match's rule in its world.
@@ -10,6 +12,8 @@ use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 pub struct State {
     /// Each place that is a body: one the server has given a character. A player's place never is.
     pub(crate) bodies: [Option<Body>; PLACES as usize],
+    /// Which of the mission's traps the server has laid.
+    pub(crate) laid: [bool; TRAPS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) verdict: Option<Verdict>,
@@ -97,6 +101,7 @@ impl State {
     /// The state a match starts with.
     pub const EMPTY: State = State {
         bodies: [None; PLACES as usize],
+        laid: [false; TRAPS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -155,6 +160,8 @@ impl State {
                 Some(stands) if stands != verdict => return Err(Fault::Decided(stands)),
                 _ => self.verdict = Some(verdict),
             },
+            Command::LayTrap(trap) => self.laid[usize::from(trap.get())] = true,
+            Command::TakeTrap(trap) => self.laid[usize::from(trap.get())] = false,
         }
         Ok(command)
     }
@@ -166,6 +173,8 @@ impl State {
             // a death since then has ended it
             Command::Calm { place, calm } => self.body(place).is_some_and(|body| body.held || body.calm == calm),
             Command::End(_) => self.verdict.is_some(),
+            Command::LayTrap(trap) => self.laid(trap),
+            Command::TakeTrap(trap) => !self.laid(trap),
         }
     }
 
@@ -204,6 +213,27 @@ impl State {
 
     fn body(&self, place: Place) -> Option<Body> {
         self.bodies[usize::from(place.get())]
+    }
+
+    /// Whether the server has laid `trap` and not taken it away since. It says nothing of what became
+    /// of the trap: the game lays its own at the step that changes this and takes it away so. One that
+    /// went off or was disarmed is therefore taken away before it is laid again. The rule does not know
+    /// the match's tables: it keeps a trap that they do not have as laid, as it keeps a life of a row
+    /// that is not there, and it is for whoever checks a world to refuse both.
+    pub fn laid(&self, trap: TrapRow) -> bool {
+        self.laid[usize::from(trap.get())]
+    }
+
+    /// Whether `trap` lets the one who lives at `place` pass: a player as one of the players' own
+    /// side, a body as one of its character's. No one passes by a row that `tables` do not have.
+    pub fn lets_pass(&self, tables: &Tables, trap: TrapRow, place: Place) -> bool {
+        let side = match self.life(place) {
+            None => Some(Side::PLAYERS),
+            Some(life) => tables.rows(life).map(|(_, character)| character.side),
+        };
+        let spares = tables.trap(trap).map(|(_, spares)| spares);
+        side.zip(spares)
+            .is_some_and(|(side, spares)| spares.contains(side))
     }
 
     /// How the mission ended, once it has.

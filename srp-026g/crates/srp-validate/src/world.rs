@@ -177,6 +177,15 @@ impl Kind<'_> {
         }
     }
 
+    /// The traps in the world's list of objects that no place brought, behind the places' things and
+    /// before the map's.
+    pub fn own_traps(self) -> usize {
+        match self {
+            Kind::Plain | Kind::Range => 0,
+            Kind::Mission(_) => usize::from(mission_rule::TRAPS),
+        }
+    }
+
     /// The bytes of srp's own state after the respawn rule.
     pub fn state_bytes(self) -> usize {
         match self {

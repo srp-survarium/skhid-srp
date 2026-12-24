@@ -1,0 +1,147 @@
+//! A man at his post: he goes to it, stands there, and looks at one thing after another. Which post he has is given to him
+//! ([`Post`], `Bots::give_post`), and as long as he has one he is offered nothing that he would rather do.
+
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+
+/// A place to stand, and what there is to see from it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Post {
+    pub(crate) at: Vec3,
+    /// The things he looks at by turns, each its place on the ground. None: he looks about.
+    pub(crate) looks: Vec<Vec3>,
+}
+
+super::num::numbers! { Sentry {
+    /// He stands at his post when he is this near it, metres.
+    AT_M = 1.0,
+    /// He looks at one thing for a time between these two, seconds.
+    LOOK_MIN_S = 3.0,
+    LOOK_MAX_S = 8.0,
+}}
+
+fn tuning() -> PlayTuning {
+    PlayTuning { rank: Rank::Alarm, considerations: Vec::new(), numbers: Default::default() }
+}
+
+/// This play's row of the table.
+pub(super) const PLAY: Play = Play {
+    kind: PlayKind::Sentry,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    needs: Has::Itself,
+    tuning,
+    numbers: NUMBERS,
+};
+
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+    if let Some(post) = cx.bot.post {
+        out.extend(cx.candidate(PlayKind::Sentry, TargetRef::Point(post.at), None));
+    }
+}
+
+/// Which of the things he looks at now, and until when.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct State {
+    thing: usize,
+    until: u32,
+}
+
+pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    let things = cx.bot.post.map_or(0, |post| post.looks.len());
+    looks_at(rng.below(things.max(1)), cx, rng)
+}
+
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+    let Some(post) = cx.bot.post.filter(|post| target == TargetRef::Point(post.at)) else {
+        return Step::Done("the post is his no more");
+    };
+    if cx.me.feet.distance_xz(post.at) > cx.num(n::AT_M) {
+        return Step::Continue(Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M)));
+    }
+    if cx.now >= state.until {
+        *state = looks_at((state.thing + 1) % post.looks.len().max(1), cx, rng);
+    }
+    let look = post.looks.get(state.thing).map_or(Look::Around, |&thing| Look::At(thing));
+    Step::Continue(Intent::stay().looking(look))
+}
+
+/// The times are drawn for each man, so that no two at one fire turn their heads together.
+fn looks_at(thing: usize, cx: &Ctx, rng: &mut Rng) -> State {
+    let seconds = rng.range(cx.num(n::LOOK_MIN_S), cx.num(n::LOOK_MAX_S));
+    State { thing, until: cx.now + (seconds * 1000.0) as u32 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::Scenario;
+    use super::*;
+    use crate::v026g::bots::know::Source;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+
+    const GATE: Vec3 = Vec3::new(40.0, 0.0, 10.0);
+    const ROAD: Vec3 = Vec3::new(70.0, 0.0, 30.0);
+    const FIRE: Vec3 = Vec3::new(22.0, 0.0, 30.0);
+
+    /// A bot 10 m from its post.
+    fn field(looks: &[Vec3]) -> Scenario {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
+        s.post = Some(Post { at: Vec3::new(20.0, 0.0, 30.0), looks: looks.to_vec() });
+        s
+    }
+
+    fn looks_of(steps: &[Step]) -> Vec<Look> {
+        steps
+            .iter()
+            .map(|step| match step {
+                Step::Continue(intent) => intent.look,
+                Step::Done(why) | Step::Failed(why) => panic!("{why}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn he_goes_to_his_post_and_looks_from_one_thing_to_the_next() {
+        let mut s = field(&[GATE, ROAD, FIRE]);
+        let target = TargetRef::Point(s.post.as_ref().unwrap().at);
+        let looks = looks_of(&s.run(0, PlayKind::Sentry, target, 600, 100, 1.5));
+        assert!((s.view.places[0].feet.distance_xz(Vec3::new(20.0, 0.0, 30.0))) <= 1.0);
+        let there = looks.iter().position(|&look| look != Look::Path).expect("he gets there");
+        assert!((60..=70).contains(&there), "9 m at 1.5 m/s: {there}");
+        // How long he looked at each thing, tenths of a second, but for the first, which began on his way, and the last.
+        let turns: Vec<(Look, usize)> = looks[there..].chunk_by(|a, b| a == b).map(|same| (same[0], same.len())).collect();
+        assert!(turns.len() > 6, "{turns:?}");
+        for pair in turns.windows(2) {
+            let next = |look| [GATE, ROAD, FIRE].map(Look::At).into_iter().cycle().skip_while(|&at| at != look).nth(1);
+            assert_eq!(Some(pair[1].0), next(pair[0].0));
+        }
+        for (look, tenths) in &turns[1..turns.len() - 1] {
+            assert!((30..=81).contains(tenths), "{look:?} for {tenths}");
+        }
+    }
+
+    #[test]
+    fn a_post_with_one_thing_to_see_or_none_is_held_too() {
+        for (looks, want) in [(&[GATE][..], Look::At(GATE)), (&[], Look::Around)] {
+            let mut s = field(looks);
+            s.view.places[0].feet = Vec3::new(20.0, 0.0, 30.0);
+            let target = TargetRef::Point(Vec3::new(20.0, 0.0, 30.0));
+            assert!(looks_of(&s.run(0, PlayKind::Sentry, target, 200, 100, 1.5)).iter().all(|&look| look == want));
+        }
+    }
+
+    /// Whoever has a post holds it, though an enemy is near; whoever has none is not offered it.
+    #[test]
+    fn it_is_the_first_thing_he_would_do_while_the_post_is_his() {
+        let mut s = field(&[GATE]);
+        s.enemy(1, 1, Vec3::new(35.0, 0.0, 30.0), Some(Source::Seen));
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::Sentry);
+        let target = TargetRef::Point(s.post.take().unwrap().at);
+        assert!(s.candidates(0).iter().all(|candidate| candidate.kind != PlayKind::Sentry));
+        assert!(matches!(s.run(0, PlayKind::Sentry, target, 1, 100, 1.5)[..], [Step::Done(_)]));
+    }
+}

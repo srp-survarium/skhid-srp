@@ -13,6 +13,12 @@ pub(super) enum Line<'a> {
     },
     /// There is no goal now.
     NoGoal,
+    /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
+    Prompt {
+        word: Prompt,
+        hold: Option<u64>,
+    },
+    NoPrompt,
     /// So many seconds are left of the mission's time, and it runs.
     Time(u64),
     Hint {
@@ -25,6 +31,14 @@ pub(super) enum Line<'a> {
         voice: Voice,
         words: &'a str,
     },
+}
+
+/// What a use is called.
+pub(super) enum Prompt {
+    /// The panel has a word of its own for it.
+    Talk,
+    /// The mission's words.
+    Own(String),
 }
 
 /// Where a goal's pin stands.
@@ -61,6 +75,14 @@ impl fmt::Display for Line<'_> {
             // No goal has a clock of its own yet.
             Line::Goal { task, pin, text } => write!(f, "G {task} - {pin}|{text}"),
             Line::NoGoal => f.write_str("G 0 - -|"),
+            Line::Prompt { word, hold } => {
+                let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
+                match word {
+                    Prompt::Talk => write!(f, "U talk {hold}|"),
+                    Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
+                }
+            }
+            Line::NoPrompt => f.write_str("U - -|"),
             Line::Time(seconds) => write!(f, "N {seconds} r|"),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {

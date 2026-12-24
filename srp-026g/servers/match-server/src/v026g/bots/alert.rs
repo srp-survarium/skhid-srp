@@ -9,6 +9,7 @@
 
 mod awareness;
 mod calls;
+mod eyes;
 mod group;
 mod man;
 mod signs;

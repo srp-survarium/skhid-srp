@@ -133,6 +133,8 @@ impl Bots {
             // The dead's side's state: none for a lone human, who keeps nothing. What the death tells his enemies goes to
             // `told`: two teams, the other team's.
             let team = self.sides.slot(a.scope());
+            // The same if the kill feed tells its bots of the death: what they know of their dead and of who killed them is from there.
+            let team_told = team.filter(|&team| self.sides.state(team).knowledge.reach(know::Word::Death, a.feet) == know::Reach::Scope);
             // Whose hands he died at (the kill feed): the record names a teammate's too; what follows reads his enemies' alone.
             let hands = view::killers_of(&kills, a.place);
             let foe = |killer: &Place| after.place(*killer).is_some_and(|p| after.is_foe(side, p));
@@ -152,7 +154,7 @@ impl Bots {
             // (the world showing the death has it without feet, and was
             // fixed first: `before` has none). A body never placed gives
             // no spot.
-            if let Some(team) = team
+            if let Some(team) = team_told
                 && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
             {
                 self.sides.state_mut(team).knowledge.combat.danger.push(DangerSpot {
@@ -200,7 +202,7 @@ impl Bots {
                     super::concede::shooter_died(&mut self.sides.state_mut(other).features.threat, enemy, a.place, time, &concede.rules());
                 }
             }
-            if let Some(team) = team {
+            if let Some(team) = team_told {
                 let deaths = &mut self.sides.state_mut(team).features.threat.deaths;
                 deaths.retain(|d| time.saturating_sub(d.time) <= threat::DEATH_KEPT_MS);
                 deaths.push(threat::Death {
@@ -857,6 +859,18 @@ mod tests {
         let (bots, _) = after_deaths(&[Scope::whole(Side::party(0)), camp, pair], &[(0, Some(2))], true);
         let kills = |scope| bots.sides.of(scope).features.threat.kills.iter().map(|kill| kill.killer).collect::<Vec<_>>();
         assert_eq!((kills(camp), kills(pair)), (vec![], vec![Some(2)]));
+    }
+
+    /// Men of a group do not know that a mate is dead, nor who killed him, until one of them sees it: the kill feed tells them nothing.
+    #[test]
+    fn the_kill_feed_tells_a_group_nothing_of_its_dead() {
+        let camp = Scope::of_group(Party::numbered(1), 1);
+        for (places, known) in [(TEAMS.map(Scope::whole), 1), ([Scope::whole(Side::party(0)), camp, camp, camp], 0)] {
+            let (bots, _) = after_deaths(&places, &[(2, Some(0))], true);
+            let state = bots.sides.of(places[2]);
+            let (combat, threat) = (&state.knowledge.combat, &state.features.threat);
+            assert_eq!([combat.danger.len(), combat.losses.len(), threat.deaths.len()], [known; 3], "{}", places[2]);
+        }
     }
 
     /// Every side knows how long the man with the artefact has stayed, its bot dead or alive through it, but his own.

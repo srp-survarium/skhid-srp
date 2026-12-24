@@ -3801,3 +3801,8 @@ va	name	source	ret_cleanup	result
 0x00248130	survarium::booby_trap::insert	manual	12	void
 0x003046f0	survarium::booby_trap_core::load	manual	4	
 0x003056d0	survarium::booby_trap_core::explode	manual	4	void
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	manual	4	void; the set's +248h and each trap's +19Ch the core, an id each from its counter (+18FB0h) into +234h, each trap's saved node (+74h) at the end of the core's objects (+18910h)
+0x00306820	survarium::booby_trap_set_core::inventory_item_clear	manual	0	void; each trap's 0x3055B0
+0x003055b0	survarium::booby_trap_core::inventory_item_clear	manual	0	void; nothing for state 0; else out of the tick list (0x2D2DB0), switch_to_state(0), which takes an armed trap's collision and users out, m_action_time -1
+0x003049c0	survarium::booby_trap_core::set_transform	manual	8	void; +1A0h the transform, then for an armed trap its sensor, usable and hittable moved there
+0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	manual	0	EAX the output: j the normal, i and k from it and the facing's k, the point as the place

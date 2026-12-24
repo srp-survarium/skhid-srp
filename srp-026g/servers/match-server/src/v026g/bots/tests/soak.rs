@@ -172,7 +172,7 @@ pub(crate) fn lone_soak(play: LonePlay, size: RoomSize, limit_s: u32, seed: u64,
 }
 
 /// `limit_s` of Team Deathmatch between `parties`, a party a place, that stand to each other by `relations`, on the soak's field: how it
-/// went, and its bots and bodies then. The field has a corner for each party of three, and party 5 stands in the gap of the wall, where
+/// went, and its bots and bodies then. The field has a corner for each of parties 0 to 2, and party 3 stands in the gap of the wall, where
 /// the others meet. Whoever falls comes back where he began.
 pub(crate) fn party_soak(parties: &[u8], relations: Relations, limit_s: u32, seed: u64) -> (Outcome, Bots, Game) {
     let corners = [(0, 5.0, 5.0), (1, 75.0, 5.0), (4, 34.0, 33.0), (5, 40.0, 28.0)];
@@ -189,7 +189,8 @@ pub(crate) fn party_soak(parties: &[u8], relations: Relations, limit_s: u32, see
     play_soak(Soak { bots, game, name: format!("parties{}-s{seed}", sides.len()), win: 0, limit_s })
 }
 
-/// Where parties come in on the tests' field: five points in a row for each `(party, x, z)`, the first of them there.
+/// Where parties come in on the tests' field: five points in a row for each `(team, x, z)`, the game's team of a party, the
+/// first of them there.
 pub(crate) fn party_points(corners: &[(i32, f32, f32)]) -> Vec<mapdata::project::Spawn> {
     let point = |team: i32, x: f32, z: f32| mapdata::project::Spawn {
         position: Vec3::new(x, 0.0, z),

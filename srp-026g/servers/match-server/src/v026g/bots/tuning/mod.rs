@@ -135,6 +135,7 @@ pub(super) use aim::TacticRow;
 pub(super) use aim::TierSkill;
 use aim::TypeCalibration;
 pub(super) use alert::AlertTuning;
+pub(super) use alert::EyesTuning;
 pub(super) use alert::HearingTuning;
 pub(super) use alert::LevelTimes;
 pub(super) use combat::CombatTuning;
