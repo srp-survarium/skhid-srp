@@ -32,7 +32,8 @@ class Rudnya(unittest.TestCase):
 
     def test_the_config_is_marked_and_outlasts_a_mission(self):
         self.assertEqual({e['path'].rpartition('/')[2]: e['to'] for e in self.list['set']},
-                         {'tickets_count': m.TICKETS, 'match_time': m.MATCH_TIME})
+                         {'tickets_count': m.TICKETS, 'match_time': m.MATCH_TIME,
+                          'wait_player_percent': 0.0})
         self.assertEqual(self.list['add_value'],
                          [{'files': [m.CONFIG], 'table': 'mode', 'key': 'srp_mission', 'value': True}])
 

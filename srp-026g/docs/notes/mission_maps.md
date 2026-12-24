@@ -6,13 +6,15 @@ first is Rudnya by day.
 | | |
 |---|---|
 | Map | 800 in `maps_dict`; the missions' ids start there, past every mode's |
-| Config | `gameplay/game_modes/mission/level_01_day.options`: Team Deathmatch's (mode 4) with `mode/srp_mission` = true, 9999 tickets and 3600 s |
+| Config | `gameplay/game_modes/mission/level_01_day.options`: Team Deathmatch's (mode 4) with `mode/srp_mission` = true, 9999 tickets, 3600 s and `wait_player_percent` 0 |
 | Project | `level_01/day_mission`, a copy of Batteries' day (`level_01/day_2`) |
 | Edit list | `content-edit/mission-rudnya-1.json`, made by `scripts/mission-maps/make_rudnya.py` |
 | Bots' files | the project's own row in `bot-projects.tsv`, its files in `release/bot-data.tsv` |
 
 `srp_mission` tells the servers that only missions are played on the map. The tickets and the time are there
 because the mode's own rule stays underneath: a mission ends by its verdict, never by running out of either.
+That rule also keeps everybody waiting until a share of the match's places has entered, 16 of 20 with the mode's 0.8.
+Most of a mission's places are bodies that come in later or never, so here the first one who enters is enough.
 
 ## What differs from Batteries
 
