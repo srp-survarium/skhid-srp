@@ -6,6 +6,9 @@ mod tests;
 
 pub use misuse::{Misuse, Not, Unlike};
 
+use std::mem;
+
+use crate::condition::{Asked, Written};
 use crate::forms::Format;
 use crate::kdl::{Node, Number, Value, plain_number};
 use crate::lists::{Block, Event, Kind, Line, Need, Range, Slot, State, THING, Times, Unit, lists};
@@ -23,6 +26,7 @@ pub(crate) fn check(
         format,
         faults: Vec::new(),
         values: Vec::new(),
+        inside: None,
     };
     check.lines(&nodes, block, 1);
     check.faults.sort_by_key(|fault| fault.line);
@@ -39,6 +43,8 @@ struct Check {
     format: Format,
     faults: Vec<Fault>,
     values: Vec<Held>,
+    /// The name that the line around the block gives.
+    inside: Option<Name>,
 }
 
 impl Check {
@@ -91,7 +97,9 @@ impl Check {
             (Block::None, Some(_)) => return Err(unlike(form, Unlike::Block)),
             (Block::Must(_) | Block::Names(_), None) => return Err(unlike(form, Unlike::NoBlock)),
             (Block::May(block) | Block::Must(block), Some(nodes)) => {
-                self.lines(nodes, block, node.line)
+                let outer = mem::replace(&mut self.inside, given_name(node, form));
+                self.lines(nodes, block, node.line);
+                self.inside = outer;
             }
             (Block::Names(kind), Some(nodes)) => self.names(nodes, kind),
             (Block::None | Block::May(_), None) => {}
@@ -110,11 +118,7 @@ impl Check {
         for node in nodes {
             let alone = node.values.is_empty() && node.named.is_empty() && node.block.is_none();
             if alone && Name::new(&node.word).is_some() {
-                self.values.push(Held {
-                    line: node.line,
-                    kind,
-                    value: Value::Word(node.word.clone()),
-                });
+                self.keep(node.line, kind, Value::Word(node.word.clone()));
             } else {
                 self.faults
                     .push(Fault::new(node.line, Misuse::NoSingleName));
@@ -226,12 +230,17 @@ impl Check {
                 self.allowed(word.state, || format!("'{written}' of {list}"))
             })?;
         }
+        self.keep(line, kind, value.clone());
+        Ok(())
+    }
+
+    fn keep(&mut self, line: u32, kind: &'static Kind, value: Value) {
         self.values.push(Held {
             line,
+            inside: self.inside.clone(),
             kind,
-            value: value.clone(),
+            value,
         });
-        Ok(())
     }
 
     /// A file of format 1 uses built forms only.
@@ -264,17 +273,30 @@ fn unlike(form: &'static Line, unlike: Unlike) -> Misuse {
     }
 }
 
+/// The name that a line gives, as a variant's line does.
+fn given_name(node: &Node, form: &Line) -> Option<Name> {
+    let gives = |slot: &Slot| matches!(slot.kind, Kind::New(_));
+    let place = form.values.iter().position(gives)?;
+    match node.values.get(place)? {
+        Value::Word(word) => Name::new(word),
+        _ => None,
+    }
+}
+
 /// Whether `value` is written as its kind is. Whether a name is given anywhere is not asked here.
 fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
     let written = || value.to_string();
     match (value, kind) {
         (Value::Text(text), Kind::Span) => span(text).ok_or_else(|| Not::ASpan(written())),
         (Value::Text(text), Kind::Names(kind)) => names(text, kind),
+        (Value::Text(text), Kind::Condition) => {
+            Written::read(text).map(drop).map_err(Not::ACondition)
+        }
         // A fact is counted by its bare name, a reading in quotes.
-        (
-            Value::Text(_),
-            Kind::Text | Kind::Quoted | Kind::Condition | Kind::Game(_) | Kind::Counted,
-        ) => Ok(()),
+        (Value::Text(text), Kind::Counted) => {
+            Asked::counted(text).map(drop).map_err(Not::ACondition)
+        }
+        (Value::Text(_), Kind::Text | Kind::Quoted | Kind::Game(_)) => Ok(()),
         (Value::Text(_), _) => Err(Not::Bare(written())),
         (
             _,
@@ -305,13 +327,13 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
         (Value::Number(number), Kind::Number(_, range)) => within(*range, *number),
         (_, Kind::Number(Unit::Whole, _)) => Err(Not::AWholeNumber(written())),
         (_, Kind::Number(..)) => Err(Not::ANumber(written())),
-        (Value::Word(word), kind) if name(word, kind) => Ok(()),
+        (Value::Word(word), kind) if fits_name(word, kind) => Ok(()),
         _ => Err(Not::AName(written())),
     }
 }
 
 /// Whether `word` is a name or a word that `kind` has beside names.
-fn name(word: &str, kind: &Kind) -> bool {
+pub(crate) fn fits_name(word: &str, kind: &Kind) -> bool {
     let bare = if *kind == Kind::Place {
         word.strip_prefix(THING).unwrap_or(word)
     } else {
@@ -325,7 +347,7 @@ fn names(text: &str, kind: &'static Kind) -> Result<(), Not> {
         return Err(Not::Empty);
     }
     // The names of the game's data have letters of their own.
-    let strange = |word: &&str| !matches!(kind, Kind::Game(_)) && !name(word, kind);
+    let strange = |word: &&str| !matches!(kind, Kind::Game(_)) && !fits_name(word, kind);
     match text.split_whitespace().find(strange) {
         Some(word) => Err(Not::AName(word.to_owned())),
         None => Ok(()),

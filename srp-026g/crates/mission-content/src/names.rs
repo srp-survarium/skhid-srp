@@ -3,30 +3,38 @@
 //! one, so a name can neither hide another nor be out of sight.
 
 mod naming;
+mod seen;
 #[cfg(test)]
 mod tests;
 
 pub use naming::Naming;
+pub use seen::{Company, Place, Who};
+pub(crate) use seen::{Seen, Stands};
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Name;
-use crate::files::{File, FileFault, Layer};
+use crate::condition::{Asked, Condition, Quantity, Written};
+use crate::fault::What;
+use crate::files::{File, FileFault};
 use crate::kdl::Value;
-use crate::lists::{Kind, THING, Thing, lists};
+use crate::lists::{Kind, Thing, lists};
 use crate::mission::Mission;
 use crate::read::Held;
 
 /// Where a name is given.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Place {
+struct Origin {
     file: String,
     line: u32,
+    /// The name that the line around it gives, as a variant is around its options.
+    inside: Option<Name>,
 }
 
 pub(crate) struct Names {
-    given: BTreeMap<(Thing, Name), Place>,
-    /// The things an alias stands for, one for each option that gives it.
+    given: BTreeMap<(Thing, Name), Origin>,
+    /// The things an alias stands for, one for each option that gives it. One that does not exist is left
+    /// out: it is told where the alias is given.
     aliases: BTreeMap<Name, Vec<Name>>,
 }
 
@@ -54,43 +62,60 @@ impl Names {
         let mut faults = Vec::new();
         let mut told = BTreeSet::new();
         for file in files {
-            for (line, thing, name) in file.checked.values.iter().filter_map(given) {
-                if let Err(naming) = names.give(file, line, thing, name) {
-                    faults.push(file.fault(line, naming));
+            for (held, thing, name) in file.checked.values.iter().filter_map(given) {
+                let origin = Origin {
+                    file: file.path.clone(),
+                    line: held.line,
+                    inside: held.inside.clone(),
+                };
+                if let Err(naming) = names.give(origin, thing, name) {
+                    faults.push(file.fault(held.line, naming));
                 }
             }
         }
         for file in files {
-            for (line, thing, name) in file.checked.values.iter().filter_map(given) {
+            for (held, thing, name) in file.checked.values.iter().filter_map(given) {
                 // Every option of a variant gives the same alias: one fault, one message.
                 let naming = names
                     .confused(thing, &name)
                     .filter(|_| told.insert((thing, name)));
                 if let Some(naming) = naming {
-                    faults.push(file.fault(line, naming));
+                    faults.push(file.fault(held.line, naming));
                 }
             }
         }
-        for alias in mission
-            .variants
-            .iter()
-            .flat_map(|variant| &variant.options)
-            .flat_map(|option| &option.aliases)
-        {
-            names
-                .aliases
-                .entry(alias.name.clone())
-                .or_default()
-                .push(alias.names.clone());
+        if !faults.is_empty() {
+            return Err(faults);
         }
-        if faults.is_empty() {
-            Ok(names)
-        } else {
-            Err(faults)
+        let options = mission.variants.iter().flat_map(|variant| &variant.options);
+        for alias in options.flat_map(|option| &option.aliases) {
+            if names.given.keys().any(|(_, name)| *name == alias.names) {
+                let stands_for = names.aliases.entry(alias.name.clone()).or_default();
+                stands_for.push(alias.names.clone());
+            }
+        }
+        Ok(names)
+    }
+
+    /// Names of these things; an outer name is that of the line around its block.
+    #[cfg(test)]
+    pub fn made_of(things: &[(&'static str, &str, Option<&str>)]) -> Names {
+        let name = |word: &str| Name::new(word).unwrap();
+        let given = things.iter().map(|(thing, word, outer)| {
+            let origin = Origin {
+                file: String::new(),
+                line: 1,
+                inside: outer.map(name),
+            };
+            ((Thing(thing), name(word)), origin)
+        });
+        Names {
+            given: given.collect(),
+            aliases: BTreeMap::new(),
         }
     }
 
-    fn give(&mut self, file: &File, line: u32, thing: Thing, name: Name) -> Result<(), Naming> {
+    fn give(&mut self, origin: Origin, thing: Thing, name: Name) -> Result<(), Naming> {
         if reserved(thing, &name) {
             return Err(Naming::Reserved { thing, name });
         }
@@ -104,13 +129,7 @@ impl Names {
                 first: first.to_string(),
             }),
             _ => {
-                self.given.insert(
-                    (thing, name),
-                    Place {
-                        file: file.path.clone(),
-                        line,
-                    },
-                );
+                self.given.insert((thing, name), origin);
                 Ok(())
             }
         }
@@ -121,7 +140,7 @@ impl Names {
         let given = |other: Thing| {
             self.given
                 .get(&(other, name.clone()))
-                .map(|place| (other, place.to_string()))
+                .map(|origin| (other, origin.to_string()))
         };
         let taken = match thing {
             FACT if compared(name) => return Some(Naming::FactLikeAWord(name.clone())),
@@ -131,7 +150,7 @@ impl Names {
                 .given
                 .iter()
                 .find(|((_, other), _)| other == name)
-                .map(|((thing, _), place)| (*thing, place.to_string())),
+                .map(|((thing, _), origin)| (*thing, origin.to_string())),
             _ => None,
         };
         taken.map(|(other, place)| Naming::Confused {
@@ -142,97 +161,63 @@ impl Names {
         })
     }
 
-    /// The names that the lines of `files` ask for and nothing gives.
-    pub fn missing(&self, files: &[File], game: &dyn GameNames) -> Vec<FileFault> {
+    /// What is wrong where the lines of `files` ask for a name.
+    pub fn faults(&self, files: &[File], game: &dyn GameNames) -> Vec<FileFault> {
         let mut faults = Vec::new();
         for file in files {
+            let names = Seen::new(self, file.layer);
             for held in &file.checked.values {
-                let asked = self.ask(file.layer, held.kind, &held.value, game);
-                faults.extend(asked.err().map(|naming| file.fault(held.line, naming)));
+                let asked = ask(held.kind, &held.value, names, game);
+                faults.extend(asked.err().map(|what| file.fault(held.line, what)));
             }
         }
         faults
     }
 
-    fn ask(
-        &self,
-        from: Layer,
-        kind: &Kind,
-        value: &Value,
-        game: &dyn GameNames,
-    ) -> Result<(), Naming> {
-        match (kind, value) {
-            (Kind::Names(kind), Value::Text(text)) => text
-                .split_whitespace()
-                .try_for_each(|word| self.ask_word(from, kind, word, game)),
-            (_, Value::Word(word) | Value::Text(word)) => self.ask_word(from, kind, word, game),
-            _ => Ok(()),
-        }
+    fn origin(&self, thing: Thing, name: &Name) -> Option<&Origin> {
+        self.given.get(&(thing, name.clone()))
     }
 
-    fn ask_word(
-        &self,
-        from: Layer,
-        kind: &Kind,
-        word: &str,
-        game: &dyn GameNames,
-    ) -> Result<(), Naming> {
-        if let Kind::Game(data) = kind {
-            let known = game.has(data, word);
-            return if known {
-                Ok(())
-            } else {
-                Err(Naming::NotInTheGame {
-                    data,
-                    name: word.to_owned(),
-                })
-            };
-        }
-        let (things, words, word) = match word.strip_prefix(THING) {
-            Some(thing) if *kind == Kind::Place => (&[Thing("thing")][..], &[][..], thing),
-            _ => (kind.things(), kind.words(), word),
-        };
-        // A reading in quotes, where a fact could stand, is no name either.
-        let Some(name) = Name::new(word) else {
-            return Ok(());
-        };
-        if things.is_empty() || words.contains(&word) || self.has(things, &name) {
-            return Ok(());
-        }
-        let Some(stands_for) = self.aliases.get(&name).filter(|_| from == Layer::Mission) else {
-            return Err(Naming::NoSuch {
-                things: things.to_vec(),
-                words,
-                name,
-            });
-        };
-        // One that nothing gives is told where the alias is given.
-        let is_given = |other: &&Name| self.given.keys().any(|(_, name)| name == *other);
-        match stands_for
-            .iter()
-            .filter(is_given)
-            .find(|other| !self.has(things, other))
-        {
-            Some(other) => Err(Naming::AliasOfAnother {
-                alias: name,
-                other: other.clone(),
-                things: things.to_vec(),
-            }),
-            None => Ok(()),
-        }
-    }
-
-    fn has(&self, things: &[Thing], name: &Name) -> bool {
-        things
-            .iter()
-            .any(|thing| self.given.contains_key(&(*thing, name.clone())))
+    fn stands_for(&self, alias: &Name) -> &[Name] {
+        self.aliases.get(alias).map_or(&[], Vec::as_slice)
     }
 }
 
-/// The name that a value gives, with its line and what it is the name of.
-fn given(held: &Held) -> Option<(u32, Thing, Name)> {
+fn ask(kind: &Kind, value: &Value, names: Seen, game: &dyn GameNames) -> Result<(), What> {
+    match (kind, value) {
+        (Kind::Names(kind), Value::Text(text)) => text
+            .split_whitespace()
+            .try_for_each(|word| ask_word(kind, word, names, game).map_err(What::from)),
+        (Kind::Condition, Value::Text(text)) => {
+            let written = Written::read(text);
+            let written = written.unwrap_or_else(|why| panic!("a checked condition: {why}"));
+            Condition::of(&written, names).map(drop)
+        }
+        (Kind::Counted, Value::Text(text)) => {
+            let asked = Asked::counted(text);
+            let asked = asked.unwrap_or_else(|why| panic!("a checked reading: {why}"));
+            Ok(Quantity::of(&asked, names).map(drop)?)
+        }
+        (_, Value::Word(word) | Value::Text(word)) => Ok(ask_word(kind, word, names, game)?),
+        _ => Ok(()),
+    }
+}
+
+fn ask_word(kind: &Kind, word: &str, names: Seen, game: &dyn GameNames) -> Result<(), Naming> {
+    match kind {
+        Kind::Game(data) if !game.has(data, word) => Err(Naming::NotInTheGame {
+            data,
+            name: word.to_owned(),
+        }),
+        kind if kind.things().is_empty() => Ok(()),
+        kind => names.find(kind, word).map(drop),
+    }
+}
+
+/// A value that gives a name, with the name and what it is given to.
+fn given(held: &Held) -> Option<(&Held, Thing, Name)> {
     match (held.kind, &held.value) {
-        (Kind::New(thing), Value::Word(word)) => Some((held.line, *thing, Name::new(word)?)),
+        (Kind::New(thing), Value::Word(word)) => Some((held, *thing, Name::new(word)?)),
         _ => None,
     }
 }
@@ -259,7 +244,7 @@ fn compared(name: &Name) -> bool {
             .any(|(reading, form)| reading == word || of_a_list(&form.gives))
 }
 
-impl std::fmt::Display for Place {
+impl std::fmt::Display for Origin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}:{}", self.file, self.line)
     }

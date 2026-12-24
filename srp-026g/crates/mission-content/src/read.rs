@@ -20,6 +20,8 @@ pub(crate) struct Checked {
 #[derive(Debug)]
 pub(crate) struct Held {
     pub line: u32,
+    /// The name that the line around its block gives.
+    pub inside: Option<Name>,
     pub kind: &'static Kind,
     pub value: Value,
 }
