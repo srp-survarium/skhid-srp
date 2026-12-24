@@ -93,10 +93,12 @@ mod tests {
 
     use mission::Degrees;
     use mission::map::Position;
-    use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE, MatchKit};
+    use survarium::v026g::faces::Face;
+    use survarium::v026g::match_msgs::static_info::{
+        KIT_NOT_LOADED, KIT_USABLE, MatchKit, NO_PROTECTION, Notice,
+    };
 
     use super::*;
-    use crate::v026g::tests::{MAP_TDM, setup};
 
     fn name(word: &str) -> Name {
         Name::new(word).expect("a name")
@@ -155,14 +157,22 @@ mod tests {
 
     /// The profile of a place that has kits in these states.
     fn with_kits(states: &[u8]) -> MatchProfile {
-        let mut profile = setup(1, MAP_TDM).players.remove(0).profile;
         let kits = states.iter().zip(0..);
         let kits = kits.map(|(&state, id)| MatchKit {
             state,
             ..MatchKit::empty(id, "")
         });
-        profile.kits = kits.collect();
-        profile
+        MatchProfile {
+            team: 1,
+            name: String::new(),
+            clan_tag: String::new(),
+            protection: NO_PROTECTION,
+            kits: kits.collect(),
+            items: Vec::new(),
+            squad: 0,
+            face: Face::DEFAULT,
+            notice: Notice::Skipped,
+        }
     }
 
     #[test]
