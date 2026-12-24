@@ -224,7 +224,7 @@ class GuardRun(Run):
         for at, value in ((class_ + 0x10, PULLED), (class_ + 0x18, FLIES), (world + whole.BULLETS, WORLD + 0x2E00),
                           (world + whole.FIRST_STEP, 50), (SET + whole.WORLD_OF, world)):
             self.word(at, value)
-        for at, value in ((0, vtable), (0xD0, REFS), (0x254, 14), (0x25C, WORLD + 0xF000), (0x268, table), (0x26C, table + 4*grenades)):
+        for at, value in ((0, vtable), (0xD0, REFS), (0x250, INVENTORY), (0x254, 14), (0x25C, WORLD + 0xF000), (0x268, table), (0x26C, table + 4*grenades)):
             self.word(SET + at, value)
         self.emu.mem_write(WORLD + 0xF22A, b"\1")                         # they stack
         self.emu.mem_write(SET + 0x260, struct.pack("<H", amount))
