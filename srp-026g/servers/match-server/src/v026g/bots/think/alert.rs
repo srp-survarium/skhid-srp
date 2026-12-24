@@ -138,6 +138,11 @@ impl BotState {
         self.man.as_ref().map(Man::level)
     }
 
+    /// Whether he fights an enemy whom he knows of. A bot that goes by no alarm always does.
+    pub(crate) fn fights(&self) -> bool {
+        self.man.as_ref().is_none_or(|man| matches!(man.awareness(), Awareness::Fighting { .. }))
+    }
+
     /// Whether his mates know what he knows. In a side of today every bot's do.
     pub(crate) fn has_told(&self) -> bool {
         self.gun() == Gun::Free

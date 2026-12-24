@@ -309,7 +309,10 @@ impl Bots {
             let killers: Vec<(Place, bool)> = killers.iter().filter_map(|&k| after.place(k)).map(|p| (p.place, is_bot(p))).collect();
             let killed_by = |bots: bool| !killers.is_empty() && killers.iter().all(|&(_, bot)| bot == bots);
             if is_bot(a) {
-                let booked = killed_by(false);
+                // A man of a mission who was not fighting when he was killed lost no duel: a guard who saw nobody never had a
+                // chance, and a squad that sneaks past must not meet better shots for it.
+                let fought = self.bots[a.place].as_ref().is_none_or(|bot| bot.features.alert.fights());
+                let booked = killed_by(false) && fought;
                 if booked && let Some(team) = team {
                     self.sides.crew_of_mut(team).dial.duel(Duel {
                         time,
@@ -320,7 +323,7 @@ impl Bots {
                     "{side} at {time} ms: bot {} died, killers {:?}: duel {}",
                     a.place,
                     killers,
-                    if booked { "booked (a human killed it)" } else { "not booked" }
+                    if booked { "booked (a human killed it)" } else if fought { "not booked" } else { "not booked (it was not fighting)" }
                 );
             } else {
                 // Booked once for each crew whose bots killed him (the dial is a crew's): two teams, the other team's.
