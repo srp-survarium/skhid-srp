@@ -1,8 +1,8 @@
 {
-  "form": 17,
-  "hash": "31c371e22b239a57344a3e32f084d46e9963abd0e8f5fd94a752ad8e25ee6ee0",
+  "form": 24,
+  "hash": "ccb717fed375981853c1d2fcd7bf68245f91089842778eb1bc42a54ee7a85991",
   "mission": {
-    "sources": "bbdde8749359d38135e7f29966068993ec15682ba8fbcde08254e1bd8b3f3297",
+    "sources": "51befd177f822c213543bb70ee98449ea4951cae6e782c33af34c6d26b6615f6",
     "head": {
       "name": "first",
       "version": 1,
@@ -141,7 +141,6 @@
             "ahead": null
           },
           "calm": {
-            "metres_per_second": 1.5,
             "stop": {
               "low": 4.0,
               "high": 15.0
@@ -174,7 +173,6 @@
             "ahead": null
           },
           "calm": {
-            "metres_per_second": 1.5,
             "stop": {
               "low": 4.0,
               "high": 15.0
@@ -207,7 +205,6 @@
             "ahead": 15.0
           },
           "calm": {
-            "metres_per_second": 1.5,
             "stop": {
               "low": 4.0,
               "high": 15.0
@@ -237,7 +234,6 @@
             "ahead": null
           },
           "calm": {
-            "metres_per_second": null,
             "stop": null,
             "turn": null
           }
@@ -264,7 +260,6 @@
             "ahead": null
           },
           "calm": {
-            "metres_per_second": null,
             "stop": null,
             "turn": null
           }
@@ -291,7 +286,6 @@
             "ahead": null
           },
           "calm": {
-            "metres_per_second": null,
             "stop": null,
             "turn": null
           }
