@@ -599,7 +599,7 @@ fn job_busy(
     } else if strike.role(b.place).is_some() {
         // [PL3] The strike holds its members on its own play (`apply_tdm_strike_preemption`).
         Some(Busy::Strike)
-    } else if running.is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
+    } else if running.is_some_and(|a| super::team::held(a, now))
         || (running.is_some() && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In))
         || (running.is_some() && objective == Some(objective::ObjectiveBusy::Holding))
     {
@@ -1478,7 +1478,7 @@ mod tests {
         // `Trade(TargetRef::Point(_))` is not in `team::held_kind`, yet `tdm.strike` grants it `Commit::Held`.
         // Verify the suspension filter accepts any interrupted `Commit::Held` play while keeping `Retreat` running.
         let strike_point = TargetRef::Point(Vec3::new(-44.99, 20.94, -18.79));
-        assert!(!team::held_kind(PlayKind::Trade, strike_point));
+        assert!(!team::held_kind(PlayKind::Trade, strike_point, None));
 
         let old = Assignment {
             kind: PlayKind::Trade,

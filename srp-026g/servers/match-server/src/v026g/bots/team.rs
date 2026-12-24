@@ -394,20 +394,22 @@ pub(super) struct Assignment {
 
 /// [fix-team 2] Whether the play `kind` on `target`, once started, is held ([`Commit::Held`], `commit.hold_started`): an
 /// attack on the enemy's container (a raid, a late denial), a job's flanker or pinner role on a held spot, a Breach role,
-/// cover of a human mate, and a Collect run on a real battery (`TargetRef::Battery(_)`): the plays whose start is a
+/// cover of a human mate, a Collect run on a real battery (`TargetRef::Battery(_)`), and the way to the mode's artefact of a
+/// bot its team sends (`slot`: a player alone goes for himself): the plays whose start is a
 /// commitment the team counts on, and which end by their own step (arrival, a steal or a take, the job's or the human's
 /// end, "no way", stuck) or the bot's death. Speculative spawner/look-spot Collect walks (`Spawner`, `Point`) are not
 /// held so they never block Push, Breach, or Flank recruitment.
-pub(super) fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
+pub(super) fn held_kind(kind: PlayKind, target: TargetRef, slot: Option<SlotKey>) -> bool {
     match kind {
         PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman => true,
         PlayKind::Collect => matches!(target, TargetRef::Battery(_)),
         PlayKind::Flank | PlayKind::Crossfire => matches!(target, TargetRef::ThreatSpot(_)),
+        PlayKind::Grab => slot.is_some(),
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort | PlayKind::Sneak
         | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Trade
         | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
         | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
+        | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
     }
 }
 
@@ -416,10 +418,11 @@ pub(super) fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
 /// bot by the human against every objective play for the cover's own 60-120 s. The design's 15-20 s; not measured.
 const COVER_HUMAN_HOLD_MS: u32 = 20_000;
 
-/// [fix-team 2] Whether the running play `kind` on `target`, started at `since`, is held at `now` ([`Commit::Held`]): a play
-/// of [`held_kind`], a CoverHuman only for its first [`COVER_HUMAN_HOLD_MS`].
-pub(super) fn held(kind: PlayKind, target: TargetRef, since: u32, now: u32) -> bool {
-    held_kind(kind, target) && (kind != PlayKind::CoverHuman || now < since.saturating_add(COVER_HUMAN_HOLD_MS))
+/// [fix-team 2] Whether the `running` play is held at `now` ([`Commit::Held`]): a play of [`held_kind`], a CoverHuman only for
+/// its first [`COVER_HUMAN_HOLD_MS`].
+pub(super) fn held(running: &Assignment, now: u32) -> bool {
+    held_kind(running.kind, running.target, running.slot)
+        && (running.kind != PlayKind::CoverHuman || now < running.since.saturating_add(COVER_HUMAN_HOLD_MS))
 }
 
 /// [PL2] Whether `c` is a role the team gave its bot: a Breach's, a Flank job's flanker or pinner on a held spot, or the
@@ -444,7 +447,7 @@ fn team_role(c: &Candidate) -> bool {
 /// fight: one whose play is under the objective band and, with `commit.hold_started`, not a held play (a held CoverHuman or a
 /// job's flank in the fight band keeps the bot against the fight-band cover, so the fight would wait on it every pass).
 pub(super) fn may_support(current: Option<(&Assignment, Rank)>, hold_started: bool, now: u32) -> bool {
-    current.is_none_or(|(a, rank)| rank < Rank::Objective && !(hold_started && held(a.kind, a.target, a.since, now)))
+    current.is_none_or(|(a, rank)| rank < Rank::Objective && !(hold_started && held(a, now)))
 }
 
 /// [fix-team 2] Whether `best` (the bot's best other candidate, competing in band `best_band`) is a named interrupter of a
@@ -541,7 +544,9 @@ pub(super) enum Commit {
     /// [A394 (b), `commit.finish_take`] A take within reach of its battery, in
     /// no enemy's sight, before its first press (`collect::finishing`): kept
     /// against every play of any band, and while it is no longer a candidate;
-    /// its slot is the bot's from the start of the pass.
+    /// its slot is the bot's from the start of the pass. So is a take of the mode's
+    /// artefact by a bot its team sends, from a few metres off until a world shows
+    /// who has it (`grab::finishing`).
     Finish,
     /// [anomaly batteries] A take inside an energy core's zones (`collect::State::ZoneTake`): kept as [`Commit::Finish`] is,
     /// and against a survival play too, until the take has walked out by its own way (its re-forecast reads the pools now and
@@ -2470,6 +2475,8 @@ mod tests {
 
     #[test]
     fn the_held_plays_are_the_commitments_the_team_counts_on() {
+        let slot = |kind| Some(SlotKey { kind, key: 0 });
+        let held_kind = |kind, target| super::held_kind(kind, target, slot(kind));
         assert!(held_kind(PlayKind::Raid, TargetRef::Container(0)));
         assert!(held_kind(PlayKind::Flank, TargetRef::ThreatSpot(3)));
         assert!(!held_kind(PlayKind::Flank, TargetRef::Place(3)), "a flank of its own is no job role");
@@ -2484,6 +2491,9 @@ mod tests {
         );
         assert!(!held_kind(PlayKind::Roam, TargetRef::Battery(0)));
         assert!(!held_kind(PlayKind::Trade, TargetRef::Place(2)), "an alarm is not held: it is kept by its band");
+        let artefact = TargetRef::Point(mapdata::Vec3::new(10.0, 0.0, 10.0));
+        assert!(held_kind(PlayKind::Grab, artefact), "the bot its team sends for the artefact");
+        assert!(!super::held_kind(PlayKind::Grab, artefact, None), "a player alone goes for himself");
     }
 
     /// [fix-team 3] A fight goes only to a bot that can take the fight-band cover: none on an objective or an alarm, none held.
@@ -2508,10 +2518,11 @@ mod tests {
     /// [review of #2177] A CoverHuman is held for its first COVER_HUMAN_HOLD_MS only; the other held plays to their end.
     #[test]
     fn a_cover_human_is_held_only_for_its_first_seconds() {
-        assert!(held(PlayKind::CoverHuman, TargetRef::Place(3), 1_000, 1_000 + COVER_HUMAN_HOLD_MS - 1));
-        assert!(!held(PlayKind::CoverHuman, TargetRef::Place(3), 1_000, 1_000 + COVER_HUMAN_HOLD_MS));
-        assert!(held(PlayKind::Raid, TargetRef::Container(0), 1_000, 1_000 + 10 * COVER_HUMAN_HOLD_MS));
-        assert!(!held(PlayKind::Roam, TargetRef::Battery(0), 1_000, 1_001));
+        let play = |kind, target| Assignment { kind, target, slot: None, score: 0.5, since: 1_000, reason: "test" };
+        let cover = play(PlayKind::CoverHuman, TargetRef::Place(3));
+        assert!(held(&cover, 1_000 + COVER_HUMAN_HOLD_MS - 1) && !held(&cover, 1_000 + COVER_HUMAN_HOLD_MS));
+        assert!(held(&play(PlayKind::Raid, TargetRef::Container(0)), 1_000 + 10 * COVER_HUMAN_HOLD_MS));
+        assert!(!held(&play(PlayKind::Roam, TargetRef::Battery(0)), 1_001));
     }
 
     #[test]

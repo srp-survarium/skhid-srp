@@ -26,6 +26,17 @@ impl ArtefactOnMap {
             Self::Carried { by } => Some(by),
         }
     }
+
+    /// Whether the maps show another thing `now` than `before`: it appeared, somebody took it, it fell or it is gone. Its countdown alone is
+    /// no news.
+    pub(crate) fn news(before: Option<Self>, now: Option<Self>) -> bool {
+        match (before, now) {
+            (None, None) => false,
+            (Some(Self::Lying { at: was, .. }), Some(Self::Lying { at, .. })) => was != at,
+            (Some(Self::Carried { by: was }), Some(Self::Carried { by })) => was != by,
+            _ => true,
+        }
+    }
 }
 
 /// What takes a lying artefact: the map's numbers of its mode, which every player knows, with the test of the mode's own crate. The two
@@ -285,6 +296,19 @@ mod tests {
                 assert!((foot - (box_middle - Vec3::new(0.0, half[1], 0.0))).length() < 0.03, "turned {turned}, from {off:?}: {foot:?}");
             }
             assert_eq!(felt(enters, box_middle + Vec3::new(5.0, 0.0, 0.0)), None);
+        }
+    }
+
+    /// It is news when it appears, is taken, falls or is gone, and when another has it or it lies elsewhere; not its countdown.
+    #[test]
+    fn what_becomes_of_it_is_news_and_its_countdown_is_none() {
+        let lies = |x: f32, until: u32| Some(ArtefactOnMap::Lying { at: Vec3::new(x, 0.0, 0.0), until, take: TakeRule::for_test() });
+        let has = |by| Some(ArtefactOnMap::Carried { by });
+        for (before, now) in [(None, lies(1.0, 9)), (lies(1.0, 9), has(3)), (has(3), lies(2.0, 9)), (has(3), has(4)), (lies(1.0, 9), lies(2.0, 9)), (has(3), None)] {
+            assert!(ArtefactOnMap::news(before, now), "{before:?} {now:?}");
+        }
+        for (before, now) in [(None, None), (lies(1.0, 9), lies(1.0, 8)), (has(3), has(3))] {
+            assert!(!ArtefactOnMap::news(before, now), "{before:?} {now:?}");
         }
     }
 

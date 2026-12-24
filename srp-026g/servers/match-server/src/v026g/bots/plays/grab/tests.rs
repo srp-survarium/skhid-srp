@@ -3,13 +3,13 @@
 use super::*;
 use crate::v026g::bots::body::tests::floor;
 use crate::v026g::bots::know::Source;
-use crate::v026g::bots::objective::{LoneMode, Mode};
+use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 use crate::v026g::bots::plays::collect::UsePresses;
 use crate::v026g::bots::plays::press::{STANDS_APART_M, stands_for, view_on};
 use crate::v026g::bots::plays::tests::Scenario;
-use crate::v026g::bots::plays::{Go, Intent, Look, UseOn};
+use crate::v026g::bots::plays::{Go, Intent, Look, Running, UseOn};
 use crate::v026g::bots::tactics::tests::{field_with_level, solo_points};
-use crate::v026g::bots::view::{LoneShown, Standing, still_eye};
+use crate::v026g::bots::view::{HuntArtefact, LoneShown, RoundShown, Standing, still_eye};
 
 /// Where the artefact lies in these tests: dropped on the floor (`Params::dropped_at`).
 const AT: Vec3 = Vec3::new(30.0, 0.13, 30.0);
@@ -43,6 +43,89 @@ fn it_is_offered_while_the_artefact_lies_and_can_be_reached_in_time() {
     for artefact in [lies(AT, 301_000), None, Some(ArtefactOnMap::Carried { by: 1 })] {
         assert_eq!(score(&catch(artefact, &[])), None, "{artefact:?}");
     }
+}
+
+/// Artifact Hunt on the field, whose bases stand at x 16 and x 64: the artefact at [`AT`], the bot where [`catch`] has it, `bots` of its team
+/// alive with it, and a player it knows nothing of.
+fn hunt(bots: usize) -> Scenario {
+    let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
+    s.bot(0, 0, Vec3::new(14.0, 0.0, 30.0));
+    for mate in 1..bots {
+        s.bot(mate, 0, Vec3::new(8.0, 0.0, 26.0 + mate as f32));
+    }
+    s.enemy(bots, 1, Vec3::new(75.0, 0.0, 10.0), None);
+    shows(&mut s, lies(AT, 360_000).expect("it lies"));
+    s
+}
+
+/// The hunt's maps show `artefact`.
+fn shows(s: &mut Scenario, artefact: ArtefactOnMap) {
+    let Some(RoundShown::Play { of, .. }) = s.view.hunt.as_mut().map(|hunt| &mut hunt.round) else { panic!("a round is played") };
+    *of = HuntArtefact::OnMap(artefact);
+}
+
+/// A team sends for it as many as its jobs say by how many of its bots live, a slot each, and it is worth its whole to each; a player alone goes
+/// by his need, with no slot.
+#[test]
+fn a_team_sends_so_many_for_it() {
+    let slots = |s: &Scenario| -> Vec<Option<u32>> {
+        s.candidates(0).iter().filter(|c| c.kind == PlayKind::Grab).map(|c| c.slot.map(|slot| slot.key)).collect()
+    };
+    let mut team = hunt(8);
+    for (bots, want) in [(1, &[Some(0)][..]), (3, &[Some(0)]), (4, &[Some(0), Some(1)]), (8, &[Some(0), Some(1)])] {
+        for place in 0..8 {
+            team.view.places[place].alive = place < bots;
+        }
+        assert_eq!(slots(&team), want, "{bots} alive");
+    }
+    let alone = catch(lies(AT, 360_000), &[]);
+    assert_eq!(slots(&alone), [None]);
+    let (alone, sent) = (score(&alone).unwrap(), score(&team).unwrap());
+    assert!((alone / sent - n::NEED_LEAST.default_value()).abs() < 0.01, "{alone} {sent}");
+}
+
+/// A team's taker goes home from the press on, asking for nothing, until a world says; one that shows it lying there still sends him back.
+#[test]
+fn a_teams_taker_goes_home_after_the_press() {
+    let mut s = hunt(4);
+    s.view.places[0].feet = Vec3::new(29.0, 0.0, 30.0);
+    let (target, mut rng) = (TargetRef::Point(AT), Rng::new(5));
+    let mut state = start(target, &s.cx(0), &mut rng);
+    let mut goes = |s: &Scenario| match step(&mut state, target, &s.cx(0), &mut rng) {
+        Step::Continue(Intent { go: Go::To { at, .. }, use_on_meet, .. }) => (at, use_on_meet.is_some()),
+        other => panic!("{other:?}"),
+    };
+    assert!(goes(&s).1);
+    let pressed = s.view.clock;
+    s.use_pressed = Some(UsePresses { at: AT, first: pressed, last: pressed, count: 1 });
+    let home = Vec3::new(16.0, 0.0, 30.0);
+    let (at, asks) = goes(&s);
+    assert!(at.distance_xz(home) <= TakeRule::REACH_M && !asks, "{at:?}");
+    s.use_pressed = None;
+    s.view.clock += 1_400;
+    s.view.world_time = pressed + 500;
+    let (at, asks) = goes(&s);
+    assert!(at.distance_xz(AT) <= TakeRule::REACH_M && asks, "{at:?}");
+    shows(&mut s, ArtefactOnMap::Carried { by: 0 });
+    assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done(_)));
+}
+
+/// A team's taker finishes a take that is a few metres off, and one he has pressed for until a world says, before another play has him. A
+/// player alone does not, nor does one who is still on his way.
+#[test]
+fn a_teams_taker_finishes_the_take() {
+    let mut s = hunt(4);
+    let (target, slot, mut rng) = (TargetRef::Point(AT), Some(SlotKey { kind: PlayKind::Grab, key: 0 }), Rng::new(5));
+    let mut running = Running::Grab(start(target, &s.cx(0), &mut rng));
+    assert!(!running.finishing_take(target, slot, &s.cx(0)), "on his way");
+    s.view.places[0].feet = Vec3::new(27.0, 0.0, 30.0);
+    assert!(running.finishing_take(target, slot, &s.cx(0)));
+    assert!(!running.finishing_take(target, None, &s.cx(0)), "a player alone");
+    s.use_pressed = Some(UsePresses { at: AT, first: s.view.clock, last: s.view.clock, count: 1 });
+    let Running::Grab(state) = &mut running else { panic!("{running:?}") };
+    step(state, target, &s.cx(0), &mut rng);
+    s.view.places[0].feet = Vec3::new(20.0, 0.0, 30.0);
+    assert!(running.finishing_take(target, slot, &s.cx(0)), "pressed, and no world since");
 }
 
 /// The nearer an enemy it knows of is to the artefact, the less the bot goes for it; with one there it is no objective any more.
@@ -177,7 +260,7 @@ fn a_shut_stand_names_whose_search_shut_it() {
     for (by_crew, [own, crews]) in [(false, [all.len(), 0]), (true, [0, all.len()])] {
         s.no_ways_are_the_crews = by_crew;
         let cx = s.cx(0);
-        let why = lying(&cx).and_then(|lying| offer(&cx, lying).err()).expect("a refusal").to_string();
+        let why = lying(&cx).and_then(|lying| offer(&cx, lying, need(&cx)).err()).expect("a refusal").to_string();
         let said = format!("no way ever 0, no way by its own search {own}, by its crew's {crews}, no route 0");
         assert!(why.contains(&said), "{why}, not {said}");
     }

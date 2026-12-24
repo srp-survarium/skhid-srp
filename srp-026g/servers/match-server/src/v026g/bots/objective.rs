@@ -802,7 +802,6 @@ impl ObjectiveMap {
     /// How many bots of `side` may do each job about the mode's one item now, by how many of them live (people do as they like, and are
     /// not counted); the others fight. None in a mode whose jobs are divided by item, in its plays (the battery modes), or by a plan
     /// (Research), and in one without an item to bring home.
-    #[cfg_attr(not(test), expect(dead_code, reason = "asked by the plays that take the artefact, bring it home and go for its carrier"))]
     pub(super) fn jobs(self, view: &MatchView, side: Side, table: &JobsTable) -> Option<Jobs> {
         (self.home()? == Home::Base).then(|| table.of(view.team(side).filter(|body| body.bot).count()))
     }

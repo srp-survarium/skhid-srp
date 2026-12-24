@@ -8,7 +8,7 @@ use std::sync::Arc;
 use survarium::v026g::maps::Sides;
 
 use super::cheats::CheatClock;
-use super::commander::CommanderClock;
+use super::commander::{CommanderClock, Wake};
 use super::features::SideFeatures;
 use super::know::TeamKnowledge;
 use super::objective::DialReads;
@@ -92,6 +92,11 @@ impl SideState {
         threat.round_began();
         *lanes = Default::default();
         suspended.clear();
+    }
+
+    /// Its commander's pass is due at `time`, or sooner if it was: something it decides by is another now.
+    pub(super) fn decide_by(&mut self, time: u32) {
+        self.clock.wake(Wake::By(time));
     }
 }
 

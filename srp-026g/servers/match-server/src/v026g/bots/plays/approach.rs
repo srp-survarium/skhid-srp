@@ -202,6 +202,11 @@ impl Approach {
         self.stand
     }
 
+    /// Whether it is a few metres from what it presses for, on its way to a stand.
+    pub(super) fn arrives(&self, cx: &Ctx, press: PressFor) -> bool {
+        self.stand.is_some() && near(cx, press)
+    }
+
     /// The drive pressed on the way to `stand`: the stands that failed if that press did nothing.
     pub(super) fn pressed(&mut self, stand: Stand) -> Failed {
         self.failed.stands.push(stand);
