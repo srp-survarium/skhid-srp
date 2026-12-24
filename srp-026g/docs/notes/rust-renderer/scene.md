@@ -224,7 +224,7 @@ textures stop at 4x4. All 32-bit raw files are BGRA. The largest file is 22.4 MB
 | Most textures in one material | 8 | 8 | 8 | 8 |
 
 So a texture array a class is possible within WebGPU (256 layers), and materials fall into 40 to 48 binding groups
-and not 230 to 316. It is close: 238 of 256 for the map alone, before players' things. Whether to do so is for the `gpu` note.
+and not 230 to 316. It is close: 238 of 256 for the map alone, before players' things. The first version binds by material instead (frame.md 10.1).
 
 **Skinned models:**
 
@@ -343,7 +343,7 @@ model is drawn for ever as its last level with surfaces; is it not, the model go
 is 0; a piece that was used and freed has the top byte of a pointer there. So a model can stay on one player's screen and go out on
 another's, from one load to the next, and never changes during a match. It shows only with "Distance detail" at Normal, which the preset
 Minimal sets, or High: at Maximum, which every other preset and a new profile have, `detail_model` answers level 0 at any distance
-(`graphics-options.md`). Proposed: a model never goes out, and past its second number it stays its last level (section 9).
+(`graphics-options.md`). Proposed: a model never goes out, and past its second number it stays its last level.
 A model whose first level names no surface would be drawn with all of its surfaces at any distance (0x16F413..0x16F462). No project places one.
 
 ### 3.3 On an event: `Changing`
@@ -595,7 +595,7 @@ point at which a comparison says something. Vector first (most placements), Lond
 |---|---|---|
 | 1 | How long the parts of a load take: reading, parsing, upload | a timed run of `prepare` over the four maps on a quiet machine, cold and warm |
 | 2 | Address space wgpu and its driver take in a 32-bit process, on D3D12 and Vulkan | a 32-bit test program that uploads London, `VirtualQuery` before and after |
-| 3 | Whether the owner takes section 9's rows: a model that never goes out, and no grey where a material is missing | the owner |
+| 3 | Whether the owner takes two of the plan's rows: a model that never goes out, and no grey where a material is missing | the owner |
 | 4 | Most skeletons, movables and particles alive in a match | a counter in the game over some recorded matches |
 | 5 | Where a surface's flags "drawn" and "casts a sun shadow" (record +44h) come from in the data | their writers, from `on_materials_loaded` 0x1242B0 on |
 | 6 | Clouds, sun and moon pictures: how they are drawn | reading the forward sky's callers (note 8 says not read) |
@@ -604,9 +604,4 @@ point at which a comparison says something. Vector first (most placements), Lond
 
 ## 9. Rows for "Differences"
 
-Proposed, each with its proof above. They go into the plan when the renderer draws its first picture.
-
-| Part | What differs | How much | Why |
-|---|---|---|---|
-| Models past their last distance | never out: drawn as their last level with surfaces | with the distance detail at Normal: of the models placed on `day_4`, those that at least one respawn place is too far from are 157 of Vector's 2,206, 126 of London's 2,104, 42 of `level_01`'s 753, 36 of `level_06`'s 873 and none on the Radar Station. Most are chairs, lamps and bushes. Nothing at Maximum | In the game a byte nobody writes decides (3.2), so players of one match see different worlds. The authors' last level is there to be seen |
-| Surfaces without a material, models whose settings do not fit | the map is refused, with the names of the model and the surface, instead of a flat grey | 12 models in 107 projects of the players' files, six of them where a player sees it (1.1) | The grey is the engine's sign for a fault of the data (1.1). `map-table all` finds it before a release, so no player has to |
+Moved to the plan with the first picture: models past their last distance (3.2), and what is refused instead of drawn grey (1.1).

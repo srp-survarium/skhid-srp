@@ -1,7 +1,7 @@
 # The Rust renderer: plan
 
 Part 6 of [PLAN-RUST-ENGINE.md](../../PLAN-RUST-ENGINE.md). The rules are in [renderer/AGENTS.md](../../../renderer/AGENTS.md). First round,
-2026-12-23: five notes from reading and counting. No code yet, and no time or memory of the new renderer has been measured.
+2026-12-23: five notes from reading and counting. 2026-12-24: files, scene, shaders of solid materials and a viewer that draws still maps with them (A1, A2, the first two thirds of A3); each note says what of it is built. No time of the new renderer has been measured.
 
 | Note | Answers |
 |---|---|
