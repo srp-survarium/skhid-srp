@@ -3,7 +3,7 @@
 mod motions;
 mod profiles;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use mission::Shared;
 use mission::shared::{

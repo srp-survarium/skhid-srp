@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::words::{Gun, PostKind, Rest};
 use crate::{Degrees, Metres, Name, Span};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Map {
     pub points: BTreeMap<Name, Point>,
     /// The points at which players come back.
@@ -19,14 +21,14 @@ pub struct Map {
 }
 
 /// In metres: `x` is east, `y` is up, `z` is north.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Position {
     pub x: f64,
     pub y: f64,
     pub z: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub position: Position,
     pub yaw: Option<Degrees>,
@@ -37,26 +39,26 @@ pub struct Point {
 }
 
 /// Where a body may appear while no player sees it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     /// No player may be nearer; None: as for every entry.
     pub min_distance: Option<Metres>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Seat {
     /// Of the seat, or of the table's top.
     pub height: Metres,
     pub kind: Rest,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Camera {
     pub position: Position,
     pub field_of_view: Option<Degrees>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Area {
     pub ground: Ground,
     /// The heights between which somebody is inside; None: without an end.
@@ -65,7 +67,7 @@ pub struct Area {
 }
 
 /// An area from above.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Ground {
     Circle {
         at: Name,
@@ -75,7 +77,7 @@ pub enum Ground {
     Polygon(Vec<[f64; 2]>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Route {
     pub round: Round,
     /// The route that a wary group walks instead.
@@ -83,7 +85,7 @@ pub struct Route {
     pub way: Vec<Leg>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Round {
     /// Always the same way round.
     OneWay,
@@ -93,7 +95,7 @@ pub enum Round {
 }
 
 /// A part of a route.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Leg {
     Stop(Stop),
     /// One of these ways is drawn at each pass, never the same twice in a row.
@@ -101,7 +103,7 @@ pub enum Leg {
 }
 
 /// What a man does on his way at a point.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stop {
     pub at: Name,
     /// In seconds; None: he walks on.
@@ -115,7 +117,7 @@ pub struct Stop {
 }
 
 /// A camp, or another place where people have posts.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Site {
     pub center: Name,
     /// As the file orders them.
@@ -129,7 +131,7 @@ pub struct Site {
     pub when_wary: Option<WhenWary>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Post {
     pub name: Name,
     pub kind: PostKind,
@@ -142,7 +144,7 @@ pub struct Post {
     pub behind: Option<Metres>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PostPlace {
     Point(Name),
     Route(Name),
@@ -151,14 +153,14 @@ pub enum PostPlace {
 }
 
 /// The men at these posts do one of these pastimes together, then another.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gathering {
     pub posts: Vec<Name>,
     pub pastimes: Vec<Name>,
 }
 
 /// So often another man takes over the post.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Relief {
     pub post: Name,
     /// In seconds.
@@ -166,7 +168,7 @@ pub struct Relief {
 }
 
 /// What changes at a site after an alarm.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WhenWary {
     /// Posts that stay manned.
     pub keep: Vec<Name>,

@@ -1,11 +1,13 @@
 //! A talk: the players ask in any order, and every reply comes back to the list of questions.
 
+use serde::{Deserialize, Serialize};
+
 use crate::condition::Condition;
 use crate::story::Step;
 use crate::words::{OnDead, OnFight};
 use crate::{Metres, Name, Seconds, Speaker};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Talk {
     pub with: Name,
     /// What the speaker does when the talk opens.
@@ -22,19 +24,19 @@ pub struct Talk {
 }
 
 /// What a player picks, and what comes of it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Answer {
     pub label: String,
     pub steps: Vec<Step>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Question {
     Topic(Topic),
     Job(Job),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Topic {
     pub name: Name,
     pub ask: Answer,
@@ -45,7 +47,7 @@ pub struct Topic {
 }
 
 /// The answer that takes the job on. It starts nothing yet: the brief comes first.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Job {
     pub name: Name,
     pub ask: String,
@@ -55,7 +57,7 @@ pub struct Job {
     pub back: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BriefLine {
     Say {
         speaker: Speaker,
@@ -66,7 +68,7 @@ pub enum BriefLine {
 }
 
 /// A fight begins near the speaker.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fight {
     pub does: OnFight,
     /// What he says when the talk goes on.
@@ -74,7 +76,7 @@ pub struct Fight {
 }
 
 /// The players walk away.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Away {
     pub distance: Metres,
     pub stop_after: Seconds,

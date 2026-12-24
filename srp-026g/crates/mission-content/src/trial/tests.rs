@@ -9,7 +9,7 @@ use crate::read::asked;
 use crate::reader::Reader;
 use crate::sample;
 
-const TRIALS: &str = "format 1
+pub(crate) const TRIALS: &str = "format 1
 test run humans=2 from=crossing {
     do {
         kill baker

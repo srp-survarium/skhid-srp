@@ -9,7 +9,7 @@ use crate::files::Texts;
 use crate::files::tests::{compiled, files};
 use crate::read::asked;
 
-const POINTS: &str = "format 1
+pub(crate) const POINTS: &str = "format 1
 map \"meadow\"
 point tree_1 x=1 y=-2.5 z=3
 point bridge x=5 y=0 z=0 yaw=270 entry=#true
@@ -20,16 +20,16 @@ respawn-group meadow_start {
 }
 crate box at=bridge
 ";
-const CAMERAS: &str = "format 1
+pub(crate) const CAMERAS: &str = "format 1
 map \"meadow\"
 camera loft x=1 y=2 z=3 fov=40
 camera floor x=1 y=0 z=3
 ";
-const SEATS: &str = "format 1
+pub(crate) const SEATS: &str = "format 1
 map \"meadow\"
 seat log x=4 y=0 z=1 facing=180 height=0.42 kind=seat
 ";
-const AREAS: &str = "format 1
+pub(crate) const AREAS: &str = "format 1
 map \"meadow\"
 area bridge_end circle at=bridge r=5
 area meadow polygon low=21 high=24.5 {
@@ -38,7 +38,7 @@ area meadow polygon low=21 high=24.5 {
     v -16 -89
 }
 ";
-const ROUTES: &str = "format 1
+pub(crate) const ROUTES: &str = "format 1
 map \"meadow\"
 route loop loop=#true either-way=#true {
     stop at=bridge wait=\"5 12\" look=\"room log\" pose=sit gun=up do=look meet=#true
@@ -62,7 +62,7 @@ route ring {
     stop at=room
 }
 ";
-const SITES: &str = "format 1
+pub(crate) const SITES: &str = "format 1
 map \"meadow\"
 site herd center=bridge {
     post door guard prio=45 at=bridge look=\"room log\" face=room

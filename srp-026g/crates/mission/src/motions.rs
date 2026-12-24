@@ -3,10 +3,12 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::words::{Base, BodyPart, Gun, Rest};
 use crate::{Metres, Name, Seconds, Span};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Motions {
     pub poses: BTreeMap<Name, Pose>,
     pub gestures: BTreeMap<Name, Gesture>,
@@ -17,7 +19,7 @@ pub struct Motions {
 }
 
 /// A body holds it until it is ended.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pose {
     pub clip: Option<String>,
     pub base: Base,
@@ -36,7 +38,7 @@ pub struct Pose {
 }
 
 /// Made once, by the arms or by the whole body of a man who does not walk.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Gesture {
     pub clip: Option<String>,
     pub length: Seconds,
@@ -44,7 +46,7 @@ pub struct Gesture {
 }
 
 /// Made once, by the whole body.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Act {
     pub clip: Option<String>,
     pub length: Option<Seconds>,
@@ -57,7 +59,7 @@ pub struct Act {
 }
 
 /// It goes round while a hold or a job lasts.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Work {
     pub clip: String,
     pub round: Seconds,
@@ -69,7 +71,7 @@ pub struct Work {
 }
 
 /// Two bodies in one motion.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pair {
     /// The first man's clip, and the second's.
     pub clips: [String; 2],
@@ -84,7 +86,7 @@ pub struct Pair {
 }
 
 /// A man opens a door.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Opening {
     pub clip: String,
     pub length: Seconds,

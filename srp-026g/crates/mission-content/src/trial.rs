@@ -1,7 +1,7 @@
 //! `tests/*.kdl`: runs of a mission by test players.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
