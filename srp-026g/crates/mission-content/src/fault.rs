@@ -4,8 +4,8 @@ use crate::check::Misuse;
 use crate::condition::Mismatch;
 use crate::files::Filing;
 use crate::format::NoFormat;
+use crate::head::Unfit;
 use crate::kdl::Slip;
-use crate::mission::Unfit;
 use crate::names::Naming;
 
 /// What is wrong in a file, and in which of its lines.

@@ -1,10 +1,11 @@
-use super::{Asked, Comparison, Condition, Level, Quantity, Written};
+use mission::condition::{Comparison, Condition, Level, Quantity};
+use mission::words::{Alarm, Alert, Relation};
+use mission::{Company, Name, Place, Who};
+
+use super::{Asked, Written, condition, counted};
 use crate::files::{Layer, Part};
-use crate::forms::{Alarm, Alert, Relation};
-use crate::kdl::Number;
 use crate::lists::{Kind, State, THING, Thing, Unit, lists};
 use crate::names::{Names, Seen};
-use crate::{Company, Name, Place, Who};
 
 const NAMES: &[(&str, &str, Option<&str>)] = &[
     ("fact", "job_taken", None),
@@ -30,7 +31,7 @@ fn read(text: &str) -> Result<Condition, String> {
     let written = Written::read(text).map_err(|why| why.to_string())?;
     let names = Names::made_of(NAMES);
     let names = Seen::new(&names, &ASKER);
-    Condition::of(&written, names).map_err(|what| what.to_string())
+    condition(&written, names).map_err(|what| what.to_string())
 }
 
 fn name(word: &str) -> Name {
@@ -38,11 +39,11 @@ fn name(word: &str) -> Name {
 }
 
 /// `job_taken == <number>`
-fn job(number: i64) -> Condition {
+fn job(number: f64) -> Condition {
     Condition::Numbers {
         left: Quantity::Fact(name("job_taken")),
         is: Comparison::Equal,
-        right: Quantity::Number(Number::Whole(number)),
+        right: Quantity::Number(number),
     }
 }
 
@@ -53,20 +54,23 @@ fn not(condition: Condition) -> Condition {
 #[test]
 fn comparisons_are_joined_with_and_or_not_and_brackets() {
     let read = |text| read(text).unwrap();
-    assert_eq!(read("job_taken == 1"), job(1));
-    assert_eq!(read(" ( job_taken==1 ) "), job(1));
-    assert_eq!(read("job_taken==-1"), job(-1));
+    assert_eq!(read("job_taken == 1"), job(1.0));
+    assert_eq!(read(" ( job_taken==1 ) "), job(1.0));
+    assert_eq!(read("job_taken==-1"), job(-1.0));
     assert_eq!(
         read("job_taken == 1 and job_taken == 2 and job_taken == 3"),
-        Condition::All(vec![job(1), job(2), job(3)])
+        Condition::All(vec![job(1.0), job(2.0), job(3.0)])
     );
     assert_eq!(
         read("job_taken == 1 or (job_taken == 2 and not job_taken == 3)"),
-        Condition::Any(vec![job(1), Condition::All(vec![job(2), not(job(3))])])
+        Condition::Any(vec![
+            job(1.0),
+            Condition::All(vec![job(2.0), not(job(3.0))])
+        ])
     );
     assert_eq!(
         read("not (job_taken == 1 or job_taken == 2)"),
-        not(Condition::Any(vec![job(1), job(2)]))
+        not(Condition::Any(vec![job(1.0), job(2.0)]))
     );
 }
 
@@ -147,14 +151,14 @@ fn a_condition_goes_only_so_deep() {
     let too_deep =
         "more than 8 brackets and 'not' stand inside each other: say it more simply".to_owned();
     let brackets = |depth| format!("{}job_taken == 1{}", "(".repeat(depth), ")".repeat(depth));
-    assert_eq!(read(&brackets(8)), Ok(job(1)));
+    assert_eq!(read(&brackets(8)), Ok(job(1.0)));
     assert_eq!(read(&brackets(9)), Err(too_deep.clone()));
     assert!(read(&format!("{}job_taken == 1", "not ".repeat(8))).is_ok());
     let nots = format!("{}job_taken == 1", "not ".repeat(100_000));
     assert_eq!(read(&nots), Err(too_deep));
     // One behind the other is not one inside the other.
     let row = ["(job_taken == 1)"; 20].join(" and ");
-    assert_eq!(read(&row), Ok(Condition::All(vec![job(1); 20])));
+    assert_eq!(read(&row), Ok(Condition::All(vec![job(1.0); 20])));
 }
 
 #[test]
@@ -364,15 +368,15 @@ fn every_reading_of_the_lists_is_read_with_everything_it_may_be_asked_about() {
             let seen = Seen::new(&names, &ASKER);
             let asked = format!("{reading}({})", words.join(", "));
             let written = Written::read(&format!("{asked} == {gives}")).unwrap();
-            let condition = Condition::of(&written, seen);
-            assert!(condition.is_ok(), "{asked}: {condition:?}");
-            let counted = Asked::counted(&asked);
+            let means = condition(&written, seen);
+            assert!(means.is_ok(), "{asked}: {means:?}");
+            let read = Asked::counted(&asked);
             let whole = matches!(form.gives, Kind::Number(Unit::Whole | Unit::Percent, _));
-            assert_eq!(counted.is_ok(), whole, "{asked}");
-            if let Ok(counted) = counted {
-                let quantity = format!("{:?}", Quantity::of(&counted, seen).unwrap());
+            assert_eq!(read.is_ok(), whole, "{asked}");
+            if let Ok(read) = read {
+                let quantity = format!("{:?}", counted(&read, seen).unwrap());
                 let called = quantity.split(|c: char| !c.is_alphanumeric()).next();
-                assert_eq!(called, Some(format!("{:?}", counted.kind).as_str()));
+                assert_eq!(called, Some(format!("{:?}", read.kind).as_str()));
             }
         }
     }

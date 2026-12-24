@@ -1,8 +1,8 @@
-use super::{Alias, Choice, Distances, Fact, Humans, Mission, Variant};
+use mission::{Alias, Choice, Distances, Fact, Head, Humans, Metres, Name, Seconds, Variant};
+
 use crate::check::check;
-use crate::forms::Format;
 use crate::read::asked;
-use crate::{Fault, Metres, Name, Seconds, format, kdl};
+use crate::{Fault, format, kdl};
 
 const HEAD: &str = r#"format 1
 // The medicine is stolen. Somebody has to bring it back.
@@ -34,10 +34,10 @@ mission medicine version=2 {
 }
 "#;
 
-fn read(text: &str) -> Result<Mission, Vec<Fault>> {
+fn read(text: &str) -> Result<Head, Vec<Fault>> {
     let nodes = kdl::read(text)?;
     let (_, format) = format::read(&nodes).map_err(|fault| vec![fault])?;
-    super::read(check(nodes, "mission-file", format)?.lines(), format)
+    super::read(check(nodes, "mission-file", format)?.lines())
 }
 
 fn name(word: &str) -> Name {
@@ -64,8 +64,7 @@ fn a_head_reads_into_its_values() {
             names: name(names),
         }],
     };
-    let expected = Mission {
-        format: Format::One,
+    let expected = Head {
         name: name("medicine"),
         version: 2,
         title: "The Medicine".to_owned(),
@@ -132,12 +131,7 @@ fn the_least_a_number_may_be_is_allowed() {
 
 #[test]
 fn a_file_begins_with_a_format_that_a_reader_knows() {
-    assert_eq!(
-        read(&HEAD.replace("format 1", "format proposed"))
-            .unwrap()
-            .format,
-        Format::Proposed
-    );
+    assert!(read(&HEAD.replace("format 1", "format proposed")).is_ok());
     for missing in [
         "",
         "version 1",

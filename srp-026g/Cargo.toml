@@ -18,6 +18,7 @@ members = [
   "crates/sponge",
   "crates/weapon-pickup",
   "crates/range-desk",
+  "crates/mission",
   "crates/mission-content",
   "crates/mission-rule",
   "crates/second-sight",
@@ -106,6 +107,7 @@ artefact-hunt-rule = { path = "crates/artefact-hunt-rule" }
 research-rule = { path = "crates/research-rule" }
 catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
+mission = { path = "crates/mission" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
 srp-validate = { path = "crates/srp-validate" }

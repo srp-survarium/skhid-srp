@@ -2,11 +2,14 @@
 
 use std::fmt;
 
-use super::{Asked, Comparison, Condition, Level, Quantity, Written, written::Side};
-use crate::Name;
+use mission::Name;
+use mission::condition::{Comparison, Condition, Level, Quantity};
+use mission::words::{Alarm, Alert, Relation, Word};
+
+use super::{Asked, Written, written::Side};
 use crate::check::Not;
 use crate::fault::What;
-use crate::forms::{Alarm, Alert, ReadingKind, Relation};
+use crate::forms::ReadingKind;
 use crate::lists::Thing;
 use crate::names::{Naming, Seen, Stands};
 
@@ -51,39 +54,36 @@ enum Value {
     Word(String),
 }
 
-impl Condition {
-    pub(crate) fn of(written: &Written, names: Seen) -> Result<Condition, What> {
-        let all = |parts: &[Written]| {
-            let parts = parts.iter().map(|part| Condition::of(part, names));
-            parts.collect::<Result<Vec<_>, _>>()
-        };
-        Ok(match written {
-            Written::All(parts) => Condition::All(all(parts)?),
-            Written::Any(parts) => Condition::Any(all(parts)?),
-            Written::Not(part) => Condition::Not(Box::new(Condition::of(part, names)?)),
-            Written::Compared { left, is, right } => compare(
-                Value::of(left, names)?,
-                *is,
-                Value::of(right, names)?,
-                names,
-            )?,
-        })
-    }
+/// What a `written` condition means.
+pub(crate) fn condition(written: &Written, names: Seen) -> Result<Condition, What> {
+    let all = |parts: &[Written]| {
+        let parts = parts.iter().map(|part| condition(part, names));
+        parts.collect::<Result<Vec<_>, _>>()
+    };
+    Ok(match written {
+        Written::All(parts) => Condition::All(all(parts)?),
+        Written::Any(parts) => Condition::Any(all(parts)?),
+        Written::Not(part) => Condition::Not(Box::new(condition(part, names)?)),
+        Written::Compared { left, is, right } => compare(
+            Value::of(left, names)?,
+            *is,
+            Value::of(right, names)?,
+            names,
+        )?,
+    })
 }
 
-impl Quantity {
-    /// Of a reading that is counted.
-    pub(crate) fn of(asked: &Asked, names: Seen) -> Result<Quantity, Naming> {
-        match Value::asked(asked, names)? {
-            Value::Number(quantity) => Ok(quantity),
-            _ => panic!("a checked reading that is counted gives no number: {asked:?}"),
-        }
+/// What a reading that is counted gives.
+pub(crate) fn counted(asked: &Asked, names: Seen) -> Result<Quantity, Naming> {
+    match Value::asked(asked, names)? {
+        Value::Number(quantity) => Ok(quantity),
+        _ => panic!("a checked reading that is counted gives no number: {asked:?}"),
     }
 }
 
 fn compare(left: Value, is: Comparison, right: Value, names: Seen) -> Result<Condition, What> {
     let (left, is, right) = match left {
-        Value::Word(_) => (right, is.turned(), left),
+        Value::Word(_) => (right, turned(is), left),
         left => (left, is, right),
     };
     let same = |condition| match is {
@@ -102,7 +102,7 @@ fn compare(left: Value, is: Comparison, right: Value, names: Seen) -> Result<Con
             is,
             level: Level::Of(other),
         }),
-        (Value::Alert(group), Value::Word(word)) => one_of("alert", word, Alert::of)
+        (Value::Alert(group), Value::Word(word)) => one_of::<Alert>(word)
             .map(Level::Is)
             .map(|level| Condition::Alert { group, is, level }),
         (Value::Alarm(group), Value::Alarm(other)) => Ok(Condition::Alarm {
@@ -110,11 +110,12 @@ fn compare(left: Value, is: Comparison, right: Value, names: Seen) -> Result<Con
             is,
             level: Level::Of(other),
         }),
-        (Value::Alarm(group), Value::Word(word)) => one_of("alarm", word, Alarm::of)
+        (Value::Alarm(group), Value::Word(word)) => one_of::<Alarm>(word)
             .map(Level::Is)
             .map(|level| Condition::Alarm { group, is, level }),
-        (Value::Relation(sides), Value::Word(word)) => one_of("relation", word, Relation::of)
-            .and_then(|is| same(Condition::Relation { sides, is })),
+        (Value::Relation(sides), Value::Word(word)) => {
+            one_of::<Relation>(word).and_then(|is| same(Condition::Relation { sides, is }))
+        }
         (Value::Variant(variant), Value::Word(word)) => {
             match names.inside(&variant, Thing("option"), &word) {
                 Some(option) => same(Condition::Drawn { variant, option }),
@@ -138,18 +139,28 @@ fn compare(left: Value, is: Comparison, right: Value, names: Seen) -> Result<Con
     condition.map_err(What::from)
 }
 
-fn one_of<T>(
-    list: &'static str,
-    word: String,
-    of: impl Fn(&str) -> Option<T>,
-) -> Result<T, Mismatch> {
-    of(&word).ok_or(Mismatch::OneOf { word, list })
+fn one_of<T: Word>(word: String) -> Result<T, Mismatch> {
+    T::of(&word).ok_or(Mismatch::OneOf {
+        word,
+        list: T::LIST,
+    })
+}
+
+/// The same comparison with its two sides changed round.
+fn turned(is: Comparison) -> Comparison {
+    match is {
+        Comparison::Equal | Comparison::Unequal => is,
+        Comparison::Less => Comparison::More,
+        Comparison::AtMost => Comparison::AtLeast,
+        Comparison::More => Comparison::Less,
+        Comparison::AtLeast => Comparison::AtMost,
+    }
 }
 
 impl Value {
     fn of(side: &Side, names: Seen) -> Result<Value, Naming> {
         Ok(match side {
-            Side::Number(number) => Value::Number(Quantity::Number(*number)),
+            Side::Number(number) => Value::Number(Quantity::Number(number.get())),
             Side::Word(word) => match names.one(Thing("fact"), word) {
                 Some(fact) => Value::Number(Quantity::Fact(fact)),
                 None => Value::Word(word.clone()),

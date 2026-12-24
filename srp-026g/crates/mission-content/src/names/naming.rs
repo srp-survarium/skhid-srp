@@ -1,6 +1,7 @@
 use std::fmt;
 
-use crate::Name;
+use mission::Name;
+
 use crate::lists::Thing;
 
 /// What is wrong with a name where it is given or asked for. A place is `file:line`.
