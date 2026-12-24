@@ -784,8 +784,9 @@ volume, then techniques 0 and 1 (front faces depth-tested / back faces untested,
 EQUAL on bit 40h, INVERT on pass) of one of 16 effects at stage+14h + 4*idx,
 idx = 8*geometry + 4*smart_attenuation + 2*blending + affect_diffuse (0x180F38..0x181109), the
 class `effect_environment_probe_lighting<geometry, smart_attenuation, blend, affect_diffuse>`
-(RTTI). Volume: sphere = du_sphere (540 indices) scaled by probe+324h (radius - side_width) at
-the location; box = unit cube with the outer transform +234h (0x180BD2..0x180CD4). Blend for all
+(RTTI). Volume: sphere = du_sphere (540 indices, 180 flat faces) scaled by probe+320h (the whole radius) at
+the location (0x180BE6: three arguments lie on the stack there, so its [esp+54h] is the outer radius;
+corrected 2026-12-24, earlier this said radius - side_width); box = unit cube with the outer transform +234h (0x180BD2..0x180CD4). Blend for all
 16 (0x18A3D5): RGB SRC_ALPHA / INV_SRC_ALPHA, alpha ZERO/ZERO, write mask RGB, both RT0
 accum_diffuse and RT1 accum_specular. Constants (0x18137B..0x181609): `light_range` =
 0.98 * radius, `inner_radius` = (radius - side_width) - 0.05, `probe_location`, `num_mips`,
@@ -834,17 +835,13 @@ N is the G-buffer normal (section 3.5) turned to world space with `m_V2W`. SSAO 
 probe specular inside this shader. PROVEN (bytecode; the specular mip expression read as
 `sqrt(sat(dot)) * params.y * (num_mips-1)`, rounded).
 
-**(a) What sphere probes need.** The code path is complete for geometry 0: sphere mask and volume,
-sphere shaders, a sphere collision object of the full radius for culling (0x1C3A36..0x1C3AF7).
-But the drawn sphere has radius `radius - probe_side_width` (side width defaults to 0.5), while
-the shader fades from `radius - side_width - 0.05` to `0.98 * radius`: everything past the drawn
-sphere is clipped, so a sphere probe is lit fully inside `radius - side_width - 0.05` and ends
-within 5 cm of the mesh, effectively hard-edged; with radius <= side_width it draws nothing, and
-for 0.02*radius > side_width + 0.05 (radius > ~27.5 m at the default) the fade range turns
-negative. A sphere probe also needs `texture` (and for diffuse `affect_diffuse` and a diffuse
-cubemap). PROVEN for the arithmetic; why the STK2 sphere probe "did nothing" was not reproduced
-(GUESS: radius at or below the side width, or a box probe of the same or larger radius drawn
-over it, (c)).
+**(a) How far a sphere probe reaches.** The drawn sphere has the probe's `radius`, and the shader fades from
+`radius - side_width - 0.05` to `0.98 * radius`, so the whole soft edge is seen. Only its last 2 to 3 % lie
+under the flat faces of the mesh, where the share is under 0.02. A side wider than the radius makes the light
+fall off from the middle on; it is drawn too. For 0.02 * radius > side_width + 0.05 (over 27.5 m at the
+default side) the two ends of the fade change places. Needs `texture`, and for diffuse light `affect_diffuse`
+and the `_diffuse` cube. PROVEN: the exe's own code, run step by step from the objects' fields to the draw, and
+its programs' answers for that (`srp-026g/renderer/shader-proof/data/light-shapes.tsv`).
 
 **(b) Box probe edges.** A box probe is NOT hard-edged: it fades with a smoothstep per axis from the
 inner box (half-extent - probe_side_width) to the outer box face, product over the three axes;
