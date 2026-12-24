@@ -122,6 +122,7 @@ impl<'t> State<'t> {
         unsafe {
             self.at.awaited().write(NONE);
             match self.class.does {
+                Does::Hide => self.at.is_away().write(0),
                 Does::Reload => {
                     self.hear_the_seat();
                     self.unchamber();

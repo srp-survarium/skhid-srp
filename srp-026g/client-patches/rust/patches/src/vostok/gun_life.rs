@@ -93,7 +93,10 @@ impl InHand<'_> {
         let InHand { weapon, thread, .. } = *self;
         // SAFETY: `of`'s contract: it has ammunition; an event lives while it is heard.
         unsafe {
-            assert!(read(self.user.alive()) != 0, "gun: the dead do not shoot");
+            // the dead do not: the original writes that to its log, and goes on
+            if read(self.user.alive()) == 0 {
+                return;
+            }
             let now = GameTime(read(event.time()));
             let [rx, ry, rz, _, _, _, _, _, fx, fy, fz, _, x, y, z, _] = floats(self.user.eye());
             let eyes = Eyes { right: Vec3::new(rx, ry, rz), forward: Vec3::new(fx, fy, fz) };
