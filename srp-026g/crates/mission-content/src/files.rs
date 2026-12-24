@@ -21,7 +21,7 @@ use crate::game::GameData;
 use crate::kdl::{self, Node};
 use crate::lists::{Holds, lists};
 use crate::names::{Names, Seen};
-use crate::read::Checked;
+use crate::read::{Checked, Given};
 use crate::{Fault, format, head};
 
 /// The texts of files by their paths from the missions' folder: `first/mission.kdl`.
@@ -79,6 +79,43 @@ impl Sources {
     pub(crate) fn own_files(&self) -> impl Iterator<Item = &File> {
         let own = |file: &&File| matches!(file.layer, Layer::Mission(_));
         self.files.iter().filter(own)
+    }
+
+    /// The groups of the mission's cast, each with its file.
+    pub(crate) fn groups(&self) -> impl Iterator<Item = (&File, Given<'_>)> {
+        self.lines_of("cast", "group")
+    }
+
+    /// Whether the people of this side are the players' mates.
+    pub(crate) fn is_players_side(&self, name: &Name) -> bool {
+        let mut sides = self.lines_of("cast", "side").map(|(_, side)| side);
+        sides.any(|side| side.flag("with-players") && side.one::<Name>("id") == *name)
+    }
+
+    /// The things of the mission, each with its file.
+    pub(crate) fn things(&self) -> impl Iterator<Item = (&File, Given<'_>)> {
+        self.lines_of("things", "thing")
+    }
+
+    /// The lines of this `word` in the mission's own files that hold this `block`.
+    pub(crate) fn lines_of<'a>(
+        &'a self,
+        block: &'static str,
+        word: &'static str,
+    ) -> impl Iterator<Item = (&'a File, Given<'a>)> {
+        let files = self.own_files();
+        let files = files.filter(move |file| file.checked.block() == block);
+        files.flat_map(move |file| {
+            let lines = file.checked.lines().all(word);
+            lines.map(move |line| (file, line))
+        })
+    }
+
+    /// The line of the thing that somebody names.
+    pub(crate) fn thing(&self, name: &Name) -> Given<'_> {
+        let mut things = self.things().map(|(_, thing)| thing);
+        let thing = things.find(|thing| thing.one::<Name>("id") == *name);
+        thing.unwrap_or_else(|| panic!("the thing '{name}' was looked up"))
     }
 
     pub(crate) fn head_file(&self) -> &File {
