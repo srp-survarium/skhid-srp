@@ -84,10 +84,11 @@ package survarium.mission
       private static function tellCaption(fields:Array, text:String, panel:MissionPanel) : void
       {
          var seconds:Number = whole(fields[1]);
+         var way:String = fields[3];
          var words:String = afterBar(text);
-         if(!isNaN(seconds) && words.length > 0)
+         if(!isNaN(seconds) && MissionSpeaker.WAYS.indexOf(way) >= 0 && words.length > 0)
          {
-            panel.say(text.substring(0,text.indexOf("|")),words,seconds);
+            panel.say(text.substring(0,text.indexOf("|")),way,words,seconds);
          }
       }
 

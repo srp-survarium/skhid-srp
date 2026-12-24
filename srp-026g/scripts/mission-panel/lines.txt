@@ -118,6 +118,19 @@ shot speaker
 wait 700
 = words
 
+[a man far off speaks by radio, a voice with no body is the radio]
+< M|
+< S 20 border r|Miller|The bridge is closed.
+= speaker ~ Miller by radio
+= words The bridge is closed.
+shot by-radio
+< S 20 - v||The ferry leaves at noon.
+= speaker Radio
+= words The ferry leaves at noon.
+shot voice
+< S 20 border n|Miller|Good morning.
+= speaker Miller
+
 [a speaker's words stand over the chat while the player types]
 < M|
 < S 20 border n|Miller|Good morning. The water is high today.
@@ -289,6 +302,7 @@ shot talk-brief
 < G 0 -5 -|No time
 < H|No seconds
 < S 3 border n|No words
+< S 3 border x|Miller|No such way
 < S 3 border n|Miller|
 < H 5|
 < Z 1|Something newer

@@ -4431,6 +4431,7 @@ st_srp_hud_brief_time	Aika
 st_srp_hud_brief_time_value	enintään %1$s min
 st_srp_hud_brief_where	Missä
 st_srp_hud_brief_who	Kuka
+st_srp_hud_by_radio	radiolla
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
 st_srp_hud_faction_wars_attack	Hyökkäys
 st_srp_hud_faction_wars_start	Ryhmittymien sodat\nTuo akkuja joukkueesi laitteelle.\nTunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
@@ -4474,6 +4475,7 @@ st_srp_hud_perf_limit_vsync	Rajoittaa: pystytahdistus
 st_srp_hud_perf_memory	Näyttömuisti: %1$s/%2$s Gt
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Huonoin %3$s s aikana: %1$s FPS, kuva %2$s ms
+st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Uudestisyntymän armeija
 st_srp_hud_scavengers_faction	Haaskaajat
 st_srp_hud_talk_choose	valitse

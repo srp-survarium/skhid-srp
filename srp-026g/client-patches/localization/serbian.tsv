@@ -4431,6 +4431,7 @@ st_srp_hud_brief_time	Vreme
 st_srp_hud_brief_time_value	do %1$s min
 st_srp_hud_brief_where	Gde
 st_srp_hud_brief_who	Ko
+st_srp_hud_by_radio	radio-vezom
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
 st_srp_hud_faction_wars_attack	Napad
 st_srp_hud_faction_wars_start	Ratovi frakcija\nDonesi baterije do uređaja svog tima.\nPrepoznaj saigrače po uniformama. Nema oznaka saigrača.
@@ -4474,6 +4475,7 @@ st_srp_hud_perf_limit_vsync	Ograničava: vertikalna sinhronizacija
 st_srp_hud_perf_memory	Video memorija: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Najgore u %3$s s: %1$s FPS, frejm %2$s ms
+st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Vojska preporoda
 st_srp_hud_scavengers_faction	Sakupljači
 st_srp_hud_talk_choose	izaberi

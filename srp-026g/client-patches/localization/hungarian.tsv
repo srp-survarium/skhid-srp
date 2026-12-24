@@ -4431,6 +4431,7 @@ st_srp_hud_brief_time	Idő
 st_srp_hud_brief_time_value	legfeljebb %1$s perc
 st_srp_hud_brief_where	Hol
 st_srp_hud_brief_who	Ki
+st_srp_hud_by_radio	rádión
 st_srp_hud_catch_artifact_start	FFA: Kapd el az artefaktumot\nTaláld meg az artefaktumot, és tartsd meg: az nyer, aki elsőként összesen 3 percig tartja!
 st_srp_hud_faction_wars_attack	Támadás
 st_srp_hud_faction_wars_start	Frakcióháborúk\nVigyél akkumulátorokat a csapatod készülékéhez.\nAz egyenruhájukról ismerheted fel a társaidat. Nincsenek csapattársjelölők.
@@ -4474,6 +4475,7 @@ st_srp_hud_perf_limit_vsync	Korlát: függőleges szinkron
 st_srp_hud_perf_memory	Videomemória: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Legrosszabb %3$s mp alatt: %1$s FPS, képkocka %2$s ms
+st_srp_hud_radio	Rádió
 st_srp_hud_renaissance_faction	Az Újjászületés Hadserege
 st_srp_hud_scavengers_faction	Guberálók
 st_srp_hud_talk_choose	választás
