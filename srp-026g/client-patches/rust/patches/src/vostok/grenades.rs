@@ -528,7 +528,8 @@ pub fn touch_is_over(ctx: &mut Context<'_>) {
     unsafe {
         let grenade = Grenade::of(at::grenade(ctx), ctx.thread());
         ticks::leave(grenade.world(), grenade.raw.touch_node());
-        raw::engine_grenade_goes_off(Some(grenade.raw), read(at::arguments(ctx).expect("grenade: when").elapsed()));
+        // the game tells it the time here, where a fuse's end tells it how long the tick was
+        raw::engine_grenade_goes_off(Some(grenade.raw), read(at::arguments(ctx).expect("grenade: when").time()));
     }
 }
 
