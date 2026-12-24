@@ -24,7 +24,8 @@ use crate::v026g::bots::tuning::{PressClear, TrapTuning};
 use crate::v026g::bots::view::PlaceView;
 use crate::v026g::bots::{Bot, kin};
 use crate::v026g::bots::plays::tests::Scenario;
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side::{Scope, Side};
+use crate::v026g::bots::side_states::ScopeBots;
 use crate::v026g::bots::tuning::Check;
 use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
@@ -1262,7 +1263,7 @@ fn a_player_alone_does_not_wait_at_a_campers_way() {
         let mut bot = Bot::new(1, 0, side, None, &crate::v026g::bots::tuning::Tuning::default());
         bot.playing.assignment =
             Some(Assignment { kind: PlayKind::TrapSpot, target: TargetRef::ThreatSpot(7), slot: None, score: 1.0, since: 1_000, reason: "test" });
-        let bots = [Some(bot)];
+        let mut bots = [Some(bot)];
         let mut k = TeamKnowledge::default();
         k.trapping.camper_traps.push(CamperTrap {
             spot: 7,
@@ -1275,7 +1276,7 @@ fn a_player_alone_does_not_wait_at_a_campers_way() {
             seen: SeenRefusals::default(),
         });
         let let_go = (1_000..=1_000 + ms).step_by(500).find(|&now| {
-            camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, side, traps_left, std::slice::from_ref(&line), now, 500, &mut Vec::new());
+            camper_tick(&ScopeBots::of(Scope::Side(side), &mut bots), (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, side, traps_left, std::slice::from_ref(&line), now, 500, &mut Vec::new());
             camper_point(&k, 0).is_none()
         });
         (let_go, k.trapping.camper_no_way)
@@ -1313,7 +1314,7 @@ fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
         bot.features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
         bot.set_intent(if stays { Intent::stay() } else { Intent::to(Vec3::new(36.0, 0.0, 30.0), Pace::Run) });
         let mut sides = SideStates::new(&[(me.side, true)], CrewTunings::new(Arc::new(tuning.clone())));
-        let state = sides.of_mut(me.side);
+        let state = sides.of_mut(me.scope());
         let lanes = lanes_at(Vec3::new(33.0, 0.0, 10.0), 6, 100_000);
         state.knowledge.enemies.humans = lanes.clone();
         state.features.traps.lanes = lanes;
@@ -1660,7 +1661,7 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     let mut k = TeamKnowledge::default();
     let mut notes = Vec::new();
     let tick = |k: &mut TeamKnowledge, t: &TrapTuning, view: &crate::v026g::bots::view::MatchView, sources: &[HeldLine], now: u32, notes: &mut Vec<super::super::Note>| {
-        camper_tick(&[], (k, &mut Vec::new()), view, &tactics, t, Side::FIRST, None, sources, now, 500, notes)
+        camper_tick(&ScopeBots::of(Scope::FIRST, &mut []), (k, &mut Vec::new()), view, &tactics, t, Side::FIRST, None, sources, now, 500, notes)
     };
     tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], 1_000, &mut notes);
     let point = *k.trapping.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
@@ -1720,7 +1721,7 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     s.human(11, 1, held);
     let line = HeldLine::for_test(7, 11, held, &[], Some(1_000));
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
-    let bots = vec![Some(Bot::new(1, 0, Side::FIRST, None, &tuning))];
+    let mut bots = vec![Some(Bot::new(1, 0, Side::FIRST, None, &tuning))];
     assert!(bots[0].as_ref().unwrap().playing.assignment.is_none(), "on no play");
     let mut k = TeamKnowledge::default();
     k.trapping.camper_traps.push(CamperTrap {
@@ -1734,19 +1735,19 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
         seen: SeenRefusals::default(),
     });
     let mut notes = Vec::new();
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
+    camper_tick(&ScopeBots::of(Scope::FIRST, &mut bots), (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
     assert!(matches!(k.trapping.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
+    camper_tick(&ScopeBots::of(Scope::FIRST, &mut bots), (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open);
     assert!(notes.iter().any(|n| n.text.contains("it left the job's play")), "{notes:?}");
     // [bot traps T1] Sent again; its place no longer held: let go (no point sent to it, its play ends), the point kept open
     // and sent to nobody.
     k.trapping.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0, there: None };
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_100, 500, &mut notes);
+    camper_tick(&ScopeBots::of(Scope::FIRST, &mut bots), (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_100, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
     assert!(camper_point(&k, 0).is_none());
     assert!(notes.iter().any(|n| n.text.contains("bot 0 is let go")), "{notes:?}");
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_200, 500, &mut notes);
+    camper_tick(&ScopeBots::of(Scope::FIRST, &mut bots), (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_200, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
 }
 

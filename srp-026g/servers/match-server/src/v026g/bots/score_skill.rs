@@ -8,7 +8,7 @@
 //!   it after three looks.
 //! - **For whom**: both teams alike, whoever plays in them; a team with no bot has nobody to give it to. Blackout and Faction Wars
 //!   reach the bots as Batteries and go by its table. Every player alone: nothing, as a lone side has no one enemy to be behind
-//!   (`Runs::TeamsOnly`).
+//!   (the stage needs a team's points, `Has::Base`).
 
 use super::objective::{ByMode, Score, TeamMode};
 use super::tuning::SkillTuning;
