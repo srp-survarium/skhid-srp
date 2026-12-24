@@ -11,9 +11,9 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use srp_validate::Team;
-use mission::Humans;
+use mission::{Humans, Mission};
 use udp_transport::relay::{Peer, Route};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
@@ -329,6 +329,8 @@ pub(crate) struct Formed {
     /// What its options say it is beyond its mode: a mission, with the tables its games were given; a shooting range by
     /// its map.
     pub beyond: static_info::Kind,
+    /// The story it plays: Some exactly for a [`MatchKind::Mission`] match.
+    pub mission: Option<Arc<Mission>>,
 }
 
 /// Who one of the server's bots is: its equipment (with the tier) and its role, read once from the profile the lobby gave
@@ -863,12 +865,12 @@ impl MatchRegistry {
         let map = played.map();
         // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
         // A mission: one the server has for the map.
-        let (range, beyond) = match setup.kind {
+        let (range, mission, beyond) = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), map.beyond_mode())
+                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None, map.beyond_mode())
             }
             MatchKind::Mission => {
                 let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
@@ -876,9 +878,9 @@ impl MatchRegistry {
                 if !mission_roster(&setup.players, humans) {
                     return Err(CreateError::MissionRoster { least: humans.least, most: humans.most });
                 }
-                (None, static_info::Kind::Mission(tables.clone()))
+                (None, Some(mission.clone()), static_info::Kind::Mission(tables.clone()))
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, map.beyond_mode()),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None, map.beyond_mode()),
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
@@ -1021,6 +1023,7 @@ impl MatchRegistry {
                 equipment,
                 range,
                 beyond,
+                mission,
             }),
         );
         let count = |which: fn(&Place) -> bool| {

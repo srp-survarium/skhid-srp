@@ -38,14 +38,15 @@
 //! - in a shooting range (`MatchKind::ShootingRange`), whatever the settings: its targets
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
 //!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
-//! - in a mission (`MatchKind::Mission`), whatever the settings: nothing, its bodies stand
-//!   ([`PlaceDriver::Body`]).
+//! - in a mission (`MatchKind::Mission`), whatever the settings: nothing. Its people enter where its story has them
+//!   and stand ([`PlaceDriver::Body`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
+use mission_rule::Life;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
@@ -72,6 +73,7 @@ use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, RoundShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
+use crate::v026g::missions;
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -972,8 +974,9 @@ pub(super) enum PlaceDriver {
     Script(Drive),
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
-    /// A body of a mission, which stands where it entered: no script plays it (the stage 0 script fires).
-    Body,
+    /// A body of a mission, which stands where this life of it begins: no script plays it (the stage 0 script fires).
+    /// None: it stays out, for the mission has nobody for it when it begins.
+    Body(Option<Life>),
 }
 
 impl Game {
@@ -981,13 +984,15 @@ impl Game {
     /// ([`ServerPlaces`]), only bots run the stage 0 script, which fires.
     pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
         let driven = formed.places.iter().map(|place| place.driven);
-        let driver = || match formed.kind.server_places() {
+        let mission = formed.mission.iter();
+        let mut lives = mission.flat_map(|mission| missions::first_lives(mission));
+        let mut driver = || match formed.kind.server_places() {
             ServerPlaces::Bots => PlaceDriver::Script(Drive::new(drive::stage_0())),
             ServerPlaces::Targets => PlaceDriver::Target,
-            ServerPlaces::Bodies => PlaceDriver::Body,
+            ServerPlaces::Bodies => PlaceDriver::Body(lives.next().flatten()),
         };
         let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
-        (driven.map(|driven| driven.then(driver)).collect(), targets)
+        (driven.map(|driven| driven.then(&mut driver)).collect(), targets)
     }
 
     /// A place a late joiner takes: never one of the server's bots.
@@ -1634,7 +1639,11 @@ impl Game {
                 if !may_enter {
                     continue;
                 }
-                let at = grid_up(self.clock(entry_now) + ROSTER_LEAD_MS);
+                let at = match self.drives[index] {
+                    Some(PlaceDriver::Body(None)) => continue,
+                    Some(PlaceDriver::Body(Some(life))) => self.command_life(index, life, entry_now),
+                    _ => grid_up(self.clock(entry_now) + ROSTER_LEAD_MS),
+                };
                 let at = self.roster_change(None, index, true, at, entry_now);
                 match self.drives[index].as_mut() {
                     Some(PlaceDriver::Script(drive)) => drive.entered(at),
@@ -1643,7 +1652,7 @@ impl Game {
                             range.entered(index);
                         }
                     }
-                    Some(PlaceDriver::Body) | None => {}
+                    Some(PlaceDriver::Body(_)) | None => {}
                 }
                 log::info!(
                     "Match {:#x}: player {index} (the server's bot) entered at {at} ms",

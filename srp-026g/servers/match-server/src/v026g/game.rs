@@ -149,6 +149,7 @@ mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod mission;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
@@ -4355,10 +4356,10 @@ impl Game {
             let oldest = clock.saturating_sub(INPUT_MAX_AGE_MS);
             peer.profiles_seen.retain(|(seen, _)| *seen >= oldest);
         }
-        // A weapon desk's value only this server makes (`desk`), in every match: a game never sends
-        // one; its owner drops it as a late one.
-        if range_desk::Value::parse(value).is_some() {
-            log::warn!("Match {:#x}: player {index} sent the desk's value {value:#x} itself: discarded", self.id);
+        // A value of the weapon desk (`desk`) or of a mission's command (`mission`) only this server makes, in every
+        // match: a game never sends one; its owner drops it as a late one.
+        if range_desk::Value::parse(value).is_some() || mission_rule::Value::parse(value).is_some() {
+            log::warn!("Match {:#x}: player {index} sent the server's own value {value:#x} itself: discarded", self.id);
             answer_owner(peer, Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None), clock, now);
             return;
         }

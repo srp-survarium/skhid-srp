@@ -4,16 +4,16 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ::mission::Humans;
-use mission_rule::tables::{Character, Kit, Point};
-use mission_rule::{Tables, Verdict};
+use ::mission::{Humans, Mission, Name};
+use mission_rule::{Command, Life, Place, State, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
+use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::static_info::{Kind, Start};
 
-use super::{Bench, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
+use super::{Bench, Client, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::missions::Missions;
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
@@ -33,28 +33,41 @@ fn mission_setup(humans: usize) -> MatchSetup {
     setup
 }
 
-fn tables() -> Tables {
-    let gate = Point::at([12.0, 20.5, -40.0], 1.0).expect("a point");
-    Tables::of(&[gate], &Kit::ALL.map(|kit| Character { kit })).expect("tables")
+/// The places that enter a match on the test's map before its play begins, of its twenty.
+const ENOUGH: usize = 16;
+/// A mission for so many players: first a man whom its story brings later, then so many who stand on its bridge.
+fn mission(humans: Humans, standing: usize) -> Mission {
+    let mut mission = mission_content::kept_mission();
+    mission.head.humans = humans;
+    let villagers = mission.cast.groups.get_mut(&Name::new("villagers").expect("a name"));
+    let people = &mut villagers.expect("villagers").people;
+    let [baker, .., weaver] = &people[..] else { panic!("the baker and the weaver are not the first and the last") };
+    *people = [vec![baker.clone()], vec![weaver.clone(); standing]].concat();
+    mission
 }
 
 /// A registry of a server that has a mission for so many players on the test's map of Team Deathmatch.
 fn registry(least: i64, most: i64) -> MatchRegistry {
-    let missions = Missions::one(MAP_TDM, Humans { least, most }, tables());
-    MatchRegistry::new("127.0.0.1", 1236).with_missions(missions)
+    with_mission(mission(Humans { least, most }, ENOUGH))
 }
 
+fn with_mission(mission: Mission) -> MatchRegistry {
+    MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::one(MAP_TDM, mission))
+}
+
+/// A match of so many players with [`ENOUGH`] places that enter.
 fn mission_bench(humans: usize, settings: Settings) -> Bench {
     let bodies: Vec<usize> = (humans..MAX_PLAYERS).collect();
-    Bench::with_registry(registry(1, 3), mission_setup(humans), settings, &[], &bodies, true)
+    let mission = mission(Humans { least: 1, most: 3 }, ENOUGH - humans);
+    Bench::with_registry(with_mission(mission), mission_setup(humans), settings, &[], &bodies, true)
 }
 
-/// Everybody is in the game of place 0 and the match plays.
+/// Everybody who enters is in the game of place 0 and the match plays.
 fn playing(bench: &Bench) -> bool {
-    bench.clients[0].entered().len() == MAX_PLAYERS && bench.game().rule_state() == state::IN_PROCESS
+    bench.clients[0].entered().len() == ENOUGH && bench.game().rule_state() == state::IN_PROCESS
 }
 
-/// Its games are told that it is a mission, with the tables of the one on its map; it plays at once; its bodies enter and do nothing, for no bot of the server
+/// Its games are told that it is a mission; it plays at once; its bodies enter and do nothing, for no bot of the server
 /// plays them; the worlds with the mission's own state are taken.
 #[test]
 fn a_mission_plays_at_once_and_its_bodies_stand() {
@@ -62,7 +75,8 @@ fn a_mission_plays_at_once_and_its_bodies_stand() {
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
-    assert_eq!((&options.kind, options.start), (&Kind::Mission(tables().into()), Start::AtOnce));
+    assert!(matches!(options.kind, Kind::Mission(_)), "{:?}", options.kind);
+    assert_eq!(options.start, Start::AtOnce);
     assert!(bench.until(3_000, playing), "{:?}", bench.clients[0].entered());
     assert!(!bench.game().has_walkers(), "no fighting bot");
 
@@ -73,6 +87,77 @@ fn a_mission_plays_at_once_and_its_bodies_stand() {
     }
     assert_eq!([0, 1].map(|player| bench.game().uploads_refused(player)), [0, 0]);
     bench.assert_no_faults();
+}
+
+/// The life that a game knows of `body` one tick before the body enters its match.
+fn life_before_entry(client: &Client, body: Place) -> Option<Life> {
+    let commands = client.got(|message| match *message {
+        ServerMessage::ProfileInputRelay { tick, player, value } if player == body.get() => Some((tick, value)),
+        _ => None,
+    });
+    let entries = client.got(|message| match *message {
+        ServerMessage::PlayerEntered { tick, player } if player == body.get() => Some(tick),
+        _ => None,
+    });
+    let entry = *entries.first()?;
+    let mut rule = State::EMPTY;
+    let mut played = Vec::new();
+    for (tick, value) in commands {
+        // A relay that is not acked yet comes again.
+        if !played.contains(&tick) && entry.wrapping_sub(tick) < 128 && entry != tick {
+            rule.step(body, Value::parse(value).expect("a value of a mission's command"));
+            played.push(tick);
+        }
+    }
+    rule.life(body)
+}
+
+/// Each of its people enters where the mission has him, in his first kit. The man whom the story brings has no body yet,
+/// and the bodies that are nobody's never have one.
+#[test]
+fn a_missions_people_begin_at_their_points_and_the_other_bodies_stay_out() {
+    let mut bench = mission_bench(2, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(3_000, playing), "{:?}", bench.clients[0].entered());
+    bench.run(5_000);
+    let mut entered = bench.clients[0].entered();
+    entered.sort_unstable();
+    let standing = 3..ENOUGH as u8 + 1;
+    assert_eq!(entered, [0, 1].into_iter().chain(standing.clone()).collect::<Vec<u8>>());
+
+    let client = &bench.clients[0];
+    let options = client.model.options.as_ref().expect("the static info");
+    let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
+    let bridge = mission_content::kept_mission().map.points[&Name::new("bridge").expect("a name")].position;
+    for body in standing {
+        let life = life_before_entry(client, Place::new(body).expect("a place"));
+        let (point, character) = tables.rows(life.expect("a life")).expect("rows of the match's tables");
+        let away = [bridge.x, bridge.y, bridge.z].iter().zip(point.position()).map(|(is, told)| (is - f64::from(told)).abs());
+        assert!(away.fold(0.0, f64::max) < 0.02, "body {body} begins at {:?}", point.position());
+        assert_eq!(character.kit.get(), 0);
+    }
+    bench.assert_no_faults();
+}
+
+/// Only the server commands: what a player's own game sends in a command's values reaches nobody.
+#[test]
+fn a_players_game_cannot_command() {
+    let mut bench = mission_bench(2, Settings::default());
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(3_000, playing));
+    let life = life_before_entry(&bench.clients[0], Place::new(3).expect("a place")).expect("a life");
+    let place = Place::new(1).expect("a place");
+    for value in (Command::Spawn { place, life }).values() {
+        bench.clients[1].profile_input(value.byte());
+        bench.run(100);
+    }
+    let from_him = bench.clients[0].got(|message| match *message {
+        ServerMessage::ProfileInputRelay { player: 1, value, .. } => Some(value),
+        _ => None,
+    });
+    assert!(from_him.is_empty(), "{from_him:?}");
 }
 
 /// A mission is its squad's: nobody joins it, though its roster could grow and has free seats once a player left.
@@ -164,7 +249,7 @@ fn recorded(setup: MatchSetup, dir: &Path) -> PathBuf {
     let driven: Vec<usize> = (1..setup.players.len()).collect();
     let mut bench = Bench::with_registry(registry(1, 3), setup, settings, &[], &driven, true);
     bench.join(0);
-    assert!(bench.until(3_000, |bench| bench.clients[0].entered().len() == driven.len() + 1));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().len() > 1), "nobody of the server's entered");
     bench.run(1_000);
     bench.clients[0].leave();
     assert!(bench.until(10_000, |bench| bench.registry.match_count() == 0));

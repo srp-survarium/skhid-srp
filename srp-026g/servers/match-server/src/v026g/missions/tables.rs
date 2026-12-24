@@ -8,8 +8,11 @@ use std::fmt;
 
 use mission::Name;
 use mission::map::{Map, Point as MapPoint};
-use mission_rule::Tables;
 use mission_rule::tables::{Character, Kit, Point};
+use mission_rule::{CharacterRow, Life, PointRow, Tables};
+
+/// Of [`Kit::ALL`].
+const FIRST_KIT: CharacterRow = CharacterRow::new(0).expect("a row");
 
 /// Why a map's points make no table.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +31,17 @@ pub fn tables_of(map: &Map) -> Result<Tables, Unfit> {
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
     let characters = Kit::ALL.map(|kit| Character { kit });
     Tables::of(&points, &characters).ok_or(Unfit::Points(points.len()))
+}
+
+/// A life in the first kit that begins at this point of the map. The map is one that has tables and the point one of
+/// its own, as a loaded mission's is.
+pub fn life_at(map: &Map, point: &Name) -> Life {
+    let row = map.points.keys().position(|name| name == point);
+    let row = row.and_then(|row| PointRow::new(u16::try_from(row).ok()?));
+    Life {
+        point: row.unwrap_or_else(|| panic!("the map's tables have no point '{point}'")),
+        character: FIRST_KIT,
+    }
 }
 
 /// A point as the games are told it; none if it lies too far out. A life that begins at one without a yaw looks north.
@@ -60,7 +74,6 @@ mod tests {
 
     use mission::Degrees;
     use mission::map::Position;
-    use mission_rule::{CharacterRow, Life, PointRow};
 
     use super::*;
 
@@ -117,6 +130,11 @@ mod tests {
             [Some((1.0, 0)), Some((2.0, 1)), Some((3.0, 2))]
         );
         assert_eq!((rows(3, 0), rows(0, 3)), (None, None));
+        let mill = Life {
+            point: PointRow::new(1).expect("a row"),
+            character: CharacterRow::new(0).expect("a row"),
+        };
+        assert_eq!(life_at(&map, &name("mill")), mill);
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.
