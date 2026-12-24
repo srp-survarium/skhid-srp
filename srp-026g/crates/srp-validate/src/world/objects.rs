@@ -2228,7 +2228,7 @@ mod tests {
     #[test]
     fn only_a_missions_world_has_traps_of_its_own() {
         use crate::world::Kind;
-        let held = |kind: Kind| [LIST.held, &vec![Held::Trap; kind.own_traps()]].concat();
+        let held = |kind: Kind| [LIST.held, &std::vec![Held::Trap; kind.own_traps()]].concat();
         let mut mission = good();
         let after_the_places = LIST.held.len();
         mission.splice(after_the_places..after_the_places, [0; mission_rule::TRAPS as usize]);

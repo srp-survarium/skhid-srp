@@ -97,6 +97,13 @@ pub(crate) struct Clock {
     pub(crate) match_runs: bool,
 }
 
+impl Clock {
+    /// At `clock`, for a view that is asked who is where and never how far the match is.
+    pub(super) fn of_bodies(clock: u32) -> Self {
+        Self { clock, time: MatchTime { played_s: 0.0, end: None }, match_runs: true }
+    }
+}
+
 #[cfg(test)]
 impl Clock {
     /// At `clock`, `left_s` before the end of a match of `total_s`.

@@ -21,7 +21,7 @@ use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
 
 use super::driven::{walking_map_of, walled_map_of};
-use super::{Bench, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
+use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::missions::Missions;
@@ -495,7 +495,8 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     for humans in [0, 1, 4] {
         assert_eq!(made(roster(&mission, humans)), refused, "{humans} players");
     }
-    let wrong: [(&str, fn(&mut Vec<MatchPlayer>)); 6] = [
+    type Change = fn(&mut Vec<MatchPlayer>);
+    let wrong: [(&str, Change); 6] = [
         ("one man too few", |players| drop(players.pop())),
         ("one man too many", |players| players.push(players[3].clone())),
         ("a man on the other side", |players| players[3].profile.team ^= 1),
@@ -760,7 +761,9 @@ fn a_recorded_mission_is_no_match_of_its_modes_history() {
     assert_eq!(backfill::recorded_play(&mission), Err(Dropped::Mission));
     assert_eq!(backfill::extract(&mission).dropped, Some(Dropped::Mission));
 
-    let against_bots = recorded(setup_vs_bots(2, MAP_TDM), &root.join("bots"));
+    let mut against_a_bot = setup_vs_bots(2, MAP_TDM);
+    seat_bots(&mut against_a_bot, &[1]);
+    let against_bots = recorded(against_a_bot, &root.join("bots"));
     assert!(backfill::recorded_play(&against_bots).is_ok());
     std::fs::remove_dir_all(root).expect("the recordings are deleted");
 }
