@@ -204,6 +204,7 @@ use crate::v026g::drive::key;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
+pub(super) use plays::sentry::Post;
 #[cfg(test)]
 use drive::JUMP_HOLD_MS;
 use drive::JumpWatch;
@@ -838,7 +839,8 @@ impl Bots {
             self.load_poll(now, &mut notes);
         }
         let world = self.tactics.as_ref().map(|t| t.world.clone());
-        self.tracker.held_sounds(now, self.sides.match_wide().sense.sprint_body_mps);
+        let common = self.sides.match_wide();
+        self.tracker.held_sounds(now, common.sense.sprint_body_mps, &common.kin, world.as_deref());
         self.tracker.note_listings(true);
         self.tell_kit();
         self.tracker.launch_grenades(now, world.as_deref());

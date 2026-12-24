@@ -3,6 +3,7 @@
 //! - [`folder`]: the compiled missions that this server has, each on its map;
 //! - [`tables`]: what a mission's games are told of its points and its people's kits;
 //! - [`bodies`]: when and where its people come into the match;
+//! - [`bots`]: what the server's bots, who play them, are told of them;
 //! - [`entries`]: where one can come in while players are about;
 //! - [`cast`]: where each of a mission's people is when it begins;
 //! - [`posts`]: who holds which post of a site;
@@ -11,6 +12,7 @@
 //! - [`watch`]: what the players do, as the story hears of it.
 
 mod bodies;
+pub(super) mod bots;
 mod cast;
 mod entries;
 mod folder;

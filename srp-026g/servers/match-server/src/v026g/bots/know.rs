@@ -17,12 +17,14 @@ mod marked;
 mod memory;
 mod minimap;
 pub(super) mod noticing;
+mod reach;
 mod region_field;
 mod units;
 
 use mapdata::Vec3;
 
-use super::side::Side;
+use super::side::{Scope, Side};
+use super::tuning::Tuning;
 use super::view::{ArtefactOnMap, BatteryState, MatchView, Place};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
@@ -32,8 +34,10 @@ pub(super) use memory::{
 };
 #[cfg(test)]
 pub(super) use memory::SIGHT_HOLD_MS;
+pub(super) use reach::{Reach, Word};
 pub(super) use units::{Advancer, Attack, Seen, UnitBelief};
 use marked::Marked;
+use reach::Telling;
 use region_field::RegionField;
 
 /// A teammate's death at a spot: danger there for a while (and a trade to
@@ -485,14 +489,23 @@ pub(super) struct Announced {
     pub(super) at: u32,
 }
 
+/// One bot's sight or sound of an enemy, for its mates.
+#[derive(Clone, Debug)]
+struct Callout {
+    /// When the others know it.
+    at: u32,
+    percept: Percept,
+    reach: Reach,
+    /// The places that took it already, as a bit mask.
+    taken: u64,
+}
+
 /// What the team's bots call out to each other: sights and sounds, shots from out of sight, an enemy's weak moment.
 #[derive(Clone, Debug, Default)]
 pub(super) struct TeamCalls {
-    /// Callouts: (when the others know it, the percept, the places that
-    /// took it already as a bit mask).
-    callouts: Vec<(u32, Percept, u64)>,
-    /// "Shot from there" callouts of the last 20 s.
-    pub(super) shots_from: Vec<ShotFrom>,
+    callouts: Vec<Callout>,
+    /// "Shot from there" callouts of the last 20 s, and who hears each.
+    shots_from: Vec<(ShotFrom, Reach)>,
     /// Fair audio/visual enemy vulnerability cues shared at `ready_at = time + callout_ms`.
     vulnerable: Vec<VulnerableCue>,
 }
@@ -662,6 +675,8 @@ struct TeamClaims {
 /// what they know of the batteries and the spawners they have looked at.
 #[derive(Clone, Debug, Default)]
 pub struct TeamKnowledge {
+    /// How far a word goes among them.
+    telling: Telling,
     pub(super) calls: TeamCalls,
     pub(super) enemies: EnemyRecord,
     pub(super) stolen: HomeThefts,
@@ -692,43 +707,68 @@ pub(super) fn zone_flushed_in(zones: &[(Vec3, u32, u32); 4], at: Vec3, now: u32,
 }
 
 impl TeamKnowledge {
+    /// What the bots of `scope` know at the match's start.
+    pub(super) fn of(scope: Scope, tuning: &Tuning) -> Self {
+        Self { telling: Telling::of(scope, &tuning.alert), ..Self::default() }
+    }
+
     /// Everyone was put at a spawn point for a new round ([`super::side_states::SideState::round_began`]): all the team knew goes, but the
     /// ways of the enemies' people, which are the players' own, and its traps, which stand in the world.
     pub(super) fn round_began(&mut self) {
-        let Self { enemies: EnemyRecord { humans, .. }, trapping: TrapSites { traps, .. }, .. } = std::mem::take(self);
+        let Self { telling, enemies: EnemyRecord { humans, .. }, trapping: TrapSites { traps, .. }, .. } = std::mem::take(self);
+        self.telling = telling;
         self.enemies.humans = humans;
         self.trapping.traps = traps;
     }
 
-    /// A bot of the team sensed something: its teammates know it after
-    /// `delay_ms`. Only first-hand senses are called out.
-    pub(super) fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32) {
+    /// Who of the team hears `word`, said at `from`.
+    pub(super) fn reach(&self, word: Word, from: Vec3) -> Reach {
+        self.telling.reach(word, from)
+    }
+
+    /// A bot of the team at `from` sensed something: the teammates it
+    /// reaches know it after `delay_ms`. Only first-hand senses are called
+    /// out.
+    pub(super) fn call_out(&mut self, by: Place, from: Vec3, percept: &Percept, delay_ms: u32) {
         if !matches!(percept.source, Source::Seen | Source::Heard) {
             return;
         }
-        self.calls.callouts.push((
-            percept.time + delay_ms,
-            Percept {
-                source: Source::Told { by },
-                ..*percept
-            },
-            0,
-        ));
+        self.calls.callouts.push(Callout {
+            at: percept.time + delay_ms,
+            percept: Percept { source: Source::Told { by }, ..*percept },
+            reach: self.reach(Word::Callout, from),
+            taken: 0,
+        });
     }
 
-    /// The callouts the bot at `me` hears by `now` (not its own), each
-    /// once (handed back at every think, a callout came again with its old
-    /// time and place over what the bot sensed since), and the old ones
-    /// dropped.
-    pub(super) fn heard_by(&mut self, me: Place, now: u32) -> Vec<Percept> {
-        self.calls.callouts.retain(|(at, _, _)| *at + 3_000 >= now);
+    /// A bot of the team was hit from out of its sight: the teammates it
+    /// reaches look that way.
+    pub(super) fn call_shot_from(&mut self, shot: ShotFrom) {
+        let reach = self.reach(Word::ShotFrom, shot.at);
+        self.calls.shots_from.push((shot, reach));
+    }
+
+    /// The "shot from there" callouts the bot at `me`, who stands at `ear`,
+    /// has heard by `now` (not its own).
+    pub(super) fn shots_told(&self, me: Place, ear: Vec3, now: u32) -> impl Iterator<Item = &ShotFrom> {
+        let heard = move |(shot, reach): &&(ShotFrom, Reach)| shot.by != me && shot.time <= now && reach.reaches(ear);
+        self.calls.shots_from.iter().filter(heard).map(|(shot, _)| shot)
+    }
+
+    /// The callouts the bot at `me`, who stands at `ear`, hears by `now`
+    /// (not its own), each once (handed back at every think, a callout came
+    /// again with its old time and place over what the bot sensed since),
+    /// and the old ones dropped.
+    pub(super) fn heard_by(&mut self, me: Place, ear: Vec3, now: u32) -> Vec<Percept> {
+        self.calls.callouts.retain(|callout| callout.at + 3_000 >= now);
         // Places past the mask's 64 take a callout at every think, as
         // before (the memory takes none older than what it knows).
         let bit = (me < 64).then(|| 1u64 << me);
         let mut out = Vec::new();
-        for (at, percept, taken) in &mut self.calls.callouts {
+        for Callout { at, percept, reach, taken } in &mut self.calls.callouts {
             if *at > now
                 || percept.source == (Source::Told { by: me })
+                || !reach.reaches(ear)
                 || bit.is_some_and(|bit| *taken & bit != 0)
             {
                 continue;
@@ -870,7 +910,7 @@ impl TeamKnowledge {
     /// bring him back to the memories that forgot him), and any battery hold
     /// attributed to him is pruned immediately.
     pub(super) fn forget_callouts(&mut self, who: Place) {
-        self.calls.callouts.retain(|(_, percept, _)| percept.who != who);
+        self.calls.callouts.retain(|callout| callout.percept.who != who);
         self.taking.battery_holds.retain(|h| h.who != who);
         self.calls.vulnerable.retain(|c| c.who != who);
     }
@@ -1182,7 +1222,7 @@ impl TeamKnowledge {
 
     pub(super) fn forget_old(&mut self, now: u32) {
         self.combat.danger.retain(|spot| spot.time + 30_000 >= now);
-        self.calls.shots_from.retain(|shot| shot.time + 20_000 >= now);
+        self.calls.shots_from.retain(|(shot, _)| shot.time + 20_000 >= now);
         self.stolen.thefts.retain(|theft| theft.time + 60_000 >= now);
         self.enemies.wounds.forget_old(now);
         self.combat.losses.retain(|loss| loss.time + LOSS_KEEP_MS >= now);

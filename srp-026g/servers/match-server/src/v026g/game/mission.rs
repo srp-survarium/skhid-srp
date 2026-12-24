@@ -14,7 +14,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use super::{Game, RELAY_TAKEN_MS, Settings, TICK_MS};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::view::still_eye;
-use crate::v026g::missions::{Bodies, Entry, Field, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, bots, life_at};
 use crate::v026g::range_targets::{Body, Shown};
 use crate::v026g::registry::Formed;
 
@@ -376,6 +376,9 @@ impl Game {
             let has_life = self.command(&mut people, command, now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.came[man] = Came::Told(enters);
+            if let Some(walkers) = self.walkers.as_mut() {
+                walkers.bots.give_post(place, Some(bots::post(&people.mission, man, &at)));
+            }
             log::info!(
                 "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
                 self.id
