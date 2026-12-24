@@ -387,9 +387,29 @@ pub(super) enum RoomKind {
     Mission { bodies: usize },
 }
 
+impl RoomKind {
+    /// The places the server's have at its start.
+    pub(super) fn server_seats(self) -> BotSeats {
+        match self {
+            Self::Open | Self::Private => BotSeats::Teams([0, 0]),
+            Self::WithBots { start, .. } => start,
+            Self::Mission { bodies } => BotSeats::Teams([0, bodies]),
+        }
+    }
+}
+
+/// Who of the server's plays beside a room's players in its next match ([`Core::room_beside`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Beside {
+    Nobody,
+    Bots(RoomBots),
+    /// The people of its map's mission.
+    Mission,
+}
+
 /// The server's bots a room's match is made with: whose they are, and how
 /// they fill it ([`model::Room::bot_fill`]). Made where it is asked whether
-/// they may play now ([`Core::room_bots`]).
+/// they may play now ([`Core::room_beside`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct RoomBots {
     pub(super) from: BotsFrom,
@@ -2172,11 +2192,6 @@ impl Core<'_> {
         maps
     }
 
-    /// Whether what is played on the map is a mission.
-    fn is_mission(&self, map: maps::MapId) -> bool {
-        self.settings.rooms.missions.contains(&map)
-    }
-
     /// Restore the permanent rooms at startup or after cancelled maintenance:
     /// the room tick's ([`Self::room_tick`]), its only maker.
     fn room_stand(&mut self) {
@@ -2742,25 +2757,15 @@ impl Core<'_> {
             self.room_not_started(key, RoomCode::Maintenance, now);
             return;
         }
-        match self.room_bots(key, card, now) {
-            Ok(bots) => self.room_make_match(key, card, bots, now),
+        match self.room_beside(key, card, now) {
+            Ok(beside) => self.room_make_match(key, card, beside, now),
             Err(why) => self.room_not_started(key, why, now),
         }
     }
 
-    /// The server's bots of room `key`'s match on `card`, `None` for one of
-    /// players alone; why not, and logged, if they may not play it now: they
-    /// play only while the server's bots may play one more match (`pvb`: the
-    /// mode on, under its most at once), only what they play from this kind of
-    /// room, and only on a map whose bots' built files are still ready. A
-    /// mission's people are the server's, so it needs its room with bots.
-    fn room_bots(&self, key: u32, card: model::Card, now: Instant) -> Result<Option<RoomBots>, RoomCode> {
-        let mission = self.is_mission(card.played.map().id);
-        let Some((room, from)) =
-            self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)))
-        else {
-            return if mission { Err(RoomCode::NotMade) } else { Ok(None) };
-        };
+    /// Whether the server's bots may play one more match, room `key`'s; why not, and logged (`pvb`: the
+    /// mode on, under its most at once).
+    fn one_more_with_bots(&self, key: u32, now: Instant) -> Result<(), RoomCode> {
         if !self.settings.pvb.enabled {
             log::info!("Room {key}: no match now, the server's bots play none");
             return Err(RoomCode::BotsNotReady);
@@ -2770,11 +2775,28 @@ impl Core<'_> {
             log::info!("Room {key}: no match now, as many bot matches run as the server allows ({running} of {most})");
             return Err(RoomCode::BotsAtLimit { running: running as u32, most: most as u32 });
         }
+        Ok(())
+    }
+
+    /// Who of the server's plays beside the players of room `key` on `card`;
+    /// why not, and logged, if they may not play it now: they play only while
+    /// the server's bots may play one more match
+    /// ([`Self::one_more_with_bots`]), only what they play from this kind of
+    /// room, and only on a map whose bots' built files are still ready. A
+    /// mission is played from its kind of room alone ([`MISSIONS_FROM`]).
+    fn room_beside(&self, key: u32, card: model::Card, now: Instant) -> Result<Beside, RoomCode> {
         let map = card.played.map();
-        if mission {
-            let fill = room.bot_fill(card).filter(|_| from == MISSIONS_FROM);
-            return fill.map(|fill| Some(RoomBots { from, fill })).ok_or(RoomCode::NotMade);
+        let room = self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)));
+        if self.settings.rooms.missions.contains(&map.id) {
+            return match room {
+                Some((_, MISSIONS_FROM)) => self.one_more_with_bots(key, now).map(|()| Beside::Mission),
+                Some(_) | None => Err(RoomCode::NotMade),
+            };
         }
+        let Some((room, from)) = room else {
+            return Ok(Beside::Nobody);
+        };
+        self.one_more_with_bots(key, now)?;
         if !session::v026g::pvb::plays(&card.played, from) {
             log::error!(
                 "Room {key}: refusing to start with bots on unsupported map {} ({}, {:?})",
@@ -2808,15 +2830,15 @@ impl Core<'_> {
             );
             return Err(RoomCode::BotsNotReady);
         };
-        Ok(Some(RoomBots { from, fill }))
+        Ok(Beside::Bots(RoomBots { from, fill }))
     }
 
-    /// Make the room's match on `card`, with `bots` or of players alone.
+    /// Make the room's match on `card`, its players and who plays `beside` them.
     fn room_make_match(
         &mut self,
         key: u32,
         card: model::Card,
-        bots: Option<RoomBots>,
+        beside: Beside,
         now: Instant,
     ) {
         let Some(room) = self.rooms.get(key) else {
@@ -2992,18 +3014,17 @@ impl Core<'_> {
             squad_ids.insert(account_id, next_squad);
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
-        let mission = self.is_mission(played.map().id);
-        let bots = bots.map(|bots| {
-            let players = [teams[0].len(), teams[1].len()];
-            let start = if mission {
-                BotSeats::Teams([0, session::MAX_PLAYERS_PER_MATCH.saturating_sub(players.iter().sum())])
-            } else {
-                bots.fill.bots_to_start(players)
-            };
-            (bots, start)
-        });
+        let kind = match (beside, door.kind().entry) {
+            (Beside::Bots(bots), _) => {
+                RoomKind::WithBots { bots, start: bots.fill.bots_to_start([teams[0].len(), teams[1].len()]) }
+            }
+            (Beside::Mission, _) => RoomKind::Mission { bodies: session::MAX_PLAYERS_PER_MATCH.saturating_sub(seated) },
+            (Beside::Nobody, wire::Entry::Pin) => RoomKind::Private,
+            (Beside::Nobody, wire::Entry::Open) => RoomKind::Open,
+        };
+        let server_seats = kind.server_seats();
         // Players who come while it is played go behind the bots.
-        let reserved = bots.map_or(0, |(_, start)| start.count());
+        let reserved = server_seats.count();
         let Some(match_id) = self.store.matchmaking().seat_room(
             [&teams[0], &teams[1]],
             now,
@@ -3014,12 +3035,6 @@ impl Core<'_> {
             log::warn!("Room {key}: its match could not be seated");
             self.room_not_started(key, RoomCode::NotMade, now);
             return;
-        };
-        let kind = match (bots, door.kind().entry) {
-            (Some((_, start)), _) if mission => RoomKind::Mission { bodies: start.count() },
-            (Some((bots, start)), _) => RoomKind::WithBots { bots, start },
-            (None, wire::Entry::Pin) => RoomKind::Private,
-            (None, wire::Entry::Open) => RoomKind::Open,
         };
         self.room_launching.insert(
             match_id,
@@ -3044,7 +3059,7 @@ impl Core<'_> {
             .flatten()
             .map(|player| player.account_id)
             .collect();
-        let line_up = match bots.map_or(BotSeats::Teams([0, 0]), |(_, start)| start) {
+        let line_up = match server_seats {
             BotSeats::Teams([first, second]) => format!(
                 "{} v {} with {first} and {second} of the server's bots",
                 teams[0].len(),
