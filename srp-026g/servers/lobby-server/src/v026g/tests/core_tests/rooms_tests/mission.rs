@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use mission::Mission;
+use ::mission::Mission;
 use session::MAX_PLAYERS_PER_MATCH;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
